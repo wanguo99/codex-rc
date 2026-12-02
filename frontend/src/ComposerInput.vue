@@ -155,7 +155,8 @@ function apply(text: string) {
       :placeholder="placeholder"
       @keydown="emit('keydown', $event)"
     />
-    <div class="composer-input-tools">
+    <p v-if="pasteNote" class="muted small paste-note" role="status">{{ pasteNote }}</p>
+    <div class="composer-bottom" role="group" aria-label="消息输入工具">
       <button
         type="button"
         class="outline paste-button"
@@ -186,6 +187,7 @@ function apply(text: string) {
         </svg>
         {{ cutBusy ? '剪切中…' : '剪切全部' }}
       </button>
+      <slot name="attachment" />
       <button
         class="outline template-toggle"
         :aria-expanded="showTemplates"
@@ -194,7 +196,11 @@ function apply(text: string) {
       >
         {{ showTemplates ? '收起常用提示词' : '常用提示词' }}
       </button>
+      <slot name="tools" />
+      <div class="composer-send-actions">
+        <span v-if="draft.length" class="muted small draft-count">{{ draft.length }} 字</span>
+        <slot name="send" />
+      </div>
     </div>
-    <p v-if="pasteNote" class="muted small paste-note" role="status">{{ pasteNote }}</p>
   </div>
 </template>

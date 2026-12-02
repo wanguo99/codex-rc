@@ -2617,38 +2617,45 @@ function queuedDone(text: string) {
             v-model:templates="templates"
             :disabled="!canDraft"
             :placeholder="
-              current.needsAttention
-                ? '等待交互，可先编辑草稿…'
-                : current.status === 'active'
-                  ? '补充指令给正在工作的 Codex…'
-                  : '输入消息，继续当前会话…'
+              current.needsAttention ? '等待交互后发送 · Shift+Enter 换行' : 'Enter 发送 · Shift+Enter 换行'
             "
             @keydown="composerKey"
-          />
-          <div class="composer-bottom">
-            <span class="muted small"
-              >{{ current.needsAttention ? '先处理交互再发送' : 'Enter 发送 · Shift+Enter 换行'
-              }}<span v-if="draft.length" class="draft-count"> · {{ draft.length }} 字</span></span
-            ><button
-              v-if="permitted('message')"
-              class="outline attach-button"
-              :disabled="!canDraft || draftImages.length >= 2"
-              @click="chooseImage()"
-              title="添加图片"
-              aria-label="添加图片"
-            >
-              ＋ 图片</button
-            ><button
-              class="outline queue-button"
-              :disabled="!state.connected || draftImages.length > 0"
-              :title="draftImages.length ? '图片请直接发送' : '原生消息队列'"
-              @click="showQueue = true"
-            >
-              队列</button
-            ><button class="primary send" :disabled="!canSend || !draft.trim() || sending" @click="send">
-              {{ current.status === 'active' ? '补充指令' : '发送' }} <span>↗</span>
-            </button>
-          </div>
+          >
+            <template #attachment>
+              <button
+                v-if="permitted('message')"
+                type="button"
+                class="outline attach-button"
+                :disabled="!canDraft || draftImages.length >= 2"
+                @click="chooseImage()"
+                title="添加图片"
+                aria-label="添加图片"
+              >
+                ＋ 图片
+              </button>
+            </template>
+            <template #tools>
+              <button
+                type="button"
+                class="outline queue-button"
+                :disabled="!state.connected || draftImages.length > 0"
+                :title="draftImages.length ? '图片请直接发送' : '原生消息队列'"
+                @click="showQueue = true"
+              >
+                队列
+              </button>
+            </template>
+            <template #send>
+              <button
+                type="button"
+                class="primary send"
+                :disabled="!canSend || !draft.trim() || sending"
+                @click="send"
+              >
+                {{ current.status === 'active' ? '补充指令' : '发送' }} <span>↗</span>
+              </button>
+            </template>
+          </ComposerInput>
         </div>
         <StatusBar
           :thread="current"

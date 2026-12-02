@@ -246,12 +246,6 @@
   border: 1px solid var(--border);
   border-radius: 6px;
 }
-.composer-bottom {
-  flex-wrap: wrap;
-}
-.attach-button {
-  white-space: nowrap;
-}
 
 .usage-day {
   display: grid;
@@ -516,10 +510,6 @@
 }
 .composer-input {
   position: relative;
-}
-.template-toggle {
-  font-size: 12px;
-  padding: 3px 8px;
 }
 .template-panel {
   max-height: 160px;
@@ -795,20 +785,15 @@
   }
 }
 
-.composer-input-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.composer-input-tools .paste-button,
-.composer-input-tools .cut-button {
+.composer-bottom > .outline {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  min-height: 28px;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 8px;
+  min-height: 32px;
   font-size: 12px;
+  white-space: nowrap;
 }
 .paste-button svg,
 .cut-button svg {
@@ -821,10 +806,12 @@
   overflow-wrap: anywhere;
 }
 @media (max-width: 760px) {
-  .composer-input-tools .paste-button,
-  .composer-input-tools .cut-button,
-  .composer-input-tools .template-toggle {
+  .composer-bottom > .outline,
+  .composer-send-actions .send {
     min-height: 34px;
+  }
+  .composer-bottom {
+    gap: 5px;
   }
 }
 

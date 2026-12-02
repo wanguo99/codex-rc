@@ -882,13 +882,23 @@ pre {
 .composer-bottom {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 8px;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.composer-send-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  margin-inline-start: auto;
 }
 .primary.send {
   font-size: 13px;
-  padding: 9px 16px;
+  min-height: 32px;
+  padding: 6px 13px;
+  white-space: nowrap;
 }
 .primary.send span {
   margin-left: 5px;

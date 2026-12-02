@@ -666,6 +666,43 @@ try {
   }
 
   const entry = (title) => page.locator('.thread-entry').filter({ has: row(title) })
+  async function assertComposerToolbar(wide = true) {
+    const metrics = await page.locator('.composer').evaluate((composer) => {
+      const toolbar = composer.querySelector('.composer-bottom')
+      const input = composer.querySelector('textarea')
+      const names = ['paste-button', 'cut-button', 'attach-button', 'template-toggle', 'queue-button', 'send']
+      const buttons = names.map((name) => toolbar.querySelector('.' + name))
+      const rects = buttons.map((button) => button.getBoundingClientRect())
+      const bounds = toolbar.getBoundingClientRect()
+      return {
+        hint: input.placeholder,
+        movedHint: !toolbar.textContent.includes('Shift+Enter'),
+        bottom:
+          toolbar.parentElement.lastElementChild === toolbar &&
+          bounds.top >= input.getBoundingClientRect().bottom,
+        oldToolbar: composer.querySelectorAll('.composer-input-tools').length,
+        aligned: rects
+          .slice(0, 3)
+          .every(
+            (rect) => Math.abs(rect.top - rects[0].top) < 1 && Math.abs(rect.height - rects[0].height) < 1,
+          ),
+        allAligned: rects.every((rect) => Math.abs(rect.top - rects[0].top) < 1),
+        sendRight: Math.abs(rects.at(-1).right - bounds.right) < 1,
+        fits: toolbar.scrollWidth <= toolbar.clientWidth + 1,
+      }
+    })
+    assert.equal(metrics.hint, 'Enter 发送 · Shift+Enter 换行')
+    assert.ok(
+      metrics.movedHint &&
+        metrics.bottom &&
+        !metrics.oldToolbar &&
+        metrics.aligned &&
+        metrics.sendRight &&
+        metrics.fits &&
+        (!wide || metrics.allAligned),
+      JSON.stringify(metrics),
+    )
+  }
   async function assertManagementToolbar() {
     const metrics = await page.locator('.group-toolbar').evaluate((toolbar) => {
       const batch = [...toolbar.querySelectorAll('button')]
@@ -876,6 +913,7 @@ try {
   assert.equal(transcriptCalls.length, requestsBeforeSearch)
   await page.getByRole('button', { name: '关闭消息查找' }).click()
   const templateInput = page.getByLabel('会话消息输入')
+  await assertComposerToolbar()
   await templateInput.fill('Fixture reusable prompt')
   await page.getByRole('button', { name: '常用提示词', exact: true }).click()
   await page.getByRole('button', { name: '收藏当前草稿' }).click()
@@ -1628,6 +1666,10 @@ try {
   await page.locator('.outgoing-message').waitFor({ state: 'detached' })
   await page.locator('.message.user .bubble').filter({ hasText: 'Image fixture' }).waitFor()
   assert.equal(imageSent, 1)
+  await page.waitForFunction(
+    () => document.querySelector('.composer textarea')?.placeholder === 'Enter 发送 · Shift+Enter 换行',
+  )
+  await assertComposerToolbar()
   await page.locator('.composer textarea').fill('Steer fixture')
   await page.locator('.composer .send').click()
   await page.locator('.outgoing-message .bubble').getByText('Steer fixture', { exact: true }).waitFor()
@@ -1933,6 +1975,7 @@ try {
     )
   })
   await assertLatest()
+  await assertComposerToolbar(false)
   await auditAccessibility('mobile compact')
   await page.setViewportSize({ width: 320, height: 700 })
   await assertLatest()
