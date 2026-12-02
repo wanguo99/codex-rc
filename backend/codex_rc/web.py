@@ -16,6 +16,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .config import Config
 from .auth import Auth, Identity, ROLES, REMEMBER_SECONDS, SESSION_SECONDS
 from .operations import Operations
+from .lifecycle import Lifecycle
+from .usage import Usage
 from .schemas import StateResponse, ThreadDetail, SavedPage, OperationResponse
 from . import __version__
 from .rpc import RpcError
@@ -48,6 +50,18 @@ class OperationBody(StrictBody):
     operationId: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
 
 
+class LifecycleBody(OperationBody):
+    archived: bool = False
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    confirmId: str | None = Field(default=None, max_length=128)
+
+
+class SettingsBody(OperationBody):
+    model: str | None = Field(default=None, min_length=1, max_length=150)
+    effort: str | None = Field(default=None, min_length=1, max_length=80)
+    serviceTier: str | None = Field(default=None, max_length=80)
+
+
 class Message(OperationBody):
     text: str = Field(min_length=1, max_length=16000)
     expectedTurnId: str | None = None
@@ -66,6 +80,8 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     manager = manager or SessionManager(config.socket, config.allowlist)
     auth = Auth(config.token, config.session_db)
     operations = Operations(auth)
+    lifecycle = Lifecycle(manager)
+    usage = Usage(manager)
     manager.on_resolved = lambda ident: operations.update(ident, "confirmed")
     manager.on_disconnect = operations.disconnected
 
@@ -118,7 +134,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
 
     async def execute(request: Request, body: OperationBody, action: str, permission: str, perform, *, pending: bool = False):
         identity = require_auth(request, permission)
-        ident, previous = operations.begin(identity, body.operationId, action, body.model_dump(exclude={"operationId"}))
+        ident, previous = operations.begin(identity, body.operationId, action, body.model_dump(exclude_unset=True, exclude={"operationId"}))
         if previous:
             if previous in ("confirmed", "awaiting_confirmation"):
                 return {"accepted": True, "operationId": ident, "state": previous}
@@ -255,6 +271,13 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         require_auth(request)
         return await manager.scan()
 
+    @app.get("/api/v1/threads", response_model=SavedPage)
+    async def catalog(request: Request, kind: str = Query(default="loaded", pattern="^(loaded|history|archived)$"), cursor: str | None = Query(default=None,max_length=8192), search: str = Query(default="",max_length=200)):
+        require_auth(request)
+        if kind == "loaded":
+            return {"threads": manager.state()["threads"], "nextCursor": None}
+        return await manager.saved_threads(cursor, search, archived=kind == "archived")
+
     @app.get("/api/v1/saved-threads", response_model=SavedPage)
     @app.get("/api/saved-threads", response_model=SavedPage)
     async def saved_threads(request: Request, cursor: str | None = Query(default=None, max_length=8192),
@@ -270,6 +293,74 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
             return await manager.resume_saved(ident)
         except KeyError:
             raise HTTPException(404, "历史会话不可用、不属于当前账户或不在授权范围内。") from None
+
+    async def lifecycle_operation(ident: str, action: str, body: LifecycleBody, request: Request):
+        permission = "delete" if action == "delete" else "manage"
+        require_auth(request, permission)
+        if action == "delete" and body.confirmId != ident:
+            raise HTTPException(422, "永久删除需要确认原会话 ID。")
+        if action == "rename" and not (body.name or "").strip():
+            raise HTTPException(422, "请输入会话名称。")
+        async def perform(op):
+            try:
+                await lifecycle.change(ident, action, archived=body.archived, name=body.name.strip() if body.name else None)
+            except KeyError:
+                raise HTTPException(404, "会话不可用。") from None
+        return await execute(request, body, action+":"+ident, permission, perform)
+
+    @app.patch("/api/v1/threads/{ident}", response_model=OperationResponse)
+    async def rename(ident: str, body: LifecycleBody, request: Request):
+        return await lifecycle_operation(ident, "rename", body, request)
+
+    @app.post("/api/v1/threads/{ident}/archive", response_model=OperationResponse)
+    async def archive(ident: str, body: LifecycleBody, request: Request):
+        if body.archived: raise HTTPException(422, "会话已归档。")
+        return await lifecycle_operation(ident, "archive", body, request)
+
+    @app.post("/api/v1/threads/{ident}/unarchive", response_model=OperationResponse)
+    async def unarchive(ident: str, body: LifecycleBody, request: Request):
+        if not body.archived: raise HTTPException(422, "请选择已归档会话。")
+        return await lifecycle_operation(ident, "unarchive", body, request)
+
+    @app.delete("/api/v1/threads/{ident}", response_model=OperationResponse)
+    async def delete(ident: str, body: LifecycleBody, request: Request):
+        return await lifecycle_operation(ident, "delete", body, request)
+
+    @app.get("/api/v1/threads/{ident}/models")
+    async def models(ident: str, request: Request):
+        require_auth(request)
+        thread(ident)
+        return await usage.models(ident)
+
+    @app.get("/api/v1/threads/{ident}/settings")
+    async def read_settings(ident: str, request: Request):
+        require_auth(request)
+        summary = thread(ident).summary()
+        return {k:summary.get(k) for k in ("model","modelProvider","reasoningEffort","serviceTier","actualModel")}
+
+    @app.patch("/api/v1/threads/{ident}/settings", response_model=OperationResponse)
+    async def settings(ident: str, body: SettingsBody, request: Request):
+        require_auth(request, "model")
+        thread(ident)
+        fields = body.model_dump(exclude_unset=True,exclude={"operationId"})
+        if "model" in fields and fields["model"] is None or "effort" in fields and fields["effort"] is None:
+            raise HTTPException(422,"模型与推理强度不能设为空。")
+        return await execute(request,body,"settings:"+ident,"model",lambda op:usage.change(ident,fields))
+
+    @app.get("/api/v1/account")
+    async def account(request: Request):
+        require_auth(request)
+        return await usage.account()
+
+    @app.get("/api/v1/account/limits")
+    async def limits(request: Request, refresh: bool = False):
+        require_auth(request)
+        return await usage.limits(refresh)
+
+    @app.get("/api/v1/account/usage")
+    async def usage_activity(request: Request):
+        require_auth(request)
+        return await usage.activity()
 
     @app.get("/api/v1/threads/{ident}", response_model=ThreadDetail)
     @app.get("/api/threads/{ident}", response_model=ThreadDetail)

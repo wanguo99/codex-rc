@@ -144,6 +144,9 @@ class ThreadState:
     attach_retry: float = 0
     pending_uncertain: bool = False
     event_seq: int = 0
+    settings: dict = field(default_factory=dict)
+    token_usage: dict | None = None
+    rerouted_model: str | None = None
     attach_note: str = ""
     active_turn: str | None = None
     turns: dict[str, dict] = field(default_factory=dict)
@@ -154,6 +157,11 @@ class ThreadState:
 
     def update_metadata(self, meta: dict) -> None:
         self.metadata = meta
+        for key in ("model", "modelProvider"):
+            if meta.get(key) is not None:
+                self.settings[key] = meta[key]
+        if "reasoningEffort" in meta:
+            self.settings["effort"] = meta["reasoningEffort"]
 
     def summary(self) -> dict:
         m = self.metadata
@@ -178,7 +186,11 @@ class ThreadState:
             if last_message is not None and last_agent_version is not None:
                 break
         return {"id": self.id, "title": trim(m.get("name") or m.get("preview") or "新会话", 120),
-                "cwd": trim(m.get("cwd"), 1000), "source": m.get("source") if isinstance(m.get("source"), str) else "custom", "model": m.get("model"),
+                "cwd": trim(m.get("cwd"), 1000), "source": m.get("source") if isinstance(m.get("source"), str) else "custom", "model": self.settings.get("model", m.get("model")),
+                "reasoningEffort": self.settings.get("effort", m.get("reasoningEffort")),
+                "modelProvider": self.settings.get("modelProvider", m.get("modelProvider")),
+                "serviceTier": self.settings.get("serviceTier"), "gitBranch": (m.get("gitInfo") or {}).get("branch"),
+                "actualModel": self.rerouted_model, "tokenUsage": self.token_usage,
                 "updatedAt": activity_at, "lastMessage": last_message, "lastAgentVersion": last_agent_version,
                 "status": status.get("type"), "flags": flags,
                 "pendingCount": len(self.pending), "needsAttention": bool(self.pending or flags or self.pending_uncertain), "pendingUncertain": self.pending_uncertain,
@@ -265,6 +277,7 @@ class ThreadState:
             turn = p.get("turn", {})
             self.absorb_turn(turn)
             if method == "turn/started":
+                self.rerouted_model = None
                 self.metadata["status"] = {"type": "active", "activeFlags": []}
         elif method in ("item/started", "item/completed"):
             item = display_item(p.get("item", {}))
@@ -280,6 +293,15 @@ class ThreadState:
             item = next((x for x in turn["items"] if x["id"] == ident), {"id": ident, "type": typ, "text": "", "status": "inProgress"})
             item[field_name] = trim(item.get(field_name, "") + trim(p.get("delta")))
             self.put_item(turn_id, item)
+        elif method == "thread/settings/updated":
+            settings = p.get("threadSettings") or {}
+            self.settings.update({k: settings[k] for k in ("model", "modelProvider", "effort", "serviceTier") if k in settings})
+        elif method == "thread/tokenUsage/updated":
+            usage = p.get("tokenUsage") or {}
+            self.token_usage = {k: usage[k] for k in ("last", "total", "modelContextWindow") if k in usage}
+        elif method == "model/rerouted":
+            if p.get("turnId") == self.active_turn:
+                self.rerouted_model = p.get("toModel")
         elif method == "thread/name/updated":
             self.metadata["name"] = p.get("threadName") or p.get("name")
 
@@ -298,6 +320,7 @@ class SessionManager:
         self.epoch = str(uuid4())
         self.synchronized = False
         self.last_seq = 0
+        self.usage_revision = 0
         self.removed_at: dict[str, int] = {}
         self.verified: set[str] = set()
         self.on_resolved = lambda operation_id: None
@@ -318,7 +341,7 @@ class SessionManager:
                 and not meta.get("attachedToThreadId") and not (isinstance(source, dict) and "subAgent" in source))
 
     def state(self) -> dict:
-        return {"connected": self.connected and self.synchronized, "revision": self.revision, "epoch": self.epoch, "restricted": bool(self.allowlist),
+        return {"connected": self.connected and self.synchronized, "revision": self.revision, "epoch": self.epoch, "usageRevision": self.usage_revision, "restricted": bool(self.allowlist),
                 "threads": sorted((s.summary() for s in self.states.values()
                                    if s.metadata.get("status", {}).get("type") != "notLoaded"
                                    and (not self.connected or self.synchronized or s.id in self.verified)),
@@ -333,6 +356,10 @@ class SessionManager:
     def event(self, msg: dict, seq: int) -> None:
         self.last_seq = max(self.last_seq, seq)
         p = msg.get("params") or {}
+        if msg["method"] == "account/rateLimits/updated":
+            self.usage_revision += 1
+            self.changed()
+            return
         if msg["method"] == "account/updated":
             self.epoch = str(uuid4())
             self.synchronized = False
@@ -384,6 +411,9 @@ class SessionManager:
             if result["thread"].get("id") != s.id:
                 raise Conflict("Codex 返回的会话 ID 不匹配，请刷新核对。")
             s.update_metadata(result["thread"])
+            s.settings.update({k: result[k] for k in ("model", "modelProvider", "serviceTier") if k in result})
+            if "reasoningEffort" in result:
+                s.settings["effort"] = result["reasoningEffort"]
             page = result.get("initialTurnsPage")
             if page is None:
                 page, barrier = await self.rpc.request("thread/turns/list", {"threadId": s.id, "limit": MAX_TURNS, "itemsView": "full", "sortDirection": "desc"})
@@ -504,7 +534,7 @@ class SessionManager:
             params["searchTerm"] = search
         return params
 
-    async def saved_threads(self, cursor: str | None, search: str) -> dict:
+    async def saved_threads(self, cursor: str | None, search: str, archived: bool = False) -> dict:
         rpc = self.ensure_connected()
         search = search.strip()
         exact_id = None
@@ -516,6 +546,7 @@ class SessionManager:
         if exact_id and not self.allowed(exact_id):
             return {"threads": [], "nextCursor": None}
         params = self.saved_params(cursor, "" if exact_id else search, exact_id)
+        params["archived"] = archived
         epoch = self.epoch
         result = await rpc.call("thread/list", params)
         if epoch != self.epoch:
@@ -523,7 +554,7 @@ class SessionManager:
         threads = []
         for meta in result.get("data", []):
             if (self.eligible(meta) and (exact_id is None or meta["id"] == exact_id) and not meta.get("ephemeral")
-                    and meta.get("status", {}).get("type") == "notLoaded" and meta["id"] not in self.states):
+                    and (archived or meta.get("status", {}).get("type") == "notLoaded") and meta["id"] not in self.states):
                 threads.append(ThreadState(meta["id"], meta).summary())
         return {"threads": threads, "nextCursor": result.get("nextCursor")}
 

@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import PendingCard from './PendingCard.vue'
 import DevicesPanel from './DevicesPanel.vue'
+import LifecycleDialog from './LifecycleDialog.vue'
+import StatusBar from './StatusBar.vue'
 import { request, ApiError, clearOperations } from './api'
 import ChatItem from './ChatItem.vue'
 import { copyText } from './markdown'
@@ -18,7 +20,9 @@ const drafts=ref<Record<string,string>>({}), sending=ref(false), answering=ref(f
 const wsOnline=ref(false), scroll=ref<HTMLElement|null>(null), awayFromBottom=ref(false)
 const scanBusy=ref(false), scanNotice=ref(''), scanFailed=ref(false), toast=ref(''), showInfo=ref(false)
 const isMobile=ref(window.innerWidth<=760), prefs=ref(loadPreferences())
-const filter=ref<'all'|'attention'|'running'|'idle'|'unread'|'hidden'|'history'>('all')
+const filter=ref<'all'|'attention'|'running'|'idle'|'unread'|'hidden'|'history'|'archived'>('all')
+const isSavedFilter=computed(()=>filter.value==='history'||filter.value==='archived')
+const lifecycleDialog=ref<{thread:ThreadSummary;action:'rename'|'archive'|'unarchive'|'delete';archived:boolean}|null>(null)
 const savedThreads=ref<ThreadSummary[]>([]), savedCursor=ref<string|null>(null), savedLoading=ref(false), savedError=ref(''), resumeBusy=ref<string|null>(null)
 let savedEpoch=0, savedSearchTimer:number|undefined
 const rowMenu=ref<string|null>(null), groupEditor=ref<{id?:string;target?:string}|null>(null), groupName=ref(''), groupError=ref('')
@@ -43,12 +47,12 @@ const hiddenAttentionCount=computed(()=>state.value.threads.filter(t=>isHidden(t
 const visibleCount=computed(()=>state.value.threads.filter(t=>!isHidden(t.id)).length)
 const counts=computed(()=>({all:visibleCount.value,attention:attentionCount.value,running:state.value.threads.filter(t=>!isHidden(t.id)&&t.status==='active').length,idle:state.value.threads.filter(t=>!isHidden(t.id)&&t.status==='idle').length,unread:state.value.threads.filter(t=>!isHidden(t.id)&&isUnread(t)).length,hidden:state.value.threads.filter(t=>isHidden(t.id)).length}))
 const savedVisible=computed(()=>{const loaded=new Set(state.value.threads.map(t=>t.id));return savedThreads.value.filter(t=>!loaded.has(t.id))})
-const tabs=computed(()=>[{id:'all' as const,label:'全部',count:counts.value.all},{id:'attention' as const,label:'待处理',count:counts.value.attention},{id:'running' as const,label:'运行中',count:counts.value.running},{id:'unread' as const,label:'未读',count:counts.value.unread},{id:'idle' as const,label:'空闲',count:counts.value.idle},{id:'hidden' as const,label:'隐藏',count:counts.value.hidden},{id:'history' as const,label:'历史',count:0}])
+const tabs=computed(()=>[{id:'all' as const,label:'全部',count:counts.value.all},{id:'attention' as const,label:'待处理',count:counts.value.attention},{id:'running' as const,label:'运行中',count:counts.value.running},{id:'unread' as const,label:'未读',count:counts.value.unread},{id:'idle' as const,label:'空闲',count:counts.value.idle},{id:'hidden' as const,label:'隐藏',count:counts.value.hidden},{id:'history' as const,label:'历史',count:0},{id:'archived' as const,label:'归档',count:0}])
 const groupOptions=computed(()=>[{id:UNGROUPED,label:'未分组'},...prefs.value.groups])
 function groupOf(id:string){const g=prefs.value.assignments[id];return g&&prefs.value.groups.some(x=>x.id===g)?g:UNGROUPED}
 const filtered=computed(()=>state.value.threads.filter(t=>{
   const hidden=isHidden(t.id), kind=filter.value
-  if(kind==='history')return false
+  if(kind==='history'||kind==='archived')return false
   if(kind==='hidden'?!hidden:kind==='attention'?!t.needsAttention:hidden)return false
   if(kind==='running'&&t.status!=='active'||kind==='idle'&&t.status!=='idle'||kind==='unread'&&!isUnread(t))return false
   return `${t.title} ${t.cwd} ${t.id} ${t.lastMessage?.preview??''}`.toLowerCase().includes(search.value.trim().toLowerCase())
@@ -78,7 +82,7 @@ async function api<T>(path:string,body?:unknown):Promise<T>{
  const started=authEpoch;try{return await request<T>(path,body)}catch(e){if(started===authEpoch&&e instanceof ApiError&&e.status===401&&!['/api/login','/api/v1/auth/pair'].includes(path))setLoggedOut();throw e}
 }
 async function loadIdentity(){const identity=await api<{authenticated:boolean;permissions?:string[]}>('/api/session');authenticated.value=identity.authenticated;permissions.value=identity.permissions??[]}
-function setLoggedOut(){authEpoch++;clearOperations();permissions.value=[];showDevices.value=false;authenticated.value=false;state.value={connected:false,revision:0,restricted:false,threads:[]};detail.value=null;selected.value=null;drafts.value={};olderByThread.value={};detailCache.clear();positions.clear();loadedOnce=false;filter.value='all';savedEpoch++;savedThreads.value=[];savedCursor.value=null;savedLoading.value=false;savedError.value='';resumeBusy.value=null;scanNotice.value='';closeQuick();rowMenu.value=null;socket?.close();socket=undefined;wsOnline.value=false}
+function setLoggedOut(){authEpoch++;clearOperations();permissions.value=[];showDevices.value=false;lifecycleDialog.value=null;authenticated.value=false;state.value={connected:false,revision:0,restricted:false,threads:[]};detail.value=null;selected.value=null;drafts.value={};olderByThread.value={};detailCache.clear();positions.clear();loadedOnce=false;filter.value='all';savedEpoch++;savedThreads.value=[];savedCursor.value=null;savedLoading.value=false;savedError.value='';resumeBusy.value=null;scanNotice.value='';closeQuick();rowMenu.value=null;socket?.close();socket=undefined;wsOnline.value=false}
 async function login(){loginBusy.value=true;error.value='';try{await api(pairingLogin.value?'/api/v1/auth/pair':'/api/login',pairingLogin.value?{code:password.value,remember:rememberLogin.value}:{password:password.value,remember:rememberLogin.value});password.value='';await loadIdentity();connect();await refresh()}catch(e){error.value=(e as Error).message}finally{loginBusy.value=false}}
 async function logout(){try{await api('/api/logout',{})}finally{setLoggedOut()}}
 function connect(){if(!authenticated.value||destroyed||socket?.readyState===WebSocket.OPEN||socket?.readyState===WebSocket.CONNECTING)return;const s=new WebSocket(`wss://${location.host}/api/events`);socket=s;s.onopen=()=>{wsOnline.value=true;scheduleRefresh()};s.onmessage=()=>scheduleRefresh();s.onclose=()=>{if(socket===s){socket=undefined;wsOnline.value=false;if(authenticated.value&&!destroyed)retry=window.setTimeout(connect,2000)}};s.onerror=()=>s.close()}
@@ -88,7 +92,7 @@ function markSeen(){const t=current.value;if(t?.lastAgentVersion&&chatVisible.va
 function onScroll(){const el=scroll.value;if(!el)return;awayFromBottom.value=el.scrollHeight-el.scrollTop-el.clientHeight>140;if(selected.value)positions.set(selected.value,el.scrollTop);markSeen()}
 function goBottom(){if(scroll.value)scroll.value.scrollTop=scroll.value.scrollHeight;awayFromBottom.value=false;markSeen()}
 async function refresh(){if(!authenticated.value||destroyed)return;if(refreshing){rerun=true;return}refreshing=true;const epoch=authEpoch;try{
- const next=await api<State>('/api/state');if(!authenticated.value||authEpoch!==epoch)return;if(state.value.epoch&&next.epoch&&state.value.epoch!==next.epoch){detailCache.clear();olderByThread.value={};detail.value=null;savedEpoch++;savedThreads.value=[];savedCursor.value=null;drafts.value={};if(filter.value==='history')void loadSaved(true)};seedUnread(next.threads);state.value=next
+ const next=await api<State>('/api/state');if(!authenticated.value||authEpoch!==epoch)return;if(state.value.epoch&&next.epoch&&state.value.epoch!==next.epoch){detailCache.clear();olderByThread.value={};detail.value=null;savedEpoch++;savedThreads.value=[];savedCursor.value=null;drafts.value={};if(isSavedFilter.value)void loadSaved(true)};seedUnread(next.threads);state.value=next
  const liveIds=new Set(next.threads.map(t=>t.id));for(const id of detailCache.keys())if(!liveIds.has(id)){detailCache.delete(id);positions.delete(id);delete olderByThread.value[id]}
  if(selected.value&&!liveIds.has(selected.value)&&resumeBusy.value!==selected.value){selected.value=null;detail.value=null}
  if(!selected.value&&!isMobile.value&&filtered.value.length)selected.value=filtered.value[0].id
@@ -96,7 +100,7 @@ async function refresh(){if(!authenticated.value||destroyed)return;if(refreshing
  if(id&&chatVisible.value){const el=scroll.value;const nearBottom=!el||el.scrollHeight-el.scrollTop-el.clientHeight<140;const data=await api<ThreadDetail>(`/api/threads/${encodeURIComponent(id)}`);if(selected.value===id&&authenticated.value&&authEpoch===epoch){detailCache.set(id,data);const cachedHistory=olderByThread.value[id];if(cachedHistory?.loaded){const latest=new Map(data.turns.map(t=>[t.id,t]));cachedHistory.turns=cachedHistory.turns.map(t=>latest.get(t.id)??t)}detail.value=data;await nextTick();if(nearBottom)goBottom();else onScroll()}}
  if(quickThread.value)await refreshQuick()
 }catch(e){if(authenticated.value)error.value=(e as Error).message}finally{refreshing=false;if(rerun){rerun=false;scheduleRefresh()}}}
-async function scan(){if(filter.value==='history'){await loadSaved(true);return}if(scanBusy.value||!state.value.connected)return;scanBusy.value=true;scanFailed.value=false;scanNotice.value='正在扫描共享后台中的活动会话…';try{const result=await api<{total:number;added:number;removed:number;unreadable:number}>('/api/scan',{});await refresh();scanNotice.value=`扫描完成：${result.total} 个会话，新增 ${result.added} 个${result.unreadable?`，${result.unreadable} 个暂不可读`:''}`}catch(e){scanFailed.value=true;scanNotice.value=(e as Error).message}finally{scanBusy.value=false}}
+async function scan(){if(isSavedFilter.value){await loadSaved(true);return}if(scanBusy.value||!state.value.connected)return;scanBusy.value=true;scanFailed.value=false;scanNotice.value='正在扫描共享后台中的活动会话…';try{const result=await api<{total:number;added:number;removed:number;unreadable:number}>('/api/scan',{});await refresh();scanNotice.value=`扫描完成：${result.total} 个会话，新增 ${result.added} 个${result.unreadable?`，${result.unreadable} 个暂不可读`:''}`}catch(e){scanFailed.value=true;scanNotice.value=(e as Error).message}finally{scanBusy.value=false}}
 async function loadSaved(reset:boolean){
   if(!authenticated.value||(!reset&&(savedLoading.value||!savedCursor.value)))return
   const epoch=++savedEpoch
@@ -104,8 +108,8 @@ async function loadSaved(reset:boolean){
   savedLoading.value=true;savedError.value=''
   try{
     const params=new URLSearchParams();if(search.value.trim())params.set('search',search.value.trim());if(!reset&&savedCursor.value)params.set('cursor',savedCursor.value)
-    const page=await api<{threads:ThreadSummary[];nextCursor:string|null}>(`/api/saved-threads?${params.toString()}`)
-    if(savedEpoch!==epoch||filter.value!=='history')return
+    const page=await api<{threads:ThreadSummary[];nextCursor:string|null}>(`${filter.value==='archived'?'/api/v1/threads?kind=archived&':'/api/saved-threads?'}${params.toString()}`)
+    if(savedEpoch!==epoch||!isSavedFilter.value)return
     const rows=new Map(savedThreads.value.map(t=>[t.id,t]));for(const thread of page.threads)rows.set(thread.id,thread)
     savedThreads.value=[...rows.values()];savedCursor.value=page.nextCursor
   }catch(e){if(savedEpoch===epoch)savedError.value=(e as Error).message}finally{if(savedEpoch===epoch)savedLoading.value=false}
@@ -133,6 +137,9 @@ async function openQuick(id:string,event:MouseEvent){quickFocus=event.currentTar
 async function refreshQuick(){const id=quickThread.value;if(!id)return;try{const result=await api<{pending:Pending[];needsAttention:boolean}>(`/api/threads/${encodeURIComponent(id)}/requests`);if(quickThread.value!==id)return;quickPending.value=result.pending;quickNeedsAttention.value=result.needsAttention;quickError.value='';if(state.value.connected&&!result.needsAttention&&!result.pending.length){closeQuick();showToast('交互已处理')}}catch(e){if(quickThread.value===id)quickError.value=(e as Error).message}}
 function closeQuick(){const target=quickFocus;quickThread.value=null;quickPending.value=[];quickError.value='';quickLoading.value=false;quickFocus=null;void nextTick(()=>{if(target?.isConnected)target.focus({preventScroll:true})})}
 function closeMenu(){if(!rowMenu.value)return;const target=menuFocus;rowMenu.value=null;menuFocus=null;void nextTick(()=>{if(target?.isConnected)target.focus({preventScroll:true})})}
+function openLifecycle(thread:ThreadSummary,action:'rename'|'archive'|'unarchive'|'delete',archived=false){closeMenu();lifecycleDialog.value={thread,action,archived}}
+async function lifecycleDone(){const operation=lifecycleDialog.value;lifecycleDialog.value=null;if(operation?.action==='delete'){const id=operation.thread.id;delete prefs.value.assignments[id];delete prefs.value.seen[id];prefs.value.pins=prefs.value.pins.filter(x=>x!==id);prefs.value.hidden=prefs.value.hidden.filter(x=>x!==id);delete drafts.value[id];delete olderByThread.value[id];detailCache.delete(id)}showToast('操作已由后台确认');await refresh();if(isSavedFilter.value)await loadSaved(true)}
+async function copyResume(id:string){const ok=await copyText(`codex resume --remote unix:// ${id}`);closeMenu();showToast(ok?'已复制恢复命令':'复制失败')}
 function openRowMenu(id:string,event:MouseEvent){if(rowMenu.value===id){closeMenu();return}menuFocus=event.currentTarget as HTMLElement;rowMenu.value=id;void nextTick(()=>document.querySelector<HTMLElement>('.session-menu-dialog .menu-action')?.focus({preventScroll:true}))}
 function showMenuDetails(){const id=rowMenu.value;if(!id)return;if(current.value?.id===id){showInfo.value=true;closeMenu()}else{closeMenu();void selectThread(id).then(()=>{showInfo.value=true})}}
 
@@ -141,8 +148,8 @@ function resize(){isMobile.value=window.innerWidth<=760;if(!isMobile.value)sched
 function visibility(){if(document.visibilityState==='visible'){scheduleRefresh();markSeen()}}
 watch(selected,()=>{error.value='';scheduleRefresh()})
 watch(menuSummary,(value)=>{if(rowMenu.value&&!value)closeMenu()})
-watch(filter,(value)=>{clearTimeout(savedSearchTimer);if(value==='history'){void loadSaved(true)}else{savedEpoch++;savedLoading.value=false}})
-watch(search,()=>{if(filter.value==='history'){clearTimeout(savedSearchTimer);savedSearchTimer=window.setTimeout(()=>{void loadSaved(true)},300)}})
+watch(filter,(value)=>{clearTimeout(savedSearchTimer);if(value==='history'||value==='archived'){void loadSaved(true)}else{savedEpoch++;savedLoading.value=false}})
+watch(search,()=>{if(isSavedFilter.value){clearTimeout(savedSearchTimer);savedSearchTimer=window.setTimeout(()=>{void loadSaved(true)},300)}})
 watch([()=>current.value?.pending[0]?.key,mobileChat],async ([key])=>{if(!key||quickThread.value)return;await nextTick();const el=document.activeElement;if(el?.matches('input,textarea:not(:disabled),.request-card button'))return;const target=document.querySelector<HTMLElement>('.chat .request-card .option-list,.chat .request-card .question');if(target&&target.getClientRects().length)target.focus({preventScroll:true})})
 onMounted(async()=>{window.addEventListener('resize',resize);document.addEventListener('visibilitychange',visibility);document.addEventListener('keydown',escapeKey);try{await loadIdentity();if(authenticated.value){connect();await refresh()}}catch(e){error.value=(e as Error).message}finally{authLoading.value=false}poll=window.setInterval(()=>{if(authenticated.value){connect();void refresh()}},5000)})
 onBeforeUnmount(()=>{destroyed=true;socket?.close();clearTimeout(retry);clearTimeout(refreshTimer);clearInterval(poll);clearTimeout(toastTimer);clearTimeout(savedSearchTimer);window.removeEventListener('resize',resize);document.removeEventListener('visibilitychange',visibility);document.removeEventListener('keydown',escapeKey)})
@@ -159,18 +166,18 @@ onBeforeUnmount(()=>{destroyed=true;socket?.close();clearTimeout(retry);clearTim
   <div v-else class="workspace" :class="{'mobile-chat':mobileChat}">
     <aside class="rail"><div class="brandmark">&gt;_</div><button class="rail-tool active" title="会话" @click="backToList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v12H9l-5 4V5Z"/><path d="M8 9h8M8 13h5"/></svg><i v-if="attentionCount" class="rail-badge">{{attentionCount}}</i></button><button class="rail-tool" title="待处理会话" @click="filter='attention';backToList()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3a7 7 0 0 0-7 7v5l-2 3h18l-2-3v-5a7 7 0 0 0-7-7ZM9 21h6"/></svg></button><div class="rail-spacer"></div><span class="rail-dot" :class="{connected:state.connected}" :title="state.connected?'后台已连接':'后台断开'"></span><button class="rail-tool" title="退出登录" @click="logout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 4H5v16h5M13 8l4 4-4 4M9 12h12"/></svg></button></aside>
     <aside class="sessions">
-      <header class="list-header"><div><p class="eyebrow">CODEX RC · WORKSPACE</p><h2>{{filter==='history'?'历史会话':'会话'}}<span class="count">{{filter==='history'?savedVisible.length:visibleCount}}</span></h2></div><button class="scan-button" :title="filter==='history'?'刷新历史会话':'扫描当前用户的活动会话'" :disabled="scanBusy||savedLoading||!state.connected" @click="scan"><span :class="{spinning:scanBusy||savedLoading}">↻</span> {{filter==='history'?(savedLoading?'加载中':'刷新历史'):(scanBusy?'扫描中':'扫描会话')}}</button></header>
-      <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><input v-model="search" :placeholder="filter==='history'?'搜索历史标题或会话 ID':'搜索会话、项目或消息'" aria-label="搜索会话" /><button v-if="search" title="清空搜索" @click="search=''">×</button></div>
-      <p v-if="scanNotice&&filter!=='history'" class="scan-notice" :class="{failed:scanFailed}" role="status">{{scanNotice}}<button title="关闭提示" @click="scanNotice=''">×</button></p>
+      <header class="list-header"><div><p class="eyebrow">CODEX RC · WORKSPACE</p><h2>{{filter==='archived'?'归档会话':filter==='history'?'历史会话':'会话'}}<span class="count">{{isSavedFilter?savedVisible.length:visibleCount}}</span></h2></div><button class="scan-button" :title="isSavedFilter?'刷新历史会话':'扫描当前用户的活动会话'" :disabled="scanBusy||savedLoading||!state.connected" @click="scan"><span :class="{spinning:scanBusy||savedLoading}">↻</span> {{isSavedFilter?(savedLoading?'加载中':'刷新历史'):(scanBusy?'扫描中':'扫描会话')}}</button></header>
+      <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><input v-model="search" :placeholder="isSavedFilter?'搜索历史标题或会话 ID':'搜索会话、项目或消息'" aria-label="搜索会话" /><button v-if="search" title="清空搜索" @click="search=''">×</button></div>
+      <p v-if="scanNotice&&!isSavedFilter" class="scan-notice" :class="{failed:scanFailed}" role="status">{{scanNotice}}<button title="关闭提示" @click="scanNotice=''">×</button></p>
       <nav class="filter-strip" aria-label="会话筛选"><button v-for="tab in tabs" :key="tab.id" class="filter-chip" :class="{active:filter===tab.id,attention:tab.id==='attention'&&tab.count>0}" @click="filter=tab.id;rowMenu=null">{{tab.label}}<span v-if="tab.count">{{tab.count}}</span></button></nav>
-      <div class="list-meta"><span>{{filter==='history'?'已保存 · 未加载':filter==='hidden'?'隐藏的会话':'当前运行会话'}}</span><button v-if="filter!=='history'" class="group-add" @click="editGroup()">＋ 新建分组</button></div>
+      <div class="list-meta"><span>{{filter==='archived'?'已归档':filter==='history'?'已保存 · 未加载':filter==='hidden'?'隐藏的会话':'当前运行会话'}}</span><button v-if="!isSavedFilter" class="group-add" @click="editGroup()">＋ 新建分组</button></div>
       <button v-if="hiddenAttentionCount&&filter==='all'" class="hidden-alert" @click="filter='attention'"><span class="red-dot"></span> {{hiddenAttentionCount}} 个隐藏会话需要处理 <span>›</span></button>
-      <div v-if="filter==='history'" class="thread-list saved-list">
-        <p class="saved-intro">恢复已保存的会话，不需要在 Linux 上打开终端。仅加载对话，不会自动开始任务。</p>
+      <div v-if="isSavedFilter" class="thread-list saved-list">
+        <p class="saved-intro">{{filter==='archived'?'已归档的会话可以取消归档或永久删除。取消归档不会自动开始任务。':'恢复已保存的会话，不需要在 Linux 上打开终端。仅加载对话，不会自动开始任务。'}}</p>
         <p v-if="savedError" class="saved-error" role="alert">{{savedError}}</p>
         <div v-for="t in savedVisible" :key="t.id" class="saved-entry" :data-saved-thread-id="t.id">
-          <div class="saved-heading"><span class="avatar saved-avatar">{{initials(t)}}</span><div class="saved-text"><strong :title="t.title">{{t.title}}</strong><small :title="t.cwd">{{project(t.cwd)}} · {{formatTime(t.updatedAt)}}</small><span class="saved-state">未加载</span></div></div>
-          <div class="saved-actions"><button class="outline saved-copy" @click="copyThreadId(t.id)">复制 ID</button><button class="primary restore-button" :disabled="!!resumeBusy||!state.connected||!permitted('manage')" @click="resumeSaved(t.id)">{{resumeBusy===t.id?'正在恢复…':'▶ 恢复会话'}}</button></div>
+          <div class="saved-heading"><span class="avatar saved-avatar">{{initials(t)}}</span><div class="saved-text"><strong :title="t.title">{{t.title}}</strong><small :title="t.cwd">{{project(t.cwd)}} · {{formatTime(t.updatedAt)}}</small><span class="saved-state">{{filter==='archived'?'已归档':'未加载'}}</span></div></div>
+          <div class="saved-actions"><button class="outline saved-copy" @click="copyThreadId(t.id)">复制 ID</button><button v-if="filter!=='archived'" class="primary restore-button" :disabled="!!resumeBusy||!state.connected||!permitted('manage')" @click="resumeSaved(t.id)">{{resumeBusy===t.id?'正在恢复…':'▶ 恢复会话'}}</button><button v-if="permitted('manage')" class="outline" @click="openLifecycle(t,filter==='archived'?'unarchive':'archive',filter==='archived')">{{filter==='archived'?'取消归档':'归档'}}</button><button v-if="permitted('delete')" class="outline danger-text" @click="openLifecycle(t,'delete',filter==='archived')">删除</button></div>
         </div>
         <div v-if="savedLoading" class="list-empty">正在查询已保存的会话…</div>
         <div v-else-if="!savedVisible.length&&!savedCursor&&!savedError" class="list-empty">没有符合条件的未加载会话</div>
@@ -211,6 +218,7 @@ onBeforeUnmount(()=>{destroyed=true;socket?.close();clearTimeout(retry);clearTim
         </div><button v-if="awayFromBottom" class="jump-bottom" title="跳到最新消息" @click="goBottom">↓ 最新消息</button></div>
         <div v-if="current.needsAttention" class="interaction-panel"><div class="interaction-label"><span class="red-dot"></span> 待处理交互 <span>{{current.pendingCount||'等待同步'}}</span></div><PendingCard v-for="p in current.pending" :key="p.key" :request="p" :disabled="!state.connected||answering||!permitted('approve')" @answer="answerFor(current!.id,p.key,$event)"/><p v-if="!current.pending.length" class="muted small">后台报告正在等待交互，尚未收到可响应的请求。请稍候或在原终端处理。</p></div>
         <div class="composer"><textarea v-model="draft" rows="3" :disabled="!canDraft" :placeholder="current.needsAttention?'等待交互，可先编辑草稿…':current.status==='active'?'补充指令给正在工作的 Codex…':'输入消息，继续当前会话…'" @keydown="composerKey"></textarea><div class="composer-bottom"><span class="muted small">{{current.needsAttention?'先处理交互再发送':'Enter 发送 · Shift+Enter 换行'}}<span v-if="draft.length" class="draft-count"> · {{draft.length}} 字</span></span><button class="primary send" :disabled="!canSend||!draft.trim()||sending" @click="send">{{sending?'发送中…':current.status==='active'?'补充指令':'发送'}} <span>↗</span></button></div></div>
+        <StatusBar :thread="current" :connected="state.connected" :can-change="permitted('model')" :epoch="state.epoch" :usage-revision="state.usageRevision" @changed="scheduleRefresh" />
       </template>
     </main>
     <div v-if="rowMenu&&menuSummary" class="modal-scrim session-menu-scrim" @click.self="closeMenu">
@@ -224,6 +232,7 @@ onBeforeUnmount(()=>{destroyed=true;socket?.close();clearTimeout(retry);clearTim
             <button class="menu-action" @click="toggleHide(menuSummary.id)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></svg><span>{{isHidden(menuSummary.id)?'恢复显示':'隐藏会话'}}</span><span class="menu-arrow" aria-hidden="true">›</span></button>
             <button class="menu-action" @click="showMenuDetails"><span class="menu-icon" aria-hidden="true">ⓘ</span><span>查看会话详情</span><span class="menu-arrow" aria-hidden="true">›</span></button>
           </div>
+          <div class="menu-actions lifecycle-menu"><button class="menu-action" @click="copyResume(menuSummary.id)">复制终端恢复命令</button><button v-if="permitted('manage')" class="menu-action" @click="openLifecycle(menuSummary,'rename')">重命名会话</button><button v-if="permitted('manage')" class="menu-action" :disabled="menuSummary.status!=='idle'||menuSummary.needsAttention||!state.connected" @click="openLifecycle(menuSummary,'archive')">归档会话</button><button v-if="permitted('delete')" class="menu-action danger-text" :disabled="menuSummary.status!=='idle'||menuSummary.needsAttention||!state.connected" @click="openLifecycle(menuSummary,'delete')">永久删除会话</button></div>
           <div class="menu-group-heading">移动到分组 <span class="muted small">{{groupOptions.find(g=>g.id===groupOf(menuSummary!.id))?.label}}</span></div>
           <div class="menu-group-options"><button v-for="g in groupOptions" :key="g.id" class="menu-group-option" :class="{current:groupOf(menuSummary!.id)===g.id}" :disabled="groupOf(menuSummary.id)===g.id" @click="setGroup(menuSummary!.id,g.id)">{{g.label}}<span v-if="groupOf(menuSummary.id)===g.id">✓</span></button></div>
           <button class="menu-new-group" @click="editGroup(undefined,menuSummary!.id)">＋ 新建分组并移动</button>
@@ -231,6 +240,7 @@ onBeforeUnmount(()=>{destroyed=true;socket?.close();clearTimeout(retry);clearTim
       </section>
     </div>
     <div v-if="quickThread" class="modal-scrim" @click.self="closeQuick"><section class="dialog quick-dialog" role="dialog" aria-modal="true" aria-labelledby="quick-title"><header class="dialog-header"><div><p class="eyebrow">QUICK ACTION</p><h2 id="quick-title">快捷处理</h2><p class="muted small">{{quickTitle}} · 不切换当前聊天</p></div><button class="dialog-close icon-btn" title="关闭快捷处理" @click="closeQuick">×</button></header><div class="dialog-body"><p v-if="quickError" class="error">{{quickError}}</p><p v-if="quickLoading" class="muted">正在获取实际交互请求…</p><PendingCard v-for="p in quickPending" :key="p.key" :request="p" :disabled="answering||!state.connected||!permitted('approve')" @answer="answerFor(quickThread!,p.key,$event)"/><p v-if="!quickLoading&&!quickPending.length" class="dialog-empty">{{quickNeedsAttention?'后台尚未提供可响应请求，请稍候或在原终端处理。':'✓ 该会话已无待处理请求'}}</p></div><footer class="dialog-footer"><span class="muted small">选择实际操作后确认 · Esc 关闭</span><button class="outline" @click="closeQuick">关闭</button></footer></section></div>
+    <LifecycleDialog v-if="lifecycleDialog" v-bind="lifecycleDialog" @close="lifecycleDialog=null" @done="lifecycleDone" />
     <DevicesPanel v-if="showDevices" @close="showDevices=false" />
     <div v-if="groupEditor" class="modal-scrim" @click.self="groupEditor=null"><section class="dialog group-dialog" role="dialog" aria-modal="true" aria-labelledby="group-title"><header class="dialog-header"><h2 id="group-title">{{groupEditor.id?'编辑分组':'新建分组'}}</h2><button class="dialog-close icon-btn" @click="groupEditor=null" title="关闭">×</button></header><form class="dialog-body group-form" @submit.prevent="saveGroup"><label for="group-name">分组名称</label><input id="group-name" v-model="groupName" maxlength="32" placeholder="例如：正在开发、待跟进" /><p v-if="groupError" class="error">{{groupError}}</p><div class="group-form-actions"><button v-if="groupEditor.id" type="button" class="outline stop" @click="deleteGroup">删除分组</button><button type="submit" class="primary">保存分组</button></div></form></section></div>
     <div v-if="toast" class="toast" role="status">{{toast}}</div>

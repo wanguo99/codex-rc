@@ -59,6 +59,11 @@ class SecurityTests(unittest.TestCase):
         self.manager.send_message.assert_awaited_once()
         self.assertEqual(self.owner.get('/api/v1/operations/uncertain-fixture').json()['state'],'unknown')
 
+    def test_delete_requires_explicit_confirmation(self):
+        response=self.owner.request('DELETE','/api/v1/threads/fixture',json={'confirmId':'wrong','operationId':'fixture-delete'},headers=HEADERS)
+        self.assertEqual(response.status_code,422)
+        self.assertIn('fixture',self.manager.states)
+
     def test_readiness(self):
         self.assertEqual(self.owner.get('/api/v1/health/live').status_code,200)
         self.assertEqual(self.owner.get('/api/v1/health/ready').status_code,503)

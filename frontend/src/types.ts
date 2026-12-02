@@ -1,5 +1,7 @@
 export interface ThreadSummary {
   id: string; title: string; cwd: string; model: string | null; updatedAt: number;
+  reasoningEffort?:string|null; modelProvider?:string|null; serviceTier?:string|null; gitBranch?:string|null; actualModel?:string|null;
+  tokenUsage?: {last?:TokenBreakdown;total?:TokenBreakdown;modelContextWindow?:number|null}|null;
   source: string; status: string; flags: string[]; pendingCount: number;
   needsAttention: boolean; attached: boolean; attachNote: string; activeTurnId: string | null; canSend: boolean;
   lastMessage?: {role: 'user' | 'agent'; preview: string} | null;
@@ -15,6 +17,8 @@ export interface Pending {
   fileChanges?: string; diff?: string; contextIncomplete?: boolean; grantRoot?: string;
 }
 export interface ThreadDetail extends ThreadSummary { turns: Turn[]; pending: Pending[]; historyCursor: string | null }
-export interface State { connected: boolean; revision: number; epoch?: string; restricted: boolean; threads: ThreadSummary[] }
+export interface State { connected: boolean; revision: number; epoch?: string; usageRevision?:number; restricted: boolean; threads: ThreadSummary[] }
 export interface Answer { choice?: string; answers?: Record<string, string[]> }
 export interface HistoryPage { turns: Turn[]; nextCursor: string | null }
+
+export interface TokenBreakdown {totalTokens?:number;inputTokens?:number;outputTokens?:number;cachedInputTokens?:number;reasoningOutputTokens?:number}

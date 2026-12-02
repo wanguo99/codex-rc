@@ -14,6 +14,12 @@ class ThreadSummary(BaseModel):
     cwd: str
     source: str
     model: str | None = None
+    reasoningEffort: str | None = None
+    modelProvider: str | None = None
+    serviceTier: str | None = None
+    gitBranch: str | None = None
+    actualModel: str | None = None
+    tokenUsage: dict[str, Any] | None = None
     updatedAt: int | float
     lastMessage: Preview | None = None
     lastAgentVersion: str | None = None
@@ -32,6 +38,7 @@ class StateResponse(BaseModel):
     connected: bool
     epoch: str
     revision: int
+    usageRevision: int = 0
     restricted: bool
     threads: list[ThreadSummary]
 
