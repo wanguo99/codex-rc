@@ -13,6 +13,8 @@ MAX_TURNS = 24
 HISTORY_PAGE_SIZE = 20
 TRANSCRIPT_PAGE_SIZE = 30
 TRANSCRIPT_MAX_PAGE_SIZE = 50
+CHAT_ITEM_TYPES = frozenset({"userMessage", "agentMessage"})
+ACTIVITY_ITEM_TYPES = frozenset({"commandExecution", "fileChange", "plan", "mcpToolCall"})
 SAVED_PAGE_SIZE = 40
 SAVED_SOURCES = ["cli", "vscode", "exec", "appServer", "unknown"]
 MAX_TEXT = 30000
@@ -111,6 +113,12 @@ def display_turn(turn: dict) -> dict:
         "items": items[-250:],
         "truncatedItems": len(items) > 250,
     }
+
+
+def has_activity(turn: dict) -> bool:
+    return bool(
+        turn.get("truncatedItems") or any(i.get("type") in ACTIVITY_ITEM_TYPES for i in turn.get("items", []))
+    )
 
 
 @dataclass
@@ -305,12 +313,14 @@ class ThreadState:
             pending.append(data)
         return pending
 
-    def recent_turns(self, limit: int) -> list[dict]:
+    def recent_turns(self, limit: int, messages_only: bool = False) -> list[dict]:
         """A bounded display-item window; never split a message into visual lines."""
         turns = []
         remaining = limit
         for turn in reversed(list(self.turns.values())):
             items = turn["items"]
+            if messages_only:
+                items = [i for i in items if i["type"] in CHAT_ITEM_TYPES and i.get("text")]
             if not items and turn["id"] != self.active_turn:
                 continue
             if remaining <= 0:
@@ -321,14 +331,17 @@ class ThreadState:
                     **turn,
                     "items": tail,
                     "truncatedItems": len(tail) < len(items) or turn.get("truncatedItems", False),
+                    **({"hasActivity": has_activity(turn)} if messages_only else {}),
                 }
             )
             remaining -= len(tail)
         return list(reversed(turns))
 
-    def detail(self, item_limit: int | None = None) -> dict:
+    def detail(self, item_limit: int | None = None, messages_only: bool = False) -> dict:
         return self.summary() | {
-            "turns": list(self.turns.values()) if item_limit is None else self.recent_turns(item_limit),
+            "turns": list(self.turns.values())
+            if item_limit is None and not messages_only
+            else self.recent_turns(item_limit or TRANSCRIPT_PAGE_SIZE, messages_only),
             "pending": self.public_pending(),
             "historyCursor": self.cursor,
             "historyTruncated": self.history_truncated,

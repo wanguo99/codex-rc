@@ -33,6 +33,7 @@ export function mergePages(older: Turn[], newer: Turn[]): Turn[] {
       ...turn,
       startedAt: previous?.startedAt ?? turn.startedAt,
       status: turn.status === 'unknown' ? (previous?.status ?? turn.status) : turn.status,
+      hasActivity: Boolean(previous?.hasActivity || turn.hasActivity),
       items: [...items.values()],
     })
   }
@@ -53,6 +54,7 @@ export function mergeLive(loaded: Turn[], recent: Turn[]): Turn[] | null {
   const updated = loaded.map((turn) => ({
     ...turn,
     ...metadata.get(turn.id),
+    hasActivity: Boolean(turn.hasActivity || metadata.get(turn.id)?.hasActivity),
     items: turn.items.map((item) => liveByKey.get(itemKey(turn.id, item.id)) ?? item),
   }))
   const suffix = new Set(liveItems.slice(lastOverlap + 1).map(({ key }) => key))

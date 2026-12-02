@@ -43,6 +43,7 @@ export interface Turn {
   completedAt?: number | null
   items: Item[]
   truncatedItems?: boolean
+  hasActivity?: boolean
 }
 export interface Question {
   id: string

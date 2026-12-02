@@ -11,6 +11,7 @@ import NotificationPanel from './NotificationPanel.vue'
 import WorkspaceDialog from './WorkspaceDialog.vue'
 import ThreadDetails from './ThreadDetails.vue'
 import OperationsPanel from './OperationsPanel.vue'
+import TurnActivity from './TurnActivity.vue'
 import { loadAppearance, saveAppearance, type Appearance } from './appearance'
 import { usePreferencesSync } from './preferencesSync'
 import { request, ApiError, clearOperations, setOperationScope, opaqueId } from './api'
@@ -555,23 +556,29 @@ function onScroll() {
   const movedUp = el.scrollTop < previousScrollTop - 1
   previousScrollTop = el.scrollTop
   const near = el.scrollHeight - el.scrollTop - el.clientHeight <= 140
+  const layoutChanged =
+    lastScrollGeometry?.el !== el ||
+    lastScrollGeometry.height !== el.scrollHeight ||
+    lastScrollGeometry.viewport !== el.clientHeight
   // A content or viewport resize is not an intention to read history. In particular,
   // a streamed response can grow after Vue's render, and the browser may emit a scroll
   // event before ResizeObserver runs. Keep following until the reader actually scrolls away.
-  if (
-    followingLatest.value &&
-    !near &&
-    (lastScrollGeometry?.el !== el ||
-      lastScrollGeometry.height !== el.scrollHeight ||
-      lastScrollGeometry.viewport !== el.clientHeight)
-  ) {
+  if (followingLatest.value && !near && layoutChanged) {
     scheduleBottom()
     return
   }
   followingLatest.value = near
   lastScrollGeometry = { el, height: el.scrollHeight, viewport: el.clientHeight }
   markSeen()
-  if (movedUp && el.scrollTop <= 64 && !adjustingHistory && !historyError.value && hasOlder.value)
+  if (
+    movedUp &&
+    !layoutChanged &&
+    !near &&
+    el.scrollTop <= 64 &&
+    !adjustingHistory &&
+    !historyError.value &&
+    hasOlder.value
+  )
     void loadOlder()
 }
 function pinBottom() {
@@ -641,7 +648,7 @@ function scrollTouchEnd(event: TouchEvent) {
   touchStartY = null
 }
 function transcriptPath(id: string, cursor?: string, limit = TRANSCRIPT_PAGE_SIZE) {
-  const params = new URLSearchParams({ limit: String(limit) })
+  const params = new URLSearchParams({ limit: String(limit), view: 'messages' })
   if (cursor) params.set('cursor', cursor)
   return `/api/v1/threads/${encodeURIComponent(id)}/transcript?${params}`
 }
@@ -727,7 +734,9 @@ async function refresh(skipState = false) {
     if (id && chatVisible.value) {
       const generation = transcriptGeneration
       const data = normalizeDetail(
-        await api<WireDetail>(`/api/v1/threads/${encodeURIComponent(id)}?itemLimit=${TRANSCRIPT_PAGE_SIZE}`),
+        await api<WireDetail>(
+          `/api/v1/threads/${encodeURIComponent(id)}?itemLimit=${TRANSCRIPT_PAGE_SIZE}&view=messages`,
+        ),
       )
       if (sameTranscript(id, generation) && authEpoch === epoch && state.value.epoch === next.epoch) {
         detail.value = data
@@ -1769,6 +1778,13 @@ function queuedDone() {
                   :thread-id="current.id"
                   :turn-id="turn.id"
                   :time="formatTime(turn.startedAt)"
+                />
+                <TurnActivity
+                  v-if="turn.hasActivity"
+                  :thread-id="current.id"
+                  :turn-id="turn.id"
+                  :time="formatTime(turn.startedAt)"
+                  :connected="state.connected"
                 />
                 <div v-if="turn.status === 'inProgress'" class="working">
                   <span class="pulse"></span> Codex 正在处理…

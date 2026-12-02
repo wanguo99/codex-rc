@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+from typing import Literal
 from uuid import uuid4
 from urllib.parse import urlsplit
 
@@ -24,7 +25,15 @@ from .queue import NativeQueue
 from .notifications import Push, Subscription
 from .workspaces import Workspaces
 from .attachments import image_inputs
-from .schemas import StateResponse, ThreadDetail, TranscriptPage, SavedPage, OperationResponse, ErrorResponse
+from .schemas import (
+    StateResponse,
+    ThreadDetail,
+    TranscriptPage,
+    ActivityPage,
+    SavedPage,
+    OperationResponse,
+    ErrorResponse,
+)
 from .domain import TRANSCRIPT_PAGE_SIZE, TRANSCRIPT_MAX_PAGE_SIZE
 from . import __version__
 from .rpc import RpcError
@@ -646,9 +655,10 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         ident: str,
         request: Request,
         itemLimit: int | None = Query(default=None, ge=1, le=TRANSCRIPT_MAX_PAGE_SIZE),
+        view: Literal["all", "messages"] = "all",
     ):
         require_auth(request)
-        return thread(ident).detail(itemLimit)
+        return thread(ident).detail(itemLimit, view == "messages")
 
     @app.get("/api/v1/threads/{ident}/transcript", response_model=TranscriptPage)
     async def transcript(
@@ -656,10 +666,23 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         request: Request,
         cursor: str | None = Query(default=None, max_length=8192),
         limit: int = Query(default=TRANSCRIPT_PAGE_SIZE, ge=1, le=TRANSCRIPT_MAX_PAGE_SIZE),
+        view: Literal["all", "messages"] = "all",
     ):
         require_auth(request)
         thread(ident)
-        return await manager.transcript(ident, cursor, limit)
+        return await manager.transcript(ident, cursor, limit, view)
+
+    @app.get("/api/v1/threads/{ident}/turns/{turn_id}/activity", response_model=ActivityPage)
+    async def turn_activity(
+        ident: str,
+        turn_id: str,
+        request: Request,
+        cursor: str | None = Query(default=None, max_length=8192),
+        limit: int = Query(default=TRANSCRIPT_PAGE_SIZE, ge=1, le=TRANSCRIPT_MAX_PAGE_SIZE),
+    ):
+        require_auth(request)
+        thread(ident)
+        return await manager.turn_activity(ident, turn_id, cursor, limit)
 
     @app.get("/api/v1/threads/{ident}/interactions")
     @app.get("/api/threads/{ident}/requests")

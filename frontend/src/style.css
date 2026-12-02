@@ -1444,6 +1444,27 @@ pre {
 .transcript-content {
   display: flow-root;
 }
+.turn-activity {
+  margin: 0 0 14px;
+}
+.activity-toggle {
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.activity-body {
+  padding: 8px;
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.activity-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
 .history-more {
   font-size: 11px;
   color: #527bc5;

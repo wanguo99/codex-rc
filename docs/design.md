@@ -257,7 +257,8 @@ frontend/src/
 | POST | `/threads/scan` | 请求重新核对已加载会话 |
 | POST | `/threads` | 后续版本：明确选择受授权的工作区创建会话 |
 | GET | `/threads/{id}`、`/threads/{id}/turns` | 详情及兼容 turn 游标历史；`itemLimit=30` 限定详情的最新展示项，不裁剪待交互请求 |
-| GET | `/threads/{id}/transcript` | 按展示项分页（默认 30、上限 50，官方线程项目游标）；同一 turn 可跨页，实时尾部更新与历史前缀分离 |
+| GET | `/threads/{id}/transcript` | 按展示项分页（默认 30、上限 50，官方线程项目游标）；Web 默认 `view=messages` 仅文字及活动存在性标记，同一 turn 可跨页，实时尾部与历史前缀分离 |
+| GET | `/threads/{id}/turns/{turnId}/activity` | 用户显式展开时读取该轮命令、文件修改、计划等执行记录；按项目游标继续分页，不包含聊天文字 |
 | GET | `/threads/{id}/items/{itemId}` | 已授权的内容分页或完整详情（按上游能力） |
 | PATCH | `/threads/{id}` | 重命名等经过白名单验证的元数据 |
 | POST | `/threads/{id}/resume` | 恢复同一 ID |

@@ -58,6 +58,11 @@ class TranscriptPage(BaseModel):
     nextCursor: str | None = None
 
 
+class ActivityPage(BaseModel):
+    items: list[dict[str, Any]]
+    nextCursor: str | None = None
+
+
 class ErrorResponse(BaseModel):
     detail: str
     code: str

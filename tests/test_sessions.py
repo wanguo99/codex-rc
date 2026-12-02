@@ -29,6 +29,39 @@ def metadata(ident=T, status=None):
 
 
 class StateTests(unittest.TestCase):
+    def test_message_view_omits_activity_payload_without_losing_interactions(self):
+        s = ThreadState(T, metadata())
+        s.absorb_turn(
+            {
+                "id": "turn",
+                "status": "inProgress",
+                "items": [
+                    {"type": "agentMessage", "id": "message", "text": "Fixture reply"},
+                    {
+                        "type": "commandExecution",
+                        "id": "command",
+                        "command": "fixture command",
+                        "aggregatedOutput": "fixture output",
+                    },
+                    {
+                        "type": "fileChange",
+                        "id": "change",
+                        "changes": [{"path": "fixture.py", "diff": "fixture diff"}],
+                    },
+                ],
+            }
+        )
+        s.pending["request"] = Pending(
+            "request", 1, APPROVAL, {"turnId": "turn", "command": "pending fixture"}
+        )
+        data = s.detail(30, True)
+        self.assertEqual([i["id"] for i in data["turns"][0]["items"]], ["message"])
+        self.assertTrue(data["turns"][0]["hasActivity"])
+        self.assertEqual(len(data["pending"]), 1)
+        self.assertNotIn("fixture output", json.dumps(data))
+        self.assertNotIn("fixture diff", json.dumps(data))
+        self.assertEqual(len(s.turns["turn"]["items"]), 3)
+
     def test_recent_detail_counts_items_across_turns_without_mutating_cache(self):
         s = ThreadState(T, metadata())
         for n in range(3):
@@ -262,6 +295,68 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ScanTests(unittest.IsolatedAsyncioTestCase):
+    async def test_text_pages_and_on_demand_turn_activity_are_separate(self):
+        from unittest.mock import AsyncMock
+
+        m = SessionManager(Path("/unused"), frozenset({T}))
+        m.states[T] = ThreadState(T, metadata())
+        m.connected = True
+        m.rpc = AsyncMock()
+        rows = [
+            {"turnId": "turn", "item": {"type": "agentMessage", "id": "reply", "text": "Fixture reply"}},
+            {
+                "turnId": "turn",
+                "item": {
+                    "type": "fileChange",
+                    "id": "diff",
+                    "changes": [{"path": "fixture.py", "diff": "fixture diff"}],
+                },
+            },
+            {
+                "turnId": "turn",
+                "item": {
+                    "type": "commandExecution",
+                    "id": "command",
+                    "command": "fixture command",
+                    "aggregatedOutput": "fixture output",
+                },
+            },
+            {
+                "turnId": "turn",
+                "item": {
+                    "type": "userMessage",
+                    "id": "user",
+                    "content": [{"type": "text", "text": "Fixture question"}],
+                },
+            },
+            {"turnId": "older", "item": {"type": "agentMessage", "id": "older", "text": "Earlier fixture"}},
+        ]
+
+        async def page(method, params):
+            self.assertEqual(method, "thread/items/list")
+            records = [
+                entry for entry in rows if not params.get("turnId") or entry["turnId"] == params["turnId"]
+            ]
+            start = int(params.get("cursor") or 0)
+            end = min(start + params["limit"], len(records))
+            return {"data": records[start:end], "nextCursor": str(end) if end < len(records) else None}
+
+        m.rpc.call.side_effect = page
+        messages = await m.transcript(T, None, 2, "messages")
+        self.assertEqual([i["id"] for t in messages["turns"] for i in t["items"]], ["user", "reply"])
+        self.assertTrue(messages["turns"][0]["hasActivity"])
+        self.assertNotIn("fixture output", json.dumps(messages))
+        self.assertNotIn("fixture diff", json.dumps(messages))
+        self.assertTrue(all("turnId" not in c.args[1] for c in m.rpc.call.call_args_list))
+        older = await m.transcript(T, messages["nextCursor"], 2, "messages")
+        self.assertEqual(older["turns"][0]["items"][0]["id"], "older")
+        activity = await m.turn_activity(T, "turn", None, 2)
+        self.assertEqual([i["id"] for i in activity["items"]], ["command", "diff"])
+        self.assertEqual(activity["items"][0]["output"], "fixture output")
+        self.assertEqual(m.rpc.call.call_args_list[-1].args[1]["turnId"], "turn")
+        with self.assertRaises(KeyError):
+            await m.turn_activity(OTHER, "turn", None, 2)
+
     async def test_transcript_pages_are_bounded_chronological_and_item_anchored(self):
         from unittest.mock import AsyncMock
 

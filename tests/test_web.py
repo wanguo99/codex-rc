@@ -144,7 +144,22 @@ class WebTests(unittest.TestCase):
         self.assertEqual(
             self.client.get(path + "?cursor=fixture&limit=30").json(), {"turns": [], "nextCursor": "next"}
         )
-        self.manager.transcript.assert_awaited_once_with("test", "fixture", 30)
+        self.manager.transcript.assert_awaited_once_with("test", "fixture", 30, "all")
+
+    def test_lazy_activity_and_message_view_require_auth_and_scope(self):
+        self.manager.turn_activity = AsyncMock(return_value={"items": [], "nextCursor": None})
+        self.manager.transcript = AsyncMock(return_value={"turns": [], "nextCursor": None})
+        path = "/api/v1/threads/test/turns/fixture/activity"
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.login()
+        self.assertEqual(self.client.get("/api/v1/threads/other/turns/fixture/activity").status_code, 404)
+        self.assertEqual(self.client.get(path + "?limit=51").status_code, 422)
+        self.assertEqual(self.client.get("/api/v1/threads/test/transcript?view=unknown").status_code, 422)
+        self.assertEqual(self.client.get("/api/v1/threads/test/transcript?view=messages").status_code, 200)
+        self.manager.transcript.assert_awaited_once_with("test", None, 30, "messages")
+        self.manager.turn_activity.assert_not_awaited()
+        self.assertEqual(self.client.get(path).status_code, 200)
+        self.manager.turn_activity.assert_awaited_once_with("test", "fixture", None, 30)
 
     def test_saved_list_and_resume_are_authenticated(self):
         self.manager.saved_threads = AsyncMock(return_value={"threads": [], "nextCursor": None})

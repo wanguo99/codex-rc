@@ -12,6 +12,8 @@ from .domain import (
     MAX_TURNS,
     HISTORY_PAGE_SIZE,
     TRANSCRIPT_PAGE_SIZE,
+    CHAT_ITEM_TYPES,
+    ACTIVITY_ITEM_TYPES,
     SAVED_PAGE_SIZE,
     SAVED_SOURCES,
     MAX_TEXT,
@@ -25,6 +27,7 @@ from .domain import (
     trim,
     display_item,
     display_turn,
+    has_activity,
     item_field,
 )
 
@@ -551,7 +554,14 @@ class SessionManager:
                 items.append(item)
         return {"items": items, "nextCursor": result.get("nextCursor")}
 
-    async def transcript(self, ident: str, cursor: str | None, limit: int = TRANSCRIPT_PAGE_SIZE) -> dict:
+    async def transcript(
+        self,
+        ident: str,
+        cursor: str | None,
+        limit: int = TRANSCRIPT_PAGE_SIZE,
+        view: str = "all",
+        turn_id: str | None = None,
+    ) -> dict:
         """A bounded visible-item page across turns, using the official opaque item cursor."""
         state = self.require(ident)
         rpc = self.ensure_connected()
@@ -559,11 +569,12 @@ class SessionManager:
         entries = []
         seen_items = set()
         seen_cursors = {cursor} if cursor else set()
+        activity_turns = set()
         next_cursor = cursor
         # Upstream also includes items that this UI does not render (e.g. reasoning).
         # Request only the remaining slots per call, so no visible item is lost at a page boundary.
         # Bound calls for histories dominated by unsupported item types.
-        for _ in range(12):
+        for _ in range(24 if view == "messages" else 12):
             result = await rpc.call(
                 "thread/items/list",
                 {
@@ -571,6 +582,7 @@ class SessionManager:
                     "cursor": next_cursor,
                     "limit": limit - len(entries),
                     "sortDirection": "desc",
+                    **({"turnId": turn_id} if turn_id else {}),
                 },
             )
             if epoch != self.epoch or self.states.get(ident) is not state:
@@ -579,14 +591,28 @@ class SessionManager:
             if len(raw) > limit - len(entries):
                 raise Conflict("后台返回的历史分页大小异常。")
             for entry in raw:
-                turn_id = entry.get("turnId")
-                item = display_item(entry.get("item") or {})
-                if not turn_id or item is None or (turn_id, item["id"]) in seen_items:
+                entry_turn = entry.get("turnId")
+                if not entry_turn or (turn_id and entry_turn != turn_id):
                     continue
-                seen_items.add((turn_id, item["id"]))
+                raw_item = entry.get("item") or {}
+                typ = raw_item.get("type")
+                if typ in ACTIVITY_ITEM_TYPES:
+                    activity_turns.add(entry_turn)
+                if view == "messages" and typ not in CHAT_ITEM_TYPES:
+                    continue
+                if view == "activity" and typ not in ACTIVITY_ITEM_TYPES:
+                    continue
+                item = display_item(raw_item)
+                if (
+                    item is None
+                    or (view == "messages" and not item.get("text"))
+                    or (entry_turn, item["id"]) in seen_items
+                ):
+                    continue
+                seen_items.add((entry_turn, item["id"]))
                 if entry.get("outputDeferred"):
                     item["truncatedOutput"] = True
-                entries.append((turn_id, item, entry.get("startedAtMs")))
+                entries.append((entry_turn, item, entry.get("startedAtMs")))
             next_cursor = result.get("nextCursor")
             if next_cursor in seen_cursors:
                 raise Conflict("历史记录分页游标未推进，请重新打开会话。")
@@ -594,23 +620,35 @@ class SessionManager:
                 break
             seen_cursors.add(next_cursor)
         turns = {}
-        for turn_id, item, started_ms in reversed(entries):
-            cached = state.turns.get(turn_id, {})
+        for entry_turn, item, started_ms in reversed(entries):
+            cached = state.turns.get(entry_turn, {})
             turn = turns.setdefault(
-                turn_id,
+                entry_turn,
                 {
-                    "id": turn_id,
+                    "id": entry_turn,
                     "status": cached.get("status") or "unknown",
                     "startedAt": cached.get("startedAt")
                     or (started_ms / 1000 if isinstance(started_ms, (int, float)) else None),
                     "completedAt": cached.get("completedAt"),
                     "items": [],
+                    **(
+                        {"hasActivity": entry_turn in activity_turns or not cached or has_activity(cached)}
+                        if view == "messages"
+                        else {}
+                    ),
                 },
             )
             # Live items may contain more recent streaming content than the stored history.
             latest = next((i for i in cached.get("items", []) if i["id"] == item["id"]), None)
             turn["items"].append(latest or item)
         return {"turns": list(turns.values()), "nextCursor": next_cursor}
+
+    async def turn_activity(self, ident: str, turn_id: str, cursor: str | None, limit: int) -> dict:
+        page = await self.transcript(ident, cursor, limit, "activity", turn_id)
+        return {
+            "items": [item for turn in page["turns"] for item in turn["items"]],
+            "nextCursor": page["nextCursor"],
+        }
 
     async def item_content(self, ident: str, turn_id: str, item_id: str, field: str, offset: int):
         state = self.require(ident)

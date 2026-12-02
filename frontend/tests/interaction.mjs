@@ -75,7 +75,23 @@ try {
     id: 'live',
     status: 'completed',
     startedAt: Math.floor(Date.now() / 1000),
-    items: [{ id: 'm', type: 'agentMessage', text: markdown }],
+    items: [
+      {
+        id: 'fixture-command',
+        type: 'commandExecution',
+        text: 'Lazy fixture command',
+        output: 'Lazy fixture output',
+        status: 'completed',
+      },
+      {
+        id: 'fixture-diff',
+        type: 'fileChange',
+        text: 'fixture.py',
+        output: '+Lazy fixture diff',
+        status: 'completed',
+      },
+      { id: 'm', type: 'agentMessage', text: markdown },
+    ],
   }
   const first = {
     ...meta('one', 'Session one', 'a'.repeat(24)),
@@ -129,13 +145,17 @@ try {
     deleteCount = 0,
     modelUpdates = 0
   const transcriptCalls = []
+  const activityCalls = []
   let nativePageLag = 0
   let holdOlder = null
   const flatten = (turns) => turns.flatMap((turn) => turn.items.map((item) => ({ turn, item })))
+  const isMessage = (item) => item.type === 'agentMessage' || item.type === 'userMessage'
+  const messageRows = (turns) => flatten(turns).filter(({ item }) => isMessage(item))
   const groupRows = (rows) => {
     const turns = new Map()
     for (const { turn, item } of rows) {
-      if (!turns.has(turn.id)) turns.set(turn.id, { ...turn, items: [] })
+      if (!turns.has(turn.id))
+        turns.set(turn.id, { ...turn, hasActivity: turn.items.some((i) => !isMessage(i)), items: [] })
       turns.get(turn.id).items.push(item)
     }
     return [...turns.values()]
@@ -164,7 +184,9 @@ try {
         connected: true,
         restricted: fixtureRestricted,
         revision,
-        threads,
+        threads: threads.map(
+          ({ turns: _turns, pending: _pending, historyCursor: _cursor, ...summary }) => summary,
+        ),
         preferencesRevision: prefRevision,
       }
     else if (path === '/api/scan' && req.method() === 'POST') {
@@ -322,12 +344,20 @@ try {
       deleteCount++
       invalidate()
       data = { accepted: true }
+    } else if (path.endsWith('/activity')) {
+      const parts = path.split('/'),
+        id = parts.at(-4),
+        turnId = parts.at(-2)
+      activityCalls.push({ id, turnId })
+      const t = threads.find((t) => t.id === id).turns.find((t) => t.id === turnId)
+      data = { items: t.items.filter((item) => !isMessage(item)).slice(-30), nextCursor: null }
     } else if (path.endsWith('/transcript')) {
       const id = path.split('/').at(-2),
         params = new URL(req.url()).searchParams
       const limit = Number(params.get('limit')),
         cursor = params.get('cursor')
       assert.ok(limit >= 1 && limit <= 30)
+      assert.equal(params.get('view'), 'messages')
       if (!cursor) assert.equal(limit, 30)
       transcriptCalls.push({ id, cursor, limit })
       const t = threads.find((t) => t.id === id)
@@ -343,9 +373,9 @@ try {
               ],
               nextCursor: null,
             }
-          : { turns: [live], nextCursor: 'fixture-initial' }
+          : { turns: groupRows(messageRows([live])), nextCursor: 'fixture-initial' }
       } else {
-        const allRows = flatten(t.turns)
+        const allRows = messageRows(t.turns)
         const rows = !cursor && t === first && nativePageLag ? allRows.slice(0, -nativePageLag) : allRows
         const end = cursor ? rows.findIndex((r) => anchor(r) === cursor) : rows.length
         assert.ok(end >= 0, 'The earlier page cursor must remain anchored after live appends')
@@ -371,7 +401,8 @@ try {
       data = threads.find((t) => t.id === path.split('/').pop())
       if (data && path.startsWith('/api/v1/threads/')) {
         assert.equal(new URL(req.url()).searchParams.get('itemLimit'), '30')
-        data = { ...data, turns: groupRows(flatten(data.turns).slice(-30)) }
+        assert.equal(new URL(req.url()).searchParams.get('view'), 'messages')
+        data = { ...data, turns: groupRows(messageRows(data.turns).slice(-30)) }
       }
     } else {
       await route.fulfill({ status: 404, json: { detail: 'fixture not found' } })
@@ -433,6 +464,19 @@ try {
   await row('Session one').click()
   await page.getByRole('heading', { name: 'Fixture heading' }).waitFor()
   await assertReadableTranscript()
+  assert.equal(activityCalls.length, 0, 'Opening a session must not request execution records')
+  assert.equal(await page.locator('.tool-item').count(), 0)
+  assert.equal(await page.getByText('Lazy fixture command', { exact: true }).count(), 0)
+  const activity = page.locator('.turn-activity')
+  assert.equal(await activity.count(), 1, 'One compact activity button per turn')
+  await activity.getByRole('button', { name: '查看本轮执行记录' }).click()
+  await activity.getByText('Lazy fixture command', { exact: true }).first().waitFor()
+  assert.equal(activityCalls.length, 1)
+  assert.equal(await activity.locator('.tool-item').count(), 2)
+  await activity.locator('.tool-item').first().locator('summary').click()
+  await activity.getByText('Lazy fixture output', { exact: true }).waitFor()
+  await activity.getByRole('button', { name: '收起执行记录' }).click()
+  assert.equal(await page.locator('.tool-item').count(), 0)
   await page.getByRole('button', { name: '复制当前会话 ID' }).click()
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'one')
   await entry('Session two').getByRole('button', { name: '管理 Session two' }).click()
@@ -445,7 +489,8 @@ try {
   assert.equal(await page.locator('.markdown-body img').count(), 0)
   assert.equal(await page.locator('.markdown-body a[href^="javascript:"]').count(), 0)
   await page.locator('.code-block button').waitFor()
-  await page.getByRole('button', { name: /加载更早消息/ }).click()
+  if (!(await page.getByText('Earlier fixture message', { exact: true }).count()))
+    await page.getByRole('button', { name: /加载更早消息/ }).click()
   await page.getByText('Earlier fixture message', { exact: true }).waitFor()
   assert.equal(await page.getByRole('heading', { name: 'Fixture heading' }).count(), 1)
   // Create a group from the list, move a session, and fold it without closing the underlying session.
@@ -739,16 +784,18 @@ try {
         text: `Fixture command ${i}-${j}`,
         output: 'fixture output',
       })),
+      ...Array.from({ length: 5 }, (_, j) => ({
+        id: `commentary-${i}-${j}`,
+        type: 'agentMessage',
+        text: `Fixture commentary ${i}-${j}\n\n${'More readable text. '.repeat(j === 3 ? 400 : 35)}`,
+      })),
     ],
   }))
   invalidate()
   const transcript = page.locator('.transcript')
-  const rows = page.locator('.transcript .message, .transcript .tool-item')
+  const rows = page.locator('.transcript .message')
   const waitRows = (n) =>
-    page.waitForFunction(
-      (count) => document.querySelectorAll('.transcript .message,.transcript .tool-item').length === count,
-      n,
-    )
+    page.waitForFunction((count) => document.querySelectorAll('.transcript .message').length === count, n)
   const assertLatest = async () => {
     await page.waitForFunction(() => {
       const el = document.querySelector('.transcript')
@@ -785,6 +832,12 @@ try {
   await waitRows(30)
   await assertLatest()
   assert.equal(await rows.count(), 30, 'A long session initially renders only one page')
+  assert.equal(await page.locator('.transcript .tool-item').count(), 0)
+  assert.equal(
+    activityCalls.length,
+    1,
+    'Reopening or paging text never automatically fetches execution records',
+  )
   const previousRequests = transcriptCalls.length
   await page.locator('.history-more').evaluate((el) => el.click())
   await waitRows(60)

@@ -1,0 +1,72 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import ChatItem from './ChatItem.vue'
+import { request } from './api'
+import type { Item } from './types'
+
+const props = defineProps<{ threadId: string; turnId: string; time?: string; connected: boolean }>()
+const open = ref(false),
+  loaded = ref(false),
+  loading = ref(false),
+  error = ref('')
+const items = ref<Item[]>([]),
+  cursor = ref<string | null>(null)
+
+async function load(earlier = false) {
+  if (loading.value || !props.connected || (earlier && !cursor.value)) return
+  loading.value = true
+  error.value = ''
+  try {
+    const params = new URLSearchParams({ limit: '30' })
+    const previous = earlier ? cursor.value : null
+    if (previous) params.set('cursor', previous)
+    const page = await request<{ items: Item[]; nextCursor: string | null }>(
+      `/api/v1/threads/${encodeURIComponent(props.threadId)}/turns/${encodeURIComponent(props.turnId)}/activity?${params}`,
+    )
+    if (previous && page.nextCursor === previous) throw new Error('执行记录分页游标未推进。')
+    const merged = new Map<string, Item>()
+    for (const item of [...page.items, ...(earlier ? items.value : [])]) merged.set(item.id, item)
+    items.value = [...merged.values()]
+    cursor.value = page.nextCursor
+    loaded.value = true
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    loading.value = false
+  }
+}
+
+function toggle() {
+  open.value = !open.value
+  if (open.value && !loaded.value) void load()
+}
+</script>
+
+<template>
+  <div class="turn-activity">
+    <button class="outline activity-toggle" :aria-expanded="open" @click="toggle">
+      <span aria-hidden="true">{{ open ? '▾' : '▸' }}</span>
+      {{ open ? '收起执行记录' : '查看本轮执行记录' }}
+    </button>
+    <div v-if="open" class="activity-body">
+      <div class="activity-actions">
+        <button v-if="cursor" class="outline" :disabled="loading || !connected" @click="load(true)">
+          加载更早执行记录
+        </button>
+        <button class="outline" :disabled="loading || !connected" @click="load()">刷新执行记录</button>
+      </div>
+      <p v-if="loading" class="muted small" role="status">正在加载执行记录…</p>
+      <p v-if="error" class="error small" role="alert">{{ error }}</p>
+      <p v-if="!connected && !loaded" class="muted small">后台未连接，暂时无法加载。</p>
+      <p v-if="loaded && !items.length && !cursor" class="muted small">本轮暂无可用执行记录。</p>
+      <ChatItem
+        v-for="item in items"
+        :key="item.id"
+        :item="item"
+        :thread-id="threadId"
+        :turn-id="turnId"
+        :time="time"
+      />
+    </div>
+  </div>
+</template>
