@@ -326,7 +326,29 @@ try {
       data = { items: [{ id: 'child-fixture', title: 'Fixture child', status: 'idle' }] }
     else if (path === '/api/v1/threads/created-fixture/goal')
       data = { goal: { objective: 'Fixture goal', status: 'active', tokensUsed: 10 } }
-    else if (path === '/api/v1/threads/one/queue') {
+    else if (path === '/api/v1/threads/one/history-search') {
+      const body = req.postDataJSON()
+      assert.equal(body.query, '测试提示词')
+      data = body.cursor
+        ? { matches: [], scanned: 5, partialCount: 0, nextCursor: null }
+        : {
+            matches: [
+              {
+                turnId: 'fixture-old-turn',
+                itemId: 'fixture-old-message',
+                role: 'user',
+                excerpt: '历史测试提示词',
+                startedAtMs: 1760000000000,
+              },
+            ],
+            scanned: 20,
+            partialCount: 0,
+            nextCursor: 'fixture-search-next',
+          }
+    } else if (path === '/api/v1/threads/one/items/fixture-old-message') {
+      assert.equal(new URL(req.url()).searchParams.get('turnId'), 'fixture-old-turn')
+      data = { text: '完整历史测试提示词', nextOffset: null, totalLength: 9 }
+    } else if (path === '/api/v1/threads/one/queue') {
       if (req.method() === 'POST') {
         const body = req.postDataJSON()
         assert.ok(body.operationId)
@@ -546,6 +568,16 @@ try {
   await page.getByRole('button', { name: '查找消息', exact: true }).click()
   await page.getByLabel('查找已加载消息').fill('测试提示词')
   await page.locator('.message.user.message-match').waitFor()
+  assert.equal(transcriptCalls.length, requestsBeforeSearch)
+  await page.getByRole('button', { name: '搜索更早历史', exact: true }).click()
+  const historical = page.getByRole('dialog', { name: '搜索会话历史' })
+  await historical.getByRole('button', { name: '开始搜索' }).click()
+  await historical.getByText('历史测试提示词', { exact: true }).waitFor()
+  await historical.getByRole('button', { name: '查看原消息' }).click()
+  await historical.getByText('完整历史测试提示词', { exact: true }).waitFor()
+  await historical.getByRole('button', { name: '继续搜索更早历史' }).click()
+  await historical.getByText(/已扫描 25 项/).waitFor()
+  await historical.getByRole('button', { name: '关闭历史搜索' }).click()
   assert.equal(transcriptCalls.length, requestsBeforeSearch)
   await page.getByRole('button', { name: '关闭消息查找' }).click()
   const templateInput = page.getByLabel('会话消息输入')

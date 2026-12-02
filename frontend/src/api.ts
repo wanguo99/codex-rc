@@ -73,7 +73,9 @@ export async function request<T>(
   const isOperation =
     body !== undefined &&
     (path === '/api/v1/threads' ||
-      /\/(message|interrupt|answer|archive|unarchive|settings|queue|reorder|start|resume)$/.test(path) ||
+      /\/(message|interrupt|answer|archive|unarchive|settings|queue|reorder|start|resume|fork|compact)$/.test(
+        path,
+      ) ||
       (/\/api\/v1\/threads\//.test(path) && ['PATCH', 'DELETE'].includes(method)))
   let id: string | undefined
   if (isOperation) {
@@ -87,18 +89,20 @@ export async function request<T>(
     persist()
     body = { ...(body as object), operationId: id }
   }
+  const readOnly =
+    method === 'GET' || (method === 'POST' && /^\/api\/v1\/threads\/[^/]+\/history-search$/.test(path))
   let response: Response
   try {
     response = await fetch(path, {
       credentials: 'same-origin',
       method,
-      ...(signal && method === 'GET' ? { signal } : {}),
+      ...(signal && readOnly ? { signal } : {}),
       ...(body !== undefined
         ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
         : {}),
     })
   } catch (e) {
-    if (signal?.aborted && method === 'GET') throw e
+    if (signal?.aborted && readOnly) throw e
     throw new ApiError(id ? '网络异常，操作结果可能未知，请勿重复操作。' : '网络连接异常。', 0, id)
   }
   let result: Record<string, unknown>

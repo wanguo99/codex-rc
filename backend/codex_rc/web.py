@@ -21,6 +21,8 @@ from .usage import Usage
 from .preferences import Preferences, PreferenceWrite
 from .events import state_event
 from .queue import NativeQueue
+from .history_search import HistorySearch
+from .advanced_lifecycle import AdvancedLifecycle
 from .notifications import Push, Subscription
 from .workspaces import Workspaces
 from .attachments import image_inputs
@@ -33,6 +35,7 @@ from .schemas import (
     SavedPage,
     OperationResponse,
     ErrorResponse,
+    HistorySearchPage,
 )
 from .domain import TRANSCRIPT_PAGE_SIZE, TRANSCRIPT_MAX_PAGE_SIZE
 from . import __version__
@@ -85,6 +88,15 @@ class QueueBody(OperationBody):
     expectedSnapshot: str | None = Field(default=None, min_length=32, max_length=32, pattern="^[0-9a-f]{32}$")
 
 
+class SearchBody(StrictBody):
+    query: str = Field(min_length=1, max_length=300)
+    cursor: str | None = Field(default=None, max_length=16384)
+
+
+class ForkBody(OperationBody):
+    turnId: str = Field(min_length=1, max_length=128)
+
+
 class CreateThread(OperationBody):
     workspaceId: str = Field(min_length=1, max_length=128)
 
@@ -110,6 +122,8 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     operations = Operations(auth)
     lifecycle = Lifecycle(manager)
     native_queue = NativeQueue(manager)
+    history_search = HistorySearch(manager)
+    advanced = AdvancedLifecycle(manager)  # Runtime gate stays closed until dedicated real validation.
     workspaces = Workspaces(manager, config.workspaces)
     usage = Usage(manager)
     preferences = Preferences(auth, manager, usage)
@@ -456,6 +470,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         return {
             "version": __version__,
             "protocolTarget": "0.173.0",
+            "advancedLifecycle": advanced.availability(),
             "permissions": sorted(ROLES[identity.role]),
             "connected": manager.connected and manager.synchronized,
         }
@@ -702,6 +717,36 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     ):
         require_auth(request)
         return thread(ident).detail(itemLimit, view == "messages")
+
+    @app.post("/api/v1/threads/{ident}/fork", response_model=OperationResponse)
+    async def fork_thread(ident: str, body: ForkBody, request: Request):
+        require_auth(request, "manage")
+        thread(ident)
+        advanced.gate()
+        return await execute(
+            request, body, f"thread.fork:{ident}", "manage", lambda op: advanced.fork(ident, body.turnId)
+        )
+
+    @app.post("/api/v1/threads/{ident}/compact", response_model=OperationResponse)
+    async def compact_thread(ident: str, body: OperationBody, request: Request):
+        require_auth(request, "manage")
+        thread(ident)
+        advanced.gate()
+        return await execute(
+            request,
+            body,
+            f"thread.compact:{ident}",
+            "manage",
+            lambda op: advanced.compact(ident),
+            pending=True,
+        )
+
+    @app.post("/api/v1/threads/{ident}/history-search", response_model=HistorySearchPage)
+    async def search_history(ident: str, body: SearchBody, request: Request):
+        identity = require_auth(request)
+        thread(ident)
+        async with history_slot(identity):
+            return await history_search.page(ident, body.query, body.cursor)
 
     @app.get("/api/v1/threads/{ident}/transcript", response_model=TranscriptPage)
     async def transcript(

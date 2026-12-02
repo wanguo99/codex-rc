@@ -22,6 +22,7 @@ import SessionLibrary from './SessionLibrary.vue'
 import { applyBatch, type BatchAction } from './sessionSelection'
 import { resetQuota } from './quotaStore'
 import MessageSearchPanel from './MessageSearchPanel.vue'
+import HistorySearchPanel from './HistorySearchPanel.vue'
 import { findMessages, messageKey } from './messageSearch'
 import { copyText } from './markdown'
 import { loadPreferences, savePreferences, UNGROUPED } from './preferences'
@@ -145,6 +146,7 @@ let transcriptGeneration = 0,
   previousScrollTop = 0,
   adjustingHistory = false,
   touchStartY: number | null = null
+const showHistorySearch = ref(false)
 const messageSearchOpen = ref(false),
   messageQuery = ref(''),
   activeMatch = ref('')
@@ -156,10 +158,29 @@ function searchFromMenu() {
   messageSearchOpen.value = true
 }
 function closeMessageSearch(focus = true) {
+  showHistorySearch.value = false
   messageSearchOpen.value = false
   messageQuery.value = ''
   activeMatch.value = ''
   if (focus) void nextTick(() => searchButton.value?.focus({ preventScroll: true }))
+}
+async function locateHistory(turnId: string, itemId: string, query: string) {
+  const loaded = visibleTurns.value.some(
+    (turn) => turn.id === turnId && turn.items.some((item) => item.id === itemId),
+  )
+  if (!loaded) {
+    showToast('该消息尚未加载，请使用查看原消息。')
+    return
+  }
+  messageQuery.value = query
+  await nextTick()
+  const index = messageMatches.value.findIndex((m) => m.key === messageKey(turnId, itemId))
+  if (index < 0) {
+    showToast('该消息只加载了节选，请使用查看原消息。')
+    return
+  }
+  showHistorySearch.value = false
+  void jumpMatch(index)
 }
 async function jumpMatch(index: number) {
   const matches = messageMatches.value
@@ -1333,7 +1354,10 @@ function escapeKey(event: KeyboardEvent) {
     return
   }
   if (event.key !== 'Escape') return
-  if (showLibrary.value) {
+  if (showHistorySearch.value) {
+    showHistorySearch.value = false
+    event.preventDefault()
+  } else if (showLibrary.value) {
     showLibrary.value = false
     event.preventDefault()
   } else if (showOperations.value) {
@@ -1870,7 +1894,7 @@ function queuedDone(text: string) {
             {{ isHidden(current.id) ? '恢复显示' : '隐藏会话' }}
           </button>
         </div>
-        <ThreadDetails :thread="current" :connected="state.connected" /><button
+        <ThreadDetails :thread="current" :connected="state.connected" :turns="visibleTurns" /><button
           class="outline"
           @click="exportVisible"
         >
@@ -1906,6 +1930,7 @@ function queuedDone(text: string) {
           :index="matchIndex"
           @step="jumpMatch(matchIndex + $event)"
           @close="closeMessageSearch()"
+          @history="showHistorySearch = true"
         />
         <div :key="current.id" class="transcript-wrap">
           <div
@@ -2226,6 +2251,15 @@ function queuedDone(text: string) {
         </footer>
       </section>
     </div>
+    <HistorySearchPanel
+      v-if="showHistorySearch && current"
+      :key="current.id"
+      :thread-id="current.id"
+      :initial-query="messageQuery"
+      :connected="state.connected"
+      @close="showHistorySearch = false"
+      @locate="locateHistory"
+    />
     <SessionLibrary
       v-if="showLibrary"
       :threads="libraryThreads"

@@ -418,6 +418,40 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/threads/{ident}/compact': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Compact Thread */
+    post: operations['compact_thread_api_v1_threads__ident__compact_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/threads/{ident}/fork': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Fork Thread */
+    post: operations['fork_thread_api_v1_threads__ident__fork_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/threads/{ident}/goal': {
     parameters: {
       query?: never
@@ -429,6 +463,23 @@ export interface paths {
     get: operations['goal_api_v1_threads__ident__goal_get']
     put?: never
     post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/threads/{ident}/history-search': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Search History */
+    post: operations['search_history_api_v1_threads__ident__history_search_post']
     delete?: never
     options?: never
     head?: never
@@ -782,12 +833,50 @@ export interface components {
       /** Requestid */
       requestId: string
     }
+    /** ForkBody */
+    ForkBody: {
+      /** Operationid */
+      operationId?: string | null
+      /** Turnid */
+      turnId: string
+    }
     /** Group */
     Group: {
       /** Id */
       id: string
       /** Label */
       label: string
+    }
+    /** HistoryMatch */
+    HistoryMatch: {
+      /** Completedatms */
+      completedAtMs?: number | null
+      /** Excerpt */
+      excerpt: string
+      /** Itemid */
+      itemId: string
+      /** Role */
+      role: string
+      /** Startedatms */
+      startedAtMs?: number | null
+      /** Turnid */
+      turnId: string
+    }
+    /** HistorySearchPage */
+    HistorySearchPage: {
+      /**
+       * Limitreached
+       * @default false
+       */
+      limitReached: boolean
+      /** Matches */
+      matches: components['schemas']['HistoryMatch'][]
+      /** Nextcursor */
+      nextCursor?: string | null
+      /** Partialcount */
+      partialCount: number
+      /** Scanned */
+      scanned: number
     }
     /** Interrupt */
     Interrupt: {
@@ -946,6 +1035,13 @@ export interface components {
       nextCursor?: string | null
       /** Threads */
       threads: components['schemas']['ThreadSummary'][]
+    }
+    /** SearchBody */
+    SearchBody: {
+      /** Cursor */
+      cursor?: string | null
+      /** Query */
+      query: string
     }
     /** SettingsBody */
     SettingsBody: {
@@ -3428,6 +3524,166 @@ export interface operations {
       }
     }
   }
+  compact_thread_api_v1_threads__ident__compact_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        ident: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OperationBody']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OperationResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  fork_thread_api_v1_threads__ident__fork_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        ident: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ForkBody']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OperationResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
   goal_api_v1_threads__ident__goal_get: {
     parameters: {
       query?: never
@@ -3446,6 +3702,86 @@ export interface operations {
         }
         content: {
           'application/json': unknown
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  search_history_api_v1_threads__ident__history_search_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        ident: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SearchBody']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HistorySearchPage']
         }
       }
       /** @description Unauthorized */

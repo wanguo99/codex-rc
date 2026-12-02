@@ -74,6 +74,23 @@ class TranscriptPage(BaseModel):
     nextCursor: str | None = None
 
 
+class HistoryMatch(BaseModel):
+    turnId: str
+    itemId: str
+    role: str
+    excerpt: str
+    startedAtMs: int | None = None
+    completedAtMs: int | None = None
+
+
+class HistorySearchPage(BaseModel):
+    matches: list[HistoryMatch]
+    scanned: int
+    partialCount: int
+    limitReached: bool = False
+    nextCursor: str | None = None
+
+
 class ActivityPage(BaseModel):
     items: list[ItemView]
     nextCursor: str | None = None
