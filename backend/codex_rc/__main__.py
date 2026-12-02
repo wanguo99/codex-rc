@@ -17,6 +17,8 @@ def main():
         access_log=False,
         proxy_headers=False,
         ws_max_size=128 * 1024,
+        limit_concurrency=128,
+        backlog=128,
         timeout_graceful_shutdown=5,
         log_level="info",
     )

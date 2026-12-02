@@ -146,6 +146,7 @@ codex resume --remote unix:// <会话ID>
 | `CODEX_RC_TLS_CERT`、`CODEX_RC_TLS_KEY` | TLS 证书及私钥文件 |
 | `CODEX_RC_SOCKET` | 共享后台 Unix Socket；默认根据 `CODEX_HOME` 查找 |
 | `CODEX_RC_PORT` | 服务监听端口，默认 6201 |
+| `CODEX_RC_HSTS_SECONDS` | 默认为 0（开发证书不强制 HSTS）；正式可信 HTTPS 域名部署并确认信任链后按需设置，例如 `31536000` |
 
 ## 验证
 

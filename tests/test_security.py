@@ -1,8 +1,12 @@
+import asyncio
 import tempfile
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import AsyncMock
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+from httpx import AsyncClient, ASGITransport
 from codex_rc.auth import Auth
 from codex_rc.config import Config
 from codex_rc.sessions import SessionManager, ThreadState, Pending, Conflict
@@ -26,6 +30,7 @@ class SecurityTests(unittest.TestCase):
             Path("/unused"),
             frozenset({"fixture"}),
             session_db=Path(self.tmp.name) / "state.db",
+            hsts_seconds=31536000,
         )
         self.manager = SessionManager(config.socket, config.allowlist)
         self.manager.states["fixture"] = ThreadState("fixture", {"id": "fixture", "status": {"type": "idle"}})
@@ -34,6 +39,30 @@ class SecurityTests(unittest.TestCase):
         self.owner.post("/api/login", json={"password": SECRET}, headers=HEADERS).raise_for_status()
         self.addCleanup(self.tmp.cleanup)
         self.addCleanup(self.owner.close)
+
+    def test_security_headers_on_early_rejection_and_normal_response(self):
+        rejected = self.owner.post("/api/logout", json={})
+        self.assertEqual(rejected.status_code, 403)
+        self.assertEqual(rejected.json()["code"], "HTTP_403")
+        for response in (rejected, self.owner.get("/api/session")):
+            self.assertEqual(response.headers["cache-control"], "no-store")
+            self.assertEqual(response.headers["x-frame-options"], "DENY")
+            self.assertEqual(response.headers["strict-transport-security"], "max-age=31536000")
+            self.assertIn("camera=()", response.headers["permissions-policy"])
+
+    def test_websocket_per_device_limit_releases_on_disconnect(self):
+        with ExitStack() as stack:
+            for _ in range(4):
+                ws = stack.enter_context(
+                    self.owner.websocket_connect("wss://localhost:6201/api/v1/events", headers=HEADERS)
+                )
+                self.assertEqual(ws.receive_json()["type"], "state.snapshot")
+            with self.assertRaises(WebSocketDisconnect) as rejected:
+                with self.owner.websocket_connect("wss://localhost:6201/api/v1/events", headers=HEADERS):
+                    pass
+            self.assertEqual(rejected.exception.code, 1013)
+        with self.owner.websocket_connect("wss://localhost:6201/api/v1/events", headers=HEADERS) as ws:
+            self.assertEqual(ws.receive_json()["type"], "state.snapshot")
 
     def test_pairing_one_use_read_only_revocation(self):
         code = self.owner.post(
@@ -130,3 +159,46 @@ class SafetyStateTests(unittest.TestCase):
             store.begin(identity, "fixture-op", "message", {"text": "fixture"})
             again = Operations(Auth(SECRET, path))
             self.assertEqual(again.get(identity, "fixture-op")["state"], "unknown")
+
+
+class HistoryLimitTests(unittest.IsolatedAsyncioTestCase):
+    async def test_expensive_reads_have_device_budget_and_release(self):
+        config = Config(
+            Path("/unused"),
+            SECRET,
+            frozenset({ORIGIN}),
+            Path("/unused"),
+            Path("/unused"),
+            Path("/unused"),
+            frozenset({"fixture"}),
+        )
+        manager = SessionManager(config.socket, config.allowlist)
+        manager.states["fixture"] = ThreadState("fixture", {"id": "fixture", "status": {"type": "idle"}})
+        app = create_app(config, manager, autostart=False)
+        self.addCleanup(app.state.auth.close)
+        released = asyncio.Event()
+        full = asyncio.Event()
+        calls = 0
+
+        async def blocked(*_):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                full.set()
+            await released.wait()
+            return {"turns": [], "nextCursor": None}
+
+        manager.transcript = blocked
+        async with AsyncClient(transport=ASGITransport(app=app), base_url=ORIGIN) as client:
+            (await client.post("/api/login", json={"password": SECRET}, headers=HEADERS)).raise_for_status()
+            path = "/api/v1/threads/fixture/transcript"
+            tasks = [asyncio.create_task(client.get(path)) for _ in range(2)]
+            try:
+                await asyncio.wait_for(full.wait(), 3)
+                self.assertEqual((await client.get(path)).status_code, 429)
+                self.assertEqual(calls, 2)
+            finally:
+                released.set()
+                results = await asyncio.gather(*tasks)
+            self.assertEqual([r.status_code for r in results], [200, 200])
+            self.assertEqual((await client.get(path)).status_code, 200)

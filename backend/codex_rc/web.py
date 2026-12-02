@@ -116,6 +116,23 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     manager.on_thread_deleted = preferences.remove_thread
     manager.on_resolved = lambda ident: operations.update(ident, "confirmed")
     manager.on_disconnect = operations.disconnected
+    history_requests: dict[str, int] = {}
+    device_watchers: dict[str, int] = {}
+
+    @asynccontextmanager
+    async def history_slot(identity: Identity):
+        device = identity.device_id
+        if history_requests.get(device, 0) >= 2 or sum(history_requests.values()) >= 8:
+            raise HTTPException(429, "历史读取请求过多，请稍后重试。")
+        history_requests[device] = history_requests.get(device, 0) + 1
+        try:
+            async with asyncio.timeout(20):
+                yield
+        finally:
+            if history_requests[device] == 1:
+                history_requests.pop(device)
+            else:
+                history_requests[device] -= 1
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -152,33 +169,43 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     app.state.manager = manager
     app.state.auth = auth
 
-    @app.middleware("http")
-    async def headers(request: Request, call_next):
-        if request.method not in ("GET", "HEAD", "POST", "PATCH", "DELETE"):
-            return JSONResponse({"detail": "Method not allowed"}, status_code=405)
-        if request.method not in ("GET", "HEAD") and request.headers.get("origin") not in config.origins:
-            return JSONResponse(
-                {"detail": "Access from an untrusted origin is not allowed."}, status_code=403
-            )
-        if request.method not in ("GET", "HEAD"):
-            try:
-                length = int(request.headers.get("content-length", "0"))
-            except ValueError:
-                return JSONResponse({"detail": "Invalid body length"}, status_code=400)
-            max_body = 3 * 1024 * 1024 if request.url.path.endswith(("/message", "/messages")) else 128 * 1024
-            if length < 0 or length > max_body or request.headers.get("transfer-encoding"):
-                return JSONResponse({"detail": "Request body is too large"}, status_code=413)
-        response = await call_next(request)
+    def protect(response):
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
+        if config.hsts_seconds:
+            response.headers["Strict-Transport-Security"] = f"max-age={config.hsts_seconds}"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' "
             + " ".join(o.replace("https://", "wss://", 1) for o in config.origins)
             + "; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         )
         return response
+
+    def reject(status: int, detail: str):
+        return protect(
+            JSONResponse(
+                {"detail": detail, "code": f"HTTP_{status}", "requestId": str(uuid4())}, status_code=status
+            )
+        )
+
+    @app.middleware("http")
+    async def headers(request: Request, call_next):
+        if request.method not in ("GET", "HEAD", "POST", "PATCH", "DELETE"):
+            return reject(405, "Method not allowed")
+        if request.method not in ("GET", "HEAD") and request.headers.get("origin") not in config.origins:
+            return reject(403, "Access from an untrusted origin is not allowed.")
+        if request.method not in ("GET", "HEAD"):
+            try:
+                length = int(request.headers.get("content-length", "0"))
+            except ValueError:
+                return reject(400, "Invalid body length")
+            max_body = 3 * 1024 * 1024 if request.url.path.endswith(("/message", "/messages")) else 128 * 1024
+            if length < 0 or length > max_body or request.headers.get("transfer-encoding"):
+                return reject(413, "Request body is too large")
+        return protect(await call_next(request))
 
     def require_auth(request: Request, permission: str = "read") -> Identity:
         identity = auth.identity(request.cookies.get(COOKIE))
@@ -547,9 +574,10 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         anchor: str | None = Query(default=None, max_length=128),
         cursor: str | None = Query(default=None, max_length=8192),
     ):
-        require_auth(request)
+        identity = require_auth(request)
         thread(ident)
-        return await manager.earlier_items(ident, turn_id, anchor, cursor)
+        async with history_slot(identity):
+            return await manager.earlier_items(ident, turn_id, anchor, cursor)
 
     @app.get("/api/v1/threads/{ident}/items/{item_id}")
     async def item_content(
@@ -560,10 +588,11 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         field: str = Query(default="text", pattern="^(text|output)$"),
         offset: int = Query(default=0, ge=0, le=10000000),
     ):
-        require_auth(request)
+        identity = require_auth(request)
         thread(ident)
         try:
-            return await manager.item_content(ident, turnId, item_id, field, offset)
+            async with history_slot(identity):
+                return await manager.item_content(ident, turnId, item_id, field, offset)
         except KeyError:
             raise HTTPException(404, "内容不可用。") from None
 
@@ -668,9 +697,10 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         limit: int = Query(default=TRANSCRIPT_PAGE_SIZE, ge=1, le=TRANSCRIPT_MAX_PAGE_SIZE),
         view: Literal["all", "messages"] = "all",
     ):
-        require_auth(request)
+        identity = require_auth(request)
         thread(ident)
-        return await manager.transcript(ident, cursor, limit, view)
+        async with history_slot(identity):
+            return await manager.transcript(ident, cursor, limit, view)
 
     @app.get("/api/v1/threads/{ident}/turns/{turn_id}/activity", response_model=ActivityPage)
     async def turn_activity(
@@ -680,9 +710,10 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         cursor: str | None = Query(default=None, max_length=8192),
         limit: int = Query(default=TRANSCRIPT_PAGE_SIZE, ge=1, le=TRANSCRIPT_MAX_PAGE_SIZE),
     ):
-        require_auth(request)
+        identity = require_auth(request)
         thread(ident)
-        return await manager.turn_activity(ident, turn_id, cursor, limit)
+        async with history_slot(identity):
+            return await manager.turn_activity(ident, turn_id, cursor, limit)
 
     @app.get("/api/v1/threads/{ident}/interactions")
     @app.get("/api/threads/{ident}/requests")
@@ -696,9 +727,10 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     async def history(
         ident: str, request: Request, cursor: str | None = Query(default=None, max_length=8192)
     ):
-        require_auth(request)
+        identity = require_auth(request)
         thread(ident)
-        return await manager.history(ident, cursor)
+        async with history_slot(identity):
+            return await manager.history(ident, cursor)
 
     @app.post("/api/v1/threads/{ident}/messages", response_model=OperationResponse)
     @app.post("/api/threads/{ident}/message", response_model=OperationResponse)
@@ -755,13 +787,32 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     @app.websocket("/api/events")
     async def events(ws: WebSocket):
         token = ws.cookies.get(COOKIE)
-        if ws.headers.get("origin") not in config.origins or not auth.valid(token):
+        identity = auth.identity(token)
+        if ws.headers.get("origin") not in config.origins or identity is None:
             await ws.close(code=1008)
             return
-        if len(manager.watchers) >= 32:
+        try:
+            auth.limit(identity)
+        except HTTPException:
             await ws.close(code=1013)
             return
-        await ws.accept()
+        device = identity.device_id
+        if sum(device_watchers.values()) >= 32 or device_watchers.get(device, 0) >= 4:
+            await ws.close(code=1013)
+            return
+        device_watchers[device] = device_watchers.get(device, 0) + 1
+
+        def release_device():
+            if device_watchers[device] == 1:
+                device_watchers.pop(device)
+            else:
+                device_watchers[device] -= 1
+
+        try:
+            await ws.accept()
+        except BaseException:
+            release_device()
+            raise
         queue: asyncio.Queue = asyncio.Queue(maxsize=1)
         manager.watchers.add(queue)
         queue.put_nowait(manager.revision)
@@ -793,6 +844,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         except (WebSocketDisconnect, RuntimeError, OSError, TimeoutError):
             pass
         finally:
+            release_device()
             receive.cancel()
             await asyncio.gather(receive, return_exceptions=True)
             manager.watchers.discard(queue)

@@ -21,6 +21,7 @@ class Config:
     session_db: Path | None = None
     push_contact: str | None = None
     workspaces: tuple[Path, ...] = ()
+    hsts_seconds: int = 0
 
     @classmethod
     def from_env(cls) -> Config:
@@ -33,6 +34,9 @@ class Config:
         if len(token) < 24:
             raise ValueError("Use a random access token of at least 24 characters.")
         port = int(os.environ.get("CODEX_RC_PORT", "6201"))
+        hsts_seconds = int(os.environ.get("CODEX_RC_HSTS_SECONDS", "0"))
+        if not 0 <= hsts_seconds <= 63072000:
+            raise ValueError("CODEX_RC_HSTS_SECONDS must be between 0 and 63072000.")
         origins = frozenset(
             x.strip().rstrip("/")
             for x in os.environ.get(
@@ -75,6 +79,7 @@ class Config:
             port=port,
             session_db=private / "remember-sessions.sqlite3",
             push_contact=os.environ.get("CODEX_RC_PUSH_CONTACT") or None,
+            hsts_seconds=hsts_seconds,
             workspaces=tuple(
                 Path(x).expanduser()
                 for x in os.environ.get("CODEX_RC_WORKSPACES", "").split(os.pathsep)
