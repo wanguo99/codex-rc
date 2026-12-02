@@ -34,8 +34,8 @@ markdown.validateLink = (url) => /^https?:\/\//i.test(url)
 markdown.renderer.rules.image = (tokens, idx) => markdown.utils.escapeHtml(tokens[idx].content || '[图片]')
 // Keep wide tables scrollable with a keyboard as well as touch, without fetching resources.
 markdown.renderer.rules.table_open = () =>
-  '<div class="table-scroll" role="region" aria-label="表格，可横向滚动" tabindex="0"><table>'
-markdown.renderer.rules.table_close = () => '</table></div>'
+  '<div class="table-wrap"><button class="outline table-open" type="button" data-open-table="true">阅读表格</button><div class="table-scroll" role="region" aria-label="表格，可横向滚动" tabindex="0"><table>'
+markdown.renderer.rules.table_close = () => '</table></div></div>'
 const linkOpen =
   markdown.renderer.rules.link_open ??
   ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options))
@@ -90,6 +90,7 @@ export function renderMarkdown(text: string): string {
       'rel',
       'type',
       'data-copy-code',
+      'data-open-table',
       'start',
       'role',
       'aria-label',

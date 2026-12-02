@@ -1,6 +1,6 @@
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 from codex_rc.sessions import SessionManager, ThreadState, Conflict
 from codex_rc.lifecycle import Lifecycle
 from codex_rc.usage import Usage
@@ -117,6 +117,17 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sum(x[0] == "account/rateLimits/read" for x in self.calls), 1)
         self.m.event({"method": "account/updated", "params": {}}, 1)
         await self.service.limits()
+        self.assertEqual(sum(x[0] == "account/rateLimits/read" for x in self.calls), 2)
+
+    async def test_quota_events_do_not_shorten_auto_refresh_interval(self):
+        with patch("codex_rc.usage.monotonic", return_value=100):
+            await self.service.limits()
+        self.m.event({"method": "account/rateLimits/updated", "params": {}}, 1)
+        with patch("codex_rc.usage.monotonic", return_value=120):
+            await self.service.limits()
+        self.assertEqual(sum(x[0] == "account/rateLimits/read" for x in self.calls), 1)
+        with patch("codex_rc.usage.monotonic", return_value=131):
+            await self.service.limits()
         self.assertEqual(sum(x[0] == "account/rateLimits/read" for x in self.calls), 2)
 
     async def test_usage_and_settings_events(self):

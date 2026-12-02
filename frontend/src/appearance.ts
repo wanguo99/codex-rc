@@ -1,14 +1,22 @@
 export type StatusField = 'model' | 'git' | 'context' | 'quota' | 'connection'
+export type ReadingMode = 'text' | 'summary' | 'manual'
 export interface Appearance {
   theme: 'system' | 'light' | 'dark'
   width: number
   statusFields: StatusField[]
   renderAllMessages: boolean
+  readingMode: ReadingMode
 }
 export const STATUS_FIELDS: StatusField[] = ['model', 'git', 'context', 'quota', 'connection']
 const KEY = 'codex-rc.appearance.v1'
 export function defaults(): Appearance {
-  return { theme: 'system', width: 348, statusFields: [...STATUS_FIELDS], renderAllMessages: false }
+  return {
+    theme: 'system',
+    width: 348,
+    statusFields: [...STATUS_FIELDS],
+    renderAllMessages: false,
+    readingMode: 'text',
+  }
 }
 export function loadAppearance(): Appearance {
   try {
@@ -20,6 +28,7 @@ export function loadAppearance(): Appearance {
         ? [...new Set<StatusField>(data.statusFields.filter((x: StatusField) => STATUS_FIELDS.includes(x)))]
         : [...STATUS_FIELDS],
       renderAllMessages: data.renderAllMessages === true,
+      readingMode: ['text', 'summary', 'manual'].includes(data.readingMode) ? data.readingMode : 'text',
     }
   } catch {
     return defaults()

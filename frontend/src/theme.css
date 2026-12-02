@@ -560,3 +560,31 @@
 .request-heading {
   flex-wrap: wrap;
 }
+.table-wrap {
+  position: relative;
+}
+.table-open {
+  margin: 4px 0;
+  font-size: 12px;
+}
+.table-wrap:not(.wide-table) .table-open {
+  display: none;
+}
+.activity-summary {
+  display: block;
+  margin-top: 4px;
+}
+.menu-reading {
+  display: grid;
+  gap: 5px;
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.menu-reading select {
+  min-width: 0;
+}
+
+.history-label {
+  color: var(--muted);
+}

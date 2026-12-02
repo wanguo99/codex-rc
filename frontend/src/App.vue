@@ -13,13 +13,14 @@ import ThreadDetails from './ThreadDetails.vue'
 import OperationsPanel from './OperationsPanel.vue'
 import TurnActivity from './TurnActivity.vue'
 import TranscriptBlock from './TranscriptBlock.vue'
-import { loadAppearance, saveAppearance, type Appearance } from './appearance'
+import { loadAppearance, saveAppearance, type Appearance, type ReadingMode } from './appearance'
 import { usePreferencesSync } from './preferencesSync'
 import { request, ApiError, clearOperations, setOperationScope, opaqueId } from './api'
 import ChatItem from './ChatItem.vue'
 import ComposerInput from './ComposerInput.vue'
 import SessionLibrary from './SessionLibrary.vue'
 import { applyBatch, type BatchAction } from './sessionSelection'
+import { resetQuota } from './quotaStore'
 import MessageSearchPanel from './MessageSearchPanel.vue'
 import { findMessages, messageKey } from './messageSearch'
 import { copyText } from './markdown'
@@ -70,6 +71,7 @@ const scanBusy = ref(false),
 const isMobile = ref(window.innerWidth <= 760),
   prefs = ref(loadPreferences())
 const preferenceSync = usePreferencesSync(prefs)
+const readingOverrides = ref<Record<string, ReadingMode>>({})
 const appearance = ref(loadAppearance()),
   showAppearance = ref(false)
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
@@ -138,6 +140,7 @@ const visibleTurns = ref<Turn[]>([]),
   historyLoading = ref(false),
   historyError = ref(''),
   historyGap = ref(false)
+let transcriptAbort = new AbortController()
 let transcriptGeneration = 0,
   previousScrollTop = 0,
   adjustingHistory = false,
@@ -183,6 +186,8 @@ watch(messageMatches, (matches) => {
   else if (!matches.length) activeMatch.value = ''
 })
 function resetTranscript() {
+  transcriptAbort.abort()
+  transcriptAbort = new AbortController()
   closeMessageSearch(false)
   transcriptGeneration++
   visibleTurns.value = []
@@ -211,6 +216,22 @@ let refreshing = false,
 
 const chatVisible = computed(() => !isMobile.value || mobileChat.value)
 const current = computed(() => (detail.value?.id === selected.value ? detail.value : null))
+const readingMode = computed(
+  () => (selected.value && readingOverrides.value[selected.value]) || appearance.value.readingMode,
+)
+function setReadingMode(event: Event) {
+  const id = rowMenu.value
+  if (!id) return
+  const mode = (event.target as HTMLSelectElement).value
+  if (mode === 'default') delete readingOverrides.value[id]
+  else if (['text', 'summary', 'manual'].includes(mode)) {
+    if (Object.keys(readingOverrides.value).length >= 200 && !readingOverrides.value[id]) {
+      showToast('会话阅读覆盖项已达上限')
+      return
+    }
+    readingOverrides.value[id] = mode as ReadingMode
+  }
+}
 const isPinned = (id: string) => prefs.value.pins.includes(id)
 const isHidden = (id: string) => prefs.value.hidden.includes(id)
 const isUnread = (t: ThreadSummary) =>
@@ -432,10 +453,10 @@ function deleteGroup() {
   showToast('已移除分组，会话保留')
 }
 
-async function api<T>(path: string, body?: unknown): Promise<T> {
+async function api<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const started = authEpoch
   try {
-    return await request<T>(path, body)
+    return await request<T>(path, body, undefined, signal)
   } catch (e) {
     if (
       started === authEpoch &&
@@ -456,6 +477,7 @@ async function loadIdentity() {
   setOperationScope(identity.deviceId)
 }
 function setLoggedOut() {
+  resetQuota()
   notificationTarget = null
   authEpoch++
   preferenceSync.reset()
@@ -476,6 +498,7 @@ function setLoggedOut() {
   draftGeneration++
   drafts.value = {}
   templates.value = []
+  readingOverrides.value = {}
   imageDrafts.value = {}
   resetTranscript()
   scrollGeneration++
@@ -747,7 +770,7 @@ async function loadRecentTranscript(data: ThreadDetail, generation: number) {
   historyLoading.value = true
   historyError.value = ''
   try {
-    const page = await api<HistoryPage>(transcriptPath(data.id))
+    const page = await api<HistoryPage>(transcriptPath(data.id), undefined, transcriptAbort.signal)
     if (!sameTranscript(data.id, generation)) return
     const merged = mergeLive(page.turns, current.value?.turns ?? data.turns)
     // A live item can appear after the native page was captured. Preserve its
@@ -782,6 +805,7 @@ async function refresh(skipState = false) {
     if (next.epoch === state.value.epoch && next.revision < state.value.revision) next = state.value
     if (!authenticated.value || authEpoch !== epoch) return
     if (state.value.epoch && next.epoch && state.value.epoch !== next.epoch) {
+      resetQuota()
       resetTranscript()
       showLibrary.value = false
       detail.value = null
@@ -792,6 +816,7 @@ async function refresh(skipState = false) {
       draftGeneration++
       drafts.value = {}
       templates.value = []
+      readingOverrides.value = {}
       imageDrafts.value = {}
       if (isSavedFilter.value) void loadSaved(true)
     }
@@ -820,12 +845,15 @@ async function refresh(skipState = false) {
       selected.value = filtered.value[0].id
       goBottom()
     }
+    if (quickThread.value) void refreshQuick()
     const id = selected.value
     if (id && chatVisible.value) {
       const generation = transcriptGeneration
       const data = normalizeDetail(
         await api<WireDetail>(
           `/api/v1/threads/${encodeURIComponent(id)}?itemLimit=${TRANSCRIPT_PAGE_SIZE}&view=messages`,
+          undefined,
+          transcriptAbort.signal,
         ),
       )
       if (sameTranscript(id, generation) && authEpoch === epoch && state.value.epoch === next.epoch) {
@@ -851,9 +879,8 @@ async function refresh(skipState = false) {
         }
       }
     }
-    if (quickThread.value) await refreshQuick()
   } catch (e) {
-    if (authenticated.value) error.value = (e as Error).message
+    if (authenticated.value && (e as Error).name !== 'AbortError') error.value = (e as Error).message
   } finally {
     refreshing = false
     if (rerun) {
@@ -983,7 +1010,7 @@ async function loadOlder() {
     const remaining = TRANSCRIPT_PAGE_SIZE - recordCount(prefix)
     const page =
       cursor && remaining > 0
-        ? await api<HistoryPage>(transcriptPath(id, cursor, remaining))
+        ? await api<HistoryPage>(transcriptPath(id, cursor, remaining), undefined, transcriptAbort.signal)
         : { turns: [], nextCursor: cursor }
     if (!sameTranscript(id, generation)) return
     if (cursor && remaining > 0 && page.nextCursor === cursor)
@@ -1182,14 +1209,16 @@ async function openQuick(id: string, event: MouseEvent) {
   )
   target?.focus({ preventScroll: true })
 }
+let quickReadSeq = 0
 async function refreshQuick() {
+  const seq = ++quickReadSeq
   const id = quickThread.value
   if (!id) return
   try {
     const result = await api<{ pending: Pending[]; needsAttention: boolean }>(
       `/api/threads/${encodeURIComponent(id)}/requests`,
     )
-    if (quickThread.value !== id) return
+    if (quickThread.value !== id || seq !== quickReadSeq) return
     quickPending.value = result.pending
     quickNeedsAttention.value = result.needsAttention
     quickError.value = ''
@@ -1198,10 +1227,11 @@ async function refreshQuick() {
       showToast('交互已处理')
     }
   } catch (e) {
-    if (quickThread.value === id) quickError.value = (e as Error).message
+    if (quickThread.value === id && seq === quickReadSeq) quickError.value = (e as Error).message
   }
 }
 function closeQuick() {
+  quickReadSeq++
   const target = quickFocus
   quickThread.value = null
   quickPending.value = []
@@ -1422,6 +1452,7 @@ onBeforeUnmount(() => {
     navigator.serviceWorker.removeEventListener('message', notificationMessage)
   systemTheme.removeEventListener('change', applyTheme)
   destroyed = true
+  transcriptAbort.abort()
   preferenceSync.reset()
   socket?.close()
   clearTimeout(retry)
@@ -1944,6 +1975,8 @@ function queuedDone(text: string) {
                   :turn-id="block.turn.id"
                   :time="formatTime(block.turn.startedAt)"
                   :connected="state.connected"
+                  :summary="readingMode === 'summary'"
+                  :cached-count="block.turn.cachedActivityCount"
                 />
                 <div v-if="block.last && block.turn.status === 'inProgress'" class="working">
                   <span class="pulse"></span> Codex 正在处理…
@@ -2071,6 +2104,17 @@ function queuedDone(text: string) {
           <div class="menu-id">
             <span class="muted small">会话 ID</span><code>{{ menuSummary.id }}</code>
           </div>
+          <label class="menu-reading"
+            >本会话阅读模式<select
+              :value="readingOverrides[menuSummary.id] ?? 'default'"
+              @change="setReadingMode"
+            >
+              <option value="default">跟随设备默认</option>
+              <option value="text">文字优先</option>
+              <option value="summary">文字和执行摘要</option>
+              <option value="manual">手动查看执行详情</option>
+            </select></label
+          >
           <div class="menu-action-list">
             <button class="menu-action" @click="copyThreadId(menuSummary.id)">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">

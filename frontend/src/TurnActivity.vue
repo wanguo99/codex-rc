@@ -1,10 +1,17 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import ChatItem from './ChatItem.vue'
 import { request } from './api'
 import type { Item } from './types'
 
-const props = defineProps<{ threadId: string; turnId: string; time?: string; connected: boolean }>()
+const props = defineProps<{
+  threadId: string
+  turnId: string
+  time?: string
+  connected: boolean
+  summary?: boolean
+  cachedCount?: number | null
+}>()
 const open = ref(false),
   loaded = ref(false),
   loading = ref(false),
@@ -12,9 +19,13 @@ const open = ref(false),
 const items = ref<Item[]>([]),
   cursor = ref<string | null>(null)
 
+let controller: AbortController | null = null
+onBeforeUnmount(() => controller?.abort())
 async function load(earlier = false) {
   if (loading.value || !props.connected || (earlier && !cursor.value)) return
   loading.value = true
+  const current = new AbortController()
+  controller = current
   error.value = ''
   try {
     const params = new URLSearchParams({ limit: '30' })
@@ -22,7 +33,11 @@ async function load(earlier = false) {
     if (previous) params.set('cursor', previous)
     const page = await request<{ items: Item[]; nextCursor: string | null }>(
       `/api/v1/threads/${encodeURIComponent(props.threadId)}/turns/${encodeURIComponent(props.turnId)}/activity?${params}`,
+      undefined,
+      'GET',
+      current.signal,
     )
+    if (current.signal.aborted) return
     if (previous && page.nextCursor === previous) throw new Error('执行记录分页游标未推进。')
     const merged = new Map<string, Item>()
     for (const item of [...page.items, ...(earlier ? items.value : [])]) merged.set(item.id, item)
@@ -30,15 +45,22 @@ async function load(earlier = false) {
     cursor.value = page.nextCursor
     loaded.value = true
   } catch (e) {
-    error.value = (e as Error).message
+    if (!current.signal.aborted) error.value = (e as Error).message
   } finally {
-    loading.value = false
+    if (controller === current) {
+      controller = null
+      loading.value = false
+    }
   }
 }
 
 function toggle() {
   open.value = !open.value
-  if (open.value && !loaded.value) void load()
+  if (!open.value) {
+    controller?.abort()
+    controller = null
+    loading.value = false
+  } else if (!loaded.value) void load()
 }
 </script>
 
@@ -48,6 +70,9 @@ function toggle() {
       <span aria-hidden="true">{{ open ? '▾' : '▸' }}</span>
       {{ open ? '收起执行记录' : '查看本轮执行记录' }}
     </button>
+    <small v-if="summary && !open" class="muted activity-summary">{{
+      cachedCount != null ? '缓存执行项 ' + cachedCount + '（可能不完整）' : '有执行活动，详情按需读取'
+    }}</small>
     <div v-if="open" class="activity-body">
       <div class="activity-actions">
         <button v-if="cursor" class="outline" :disabled="loading || !connected" @click="load(true)">

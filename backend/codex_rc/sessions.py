@@ -12,6 +12,9 @@ from .domain import (
     MAX_TURNS,
     HISTORY_PAGE_SIZE,
     TRANSCRIPT_PAGE_SIZE,
+    TRANSCRIPT_PAGE_BYTES,
+    budget_item,
+    json_bytes,
     CHAT_ITEM_TYPES,
     ACTIVITY_ITEM_TYPES,
     SAVED_PAGE_SIZE,
@@ -552,7 +555,7 @@ class SessionManager:
             if item:
                 if entry.get("outputDeferred"):
                     item["truncatedOutput"] = True
-                items.append(item)
+                items.append(budget_item(item, 50))
         return {"items": items, "nextCursor": result.get("nextCursor")}
 
     async def transcript(
@@ -634,7 +637,14 @@ class SessionManager:
                     "actualModel": cached.get("actualModel"),
                     "items": [],
                     **(
-                        {"hasActivity": entry_turn in activity_turns or not cached or has_activity(cached)}
+                        {
+                            "hasActivity": entry_turn in activity_turns or not cached or has_activity(cached),
+                            "cachedActivityCount": sum(
+                                i["type"] in ACTIVITY_ITEM_TYPES for i in cached.get("items", [])
+                            )
+                            if cached
+                            else None,
+                        }
                         if view == "messages"
                         else {}
                     ),
@@ -642,8 +652,11 @@ class SessionManager:
             )
             # Live items may contain more recent streaming content than the stored history.
             latest = next((i for i in cached.get("items", []) if i["id"] == item["id"]), None)
-            turn["items"].append(merge_item_timing(item, latest) if latest else item)
-        return {"turns": list(turns.values()), "nextCursor": next_cursor}
+            turn["items"].append(budget_item(merge_item_timing(item, latest) if latest else item, limit))
+        page = {"turns": list(turns.values()), "nextCursor": next_cursor}
+        if json_bytes(page) > TRANSCRIPT_PAGE_BYTES:
+            raise Conflict("历史记录超出响应预算，请降低页大小。")
+        return page
 
     async def turn_activity(self, ident: str, turn_id: str, cursor: str | None, limit: int) -> dict:
         page = await self.transcript(ident, cursor, limit, "activity", turn_id)

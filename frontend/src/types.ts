@@ -52,6 +52,7 @@ export interface Turn {
   items: Item[]
   truncatedItems?: boolean
   hasActivity?: boolean
+  cachedActivityCount?: number | null
 }
 export interface Question {
   id: string

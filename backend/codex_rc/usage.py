@@ -14,7 +14,6 @@ class Usage:
         self.manager = manager
         self.cache: dict[str, tuple[str, float, dict]] = {}
         self.lock = asyncio.Lock()
-        self.limits_revision = -1
 
     async def cached(self, key: str, fetch, ttl: int = 30):
         async with self.lock:
@@ -180,12 +179,7 @@ class Usage:
             return {"available": bool(items), "items": items, "updatedAt": int(time())}
 
         # Manual refresh is coalesced too; no per-device high-frequency upstream polling.
-        dirty = self.limits_revision != self.manager.usage_revision
-        result = await self.cached("limits", fetch, ttl=15 if refresh or dirty else 30)
-        hit = self.cache.get("limits")
-        if hit and monotonic() - hit[1] < 1:
-            self.limits_revision = self.manager.usage_revision
-        return result
+        return await self.cached("limits", fetch, ttl=15 if refresh else 30)
 
     async def activity(self):
         async def fetch():

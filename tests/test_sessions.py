@@ -481,6 +481,32 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(KeyError):
             await m.transcript(OTHER, None)
 
+    async def test_transcript_byte_budget_keeps_every_item_anchor(self):
+        from unittest.mock import AsyncMock
+        from codex_rc.domain import TRANSCRIPT_PAGE_BYTES, json_bytes
+
+        m = SessionManager(Path("/unused"), frozenset({T}))
+        m.states[T] = ThreadState(T, metadata())
+        m.connected = True
+        m.rpc = AsyncMock()
+        raw = [
+            {"turnId": "turn", "item": {"id": str(n), "type": "agentMessage", "text": '测试"\n' * 7000}}
+            for n in reversed(range(40))
+        ]
+
+        async def page(method, params):
+            offset = int(params.get("cursor") or 0)
+            end = offset + params["limit"]
+            return {"data": raw[offset:end], "nextCursor": str(end) if end < len(raw) else None}
+
+        m.rpc.call.side_effect = page
+        recent = await m.transcript(T, None, 30, "messages")
+        older = await m.transcript(T, recent["nextCursor"], 30, "messages")
+        self.assertLessEqual(json_bytes(recent), TRANSCRIPT_PAGE_BYTES)
+        items = older["turns"][0]["items"] + recent["turns"][0]["items"]
+        self.assertEqual([item["id"] for item in items], [str(n) for n in range(40)])
+        self.assertTrue(all(item["truncatedText"] for item in items))
+
     async def test_transcript_rejects_nonadvancing_cursor(self):
         from unittest.mock import AsyncMock
 

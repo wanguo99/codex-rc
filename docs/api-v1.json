@@ -1314,6 +1314,17 @@
             ],
             "title": "Actualmodel"
           },
+          "cachedActivityCount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cachedactivitycount"
+          },
           "id": {
             "title": "Id",
             "type": "string"

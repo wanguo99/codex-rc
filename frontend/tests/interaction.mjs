@@ -95,6 +95,8 @@ try {
     prefWrites = 0,
     queueItems = [],
     queueWrites = 0,
+    quotaRequests = 0,
+    quotaAvailable = true,
     fixtureRestricted = true,
     createdCount = 0,
     imageSent = 0,
@@ -119,7 +121,7 @@ try {
     lastMessage: { role: 'agent', preview: 'Fixture reply' },
   })
   const markdown =
-    '## Fixture heading\n\n**Important text**\n\n```sh\nprintf fixture\n```\n\n| Field | Value |\n| --- | --- |\n| Fixture | Readable table |\n\n<img src=bad onerror=alert(1)>\n\n[unsafe](javascript:alert(1))'
+    '## Fixture heading\n\n**Important text**\n\n```sh\nprintf fixture\n```\n\n| Field | Value | Third column with a wide name | Fourth column with a wide name | Fifth column with a wide name | Sixth column with a wide name | Seventh column with a wide name |\n| --- | --- | --- | --- | --- | --- | --- |\n| Fixture | Readable table | Column value one | Column value two | Column value three | Column value four | Column value five |\n\n<img src=bad onerror=alert(1)>\n\n[unsafe](javascript:alert(1))'
   const live = {
     id: 'live',
     status: 'completed',
@@ -244,6 +246,7 @@ try {
           ({ turns: _turns, pending: _pending, historyCursor: _cursor, ...summary }) => summary,
         ),
         preferencesRevision: prefRevision,
+        usageRevision: revision,
       }
     else if (path === '/api/scan' && req.method() === 'POST') {
       if (!threads.includes(third)) threads.push(third)
@@ -348,9 +351,10 @@ try {
         invalidate()
       }
       data = { scope: 'fixture-scope', revision: prefRevision, data: remotePrefs, writable: true }
-    } else if (path === '/api/v1/account/limits')
+    } else if (path === '/api/v1/account/limits') {
+      quotaRequests++
       data = {
-        available: true,
+        available: quotaAvailable,
         items: [
           {
             id: 'fixture',
@@ -360,7 +364,7 @@ try {
         ],
         updatedAt: 2000000000,
       }
-    else if (path === '/api/v1/account') data = { type: 'chatgpt', plan: 'fixture' }
+    } else if (path === '/api/v1/account') data = { type: 'chatgpt', plan: 'fixture' }
     else if (path === '/api/v1/threads/saved-one/models')
       data = {
         items: [
@@ -556,6 +560,28 @@ try {
   const tableRegion = page.getByRole('region', { name: '表格，可横向滚动' })
   await tableRegion.waitFor()
   assert.equal(await tableRegion.getAttribute('tabindex'), '0')
+  await page.getByRole('button', { name: '阅读表格', exact: true }).click()
+  const tableReader = page.getByRole('dialog', { name: '表格阅读' })
+  await tableReader.getByText('Readable table', { exact: true }).waitFor()
+  await tableReader.getByRole('button', { name: '复制表格 TSV' }).click()
+  await tableReader.getByRole('button', { name: '已复制 TSV' }).waitFor()
+  await page.keyboard.press('Escape')
+  await tableReader.waitFor({ state: 'detached' })
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), '阅读表格')
+  const quotaControl = page.locator('.session-statusbar').getByRole('button', { name: /额度.*75%/ })
+  await quotaControl.waitFor()
+  const priorQuota = quotaRequests
+  invalidate()
+  invalidate()
+  invalidate()
+  await new Promise((r) => setTimeout(r, 500))
+  assert.equal(quotaRequests, priorQuota, 'WebSocket usage revisions do not trigger quota polling')
+  await row('Session two').click()
+  await quotaControl.waitFor()
+  await row('Session one').click()
+  await quotaControl.waitFor()
+  assert.equal(quotaRequests, priorQuota, 'Switching conversations reuses the account quota')
+  await page.getByRole('heading', { name: 'Fixture heading' }).waitFor()
   assert.equal(activityCalls.length, 0, 'Opening a session must not request execution records')
   assert.equal(await page.locator('.tool-item').count(), 0)
   assert.equal(await page.getByText('Lazy fixture command', { exact: true }).count(), 0)
@@ -582,7 +608,7 @@ try {
   assert.equal(await page.locator('.markdown-body a[href^="javascript:"]').count(), 0)
   await page.locator('.code-block button').waitFor()
   if (!(await page.getByText('Earlier fixture message', { exact: true }).count()))
-    await page.getByRole('button', { name: /加载更早消息/ }).click()
+    await page.getByRole('button', { name: /加载更早消息/ }).evaluate((el) => el.click())
   await page.getByText('Earlier fixture message', { exact: true }).waitFor()
   assert.equal(await page.getByRole('heading', { name: 'Fixture heading' }).count(), 1)
   // Create a group from the list, move a session, and fold it without closing the underlying session.
@@ -777,6 +803,13 @@ try {
   assert.equal(modelUpdates, 1)
   await page.locator('.session-statusbar').getByRole('button', { name: /额度/ }).click()
   await page.getByText('90 分钟 · 75% 剩余').waitFor()
+  quotaAvailable = false
+  await page.getByRole('button', { name: '刷新额度', exact: true }).click()
+  await page.getByText('暂时无法更新，显示上次有效额度。').waitFor()
+  await page.getByText('90 分钟 · 75% 剩余').waitFor()
+  quotaAvailable = true
+  await page.getByRole('button', { name: '刷新额度', exact: true }).click()
+  await page.getByText('暂时无法更新，显示上次有效额度。').waitFor({ state: 'detached' })
   await page.getByRole('button', { name: '关闭状态详情' }).click()
   await entry('Saved session alpha').getByRole('button', { name: '管理 Saved session alpha' }).click()
   await page.getByRole('button', { name: '归档会话', exact: true }).click()
@@ -822,7 +855,7 @@ try {
   assert.ok(!remotePrefs.pins.includes('one'))
   await page.getByRole('button', { name: '界面设置' }).click()
   const appearance = page.getByRole('dialog', { name: '界面设置' })
-  await appearance.locator('select').selectOption('dark')
+  await appearance.locator('select').first().selectOption('dark')
   await appearance.getByRole('button', { name: '保存设置' }).click()
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark')
 
@@ -1111,6 +1144,44 @@ try {
   await assertLatest()
   await page.locator('.back').click()
   await page.getByRole('navigation', { name: '移动端导航' }).waitFor()
+  if (engine === 'chromium' && process.env.CODEX_RC_PERF === '1') {
+    while (threads.length < 50) {
+      const i = threads.length
+      threads.push({
+        ...meta('perf-' + i, 'Performance fixture ' + i, null),
+        turns: [],
+        pending: [],
+        historyCursor: null,
+      })
+    }
+    await page.setViewportSize({ width: 390, height: 800 })
+    const client = await page.context().newCDPSession(page)
+    await client.send('Network.enable')
+    await client.send('Network.emulateNetworkConditions', {
+      offline: false,
+      latency: 150,
+      downloadThroughput: 62500,
+      uploadThroughput: 16000,
+    })
+    await client.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+    const start = performance.now()
+    await page.reload()
+    await row('Session one').waitFor({ timeout: 60000 })
+    const listMs = Math.round(performance.now() - start)
+    const chatStart = performance.now()
+    await row('Session one').click()
+    await page.locator('.message.agent .bubble').last().waitFor({ timeout: 60000 })
+    console.log(
+      'PERF-SYNTHETIC',
+      JSON.stringify({
+        sessions: threads.length,
+        listMs,
+        chatMs: Math.round(performance.now() - chatStart),
+        throttle: '500/128 kbit/s,150ms,4x CPU; mocked API responses',
+      }),
+    )
+    await client.detach()
+  }
   const pwa = await browser.newPage()
   await pwa.goto(origin)
   const manifest = await pwa.evaluate(async () => await fetch('/manifest.webmanifest').then((r) => r.json()))

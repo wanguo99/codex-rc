@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import math
 from dataclasses import dataclass, field
 from typing import Any
@@ -14,6 +15,7 @@ MAX_TURNS = 24
 HISTORY_PAGE_SIZE = 20
 TRANSCRIPT_PAGE_SIZE = 30
 TRANSCRIPT_MAX_PAGE_SIZE = 50
+TRANSCRIPT_PAGE_BYTES = 256 * 1024
 CHAT_ITEM_TYPES = frozenset({"userMessage", "agentMessage"})
 ACTIVITY_ITEM_TYPES = frozenset({"commandExecution", "fileChange", "plan", "mcpToolCall"})
 SAVED_PAGE_SIZE = 40
@@ -76,6 +78,45 @@ def item_field(item: dict, field: str) -> str | None:
         if typ == "fileChange":
             return "\n".join(str(c.get("diff") or "") for c in item.get("changes", []))
     return None
+
+
+def json_bytes(value: Any) -> int:
+    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+
+
+def budget_item(item: dict, limit: int) -> dict:
+    """Bound a projected item without dropping its ID or advancing past it.
+
+    Reserve space for turn metadata, JSON separators and optional API fields.
+    The complete content remains available by the existing scoped item endpoint.
+    """
+    budget = (TRANSCRIPT_PAGE_BYTES - 48 * 1024) // max(1, limit)
+    if json_bytes(item) <= budget:
+        return item
+    result = dict(item)
+    fields = [key for key in ("text", "output") if isinstance(item.get(key), str) and item[key]]
+    for key in fields:
+        result[key] = ""
+    available = max(0, budget - json_bytes(result) - 128)
+    # Fair share when both the command/description and its output are present.
+    for index, key in enumerate(sorted(fields, key=lambda k: json_bytes(item[k]))):
+        share = available // (len(fields) - index)
+        full = item[key]
+        low, high = 0, len(full)
+        while low < high:
+            middle = (low + high + 1) // 2
+            if json_bytes(full[:middle]) - 2 <= share:
+                low = middle
+            else:
+                high = middle - 1
+        result[key] = full[:low]
+        if low < len(full):
+            result["truncated" + key.title()] = True
+            result["truncated"] = True
+        available -= json_bytes(result[key]) - 2
+    if json_bytes(result) > budget:
+        raise Conflict("会话项目元数据超出读取预算。")
+    return result
 
 
 def item_timing(*sources: dict) -> dict:
@@ -348,9 +389,18 @@ class ThreadState:
             turns.append(
                 {
                     **turn,
-                    "items": tail,
+                    "items": [budget_item(item, limit) for item in tail],
                     "truncatedItems": len(tail) < len(items) or turn.get("truncatedItems", False),
-                    **({"hasActivity": has_activity(turn)} if messages_only else {}),
+                    **(
+                        {
+                            "hasActivity": has_activity(turn),
+                            "cachedActivityCount": sum(
+                                i["type"] in ACTIVITY_ITEM_TYPES for i in turn["items"]
+                            ),
+                        }
+                        if messages_only
+                        else {}
+                    ),
                 }
             )
             remaining -= len(tail)

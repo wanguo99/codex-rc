@@ -1128,6 +1128,8 @@ export interface components {
     TurnView: {
       /** Actualmodel */
       actualModel?: string | null
+      /** Cachedactivitycount */
+      cachedActivityCount?: number | null
       /** Id */
       id: string
       /** Items */

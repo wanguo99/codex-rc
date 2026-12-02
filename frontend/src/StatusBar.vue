@@ -3,6 +3,14 @@ import { computed, nextTick, ref, watch, onBeforeUnmount } from 'vue'
 import { request } from './api'
 import type { ThreadSummary } from './types'
 import { STATUS_FIELDS, type StatusField } from './appearance'
+import {
+  quotaSnapshot as limits,
+  quotaStale,
+  quotaRefreshing,
+  refreshQuota,
+  QUOTA_REFRESH_MS,
+  type QuotaWindow as Window,
+} from './quotaStore'
 interface Model {
   model: string
   displayName?: string
@@ -10,17 +18,6 @@ interface Model {
   defaultReasoningEffort?: string
   supportedReasoningEfforts?: { reasoningEffort: string; description: string }[]
   serviceTiers?: { id: string; name: string; description: string }[]
-}
-interface Window {
-  kind: string
-  usedPercent: number
-  durationMinutes?: number | null
-  resetsAt?: number | null
-}
-interface Limits {
-  available: boolean
-  items: { id: string; label: string; windows: Window[]; plan?: string }[]
-  updatedAt?: number
 }
 const props = defineProps<{
   thread: ThreadSummary
@@ -38,7 +35,6 @@ const activity = ref<{
 } | null>(null)
 const panel = ref<'model' | 'limits' | 'context' | null>(null),
   models = ref<Model[]>([]),
-  limits = ref<Limits | null>(null),
   account = ref<{ plan?: string; type?: string } | null>(null),
   error = ref(''),
   loading = ref(false),
@@ -86,14 +82,7 @@ const format = (n?: number | null) =>
   typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n.toLocaleString('zh-CN') : '未知'
 let generation = 0
 async function loadLimits(refresh = false) {
-  if (!props.connected) return
-  const before = generation
-  try {
-    const result = await request<Limits>(`/api/v1/account/limits${refresh ? '?refresh=true' : ''}`)
-    if (before === generation) limits.value = result.available ? result : null
-  } catch {
-    if (before === generation) limits.value = null
-  }
+  await refreshQuota(props.epoch, props.connected, refresh)
 }
 async function open(which: 'model' | 'limits' | 'context') {
   returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -111,7 +100,7 @@ async function open(which: 'model' | 'limits' | 'context') {
       )
       if (before === generation) models.value = r.items ?? []
     } else if (which === 'limits') {
-      await loadLimits(true)
+      await loadLimits()
       const r = await request<{ plan?: string; type?: string }>('/api/v1/account')
       if (before === generation) account.value = r
       try {
@@ -166,18 +155,13 @@ watch(
     generation++
     panel.value = null
     models.value = []
-    limits.value = null
     account.value = null
     activity.value = null
     void loadLimits()
   },
   { immediate: true },
 )
-watch(
-  () => props.usageRevision,
-  () => void loadLimits(true),
-)
-const timer = window.setInterval(() => void loadLimits(), 30000)
+const timer = window.setInterval(() => void loadLimits(), QUOTA_REFRESH_MS)
 onBeforeUnmount(() => clearInterval(timer))
 </script>
 <template>
@@ -198,7 +182,12 @@ onBeforeUnmount(() => clearInterval(timer))
         >⑂ {{ thread.gitBranch }}</span
       ><button v-else-if="field === 'context'" class="status-control" @click="open('context')">
         上下文 {{ estimate === null ? '—' : `剩余 ${estimate}%` }}</button
-      ><button v-else-if="field === 'quota'" class="status-control" @click="open('limits')">
+      ><button
+        v-else-if="field === 'quota'"
+        class="status-control"
+        :title="quotaStale ? '上次有效额度，等待更新' : '额度每30秒刷新'"
+        @click="open('limits')"
+      >
         额度 {{ quotaText }} ▾</button
       ><span v-else-if="field === 'connection'" class="status-link" :class="{ offline: !connected }">{{
         connected ? '● 已连接' : '○ 离线'
@@ -296,7 +285,10 @@ onBeforeUnmount(() => clearInterval(timer))
           <p v-if="limits?.updatedAt" class="muted small">
             更新于 {{ new Date(limits.updatedAt * 1000).toLocaleTimeString() }}
           </p>
-          <button class="outline" :disabled="!connected" @click="loadLimits(true)">刷新额度</button>
+          <p v-if="quotaStale" class="muted small">暂时无法更新，显示上次有效额度。</p>
+          <button class="outline" :disabled="!connected || quotaRefreshing" @click="loadLimits(true)">
+            {{ quotaRefreshing ? '正在刷新…' : '刷新额度' }}
+          </button>
           <section v-if="activity?.available && activity.daily.length" class="usage-trend">
             <h3>最近每日 Token</h3>
             <div v-for="day in activity.daily.slice(-14)" :key="day.date" class="usage-day">

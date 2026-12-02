@@ -53,6 +53,13 @@ function move(key: StatusField, delta: number) {
         <label class="status-preference"
           ><input v-model="value.renderAllMessages" type="checkbox" />完整渲染已加载消息（辅助阅读）</label
         >
+        <label
+          >默认阅读模式<select v-model="value.readingMode">
+            <option value="text">文字优先（默认）</option>
+            <option value="summary">文字和执行摘要</option>
+            <option value="manual">手动查看执行详情</option>
+          </select></label
+        >
         <h3>状态栏 · 显示与排序</h3>
         <div
           v-for="key in [

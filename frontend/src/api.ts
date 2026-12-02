@@ -68,6 +68,7 @@ export async function request<T>(
   path: string,
   body?: unknown,
   method = body === undefined ? 'GET' : 'POST',
+  signal?: AbortSignal,
 ): Promise<T> {
   const isOperation =
     body !== undefined &&
@@ -91,11 +92,13 @@ export async function request<T>(
     response = await fetch(path, {
       credentials: 'same-origin',
       method,
+      ...(signal && method === 'GET' ? { signal } : {}),
       ...(body !== undefined
         ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
         : {}),
     })
-  } catch {
+  } catch (e) {
+    if (signal?.aborted && method === 'GET') throw e
     throw new ApiError(id ? '网络异常，操作结果可能未知，请勿重复操作。' : '网络连接异常。', 0, id)
   }
   let result: Record<string, unknown>
