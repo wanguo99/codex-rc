@@ -61,6 +61,12 @@ const selected = ref<string | null>(null),
   detail = ref<ThreadDetail | null>(null),
   search = ref(''),
   error = ref('')
+// Read/synchronization failures are transient; never clear a write-operation error on reconnect.
+const syncError = ref('')
+let historyReadInterrupted = false
+function isTransportReadError(e: unknown) {
+  return e instanceof ApiError && !e.operationId && (e.status === 0 || e.status >= 500 || e.status === 200)
+}
 let draftGeneration = 0
 const templates = ref<string[]>([])
 const drafts = ref<Record<string, string>>({}),
@@ -329,6 +335,7 @@ function resetTranscript() {
   historyReady.value = false
   historyLoading.value = false
   historyError.value = ''
+  historyReadInterrupted = false
   historyGap.value = false
   adjustingHistory = false
   previousScrollTop = 0
@@ -887,6 +894,7 @@ function setLoggedOut() {
   showWorkspace.value = false
   lifecycleDialog.value = null
   authenticated.value = false
+  syncError.value = ''
   showAppearance.value = false
   mobileRailOpen.value = false
   state.value = { connected: false, revision: 0, restricted: false, threads: [] }
@@ -1191,7 +1199,10 @@ async function loadRecentTranscript(data: ThreadDetail, generation: number) {
       scheduleBottom()
     }
   } catch (e) {
-    if (sameTranscript(data.id, generation)) historyError.value = (e as Error).message
+    if (sameTranscript(data.id, generation)) {
+      historyError.value = (e as Error).message
+      historyReadInterrupted = isTransportReadError(e)
+    }
   } finally {
     if (sameTranscript(data.id, generation)) historyLoading.value = false
   }
@@ -1204,6 +1215,7 @@ async function refresh(skipState = false) {
   }
   refreshing = true
   const epoch = authEpoch
+  let stateConfirmed = false
   try {
     let next = skipState ? state.value : normalizeState(await api<WireState>('/api/v1/state'))
     if (next.epoch === state.value.epoch && next.revision < state.value.revision) next = state.value
@@ -1240,10 +1252,19 @@ async function refresh(skipState = false) {
     if (authEpoch !== epoch) return
     if (next.epoch === state.value.epoch && next.revision < state.value.revision) next = state.value
     seedUnread(next.threads)
+    const recovered = next.connected && (!state.value.connected || !!syncError.value)
     state.value = next
+    stateConfirmed = true
     if (next.connected) {
+      syncError.value = ''
+      if (historyReadInterrupted) {
+        historyError.value = ''
+        historyReadInterrupted = false
+      }
+      if (recovered && catalogSearchError.value && search.value.trim() && !isSavedFilter.value)
+        void catalog.search(search.value)
       const key = JSON.stringify([...liveIds.value].sort())
-      if (key !== catalogLiveKey) {
+      if (recovered || key !== catalogLiveKey) {
         catalogLiveKey = key
         void catalog.reload()
       } else catalog.ensure()
@@ -1320,7 +1341,10 @@ async function refresh(skipState = false) {
       }
     }
   } catch (e) {
-    if (authenticated.value && (e as Error).name !== 'AbortError') error.value = (e as Error).message
+    if (authenticated.value && authEpoch === epoch && (e as Error).name !== 'AbortError') {
+      syncError.value = (e as Error).message
+      if (!stateConfirmed || isTransportReadError(e)) state.value = { ...state.value, connected: false }
+    }
   } finally {
     refreshing = false
     if (rerun) {
@@ -1486,7 +1510,10 @@ async function loadOlder() {
       } else pinBottom()
     }
   } catch (e) {
-    if (sameTranscript(id, generation)) historyError.value = (e as Error).message
+    if (sameTranscript(id, generation)) {
+      historyError.value = (e as Error).message
+      historyReadInterrupted = isTransportReadError(e)
+    }
   } finally {
     if (anchor) anchor.style.overflowAnchor = previousAnchor
     if (sameTranscript(id, generation)) {
@@ -2543,7 +2570,13 @@ function queuedDone(text: string) {
       <div v-if="error" class="error-strip" role="alert">
         {{ error }}<button @click="error = ''" aria-label="关闭">×</button>
       </div>
-      <div v-if="!state.connected" class="notice">后台暂时断开，正在重新连接；不会自动提交任何操作。</div>
+      <div v-if="syncError" class="error-strip sync-error-strip" role="status">
+        {{ syncError }} 正在重新同步…
+        <button @click="syncError = ''" aria-label="关闭连接提示">×</button>
+      </div>
+      <div v-else-if="!state.connected" class="notice">
+        后台暂时断开，正在重新连接；不会自动提交任何操作。
+      </div>
       <div v-if="current?.attachNote" class="notice">{{ current.attachNote }}</div>
       <div v-if="!current" class="chat-empty">
         <div class="empty-symbol">&gt;_</div>

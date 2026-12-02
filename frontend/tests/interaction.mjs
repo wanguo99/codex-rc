@@ -115,7 +115,8 @@ try {
     createdCount = 0,
     imageSent = 0,
     uncertainId = null,
-    uncertainAttempts = 0
+    uncertainAttempts = 0,
+    stateFailure = null
   const meta = (id, title, marker) => ({
     id,
     title,
@@ -284,7 +285,19 @@ try {
         deviceId: 'fixture-device',
         permissions: ['read', 'message', 'approve', 'manage', 'model', 'delete', 'devices'],
       }
-    else if (path === '/api/state' || path === '/api/v1/state')
+    else if (path === '/api/state' || path === '/api/v1/state') {
+      if (stateFailure === 'network') {
+        await route.abort('failed')
+        return
+      }
+      if (stateFailure === 'gateway') {
+        await route.fulfill({
+          status: 502,
+          body: '<html>Fixture gateway temporarily unavailable</html>',
+          contentType: 'text/html',
+        })
+        return
+      }
       data = {
         connected: true,
         restricted: fixtureRestricted,
@@ -295,7 +308,7 @@ try {
         preferencesRevision: prefRevision,
         usageRevision: revision,
       }
-    else if (path === '/api/scan' && req.method() === 'POST') {
+    } else if (path === '/api/scan' && req.method() === 'POST') {
       if (!threads.includes(third)) threads.push(third)
       invalidate()
       data = { total: 3, added: 1, removed: 0, unreadable: 0 }
@@ -886,6 +899,18 @@ try {
   await rail.getByRole('button', { name: '会话', exact: true }).click()
   await row('Session one').waitFor()
 
+  // Read-side connection notices automatically clear on a fresh healthy snapshot.
+  for (const failure of ['network', 'gateway']) {
+    stateFailure = failure
+    invalidate()
+    await page.locator('.sync-error-strip').waitFor()
+    assert.ok(await page.locator('.composer .send').isDisabled())
+    stateFailure = null
+    invalidate()
+    await page.locator('.sync-error-strip').waitFor({ state: 'detached' })
+    await page.waitForFunction(() => !document.querySelector('.composer textarea')?.disabled)
+  }
+
   // Paste is an explicit clipboard read, inserts at the selected range, and never sends.
   const paste = page.getByRole('button', { name: '粘贴文字' })
   const pasted = '新\n文本'
@@ -910,6 +935,69 @@ try {
   await page.waitForFunction(() => document.querySelector('.composer textarea')?.value === '前新\n文本后')
   assert.equal(await templateInput.evaluate((el) => el.selectionStart), 1 + pasted.length)
   if (engine !== 'chromium') await page.evaluate(() => delete navigator.clipboard)
+
+  // Cut-all copies the exact full draft, not only the selected range.
+  const cut = page.getByRole('button', { name: '剪切全部' })
+  const fullDraft = ' 前文\n后文 '
+  await templateInput.fill(fullDraft)
+  await templateInput.evaluate((el) => el.setSelectionRange(1, 2))
+  if (engine !== 'chromium')
+    await page.evaluate(() =>
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async (text) => {
+            window.fixtureCutText = text
+          },
+        },
+      }),
+    )
+  await cut.click()
+  await page.getByText('已剪切全部文字。').waitFor()
+  assert.equal(await templateInput.inputValue(), '')
+  assert.ok(await cut.isDisabled())
+  if (engine === 'chromium')
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), fullDraft)
+  else assert.equal(await page.evaluate(() => window.fixtureCutText), fullDraft)
+
+  // A denied clipboard, or edits while copying, must not erase a draft.
+  await templateInput.fill('保留原文')
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: () => Promise.reject(new Error('denied')) },
+    })
+    window.fixtureExecCommand = document.execCommand
+    document.execCommand = () => false
+  })
+  await cut.click()
+  await page.getByText(/限制剪贴板写入/).waitFor()
+  assert.equal(await templateInput.inputValue(), '保留原文')
+  await page.evaluate(() => {
+    document.execCommand = window.fixtureExecCommand
+    delete window.fixtureExecCommand
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: () =>
+          new Promise((resolve) => {
+            window.fixtureCutResolve = resolve
+          }),
+      },
+    })
+  })
+  await cut.click()
+  await page.waitForFunction(() => typeof window.fixtureCutResolve === 'function')
+  await templateInput.fill('复制期间的新草稿')
+  await page.evaluate(() => window.fixtureCutResolve())
+  await page.getByText(/当前草稿已变化，未清空/).waitFor()
+  assert.equal(await templateInput.inputValue(), '复制期间的新草稿')
+  await page.evaluate(() => {
+    delete navigator.clipboard
+    delete window.fixtureCutResolve
+    delete window.fixtureCutText
+  })
+  await templateInput.fill('前新\n文本后')
   // Blocked clipboard access preserves the existing draft and returns focus for a manual paste.
   await page.evaluate(() =>
     Object.defineProperty(navigator, 'clipboard', {
@@ -1550,6 +1638,13 @@ try {
   await page.getByText('Fixture child', { exact: false }).waitFor()
   await page.locator('.composer textarea').fill('Uncertain fixture')
   await page.locator('.composer .send').click()
+  await page.getByText(/操作结果未知/).waitFor()
+  stateFailure = 'network'
+  invalidate()
+  await page.locator('.sync-error-strip').waitFor()
+  stateFailure = null
+  invalidate()
+  await page.locator('.sync-error-strip').waitFor({ state: 'detached' })
   await page.getByText(/操作结果未知/).waitFor()
   assert.equal(uncertainAttempts, 1)
   assert.equal(

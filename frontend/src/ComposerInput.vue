@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { copyText } from './markdown'
 const draft = defineModel<string>({ required: true })
 const templates = defineModel<string[]>('templates', { required: true })
 const props = defineProps<{ disabled: boolean; placeholder: string }>()
@@ -8,6 +9,7 @@ const area = ref<HTMLTextAreaElement | null>(null)
 const showTemplates = ref(false)
 const note = ref('')
 const pasteBusy = ref(false),
+  cutBusy = ref(false),
   pasteNote = ref('')
 let mounted = true
 function resize() {
@@ -35,7 +37,7 @@ onBeforeUnmount(() => {
 async function pasteText() {
   // The clipboard is read only in direct response to this button. It is never sent automatically.
   const input = area.value
-  if (!input || props.disabled || pasteBusy.value) return
+  if (!input || props.disabled || pasteBusy.value || cutBusy.value) return
   const before = draft.value
   const start = input.selectionStart ?? before.length
   const end = input.selectionEnd ?? start
@@ -72,6 +74,36 @@ async function pasteText() {
     }
   } finally {
     if (mounted) pasteBusy.value = false
+  }
+}
+async function cutAll() {
+  const input = area.value
+  const before = draft.value
+  if (!input || !before || props.disabled || pasteBusy.value || cutBusy.value) return
+  cutBusy.value = true
+  pasteNote.value = ''
+  try {
+    const copied = await copyText(before)
+    if (!mounted || area.value !== input || props.disabled) return
+    if (!copied) {
+      pasteNote.value = '浏览器限制剪贴板写入，原草稿已保留。'
+      return
+    }
+    // An async clipboard operation must never erase edits or another session's draft.
+    if (draft.value !== before) {
+      pasteNote.value = '已复制原草稿，当前草稿已变化，未清空。'
+      return
+    }
+    draft.value = ''
+    await nextTick()
+    if (mounted && area.value === input && !props.disabled) {
+      pasteNote.value = '已剪切全部文字。'
+      input.focus({ preventScroll: true })
+    }
+  } catch {
+    if (mounted && area.value === input && !props.disabled) pasteNote.value = '剪切失败，原草稿已保留。'
+  } finally {
+    if (mounted) cutBusy.value = false
   }
 }
 function save() {
@@ -127,7 +159,7 @@ function apply(text: string) {
       <button
         type="button"
         class="outline paste-button"
-        :disabled="disabled || pasteBusy"
+        :disabled="disabled || pasteBusy || cutBusy"
         title="将剪贴板文字插入草稿，不会发送"
         aria-label="粘贴文字"
         @click="pasteText"
@@ -138,6 +170,21 @@ function apply(text: string) {
           <path d="M8 12h8M8 16h6" stroke-linecap="round" />
         </svg>
         {{ pasteBusy ? '读取中…' : '粘贴' }}
+      </button>
+      <button
+        type="button"
+        class="outline cut-button"
+        :disabled="disabled || pasteBusy || cutBusy || !draft.length"
+        title="将全部草稿文字剪切到剪贴板，不影响附件"
+        aria-label="剪切全部"
+        @click="cutAll"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <circle cx="6" cy="6" r="3" />
+          <circle cx="6" cy="18" r="3" />
+          <path d="m8.4 8.4 11 11M8.4 15.6 19.4 4.6" stroke-linecap="round" />
+        </svg>
+        {{ cutBusy ? '剪切中…' : '剪切全部' }}
       </button>
       <button
         class="outline template-toggle"
