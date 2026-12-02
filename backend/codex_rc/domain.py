@@ -29,33 +29,39 @@ def trim(value: Any, maximum: int = MAX_TEXT) -> str:
     return str(value or "")[:maximum]
 
 
+def item_field(item:dict,field:str)->str | None:
+    typ=item.get('type')
+    if field=='text':
+        if typ=='userMessage':return '\n'.join(str(c.get('text') or '') if c.get('type')=='text' else f"[{c.get('type','附件')}]" for c in item.get('content',[]))
+        if typ in ('agentMessage','plan'):return str(item.get('text') or '')
+        if typ=='commandExecution':return str(item.get('command') or '')
+        if typ=='fileChange':return '\n'.join(str(c.get('path') or '') for c in item.get('changes',[]))
+        if typ=='mcpToolCall':return f"{trim(item.get('server'),100)}/{trim(item.get('tool'),100)}"
+    if field=='output':
+        if typ=='commandExecution':return str(item.get('aggregatedOutput') or '')
+        if typ=='fileChange':return '\n'.join(str(c.get('diff') or '') for c in item.get('changes',[]))
+    return None
+
+
 def display_item(item: dict) -> dict | None:
-    typ = item.get("type")
-    base = {"id": item.get("id"), "type": typ, "status": item.get("status")}
-    if not base["id"]:
-        return None
-    if typ == "userMessage":
-        base["text"] = trim("\n".join(trim(c.get("text")) if c.get("type") == "text" else f"[{c.get('type', '附件')}]" for c in item.get("content", [])))
-    elif typ in ("agentMessage", "plan"):
-        base["text"] = trim(item.get("text"))
-    elif typ == "commandExecution":
-        base.update(text=trim(item.get("command"), 6000), output=trim(item.get("aggregatedOutput")), exitCode=item.get("exitCode"))
-    elif typ == "fileChange":
-        base["text"] = "\n".join(trim(c.get("path"), 1000) for c in item.get("changes", []))
-        all_diffs = "\n".join(str(c.get("diff") or "") for c in item.get("changes", []))
-        base["output"] = trim(all_diffs)
-        base["truncated"] = len(all_diffs) > MAX_TEXT or any(len(str(c.get("path") or "")) > 1000 for c in item.get("changes", []))
-    elif typ == "mcpToolCall":
-        base["text"] = f"{trim(item.get('server'), 100)}/{trim(item.get('tool'), 100)}"
-    else:
-        return None
+    typ=item.get('type');ident=item.get('id')
+    if not ident:return None
+    text=item_field(item,'text')
+    if text is None:return None
+    output=item_field(item,'output');text_limit=6000 if typ=='commandExecution' else MAX_TEXT
+    base={'id':ident,'type':typ,'status':item.get('status'),'text':text[:text_limit]}
+    if len(text)>text_limit:base['truncatedText']=True
+    if output is not None:base['output']=output[:MAX_TEXT]
+    if output is not None and len(output)>MAX_TEXT:base['truncatedOutput']=True
+    if base.get('truncatedText') or base.get('truncatedOutput'):base['truncated']=True
+    if typ=='commandExecution':base.update(exitCode=item.get('exitCode'),durationMs=item.get('durationMs'))
     return base
 
 
 def display_turn(turn: dict) -> dict:
     items = [shown for item in turn.get("items", []) if (shown := display_item(item)) is not None]
     return {"id": turn["id"], "status": turn.get("status"), "startedAt": turn.get("startedAt"),
-            "completedAt": turn.get("completedAt"), "items": items[-250:]}
+            "completedAt": turn.get("completedAt"), "items": items[-250:], "truncatedItems":len(items)>250}
 
 
 @dataclass
@@ -237,6 +243,7 @@ class ThreadState:
                 return
         items.append(item)
         if len(items) > 250:
+            turn["truncatedItems"]=True
             del items[:len(items)-250]
 
     def prune(self) -> None:
@@ -285,7 +292,11 @@ class ThreadState:
             field_name = "output" if typ == "commandExecution" else "text"
             turn = self.turns.setdefault(turn_id, {"id": turn_id, "status": "inProgress", "items": []})
             item = next((x for x in turn["items"] if x["id"] == ident), {"id": ident, "type": typ, "text": "", "status": "inProgress"})
-            item[field_name] = trim(item.get(field_name, "") + trim(p.get("delta")))
+            combined = str(item.get(field_name, "")) + str(p.get("delta") or "")
+            item[field_name] = trim(combined)
+            if len(combined)>MAX_TEXT:
+                item["truncated"+field_name.title()]=True
+                item["truncated"]=True
             self.put_item(turn_id, item)
         elif method == "thread/settings/updated":
             settings = p.get("threadSettings") or {}

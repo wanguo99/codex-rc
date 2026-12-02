@@ -1,0 +1,56 @@
+"""Manage the native Codex queue; RC never runs an independent task scheduler."""
+from __future__ import annotations
+
+from .sessions import SessionManager, Conflict, UncertainOperation
+from .rpc import RpcError
+
+
+class NativeQueue:
+    def __init__(self, manager: SessionManager):self.manager=manager
+
+    async def list(self, ident: str):
+        m=self.manager;state=m.require(ident);rpc=m.ensure_connected();epoch=m.epoch
+        params={'threadId':ident,'limit':100};items=[];cursors=set()
+        while True:
+            try:page=await rpc.call('thread/queue/list',params)
+            except RpcError:return {'available':False,'items':[]}
+            for item in page.get('data',[]):
+                inputs=item.get('input') or []
+                if not item.get('id'):continue
+                editable=bool(inputs) and all(x.get('type')=='text' for x in inputs)
+                full='\n'.join(x.get('text','') if x.get('type')=='text' else '[附件]' for x in inputs)
+                items.append({'id':item['id'],'text':full[:16000],'editable':editable and len(full)<=16000,'truncated':len(full)>16000})
+            cursor=page.get('nextCursor')
+            if not cursor:break
+            if cursor in cursors or len(items)>=500:raise Conflict('原生队列分页异常。')
+            cursors.add(cursor);params['cursor']=cursor
+        if epoch!=m.epoch or m.states.get(ident) is not state:raise Conflict('会话已变化。')
+        return {'available':True,'items':items}
+
+    async def change(self, ident: str, action: str, operation_id: str, *, text=None, item_id=None, order=None):
+        m=self.manager;s=m.require(ident)
+        async with s.lock:
+            rpc=m.ensure_connected();epoch=m.epoch
+            if not s.attached or s.pending_uncertain:raise Conflict('会话正在同步。')
+            queue=await self.list(ident)
+            if not queue['available']:raise Conflict('当前后台不支持原生队列。')
+            items={item['id']:item for item in queue['items']}
+            params={'threadId':ident}
+            if action in {'add','update'}:
+                if not text or not text.strip():raise Conflict('请输入消息。')
+                params['input']=[{'type':'text','text':text}]
+            if action=='add':params['clientUserMessageId']=operation_id
+            if action in {'update','delete','start'}:
+                if item_id not in items:raise Conflict('队列项已变化，请刷新。')
+                params['queuedSubmissionId']=item_id
+                if action=='update' and not items[item_id]['editable']:raise Conflict('含附件或截断内容的队列项请在原终端编辑。')
+            if action=='reorder':
+                if len(order)!=len(items) or set(order)!=set(items):raise Conflict('队列已变化，请刷新后重新排序。')
+                params['queuedSubmissionIds']=order
+            if action=='start':
+                meta=(await rpc.call('thread/read',{'threadId':ident,'includeTurns':False})).get('thread',{})
+                if meta.get('id')!=ident or (meta.get('status') or {}).get('type')!='idle' or s.pending or s.pending_uncertain or (meta.get('status') or {}).get('activeFlags'):raise Conflict('只能显式开始空闲且无待交互的会话队列。')
+            if epoch!=m.epoch or m.states.get(ident) is not s:raise Conflict('会话或账户已变化。')
+            await rpc.call('thread/queue/'+action,params)
+            if epoch!=m.epoch:raise UncertainOperation('队列操作结果未知。')
+            m.changed()

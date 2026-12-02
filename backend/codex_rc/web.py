@@ -20,6 +20,8 @@ from .lifecycle import Lifecycle
 from .usage import Usage
 from .preferences import Preferences, PreferenceWrite
 from .events import state_event
+from .queue import NativeQueue
+from .notifications import Push, Subscription
 from .schemas import StateResponse, ThreadDetail, SavedPage, OperationResponse
 from . import __version__
 from .rpc import RpcError
@@ -64,6 +66,12 @@ class SettingsBody(OperationBody):
     serviceTier: str | None = Field(default=None, max_length=80)
 
 
+class QueueBody(OperationBody):
+    text: str | None = Field(default=None, min_length=1, max_length=16000)
+    itemId: str | None = Field(default=None, max_length=128)
+    order: list[str] | None = Field(default=None, max_length=500)
+
+
 class Message(OperationBody):
     text: str = Field(min_length=1, max_length=16000)
     expectedTurnId: str | None = None
@@ -83,19 +91,26 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     auth = Auth(config.token, config.session_db)
     operations = Operations(auth)
     lifecycle = Lifecycle(manager)
+    native_queue = NativeQueue(manager)
     usage = Usage(manager)
     preferences = Preferences(auth, manager, usage)
+    push = Push(auth, manager, config.push_contact)
     manager.on_thread_deleted = preferences.remove_thread
     manager.on_resolved = lambda ident: operations.update(ident, "confirmed")
     manager.on_disconnect = operations.disconnected
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        push_task = None
         if autostart:
             manager.task = asyncio.create_task(manager.run())
+            if push.vapid:push_task = asyncio.create_task(push.run())
         try:
             yield
         finally:
+            if push_task:
+                push_task.cancel()
+                await asyncio.gather(push_task, return_exceptions=True)
             if manager.task:
                 manager.task.cancel()
                 await asyncio.gather(manager.task, return_exceptions=True)
@@ -242,6 +257,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     async def revoke(device: str, request: Request):
         require_auth(request, "devices")
         auth.revoke(device)
+        push.revoke(device)
         manager.changed()
         return {"accepted": True}
 
@@ -252,11 +268,28 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     @app.post("/api/v1/auth/logout")
     @app.post("/api/logout")
     async def logout(request: Request):
+        identity = auth.identity(request.cookies.get(COOKIE))
+        if identity:push.revoke(identity.device_id)
         auth.logout(request.cookies.get(COOKIE))
         manager.changed()
         res = JSONResponse({"authenticated": False})
         res.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict")
         return res
+
+    @app.get("/api/v1/push")
+    async def push_status(request: Request):
+        return push.status(require_auth(request))
+
+    @app.post("/api/v1/push")
+    async def push_subscribe(body: Subscription, request: Request):
+        identity=require_auth(request)
+        try:return push.subscribe(identity,body)
+        except ValueError as exc:raise HTTPException(422,str(exc)) from None
+
+    @app.delete("/api/v1/push")
+    async def push_unsubscribe(request: Request):
+        push.revoke(require_auth(request).device_id)
+        return {"accepted":True}
 
     @app.get("/api/v1/preferences")
     async def read_preferences(request: Request):
@@ -341,6 +374,45 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     @app.delete("/api/v1/threads/{ident}", response_model=OperationResponse)
     async def delete(ident: str, body: LifecycleBody, request: Request):
         return await lifecycle_operation(ident, "delete", body, request)
+
+    @app.get("/api/v1/threads/{ident}/items/{item_id}")
+    async def item_content(ident:str,item_id:str,request:Request,turnId:str=Query(min_length=1,max_length=128),field:str=Query(default="text",pattern="^(text|output)$"),offset:int=Query(default=0,ge=0,le=10000000)):
+        require_auth(request);thread(ident)
+        try:return await manager.item_content(ident,turnId,item_id,field,offset)
+        except KeyError:raise HTTPException(404,"内容不可用。") from None
+
+    @app.get("/api/v1/threads/{ident}/queue")
+    async def list_queue(ident: str, request: Request):
+        require_auth(request)
+        thread(ident)
+        return await native_queue.list(ident)
+
+    async def queue_change(ident, action, body, request, item_id=None):
+        require_auth(request,"message")
+        thread(ident)
+        if action=="reorder" and body.order is None:
+            raise HTTPException(422,"缺少队列顺序。")
+        return await execute(request,body,f"queue.{action}:{ident}:{item_id or ''}","message",lambda op:native_queue.change(ident,action,op,text=body.text,item_id=item_id or body.itemId,order=body.order))
+
+    @app.post("/api/v1/threads/{ident}/queue",response_model=OperationResponse)
+    async def queue_add(ident: str, body: QueueBody, request: Request):
+        return await queue_change(ident,"add",body,request)
+
+    @app.post("/api/v1/threads/{ident}/queue/reorder",response_model=OperationResponse)
+    async def queue_reorder(ident: str, body: QueueBody, request: Request):
+        return await queue_change(ident,"reorder",body,request)
+
+    @app.post("/api/v1/threads/{ident}/queue/start",response_model=OperationResponse)
+    async def queue_start(ident: str, body: QueueBody, request: Request):
+        return await queue_change(ident,"start",body,request)
+
+    @app.patch("/api/v1/threads/{ident}/queue/{item_id}",response_model=OperationResponse)
+    async def queue_update(ident: str, item_id: str, body: QueueBody, request: Request):
+        return await queue_change(ident,"update",body,request,item_id)
+
+    @app.delete("/api/v1/threads/{ident}/queue/{item_id}",response_model=OperationResponse)
+    async def queue_delete(ident: str, item_id: str, body: QueueBody, request: Request):
+        return await queue_change(ident,"delete",body,request,item_id)
 
     @app.get("/api/v1/threads/{ident}/models")
     async def models(ident: str, request: Request):
@@ -467,6 +539,19 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
 
     if (config.frontend / "assets").is_dir():
         app.mount("/assets", StaticFiles(directory=config.frontend / "assets"), name="assets")
+
+    @app.get("/manifest.webmanifest")
+    async def manifest():
+        return FileResponse(config.frontend / "manifest.webmanifest",media_type="application/manifest+json") if (config.frontend / "manifest.webmanifest").is_file() else JSONResponse({},status_code=404)
+
+    @app.get("/sw.js")
+    async def service_worker():
+        return FileResponse(config.frontend / "sw.js",media_type="application/javascript") if (config.frontend / "sw.js").is_file() else JSONResponse({},status_code=404)
+
+    @app.get("/icons/{name}")
+    async def icons(name: str):
+        if name not in {"icon.svg","icon-192.png","icon-512.png"} or not (config.frontend / "icons" / name).is_file():raise HTTPException(404)
+        return FileResponse(config.frontend / "icons" / name)
 
     @app.get("/")
     async def index():

@@ -8,7 +8,7 @@ from time import monotonic
 from uuid import UUID, uuid4
 
 from .rpc import AppServer, RpcError
-from .domain import (MAX_TURNS, HISTORY_PAGE_SIZE, SAVED_PAGE_SIZE, SAVED_SOURCES, MAX_TEXT, APPROVALS, QUESTION, PERMISSION, Conflict, UncertainOperation, Pending, ThreadState, trim, display_item, display_turn)
+from .domain import (MAX_TURNS, HISTORY_PAGE_SIZE, SAVED_PAGE_SIZE, SAVED_SOURCES, MAX_TEXT, APPROVALS, QUESTION, PERMISSION, Conflict, UncertainOperation, Pending, ThreadState, trim, display_item, display_turn, item_field)
 
 log = logging.getLogger(__name__)
 
@@ -383,6 +383,19 @@ class SessionManager:
             raise Conflict("会话状态已变化。")
         normalized = {turn["id"]: display_turn(turn) for turn in reversed(entries)}
         return {"turns": list(normalized.values()), "nextCursor": next_cursor}
+
+    async def item_content(self, ident:str, turn_id:str, item_id:str, field:str, offset:int):
+        state=self.require(ident);rpc=self.ensure_connected();epoch=self.epoch
+        result=await rpc.call('thread/items/read',{'threadId':ident,'turnId':turn_id,'itemIds':[item_id]})
+        if epoch!=self.epoch or self.states.get(ident) is not state:raise Conflict('会话状态已变化。')
+        for entry in result.get('data',[]):
+            item=entry.get('item') or {}
+            if entry.get('turnId')==turn_id and item.get('id')==item_id:
+                text=item_field(item,field)
+                if text is None:raise KeyError(item_id)
+                end=min(len(text),offset+MAX_TEXT)
+                return {'text':text[offset:end],'nextOffset':end if end<len(text) else None,'totalLength':len(text)}
+        raise KeyError(item_id)
 
     async def send_message(self, ident: str, text: str, expected: str | None, operation_id: str | None = None) -> dict:
         s = self.require(ident)

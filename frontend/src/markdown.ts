@@ -1,7 +1,24 @@
 import MarkdownIt from 'markdown-it'
 import DOMPurify from 'dompurify'
+import hljs from 'highlight.js/lib/core'
+import python from 'highlight.js/lib/languages/python'
+import javascript from 'highlight.js/lib/languages/javascript'
+import typescript from 'highlight.js/lib/languages/typescript'
+import bash from 'highlight.js/lib/languages/bash'
+import json from 'highlight.js/lib/languages/json'
+import xml from 'highlight.js/lib/languages/xml'
+import css from 'highlight.js/lib/languages/css'
+import sql from 'highlight.js/lib/languages/sql'
+for(const [name,language] of Object.entries({python,javascript,typescript,bash,json,xml,css,sql}))hljs.registerLanguage(name,language)
+hljs.registerAliases(['sh','shell','zsh'],{languageName:'bash'})
+hljs.registerAliases(['js'],{languageName:'javascript'})
+hljs.registerAliases(['ts'],{languageName:'typescript'})
+hljs.registerAliases(['html'],{languageName:'xml'})
 
-const markdown = new MarkdownIt({ html: false, linkify: false, breaks: true })
+const markdown = new MarkdownIt({ html: false, linkify: false, breaks: true, highlight(code,language){
+  if(code.length>12000||!hljs.getLanguage(language))return ''
+  try{return hljs.highlight(code,{language,ignoreIllegals:true}).value}catch{return ''}
+} })
 // Local path links, images, scripts and remotely fetched assets are not allowed in transcripts.
 markdown.validateLink = (url) => /^https?:\/\//i.test(url)
 markdown.renderer.rules.image = (tokens, idx) => markdown.utils.escapeHtml(tokens[idx].content || '[图片]')

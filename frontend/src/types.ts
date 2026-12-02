@@ -7,8 +7,8 @@ export interface ThreadSummary {
   lastMessage?: {role: 'user' | 'agent'; preview: string} | null;
   lastAgentVersion?: string | null;
 }
-export interface Item { id: string; type: string; status?: string; text?: string; output?: string; exitCode?: number | null }
-export interface Turn { id: string; status: string; startedAt?: number | null; completedAt?: number | null; items: Item[] }
+export interface Item { id: string; type: string; status?: string; text?: string; output?: string; exitCode?: number | null; durationMs?:number|null;truncatedText?:boolean;truncatedOutput?:boolean }
+export interface Turn { id: string; status: string; startedAt?: number | null; completedAt?: number | null; items: Item[];truncatedItems?:boolean }
 export interface Question { id: string; header: string; question: string; isOther?: boolean; isSecret?: boolean; options?: {label: string; description: string}[] | null }
 export interface Pending {
   key: string; method: string; title: string; reason: string; submitted: boolean;

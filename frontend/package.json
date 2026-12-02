@@ -1,6 +1,6 @@
 {
   "name": "codex-rc-web",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "dompurify": "3.5.0",
+    "highlight.js": "11.12.0",
     "markdown-it": "15.0.3",
     "vue": "3.5.45"
   },

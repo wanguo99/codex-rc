@@ -7,7 +7,7 @@ export class ApiError extends Error {
 const operations = new Map<string, { id: string; body: string }>()
 export function clearOperations() { operations.clear() }
 export async function request<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
-  const isOperation = body !== undefined && (/\/(message|interrupt|answer|archive|unarchive|settings)$/.test(path)||(/\/api\/v1\/threads\//.test(path)&&['PATCH','DELETE'].includes(method)))
+  const isOperation = body !== undefined && (/\/(message|interrupt|answer|archive|unarchive|settings|queue|reorder|start)$/.test(path)||(/\/api\/v1\/threads\//.test(path)&&['PATCH','DELETE'].includes(method)))
   let id: string | undefined
   if (isOperation) {
     const fingerprint = JSON.stringify(body)

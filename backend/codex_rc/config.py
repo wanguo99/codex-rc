@@ -19,6 +19,7 @@ class Config:
     host: str = "127.0.0.1"
     port: int = 6201
     session_db: Path | None = None
+    push_contact: str | None = None
 
     @classmethod
     def from_env(cls) -> Config:
@@ -51,4 +52,5 @@ class Config:
             allowlist=frozenset(x.strip() for x in os.environ.get("CODEX_RC_THREAD_ALLOWLIST", "").split(",") if x.strip()),
             port=port,
             session_db=private / "remember-sessions.sqlite3",
+            push_contact=os.environ.get("CODEX_RC_PUSH_CONTACT") or None,
         )

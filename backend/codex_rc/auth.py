@@ -63,6 +63,15 @@ class Auth:
             conn.execute("CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, label TEXT NOT NULL, role TEXT NOT NULL, created REAL NOT NULL, revoked INTEGER NOT NULL DEFAULT 0)")
             conn.execute("CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at REAL NOT NULL, device TEXT, action TEXT NOT NULL, object TEXT, outcome TEXT NOT NULL)")
             conn.execute("CREATE TABLE IF NOT EXISTS operations (id TEXT PRIMARY KEY, device TEXT NOT NULL, fingerprint TEXT NOT NULL, state TEXT NOT NULL, updated REAL NOT NULL)")
+            conn.execute("CREATE TABLE IF NOT EXISTS rc_metadata (key TEXT PRIMARY KEY,value TEXT NOT NULL)")
+            generation = self.digest("credential-generation", "auth")
+            previous = conn.execute("SELECT value FROM rc_metadata WHERE key='credential_generation'").fetchone()
+            if previous and previous[0] != generation:
+                conn.execute("DELETE FROM remembered")
+                conn.execute("UPDATE devices SET revoked=1")
+                if conn.execute("SELECT 1 FROM sqlite_master WHERE name='push_subscriptions'").fetchone():
+                    conn.execute("DELETE FROM push_subscriptions")
+            conn.execute("INSERT INTO rc_metadata VALUES ('credential_generation',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (generation,))
             conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)")
             conn.execute("INSERT OR IGNORE INTO schema_migrations VALUES (1)")
             # Never replay in-flight operations after a service restart.
@@ -197,6 +206,11 @@ class Auth:
         with self.db() as conn:
             return [dict(id=r[0], label=r[1], role=r[2], createdAt=r[3]) for r in conn.execute(
                 "SELECT id,label,role,created FROM devices WHERE revoked=0 ORDER BY created DESC LIMIT 100")]
+
+    def device_active(self, device: str) -> bool:
+        with self.db() as conn:
+            if not conn.execute("SELECT 1 FROM devices WHERE id=? AND revoked=0",(device,)).fetchone():return False
+            return any(d==device and expires>monotonic() for expires,d in self.sessions.values()) or bool(conn.execute("SELECT 1 FROM remembered WHERE device=? AND expires>?",(device,time())).fetchone())
 
     def revoke(self, device: str) -> None:
         with self.db() as conn:
