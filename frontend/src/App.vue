@@ -18,6 +18,9 @@ import { usePreferencesSync } from './preferencesSync'
 import { request, ApiError, clearOperations, setOperationScope, opaqueId } from './api'
 import ChatItem from './ChatItem.vue'
 import ComposerInput from './ComposerInput.vue'
+import AttachmentPreview from './AttachmentPreview.vue'
+import QuickActions from './QuickActions.vue'
+import type { QuickActionId } from './quickActions'
 import SessionLibrary from './SessionLibrary.vue'
 import { applyBatch, type BatchAction } from './sessionSelection'
 import { resetQuota } from './quotaStore'
@@ -98,6 +101,7 @@ const showQueue = ref(false),
   showWorkspace = ref(false)
 const imageDrafts = ref<Record<string, string[]>>({}),
   filePicker = ref<HTMLInputElement | null>(null)
+const replaceImageIndex = ref<number | null>(null)
 let notificationTarget: string | null = null
 function notificationMessage(event: MessageEvent) {
   if (event.data?.type === 'open-thread' && typeof event.data.threadId === 'string') {
@@ -147,12 +151,61 @@ let transcriptGeneration = 0,
   adjustingHistory = false,
   touchStartY: number | null = null
 const showHistorySearch = ref(false)
+const showShortcuts = ref(false)
 const messageSearchOpen = ref(false),
   messageQuery = ref(''),
   activeMatch = ref('')
 const messageMatches = computed(() => findMessages(visibleTurns.value, messageQuery.value))
 const matchIndex = computed(() => messageMatches.value.findIndex((m) => m.key === activeMatch.value))
 const searchButton = ref<HTMLButtonElement | null>(null)
+function shortcutsFromMenu() {
+  closeMenu()
+  showShortcuts.value = true
+}
+const shortcutIds = computed<QuickActionId[]>(() => {
+  const ids: QuickActionId[] = ['search', 'copyId', 'resume', 'details', 'latest', 'operations']
+  if (permitted('manage')) ids.push('pin', 'groups')
+  if (current.value?.needsAttention && state.value.connected) ids.push('pending')
+  if (state.value.connected && !draftImages.value.length) ids.push('queue')
+  return ids
+})
+function executeShortcut(id: QuickActionId, event: MouseEvent) {
+  const t = current.value
+  if (!t || !shortcutIds.value.includes(id)) return
+  showShortcuts.value = false
+  switch (id) {
+    case 'search':
+      messageSearchOpen.value = true
+      break
+    case 'copyId':
+      void copyThreadId(t.id)
+      break
+    case 'resume':
+      void copyResume(t.id)
+      break
+    case 'details':
+      showInfo.value = true
+      break
+    case 'pin':
+      togglePin(t.id)
+      break
+    case 'groups':
+      openRowMenu(t.id, event)
+      break
+    case 'pending':
+      void openQuick(t.id, event)
+      break
+    case 'queue':
+      showQueue.value = true
+      break
+    case 'latest':
+      goBottom()
+      break
+    case 'operations':
+      showOperations.value = true
+      break
+  }
+}
 function searchFromMenu() {
   closeMenu()
   messageSearchOpen.value = true
@@ -207,6 +260,7 @@ watch(messageMatches, (matches) => {
   else if (!matches.length) activeMatch.value = ''
 })
 function resetTranscript() {
+  showShortcuts.value = false
   transcriptAbort.abort()
   transcriptAbort = new AbortController()
   closeMessageSearch(false)
@@ -1003,6 +1057,7 @@ async function selectThread(id: string) {
   scheduleRefresh()
 }
 function backToList() {
+  showShortcuts.value = false
   closeMessageSearch(false)
   scrollGeneration++
   mobileChat.value = false
@@ -1073,10 +1128,12 @@ async function addImages(event: Event) {
   if (!id) return
   const epoch = draftGeneration
   const existing = imageDrafts.value[id] ?? []
+  const replace = replaceImageIndex.value
+  replaceImageIndex.value = null
   const files = Array.from(input.files ?? [])
   input.value = ''
-  if (files.length + existing.length > 2) error.value = '每条提示词最多附带两张图片。'
-  for (const file of files.slice(0, Math.max(0, 2 - existing.length))) {
+  if (replace === null && files.length + existing.length > 2) error.value = '每条提示词最多附带两张图片。'
+  for (const file of files.slice(0, replace === null ? Math.max(0, 2 - existing.length) : 1)) {
     if (file.size > 1000000 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
       error.value = '仅支持不超过 1 MB 的 PNG/JPEG/WebP 图片。'
       continue
@@ -1089,9 +1146,17 @@ async function addImages(event: Event) {
     }).catch(() => null)
     if (data && authenticated.value && epoch === draftGeneration && permitted('message')) {
       const list = imageDrafts.value[id] ?? []
-      if (list.length < 2) imageDrafts.value[id] = [...list, data]
+      if (replace !== null) {
+        if (list[replace] === existing[replace])
+          imageDrafts.value[id] = list.map((img, i) => (i === replace ? data : img))
+        else error.value = '附件已变化，请重新选择。'
+      } else if (list.length < 2) imageDrafts.value[id] = [...list, data]
     } else if (!data && epoch === draftGeneration) error.value = '图片读取失败，请重新选择。'
   }
+}
+function chooseImage(index: number | null = null) {
+  replaceImageIndex.value = index
+  filePicker.value?.click()
 }
 function removeImage(index: number) {
   if (selected.value)
@@ -1354,7 +1419,10 @@ function escapeKey(event: KeyboardEvent) {
     return
   }
   if (event.key !== 'Escape') return
-  if (showHistorySearch.value) {
+  if (showShortcuts.value) {
+    showShortcuts.value = false
+    event.preventDefault()
+  } else if (showHistorySearch.value) {
     showHistorySearch.value = false
     event.preventDefault()
   } else if (showLibrary.value) {
@@ -2045,19 +2113,18 @@ function queuedDone(text: string) {
         </div>
         <div class="composer">
           <small v-if="draftImages.length" class="muted">{{ draftImages.length }} / 2 张图片</small>
-          <div v-if="draftImages.length" class="attachment-preview">
-            <div v-for="(img, i) in draftImages" :key="i">
-              <img :src="img" alt="待发送图片" /><small class="muted"
-                >{{ img.slice(11, img.indexOf(';')).toUpperCase() }} ·
-                {{ Math.round(((img.length - img.indexOf(',') - 1) * 3) / 4 / 1024) }} KB</small
-              ><button class="outline" :disabled="sending" @click="removeImage(i)">移除</button>
-            </div>
-          </div>
+          <AttachmentPreview
+            :key="current.id"
+            :images="draftImages"
+            :disabled="sending || !canDraft"
+            @remove="removeImage"
+            @replace="chooseImage"
+          />
           <input
             ref="filePicker"
             type="file"
             accept="image/png,image/jpeg,image/webp"
-            multiple
+            :multiple="replaceImageIndex === null"
             hidden
             @change="addImages"
           /><ComposerInput
@@ -2082,7 +2149,7 @@ function queuedDone(text: string) {
               v-if="permitted('message')"
               class="outline attach-button"
               :disabled="!canDraft || sending || draftImages.length >= 2"
-              @click="filePicker?.click()"
+              @click="chooseImage()"
               title="添加图片"
               aria-label="添加图片"
             >
@@ -2141,6 +2208,9 @@ function queuedDone(text: string) {
             </select></label
           >
           <div class="menu-action-list">
+            <button v-if="menuSummary.id === current?.id" class="menu-action" @click="shortcutsFromMenu">
+              快捷动作
+            </button>
             <button class="menu-action" @click="copyThreadId(menuSummary.id)">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                 <rect x="8" y="8" width="12" height="12" rx="2" />
@@ -2251,6 +2321,13 @@ function queuedDone(text: string) {
         </footer>
       </section>
     </div>
+    <QuickActions
+      v-if="showShortcuts && current"
+      :allowed="shortcutIds"
+      :title="current.title"
+      @close="showShortcuts = false"
+      @invoke="executeShortcut"
+    />
     <HistorySearchPanel
       v-if="showHistorySearch && current"
       :key="current.id"

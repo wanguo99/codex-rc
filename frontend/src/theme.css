@@ -588,3 +588,18 @@
 .history-label {
   color: var(--muted);
 }
+
+.rc-math-source {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.rc-math-source[data-math-formula='display'] {
+  display: block;
+  overflow: auto;
+  text-align: center;
+  margin: 8px 0;
+}
+.rc-math-source .katex,
+.rc-math-source .katex * {
+  color: inherit !important;
+}

@@ -29,6 +29,36 @@ const markdown = new MarkdownIt({
     }
   },
 })
+// Parse math only outside normal code/escaped text. Preserve raw source for safe fallback.
+markdown.inline.ruler.before('escape', 'rc_math', (state, silent) => {
+  const start = state.pos
+  if (state.src[start] !== '$') return false
+  const display = state.src[start + 1] === '$'
+  const delimiter = display ? '$$' : '$'
+  const contentStart = start + delimiter.length
+  if (!display && /\s/.test(state.src[contentStart] ?? ' ')) return false
+  let end = state.src.indexOf(delimiter, contentStart)
+  while (end >= 0 && state.src[end - 1] === '\\') end = state.src.indexOf(delimiter, end + delimiter.length)
+  if (end < 0 || end + delimiter.length > state.posMax || end === contentStart || end - contentStart > 2000)
+    return false
+  const content = state.src.slice(contentStart, end)
+  if (!display && (content.includes('\n') || /\s$/.test(content) || /[0-9]/.test(state.src[end + 1] ?? '')))
+    return false
+  if (!silent) {
+    const token = state.push('rc_math', 'span', 0)
+    token.content = content
+    token.meta = { display }
+  }
+  state.pos = end + delimiter.length
+  return true
+})
+markdown.renderer.rules.rc_math = (tokens, idx) => {
+  const token = tokens[idx]
+  const display = token.meta?.display === true
+  const delimiter = display ? '$$' : '$'
+  return `<span class="rc-math-source" data-math-formula="${display ? 'display' : 'inline'}">${markdown.utils.escapeHtml(delimiter + token.content + delimiter)}</span>`
+}
+
 // Local path links, images, scripts and remotely fetched assets are not allowed in transcripts.
 markdown.validateLink = (url) => /^https?:\/\//i.test(url)
 markdown.renderer.rules.image = (tokens, idx) => markdown.utils.escapeHtml(tokens[idx].content || '[图片]')
@@ -91,6 +121,7 @@ export function renderMarkdown(text: string): string {
       'type',
       'data-copy-code',
       'data-open-table',
+      'data-math-formula',
       'start',
       'role',
       'aria-label',

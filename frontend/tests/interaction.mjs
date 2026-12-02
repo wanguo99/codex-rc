@@ -18,7 +18,17 @@ const server = createServer(async (req, res) => {
     const bytes = await readFile(file)
     res.setHeader(
       'Content-Type',
-      file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html',
+      file.endsWith('.js')
+        ? 'text/javascript'
+        : file.endsWith('.css')
+          ? 'text/css'
+          : file.endsWith('.woff2')
+            ? 'font/woff2'
+            : file.endsWith('.woff')
+              ? 'font/woff'
+              : file.endsWith('.ttf')
+                ? 'font/ttf'
+                : 'text/html',
     )
     res.end(bytes)
   } catch {
@@ -48,6 +58,10 @@ try {
     ...(executablePath ? { executablePath } : {}),
   })
   const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 1280, height: 800 } })
+  const formulaRequests = []
+  page.on('request', (req) => {
+    if (/\/assets\/mathRenderer-.*\.js$/.test(new URL(req.url()).pathname)) formulaRequests.push(req.url())
+  })
   page.on('pageerror', (error) => console.error('Fixture page error:', error.message))
   page.on('requestfailed', (req) =>
     console.warn('Fixture request failed:', new URL(req.url()).pathname, req.failure()?.errorText),
@@ -638,6 +652,24 @@ try {
   assert.equal(await page.locator('.markdown-body strong').innerText(), 'Important text')
   assert.equal(await page.locator('.markdown-body img').count(), 0)
   assert.equal(await page.locator('.markdown-body a[href^="javascript:"]').count(), 0)
+  assert.equal(formulaRequests.length, 0, 'Ordinary messages do not load the math runtime')
+  live.items.find((i) => i.id === 'm').text =
+    markdown +
+    '\n\nInline math $x^2+1$ and display $$x=2$$. \n\nInvalid math $\\notacodexmacro{x}$; code literal `$no_math$`; unsafe $\\href{https://example.invalid}{link}$.'
+  invalidate()
+  await page.locator('.rc-math-source .katex').first().waitFor()
+  assert.equal(formulaRequests.length, 1)
+  await page.locator('.rc-math-source').filter({ hasText: 'notacodexmacro' }).waitFor()
+  assert.equal(await page.locator('.rc-math-source a[href],.rc-math-source img').count(), 0)
+  assert.equal(await page.locator('.markdown-body code').filter({ hasText: '$no_math$' }).count(), 1)
+  await entry('Session one').getByRole('button', { name: '管理 Session one' }).click()
+  await page.getByRole('button', { name: '快捷动作', exact: true }).click()
+  const shortcut = page.getByRole('dialog', { name: '会话快捷动作' })
+  await shortcut.getByLabel('筛选快捷动作').fill('复制会话 ID')
+  await shortcut.getByRole('button', { name: /复制会话 ID/ }).click()
+  await shortcut.waitFor({ state: 'detached' })
+  await assertClipboard('one')
+
   await page.locator('.code-block button').waitFor()
   if (!(await page.getByText('Earlier fixture message', { exact: true }).count()))
     await page.getByRole('button', { name: /加载更早消息/ }).evaluate((el) => el.click())
@@ -926,6 +958,12 @@ try {
     .locator('input[type=file]')
     .setInputFiles(fileURLToPath(new URL('../public/icons/icon-192.png', import.meta.url)))
   await page.locator('.attachment-preview img').waitFor()
+  await page.getByRole('button', { name: '预览图片 1' }).click()
+  const imageReader = page.getByRole('dialog', { name: '待发送图片预览' })
+  await imageReader.getByRole('button', { name: '放大' }).click()
+  await imageReader.getByText('150%', { exact: true }).waitFor()
+  await imageReader.getByRole('button', { name: '关闭图片预览' }).click()
+  await imageReader.waitFor({ state: 'detached' })
   await page.locator('.composer textarea').fill('Image fixture')
   await page.locator('.composer .send').click()
   await page.locator('.attachment-preview').waitFor({ state: 'detached' })

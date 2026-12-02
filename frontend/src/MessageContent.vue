@@ -21,6 +21,17 @@ watch(
     await nextTick()
     if (!root.value) return
     markOverflow()
+    if (root.value.querySelector('[data-math-formula]')) {
+      // Only formula-containing messages request the math runtime and fonts.
+      const target = root.value
+      void import('./mathRenderer')
+        .then((module) => {
+          if (root.value === target && target.isConnected) module.renderFormulas(target)
+        })
+        .catch(() => {
+          /* raw source remains readable */
+        })
+    }
     observer = new ResizeObserver(markOverflow)
     observer.observe(root.value)
   },
