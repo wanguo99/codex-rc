@@ -82,7 +82,8 @@ const quotaText = computed(() => {
         .join(' · ')
     : '—'
 })
-const format = (n?: number | null) => (typeof n === 'number' ? n.toLocaleString('zh-CN') : '未知')
+const format = (n?: number | null) =>
+  typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n.toLocaleString('zh-CN') : '未知'
 let generation = 0
 async function loadLimits(refresh = false) {
   if (!props.connected) return
@@ -308,13 +309,34 @@ onBeforeUnmount(() => clearInterval(timer))
         ><template v-else
           ><p>模型上下文窗口：{{ format(windowSize) }}</p>
           <p>最近报告的 Token：{{ format(last) }}</p>
+          <p v-if="thread.tokenUsage?.observedAt" class="muted small">
+            RC 最近接收报告：{{ new Date(thread.tokenUsage.observedAt * 1000).toLocaleString() }}
+          </p>
+          <div class="quota-group">
+            <strong>最近报告</strong>
+            <p>
+              输入：{{ format(thread.tokenUsage?.last?.inputTokens) }}（其中缓存
+              {{ format(thread.tokenUsage?.last?.cachedInputTokens) }}）
+            </p>
+            <p>
+              输出：{{ format(thread.tokenUsage?.last?.outputTokens) }}（其中推理
+              {{ format(thread.tokenUsage?.last?.reasoningOutputTokens) }}）
+            </p>
+          </div>
           <p v-if="estimate !== null" class="muted small">
             按 Codex CLI 0.173.0 的固定基线口径估算，用户可用上下文剩余 {{ estimate }}%。
           </p>
-          <p>累计输入：{{ format(thread.tokenUsage?.total?.inputTokens) }}</p>
-          <p>累计输出：{{ format(thread.tokenUsage?.total?.outputTokens) }}</p>
-          <p>缓存输入：{{ format(thread.tokenUsage?.total?.cachedInputTokens) }}</p>
-          <p>推理输出：{{ format(thread.tokenUsage?.total?.reasoningOutputTokens) }}</p></template
+          <div class="quota-group">
+            <strong>会话累计</strong>
+            <p>累计总计：{{ format(thread.tokenUsage?.total?.totalTokens) }}</p>
+            <p>累计输入：{{ format(thread.tokenUsage?.total?.inputTokens) }}</p>
+            <p>累计输出：{{ format(thread.tokenUsage?.total?.outputTokens) }}</p>
+            <p>缓存输入：{{ format(thread.tokenUsage?.total?.cachedInputTokens) }}</p>
+            <p>推理输出：{{ format(thread.tokenUsage?.total?.reasoningOutputTokens) }}</p>
+            <small class="muted"
+              >缓存输入和推理输出分别是输入、输出的子集，不重复累加；累计用量不是当前上下文。</small
+            >
+          </div></template
         >
       </div>
     </section>

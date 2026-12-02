@@ -18,6 +18,8 @@ import { usePreferencesSync } from './preferencesSync'
 import { request, ApiError, clearOperations, setOperationScope, opaqueId } from './api'
 import ChatItem from './ChatItem.vue'
 import ComposerInput from './ComposerInput.vue'
+import SessionLibrary from './SessionLibrary.vue'
+import { applyBatch, type BatchAction } from './sessionSelection'
 import MessageSearchPanel from './MessageSearchPanel.vue'
 import { findMessages, messageKey } from './messageSearch'
 import { copyText } from './markdown'
@@ -86,7 +88,8 @@ const filter = ref<'all' | 'attention' | 'running' | 'idle' | 'unread' | 'hidden
   'all',
 )
 const isSavedFilter = computed(() => filter.value === 'history' || filter.value === 'archived')
-const showOperations = ref(false)
+const showOperations = ref(false),
+  showLibrary = ref(false)
 const showQueue = ref(false),
   showNotifications = ref(false),
   showWorkspace = ref(false)
@@ -345,6 +348,23 @@ function showToast(message: string) {
     toast.value = ''
   }, 2400)
 }
+const libraryThreads = computed(() => (isSavedFilter.value ? savedVisible.value : filtered.value))
+function applyLibrary(ids: string[], action: BatchAction, group: string) {
+  if (!permitted('manage')) return
+  const currentIds = new Set(ids)
+  const chosen = libraryThreads.value.filter((t) => currentIds.has(t.id))
+  if (chosen.length !== currentIds.size) {
+    showToast('会话范围已变化，请重新选择')
+    return
+  }
+  try {
+    prefs.value = applyBatch(prefs.value, chosen, action, group)
+    showLibrary.value = false
+    showToast('已应用到 ' + chosen.length + ' 个会话')
+  } catch (e) {
+    showToast((e as Error).message)
+  }
+}
 function togglePin(id: string) {
   const pinned = isPinned(id)
   prefs.value.pins = pinned ? prefs.value.pins.filter((x) => x !== id) : [id, ...prefs.value.pins]
@@ -444,6 +464,7 @@ function setLoggedOut() {
   showDevices.value = false
   showQueue.value = false
   showOperations.value = false
+  showLibrary.value = false
   showNotifications.value = false
   showWorkspace.value = false
   lifecycleDialog.value = null
@@ -762,6 +783,7 @@ async function refresh(skipState = false) {
     if (!authenticated.value || authEpoch !== epoch) return
     if (state.value.epoch && next.epoch && state.value.epoch !== next.epoch) {
       resetTranscript()
+      showLibrary.value = false
       detail.value = null
       preferenceSync.reset()
       savedEpoch++
@@ -1281,7 +1303,10 @@ function escapeKey(event: KeyboardEvent) {
     return
   }
   if (event.key !== 'Escape') return
-  if (showOperations.value) {
+  if (showLibrary.value) {
+    showLibrary.value = false
+    event.preventDefault()
+  } else if (showOperations.value) {
     showOperations.value = false
     event.preventDefault()
   } else if (showWorkspace.value) {
@@ -1425,8 +1450,17 @@ function selectFilter(value: typeof filter.value) {
   filter.value = value
   rowMenu.value = null
 }
-function queuedDone() {
-  draft.value = ''
+function copyQueueToDraft(text: string) {
+  if (draft.value.trim() && !window.confirm('替换当前未发送草稿？')) return
+  draft.value = text
+  showQueue.value = false
+}
+function queueOperations() {
+  showQueue.value = false
+  showOperations.value = true
+}
+function queuedDone(text: string) {
+  if (draft.value.trim() === text.trim()) draft.value = ''
   scheduleRefresh()
 }
 </script>
@@ -1575,14 +1609,16 @@ function queuedDone() {
                 ? '隐藏的会话'
                 : '当前运行会话'
         }}</span>
-        <div v-if="!isSavedFilter" class="list-actions">
+        <div class="list-actions">
+          <button v-if="permitted('manage')" class="group-add" @click="showLibrary = true">批量整理</button>
           <button
             v-if="permitted('manage') && !state.restricted"
             class="group-add"
+            :disabled="!state.connected"
             @click="showWorkspace = true"
           >
             ＋ 新会话</button
-          ><button class="group-add" @click="editGroup()">＋ 分组</button>
+          ><button v-if="!isSavedFilter" class="group-add" @click="editGroup()">＋ 分组</button>
         </div>
       </div>
       <button
@@ -1819,6 +1855,14 @@ function queuedDone() {
         <div class="empty-symbol">&gt;_</div>
         <h2>{{ selected ? '正在同步会话…' : '你的远程工作台' }}</h2>
         <p class="muted">原终端继续运行；在这里随时查看进度。</p>
+        <button
+          v-if="!selected && permitted('manage') && !state.restricted"
+          class="primary"
+          :disabled="!state.connected"
+          @click="showWorkspace = true"
+        >
+          新建空白会话
+        </button>
         <button v-if="!selected" class="outline" :disabled="scanBusy || !state.connected" @click="scan">
           扫描活动会话
         </button>
@@ -2138,8 +2182,22 @@ function queuedDone() {
         </footer>
       </section>
     </div>
+    <SessionLibrary
+      v-if="showLibrary"
+      :threads="libraryThreads"
+      :groups="groupOptions"
+      :scope="isSavedFilter ? (filter === 'history' ? '当前已加载历史页' : '当前归档页') : '当前会话筛选'"
+      :restricted="state.restricted"
+      @close="showLibrary = false"
+      @apply="applyLibrary"
+    />
     <OperationsPanel v-if="showOperations" @close="showOperations = false" />
-    <WorkspaceDialog v-if="showWorkspace" @close="showWorkspace = false" @created="createdThread" />
+    <WorkspaceDialog
+      v-if="showWorkspace"
+      :connected="state.connected"
+      @close="showWorkspace = false"
+      @created="createdThread"
+    />
     <NotificationPanel v-if="showNotifications" :threads="state.threads" @close="showNotifications = false" />
     <QueuePanel
       v-if="showQueue && current"
@@ -2148,10 +2206,13 @@ function queuedDone() {
       :connected="state.connected"
       :can-change="permitted('message')"
       :idle="current.status === 'idle' && !current.needsAttention"
+      :needs-attention="current.needsAttention"
       :revision="state.revision"
       :draft="draft"
       @close="showQueue = false"
       @queued="queuedDone"
+      @copy="copyQueueToDraft"
+      @operations="queueOperations"
     />
     <AppearancePanel
       v-if="showAppearance"

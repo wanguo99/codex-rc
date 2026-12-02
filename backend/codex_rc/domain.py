@@ -7,6 +7,7 @@ import hashlib
 import math
 from dataclasses import dataclass, field
 from typing import Any
+from time import time
 from uuid import uuid4
 
 MAX_TURNS = 24
@@ -43,7 +44,7 @@ def context_remaining(usage: dict | None) -> int | None:
         return None
     window = usage.get("modelContextWindow")
     last = (usage.get("last") or {}).get("totalTokens")
-    if not isinstance(window, int) or not isinstance(last, int):
+    if type(window) is not int or type(last) is not int or window <= 0 or last < 0:
         return None
     baseline = 12000  # protocol.rs, rust-v0.173.0; recheck when upgrading the target CLI.
     if window <= baseline:
@@ -522,6 +523,7 @@ class ThreadState:
         elif method == "thread/tokenUsage/updated":
             usage = p.get("tokenUsage") or {}
             self.token_usage = {k: usage[k] for k in ("last", "total", "modelContextWindow") if k in usage}
+            self.token_usage["observedAt"] = time()
         elif method == "model/rerouted":
             turn = self.turns.get(p.get("turnId"))
             model = p.get("toModel")

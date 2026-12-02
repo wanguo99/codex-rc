@@ -62,6 +62,19 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.calls[-1][0], "thread/queue/reorder")
         self.assertFalse(any(m == "turn/start" for m, _ in self.calls))
 
+    async def test_stale_queue_snapshot_rejects_before_native_mutation(self):
+        prior = await self.q.list("thread")
+        self.assertEqual(len(prior["snapshot"]), 32)
+        with self.assertRaises(Conflict):
+            await self.q.change(
+                "thread", "reorder", "op", order=["second", "first"], expected_snapshot="0" * 32
+            )
+        self.assertFalse(any(method == "thread/queue/reorder" for method, _ in self.calls))
+        await self.q.change(
+            "thread", "reorder", "op", order=["second", "first"], expected_snapshot=prior["snapshot"]
+        )
+        self.assertEqual(self.calls[-1][0], "thread/queue/reorder")
+
     async def test_full_content_is_scoped_and_chunked(self):
         full = "x" * 40000
         self.assertTrue(display_item({"id": "item", "type": "agentMessage", "text": full})["truncatedText"])

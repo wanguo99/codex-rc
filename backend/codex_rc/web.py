@@ -82,6 +82,7 @@ class QueueBody(OperationBody):
     text: str | None = Field(default=None, min_length=1, max_length=16000)
     itemId: str | None = Field(default=None, max_length=128)
     order: list[str] | None = Field(default=None, max_length=500)
+    expectedSnapshot: str | None = Field(default=None, min_length=32, max_length=32, pattern="^[0-9a-f]{32}$")
 
 
 class CreateThread(OperationBody):
@@ -604,9 +605,10 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
 
     @app.get("/api/v1/threads/{ident}/queue")
     async def list_queue(ident: str, request: Request):
-        require_auth(request)
+        identity = require_auth(request)
         thread(ident)
-        return await native_queue.list(ident)
+        async with history_slot(identity):
+            return await native_queue.list(ident)
 
     async def queue_change(ident, action, body, request, item_id=None):
         require_auth(request, "message")
@@ -619,7 +621,13 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
             f"queue.{action}:{ident}:{item_id or ''}",
             "message",
             lambda op: native_queue.change(
-                ident, action, op, text=body.text, item_id=item_id or body.itemId, order=body.order
+                ident,
+                action,
+                op,
+                text=body.text,
+                item_id=item_id or body.itemId,
+                order=body.order,
+                expected_snapshot=body.expectedSnapshot,
             ),
         )
 

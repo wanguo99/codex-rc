@@ -12,7 +12,12 @@ export interface ThreadSummary {
   gitBranch?: string | null
   actualModel?: string | null
   contextRemainingPercent?: number | null
-  tokenUsage?: { last?: TokenBreakdown; total?: TokenBreakdown; modelContextWindow?: number | null } | null
+  tokenUsage?: {
+    last?: TokenBreakdown
+    total?: TokenBreakdown
+    modelContextWindow?: number | null
+    observedAt?: number
+  } | null
   source: string
   status: string
   flags: string[]

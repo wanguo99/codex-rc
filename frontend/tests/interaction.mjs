@@ -327,12 +327,14 @@ try {
       if (req.method() === 'POST') {
         const body = req.postDataJSON()
         assert.ok(body.operationId)
+        assert.equal(body.expectedSnapshot, String(queueWrites).padStart(32, '0'))
         queueItems.push({ id: 'queued-fixture', text: body.text, editable: true, truncated: false })
         queueWrites++
       }
-      data = { available: true, items: queueItems }
+      data = { available: true, items: queueItems, snapshot: String(queueWrites).padStart(32, '0') }
     } else if (path === '/api/v1/threads/one/queue/queued-fixture' && req.method() === 'PATCH') {
       const body = req.postDataJSON()
+      assert.equal(body.expectedSnapshot, String(queueWrites).padStart(32, '0'))
       queueItems[0].text = body.text
       queueWrites++
       data = { accepted: true }
@@ -805,6 +807,19 @@ try {
   await new Promise((r) => setTimeout(r, 800))
   assert.ok(prefWrites > 0)
   assert.ok(!remotePrefs.pins.includes('two'))
+  const priorPreferenceWrites = prefWrites
+  await page.getByRole('button', { name: '批量整理', exact: true }).click()
+  const library = page.getByRole('dialog', { name: '批量整理会话' })
+  await library.getByLabel('筛选整理会话').fill('Session two')
+  await library.getByRole('button', { name: '选择当前列表（最多 100）' }).click()
+  await library.getByLabel('批量操作').selectOption('pin')
+  await library.getByRole('button', { name: '应用到 1 个会话' }).click()
+  await library.waitFor({ state: 'detached' })
+  await page.waitForFunction(() => Boolean(document.querySelector('[data-thread-id="two"] .pin-mark')))
+  await new Promise((r) => setTimeout(r, 800))
+  assert.equal(prefWrites, priorPreferenceWrites + 1)
+  assert.ok(remotePrefs.pins.includes('two'))
+  assert.ok(!remotePrefs.pins.includes('one'))
   await page.getByRole('button', { name: '界面设置' }).click()
   const appearance = page.getByRole('dialog', { name: '界面设置' })
   await appearance.locator('select').selectOption('dark')
@@ -827,12 +842,16 @@ try {
   await queue.getByRole('button', { name: '保存修改' }).click()
   await queue.getByText('Updated queue fixture', { exact: true }).waitFor()
   assert.equal(queueWrites, 2)
-  await queue.getByRole('button', { name: '关闭队列' }).click()
+  await queue.getByRole('button', { name: '复制到草稿' }).click()
+  await queue.waitFor({ state: 'detached' })
+  assert.equal(await page.getByLabel('会话消息输入').inputValue(), 'Updated queue fixture')
+  await page.getByLabel('会话消息输入').fill('')
 
   fixtureRestricted = false
   invalidate()
   await page.getByRole('button', { name: '＋ 新会话' }).click()
   const workspace = page.getByRole('dialog', { name: '新建会话' })
+  await workspace.getByLabel('查找授权工作目录').fill('Fixture project')
   await workspace.getByText('Fixture project', { exact: true }).click()
   await workspace.getByRole('button', { name: '创建空白会话' }).click()
   await row('New fixture session').waitFor()

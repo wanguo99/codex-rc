@@ -916,6 +916,8 @@ export interface components {
     }
     /** QueueBody */
     QueueBody: {
+      /** Expectedsnapshot */
+      expectedSnapshot?: string | null
       /** Itemid */
       itemId?: string | null
       /** Operationid */

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { request } from './api'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { outstandingOperations, request } from './api'
 interface QueueItem {
   id: string
   text: string
@@ -12,28 +12,40 @@ const props = defineProps<{
   connected: boolean
   canChange: boolean
   idle: boolean
+  needsAttention?: boolean
   revision: number
   draft: string
 }>()
-const emit = defineEmits<{ close: []; queued: [] }>()
+const emit = defineEmits<{ close: []; queued: [string]; copy: [string]; operations: [] }>()
 const items = ref<QueueItem[]>([]),
   available = ref(false),
   loading = ref(false),
   busy = ref(false),
   error = ref(''),
   text = ref(props.draft),
-  editId = ref<string | null>(null)
+  editId = ref<string | null>(null),
+  snapshot = ref<string | null>(null),
+  editSnapshot = ref<string | null>(null),
+  drag = ref<{ id: string; snapshot: string | null } | null>(null)
 const path = () => `/api/v1/threads/${encodeURIComponent(props.threadId)}/queue`
+const unsettled = () =>
+  outstandingOperations().some((o) => o.path === path() || o.path.startsWith(path() + '/'))
+const blocked = ref(unsettled())
+const canMutate = computed(
+  () => props.connected && props.canChange && available.value && !busy.value && !blocked.value,
+)
+const expected = (value: string | null) => (value ? { expectedSnapshot: value } : {})
 let timer: number | undefined,
   active = true
 async function load() {
   if (!active || loading.value) return
   loading.value = true
   try {
-    const r = await request<{ available: boolean; items: QueueItem[] }>(path())
+    const r = await request<{ available: boolean; items: QueueItem[]; snapshot?: string }>(path())
     if (active) {
       available.value = r.available
       items.value = r.items ?? []
+      snapshot.value = r.snapshot ?? null
     }
   } catch (e) {
     if (active) {
@@ -45,21 +57,23 @@ async function load() {
   }
 }
 async function submit() {
-  if (!text.value.trim() || busy.value || !available.value || !props.canChange) return
+  if (!text.value.trim() || !canMutate.value) return
   busy.value = true
   error.value = ''
   try {
     await request(
       editId.value ? path() + '/' + encodeURIComponent(editId.value) : path(),
-      { text: text.value },
+      { text: text.value, ...expected(editId.value ? editSnapshot.value : snapshot.value) },
       editId.value ? 'PATCH' : 'POST',
     )
-    if (!editId.value) emit('queued')
+    if (!editId.value) emit('queued', text.value)
     text.value = ''
     editId.value = null
     await load()
   } catch (e) {
     error.value = (e as Error).message
+    blocked.value = unsettled()
+    if (!blocked.value) await load()
   } finally {
     busy.value = false
   }
@@ -67,29 +81,34 @@ async function submit() {
 function edit(item: QueueItem) {
   if (item.editable) {
     editId.value = item.id
+    editSnapshot.value = snapshot.value
     text.value = item.text
   }
 }
 async function action(item: QueueItem, kind: 'delete' | 'start' | 'up' | 'down') {
-  if (busy.value || !props.canChange) return
+  if (!canMutate.value) return
   if (kind === 'delete' && !window.confirm('移除这条尚未执行的队列消息？')) return
   if (kind === 'start' && !window.confirm('现在开始此队列任务？')) return
   busy.value = true
   error.value = ''
   try {
-    if (kind === 'delete') await request(path() + '/' + encodeURIComponent(item.id), {}, 'DELETE')
-    else if (kind === 'start') await request(path() + '/start', { itemId: item.id })
+    if (kind === 'delete')
+      await request(path() + '/' + encodeURIComponent(item.id), expected(snapshot.value), 'DELETE')
+    else if (kind === 'start')
+      await request(path() + '/start', { itemId: item.id, ...expected(snapshot.value) })
     else {
       const order = items.value.map((x) => x.id),
         i = order.indexOf(item.id),
         j = i + (kind === 'up' ? -1 : 1)
       if (j < 0 || j >= order.length) return
       ;[order[i], order[j]] = [order[j], order[i]]
-      await request(path() + '/reorder', { order })
+      await request(path() + '/reorder', { order, ...expected(snapshot.value) })
     }
     await load()
   } catch (e) {
     error.value = (e as Error).message
+    blocked.value = unsettled()
+    if (!blocked.value) await load()
   } finally {
     busy.value = false
   }
@@ -106,9 +125,36 @@ onBeforeUnmount(() => {
   active = false
   clearTimeout(timer)
 })
+async function drop(target: QueueItem) {
+  const source = drag.value
+  drag.value = null
+  if (!source || source.id === target.id || !canMutate.value) return
+  const order = items.value.map((i) => i.id)
+  const from = order.indexOf(source.id),
+    to = order.indexOf(target.id)
+  if (from < 0 || to < 0 || source.snapshot !== snapshot.value) {
+    error.value = '队列已变化，请重新排序。'
+    return
+  }
+  order.splice(from, 1)
+  order.splice(to, 0, source.id)
+  busy.value = true
+  error.value = ''
+  try {
+    await request(path() + '/reorder', { order, ...expected(source.snapshot) })
+    await load()
+  } catch (e) {
+    error.value = (e as Error).message
+    blocked.value = unsettled()
+    if (!blocked.value) await load()
+  } finally {
+    busy.value = false
+  }
+}
 function cancelEdit() {
   editId.value = null
-  text.value = ''
+  editSnapshot.value = null
+  text.value = props.draft
 }
 </script>
 <template>
@@ -124,44 +170,58 @@ function cancelEdit() {
       </header>
       <div class="dialog-body queue-body">
         <p v-if="error" class="error">{{ error }}</p>
+        <div v-if="blocked" class="notice">
+          存在待核对队列操作，不能重复提交。<button class="outline" @click="emit('operations')">
+            查看操作记录
+          </button>
+        </div>
+        <p class="muted small">
+          共 {{ items.length }} 条 ·
+          {{
+            !connected
+              ? '连接断开'
+              : needsAttention
+                ? '等待人工交互'
+                : !idle
+                  ? '当前会话尚未空闲'
+                  : '可由你选择开始'
+          }}
+        </p>
+        <button class="outline" :disabled="loading || !connected || busy" @click="load">刷新队列</button>
+        <p v-if="editId && editSnapshot !== snapshot" class="error">
+          编辑期间原生队列已变化，请取消后重新选择该项目。
+        </p>
         <p v-if="loading" class="muted">正在读取队列…</p>
         <p v-else-if="!available" class="muted">当前后台不支持队列或暂不可用。</p>
         <p v-else-if="!items.length" class="muted">暂无等待执行的消息。</p>
-        <article v-for="(item, i) in items" :key="item.id" class="queue-item">
+        <article
+          v-for="(item, i) in items"
+          :key="item.id"
+          class="queue-item"
+          :draggable="canMutate"
+          @dragstart="drag = { id: item.id, snapshot }"
+          @dragend="drag = null"
+          @dragover.prevent
+          @drop.prevent="drop(item)"
+        >
           <div class="queue-number">{{ i + 1 }}</div>
           <div>
             <p>{{ item.text }}</p>
             <small v-if="!item.editable" class="muted">含附件或截断内容，请在原终端编辑。</small>
             <div class="queue-controls">
-              <button
-                class="outline"
-                :disabled="!connected || !canChange || busy || i === 0"
-                @click="action(item, 'up')"
-              >
-                ↑</button
+              <button class="outline" :disabled="!canMutate || i === 0" @click="action(item, 'up')">↑</button
               ><button
                 class="outline"
-                :disabled="!connected || !canChange || busy || i === items.length - 1"
+                :disabled="!canMutate || i === items.length - 1"
                 @click="action(item, 'down')"
               >
                 ↓</button
-              ><button
-                class="outline"
-                :disabled="!connected || !canChange || busy || !item.editable"
-                @click="edit(item)"
-              >
+              ><button class="outline" :disabled="!canMutate || !item.editable" @click="edit(item)">
                 编辑</button
-              ><button
-                class="outline"
-                :disabled="!connected || !canChange || busy"
-                @click="action(item, 'delete')"
-              >
-                移除</button
-              ><button
-                class="outline"
-                :disabled="!idle || !connected || !canChange || busy"
-                @click="action(item, 'start')"
-              >
+              ><button v-if="item.editable" class="outline" @click="emit('copy', item.text)">
+                复制到草稿</button
+              ><button class="outline" :disabled="!canMutate" @click="action(item, 'delete')">移除</button
+              ><button class="outline" :disabled="!idle || !canMutate" @click="action(item, 'start')">
                 开始
               </button>
             </div>
@@ -174,7 +234,10 @@ function cancelEdit() {
           </label>
           <div class="queue-controls">
             <button v-if="editId" type="button" class="outline" @click="cancelEdit">取消编辑</button
-            ><button class="primary" :disabled="busy || !connected || !text.trim()">
+            ><button
+              class="primary"
+              :disabled="!canMutate || !text.trim() || (!!editId && editSnapshot !== snapshot)"
+            >
               {{ editId ? '保存修改' : '加入队列' }}
             </button>
           </div>

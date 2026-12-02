@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import secrets
+
 from .sessions import SessionManager, Conflict, UncertainOperation
 from .rpc import RpcError
 
@@ -9,6 +13,7 @@ from .rpc import RpcError
 class NativeQueue:
     def __init__(self, manager: SessionManager):
         self.manager = manager
+        self.snapshot_key = secrets.token_bytes(16)
 
     async def list(self, ident: str):
         m = self.manager
@@ -18,15 +23,25 @@ class NativeQueue:
         params = {"threadId": ident, "limit": 100}
         items = []
         cursors = set()
-        while True:
+        digest = hashlib.blake2s(key=self.snapshot_key, digest_size=16)
+        digest.update(json.dumps([epoch, ident]).encode())
+        seen_ids = set()
+        for _ in range(5):
             try:
                 page = await rpc.call("thread/queue/list", params)
             except RpcError:
                 return {"available": False, "items": []}
-            for item in page.get("data", []):
+            raw = page.get("data", [])
+            if len(raw) > 100:
+                raise Conflict("原生队列分页异常。")
+            for item in raw:
                 inputs = item.get("input") or []
-                if not item.get("id"):
-                    continue
+                if not item.get("id") or item["id"] in seen_ids:
+                    raise Conflict("原生队列项目身份异常。")
+                seen_ids.add(item["id"])
+                digest.update(
+                    json.dumps([item["id"], inputs], sort_keys=True, separators=(",", ":")).encode()
+                )
                 editable = bool(inputs) and all(x.get("type") == "text" for x in inputs)
                 full = "\n".join(x.get("text", "") if x.get("type") == "text" else "[附件]" for x in inputs)
                 items.append(
@@ -44,12 +59,22 @@ class NativeQueue:
                 raise Conflict("原生队列分页异常。")
             cursors.add(cursor)
             params["cursor"] = cursor
+        else:
+            raise Conflict("原生队列超过分页预算。")
         if epoch != m.epoch or m.states.get(ident) is not state:
             raise Conflict("会话已变化。")
-        return {"available": True, "items": items}
+        return {"available": True, "items": items, "snapshot": digest.hexdigest()}
 
     async def change(
-        self, ident: str, action: str, operation_id: str, *, text=None, item_id=None, order=None
+        self,
+        ident: str,
+        action: str,
+        operation_id: str,
+        *,
+        text=None,
+        item_id=None,
+        order=None,
+        expected_snapshot=None,
     ):
         m = self.manager
         s = m.require(ident)
@@ -61,6 +86,8 @@ class NativeQueue:
             queue = await self.list(ident)
             if not queue["available"]:
                 raise Conflict("当前后台不支持原生队列。")
+            if expected_snapshot is not None and expected_snapshot != queue["snapshot"]:
+                raise Conflict("原生队列已被其他客户端修改，请刷新后重新确认。")
             items = {item["id"]: item for item in queue["items"]}
             params = {"threadId": ident}
             if action in {"add", "update"}:
