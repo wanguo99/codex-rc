@@ -83,6 +83,15 @@ class Usage:
                 raise UncertainOperation("设置结果未知。")
             m.changed()
 
+    async def account_scope(self):
+        async def fetch():
+            result = await self.manager.ensure_connected().call("account/read", {"refreshToken": False})
+            account = result.get("account") or {}
+            user = result.get("userId")
+            workspace = (result.get("workspaceRouting") or {}).get("chatgptAccountId")
+            return {"key": f"{user}:{workspace}" if account.get("type") == "chatgpt" and user and workspace else None}
+        return (await self.cached("private-account-scope", fetch, ttl=30))["key"]
+
     async def account(self):
         async def fetch():
             rpc = self.manager.ensure_connected()

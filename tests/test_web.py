@@ -49,6 +49,22 @@ class WebTests(unittest.TestCase):
         with self.client.websocket_connect('wss://localhost:6201/api/events', headers={'Origin':ORIGIN}) as ws:
             self.assertEqual(ws.receive_json()['type'], 'changed')
 
+    def test_v1_snapshot_and_delta(self):
+        self.login()
+        async def scan():
+            self.manager.states['test'].metadata['name']='Renamed fixture'
+            self.manager.changed()
+            return {'total':1,'added':0,'removed':0,'unreadable':0}
+        self.manager.scan=scan
+        with self.client.websocket_connect('wss://localhost:6201/api/v1/events',headers={'Origin':ORIGIN}) as ws:
+            initial=ws.receive_json()
+            self.assertEqual(initial['type'],'state.snapshot')
+            self.client.post('/api/scan',json={},headers={'Origin':ORIGIN}).raise_for_status()
+            event=ws.receive_json()
+            self.assertEqual(event['type'],'state.delta')
+            self.assertEqual(event['baseRevision'],initial['revision'])
+            self.assertEqual(event['data']['threads'][0]['title'],'Renamed fixture')
+
     def test_scan_requires_login_and_trusted_origin(self):
         self.manager.scan = AsyncMock(return_value={"total":1,"added":0,"removed":0,"unreadable":0})
         self.assertEqual(self.client.post('/api/scan', json={}, headers={'Origin':ORIGIN}).status_code,401)

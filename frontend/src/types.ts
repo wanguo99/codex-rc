@@ -17,7 +17,7 @@ export interface Pending {
   fileChanges?: string; diff?: string; contextIncomplete?: boolean; grantRoot?: string;
 }
 export interface ThreadDetail extends ThreadSummary { turns: Turn[]; pending: Pending[]; historyCursor: string | null }
-export interface State { connected: boolean; revision: number; epoch?: string; usageRevision?:number; restricted: boolean; threads: ThreadSummary[] }
+export interface State { connected: boolean; revision: number; epoch?: string; usageRevision?:number; preferencesRevision?:number; restricted: boolean; threads: ThreadSummary[] }
 export interface Answer { choice?: string; answers?: Record<string, string[]> }
 export interface HistoryPage { turns: Turn[]; nextCursor: string | null }
 

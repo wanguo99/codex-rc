@@ -39,6 +39,7 @@ class StateResponse(BaseModel):
     epoch: str
     revision: int
     usageRevision: int = 0
+    preferencesRevision: int = 0
     restricted: bool
     threads: list[ThreadSummary]
 

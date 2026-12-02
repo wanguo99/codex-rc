@@ -18,6 +18,8 @@ from .auth import Auth, Identity, ROLES, REMEMBER_SECONDS, SESSION_SECONDS
 from .operations import Operations
 from .lifecycle import Lifecycle
 from .usage import Usage
+from .preferences import Preferences, PreferenceWrite
+from .events import state_event
 from .schemas import StateResponse, ThreadDetail, SavedPage, OperationResponse
 from . import __version__
 from .rpc import RpcError
@@ -82,6 +84,8 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     operations = Operations(auth)
     lifecycle = Lifecycle(manager)
     usage = Usage(manager)
+    preferences = Preferences(auth, manager, usage)
+    manager.on_thread_deleted = preferences.remove_thread
     manager.on_resolved = lambda ident: operations.update(ident, "confirmed")
     manager.on_disconnect = operations.disconnected
 
@@ -254,6 +258,18 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         res.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict")
         return res
 
+    @app.get("/api/v1/preferences")
+    async def read_preferences(request: Request):
+        require_auth(request)
+        result = await preferences.read()
+        result["writable"] = require_auth(request).permits("manage") and not manager.allowlist
+        return result
+
+    @app.patch("/api/v1/preferences")
+    async def write_preferences(body: PreferenceWrite, request: Request):
+        require_auth(request,"manage")
+        return await preferences.write(body)
+
     @app.get("/api/v1/capabilities")
     async def capabilities(request: Request):
         identity = require_auth(request)
@@ -420,6 +436,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         manager.watchers.add(queue)
         queue.put_nowait(manager.revision)
         receive = asyncio.create_task(ws.receive())
+        previous = None
         try:
             while auth.valid(token):
                 changed = asyncio.create_task(queue.get())
@@ -433,7 +450,10 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
                     await asyncio.gather(changed, return_exceptions=True)
                 if not auth.valid(token):
                     break
-                await asyncio.wait_for(ws.send_json({"type": "changed", "revision": manager.revision, "epoch": manager.epoch}), timeout=5)
+                current = manager.state()
+                payload = state_event(previous, current) if ws.url.path == "/api/v1/events" else {"type": "changed", "revision": manager.revision, "epoch": manager.epoch}
+                await asyncio.wait_for(ws.send_json(payload), timeout=5)
+                previous = current
         except (WebSocketDisconnect, RuntimeError, OSError, TimeoutError):
             pass
         finally:

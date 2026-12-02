@@ -1,0 +1,42 @@
+import unittest
+from pathlib import Path
+from unittest.mock import AsyncMock
+from codex_rc.auth import Auth
+from codex_rc.preferences import Preferences, PreferenceWrite
+from codex_rc.sessions import SessionManager, Conflict
+from codex_rc.events import state_event
+
+
+class PreferenceTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.auth=Auth('synthetic-fixture-password');self.addCleanup(self.auth.close)
+        self.manager=SessionManager(Path('/unused'));self.manager.connected=self.manager.synchronized=True
+        self.manager.rpc=AsyncMock();self.manager.verified={'own'}
+        self.manager.rpc.call.return_value={'data':[]}
+        self.usage=AsyncMock();self.usage.account_scope.return_value='fixture-account-a'
+        self.prefs=Preferences(self.auth,self.manager,self.usage)
+
+    async def test_shared_revision_conflict_and_scope(self):
+        first=await self.prefs.read();self.assertEqual(first['revision'],0)
+        data={'pins':['own','unverified'],'groups':[{'id':'group','label':'Fixture'}],'assignments':{'own':'group'}}
+        body=PreferenceWrite.model_validate({'revision':0,'data':data})
+        saved=await self.prefs.write(body)
+        self.assertEqual(saved['data']['pins'],['own']);self.assertEqual(saved['revision'],1)
+        duplicate=await self.prefs.read();self.assertEqual(saved,duplicate)
+        with self.assertRaises(Conflict):await self.prefs.write(body)
+        self.usage.account_scope.return_value='fixture-account-b';other=await self.prefs.read()
+        self.assertNotEqual(saved['scope'],other['scope']);self.assertEqual(other['data']['pins'],[])
+
+    async def test_restricted_scope_cannot_overwrite_shared_preferences(self):
+        self.manager.allowlist=frozenset({'own'})
+        with self.assertRaises(Conflict):await self.prefs.write(PreferenceWrite.model_validate({'revision':0,'data':{'pins':['own']}}))
+
+
+class EventTests(unittest.TestCase):
+    def test_delta_removal_generation_and_revision(self):
+        a={'epoch':'a','revision':1,'threads':[{'id':'one','title':'Old'},{'id':'two'}],'connected':True,'restricted':False}
+        b=a|{'revision':4,'threads':[{'id':'one','title':'New'},{'id':'three'}]}
+        self.assertEqual(state_event(None,a)['type'],'state.snapshot')
+        event=state_event(a,b);self.assertEqual(event['baseRevision'],1);self.assertEqual(event['revision'],4)
+        self.assertEqual(event['data']['removed'],['two']);self.assertEqual([t['id'] for t in event['data']['threads']],['one','three'])
+        self.assertEqual(state_event(a,b|{'epoch':'b'})['type'],'state.snapshot')

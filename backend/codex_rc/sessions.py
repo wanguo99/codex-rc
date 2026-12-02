@@ -1,309 +1,16 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import logging
 import random
-from dataclasses import dataclass, field
 from pathlib import Path
 from time import monotonic
 from uuid import UUID, uuid4
-from typing import Any
 
 from .rpc import AppServer, RpcError
+from .domain import (MAX_TURNS, HISTORY_PAGE_SIZE, SAVED_PAGE_SIZE, SAVED_SOURCES, MAX_TEXT, APPROVALS, QUESTION, PERMISSION, Conflict, UncertainOperation, Pending, ThreadState, trim, display_item, display_turn)
 
 log = logging.getLogger(__name__)
-MAX_TURNS = 24
-HISTORY_PAGE_SIZE = 20
-SAVED_PAGE_SIZE = 40
-SAVED_SOURCES = ["cli", "vscode", "exec", "appServer", "unknown"]
-MAX_TEXT = 30000
-APPROVALS = {"item/commandExecution/requestApproval", "item/fileChange/requestApproval"}
-QUESTION = "item/tool/requestUserInput"
-PERMISSION = "item/permissions/requestApproval"
-
-
-class Conflict(Exception):
-    pass
-
-
-class UncertainOperation(ConnectionError):
-    pass
-
-
-def trim(value: Any, maximum: int = MAX_TEXT) -> str:
-    return str(value or "")[:maximum]
-
-
-def display_item(item: dict) -> dict | None:
-    typ = item.get("type")
-    base = {"id": item.get("id"), "type": typ, "status": item.get("status")}
-    if not base["id"]:
-        return None
-    if typ == "userMessage":
-        base["text"] = trim("\n".join(trim(c.get("text")) if c.get("type") == "text" else f"[{c.get('type', '附件')}]" for c in item.get("content", [])))
-    elif typ in ("agentMessage", "plan"):
-        base["text"] = trim(item.get("text"))
-    elif typ == "commandExecution":
-        base.update(text=trim(item.get("command"), 6000), output=trim(item.get("aggregatedOutput")), exitCode=item.get("exitCode"))
-    elif typ == "fileChange":
-        base["text"] = "\n".join(trim(c.get("path"), 1000) for c in item.get("changes", []))
-        all_diffs = "\n".join(str(c.get("diff") or "") for c in item.get("changes", []))
-        base["output"] = trim(all_diffs)
-        base["truncated"] = len(all_diffs) > MAX_TEXT or any(len(str(c.get("path") or "")) > 1000 for c in item.get("changes", []))
-    elif typ == "mcpToolCall":
-        base["text"] = f"{trim(item.get('server'), 100)}/{trim(item.get('tool'), 100)}"
-    else:
-        return None
-    return base
-
-
-def display_turn(turn: dict) -> dict:
-    items = [shown for item in turn.get("items", []) if (shown := display_item(item)) is not None]
-    return {"id": turn["id"], "status": turn.get("status"), "startedAt": turn.get("startedAt"),
-            "completedAt": turn.get("completedAt"), "items": items[-250:]}
-
-
-@dataclass
-class Pending:
-    key: str
-    request_id: str | int
-    method: str
-    params: dict
-    submitted: bool = False
-    operation_id: str | None = None
-
-    def public(self) -> dict:
-        p = self.params
-        data = {"key": self.key, "method": self.method, "submitted": self.submitted,
-                "title": "需要人工交互", "reason": trim(p.get("reason"), 4000), "options": []}
-        if self.method in APPROVALS:
-            data["title"] = "命令执行审批" if "commandExecution" in self.method else "文件修改审批"
-            data["command"] = trim(p.get("command"), 6000)
-            data["cwd"] = trim(p.get("cwd"), 1000)
-            data["networkContext"] = p.get("networkApprovalContext")
-            data["permissions"] = p.get("additionalPermissions")
-            data["grantRoot"] = p.get("grantRoot")
-            choices = p.get("availableDecisions")
-            if choices is None:
-                choices = ["accept", "acceptForSession", "decline", "cancel"]
-            safe = {"accept", "acceptForSession", "decline", "cancel"}
-            if p.get("kind") == "humanCommand":
-                safe.discard("acceptForSession")
-            data["options"] = [c for c in choices if isinstance(c, str) and c in safe]
-            if self.method == "item/commandExecution/requestApproval" and (
-                not p.get("command") or not p.get("cwd") or len(str(p.get("command"))) > 6000 or len(str(p.get("cwd"))) > 1000 or len(str(p.get("reason") or "")) > 4000
-            ):
-                data["contextIncomplete"] = True
-                data["options"] = [c for c in data["options"] if c in {"decline", "cancel"}]
-        elif self.method == QUESTION:
-            data["title"] = "Codex 提问"
-            data["questions"] = p.get("questions", [])
-            data["blocking"] = p.get("isBlocking", True)
-        elif self.method == PERMISSION:
-            data.update(title="权限申请", permissions=p.get("permissions", {}), options=["accept", "decline"], cwd=trim(p.get("cwd"), 1000))
-        else:
-            data.update(title="请在原终端处理此请求", reason="当前版本不支持此类交互。不会自动批准或拒绝。")
-        return data
-
-    def response(self, choice: str | None, answers: dict[str, list[str]] | None) -> dict:
-        if self.submitted:
-            raise Conflict("请求已提交，等待 Codex 确认。")
-        if self.method in APPROVALS:
-            if choice not in self.public()["options"]:
-                raise Conflict("该审批选项不可用。")
-            return {"decision": choice}
-        if self.method == PERMISSION:
-            if choice not in ("accept", "decline"):
-                raise Conflict("请选择允许本次或拒绝。")
-            requested = self.params.get("permissions", {})
-            allowed = {k: requested[k] for k in ("fileSystem", "network") if k in requested}
-            return {"permissions": allowed if choice == "accept" else {}, "scope": "turn"}
-        if self.method == QUESTION:
-            questions = self.params.get("questions", [])
-            if not isinstance(answers, dict) or set(answers) != {q["id"] for q in questions}:
-                raise Conflict("请回答所有问题。")
-            result = {}
-            for q in questions:
-                values = answers[q["id"]]
-                if len(values) != 1 or not isinstance(values[0], str) or not values[0].strip() or len(values[0]) > 8000:
-                    raise Conflict("每个问题需要一个有效答案。")
-                opts = [o["label"] for o in q.get("options") or []]
-                if opts and not q.get("isOther") and values[0] not in opts:
-                    raise Conflict("答案不在选项中。")
-                result[q["id"]] = {"answers": values}
-            return {"answers": result}
-        raise Conflict("此请求只能在原终端处理。")
-
-
-@dataclass
-class ThreadState:
-    id: str
-    metadata: dict
-    attached: bool = False
-    attach_retry: float = 0
-    pending_uncertain: bool = False
-    event_seq: int = 0
-    settings: dict = field(default_factory=dict)
-    token_usage: dict | None = None
-    rerouted_model: str | None = None
-    attach_note: str = ""
-    active_turn: str | None = None
-    turns: dict[str, dict] = field(default_factory=dict)
-    pending: dict[str, Pending] = field(default_factory=dict)
-    buffer: list[tuple[dict, int]] | None = None
-    cursor: str | None = None
-    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
-
-    def update_metadata(self, meta: dict) -> None:
-        self.metadata = meta
-        for key in ("model", "modelProvider"):
-            if meta.get(key) is not None:
-                self.settings[key] = meta[key]
-        if "reasoningEffort" in meta:
-            self.settings["effort"] = meta["reasoningEffort"]
-
-    def summary(self) -> dict:
-        m = self.metadata
-        status = m.get("status") or {"type": "notLoaded"}
-        flags = status.get("activeFlags", [])
-        last_message = None
-        last_agent_version = None
-        activity_at = m.get("updatedAt") or 0
-        for turn in reversed(list(self.turns.values())):
-            activity_at = max(activity_at, turn.get("completedAt") or 0, turn.get("startedAt") or 0)
-            for item in reversed(turn["items"]):
-                if item["type"] not in ("userMessage", "agentMessage") or not item.get("text"):
-                    continue
-                if last_message is None:
-                    last_message = {"role": "user" if item["type"] == "userMessage" else "agent",
-                                    "preview": " ".join(item["text"].split())[:160]}
-                if last_agent_version is None and item["type"] == "agentMessage":
-                    # Stable across proxy restarts; browsers persist only a digest, not messages.
-                    last_agent_version = hashlib.blake2s((item["id"] + "\0" + item["text"]).encode(), digest_size=12).hexdigest()
-                if last_message is not None and last_agent_version is not None:
-                    break
-            if last_message is not None and last_agent_version is not None:
-                break
-        return {"id": self.id, "title": trim(m.get("name") or m.get("preview") or "新会话", 120),
-                "cwd": trim(m.get("cwd"), 1000), "source": m.get("source") if isinstance(m.get("source"), str) else "custom", "model": self.settings.get("model", m.get("model")),
-                "reasoningEffort": self.settings.get("effort", m.get("reasoningEffort")),
-                "modelProvider": self.settings.get("modelProvider", m.get("modelProvider")),
-                "serviceTier": self.settings.get("serviceTier"), "gitBranch": (m.get("gitInfo") or {}).get("branch"),
-                "actualModel": self.rerouted_model, "tokenUsage": self.token_usage,
-                "updatedAt": activity_at, "lastMessage": last_message, "lastAgentVersion": last_agent_version,
-                "status": status.get("type"), "flags": flags,
-                "pendingCount": len(self.pending), "needsAttention": bool(self.pending or flags or self.pending_uncertain), "pendingUncertain": self.pending_uncertain,
-                "attached": self.attached, "attachNote": self.attach_note,
-                "activeTurnId": self.active_turn, "canSend": m.get("canAcceptDirectInput") is True}
-
-    def public_pending(self) -> list[dict]:
-        pending = []
-        for p in self.pending.values():
-            data = p.public()
-            if p.method == "item/fileChange/requestApproval":
-                turn = self.turns.get(p.params.get("turnId"), {})
-                item = next((i for i in turn.get("items", []) if i["id"] == p.params.get("itemId")), None)
-                if item:
-                    data["fileChanges"] = item.get("text", "")
-                    data["diff"] = item.get("output", "")
-                if not item or item.get("truncated") or not item.get("text") or not item.get("output"):
-                    data["contextIncomplete"] = True
-                    data["options"] = [c for c in data["options"] if c in {"decline", "cancel"}]
-            pending.append(data)
-        return pending
-
-    def detail(self) -> dict:
-        return self.summary() | {"turns": list(self.turns.values()), "pending": self.public_pending(), "historyCursor": self.cursor}
-
-    def absorb_turn(self, turn: dict) -> None:
-        ident = turn.get("id")
-        if not ident:
-            return
-        existing = self.turns.setdefault(ident, {"id": ident, "status": "inProgress", "items": []})
-        for k in ("status", "startedAt", "completedAt", "durationMs"):
-            if k in turn:
-                existing[k] = turn[k]
-        for item in turn.get("items", []):
-            shown = display_item(item)
-            if shown:
-                self.put_item(ident, shown)
-        if turn.get("status") == "inProgress":
-            self.active_turn = ident
-        elif self.active_turn == ident:
-            self.active_turn = None
-        self.prune()
-
-    def put_item(self, turn_id: str, item: dict) -> None:
-        turn = self.turns.setdefault(turn_id, {"id": turn_id, "status": "inProgress", "items": []})
-        items = turn["items"]
-        for i, old in enumerate(items):
-            if old["id"] == item["id"]:
-                items[i] = item
-                return
-        items.append(item)
-        if len(items) > 250:
-            del items[:len(items)-250]
-
-    def prune(self) -> None:
-        while len(self.turns) > MAX_TURNS:
-            first = next(iter(self.turns))
-            if first == self.active_turn:
-                break
-            del self.turns[first]
-
-    def hydrate(self, page: dict) -> None:
-        self.turns.clear()
-        self.active_turn = None
-        for turn in reversed(page.get("data", [])):
-            self.absorb_turn(turn)
-        self.cursor = page.get("nextCursor")
-
-    def apply(self, msg: dict) -> None:
-        method, p = msg["method"], msg.get("params") or {}
-        if "id" in msg:
-            # Store only thread-scoped requests; never answer an unknown request automatically.
-            if not any(x.request_id == msg["id"] for x in self.pending.values()):
-                key = str(uuid4())
-                self.pending[key] = Pending(key, msg["id"], method, p)
-            return
-        if method == "serverRequest/resolved":
-            for key, req in list(self.pending.items()):
-                if req.request_id == p.get("requestId"):
-                    self.pending.pop(key, None)
-        elif method == "thread/status/changed":
-            self.metadata["status"] = p.get("status") or {"type": "notLoaded"}
-        elif method in ("turn/started", "turn/completed"):
-            turn = p.get("turn", {})
-            self.absorb_turn(turn)
-            if method == "turn/started":
-                self.rerouted_model = None
-                self.metadata["status"] = {"type": "active", "activeFlags": []}
-        elif method in ("item/started", "item/completed"):
-            item = display_item(p.get("item", {}))
-            if item and p.get("turnId"):
-                self.put_item(p["turnId"], item)
-        elif method in ("item/agentMessage/delta", "item/plan/delta", "item/commandExecution/outputDelta"):
-            ident, turn_id = p.get("itemId"), p.get("turnId")
-            if not ident or not turn_id:
-                return
-            typ = {"item/agentMessage/delta": "agentMessage", "item/plan/delta": "plan", "item/commandExecution/outputDelta": "commandExecution"}[method]
-            field_name = "output" if typ == "commandExecution" else "text"
-            turn = self.turns.setdefault(turn_id, {"id": turn_id, "status": "inProgress", "items": []})
-            item = next((x for x in turn["items"] if x["id"] == ident), {"id": ident, "type": typ, "text": "", "status": "inProgress"})
-            item[field_name] = trim(item.get(field_name, "") + trim(p.get("delta")))
-            self.put_item(turn_id, item)
-        elif method == "thread/settings/updated":
-            settings = p.get("threadSettings") or {}
-            self.settings.update({k: settings[k] for k in ("model", "modelProvider", "effort", "serviceTier") if k in settings})
-        elif method == "thread/tokenUsage/updated":
-            usage = p.get("tokenUsage") or {}
-            self.token_usage = {k: usage[k] for k in ("last", "total", "modelContextWindow") if k in usage}
-        elif method == "model/rerouted":
-            if p.get("turnId") == self.active_turn:
-                self.rerouted_model = p.get("toModel")
-        elif method == "thread/name/updated":
-            self.metadata["name"] = p.get("threadName") or p.get("name")
 
 
 class SessionManager:
@@ -321,9 +28,11 @@ class SessionManager:
         self.synchronized = False
         self.last_seq = 0
         self.usage_revision = 0
+        self.preferences_revision = 0
         self.removed_at: dict[str, int] = {}
         self.verified: set[str] = set()
         self.on_resolved = lambda operation_id: None
+        self.on_thread_deleted = lambda ident: None
         self.on_disconnect = lambda: None
 
     def changed(self) -> None:
@@ -341,7 +50,7 @@ class SessionManager:
                 and not meta.get("attachedToThreadId") and not (isinstance(source, dict) and "subAgent" in source))
 
     def state(self) -> dict:
-        return {"connected": self.connected and self.synchronized, "revision": self.revision, "epoch": self.epoch, "usageRevision": self.usage_revision, "restricted": bool(self.allowlist),
+        return {"connected": self.connected and self.synchronized, "revision": self.revision, "epoch": self.epoch, "usageRevision": self.usage_revision, "preferencesRevision": self.preferences_revision, "restricted": bool(self.allowlist),
                 "threads": sorted((s.summary() for s in self.states.values()
                                    if s.metadata.get("status", {}).get("type") != "notLoaded"
                                    and (not self.connected or self.synchronized or s.id in self.verified)),
@@ -377,6 +86,8 @@ class SessionManager:
         s = self.states.get(ident)
         if msg["method"] in ("thread/closed", "thread/archived", "thread/deleted") or (msg["method"] == "thread/status/changed" and p.get("status", {}).get("type") == "notLoaded"):
             self.states.pop(ident, None)
+            if msg["method"] == "thread/deleted":
+                self.on_thread_deleted(ident)
             self.verified.discard(ident)
             self.removed_at[ident] = seq
             if len(self.removed_at) > 4096:

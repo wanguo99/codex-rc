@@ -92,6 +92,8 @@ class Lifecycle:
                     raise UncertainOperation("账户或连接已变化，请核对结果。")
                 if action in {"archive", "delete"}:
                     m.states.pop(ident, None)
+                    if action == "delete":
+                        m.on_thread_deleted(ident)
                     m.verified.discard(ident)
                     m.removed_at[ident] = m.last_seq
                 m.changed()
