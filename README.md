@@ -225,6 +225,7 @@ rc.3 默认文字分页及执行记录惰性加载；超过 120 条已加载消�
 - [开发计划](docs/development-plan.md)：版本路线、任务编号、优先级、依赖、测试与验收条件。
 - [同类项目参考](docs/reference-projects.md)：四个本地参考源码快照、架构/功能对照、安全边界与采用优先级。
 - [详细功能借鉴分析](docs/reference-feature-analysis.md)：逐项目功能证据、RC 差距、后续功能设计及分批开发验收建议。
+- [扩展验证记录](docs/extension-validation.md)：各阶段基线、能力矩阵、模拟测试及未验证事项。
 - [参考功能扩展开发计划](docs/extension-development-plan.md)：17 项需求的 R0～R6 详细实施、接口、安全与验收任务；与原正式发布验收分开管理。
 - [安全发布复核](docs/security-review.md)：威胁模型、ASVS 控制方向、目前开发侧证据及正式部署门槛。
 

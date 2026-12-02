@@ -46,6 +46,8 @@ NOTIFICATIONS = {
     "thread/unarchived",
     "account/updated",
     "model/rerouted",
+    "item/started",
+    "item/completed",
 }
 FIELDS = {
     "ThreadSettingsUpdateParams": {"threadId", "model", "effort", "serviceTier"},
@@ -56,6 +58,10 @@ FIELDS = {
     "ThreadStartParams": {"cwd"},
     "ThreadTokenUsageUpdatedNotification": {"threadId", "tokenUsage"},
     "GetAccountRateLimitsResponse": {"rateLimits", "rateLimitsByLimitId"},
+    "ItemStartedNotification": {"threadId", "turnId", "item", "startedAtMs"},
+    "ItemCompletedNotification": {"threadId", "turnId", "item", "completedAtMs"},
+    "ModelReroutedNotification": {"threadId", "turnId", "toModel"},
+    "ThreadQueueReorderParams": {"threadId", "queuedSubmissionIds"},
 }
 
 
@@ -76,6 +82,13 @@ def main():
         schema = json.loads((args.schema / "v2" / f"{name}.json").read_text())
         if fields - set(schema.get("properties", {})):
             raise SystemExit("Incompatible schema: " + name)
+    entry = json.loads((args.schema / "v2/ThreadItemsListResponse.json").read_text())["definitions"][
+        "ThreadItemEntry"
+    ]["properties"]
+    if not {"startedAtMs", "completedAtMs"} <= entry.keys():
+        raise SystemExit("Incompatible ThreadItemEntry timing fields")
+    optional = {"thread/fork", "thread/compact/start"} & declared(args.schema / "ClientRequest.json")
+    print("Extension methods declared (not runtime-verified): " + ", ".join(sorted(optional)))
     print(
         f"PASS: {len(METHODS)} RPC methods, {len(NOTIFICATIONS)} notifications and {len(FIELDS)} field contracts"
     )
