@@ -24,7 +24,7 @@ from .queue import NativeQueue
 from .notifications import Push, Subscription
 from .workspaces import Workspaces
 from .attachments import image_inputs
-from .schemas import StateResponse, ThreadDetail, SavedPage, OperationResponse
+from .schemas import StateResponse, ThreadDetail, SavedPage, OperationResponse, ErrorResponse
 from . import __version__
 from .rpc import RpcError
 from .sessions import SessionManager, Conflict, UncertainOperation
@@ -125,7 +125,15 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
                 await asyncio.gather(manager.task, return_exceptions=True)
             auth.close()
 
-    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(
+        title="Codex RC",
+        version=__version__,
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        responses={status: {"model": ErrorResponse} for status in (401, 403, 409, 422, 429, 503)},
+    )
     app.add_middleware(
         TrustedHostMiddleware,
         allowed_hosts=sorted({urlsplit(o).hostname for o in config.origins}),
@@ -240,7 +248,12 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     @app.exception_handler(RpcError)
     async def rpc_error(request, exc):
         return JSONResponse(
-            {"detail": f"Codex 未接受操作（错误码 {exc.code}）。请刷新状态或在原终端核对。"}, status_code=409
+            {
+                "detail": f"Codex 未接受操作（错误码 {exc.code}）。请刷新状态或在原终端核对。",
+                "code": "CODEX_REJECTED",
+                "requestId": str(uuid4()),
+            },
+            status_code=409,
         )
 
     @app.exception_handler(ConnectionError)
@@ -462,12 +475,21 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
 
     @app.post("/api/v1/threads/{ident}/resume")
     @app.post("/api/saved-threads/{ident}/resume")
-    async def resume_saved(ident: str, request: Request):
+    async def resume_saved(ident: str, body: OperationBody, request: Request):
         require_auth(request, "manage")
-        try:
-            return await manager.resume_saved(ident)
-        except KeyError:
-            raise HTTPException(404, "历史会话不可用、不属于当前账户或不在授权范围内。") from None
+        restored = {}
+
+        async def perform(op):
+            try:
+                restored.update(await manager.resume_saved(ident))
+                return ident
+            except KeyError:
+                raise HTTPException(404, "历史会话不可用、不属于当前账户或不在授权范围内。") from None
+
+        result = await execute(request, body, "resume:" + ident, "manage", perform)
+        if "thread" not in restored:
+            restored["thread"] = thread(ident).summary()
+        return result | restored
 
     async def lifecycle_operation(ident: str, action: str, body: LifecycleBody, request: Request):
         permission = "delete" if action == "delete" else "manage"

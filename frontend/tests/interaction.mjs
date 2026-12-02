@@ -48,7 +48,9 @@ try {
     queueWrites = 0,
     fixtureRestricted = true,
     createdCount = 0,
-    imageSent = 0
+    imageSent = 0,
+    uncertainId = null,
+    uncertainAttempts = 0
   const meta = (id, title, marker) => ({
     id,
     title,
@@ -141,9 +143,10 @@ try {
     if (path === '/api/session')
       data = {
         authenticated: true,
+        deviceId: 'fixture-device',
         permissions: ['read', 'message', 'approve', 'manage', 'model', 'delete', 'devices'],
       }
-    else if (path === '/api/state')
+    else if (path === '/api/state' || path === '/api/v1/state')
       data = {
         connected: true,
         restricted: fixtureRestricted,
@@ -202,6 +205,21 @@ try {
       invalidate()
     } else if (path === '/api/threads/created-fixture/message' && req.method() === 'POST') {
       const body = req.postDataJSON()
+      if (body.text === 'Uncertain fixture') {
+        uncertainAttempts++
+        if (uncertainAttempts === 1) {
+          uncertainId = body.operationId
+          await route.fulfill({ status: 503, json: { detail: '操作结果未知' } })
+          return
+        }
+        assert.equal(
+          body.operationId,
+          uncertainId,
+          'The same logical operation must keep its ID after reload',
+        )
+        await route.fulfill({ json: { accepted: true, operationId: uncertainId, state: 'confirmed' } })
+        return
+      }
       assert.equal(body.text, 'Image fixture')
       assert.ok(body.operationId)
       assert.equal(body.images.length, 1)
@@ -209,7 +227,8 @@ try {
       imageSent++
       data = { accepted: true }
       invalidate()
-    } else if (path === '/api/v1/threads/created-fixture/children')
+    } else if (path.startsWith('/api/v1/operations/')) data = { state: 'unknown' }
+    else if (path === '/api/v1/threads/created-fixture/children')
       data = { items: [{ id: 'child-fixture', title: 'Fixture child', status: 'idle' }] }
     else if (path === '/api/v1/threads/created-fixture/goal')
       data = { goal: { objective: 'Fixture goal', status: 'active', tokensUsed: 10 } }
@@ -312,7 +331,8 @@ try {
       second.pending[0].submitted = true
       invalidate()
       data = { accepted: true }
-    } else if (path.startsWith('/api/threads/')) data = threads.find((t) => t.id === path.split('/').pop())
+    } else if (path.startsWith('/api/threads/') || path.startsWith('/api/v1/threads/'))
+      data = threads.find((t) => t.id === path.split('/').pop())
     else {
       await route.fulfill({ status: 404, json: { detail: 'fixture not found' } })
       return
@@ -320,6 +340,39 @@ try {
     await route.fulfill({ json: data })
   })
   const row = (title) => page.locator('.thread-row').filter({ hasText: title })
+  async function assertReadableTranscript() {
+    const colors = await page
+      .locator('.message.agent .bubble')
+      .first()
+      .evaluate((bubble) => {
+        const rgb = (color) =>
+          color
+            .match(/\d+(?:\.\d+)?/g)
+            .slice(0, 3)
+            .map(Number)
+        const luminosity = (color) =>
+          rgb(color)
+            .map((n) => n / 255)
+            .map((n) => (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4))
+            .reduce((sum, n, i) => sum + n * [0.2126, 0.7152, 0.0722][i], 0)
+        const ratio = (a, b) =>
+          (Math.max(luminosity(a), luminosity(b)) + 0.05) / (Math.min(luminosity(a), luminosity(b)) + 0.05)
+        const bg = getComputedStyle(bubble).backgroundColor,
+          markdown = bubble.querySelector('.markdown-body'),
+          heading = bubble.querySelector('h2'),
+          code = bubble.querySelector('pre code'),
+          box = bubble.querySelector('.code-block')
+        return {
+          bg,
+          body: ratio(bg, getComputedStyle(markdown).color),
+          heading: ratio(bg, getComputedStyle(heading).color),
+          code: ratio(getComputedStyle(box).backgroundColor, getComputedStyle(code).color),
+        }
+      })
+    assert.notEqual(colors.bg, 'rgb(255, 255, 255)')
+    assert.ok(colors.body >= 4.5 && colors.heading >= 4.5 && colors.code >= 4.5, JSON.stringify(colors))
+  }
+
   const entry = (title) => page.locator('.thread-entry').filter({ has: row(title) })
   const tab = (label) => page.locator('.filter-chip').filter({ hasText: label })
   const resolvePending = () => {
@@ -339,6 +392,7 @@ try {
   await row('Session three').waitFor()
   await row('Session one').click()
   await page.getByRole('heading', { name: 'Fixture heading' }).waitFor()
+  await assertReadableTranscript()
   await page.getByRole('button', { name: '复制当前会话 ID' }).click()
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'one')
   await entry('Session two').getByRole('button', { name: '管理 Session two' }).click()
@@ -577,6 +631,8 @@ try {
 
   await tab('全部').click()
   await row('Session one').click()
+  await page.getByRole('heading', { name: 'Fixture heading' }).waitFor()
+  await assertReadableTranscript()
   await page.getByRole('button', { name: '队列', exact: true }).click()
   const queue = page.getByRole('dialog', { name: '原生消息队列' })
   await queue.waitFor()
@@ -610,6 +666,70 @@ try {
   await page.getByRole('button', { name: '详情', exact: true }).click()
   await page.getByText('Fixture goal', { exact: true }).waitFor()
   await page.getByText('Fixture child', { exact: false }).waitFor()
+  await page.locator('.composer textarea').fill('Uncertain fixture')
+  await page.locator('.composer .send').click()
+  await page.getByText(/操作结果未知/).waitFor()
+  assert.equal(uncertainAttempts, 1)
+  assert.equal(
+    await page.evaluate(() =>
+      Object.values(sessionStorage).some((v) => String(v).includes('Uncertain fixture')),
+    ),
+    false,
+  )
+  await page.reload()
+  await row('New fixture session').click()
+  await page.locator('.composer textarea').fill('Uncertain fixture')
+  await page.locator('.composer .send').click()
+  await page.waitForFunction(() => document.querySelector('.composer textarea')?.value === '')
+  assert.equal(uncertainAttempts, 2)
+  // Reopening a transcript lands at the latest message; a live update must respect manual history reading.
+  first.turns = Array.from({ length: 12 }, (_, i) => ({
+    id: `long-${i}`,
+    status: 'completed',
+    items: [
+      {
+        id: `message-${i}`,
+        type: 'agentMessage',
+        text: `Long fixture ${i}\n\n${'Readable paragraph. '.repeat(120)}`,
+      },
+    ],
+  }))
+  invalidate()
+  await row('Session one').click()
+  await page.waitForFunction(() => document.querySelector('.transcript')?.scrollHeight > 1500)
+  const transcript = page.locator('.transcript')
+  await transcript.evaluate((el) => (el.scrollTop = 0))
+  await page.waitForFunction(() => document.querySelector('.transcript')?.scrollTop < 5)
+  await row('Session two').click()
+  await row('Session one').click()
+  await page.waitForFunction(() => {
+    const el = document.querySelector('.transcript')
+    return el && el.scrollHeight - el.scrollTop - el.clientHeight < 30
+  })
+  await transcript.evaluate((el) => (el.scrollTop = 0))
+  await page.waitForFunction(() => document.querySelector('.transcript')?.scrollTop < 5)
+  first.turns.push({
+    id: 'newest-fixture',
+    status: 'completed',
+    items: [{ id: 'newest-message', type: 'agentMessage', text: 'Newest update fixture' }],
+  })
+  invalidate()
+  await page.getByText('Newest update fixture', { exact: true }).waitFor({ state: 'attached' })
+  assert.ok(
+    await transcript.evaluate((el) => el.scrollTop < 120),
+    'Live refresh must not pull a reader away from history',
+  )
+  await page.setViewportSize({ width: 320, height: 700 })
+  if (await page.locator('.back').isVisible()) await page.locator('.back').click()
+  await row('Session one').click()
+  await page.locator('.composer textarea').waitFor()
+  await page.waitForFunction(() => {
+    const el = document.querySelector('.transcript')
+    return el && el.scrollHeight - el.scrollTop - el.clientHeight < 40
+  })
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
+  await page.locator('.back').click()
+  await page.getByRole('navigation', { name: '移动端导航' }).waitFor()
   const pwa = await browser.newPage()
   await pwa.goto(origin)
   const manifest = await pwa.evaluate(async () => await fetch('/manifest.webmanifest').then((r) => r.json()))
@@ -629,7 +749,7 @@ try {
   assert.deepEqual(pwaCheck, { cachedShell: true, cachedApi: false })
   await pwa.close()
   console.log(
-    'PASS: scanning, safe Markdown/code, history, saved thread paging/search/restore with same ID, copy thread ID and floating menu on desktop/mobile, groups/fold/hide/restore, quick keyboard approval without switching and automatic close, unread/read, question controls, pin persistence, mobile, model, quota, archive, explicit deletion, shared preferences, appearance, queue, workspace, attachments, child/goal, PWA shell',
+    'PASS: scanning, safe Markdown/code, history, saved thread paging/search/restore with same ID, copy thread ID and floating menu on desktop/mobile, groups/fold/hide/restore, quick keyboard approval without switching and automatic close, unread/read, question controls, pin persistence, mobile, model, quota, archive, explicit deletion, shared preferences, appearance, queue, workspace, attachments, child/goal, theme contrast, latest-message position, PWA shell',
   )
 } finally {
   await browser?.close()

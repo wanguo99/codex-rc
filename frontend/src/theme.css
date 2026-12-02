@@ -5,6 +5,30 @@
   --radius: 12px;
   --focus: #608aff;
   --touch: 44px;
+  /* Calm, non-white transcript surfaces with independently matched text. */
+  --chat-agent-bg: #edf2f7;
+  --chat-agent-text: #27384b;
+  --chat-agent-border: #d8e1eb;
+  --chat-user-bg: #dce8f8;
+  --chat-user-text: #234267;
+  --chat-user-border: #c8d8ec;
+  --chat-heading: #203449;
+  --chat-muted: #596e83;
+  --chat-inset-bg: #e2eaf3;
+  --chat-inset-text: #36516d;
+  --chat-link: #2755ae;
+  --chat-table-bg: #e3eaf2;
+  --chat-tool-bg: #edf2f7;
+  --chat-tool-text: #394d65;
+  --chat-diff-add-bg: #dceee2;
+  --chat-diff-add-text: #145c38;
+  --chat-diff-del-bg: #f5e3e3;
+  --chat-diff-del-text: #922f37;
+  --chat-code-bg: #202e40;
+  --chat-code-header: #2b3b50;
+  --chat-code-text: #d5e1ef;
+  --chat-code-muted: #b4c4da;
+  --chat-code-border: #40526a;
 }
 .mobile-nav {
   display: none;
@@ -63,6 +87,29 @@
   --rail: #0d1420;
   --accent: #86a7ff;
   --accent-bg: #233b62;
+  --chat-agent-bg: #202c3d;
+  --chat-agent-text: #d2deeb;
+  --chat-agent-border: #35465b;
+  --chat-user-bg: #263e5b;
+  --chat-user-text: #dbe7f6;
+  --chat-user-border: #40597a;
+  --chat-heading: #e0e8f3;
+  --chat-muted: #a6b7c9;
+  --chat-inset-bg: #2b394d;
+  --chat-inset-text: #d0ddec;
+  --chat-link: #9dbdff;
+  --chat-table-bg: #2b3a4d;
+  --chat-tool-bg: #1c2838;
+  --chat-tool-text: #c5d3e3;
+  --chat-diff-add-bg: #203d31;
+  --chat-diff-add-text: #9ddbb0;
+  --chat-diff-del-bg: #452c34;
+  --chat-diff-del-text: #f0a5ac;
+  --chat-code-bg: #141e2d;
+  --chat-code-header: #263447;
+  --chat-code-text: #cbd8e8;
+  --chat-code-muted: #aabbd0;
+  --chat-code-border: #35465c;
   background: var(--surface);
   color: var(--text);
 }
@@ -111,7 +158,6 @@
 [data-theme='dark'] .thread-title,
 [data-theme='dark'] .chat-heading h2,
 [data-theme='dark'] .dialog h2,
-[data-theme='dark'] .markdown-body,
 [data-theme='dark'] .menu-session-title {
   color: var(--text);
 }
@@ -233,4 +279,124 @@
 .usage-day progress {
   width: 100%;
   accent-color: #4785d7;
+}
+
+/* Keep every transcript child on the same theme palette; never leave light text on a white bubble. */
+.message.agent .bubble {
+  background: var(--chat-agent-bg);
+  color: var(--chat-agent-text);
+  border-color: var(--chat-agent-border);
+  box-shadow: none;
+}
+.message.user .bubble {
+  background: var(--chat-user-bg);
+  color: var(--chat-user-text);
+  border-color: var(--chat-user-border);
+}
+.message-meta,
+.message-meta span:not(.mini-mark),
+.copy-message,
+.turn-time,
+.working {
+  color: var(--chat-muted);
+}
+.markdown-body {
+  color: var(--chat-agent-text);
+}
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4,
+.markdown-body h5,
+.markdown-body h6 {
+  color: var(--chat-heading);
+}
+.markdown-body a {
+  color: var(--chat-link);
+}
+.markdown-body blockquote {
+  background: var(--chat-inset-bg);
+  color: var(--chat-inset-text);
+  border-left-color: var(--chat-agent-border);
+}
+.markdown-body code:not(pre code) {
+  background: var(--chat-inset-bg);
+  color: var(--chat-inset-text);
+}
+.markdown-body td,
+.markdown-body th,
+.markdown-body hr {
+  border-color: var(--chat-agent-border);
+}
+.markdown-body th {
+  background: var(--chat-table-bg);
+  color: var(--chat-heading);
+}
+.markdown-body .code-block {
+  background: var(--chat-code-bg);
+  color: var(--chat-code-text);
+  border-color: var(--chat-code-border);
+}
+.markdown-body .code-header {
+  background: var(--chat-code-header);
+  color: var(--chat-code-muted);
+}
+.markdown-body .code-header button,
+.markdown-body pre code {
+  color: var(--chat-code-text);
+}
+.tool-item {
+  background: var(--chat-tool-bg);
+  border-color: var(--chat-agent-border);
+  color: var(--chat-tool-text);
+}
+.tool-type {
+  background: var(--chat-inset-bg);
+  color: var(--chat-inset-text);
+}
+.tool-preview,
+.tool-state,
+.tool-content .tool-details-heading,
+.copy-tool {
+  color: var(--chat-muted);
+}
+.tool-item pre,
+.request-code {
+  background: var(--chat-inset-bg);
+  color: var(--chat-inset-text);
+  border-color: var(--chat-agent-border);
+}
+.diff-view .diff-add {
+  background: var(--chat-diff-add-bg);
+  color: var(--chat-diff-add-text);
+}
+.diff-view .diff-delete {
+  background: var(--chat-diff-del-bg);
+  color: var(--chat-diff-del-text);
+}
+.request-heading {
+  color: var(--chat-heading);
+}
+.option small,
+.keycap {
+  color: var(--chat-muted);
+}
+[data-theme='dark'] .dialog-header,
+[data-theme='dark'] .dialog-footer,
+[data-theme='dark'] .quick-dialog .dialog-body {
+  background: var(--panel);
+  color: var(--text);
+  border-color: var(--border);
+}
+[data-theme='dark'] .request-caption,
+[data-theme='dark'] .interaction-label,
+[data-theme='dark'] .interaction-label span:last-child,
+[data-theme='dark'] .tool-item .tool-state.tool-failed {
+  color: #e5a3a8;
+}
+[data-theme='dark'] .jump-bottom,
+[data-theme='dark'] .history-more {
+  background: var(--chat-inset-bg);
+  color: var(--chat-link);
+  border-color: var(--chat-agent-border);
 }

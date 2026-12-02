@@ -49,12 +49,7 @@ const panel = ref<'model' | 'limits' | 'context' | null>(null),
 const activeModel = computed(() => models.value.find((m) => m.model === model.value))
 const last = computed(() => props.thread.tokenUsage?.last?.totalTokens),
   windowSize = computed(() => props.thread.tokenUsage?.modelContextWindow)
-const estimate = computed(() =>
-  typeof last.value === 'number' && typeof windowSize.value === 'number' && windowSize.value > 0
-    ? Math.min(100, Math.round((last.value / windowSize.value) * 100))
-    : null,
-)
-const primary = computed(() => limits.value?.items?.[0]?.windows?.[0])
+const estimate = computed(() => props.thread.contextRemainingPercent ?? null)
 const remaining = (w: Window) => Math.max(0, Math.min(100, 100 - w.usedPercent))
 const duration = (w: Window) =>
   w.durationMinutes
@@ -66,6 +61,18 @@ const duration = (w: Window) =>
     : w.kind === 'primary'
       ? '主额度'
       : '次额度'
+const quotaText = computed(() => {
+  const windows = limits.value?.items?.[0]?.windows ?? []
+  return windows.length
+    ? windows
+        .map((w) => {
+          const d = w.durationMinutes
+          const label = d ? (d % 1440 === 0 ? `${d / 1440}d` : d % 60 === 0 ? `${d / 60}h` : `${d}m`) : ''
+          return `${label ? label + ' ' : ''}${remaining(w)}%`
+        })
+        .join(' · ')
+    : '—'
+})
 const format = (n?: number | null) => (typeof n === 'number' ? n.toLocaleString('zh-CN') : '未知')
 let generation = 0
 async function loadLimits(refresh = false) {
@@ -179,9 +186,9 @@ onBeforeUnmount(() => clearInterval(timer))
         :title="'记录的 Git 分支：' + thread.gitBranch"
         >⑂ {{ thread.gitBranch }}</span
       ><button v-else-if="field === 'context'" class="status-control" @click="open('context')">
-        上下文 {{ estimate === null ? '—' : `约 ${estimate}% 已用` }}</button
+        上下文 {{ estimate === null ? '—' : `剩余 ${estimate}%` }}</button
       ><button v-else-if="field === 'quota'" class="status-control" @click="open('limits')">
-        额度 {{ primary ? remaining(primary) + '%' : '—' }} ▾</button
+        额度 {{ quotaText }} ▾</button
       ><span v-else-if="field === 'connection'" class="status-link" :class="{ offline: !connected }">{{
         connected ? '● 已连接' : '○ 离线'
       }}</span></template
@@ -289,7 +296,9 @@ onBeforeUnmount(() => clearInterval(timer))
         ><template v-else
           ><p>模型上下文窗口：{{ format(windowSize) }}</p>
           <p>最近报告的 Token：{{ format(last) }}</p>
-          <p v-if="estimate !== null" class="muted small">估算比例 {{ estimate }}%，非 CLI 精确剩余容量。</p>
+          <p v-if="estimate !== null" class="muted small">
+            按 Codex CLI 0.173.0 的固定基线口径估算，用户可用上下文剩余 {{ estimate }}%。
+          </p>
           <p>累计输入：{{ format(thread.tokenUsage?.total?.inputTokens) }}</p>
           <p>累计输出：{{ format(thread.tokenUsage?.total?.outputTokens) }}</p>
           <p>缓存输入：{{ format(thread.tokenUsage?.total?.cachedInputTokens) }}</p>

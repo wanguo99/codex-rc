@@ -1,5 +1,5 @@
 // Public application shell and immutable static assets only. Never cache API requests or responses.
-const CACHE = 'codex-rc-static-v0.6.0'
+const CACHE = 'codex-rc-static-v1.0.0-rc.1'
 self.addEventListener('install', (event) =>
   event.waitUntil(
     caches

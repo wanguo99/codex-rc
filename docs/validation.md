@@ -42,3 +42,13 @@
 - 新增 Ruff 和 Prettier 的格式/静态检查与 CI 门槛；真机附件发送、新会话创建未执行，保持既有实际会话不受影响。
 
 - 用户明确决定永久删除仅做模拟验收；真实会话（包括既有测试会话）不作为永久删除测试目标。
+
+## 1.0.0-rc.1 候选版验收（2026-12-02）
+
+- 后端 47 项 unittest、Ruff/Prettier、TypeScript 生产构建、OpenAPI 导出与生成类型、Chromium 全量交互通过；目标 schema 检查 28 个 RPC、10 个通知和 8 个字段契约通过。
+- 本地真实 HTTPS 认证、当前账户偏好只读、临时只读设备配对、设备管理权限拒绝、WSS 快照和撤销后 WSS 关闭/HTTP 401 通过，临时验收设备均撤销。现有 RC 开发服务已更新，6201 本机和既有公网 HTTPS 就绪检查通过，未重启共享 Codex/FRPC。
+- 根据 [0.173.0 协议实现](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/protocol/src/protocol.rs) 和 [CLI 状态读取](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/tui/src/chatwidget.rs) 核对上下文剩余口径，并增加基线边界测试。
+- 重点修复用户反馈：Codex 消息不再使用纯白气泡，深浅色 Markdown/标题/代码对比度均 > 4.5:1。重新打开、切换及手机进入长会话自动定位最新，已打开会话向上阅读时实时更新不打断。已做浏览器回归。
+- 30 个合成会话 + 5 设备、120.22 秒同进程 ASGI 测试：2250 请求，0 错误；摘要 P95 20.67 ms、详情 P95 15.90 ms、事件投影 P95 1.44 ms；RSS 58.26 → 64.59 MiB（峰值）。不代表公网延迟或 72 小时结果。
+- `pip check`、锁定 Python 依赖 pip-audit 与 NPM 生产依赖 audit 均通过（当时数据库无已知漏洞）；不是 ASVS 安全认证。
+- 永久删除按用户明确指示仅模拟验收。真实队列执行、冷恢复、实际手机/推送、完整安全审计及长期运行门槛未提前宣称通过，见 [release-checklist.md](release-checklist.md)。

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import math
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import uuid4
@@ -13,6 +14,8 @@ HISTORY_PAGE_SIZE = 20
 SAVED_PAGE_SIZE = 40
 SAVED_SOURCES = ["cli", "vscode", "exec", "appServer", "unknown"]
 MAX_TEXT = 30000
+MAX_THREAD_TEXT = 2_000_000
+MAX_THREAD_ITEMS = 1000
 APPROVALS = {"item/commandExecution/requestApproval", "item/fileChange/requestApproval"}
 QUESTION = "item/tool/requestUserInput"
 PERMISSION = "item/permissions/requestApproval"
@@ -28,6 +31,22 @@ class UncertainOperation(ConnectionError):
 
 def trim(value: Any, maximum: int = MAX_TEXT) -> str:
     return str(value or "")[:maximum]
+
+
+def context_remaining(usage: dict | None) -> int | None:
+    """Codex CLI 0.173.0's user-controllable context estimate, not cumulative tokens."""
+    if not usage:
+        return None
+    window = usage.get("modelContextWindow")
+    last = (usage.get("last") or {}).get("totalTokens")
+    if not isinstance(window, int) or not isinstance(last, int):
+        return None
+    baseline = 12000  # protocol.rs, rust-v0.173.0; recheck when upgrading the target CLI.
+    if window <= baseline:
+        return 0
+    capacity = window - baseline
+    remaining = max(0, capacity - max(0, last - baseline))
+    return math.floor(100 * remaining / capacity + 0.5)
 
 
 def item_field(item: dict, field: str) -> str | None:
@@ -65,6 +84,8 @@ def display_item(item: dict) -> dict | None:
     output = item_field(item, "output")
     text_limit = 6000 if typ == "commandExecution" else MAX_TEXT
     base = {"id": ident, "type": typ, "status": item.get("status"), "text": text[:text_limit]}
+    if typ == "agentMessage":
+        base["contentVersion"] = hashlib.blake2s((ident + "\0" + text).encode(), digest_size=12).hexdigest()
     if len(text) > text_limit:
         base["truncatedText"] = True
     if output is not None:
@@ -199,6 +220,7 @@ class ThreadState:
     pending: dict[str, Pending] = field(default_factory=dict)
     buffer: list[tuple[dict, int]] | None = None
     cursor: str | None = None
+    history_truncated: bool = False
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def update_metadata(self, meta: dict) -> None:
@@ -228,9 +250,12 @@ class ThreadState:
                     }
                 if last_agent_version is None and item["type"] == "agentMessage":
                     # Stable across proxy restarts; browsers persist only a digest, not messages.
-                    last_agent_version = hashlib.blake2s(
-                        (item["id"] + "\0" + item["text"]).encode(), digest_size=12
-                    ).hexdigest()
+                    last_agent_version = (
+                        item.get("contentVersion")
+                        or hashlib.blake2s(
+                            (item["id"] + "\0" + item["text"]).encode(), digest_size=12
+                        ).hexdigest()
+                    )
                 if last_message is not None and last_agent_version is not None:
                     break
             if last_message is not None and last_agent_version is not None:
@@ -247,6 +272,7 @@ class ThreadState:
             "gitBranch": (m.get("gitInfo") or {}).get("branch"),
             "actualModel": self.rerouted_model,
             "tokenUsage": self.token_usage,
+            "contextRemainingPercent": context_remaining(self.token_usage),
             "updatedAt": activity_at,
             "lastMessage": last_message,
             "lastAgentVersion": last_agent_version,
@@ -282,6 +308,7 @@ class ThreadState:
             "turns": list(self.turns.values()),
             "pending": self.public_pending(),
             "historyCursor": self.cursor,
+            "historyTruncated": self.history_truncated,
         }
 
     def absorb_turn(self, turn: dict) -> None:
@@ -292,37 +319,70 @@ class ThreadState:
         for k in ("status", "startedAt", "completedAt", "durationMs"):
             if k in turn:
                 existing[k] = turn[k]
+        if turn.get("status") == "inProgress":
+            self.active_turn = ident
         for item in turn.get("items", []):
             shown = display_item(item)
             if shown:
-                self.put_item(ident, shown)
+                self.put_item(ident, shown, prune=False)
         if turn.get("status") == "inProgress":
             self.active_turn = ident
         elif self.active_turn == ident:
             self.active_turn = None
         self.prune()
 
-    def put_item(self, turn_id: str, item: dict) -> None:
+    def put_item(self, turn_id: str, item: dict, *, prune: bool = True) -> None:
         turn = self.turns.setdefault(turn_id, {"id": turn_id, "status": "inProgress", "items": []})
         items = turn["items"]
         for i, old in enumerate(items):
             if old["id"] == item["id"]:
                 items[i] = item
+                if prune:
+                    self.prune()
                 return
         items.append(item)
         if len(items) > 250:
             turn["truncatedItems"] = True
             del items[: len(items) - 250]
+        if prune:
+            self.prune()
 
     def prune(self) -> None:
-        while len(self.turns) > MAX_TURNS:
-            first = next(iter(self.turns))
-            if first == self.active_turn:
+        def weight(turn):
+            return sum(len(i.get("text") or "") + len(i.get("output") or "") for i in turn["items"])
+
+        count = sum(len(t["items"]) for t in self.turns.values())
+        text = sum(weight(t) for t in self.turns.values())
+        protected = {p.params.get("turnId") for p in self.pending.values()} | {self.active_turn}
+        while len(self.turns) > MAX_TURNS or count > MAX_THREAD_ITEMS or text > MAX_THREAD_TEXT:
+            removable = next((key for key in self.turns if key not in protected), None)
+            # Keep at least the newest turn; if it is huge, trim its oldest displayed items.
+            if removable is not None and len(self.turns) > 1:
+                old = self.turns.pop(removable)
+                count -= len(old["items"])
+                text -= weight(old)
+                self.history_truncated = True
+                continue
+            pending_items = {p.params.get("itemId") for p in self.pending.values()}
+            dropped = False
+            for turn in self.turns.values():
+                index = next(
+                    (i for i, item in enumerate(turn["items"][:-1]) if item["id"] not in pending_items), None
+                )
+                if index is not None:
+                    old = turn["items"].pop(index)
+                    text -= len(old.get("text") or "") + len(old.get("output") or "")
+                    count -= 1
+                    turn["truncatedItems"] = True
+                    dropped = True
+                    break
+            if not dropped:
+                # A pathological number of protected requests must not silently discard decisions.
                 break
-            del self.turns[first]
 
     def hydrate(self, page: dict) -> None:
         self.turns.clear()
+        self.history_truncated = False
         self.active_turn = None
         for turn in reversed(page.get("data", [])):
             self.absorb_turn(turn)
@@ -369,6 +429,11 @@ class ThreadState:
             )
             combined = str(item.get(field_name, "")) + str(p.get("delta") or "")
             item[field_name] = trim(combined)
+            if typ == "agentMessage":
+                item["contentVersion"] = hashlib.blake2s(
+                    (str(item.get("contentVersion") or ident) + "\0" + str(p.get("delta") or "")).encode(),
+                    digest_size=12,
+                ).hexdigest()
             if len(combined) > MAX_TEXT:
                 item["truncated" + field_name.title()] = True
                 item["truncated"] = True

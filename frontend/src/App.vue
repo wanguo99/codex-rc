@@ -11,13 +11,15 @@ import NotificationPanel from './NotificationPanel.vue'
 import WorkspaceDialog from './WorkspaceDialog.vue'
 import ThreadDetails from './ThreadDetails.vue'
 import EarlierItems from './EarlierItems.vue'
+import OperationsPanel from './OperationsPanel.vue'
 import { loadAppearance, saveAppearance, type Appearance } from './appearance'
 import { usePreferencesSync } from './preferencesSync'
-import { request, ApiError, clearOperations } from './api'
+import { request, ApiError, clearOperations, setOperationScope, opaqueId } from './api'
 import ChatItem from './ChatItem.vue'
 import { copyText } from './markdown'
 import { loadPreferences, savePreferences, UNGROUPED } from './preferences'
 import type { Answer, HistoryPage, Pending, State, ThreadDetail, ThreadSummary, Turn } from './types'
+import { normalizeState, normalizeDetail, normalizeThread, type WireState, type WireDetail } from './types'
 
 const authLoading = ref(true),
   authenticated = ref(false),
@@ -67,6 +69,7 @@ const filter = ref<'all' | 'attention' | 'running' | 'idle' | 'unread' | 'hidden
   'all',
 )
 const isSavedFilter = computed(() => filter.value === 'history' || filter.value === 'archived')
+const showOperations = ref(false)
 const showQueue = ref(false),
   showNotifications = ref(false),
   showWorkspace = ref(false)
@@ -104,8 +107,8 @@ const menuSummary = computed(() => state.value.threads.find((t) => t.id === rowM
 const quickTitle = computed(
   () => state.value.threads.find((t) => t.id === quickThread.value)?.title ?? '待处理会话',
 )
-const detailCache = new Map<string, ThreadDetail>(),
-  positions = new Map<string, number>()
+const detailCache = new Map<string, ThreadDetail>()
+let pendingBottomThread: string | null = null
 const olderByThread = ref<
   Record<string, { turns: Turn[]; nextCursor: string | null; loaded: boolean; loading: boolean }>
 >({})
@@ -236,7 +239,11 @@ const visibleTurns = computed(() => {
 const hasOlder = computed(() =>
   older.value?.loaded
     ? Boolean(older.value.nextCursor)
-    : Boolean(current.value?.historyCursor || (current.value?.turns.length ?? 0) >= 24),
+    : Boolean(
+        current.value?.historyCursor ||
+        current.value?.historyTruncated ||
+        (current.value?.turns.length ?? 0) >= 24,
+      ),
 )
 
 function formatTime(epoch?: number | null) {
@@ -310,7 +317,7 @@ function saveGroup() {
     const g = prefs.value.groups.find((g) => g.id === id)
     if (g) g.label = name
   } else {
-    id = crypto.randomUUID()
+    id = opaqueId()
     prefs.value.groups.push({ id, label: name })
   }
   if (edit.target) setGroup(edit.target, id)
@@ -346,9 +353,12 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
   }
 }
 async function loadIdentity() {
-  const identity = await api<{ authenticated: boolean; permissions?: string[] }>('/api/session')
+  const identity = await api<{ authenticated: boolean; permissions?: string[]; deviceId?: string }>(
+    '/api/session',
+  )
   authenticated.value = identity.authenticated
   permissions.value = identity.permissions ?? []
+  setOperationScope(identity.deviceId)
 }
 function setLoggedOut() {
   notificationTarget = null
@@ -358,6 +368,7 @@ function setLoggedOut() {
   permissions.value = []
   showDevices.value = false
   showQueue.value = false
+  showOperations.value = false
   showNotifications.value = false
   showWorkspace.value = false
   lifecycleDialog.value = null
@@ -370,7 +381,7 @@ function setLoggedOut() {
   imageDrafts.value = {}
   olderByThread.value = {}
   detailCache.clear()
-  positions.clear()
+  pendingBottomThread = null
   loadedOnce = false
   filter.value = 'all'
   savedEpoch++
@@ -472,7 +483,7 @@ function applyStream(msg: {
       return
     }
     if (state.value.epoch === msg.epoch && msg.revision < state.value.revision) return
-    state.value = msg.data as State
+    state.value = normalizeState(msg.data as WireState)
     scheduleRefresh(true)
     return
   }
@@ -488,7 +499,7 @@ function applyStream(msg: {
   }
   const map = new Map(state.value.threads.map((t) => [t.id, t]))
   for (const id of msg.data.removed) map.delete(id)
-  for (const t of msg.data.threads) map.set(t.id, t)
+  for (const t of msg.data.threads) map.set(t.id, normalizeThread(t))
   const order = Array.isArray(msg.data.order) ? msg.data.order : Array.from(map.keys())
   state.value = {
     ...state.value,
@@ -524,13 +535,21 @@ function onScroll() {
   const el = scroll.value
   if (!el) return
   awayFromBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight > 140
-  if (selected.value) positions.set(selected.value, el.scrollTop)
   markSeen()
 }
 function goBottom() {
-  if (scroll.value) scroll.value.scrollTop = scroll.value.scrollHeight
+  const id = selected.value,
+    el = scroll.value
+  if (el) el.scrollTop = el.scrollHeight
   awayFromBottom.value = false
   markSeen()
+  // Layout/lazy-rendered turns can refine their height on the next animation frame.
+  window.requestAnimationFrame(() => {
+    if (selected.value === id && scroll.value === el && el && !awayFromBottom.value) {
+      el.scrollTop = el.scrollHeight
+      markSeen()
+    }
+  })
 }
 async function refresh(skipState = false) {
   if (!authenticated.value || destroyed) return
@@ -541,7 +560,7 @@ async function refresh(skipState = false) {
   refreshing = true
   const epoch = authEpoch
   try {
-    let next = skipState ? state.value : await api<State>('/api/state')
+    let next = skipState ? state.value : normalizeState(await api<WireState>('/api/v1/state'))
     if (next.epoch === state.value.epoch && next.revision < state.value.revision) next = state.value
     if (!authenticated.value || authEpoch !== epoch) return
     if (state.value.epoch && next.epoch && state.value.epoch !== next.epoch) {
@@ -565,7 +584,6 @@ async function refresh(skipState = false) {
     for (const id of detailCache.keys())
       if (!liveIds.has(id)) {
         detailCache.delete(id)
-        positions.delete(id)
         delete olderByThread.value[id]
       }
     if (selected.value && !liveIds.has(selected.value) && resumeBusy.value !== selected.value) {
@@ -574,16 +592,20 @@ async function refresh(skipState = false) {
     }
     if (notificationTarget && liveIds.has(notificationTarget)) {
       selected.value = notificationTarget
+      pendingBottomThread = notificationTarget
       mobileChat.value = true
       notificationTarget = null
       filter.value = 'all'
     }
-    if (!selected.value && !isMobile.value && filtered.value.length) selected.value = filtered.value[0].id
+    if (!selected.value && !isMobile.value && filtered.value.length) {
+      selected.value = filtered.value[0].id
+      pendingBottomThread = selected.value
+    }
     const id = selected.value
     if (id && chatVisible.value) {
       const el = scroll.value
       const nearBottom = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 140
-      const data = await api<ThreadDetail>(`/api/threads/${encodeURIComponent(id)}`)
+      const data = normalizeDetail(await api<WireDetail>(`/api/v1/threads/${encodeURIComponent(id)}`))
       if (
         selected.value === id &&
         authenticated.value &&
@@ -596,7 +618,6 @@ async function refresh(skipState = false) {
           const oldest = detailCache.keys().next().value
           if (oldest) {
             detailCache.delete(oldest)
-            positions.delete(oldest)
             delete olderByThread.value[oldest]
           }
         }
@@ -607,7 +628,10 @@ async function refresh(skipState = false) {
         }
         detail.value = data
         await nextTick()
-        if (nearBottom) goBottom()
+        if (pendingBottomThread === id) {
+          pendingBottomThread = null
+          goBottom()
+        } else if (nearBottom && !awayFromBottom.value) goBottom()
         else onScroll()
       }
     }
@@ -698,7 +722,7 @@ async function resumeSaved(id: string) {
   }
 }
 async function selectThread(id: string) {
-  if (selected.value && scroll.value) positions.set(selected.value, scroll.value.scrollTop)
+  pendingBottomThread = id
   selected.value = id
   detail.value = detailCache.get(id) ?? null
   mobileChat.value = true
@@ -706,10 +730,7 @@ async function selectThread(id: string) {
   rowMenu.value = null
   showInfo.value = false
   await nextTick()
-  if (scroll.value && positions.has(id)) {
-    scroll.value.scrollTop = positions.get(id)!
-    onScroll()
-  } else goBottom()
+  goBottom()
   scheduleRefresh()
 }
 function backToList() {
@@ -782,6 +803,9 @@ async function createdThread(id: string | null) {
   filter.value = 'all'
   search.value = ''
   projectFilter.value = ''
+  // A concurrent stream refresh may still be processing the creation event.
+  // Retain the intended selection until the confirmed thread appears in the snapshot.
+  notificationTarget = id
   await refresh()
   if (id && state.value.threads.some((t) => t.id === id)) await selectThread(id)
   showToast('会话已创建，请输入消息')
@@ -792,7 +816,7 @@ function autoGroup() {
     const label = project(t.cwd).slice(0, 32)
     let g = prefs.value.groups.find((x) => x.label === label)
     if (!g && prefs.value.groups.length < 50) {
-      g = { id: crypto.randomUUID(), label }
+      g = { id: opaqueId(), label }
       prefs.value.groups.push(g)
     }
     if (g) prefs.value.assignments[t.id] = g.id
@@ -998,6 +1022,7 @@ function escapeKey(event: KeyboardEvent) {
     (quickThread.value ||
       groupEditor.value ||
       rowMenu.value ||
+      showOperations.value ||
       showWorkspace.value ||
       showNotifications.value ||
       showQueue.value ||
@@ -1029,7 +1054,10 @@ function escapeKey(event: KeyboardEvent) {
     return
   }
   if (event.key !== 'Escape') return
-  if (showWorkspace.value) {
+  if (showOperations.value) {
+    showOperations.value = false
+    event.preventDefault()
+  } else if (showWorkspace.value) {
     showWorkspace.value = false
     event.preventDefault()
   } else if (showNotifications.value) {
@@ -1217,6 +1245,9 @@ function queuedDone() {
         </svg>
       </button>
       <div class="rail-spacer"></div>
+      <button class="rail-tool" title="操作记录" aria-label="操作记录" @click="showOperations = true">
+        ≡
+      </button>
       <button class="rail-tool" title="通知设置" aria-label="通知设置" @click="showNotifications = true">
         ◉</button
       ><button class="rail-tool" title="界面设置" aria-label="界面设置" @click="showAppearance = true">
@@ -1426,7 +1457,8 @@ function queuedDone() {
         ><button @click="filter = 'attention'">
           待处理{{ attentionCount ? ` (${attentionCount})` : '' }}</button
         ><button @click="filter = 'history'">历史</button><button @click="showAppearance = true">设置</button
-        ><button @click="showNotifications = true">通知</button><button @click="logout">退出</button>
+        ><button @click="showNotifications = true">通知</button>
+        <button @click="showOperations = true">记录</button><button @click="logout">退出</button>
       </nav>
       <footer class="list-footer">
         <button v-if="permitted('devices')" class="outline" title="管理设备" @click="showDevices = true">
@@ -1783,6 +1815,7 @@ function queuedDone() {
         </footer>
       </section>
     </div>
+    <OperationsPanel v-if="showOperations" @close="showOperations = false" />
     <WorkspaceDialog v-if="showWorkspace" @close="showWorkspace = false" @created="createdThread" />
     <NotificationPanel v-if="showNotifications" :threads="state.threads" @close="showNotifications = false" />
     <QueuePanel

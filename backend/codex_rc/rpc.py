@@ -82,7 +82,8 @@ class AppServer:
                     if f is not None and not f.done():
                         if "error" in msg:
                             e = msg["error"] if isinstance(msg["error"], dict) else {}
-                            f.set_exception(RpcError(e.get("code", -1), "RPC error"))
+                            code = e.get("code", -1)
+                            f.set_exception(RpcError(code if isinstance(code, int) else -1, "RPC error"))
                         else:
                             if not isinstance(msg.get("result"), dict):
                                 f.set_exception(ConnectionError("Invalid RPC result"))

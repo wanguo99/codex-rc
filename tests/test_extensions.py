@@ -75,3 +75,42 @@ class ReleaseTests(unittest.TestCase):
             self.assertIn("-m codex_rc", unit)
             self.assertNotIn("frpc", unit)
             self.assertNotIn("app-server", unit)
+
+
+class CacheBudgetTests(unittest.TestCase):
+    def test_history_budget_keeps_newest_and_marks_truncation(self):
+        from codex_rc.domain import ThreadState, MAX_THREAD_TEXT
+
+        state = ThreadState("fixture", {"id": "fixture"})
+        for turn in range(24):
+            state.absorb_turn(
+                {
+                    "id": f"turn-{turn}",
+                    "status": "completed",
+                    "items": [{"id": str(i), "type": "agentMessage", "text": "x" * 30000} for i in range(8)],
+                }
+            )
+        self.assertTrue(state.detail()["historyTruncated"])
+        self.assertIn("turn-23", state.turns)
+        total = sum(
+            len(item.get("text", "")) + len(item.get("output", ""))
+            for turn in state.turns.values()
+            for item in turn["items"]
+        )
+        self.assertLessEqual(total, MAX_THREAD_TEXT)
+
+
+class ContextUsageTests(unittest.TestCase):
+    def test_cli_context_remaining_baseline(self):
+        from codex_rc.domain import context_remaining
+
+        self.assertIsNone(context_remaining(None))
+        self.assertEqual(
+            context_remaining({"modelContextWindow": 100000, "last": {"totalTokens": 12000}}), 100
+        )
+        self.assertEqual(
+            context_remaining({"modelContextWindow": 100000, "last": {"totalTokens": 56000}}), 50
+        )
+        self.assertEqual(
+            context_remaining({"modelContextWindow": 100000, "last": {"totalTokens": 120000}}), 0
+        )

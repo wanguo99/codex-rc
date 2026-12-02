@@ -53,6 +53,7 @@ class SessionManager:
         self.watchers: set[asyncio.Queue] = set()
         self.task: asyncio.Task | None = None
         self.scan_lock = asyncio.Lock()
+        self.scan_wakeup = asyncio.Event()
         self.epoch = str(uuid4())
         self.synchronized = False
         self.last_seq = 0
@@ -126,6 +127,7 @@ class SessionManager:
             self.changed()
             return
         if msg["method"] == "account/updated":
+            self.scan_wakeup.set()
             self.epoch = str(uuid4())
             self.synchronized = False
             self.verified.clear()
@@ -138,6 +140,8 @@ class SessionManager:
         ident = p.get("threadId") or p.get("thread", {}).get("id")
         if not ident or not self.allowed(ident):
             return
+        if msg["method"] == "thread/started":
+            self.scan_wakeup.set()
         if (
             msg["method"] == "thread/started"
             and ident in self.verified
@@ -436,6 +440,7 @@ class SessionManager:
                 self.connected = True
                 self.changed()
                 while not self.rpc.closed.is_set():
+                    self.scan_wakeup.clear()
                     try:
                         await self.scan()
                     except Conflict:
@@ -446,10 +451,14 @@ class SessionManager:
                         await asyncio.sleep(0.5)
                         continue
                     delay = 1.0
+                    closed = asyncio.create_task(self.rpc.closed.wait())
+                    wakeup = asyncio.create_task(self.scan_wakeup.wait())
                     try:
-                        await asyncio.wait_for(self.rpc.closed.wait(), 2)
-                    except TimeoutError:
-                        pass
+                        await asyncio.wait({closed, wakeup}, timeout=5, return_when=asyncio.FIRST_COMPLETED)
+                    finally:
+                        for waiter in (closed, wakeup):
+                            waiter.cancel()
+                        await asyncio.gather(closed, wakeup, return_exceptions=True)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:

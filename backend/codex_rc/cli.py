@@ -136,7 +136,7 @@ def backup_database():
             old.unlink()
 
 
-def install(source: Path, dry_run=False):
+def install(source: Path, dry_run=False, build_only=False):
     source = source.resolve()
     root = root_path().resolve()
     commit = run(
@@ -187,6 +187,9 @@ def install(source: Path, dry_run=False):
         except BaseException:
             shutil.rmtree(release)
             raise
+    if build_only:
+        print("Verified build of release", commit[:12], "without service registration or activation.")
+        return
     unit_dir = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "systemd/user"
     unit_dir.mkdir(parents=True, exist_ok=True)
     unit = unit_dir / UNIT
@@ -276,6 +279,9 @@ def main(argv=None):
     )
     parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--build-only", action="store_true", help="Build and test only; do not register a service."
+    )
     parser.add_argument("--yes", action="store_true")
     args = parser.parse_args(argv)
     try:
@@ -285,7 +291,7 @@ def main(argv=None):
         if args.action == "doctor":
             return doctor()
         if args.action in ("install", "update"):
-            install(args.source, args.dry_run)
+            install(args.source, args.dry_run, args.build_only)
             return 0
         if args.action == "rollback":
             root = root_path()

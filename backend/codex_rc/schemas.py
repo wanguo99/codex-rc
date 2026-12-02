@@ -21,6 +21,7 @@ class ThreadSummary(BaseModel):
     gitBranch: str | None = None
     actualModel: str | None = None
     tokenUsage: dict[str, Any] | None = None
+    contextRemainingPercent: int | None = None
     updatedAt: int | float
     lastMessage: Preview | None = None
     lastAgentVersion: str | None = None
@@ -49,6 +50,13 @@ class ThreadDetail(ThreadSummary):
     turns: list[dict[str, Any]]
     pending: list[dict[str, Any]]
     historyCursor: str | None = None
+    historyTruncated: bool = False
+
+
+class ErrorResponse(BaseModel):
+    detail: str
+    code: str
+    requestId: str
 
 
 class SavedPage(BaseModel):
