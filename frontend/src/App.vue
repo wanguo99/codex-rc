@@ -182,6 +182,7 @@ const allThreads = computed(() => {
 })
 const selectedCold = computed(() => !!selected.value && !liveIds.value.has(selected.value))
 const rowMenu = ref<string | null>(null)
+const menuSource = ref<'list' | 'chat'>('list')
 const quickThread = ref<string | null>(null),
   quickPending = ref<Pending[]>([]),
   quickNeedsAttention = ref(false),
@@ -247,7 +248,7 @@ function executeShortcut(id: QuickActionId, event: MouseEvent) {
       togglePin(t.id)
       break
     case 'manageSession':
-      openRowMenu(t.id, event)
+      openRowMenu(t.id, event, 'chat')
       break
     case 'pending':
       void openQuick(t.id, event)
@@ -262,10 +263,6 @@ function executeShortcut(id: QuickActionId, event: MouseEvent) {
       showOperations.value = true
       break
   }
-}
-function searchFromMenu() {
-  closeMenu()
-  messageSearchOpen.value = true
 }
 function closeMessageSearch(focus = true) {
   showHistorySearch.value = false
@@ -1676,29 +1673,22 @@ async function copyResume(id: string) {
   closeMenu()
   showToast(ok ? '已复制恢复命令' : '复制失败')
 }
-function openRowMenu(id: string, event: MouseEvent) {
-  if (rowMenu.value === id) {
+function openRowMenu(id: string, event: MouseEvent, source: 'list' | 'chat' = 'list') {
+  if (rowMenu.value === id && menuSource.value === source) {
     closeMenu()
     return
   }
   menuFocus = event.currentTarget as HTMLElement
+  menuSource.value = source
   rowMenu.value = id
   void nextTick(() =>
     document.querySelector<HTMLElement>('.session-menu-dialog .menu-action')?.focus({ preventScroll: true }),
   )
 }
 function showMenuDetails() {
-  const id = rowMenu.value
-  if (!id) return
-  if (current.value?.id === id) {
-    showInfo.value = true
-    closeMenu()
-  } else {
-    closeMenu()
-    void selectThread(id).then(() => {
-      showInfo.value = true
-    })
-  }
+  if (rowMenu.value !== current.value?.id) return
+  closeMenu()
+  showInfo.value = true
 }
 
 function escapeKey(event: KeyboardEvent) {
@@ -2260,7 +2250,7 @@ function queuedDone(text: string) {
               :project="directoryLabel(t.cwd)"
               :status-text="statusText(t)"
               :time="formatTime(sessionTime(t))"
-              :menu-open="rowMenu === t.id"
+              :menu-open="rowMenu === t.id && menuSource === 'list'"
               :reorderable="reorderable(t)"
               :dragging="sessionDrag?.source === t.id"
               :drop-position="
@@ -2380,8 +2370,8 @@ function queuedDone(text: string) {
             title="当前会话更多操作"
             aria-label="当前会话更多操作"
             aria-haspopup="dialog"
-            :aria-expanded="rowMenu === current.id"
-            @click="openRowMenu(current.id, $event)"
+            :aria-expanded="rowMenu === current.id && menuSource === 'chat'"
+            @click="openRowMenu(current.id, $event, 'chat')"
           >
             ···
           </button>
@@ -2677,75 +2667,112 @@ function queuedDone(text: string) {
         aria-labelledby="session-menu-title"
       >
         <header class="dialog-header">
-          <div>
-            <p class="eyebrow">SESSION ACTIONS</p>
+          <div class="menu-heading">
             <h2 id="session-menu-title">会话管理</h2>
-            <p class="muted small menu-session-title">{{ menuSummary.title }}</p>
+            <p class="menu-session-title" :title="menuSummary.title">{{ menuSummary.title }}</p>
           </div>
           <button class="dialog-close icon-btn" title="关闭会话管理" @click="closeMenu">×</button>
         </header>
         <div class="dialog-body session-menu-body">
-          <div class="menu-id">
-            <span class="muted small">会话 ID</span><code>{{ menuSummary.id }}</code>
-          </div>
-          <label class="menu-reading"
-            >本会话阅读模式<select
-              :value="readingOverrides[menuSummary.id] ?? 'default'"
-              @change="setReadingMode"
-            >
-              <option value="default">跟随设备默认</option>
-              <option value="text">文字优先</option>
-              <option value="summary">文字和执行摘要</option>
-              <option value="manual">手动查看执行详情</option>
-            </select></label
-          >
           <div class="menu-action-list">
-            <button v-if="menuSummary.id === current?.id" class="menu-action" @click="shortcutsFromMenu">
-              快捷动作
-            </button>
             <button class="menu-action" @click="copyThreadId(menuSummary.id)">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                aria-hidden="true"
+              >
                 <rect x="8" y="8" width="12" height="12" rx="2" />
-                <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg
-              ><span>复制会话 ID</span><span class="menu-arrow" aria-hidden="true">›</span>
+                <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+              </svg>
+              <span>复制会话 ID</span>
             </button>
             <button class="menu-action" @click="togglePin(menuSummary.id)">
-              <span class="menu-icon" aria-hidden="true">◆</span
-              ><span>{{ isPinned(menuSummary.id) ? '取消置顶' : '置顶会话' }}</span
-              ><span class="menu-arrow" aria-hidden="true">›</span>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                aria-hidden="true"
+              >
+                <path
+                  d="m15 3 6 6-4 1-3 6-3-3-6 6m6-6-3-3 6-3 1-4Z"
+                  stroke-linejoin="round"
+                  stroke-linecap="round"
+                />
+              </svg>
+              <span>{{ isPinned(menuSummary.id) ? '取消置顶' : '置顶会话' }}</span>
             </button>
             <button class="menu-action" @click="toggleHide(menuSummary.id)">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                aria-hidden="true"
+              >
                 <path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6Z" />
-                <circle cx="12" cy="12" r="2.5" /></svg
-              ><span>{{ isHidden(menuSummary.id) ? '恢复显示' : '隐藏会话' }}</span
-              ><span class="menu-arrow" aria-hidden="true">›</span>
+                <circle cx="12" cy="12" r="2.5" />
+              </svg>
+              <span>{{ isHidden(menuSummary.id) ? '恢复显示' : '隐藏会话' }}</span>
             </button>
-            <button v-if="menuSummary.id === current?.id" class="menu-action" @click="searchFromMenu">
-              查找已加载消息
+            <button
+              v-if="permitted('manage')"
+              class="menu-action"
+              @click="openLifecycle(menuSummary, 'rename')"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                aria-hidden="true"
+              >
+                <path d="m15 5 4 4M5 15l-1 5 5-1L20 8a2.8 2.8 0 0 0-4-4Z" stroke-linejoin="round" />
+              </svg>
+              <span>重命名会话</span>
             </button>
-            <button class="menu-action" @click="showMenuDetails">
-              <span class="menu-icon" aria-hidden="true">ⓘ</span><span>查看会话详情</span
-              ><span class="menu-arrow" aria-hidden="true">›</span>
-            </button>
-          </div>
-          <div class="menu-actions lifecycle-menu">
             <button
               v-if="menuSummary.status === 'notLoaded' && permitted('manage')"
               class="menu-action"
               :disabled="!state.connected || !!resumeBusy"
               @click="resumeSaved(menuSummary.id)"
             >
-              恢复会话
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                aria-hidden="true"
+              >
+                <path d="M4 10a8 8 0 1 1 2 8M4 4v6h6" stroke-linejoin="round" stroke-linecap="round" />
+              </svg>
+              <span>恢复会话</span>
             </button>
-            <button class="menu-action" @click="copyResume(menuSummary.id)">复制终端恢复命令</button
-            ><button
-              v-if="permitted('manage')"
-              class="menu-action"
-              @click="openLifecycle(menuSummary, 'rename')"
+          </div>
+          <template v-if="menuSource === 'chat' && menuSummary.id === current?.id">
+            <div class="menu-action-list menu-section">
+              <button class="menu-action" @click="showMenuDetails">查看会话详情</button>
+              <button class="menu-action" @click="shortcutsFromMenu">快捷动作</button>
+              <button class="menu-action menu-full-row" @click="copyResume(menuSummary.id)">
+                复制终端恢复命令
+              </button>
+            </div>
+            <label class="menu-reading"
+              >本会话阅读模式<select
+                :value="readingOverrides[menuSummary.id] ?? 'default'"
+                @change="setReadingMode"
+              >
+                <option value="default">跟随设备默认</option>
+                <option value="text">文字优先</option>
+                <option value="summary">文字和执行摘要</option>
+                <option value="manual">手动查看执行详情</option>
+              </select></label
             >
-              重命名会话</button
-            ><button
+          </template>
+          <div v-if="permitted('manage') || permitted('delete')" class="menu-action-list menu-section">
+            <button
               v-if="permitted('manage')"
               class="menu-action"
               :disabled="
@@ -2755,8 +2782,19 @@ function queuedDone(text: string) {
               "
               @click="openLifecycle(menuSummary, 'archive')"
             >
-              归档会话</button
-            ><button
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                aria-hidden="true"
+              >
+                <path d="M5 9v11h14V9M9 13h6" stroke-linejoin="round" stroke-linecap="round" />
+                <rect x="3" y="4" width="18" height="5" rx="1" />
+              </svg>
+              <span>归档会话</span>
+            </button>
+            <button
               v-if="permitted('delete')"
               class="menu-action danger-text"
               :disabled="
@@ -2766,7 +2804,20 @@ function queuedDone(text: string) {
               "
               @click="openLifecycle(menuSummary, 'delete')"
             >
-              永久删除会话
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                aria-hidden="true"
+              >
+                <path
+                  d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <span>永久删除会话</span>
             </button>
           </div>
         </div>

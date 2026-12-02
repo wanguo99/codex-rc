@@ -141,8 +141,7 @@
 [data-theme='dark'] textarea,
 [data-theme='dark'] select,
 [data-theme='dark'] .outline,
-[data-theme='dark'] .option,
-[data-theme='dark'] .menu-action {
+[data-theme='dark'] .option {
   background: var(--surface-soft);
   color: var(--text);
   border-color: var(--border);

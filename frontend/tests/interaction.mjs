@@ -1122,13 +1122,61 @@ try {
   assert.equal(await activity.locator('.tool-item').count(), 2)
   await activity.locator('.tool-item').first().locator('summary').click()
   await activity.getByText('Lazy fixture output', { exact: true }).waitFor()
-  await activity.getByRole('button', { name: '收起执行记录' }).click()
+  const collapse = activity.getByRole('button', { name: '收起执行记录' })
+  assert.equal(
+    await activity.locator('.activity-body > :last-child').getAttribute('aria-expanded'),
+    'true',
+    'Collapse control belongs at the end of the expanded execution panel',
+  )
+  assert.ok(
+    (await collapse.boundingBox()).y >=
+      (await activity.locator('.tool-item').last().boundingBox()).y +
+        (await activity.locator('.tool-item').last().boundingBox()).height,
+    'Collapse control is below all execution items',
+  )
+  await collapse.click()
   assert.equal(await page.locator('.tool-item').count(), 0)
+  assert.equal(await activity.getByRole('button', { name: '查看本轮执行记录' }).count(), 1)
+  await activity.getByRole('button', { name: '查看本轮执行记录' }).click()
+  await activity.getByText('Lazy fixture command', { exact: true }).first().waitFor()
+  assert.equal(activityCalls.length, 1, 'Reopening the panel reuses cached execution records')
+  await collapse.click()
   await page.getByRole('button', { name: '复制当前会话 ID' }).click()
   await assertClipboard('one')
   await entry('Session two').getByRole('button', { name: '管理 Session two' }).click()
-  await page.locator('.session-menu-dialog').waitFor()
+  const sessionMenu = page.locator('.session-menu-dialog')
+  await sessionMenu.waitFor()
+  const assertListMenu = async (mobile = false, cold = false, pinned = false) => {
+    const labels = ['复制会话 ID', pinned ? '取消置顶' : '置顶会话', '隐藏会话', '重命名会话']
+    if (cold) labels.push('恢复会话')
+    labels.push('归档会话', '永久删除会话')
+    assert.deepEqual(
+      await sessionMenu.evaluate((el) =>
+        Array.from(el.querySelectorAll('.menu-action'), (button) => button.textContent.trim()),
+      ),
+      labels,
+    )
+    assert.equal(await sessionMenu.locator('code,select').count(), 0)
+    const layout = await sessionMenu.evaluate((el) => {
+      const [left, right] = el.querySelectorAll('.menu-action')
+      return {
+        width: el.getBoundingClientRect().width,
+        height: el.getBoundingClientRect().height,
+        sameRow: Math.abs(left.getBoundingClientRect().top - right.getBoundingClientRect().top) < 2,
+        fits: el.scrollWidth <= el.clientWidth + 1,
+      }
+    })
+    assert.ok(
+      layout.sameRow && layout.fits && layout.width <= 324 && layout.height < (mobile || cold ? 285 : 240),
+      JSON.stringify(layout),
+    )
+  }
+  await assertListMenu()
+  assert.equal(await sessionMenu.getByRole('button', { name: '归档会话' }).isEnabled(), false)
+  assert.equal(await sessionMenu.getByRole('button', { name: '永久删除会话' }).isEnabled(), false)
   assert.equal(await page.locator('.thread-entry .row-menu').count(), 0)
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-list-menu-desktop.png' })
   await page.getByRole('button', { name: '复制会话 ID', exact: true }).click()
   await page.locator('.session-menu-dialog').waitFor({ state: 'detached' })
   await assertClipboard('two')
@@ -1145,7 +1193,18 @@ try {
   await page.locator('.rc-math-source').filter({ hasText: 'notacodexmacro' }).waitFor()
   assert.equal(await page.locator('.rc-math-source a[href],.rc-math-source img').count(), 0)
   assert.equal(await page.locator('.markdown-body code').filter({ hasText: '$no_math$' }).count(), 1)
-  await entry('Session one').getByRole('button', { name: '管理 Session one' }).click()
+  const listMenuTrigger = entry('Session one').getByRole('button', { name: '管理 Session one' })
+  await listMenuTrigger.click()
+  await assertListMenu()
+  assert.equal(await sessionMenu.getByRole('button', { name: '永久删除会话' }).isEnabled(), true)
+  await auditAccessibility('compact list menu')
+  await page.keyboard.press('Escape')
+  await sessionMenu.waitFor({ state: 'detached' })
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '管理 Session one')
+  await page.getByRole('button', { name: '当前会话更多操作' }).click()
+  await sessionMenu.getByLabel('本会话阅读模式').waitFor()
+  await sessionMenu.getByRole('button', { name: '查看会话详情' }).waitFor()
+  await sessionMenu.getByRole('button', { name: '复制终端恢复命令' }).waitFor()
   await page.getByRole('button', { name: '快捷动作', exact: true }).click()
   const shortcut = page.getByRole('dialog', { name: '会话快捷动作' })
   await shortcut.getByLabel('筛选快捷动作').fill('复制会话 ID')
@@ -1293,6 +1352,13 @@ try {
   )
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-groups-mobile.png' })
+  await entry('Session one').getByRole('button', { name: '管理 Session one' }).click()
+  await assertListMenu(true)
+  await auditAccessibility('compact mobile list menu')
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-list-menu-mobile.png' })
+  await page.keyboard.press('Escape')
+  await sessionMenu.waitFor({ state: 'detached' })
   await page.setViewportSize({ width: 1280, height: 800 })
   // Hide a waiting thread, ensure its pending alert is still discoverable, then use quick entry without changing the selected chat.
   await entry('Session two').getByRole('button', { name: '管理 Session two' }).click()
@@ -1470,6 +1536,9 @@ try {
   await groupFilterSelect.selectOption('')
   assert.equal(resumeCount, 0)
   await entry('Saved session alpha').getByRole('button', { name: '管理 Saved session alpha' }).click()
+  await assertListMenu(false, true)
+  assert.equal(await sessionMenu.getByRole('button', { name: '恢复会话' }).isEnabled(), true)
+  assert.equal(resumeCount, 0, 'Opening the menu must not restore the saved session')
   await page.getByRole('button', { name: '复制会话 ID', exact: true }).click()
   await assertClipboard('saved-one')
   await coldRow.click()

@@ -66,32 +66,34 @@ function toggle() {
 
 <template>
   <div class="turn-activity">
-    <button class="outline activity-toggle" :aria-expanded="open" @click="toggle">
-      <span aria-hidden="true">{{ open ? '▾' : '▸' }}</span>
-      {{ open ? '收起执行记录' : '查看本轮执行记录' }}
-    </button>
+    <div :class="{ 'activity-body': open }">
+      <template v-if="open">
+        <div class="activity-actions">
+          <button v-if="cursor" class="outline" :disabled="loading || !connected" @click="load(true)">
+            加载更早执行记录
+          </button>
+          <button class="outline" :disabled="loading || !connected" @click="load()">刷新执行记录</button>
+        </div>
+        <p v-if="loading" class="muted small" role="status">正在加载执行记录…</p>
+        <p v-if="error" class="error small" role="alert">{{ error }}</p>
+        <p v-if="!connected && !loaded" class="muted small">后台未连接，暂时无法加载。</p>
+        <p v-if="loaded && !items.length && !cursor" class="muted small">本轮暂无可用执行记录。</p>
+        <ChatItem
+          v-for="item in items"
+          :key="item.id"
+          :item="item"
+          :thread-id="threadId"
+          :turn-id="turnId"
+          :time="time"
+        />
+      </template>
+      <button class="outline activity-toggle" :aria-expanded="open" @click="toggle">
+        <span aria-hidden="true">{{ open ? '▴' : '▸' }}</span>
+        {{ open ? '收起执行记录' : '查看本轮执行记录' }}
+      </button>
+    </div>
     <small v-if="summary && !open" class="muted activity-summary">{{
       cachedCount != null ? '缓存执行项 ' + cachedCount + '（可能不完整）' : '有执行活动，详情按需读取'
     }}</small>
-    <div v-if="open" class="activity-body">
-      <div class="activity-actions">
-        <button v-if="cursor" class="outline" :disabled="loading || !connected" @click="load(true)">
-          加载更早执行记录
-        </button>
-        <button class="outline" :disabled="loading || !connected" @click="load()">刷新执行记录</button>
-      </div>
-      <p v-if="loading" class="muted small" role="status">正在加载执行记录…</p>
-      <p v-if="error" class="error small" role="alert">{{ error }}</p>
-      <p v-if="!connected && !loaded" class="muted small">后台未连接，暂时无法加载。</p>
-      <p v-if="loaded && !items.length && !cursor" class="muted small">本轮暂无可用执行记录。</p>
-      <ChatItem
-        v-for="item in items"
-        :key="item.id"
-        :item="item"
-        :thread-id="threadId"
-        :turn-id="turnId"
-        :time="time"
-      />
-    </div>
   </div>
 </template>
