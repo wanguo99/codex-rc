@@ -1,0 +1,395 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { ApiError, request } from './api'
+import type { components } from './generated-central-api'
+type Schema<T extends keyof components['schemas']> = components['schemas'][T]
+type Session = Schema<'SessionView'>
+const session = ref<Session | null>(null)
+const loading = ref(true),
+  busy = ref(false),
+  error = ref('')
+const username = ref(''),
+  password = ref(''),
+  remember = ref(true)
+const newUsername = ref(''),
+  newPassword = ref('')
+const targets = ref<Schema<'TargetView'>[]>([]),
+  devices = ref<Schema<'DeviceView'>[]>([]),
+  users = ref<Schema<'UserView'>[]>([])
+const tab = ref<'targets' | 'devices' | 'users'>('targets')
+let generation = 0
+const admin = computed(() => session.value?.user?.platformRole === 'admin')
+
+function clearSession() {
+  generation++
+  session.value = null
+  targets.value = []
+  devices.value = []
+  users.value = []
+  password.value = ''
+  newPassword.value = ''
+  newUsername.value = ''
+  tab.value = 'targets'
+}
+function failure(e: unknown, started: number) {
+  if (started !== generation) return
+  if (e instanceof ApiError && e.status === 401) clearSession()
+  error.value = e instanceof Error ? e.message : '请求失败'
+}
+async function loadTab() {
+  if (!session.value?.authenticated) return
+  const started = generation
+  try {
+    if (tab.value === 'targets') {
+      const result = await request<Schema<'TargetList'>>('/api/v2/targets')
+      if (started === generation) targets.value = result.items
+    } else if (tab.value === 'devices') {
+      const result = await request<Schema<'DevicesView'>>('/api/v2/devices')
+      if (started === generation) devices.value = result.items
+    } else if (tab.value === 'users' && admin.value) {
+      const result = await request<Schema<'UserList'>>('/api/v2/admin/users')
+      if (started === generation) users.value = result.items
+    }
+  } catch (e) {
+    failure(e, started)
+  }
+}
+async function loadSession() {
+  const started = generation
+  try {
+    const value = await request<Session>('/api/v2/auth/session')
+    if (started !== generation) return
+    session.value = value
+    if (value.authenticated) await loadTab()
+  } catch (e) {
+    failure(e, started)
+  } finally {
+    loading.value = false
+  }
+}
+async function login() {
+  if (busy.value || !username.value.trim() || !password.value) return
+  busy.value = true
+  error.value = ''
+  const entered = password.value
+  password.value = ''
+  clearSession()
+  const started = generation
+  try {
+    await request('/api/v2/auth/login', {
+      username: username.value.trim(),
+      password: entered,
+      remember: remember.value,
+    })
+    await loadSession()
+  } catch (e) {
+    failure(e, started)
+  } finally {
+    busy.value = false
+  }
+}
+async function logout() {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    await request('/api/v2/auth/logout', {})
+    clearSession()
+  } catch (e) {
+    clearSession()
+    error.value = '退出结果未确认，请检查连接后重试。'
+  } finally {
+    busy.value = false
+  }
+}
+async function select(value: typeof tab.value) {
+  if (value === 'users' && !admin.value) return
+  tab.value = value
+  error.value = ''
+  await loadTab()
+}
+async function createUser() {
+  if (!admin.value || busy.value || newPassword.value.length < 12) return
+  const started = generation
+  const secret = newPassword.value
+  newPassword.value = ''
+  busy.value = true
+  error.value = ''
+  try {
+    await request('/api/v2/admin/users', { username: newUsername.value.trim(), password: secret })
+    if (started === generation) {
+      newUsername.value = ''
+      await loadTab()
+    }
+  } catch (e) {
+    failure(e, started)
+  } finally {
+    busy.value = false
+  }
+}
+async function changeUser(user: Schema<'UserView'>) {
+  if (!admin.value || busy.value || user.platformRole === 'admin') return
+  if (!window.confirm(user.enabled ? '禁用此账号并撤销其登录设备？' : '重新启用此账号？')) return
+  const started = generation
+  busy.value = true
+  error.value = ''
+  try {
+    await request('/api/v2/admin/users/' + encodeURIComponent(user.id), { enabled: !user.enabled }, 'PATCH')
+    if (started === generation) await loadTab()
+  } catch (e) {
+    failure(e, started)
+  } finally {
+    busy.value = false
+  }
+}
+async function revoke(device: Schema<'DeviceView'>) {
+  if (busy.value || !window.confirm('撤销此浏览器设备的访问授权？')) return
+  const started = generation
+  busy.value = true
+  error.value = ''
+  try {
+    await request('/api/v2/devices/' + encodeURIComponent(device.id), undefined, 'DELETE')
+    if (started === generation) {
+      if (device.id === session.value?.deviceId) clearSession()
+      else await loadTab()
+    }
+  } catch (e) {
+    failure(e, started)
+  } finally {
+    busy.value = false
+  }
+}
+let sessionTimer: number | undefined
+async function checkIdentity() {
+  if (!session.value?.authenticated || busy.value) return
+  const started = generation
+  try {
+    const next = await request<Session>('/api/v2/auth/session')
+    if (started !== generation) return
+    if (
+      !next.authenticated ||
+      next.user?.id !== session.value?.user?.id ||
+      next.deviceId !== session.value?.deviceId
+    ) {
+      clearSession()
+      error.value = '登录身份已变化，请重新确认。'
+    }
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) failure(e, started)
+  }
+}
+onMounted(() => {
+  void loadSession()
+  sessionTimer = window.setInterval(() => void checkIdentity(), 5000)
+})
+onBeforeUnmount(() => {
+  generation++
+  clearInterval(sessionTimer)
+})
+</script>
+<template>
+  <div v-if="loading || !session?.authenticated" class="login-shell">
+    <section class="login-card">
+      <div class="login-brand">
+        <div class="brandmark">&gt;_</div>
+        <div><strong>Codex RC</strong><small>CENTRAL WORKSPACE</small></div>
+      </div>
+      <h1>{{ loading ? '正在连接工作台' : '登录中心服务' }}</h1>
+      <p class="muted">使用独立 RC 用户账号管理自己的运行环境。此登录不接收 SSH 密码或密钥。</p>
+      <form v-if="!loading" @submit.prevent="login">
+        <label for="central-user">用户名</label
+        ><input id="central-user" v-model="username" autocomplete="username" maxlength="40" required />
+        <label for="central-password">密码</label
+        ><input
+          id="central-password"
+          v-model="password"
+          type="password"
+          autocomplete="current-password"
+          maxlength="256"
+          required
+        />
+        <label class="remember-field"
+          ><input v-model="remember" type="checkbox" />记住登录<span class="muted"
+            >（仅可信设备）</span
+          ></label
+        >
+        <button class="primary" :disabled="busy || !username.trim() || !password">
+          {{ busy ? '登录中…' : '进入工作台' }}
+        </button>
+      </form>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+    </section>
+  </div>
+  <main v-else class="central-shell">
+    <header class="central-header">
+      <div class="brandmark">&gt;_</div>
+      <div>
+        <strong>Codex RC</strong>
+        <p class="muted small">中心服务 · {{ session.workspace?.label }}</p>
+      </div>
+      <span class="central-account">{{ session.user?.username }}</span>
+      <button class="outline" :disabled="busy" @click="logout">退出登录</button>
+    </header>
+    <nav class="central-nav" aria-label="中心工作台">
+      <button class="outline" :aria-pressed="tab === 'targets'" @click="select('targets')">运行环境</button>
+      <button class="outline" :aria-pressed="tab === 'devices'" @click="select('devices')">可信设备</button>
+      <button v-if="admin" class="outline" :aria-pressed="tab === 'users'" @click="select('users')">
+        用户管理
+      </button>
+    </nav>
+    <section class="central-content">
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <template v-if="tab === 'targets'">
+        <h2>运行环境</h2>
+        <p class="muted small">
+          中心认证与授权基础已就绪。SSH 连接和会话管理将在后续阶段开放，当前不会连接任何远端或本机 Codex
+          后台。
+        </p>
+        <div v-for="target in targets" :key="target.id" class="central-row">
+          <strong>{{ target.label }}</strong><span class="muted small"
+            >{{ target.kind === 'ssh' ? '远程环境' : '本机环境' }} ·
+            {{ target.status === 'disabled' ? '已停用' : '待配置' }}</span
+          >
+        </div>
+        <p v-if="!targets.length" class="central-empty muted">暂未登记任何已授权运行环境。</p>
+      </template>
+      <template v-else-if="tab === 'devices'">
+        <h2>可信设备</h2>
+        <p class="muted small">撤销设备需要最近登录确认，不会影响 Codex 运行中的任务。</p>
+        <div v-for="device in devices" :key="device.id" class="central-row">
+          <div>
+            <strong>浏览器设备</strong>
+            <p class="muted small">
+              {{ device.id === session.deviceId ? '当前设备' : device.active ? '已登录' : '已过期' }} ·
+              {{ new Date(device.createdAt * 1000).toLocaleString() }}
+            </p>
+          </div>
+          <button class="outline" :disabled="busy" @click="revoke(device)">撤销</button>
+        </div>
+      </template>
+      <template v-else-if="tab === 'users' && admin">
+        <h2>用户管理</h2>
+        <p class="muted small">平台管理权限不包含其他用户的运行环境或会话访问权。</p>
+        <div v-for="user in users" :key="user.id" class="central-row">
+          <div>
+            <strong>{{ user.username }}</strong>
+            <p class="muted small">
+              {{ user.platformRole === 'admin' ? '平台管理员' : '普通用户' }} ·
+              {{ user.enabled ? '已启用' : '已禁用' }}
+            </p>
+          </div>
+          <button
+            v-if="user.platformRole !== 'admin'"
+            class="outline"
+            :disabled="busy"
+            @click="changeUser(user)"
+          >
+            {{ user.enabled ? '禁用' : '启用' }}
+          </button>
+        </div>
+        <form class="central-form" @submit.prevent="createUser">
+          <h3>创建普通用户</h3>
+          <label for="new-user">用户名</label
+          ><input id="new-user" v-model="newUsername" autocomplete="off" required maxlength="40" />
+          <label for="new-password">初始密码</label
+          ><input
+            id="new-password"
+            v-model="newPassword"
+            type="password"
+            autocomplete="new-password"
+            required
+            minlength="12"
+            maxlength="256"
+          />
+          <button class="primary" :disabled="busy || !newUsername.trim() || newPassword.length < 12">
+            创建用户
+          </button>
+        </form>
+      </template>
+    </section>
+  </main>
+</template>
+<style scoped>
+.central-shell {
+  min-height: 100vh;
+  background: var(--surface);
+  color: var(--text);
+  padding: 20px;
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+.central-header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.central-account {
+  margin-left: auto;
+  overflow-wrap: anywhere;
+}
+.central-nav {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.central-nav button[aria-pressed='true'] {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.central-content {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  max-width: 900px;
+  width: 100%;
+  margin: 0 auto;
+}
+.central-empty {
+  padding: 30px 0;
+  text-align: center;
+}
+.central-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.central-form {
+  display: grid;
+  gap: 8px;
+  max-width: 380px;
+}
+.central-form input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+@media (max-width: 760px) {
+  .central-shell {
+    padding: 10px;
+  }
+  .central-header,
+  .central-content {
+    padding: 12px;
+  }
+  .central-nav button {
+    min-height: 44px;
+  }
+}
+</style>

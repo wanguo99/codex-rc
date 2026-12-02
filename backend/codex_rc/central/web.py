@@ -1,0 +1,310 @@
+"""M1 central HTTP application: identities and authorized target metadata only."""
+
+from __future__ import annotations
+
+import sqlite3
+from urllib.parse import urlsplit
+from uuid import uuid4
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from .. import __version__
+from ..schemas import ErrorResponse, AuthResponse, AcceptedResponse
+from ..static_assets import PublicAssets
+from .auth import CentralAuth, REMEMBER_SECONDS
+from .config import CentralConfig
+from .repository import CentralRepository, CentralIdentity
+from .schemas import (
+    LoginBody,
+    CreateUserBody,
+    SetUserBody,
+    SessionView,
+    UserView,
+    UserList,
+    WorkspaceList,
+    MemberList,
+    DevicesView,
+    TargetList,
+    TargetView,
+    DeploymentView,
+    HealthView,
+)
+
+COOKIE = "codex_rc_central_session"
+
+
+def create_central_app(config: CentralConfig, *, require_bootstrap=False):
+    repo = CentralRepository(config.database)
+    if require_bootstrap and not repo.has_admin():
+        raise ValueError("Initialize the central administrator using codex-rc init-central first.")
+    auth = CentralAuth(repo, config.session_key)
+    app = FastAPI(
+        title="Codex RC Central",
+        version=__version__,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        responses={
+            status: {"model": ErrorResponse} for status in (400, 401, 403, 404, 405, 409, 413, 422, 429, 503)
+        },
+    )
+    app.state.repository = repo
+    app.state.auth = auth
+    app.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=sorted({urlsplit(x).hostname for x in config.origins}),
+        www_redirect=False,
+    )
+
+    def error(status, detail, code=None, headers=None):
+        return JSONResponse(
+            {"detail": detail, "code": code or f"HTTP_{status}", "requestId": str(uuid4())},
+            status_code=status,
+            headers=headers,
+        )
+
+    @app.middleware("http")
+    async def protect(request: Request, call_next):
+        if request.method not in {"GET", "HEAD", "POST", "PATCH", "DELETE"}:
+            response = error(405, "Method not allowed")
+        elif request.method not in {"GET", "HEAD"} and request.headers.get("origin") not in config.origins:
+            response = error(403, "Access from an untrusted origin is not allowed.")
+        elif request.method not in {"GET", "HEAD"}:
+            try:
+                length = int(request.headers.get("content-length", "0"))
+            except ValueError:
+                length = -1
+            if length < 0 or length > 128 * 1024 or request.headers.get("transfer-encoding"):
+                response = error(413, "Request body is too large")
+            else:
+                response = await call_next(request)
+        else:
+            response = await call_next(request)
+        if request.method in {"GET", "HEAD"} and request.url.path.startswith("/assets/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        else:
+            response.headers["Cache-Control"] = "no-store"
+        response.headers.update(
+            {
+                "X-Content-Type-Options": "nosniff",
+                "X-Frame-Options": "DENY",
+                "Referrer-Policy": "no-referrer",
+                "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+                "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' "
+                + " ".join(x.replace("https://", "wss://", 1) for x in config.origins)
+                + "; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            }
+        )
+        if config.hsts_seconds:
+            response.headers["Strict-Transport-Security"] = f"max-age={config.hsts_seconds}"
+        return response
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request, exc):
+        return error(
+            exc.status_code, exc.detail if isinstance(exc.detail, str) else "请求失败。", headers=exc.headers
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request, exc):
+        return error(422, "请求格式不正确。", "INVALID_REQUEST")
+
+    @app.exception_handler(sqlite3.Error)
+    async def database_error(request, exc):
+        return error(503, "中心数据服务暂不可用。")
+
+    def require(request: Request, *, admin=False, recent=False) -> CentralIdentity:
+        identity = auth.identity(request.cookies.get(COOKIE))
+        if not identity:
+            raise HTTPException(401, "请先登录。")
+        auth.limit(identity)
+        if admin and identity.platform_role != "admin":
+            raise HTTPException(403, "当前用户无管理权限。")
+        if recent:
+            auth.require_recent(identity)
+        return identity
+
+    @app.get("/api/deployment", response_model=DeploymentView, include_in_schema=False)
+    @app.get("/api/v2/deployment", response_model=DeploymentView)
+    async def deployment():
+        return {"mode": "central", "apiVersion": 2, "stage": "M1"}
+
+    @app.get("/api/v2/health/live", response_model=HealthView)
+    async def live():
+        return {"status": "ok", "mode": "central"}
+
+    @app.get("/api/v2/health/ready", response_model=HealthView, responses={503: {"model": HealthView}})
+    async def ready():
+        status = repo.has_admin()
+        return JSONResponse(
+            {"status": "ready" if status else "unavailable", "mode": "central"},
+            status_code=200 if status else 503,
+        )
+
+    @app.get("/api/v2/auth/session", response_model=SessionView, response_model_exclude_unset=True)
+    async def session(request: Request):
+        identity = auth.identity(request.cookies.get(COOKIE))
+        if not identity:
+            return {"authenticated": False}
+        return {
+            "authenticated": True,
+            "user": {
+                "id": identity.user_id,
+                "username": identity.username,
+                "platformRole": identity.platform_role,
+            },
+            "workspace": repo.workspace(identity),
+            "deviceId": identity.device_id,
+        }
+
+    @app.post("/api/v2/auth/login", response_model=AuthResponse)
+    async def login(body: LoginBody, request: Request):
+        token = await auth.login(
+            body.username,
+            body.password.get_secret_value(),
+            body.remember,
+            request.client.host if request.client else "local",
+        )
+        # A successful replacement login invalidates the previous browser device.
+        old = auth.identity(request.cookies.get(COOKIE))
+        if old:
+            try:
+                repo.revoke(old.user_id, old.device_id)
+            except KeyError:
+                pass
+        res = JSONResponse({"authenticated": True})
+        res.set_cookie(
+            COOKIE,
+            token,
+            max_age=REMEMBER_SECONDS if body.remember else None,
+            httponly=True,
+            secure=True,
+            samesite="strict",
+            path="/",
+        )
+        return res
+
+    @app.post("/api/v2/auth/logout", response_model=AuthResponse)
+    async def logout(request: Request):
+        identity = auth.identity(request.cookies.get(COOKIE))
+        if identity:
+            try:
+                repo.revoke(identity.user_id, identity.device_id)
+            except KeyError:
+                pass
+            repo.audit(identity, "logout", "success")
+        res = JSONResponse({"authenticated": False})
+        res.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict", path="/")
+        return res
+
+    @app.get("/api/v2/devices", response_model=DevicesView)
+    async def devices(request: Request):
+        identity = require(request)
+        return {"currentDeviceId": identity.device_id, "items": repo.devices(identity.user_id)}
+
+    @app.delete("/api/v2/devices/{device_id}", response_model=AcceptedResponse)
+    async def revoke_device(device_id: str, request: Request):
+        identity = require(request, recent=True)
+        try:
+            repo.revoke(identity.user_id, device_id)
+        except KeyError:
+            raise HTTPException(404, "设备不可用。") from None
+        repo.audit(identity, "device.revoke", "success", device_id)
+        return {"accepted": True}
+
+    @app.get("/api/v2/admin/users", response_model=UserList)
+    async def users(request: Request):
+        require(request, admin=True)
+        return {"items": repo.list_users()}
+
+    @app.post("/api/v2/admin/users", response_model=UserView, status_code=201)
+    async def create_user(body: CreateUserBody, request: Request):
+        identity = require(request, admin=True, recent=True)
+        try:
+            result = await auth.new_user(body.username, body.password.get_secret_value(), identity)
+        except PermissionError:
+            raise HTTPException(403, "管理员授权已变化。") from None
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "用户名已存在。") from None
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        repo.audit(identity, "user.create", "success", result["id"])
+        return result
+
+    @app.patch("/api/v2/admin/users/{user_id}", response_model=UserView)
+    async def set_user(user_id: str, body: SetUserBody, request: Request):
+        identity = require(request, admin=True, recent=True)
+        try:
+            result = repo.set_enabled(user_id, body.enabled)
+        except KeyError:
+            raise HTTPException(404, "用户不可用。") from None
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        repo.audit(identity, "user.enabled", "success", user_id)
+        return result
+
+    @app.get("/api/v2/workspaces", response_model=WorkspaceList)
+    async def workspaces(request: Request):
+        identity = require(request)
+        return {"items": [repo.workspace(identity)]}
+
+    @app.get("/api/v2/workspaces/{workspace_id}/members", response_model=MemberList)
+    async def members(workspace_id: str, request: Request):
+        identity = require(request)
+        if workspace_id != identity.workspace_id:
+            raise HTTPException(404, "工作区不可用。")
+        return {"items": [{"userId": identity.user_id, "username": identity.username, "role": "owner"}]}
+
+    @app.get("/api/v2/targets", response_model=TargetList)
+    async def targets(request: Request):
+        return {"items": repo.targets(require(request))}
+
+    @app.get("/api/v2/targets/{target_id}", response_model=TargetView)
+    async def target(target_id: str, request: Request):
+        identity = require(request)
+        try:
+            return repo.targets(identity, target_id)[0]
+        except KeyError:
+            raise HTTPException(404, "运行环境不可用。") from None
+
+    # M1 intentionally has no remote connection, RPC, target creation or WS endpoint.
+    if (config.frontend / "assets").is_dir():
+        app.mount("/assets", PublicAssets(directory=config.frontend / "assets"), name="assets")
+
+    @app.get("/manifest.webmanifest")
+    async def manifest():
+        path = config.frontend / "manifest.webmanifest"
+        return (
+            FileResponse(path, media_type="application/manifest+json")
+            if path.is_file()
+            else JSONResponse({}, status_code=404)
+        )
+
+    @app.get("/sw.js")
+    async def service_worker():
+        path = config.frontend / "sw.js"
+        return (
+            FileResponse(path, media_type="application/javascript")
+            if path.is_file()
+            else JSONResponse({}, status_code=404)
+        )
+
+    @app.get("/icons/{name}")
+    async def icon(name: str):
+        path = config.frontend / "icons" / name
+        if name not in {"icon.svg", "icon-192.png", "icon-512.png"} or not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(path)
+
+    @app.get("/")
+    async def index():
+        path = config.frontend / "index.html"
+        if not path.is_file():
+            raise HTTPException(503, "Build the frontend first.")
+        return FileResponse(path)
+
+    return app

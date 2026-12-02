@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import stat
 from contextlib import closing
 import io
@@ -61,7 +62,7 @@ Type=simple
 WorkingDirectory={working_directory}
 Environment={quote("PYTHONPATH=" + str(current / "backend"))}
 EnvironmentFile=-%h/.config/codex-rc/service.env
-ExecStart={quote(current / ".venv/bin/python")} -m codex_rc
+ExecStart={quote(current / ".venv/bin/python")} -m codex_rc --mode local
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=15
@@ -297,6 +298,27 @@ def doctor():
     return 0
 
 
+def init_central() -> int:
+    from .central.auth import hash_password, normalize_username
+    from .central.config import central_directory, initialize_private_directory
+    from .central.repository import CentralRepository
+
+    if not sys.stdin.isatty():
+        raise ValueError("Central administrator initialization requires an interactive terminal.")
+    directory = central_directory()
+    initialize_private_directory(directory)
+    repo = CentralRepository(directory / "central.sqlite3")
+    if repo.has_admin():
+        raise ValueError("Central administrator already exists.")
+    username = normalize_username(input("RC administrator username: "))
+    password = getpass.getpass("RC administrator password (at least 12 characters): ")
+    if getpass.getpass("Confirm password: ") != password:
+        raise ValueError("Passwords do not match.")
+    repo.bootstrap_admin(username, hash_password(password))
+    print("Central account initialized. Configure trusted HTTPS and start with --mode central.")
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="codex-rc", description="Manage only the Codex RC user service.")
     parser.add_argument(
@@ -312,6 +334,7 @@ def main(argv=None):
             "doctor",
             "version",
             "uninstall",
+            "init-central",
         ],
     )
     parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[2])
@@ -322,6 +345,8 @@ def main(argv=None):
     parser.add_argument("--yes", action="store_true")
     args = parser.parse_args(argv)
     try:
+        if args.action == "init-central":
+            return init_central()
         if args.action == "version":
             print(__version__)
             return 0

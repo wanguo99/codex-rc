@@ -1,0 +1,313 @@
+"""Transactional, independent central storage and object-scoped queries."""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from threading import RLock
+from time import time
+from uuid import uuid4
+
+from .config import private_file, validate_private_dir
+
+APPLICATION_ID = 0x43524332
+SCHEMA_VERSION = 2
+MIGRATIONS = {
+    1: (
+        """CREATE TABLE users (
+            id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
+            platform_role TEXT NOT NULL CHECK(platform_role IN ('admin','user')),
+            enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), created_at REAL NOT NULL
+        )""",
+        """CREATE TABLE workspaces (
+            id TEXT PRIMARY KEY, owner_id TEXT NOT NULL UNIQUE REFERENCES users(id), label TEXT NOT NULL
+        )""",
+        """CREATE TABLE memberships (
+            workspace_id TEXT NOT NULL REFERENCES workspaces(id), user_id TEXT NOT NULL REFERENCES users(id),
+            role TEXT NOT NULL CHECK(role IN ('owner')), PRIMARY KEY(workspace_id,user_id)
+        )""",
+        """CREATE TABLE devices (
+            id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), created_at REAL NOT NULL,
+            revoked_at REAL, UNIQUE(id,user_id)
+        )""",
+        """CREATE TABLE web_sessions (
+            digest TEXT PRIMARY KEY, user_id TEXT NOT NULL, device_id TEXT NOT NULL,
+            issued_at REAL NOT NULL, expires_at REAL NOT NULL,
+            FOREIGN KEY(device_id,user_id) REFERENCES devices(id,user_id)
+        )""",
+        "CREATE INDEX web_sessions_device ON web_sessions(device_id)",
+    ),
+    2: (
+        """CREATE TABLE targets (
+            id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+            label TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('local','ssh')),
+            status TEXT NOT NULL CHECK(status IN ('unconfigured','disabled')),
+            created_at REAL NOT NULL, UNIQUE(workspace_id,id)
+        )""",
+        """CREATE TABLE target_grants (
+            workspace_id TEXT NOT NULL, target_id TEXT NOT NULL, user_id TEXT NOT NULL,
+            role TEXT NOT NULL CHECK(role IN ('owner','read')),
+            PRIMARY KEY(workspace_id,target_id,user_id),
+            FOREIGN KEY(workspace_id,target_id) REFERENCES targets(workspace_id,id),
+            FOREIGN KEY(workspace_id,user_id) REFERENCES memberships(workspace_id,user_id)
+        )""",
+        """CREATE TABLE audit (
+            id INTEGER PRIMARY KEY, user_id TEXT, device_id TEXT, action TEXT NOT NULL,
+            object_id TEXT, outcome TEXT NOT NULL, created_at REAL NOT NULL
+        )""",
+    ),
+}
+
+
+@dataclass(frozen=True)
+class CentralIdentity:
+    user_id: str
+    username: str
+    platform_role: str
+    workspace_id: str
+    device_id: str
+    issued_at: float
+
+
+class CentralRepository:
+    def __init__(self, path: Path):
+        self.path = path
+        self.lock = RLock()
+        validate_private_dir(path.parent)
+        if not path.exists():
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+            os.close(fd)
+        private_file(path)
+        self.migrate()
+
+    @contextmanager
+    def db(self, *, write=False):
+        with self.lock, closing(sqlite3.connect(self.path, timeout=3)) as conn:
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA foreign_keys=ON")
+            if write:
+                conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield conn
+                if write:
+                    conn.commit()
+            except BaseException:
+                if write:
+                    conn.rollback()
+                raise
+
+    def migrate(self):
+        with self.db(write=True) as conn:
+            app_id = conn.execute("PRAGMA application_id").fetchone()[0]
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+            tables = conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+            if app_id != APPLICATION_ID and (app_id or version or tables):
+                raise ValueError(
+                    "Central storage requires its own database; legacy storage is not imported automatically."
+                )
+            if not 0 <= version <= SCHEMA_VERSION:
+                raise ValueError("Unsupported central database schema.")
+            if app_id == 0:
+                conn.execute(f"PRAGMA application_id={APPLICATION_ID}")
+            for revision in range(version + 1, SCHEMA_VERSION + 1):
+                for statement in MIGRATIONS[revision]:
+                    conn.execute(statement)
+                conn.execute(f"PRAGMA user_version={revision}")
+            if conn.execute("PRAGMA foreign_key_check").fetchone():
+                raise ValueError("Central database relation check failed.")
+
+    @staticmethod
+    def user_view(row):
+        return dict(
+            id=row["id"],
+            username=row["username"],
+            platformRole=row["platform_role"],
+            enabled=bool(row["enabled"]),
+            createdAt=row["created_at"],
+        )
+
+    @staticmethod
+    def insert_user(conn, username, password_hash, role):
+        ident, workspace = str(uuid4()), str(uuid4())
+        conn.execute("INSERT INTO users VALUES (?,?,?,?,1,?)", (ident, username, password_hash, role, time()))
+        conn.execute("INSERT INTO workspaces VALUES (?,?,?)", (workspace, ident, "个人工作区"))
+        conn.execute("INSERT INTO memberships VALUES (?,?, 'owner')", (workspace, ident))
+        return conn.execute("SELECT * FROM users WHERE id=?", (ident,)).fetchone()
+
+    def bootstrap_admin(self, username: str, password_hash: str):
+        with self.db(write=True) as conn:
+            if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+                raise ValueError("Central account already initialized.")
+            return self.user_view(self.insert_user(conn, username, password_hash, "admin"))
+
+    def has_admin(self):
+        with self.db() as conn:
+            return bool(
+                conn.execute("SELECT 1 FROM users WHERE platform_role='admin' AND enabled=1").fetchone()
+            )
+
+    def create_user(self, username: str, password_hash: str, actor: CentralIdentity | None = None):
+        with self.db(write=True) as conn:
+            if actor is not None:
+                active = conn.execute(
+                    """SELECT 1 FROM users u JOIN devices d ON d.user_id=u.id
+                    JOIN web_sessions s ON s.device_id=d.id
+                    WHERE u.id=? AND u.enabled=1 AND u.platform_role='admin'
+                    AND d.id=? AND d.revoked_at IS NULL AND s.expires_at>? AND s.issued_at>?""",
+                    (actor.user_id, actor.device_id, time(), time() - 900),
+                ).fetchone()
+                if not active:
+                    raise PermissionError("Administrator authorization changed.")
+            if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] >= 1000:
+                raise ValueError("Central user capacity reached.")
+            return self.user_view(self.insert_user(conn, username, password_hash, "user"))
+
+    def login_record(self, username: str):
+        with self.db() as conn:
+            row = conn.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
+            return dict(row) if row else None
+
+    def list_users(self):
+        with self.db() as conn:
+            return [
+                self.user_view(row)
+                for row in conn.execute("SELECT * FROM users ORDER BY username LIMIT 1000")
+            ]
+
+    def set_enabled(self, ident: str, enabled: bool):
+        with self.db(write=True) as conn:
+            row = conn.execute("SELECT * FROM users WHERE id=?", (ident,)).fetchone()
+            if not row:
+                raise KeyError(ident)
+            if row["platform_role"] == "admin":
+                raise ValueError("Platform administrator cannot be disabled through this endpoint.")
+            conn.execute("UPDATE users SET enabled=? WHERE id=?", (int(enabled), ident))
+            if not enabled:
+                conn.execute(
+                    "UPDATE devices SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL", (time(), ident)
+                )
+                conn.execute("DELETE FROM web_sessions WHERE user_id=?", (ident,))
+            return self.user_view(conn.execute("SELECT * FROM users WHERE id=?", (ident,)).fetchone())
+
+    def issue(self, user_id: str, expected_hash: str, digest: str, expires_at: float):
+        now, device = time(), str(uuid4())
+        with self.db(write=True) as conn:
+            user = conn.execute("SELECT password_hash,enabled FROM users WHERE id=?", (user_id,)).fetchone()
+            if not user or not user["enabled"] or user["password_hash"] != expected_hash:
+                raise ValueError("User identity changed.")
+            conn.execute("DELETE FROM web_sessions WHERE expires_at<=?", (now,))
+            if (
+                conn.execute("SELECT COUNT(*) FROM web_sessions WHERE user_id=?", (user_id,)).fetchone()[0]
+                >= 32
+            ):
+                raise ValueError("Device capacity reached.")
+            conn.execute("INSERT INTO devices VALUES (?,?,?,NULL)", (device, user_id, now))
+            conn.execute(
+                "INSERT INTO web_sessions VALUES (?,?,?,?,?)", (digest, user_id, device, now, expires_at)
+            )
+            # Retain bounded non-active records. Active devices cannot be removed here.
+            conn.execute(
+                """DELETE FROM devices WHERE user_id=? AND id NOT IN (
+                SELECT device_id FROM web_sessions WHERE user_id=?
+                ) AND created_at<?""",
+                (user_id, user_id, now - 30 * 86400),
+            )
+        return device
+
+    def identity(self, digest: str) -> CentralIdentity | None:
+        with self.db() as conn:
+            row = conn.execute(
+                """SELECT u.id,u.username,u.platform_role,w.id AS workspace_id,d.id AS device_id,s.issued_at
+                FROM web_sessions s JOIN devices d ON d.id=s.device_id AND d.user_id=s.user_id
+                JOIN users u ON u.id=s.user_id JOIN workspaces w ON w.owner_id=u.id
+                JOIN memberships m ON m.workspace_id=w.id AND m.user_id=u.id
+                WHERE s.digest=? AND s.expires_at>? AND d.revoked_at IS NULL AND u.enabled=1""",
+                (digest, time()),
+            ).fetchone()
+            return CentralIdentity(*row) if row else None
+
+    def devices(self, user_id: str):
+        with self.db() as conn:
+            return [
+                dict(id=row["id"], createdAt=row["created_at"], active=bool(row["active"]))
+                for row in conn.execute(
+                    """SELECT d.*, EXISTS(SELECT 1 FROM web_sessions s WHERE s.device_id=d.id AND s.expires_at>?) AS active
+                    FROM devices d WHERE d.user_id=? AND d.revoked_at IS NULL ORDER BY d.created_at DESC LIMIT 100""",
+                    (time(), user_id),
+                )
+            ]
+
+    def revoke(self, user_id: str, device_id: str):
+        with self.db(write=True) as conn:
+            result = conn.execute(
+                "UPDATE devices SET revoked_at=? WHERE id=? AND user_id=? AND revoked_at IS NULL",
+                (time(), device_id, user_id),
+            )
+            if not result.rowcount:
+                raise KeyError(device_id)
+            conn.execute("DELETE FROM web_sessions WHERE device_id=? AND user_id=?", (device_id, user_id))
+
+    def workspace(self, identity: CentralIdentity):
+        with self.db() as conn:
+            row = conn.execute(
+                """SELECT w.id,w.label FROM workspaces w JOIN memberships m ON m.workspace_id=w.id
+                WHERE w.id=? AND m.user_id=?""",
+                (identity.workspace_id, identity.user_id),
+            ).fetchone()
+            if not row:
+                raise KeyError(identity.workspace_id)
+            return dict(row)
+
+    def targets(self, identity: CentralIdentity, ident: str | None = None):
+        # Platform role is deliberately absent from this query. Target grants
+        # and membership must both match the server-authenticated identity.
+        with self.db() as conn:
+            sql = """SELECT t.id,t.label,t.kind,t.status,g.role FROM targets t
+                     JOIN target_grants g ON g.target_id=t.id AND g.workspace_id=t.workspace_id
+                     JOIN memberships m ON m.workspace_id=t.workspace_id AND m.user_id=g.user_id
+                     JOIN users u ON u.id=g.user_id
+                     WHERE t.workspace_id=? AND g.user_id=? AND u.enabled=1"""
+            params = [identity.workspace_id, identity.user_id]
+            if ident is not None:
+                sql += " AND t.id=?"
+                params.append(ident)
+            rows = [dict(row) for row in conn.execute(sql + " ORDER BY t.label,t.id LIMIT 100", params)]
+            if ident is not None and not rows:
+                raise KeyError(ident)
+            return rows
+
+    def add_placeholder(self, user_id: str, label: str, kind="local"):
+        """Internal metadata fixture/bootstrap helper; does not bind any connection."""
+        ident = str(uuid4())
+        with self.db(write=True) as conn:
+            row = conn.execute("SELECT id FROM workspaces WHERE owner_id=?", (user_id,)).fetchone()
+            if not row:
+                raise KeyError(user_id)
+            workspace = row["id"]
+            conn.execute(
+                "INSERT INTO targets VALUES (?,?,?,?,'unconfigured',?)",
+                (ident, workspace, label, kind, time()),
+            )
+            conn.execute("INSERT INTO target_grants VALUES (?,?,?,'owner')", (workspace, ident, user_id))
+        return ident
+
+    def audit(self, identity: CentralIdentity | None, action: str, outcome: str, object_id=None):
+        with self.db(write=True) as conn:
+            conn.execute(
+                "INSERT INTO audit(user_id,device_id,action,object_id,outcome,created_at) VALUES (?,?,?,?,?,?)",
+                (
+                    identity.user_id if identity else None,
+                    identity.device_id if identity else None,
+                    action,
+                    object_id,
+                    outcome,
+                    time(),
+                ),
+            )
+            conn.execute(
+                "DELETE FROM audit WHERE created_at<? OR id < (SELECT COALESCE(MAX(id),0)-10000 FROM audit)",
+                (time() - 30 * 86400,),
+            )

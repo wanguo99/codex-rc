@@ -1,0 +1,123 @@
+"""Independent private configuration for the central deployment."""
+
+from __future__ import annotations
+
+import os
+import secrets
+import stat
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import urlsplit
+
+
+def central_directory() -> Path:
+    return (
+        Path(os.environ.get("CODEX_RC_CENTRAL_DIR", Path.home() / ".config/codex-rc/central"))
+        .expanduser()
+        .absolute()
+    )
+
+
+def validate_private_dir(path: Path) -> None:
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        raise ValueError(
+            "Central configuration directory must be private (0700) and owned by the service user."
+        )
+
+
+def private_file(path: Path) -> None:
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        raise ValueError("Central private file must be owned by the service user and mode 0600.")
+
+
+def initialize_private_directory(path: Path) -> bytes:
+    if os.geteuid() == 0:
+        raise ValueError("Central deployment must use an unprivileged user.")
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    validate_private_dir(path)
+    key = path / "session-key"
+    if not key.exists():
+        if (path / "central.sqlite3").exists():
+            raise ValueError(
+                "Existing central database has no session key; restore the private configuration."
+            )
+        fd = os.open(key, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(secrets.token_bytes(32))
+    return read_key(key)
+
+
+def read_key(path: Path) -> bytes:
+    private_file(path)
+    value = path.read_bytes()
+    if len(value) != 32:
+        raise ValueError("Central session key is invalid.")
+    return value
+
+
+@dataclass(frozen=True)
+class CentralConfig:
+    database: Path
+    session_key: bytes
+    origins: frozenset[str]
+    tls_cert: Path
+    tls_key: Path
+    frontend: Path
+    host: str = "127.0.0.1"
+    port: int = 6201
+    hsts_seconds: int = 0
+
+    @classmethod
+    def from_env(cls) -> CentralConfig:
+        if os.geteuid() == 0:
+            raise ValueError("Central deployment must use an unprivileged user.")
+        directory = central_directory()
+        validate_private_dir(directory)
+        # The central Web identity is independent of the old local access token.
+        if os.environ.get("CODEX_RC_AUTH_MODE") is not None:
+            raise ValueError("Local CODEX_RC_AUTH_MODE is not applicable to central deployment.")
+        port = int(os.environ.get("CODEX_RC_PORT", "6201"))
+        if not 1024 <= port <= 65535:
+            raise ValueError("Central service port must be unprivileged and valid.")
+        origins = frozenset(
+            x.strip().rstrip("/")
+            for x in os.environ.get(
+                "CODEX_RC_ORIGINS", f"https://127.0.0.1:{port},https://localhost:{port}"
+            ).split(",")
+            if x.strip()
+        )
+        if not origins:
+            raise ValueError("At least one HTTPS origin is required.")
+        for origin in origins:
+            parsed = urlsplit(origin)
+            if (
+                parsed.scheme != "https"
+                or not parsed.netloc
+                or not parsed.hostname
+                or parsed.path
+                or parsed.query
+                or parsed.fragment
+                or parsed.username
+                or parsed.password
+            ):
+                raise ValueError("Central origins must be HTTPS origins without paths or credentials.")
+        cert = Path(os.environ.get("CODEX_RC_TLS_CERT", directory / "tls.crt")).expanduser()
+        key = Path(os.environ.get("CODEX_RC_TLS_KEY", directory / "tls.key")).expanduser()
+        if not cert.is_file():
+            raise ValueError("Central HTTPS certificate is required.")
+        private_file(key)
+        hsts = int(os.environ.get("CODEX_RC_HSTS_SECONDS", "0"))
+        if not 0 <= hsts <= 63072000:
+            raise ValueError("Invalid HSTS duration.")
+        return cls(
+            directory / "central.sqlite3",
+            read_key(directory / "session-key"),
+            origins,
+            cert,
+            key,
+            Path(__file__).resolve().parents[3] / "frontend/dist",
+            port=port,
+            hsts_seconds=hsts,
+        )

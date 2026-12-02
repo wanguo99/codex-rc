@@ -1,33 +1,53 @@
 #!/usr/bin/env python3
-"""Export the public HTTP v1 contract from an offline synthetic app."""
+"""Export both public HTTP contracts from offline synthetic applications."""
 
 import json
+import tempfile
 from pathlib import Path
 from codex_rc.config import Config
 from codex_rc.sessions import SessionManager
 from codex_rc.web import create_app
+from codex_rc.central.config import CentralConfig
+from codex_rc.central.web import create_central_app
+
+ROOT = Path(__file__).resolve().parents[1]
+ORIGINS = frozenset({"https://localhost:6201"})
+
+
+def export(app, version):
+    schema = app.openapi()
+    schema["paths"] = {
+        path: value for path, value in schema["paths"].items() if path.startswith(f"/api/{version}/")
+    }
+    (ROOT / "docs" / f"api-{version}.json").write_text(
+        json.dumps(schema, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    )
 
 
 def main():
     config = Config(
         Path("/unused"),
         "synthetic-schema-only",
-        frozenset({"https://localhost:6201"}),
+        ORIGINS,
         Path("/unused"),
         Path("/unused"),
         Path("/unused"),
     )
-    manager = SessionManager(config.socket)
-    app = create_app(config, manager, autostart=False)
+    app = create_app(config, SessionManager(config.socket), autostart=False)
     try:
-        schema = app.openapi()
-        schema["paths"] = {
-            path: value for path, value in schema["paths"].items() if path.startswith("/api/v1/")
-        }
-        path = Path(__file__).resolve().parents[1] / "docs/api-v1.json"
-        path.write_text(json.dumps(schema, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+        export(app, "v1")
     finally:
         app.state.auth.close()
+    with tempfile.TemporaryDirectory() as directory:
+        central = CentralConfig(
+            Path(directory) / "state.sqlite3",
+            b"x" * 32,
+            ORIGINS,
+            Path("/unused"),
+            Path("/unused"),
+            Path("/unused"),
+        )
+        export(create_central_app(central), "v2")
 
 
 if __name__ == "__main__":

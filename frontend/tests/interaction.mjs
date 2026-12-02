@@ -294,7 +294,8 @@ try {
     const req = route.request(),
       path = new URL(req.url()).pathname
     let data = {}
-    if (path === '/api/v1/auth/session')
+    if (path === '/api/deployment') data = { mode: 'local', apiVersion: 1, stage: 'stable-local' }
+    else if (path === '/api/v1/auth/session')
       data = {
         authenticated: fixtureAuthenticated,
         authMode: fixtureAuthMode,
@@ -2355,6 +2356,106 @@ try {
   await page.getByRole('button', { name: '重新连接工作台' }).click()
   await page.locator('.workspace').waitFor()
   assert.equal(sshInitializations, 2)
+  // M1 independent central Web account flow; no Codex or SSH target is contacted.
+  const centralPage = await browser.newPage({
+    serviceWorkers: 'block',
+    viewport: { width: 1024, height: 768 },
+  })
+  let centralUser = null
+  const centralCalls = []
+  const centralUsers = [
+    { id: 'admin-fixture', username: 'fixture-admin', platformRole: 'admin', enabled: true, createdAt: 1 },
+    { id: 'member-fixture', username: 'fixture-member', platformRole: 'user', enabled: true, createdAt: 1 },
+  ]
+  await centralPage.route('**/api/**', async (route) => {
+    const req = route.request(),
+      path = new URL(req.url()).pathname
+    centralCalls.push(path)
+    let data
+    if (path === '/api/deployment') data = { mode: 'central', apiVersion: 2, stage: 'M1' }
+    else if (path === '/api/v2/auth/session')
+      data = centralUser
+        ? {
+            authenticated: true,
+            user: centralUser,
+            workspace: { id: 'workspace-' + centralUser.id, label: '个人工作区' },
+            deviceId: 'device-' + centralUser.id,
+          }
+        : { authenticated: false }
+    else if (path === '/api/v2/auth/login') {
+      const body = req.postDataJSON()
+      assert.equal(body.password, 'synthetic-central-fixture')
+      centralUser = centralUsers.find((u) => u.username === body.username)
+      data = { authenticated: !!centralUser }
+    } else if (path === '/api/v2/auth/logout') {
+      centralUser = null
+      data = { authenticated: false }
+    } else if (path === '/api/v2/targets' && centralUser)
+      data = {
+        items:
+          centralUser.platformRole === 'user'
+            ? [
+                {
+                  id: 'fixture-target',
+                  label: 'Member environment',
+                  kind: 'ssh',
+                  status: 'unconfigured',
+                  role: 'owner',
+                },
+              ]
+            : [],
+      }
+    else if (path === '/api/v2/admin/users' && centralUser?.platformRole === 'admin') {
+      if (req.method() === 'POST') {
+        const body = req.postDataJSON()
+        assert.equal(body.password, 'synthetic-new-fixture')
+        data = {
+          id: 'created-member',
+          username: body.username,
+          platformRole: 'user',
+          createdAt: 1,
+          enabled: true,
+        }
+        centralUsers.push(data)
+      } else data = { items: centralUsers }
+    } else if (path === '/api/v2/devices' && centralUser)
+      data = {
+        currentDeviceId: 'device-' + centralUser.id,
+        items: [{ id: 'device-' + centralUser.id, createdAt: 1, active: true }],
+      }
+    else {
+      await route.fulfill({ status: 404, json: { detail: 'fixture unavailable' } })
+      return
+    }
+    await route.fulfill({ json: data })
+  })
+  await centralPage.goto(origin)
+  await centralPage.getByRole('heading', { name: '登录中心服务' }).waitFor()
+  await centralPage.getByLabel('用户名', { exact: true }).fill('fixture-admin')
+  await centralPage.getByLabel('密码', { exact: true }).fill('synthetic-central-fixture')
+  await centralPage.getByRole('button', { name: '进入工作台' }).click()
+  await centralPage.getByRole('button', { name: '用户管理' }).click()
+  await centralPage.getByLabel('用户名', { exact: true }).fill('fixture-created')
+  await centralPage.getByLabel('初始密码').fill('synthetic-new-fixture')
+  await centralPage.getByRole('button', { name: '创建用户' }).click()
+  await centralPage.getByText('fixture-created', { exact: true }).waitFor()
+  await centralPage.getByRole('button', { name: '退出登录' }).click()
+  await centralPage.getByLabel('用户名', { exact: true }).fill('fixture-member')
+  await centralPage.getByLabel('密码', { exact: true }).fill('synthetic-central-fixture')
+  await centralPage.getByRole('button', { name: '进入工作台' }).click()
+  await centralPage.getByText('Member environment', { exact: true }).waitFor()
+  assert.equal(await centralPage.getByRole('button', { name: '用户管理' }).count(), 0)
+  await centralPage.setViewportSize({ width: 320, height: 700 })
+  assert.equal(await centralPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await centralPage.getByRole('button', { name: '可信设备' }).click()
+  await centralPage.getByRole('button', { name: '撤销' }).waitFor()
+  centralUser = null
+  await centralPage.getByRole('heading', { name: '登录中心服务' }).waitFor({ timeout: 8000 })
+  assert.ok(
+    centralCalls.every((path) => !path.startsWith('/api/v1/')),
+    'Central UI never calls local API',
+  )
+  await centralPage.close()
   const pwa = await browser.newPage()
   await pwa.goto(origin)
   const manifest = await pwa.evaluate(async () => await fetch('/manifest.webmanifest').then((r) => r.json()))

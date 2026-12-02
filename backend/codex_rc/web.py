@@ -376,6 +376,10 @@ def create_app(
             status_code=503,
         )
 
+    @app.get("/api/deployment", include_in_schema=False)
+    async def deployment():
+        return {"mode": "local", "apiVersion": 1, "stage": "stable-local"}
+
     @app.get("/api/health")
     async def health():
         return {"status": "ok", "service": "codex-rc"}

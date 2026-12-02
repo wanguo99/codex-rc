@@ -41,7 +41,9 @@ const selectable = computed(() => filtered.value.filter(eligible))
 watch(selectable, (list) => {
   if (props.busy) return
   const ids = new Set(list.map((t) => t.id))
-  chosen.value = chosen.value.filter((id) => ids.has(id))
+  const remaining = chosen.value.filter((id) => ids.has(id))
+  // A metadata refresh with the same selection must not erase explicit confirmation.
+  if (remaining.length !== chosen.value.length) chosen.value = remaining
 })
 watch(
   [action, chosen],

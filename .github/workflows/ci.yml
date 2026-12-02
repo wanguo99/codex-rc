@@ -26,10 +26,10 @@ jobs:
       - run: ruff format --check backend tests scripts
       - run: PYTHONPATH=backend python -B -m unittest discover -s tests -v
       - run: PYTHONPATH=backend python -B scripts/export-openapi.py
-      - run: git diff --exit-code docs/api-v1.json
+      - run: git diff --exit-code docs/api-v1.json docs/api-v2.json
       - run: npm --prefix frontend ci
       - run: npm --prefix frontend run api:generate
-      - run: git diff --exit-code frontend/src/generated-api.ts
+      - run: git diff --exit-code frontend/src/generated-api.ts frontend/src/generated-central-api.ts
       - run: npm --prefix frontend audit --omit=dev
       - run: npm --prefix frontend run format:check
       - run: npm --prefix frontend run build

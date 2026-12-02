@@ -1,0 +1,226 @@
+"""M1 independent Web identities and storage; all targets are inert fixtures."""
+
+import os
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from time import time
+from unittest.mock import patch
+from contextlib import closing
+
+from fastapi.testclient import TestClient
+from codex_rc.central.auth import hash_password, verify_password
+from codex_rc.central.config import CentralConfig
+from codex_rc.central.repository import CentralRepository, APPLICATION_ID, MIGRATIONS, SCHEMA_VERSION
+from codex_rc.central.web import create_central_app, COOKIE
+from codex_rc.mode import resolve_mode
+from codex_rc.cli import unit_text
+from codex_rc.auth import Auth
+
+ORIGIN = "https://localhost:6201"
+HEADERS = {"Origin": ORIGIN}
+PASSWORD = "synthetic-central-fixture-pass"
+OTHER = "synthetic-different-fixture-pass"
+
+
+class ModeAndStorageTests(unittest.TestCase):
+    def test_explicit_modes(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(resolve_mode(None), "local")
+            self.assertEqual(resolve_mode("local"), "local")
+            self.assertEqual(resolve_mode("central"), "central")
+            with self.assertRaises(ValueError):
+                resolve_mode("central", "local")
+            with self.assertRaises(ValueError):
+                resolve_mode(None, "central")
+            with self.assertRaises(ValueError):
+                resolve_mode("invalid")
+        self.assertIn("--mode local", unit_text(Path("/fixture")))
+
+    def test_password_hash(self):
+        first, second = hash_password(PASSWORD), hash_password(PASSWORD)
+        self.assertNotEqual(first, second)
+        self.assertTrue(first.startswith("$argon2id$"))
+        self.assertNotIn(PASSWORD, first)
+        self.assertTrue(verify_password(PASSWORD, first))
+        self.assertFalse(verify_password(OTHER, first))
+
+    def test_migration_repeat_legacy_refusal_and_rollback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old = root / "old.db"
+            legacy = Auth("synthetic-local-only-secret", old)
+            legacy.close()
+            before = old.read_bytes()
+            with self.assertRaises(ValueError):
+                CentralRepository(old)
+            self.assertEqual(old.read_bytes(), before)
+            db = root / "central.db"
+            repo = CentralRepository(db)
+            repo.bootstrap_admin("fixture-admin", hash_password(PASSWORD))
+            self.assertTrue(CentralRepository(db).has_admin())
+            with self.assertRaises(ValueError):
+                repo.bootstrap_admin("other-admin", hash_password(OTHER))
+            upgrade = root / "upgrade.db"
+            fd = os.open(upgrade, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            os.close(fd)
+            with closing(sqlite3.connect(upgrade)) as conn, conn:
+                conn.execute(f"PRAGMA application_id={APPLICATION_ID}")
+                for statement in MIGRATIONS[1]:
+                    conn.execute(statement)
+                conn.execute("PRAGMA user_version=1")
+            upgraded = CentralRepository(upgrade)
+            with upgraded.db() as conn:
+                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+            broken = root / "broken.db"
+            with patch.dict(MIGRATIONS, {2: ("CREATE TABLE broken(id TEXT)", "invalid sql statement")}):
+                with self.assertRaises(sqlite3.Error):
+                    CentralRepository(broken)
+            with closing(sqlite3.connect(broken)) as conn:
+                self.assertEqual(conn.execute("PRAGMA application_id").fetchone()[0], 0)
+                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 0)
+                self.assertEqual(
+                    conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall(), []
+                )
+
+
+class CentralWebTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.config = CentralConfig(
+            Path(self.tmp.name) / "central.db",
+            b"x" * 32,
+            frozenset({ORIGIN}),
+            Path("/unused"),
+            Path("/unused"),
+            Path("frontend/dist"),
+        )
+        self.app = create_central_app(self.config)
+        self.repo = self.app.state.repository
+        encoded = hash_password(PASSWORD)
+        self.admin = self.repo.bootstrap_admin("fixture-admin", encoded)
+        self.alice = self.repo.create_user("fixture-alice", encoded)
+        self.bob = self.repo.create_user("fixture-bob", encoded)
+        self.target_a = self.repo.add_placeholder(self.alice["id"], "Fixture target A", "ssh")
+        self.target_b = self.repo.add_placeholder(self.bob["id"], "Fixture target B", "ssh")
+
+    def client(self):
+        client = TestClient(self.app, base_url=ORIGIN)
+        self.addCleanup(client.close)
+        return client
+
+    def login(self, client, username="fixture-admin", password=PASSWORD, remember=False):
+        response = client.post(
+            "/api/v2/auth/login",
+            json=dict(username=username, password=password, remember=remember),
+            headers=HEADERS,
+        )
+        self.assertEqual(response.status_code, 200)
+        return response
+
+    def test_isolation_and_mode_boundary(self):
+        a, b, admin = self.client(), self.client(), self.client()
+        self.assertEqual(a.get("/api/deployment").json()["mode"], "central")
+        self.assertEqual(a.get("/api/v1/state").status_code, 404)
+        self.assertEqual(a.get("/api/v2/targets").status_code, 401)
+        a.cookies.set("codex_rc_session", "synthetic-local-cookie")
+        self.assertEqual(a.get("/api/v2/targets").status_code, 401)
+        self.login(a, "fixture-alice")
+        self.login(b, "fixture-bob")
+        self.login(admin)
+        self.assertEqual([x["id"] for x in a.get("/api/v2/targets").json()["items"]], [self.target_a])
+        self.assertEqual([x["id"] for x in b.get("/api/v2/targets").json()["items"]], [self.target_b])
+        self.assertEqual(admin.get("/api/v2/targets").json()["items"], [])
+        self.assertEqual(admin.get("/api/v2/targets/" + self.target_a).status_code, 404)
+        self.assertEqual(a.get("/api/v2/targets/" + self.target_b).status_code, 404)
+        self.assertEqual(a.get("/api/v2/targets/" + self.target_a).status_code, 200)
+        workspace = b.get("/api/v2/auth/session").json()["workspace"]["id"]
+        self.assertEqual(a.get("/api/v2/workspaces/" + workspace + "/members").status_code, 404)
+        self.assertEqual(a.get("/api/v2/admin/users").status_code, 403)
+        self.assertEqual(
+            a.post("/api/v2/targets/" + self.target_a + "/connect", json={}, headers=HEADERS).status_code, 404
+        )
+        self.assertEqual(a.post("/api/v2/targets", json={}, headers=HEADERS).status_code, 405)
+        self.assertEqual(
+            a.get("/api/v2/targets", headers={"X-User-Id": self.bob["id"]}).json()["items"][0]["id"],
+            self.target_a,
+        )
+        self.assertEqual(a.get("/api/v2/targets").headers["cache-control"], "no-store")
+
+    def test_login_cookie_devices_and_restart(self):
+        a, b = self.client(), self.client()
+        result = self.login(a, "fixture-alice", remember=True)
+        cookie = result.headers["set-cookie"]
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("Secure", cookie)
+        self.assertIn("Max-Age=2592000", cookie)
+        self.login(b, "fixture-bob")
+        other = b.get("/api/v2/auth/session").json()["deviceId"]
+        self.assertEqual(a.delete("/api/v2/devices/" + other, headers=HEADERS).status_code, 404)
+        token = a.cookies.get(COOKIE)
+        restarted = TestClient(create_central_app(self.config), base_url=ORIGIN)
+        self.addCleanup(restarted.close)
+        restarted.cookies.set(COOKIE, token)
+        self.assertEqual(restarted.get("/api/v2/targets").json()["items"][0]["id"], self.target_a)
+        device = a.get("/api/v2/auth/session").json()["deviceId"]
+        self.assertEqual(a.delete("/api/v2/devices/" + device, headers=HEADERS).status_code, 200)
+        self.assertFalse(restarted.get("/api/v2/auth/session").json()["authenticated"])
+        with self.repo.db(write=True) as db:
+            db.execute("UPDATE web_sessions SET expires_at=?", (time() - 1,))
+        self.assertEqual(b.get("/api/v2/targets").status_code, 401)
+
+    def test_admin_create_disable_and_recent_authorization(self):
+        admin, a = self.client(), self.client()
+        self.login(admin)
+        self.login(a, "fixture-alice")
+        body = {"username": "fixture-new", "password": OTHER}
+        self.assertEqual(a.post("/api/v2/admin/users", json=body, headers=HEADERS).status_code, 403)
+        self.assertEqual(admin.post("/api/v2/admin/users", json=body).status_code, 403)
+        self.assertEqual(
+            admin.post(
+                "/api/v2/admin/users", json=body | {"platformRole": "admin"}, headers=HEADERS
+            ).status_code,
+            422,
+        )
+        result = admin.post("/api/v2/admin/users", json=body, headers=HEADERS)
+        self.assertEqual(result.status_code, 201)
+        self.assertEqual(result.json()["platformRole"], "user")
+        self.assertNotIn("password", result.text)
+        self.assertEqual(admin.post("/api/v2/admin/users", json=body, headers=HEADERS).status_code, 409)
+        self.assertEqual(
+            admin.patch(
+                "/api/v2/admin/users/" + self.alice["id"], json={"enabled": False}, headers=HEADERS
+            ).status_code,
+            200,
+        )
+        self.assertEqual(a.get("/api/v2/targets").status_code, 401)
+        self.assertEqual(
+            a.post(
+                "/api/v2/auth/login",
+                json={"username": "fixture-alice", "password": PASSWORD},
+                headers=HEADERS,
+            ).status_code,
+            401,
+        )
+        identity = self.app.state.auth.identity(admin.cookies.get(COOKIE))
+        self.repo.revoke(identity.user_id, identity.device_id)
+        with self.assertRaises(PermissionError):
+            self.repo.create_user("stale-admin", hash_password(OTHER), identity)
+
+    def test_invalid_login_rate_and_generic_error(self):
+        client = self.client()
+        for _ in range(8):
+            result = client.post(
+                "/api/v2/auth/login", json={"username": "fixture-alice", "password": OTHER}, headers=HEADERS
+            )
+            self.assertEqual(result.status_code, 401)
+            self.assertNotIn(OTHER, result.text)
+            self.assertEqual(set(result.json()), {"detail", "code", "requestId"})
+        self.assertEqual(
+            client.post(
+                "/api/v2/auth/login", json={"username": "fixture-alice", "password": OTHER}, headers=HEADERS
+            ).status_code,
+            429,
+        )
