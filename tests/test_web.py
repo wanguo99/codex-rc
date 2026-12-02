@@ -74,6 +74,53 @@ class WebTests(unittest.TestCase):
     def login(self):
         return self.client.post("/api/login", json={"password": PASSWORD}, headers={"Origin": ORIGIN})
 
+    def test_extension_read_scope_and_advanced_write_gate(self):
+        path = "/api/v1/threads/test/history-search"
+        self.assertEqual(
+            self.client.post(path, json={"query": "fixture"}, headers={"Origin": ORIGIN}).status_code, 401
+        )
+        self.login()
+        self.manager.connected = self.manager.synchronized = True
+        self.manager.rpc = AsyncMock()
+        self.manager.rpc.call.return_value = {
+            "data": [
+                {"turnId": "turn", "item": {"id": "msg", "type": "agentMessage", "text": "Fixture reply"}}
+            ],
+            "nextCursor": None,
+        }
+        self.assertEqual(self.client.post(path, json={"query": "fixture"}).status_code, 403)
+        response = self.client.post(path, json={"query": "fixture"}, headers={"Origin": ORIGIN})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(response.json()["matches"][0]["itemId"], "msg")
+        self.assertEqual(
+            self.client.post(
+                "/api/v1/threads/outside/history-search",
+                json={"query": "fixture"},
+                headers={"Origin": ORIGIN},
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.post(
+                path, json={"query": "fixture", "cursor": "invalid"}, headers={"Origin": ORIGIN}
+            ).status_code,
+            409,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/v1/threads/test/fork", json={"turnId": "turn"}, headers={"Origin": ORIGIN}
+            ).status_code,
+            409,
+        )
+        self.assertEqual(
+            self.client.post("/api/v1/threads/test/compact", json={}, headers={"Origin": ORIGIN}).status_code,
+            409,
+        )
+        self.manager.rpc.call.assert_awaited_once()
+        capabilities = self.client.get("/api/v1/capabilities").json()
+        self.assertEqual(capabilities["advancedLifecycle"], {"fork": False, "compact": False})
+
     def test_access_requires_login_and_origin(self):
         self.assertEqual(self.client.get("/api/state").status_code, 401)
         self.assertEqual(self.client.post("/api/login", json={"password": PASSWORD}).status_code, 403)

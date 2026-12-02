@@ -31,6 +31,14 @@ class SyntheticRpc:
         self.manager = manager
 
     async def call(self, method, params):
+        if method == "thread/queue/list":
+            await asyncio.sleep(0.001)
+            return {
+                "data": [
+                    {"id": "queued-fixture", "input": [{"type": "text", "text": "Synthetic queued prompt"}]}
+                ],
+                "nextCursor": None,
+            }
         if method != "thread/items/list":
             raise RuntimeError("Unexpected synthetic RPC method")
         await asyncio.sleep(0.001)
@@ -117,6 +125,8 @@ async def test(args):
     event_latency = deque(maxlen=50000)
     history_latency = deque(maxlen=20000)
     activity_latency = deque(maxlen=20000)
+    search_latency = deque(maxlen=20000)
+    queue_latency = deque(maxlen=20000)
     count = 0
     errors = 0
     expected_unavailable = 0
@@ -147,6 +157,8 @@ async def test(args):
             "eventProjectionP95Ms": p95(event_latency),
             "historyP95Ms": p95(history_latency),
             "activityP95Ms": p95(activity_latency),
+            "searchP95Ms": p95(search_latency),
+            "queueP95Ms": p95(queue_latency),
             "initialRssMiB": round(initial, 2) if initial is not None else None,
             "currentRssMiB": round(rss, 2) if rss is not None else None,
             "peakRssMiB": round(peak, 2),
@@ -172,12 +184,16 @@ async def test(args):
             response.raise_for_status()
             i = index
 
-            async def read(path, samples):
+            async def read(path, samples, body=None):
                 nonlocal count, errors, expected_unavailable
                 before, epoch = time.perf_counter(), manager.epoch
                 connected = manager.connected
                 try:
-                    response = await client.get(path)
+                    response = (
+                        await client.get(path)
+                        if body is None
+                        else await client.post(path, json=body, headers={"Origin": ORIGIN})
+                    )
                     if response.status_code == 409 and (
                         not connected or not manager.connected or epoch != manager.epoch
                     ):
@@ -198,6 +214,13 @@ async def test(args):
                         or any(item["type"] in ("userMessage", "agentMessage") for item in data["items"])
                     ):
                         errors += 1
+                    if path.endswith("/history-search") and (
+                        data["scanned"] > 20
+                        or any(m["role"] not in {"agent", "user"} for m in data["matches"])
+                    ):
+                        errors += 1
+                    if path.endswith("/queue") and (not data["available"] or len(data["snapshot"]) != 32):
+                        errors += 1
                     return data
                 except (httpx.HTTPError, ValueError, KeyError):
                     errors += 1
@@ -215,6 +238,10 @@ async def test(args):
                 if i % 10 == 0 and detail and detail["turns"]:
                     turn_id = detail["turns"][-1]["id"]
                     await read(path + f"/turns/{turn_id}/activity?limit=30", activity_latency)
+                if i % 8 == 0:
+                    await read(path + "/history-search", search_latency, {"query": "Synthetic"})
+                if i % 7 == 0:
+                    await read(path + "/queue", queue_latency)
                 i += 1
                 await asyncio.sleep(args.interval)
 
