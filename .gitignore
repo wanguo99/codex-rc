@@ -10,3 +10,8 @@ frontend/.vite/
 *.key
 .env
 .env.*
+
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
