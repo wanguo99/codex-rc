@@ -8,7 +8,6 @@ defineProps<{
   unread: boolean
   initials: string
   project: string
-  groupLabel?: string
   statusText: string
   time: string
   menuOpen: boolean
@@ -63,8 +62,7 @@ const emit = defineEmits<{
         ><span class="thread-title"
           ><span v-if="pinned" class="pin-mark" title="已置顶">◆</span>{{ thread.title }}</span
         ><span class="thread-project"
-          >{{ groupLabel && groupLabel !== project ? groupLabel + ' · ' : '' }}{{ project }} · {{ statusText
-          }}<span v-if="hidden"> · 已隐藏</span></span
+          >{{ project }} · {{ statusText }}<span v-if="hidden"> · 已隐藏</span></span
         ><span v-if="thread.lastMessage?.preview" class="thread-preview"
           >{{ thread.lastMessage.role === 'user' ? '你：' : '' }}{{ thread.lastMessage.preview }}</span
         ></span

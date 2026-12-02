@@ -6,7 +6,7 @@ defineProps<{
   collapsed: boolean
   selected: boolean
   foldable: boolean
-  ungrouped?: boolean
+  path: string
 }>()
 const emit = defineEmits<{ toggle: [] }>()
 </script>
@@ -32,7 +32,7 @@ const emit = defineEmits<{ toggle: [] }>()
         <path d="m5 6 3 3 3-3" stroke-linecap="round" stroke-linejoin="round" />
       </svg>
       <svg
-        v-if="!ungrouped"
+        v-if="path"
         class="folder-icon"
         viewBox="0 0 24 24"
         fill="none"
@@ -56,7 +56,7 @@ const emit = defineEmits<{ toggle: [] }>()
       >
         <path d="M4 8h16v10H4zM7 5h10M9 12h6" stroke-linecap="round" stroke-linejoin="round" />
       </svg>
-      <span class="folder-name" :title="label">{{ label }}</span>
+      <span class="folder-name" :title="path || label">{{ label }}</span>
       <small v-if="pending" class="folder-pending" :title="pending + ' 个待处理会话'"
         ><i class="red-dot" aria-hidden="true"></i>{{ pending }}</small
       >

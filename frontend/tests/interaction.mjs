@@ -120,7 +120,7 @@ try {
   const meta = (id, title, marker) => ({
     id,
     title,
-    cwd: `/fixture/${id}`,
+    cwd: ['one', 'two', 'three'].includes(id) ? '/fixture/team/project' : `/fixture/${id}`,
     model: 'fixture',
     updatedAt: Math.floor(Date.now() / 1000),
     lastInputAt: id === 'one' ? 200 : id === 'two' ? 100 : 50,
@@ -194,10 +194,17 @@ try {
       },
     ],
   }
-  const third = { ...meta('three', 'Session three', null), turns: [], pending: [], historyCursor: null }
+  const third = {
+    ...meta('three', 'Session three', null),
+    cwd: '/fixture/team/project/',
+    turns: [],
+    pending: [],
+    historyCursor: null,
+  }
   const threads = [first, second]
   const savedOne = {
     ...meta('saved-one', 'Saved session alpha', null),
+    cwd: '/fixture/history/project',
     status: 'notLoaded',
     attached: false,
     canSend: false,
@@ -228,6 +235,7 @@ try {
   }
   const savedTwo = {
     ...meta('saved-two', 'Saved session beta', null),
+    cwd: '/fixture/history/project/',
     lastInputAt: null,
     recencyAt: 20,
     status: 'notLoaded',
@@ -660,20 +668,19 @@ try {
   const entry = (title) => page.locator('.thread-entry').filter({ has: row(title) })
   async function assertManagementToolbar() {
     const metrics = await page.locator('.group-toolbar').evaluate((toolbar) => {
-      const group = toolbar.querySelector('.group-manage')?.getBoundingClientRect()
       const batch = [...toolbar.querySelectorAll('button')]
         .find((button) => button.textContent.trim() === '批量整理')
         ?.getBoundingClientRect()
       const bounds = toolbar.getBoundingClientRect()
       return {
         separated: getComputedStyle(toolbar).borderTopWidth === '1px',
-        groupOffset: group ? group.left - bounds.left : null,
-        ordered: group && batch && batch.left >= group.right,
+        batchOffset: batch ? batch.left - bounds.left : null,
         fits: toolbar.scrollWidth <= toolbar.clientWidth + 1,
+        oldGroupManagement: !!toolbar.querySelector('.group-manage'),
       }
     })
     assert.ok(
-      metrics.separated && metrics.ordered && metrics.fits && metrics.groupOffset <= 4,
+      metrics.separated && metrics.fits && metrics.batchOffset <= 4 && !metrics.oldGroupManagement,
       JSON.stringify(metrics),
     )
   }
@@ -1113,79 +1120,67 @@ try {
     await page.getByRole('button', { name: /加载更早消息/ }).evaluate((el) => el.click())
   await page.getByText('Earlier fixture message', { exact: true }).waitFor()
   assert.equal(await page.getByRole('heading', { name: 'Fixture heading' }).count(), 1)
-  // Create a group from the list, move a session, and fold it without closing the underlying session.
+  // Directory identity follows cwd automatically for both live and saved
+  // sessions; equal basenames with distinct paths are not merged.
+  const teamPath = '/fixture/team/project'
+  const historyPath = '/fixture/history/project'
+  const longGroup = '移动端长名称测试工作目录用于验证标签不会换行'
+  const waitingPath = '/fixture/other/' + longGroup
+  const folderByPath = (path) =>
+    page.locator('.folder-section').filter({ has: page.locator('.folder-name[title="' + path + '"]') })
+  const teamFolder = folderByPath(teamPath)
+  const historyFolder = folderByPath(historyPath)
+  await teamFolder.waitFor()
+  await historyFolder.waitFor()
+  assert.equal(await teamFolder.locator('.thread-entry').count(), 3)
+  assert.equal(await historyFolder.locator('.thread-entry').count(), 1)
+  assert.notEqual(
+    await teamFolder.locator('.folder-name').innerText(),
+    await historyFolder.locator('.folder-name').innerText(),
+  )
   await entry('Session one').getByRole('button', { name: '管理 Session one' }).click()
-  await page.getByRole('button', { name: /移动分组/ }).click()
-  await page.getByRole('dialog', { name: '移动到分组' }).waitFor()
-  await page.getByRole('button', { name: '＋ 新建分组并移动' }).click()
-  await page.locator('#group-name').fill('Development')
-  await page.getByRole('button', { name: '保存分组' }).click()
-  const group = page.locator('.thread-group').filter({ hasText: 'Development' })
-  await group.locator('.group-toggle').waitFor()
-  await group.locator('.group-toggle').click()
+  assert.equal(await page.getByRole('button', { name: /移动分组/ }).count(), 0)
+  await page.getByTitle('关闭会话管理').click()
+  assert.equal(await page.getByRole('button', { name: '分组管理', exact: true }).count(), 0)
+  await teamFolder.locator('.group-toggle').click()
   await row('Session one').waitFor({ state: 'detached' })
-  await group.locator('.group-toggle').click()
+  await teamFolder.locator('.group-toggle').click()
   await row('Session one').waitFor()
-  // Empty custom groups live only in the directory. A long name is a single folder label, not wrapped tags.
-  const longGroup = '移动端长名称测试分组用于验证标签不会换行'
-  await page.getByRole('button', { name: '分组管理', exact: true }).click()
-  const directory = page.getByRole('dialog', { name: '分组管理' })
-  await directory.getByRole('button', { name: '＋ 新建分组' }).click()
-  await page.locator('#group-name').fill(longGroup)
-  await page.getByRole('button', { name: '保存分组' }).click()
-  await directory.getByText(longGroup, { exact: true }).waitFor()
-  await directory.getByRole('button', { name: '＋ 新建分组' }).click()
-  await page.locator('#group-name').fill('Empty fixture folder')
-  await page.getByRole('button', { name: '保存分组' }).click()
-  await directory.getByRole('button', { name: '编辑分组 Empty fixture folder' }).click()
-  await page.locator('#group-name').fill('Renamed empty fixture')
-  await page.getByRole('button', { name: '保存分组' }).click()
-  await directory.getByRole('button', { name: '编辑分组 Renamed empty fixture' }).click()
-  page.once('dialog', (dialog) => dialog.accept())
-  await page.getByRole('button', { name: '删除分组' }).click()
-  await directory.getByText('Renamed empty fixture', { exact: true }).waitFor({ state: 'detached' })
-  await directory.getByRole('button', { name: '上移分组 ' + longGroup }).click()
-  assert.equal(await directory.locator('.directory-info strong').first().innerText(), longGroup)
-  await auditAccessibility('group directory')
-  await directory.getByRole('button', { name: '关闭分组窗口' }).click()
-  assert.equal(await page.locator('.folder-name').filter({ hasText: longGroup }).count(), 0)
-  await entry('Session two').getByRole('button', { name: '管理 Session two' }).click()
-  await page.getByRole('button', { name: /移动分组/ }).click()
-  const destination = page.getByRole('dialog', { name: '移动到分组' })
-  await destination.getByLabel('搜索分组').fill(longGroup)
-  assert.equal(await destination.locator('.directory-choice').count(), 1)
-  await destination.locator('.directory-choice').click()
-  const waitingFolder = page.locator('.folder-section').filter({ hasText: longGroup })
+
+  // A cwd update determines membership without any preference write.
+  second.cwd = waitingPath
+  invalidate()
+  const waitingFolder = folderByPath(waitingPath)
   await waitingFolder.locator('.folder-pending').waitFor()
-  assert.equal(await page.locator('.folder-name').first().innerText(), longGroup)
-  await page.getByRole('button', { name: '折叠全部分组' }).click()
+  assert.equal(await teamFolder.locator('.thread-entry').count(), 2)
+  assert.equal(await waitingFolder.locator('.thread-entry').count(), 1)
+  await page.getByRole('button', { name: '折叠全部目录' }).click()
   await row('Session two').waitFor({ state: 'detached' })
   await waitingFolder.locator('.folder-pending').waitFor()
   await tab('待处理').click()
   await row('Session two').waitFor()
   assert.equal(await page.locator('.folder-header').count(), 0)
   await tab('全部').click()
-  await page.getByRole('button', { name: '展开全部分组' }).click()
+  await page.getByRole('button', { name: '展开全部目录' }).click()
   await row('Session two').waitFor()
-  assert.equal(await page.locator('.sessions select').count(), 2, 'Exactly one status and one group dropdown')
+  assert.equal(
+    await page.locator('.sessions select').count(),
+    2,
+    'Exactly one status and one directory dropdown',
+  )
   assert.equal(await page.locator('.sessions .filter-chip,.sessions .list-view-switch').count(), 0)
-  const groupFilterSelect = page.getByLabel('按分组筛选')
-  await groupFilterSelect.selectOption({ label: longGroup })
+  const groupFilterSelect = page.getByLabel('按工作目录筛选')
+  await groupFilterSelect.selectOption('cwd:' + waitingPath)
   await row('Session two').waitFor()
   await row('Session one').waitFor({ state: 'detached' })
   assert.equal(await page.locator('.folder-header').count(), 0)
   await tab('空闲').click()
   await row('Session two').waitFor({ state: 'detached' })
-  await page.locator('.list-empty').waitFor()
   await tab('待处理').click()
   await row('Session two').waitFor()
-  assert.equal(
-    await groupFilterSelect.inputValue(),
-    await groupFilterSelect.locator('option').filter({ hasText: longGroup }).getAttribute('value'),
-  )
-  await groupFilterSelect.selectOption({ label: 'Development' })
+  assert.equal(await groupFilterSelect.inputValue(), 'cwd:' + waitingPath)
+  await groupFilterSelect.selectOption('cwd:' + teamPath)
   await row('Session two').waitFor({ state: 'detached' })
-  // The global pending shortcut must expose all groups regardless of a narrower filter.
   await rail.getByRole('button', { name: '待处理会话' }).click()
   assert.equal(await groupFilterSelect.inputValue(), '')
   await row('Session two').waitFor()
@@ -1213,14 +1208,6 @@ try {
   await assertManagementToolbar()
   await assertFilterLayout()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
-  await page.getByRole('button', { name: '分组管理', exact: true }).click()
-  await directory.waitFor()
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
-  if (process.env.CODEX_RC_SCREENSHOT_DIR)
-    await page.screenshot({
-      path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-group-directory-mobile.png',
-    })
-  await directory.getByRole('button', { name: '关闭分组窗口' }).click()
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-groups-mobile.png' })
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -1354,7 +1341,7 @@ try {
   await row('Session one').locator('.pin-mark').waitFor()
   await page.reload()
   await row('Session one').locator('.pin-mark').waitFor()
-  await page.locator('.group-toggle').filter({ hasText: 'Development' }).waitFor()
+  await teamFolder.waitFor()
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-desktop.png' })
   await page.setViewportSize({ width: 390, height: 844 })
@@ -1383,9 +1370,9 @@ try {
   assert.equal(await row('Session one').count(), 0)
   const coldRow = row('Saved session alpha')
   await coldRow.waitFor()
-  await groupFilterSelect.selectOption({ label: 'Development' })
+  await groupFilterSelect.selectOption('cwd:' + teamPath)
   await coldRow.waitFor({ state: 'detached' })
-  await groupFilterSelect.selectOption('ungrouped')
+  await groupFilterSelect.selectOption('cwd:' + historyPath)
   await coldRow.waitFor()
   await groupFilterSelect.selectOption('')
   assert.equal(resumeCount, 0)
@@ -1481,7 +1468,13 @@ try {
   // Import another device's preference snapshot, then save a new shared revision.
   sharedEnabled = true
   prefRevision = 1
-  remotePrefs = { pins: ['two'], hidden: [], groups: [], assignments: {}, seen: {} }
+  remotePrefs = {
+    pins: ['two'],
+    hidden: [],
+    groups: [{ id: 'legacy', label: 'Legacy manual group' }],
+    assignments: { two: 'legacy' },
+    seen: {},
+  }
   invalidate()
   await tab('全部').click()
   await row('Session two').locator('.pin-mark').waitFor()
@@ -1491,9 +1484,13 @@ try {
   await new Promise((r) => setTimeout(r, 800))
   assert.ok(prefWrites > 0)
   assert.ok(!remotePrefs.pins.includes('two'))
+  assert.equal(await page.getByText('Legacy manual group', { exact: true }).count(), 0)
+  assert.equal('groups' in remotePrefs, false)
+  assert.equal('assignments' in remotePrefs, false)
   const priorPreferenceWrites = prefWrites
   await page.getByRole('button', { name: '批量整理', exact: true }).click()
   const library = page.getByRole('dialog', { name: '批量整理会话' })
+  assert.equal(await library.locator('option[value=group]').count(), 0)
   await library.getByLabel('筛选整理会话').fill('Session two')
   await library.getByRole('button', { name: '选择当前列表（最多 100）' }).click()
   await library.getByLabel('批量操作').selectOption('pin')

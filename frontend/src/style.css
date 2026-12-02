@@ -1690,30 +1690,7 @@ pre {
 .group-dialog {
   max-width: 430px;
 }
-.group-form {
-  display: grid;
-  gap: 12px;
-}
-.group-form label {
-  font-size: 13px;
-  font-weight: 650;
-}
-.group-form input {
-  border: 1px solid #dbe4ee;
-  border-radius: 8px;
-  padding: 11px;
-  background: white;
-  min-width: 0;
-}
-.group-form-actions {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  align-items: center;
-}
-.group-form-actions .primary {
-  margin-left: auto;
-}
+
 .toast {
   position: fixed;
   z-index: 40;

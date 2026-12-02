@@ -113,6 +113,12 @@ class Preferences:
             raise Conflict("其他设备已更新偏好，请重新加载。")
         if "manualOrder" not in body.data.model_fields_set:
             body.data.manualOrder = old.manualOrder
+        # Directory grouping is derived from cwd by current clients. Preserve
+        # legacy manual organization only for rollback/older clients; a current
+        # client omitting both fields must not erase unrelated stored data.
+        if not {"groups", "assignments"} & body.data.model_fields_set:
+            body.data.groups = old.groups
+            body.data.assignments = old.assignments
         group_ids = {g.id for g in body.data.groups}
         if len(group_ids) != len(body.data.groups) or "ungrouped" in group_ids:
             raise Conflict("分组标识无效。")

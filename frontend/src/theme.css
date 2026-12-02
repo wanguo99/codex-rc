@@ -668,23 +668,6 @@
   margin-top: 2px;
   margin-bottom: 2px;
 }
-.move-group-action {
-  margin-top: 10px;
-}
-.move-group-current {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: right;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
-}
-.move-group-action .menu-arrow {
-  margin-left: 0;
-}
 @media (max-width: 760px) {
   .sessions {
     --session-control-gutter: 12px;

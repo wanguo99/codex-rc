@@ -57,6 +57,25 @@ class PreferenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(updated["data"]["manualOrder"], [])
         self.assertEqual(updated["revision"], 3)
 
+    async def test_directory_client_writes_preserve_legacy_groups_without_using_them(self):
+        await self.prefs.write(
+            PreferenceWrite.model_validate(
+                {
+                    "revision": 0,
+                    "data": {
+                        "groups": [{"id": "legacy", "label": "Old group"}],
+                        "assignments": {"own": "legacy"},
+                    },
+                }
+            )
+        )
+        saved = await self.prefs.write(
+            PreferenceWrite.model_validate({"revision": 1, "data": {"pins": ["own"], "hidden": []}})
+        )
+        self.assertEqual(saved["data"]["pins"], ["own"])
+        self.assertEqual(saved["data"]["groups"], [{"id": "legacy", "label": "Old group"}])
+        self.assertEqual(saved["data"]["assignments"], {"own": "legacy"})
+
     async def test_restricted_scope_cannot_overwrite_shared_preferences(self):
         self.manager.allowlist = frozenset({"own"})
         with self.assertRaises(Conflict):

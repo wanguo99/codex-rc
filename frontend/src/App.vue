@@ -7,8 +7,7 @@ import LifecycleDialog from './LifecycleDialog.vue'
 import StatusBar from './StatusBar.vue'
 import SessionRow from './SessionRow.vue'
 import GroupHeader from './GroupHeader.vue'
-import GroupDirectory from './GroupDirectory.vue'
-import { buildSessionSections, groupDirectory, sessionGroupOf } from './sessionGroups'
+import { buildSessionSections, directoryGroups, directoryId, collapseKey } from './sessionGroups'
 import AppearancePanel from './AppearancePanel.vue'
 import QueuePanel from './QueuePanel.vue'
 import NotificationPanel from './NotificationPanel.vue'
@@ -33,7 +32,7 @@ import MessageSearchPanel from './MessageSearchPanel.vue'
 import HistorySearchPanel from './HistorySearchPanel.vue'
 import { findMessages, messageKey } from './messageSearch'
 import { copyText } from './markdown'
-import { loadPreferences, savePreferences, UNGROUPED } from './preferences'
+import { loadPreferences, savePreferences } from './preferences'
 import {
   mergeLive,
   mergePages,
@@ -122,7 +121,7 @@ function changeAppearance(value: Appearance) {
 const filter = ref<'all' | 'attention' | 'running' | 'idle' | 'unread' | 'hidden' | 'history' | 'archived'>(
   'all',
 )
-const groupFilter = ref('')
+const directoryFilter = ref('')
 const isSavedFilter = computed(() => filter.value === 'archived')
 const showOperations = ref(false),
   showLibrary = ref(false)
@@ -182,13 +181,7 @@ const allThreads = computed(() => {
   return [...rows.values()]
 })
 const selectedCold = computed(() => !!selected.value && !liveIds.value.has(selected.value))
-const rowMenu = ref<string | null>(null),
-  groupEditor = ref<{ id?: string; target?: string; returnTo?: 'manage' | 'move' } | null>(null),
-  groupName = ref(''),
-  groupError = ref('')
-const groupWindow = ref<{ mode: 'manage' | 'move'; target?: string } | null>(null)
-let groupFocus: HTMLElement | null = null
-const groupTarget = computed(() => allThreads.value.find((t) => t.id === groupWindow.value?.target) ?? null)
+const rowMenu = ref<string | null>(null)
 const quickThread = ref<string | null>(null),
   quickPending = ref<Pending[]>([]),
   quickNeedsAttention = ref(false),
@@ -228,7 +221,7 @@ function shortcutsFromMenu() {
 }
 const shortcutIds = computed<QuickActionId[]>(() => {
   const ids: QuickActionId[] = ['search', 'copyId', 'resume', 'details', 'latest', 'operations']
-  if (permitted('manage')) ids.push('pin', 'groups')
+  if (permitted('manage')) ids.push('pin', 'manageSession')
   if (!selectedCold.value && current.value?.needsAttention && state.value.connected) ids.push('pending')
   if (state.value.connected && !selectedCold.value && !draftImages.value.length) ids.push('queue')
   return ids
@@ -253,7 +246,7 @@ function executeShortcut(id: QuickActionId, event: MouseEvent) {
     case 'pin':
       togglePin(t.id)
       break
-    case 'groups':
+    case 'manageSession':
       openRowMenu(t.id, event)
       break
     case 'pending':
@@ -452,23 +445,25 @@ const statusOptions = [
   { id: 'history', label: '未加载' },
   { id: 'archived', label: '归档' },
 ] as const
-const groupOptions = computed(() => [{ id: UNGROUPED, label: '未分组' }, ...prefs.value.groups])
-const groupLabels = computed(() => new Map(groupOptions.value.map((group) => [group.id, group.label])))
-function groupOf(id: string) {
-  return sessionGroupOf(id, prefs.value.groups, prefs.value.assignments)
+const directoryEntries = computed(() =>
+  directoryGroups(isSavedFilter.value ? [...allThreads.value, ...savedThreads.value] : allThreads.value),
+)
+const directoryLabels = computed(
+  () => new Map(directoryEntries.value.map((directory) => [directory.id, directory.label])),
+)
+function directoryLabel(cwd: string) {
+  return directoryLabels.value.get(directoryId(cwd)) ?? project(cwd)
 }
-function groupLabel(id: string) {
-  return groupLabels.value.get(groupOf(id)) ?? '未分组'
+function matchesDirectory(cwd: string) {
+  return !directoryFilter.value || directoryId(cwd) === directoryFilter.value
 }
-function matchesGroup(id: string) {
-  return !groupFilter.value || groupOf(id) === groupFilter.value
-}
-watch(groupOptions, (options) => {
-  if (groupFilter.value && !options.some((group) => group.id === groupFilter.value)) groupFilter.value = ''
+watch(directoryEntries, (options) => {
+  if (directoryFilter.value && !options.some((directory) => directory.id === directoryFilter.value))
+    directoryFilter.value = ''
 })
 const savedVisible = computed(() => {
   const loaded = new Set(state.value.threads.map((t) => t.id))
-  return savedThreads.value.filter((t) => !loaded.has(t.id) && matchesGroup(t.id))
+  return savedThreads.value.filter((t) => !loaded.has(t.id) && matchesDirectory(t.cwd))
 })
 const rankById = computed(() => new Map(prefs.value.manualOrder.map((id, index) => [id, index])))
 function sessionTime(t: ThreadSummary) {
@@ -490,7 +485,7 @@ const filtered = computed(() =>
     .filter((t) => {
       const hidden = isHidden(t.id),
         kind = filter.value
-      if (kind === 'archived' || !matchesGroup(t.id)) return false
+      if (kind === 'archived' || !matchesDirectory(t.cwd)) return false
       if (kind === 'hidden' ? !hidden : kind === 'attention' ? !t.needsAttention : hidden) return false
       if (
         (kind === 'history' && t.status !== 'notLoaded') ||
@@ -499,15 +494,17 @@ const filtered = computed(() =>
         (kind === 'unread' && !isUnread(t))
       )
         return false
-      return `${t.title} ${t.cwd} ${t.id} ${t.lastMessage?.preview ?? ''} ${groupLabel(t.id)}`
+      return `${t.title} ${t.cwd} ${t.id} ${t.lastMessage?.preview ?? ''} ${directoryLabel(t.cwd)}`
         .toLowerCase()
         .includes(search.value.trim().toLowerCase())
     })
     .sort(compareSessions),
 )
-const foldableGroups = computed(() => filter.value === 'all' && !search.value.trim() && !groupFilter.value)
+const foldableGroups = computed(
+  () => filter.value === 'all' && !search.value.trim() && !directoryFilter.value,
+)
 const sections = computed(() =>
-  buildSessionSections(filtered.value, prefs.value.groups, prefs.value.assignments, foldableGroups.value),
+  buildSessionSections(filtered.value, directoryEntries.value, foldableGroups.value),
 )
 // Drag only within a group and priority tier. Other views may be incomplete
 // (hidden/search/filtered), so they cannot accidentally rewrite ordering.
@@ -520,7 +517,7 @@ function sameReorderTier(a: ThreadSummary, b: ThreadSummary) {
     !a.needsAttention &&
     !b.needsAttention &&
     isPinned(a.id) === isPinned(b.id) &&
-    groupOf(a.id) === groupOf(b.id)
+    directoryId(a.cwd) === directoryId(b.cwd)
   )
 }
 function reorderable(thread: ThreadSummary) {
@@ -589,27 +586,15 @@ function reorderByKey(id: string, delta: number) {
 watch(reorderEnabled, (enabled) => {
   if (!enabled) sessionDrag.value = null
 })
-const directoryEntries = computed(() =>
-  groupDirectory(prefs.value.groups, prefs.value.assignments, allThreads.value, prefs.value.hidden),
-)
-const isCollapsed = (id: string) => foldableGroups.value && prefs.value.collapsed.includes(id)
+const isCollapsed = (id: string) => foldableGroups.value && prefs.value.collapsed.includes(collapseKey(id))
 const allGroupsCollapsed = computed(
   () => sections.value.length > 0 && sections.value.every((group) => isCollapsed(group.id)),
 )
 function toggleAllGroups() {
   if (!foldableGroups.value) return
-  const ids = new Set(sections.value.map((g) => g.id))
+  const ids = new Set(sections.value.map((g) => collapseKey(g.id)))
   if (allGroupsCollapsed.value) prefs.value.collapsed = prefs.value.collapsed.filter((id) => !ids.has(id))
   else prefs.value.collapsed = [...new Set([...prefs.value.collapsed, ...ids])]
-}
-const projects = computed(() =>
-  [...new Set(allThreads.value.map((t) => t.cwd).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
-)
-function projectLabel(path: string) {
-  const name = project(path)
-  if (projects.value.filter((p) => project(p) === name).length < 2) return name
-  const parts = path.split('/').filter(Boolean)
-  return parts.length > 1 ? parts.slice(-2).join('/') : path
 }
 const draft = computed({
   get: () => (selected.value ? (drafts.value[selected.value] ?? '') : ''),
@@ -666,7 +651,7 @@ function showToast(message: string) {
   }, 2400)
 }
 const libraryThreads = computed(() => (isSavedFilter.value ? savedVisible.value : filtered.value))
-function applyLibrary(ids: string[], action: BatchAction, group: string) {
+function applyLibrary(ids: string[], action: BatchAction) {
   if (!permitted('manage')) return
   const currentIds = new Set(ids)
   const chosen = libraryThreads.value.filter((t) => currentIds.has(t.id))
@@ -675,7 +660,7 @@ function applyLibrary(ids: string[], action: BatchAction, group: string) {
     return
   }
   try {
-    prefs.value = applyBatch(prefs.value, chosen, action, group)
+    prefs.value = applyBatch(prefs.value, chosen, action)
     showLibrary.value = false
     showToast('已应用到 ' + chosen.length + ' 个会话')
   } catch (e) {
@@ -694,158 +679,11 @@ function toggleHide(id: string) {
   closeMenu()
   showToast(hidden ? '已恢复会话' : '已隐藏，可在“隐藏”中恢复')
 }
-function setGroup(id: string, group: string) {
-  if (
-    !allThreads.value.some((t) => t.id === id) ||
-    (group !== UNGROUPED && !prefs.value.groups.some((g) => g.id === group))
-  ) {
-    showToast('会话或分组已变化，请重新选择')
-    return
-  }
-  if (
-    group !== UNGROUPED &&
-    !prefs.value.assignments[id] &&
-    Object.keys(prefs.value.assignments).length >= 2000
-  ) {
-    showToast('会话分组已达容量上限')
-    return
-  }
-  if (group === UNGROUPED) delete prefs.value.assignments[id]
-  else prefs.value.assignments[id] = group
-  prefs.value.collapsed = prefs.value.collapsed.filter((x) => x !== group)
-  closeMenu()
-  showToast('已移动会话')
-}
 function toggleFold(id: string) {
-  if (prefs.value.collapsed.includes(id))
-    prefs.value.collapsed = prefs.value.collapsed.filter((x) => x !== id)
-  else prefs.value.collapsed.push(id)
-}
-function openGroupManager(event: MouseEvent) {
-  groupFocus = event.currentTarget as HTMLElement
-  groupWindow.value = { mode: 'manage' }
-}
-function openMoveGroup() {
-  const id = rowMenu.value
-  if (!id) return
-  groupFocus = menuFocus
-  rowMenu.value = null
-  menuFocus = null
-  groupWindow.value = { mode: 'move', target: id }
-}
-function restoreGroupFocus(threadId?: string) {
-  const prior = groupFocus
-  void nextTick(() => {
-    const row = threadId
-      ? [...document.querySelectorAll<HTMLElement>('.thread-entry')].find(
-          (el) => el.dataset.threadId === threadId,
-        )
-      : undefined
-    const target = prior?.isConnected
-      ? prior
-      : (row?.querySelector<HTMLElement>('.row-more') ?? document.querySelector<HTMLElement>('.group-manage'))
-    target?.focus({ preventScroll: true })
-  })
-}
-function closeGroupWindow(restoreFocus = true) {
-  groupWindow.value = null
-  if (restoreFocus) restoreGroupFocus()
-}
-function moveFromDirectory(id: string) {
-  const target = groupWindow.value?.target
-  if (!target) return
-  closeGroupWindow(false)
-  setGroup(target, id)
-  restoreGroupFocus(target)
-}
-function reorderGroup(id: string, direction: number) {
-  const groups = [...prefs.value.groups]
-  const i = groups.findIndex((g) => g.id === id),
-    target = i + direction
-  if (i < 0 || target < 0 || target >= groups.length) return
-  ;[groups[i], groups[target]] = [groups[target], groups[i]]
-  prefs.value.groups = groups
-}
-function createFromDirectory() {
-  const mode = groupWindow.value?.mode
-  const target = groupWindow.value?.target
-  editGroup(undefined, target, mode)
-}
-function editGroup(id?: string, target?: string, returnTo?: 'manage' | 'move') {
-  groupEditor.value = { id, target, returnTo }
-  groupName.value = id ? (prefs.value.groups.find((g) => g.id === id)?.label ?? '') : ''
-  groupError.value = ''
-  rowMenu.value = null
-  closeGroupWindow(false)
-  void nextTick(() => document.querySelector<HTMLInputElement>('#group-name')?.focus())
-}
-function finishGroupEditor(saved = false) {
-  const editor = groupEditor.value
-  groupEditor.value = null
-  if (editor?.returnTo === 'manage') groupWindow.value = { mode: 'manage' }
-  else if (
-    editor?.returnTo === 'move' &&
-    !saved &&
-    editor.target &&
-    allThreads.value.some((t) => t.id === editor.target)
-  )
-    groupWindow.value = { mode: 'move', target: editor.target }
-  else restoreGroupFocus(editor?.target)
-}
-function saveGroup() {
-  const name = groupName.value.trim()
-  const edit = groupEditor.value
-  if (!edit || !name || name.length > 32) {
-    groupError.value = '请输入 1–32 个字符的分组名'
-    return
-  }
-  if (name === '未分组' || prefs.value.groups.some((g) => g.label === name && g.id !== edit.id)) {
-    groupError.value = '分组名已存在'
-    return
-  }
-  if (edit.target && !allThreads.value.some((t) => t.id === edit.target)) {
-    groupError.value = '目标会话已不可用，请重新选择。'
-    return
-  }
-  if (
-    edit.target &&
-    !prefs.value.assignments[edit.target] &&
-    Object.keys(prefs.value.assignments).length >= 2000
-  ) {
-    groupError.value = '会话分组已达容量上限。'
-    return
-  }
-  let id = edit.id
-  if (id) {
-    const g = prefs.value.groups.find((g) => g.id === id)
-    if (!g) {
-      groupError.value = '该分组已发生变化，请重新打开。'
-      return
-    }
-    g.label = name
-  } else {
-    if (prefs.value.groups.length >= 50) {
-      groupError.value = '最多支持 50 个自定义分组。'
-      return
-    }
-    id = opaqueId()
-    prefs.value.groups.push({ id, label: name })
-  }
-  if (edit.target) setGroup(edit.target, id)
-  prefs.value.collapsed = prefs.value.collapsed.filter((x) => x !== id)
-  finishGroupEditor(true)
-  showToast(edit.id ? '分组已更新' : edit.target ? '分组已创建并移动会话' : '分组已创建')
-}
-function deleteGroup() {
-  const id = groupEditor.value?.id
-  if (!id) return
-  if (!window.confirm('删除此分组？其中会话将移至未分组，不会关闭 Codex。')) return
-  prefs.value.groups = prefs.value.groups.filter((g) => g.id !== id)
-  for (const [thread, group] of Object.entries(prefs.value.assignments))
-    if (group === id) delete prefs.value.assignments[thread]
-  prefs.value.collapsed = prefs.value.collapsed.filter((x) => x !== id)
-  finishGroupEditor(true)
-  showToast('已移除分组，会话保留')
+  const key = collapseKey(id)
+  if (prefs.value.collapsed.includes(key))
+    prefs.value.collapsed = prefs.value.collapsed.filter((x) => x !== key)
+  else prefs.value.collapsed.push(key)
 }
 
 async function api<T>(
@@ -887,9 +725,6 @@ function setLoggedOut() {
   showQueue.value = false
   showOperations.value = false
   showLibrary.value = false
-  groupWindow.value = null
-  groupEditor.value = null
-  groupFocus = null
   showNotifications.value = false
   showWorkspace.value = false
   lifecycleDialog.value = null
@@ -913,7 +748,7 @@ function setLoggedOut() {
   followingLatest.value = true
   loadedOnce = false
   filter.value = 'all'
-  groupFilter.value = ''
+  directoryFilter.value = ''
   sessionDrag.value = null
   catalog.reset()
   catalogLiveKey = ''
@@ -1224,10 +1059,7 @@ async function refresh(skipState = false) {
       resetQuota()
       resetTranscript()
       showLibrary.value = false
-      groupWindow.value = null
-      groupEditor.value = null
-      groupFocus = null
-      groupFilter.value = ''
+      directoryFilter.value = ''
       sessionDrag.value = null
       detail.value = null
       preferenceSync.reset()
@@ -1422,7 +1254,9 @@ async function resumeSaved(id: string) {
     if (!state.value.threads.some((t) => t.id === id)) state.value.threads.push(result.thread)
     savedThreads.value = savedThreads.value.filter((t) => t.id !== id)
     prefs.value.hidden = prefs.value.hidden.filter((x) => x !== id)
-    prefs.value.collapsed = prefs.value.collapsed.filter((x) => x !== groupOf(id))
+    prefs.value.collapsed = prefs.value.collapsed.filter(
+      (x) => x !== collapseKey(directoryId(result.thread.cwd)),
+    )
     if (selected.value === selection) {
       selectFilter('all', true)
       await selectThread(id)
@@ -1573,24 +1407,6 @@ async function createdThread(id: string | null) {
   await refresh()
   if (id && state.value.threads.some((t) => t.id === id)) await selectThread(id)
   showToast('会话已创建，请输入消息')
-}
-function autoGroup() {
-  let moved = 0
-  for (const t of allThreads.value) {
-    if (groupOf(t.id) !== UNGROUPED || !t.cwd) continue
-    if (Object.keys(prefs.value.assignments).length >= 2000) break
-    const label = projectLabel(t.cwd).slice(0, 32)
-    let g = prefs.value.groups.find((x) => x.label === label)
-    if (!g && prefs.value.groups.length < 50) {
-      g = { id: opaqueId(), label }
-      prefs.value.groups.push(g)
-    }
-    if (g) {
-      prefs.value.assignments[t.id] = g.id
-      moved++
-    }
-  }
-  showToast(moved ? '已按项目整理 ' + moved + ' 个会话' : '没有可整理的未分组会话，或已达分组容量')
 }
 function exportVisible() {
   if (
@@ -1829,7 +1645,6 @@ async function lifecycleDone() {
   }
   if (operation?.action === 'delete') {
     const id = operation.thread.id
-    delete prefs.value.assignments[id]
     delete prefs.value.seen[id]
     prefs.value.pins = prefs.value.pins.filter((x) => x !== id)
     prefs.value.manualOrder = prefs.value.manualOrder.filter((x) => x !== id)
@@ -1932,12 +1747,6 @@ function escapeKey(event: KeyboardEvent) {
   } else if (showDevices.value) {
     showDevices.value = false
     event.preventDefault()
-  } else if (groupEditor.value) {
-    finishGroupEditor()
-    event.preventDefault()
-  } else if (groupWindow.value) {
-    closeGroupWindow()
-    event.preventDefault()
   } else if (quickThread.value) {
     closeQuick()
     event.preventDefault()
@@ -1967,9 +1776,6 @@ function visibility() {
 watch(selected, () => {
   error.value = ''
   scheduleRefresh()
-})
-watch(groupTarget, (value) => {
-  if (groupWindow.value?.mode === 'move' && !value) closeGroupWindow()
 })
 watch(menuSummary, (value) => {
   if (rowMenu.value && !value) closeMenu()
@@ -2114,7 +1920,7 @@ function showAttention() {
 }
 function selectFilter(value: typeof filter.value, resetScope = false) {
   if (resetScope) {
-    groupFilter.value = ''
+    directoryFilter.value = ''
     search.value = ''
   }
   filter.value = value
@@ -2125,7 +1931,7 @@ function changeStatusFilter(event: Event) {
   const option = statusOptions.find((item) => item.id === value)
   if (option) selectFilter(option.id)
 }
-watch(groupFilter, () => {
+watch(directoryFilter, () => {
   sessionDrag.value = null
   rowMenu.value = null
 })
@@ -2260,7 +2066,7 @@ function queuedDone(text: string) {
           <path d="m15 15 5 5" /></svg
         ><input
           v-model="search"
-          :placeholder="isSavedFilter ? '搜索历史标题或会话 ID' : '搜索会话、分组、项目或消息'"
+          :placeholder="isSavedFilter ? '搜索历史标题或会话 ID' : '搜索会话、工作目录或消息'"
           aria-label="搜索会话"
         /><button v-if="search" title="清空搜索" @click="search = ''">×</button>
       </div>
@@ -2283,9 +2089,13 @@ function queuedDone(text: string) {
             {{ option.label }}
           </option>
         </select>
-        <select aria-label="按分组筛选" v-model="groupFilter" :class="{ 'filter-selected': !!groupFilter }">
-          <option value="">全部分组</option>
-          <option v-for="group in directoryEntries" :key="group.id" :value="group.id">
+        <select
+          aria-label="按工作目录筛选"
+          v-model="directoryFilter"
+          :class="{ 'filter-selected': !!directoryFilter }"
+        >
+          <option value="">全部目录</option>
+          <option v-for="group in directoryEntries" :key="group.id" :value="group.id" :title="group.path">
             {{ group.label }}
           </option>
         </select>
@@ -2293,9 +2103,6 @@ function queuedDone(text: string) {
       <div class="list-meta group-toolbar">
         <span v-if="isSavedFilter">{{ filter === 'archived' ? '已归档' : '已保存 · 未加载' }}</span>
         <div class="list-actions" role="group" aria-label="会话整理操作">
-          <button v-if="!isSavedFilter" class="group-add group-manage" @click="openGroupManager">
-            分组管理
-          </button>
           <button v-if="permitted('manage')" class="group-add" @click="showLibrary = true">批量整理</button>
           <button
             v-if="!isSavedFilter && prefs.manualOrder.length && permitted('manage')"
@@ -2308,8 +2115,8 @@ function queuedDone(text: string) {
           <button
             v-if="foldableGroups && sections.length"
             class="outline fold-all"
-            :title="allGroupsCollapsed ? '展开全部分组' : '折叠全部分组'"
-            :aria-label="allGroupsCollapsed ? '展开全部分组' : '折叠全部分组'"
+            :title="allGroupsCollapsed ? '展开全部目录' : '折叠全部目录'"
+            :aria-label="allGroupsCollapsed ? '展开全部目录' : '折叠全部目录'"
             @click="toggleAllGroups"
           >
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
@@ -2327,8 +2134,8 @@ function queuedDone(text: string) {
       </button>
       <div v-if="isSavedFilter" class="thread-list saved-list">
         <p class="saved-intro">已归档的会话可以取消归档或永久删除。取消归档不会自动开始任务。</p>
-        <p v-if="groupFilter && savedCursor" class="muted small saved-group-notice">
-          分组筛选基于当前归档页，可继续加载更多。
+        <p v-if="directoryFilter && savedCursor" class="muted small saved-group-notice">
+          目录筛选基于当前归档页，可继续加载更多。
         </p>
         <p v-if="savedError" class="saved-error" role="alert">{{ savedError }}</p>
         <div v-for="t in savedVisible" :key="t.id" class="saved-entry" :data-saved-thread-id="t.id">
@@ -2382,7 +2189,7 @@ function queuedDone(text: string) {
             :collapsed="isCollapsed(group.id)"
             :foldable="foldableGroups"
             :selected="group.threads.some((t) => t.id === selected)"
-            :ungrouped="group.id === UNGROUPED"
+            :path="group.path"
             @toggle="toggleFold(group.id)"
           />
           <div
@@ -2398,12 +2205,7 @@ function queuedDone(text: string) {
               :hidden="isHidden(t.id)"
               :unread="isUnread(t)"
               :initials="initials(t)"
-              :project="project(t.cwd)"
-              :group-label="
-                group.kind !== 'folder' && !groupFilter && groupOf(t.id) !== UNGROUPED
-                  ? groupLabel(t.id)
-                  : undefined
-              "
+              :project="directoryLabel(t.cwd)"
               :status-text="statusText(t)"
               :time="formatTime(sessionTime(t))"
               :menu-open="rowMenu === t.id"
@@ -2545,11 +2347,7 @@ function queuedDone(text: string) {
           <span>工作目录</span><strong>{{ current.cwd }}</strong>
         </div>
         <div>
-          <span>分组 · 显示</span
-          ><strong
-            >{{ groupOptions.find((g) => g.id === groupOf(current!.id))?.label }} ·
-            {{ isHidden(current.id) ? '隐藏' : '显示' }}</strong
-          >
+          <span>列表显示</span><strong>{{ isHidden(current.id) ? '隐藏' : '显示' }}</strong>
         </div>
         <div class="info-actions">
           <button class="outline" @click="togglePin(current.id)">
@@ -2912,21 +2710,6 @@ function queuedDone(text: string) {
               永久删除会话
             </button>
           </div>
-          <button class="menu-action move-group-action" @click="openMoveGroup">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-              <path
-                d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"
-                stroke-linejoin="round"
-              />
-            </svg>
-            <span>移动分组</span>
-            <span
-              class="move-group-current"
-              :title="groupOptions.find((g) => g.id === groupOf(menuSummary!.id))?.label"
-              >{{ groupOptions.find((g) => g.id === groupOf(menuSummary!.id))?.label }}</span
-            >
-            <span class="menu-arrow" aria-hidden="true">›</span>
-          </button>
         </div>
       </section>
     </div>
@@ -2985,7 +2768,6 @@ function queuedDone(text: string) {
     <SessionLibrary
       v-if="showLibrary"
       :threads="libraryThreads"
-      :groups="groupOptions"
       :scope="isSavedFilter ? '当前归档页' : '当前会话筛选'"
       :restricted="state.restricted"
       @close="showLibrary = false"
@@ -3027,38 +2809,6 @@ function queuedDone(text: string) {
       @done="lifecycleDone"
     />
     <DevicesPanel v-if="showDevices" @close="showDevices = false" />
-    <GroupDirectory
-      v-if="groupWindow && (groupWindow.mode === 'manage' || groupTarget)"
-      :entries="directoryEntries"
-      :mode="groupWindow.mode"
-      :target-title="groupTarget?.title"
-      :current-group="groupTarget ? groupOf(groupTarget.id) : undefined"
-      :can-create="prefs.groups.length < 50"
-      @close="closeGroupWindow()"
-      @create="createFromDirectory"
-      @edit="editGroup($event, undefined, 'manage')"
-      @reorder="reorderGroup"
-      @move="moveFromDirectory"
-      @auto-group="autoGroup"
-    />
-    <div v-if="groupEditor" class="modal-scrim" @click.self="finishGroupEditor()">
-      <section class="dialog group-dialog" role="dialog" aria-modal="true" aria-labelledby="group-title">
-        <header class="dialog-header">
-          <h2 id="group-title">{{ groupEditor.id ? '编辑分组' : '新建分组' }}</h2>
-          <button class="dialog-close icon-btn" @click="finishGroupEditor()" title="关闭">×</button>
-        </header>
-        <form class="dialog-body group-form" @submit.prevent="saveGroup">
-          <label for="group-name">分组名称</label
-          ><input id="group-name" v-model="groupName" maxlength="32" placeholder="例如：正在开发、待跟进" />
-          <p v-if="groupError" class="error">{{ groupError }}</p>
-          <div class="group-form-actions">
-            <button v-if="groupEditor.id" type="button" class="outline stop" @click="deleteGroup">
-              删除分组</button
-            ><button type="submit" class="primary">保存分组</button>
-          </div>
-        </form>
-      </section>
-    </div>
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>
   </div>
 </template>

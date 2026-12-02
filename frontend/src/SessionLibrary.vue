@@ -1,16 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { ThreadSummary } from './types'
-import type { Group } from './preferences'
 import { MAX_BATCH, type BatchAction } from './sessionSelection'
-const props = defineProps<{ threads: ThreadSummary[]; groups: Group[]; scope: string; restricted: boolean }>()
-const emit = defineEmits<{ close: []; apply: [ids: string[], action: BatchAction, group: string] }>()
+const props = defineProps<{ threads: ThreadSummary[]; scope: string; restricted: boolean }>()
+const emit = defineEmits<{ close: []; apply: [ids: string[], action: BatchAction] }>()
 const chosen = ref<string[]>([]),
   source = ref(''),
   query = ref(''),
   order = ref('latest'),
-  action = ref<BatchAction>('pin'),
-  group = ref('ungrouped')
+  action = ref<BatchAction>('pin')
 const sources = computed(() => [...new Set(props.threads.map((t) => t.source))])
 const filtered = computed(() =>
   props.threads
@@ -28,7 +26,7 @@ watch(filtered, (list) => {
   chosen.value = chosen.value.filter((id) => ids.has(id))
 })
 function apply() {
-  emit('apply', chosen.value, action.value, group.value)
+  emit('apply', chosen.value, action.value)
 }
 </script>
 <template>
@@ -80,10 +78,6 @@ function apply() {
             <option value="hide">隐藏</option>
             <option value="show">恢复显示</option>
             <option value="seen">标记已读</option>
-            <option value="group">移动分组</option>
-          </select>
-          <select v-if="action === 'group'" v-model="group" aria-label="批量目标分组">
-            <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.label }}</option>
           </select>
         </div>
         <p class="muted small">
