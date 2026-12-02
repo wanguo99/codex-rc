@@ -1,6 +1,6 @@
 """Public response contracts; upstream fields are projected before reaching the API."""
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Any
 
 
@@ -46,20 +46,35 @@ class StateResponse(BaseModel):
     threads: list[ThreadSummary]
 
 
+class ItemView(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    id: str
+    type: str
+    startedAtMs: int | None = None
+    completedAtMs: int | None = None
+
+
+class TurnView(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    id: str
+    items: list[ItemView]
+    actualModel: str | None = None
+
+
 class ThreadDetail(ThreadSummary):
-    turns: list[dict[str, Any]]
+    turns: list[TurnView]
     pending: list[dict[str, Any]]
     historyCursor: str | None = None
     historyTruncated: bool = False
 
 
 class TranscriptPage(BaseModel):
-    turns: list[dict[str, Any]]
+    turns: list[TurnView]
     nextCursor: str | None = None
 
 
 class ActivityPage(BaseModel):
-    items: list[dict[str, Any]]
+    items: list[ItemView]
     nextCursor: str | None = None
 
 

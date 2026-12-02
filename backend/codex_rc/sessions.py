@@ -26,6 +26,7 @@ from .domain import (
     ThreadState,
     trim,
     display_item,
+    merge_item_timing,
     display_turn,
     has_activity,
     item_field,
@@ -547,7 +548,7 @@ class SessionManager:
         for entry in reversed(result.get("data", [])):
             if entry.get("turnId") != turn_id:
                 continue
-            item = display_item(entry.get("item") or {})
+            item = display_item(entry.get("item") or {}, entry)
             if item:
                 if entry.get("outputDeferred"):
                     item["truncatedOutput"] = True
@@ -602,7 +603,7 @@ class SessionManager:
                     continue
                 if view == "activity" and typ not in ACTIVITY_ITEM_TYPES:
                     continue
-                item = display_item(raw_item)
+                item = display_item(raw_item, entry)
                 if (
                     item is None
                     or (view == "messages" and not item.get("text"))
@@ -630,6 +631,7 @@ class SessionManager:
                     "startedAt": cached.get("startedAt")
                     or (started_ms / 1000 if isinstance(started_ms, (int, float)) else None),
                     "completedAt": cached.get("completedAt"),
+                    "actualModel": cached.get("actualModel"),
                     "items": [],
                     **(
                         {"hasActivity": entry_turn in activity_turns or not cached or has_activity(cached)}
@@ -640,7 +642,7 @@ class SessionManager:
             )
             # Live items may contain more recent streaming content than the stored history.
             latest = next((i for i in cached.get("items", []) if i["id"] == item["id"]), None)
-            turn["items"].append(latest or item)
+            turn["items"].append(merge_item_timing(item, latest) if latest else item)
         return {"turns": list(turns.values()), "nextCursor": next_cursor}
 
     async def turn_activity(self, ident: str, turn_id: str, cursor: str | None, limit: int) -> dict:

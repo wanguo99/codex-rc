@@ -751,9 +751,7 @@ export interface components {
     /** ActivityPage */
     ActivityPage: {
       /** Items */
-      items: {
-        [key: string]: unknown
-      }[]
+      items: components['schemas']['ItemView'][]
       /** Nextcursor */
       nextCursor?: string | null
     }
@@ -797,6 +795,19 @@ export interface components {
       expectedTurnId: string
       /** Operationid */
       operationId?: string | null
+    }
+    /** ItemView */
+    ItemView: {
+      /** Completedatms */
+      completedAtMs?: number | null
+      /** Id */
+      id: string
+      /** Startedatms */
+      startedAtMs?: number | null
+      /** Type */
+      type: string
+    } & {
+      [key: string]: unknown
     }
     /** LifecycleBody */
     LifecycleBody: {
@@ -1045,9 +1056,7 @@ export interface components {
         [key: string]: unknown
       } | null
       /** Turns */
-      turns: {
-        [key: string]: unknown
-      }[]
+      turns: components['schemas']['TurnView'][]
       /** Updatedat */
       updatedAt: number
     }
@@ -1111,9 +1120,18 @@ export interface components {
       /** Nextcursor */
       nextCursor?: string | null
       /** Turns */
-      turns: {
-        [key: string]: unknown
-      }[]
+      turns: components['schemas']['TurnView'][]
+    }
+    /** TurnView */
+    TurnView: {
+      /** Actualmodel */
+      actualModel?: string | null
+      /** Id */
+      id: string
+      /** Items */
+      items: components['schemas']['ItemView'][]
+    } & {
+      [key: string]: unknown
     }
   }
   responses: never

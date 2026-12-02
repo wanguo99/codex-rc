@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { Answer, Pending, Question } from './types'
-const props = defineProps<{ request: Pending; disabled: boolean }>()
+const props = defineProps<{ request: Pending; disabled: boolean; index?: number; total?: number }>()
 const emit = defineEmits<{ answer: [Answer] }>()
+const collapsed = ref(false)
 const choice = ref(-1)
 const values = ref<Record<string, string>>({})
 const selections = ref<Record<string, number>>({})
@@ -73,84 +74,94 @@ function submitQuestions() {
     <div class="request-heading">
       <span class="red-dot"></span><strong>{{ request.title }}</strong
       ><span class="request-caption">{{ request.submitted ? '已提交，等待确认' : '等待你的处理' }}</span>
-    </div>
-    <p v-if="request.contextIncomplete" class="error">审批信息不完整，请在原终端核对后处理。</p>
-    <p v-if="request.grantRoot" class="mono small">请求写入范围：{{ request.grantRoot }}</p>
-    <p v-if="request.reason" class="request-reason">{{ request.reason }}</p>
-    <p v-if="request.cwd" class="mono muted small">{{ request.cwd }}</p>
-    <pre v-if="request.command" class="request-code">{{ request.command }}</pre>
-    <pre v-if="request.networkContext" class="request-code">{{
-      JSON.stringify(request.networkContext, null, 2)
-    }}</pre>
-    <pre v-if="request.permissions" class="request-code">{{
-      JSON.stringify(request.permissions, null, 2)
-    }}</pre>
-    <div v-if="request.fileChanges" class="request-files">
-      <b>待修改文件</b>
-      <pre class="request-code">{{ request.fileChanges }}</pre>
-    </div>
-    <details v-if="request.diff" class="request-diff">
-      <summary>查看修改 Diff</summary>
-      <pre class="request-code">{{ request.diff }}</pre>
-    </details>
-    <div
-      v-if="request.options.length"
-      class="option-list"
-      tabindex="0"
-      role="group"
-      aria-label="审批选项"
-      @keydown="optionsKey"
-    >
       <button
-        v-for="(option, i) in request.options"
-        :key="option"
-        class="option"
-        :class="{ chosen: choice === i }"
-        :disabled="!ready"
-        @focus="choice = i"
-        @click="choose(option)"
+        v-if="(total ?? 0) > 1 || collapsed"
+        class="outline"
+        :aria-expanded="!collapsed"
+        @click="collapsed = !collapsed"
       >
-        <span class="option-indicator">{{ choice === i ? '›' : '' }}</span><span>{{
-          labels[option] ?? option
-        }}</span
-        ><span v-if="choice === i" class="keycap">↵</span>
+        {{ collapsed ? '展开请求' : '折叠请求' }}
       </button>
-      <small class="muted">↑ ↓ 选择 · Enter 确认（需聚焦选项）</small>
     </div>
-    <div v-if="request.questions?.length" class="question-list">
-      <div
-        v-for="q in request.questions"
-        :key="q.id"
-        class="question"
-        tabindex="0"
-        @keydown="questionKey($event, q)"
-      >
-        <div class="muted small">{{ q.header }}</div>
-        <p>{{ q.question }}</p>
-        <button
-          v-for="(o, i) in q.options ?? []"
-          :key="o.label"
-          class="option question-option"
-          :class="{ chosen: values[q.id] === o.label }"
-          :disabled="!ready"
-          @click="select(q, i)"
-        >
-          <span class="option-indicator">{{ values[q.id] === o.label ? '●' : '○' }}</span><span
-            ><b>{{ o.label }}</b
-            ><small>{{ o.description }}</small></span
-          >
-        </button>
-        <input
-          v-if="q.isOther || !q.options?.length"
-          v-model="values[q.id]"
-          :type="q.isSecret ? 'password' : 'text'"
-          :disabled="!ready"
-          placeholder="输入答案"
-          @keydown.enter.prevent="submitQuestions"
-          autocomplete="off"
-        />
+    <div v-show="!collapsed">
+      <p v-if="request.contextIncomplete" class="error">审批信息不完整，请在原终端核对后处理。</p>
+      <p v-if="request.grantRoot" class="mono small">请求写入范围：{{ request.grantRoot }}</p>
+      <p v-if="request.reason" class="request-reason">{{ request.reason }}</p>
+      <p v-if="request.cwd" class="mono muted small">{{ request.cwd }}</p>
+      <pre v-if="request.command" class="request-code">{{ request.command }}</pre>
+      <pre v-if="request.networkContext" class="request-code">{{
+        JSON.stringify(request.networkContext, null, 2)
+      }}</pre>
+      <pre v-if="request.permissions" class="request-code">{{
+        JSON.stringify(request.permissions, null, 2)
+      }}</pre>
+      <div v-if="request.fileChanges" class="request-files">
+        <b>待修改文件</b>
+        <pre class="request-code">{{ request.fileChanges }}</pre>
       </div>
-      <button class="primary" :disabled="!ready || !allAnswered" @click="submitQuestions">提交答案</button>
+      <details v-if="request.diff" class="request-diff">
+        <summary>查看修改 Diff</summary>
+        <pre class="request-code">{{ request.diff }}</pre>
+      </details>
+      <div
+        v-if="request.options.length"
+        class="option-list"
+        tabindex="0"
+        role="group"
+        aria-label="审批选项"
+        @keydown="optionsKey"
+      >
+        <button
+          v-for="(option, i) in request.options"
+          :key="option"
+          class="option"
+          :class="{ chosen: choice === i }"
+          :disabled="!ready"
+          @focus="choice = i"
+          @click="choose(option)"
+        >
+          <span class="option-indicator">{{ choice === i ? '›' : '' }}</span><span>{{
+            labels[option] ?? option
+          }}</span
+          ><span v-if="choice === i" class="keycap">↵</span>
+        </button>
+        <small class="muted">↑ ↓ 选择 · Enter 确认（需聚焦选项）</small>
+      </div>
+      <div v-if="request.questions?.length" class="question-list">
+        <div
+          v-for="q in request.questions"
+          :key="q.id"
+          class="question"
+          tabindex="0"
+          @keydown="questionKey($event, q)"
+        >
+          <div class="muted small">{{ q.header }}</div>
+          <p>{{ q.question }}</p>
+          <button
+            v-for="(o, i) in q.options ?? []"
+            :key="o.label"
+            class="option question-option"
+            :class="{ chosen: values[q.id] === o.label }"
+            :disabled="!ready"
+            @click="select(q, i)"
+          >
+            <span class="option-indicator">{{ values[q.id] === o.label ? '●' : '○' }}</span><span
+              ><b>{{ o.label }}</b
+              ><small>{{ o.description }}</small></span
+            >
+          </button>
+          <input
+            v-if="q.isOther || !q.options?.length"
+            v-model="values[q.id]"
+            :type="q.isSecret ? 'password' : 'text'"
+            :disabled="!ready"
+            placeholder="输入答案"
+            @keydown.enter.prevent="submitQuestions"
+            autocomplete="off"
+          />
+        </div>
+        <button class="primary" :disabled="!ready || !allAnswered" @click="submitQuestions">提交答案</button>
+      </div>
     </div>
   </section>
 </template>

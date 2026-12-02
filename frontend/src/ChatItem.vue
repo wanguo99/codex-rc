@@ -2,9 +2,18 @@
 import { computed, ref } from 'vue'
 import type { Item } from './types'
 import MessageContent from './MessageContent.vue'
+import MessageTimestamp from './MessageTimestamp.vue'
 import { copyText } from './markdown'
 import { request } from './api'
-const props = defineProps<{ item: Item; time?: string; threadId?: string; turnId?: string }>()
+const props = defineProps<{
+  item: Item
+  time?: string
+  threadId?: string
+  turnId?: string
+  actualModel?: string | null
+  match?: boolean
+  messageAnchor?: string
+}>()
 const copied = ref(false)
 const labels: Record<string, string> = {
   commandExecution: '命令执行',
@@ -60,17 +69,35 @@ async function copy() {
 }
 </script>
 <template>
-  <div v-if="item.type === 'userMessage'" class="message user">
+  <div
+    v-if="item.type === 'userMessage'"
+    class="message user"
+    :data-message-key="messageAnchor"
+    :class="{ 'message-match': match }"
+  >
     <div class="message-meta">
-      你 <span>{{ time }}</span><button class="copy-message" title="复制消息" @click="copy">
+      你 <MessageTimestamp :started-at-ms="item.startedAtMs" :completed-at-ms="item.completedAtMs" /><button
+        class="copy-message"
+        title="复制消息"
+        @click="copy"
+      >
         {{ copied ? '已复制' : '复制' }}
       </button>
     </div>
     <div class="bubble">{{ shownText }}</div>
   </div>
-  <div v-else-if="item.type === 'agentMessage' && item.text" class="message agent">
+  <div
+    v-else-if="item.type === 'agentMessage' && item.text"
+    class="message agent"
+    :data-message-key="messageAnchor"
+    :class="{ 'message-match': match }"
+  >
     <div class="message-meta">
       <span class="mini-mark">&gt;_</span> Codex
+      <MessageTimestamp :started-at-ms="item.startedAtMs" :completed-at-ms="item.completedAtMs" />
+      <span v-if="actualModel" class="message-model" :title="'该轮重路由模型：' + actualModel">{{
+        actualModel
+      }}</span>
       <button class="copy-message" title="复制消息" @click="copy">{{ copied ? '已复制' : '复制' }}</button>
     </div>
     <div class="bubble"><MessageContent :text="shownText" /></div>

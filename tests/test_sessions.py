@@ -10,6 +10,7 @@ from websockets.asyncio.server import unix_serve
 
 from codex_rc.sessions import QUESTION, PERMISSION, Conflict, Pending, SessionManager, ThreadState
 from codex_rc.rpc import RpcError
+from extension_fixtures import FIXTURE_TIME, chat_entries
 
 T = "test-thread"
 OTHER = "other-thread"
@@ -29,6 +30,61 @@ def metadata(ident=T, status=None):
 
 
 class StateTests(unittest.TestCase):
+    def test_individual_item_times_survive_live_delta_and_late_start(self):
+        s = ThreadState(T, metadata())
+        for entry in chat_entries()[:2]:
+            s.apply(
+                {"method": "item/started", "params": {k: v for k, v in entry.items() if k != "completedAtMs"}}
+            )
+        s.apply(
+            {
+                "method": "item/agentMessage/delta",
+                "params": {"turnId": "fixture-turn", "itemId": "reply", "delta": "more"},
+            }
+        )
+        s.apply(
+            {
+                "method": "item/completed",
+                "params": {
+                    "turnId": "fixture-turn",
+                    "item": {"id": "reply", "type": "agentMessage", "text": "Final"},
+                    "completedAtMs": FIXTURE_TIME + 2500,
+                },
+            }
+        )
+        s.apply(
+            {
+                "method": "item/started",
+                "params": {
+                    "turnId": "fixture-turn",
+                    "item": {"id": "reply", "type": "agentMessage", "text": ""},
+                    "startedAtMs": FIXTURE_TIME + 1000,
+                },
+            }
+        )
+        s.apply(
+            {
+                "method": "item/agentMessage/delta",
+                "params": {"turnId": "fixture-turn", "itemId": "reply", "delta": " stale"},
+            }
+        )
+        prompt, reply = s.turns["fixture-turn"]["items"]
+        self.assertEqual(prompt["startedAtMs"], FIXTURE_TIME)
+        self.assertEqual(reply["startedAtMs"], FIXTURE_TIME + 1000)
+        self.assertEqual(reply["completedAtMs"], FIXTURE_TIME + 2500)
+        self.assertEqual(reply["text"], "Final")
+        s.hydrate(
+            {
+                "data": [
+                    {
+                        "id": "fixture-turn",
+                        "items": [{"id": "reply", "type": "agentMessage", "text": "Final"}],
+                    }
+                ]
+            }
+        )
+        self.assertEqual(s.turns["fixture-turn"]["items"][0]["startedAtMs"], FIXTURE_TIME + 1000)
+
     def test_message_view_omits_activity_payload_without_losing_interactions(self):
         s = ThreadState(T, metadata())
         s.absorb_turn(
@@ -356,6 +412,25 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(m.rpc.call.call_args_list[-1].args[1]["turnId"], "turn")
         with self.assertRaises(KeyError):
             await m.turn_activity(OTHER, "turn", None, 2)
+
+    async def test_transcript_preserves_per_item_times_when_live_cache_lacks_them(self):
+        from unittest.mock import AsyncMock
+
+        m = SessionManager(Path("/unused"), frozenset({T}))
+        s = ThreadState(T, metadata())
+        m.states[T] = s
+        s.put_item("fixture-turn", {"id": "reply", "type": "agentMessage", "text": "Live fixture"})
+        m.connected = True
+        m.rpc = AsyncMock()
+        m.rpc.call.return_value = {"data": list(reversed(chat_entries())), "nextCursor": None}
+        data = await m.transcript(T, None, 30, "messages")
+        items = {i["id"]: i for i in data["turns"][0]["items"]}
+        self.assertEqual(items["prompt"]["startedAtMs"], FIXTURE_TIME)
+        self.assertEqual(items["reply"]["startedAtMs"], FIXTURE_TIME + 1000)
+        self.assertEqual(items["reply"]["text"], "Live fixture")
+        self.assertNotIn("startedAtMs", items["next"])
+        self.assertEqual(items["next"]["completedAtMs"], FIXTURE_TIME + 4000)
+        self.assertNotIn("startedAtMs", items["unknown"])
 
     async def test_transcript_pages_are_bounded_chronological_and_item_anchored(self):
         from unittest.mock import AsyncMock

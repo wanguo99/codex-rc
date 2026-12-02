@@ -33,12 +33,15 @@ export interface Item {
   output?: string
   exitCode?: number | null
   durationMs?: number | null
+  startedAtMs?: number | null
+  completedAtMs?: number | null
   truncatedText?: boolean
   truncatedOutput?: boolean
 }
 export interface Turn {
   id: string
   status: string
+  actualModel?: string | null
   startedAt?: number | null
   completedAt?: number | null
   items: Item[]

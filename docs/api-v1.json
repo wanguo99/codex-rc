@@ -5,8 +5,7 @@
         "properties": {
           "items": {
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/ItemView"
             },
             "title": "Items",
             "type": "array"
@@ -182,6 +181,47 @@
           "expectedTurnId"
         ],
         "title": "Interrupt",
+        "type": "object"
+      },
+      "ItemView": {
+        "additionalProperties": true,
+        "properties": {
+          "completedAtMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completedatms"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "startedAtMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedatms"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "ItemView",
         "type": "object"
       },
       "LifecycleBody": {
@@ -974,8 +1014,7 @@
           },
           "turns": {
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/TurnView"
             },
             "title": "Turns",
             "type": "array"
@@ -1235,8 +1274,7 @@
           },
           "turns": {
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/TurnView"
             },
             "title": "Turns",
             "type": "array"
@@ -1246,6 +1284,39 @@
           "turns"
         ],
         "title": "TranscriptPage",
+        "type": "object"
+      },
+      "TurnView": {
+        "additionalProperties": true,
+        "properties": {
+          "actualModel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actualmodel"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ItemView"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "items"
+        ],
+        "title": "TurnView",
         "type": "object"
       }
     }

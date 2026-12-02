@@ -77,7 +77,23 @@ def item_field(item: dict, field: str) -> str | None:
     return None
 
 
-def display_item(item: dict) -> dict | None:
+def item_timing(*sources: dict) -> dict:
+    """Only project producer timestamps, in milliseconds; never infer from turn time."""
+    result = {}
+    for source in sources:
+        for key in ("startedAtMs", "completedAtMs"):
+            value = source.get(key)
+            if type(value) is int and 0 <= value <= 8_640_000_000_000_000:
+                result[key] = value
+    return result
+
+
+def merge_item_timing(old: dict, new: dict) -> dict:
+    # Historical detail and live deltas often omit timing. Preserve recorded facts.
+    return new | item_timing(new, old)
+
+
+def display_item(item: dict, envelope: dict | None = None) -> dict | None:
     typ = item.get("type")
     ident = item.get("id")
     if not ident:
@@ -87,7 +103,9 @@ def display_item(item: dict) -> dict | None:
         return None
     output = item_field(item, "output")
     text_limit = 6000 if typ == "commandExecution" else MAX_TEXT
-    base = {"id": ident, "type": typ, "status": item.get("status"), "text": text[:text_limit]}
+    base = {"id": ident, "type": typ, "status": item.get("status"), "text": text[:text_limit]} | item_timing(
+        item, envelope or {}
+    )
     if typ == "agentMessage":
         base["contentVersion"] = hashlib.blake2s((ident + "\0" + text).encode(), digest_size=12).hexdigest()
     if len(text) > text_limit:
@@ -280,7 +298,7 @@ class ThreadState:
             "modelProvider": self.settings.get("modelProvider", m.get("modelProvider")),
             "serviceTier": self.settings.get("serviceTier"),
             "gitBranch": (m.get("gitInfo") or {}).get("branch"),
-            "actualModel": self.rerouted_model,
+            "actualModel": self.rerouted_model if self.active_turn else None,
             "tokenUsage": self.token_usage,
             "contextRemainingPercent": context_remaining(self.token_usage),
             "updatedAt": activity_at,
@@ -372,7 +390,7 @@ class ThreadState:
         items = turn["items"]
         for i, old in enumerate(items):
             if old["id"] == item["id"]:
-                items[i] = item
+                items[i] = merge_item_timing(old, item)
                 if prune:
                     self.prune()
                 return
@@ -417,11 +435,22 @@ class ThreadState:
                 break
 
     def hydrate(self, page: dict) -> None:
+        previous = self.turns.copy()
         self.turns.clear()
         self.history_truncated = False
         self.active_turn = None
         for turn in reversed(page.get("data", [])):
             self.absorb_turn(turn)
+            current = self.turns.get(turn.get("id"))
+            old = previous.get(turn.get("id"), {})
+            if current is not None:
+                if old.get("actualModel"):
+                    current["actualModel"] = old["actualModel"]
+                old_items = {i["id"]: i for i in old.get("items", [])}
+                current["items"] = [
+                    merge_item_timing(old_items.get(i["id"], {}), i) for i in current["items"]
+                ]
+        self.rerouted_model = self.turns.get(self.active_turn, {}).get("actualModel")
         self.cursor = page.get("nextCursor")
 
     def apply(self, msg: dict) -> None:
@@ -445,8 +474,17 @@ class ThreadState:
                 self.rerouted_model = None
                 self.metadata["status"] = {"type": "active", "activeFlags": []}
         elif method in ("item/started", "item/completed"):
-            item = display_item(p.get("item", {}))
+            item = display_item(p.get("item", {}), p)
             if item and p.get("turnId"):
+                old = next(
+                    (i for i in self.turns.get(p["turnId"], {}).get("items", []) if i["id"] == item["id"]), {}
+                )
+                # A late start must not replace a completed reply with an empty initial item.
+                if method == "item/started" and (
+                    old.get("completedAtMs") is not None
+                    or len(old.get("text") or "") > len(item.get("text") or "")
+                ):
+                    item = merge_item_timing(item, old)
                 self.put_item(p["turnId"], item)
         elif method in ("item/agentMessage/delta", "item/plan/delta", "item/commandExecution/outputDelta"):
             ident, turn_id = p.get("itemId"), p.get("turnId")
@@ -463,6 +501,8 @@ class ThreadState:
                 (x for x in turn["items"] if x["id"] == ident),
                 {"id": ident, "type": typ, "text": "", "status": "inProgress"},
             )
+            if item.get("completedAtMs") is not None:
+                return
             combined = str(item.get(field_name, "")) + str(p.get("delta") or "")
             item[field_name] = trim(combined)
             if typ == "agentMessage":
@@ -483,7 +523,11 @@ class ThreadState:
             usage = p.get("tokenUsage") or {}
             self.token_usage = {k: usage[k] for k in ("last", "total", "modelContextWindow") if k in usage}
         elif method == "model/rerouted":
+            turn = self.turns.get(p.get("turnId"))
+            model = p.get("toModel")
+            if turn is not None and isinstance(model, str) and model:
+                turn["actualModel"] = model
             if p.get("turnId") == self.active_turn:
-                self.rerouted_model = p.get("toModel")
+                self.rerouted_model = model
         elif method == "thread/name/updated":
             self.metadata["name"] = p.get("threadName") or p.get("name")

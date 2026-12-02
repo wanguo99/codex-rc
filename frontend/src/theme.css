@@ -463,3 +463,100 @@
 [data-theme='dark'] .session-statusbar .status-link.offline {
   color: #ffadb4;
 }
+
+/* Message-local timing and search, independent of turn separators. */
+.message-meta {
+  flex-wrap: wrap;
+}
+.message-meta .message-timestamp {
+  font: inherit;
+  font-weight: 450;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  padding: 2px 3px;
+}
+.message-meta .timestamp-unknown,
+.message-meta .timestamp-full,
+.message-meta .message-model {
+  color: var(--muted);
+}
+.message-meta .timestamp-full {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.message-search {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-soft);
+  flex: none;
+}
+.message-search-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.message-search-controls input {
+  flex: 1;
+  min-width: 0;
+}
+.message-search-controls button {
+  flex: none;
+}
+.message-match .bubble {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.header-search {
+  flex: none;
+}
+@media (max-width: 760px) {
+  .header-search {
+    padding: 6px;
+    font-size: 12px;
+  }
+  .message-search {
+    padding: 6px 8px;
+  }
+}
+
+.composer .composer-input textarea {
+  min-height: 34px;
+  max-height: 160px;
+  resize: none;
+  overflow-y: auto;
+}
+.composer-input {
+  position: relative;
+}
+.template-toggle {
+  font-size: 12px;
+  padding: 3px 8px;
+}
+.template-panel {
+  max-height: 160px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.template-actions,
+.template-row {
+  display: flex;
+  gap: 6px;
+  margin: 5px 0;
+  align-items: center;
+}
+.template-row .template-text {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  min-width: 0;
+}
+.request-heading {
+  flex-wrap: wrap;
+}

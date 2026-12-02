@@ -232,10 +232,11 @@ onBeforeUnmount(() => clearInterval(timer))
         <p v-if="loading" class="muted">正在读取后台数据…</p>
         <template v-if="panel === 'model'"
           ><p class="muted small">
-            当前配置：{{ thread.model ?? '未知' }} ·
+            后续轮次配置：{{ thread.model ?? '未知' }} ·
             {{ thread.reasoningEffort ?? '默认' }}。修改影响后续轮次，不中断当前任务。
           </p>
           <p v-if="thread.actualModel">本轮重路由至：{{ thread.actualModel }}</p>
+          <p v-else-if="thread.activeTurnId" class="muted small">当前实际运行模型未由协议单独确认。</p>
           <label
             >模型<select
               aria-label="模型"

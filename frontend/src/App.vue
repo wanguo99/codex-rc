@@ -17,6 +17,9 @@ import { loadAppearance, saveAppearance, type Appearance } from './appearance'
 import { usePreferencesSync } from './preferencesSync'
 import { request, ApiError, clearOperations, setOperationScope, opaqueId } from './api'
 import ChatItem from './ChatItem.vue'
+import ComposerInput from './ComposerInput.vue'
+import MessageSearchPanel from './MessageSearchPanel.vue'
+import { findMessages, messageKey } from './messageSearch'
 import { copyText } from './markdown'
 import { loadPreferences, savePreferences, UNGROUPED } from './preferences'
 import {
@@ -46,6 +49,8 @@ const selected = ref<string | null>(null),
   detail = ref<ThreadDetail | null>(null),
   search = ref(''),
   error = ref('')
+let draftGeneration = 0
+const templates = ref<string[]>([])
 const drafts = ref<Record<string, string>>({}),
   sending = ref(false),
   answering = ref(false),
@@ -134,7 +139,48 @@ let transcriptGeneration = 0,
   previousScrollTop = 0,
   adjustingHistory = false,
   touchStartY: number | null = null
+const messageSearchOpen = ref(false),
+  messageQuery = ref(''),
+  activeMatch = ref('')
+const messageMatches = computed(() => findMessages(visibleTurns.value, messageQuery.value))
+const matchIndex = computed(() => messageMatches.value.findIndex((m) => m.key === activeMatch.value))
+const searchButton = ref<HTMLButtonElement | null>(null)
+function searchFromMenu() {
+  closeMenu()
+  messageSearchOpen.value = true
+}
+function closeMessageSearch(focus = true) {
+  messageSearchOpen.value = false
+  messageQuery.value = ''
+  activeMatch.value = ''
+  if (focus) void nextTick(() => searchButton.value?.focus({ preventScroll: true }))
+}
+async function jumpMatch(index: number) {
+  const matches = messageMatches.value
+  if (!messageSearchOpen.value || !matches.length) return
+  const target = matches[(index + matches.length) % matches.length]
+  activeMatch.value = target.key
+  followingLatest.value = false
+  const generation = transcriptGeneration
+  await nextTick()
+  if (generation !== transcriptGeneration || activeMatch.value !== target.key || !messageSearchOpen.value)
+    return
+  const el = [...(scroll.value?.querySelectorAll<HTMLElement>('[data-message-key]') ?? [])].find(
+    (node) => node.dataset.messageKey === target.key,
+  )
+  el?.scrollIntoView({ block: 'center', inline: 'nearest' })
+}
+watch(messageQuery, () => {
+  activeMatch.value = ''
+  if (messageMatches.value.length) void jumpMatch(messageMatches.value.length - 1)
+})
+watch(messageMatches, (matches) => {
+  if (messageSearchOpen.value && matches.length && !matches.some((m) => m.key === activeMatch.value))
+    void jumpMatch(matches.length - 1)
+  else if (!matches.length) activeMatch.value = ''
+})
 function resetTranscript() {
+  closeMessageSearch(false)
   transcriptGeneration++
   visibleTurns.value = []
   historyPrefix.value = []
@@ -406,7 +452,9 @@ function setLoggedOut() {
   state.value = { connected: false, revision: 0, restricted: false, threads: [] }
   detail.value = null
   selected.value = null
+  draftGeneration++
   drafts.value = {}
+  templates.value = []
   imageDrafts.value = {}
   resetTranscript()
   scrollGeneration++
@@ -581,10 +629,11 @@ function onScroll() {
     scheduleBottom()
     return
   }
-  followingLatest.value = near
+  followingLatest.value = near && !messageSearchOpen.value
   lastScrollGeometry = { el, height: el.scrollHeight, viewport: el.clientHeight }
   markSeen()
   if (
+    !messageSearchOpen.value &&
     movedUp &&
     !layoutChanged &&
     !near &&
@@ -611,6 +660,7 @@ function scheduleBottom() {
   })
 }
 function goBottom() {
+  if (messageSearchOpen.value) closeMessageSearch(false)
   if (historyGap.value && selected.value) {
     void selectThread(selected.value)
     return
@@ -640,6 +690,7 @@ watch(
 )
 function scrollWheel(event: WheelEvent) {
   if (
+    !messageSearchOpen.value &&
     event.deltaY < 0 &&
     (scroll.value?.scrollTop ?? Infinity) <= 32 &&
     !historyError.value &&
@@ -652,6 +703,7 @@ function scrollTouchStart(event: TouchEvent) {
 }
 function scrollTouchEnd(event: TouchEvent) {
   if (
+    !messageSearchOpen.value &&
     touchStartY !== null &&
     (event.changedTouches[0]?.clientY ?? touchStartY) - touchStartY > 48 &&
     (scroll.value?.scrollTop ?? Infinity) <= 64 &&
@@ -715,7 +767,9 @@ async function refresh(skipState = false) {
       savedEpoch++
       savedThreads.value = []
       savedCursor.value = null
+      draftGeneration++
       drafts.value = {}
+      templates.value = []
       imageDrafts.value = {}
       if (isSavedFilter.value) void loadSaved(true)
     }
@@ -879,6 +933,7 @@ async function selectThread(id: string) {
   scheduleRefresh()
 }
 function backToList() {
+  closeMessageSearch(false)
   scrollGeneration++
   mobileChat.value = false
   showInfo.value = false
@@ -946,9 +1001,11 @@ async function addImages(event: Event) {
   const input = event.target as HTMLInputElement,
     id = selected.value
   if (!id) return
+  const epoch = draftGeneration
   const existing = imageDrafts.value[id] ?? []
   const files = Array.from(input.files ?? [])
   input.value = ''
+  if (files.length + existing.length > 2) error.value = '每条提示词最多附带两张图片。'
   for (const file of files.slice(0, Math.max(0, 2 - existing.length))) {
     if (file.size > 1000000 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
       error.value = '仅支持不超过 1 MB 的 PNG/JPEG/WebP 图片。'
@@ -960,10 +1017,10 @@ async function addImages(event: Event) {
       reader.onerror = reject
       reader.readAsDataURL(file)
     }).catch(() => null)
-    if (data && authenticated.value) {
+    if (data && authenticated.value && epoch === draftGeneration && permitted('message')) {
       const list = imageDrafts.value[id] ?? []
       if (list.length < 2) imageDrafts.value[id] = [...list, data]
-    }
+    } else if (!data && epoch === draftGeneration) error.value = '图片读取失败，请重新选择。'
   }
 }
 function removeImage(index: number) {
@@ -1019,6 +1076,9 @@ function exportVisible() {
 async function send() {
   const t = current.value,
     text = draft.value.trim()
+  const priorDraft = draft.value,
+    images = draftImages.value,
+    epoch = draftGeneration
   if (!t || !canSend.value || !text || sending.value) return
   sending.value = true
   error.value = ''
@@ -1026,13 +1086,17 @@ async function send() {
     await api(`/api/threads/${encodeURIComponent(t.id)}/message`, {
       text,
       expectedTurnId: t.activeTurnId,
-      ...(draftImages.value.length ? { images: draftImages.value } : {}),
+      ...(images.length ? { images } : {}),
     })
-    drafts.value[t.id] = ''
-    delete imageDrafts.value[t.id]
-    scheduleRefresh()
+    if (epoch === draftGeneration) {
+      if (drafts.value[t.id] === priorDraft) drafts.value[t.id] = ''
+      if (imageDrafts.value[t.id] === images) delete imageDrafts.value[t.id]
+      else if (images.length)
+        imageDrafts.value[t.id] = (imageDrafts.value[t.id] ?? []).filter((img) => !images.includes(img))
+      scheduleRefresh()
+    }
   } catch (e) {
-    error.value = (e as Error).message
+    if (epoch === draftGeneration) error.value = (e as Error).message
   } finally {
     sending.value = false
   }
@@ -1683,6 +1747,16 @@ function queuedDone() {
             <span>复制 ID</span></button
           ><button
             v-if="current"
+            ref="searchButton"
+            class="outline header-search"
+            title="查找消息"
+            aria-label="查找消息"
+            :aria-expanded="messageSearchOpen"
+            @click="messageSearchOpen ? closeMessageSearch() : (messageSearchOpen = true)"
+          >
+            查找</button
+          ><button
+            v-if="current"
             class="outline header-info"
             :aria-expanded="showInfo"
             @click="showInfo = !showInfo"
@@ -1750,6 +1824,14 @@ function queuedDone() {
         </button>
       </div>
       <template v-else>
+        <MessageSearchPanel
+          v-if="messageSearchOpen"
+          v-model="messageQuery"
+          :count="messageMatches.length"
+          :index="matchIndex"
+          @step="jumpMatch(matchIndex + $event)"
+          @close="closeMessageSearch()"
+        />
         <div :key="current.id" class="transcript-wrap">
           <div
             ref="scroll"
@@ -1793,7 +1875,10 @@ function queuedDone() {
                 v-for="block in blocks"
                 :key="block.key"
                 :root="scroll"
-                :enabled="virtualize"
+                :enabled="
+                  virtualize &&
+                  !block.items.some((item) => activeMatch === messageKey(block.turn.id, item.id))
+                "
                 :signature="block.signature"
               >
                 <div v-if="block.first && block.turn.startedAt" class="turn-time">
@@ -1805,7 +1890,9 @@ function queuedDone() {
                   :item="item"
                   :thread-id="current.id"
                   :turn-id="block.turn.id"
-                  :time="formatTime(block.turn.startedAt)"
+                  :actual-model="block.turn.actualModel"
+                  :message-anchor="messageKey(block.turn.id, item.id)"
+                  :match="activeMatch === messageKey(block.turn.id, item.id)"
                 />
                 <TurnActivity
                   v-if="block.last && block.turn.hasActivity"
@@ -1842,9 +1929,11 @@ function queuedDone() {
             <span class="red-dot"></span> 待处理交互 <span>{{ current.pendingCount || '等待同步' }}</span>
           </div>
           <PendingCard
-            v-for="p in current.pending"
+            v-for="(p, index) in current.pending"
             :key="p.key"
             :request="p"
+            :index="index"
+            :total="current.pending.length"
             :disabled="!state.connected || answering || !permitted('approve')"
             @answer="answerFor(current!.id, p.key, $event)"
           />
@@ -1853,9 +1942,13 @@ function queuedDone() {
           </p>
         </div>
         <div class="composer">
+          <small v-if="draftImages.length" class="muted">{{ draftImages.length }} / 2 张图片</small>
           <div v-if="draftImages.length" class="attachment-preview">
             <div v-for="(img, i) in draftImages" :key="i">
-              <img :src="img" alt="待发送图片" /><button class="outline" @click="removeImage(i)">移除</button>
+              <img :src="img" alt="待发送图片" /><small class="muted"
+                >{{ img.slice(11, img.indexOf(';')).toUpperCase() }} ·
+                {{ Math.round(((img.length - img.indexOf(',') - 1) * 3) / 4 / 1024) }} KB</small
+              ><button class="outline" :disabled="sending" @click="removeImage(i)">移除</button>
             </div>
           </div>
           <input
@@ -1865,10 +1958,10 @@ function queuedDone() {
             multiple
             hidden
             @change="addImages"
-          /><textarea
+          /><ComposerInput
+            :key="current.id"
             v-model="draft"
-            aria-label="会话消息输入"
-            rows="3"
+            v-model:templates="templates"
             :disabled="!canDraft"
             :placeholder="
               current.needsAttention
@@ -1878,7 +1971,7 @@ function queuedDone() {
                   : '输入消息，继续当前会话…'
             "
             @keydown="composerKey"
-          ></textarea>
+          />
           <div class="composer-bottom">
             <span class="muted small"
               >{{ current.needsAttention ? '先处理交互再发送' : 'Enter 发送 · Shift+Enter 换行'
@@ -1886,7 +1979,7 @@ function queuedDone() {
             ><button
               v-if="permitted('message')"
               class="outline attach-button"
-              :disabled="!canDraft || draftImages.length >= 2"
+              :disabled="!canDraft || sending || draftImages.length >= 2"
               @click="filePicker?.click()"
               title="添加图片"
               aria-label="添加图片"
@@ -1952,6 +2045,9 @@ function queuedDone() {
                 <circle cx="12" cy="12" r="2.5" /></svg
               ><span>{{ isHidden(menuSummary.id) ? '恢复显示' : '隐藏会话' }}</span
               ><span class="menu-arrow" aria-hidden="true">›</span>
+            </button>
+            <button v-if="menuSummary.id === current?.id" class="menu-action" @click="searchFromMenu">
+              查找已加载消息
             </button>
             <button class="menu-action" @click="showMenuDetails">
               <span class="menu-icon" aria-hidden="true">ⓘ</span><span>查看会话详情</span
@@ -2020,9 +2116,11 @@ function queuedDone() {
           <p v-if="quickError" class="error">{{ quickError }}</p>
           <p v-if="quickLoading" class="muted">正在获取实际交互请求…</p>
           <PendingCard
-            v-for="p in quickPending"
+            v-for="(p, index) in quickPending"
             :key="p.key"
             :request="p"
+            :index="index"
+            :total="quickPending.length"
             :disabled="answering || !state.connected || !permitted('approve')"
             @answer="answerFor(quickThread!, p.key, $event)"
           />

@@ -1,4 +1,4 @@
-import type { Turn } from './types'
+import type { Item, Turn } from './types'
 
 export const TRANSCRIPT_PAGE_SIZE = 30
 export const VIRTUALIZE_AFTER = 120
@@ -22,7 +22,13 @@ export function transcriptBlocks(turns: Turn[]) {
           turn.status,
           turn.startedAt,
           turn.hasActivity,
-          items.map((item) => [item.id, item.status, item.text?.length]),
+          items.map((item) => [
+            item.id,
+            item.status,
+            item.text?.length,
+            item.startedAtMs,
+            item.completedAtMs,
+          ]),
         ]),
       })
     }
@@ -46,6 +52,13 @@ export function splitLatest(turns: Turn[], limit: number): { older: Turn[]; late
   return { older, latest }
 }
 
+function mergeItem(old: Item | undefined, item: Item): Item {
+  return {
+    ...item,
+    startedAtMs: old?.startedAtMs ?? item.startedAtMs,
+    completedAtMs: old?.completedAtMs ?? item.completedAtMs,
+  }
+}
 const itemKey = (turnId: string, itemId: string) => JSON.stringify([turnId, itemId])
 
 // Both pages are chronological, and may share a turn at their boundary. Keep
@@ -55,11 +68,12 @@ export function mergePages(older: Turn[], newer: Turn[]): Turn[] {
   for (const turn of [...older, ...newer]) {
     const previous = turns.get(turn.id)
     const items = new Map((previous?.items ?? []).map((item) => [item.id, item]))
-    for (const item of turn.items) items.set(item.id, item)
+    for (const item of turn.items) items.set(item.id, mergeItem(items.get(item.id), item))
     turns.set(turn.id, {
       ...previous,
       ...turn,
       startedAt: previous?.startedAt ?? turn.startedAt,
+      actualModel: turn.actualModel ?? previous?.actualModel,
       status: turn.status === 'unknown' ? (previous?.status ?? turn.status) : turn.status,
       hasActivity: Boolean(previous?.hasActivity || turn.hasActivity),
       items: [...items.values()],
@@ -83,7 +97,11 @@ export function mergeLive(loaded: Turn[], recent: Turn[]): Turn[] | null {
     ...turn,
     ...metadata.get(turn.id),
     hasActivity: Boolean(turn.hasActivity || metadata.get(turn.id)?.hasActivity),
-    items: turn.items.map((item) => liveByKey.get(itemKey(turn.id, item.id)) ?? item),
+    actualModel: metadata.get(turn.id)?.actualModel ?? turn.actualModel,
+    items: turn.items.map((item) => {
+      const live = liveByKey.get(itemKey(turn.id, item.id))
+      return live ? mergeItem(item, live) : item
+    }),
   }))
   const suffix = new Set(liveItems.slice(lastOverlap + 1).map(({ key }) => key))
   return mergePages(

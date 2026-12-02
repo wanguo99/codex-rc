@@ -139,7 +139,14 @@ try {
         output: '+Lazy fixture diff',
         status: 'completed',
       },
-      { id: 'm', type: 'agentMessage', text: markdown },
+      { id: 'prompt', type: 'userMessage', text: '测试提示词', startedAtMs: 1760000000000 },
+      {
+        id: 'm',
+        type: 'agentMessage',
+        text: markdown,
+        startedAtMs: 1760000002000,
+        completedAtMs: 1760000003000,
+      },
     ],
   }
   const first = {
@@ -518,6 +525,31 @@ try {
   await row('Session one').click()
   await page.getByRole('heading', { name: 'Fixture heading' }).waitFor()
   await assertReadableTranscript()
+  assert.equal(
+    await page.locator('.message.user time').getAttribute('datetime'),
+    new Date(1760000000000).toISOString(),
+  )
+  assert.equal(
+    await page.locator('.message.agent time').getAttribute('datetime'),
+    new Date(1760000002000).toISOString(),
+  )
+  await page.locator('.message.agent .message-timestamp').click()
+  await page.locator('.message.agent .timestamp-full').waitFor()
+  await page.locator('.message.agent .message-timestamp').click()
+  const requestsBeforeSearch = transcriptCalls.length
+  await page.getByRole('button', { name: '查找消息', exact: true }).click()
+  await page.getByLabel('查找已加载消息').fill('测试提示词')
+  await page.locator('.message.user.message-match').waitFor()
+  assert.equal(transcriptCalls.length, requestsBeforeSearch)
+  await page.getByRole('button', { name: '关闭消息查找' }).click()
+  const templateInput = page.getByLabel('会话消息输入')
+  await templateInput.fill('Fixture reusable prompt')
+  await page.getByRole('button', { name: '常用提示词', exact: true }).click()
+  await page.getByRole('button', { name: '收藏当前草稿' }).click()
+  await templateInput.fill('')
+  await page.getByRole('button', { name: 'Fixture reusable prompt' }).click()
+  assert.equal(await templateInput.inputValue(), 'Fixture reusable prompt')
+  await templateInput.fill('')
   await auditAccessibility('desktop light')
   const tableRegion = page.getByRole('region', { name: '表格，可横向滚动' })
   await tableRegion.waitFor()
@@ -624,6 +656,9 @@ try {
   ]
   invalidate()
   await entry('Session two').locator('.quick-key').click()
+  await dialog.locator('.request-card').first().getByRole('button', { name: '折叠请求' }).click()
+  assert.equal(await dialog.locator('.request-card').first().locator('.option').isVisible(), false)
+  await dialog.locator('.request-card').first().getByRole('button', { name: '展开请求' }).click()
   await dialog.locator('.request-card').first().locator('.option').click()
   await dialog.getByText('已提交，等待确认').waitFor()
   assert.deepEqual(submitted[1], { choice: 'cancel' })
@@ -1007,6 +1042,15 @@ try {
   await page.locator('.turn-placeholder').first().waitFor({ state: 'attached' })
   assert.ok((await rows.count()) < 100, 'Long loaded history must not render every message into the DOM')
   await assertLatest()
+  const beforeVirtualSearch = transcriptCalls.length
+  await page.getByRole('button', { name: '查找消息', exact: true }).click()
+  await page.getByLabel('查找已加载消息').fill('Long fixture 0')
+  await page
+    .locator('.message-match')
+    .getByText(/^Long fixture 0/)
+    .waitFor()
+  assert.equal(transcriptCalls.length, beforeVirtualSearch)
+  await page.getByRole('button', { name: '关闭消息查找' }).click()
   await transcript.evaluate((el) => (el.scrollTop = 0))
   await page.getByText(/^Long fixture 0/).waitFor()
   await page.getByRole('button', { name: '↓ 最新消息' }).click()
