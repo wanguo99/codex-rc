@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — 聊天滚动修复
+
+- 首次挂载、重复打开及切换会话时按实际布局定位最新记录，持续跟随内容高度变化；主动向上阅读时暂停跟随。
+
 ## 1.0.0-rc.2 — 安装验收修复
 
 - 修正 systemd WorkingDirectory 标量路径格式，构建/安装前使用 systemd-analyze 校验用户服务单元。

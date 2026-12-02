@@ -683,31 +683,84 @@ try {
   await page.waitForFunction(() => document.querySelector('.composer textarea')?.value === '')
   assert.equal(uncertainAttempts, 2)
   // Reopening a transcript lands at the latest message; a live update must respect manual history reading.
-  first.turns = Array.from({ length: 12 }, (_, i) => ({
+  first.turns = Array.from({ length: 24 }, (_, i) => ({
     id: `long-${i}`,
     status: 'completed',
     items: [
       {
         id: `message-${i}`,
         type: 'agentMessage',
-        text: `Long fixture ${i}\n\n${'Readable paragraph. '.repeat(120)}`,
+        text: `Long fixture ${i}\n\n${'Readable paragraph. '.repeat(i % 3 === 0 ? 1200 : 120)}`,
       },
+      ...Array.from({ length: i % 3 === 0 ? 45 : 2 }, (_, j) => ({
+        id: `tool-${i}-${j}`,
+        type: 'commandExecution',
+        status: 'completed',
+        text: 'fixture command',
+        output: 'fixture output',
+      })),
     ],
   }))
   invalidate()
-  await row('Session one').click()
-  await page.waitForFunction(() => document.querySelector('.transcript')?.scrollHeight > 1500)
   const transcript = page.locator('.transcript')
+  const assertLatest = async () => {
+    await page.waitForFunction(() => {
+      const el = document.querySelector('.transcript')
+      const last = el?.querySelector('.turn:last-of-type')
+      if (!el || !last) return false
+      const viewport = el.getBoundingClientRect(),
+        end = last.getBoundingClientRect()
+      return (
+        el.scrollHeight - el.scrollTop - el.clientHeight < 40 &&
+        end.bottom <= viewport.bottom + 2 &&
+        end.bottom > viewport.top
+      )
+    })
+    // A placeholder-height scroll position can look correct for one frame and then drift.
+    await page.waitForTimeout(700)
+    assert.ok(
+      await transcript.evaluate((el) => {
+        const last = el.querySelector('.turn:last-of-type')?.getBoundingClientRect()
+        const viewport = el.getBoundingClientRect()
+        return (
+          last &&
+          el.scrollHeight - el.scrollTop - el.clientHeight < 40 &&
+          last.bottom > viewport.top &&
+          last.bottom <= viewport.bottom + 2
+        )
+      }),
+      'Latest rendered turn must remain at the bottom after layout settles',
+    )
+  }
+  // Opening via notification/deep link loads detail before the authenticated transcript is mounted.
+  await page.goto(`${origin}/#thread=one`)
+  await page.reload()
+  await page.waitForFunction(() => document.querySelectorAll('.transcript .turn').length === 24)
+  await assertLatest()
   await transcript.evaluate((el) => (el.scrollTop = 0))
   await page.waitForFunction(() => document.querySelector('.transcript')?.scrollTop < 5)
   await row('Session two').click()
   await row('Session one').click()
-  await page.waitForFunction(() => {
-    const el = document.querySelector('.transcript')
-    return el && el.scrollHeight - el.scrollTop - el.clientHeight < 30
-  })
+  await assertLatest()
   await transcript.evaluate((el) => (el.scrollTop = 0))
-  await page.waitForFunction(() => document.querySelector('.transcript')?.scrollTop < 5)
+  await page.waitForFunction(() => document.querySelector('.jump-bottom'))
+  // Clicking the already selected row also means reopen at latest.
+  await row('Session one').click()
+  await assertLatest()
+  first.turns.at(-1).items.push({
+    id: 'streaming-growth',
+    type: 'agentMessage',
+    text: 'Streaming growth fixture. '.repeat(1800),
+  })
+  invalidate()
+  await page.getByText(/^Streaming growth fixture/).waitFor({ state: 'attached' })
+  await assertLatest()
+  await page.setViewportSize({ width: 1024, height: 680 })
+  await assertLatest()
+  await transcript.evaluate((el) => (el.scrollTop = 0))
+  await page.waitForFunction(
+    () => document.querySelector('.transcript')?.scrollTop < 5 && document.querySelector('.jump-bottom'),
+  )
   first.turns.push({
     id: 'newest-fixture',
     status: 'completed',
@@ -723,10 +776,7 @@ try {
   if (await page.locator('.back').isVisible()) await page.locator('.back').click()
   await row('Session one').click()
   await page.locator('.composer textarea').waitFor()
-  await page.waitForFunction(() => {
-    const el = document.querySelector('.transcript')
-    return el && el.scrollHeight - el.scrollTop - el.clientHeight < 40
-  })
+  await assertLatest()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
   await page.locator('.back').click()
   await page.getByRole('navigation', { name: '移动端导航' }).waitFor()

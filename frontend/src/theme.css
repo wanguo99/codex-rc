@@ -216,10 +216,6 @@
   color: #98c5ff;
 }
 
-.turn {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 240px;
-}
 .mobile-nav {
   overflow-x: auto;
 }

@@ -42,7 +42,9 @@ const drafts = ref<Record<string, string>>({}),
   mobileChat = ref(false)
 const wsOnline = ref(false),
   scroll = ref<HTMLElement | null>(null),
-  awayFromBottom = ref(false)
+  transcriptContent = ref<HTMLElement | null>(null),
+  followingLatest = ref(true)
+const awayFromBottom = computed(() => !followingLatest.value)
 const scanBusy = ref(false),
   scanNotice = ref(''),
   scanFailed = ref(false),
@@ -108,7 +110,10 @@ const quickTitle = computed(
   () => state.value.threads.find((t) => t.id === quickThread.value)?.title ?? '待处理会话',
 )
 const detailCache = new Map<string, ThreadDetail>()
-let pendingBottomThread: string | null = null
+let scrollGeneration = 0,
+  bottomFrame: number | undefined,
+  transcriptObserver: ResizeObserver | undefined
+let lastScrollGeometry: { el: HTMLElement; height: number; viewport: number } | undefined
 const olderByThread = ref<
   Record<string, { turns: Turn[]; nextCursor: string | null; loaded: boolean; loading: boolean }>
 >({})
@@ -381,7 +386,8 @@ function setLoggedOut() {
   imageDrafts.value = {}
   olderByThread.value = {}
   detailCache.clear()
-  pendingBottomThread = null
+  scrollGeneration++
+  followingLatest.value = true
   loadedOnce = false
   filter.value = 'all'
   savedEpoch++
@@ -523,34 +529,75 @@ function seedUnread(threads: ThreadSummary[]) {
 }
 function markSeen() {
   const t = current.value
+  const el = scroll.value
   if (
     t?.lastAgentVersion &&
     chatVisible.value &&
     document.visibilityState === 'visible' &&
-    !awayFromBottom.value
+    el?.clientHeight &&
+    followingLatest.value &&
+    el.scrollHeight - el.scrollTop - el.clientHeight <= 140
   )
     prefs.value.seen[t.id] = t.lastAgentVersion
 }
 function onScroll() {
   const el = scroll.value
-  if (!el) return
-  awayFromBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight > 140
+  if (!el || !chatVisible.value || !el.clientHeight) return
+  const near = el.scrollHeight - el.scrollTop - el.clientHeight <= 140
+  // A content or viewport resize is not an intention to read history. In particular,
+  // a streamed response can grow after Vue's render, and the browser may emit a scroll
+  // event before ResizeObserver runs. Keep following until the reader actually scrolls away.
+  if (
+    followingLatest.value &&
+    !near &&
+    (lastScrollGeometry?.el !== el ||
+      lastScrollGeometry.height !== el.scrollHeight ||
+      lastScrollGeometry.viewport !== el.clientHeight)
+  ) {
+    scheduleBottom()
+    return
+  }
+  followingLatest.value = near
+  lastScrollGeometry = { el, height: el.scrollHeight, viewport: el.clientHeight }
   markSeen()
 }
-function goBottom() {
-  const id = selected.value,
-    el = scroll.value
-  if (el) el.scrollTop = el.scrollHeight
-  awayFromBottom.value = false
+function pinBottom() {
+  const el = scroll.value
+  if (!el || !chatVisible.value || !el.clientHeight || !followingLatest.value) return
+  el.scrollTop = el.scrollHeight
+  lastScrollGeometry = { el, height: el.scrollHeight, viewport: el.clientHeight }
   markSeen()
-  // Layout/lazy-rendered turns can refine their height on the next animation frame.
-  window.requestAnimationFrame(() => {
-    if (selected.value === id && scroll.value === el && el && !awayFromBottom.value) {
-      el.scrollTop = el.scrollHeight
-      markSeen()
-    }
+}
+function scheduleBottom() {
+  if (!followingLatest.value || bottomFrame !== undefined) return
+  bottomFrame = window.requestAnimationFrame(() => {
+    bottomFrame = undefined
+    pinBottom()
   })
 }
+function goBottom() {
+  scrollGeneration++
+  followingLatest.value = true
+  pinBottom()
+  scheduleBottom()
+}
+// The first detail fetch may finish before the login screen is removed; watch the
+// mounted elements, not just the network response. Observe real content and viewport
+// dimensions so late layout, streaming and mobile viewport changes remain pinned.
+watch(
+  [scroll, transcriptContent, chatVisible],
+  ([el, content, visible]) => {
+    transcriptObserver?.disconnect()
+    lastScrollGeometry = undefined
+    if (!el || !content || !visible) return
+    transcriptObserver = new ResizeObserver(scheduleBottom)
+    transcriptObserver.observe(el)
+    transcriptObserver.observe(content)
+    pinBottom()
+    scheduleBottom()
+  },
+  { flush: 'post' },
+)
 async function refresh(skipState = false) {
   if (!authenticated.value || destroyed) return
   if (refreshing) {
@@ -592,19 +639,17 @@ async function refresh(skipState = false) {
     }
     if (notificationTarget && liveIds.has(notificationTarget)) {
       selected.value = notificationTarget
-      pendingBottomThread = notificationTarget
       mobileChat.value = true
+      goBottom()
       notificationTarget = null
       filter.value = 'all'
     }
     if (!selected.value && !isMobile.value && filtered.value.length) {
       selected.value = filtered.value[0].id
-      pendingBottomThread = selected.value
+      goBottom()
     }
     const id = selected.value
     if (id && chatVisible.value) {
-      const el = scroll.value
-      const nearBottom = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 140
       const data = normalizeDetail(await api<WireDetail>(`/api/v1/threads/${encodeURIComponent(id)}`))
       if (
         selected.value === id &&
@@ -628,11 +673,10 @@ async function refresh(skipState = false) {
         }
         detail.value = data
         await nextTick()
-        if (pendingBottomThread === id) {
-          pendingBottomThread = null
-          goBottom()
-        } else if (nearBottom && !awayFromBottom.value) goBottom()
-        else onScroll()
+        if (selected.value === id) {
+          pinBottom()
+          scheduleBottom()
+        }
       }
     }
     if (quickThread.value) await refreshQuick()
@@ -722,7 +766,8 @@ async function resumeSaved(id: string) {
   }
 }
 async function selectThread(id: string) {
-  pendingBottomThread = id
+  followingLatest.value = true
+  const generation = ++scrollGeneration
   selected.value = id
   detail.value = detailCache.get(id) ?? null
   mobileChat.value = true
@@ -730,10 +775,14 @@ async function selectThread(id: string) {
   rowMenu.value = null
   showInfo.value = false
   await nextTick()
-  goBottom()
+  if (selected.value === id && scrollGeneration === generation) {
+    pinBottom()
+    scheduleBottom()
+  }
   scheduleRefresh()
 }
 function backToList() {
+  scrollGeneration++
   mobileChat.value = false
   showInfo.value = false
   rowMenu.value = null
@@ -742,6 +791,7 @@ async function loadOlder() {
   const t = current.value
   if (!t || !hasOlder.value || older.value?.loading) return
   const id = t.id,
+    generation = scrollGeneration,
     old = olderByThread.value[id] ?? { turns: [], nextCursor: null, loaded: false, loading: false }
   olderByThread.value[id] = { ...old, loading: true }
   try {
@@ -759,7 +809,7 @@ async function loadOlder() {
       loading: false,
     }
     await nextTick()
-    if (selected.value === id && scroll.value) {
+    if (selected.value === id && scrollGeneration === generation && scroll.value && chatVisible.value) {
       scroll.value.scrollTop = top + scroll.value.scrollHeight - height
       onScroll()
     }
@@ -1168,6 +1218,8 @@ onBeforeUnmount(() => {
   clearInterval(poll)
   clearTimeout(toastTimer)
   clearTimeout(savedSearchTimer)
+  if (bottomFrame !== undefined) window.cancelAnimationFrame(bottomFrame)
+  transcriptObserver?.disconnect()
   window.removeEventListener('resize', resize)
   document.removeEventListener('visibilitychange', visibility)
   document.removeEventListener('keydown', escapeKey)
@@ -1573,41 +1625,48 @@ function queuedDone() {
         </button>
       </div>
       <template v-else>
-        <div class="transcript-wrap">
-          <div ref="scroll" class="transcript" @scroll.passive="onScroll">
-            <div class="history-label">
-              <span></span
-              ><button v-if="hasOlder" class="history-more" :disabled="older?.loading" @click="loadOlder">
-                {{ older?.loading ? '正在加载…' : '↑ 加载更早消息' }}</button
-              ><template v-else>{{ older?.loaded ? '已显示全部可用历史' : '近期会话记录' }}</template
-              ><span></span>
-            </div>
-            <div v-if="!visibleTurns.length" class="chat-empty compact">
-              <p class="muted">暂无记录，发送一条消息开始。</p>
-            </div>
-            <section v-for="turn in visibleTurns" :key="turn.id" class="turn">
-              <div v-if="turn.startedAt" class="turn-time">{{ turnTime(turn.startedAt) }}</div>
-              <EarlierItems
-                v-if="turn.truncatedItems"
-                :thread-id="current.id"
-                :turn-id="turn.id"
-                :anchor="turn.items[0]?.id"
-                :time="formatTime(turn.startedAt)"
-              /><ChatItem
-                v-for="item in turn.items"
-                :key="item.id"
-                :item="item"
-                :thread-id="current.id"
-                :turn-id="turn.id"
-                :time="formatTime(turn.startedAt)"
-              />
-              <div v-if="turn.status === 'inProgress'" class="working">
-                <span class="pulse"></span> Codex 正在处理…
+        <div :key="current.id" class="transcript-wrap">
+          <div
+            ref="scroll"
+            class="transcript"
+            :class="{ 'follow-latest': followingLatest }"
+            @scroll.passive="onScroll"
+          >
+            <div ref="transcriptContent" class="transcript-content">
+              <div class="history-label">
+                <span></span
+                ><button v-if="hasOlder" class="history-more" :disabled="older?.loading" @click="loadOlder">
+                  {{ older?.loading ? '正在加载…' : '↑ 加载更早消息' }}</button
+                ><template v-else>{{ older?.loaded ? '已显示全部可用历史' : '近期会话记录' }}</template
+                ><span></span>
               </div>
-              <div v-else-if="turn.status === 'interrupted' || turn.status === 'failed'" class="turn-ended">
-                {{ turn.status === 'interrupted' ? '本轮任务已中断' : '本轮任务失败' }}
+              <div v-if="!visibleTurns.length" class="chat-empty compact">
+                <p class="muted">暂无记录，发送一条消息开始。</p>
               </div>
-            </section>
+              <section v-for="turn in visibleTurns" :key="turn.id" class="turn">
+                <div v-if="turn.startedAt" class="turn-time">{{ turnTime(turn.startedAt) }}</div>
+                <EarlierItems
+                  v-if="turn.truncatedItems"
+                  :thread-id="current.id"
+                  :turn-id="turn.id"
+                  :anchor="turn.items[0]?.id"
+                  :time="formatTime(turn.startedAt)"
+                /><ChatItem
+                  v-for="item in turn.items"
+                  :key="item.id"
+                  :item="item"
+                  :thread-id="current.id"
+                  :turn-id="turn.id"
+                  :time="formatTime(turn.startedAt)"
+                />
+                <div v-if="turn.status === 'inProgress'" class="working">
+                  <span class="pulse"></span> Codex 正在处理…
+                </div>
+                <div v-else-if="turn.status === 'interrupted' || turn.status === 'failed'" class="turn-ended">
+                  {{ turn.status === 'interrupted' ? '本轮任务已中断' : '本轮任务失败' }}
+                </div>
+              </section>
+            </div>
           </div>
           <button v-if="awayFromBottom" class="jump-bottom" title="跳到最新消息" @click="goBottom">
             ↓ 最新消息

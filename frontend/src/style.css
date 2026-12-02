@@ -1438,6 +1438,12 @@ pre {
   padding-bottom: 22px;
   scroll-behavior: auto;
 }
+.transcript.follow-latest {
+  overflow-anchor: none;
+}
+.transcript-content {
+  display: flow-root;
+}
 .history-more {
   font-size: 11px;
   color: #527bc5;
