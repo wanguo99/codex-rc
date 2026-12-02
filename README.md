@@ -19,7 +19,7 @@ Codex RC（Remote Control）是一个面向 Linux 的自托管 Codex CLI Web 远
 
 ## 下一阶段开发规划
 
-计划将独立 Web 用户认证与目标 Linux SSH 认证解耦，演进为多用户、多运行环境中心服务。详细目标架构、数据隔离、API v2、权限/凭证以及分阶段开发和验收门槛见 [中心服务化开发方案](docs/centralized-server-development-plan.md)。该方案待实施，以下为当前已实现架构。
+计划长期同时支持两种显式启动模式：local（当前 Linux 用户直连）与 central（多用户、多运行环境中心服务）。中心模式将独立 Web 用户认证与目标 Linux SSH 认证解耦，两种模式均无需 sudo，复用同一会话管理内核。详细目标架构、数据隔离、API v2、权限/凭证以及分阶段开发和验收门槛见 [中心服务化开发方案](docs/centralized-server-development-plan.md)。该方案待实施，以下为当前已实现架构。
 
 ## 架构
 
