@@ -179,3 +179,10 @@ class Preferences:
         self.manager.preferences_revision += 1
         self.manager.changed()
         return {"scope": scope, "revision": old_revision + 1, "data": data.model_dump()}
+
+
+class PreferencesResponse(BaseModel):
+    scope: str
+    revision: int
+    data: PreferenceData
+    writable: bool = True

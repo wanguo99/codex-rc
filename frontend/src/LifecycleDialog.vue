@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import type { ThreadSummary } from './types'
-import { request } from './api'
+import { changeThread } from './threadLifecycle'
 const props = defineProps<{
   thread: ThreadSummary
   action: 'rename' | 'archive' | 'unarchive' | 'delete'
@@ -18,20 +18,7 @@ async function submit() {
   busy.value = true
   error.value = ''
   try {
-    const path = `/api/v1/threads/${encodeURIComponent(props.thread.id)}`
-    const body = {
-      archived: props.archived,
-      ...(props.action === 'rename'
-        ? { name: name.value.trim() }
-        : props.action === 'delete'
-          ? { confirmId: props.thread.id }
-          : {}),
-    }
-    await request(
-      props.action === 'rename' || props.action === 'delete' ? path : path + '/' + props.action,
-      body,
-      props.action === 'rename' ? 'PATCH' : props.action === 'delete' ? 'DELETE' : 'POST',
-    )
+    await changeThread(props.thread, props.action, props.archived, name.value)
     emit('done')
   } catch (e) {
     error.value = (e as Error).message

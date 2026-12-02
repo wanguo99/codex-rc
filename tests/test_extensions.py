@@ -43,7 +43,7 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
                 }
             }
             service = Workspaces(m, (path,))
-            selected = service.catalog()[0]
+            selected = (await service.catalog())["items"][0]
             ident = await service.start(selected["id"])
             self.assertEqual(ident, "created")
             self.assertTrue(m.states[ident].attached)
@@ -52,7 +52,56 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(Conflict):
                 await service.start("unknown-catalog-id")
             m.allowlist = frozenset({"fixture"})
-            self.assertEqual(service.catalog(), [])
+            self.assertEqual((await service.catalog())["items"], [])
+
+    async def test_catalog_includes_saved_pages_and_refreshes_on_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            live, saved, later = (root / name for name in ("live", "saved", "later"))
+            for path in (live, saved, later):
+                path.mkdir()
+            m = SessionManager(Path("/unused"))
+            m.connected = m.synchronized = True
+            m.rpc = AsyncMock()
+            from codex_rc.sessions import ThreadState
+
+            m.states["live"] = ThreadState("live", {"id": "live", "cwd": str(live), "source": "cli"})
+            m.verified.add("live")
+            extra = []
+
+            async def call(method, params):
+                self.assertEqual(method, "thread/list")
+                self.assertTrue(params["currentAccountOnly"])
+                self.assertFalse(params["archived"])
+                self.assertTrue(params["useStateDbOnly"])
+                if params["cursor"] is None:
+                    return {
+                        "data": [
+                            {"id": "saved", "cwd": str(saved), "source": "cli"},
+                            {"id": "child", "cwd": str(later), "parentThreadId": "saved"},
+                            {"id": "gone", "cwd": str(root / "missing")},
+                        ],
+                        "nextCursor": "next",
+                    }
+                return {"data": extra, "nextCursor": None}
+
+            m.rpc.call.side_effect = call
+            service = Workspaces(m)
+            first = await service.catalog()
+            self.assertTrue(first["complete"])
+            self.assertEqual({x["cwd"] for x in first["items"]}, {str(live), str(saved)})
+            extra.append({"id": "new", "cwd": str(later), "source": "cli"})
+            second = await service.catalog()
+            self.assertEqual({x["cwd"] for x in second["items"]}, {str(live), str(saved), str(later)})
+            self.assertEqual(
+                {x["cwd"] for x in (await Workspaces(m, (live,)).catalog())["items"]}, {str(live)}
+            )
+            awaitable_id = next(x["id"] for x in second["items"] if x["cwd"] == str(later))
+            extra.clear()
+            with self.assertRaises(Conflict):
+                await service.start(awaitable_id)
+            self.assertEqual(set(m.states), {"live"})
+            self.assertTrue(all(c.args[0] == "thread/list" for c in m.rpc.call.await_args_list))
 
 
 class ReleaseTests(unittest.TestCase):

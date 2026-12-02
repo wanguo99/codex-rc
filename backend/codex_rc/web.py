@@ -18,7 +18,7 @@ from .auth import Auth, Identity, ROLES, REMEMBER_SECONDS, SESSION_SECONDS
 from .operations import Operations
 from .lifecycle import Lifecycle
 from .usage import Usage
-from .preferences import Preferences, PreferenceWrite
+from .preferences import Preferences, PreferenceWrite, PreferencesResponse
 from .events import state_event
 from .queue import NativeQueue
 from .history_search import HistorySearch
@@ -36,6 +36,29 @@ from .schemas import (
     OperationResponse,
     ErrorResponse,
     HistorySearchPage,
+    WorkspaceCatalog,
+    ResumeResponse,
+    AcceptedResponse,
+    AccountResponse,
+    AuthResponse,
+    CapabilitiesResponse,
+    ChildrenResponse,
+    DevicesResponse,
+    DiagnosticsResponse,
+    GoalResponse,
+    HealthResponse,
+    InteractionsResponse,
+    ItemContentResponse,
+    LimitsResponse,
+    ModelsResponse,
+    OperationStatus,
+    PairingResponse,
+    PushStatusResponse,
+    QueueResponse,
+    ScanResponse,
+    SessionResponse,
+    SettingsResponse,
+    UsageResponse,
 )
 from .domain import TRANSCRIPT_PAGE_SIZE, TRANSCRIPT_MAX_PAGE_SIZE
 from . import __version__
@@ -184,7 +207,9 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
-        responses={status: {"model": ErrorResponse} for status in (401, 403, 409, 422, 429, 503)},
+        responses={
+            status: {"model": ErrorResponse} for status in (400, 401, 403, 404, 405, 409, 413, 422, 429, 503)
+        },
     )
     app.add_middleware(
         TrustedHostMiddleware,
@@ -340,18 +365,20 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     async def health():
         return {"status": "ok", "service": "codex-rc"}
 
-    @app.get("/api/v1/health/live")
+    @app.get("/api/v1/health/live", response_model=HealthResponse)
     async def live():
         return {"status": "ok"}
 
-    @app.get("/api/v1/health/ready")
+    @app.get(
+        "/api/v1/health/ready", response_model=HealthResponse, responses={503: {"model": HealthResponse}}
+    )
     async def ready():
         return JSONResponse(
             {"status": "ready" if manager.connected and manager.synchronized else "unavailable"},
             status_code=200 if manager.connected and manager.synchronized else 503,
         )
 
-    @app.get("/api/v1/diagnostics")
+    @app.get("/api/v1/diagnostics", response_model=DiagnosticsResponse)
     async def diagnostics(request: Request):
         require_auth(request, "devices")
         return {
@@ -363,7 +390,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
             "threads": len(manager.states),
         }
 
-    @app.get("/api/v1/auth/session")
+    @app.get("/api/v1/auth/session", response_model=SessionResponse, response_model_exclude_unset=True)
     @app.get("/api/session")
     async def session(request: Request):
         identity = auth.identity(request.cookies.get(COOKIE))
@@ -380,7 +407,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
             ),
         }
 
-    @app.post("/api/v1/auth/login")
+    @app.post("/api/v1/auth/login", response_model=AuthResponse)
     @app.post("/api/login")
     async def login(body: Login):
         token = auth.login(body.password.get_secret_value(), body.remember, body.label)
@@ -396,12 +423,12 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         )
         return res
 
-    @app.post("/api/v1/devices/pairings")
+    @app.post("/api/v1/devices/pairings", response_model=PairingResponse)
     async def pair(body: Pairing, request: Request):
         identity = require_auth(request, "devices")
         return {"code": auth.create_pairing(identity, body.role, body.label), "expiresIn": 300}
 
-    @app.post("/api/v1/auth/pair")
+    @app.post("/api/v1/auth/pair", response_model=AuthResponse)
     async def redeem(body: Redeem):
         token = auth.redeem(body.code.get_secret_value(), body.remember)
         res = JSONResponse({"authenticated": True})
@@ -416,12 +443,12 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         )
         return res
 
-    @app.get("/api/v1/devices")
+    @app.get("/api/v1/devices", response_model=DevicesResponse)
     async def devices(request: Request):
         identity = require_auth(request, "devices")
         return {"currentDeviceId": identity.device_id, "items": auth.devices()}
 
-    @app.delete("/api/v1/devices/{device}")
+    @app.delete("/api/v1/devices/{device}", response_model=AcceptedResponse)
     async def revoke(device: str, request: Request):
         identity = require_auth(request, "devices")
         auth.revoke(device, identity.device_id)
@@ -429,11 +456,11 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         manager.changed()
         return {"accepted": True}
 
-    @app.get("/api/v1/operations/{operation_id}")
+    @app.get("/api/v1/operations/{operation_id}", response_model=OperationStatus)
     async def operation(operation_id: str, request: Request):
         return operations.get(require_auth(request), operation_id)
 
-    @app.post("/api/v1/auth/logout")
+    @app.post("/api/v1/auth/logout", response_model=AuthResponse)
     @app.post("/api/logout")
     async def logout(request: Request):
         identity = auth.identity(request.cookies.get(COOKIE))
@@ -445,11 +472,11 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         res.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict")
         return res
 
-    @app.get("/api/v1/push")
+    @app.get("/api/v1/push", response_model=PushStatusResponse)
     async def push_status(request: Request):
         return push.status(require_auth(request))
 
-    @app.post("/api/v1/push")
+    @app.post("/api/v1/push", response_model=PushStatusResponse)
     async def push_subscribe(body: Subscription, request: Request):
         identity = require_auth(request)
         try:
@@ -457,24 +484,24 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
 
-    @app.delete("/api/v1/push")
+    @app.delete("/api/v1/push", response_model=AcceptedResponse)
     async def push_unsubscribe(request: Request):
         push.revoke(require_auth(request).device_id)
         return {"accepted": True}
 
-    @app.get("/api/v1/preferences")
+    @app.get("/api/v1/preferences", response_model=PreferencesResponse)
     async def read_preferences(request: Request):
-        require_auth(request)
+        identity = require_auth(request)
         result = await preferences.read()
-        result["writable"] = require_auth(request).permits("manage") and not manager.allowlist
+        result["writable"] = identity.permits("manage") and not manager.allowlist
         return result
 
-    @app.patch("/api/v1/preferences")
+    @app.patch("/api/v1/preferences", response_model=PreferencesResponse)
     async def write_preferences(body: PreferenceWrite, request: Request):
         require_auth(request, "manage")
         return await preferences.write(body)
 
-    @app.get("/api/v1/capabilities")
+    @app.get("/api/v1/capabilities", response_model=CapabilitiesResponse)
     async def capabilities(request: Request):
         identity = require_auth(request)
         return {
@@ -491,16 +518,17 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         require_auth(request)
         return manager.state()
 
-    @app.post("/api/v1/threads/scan")
+    @app.post("/api/v1/threads/scan", response_model=ScanResponse)
     @app.post("/api/scan")
     async def scan(request: Request):
         require_auth(request)
         return await manager.scan()
 
-    @app.get("/api/v1/workspaces")
+    @app.get("/api/v1/workspaces", response_model=WorkspaceCatalog)
     async def workspace_list(request: Request):
-        require_auth(request, "manage")
-        return {"items": workspaces.catalog()}
+        identity = require_auth(request, "manage")
+        async with history_slot(identity):
+            return await workspaces.catalog()
 
     @app.post("/api/v1/threads", response_model=OperationResponse)
     async def create_thread(body: CreateThread, request: Request):
@@ -508,13 +536,13 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
             request, body, "thread.create", "manage", lambda op: workspaces.start(body.workspaceId)
         )
 
-    @app.get("/api/v1/threads/{ident}/children")
+    @app.get("/api/v1/threads/{ident}/children", response_model=ChildrenResponse)
     async def children(ident: str, request: Request):
         require_auth(request)
         thread(ident)
         return await workspaces.children(ident)
 
-    @app.get("/api/v1/threads/{ident}/goal")
+    @app.get("/api/v1/threads/{ident}/goal", response_model=GoalResponse, response_model_exclude_unset=True)
     async def goal(ident: str, request: Request):
         require_auth(request)
         thread(ident)
@@ -545,7 +573,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         require_auth(request)
         return await manager.saved_threads(cursor, search)
 
-    @app.post("/api/v1/threads/{ident}/resume")
+    @app.post("/api/v1/threads/{ident}/resume", response_model=ResumeResponse)
     @app.post("/api/saved-threads/{ident}/resume")
     async def resume_saved(ident: str, body: OperationBody, request: Request):
         require_auth(request, "manage")
@@ -601,7 +629,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     async def delete(ident: str, body: LifecycleBody, request: Request):
         return await lifecycle_operation(ident, "delete", body, request)
 
-    @app.get("/api/v1/threads/{ident}/turns/{turn_id}/items")
+    @app.get("/api/v1/threads/{ident}/turns/{turn_id}/items", response_model=ActivityPage)
     async def earlier_items(
         ident: str,
         turn_id: str,
@@ -613,7 +641,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         async with read_slot(identity, ident):
             return await manager.earlier_items(ident, turn_id, anchor, cursor)
 
-    @app.get("/api/v1/threads/{ident}/items/{item_id}")
+    @app.get("/api/v1/threads/{ident}/items/{item_id}", response_model=ItemContentResponse)
     async def item_content(
         ident: str,
         item_id: str,
@@ -626,7 +654,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         async with read_slot(identity, ident):
             return await manager.item_content(ident, turnId, item_id, field, offset)
 
-    @app.get("/api/v1/threads/{ident}/queue")
+    @app.get("/api/v1/threads/{ident}/queue", response_model=QueueResponse, response_model_exclude_unset=True)
     async def list_queue(ident: str, request: Request):
         identity = require_auth(request)
         thread(ident)
@@ -674,13 +702,15 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     async def queue_delete(ident: str, item_id: str, body: QueueBody, request: Request):
         return await queue_change(ident, "delete", body, request, item_id)
 
-    @app.get("/api/v1/threads/{ident}/models")
+    @app.get(
+        "/api/v1/threads/{ident}/models", response_model=ModelsResponse, response_model_exclude_unset=True
+    )
     async def models(ident: str, request: Request):
         require_auth(request)
         thread(ident)
         return await usage.models(ident)
 
-    @app.get("/api/v1/threads/{ident}/settings")
+    @app.get("/api/v1/threads/{ident}/settings", response_model=SettingsResponse)
     async def read_settings(ident: str, request: Request):
         require_auth(request)
         summary = thread(ident).summary()
@@ -700,17 +730,17 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
             request, body, "settings:" + ident, "model", lambda op: usage.change(ident, fields)
         )
 
-    @app.get("/api/v1/account")
+    @app.get("/api/v1/account", response_model=AccountResponse)
     async def account(request: Request):
         require_auth(request)
         return await usage.account()
 
-    @app.get("/api/v1/account/limits")
+    @app.get("/api/v1/account/limits", response_model=LimitsResponse)
     async def limits(request: Request, refresh: bool = False):
         require_auth(request)
         return await usage.limits(refresh)
 
-    @app.get("/api/v1/account/usage")
+    @app.get("/api/v1/account/usage", response_model=UsageResponse)
     async def usage_activity(request: Request):
         require_auth(request)
         return await usage.activity()
@@ -785,14 +815,14 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         async with read_slot(identity, ident):
             return await manager.turn_activity(ident, turn_id, cursor, limit)
 
-    @app.get("/api/v1/threads/{ident}/interactions")
+    @app.get("/api/v1/threads/{ident}/interactions", response_model=InteractionsResponse)
     @app.get("/api/threads/{ident}/requests")
     async def requests(ident: str, request: Request):
         require_auth(request)
         state = thread(ident)
         return {"pending": state.public_pending(), "needsAttention": state.summary()["needsAttention"]}
 
-    @app.get("/api/v1/threads/{ident}/turns")
+    @app.get("/api/v1/threads/{ident}/turns", response_model=TranscriptPage)
     @app.get("/api/threads/{ident}/history")
     async def history(
         ident: str, request: Request, cursor: str | None = Query(default=None, max_length=8192)
@@ -815,7 +845,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
             catalog = await usage.models(ident)
             model = thread(ident).summary()["model"]
             available = next((item for item in catalog["items"] if item["model"] == model), None)
-            if not available or "image" not in available.get("inputModalities", []):
+            if not available or "image" not in (available.get("inputModalities") or []):
                 raise Conflict("当前模型图片输入能力不可用。")
             try:
                 images = await asyncio.to_thread(image_inputs, body.images)

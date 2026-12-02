@@ -1,16 +1,10 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { request } from './api'
+import { request, type ApiSchema } from './api'
 import type { ThreadSummary } from './types'
 const props = defineProps<{ threads: ThreadSummary[] }>()
 const emit = defineEmits<{ close: [] }>()
-interface PushStatus {
-  available: boolean
-  publicKey: string | null
-  subscribed: boolean
-  paused: boolean
-  mutedThreads: string[]
-}
+type PushStatus = ApiSchema<'PushStatusResponse'>
 const status = ref<PushStatus | null>(null),
   paused = ref(false),
   muted = ref<string[]>([]),

@@ -77,6 +77,7 @@ class SessionManager:
         self.last_seq = 0
         self.usage_revision = 0
         self.preferences_revision = 0
+        self.catalog_revision = 0
         self.removed_at: dict[str, int] = {}
         self.verified: set[str] = set()
         self.created_here: set[str] = set()
@@ -89,6 +90,10 @@ class SessionManager:
         for q in self.watchers:
             if q.empty():
                 q.put_nowait(self.revision)
+
+    def catalog_changed(self) -> None:
+        self.catalog_revision += 1
+        self.changed()
 
     def allowed(self, ident: str) -> bool:
         return not self.allowlist or ident in self.allowlist
@@ -110,6 +115,7 @@ class SessionManager:
             "epoch": self.epoch,
             "usageRevision": self.usage_revision,
             "preferencesRevision": self.preferences_revision,
+            "catalogRevision": self.catalog_revision,
             "restricted": bool(self.allowlist),
             "threads": sorted(
                 (
@@ -197,6 +203,15 @@ class SessionManager:
         ident = p.get("threadId") or p.get("thread", {}).get("id")
         if not ident or not self.allowed(ident):
             return
+        if msg["method"] in (
+            "thread/started",
+            "thread/name/updated",
+            "thread/archived",
+            "thread/unarchived",
+            "thread/deleted",
+            "thread/closed",
+        ):
+            self.catalog_changed()
         if msg["method"] == "thread/started":
             self.scan_wakeup.set()
         if (

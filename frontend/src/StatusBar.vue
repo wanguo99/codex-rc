@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch, onBeforeUnmount } from 'vue'
-import { request } from './api'
+import { request, type ApiSchema } from './api'
 import type { ThreadSummary } from './types'
 import { STATUS_FIELDS, type StatusField } from './appearance'
 import {
@@ -11,14 +11,7 @@ import {
   QUOTA_REFRESH_MS,
   type QuotaWindow as Window,
 } from './quotaStore'
-interface Model {
-  model: string
-  displayName?: string
-  description?: string
-  defaultReasoningEffort?: string
-  supportedReasoningEfforts?: { reasoningEffort: string; description: string }[]
-  serviceTiers?: { id: string; name: string; description: string }[]
-}
+type Model = ApiSchema<'ModelView'>
 const props = defineProps<{
   thread: ThreadSummary
   connected: boolean
@@ -29,14 +22,10 @@ const props = defineProps<{
   fields?: StatusField[]
 }>()
 const emit = defineEmits<{ changed: [] }>()
-const activity = ref<{
-  summary: Record<string, number>
-  daily: { date: string; tokens: number }[]
-  available: boolean
-} | null>(null)
+const activity = ref<ApiSchema<'UsageResponse'> | null>(null)
 const panel = ref<'model' | 'limits' | 'context' | null>(null),
   models = ref<Model[]>([]),
-  account = ref<{ plan?: string; type?: string } | null>(null),
+  account = ref<ApiSchema<'AccountResponse'> | null>(null),
   error = ref(''),
   loading = ref(false),
   saving = ref(false),
@@ -96,20 +85,16 @@ async function open(which: 'model' | 'limits' | 'context') {
       model.value = props.thread.model ?? ''
       effort.value = props.thread.reasoningEffort ?? ''
       serviceTier.value = props.thread.serviceTier ?? ''
-      const r = await request<{ items?: Model[] }>(
+      const r = await request<ApiSchema<'ModelsResponse'>>(
         `/api/v1/threads/${encodeURIComponent(props.thread.id)}/models`,
       )
       if (before === generation) models.value = r.items ?? []
     } else if (which === 'limits') {
       await loadLimits()
-      const r = await request<{ plan?: string; type?: string }>('/api/v1/account')
+      const r = await request<ApiSchema<'AccountResponse'>>('/api/v1/account')
       if (before === generation) account.value = r
       try {
-        const usage = await request<{
-          summary: Record<string, number>
-          daily: { date: string; tokens: number }[]
-          available: boolean
-        }>('/api/v1/account/usage')
+        const usage = await request<ApiSchema<'UsageResponse'>>('/api/v1/account/usage')
         if (before === generation) activity.value = usage
       } catch {
         if (before === generation) activity.value = null

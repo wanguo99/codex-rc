@@ -168,6 +168,7 @@ class Lifecycle:
                 params = {"threadId": ident}
                 if action == "rename":
                     params["name"] = name
+                event_seq = state.event_seq if state else None
                 await rpc.call(methods[action], params)
                 if epoch != m.epoch:
                     raise UncertainOperation("账户或连接已变化，请核对结果。")
@@ -176,5 +177,13 @@ class Lifecycle:
                     if action == "delete":
                         m.on_thread_deleted(ident)
                     m.verified.discard(ident)
+                    m.created_here.discard(ident)
                     m.removed_at[ident] = m.last_seq
-                m.changed()
+                elif (
+                    action == "rename"
+                    and state is not None
+                    and m.states.get(ident) is state
+                    and state.event_seq == event_seq
+                ):
+                    state.metadata["name"] = name
+                m.catalog_changed()

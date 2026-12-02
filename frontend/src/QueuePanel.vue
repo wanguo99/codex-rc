@@ -1,12 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { outstandingOperations, request } from './api'
-interface QueueItem {
-  id: string
-  text: string
-  editable: boolean
-  truncated: boolean
-}
+import { outstandingOperations, request, type ApiSchema } from './api'
+type QueueItem = ApiSchema<'QueueItemView'>
 const props = defineProps<{
   threadId: string
   connected: boolean
@@ -32,28 +27,41 @@ const unsettled = () =>
   outstandingOperations().some((o) => o.path === path() || o.path.startsWith(path() + '/'))
 const blocked = ref(unsettled())
 const canMutate = computed(
-  () => props.connected && props.canChange && available.value && !busy.value && !blocked.value,
+  () =>
+    props.connected &&
+    props.canChange &&
+    available.value &&
+    !!snapshot.value &&
+    !loading.value &&
+    !busy.value &&
+    !blocked.value,
 )
 const expected = (value: string | null) => (value ? { expectedSnapshot: value } : {})
 let timer: number | undefined,
   active = true
-async function load() {
-  if (!active || loading.value) return
+let readGeneration = 0,
+  controller = new AbortController()
+async function load(force = false) {
+  if (!active || !props.connected || (loading.value && !force)) return
+  if (busy.value && !force) return
+  controller.abort()
+  controller = new AbortController()
+  const generation = ++readGeneration
   loading.value = true
   try {
-    const r = await request<{ available: boolean; items: QueueItem[]; snapshot?: string }>(path())
-    if (active) {
+    const r = await request<ApiSchema<'QueueResponse'>>(path(), undefined, 'GET', controller.signal)
+    if (active && generation === readGeneration) {
       available.value = r.available
       items.value = r.items ?? []
       snapshot.value = r.snapshot ?? null
     }
   } catch (e) {
-    if (active) {
+    if (active && generation === readGeneration) {
       available.value = false
       error.value = (e as Error).message
     }
   } finally {
-    loading.value = false
+    if (generation === readGeneration) loading.value = false
   }
 }
 async function submit() {
@@ -69,11 +77,11 @@ async function submit() {
     if (!editId.value) emit('queued', text.value)
     text.value = ''
     editId.value = null
-    await load()
+    await load(true)
   } catch (e) {
     error.value = (e as Error).message
     blocked.value = unsettled()
-    if (!blocked.value) await load()
+    if (!blocked.value) await load(true)
   } finally {
     busy.value = false
   }
@@ -104,25 +112,34 @@ async function action(item: QueueItem, kind: 'delete' | 'start' | 'up' | 'down')
       ;[order[i], order[j]] = [order[j], order[i]]
       await request(path() + '/reorder', { order, ...expected(snapshot.value) })
     }
-    await load()
+    await load(true)
   } catch (e) {
     error.value = (e as Error).message
     blocked.value = unsettled()
-    if (!blocked.value) await load()
+    if (!blocked.value) await load(true)
   } finally {
     busy.value = false
   }
 }
-onMounted(load)
+onMounted(() => void load())
 watch(
-  () => props.revision,
+  () => [props.revision, props.connected],
   () => {
     clearTimeout(timer)
+    if (!props.connected) {
+      controller.abort()
+      readGeneration++
+      snapshot.value = null
+      available.value = false
+      loading.value = false
+      return
+    }
     timer = window.setTimeout(() => void load(), 250)
   },
 )
 onBeforeUnmount(() => {
   active = false
+  controller.abort()
   clearTimeout(timer)
 })
 async function drop(target: QueueItem) {
@@ -142,11 +159,11 @@ async function drop(target: QueueItem) {
   error.value = ''
   try {
     await request(path() + '/reorder', { order, ...expected(source.snapshot) })
-    await load()
+    await load(true)
   } catch (e) {
     error.value = (e as Error).message
     blocked.value = unsettled()
-    if (!blocked.value) await load()
+    if (!blocked.value) await load(true)
   } finally {
     busy.value = false
   }
@@ -187,7 +204,7 @@ function cancelEdit() {
                   : '可由你选择开始'
           }}
         </p>
-        <button class="outline" :disabled="loading || !connected || busy" @click="load">刷新队列</button>
+        <button class="outline" :disabled="loading || !connected || busy" @click="load()">刷新队列</button>
         <p v-if="editId && editSnapshot !== snapshot" class="error">
           编辑期间原生队列已变化，请取消后重新选择该项目。
         </p>

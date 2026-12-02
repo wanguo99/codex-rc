@@ -91,11 +91,16 @@ class EventTests(unittest.TestCase):
             "connected": True,
             "restricted": False,
         }
-        b = a | {"revision": 4, "threads": [{"id": "one", "title": "New"}, {"id": "three"}]}
+        b = a | {
+            "revision": 4,
+            "catalogRevision": 2,
+            "threads": [{"id": "one", "title": "New"}, {"id": "three"}],
+        }
         self.assertEqual(state_event(None, a)["type"], "state.snapshot")
         event = state_event(a, b)
         self.assertEqual(event["baseRevision"], 1)
         self.assertEqual(event["revision"], 4)
+        self.assertEqual(event["data"]["catalogRevision"], 2)
         self.assertEqual(event["data"]["removed"], ["two"])
         self.assertEqual([t["id"] for t in event["data"]["threads"]], ["one", "three"])
         self.assertEqual(state_event(a, b | {"epoch": "b"})["type"], "state.snapshot")

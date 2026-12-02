@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { outstandingOperations, releaseOperation, request } from './api'
+import { outstandingOperations, releaseOperation, request, type ApiSchema } from './api'
 const emit = defineEmits<{ close: [] }>()
 const rows = ref<{ path: string; id: string; state: string }[]>([]),
   error = ref('')
@@ -9,7 +9,9 @@ async function load() {
   rows.value = await Promise.all(
     pending.map(async (row) => {
       try {
-        const value = await request<{ state: string }>(`/api/v1/operations/${encodeURIComponent(row.id)}`)
+        const value = await request<ApiSchema<'OperationStatus'>>(
+          `/api/v1/operations/${encodeURIComponent(row.id)}`,
+        )
         return { ...row, state: value.state }
       } catch {
         return { ...row, state: 'unavailable' }

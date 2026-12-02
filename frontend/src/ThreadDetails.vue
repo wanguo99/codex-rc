@@ -1,23 +1,11 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
 import TurnActivity from './TurnActivity.vue'
-import { request } from './api'
+import { request, type ApiSchema } from './api'
 import type { ThreadSummary, Turn } from './types'
 const props = defineProps<{ thread: ThreadSummary; connected: boolean; readOnly?: boolean; turns?: Turn[] }>()
-interface Child {
-  id: string
-  parentId?: string
-  title: string
-  role?: string
-  status?: string
-}
-interface Goal {
-  objective: string
-  status: string
-  tokenBudget?: number
-  tokensUsed?: number
-  timeUsedSeconds?: number
-}
+type Child = ApiSchema<'ChildView'>
+type Goal = ApiSchema<'GoalView'>
 const children = ref<Child[]>([]),
   goal = ref<Goal | null>(null),
   error = ref(''),
@@ -35,8 +23,8 @@ async function load() {
   error.value = ''
   const prefix = `/api/v1/threads/${encodeURIComponent(id)}`
   const [childResult, goalResult] = await Promise.allSettled([
-    request<{ items: Child[] }>(prefix + '/children', undefined, 'GET', active.signal),
-    request<{ goal: Goal | null }>(prefix + '/goal', undefined, 'GET', active.signal),
+    request<ApiSchema<'ChildrenResponse'>>(prefix + '/children', undefined, 'GET', active.signal),
+    request<ApiSchema<'GoalResponse'>>(prefix + '/goal', undefined, 'GET', active.signal),
   ])
   if (props.thread.id !== id || active.signal.aborted) return
   children.value = childResult.status === 'fulfilled' ? (childResult.value.items ?? []) : []

@@ -13,36 +13,74 @@ class Workspaces:
     def __init__(self, manager: SessionManager, configured: tuple[Path, ...] = ()):
         self.manager, self.configured = manager, configured
 
-    def catalog(self):
+    async def catalog(self) -> dict:
         m = self.manager
-        if m.allowlist or not m.synchronized:
-            return []
-        # Explicit configured roots, otherwise already-authorized live work directories only.
-        candidates = self.configured or tuple(
-            Path(s.metadata["cwd"])
-            for s in m.states.values()
-            if isinstance(s.metadata.get("cwd"), str) and s.id in m.verified
-        )
+        if m.allowlist:
+            return {"items": [], "complete": True}
+        if not m.synchronized:
+            raise Conflict("后台尚未完成同步，请稍后刷新工作目录。")
+        rpc, epoch = m.ensure_connected(), m.epoch
         result = {}
-        for path in candidates:
+
+        def add(cwd):
+            if not isinstance(cwd, (str, Path)):
+                return
+            path = Path(cwd)
             if not path.is_absolute():
-                continue
+                return
             try:
                 resolved = path.resolve(strict=True)
-            except (OSError, RuntimeError):
-                continue
-            if not resolved.is_dir() or resolved.parent == resolved:
-                continue
+                if not resolved.is_dir() or resolved.parent == resolved:
+                    return
+            except (OSError, RuntimeError, ValueError):
+                return
             key = hashlib.sha256(str(resolved).encode()).hexdigest()[:32]
             result[key] = {"id": key, "name": resolved.name, "cwd": str(resolved)}
-            if len(result) >= 100:
-                break
-        return sorted(result.values(), key=lambda item: (item["name"], item["id"]))
+
+        complete = True
+        if self.configured:
+            # Configured roots are an explicit allowlist, not an additive grant.
+            for path in self.configured:
+                add(path)
+        else:
+            for state in list(m.states.values()):
+                if (
+                    state.id in m.verified
+                    and m.eligible(state.metadata)
+                    and not state.metadata.get("ephemeral")
+                ):
+                    add(state.metadata.get("cwd"))
+            # Read the same current-account, non-archived metadata index as the
+            # conversation catalog, including unloaded sessions. No thread resume.
+            cursor, seen = None, set()
+            for _ in range(20):
+                params = m.saved_params(cursor)
+                params.update(sortKey="recency_at", useStateDbOnly=True, limit=100)
+                page = await rpc.call("thread/list", params)
+                if epoch != m.epoch or not m.synchronized:
+                    raise Conflict("账户或连接已变化，请重新选择工作目录。")
+                for meta in page.get("data", []):
+                    if m.eligible(meta) and not meta.get("ephemeral"):
+                        add(meta.get("cwd"))
+                cursor = page.get("nextCursor")
+                if not cursor:
+                    break
+                if cursor in seen:
+                    raise Conflict("工作目录分页异常。")
+                seen.add(cursor)
+            else:
+                complete = False
+        if epoch != m.epoch or not m.synchronized:
+            raise Conflict("账户或连接已变化，请重新选择工作目录。")
+        items = sorted(result.values(), key=lambda item: (item["name"].casefold(), item["cwd"]))
+        return {"items": items[:500], "complete": complete and len(items) <= 500}
 
     async def start(self, workspace_id: str) -> str:
         m = self.manager
         async with m.scan_lock:
-            selected = next((item for item in self.catalog() if item["id"] == workspace_id), None)
+            selected = next(
+                (item for item in (await self.catalog())["items"] if item["id"] == workspace_id), None
+            )
             if not selected:
                 raise Conflict("请选择已授权、可用的工作目录。")
             rpc, epoch = m.ensure_connected(), m.epoch
@@ -67,7 +105,7 @@ class Workspaces:
             m.states[ident] = s
             m.verified.add(ident)
             m.created_here.add(ident)
-            m.changed()
+            m.catalog_changed()
             return ident
 
     async def children(self, ident: str):

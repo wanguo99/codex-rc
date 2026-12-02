@@ -1,8 +1,18 @@
 import type { Preferences } from './preferences'
 import type { ThreadSummary } from './types'
 export const MAX_BATCH = 100
-export type BatchAction = 'pin' | 'unpin' | 'hide' | 'show' | 'seen'
-export function applyBatch(prefs: Preferences, threads: ThreadSummary[], action: BatchAction): Preferences {
+export type PreferenceBatchAction = 'pin' | 'unpin' | 'hide' | 'show' | 'seen'
+export type BatchAction = PreferenceBatchAction | import('./threadLifecycle').BatchLifecycleAction
+export function isLifecycleBatch(
+  action: BatchAction,
+): action is import('./threadLifecycle').BatchLifecycleAction {
+  return ['archive', 'unarchive', 'delete'].includes(action)
+}
+export function applyBatch(
+  prefs: Preferences,
+  threads: ThreadSummary[],
+  action: PreferenceBatchAction,
+): Preferences {
   const ids = [...new Set(threads.map((t) => t.id))]
   if (!ids.length || ids.length > MAX_BATCH) throw new Error('请选择 1–100 个当前会话。')
   const selected = new Set(ids)

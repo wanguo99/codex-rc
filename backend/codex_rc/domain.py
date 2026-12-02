@@ -339,7 +339,7 @@ class ThreadState:
         return {
             "id": self.id,
             "title": trim(m.get("name") or m.get("preview") or "新会话", 120),
-            "cwd": trim(m.get("cwd"), 1000),
+            "cwd": m["cwd"] if isinstance(m.get("cwd"), str) and len(m["cwd"]) <= 4096 else "",
             "source": m.get("source") if isinstance(m.get("source"), str) else "custom",
             "model": self.settings.get("model", m.get("model")),
             "reasoningEffort": self.settings.get("effort", m.get("reasoningEffort")),

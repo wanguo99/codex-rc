@@ -25,6 +25,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.m.rpc = AsyncMock()
         self.s = ThreadState("fixture", metadata(), attached=True)
         self.m.states["fixture"] = self.s
+        self.m.created_here.add("fixture")
         self.calls = []
         self.status = "idle"
         self.child = None
@@ -47,6 +48,8 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         await self.service.change("fixture", "delete")
         self.assertEqual(self.calls[-1], ("thread/delete", {"threadId": "fixture"}))
         self.assertNotIn("fixture", self.m.states)
+        self.assertNotIn("fixture", self.m.created_here)
+        self.assertGreater(self.m.catalog_revision, 0)
         self.assertFalse(any(method == "turn/interrupt" for method, _ in self.calls))
 
     async def test_blocks_active_and_active_descendant(self):
@@ -62,6 +65,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
     async def test_rename_uses_same_id(self):
         await self.service.change("fixture", "rename", name="Example")
         self.assertEqual(self.calls[-1], ("thread/name/set", {"threadId": "fixture", "name": "Example"}))
+        self.assertEqual(self.s.summary()["title"], "Example")
 
 
 class UsageTests(unittest.IsolatedAsyncioTestCase):

@@ -24,6 +24,7 @@ def state_event(previous: dict | None, current: dict) -> dict:
             "restricted": current["restricted"],
             "usageRevision": current.get("usageRevision", 0),
             "preferencesRevision": current.get("preferencesRevision", 0),
+            "catalogRevision": current.get("catalogRevision", 0),
             "order": list(after),
         },
     }

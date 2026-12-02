@@ -1,14 +1,9 @@
 import { ref, watch, type Ref } from 'vue'
-import { ApiError, request } from './api'
+import { ApiError, request, type ApiSchema } from './api'
 import { loadPreferences, savePreferences, type Preferences } from './preferences'
 
 type Shared = Omit<Preferences, 'collapsed'>
-interface Remote {
-  scope: string
-  revision: number
-  data: Shared
-  writable?: boolean
-}
+type Remote = ApiSchema<'PreferencesResponse'>
 const SCOPE = 'codex-rc.pref-scope.v1'
 const shared = (p: Preferences): Shared => ({
   pins: p.pins,
@@ -25,16 +20,18 @@ export function usePreferencesSync(prefs: Ref<Preferences>) {
     pending = false,
     version = -1,
     generation = 0
+  let lastShared = JSON.stringify(shared(prefs.value))
   function apply(r: Remote) {
     applying = true
     try {
       prefs.value = {
-        pins: r.data.pins,
-        hidden: r.data.hidden,
-        seen: r.data.seen,
+        pins: r.data.pins ?? [],
+        hidden: r.data.hidden ?? [],
+        seen: r.data.seen ?? {},
         manualOrder: r.data.manualOrder ?? [],
         collapsed: prefs.value.collapsed,
       }
+      lastShared = JSON.stringify(shared(prefs.value))
       savePreferences(prefs.value)
     } finally {
       applying = false
@@ -48,6 +45,7 @@ export function usePreferencesSync(prefs: Ref<Preferences>) {
     pending = false
     version = -1
     notice.value = ''
+    lastShared = JSON.stringify(shared(prefs.value))
   }
   async function pull(revision: number, force = false) {
     if (!force && (version === revision || writing || pending)) return
@@ -124,6 +122,9 @@ export function usePreferencesSync(prefs: Ref<Preferences>) {
     () => {
       if (applying) return
       savePreferences(prefs.value)
+      const value = JSON.stringify(shared(prefs.value))
+      if (value === lastShared) return
+      lastShared = value
       if (remote?.writable) {
         pending = true
         schedule()

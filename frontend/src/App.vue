@@ -19,14 +19,29 @@ import TranscriptBlock from './TranscriptBlock.vue'
 import { loadAppearance, saveAppearance, type Appearance, type ReadingMode } from './appearance'
 import { usePreferencesSync } from './preferencesSync'
 import { useSessionCatalog } from './sessionCatalog'
-import { request, ApiError, clearOperations, setOperationScope, opaqueId, outstandingOperations } from './api'
+import {
+  AUTH_EXPIRED,
+  request,
+  ApiError,
+  clearOperations,
+  setOperationScope,
+  opaqueId,
+  outstandingOperations,
+} from './api'
 import ChatItem from './ChatItem.vue'
 import ComposerInput from './ComposerInput.vue'
 import AttachmentPreview from './AttachmentPreview.vue'
 import QuickActions from './QuickActions.vue'
 import type { QuickActionId } from './quickActions'
 import SessionLibrary from './SessionLibrary.vue'
-import { applyBatch, type BatchAction } from './sessionSelection'
+import { applyBatch, isLifecycleBatch, MAX_BATCH, type BatchAction } from './sessionSelection'
+import {
+  changeThread,
+  lifecycleEligible,
+  lifecycleFailure,
+  type LifecycleAction,
+  type BatchResult,
+} from './threadLifecycle'
 import { resetQuota } from './quotaStore'
 import MessageSearchPanel from './MessageSearchPanel.vue'
 import HistorySearchPanel from './HistorySearchPanel.vue'
@@ -161,6 +176,13 @@ const {
 } = catalog
 const liveIds = computed(() => new Set(state.value.threads.map((t) => t.id)))
 let catalogLiveKey = ''
+const directoryRevision = computed(() =>
+  JSON.stringify([
+    state.value.epoch,
+    state.value.catalogRevision ?? 0,
+    state.value.threads.map((t) => [t.id, t.cwd, t.title]).sort((a, b) => a[0].localeCompare(b[0])),
+  ]),
+)
 const allThreads = computed(() => {
   const rows = new Map(
     catalogRows.value.map((t) => [
@@ -337,6 +359,7 @@ let socket: WebSocket | undefined,
   poll: number | undefined,
   retry: number | undefined,
   toastTimer: number | undefined
+let snapshotGeneration = 0
 let refreshing = false,
   rerun = false,
   destroyed = false,
@@ -345,7 +368,14 @@ let refreshing = false,
   menuFocus: HTMLElement | null = null
 
 const chatVisible = computed(() => !isMobile.value || mobileChat.value)
-const current = computed(() => (detail.value?.id === selected.value ? detail.value : null))
+const current = computed(() => {
+  const data = detail.value
+  if (!data || data.id !== selected.value) return null
+  const summary = allThreads.value.find((thread) => thread.id === data.id)
+  return summary
+    ? { ...data, ...summary, ...(selectedCold.value || !summary.needsAttention ? { pending: [] } : {}) }
+    : data
+})
 // Prefer the official userMessage.clientId. An older snapshot can omit
 // that field; only after a successful acknowledgement may a newly observed,
 // same-turn, same-text user item remove a provisional bubble. Never remove
@@ -662,20 +692,96 @@ function showToast(message: string) {
   }, 2400)
 }
 const libraryThreads = computed(() => (isSavedFilter.value ? savedVisible.value : filtered.value))
-function applyLibrary(ids: string[], action: BatchAction) {
-  if (!permitted('manage')) return
+const libraryBusy = ref(false),
+  libraryResults = ref<BatchResult[]>([]),
+  libraryError = ref('')
+let libraryGeneration = 0
+function openLibrary() {
+  libraryResults.value = []
+  libraryError.value = ''
+  showLibrary.value = true
+}
+function resetLibrary() {
+  libraryGeneration++
+  libraryBusy.value = false
+  libraryResults.value = []
+  libraryError.value = ''
+  showLibrary.value = false
+}
+async function applyLibrary(ids: string[], action: BatchAction) {
+  if (libraryBusy.value || !permitted('manage')) return
+  libraryError.value = ''
   const currentIds = new Set(ids)
   const chosen = libraryThreads.value.filter((t) => currentIds.has(t.id))
-  if (chosen.length !== currentIds.size) {
-    showToast('会话范围已变化，请重新选择')
+  if (!chosen.length || chosen.length > MAX_BATCH || chosen.length !== currentIds.size) {
+    libraryError.value = '会话范围已变化，请重新选择'
     return
   }
+  if (!isLifecycleBatch(action)) {
+    try {
+      prefs.value = applyBatch(prefs.value, chosen, action)
+      showLibrary.value = false
+      showToast('已应用到 ' + chosen.length + ' 个会话')
+    } catch (e) {
+      libraryError.value = (e as Error).message
+    }
+    return
+  }
+  const archived = isSavedFilter.value
+  if (
+    !state.value.connected ||
+    (action === 'delete' && !permitted('delete')) ||
+    chosen.some((t) => !lifecycleEligible(t, action, archived))
+  ) {
+    libraryError.value = '会话状态或权限已变化，请重新选择。'
+    return
+  }
+  const epoch = authEpoch,
+    daemon = state.value.epoch,
+    generation = ++libraryGeneration
+  libraryResults.value = []
+  libraryBusy.value = true
+  let stop = false
+  const valid = () => authEpoch === epoch && state.value.epoch === daemon && libraryGeneration === generation
   try {
-    prefs.value = applyBatch(prefs.value, chosen, action)
-    showLibrary.value = false
-    showToast('已应用到 ' + chosen.length + ' 个会话')
-  } catch (e) {
-    showToast((e as Error).message)
+    for (const thread of chosen) {
+      if (!valid()) return
+      const latest = (archived ? savedThreads.value : allThreads.value).find((t) => t.id === thread.id)
+      if (
+        stop ||
+        !state.value.connected ||
+        !permitted(action === 'delete' ? 'delete' : 'manage') ||
+        !latest ||
+        !lifecycleEligible(latest, action, archived)
+      ) {
+        libraryResults.value.push({
+          id: thread.id,
+          title: thread.title,
+          state: 'skipped',
+          message: '状态已变化或此前操作需要核对。',
+        })
+        continue
+      }
+      try {
+        await changeThread(latest, action, archived)
+        if (!valid()) return
+        applyLifecycleResult(latest.id, action)
+        libraryResults.value.push({ id: thread.id, title: thread.title, state: 'confirmed', message: '' })
+      } catch (e) {
+        if (!valid()) return
+        const result = lifecycleFailure(e)
+        libraryResults.value.push({
+          id: thread.id,
+          title: thread.title,
+          state: result.state,
+          message: result.message,
+        })
+        stop = result.stop
+      }
+    }
+    if (valid()) await reconcileLifecycle()
+  } finally {
+    if (valid()) libraryBusy.value = false
   }
 }
 function togglePin(id: string) {
@@ -708,22 +814,24 @@ async function api<T>(
     return await request<T>(path, body, undefined, signal, onOperationId)
   } catch (e) {
     if (
+      authenticated.value &&
       started === authEpoch &&
       e instanceof ApiError &&
       e.status === 401 &&
-      !['/api/login', '/api/v1/auth/pair'].includes(path)
+      !['/api/v1/auth/login', '/api/v1/auth/pair'].includes(path)
     )
       setLoggedOut()
     throw e
   }
 }
 async function loadIdentity() {
-  const identity = await api<{ authenticated: boolean; permissions?: string[]; deviceId?: string }>(
-    '/api/session',
-  )
+  const identity = await api<import('./api').ApiSchema<'SessionResponse'>>('/api/v1/auth/session')
   authenticated.value = identity.authenticated
   permissions.value = identity.permissions ?? []
-  setOperationScope(identity.deviceId)
+  setOperationScope(identity.deviceId ?? undefined)
+}
+function authExpired() {
+  if (authenticated.value) setLoggedOut()
 }
 function setLoggedOut() {
   resetQuota()
@@ -735,7 +843,7 @@ function setLoggedOut() {
   showDevices.value = false
   showQueue.value = false
   showOperations.value = false
-  showLibrary.value = false
+  resetLibrary()
   showNotifications.value = false
   showWorkspace.value = false
   lifecycleDialog.value = null
@@ -781,7 +889,7 @@ async function login() {
   error.value = ''
   try {
     await api(
-      pairingLogin.value ? '/api/v1/auth/pair' : '/api/login',
+      pairingLogin.value ? '/api/v1/auth/pair' : '/api/v1/auth/login',
       pairingLogin.value
         ? { code: password.value, remember: rememberLogin.value }
         : { password: password.value, remember: rememberLogin.value },
@@ -798,7 +906,7 @@ async function login() {
 }
 async function logout() {
   try {
-    await api('/api/logout', {})
+    await api('/api/v1/auth/logout', {})
   } finally {
     setLoggedOut()
   }
@@ -858,20 +966,37 @@ function applyStream(msg: {
   if (msg.type === 'state.snapshot' && msg.data?.threads && Array.isArray(msg.data.threads)) {
     // A different generation is reconciled through the HTTP snapshot to clear all dependent caches.
     if (state.value.epoch && state.value.epoch !== msg.epoch) {
+      state.value = { ...state.value, connected: false }
+      resetLibrary()
+      showWorkspace.value = false
       scheduleRefresh()
       return
     }
     if (state.value.epoch === msg.epoch && msg.revision < state.value.revision) return
+    if (msg.data.epoch !== msg.epoch || msg.data.revision !== msg.revision) {
+      scheduleRefresh()
+      return
+    }
     state.value = normalizeState(msg.data as WireState)
     scheduleRefresh(true)
+    return
+  }
+  if (state.value.epoch && msg.epoch !== state.value.epoch) {
+    state.value = { ...state.value, connected: false }
+    resetLibrary()
+    showWorkspace.value = false
+    scheduleRefresh()
     return
   }
   if (
     msg.type !== 'state.delta' ||
     msg.epoch !== state.value.epoch ||
     msg.baseRevision !== state.value.revision ||
+    msg.revision <= state.value.revision ||
     !Array.isArray(msg.data?.threads) ||
-    !Array.isArray(msg.data?.removed)
+    !Array.isArray(msg.data?.removed) ||
+    typeof msg.data.connected !== 'boolean' ||
+    typeof msg.data.restricted !== 'boolean'
   ) {
     scheduleRefresh()
     return
@@ -880,6 +1005,14 @@ function applyStream(msg: {
   for (const id of msg.data.removed) map.delete(id)
   for (const t of msg.data.threads) map.set(t.id, normalizeThread(t))
   const order = Array.isArray(msg.data.order) ? msg.data.order : Array.from(map.keys())
+  if (
+    order.length !== map.size ||
+    new Set(order).size !== map.size ||
+    order.some((id: string) => !map.has(id))
+  ) {
+    scheduleRefresh()
+    return
+  }
   state.value = {
     ...state.value,
     revision: msg.revision,
@@ -887,6 +1020,7 @@ function applyStream(msg: {
     restricted: msg.data.restricted,
     usageRevision: msg.data.usageRevision,
     preferencesRevision: msg.data.preferencesRevision,
+    catalogRevision: msg.data.catalogRevision ?? 0,
     threads: order
       .map((id: string) => map.get(id))
       .filter((t: ThreadSummary | undefined): t is ThreadSummary => !!t),
@@ -1061,15 +1195,25 @@ async function refresh(skipState = false) {
   }
   refreshing = true
   const epoch = authEpoch
+  const generationAtStart = snapshotGeneration
   let stateConfirmed = false
+  let readingThread: string | null = null
   try {
     let next = skipState ? state.value : normalizeState(await api<WireState>('/api/v1/state'))
     if (next.epoch === state.value.epoch && next.revision < state.value.revision) next = state.value
-    if (!authenticated.value || authEpoch !== epoch) return
+    if (!authenticated.value || authEpoch !== epoch || generationAtStart !== snapshotGeneration) return
     if (state.value.epoch && next.epoch && state.value.epoch !== next.epoch) {
       resetQuota()
       resetTranscript()
-      showLibrary.value = false
+      resetLibrary()
+      showWorkspace.value = false
+      lifecycleDialog.value = null
+      closeQuick()
+      closeMenu()
+      showQueue.value = false
+      showInfo.value = false
+      showShortcuts.value = false
+      showNotifications.value = false
       directoryFilter.value = ''
       sessionDrag.value = null
       detail.value = null
@@ -1092,7 +1236,7 @@ async function refresh(skipState = false) {
       if (isSavedFilter.value) void loadSaved(true)
     }
     if (next.connected) await preferenceSync.pull(next.preferencesRevision ?? 0)
-    if (authEpoch !== epoch) return
+    if (authEpoch !== epoch || generationAtStart !== snapshotGeneration) return
     if (next.epoch === state.value.epoch && next.revision < state.value.revision) next = state.value
     seedUnread(next.threads)
     const recovered = next.connected && (!state.value.connected || !!syncError.value)
@@ -1106,10 +1250,11 @@ async function refresh(skipState = false) {
       }
       if (recovered && catalogSearchError.value && search.value.trim() && !isSavedFilter.value)
         void catalog.search(search.value)
-      const key = JSON.stringify([...liveIds.value].sort())
+      const key = directoryRevision.value
       if (recovered || key !== catalogLiveKey) {
         catalogLiveKey = key
-        void catalog.reload()
+        void catalog.reload(true)
+        if (isSavedFilter.value) void loadSaved(true)
       } else catalog.ensure()
     }
     const knownIds = new Set(allThreads.value.map((t) => t.id))
@@ -1143,7 +1288,8 @@ async function refresh(skipState = false) {
     const id = selected.value
     if (id && chatVisible.value) {
       const cold = !liveIds.value.has(id)
-      if (cold && current.value?.status === 'notLoaded' && historyReady.value) return
+      if (cold && current.value?.status === 'notLoaded' && historyReady.value && knownIds.has(id)) return
+      readingThread = id
       const generation = transcriptGeneration
       const data = normalizeDetail(
         await api<WireDetail>(
@@ -1152,7 +1298,12 @@ async function refresh(skipState = false) {
           transcriptAbort.signal,
         ),
       )
-      if (sameTranscript(id, generation) && authEpoch === epoch && state.value.epoch === next.epoch) {
+      if (
+        sameTranscript(id, generation) &&
+        authEpoch === epoch &&
+        state.value.epoch === next.epoch &&
+        generationAtStart === snapshotGeneration
+      ) {
         if (cold) {
           data.canSend = false
           data.activeTurnId = null
@@ -1184,13 +1335,33 @@ async function refresh(skipState = false) {
       }
     }
   } catch (e) {
-    if (authenticated.value && authEpoch === epoch && (e as Error).name !== 'AbortError') {
+    if (
+      authenticated.value &&
+      authEpoch === epoch &&
+      generationAtStart === snapshotGeneration &&
+      (e as Error).name !== 'AbortError'
+    ) {
+      if (
+        stateConfirmed &&
+        readingThread &&
+        selected.value === readingThread &&
+        e instanceof ApiError &&
+        e.status === 404
+      ) {
+        catalog.remove(readingThread)
+        selected.value = null
+        detail.value = null
+        resetTranscript()
+        showToast('会话已不在当前可访问目录。')
+        void catalog.reload(true)
+        return
+      }
       syncError.value = (e as Error).message
       if (!stateConfirmed || isTransportReadError(e)) state.value = { ...state.value, connected: false }
     }
   } finally {
     refreshing = false
-    if (rerun) {
+    if (rerun || generationAtStart !== snapshotGeneration) {
       rerun = false
       scheduleRefresh()
     }
@@ -1206,10 +1377,7 @@ async function scan() {
   scanFailed.value = false
   scanNotice.value = '正在扫描活动与已保存会话…'
   try {
-    const result = await api<{ total: number; added: number; removed: number; unreadable: number }>(
-      '/api/scan',
-      {},
-    )
+    const result = await api<import('./api').ApiSchema<'ScanResponse'>>('/api/v1/threads/scan', {})
     await refresh()
     await catalog.reload()
     if (catalogError.value) throw new Error('活动会话已扫描，历史目录读取失败：' + catalogError.value)
@@ -1234,14 +1402,14 @@ async function loadSaved(reset: boolean) {
     const params = new URLSearchParams()
     if (search.value.trim()) params.set('search', search.value.trim())
     if (!reset && savedCursor.value) params.set('cursor', savedCursor.value)
-    const page = await api<{ threads: ThreadSummary[]; nextCursor: string | null }>(
+    const page = await api<import('./api').ApiSchema<'SavedPage'>>(
       `/api/v1/threads?kind=archived&${params.toString()}`,
     )
     if (savedEpoch !== epoch || !isSavedFilter.value) return
     const rows = new Map(savedThreads.value.map((t) => [t.id, t]))
-    for (const thread of page.threads) rows.set(thread.id, thread)
+    for (const thread of page.threads) rows.set(thread.id, normalizeThread(thread))
     savedThreads.value = [...rows.values()]
-    savedCursor.value = page.nextCursor
+    savedCursor.value = page.nextCursor ?? null
   } catch (e) {
     if (savedEpoch === epoch) savedError.value = (e as Error).message
   } finally {
@@ -1256,13 +1424,15 @@ async function resumeSaved(id: string) {
   resumeBusy.value = id
   error.value = ''
   try {
-    const result = await api<{ thread: ThreadSummary }>(
-      `/api/saved-threads/${encodeURIComponent(id)}/resume`,
+    const result = await api<import('./api').ApiSchema<'ResumeResponse'>>(
+      `/api/v1/threads/${encodeURIComponent(id)}/resume`,
       {},
     )
     if (epoch !== authEpoch || generation !== draftGeneration) return
-    if (result.thread.id !== id) throw new Error('恢复后的会话 ID 不匹配，请重新扫描')
-    if (!state.value.threads.some((t) => t.id === id)) state.value.threads.push(result.thread)
+    if (result.thread.id !== id || result.resourceId !== id)
+      throw new Error('恢复后的会话 ID 不匹配，请重新扫描')
+    if (!state.value.threads.some((t) => t.id === id))
+      state.value.threads.push(normalizeThread(result.thread))
     savedThreads.value = savedThreads.value.filter((t) => t.id !== id)
     prefs.value.hidden = prefs.value.hidden.filter((x) => x !== id)
     prefs.value.collapsed = prefs.value.collapsed.filter(
@@ -1409,14 +1579,15 @@ function removeImage(index: number) {
       (_, i) => i !== index,
     )
 }
-async function createdThread(id: string | null) {
+async function createdThread(id: string) {
   showWorkspace.value = false
   selectFilter('all', true)
   // A concurrent stream refresh may still be processing the creation event.
   // Retain the intended selection until the confirmed thread appears in the snapshot.
   notificationTarget = id
   await refresh()
-  if (id && state.value.threads.some((t) => t.id === id)) await selectThread(id)
+  void catalog.reload(true)
+  if (state.value.threads.some((t) => t.id === id)) await selectThread(id)
   showToast('会话已创建，请输入消息')
 }
 function exportVisible() {
@@ -1450,7 +1621,7 @@ async function send() {
     return
   }
   const id = t.id
-  const path = `/api/threads/${encodeURIComponent(id)}/message`
+  const path = `/api/v1/threads/${encodeURIComponent(id)}/messages`
   const localId = opaqueId()
   const row: OutgoingMessage = {
     id: localId,
@@ -1540,7 +1711,10 @@ async function answerFor(id: string, key: string, response: Answer) {
   error.value = ''
   quickError.value = ''
   try {
-    await api(`/api/threads/${encodeURIComponent(id)}/requests/${encodeURIComponent(key)}/answer`, response)
+    await api(
+      `/api/v1/threads/${encodeURIComponent(id)}/interactions/${encodeURIComponent(key)}/responses`,
+      response,
+    )
     scheduleRefresh()
     if (quickThread.value === id) await refreshQuick()
   } catch (e) {
@@ -1555,7 +1729,7 @@ async function interrupt() {
   if (!permitted('message') || !t?.activeTurnId || !window.confirm('确认中断当前正在执行的任务？')) return
   error.value = ''
   try {
-    await api(`/api/threads/${encodeURIComponent(t.id)}/interrupt`, { expectedTurnId: t.activeTurnId })
+    await api(`/api/v1/threads/${encodeURIComponent(t.id)}/interrupt`, { expectedTurnId: t.activeTurnId })
     scheduleRefresh()
   } catch (e) {
     error.value = (e as Error).message
@@ -1600,7 +1774,7 @@ async function refreshQuick() {
   if (!id) return
   try {
     const result = await api<{ pending: Pending[]; needsAttention: boolean }>(
-      `/api/threads/${encodeURIComponent(id)}/requests`,
+      `/api/v1/threads/${encodeURIComponent(id)}/interactions`,
     )
     if (quickThread.value !== id || seq !== quickReadSeq) return
     quickPending.value = result.pending
@@ -1643,30 +1817,43 @@ function openLifecycle(
   closeMenu()
   lifecycleDialog.value = { thread, action, archived }
 }
-async function lifecycleDone() {
-  const operation = lifecycleDialog.value
-  lifecycleDialog.value = null
-  if (operation && ['archive', 'delete'].includes(operation.action)) {
-    catalog.remove(operation.thread.id)
-    if (selected.value === operation.thread.id) {
+function applyLifecycleResult(id: string, action: LifecycleAction) {
+  snapshotGeneration++
+  if (['archive', 'delete', 'unarchive'].includes(action)) {
+    catalog.remove(id)
+    savedEpoch++
+    savedThreads.value = savedThreads.value.filter((t) => t.id !== id)
+    savedLoading.value = false
+    state.value = { ...state.value, threads: state.value.threads.filter((t) => t.id !== id) }
+    if (selected.value === id) {
       selected.value = null
       detail.value = null
       resetTranscript()
     }
   }
-  if (operation?.action === 'delete') {
-    const id = operation.thread.id
+  if (action === 'delete') {
     delete prefs.value.seen[id]
     prefs.value.pins = prefs.value.pins.filter((x) => x !== id)
     prefs.value.manualOrder = prefs.value.manualOrder.filter((x) => x !== id)
     prefs.value.hidden = prefs.value.hidden.filter((x) => x !== id)
     delete drafts.value[id]
-    if (selected.value === id) resetTranscript()
+    delete imageDrafts.value[id]
+    delete readingOverrides.value[id]
+    delete outgoing.value[id]
+    fallbackClaims.delete(id)
   }
-  showToast('操作已由后台确认')
+}
+async function reconcileLifecycle() {
   await refresh()
   if (isSavedFilter.value) await loadSaved(true)
-  await catalog.reload()
+  await catalog.reload(true)
+}
+async function lifecycleDone() {
+  const operation = lifecycleDialog.value
+  lifecycleDialog.value = null
+  if (operation) applyLifecycleResult(operation.thread.id, operation.action)
+  showToast('操作已由后台确认')
+  await reconcileLifecycle()
 }
 async function copyResume(id: string) {
   const ok = await copyText(`codex resume --remote unix:// ${id}`)
@@ -1731,7 +1918,7 @@ function escapeKey(event: KeyboardEvent) {
     showHistorySearch.value = false
     event.preventDefault()
   } else if (showLibrary.value) {
-    showLibrary.value = false
+    if (!libraryBusy.value) showLibrary.value = false
     event.preventDefault()
   } else if (showOperations.value) {
     showOperations.value = false
@@ -1835,6 +2022,7 @@ onMounted(async () => {
   updateViewport()
   document.addEventListener('visibilitychange', visibility)
   document.addEventListener('keydown', escapeKey)
+  window.addEventListener(AUTH_EXPIRED, authExpired)
   try {
     await loadIdentity()
     if (authenticated.value) {
@@ -1874,6 +2062,7 @@ onBeforeUnmount(() => {
   document.documentElement.style.removeProperty('--app-height')
   document.removeEventListener('visibilitychange', visibility)
   document.removeEventListener('keydown', escapeKey)
+  window.removeEventListener(AUTH_EXPIRED, authExpired)
 })
 function togglePairing() {
   pairingLogin.value = !pairingLogin.value
@@ -2108,7 +2297,7 @@ function queuedDone(text: string) {
       <div class="list-meta group-toolbar">
         <span v-if="isSavedFilter">{{ filter === 'archived' ? '已归档' : '已保存 · 未加载' }}</span>
         <div class="list-actions" role="group" aria-label="会话整理操作">
-          <button v-if="permitted('manage')" class="group-add" @click="showLibrary = true">批量整理</button>
+          <button v-if="permitted('manage')" class="group-add" @click="openLibrary">批量管理</button>
           <div v-if="layoutChoiceVisible" class="session-view-toggle" role="group" aria-label="会话显示方式">
             <button
               type="button"
@@ -2775,11 +2964,7 @@ function queuedDone(text: string) {
             <button
               v-if="permitted('manage')"
               class="menu-action"
-              :disabled="
-                !['idle', 'notLoaded'].includes(menuSummary.status) ||
-                menuSummary.needsAttention ||
-                !state.connected
-              "
+              :disabled="!lifecycleEligible(menuSummary, 'archive', false) || !state.connected"
               @click="openLifecycle(menuSummary, 'archive')"
             >
               <svg
@@ -2797,11 +2982,7 @@ function queuedDone(text: string) {
             <button
               v-if="permitted('delete')"
               class="menu-action danger-text"
-              :disabled="
-                !['idle', 'notLoaded'].includes(menuSummary.status) ||
-                menuSummary.needsAttention ||
-                !state.connected
-              "
+              :disabled="!lifecycleEligible(menuSummary, 'delete', false) || !state.connected"
               @click="openLifecycle(menuSummary, 'delete')"
             >
               <svg
@@ -2880,13 +3061,20 @@ function queuedDone(text: string) {
       :threads="libraryThreads"
       :scope="isSavedFilter ? '当前归档页' : '当前会话筛选'"
       :restricted="state.restricted"
-      @close="showLibrary = false"
+      :archived="isSavedFilter"
+      :connected="state.connected"
+      :can-delete="permitted('delete')"
+      :busy="libraryBusy"
+      :results="libraryResults"
+      :error="libraryError"
+      @close="!libraryBusy && (showLibrary = false)"
       @apply="applyLibrary"
     />
     <OperationsPanel v-if="showOperations" @close="showOperations = false" />
     <WorkspaceDialog
       v-if="showWorkspace"
       :connected="state.connected"
+      :revision="directoryRevision"
       @close="showWorkspace = false"
       @created="createdThread"
     />

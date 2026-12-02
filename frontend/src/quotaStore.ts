@@ -1,17 +1,8 @@
 import { ref } from 'vue'
-import { request } from './api'
+import { request, type ApiSchema } from './api'
 
-export interface QuotaWindow {
-  kind: string
-  usedPercent: number
-  durationMinutes?: number | null
-  resetsAt?: number | null
-}
-export interface Limits {
-  available: boolean
-  items: { id: string; label: string; windows: QuotaWindow[]; plan?: string }[]
-  updatedAt?: number
-}
+export type QuotaWindow = ApiSchema<'QuotaWindow'>
+export type Limits = ApiSchema<'LimitsResponse'>
 
 export const QUOTA_REFRESH_MS = 30_000
 // Account-scoped memory cache survives switching chat components, never persisted.

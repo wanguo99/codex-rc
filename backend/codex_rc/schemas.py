@@ -44,6 +44,7 @@ class StateResponse(BaseModel):
     revision: int
     usageRevision: int = 0
     preferencesRevision: int = 0
+    catalogRevision: int = 0
     restricted: bool
     threads: list[ThreadSummary]
 
@@ -116,3 +117,217 @@ class OperationResponse(BaseModel):
     state: str
     updatedAt: float | None = None
     resourceId: str | None = None
+
+
+class WorkspaceView(BaseModel):
+    id: str
+    name: str
+    cwd: str
+
+
+class WorkspaceCatalog(BaseModel):
+    items: list[WorkspaceView]
+    complete: bool
+
+
+class ResumeResponse(OperationResponse):
+    thread: ThreadSummary
+
+
+class AcceptedResponse(BaseModel):
+    accepted: bool
+
+
+class AuthResponse(BaseModel):
+    authenticated: bool
+
+
+class SessionResponse(AuthResponse):
+    deviceId: str | None = None
+    role: str | None = None
+    permissions: list[str] | None = None
+
+
+class DeviceView(BaseModel):
+    id: str
+    label: str
+    role: str
+    createdAt: float
+
+
+class DevicesResponse(BaseModel):
+    currentDeviceId: str
+    items: list[DeviceView]
+
+
+class PairingResponse(BaseModel):
+    code: str
+    expiresIn: int
+
+
+class OperationStatus(BaseModel):
+    operationId: str
+    state: str
+    updatedAt: float
+    resourceId: str | None = None
+
+
+class HealthResponse(BaseModel):
+    status: str
+
+
+class DiagnosticsResponse(BaseModel):
+    version: str
+    connected: bool
+    synchronized: bool
+    epoch: str
+    revision: int
+    threads: int
+
+
+class CapabilitiesResponse(BaseModel):
+    version: str
+    protocolTarget: str
+    advancedLifecycle: dict[str, bool]
+    permissions: list[str]
+    connected: bool
+
+
+class ScanResponse(BaseModel):
+    total: int
+    added: int
+    removed: int
+    unreadable: int
+
+
+class PushStatusResponse(BaseModel):
+    available: bool
+    publicKey: str | None
+    subscribed: bool
+    paused: bool
+    mutedThreads: list[str]
+
+
+class ChildView(BaseModel):
+    id: str
+    parentId: str | None = None
+    title: str
+    role: str | None = None
+    status: str | None = None
+
+
+class ChildrenResponse(BaseModel):
+    items: list[ChildView]
+    more: bool
+
+
+class GoalView(BaseModel):
+    objective: str
+    status: str | None = None
+    tokenBudget: int | None = None
+    tokensUsed: int | None = None
+    timeUsedSeconds: int | float | None = None
+
+
+class GoalResponse(BaseModel):
+    goal: GoalView | None
+
+
+class ItemContentResponse(BaseModel):
+    text: str
+    nextOffset: int | None
+    totalLength: int
+
+
+class QueueItemView(BaseModel):
+    id: str
+    text: str
+    editable: bool
+    truncated: bool
+
+
+class QueueResponse(BaseModel):
+    available: bool
+    items: list[QueueItemView]
+    snapshot: str | None = None
+
+
+class InteractionsResponse(BaseModel):
+    pending: list[dict[str, Any]]
+    needsAttention: bool
+
+
+class SettingsResponse(BaseModel):
+    model: str | None
+    modelProvider: str | None
+    reasoningEffort: str | None
+    serviceTier: str | None
+    actualModel: str | None
+
+
+class EffortView(BaseModel):
+    reasoningEffort: str
+    description: str | None = None
+
+
+class ServiceTierView(BaseModel):
+    id: str
+    name: str | None = None
+    description: str | None = None
+
+
+class ModelView(BaseModel):
+    id: str | None = None
+    model: str
+    displayName: str | None = None
+    description: str | None = None
+    isDefault: bool | None = None
+    defaultReasoningEffort: str | None = None
+    supportedReasoningEfforts: list[EffortView] | None = None
+    serviceTiers: list[ServiceTierView] | None = None
+    defaultServiceTier: str | None = None
+    inputModalities: list[str] | None = None
+
+
+class ModelsResponse(BaseModel):
+    available: bool
+    items: list[ModelView]
+    provider: str | None
+
+
+class AccountResponse(BaseModel):
+    type: str | None
+    plan: str | None
+    updatedAt: int
+
+
+class QuotaWindow(BaseModel):
+    kind: str
+    usedPercent: float
+    durationMinutes: int | float | None = None
+    resetsAt: int | float | None = None
+
+
+class QuotaLimit(BaseModel):
+    id: str
+    label: str
+    windows: list[QuotaWindow]
+    plan: str | None = None
+    reached: Any = None
+
+
+class LimitsResponse(BaseModel):
+    available: bool
+    items: list[QuotaLimit]
+    updatedAt: int
+
+
+class DailyUsage(BaseModel):
+    date: str
+    tokens: int | float
+
+
+class UsageResponse(BaseModel):
+    available: bool
+    summary: dict[str, int | float]
+    daily: list[DailyUsage]

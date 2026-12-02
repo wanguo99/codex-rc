@@ -192,6 +192,8 @@ class Usage:
                 {"date": x.get("startDate"), "tokens": x.get("tokens")}
                 for x in result.get("dailyUsageBuckets") or []
                 if isinstance(x, dict)
+                and isinstance(x.get("startDate"), str)
+                and isinstance(x.get("tokens"), (int, float))
             ]
             return {"available": True, "summary": summary, "daily": daily[-90:]}
 

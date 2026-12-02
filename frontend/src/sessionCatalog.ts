@@ -20,7 +20,7 @@ export function useSessionCatalog(request: Request) {
     query = ref('')
   const searchRows = computed(() => (query.value ? matches.value : []))
   const all = computed(() => [
-    ...new Map([...rows.value, ...searchRows.value].map((t) => [t.id, t])).values(),
+    ...new Map([...searchRows.value, ...rows.value].map((t) => [t.id, t])).values(),
   ])
   const more = computed(() => Boolean(cursor.value || (query.value && searchCursor.value)))
   let generation = 0,
@@ -77,13 +77,21 @@ export function useSessionCatalog(request: Request) {
     task = run()
     return task
   }
+  async function reload(invalidate = false) {
+    const term = query.value
+    if (invalidate) cancelReads()
+    const gen = generation
+    await readMain(true)
+    if (gen === generation && term && term === query.value) await search(term, false, true)
+  }
+
   function ensure() {
     if (!task && (!checkedAt || Date.now() - checkedAt >= REFRESH_MS)) {
       // Retry transient failures on the same interval, without erasing prior rows.
-      void readMain(true)
+      void reload()
     }
   }
-  async function search(term: string, append = false) {
+  async function search(term: string, append = false, retain = false) {
     term = term.trim()
     if (append && (searching.value || !searchCursor.value || term !== query.value)) return
     searchAbort.abort()
@@ -92,7 +100,7 @@ export function useSessionCatalog(request: Request) {
     const next = append ? searchCursor.value : null
     if (!append) {
       query.value = term
-      matches.value = []
+      if (!retain) matches.value = []
       searchCursor.value = null
     }
     searchError.value = ''
@@ -102,7 +110,7 @@ export function useSessionCatalog(request: Request) {
       const page = await fetchPage(next, term, searchAbort.signal)
       if (gen !== searchGeneration) return
       if (page.nextCursor && page.nextCursor === next) throw new Error('搜索分页未推进')
-      matches.value = addPage(matches.value, page)
+      matches.value = addPage(append ? matches.value : [], page)
       searchCursor.value = page.nextCursor
     } catch (e) {
       if (gen === searchGeneration && (e as Error).name !== 'AbortError')
@@ -114,8 +122,7 @@ export function useSessionCatalog(request: Request) {
   function loadMore() {
     return query.value && searchCursor.value ? search(query.value, true) : readMain(false)
   }
-  function remove(id: string) {
-    // A lifecycle result must not be undone by a stale in-flight directory page.
+  function cancelReads() {
     generation++
     searchGeneration++
     mainAbort.abort()
@@ -125,6 +132,10 @@ export function useSessionCatalog(request: Request) {
     loading.value = searching.value = false
     task = null
     checkedAt = 0
+  }
+  function remove(id: string) {
+    // A lifecycle result must not be undone by a stale in-flight directory page.
+    cancelReads()
     rows.value = rows.value.filter((t) => t.id !== id)
     matches.value = matches.value.filter((t) => t.id !== id)
   }
@@ -153,7 +164,7 @@ export function useSessionCatalog(request: Request) {
     searchError,
     more,
     ensure,
-    reload: () => readMain(true),
+    reload,
     loadMore,
     search,
     remove,

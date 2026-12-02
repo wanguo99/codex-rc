@@ -25,6 +25,7 @@ export interface ThreadSummary {
   flags: string[]
   pendingCount: number
   needsAttention: boolean
+  pendingUncertain?: boolean
   attached: boolean
   attachNote: string
   activeTurnId: string | null
@@ -95,6 +96,7 @@ export interface State {
   epoch?: string
   usageRevision?: number
   preferencesRevision?: number
+  catalogRevision?: number
   restricted: boolean
   threads: ThreadSummary[]
 }
@@ -124,7 +126,10 @@ export function normalizeThread(wire: WireThread): ThreadSummary {
     typeof wire.id !== 'string' ||
     typeof wire.title !== 'string' ||
     typeof wire.cwd !== 'string' ||
-    !Array.isArray(wire.flags)
+    !Array.isArray(wire.flags) ||
+    !Number.isInteger(wire.pendingCount) ||
+    typeof wire.needsAttention !== 'boolean' ||
+    typeof wire.canSend !== 'boolean'
   )
     throw new Error('会话数据格式不兼容。')
   const preview = wire.lastMessage
@@ -143,12 +148,18 @@ export function normalizeThread(wire: WireThread): ThreadSummary {
 export function normalizeState(wire: WireState): State {
   if (
     !wire ||
-    typeof wire.revision !== 'number' ||
+    typeof wire.epoch !== 'string' ||
+    !Number.isInteger(wire.revision) ||
+    wire.revision < 0 ||
     typeof wire.connected !== 'boolean' ||
+    typeof wire.restricted !== 'boolean' ||
     !Array.isArray(wire.threads)
   )
     throw new Error('后台状态格式不兼容。')
-  return { ...wire, threads: wire.threads.map(normalizeThread) }
+  const threads = wire.threads.map(normalizeThread)
+  if (new Set(threads.map((thread) => thread.id)).size !== threads.length)
+    throw new Error('会话快照标识重复。')
+  return { ...wire, threads }
 }
 export function normalizeDetail(wire: WireDetail): ThreadDetail {
   if (!Array.isArray(wire.turns) || !Array.isArray(wire.pending)) throw new Error('会话详情格式不兼容。')

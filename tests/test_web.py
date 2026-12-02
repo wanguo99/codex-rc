@@ -18,6 +18,24 @@ PASSWORD = "test-config-only-password-not-real"
 
 
 class WebTests(unittest.TestCase):
+    def test_all_v1_success_and_error_responses_are_documented(self):
+        config = Config(
+            Path("/unused"), PASSWORD, frozenset({ORIGIN}), Path("/unused"), Path("/unused"), Path("/unused")
+        )
+        app = create_app(config, autostart=False)
+        self.addCleanup(app.state.auth.close)
+        schema = app.openapi()
+        for path, methods in schema["paths"].items():
+            if not path.startswith("/api/v1/"):
+                continue
+            for method, operation in methods.items():
+                with self.subTest(path=path, method=method):
+                    self.assertTrue(operation["responses"]["200"]["content"]["application/json"]["schema"])
+                    self.assertEqual(
+                        operation["responses"]["403"]["content"]["application/json"]["schema"],
+                        {"$ref": "#/components/schemas/ErrorResponse"},
+                    )
+
     def test_static_encoding_preferences_respect_quality(self):
         self.assertEqual(accepted_encodings("gzip;q=0.8, br;q=0.4"), ["gzip", "br"])
         self.assertEqual(accepted_encodings("br;q=0, *;q=0.5"), ["gzip"])
@@ -73,6 +91,49 @@ class WebTests(unittest.TestCase):
 
     def login(self):
         return self.client.post("/api/login", json={"password": PASSWORD}, headers={"Origin": ORIGIN})
+
+    def test_simulated_lifecycle_contract_confirms_identity_and_never_replays(self):
+        # All operations below use the fake RPC and synthetic thread ID.
+        self.login()
+        self.manager.connected = self.manager.synchronized = True
+        self.manager.rpc = AsyncMock()
+        status = "active"
+        native_writes = []
+
+        async def call(method, params):
+            meta = {"id": "test", "source": "cli", "status": {"type": status}}
+            if method == "thread/list":
+                return {"data": [] if params.get("ancestorThreadId") else [meta]}
+            if method == "thread/read":
+                return {"thread": meta}
+            if method == "thread/loaded/list":
+                return {"data": []}
+            if method == "thread/delete":
+                native_writes.append(params)
+            return {}
+
+        self.manager.rpc.call.side_effect = call
+        path = "/api/v1/threads/test"
+        headers = {"Origin": ORIGIN}
+
+        def delete(body):
+            return self.client.request("DELETE", path, json=body, headers=headers)
+
+        self.assertEqual(delete({"operationId": "no-confirm"}).status_code, 422)
+        rejected = delete({"operationId": "active-delete", "confirmId": "test"})
+        self.assertEqual(rejected.status_code, 409)
+        self.assertEqual(set(rejected.json()), {"detail", "code", "requestId"})
+        self.assertEqual(self.client.get("/api/v1/operations/active-delete").json()["state"], "rejected")
+        self.assertEqual(native_writes, [])
+        status = "idle"
+        payload = {"operationId": "confirmed-delete", "confirmId": "test"}
+        confirmed = delete(payload)
+        self.assertEqual(confirmed.status_code, 200)
+        self.assertTrue(confirmed.json()["accepted"])
+        self.assertEqual(confirmed.json()["state"], "confirmed")
+        self.assertEqual(confirmed.json()["operationId"], payload["operationId"])
+        self.assertEqual(delete(payload).json()["state"], "confirmed")
+        self.assertEqual(native_writes, [{"threadId": "test"}])
 
     def test_extension_read_scope_and_advanced_write_gate(self):
         path = "/api/v1/threads/test/history-search"

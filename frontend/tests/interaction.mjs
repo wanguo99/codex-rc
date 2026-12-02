@@ -101,6 +101,7 @@ try {
   }
   let socket,
     revision = 0,
+    catalogRevision = 0,
     answerCount = 0,
     submitted = [],
     prefRevision = 0,
@@ -117,6 +118,7 @@ try {
     uncertainId = null,
     uncertainAttempts = 0,
     stateFailure = null
+  const workspaceItems = [{ id: 'workspace-fixture', name: 'Fixture project', cwd: '/fixture/project' }]
   const meta = (id, title, marker) => ({
     id,
     title,
@@ -248,6 +250,8 @@ try {
   let resumeCount = 0,
     archived = [],
     deleteCount = 0,
+    batchCalls = [],
+    batchRejectedOperations = new Set(),
     modelUpdates = 0
   const catalogCalls = []
   const findThread = (id) => threads.find((t) => t.id === id) ?? [savedOne, savedTwo].find((t) => t.id === id)
@@ -287,7 +291,7 @@ try {
     const req = route.request(),
       path = new URL(req.url()).pathname
     let data = {}
-    if (path === '/api/session')
+    if (path === '/api/v1/auth/session')
       data = {
         authenticated: true,
         deviceId: 'fixture-device',
@@ -309,14 +313,16 @@ try {
       data = {
         connected: true,
         restricted: fixtureRestricted,
+        epoch: 'fixture-epoch',
         revision,
         threads: threads.map(
           ({ turns: _turns, pending: _pending, historyCursor: _cursor, ...summary }) => summary,
         ),
         preferencesRevision: prefRevision,
+        catalogRevision,
         usageRevision: revision,
       }
-    } else if (path === '/api/scan' && req.method() === 'POST') {
+    } else if (path === '/api/v1/threads/scan' && req.method() === 'POST') {
       if (!threads.includes(third)) threads.push(third)
       invalidate()
       data = { total: 3, added: 1, removed: 0, unreadable: 0 }
@@ -362,7 +368,7 @@ try {
         threads: list.filter((t) => !threads.some((x) => x.id === t.id)),
         nextCursor: !term && !q.get('cursor') ? 'saved-page2' : null,
       }
-    } else if (path === '/api/saved-threads/saved-one/resume' && req.method() === 'POST') {
+    } else if (path === '/api/v1/threads/saved-one/resume' && req.method() === 'POST') {
       resumeCount++
       const restored = {
         ...savedOne,
@@ -373,9 +379,8 @@ try {
       }
       threads.push(restored)
       invalidate()
-      data = { thread: restored }
-    } else if (path === '/api/v1/workspaces')
-      data = { items: [{ id: 'workspace-fixture', name: 'Fixture project', cwd: '/fixture/project' }] }
+      data = { accepted: true, resourceId: restored.id, thread: restored }
+    } else if (path === '/api/v1/workspaces') data = { complete: true, items: workspaceItems }
     else if (path === '/api/v1/threads' && req.method() === 'POST') {
       const body = req.postDataJSON()
       assert.equal(body.workspaceId, 'workspace-fixture')
@@ -383,13 +388,14 @@ try {
       createdCount++
       threads.push({
         ...meta('created-fixture', 'New fixture session', null),
+        cwd: '/fixture/project',
         turns: [],
         pending: [],
         historyCursor: null,
       })
       data = { accepted: true, resourceId: 'created-fixture' }
       invalidate()
-    } else if (path === '/api/threads/created-fixture/message' && req.method() === 'POST') {
+    } else if (path === '/api/v1/threads/created-fixture/messages' && req.method() === 'POST') {
       const body = req.postDataJSON()
       if (body.text === 'Uncertain fixture') {
         uncertainAttempts++
@@ -413,7 +419,7 @@ try {
           status: 'completed',
           items: [{ id: 'legacy-echo', type: 'userMessage', text: body.text, startedAtMs: Date.now() }],
         })
-        await route.fulfill({ json: { accepted: true, operationId: body.operationId } })
+        await route.fulfill({ json: { accepted: true, operationId: body.operationId, state: 'confirmed' } })
         invalidate()
         return
       }
@@ -427,6 +433,15 @@ try {
         steerBody = body
         await steering
         data = { accepted: true, operationId: body.operationId }
+        if (data?.accepted && req.method() !== 'GET') {
+          const op = req.postDataJSON()?.operationId
+          if (op)
+            data = {
+              ...data,
+              operationId: op,
+              state: path.endsWith('/responses') ? 'awaiting_confirmation' : 'confirmed',
+            }
+        }
         await route.fulfill({ json: data })
         return
       }
@@ -455,7 +470,8 @@ try {
       created.activeTurnId = 'created-turn'
       data = { accepted: true }
       invalidate()
-    } else if (path.startsWith('/api/v1/operations/')) data = { state: 'unknown' }
+    } else if (path.startsWith('/api/v1/operations/'))
+      data = { state: batchRejectedOperations.has(path.split('/').pop()) ? 'rejected' : 'unknown' }
     else if (path === '/api/v1/threads/created-fixture/children')
       data = { items: [{ id: 'child-fixture', title: 'Fixture child', status: 'idle' }] }
     else if (path === '/api/v1/threads/created-fixture/goal')
@@ -490,7 +506,10 @@ try {
         queueItems.push({ id: 'queued-fixture', text: body.text, editable: true, truncated: false })
         queueWrites++
       }
-      data = { available: true, items: queueItems, snapshot: String(queueWrites).padStart(32, '0') }
+      data =
+        req.method() === 'POST'
+          ? { accepted: true }
+          : { available: true, items: queueItems, snapshot: String(queueWrites).padStart(32, '0') }
     } else if (path === '/api/v1/threads/one/queue/queued-fixture' && req.method() === 'PATCH') {
       const body = req.postDataJSON()
       assert.equal(body.expectedSnapshot, String(queueWrites).padStart(32, '0'))
@@ -545,6 +564,34 @@ try {
       const t = threads.find((t) => t.id === 'saved-one')
       t.model = body.model
       t.reasoningEffort = body.effort
+      invalidate()
+      data = { accepted: true }
+    } else if (/^\/api\/v1\/threads\/batch-[a-z]+(?:\/archive)?$/.test(path) && req.method() !== 'GET') {
+      const id = path.split('/')[4],
+        body = req.postDataJSON()
+      const action = req.method() === 'DELETE' ? 'delete' : 'archive'
+      batchCalls.push({ id, action })
+      assert.ok(body.operationId)
+      if (id === 'batch-reject') {
+        batchRejectedOperations.add(body.operationId)
+        await route.fulfill({ status: 409, json: { detail: '派生会话仍在运行' } })
+        return
+      }
+      if (id === 'batch-unknown') {
+        await route.fulfill({ status: 503, json: { detail: '模拟结果未知' } })
+        return
+      }
+      if (action === 'archive') {
+        assert.equal(body.archived, false)
+        const i = threads.findIndex((t) => t.id === id)
+        assert.ok(i >= 0)
+        archived.push({ ...threads.splice(i, 1)[0], status: 'notLoaded' })
+      } else {
+        assert.equal(body.confirmId, id)
+        assert.equal(body.archived, true)
+        archived = archived.filter((t) => t.id !== id)
+      }
+      catalogRevision++
       invalidate()
       data = { accepted: true }
     } else if (path === '/api/v1/threads/saved-one/archive') {
@@ -605,9 +652,9 @@ try {
         holdOlder = null
         await waiting
       }
-    } else if (path === '/api/threads/two/requests')
+    } else if (path === '/api/v1/threads/two/interactions')
       data = { pending: second.pending, needsAttention: second.needsAttention }
-    else if (path.includes('/requests/') && path.endsWith('/answer')) {
+    else if (path.includes('/interactions/') && path.endsWith('/responses')) {
       answerCount++
       const { operationId, ...answer } = req.postDataJSON()
       assert.ok(operationId)
@@ -628,6 +675,15 @@ try {
     } else {
       await route.fulfill({ status: 404, json: { detail: 'fixture not found' } })
       return
+    }
+    if (data?.accepted && req.method() !== 'GET') {
+      const op = req.postDataJSON()?.operationId
+      if (op)
+        data = {
+          ...data,
+          operationId: op,
+          state: path.endsWith('/responses') ? 'awaiting_confirmation' : 'confirmed',
+        }
     }
     await route.fulfill({ json: data })
   })
@@ -706,7 +762,7 @@ try {
   async function assertManagementToolbar() {
     const metrics = await page.locator('.group-toolbar').evaluate((toolbar) => {
       const batch = [...toolbar.querySelectorAll('button')]
-        .find((button) => button.textContent.trim() === '批量整理')
+        .find((button) => button.textContent.trim() === '批量管理')
         ?.getBoundingClientRect()
       const bounds = toolbar.getBoundingClientRect()
       return {
@@ -1650,11 +1706,11 @@ try {
   assert.equal('groups' in remotePrefs, false)
   assert.equal('assignments' in remotePrefs, false)
   const priorPreferenceWrites = prefWrites
-  await page.getByRole('button', { name: '批量整理', exact: true }).click()
-  const library = page.getByRole('dialog', { name: '批量整理会话' })
+  await page.getByRole('button', { name: '批量管理', exact: true }).click()
+  const library = page.getByRole('dialog', { name: '批量管理会话' })
   assert.equal(await library.locator('option[value=group]').count(), 0)
-  await library.getByLabel('筛选整理会话').fill('Session two')
-  await library.getByRole('button', { name: '选择当前列表（最多 100）' }).click()
+  await library.getByLabel('筛选管理会话').fill('Session two')
+  await library.getByRole('button', { name: '选择当前可操作会话（最多 100）' }).click()
   await library.getByLabel('批量操作').selectOption('pin')
   await library.getByRole('button', { name: '应用到 1 个会话' }).click()
   await library.waitFor({ state: 'detached' })
@@ -1713,6 +1769,18 @@ try {
   await page.setViewportSize({ width: 1280, height: 800 })
   await createSession.click()
   const workspace = page.getByRole('dialog', { name: '新建会话' })
+  await workspace.getByLabel('查找授权工作目录').waitFor()
+  workspaceItems.push({ id: 'directory-new', name: 'New directory from CLI', cwd: '/fixture/new/project' })
+  catalogRevision++
+  invalidate()
+  await workspace.getByText('New directory from CLI', { exact: true }).waitFor()
+  workspaceItems.push({
+    id: 'directory-manual',
+    name: 'Manually refreshed directory',
+    cwd: '/fixture/manual',
+  })
+  await workspace.getByRole('button', { name: '刷新目录' }).click()
+  await workspace.getByText('Manually refreshed directory', { exact: true }).waitFor()
   await workspace.getByLabel('查找授权工作目录').fill('Fixture project')
   await workspace.getByText('Fixture project', { exact: true }).click()
   await workspace.getByRole('button', { name: '创建空白会话' }).click()
@@ -2109,6 +2177,107 @@ try {
     )
     await client.detach()
   }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await tab('全部').click()
+  const catalogSearch = page.getByRole('textbox', { name: '搜索会话' })
+  await catalogSearch.fill('Saved session beta')
+  await row('Saved session beta').waitFor()
+  const oldCatalogCalls = catalogCalls.length
+  savedTwo.title = 'Renamed cold fixture'
+  catalogRevision++
+  invalidate()
+  await row('Saved session beta').waitFor({ state: 'detached' })
+  await page.waitForFunction(() => !document.querySelector('[data-thread-id="saved-two"]'))
+  assert.ok(catalogCalls.length >= oldCatalogCalls)
+  await catalogSearch.fill('Renamed cold fixture')
+  await row('Renamed cold fixture').waitFor()
+  await catalogSearch.fill('')
+  // Isolated fixture-only batch lifecycle. No real session or command is contacted.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await tab('全部').click()
+  const batchThread = (id, title, active = false) => ({
+    ...meta(id, title, null),
+    turns: [],
+    pending: [],
+    historyCursor: null,
+    ...(active
+      ? { status: 'active', activeTurnId: 'batch-turn', needsAttention: true, pendingCount: 1 }
+      : {}),
+  })
+  threads.push(
+    batchThread('batch-alpha', 'Batch fixture alpha'),
+    batchThread('batch-beta', 'Batch fixture beta'),
+    batchThread('batch-reject', 'Batch fixture reject'),
+    batchThread('batch-active', 'Batch fixture active', true),
+  )
+  catalogRevision++
+  invalidate()
+  await row('Batch fixture alpha').waitFor()
+  await page.getByRole('button', { name: '批量管理', exact: true }).click()
+  const batch = page.locator('.session-library')
+  await batch.getByLabel('批量操作').selectOption('archive')
+  await batch.getByLabel('筛选管理会话').fill('Batch fixture')
+  assert.equal(
+    await batch
+      .locator('.library-row')
+      .filter({ hasText: 'Batch fixture active' })
+      .getByRole('checkbox')
+      .isEnabled(),
+    false,
+  )
+  await batch.getByRole('button', { name: '选择当前可操作会话（最多 100）' }).click()
+  await batch.getByRole('button', { name: '归档 3 个会话', exact: true }).click()
+  await batch.getByText('已确认 2 / 3 项', { exact: true }).waitFor()
+  await batch.getByText('Batch fixture reject · 未执行', { exact: true }).waitFor()
+  assert.equal(batchCalls.filter((c) => c.action === 'archive').length, 3)
+  assert.ok(!batchCalls.some((c) => c.id === 'batch-active'))
+  await batch.getByRole('button', { name: '关闭批量管理' }).click()
+  await row('Batch fixture alpha').waitFor({ state: 'detached' })
+  await row('Batch fixture beta').waitFor({ state: 'detached' })
+  await tab('归档').click()
+  await page.locator('.saved-entry').filter({ hasText: 'Batch fixture alpha' }).waitFor()
+  await page.getByRole('button', { name: '批量管理', exact: true }).click()
+  await batch.getByLabel('批量操作').selectOption('delete')
+  await batch.getByLabel('筛选管理会话').fill('Batch fixture')
+  await batch.getByRole('button', { name: '选择当前可操作会话（最多 100）' }).click()
+  const batchDelete = batch.getByRole('button', { name: '永久删除 2 个会话', exact: true })
+  assert.equal(await batchDelete.isEnabled(), false)
+  await batch.getByPlaceholder('删除').fill('删除')
+  assert.equal(await batchDelete.isEnabled(), true)
+  await batchDelete.click()
+  await batch.getByText('已确认 2 / 2 项', { exact: true }).waitFor()
+  assert.equal(batchCalls.filter((c) => c.action === 'delete').length, 2)
+  await batch.getByRole('button', { name: '关闭批量管理' }).click()
+  await page.locator('.saved-entry').filter({ hasText: 'Batch fixture alpha' }).waitFor({ state: 'detached' })
+  // Unknown outcome stops remaining writes, even though each uses a separate operation ID.
+  archived.push(
+    { ...batchThread('batch-unknown', 'Batch uncertain A'), status: 'notLoaded' },
+    { ...batchThread('batch-skipped', 'Batch uncertain B'), status: 'notLoaded' },
+  )
+  // Provide explicit directory ordering for the fixture.
+  catalogRevision++
+  invalidate()
+  await page.locator('.saved-entry').filter({ hasText: 'Batch uncertain A' }).waitFor()
+  await page.getByRole('button', { name: '批量管理', exact: true }).click()
+  await batch.getByLabel('批量操作').selectOption('delete')
+  await batch.getByLabel('筛选管理会话').fill('Batch uncertain')
+  await batch.getByRole('button', { name: '选择当前可操作会话（最多 100）' }).click()
+  await batch.getByPlaceholder('删除').fill('删除')
+  await batch.getByRole('button', { name: '永久删除 2 个会话', exact: true }).click()
+  await batch.getByText('Batch uncertain A · 结果未知', { exact: true }).waitFor()
+  await batch.getByText('Batch uncertain B · 已跳过', { exact: true }).waitFor()
+  assert.ok(!batchCalls.some((c) => c.id === 'batch-skipped'))
+  await batch.getByRole('button', { name: '关闭批量管理' }).click()
+  await tab('全部').click()
+  await tab('全部').click()
+  await row('Session one').click()
+  await page.locator('.composer textarea').waitFor()
+  await page.route('**/api/v1/threads/one/queue', (route) =>
+    route.fulfill({ status: 401, json: { detail: '登录已过期', code: 'HTTP_401', requestId: 'fixture' } }),
+  )
+  await page.getByRole('button', { name: '队列', exact: true }).click()
+  await page.getByRole('button', { name: '进入工作台' }).waitFor()
+  assert.equal(await page.locator('.workspace').count(), 0)
   const pwa = await browser.newPage()
   await pwa.goto(origin)
   const manifest = await pwa.evaluate(async () => await fetch('/manifest.webmanifest').then((r) => r.json()))
@@ -2122,7 +2291,7 @@ try {
     const cache = await caches.open(keys.find((k) => k.startsWith('codex-rc-static-')))
     return {
       cachedShell: Boolean(await cache.match('/')),
-      cachedApi: Boolean(await cache.match('/api/session')),
+      cachedApi: Boolean(await cache.match('/api/v1/auth/session')),
     }
   })
   assert.deepEqual(pwaCheck, { cachedShell: true, cachedApi: false })

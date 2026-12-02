@@ -1,13 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { request } from './api'
+import { request, type ApiSchema } from './api'
 import { copyText } from './markdown'
-interface Device {
-  id: string
-  label: string
-  role: string
-  createdAt: number
-}
+type Device = ApiSchema<'DeviceView'>
 const emit = defineEmits<{ close: [] }>()
 const items = ref<Device[]>([]),
   current = ref(''),
@@ -24,7 +19,7 @@ const roleNames: Record<string, string> = {
 }
 async function refresh() {
   try {
-    const result = await request<{ items: Device[]; currentDeviceId: string }>('/api/v1/devices')
+    const result = await request<ApiSchema<'DevicesResponse'>>('/api/v1/devices')
     items.value = result.items
     current.value = result.currentDeviceId
   } catch (e) {
@@ -36,7 +31,7 @@ async function pair() {
   error.value = ''
   code.value = ''
   try {
-    const result = await request<{ code: string }>('/api/v1/devices/pairings', {
+    const result = await request<ApiSchema<'PairingResponse'>>('/api/v1/devices/pairings', {
       label: label.value.trim(),
       role: role.value,
     })
