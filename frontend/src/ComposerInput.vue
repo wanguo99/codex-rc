@@ -7,18 +7,73 @@ const emit = defineEmits<{ keydown: [KeyboardEvent] }>()
 const area = ref<HTMLTextAreaElement | null>(null)
 const showTemplates = ref(false)
 const note = ref('')
+const pasteBusy = ref(false),
+  pasteNote = ref('')
+let mounted = true
 function resize() {
   const el = area.value
   if (!el) return
   el.style.height = 'auto'
   el.style.height = Math.min(160, Math.max(34, el.scrollHeight)) + 'px'
 }
-watch(draft, () => void nextTick(resize), { flush: 'post' })
+watch(
+  draft,
+  () => {
+    pasteNote.value = ''
+    void nextTick(resize)
+  },
+  { flush: 'post' },
+)
 onMounted(() => {
   resize()
   window.addEventListener('resize', resize)
 })
-onBeforeUnmount(() => window.removeEventListener('resize', resize))
+onBeforeUnmount(() => {
+  mounted = false
+  window.removeEventListener('resize', resize)
+})
+async function pasteText() {
+  // The clipboard is read only in direct response to this button. It is never sent automatically.
+  const input = area.value
+  if (!input || props.disabled || pasteBusy.value) return
+  const before = draft.value
+  const start = input.selectionStart ?? before.length
+  const end = input.selectionEnd ?? start
+  pasteNote.value = ''
+  pasteBusy.value = true
+  try {
+    if (!navigator.clipboard?.readText) throw new Error('Clipboard unavailable')
+    const content = (await navigator.clipboard.readText()).replace(/\r\n?/g, '\n')
+    if (!mounted || props.disabled || area.value !== input) return
+    if (draft.value !== before) {
+      pasteNote.value = '草稿已变化，请再次点击粘贴。'
+      return
+    }
+    if (!content) {
+      pasteNote.value = '剪贴板中没有文字。'
+      return
+    }
+    const next = before.slice(0, start) + content + before.slice(end)
+    if (next.length > 16000) {
+      pasteNote.value = '粘贴后超过单条消息 16000 字限制，请分段粘贴。'
+      return
+    }
+    draft.value = next
+    await nextTick()
+    if (mounted && area.value === input && !props.disabled) {
+      input.focus({ preventScroll: true })
+      const caret = start + content.length
+      input.setSelectionRange(caret, caret)
+    }
+  } catch {
+    if (mounted && !props.disabled && area.value === input) {
+      pasteNote.value = '浏览器限制剪贴板读取，请在输入框长按粘贴，或使用 Ctrl+V / ⌘V。'
+      input.focus({ preventScroll: true })
+    }
+  } finally {
+    if (mounted) pasteBusy.value = false
+  }
+}
 function save() {
   const text = draft.value.trim()
   if (!text || text.length > 2000 || templates.value.length >= 20) {
@@ -68,13 +123,31 @@ function apply(text: string) {
       :placeholder="placeholder"
       @keydown="emit('keydown', $event)"
     />
-    <button
-      class="outline template-toggle"
-      :aria-expanded="showTemplates"
-      :disabled="disabled"
-      @click="showTemplates = !showTemplates"
-    >
-      {{ showTemplates ? '收起常用提示词' : '常用提示词' }}
-    </button>
+    <div class="composer-input-tools">
+      <button
+        type="button"
+        class="outline paste-button"
+        :disabled="disabled || pasteBusy"
+        title="将剪贴板文字插入草稿，不会发送"
+        aria-label="粘贴文字"
+        @click="pasteText"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <path d="M8 5H6a2 2 0 0 0-2 2v13a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V7a2 2 0 0 0-2-2h-2" />
+          <rect x="8" y="3" width="8" height="4" rx="1.5" />
+          <path d="M8 12h8M8 16h6" stroke-linecap="round" />
+        </svg>
+        {{ pasteBusy ? '读取中…' : '粘贴' }}
+      </button>
+      <button
+        class="outline template-toggle"
+        :aria-expanded="showTemplates"
+        :disabled="disabled"
+        @click="showTemplates = !showTemplates"
+      >
+        {{ showTemplates ? '收起常用提示词' : '常用提示词' }}
+      </button>
+    </div>
+    <p v-if="pasteNote" class="muted small paste-note" role="status">{{ pasteNote }}</p>
   </div>
 </template>

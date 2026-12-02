@@ -222,22 +222,6 @@
 .mobile-nav button {
   flex-shrink: 0;
 }
-.project-controls {
-  display: flex;
-  gap: 6px;
-  padding: 0 14px 8px;
-}
-.project-controls select {
-  flex: 1;
-  min-width: 0;
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font: inherit;
-  font-size: 12px;
-  padding: 6px;
-}
 .list-actions {
   display: flex;
   gap: 6px;
@@ -604,39 +588,11 @@
 }
 
 /* Session folders: one quiet outline, stable counts, and no wrapped group chips. */
-.session-view-toolbar {
-  align-items: center;
-  gap: 7px;
-  padding-bottom: 7px;
-}
-.list-view-switch {
-  flex: none;
-  display: flex;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 3px;
-  gap: 2px;
-  background: var(--surface-soft);
-}
-.list-view-switch button {
-  padding: 5px 10px;
-  min-height: 27px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-  border-radius: 5px;
-  white-space: nowrap;
-}
-.list-view-switch button[aria-pressed='true'] {
-  background: var(--panel);
-  color: var(--text);
-  box-shadow: 0 1px 3px #00000012;
-}
 .fold-all {
   flex: none;
-  width: 34px;
-  height: 34px;
-  padding: 6px;
+  width: 29px;
+  height: 29px;
+  padding: 4px;
 }
 .fold-all svg {
   width: 20px;
@@ -653,6 +609,8 @@
   white-space: nowrap;
 }
 .group-toolbar .list-actions {
+  margin-left: auto;
+  align-items: center;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 9px;
@@ -680,19 +638,6 @@
   margin-top: 2px;
   margin-bottom: 2px;
 }
-.plain-section-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 6px 8px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 650;
-}
-.plain-section-title small {
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
 .move-group-action {
   margin-top: 10px;
 }
@@ -711,19 +656,12 @@
   margin-left: 0;
 }
 @media (max-width: 760px) {
-  .session-view-toolbar {
-    padding-left: 11px;
-    padding-right: 11px;
-  }
   .group-toolbar .list-actions {
     gap: 7px;
   }
   .folder-children {
     margin-left: 4px;
     padding-left: 3px;
-  }
-  .list-view-switch button {
-    padding: 5px 8px;
   }
 }
 /* The pending status chip remains readable next to collapsed folder alerts. */
@@ -733,4 +671,113 @@
 [data-theme='dark'] .filter-chip.attention:not(.active) {
   color: #ffadb4;
   background: #422d35;
+}
+
+/* Responsive, expandable navigation; the conversation and list remain usable. */
+.workspace {
+  --rail-width: 64px;
+}
+.workspace.rail-expanded {
+  --rail-width: 180px;
+}
+@media (min-width: 761px) {
+  .workspace {
+    grid-template-columns:
+      var(--rail-width) minmax(
+        0,
+        clamp(240px, calc(100vw - var(--rail-width) - 310px), var(--list-width, 348px))
+      )
+      minmax(0, 1fr);
+  }
+}
+.mobile-rail-trigger {
+  display: none;
+}
+.rail-scrim {
+  display: none;
+}
+@media (max-width: 760px) {
+  .mobile-rail-trigger {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    padding: 6px;
+  }
+  .mobile-rail-trigger svg {
+    width: 20px;
+    height: 20px;
+  }
+  .list-header {
+    gap: 8px;
+  }
+  .list-heading {
+    flex: 1;
+    min-width: 0;
+  }
+  .list-heading .eyebrow {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .workspace.rail-open-mobile .rail-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 28;
+    background: #10203580;
+  }
+  .workspace.rail-open-mobile .rail.rail-drawer {
+    display: flex;
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 29;
+    width: min(230px, 83vw);
+    box-shadow: 12px 0 32px #0003;
+  }
+}
+
+.composer-input-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.composer-input-tools .paste-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  min-height: 28px;
+  font-size: 12px;
+}
+.paste-button svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.paste-note {
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .composer-input-tools .paste-button,
+  .composer-input-tools .template-toggle {
+    min-height: 34px;
+  }
+}
+
+@media (max-width: 760px) {
+  .mobile-nav button {
+    flex: 1;
+    border-radius: 7px;
+  }
+  .mobile-nav button[aria-pressed='true'] {
+    background: var(--accent-bg);
+    color: var(--chat-link);
+    font-weight: 650;
+  }
 }

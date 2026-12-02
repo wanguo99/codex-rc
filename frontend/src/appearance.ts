@@ -6,7 +6,7 @@ export interface Appearance {
   statusFields: StatusField[]
   renderAllMessages: boolean
   readingMode: ReadingMode
-  sessionListMode: 'groups' | 'recent'
+  railExpanded: boolean
 }
 export const STATUS_FIELDS: StatusField[] = ['model', 'git', 'context', 'quota', 'connection']
 const KEY = 'codex-rc.appearance.v1'
@@ -17,7 +17,7 @@ export function defaults(): Appearance {
     statusFields: [...STATUS_FIELDS],
     renderAllMessages: false,
     readingMode: 'text',
-    sessionListMode: 'groups',
+    railExpanded: false,
   }
 }
 export function loadAppearance(): Appearance {
@@ -31,7 +31,7 @@ export function loadAppearance(): Appearance {
         : [...STATUS_FIELDS],
       renderAllMessages: data.renderAllMessages === true,
       readingMode: ['text', 'summary', 'manual'].includes(data.readingMode) ? data.readingMode : 'text',
-      sessionListMode: data.sessionListMode === 'recent' ? 'recent' : 'groups',
+      railExpanded: data.railExpanded === true,
     }
   } catch {
     return defaults()

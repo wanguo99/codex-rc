@@ -9,7 +9,7 @@ export interface GroupEntry extends Group {
 export interface SessionSection {
   id: string
   label: string
-  kind: 'folder' | 'heading' | 'flat'
+  kind: 'folder' | 'flat'
   threads: ThreadSummary[]
 }
 
@@ -48,22 +48,10 @@ export function buildSessionSections(
   threads: ThreadSummary[],
   groups: Group[],
   assignments: Record<string, string>,
-  mode: 'groups' | 'recent' | 'flat',
-  pins: string[],
+  grouped: boolean,
 ): SessionSection[] {
   if (!threads.length) return []
-  if (mode === 'flat') return [{ id: 'view', label: '', kind: 'flat', threads }]
-  if (mode === 'recent') {
-    const pinned = new Set(pins)
-    const byRecent = (a: ThreadSummary, b: ThreadSummary) => b.updatedAt - a.updatedAt
-    const first = threads.filter((thread) => pinned.has(thread.id)).sort(byRecent)
-    const rest = threads.filter((thread) => !pinned.has(thread.id)).sort(byRecent)
-    if (!first.length) return [{ id: 'recent', label: '', kind: 'flat', threads: rest }]
-    return [
-      { id: 'pinned', label: '置顶', kind: 'heading', threads: first },
-      { id: 'recent', label: '最近会话', kind: 'heading', threads: rest },
-    ].filter((section) => section.threads.length) as SessionSection[]
-  }
+  if (!grouped) return [{ id: 'view', label: '', kind: 'flat', threads }]
   const folders = [...groups, { id: UNGROUPED, label: '未分组' }].map((group): SessionSection => ({
     ...group,
     kind: 'folder',

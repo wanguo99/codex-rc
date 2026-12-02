@@ -602,6 +602,95 @@ try {
   await page.getByRole('button', { name: 'Fixture reusable prompt' }).click()
   assert.equal(await templateInput.inputValue(), 'Fixture reusable prompt')
   await templateInput.fill('')
+  // Desktop navigation labels expand without losing the conversation, and the preference is stored.
+  const rail = page.getByRole('complementary', { name: '工作台工具' })
+  await rail.getByRole('button', { name: '展开侧栏' }).click()
+  await rail.getByText('操作记录', { exact: true }).waitFor()
+  await auditAccessibility('desktop expanded rail')
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-rail-expanded.png' })
+  assert.equal(await rail.getByRole('button', { name: '收起侧栏' }).getAttribute('aria-expanded'), 'true')
+  assert.equal(
+    await page.evaluate(() => JSON.parse(localStorage.getItem('codex-rc.appearance.v1')).railExpanded),
+    true,
+  )
+  await page.setViewportSize({ width: 900, height: 800 })
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
+  assert.ok((await page.locator('.chat').evaluate((el) => el.getBoundingClientRect().width)) >= 300)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await rail.getByRole('button', { name: '收起侧栏' }).click()
+  assert.equal(await rail.locator('.rail-label').count(), 0)
+  await rail.getByRole('button', { name: '待处理会话' }).click()
+  await row('Session two').waitFor()
+  await rail.getByRole('button', { name: '会话', exact: true }).click()
+  await row('Session one').waitFor()
+
+  // Paste is an explicit clipboard read, inserts at the selected range, and never sends.
+  const paste = page.getByRole('button', { name: '粘贴文字' })
+  const pasted = '新\n文本'
+  await templateInput.fill('前旧后')
+  if (engine === 'chromium') {
+    await page.evaluate((text) => navigator.clipboard.writeText(text), pasted)
+  } else {
+    await page.evaluate(
+      (text) =>
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { readText: async () => text },
+        }),
+      pasted,
+    )
+  }
+  await templateInput.evaluate((el) => {
+    el.focus()
+    el.setSelectionRange(1, 2)
+  })
+  await paste.click()
+  await page.waitForFunction(() => document.querySelector('.composer textarea')?.value === '前新\n文本后')
+  assert.equal(await templateInput.evaluate((el) => el.selectionStart), 1 + pasted.length)
+  if (engine !== 'chromium') await page.evaluate(() => delete navigator.clipboard)
+  // Blocked clipboard access preserves the existing draft and returns focus for a manual paste.
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { readText: () => Promise.reject(new Error('fixture denied')) },
+    }),
+  )
+  await paste.click()
+  await page.getByText(/浏览器限制剪贴板读取/).waitFor()
+  assert.equal(await templateInput.inputValue(), '前新\n文本后')
+  assert.equal(await templateInput.evaluate((el) => document.activeElement === el), true)
+  await page.evaluate(() => delete navigator.clipboard)
+  await templateInput.fill('Original fixture draft')
+  // A delayed clipboard permission/result must never get inserted into another thread.
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        readText: () =>
+          new Promise((resolve) => {
+            window.fixturePasteResolve = resolve
+          }),
+      },
+    }),
+  )
+  await paste.click()
+  await page.waitForFunction(() => typeof window.fixturePasteResolve === 'function')
+  await row('Session three').click()
+  await page.locator('.chat-heading h2').getByText('Session three', { exact: true }).waitFor()
+  await page.evaluate(() => window.fixturePasteResolve('Must not cross thread'))
+  await page.evaluate(() => {
+    delete navigator.clipboard
+    delete window.fixturePasteResolve
+  })
+  await templateInput.waitFor()
+  assert.equal(await templateInput.inputValue(), '')
+  await row('Session one').click()
+  await page.locator('.chat-heading h2').getByText('Session one', { exact: true }).waitFor()
+  await templateInput.waitFor()
+  assert.equal(await templateInput.inputValue(), 'Original fixture draft')
+  await templateInput.fill('')
+
   await auditAccessibility('desktop light')
   const tableRegion = page.getByRole('region', { name: '表格，可横向滚动' })
   await tableRegion.waitFor()
@@ -729,10 +818,12 @@ try {
   await tab('全部').click()
   await page.getByRole('button', { name: '展开全部分组' }).click()
   await row('Session two').waitFor()
-  await page.getByRole('button', { name: '最近', exact: true }).click()
-  assert.equal(await page.locator('.folder-header').count(), 0)
-  assert.equal(await row('Session two').count(), 1)
-  await page.getByRole('button', { name: '分组', exact: true }).click()
+  assert.equal(
+    await page.locator('.sessions select').count(),
+    0,
+    'No duplicate project filter alongside the existing search/status controls',
+  )
+  assert.equal(await page.locator('.sessions .list-view-switch').count(), 0)
   await waitingFolder.waitFor()
   await page.getByLabel('搜索会话').fill(longGroup)
   await row('Session two').waitFor()
@@ -1292,7 +1383,28 @@ try {
   await page.setViewportSize({ width: 320, height: 700 })
   await assertLatest()
   await page.locator('.back').click()
-  await page.getByRole('navigation', { name: '移动端导航' }).waitFor()
+  const primaryMobileNav = page.getByRole('navigation', { name: '移动端导航' })
+  await primaryMobileNav.waitFor()
+  assert.equal(
+    await primaryMobileNav.getByRole('button').count(),
+    3,
+    'Secondary tools are in the mobile drawer, not repeated in bottom navigation',
+  )
+  const mobileRail = page.getByRole('dialog', { name: '导航侧栏' })
+  const railTrigger = page.getByRole('button', { name: '展开导航侧栏' })
+  await railTrigger.click()
+  await mobileRail.getByText('界面设置', { exact: true }).waitFor()
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-mobile-rail.png' })
+  await auditAccessibility('mobile expanded rail')
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
+  await page.keyboard.press('Escape')
+  await mobileRail.waitFor({ state: 'hidden' })
+  assert.equal(await railTrigger.evaluate((el) => document.activeElement === el), true)
+  await railTrigger.click()
+  await mobileRail.getByRole('button', { name: '会话', exact: true }).click()
+  await mobileRail.waitFor({ state: 'hidden' })
+
   if (engine === 'chromium' && process.env.CODEX_RC_PERF === '1') {
     while (threads.length < 50) {
       const i = threads.length

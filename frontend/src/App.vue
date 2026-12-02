@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import PendingCard from './PendingCard.vue'
+import ToolRail, { type RailAction } from './ToolRail.vue'
 import DevicesPanel from './DevicesPanel.vue'
 import LifecycleDialog from './LifecycleDialog.vue'
 import StatusBar from './StatusBar.vue'
@@ -81,6 +82,8 @@ const preferenceSync = usePreferencesSync(prefs)
 const readingOverrides = ref<Record<string, ReadingMode>>({})
 const appearance = ref(loadAppearance()),
   showAppearance = ref(false)
+const mobileRailOpen = ref(false),
+  mobileRailTrigger = ref<HTMLButtonElement | null>(null)
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
 function applyTheme() {
   document.documentElement.dataset.theme =
@@ -375,7 +378,6 @@ const filtered = computed(() =>
         (kind === 'unread' && !isUnread(t))
       )
         return false
-      if (projectFilter.value && t.cwd !== projectFilter.value) return false
       return `${t.title} ${t.cwd} ${t.id} ${t.lastMessage?.preview ?? ''} ${groupOptions.value.find((g) => g.id === groupOf(t.id))?.label ?? ''}`
         .toLowerCase()
         .includes(search.value.trim().toLowerCase())
@@ -388,19 +390,9 @@ const filtered = computed(() =>
         b.updatedAt - a.updatedAt,
     ),
 )
-const projectFilter = ref('')
-const groupingActive = computed(
-  () => filter.value === 'all' && !search.value.trim() && appearance.value.sessionListMode === 'groups',
-)
-const foldableGroups = computed(() => groupingActive.value && !projectFilter.value)
+const foldableGroups = computed(() => filter.value === 'all' && !search.value.trim())
 const sections = computed(() =>
-  buildSessionSections(
-    filtered.value,
-    prefs.value.groups,
-    prefs.value.assignments,
-    groupingActive.value ? 'groups' : filter.value === 'all' && !search.value.trim() ? 'recent' : 'flat',
-    prefs.value.pins,
-  ),
+  buildSessionSections(filtered.value, prefs.value.groups, prefs.value.assignments, foldableGroups.value),
 )
 const directoryEntries = computed(() =>
   groupDirectory(prefs.value.groups, prefs.value.assignments, state.value.threads, prefs.value.hidden),
@@ -424,9 +416,6 @@ function projectLabel(path: string) {
   const parts = path.split('/').filter(Boolean)
   return parts.length > 1 ? parts.slice(-2).join('/') : path
 }
-watch(projects, (list) => {
-  if (projectFilter.value && !list.includes(projectFilter.value)) projectFilter.value = ''
-})
 const draft = computed({
   get: () => (selected.value ? (drafts.value[selected.value] ?? '') : ''),
   set: (v) => {
@@ -704,6 +693,7 @@ function setLoggedOut() {
   lifecycleDialog.value = null
   authenticated.value = false
   showAppearance.value = false
+  mobileRailOpen.value = false
   state.value = { connected: false, revision: 0, restricted: false, threads: [] }
   detail.value = null
   selected.value = null
@@ -1197,6 +1187,7 @@ async function selectThread(id: string) {
   scheduleRefresh()
 }
 function backToList() {
+  mobileRailOpen.value = false
   showShortcuts.value = false
   closeMessageSearch(false)
   scrollGeneration++
@@ -1308,7 +1299,6 @@ async function createdThread(id: string | null) {
   showWorkspace.value = false
   filter.value = 'all'
   search.value = ''
-  projectFilter.value = ''
   // A concurrent stream refresh may still be processing the creation event.
   // Retain the intended selection until the confirmed thread appears in the snapshot.
   notificationTarget = id
@@ -1539,7 +1529,9 @@ function showMenuDetails() {
 function escapeKey(event: KeyboardEvent) {
   if (event.key === 'Tab') {
     const dialogs = Array.from(
-      document.querySelectorAll<HTMLElement>('.modal-scrim .dialog[role="dialog"]'),
+      document.querySelectorAll<HTMLElement>(
+        '.rail-drawer[role="dialog"], .modal-scrim .dialog[role="dialog"]',
+      ),
     ).filter((el) => el.getClientRects().length)
     const dialog = dialogs.at(-1)
     const nodes = Array.from(
@@ -1564,7 +1556,10 @@ function escapeKey(event: KeyboardEvent) {
     return
   }
   if (event.key !== 'Escape') return
-  if (showShortcuts.value) {
+  if (mobileRailOpen.value) {
+    closeMobileRail()
+    event.preventDefault()
+  } else if (showShortcuts.value) {
     showShortcuts.value = false
     event.preventDefault()
   } else if (showHistorySearch.value) {
@@ -1613,6 +1608,7 @@ function updateViewport() {
 }
 function resize() {
   isMobile.value = window.innerWidth <= 760
+  if (!isMobile.value) mobileRailOpen.value = false
   updateViewport()
   if (!isMobile.value) scheduleRefresh()
 }
@@ -1716,6 +1712,44 @@ function togglePairing() {
   password.value = ''
   error.value = ''
 }
+function closeMobileRail(restoreFocus = true) {
+  mobileRailOpen.value = false
+  if (restoreFocus) void nextTick(() => mobileRailTrigger.value?.focus({ preventScroll: true }))
+}
+function openMobileRail() {
+  mobileRailOpen.value = true
+  void nextTick(() =>
+    document.querySelector<HTMLElement>('.rail-drawer .rail-toggle')?.focus({ preventScroll: true }),
+  )
+}
+function toggleRail() {
+  if (isMobile.value) closeMobileRail()
+  else appearance.value.railExpanded = !appearance.value.railExpanded
+}
+function railAction(action: RailAction) {
+  if (mobileRailOpen.value) closeMobileRail(action === 'sessions' || action === 'attention')
+  switch (action) {
+    case 'sessions':
+      filter.value = 'all'
+      backToList()
+      break
+    case 'attention':
+      showAttention()
+      break
+    case 'operations':
+      showOperations.value = true
+      break
+    case 'notifications':
+      showNotifications.value = true
+      break
+    case 'appearance':
+      showAppearance.value = true
+      break
+    case 'logout':
+      void logout()
+      break
+  }
+}
 function showAttention() {
   filter.value = 'attention'
   backToList()
@@ -1778,42 +1812,45 @@ function queuedDone(text: string) {
     v-else
     class="workspace"
     :style="{ '--list-width': appearance.width + 'px' }"
-    :class="{ 'mobile-chat': mobileChat }"
+    :class="{
+      'mobile-chat': mobileChat,
+      'rail-expanded': !isMobile && appearance.railExpanded,
+      'rail-open-mobile': isMobile && mobileRailOpen,
+    }"
   >
-    <aside class="rail" aria-label="工作台工具">
-      <div class="brandmark">&gt;_</div>
-      <button class="rail-tool active" title="会话" @click="backToList">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-          <path d="M4 5h16v12H9l-5 4V5Z" />
-          <path d="M8 9h8M8 13h5" /></svg
-        ><i v-if="attentionCount" class="rail-badge">{{ attentionCount }}</i></button
-      ><button class="rail-tool" title="待处理会话" @click="showAttention">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-          <path d="M12 3a7 7 0 0 0-7 7v5l-2 3h18l-2-3v-5a7 7 0 0 0-7-7ZM9 21h6" />
-        </svg>
-      </button>
-      <div class="rail-spacer"></div>
-      <button class="rail-tool" title="操作记录" aria-label="操作记录" @click="showOperations = true">
-        ≡
-      </button>
-      <button class="rail-tool" title="通知设置" aria-label="通知设置" @click="showNotifications = true">
-        ◉</button
-      ><button class="rail-tool" title="界面设置" aria-label="界面设置" @click="showAppearance = true">
-        ⚙</button
-      ><span
-        class="rail-dot"
-        :class="{ connected: state.connected }"
-        :title="state.connected ? '后台已连接' : '后台断开'"
-      ></span
-      ><button class="rail-tool" title="退出登录" @click="logout">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-          <path d="M10 4H5v16h5M13 8l4 4-4 4M9 12h12" />
-        </svg>
-      </button>
-    </aside>
+    <button
+      v-if="isMobile && mobileRailOpen"
+      class="rail-scrim"
+      type="button"
+      aria-label="关闭导航侧栏"
+      tabindex="-1"
+      @click="closeMobileRail()"
+    />
+    <ToolRail
+      :expanded="isMobile ? mobileRailOpen : appearance.railExpanded"
+      :drawer="isMobile && mobileRailOpen"
+      :attention-count="attentionCount"
+      :connected="state.connected"
+      :attention-active="filter === 'attention'"
+      @toggle="toggleRail"
+      @action="railAction"
+    />
     <aside class="sessions" aria-label="会话列表">
       <header class="list-header">
-        <div>
+        <button
+          v-if="isMobile"
+          ref="mobileRailTrigger"
+          type="button"
+          class="outline mobile-rail-trigger"
+          aria-label="展开导航侧栏"
+          :aria-expanded="mobileRailOpen"
+          @click="openMobileRail"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h16" stroke-linecap="round" />
+          </svg>
+        </button>
+        <div class="list-heading">
           <p class="eyebrow">CODEX RC · WORKSPACE</p>
           <h2>
             {{
@@ -1843,7 +1880,7 @@ function queuedDone(text: string) {
           <path d="m15 15 5 5" /></svg
         ><input
           v-model="search"
-          :placeholder="isSavedFilter ? '搜索历史标题或会话 ID' : '搜索会话、项目或消息'"
+          :placeholder="isSavedFilter ? '搜索历史标题或会话 ID' : '搜索会话、分组、项目或消息'"
           aria-label="搜索会话"
         /><button v-if="search" title="清空搜索" @click="search = ''">×</button>
       </div>
@@ -1867,45 +1904,27 @@ function queuedDone(text: string) {
           {{ tab.label }}<span v-if="tab.count">{{ tab.count }}</span>
         </button>
       </nav>
-      <div v-if="!isSavedFilter" class="project-controls session-view-toolbar">
-        <div class="list-view-switch" role="group" aria-label="会话列表显示方式">
-          <button
-            :aria-pressed="appearance.sessionListMode === 'groups'"
-            @click="appearance.sessionListMode = 'groups'"
-          >
-            分组
-          </button>
-          <button
-            :aria-pressed="appearance.sessionListMode === 'recent'"
-            @click="appearance.sessionListMode = 'recent'"
-          >
-            最近
-          </button>
-        </div>
-        <select v-model="projectFilter" aria-label="按项目筛选">
-          <option value="">全部项目</option>
-          <option v-for="p in projects" :key="p" :value="p" :title="p">{{ projectLabel(p) }}</option>
-        </select>
-        <button
-          v-if="foldableGroups && sections.length"
-          class="outline fold-all"
-          :title="allGroupsCollapsed ? '展开全部分组' : '折叠全部分组'"
-          :aria-label="allGroupsCollapsed ? '展开全部分组' : '折叠全部分组'"
-          @click="toggleAllGroups"
-        >
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <path
-              :d="allGroupsCollapsed ? 'M5 5l5 5 5-5M5 10l5 5 5-5' : 'M5 10l5-5 5 5M5 15l5-5 5 5'"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </button>
-      </div>
       <div class="list-meta group-toolbar">
         <span v-if="isSavedFilter">{{ filter === 'archived' ? '已归档' : '已保存 · 未加载' }}</span>
-        <span v-else class="list-result-count">{{ filtered.length }} 个会话</span>
+        <span v-else-if="filter !== 'all' || search.trim()" class="list-result-count"
+          >{{ filtered.length }} 个会话</span
+        >
         <div class="list-actions">
+          <button
+            v-if="foldableGroups && sections.length"
+            class="outline fold-all"
+            :title="allGroupsCollapsed ? '展开全部分组' : '折叠全部分组'"
+            :aria-label="allGroupsCollapsed ? '展开全部分组' : '折叠全部分组'"
+            @click="toggleAllGroups"
+          >
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <path
+                :d="allGroupsCollapsed ? 'M5 5l5 5 5-5M5 10l5 5 5-5' : 'M5 10l5-5 5 5M5 15l5-5 5 5'"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
           <button v-if="!isSavedFilter" class="group-add group-manage" @click="openGroupManager">
             分组管理
           </button>
@@ -1997,9 +2016,6 @@ function queuedDone(text: string) {
             :ungrouped="group.id === UNGROUPED"
             @toggle="toggleFold(group.id)"
           />
-          <div v-else-if="group.kind === 'heading'" class="plain-section-title">
-            <span>{{ group.label }}</span><small>{{ group.threads.length }}</small>
-          </div>
           <div
             v-if="group.kind !== 'folder' || !isCollapsed(group.id)"
             :class="{ 'folder-children': group.kind === 'folder' }"
@@ -2033,12 +2049,10 @@ function queuedDone(text: string) {
         </div>
       </div>
       <nav class="mobile-nav" aria-label="移动端导航">
-        <button @click="filter = 'all'">会话</button
-        ><button @click="filter = 'attention'">
+        <button :aria-pressed="filter === 'all'" @click="filter = 'all'">会话</button
+        ><button :aria-pressed="filter === 'attention'" @click="filter = 'attention'">
           待处理{{ attentionCount ? ` (${attentionCount})` : '' }}</button
-        ><button @click="filter = 'history'">历史</button><button @click="showAppearance = true">设置</button
-        ><button @click="showNotifications = true">通知</button>
-        <button @click="showOperations = true">记录</button><button @click="logout">退出</button>
+        ><button :aria-pressed="filter === 'history'" @click="filter = 'history'">历史</button>
       </nav>
       <footer class="list-footer">
         <button v-if="permitted('devices')" class="outline" title="管理设备" @click="showDevices = true">
