@@ -2103,7 +2103,18 @@ try {
   await waitRows(30)
   await assertLatest()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
-  await page.getByLabel('会话消息输入').focus()
+  // Mobile WebKit zooms focused inputs smaller than 16 CSS px.
+  const mobileInput = page.getByLabel('会话消息输入')
+  assert.ok(await mobileInput.evaluate((el) => parseFloat(getComputedStyle(el).fontSize) >= 16))
+  assert.ok(
+    await page.evaluate(() => {
+      const viewport = document.querySelector('meta[name="viewport"]')?.content ?? ''
+      return !/user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:\.0)?(?:,|$)/i.test(viewport)
+    }),
+    'User-controlled zoom must remain available',
+  )
+  await mobileInput.focus()
+  await mobileInput.fill('Mobile input focus fixture')
   await page.setViewportSize({ width: 320, height: 430 })
   await page.waitForFunction(() => {
     const input = document.querySelector('.composer textarea')?.getBoundingClientRect()
@@ -2114,9 +2125,19 @@ try {
   await assertLatest()
   await assertComposerToolbar(false)
   await auditAccessibility('mobile compact')
+  await mobileInput.fill('')
+  await mobileInput.blur()
   await page.setViewportSize({ width: 320, height: 700 })
   await assertLatest()
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
   await page.locator('.back').click()
+  for (const control of [
+    page.getByRole('textbox', { name: '搜索会话' }),
+    page.getByLabel('按状态筛选'),
+    page.getByLabel('按工作目录筛选'),
+  ]) {
+    assert.ok(await control.evaluate((el) => parseFloat(getComputedStyle(el).fontSize) >= 16))
+  }
   const primaryMobileNav = page.getByRole('navigation', { name: '移动端导航' })
   await primaryMobileNav.waitFor()
   assert.equal(

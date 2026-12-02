@@ -890,3 +890,18 @@
     padding: 8px 12px;
   }
 }
+
+/* iOS/WebKit automatically zooms a focused editable control below 16px.
+ * Apply the threshold on phones (including touch landscape), not a viewport
+ * maximum-scale/user-scalable restriction, so deliberate pinch zoom still works.
+ */
+@media (max-width: 760px), (hover: none) and (pointer: coarse) {
+  #app
+    :is(
+      input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
+      textarea,
+      select
+    ) {
+    font-size: 16px;
+  }
+}
