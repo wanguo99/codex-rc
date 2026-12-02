@@ -4,12 +4,13 @@ import asyncio
 import json
 import logging
 from collections.abc import Callable
-from pathlib import Path
 from uuid import uuid4
 
 from . import __version__
 
-from websockets.asyncio.client import ClientConnection, unix_connect
+from websockets.asyncio.client import ClientConnection
+
+from .transport import AppServerTransport
 
 log = logging.getLogger(__name__)
 
@@ -23,8 +24,8 @@ class RpcError(Exception):
 class AppServer:
     """One bidirectional connection; RPC responses and server requests are distinct."""
 
-    def __init__(self, socket: Path, event: Callable[[dict, int], None]):
-        self.socket = socket
+    def __init__(self, transport: AppServerTransport, event: Callable[[dict, int], None]):
+        self.transport = transport
         self.event = event
         self.ws: ClientConnection | None = None
         self.reader: asyncio.Task | None = None
@@ -34,15 +35,7 @@ class AppServer:
         self.send_lock = asyncio.Lock()
 
     async def connect(self) -> None:
-        self.ws = await unix_connect(
-            str(self.socket),
-            uri="ws://localhost/",
-            max_size=32 * 1024 * 1024,
-            open_timeout=5,
-            close_timeout=2,
-            ping_interval=15,
-            ping_timeout=15,
-        )
+        self.ws = await self.transport.connect()
         self.closed.clear()
         self.reader = asyncio.create_task(self._read())
         try:
@@ -130,10 +123,12 @@ class AppServer:
         await self.send({"id": request_id, "result": result})
 
     async def close(self) -> None:
-        if self.ws is not None:
-            await self.ws.close()
-        if self.reader is not None:
-            self.reader.cancel()
-            await asyncio.gather(self.reader, return_exceptions=True)
-        self.closed.set()
-        self.ws = None
+        try:
+            await self.transport.close()
+        finally:
+            if self.reader is not None:
+                self.reader.cancel()
+                await asyncio.gather(self.reader, return_exceptions=True)
+            self.reader = None
+            self.closed.set()
+            self.ws = None

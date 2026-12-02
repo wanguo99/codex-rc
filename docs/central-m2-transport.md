@@ -1,0 +1,32 @@
+# M2 传输选型与隔离 POC
+
+## 决策
+
+采用成熟的 AsyncSSH 2.24.2（锁定版本）实现 **出站** SSH StreamLocal；原先 `ssh_transport.py` 的 Web 入站 Unix 传输保持独立。`AppServer` 不再直接创建 Unix WebSocket，而是依赖传输接口；`SessionManager` 可以注入连接工厂，保留 local 默认重连方式。中心连接须由后续授权 registry 构造；现在无 HTTP/WS 创建连接接口。
+
+本机 `LocalUnixTransport` 在 WebSocket 握手前核验 Socket 文件类型、实际 owner UID 及连接的 `SO_PEERCRED`，仅以当前 Linux 用户连接原有 Daemon。SSH 候选 `SSHStreamLocalTransport` 使用内部不可变批准绑定（精确 IP、端口、Linux 登录名、Unix 路径、固定的 Ed25519 主机公钥）；不使用用户 SSH config、agent、默认密钥、代理链或未知主机 TOFU。IP 由后续管理员批准策略解析绑定，用户不能提交任意目的地。专用密钥/临时密码二选一，候选传输单次消费凭证。失败时分类，不隐式重复认证；关闭 SSH 只关闭 RC 对应连接。
+
+StreamLocal 连接按 AsyncSSH [官方 API](https://asyncssh.readthedocs.io/en/latest/api.html) `open_unix_connection` 实现；只开一个已批准的远端 Unix 通道。使用未命名的本机 socketpair 将其交给现有 WebSocket 客户端，不创建 TCP 监听、任意转发、远程命令或 Shell。主机核验发生于认证前，远端 Socket 路径权限由 SSH 服务端的 Linux 身份及 OS 保证；仅 SSH 成功不能证明 Linux UID 或 Codex 账户归属，缺失可信证据保持未知。生产绑定/凭证库/主机批准、撤权和资源治理由 M3/M4 完成前不启用。
+
+## 验证矩阵
+
+| 检查 | 实际隔离结果 |
+| --- | --- |
+| 真实 SSH 协商、主机 Ed25519 密钥核验 | 回环 AsyncSSH fixture，随机 host key，匹配通过、不匹配在提交认证凭证前拒绝 |
+| 密码及专用私钥 | 随机生成密钥和合成密码均通过；错误密码单次尝试，错误专用密钥不降级为密码，不连接未授权路径 |
+| 实际 Codex 0.173.0 协议 | 独立临时 HOME/CODEX_HOME 下启动的安装版 App Server，SSH WebSocket initialize/initialized 及 thread/loaded/list 成功；真实 CLI `app-server proxy --sock`（原始字节流，使用 WebSocket 握手）并行只读查询，关闭 RC 后 CLI proxy 仍可查询；未创建任何会话/turn |
+| 已加载会话与待处理 | 合成 App Server 的原生侧模拟客户端与 RC 共用 Thread ID，pending 重放与终端侧 resolved 通知同步；没有审批回包/turn/start，SSH 断开后本机客户端仍存活 |
+| 通道关闭、取消与错误 | 无效本机文件/peer UID 拒绝、主机错误、认证错误、指定 Socket 拒绝、取消和已建连接断开，单连接/单目标停止且清理资源 |
+| 实际不同服务器 OpenSSH、远端文件权限及真实活动会话跨 SSH 交互 | **待授权部署联调**；本阶段真实握手仅使用回环隔离 SSH 实现与空白 App Server，不能等同实际目标部署已验收。未尝试远端主机、默认 SSH 凭证或用户真实 Codex 会话。 |
+
+协议基线 0.173.0：本机目标版本生成的 schema 已核验 28 RPC 方法、12 通知、14 字段契约；扩展 `thread/compact/start`、`thread/fork` 声明存在但未运行验收，继续保持关闭。真实 POC 仅读取 `thread/loaded/list`；待审批重放和 resolved 在合成 fixture 中验证。远端创建目录核验、版本协商/能力降级仍在后续阶段实现。
+
+## 可复现命令
+
+```bash
+PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -p test_transport.py -v
+PYTHONPATH=backend .venv/bin/python -B scripts/verify-protocol.py
+PYTHONPATH=backend .venv/bin/python -B scripts/verify-isolated-ssh.py
+```
+
+最后一个脚本只使用临时目录、随机 fixture 密钥、回环短时测试端口，以及本机已安装的 Codex 二进制；结束时只关闭其自行创建的进程和连接，不接触已运行的共享 Daemon、实际 SSH 服务或 6201。真实持久化删除从未执行。

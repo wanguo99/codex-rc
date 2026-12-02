@@ -1843,6 +1843,8 @@ try {
     () => document.querySelector('.composer textarea')?.placeholder === 'Enter 发送 · Shift+Enter 换行',
   )
   await assertComposerToolbar()
+  // The new transcript can arrive ahead of the summary carrying the active turn.
+  await page.getByRole('button', { name: '中断', exact: true }).waitFor()
   await page.locator('.composer textarea').fill('Steer fixture')
   await page.locator('.composer .send').click()
   await page.locator('.outgoing-message .bubble').getByText('Steer fixture', { exact: true }).waitFor()

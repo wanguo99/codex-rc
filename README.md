@@ -19,7 +19,7 @@ Codex RC（Remote Control）是一个面向 Linux 的自托管 Codex CLI Web 远
 
 ## 下一阶段开发规划
 
-长期支持两种显式启动模式：`--mode local`（当前 Linux 用户直连）和 `--mode central`（中心服务）。当前已实现 M1 中心账户、独立数据库、个人工作区、目标元数据授权及账户/设备管理页面；中心模式尚不能连接远程 Codex 或执行会话操作，现有 local 能力不变。两种形态均无需 sudo，后续中心模式将独立 Web 用户认证与目标 Linux SSH 认证解耦并复用会话管理内核。详细设计及实际完成情况见 [中心服务化开发方案](docs/centralized-server-development-plan.md) 和 [阶段验证记录](docs/central-development-validation.md)。以下架构和会话功能说明适用于 local 模式。
+长期支持两种显式启动模式：`--mode local`（当前 Linux 用户直连）和 `--mode central`（中心服务）。当前已实现 M1 中心账户、独立数据库、个人工作区、目标元数据授权及账户/设备管理页面；M2 已完成内部传输适配和隔离 SSH/实际 Codex 二进制只读 POC；中心模式尚不开放远程连接或会话操作，现有 local 能力不变。两种形态均无需 sudo，后续中心模式将独立 Web 用户认证与目标 Linux SSH 认证解耦并复用会话管理内核。详细设计及实际完成情况见 [中心服务化开发方案](docs/centralized-server-development-plan.md) 和 [阶段验证记录](docs/central-development-validation.md)。以下架构和会话功能说明适用于 local 模式。
 
 ## 架构
 
@@ -108,7 +108,7 @@ scripts/codex-rc init-central
 
 没有默认账号或密码，中心会话摘要密钥与 local 口令独立。使用受信任 HTTPS 证书及私有密钥文件（`CODEX_RC_TLS_CERT`、`CODEX_RC_TLS_KEY`，缺省为中心目录中的 `tls.crt`、`tls.key`），配置 `CODEX_RC_ORIGINS` 后，可在独立部署环境运行 `PYTHONPATH=backend .venv/bin/python -m codex_rc --mode central`。中心模式不接受 local 的 `CODEX_RC_AUTH_MODE` 配置，不自动导入旧登录设备或原生 Codex 数据。默认仍仅监听 `127.0.0.1:6201`；不要与现有 local 服务同时占用端口，也不应在当前开发机擅自切换运行模式。
 
-中心 API 使用 [v2 OpenAPI](docs/api-v2.json)，仅提供 Web 认证、个人工作区、授权目标元数据和设备/账号管理。平台管理员不是其他用户的目标管理员；不挂载 v1 会话接口、SSH 连接或任意 RPC。中心账户使用 Argon2id 密码哈希、安全 Cookie、登录限流和可撤销设备会话。后续 SSH 凭证绑定及多环境会话功能在 M2–M5 按验收门槛开发。
+中心 API 使用 [v2 OpenAPI](docs/api-v2.json)，仅提供 Web 认证、个人工作区、授权目标元数据和设备/账号管理。平台管理员不是其他用户的目标管理员；不挂载 v1 会话接口、SSH 连接或任意 RPC。中心账户使用 Argon2id 密码哈希、安全 Cookie、登录限流和可撤销设备会话。M2 内部传输与隔离验收见 [传输选型与 POC](docs/central-m2-transport.md)，后续 SSH 目标授权、凭证绑定及多环境会话功能在 M3–M5 按验收门槛开发。
 
 ## 开发与运行
 

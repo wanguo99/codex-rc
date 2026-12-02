@@ -5,3 +5,4 @@ httpx==0.29.0
 pywebpush==2.5.0
 Pillow==13.0.0
 cryptography==51.0.0
+asyncssh==2.24.2

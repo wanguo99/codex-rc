@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 import logging
 import random
 from dataclasses import dataclass
@@ -9,6 +10,7 @@ from time import monotonic
 from uuid import UUID, uuid4
 
 from .rpc import AppServer, RpcError
+from .transport import AppServerTransport, LocalUnixTransport, TransportFailure
 from .domain import (
     MAX_TURNS,
     HISTORY_PAGE_SIZE,
@@ -61,8 +63,17 @@ class ReadScope:
 
 
 class SessionManager:
-    def __init__(self, socket: Path, allowlist: frozenset[str] = frozenset()):
+    def __init__(
+        self,
+        socket: Path,
+        allowlist: frozenset[str] = frozenset(),
+        *,
+        transport_factory: Callable[[], AppServerTransport] | None = None,
+        reconnect: bool = True,
+    ):
         self.socket = socket
+        self.transport_factory = transport_factory or (lambda: LocalUnixTransport(socket))
+        self.reconnect = reconnect
         self.allowlist = allowlist
         self.states: dict[str, ThreadState] = {}
         self.rpc: AppServer | None = None
@@ -547,8 +558,10 @@ class SessionManager:
             self.verified.clear()
             self.created_here.clear()
             self.synchronized = False
-            self.rpc = AppServer(self.socket, self.event)
+            self.rpc = None
+            retry = True
             try:
+                self.rpc = AppServer(self.transport_factory(), self.event)
                 await self.rpc.connect()
                 self.connected = True
                 self.changed()
@@ -574,6 +587,9 @@ class SessionManager:
                         await asyncio.gather(closed, wakeup, return_exceptions=True)
             except asyncio.CancelledError:
                 raise
+            except TransportFailure as exc:
+                retry = exc.retryable
+                log.warning("App Server transport unavailable (%s)", exc.code)
             except Exception as exc:
                 log.warning("App Server sync failed (%s); retrying", type(exc).__name__)
             finally:
@@ -589,8 +605,11 @@ class SessionManager:
                     s.pending.clear()
                     s.event_seq = 0
                 self.changed()
-                await self.rpc.close()
+                if self.rpc is not None:
+                    await self.rpc.close()
                 self.rpc = None
+            if not retry or not self.reconnect:
+                return
             await asyncio.sleep(delay + random.uniform(0, 0.5))
             delay = min(30, delay * 2)
 

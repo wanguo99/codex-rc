@@ -27,6 +27,8 @@ class Config:
 
     @classmethod
     def from_env(cls) -> Config:
+        if os.geteuid() == 0:
+            raise ValueError("Local deployment must use the unprivileged Codex Linux user.")
         home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")).expanduser()
         private = Path(os.environ.get("CODEX_RC_CONFIG_DIR", Path.home() / ".config/codex-rc")).expanduser()
         token_file = Path(os.environ.get("CODEX_RC_TOKEN_FILE", private / "access-token")).expanduser()
@@ -39,8 +41,6 @@ class Config:
         auth_mode = os.environ.get("CODEX_RC_AUTH_MODE", "token")
         if auth_mode not in {"token", "ssh"}:
             raise ValueError("CODEX_RC_AUTH_MODE must be token or ssh.")
-        if auth_mode == "ssh" and os.geteuid() == 0:
-            raise ValueError("SSH-only mode must run as the unprivileged Codex Linux user.")
         hsts_seconds = int(os.environ.get("CODEX_RC_HSTS_SECONDS", "0"))
         if not 0 <= hsts_seconds <= 63072000:
             raise ValueError("CODEX_RC_HSTS_SECONDS must be between 0 and 63072000.")
