@@ -145,7 +145,7 @@
 
 **长期可选方向（P3，F-13）**：多主机注册、受管理 PTY 兼容、受信中继、更多端能力。每项须先有专门的权限、安全及生命周期设计，不作为 v1.0 的前置条件。
 
-参考同类项目的功能设计扩展与采用优先级独立记录在 [reference-projects.md](reference-projects.md)，不以增加可选能力替代本阶段的验收门槛。
+参考同类项目的功能设计、优先级和详细增量实施计划独立记录在 [reference-feature-analysis.md](reference-feature-analysis.md) 与 [extension-development-plan.md](extension-development-plan.md)，不以增加可选能力替代本阶段的验收门槛。
 
 ## 4. 测试与验收矩阵
 

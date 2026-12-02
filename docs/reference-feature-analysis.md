@@ -2,7 +2,7 @@
 
 - 日期：2026-12-02
 - 对照基线：Codex RC `v1.0.0-rc.3`、Codex CLI 0.173.0
-- 相关文档：[参考仓库总览](reference-projects.md) · [现有设计](design.md) · [开发计划](development-plan.md)
+- 相关文档：[参考仓库总览](reference-projects.md) · [现有设计](design.md) · [开发计划](development-plan.md) · [扩展详细开发计划](extension-development-plan.md)
 
 ## 1. 分析目标与结论
 
