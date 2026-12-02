@@ -1,0 +1,25 @@
+{
+  "name": "codex-rc-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vue-tsc --noEmit && vite build",
+    "dev": "vite",
+    "typecheck": "vue-tsc --noEmit",
+    "test:browser": "node tests/interaction.mjs"
+  },
+  "dependencies": {
+    "dompurify": "3.5.0",
+    "markdown-it": "15.0.3",
+    "vue": "3.5.45"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "14.2.0",
+    "@vitejs/plugin-vue": "6.0.10",
+    "playwright": "1.65.0",
+    "typescript": "5.9.3",
+    "vite": "7.3.7",
+    "vue-tsc": "3.3.14"
+  }
+}

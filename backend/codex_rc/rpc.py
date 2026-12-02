@@ -1,0 +1,105 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from collections.abc import Callable
+from pathlib import Path
+from uuid import uuid4
+
+from websockets.asyncio.client import ClientConnection, unix_connect
+
+log = logging.getLogger(__name__)
+
+
+class RpcError(Exception):
+    def __init__(self, code: int, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+class AppServer:
+    """One bidirectional connection; RPC responses and server requests are distinct."""
+
+    def __init__(self, socket: Path, event: Callable[[dict, int], None]):
+        self.socket = socket
+        self.event = event
+        self.ws: ClientConnection | None = None
+        self.reader: asyncio.Task | None = None
+        self.waiters: dict[str, asyncio.Future] = {}
+        self.closed = asyncio.Event()
+        self.sequence = 0
+        self.send_lock = asyncio.Lock()
+
+    async def connect(self) -> None:
+        self.ws = await unix_connect(str(self.socket), uri="ws://localhost/", max_size=32 * 1024 * 1024,
+                                     open_timeout=5, close_timeout=2, ping_interval=15, ping_timeout=15)
+        self.closed.clear()
+        self.reader = asyncio.create_task(self._read())
+        try:
+            await self.call("initialize", {"clientInfo": {"name": "codex-rc", "title": "Codex RC", "version": "0.1.0"},
+                                           "capabilities": {"experimentalApi": True, "requiredHumanApproval": True}})
+            await self.send({"method": "initialized"})
+        except BaseException:
+            await self.close()
+            raise
+
+    async def _read(self) -> None:
+        try:
+            assert self.ws is not None
+            async for raw in self.ws:
+                msg = json.loads(raw)
+                self.sequence += 1
+                if "method" not in msg and "id" in msg:
+                    f = self.waiters.get(msg["id"])
+                    if f is not None and not f.done():
+                        if "error" in msg:
+                            e = msg["error"]
+                            f.set_exception(RpcError(e.get("code", -1), e.get("message", "RPC error")))
+                        else:
+                            f.set_result((msg.get("result", {}), self.sequence))
+                elif "method" in msg:
+                    self.event(msg, self.sequence)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            log.warning("App Server connection ended (%s)", type(exc).__name__)
+        finally:
+            self.closed.set()
+            for f in self.waiters.values():
+                if not f.done():
+                    f.set_exception(ConnectionError("App Server disconnected"))
+
+    async def send(self, msg: dict) -> None:
+        if self.ws is None or self.closed.is_set():
+            raise ConnectionError("App Server disconnected")
+        async with self.send_lock:
+            await self.ws.send(json.dumps(msg, ensure_ascii=False, separators=(",", ":")))
+
+    async def request(self, method: str, params: dict, timeout: float = 20) -> tuple[dict, int]:
+        request_id = f"rc-{uuid4()}"
+        f = asyncio.get_running_loop().create_future()
+        self.waiters[request_id] = f
+        try:
+            await self.send({"id": request_id, "method": method, "params": params})
+            return await asyncio.wait_for(f, timeout)
+        finally:
+            self.waiters.pop(request_id, None)
+            if not f.done():
+                f.cancel()
+
+    async def call(self, method: str, params: dict, timeout: float = 20) -> dict:
+        result, _ = await self.request(method, params, timeout)
+        return result
+
+    async def respond(self, request_id: str | int, result: dict) -> None:
+        await self.send({"id": request_id, "result": result})
+
+    async def close(self) -> None:
+        if self.ws is not None:
+            await self.ws.close()
+        if self.reader is not None:
+            self.reader.cancel()
+            await asyncio.gather(self.reader, return_exceptions=True)
+        self.closed.set()
+        self.ws = None

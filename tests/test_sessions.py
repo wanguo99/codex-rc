@@ -1,0 +1,270 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from websockets.asyncio.server import unix_serve
+
+from codex_rc.sessions import APPROVALS, QUESTION, PERMISSION, Conflict, Pending, SessionManager, ThreadState
+from codex_rc.rpc import RpcError
+
+T = "test-thread"
+OTHER = "other-thread"
+APPROVAL = "item/commandExecution/requestApproval"
+
+
+def metadata(ident=T, status=None):
+    return {"id": ident, "name": "Test", "cwd": "/workspace/test", "source": "cli", "status": status or {"type": "idle"}, "canAcceptDirectInput": True, "updatedAt": 1}
+
+
+class StateTests(unittest.TestCase):
+    def test_pending_kept_until_resolved_and_scoped(self):
+        m = SessionManager(Path("/unused"), frozenset({T}))
+        m.states[T] = ThreadState(T, metadata())
+        m.event({"id": 42, "method": APPROVAL, "params": {"threadId": T, "availableDecisions": ["accept", "decline"]}}, 1)
+        m.event({"id": 42, "method": APPROVAL, "params": {"threadId": T}}, 2)
+        m.event({"id": 13, "method": APPROVAL, "params": {"threadId": OTHER}}, 3)
+        s = m.states[T]
+        self.assertEqual(len(s.pending), 1)
+        self.assertTrue(s.summary()["needsAttention"])
+        req = next(iter(s.pending.values()))
+        self.assertEqual(req.response("accept", None), {"decision": "accept"})
+        with self.assertRaises(Conflict): req.response("acceptForSession", None)
+        req.submitted = True
+        with self.assertRaises(Conflict): req.response("accept", None)
+        m.event({"method": "serverRequest/resolved", "params": {"threadId": T, "requestId": 42}}, 4)
+        self.assertFalse(s.summary()["needsAttention"])
+        self.assertNotIn(OTHER, m.states)
+
+    def test_question_validation_and_permissions(self):
+        req = Pending("k", "p", QUESTION, {"questions": [{"id": "q", "options": [{"label": "A"}, {"label": "B"}]}]})
+        self.assertEqual(req.response(None, {"q": ["B"]}), {"answers": {"q": {"answers": ["B"]}}})
+        for answer in ({"q": ["C"]}, {}, {"q": ["A", "B"]}, {"q": [""]}):
+            with self.assertRaises(Conflict): req.response(None, answer)
+        grant = Pending("p", 1, PERMISSION, {"permissions": {"network": {"enabled": True}}})
+        self.assertEqual(grant.response("accept", None), {"permissions": {"network": {"enabled": True}}, "scope": "turn"})
+        self.assertEqual(grant.response("decline", None), {"permissions": {}, "scope": "turn"})
+
+    def test_snapshot_and_delta_and_completion(self):
+        s = ThreadState(T, metadata())
+        s.hydrate({"data": [{"id": "turn", "status": "inProgress", "items": [{"id": "item", "type": "agentMessage", "text": "Hello"}]}]})
+        s.apply({"method": "item/agentMessage/delta", "params": {"turnId": "turn", "itemId": "item", "delta": " world"}})
+        self.assertEqual(s.turns["turn"]["items"][0]["text"], "Hello world")
+        s.apply({"method": "item/completed", "params": {"turnId": "turn", "item": {"id": "item", "type": "agentMessage", "text": "Final"}}})
+        s.apply({"method": "turn/completed", "params": {"turn": {"id": "turn", "status": "completed", "items": []}}})
+        self.assertEqual(s.turns["turn"]["items"][0]["text"], "Final")
+        self.assertIsNone(s.active_turn)
+
+    def test_status_flag_without_request(self):
+        s = ThreadState(T, metadata(status={"type": "active", "activeFlags": ["waitingOnApproval"]}))
+        self.assertTrue(s.summary()["needsAttention"])
+        self.assertEqual(s.summary()["pendingCount"], 0)
+
+    def test_preview_and_unread_marker_track_agent_messages(self):
+        s = ThreadState(T, metadata())
+        s.hydrate({"data":[{"id":"turn","status":"inProgress","startedAt":10,"items":[{"type":"agentMessage","id":"message","text":"Initial"}]}]})
+        first = s.summary()
+        self.assertEqual(first["lastMessage"], {"role":"agent","preview":"Initial"})
+        self.assertEqual(len(first["lastAgentVersion"]),24)
+        s.apply({"method":"item/agentMessage/delta","params":{"turnId":"turn","itemId":"message","delta":" update"}})
+        self.assertNotEqual(s.summary()["lastAgentVersion"],first["lastAgentVersion"])
+        s.put_item("turn",{"id":"user","type":"userMessage","text":"Follow-up"})
+        self.assertEqual(s.summary()["lastMessage"]["role"],"user")
+        self.assertEqual(s.summary()["updatedAt"],10)
+
+    def test_quick_pending_includes_file_change_context_without_history(self):
+        s = ThreadState(T, metadata())
+        s.put_item('turn',{'id':'file','type':'fileChange','text':'example.py','output':'+example'})
+        s.pending['key']=Pending('key',7,'item/fileChange/requestApproval',{'turnId':'turn','itemId':'file'})
+        public=s.public_pending()[0]
+        self.assertEqual(public['fileChanges'],'example.py')
+        self.assertEqual(public['diff'],'+example')
+
+
+class IntegrationTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.socket = Path(self.tmp.name) / "server.sock"
+        self.requests = []
+        self.reply = None
+        self.ws = None
+        self.server = await unix_serve(self.handle, path=str(self.socket))
+        self.m = SessionManager(self.socket, frozenset({T}))
+        self.task = asyncio.create_task(self.m.run())
+
+    async def asyncTearDown(self):
+        self.task.cancel()
+        await asyncio.gather(self.task, return_exceptions=True)
+        self.server.close()
+        await self.server.wait_closed()
+        self.tmp.cleanup()
+
+    async def until(self, predicate):
+        async with asyncio.timeout(5):
+            while not predicate(): await asyncio.sleep(.01)
+
+    async def transmit(self, msg):
+        await self.ws.send(json.dumps(msg))
+
+    async def handle(self, ws):
+        self.ws = ws
+        async for raw in ws:
+            msg = json.loads(raw)
+            method, params = msg.get("method"), msg.get("params", {})
+            if method is None and "result" in msg:
+                self.reply = msg
+                await self.transmit({"method": "serverRequest/resolved", "params": {"threadId": T, "requestId": msg["id"]}})
+                continue
+            if "id" not in msg: continue
+            self.requests.append((method, params))
+            result = {}
+            if method == "thread/loaded/list": result = {"data": [T, OTHER]}
+            elif method == "thread/read": result = {"thread": metadata(params["threadId"])}
+            elif method == "thread/resume":
+                result = {"thread": metadata(), "initialTurnsPage": {"data": []}}
+                await self.transmit({"id": 7, "method": APPROVAL, "params": {"threadId": T, "availableDecisions": ["accept", "decline"]}})
+            elif method == "turn/start": result = {"turn": {"id": "turn1", "status": "inProgress", "items": []}}
+            await self.transmit({"id": msg["id"], "result": result})
+
+    async def test_discovery_attachment_replay_answer_message(self):
+        await self.until(lambda: T in self.m.states and self.m.states[T].attached)
+        self.assertEqual(list(self.m.states), [T])
+        s = self.m.states[T]
+        self.assertEqual(len(s.pending), 1)
+        key = next(iter(s.pending))
+        await self.m.answer(T, key, "decline", None)
+        await self.until(lambda: not s.pending)
+        self.assertEqual(self.reply, {"id": 7, "result": {"decision": "decline"}})
+        with self.assertRaises(Conflict): await self.m.answer(T, key, "accept", None)
+        await self.m.send_message(T, "Test", None)
+        self.assertIn("turn1", s.turns)
+        self.assertTrue(all(p.get("threadId") != OTHER for _, p in self.requests))
+        resume = next(p for method, p in self.requests if method == "thread/resume")
+        self.assertEqual(set(resume), {"threadId", "excludeTurns", "initialTurnsPage"})
+
+
+class ScanTests(unittest.IsolatedAsyncioTestCase):
+    async def test_all_pages_active_roots_only_and_no_turn_operations(self):
+        class DiscoveryRpc:
+            def __init__(self):
+                self.pages = [[T, "child"], [OTHER, "closed", "custom"]]
+                self.calls = []
+
+            async def call(self, method, params):
+                self.calls.append((method, params))
+                self.assert_method(method, "thread/loaded/list")
+                n = int(params.get("cursor") or 0)
+                return {"data": self.pages[n], "nextCursor": str(n + 1) if n + 1 < len(self.pages) else None}
+
+            @staticmethod
+            def assert_method(actual, expected):
+                if actual != expected: raise AssertionError(actual)
+
+            async def request(self, method, params):
+                self.calls.append((method, params))
+                ident = params["threadId"]
+                meta = metadata(ident)
+                if ident == "child": meta["source"] = {"subAgent": "other"}
+                if ident == "closed": meta["status"] = {"type": "notLoaded"}
+                if ident == "custom": meta["source"] = {"custom": "fixture"}
+                if method == "thread/read": return {"thread": meta}, 1
+                self.assert_method(method, "thread/resume")
+                return {"thread": meta, "initialTurnsPage": {"data": []}}, 2
+
+        m = SessionManager(Path("/unused"))
+        rpc = DiscoveryRpc()
+        m.rpc = rpc
+        m.connected = True
+        first = await m.scan()
+        self.assertEqual(first, {"total": 3, "added": 3, "removed": 0, "unreadable": 0})
+        self.assertEqual(set(m.states), {T, OTHER, "custom"})
+        rpc.pages = [[T, "new"]]
+        second = await m.scan()
+        self.assertEqual(second, {"total": 2, "added": 1, "removed": 2, "unreadable": 0})
+        self.assertTrue(all(method in {"thread/loaded/list", "thread/read", "thread/resume"} for method, _ in rpc.calls))
+
+    async def test_manual_scan_rejects_disconnected_server(self):
+        m = SessionManager(Path("/unused"), frozenset({T}))
+        with self.assertRaises(Conflict):
+            await m.scan()
+
+    async def test_history_rebases_first_page_and_keeps_chronological_order(self):
+        from unittest.mock import AsyncMock
+        m=SessionManager(Path('/unused'),frozenset({T}))
+        m.states[T]=ThreadState(T,metadata())
+        m.connected=True
+        m.rpc=AsyncMock()
+        def page(ids,cursor):
+            return {'data':[{'id':i,'status':'completed','items':[{'type':'agentMessage','id':i+'-item','text':i}]} for i in ids],'nextCursor':cursor}
+        m.rpc.call.side_effect=[page(['c','b'],'cursor'),page(['b','a'],'next'),page(['z'],None)]
+        result=await m.history(T,None)
+        self.assertEqual([t['id'] for t in result['turns']],['a','b','c'])
+        self.assertEqual(result['nextCursor'],'next')
+        result=await m.history(T,'next')
+        self.assertEqual([t['id'] for t in result['turns']],['z'])
+        with self.assertRaises(KeyError):await m.history(OTHER,None)
+        self.assertEqual(len(m.states[T].turns),0)
+        self.assertTrue(all(call.args[0]=='thread/turns/list' and call.args[1]['threadId']==T for call in m.rpc.call.call_args_list))
+
+
+class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
+    def manager(self, allowlist=frozenset()):
+        from unittest.mock import AsyncMock
+        m=SessionManager(Path('/unused'),allowlist)
+        m.rpc=AsyncMock()
+        m.connected=True
+        return m
+
+    async def test_saved_list_only_current_account_inactive_roots_and_search(self):
+        m=self.manager()
+        saved=metadata('saved',{'type':'notLoaded'})
+        child=metadata('child',{'type':'notLoaded'})|{'parentThreadId':'saved'}
+        ephemeral=metadata('ephemeral',{'type':'notLoaded'})|{'ephemeral':True}
+        m.rpc.call.return_value={'data':[saved,child,ephemeral,metadata('active')],'nextCursor':'next'}
+        result=await m.saved_threads('page1','example')
+        self.assertEqual([t['id'] for t in result['threads']],['saved'])
+        self.assertEqual(result['nextCursor'],'next')
+        method,params=m.rpc.call.call_args.args
+        self.assertEqual(method,'thread/list')
+        self.assertTrue(params['currentAccountOnly'])
+        self.assertFalse(params['archived'])
+        self.assertEqual(params['searchTerm'],'example')
+        self.assertEqual(params['cursor'],'page1')
+        m.rpc.request.assert_not_called()
+        ident='00000000-0000-7000-8000-000000000001'
+        await m.saved_threads(None,ident)
+        self.assertEqual(m.rpc.call.call_args.args[1]['includedThreadIds'],[ident])
+        self.assertNotIn('searchTerm',m.rpc.call.call_args.args[1])
+
+    async def test_resume_cold_thread_reuses_id_and_never_starts_a_turn(self):
+        m=self.manager(frozenset({T}))
+        m.rpc.call.return_value={'data':[metadata(T,{'type':'notLoaded'})]}
+        m.rpc.request.return_value=({'thread':metadata(T),'initialTurnsPage':{'data':[{'id':'old-turn','status':'completed','items':[{'id':'old-item','type':'agentMessage','text':'existing history'}]}]}},7)
+        result=await m.resume_saved(T)
+        self.assertEqual(result['thread']['id'],T)
+        self.assertTrue(result['thread']['attached'])
+        self.assertEqual(result['thread']['status'],'idle')
+        self.assertEqual(list(m.states[T].turns),['old-turn'])
+        self.assertEqual(m.rpc.call.call_args.args[0],'thread/list')
+        self.assertEqual(m.rpc.call.call_args.args[1]['includedThreadIds'],[T])
+        method,params=m.rpc.request.call_args.args
+        self.assertEqual(method,'thread/resume')
+        self.assertEqual(set(params),{'threadId','excludeTurns','initialTurnsPage'})
+        self.assertEqual(len(m.state()['threads']),1)
+        await m.resume_saved(T)
+        m.rpc.request.assert_awaited_once()
+        with self.assertRaises(KeyError):await m.resume_saved(OTHER)
+        m.rpc.call.assert_awaited_once()
+
+    async def test_unauthorized_or_failed_resume_does_not_leave_phantom_thread(self):
+        m=self.manager()
+        m.rpc.call.return_value={'data':[]}
+        with self.assertRaises(KeyError):await m.resume_saved(T)
+        m.rpc.request.assert_not_called()
+        m.rpc.call.return_value={'data':[metadata(T,{'type':'notLoaded'})]}
+        m.rpc.request.side_effect=RpcError(-32600,'unavailable')
+        with self.assertRaises(RpcError):await m.resume_saved(T)
+        self.assertNotIn(T,m.states)

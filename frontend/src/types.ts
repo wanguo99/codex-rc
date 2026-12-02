@@ -1,0 +1,20 @@
+export interface ThreadSummary {
+  id: string; title: string; cwd: string; model: string | null; updatedAt: number;
+  source: string; status: string; flags: string[]; pendingCount: number;
+  needsAttention: boolean; attached: boolean; attachNote: string; activeTurnId: string | null; canSend: boolean;
+  lastMessage?: {role: 'user' | 'agent'; preview: string} | null;
+  lastAgentVersion?: string | null;
+}
+export interface Item { id: string; type: string; status?: string; text?: string; output?: string; exitCode?: number | null }
+export interface Turn { id: string; status: string; startedAt?: number | null; completedAt?: number | null; items: Item[] }
+export interface Question { id: string; header: string; question: string; isOther?: boolean; isSecret?: boolean; options?: {label: string; description: string}[] | null }
+export interface Pending {
+  key: string; method: string; title: string; reason: string; submitted: boolean;
+  options: string[]; command?: string; cwd?: string; networkContext?: unknown;
+  permissions?: unknown; questions?: Question[]; blocking?: boolean;
+  fileChanges?: string; diff?: string;
+}
+export interface ThreadDetail extends ThreadSummary { turns: Turn[]; pending: Pending[]; historyCursor: string | null }
+export interface State { connected: boolean; revision: number; restricted: boolean; threads: ThreadSummary[] }
+export interface Answer { choice?: string; answers?: Record<string, string[]> }
+export interface HistoryPage { turns: Turn[]; nextCursor: string | null }

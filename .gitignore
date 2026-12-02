@@ -1,0 +1,12 @@
+.venv/
+.local/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.pem
+*.key
+.env
+.env.*

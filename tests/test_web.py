@@ -1,0 +1,106 @@
+import unittest
+import tempfile
+import stat
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+from unittest.mock import AsyncMock
+from fastapi.testclient import TestClient
+from codex_rc.config import Config
+from codex_rc.sessions import SessionManager, ThreadState
+from codex_rc.web import create_app
+from codex_rc.auth import Auth, REMEMBER_SECONDS
+
+ORIGIN = "https://localhost:6201"
+PASSWORD = "test-config-only-password-not-real"
+
+
+class WebTests(unittest.TestCase):
+    def setUp(self):
+        config = Config(Path('/unused'), PASSWORD, frozenset({ORIGIN}), Path('/unused'), Path('/unused'), Path('frontend/dist'), frozenset({'test'}))
+        manager = SessionManager(config.socket, config.allowlist)
+        manager.states['test'] = ThreadState('test', {'id':'test','status':{'type':'idle'},'updatedAt':1,'canAcceptDirectInput':True})
+        self.manager = manager
+        self.client = TestClient(create_app(config, manager, autostart=False), base_url=ORIGIN)
+
+    def tearDown(self): self.client.close()
+
+    def login(self): return self.client.post('/api/login', json={'password':PASSWORD}, headers={'Origin':ORIGIN})
+
+    def test_access_requires_login_and_origin(self):
+        self.assertEqual(self.client.get('/api/state').status_code, 401)
+        self.assertEqual(self.client.post('/api/login', json={'password':PASSWORD}).status_code, 403)
+        self.assertEqual(self.client.post('/api/login', json={'password':PASSWORD}, headers={'Origin':'https://other.example'}).status_code, 403)
+        self.assertEqual(self.client.post('/api/login', json={'password':'wrong'}, headers={'Origin':ORIGIN}).status_code, 401)
+        response = self.login()
+        self.assertEqual(response.status_code, 200)
+        cookie = response.headers['set-cookie'].lower()
+        for attribute in ('secure', 'httponly', 'samesite=strict'): self.assertIn(attribute, cookie)
+        self.assertEqual(self.client.get('/api/state').status_code, 200)
+        self.assertEqual(self.client.get('/api/threads/other').status_code, 404)
+        self.assertEqual(self.client.get('/api/threads/test').status_code, 200)
+        self.assertEqual(self.client.post('/api/logout', json={}, headers={'Origin':ORIGIN}).status_code, 200)
+        self.assertEqual(self.client.get('/api/state').status_code, 401)
+
+    def test_websocket_requires_auth_and_origin(self):
+        self.login()
+        with self.client.websocket_connect('wss://localhost:6201/api/events', headers={'Origin':ORIGIN}) as ws:
+            self.assertEqual(ws.receive_json()['type'], 'changed')
+
+    def test_scan_requires_login_and_trusted_origin(self):
+        self.manager.scan = AsyncMock(return_value={"total":1,"added":0,"removed":0,"unreadable":0})
+        self.assertEqual(self.client.post('/api/scan', json={}, headers={'Origin':ORIGIN}).status_code,401)
+        self.login()
+        self.assertEqual(self.client.post('/api/scan', json={}, headers={'Origin':'https://other.example'}).status_code,403)
+        self.assertEqual(self.client.post('/api/scan', json={}, headers={'Origin':ORIGIN}).json()['total'],1)
+        self.manager.scan.assert_awaited_once()
+
+    def test_remember_cookie(self):
+        response = self.client.post('/api/login', json={'password':PASSWORD,'remember':True}, headers={'Origin':ORIGIN})
+        self.assertEqual(response.status_code,200)
+        self.assertIn(f'Max-Age={REMEMBER_SECONDS}',response.headers['set-cookie'])
+
+    def test_history_and_quick_requests_are_scoped_and_authenticated(self):
+        self.manager.history=AsyncMock(return_value={'turns':[],'nextCursor':None})
+        self.assertEqual(self.client.get('/api/threads/test/requests').status_code,401)
+        self.assertEqual(self.client.get('/api/threads/test/history').status_code,401)
+        self.login()
+        self.assertEqual(self.client.get('/api/threads/other/requests').status_code,404)
+        self.assertEqual(self.client.get('/api/threads/other/history').status_code,404)
+        self.assertEqual(self.client.get('/api/threads/test/requests').json(),{'pending':[],'needsAttention':False})
+        self.assertEqual(self.client.get('/api/threads/test/history?cursor=fixture').json(),{'turns':[],'nextCursor':None})
+        self.manager.history.assert_awaited_once_with('test','fixture')
+
+    def test_saved_list_and_resume_are_authenticated(self):
+        self.manager.saved_threads=AsyncMock(return_value={'threads':[],'nextCursor':None})
+        self.manager.resume_saved=AsyncMock(return_value={'thread':{'id':'test'}})
+        self.assertEqual(self.client.get('/api/saved-threads').status_code,401)
+        self.assertEqual(self.client.post('/api/saved-threads/test/resume',json={},headers={'Origin':ORIGIN}).status_code,401)
+        self.login()
+        self.assertEqual(self.client.get('/api/saved-threads?search=abc&cursor=page').status_code,200)
+        self.manager.saved_threads.assert_awaited_once_with('page','abc')
+        self.assertEqual(self.client.post('/api/saved-threads/test/resume',json={},headers={'Origin':'https://other.example'}).status_code,403)
+        self.assertEqual(self.client.post('/api/saved-threads/test/resume',json={},headers={'Origin':ORIGIN}).json()['thread']['id'],'test')
+        self.manager.resume_saved.assert_awaited_once_with('test')
+        self.manager.resume_saved.side_effect=KeyError('other')
+        self.assertEqual(self.client.post('/api/saved-threads/other/resume',json={},headers={'Origin':ORIGIN}).status_code,404)
+
+
+class PersistentAuthTests(unittest.TestCase):
+    def test_remember_restart_logout_and_key_rotation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'sessions.sqlite3'
+            auth = Auth(PASSWORD, path)
+            remembered = auth.login(PASSWORD, True)
+            temporary = auth.login(PASSWORD, False)
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            with closing(sqlite3.connect(path)) as db:
+                digest,expires = db.execute('SELECT digest,expires FROM remembered').fetchone()
+            self.assertNotEqual(digest, remembered)
+            self.assertEqual(len(digest),64)
+            restarted = Auth(PASSWORD,path)
+            self.assertTrue(restarted.valid(remembered))
+            self.assertFalse(restarted.valid(temporary))
+            self.assertFalse(Auth(PASSWORD+'rotated',path).valid(remembered))
+            restarted.logout(remembered)
+            self.assertFalse(Auth(PASSWORD,path).valid(remembered))
