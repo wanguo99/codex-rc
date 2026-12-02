@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, onBeforeUnmount } from 'vue'
+import { computed, nextTick, ref, watch, onBeforeUnmount } from 'vue'
 import { request } from './api'
 import type { ThreadSummary } from './types'
 import { STATUS_FIELDS, type StatusField } from './appearance'
@@ -46,6 +46,15 @@ const panel = ref<'model' | 'limits' | 'context' | null>(null),
   model = ref(''),
   effort = ref(''),
   serviceTier = ref('')
+const dialogElement = ref<HTMLElement | null>(null)
+let returnFocus: HTMLElement | null = null
+watch(panel, async (value, previous) => {
+  await nextTick()
+  if (value && panel.value === value)
+    dialogElement.value?.querySelector<HTMLElement>('.dialog-close')?.focus({ preventScroll: true })
+  else if (!value && previous && !panel.value && returnFocus?.isConnected)
+    returnFocus.focus({ preventScroll: true })
+})
 const activeModel = computed(() => models.value.find((m) => m.model === model.value))
 const last = computed(() => props.thread.tokenUsage?.last?.totalTokens),
   windowSize = computed(() => props.thread.tokenUsage?.modelContextWindow)
@@ -86,6 +95,7 @@ async function loadLimits(refresh = false) {
   }
 }
 async function open(which: 'model' | 'limits' | 'context') {
+  returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
   panel.value = which
   error.value = ''
   loading.value = true
@@ -196,6 +206,7 @@ onBeforeUnmount(() => clearInterval(timer))
   </div>
   <div v-if="panel" class="modal-scrim" @click.self="panel = null">
     <section
+      ref="dialogElement"
       class="dialog status-dialog"
       role="dialog"
       aria-modal="true"

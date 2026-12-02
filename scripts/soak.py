@@ -24,6 +24,39 @@ from codex_rc.web import create_app
 ORIGIN = "https://localhost:6201"
 
 
+class SyntheticRpc:
+    """Model only the read-only history protocol; no sockets or real Codex data."""
+
+    def __init__(self, manager):
+        self.manager = manager
+
+    async def call(self, method, params):
+        if method != "thread/items/list":
+            raise RuntimeError("Unexpected synthetic RPC method")
+        await asyncio.sleep(0.001)
+        state = self.manager.states[params["threadId"]]
+        rows = []
+        for turn in reversed(list(state.turns.values())):
+            if params.get("turnId") and params["turnId"] != turn["id"]:
+                continue
+            for item in reversed(turn["items"]):
+                raw = item.copy()
+                if item["type"] == "commandExecution":
+                    raw.update(command=item["text"], aggregatedOutput=item.get("output", ""))
+                rows.append({"turnId": turn["id"], "item": raw})
+
+        def anchor(row):
+            return json.dumps([row["turnId"], row["item"]["id"]])
+
+        start = (
+            next((i for i, row in enumerate(rows) if anchor(row) == params["cursor"]), len(rows))
+            if params.get("cursor")
+            else 0
+        )
+        end = min(start + params["limit"], len(rows))
+        return {"data": rows[start:end], "nextCursor": anchor(rows[end]) if end < len(rows) else None}
+
+
 def rss_mib():
     try:
         return int(Path("/proc/self/statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE") / 1048576
@@ -44,6 +77,7 @@ async def test(args):
     )
     manager = SessionManager(config.socket)
     manager.connected = manager.synchronized = True
+    manager.rpc = SyntheticRpc(manager)
     ids = [f"fixture-{n}" for n in range(args.threads)]
     for ident in ids:
         s = ThreadState(
@@ -64,7 +98,13 @@ async def test(args):
                     "id": f"turn-{n}",
                     "status": "completed",
                     "items": [
-                        {"id": f"{n}-message", "type": "agentMessage", "text": "Synthetic output " * 100}
+                        {
+                            "id": f"{n}-tool",
+                            "type": "commandExecution",
+                            "command": "fixture",
+                            "aggregatedOutput": "Synthetic output " * 200,
+                        },
+                        {"id": f"{n}-message", "type": "agentMessage", "text": "Synthetic output " * 100},
                     ],
                 }
             )
@@ -75,8 +115,12 @@ async def test(args):
     state_latency = deque(maxlen=50000)
     detail_latency = deque(maxlen=50000)
     event_latency = deque(maxlen=50000)
+    history_latency = deque(maxlen=20000)
+    activity_latency = deque(maxlen=20000)
     count = 0
     errors = 0
+    expected_unavailable = 0
+    disconnects = 0
     peak = rss_mib()
     initial = peak
     start = time.monotonic()
@@ -96,9 +140,13 @@ async def test(args):
             "devices": args.devices,
             "requests": count,
             "errors": errors,
+            "expectedUnavailable": expected_unavailable,
+            "syntheticDisconnects": disconnects,
             "stateP95Ms": p95(state_latency),
             "detailP95Ms": p95(detail_latency),
             "eventProjectionP95Ms": p95(event_latency),
+            "historyP95Ms": p95(history_latency),
+            "activityP95Ms": p95(activity_latency),
             "initialRssMiB": round(initial, 2) if initial is not None else None,
             "currentRssMiB": round(rss, 2) if rss is not None else None,
             "peakRssMiB": round(peak, 2),
@@ -116,29 +164,57 @@ async def test(args):
         return data
 
     async def browser(index):
-        nonlocal count, errors
+        nonlocal count, errors, expected_unavailable
         async with httpx.AsyncClient(transport=transport, base_url=ORIGIN, timeout=10) as client:
             response = await client.post(
-                "/api/login", json={"password": password}, headers={"Origin": ORIGIN}
+                "/api/login", json={"password": password, "remember": True}, headers={"Origin": ORIGIN}
             )
             response.raise_for_status()
             i = index
-            while time.monotonic() < deadline:
-                for path, samples in (
-                    ("/api/v1/state", state_latency),
-                    (f"/api/v1/threads/{ids[i % len(ids)]}", detail_latency),
-                ):
-                    before = time.perf_counter()
-                    try:
-                        response = await client.get(path)
-                        response.raise_for_status()
-                        content = response.json()
-                        if path.endswith("/state") and len(content["threads"]) != args.threads:
-                            errors += 1
-                    except (httpx.HTTPError, ValueError, KeyError):
+
+            async def read(path, samples):
+                nonlocal count, errors, expected_unavailable
+                before, epoch = time.perf_counter(), manager.epoch
+                connected = manager.connected
+                try:
+                    response = await client.get(path)
+                    if response.status_code == 409 and (
+                        not connected or not manager.connected or epoch != manager.epoch
+                    ):
+                        expected_unavailable += 1
+                        return None
+                    response.raise_for_status()
+                    data = response.json()
+                    if path.endswith("/state") and len(data["threads"]) != args.threads:
                         errors += 1
+                    if "view=messages" in path:
+                        items = [item for turn in data["turns"] for item in turn["items"]]
+                        if len(items) > 30 or any(
+                            item["type"] not in ("userMessage", "agentMessage") for item in items
+                        ):
+                            errors += 1
+                    if "/activity" in path and (
+                        len(data["items"]) > 30
+                        or any(item["type"] in ("userMessage", "agentMessage") for item in data["items"])
+                    ):
+                        errors += 1
+                    return data
+                except (httpx.HTTPError, ValueError, KeyError):
+                    errors += 1
+                    return None
+                finally:
                     samples.append((time.perf_counter() - before) * 1000)
                     count += 1
+
+            while time.monotonic() < deadline:
+                path = f"/api/v1/threads/{ids[i % len(ids)]}"
+                await read("/api/v1/state", state_latency)
+                detail = await read(path + "?itemLimit=30&view=messages", detail_latency)
+                if i % 5 == 0:
+                    await read(path + "/transcript?limit=30&view=messages", history_latency)
+                if i % 10 == 0 and detail and detail["turns"]:
+                    turn_id = detail["turns"][-1]["id"]
+                    await read(path + f"/turns/{turn_id}/activity?limit=30", activity_latency)
                 i += 1
                 await asyncio.sleep(args.interval)
 
@@ -159,7 +235,13 @@ async def test(args):
                             "id": turn,
                             "status": "completed",
                             "items": [
-                                {"id": "message", "type": "agentMessage", "text": "Synthetic update " * 80}
+                                {
+                                    "id": "tool",
+                                    "type": "commandExecution",
+                                    "command": "fixture",
+                                    "aggregatedOutput": "Synthetic output " * 200,
+                                },
+                                {"id": "message", "type": "agentMessage", "text": "Synthetic update " * 80},
                             ],
                         },
                     },
@@ -177,8 +259,25 @@ async def test(args):
             checkpoint()
             await asyncio.sleep(min(60, max(0.1, deadline - time.monotonic())))
 
+    async def disconnects_task():
+        nonlocal disconnects
+        while time.monotonic() < deadline:
+            await asyncio.sleep(min(30, max(0.1, deadline - time.monotonic())))
+            if time.monotonic() >= deadline:
+                break
+            manager.connected = manager.synchronized = False
+            manager.on_disconnect()
+            manager.changed()
+            disconnects += 1
+            await asyncio.sleep(0.3)
+            manager.epoch = str(uuid4())
+            manager.connected = manager.synchronized = True
+            manager.changed()
+
     try:
-        await asyncio.gather(*(browser(i) for i in range(args.devices)), events(), monitor())
+        await asyncio.gather(
+            *(browser(i) for i in range(args.devices)), events(), monitor(), disconnects_task()
+        )
         data = checkpoint(True)
         return 1 if data["errors"] or (data["stateP95Ms"] or 0) > 200 else 0
     finally:

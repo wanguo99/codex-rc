@@ -12,13 +12,22 @@ import WorkspaceDialog from './WorkspaceDialog.vue'
 import ThreadDetails from './ThreadDetails.vue'
 import OperationsPanel from './OperationsPanel.vue'
 import TurnActivity from './TurnActivity.vue'
+import TranscriptBlock from './TranscriptBlock.vue'
 import { loadAppearance, saveAppearance, type Appearance } from './appearance'
 import { usePreferencesSync } from './preferencesSync'
 import { request, ApiError, clearOperations, setOperationScope, opaqueId } from './api'
 import ChatItem from './ChatItem.vue'
 import { copyText } from './markdown'
 import { loadPreferences, savePreferences, UNGROUPED } from './preferences'
-import { mergeLive, mergePages, recordCount, splitLatest, TRANSCRIPT_PAGE_SIZE } from './transcript'
+import {
+  mergeLive,
+  mergePages,
+  recordCount,
+  splitLatest,
+  transcriptBlocks,
+  TRANSCRIPT_PAGE_SIZE,
+  VIRTUALIZE_AFTER,
+} from './transcript'
 import type { Answer, HistoryPage, Pending, State, ThreadDetail, ThreadSummary, Turn } from './types'
 import { normalizeState, normalizeDetail, normalizeThread, type WireState, type WireDetail } from './types'
 
@@ -259,6 +268,11 @@ const canDraft = computed(() =>
 )
 const hasOlder = computed(
   () => historyReady.value && Boolean(historyCursor.value || historyPrefix.value.length),
+)
+const loadedRecordCount = computed(() => recordCount(visibleTurns.value))
+const blocks = computed(() => transcriptBlocks(visibleTurns.value))
+const virtualize = computed(
+  () => loadedRecordCount.value > VIRTUALIZE_AFTER && !appearance.value.renderAllMessages,
 )
 
 function formatTime(epoch?: number | null) {
@@ -1176,24 +1190,14 @@ function showMenuDetails() {
 }
 
 function escapeKey(event: KeyboardEvent) {
-  if (
-    event.key === 'Tab' &&
-    (quickThread.value ||
-      groupEditor.value ||
-      rowMenu.value ||
-      showOperations.value ||
-      showWorkspace.value ||
-      showNotifications.value ||
-      showQueue.value ||
-      showAppearance.value ||
-      showDevices.value ||
-      lifecycleDialog.value)
-  ) {
-    const dialogs = document.querySelectorAll('.modal-scrim .dialog')
-    const dialog = dialogs[dialogs.length - 1]
+  if (event.key === 'Tab') {
+    const dialogs = Array.from(
+      document.querySelectorAll<HTMLElement>('.modal-scrim .dialog[role="dialog"]'),
+    ).filter((el) => el.getClientRects().length)
+    const dialog = dialogs.at(-1)
     const nodes = Array.from(
       dialog?.querySelectorAll<HTMLElement>(
-        'button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]',
+        'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],[tabindex="0"]',
       ) ?? [],
     ).filter((el) => el.getClientRects().length)
     if (nodes.length) {
@@ -1242,8 +1246,15 @@ function escapeKey(event: KeyboardEvent) {
     event.preventDefault()
   }
 }
+function updateViewport() {
+  const viewport = window.visualViewport
+  if (isMobile.value && viewport && Math.abs(viewport.scale - 1) < 0.01 && viewport.height > 0)
+    document.documentElement.style.setProperty('--app-height', `${Math.round(viewport.height)}px`)
+  else document.documentElement.style.removeProperty('--app-height')
+}
 function resize() {
   isMobile.value = window.innerWidth <= 760
+  updateViewport()
   if (!isMobile.value) scheduleRefresh()
 }
 function visibility() {
@@ -1295,6 +1306,8 @@ onMounted(async () => {
     history.replaceState(null, '', location.pathname + location.search)
   }
   window.addEventListener('resize', resize)
+  window.visualViewport?.addEventListener('resize', updateViewport)
+  updateViewport()
   document.addEventListener('visibilitychange', visibility)
   document.addEventListener('keydown', escapeKey)
   try {
@@ -1330,6 +1343,8 @@ onBeforeUnmount(() => {
   if (bottomFrame !== undefined) window.cancelAnimationFrame(bottomFrame)
   transcriptObserver?.disconnect()
   window.removeEventListener('resize', resize)
+  window.visualViewport?.removeEventListener('resize', updateViewport)
+  document.documentElement.style.removeProperty('--app-height')
   document.removeEventListener('visibilitychange', visibility)
   document.removeEventListener('keydown', escapeKey)
 })
@@ -1393,7 +1408,7 @@ function queuedDone() {
     :style="{ '--list-width': appearance.width + 'px' }"
     :class="{ 'mobile-chat': mobileChat }"
   >
-    <aside class="rail">
+    <aside class="rail" aria-label="工作台工具">
       <div class="brandmark">&gt;_</div>
       <button class="rail-tool active" title="会话" @click="backToList">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -1424,7 +1439,7 @@ function queuedDone() {
         </svg>
       </button>
     </aside>
-    <aside class="sessions">
+    <aside class="sessions" aria-label="会话列表">
       <header class="list-header">
         <div>
           <p class="eyebrow">CODEX RC · WORKSPACE</p>
@@ -1474,6 +1489,7 @@ function queuedDone() {
           :key="tab.id"
           class="filter-chip"
           :class="{ active: filter === tab.id, attention: tab.id === 'attention' && tab.count > 0 }"
+          :aria-pressed="filter === tab.id"
           @click="selectFilter(tab.id)"
         >
           {{ tab.label }}<span v-if="tab.count">{{ tab.count }}</span>
@@ -1633,7 +1649,7 @@ function queuedDone() {
         ><span v-else class="badge">{{ state.threads.length }} 个会话</span>
       </footer>
     </aside>
-    <main class="chat" @click.self="rowMenu = null">
+    <main class="chat" aria-label="会话聊天" @click.self="rowMenu = null">
       <header class="chat-header">
         <button class="back icon-btn" title="返回会话列表" @click="backToList">‹</button>
         <div v-if="current" class="chat-avatar avatar">{{ initials(current) }}</div>
@@ -1738,6 +1754,10 @@ function queuedDone() {
           <div
             ref="scroll"
             class="transcript"
+            role="region"
+            aria-label="会话消息"
+            tabindex="0"
+            :data-loaded-count="loadedRecordCount"
             :class="{ 'follow-latest': followingLatest }"
             @scroll.passive="onScroll"
             @wheel.passive="scrollWheel"
@@ -1769,30 +1789,43 @@ function queuedDone() {
                   {{ historyLoading ? '正在加载最近的记录…' : '暂无记录，发送一条消息开始。' }}
                 </p>
               </div>
-              <section v-for="turn in visibleTurns" :key="turn.id" class="turn">
-                <div v-if="turn.startedAt" class="turn-time">{{ turnTime(turn.startedAt) }}</div>
+              <TranscriptBlock
+                v-for="block in blocks"
+                :key="block.key"
+                :root="scroll"
+                :enabled="virtualize"
+                :signature="block.signature"
+              >
+                <div v-if="block.first && block.turn.startedAt" class="turn-time">
+                  {{ turnTime(block.turn.startedAt) }}
+                </div>
                 <ChatItem
-                  v-for="item in turn.items"
+                  v-for="item in block.items"
                   :key="item.id"
                   :item="item"
                   :thread-id="current.id"
-                  :turn-id="turn.id"
-                  :time="formatTime(turn.startedAt)"
+                  :turn-id="block.turn.id"
+                  :time="formatTime(block.turn.startedAt)"
                 />
                 <TurnActivity
-                  v-if="turn.hasActivity"
+                  v-if="block.last && block.turn.hasActivity"
                   :thread-id="current.id"
-                  :turn-id="turn.id"
-                  :time="formatTime(turn.startedAt)"
+                  :turn-id="block.turn.id"
+                  :time="formatTime(block.turn.startedAt)"
                   :connected="state.connected"
                 />
-                <div v-if="turn.status === 'inProgress'" class="working">
+                <div v-if="block.last && block.turn.status === 'inProgress'" class="working">
                   <span class="pulse"></span> Codex 正在处理…
                 </div>
-                <div v-else-if="turn.status === 'interrupted' || turn.status === 'failed'" class="turn-ended">
-                  {{ turn.status === 'interrupted' ? '本轮任务已中断' : '本轮任务失败' }}
+                <div
+                  v-else-if="
+                    block.last && (block.turn.status === 'interrupted' || block.turn.status === 'failed')
+                  "
+                  class="turn-ended"
+                >
+                  {{ block.turn.status === 'interrupted' ? '本轮任务已中断' : '本轮任务失败' }}
                 </div>
-              </section>
+              </TranscriptBlock>
             </div>
           </div>
           <button
@@ -1834,6 +1867,7 @@ function queuedDone() {
             @change="addImages"
           /><textarea
             v-model="draft"
+            aria-label="会话消息输入"
             rows="3"
             :disabled="!canDraft"
             :placeholder="

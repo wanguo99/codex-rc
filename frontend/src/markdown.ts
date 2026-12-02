@@ -32,6 +32,10 @@ const markdown = new MarkdownIt({
 // Local path links, images, scripts and remotely fetched assets are not allowed in transcripts.
 markdown.validateLink = (url) => /^https?:\/\//i.test(url)
 markdown.renderer.rules.image = (tokens, idx) => markdown.utils.escapeHtml(tokens[idx].content || '[图片]')
+// Keep wide tables scrollable with a keyboard as well as touch, without fetching resources.
+markdown.renderer.rules.table_open = () =>
+  '<div class="table-scroll" role="region" aria-label="表格，可横向滚动" tabindex="0"><table>'
+markdown.renderer.rules.table_close = () => '</table></div>'
 const linkOpen =
   markdown.renderer.rules.link_open ??
   ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options))
@@ -78,7 +82,19 @@ export function renderMarkdown(text: string): string {
       'code',
       'button',
     ],
-    ALLOWED_ATTR: ['class', 'href', 'title', 'target', 'rel', 'type', 'data-copy-code', 'start'],
+    ALLOWED_ATTR: [
+      'class',
+      'href',
+      'title',
+      'target',
+      'rel',
+      'type',
+      'data-copy-code',
+      'start',
+      'role',
+      'aria-label',
+      'tabindex',
+    ],
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
   })

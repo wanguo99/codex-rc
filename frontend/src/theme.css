@@ -1,5 +1,6 @@
 /* Theme and responsive navigation tokens; component-specific layout stays in style.css. */
 :root {
+  --muted: #596b80;
   --surface: #f4f7fb;
   --surface-soft: #f7f9fc;
   --radius: 12px;
@@ -395,4 +396,70 @@
   background: var(--chat-inset-bg);
   color: var(--chat-link);
   border-color: var(--chat-agent-border);
+}
+
+/* Small navigation/status labels need the same contrast discipline as messages. */
+.eyebrow,
+.list-meta > span,
+.group-toggle,
+.thread-project,
+.thread-preview,
+.row-end .time,
+.list-footer,
+.list-footer .outline,
+.badge,
+.chat-sub,
+.chat-sub .path,
+.live-label,
+.filter-chip:not(.active):not(.attention) {
+  color: var(--muted);
+}
+:root:not([data-theme='dark']) .filter-chip.attention {
+  color: #9c303e;
+}
+:root:not([data-theme='dark']) .avatar {
+  color: #294e78;
+}
+:root:not([data-theme='dark']) .avatar-attention {
+  color: #922f3e;
+}
+:root:not([data-theme='dark']) .row-more,
+:root:not([data-theme='dark']) .header-more,
+:root:not([data-theme='dark']) .header-copy-id {
+  color: #345b91;
+}
+:root:not([data-theme='dark']) .history-more {
+  color: #315aa1;
+}
+:root:not([data-theme='dark']) .request-caption {
+  color: #90454a;
+}
+[data-theme='dark'] .avatar,
+[data-theme='dark'] .chat-avatar {
+  background: var(--chat-inset-bg);
+  color: var(--chat-link);
+}
+[data-theme='dark'] .avatar-attention {
+  background: #422d35;
+  color: #ffadb4;
+}
+[data-theme='dark'] .row-more,
+[data-theme='dark'] .header-more {
+  background: var(--panel);
+  color: var(--chat-link);
+  border-color: var(--border);
+}
+[data-theme='dark'] .badge {
+  background: var(--surface-soft);
+  color: var(--muted);
+  border-color: var(--border);
+}
+[data-theme='dark'] .group-add {
+  color: var(--accent);
+}
+[data-theme='dark'] .session-statusbar .status-link {
+  color: #8bd3ab;
+}
+[data-theme='dark'] .session-statusbar .status-link.offline {
+  color: #ffadb4;
 }

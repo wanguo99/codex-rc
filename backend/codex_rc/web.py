@@ -9,7 +9,6 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -25,6 +24,7 @@ from .queue import NativeQueue
 from .notifications import Push, Subscription
 from .workspaces import Workspaces
 from .attachments import image_inputs
+from .static_assets import PublicAssets
 from .schemas import (
     StateResponse,
     ThreadDetail,
@@ -169,8 +169,11 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     app.state.manager = manager
     app.state.auth = auth
 
-    def protect(response):
-        response.headers["Cache-Control"] = "no-store"
+    def protect(response, *, allow_public_cache=False):
+        if allow_public_cache:
+            response.headers.setdefault("Cache-Control", "no-store")
+        else:
+            response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -205,7 +208,10 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
             max_body = 3 * 1024 * 1024 if request.url.path.endswith(("/message", "/messages")) else 128 * 1024
             if length < 0 or length > max_body or request.headers.get("transfer-encoding"):
                 return reject(413, "Request body is too large")
-        return protect(await call_next(request))
+        return protect(
+            await call_next(request),
+            allow_public_cache=request.method in {"GET", "HEAD"} and request.url.path.startswith("/assets/"),
+        )
 
     def require_auth(request: Request, permission: str = "read") -> Identity:
         identity = auth.identity(request.cookies.get(COOKIE))
@@ -854,7 +860,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
                 pass
 
     if (config.frontend / "assets").is_dir():
-        app.mount("/assets", StaticFiles(directory=config.frontend / "assets"), name="assets")
+        app.mount("/assets", PublicAssets(directory=config.frontend / "assets"), name="assets")
 
     @app.get("/manifest.webmanifest")
     async def manifest():

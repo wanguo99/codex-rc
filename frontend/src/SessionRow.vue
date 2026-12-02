@@ -16,7 +16,12 @@ const emit = defineEmits<{ select: []; quick: [MouseEvent]; menu: [MouseEvent] }
 </script>
 <template>
   <div class="thread-entry" :data-thread-id="thread.id" :class="{ selected }">
-    <button class="thread-row" :class="{ selected }" @click="emit('select')">
+    <button
+      class="thread-row"
+      :class="{ selected }"
+      :aria-current="selected ? 'true' : undefined"
+      @click="emit('select')"
+    >
       <span class="avatar" :class="{ 'avatar-attention': thread.needsAttention }"
         >{{ initials
         }}<span

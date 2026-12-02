@@ -3,11 +3,12 @@ export interface Appearance {
   theme: 'system' | 'light' | 'dark'
   width: number
   statusFields: StatusField[]
+  renderAllMessages: boolean
 }
 export const STATUS_FIELDS: StatusField[] = ['model', 'git', 'context', 'quota', 'connection']
 const KEY = 'codex-rc.appearance.v1'
 export function defaults(): Appearance {
-  return { theme: 'system', width: 348, statusFields: [...STATUS_FIELDS] }
+  return { theme: 'system', width: 348, statusFields: [...STATUS_FIELDS], renderAllMessages: false }
 }
 export function loadAppearance(): Appearance {
   try {
@@ -18,6 +19,7 @@ export function loadAppearance(): Appearance {
       statusFields: Array.isArray(data.statusFields)
         ? [...new Set<StatusField>(data.statusFields.filter((x: StatusField) => STATUS_FIELDS.includes(x)))]
         : [...STATUS_FIELDS],
+      renderAllMessages: data.renderAllMessages === true,
     }
   } catch {
     return defaults()

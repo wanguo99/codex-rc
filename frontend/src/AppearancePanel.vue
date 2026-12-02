@@ -50,6 +50,9 @@ function move(key: StatusField, delta: number) {
             step="12"
             v-model.number="value.width"
         /></label>
+        <label class="status-preference"
+          ><input v-model="value.renderAllMessages" type="checkbox" />完整渲染已加载消息（辅助阅读）</label
+        >
         <h3>状态栏 · 显示与排序</h3>
         <div
           v-for="key in [

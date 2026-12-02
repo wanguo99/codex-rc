@@ -4,7 +4,8 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
-import { chromium } from 'playwright'
+import { chromium, firefox, webkit } from 'playwright'
+import axe from 'axe-core'
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost')
@@ -28,14 +29,62 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const origin = `http://127.0.0.1:${server.address().port}`
 let browser
 try {
-  browser = await chromium.launch({
+  const engine = process.env.PLAYWRIGHT_BROWSER || 'chromium'
+  const browserType = { chromium, firefox, webkit }[engine]
+  assert.ok(browserType, 'Unknown Playwright browser engine')
+  const executablePath =
+    process.env.PLAYWRIGHT_BROWSER_EXECUTABLE ||
+    (engine === 'chromium' ? process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE : undefined)
+  // This fixture is strictly loopback. Firefox/WebKit may otherwise inherit a
+  // development HTTP proxy that cannot reach the dynamically allocated port.
+  const env = { ...process.env }
+  for (const key of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy'])
+    delete env[key]
+  env.NO_PROXY = env.no_proxy = '127.0.0.1,localhost,::1'
+  browser = await browserType.launch({
     headless: true,
-    ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
-      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE }
-      : {}),
+    env,
+    ...(engine === 'firefox' ? { firefoxUserPrefs: { 'network.proxy.type': 0 } } : {}),
+    ...(executablePath ? { executablePath } : {}),
   })
   const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 1280, height: 800 } })
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
+  page.on('pageerror', (error) => console.error('Fixture page error:', error.message))
+  page.on('requestfailed', (req) =>
+    console.warn('Fixture request failed:', new URL(req.url()).pathname, req.failure()?.errorText),
+  )
+  if (engine === 'chromium')
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
+  const assertClipboard = async (expected) => {
+    if (engine === 'chromium')
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), expected)
+    else await page.locator('.toast').filter({ hasText: '已复制' }).waitFor()
+  }
+  const auditAccessibility = async (label) => {
+    await page.addScriptTag({ content: axe.source })
+    const violations = await page.evaluate(async () => {
+      const result = await window.axe.run(document, {
+        runOnly: {
+          type: 'rule',
+          values: [
+            'button-name',
+            'label',
+            'aria-valid-attr-value',
+            'aria-required-attr',
+            'aria-allowed-attr',
+            'html-has-lang',
+            'link-name',
+            'color-contrast',
+          ],
+        },
+      })
+      return result.violations.map((v) => ({
+        id: v.id,
+        nodes: v.nodes.map((n) => ({ target: n.target, summary: n.failureSummary })),
+      }))
+    })
+    if (process.env.CODEX_RC_A11Y_REPORT === '1') console.log('A11Y', label, JSON.stringify(violations))
+    else assert.deepEqual(violations, [], `Accessibility gate: ${label}`)
+  }
   let socket,
     revision = 0,
     answerCount = 0,
@@ -70,7 +119,7 @@ try {
     lastMessage: { role: 'agent', preview: 'Fixture reply' },
   })
   const markdown =
-    '## Fixture heading\n\n**Important text**\n\n```sh\nprintf fixture\n```\n\n<img src=bad onerror=alert(1)>\n\n[unsafe](javascript:alert(1))'
+    '## Fixture heading\n\n**Important text**\n\n```sh\nprintf fixture\n```\n\n| Field | Value |\n| --- | --- |\n| Fixture | Readable table |\n\n<img src=bad onerror=alert(1)>\n\n[unsafe](javascript:alert(1))'
   const live = {
     id: 'live',
     status: 'completed',
@@ -456,7 +505,12 @@ try {
     invalidate()
   }
   await page.goto(origin)
-  await row('Session two').locator('.red-dot').waitFor()
+  try {
+    await row('Session two').locator('.red-dot').waitFor({ timeout: 15000 })
+  } catch (error) {
+    console.error('Fixture startup state:', (await page.locator('body').innerText()).slice(0, 500))
+    throw error
+  }
   assert.equal(await page.locator('.thread-row').count(), 2)
   await page.getByRole('button', { name: '扫描会话' }).click()
   await page.locator('.scan-notice').getByText('扫描完成：3 个会话，新增 1 个').waitFor()
@@ -464,6 +518,10 @@ try {
   await row('Session one').click()
   await page.getByRole('heading', { name: 'Fixture heading' }).waitFor()
   await assertReadableTranscript()
+  await auditAccessibility('desktop light')
+  const tableRegion = page.getByRole('region', { name: '表格，可横向滚动' })
+  await tableRegion.waitFor()
+  assert.equal(await tableRegion.getAttribute('tabindex'), '0')
   assert.equal(activityCalls.length, 0, 'Opening a session must not request execution records')
   assert.equal(await page.locator('.tool-item').count(), 0)
   assert.equal(await page.getByText('Lazy fixture command', { exact: true }).count(), 0)
@@ -478,13 +536,13 @@ try {
   await activity.getByRole('button', { name: '收起执行记录' }).click()
   assert.equal(await page.locator('.tool-item').count(), 0)
   await page.getByRole('button', { name: '复制当前会话 ID' }).click()
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'one')
+  await assertClipboard('one')
   await entry('Session two').getByRole('button', { name: '管理 Session two' }).click()
   await page.locator('.session-menu-dialog').waitFor()
   assert.equal(await page.locator('.thread-entry .row-menu').count(), 0)
   await page.getByRole('button', { name: '复制会话 ID', exact: true }).click()
   await page.locator('.session-menu-dialog').waitFor({ state: 'detached' })
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'two')
+  await assertClipboard('two')
   assert.equal(await page.locator('.markdown-body strong').innerText(), 'Important text')
   assert.equal(await page.locator('.markdown-body img').count(), 0)
   assert.equal(await page.locator('.markdown-body a[href^="javascript:"]').count(), 0)
@@ -519,6 +577,7 @@ try {
   assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
   const card = dialog.locator('.request-card')
   await card.waitFor()
+  await auditAccessibility('quick approval')
   const options = card.locator('.option-list')
   await options.focus()
   await options.press('Enter')
@@ -643,7 +702,7 @@ try {
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-mobile-menu.png' })
   await page.getByRole('button', { name: '复制会话 ID', exact: true }).click()
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'one')
+  await assertClipboard('one')
   await page.locator('.session-menu-dialog').waitFor({ state: 'detached' })
   assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
   await page.locator('.back').click()
@@ -656,7 +715,7 @@ try {
   await savedCard.waitFor()
   assert.equal(resumeCount, 0)
   await savedCard.getByRole('button', { name: '复制 ID' }).click()
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'saved-one')
+  await assertClipboard('saved-one')
   await page.getByRole('button', { name: /加载更多历史会话/ }).click()
   await page.locator('.saved-entry').filter({ hasText: 'Saved session beta' }).waitFor()
   await page.getByRole('textbox', { name: '搜索会话' }).fill('alpha')
@@ -667,11 +726,14 @@ try {
   assert.equal(resumeCount, 1)
   assert.equal(await page.locator('.chat-heading h2').innerText(), 'Saved session alpha')
   await page.getByRole('button', { name: '复制当前会话 ID' }).click()
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'saved-one')
+  await assertClipboard('saved-one')
 
   // Model configuration, account quota and explicit destructive action in a fully synthetic fixture.
   await page.locator('.session-statusbar .model-control').click()
   await page.getByRole('dialog', { name: '模型与推理' }).waitFor()
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '关闭状态详情')
+  await page.keyboard.press('Shift+Tab')
+  assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('.status-dialog'))), true)
   await page.getByLabel('模型', { exact: true }).selectOption('fixture-other')
   await page.getByRole('button', { name: '应用到后续轮次' }).click()
   await page.locator('.model-control').getByText('fixture-other', { exact: false }).waitFor()
@@ -718,6 +780,7 @@ try {
   await row('Session one').click()
   await page.getByRole('heading', { name: 'Fixture heading' }).waitFor()
   await assertReadableTranscript()
+  await auditAccessibility('desktop dark')
   await page.getByRole('button', { name: '队列', exact: true }).click()
   const queue = page.getByRole('dialog', { name: '原生消息队列' })
   await queue.waitFor()
@@ -932,6 +995,32 @@ try {
   await page.getByRole('button', { name: '↓ 重新加载最新消息' }).click()
   await waitRows(30)
   await assertLatest()
+  // Load many pages: only measured, offscreen blocks may be replaced with placeholders.
+  for (const count of [60, 90, 120, 150, 180, 181]) {
+    await page.locator('.history-more').evaluate((el) => el.click())
+    await page.waitForFunction(
+      (n) => Number(document.querySelector('.transcript')?.dataset.loadedCount) === n,
+      count,
+    )
+    if (count < 181) await page.locator('.history-more:not([disabled])').waitFor({ state: 'attached' })
+  }
+  await page.locator('.turn-placeholder').first().waitFor({ state: 'attached' })
+  assert.ok((await rows.count()) < 100, 'Long loaded history must not render every message into the DOM')
+  await assertLatest()
+  await transcript.evaluate((el) => (el.scrollTop = 0))
+  await page.getByText(/^Long fixture 0/).waitFor()
+  await page.getByRole('button', { name: '↓ 最新消息' }).click()
+  await assertLatest()
+  await page.getByRole('button', { name: '界面设置' }).click()
+  await appearance.getByLabel('完整渲染已加载消息（辅助阅读）').check()
+  await appearance.getByRole('button', { name: '保存设置' }).click()
+  await waitRows(181)
+  await assertLatest()
+  await page.getByRole('button', { name: '界面设置' }).click()
+  await appearance.getByLabel('完整渲染已加载消息（辅助阅读）').uncheck()
+  await appearance.getByRole('button', { name: '保存设置' }).click()
+  await page.locator('.turn-placeholder').first().waitFor({ state: 'attached' })
+  await assertLatest()
   await page.setViewportSize({ width: 320, height: 700 })
   if (await page.locator('.back').isVisible()) await page.locator('.back').click()
   await row('Session one').click()
@@ -945,6 +1034,18 @@ try {
   await waitRows(30)
   await assertLatest()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
+  await page.getByLabel('会话消息输入').focus()
+  await page.setViewportSize({ width: 320, height: 430 })
+  await page.waitForFunction(() => {
+    const input = document.querySelector('.composer textarea')?.getBoundingClientRect()
+    return (
+      input && input.top >= 0 && input.bottom <= (window.visualViewport?.height ?? window.innerHeight) + 2
+    )
+  })
+  await assertLatest()
+  await auditAccessibility('mobile compact')
+  await page.setViewportSize({ width: 320, height: 700 })
+  await assertLatest()
   await page.locator('.back').click()
   await page.getByRole('navigation', { name: '移动端导航' }).waitFor()
   const pwa = await browser.newPage()

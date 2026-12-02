@@ -1,6 +1,34 @@
 import type { Turn } from './types'
 
 export const TRANSCRIPT_PAGE_SIZE = 30
+export const VIRTUALIZE_AFTER = 120
+
+export function transcriptBlocks(turns: Turn[]) {
+  return turns.flatMap((turn) => {
+    const blocks = []
+    const size = 15
+    // Keep the tail key stable, since the current activity panel lives there.
+    const count = Math.max(1, Math.ceil(turn.items.length / size))
+    for (let i = 0; i < count; i++) {
+      const items = turn.items.slice(i * size, (i + 1) * size)
+      const last = i === count - 1
+      blocks.push({
+        key: JSON.stringify([turn.id, last ? 'tail' : 'items', last ? null : items[0]?.id]),
+        turn,
+        items,
+        first: i === 0,
+        last,
+        signature: JSON.stringify([
+          turn.status,
+          turn.startedAt,
+          turn.hasActivity,
+          items.map((item) => [item.id, item.status, item.text?.length]),
+        ]),
+      })
+    }
+    return blocks
+  })
+}
 
 export const recordCount = (turns: Turn[]) => turns.reduce((count, turn) => count + turn.items.length, 0)
 

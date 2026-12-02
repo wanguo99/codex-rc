@@ -1,3 +1,4 @@
+import gzip
 import unittest
 import tempfile
 import stat
@@ -10,12 +11,44 @@ from codex_rc.config import Config
 from codex_rc.sessions import SessionManager, ThreadState
 from codex_rc.web import create_app
 from codex_rc.auth import Auth, REMEMBER_SECONDS
+from codex_rc.static_assets import accepted_encodings
 
 ORIGIN = "https://localhost:6201"
 PASSWORD = "test-config-only-password-not-real"
 
 
 class WebTests(unittest.TestCase):
+    def test_static_encoding_preferences_respect_quality(self):
+        self.assertEqual(accepted_encodings("gzip;q=0.8, br;q=0.4"), ["gzip", "br"])
+        self.assertEqual(accepted_encodings("br;q=0, *;q=0.5"), ["gzip"])
+        self.assertEqual(accepted_encodings("gzip;q=invalid, identity"), [])
+
+    def test_public_fingerprints_negotiate_compression_without_caching_private_api(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            assets = root / "assets"
+            assets.mkdir()
+            name = "index-Abcd1234.js"
+            raw = b"// synthetic static asset\n" * 100
+            (assets / name).write_bytes(raw)
+            (assets / (name + ".gz")).write_bytes(gzip.compress(raw))
+            config = Config(
+                Path("/unused"), PASSWORD, frozenset({ORIGIN}), Path("/unused"), Path("/unused"), root
+            )
+            app = create_app(config, autostart=False)
+            with TestClient(app, base_url=ORIGIN) as client:
+                compressed = client.get("/assets/" + name, headers={"Accept-Encoding": "gzip"})
+                self.assertEqual(compressed.status_code, 200)
+                self.assertEqual(compressed.headers["content-encoding"], "gzip")
+                self.assertEqual(compressed.content, raw)
+                self.assertIn("javascript", compressed.headers["content-type"])
+                self.assertIn("immutable", compressed.headers["cache-control"])
+                self.assertEqual(compressed.headers["vary"], "Accept-Encoding")
+                identity = client.get("/assets/" + name, headers={"Accept-Encoding": "br;q=0, gzip;q=0"})
+                self.assertNotIn("content-encoding", identity.headers)
+                self.assertEqual(identity.content, raw)
+                self.assertEqual(client.get("/api/session").headers["cache-control"], "no-store")
+
     def setUp(self):
         config = Config(
             Path("/unused"),
