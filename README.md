@@ -4,7 +4,7 @@ Codex RC（Remote Control）是一个面向 Linux 的自托管 Codex CLI Web 远
 
 用户继续在 Linux 终端中正常运行 `codex`，并通过手机或电脑浏览器辅助管理已经运行的会话。Web 客户端采用即时通讯软件式的会话列表与聊天交互模式，不替代原生 Codex CLI。
 
-> 当前状态：1.0.0-rc.1 候选开发验证版。已实现共享 App Server 接入、会话列表及整理、历史会话后台恢复、消息历史分页、实时事件、Markdown/代码展示、文本输入、列表快捷交互、人工审批、结构化问题组件和 HTTPS 登录。已针对 Codex CLI 0.173.0 进行真实会话与隔离自动化测试；开发部署支持通过会话允许列表限定联调范围；当前开发机经用户授权已启用全部独立运行会话扫描。
+> 当前状态：1.0.0-rc.2 候选开发验证版。已实现共享 App Server 接入、会话列表及整理、历史会话后台恢复、消息历史分页、实时事件、Markdown/代码展示、文本输入、列表快捷交互、人工审批、结构化问题组件和 HTTPS 登录。已针对 Codex CLI 0.173.0 进行真实会话与隔离自动化测试；开发部署支持通过会话允许列表限定联调范围；当前开发机经用户授权已启用全部独立运行会话扫描。
 
 ## 核心目标
 
@@ -206,7 +206,7 @@ codex-rc rollback
 
 安装不会停止现有开发服务、共享 Codex Daemon 或 FRPC；若 6201 已占用，`start` 明确失败。配置仍由私有目录及可选 `~/.config/codex-rc/service.env` 管理。构建版本在 `$XDG_DATA_HOME/codex-rc/releases`（默认 XDG 用户路径），更新前备份 RC 私有数据库，切换失败尽可能还原旧版本。`uninstall --yes` 只移除受管理的 RC 服务注册，保留私有数据。实际安装及生产迁移需另行明确进行，不与当前开发服务同时争抢端口。
 
-## 候选版本（1.0.0-rc.1）
+## 候选版本（1.0.0-rc.2）
 
 新增有界会话缓存、事件驱动扫描、操作 ID 跨刷新核对及离线导出的 [API v1 契约](docs/api-v1.json)，前端生成类型与 CI 契约校验。上下文剩余量参考 [0.173.0 协议源码](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/protocol/src/protocol.rs) 及 [CLI 使用口径](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/tui/src/chatwidget.rs)。操作记录只保存待核对 ID，不保存消息、权限答案或附件；人工核对后可解除当前浏览器的重复操作阻止，不篡改后台结果。
 

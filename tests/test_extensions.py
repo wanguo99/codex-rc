@@ -72,6 +72,7 @@ class ReleaseTests(unittest.TestCase):
             switch(root, a)
             self.assertEqual((root / "current").resolve(), a)
             unit = unit_text(root)
+            self.assertIn(f"WorkingDirectory={root}/current\n", unit)
             self.assertIn("-m codex_rc", unit)
             self.assertNotIn("frpc", unit)
             self.assertNotIn("app-server", unit)

@@ -52,3 +52,7 @@
 - 30 个合成会话 + 5 设备、120.22 秒同进程 ASGI 测试：2250 请求，0 错误；摘要 P95 20.67 ms、详情 P95 15.90 ms、事件投影 P95 1.44 ms；RSS 58.26 → 64.59 MiB（峰值）。不代表公网延迟或 72 小时结果。
 - `pip check`、锁定 Python 依赖 pip-audit 与 NPM 生产依赖 audit 均通过（当时数据库无已知漏洞）；不是 ASVS 安全认证。
 - 永久删除按用户明确指示仅模拟验收。真实队列执行、冷恢复、实际手机/推送、完整安全审计及长期运行门槛未提前宣称通过，见 [release-checklist.md](release-checklist.md)。
+
+## RC 安装专项（2026-12-02）
+
+- rc.1 通过干净 Git archive、独立虚拟环境安装锁定依赖、npm ci、生产构建、47 项测试；在隔离目录生成 systemd 单元并用 `systemd-analyze --user verify` 发现 WorkingDirectory 的引号被当作路径的一部分。rc.2 修复标量路径格式，并增加安装前单元校验和回归检查。现有开发服务没有被替换。

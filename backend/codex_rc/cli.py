@@ -14,6 +14,7 @@ import ssl
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 from pathlib import Path
 from urllib.error import URLError
@@ -44,15 +45,20 @@ def quote(value: Path | str) -> str:
     return '"' + str(value).replace("%", "%%").replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def unit_text(root: Path) -> str:
-    current = root / "current"
+def unit_text(root: Path, release: Path | None = None) -> str:
+    current = release or root / "current"
+    # WorkingDirectory is a scalar systemd path, unlike the argument list in ExecStart.
+    # Quoting it makes systemd treat the quote as part of the path.
+    if not current.is_absolute() or any(char in str(current) for char in "\n\r\x00"):
+        raise ValueError("Release directory must be an absolute, single-line path.")
+    working_directory = str(current).replace("%", "%%")
     return f"""[Unit]
 Description=Codex RC remote session companion
 After=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory={quote(current)}
+WorkingDirectory={working_directory}
 Environment={quote("PYTHONPATH=" + str(current / "backend"))}
 EnvironmentFile=-%h/.config/codex-rc/service.env
 ExecStart={quote(current / ".venv/bin/python")} -m codex_rc
@@ -65,6 +71,15 @@ NoNewPrivileges=true
 [Install]
 WantedBy=default.target
 """
+
+
+def verify_unit(text: str) -> None:
+    if not shutil.which("systemd-analyze"):
+        return
+    with tempfile.TemporaryDirectory(prefix="codex-rc-unit-") as directory:
+        unit = Path(directory) / UNIT
+        unit.write_text(text)
+        run(["systemd-analyze", "--user", "verify", str(unit)])
 
 
 def switch(root: Path, release: Path):
@@ -188,6 +203,7 @@ def install(source: Path, dry_run=False, build_only=False):
             shutil.rmtree(release)
             raise
     if build_only:
+        verify_unit(unit_text(root, release))
         print("Verified build of release", commit[:12], "without service registration or activation.")
         return
     unit_dir = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "systemd/user"
@@ -195,6 +211,8 @@ def install(source: Path, dry_run=False, build_only=False):
     unit = unit_dir / UNIT
     if unit.exists() and "Codex RC remote session companion" not in unit.read_text():
         raise ValueError("A different service uses this unit name.")
+    # Validate the scalar paths and executable before changing the active release pointer.
+    verify_unit(unit_text(root, release))
     was_active = active()
     backup_database()
     old = switch(root, release)
