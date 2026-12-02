@@ -230,10 +230,6 @@
 .mobile-nav button {
   flex-shrink: 0;
 }
-.list-actions {
-  display: flex;
-  gap: 6px;
-}
 .attachment-preview {
   display: flex;
   gap: 10px;
@@ -595,12 +591,17 @@
   color: inherit !important;
 }
 
-/* Session folders: one quiet outline, stable counts, and no wrapped group chips. */
+/* Session folders: shared column gutters and compact, distinct control areas. */
+.sessions {
+  --session-control-gutter: 16px;
+  --session-control-height: 36px;
+}
 .fold-all {
   flex: none;
-  width: 29px;
-  height: 29px;
-  padding: 4px;
+  width: 32px;
+  height: 32px;
+  padding: 5px;
+  margin-inline-start: auto;
 }
 .fold-all svg {
   width: 20px;
@@ -609,26 +610,51 @@
 }
 .group-toolbar {
   align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
   gap: 6px;
-  padding-bottom: 7px;
+  margin: 0 var(--session-control-gutter) 4px;
+  padding: 7px 0 5px;
+  border-top: 1px solid var(--border);
 }
 .group-toolbar .list-actions {
-  margin-left: auto;
+  display: flex;
+  flex: 1;
+  min-width: 0;
   align-items: center;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 9px;
+  justify-content: flex-start;
+  gap: 6px;
 }
 .group-toolbar .group-add {
   white-space: nowrap;
   color: var(--chat-link);
+  min-height: 32px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  font-size: 12px;
 }
-.group-toolbar .new-session-action {
-  color: var(--text);
-  background: var(--surface-soft);
-  border: 1px solid var(--border);
-  padding: 4px 7px;
-  border-radius: 6px;
+.group-toolbar .group-add:hover {
+  background: var(--chat-inset-bg);
+  text-decoration: none;
+}
+.group-toolbar .reset-order {
+  color: var(--muted);
+}
+.new-session-action {
+  flex: none;
+  min-height: 38px;
+  margin: 0 var(--session-control-gutter) 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--chat-user-border);
+  border-radius: 9px;
+  background: var(--accent-bg);
+  color: var(--chat-link);
+  font-size: 13px;
+  font-weight: 650;
+}
+.new-session-action:hover:not(:disabled) {
+  background: var(--chat-inset-bg);
 }
 .folder-section {
   margin-bottom: 5px;
@@ -660,8 +686,18 @@
   margin-left: 0;
 }
 @media (max-width: 760px) {
+  .sessions {
+    --session-control-gutter: 12px;
+    --session-control-height: 38px;
+  }
   .group-toolbar .list-actions {
-    gap: 7px;
+    gap: 5px;
+  }
+  .group-toolbar .group-add {
+    min-height: 34px;
+  }
+  .new-session-action {
+    min-height: 40px;
   }
   .folder-children {
     margin-left: 4px;
@@ -778,48 +814,36 @@
   }
 }
 
-/* Two independent filters, no repeated state chip bar. */
+/* Search and filters share a height and gutter; labels live inside the selects. */
+.sessions .search {
+  flex: none;
+  height: var(--session-control-height);
+  margin: 0 var(--session-control-gutter) 8px;
+  padding: 0 10px;
+}
 .session-filters {
   display: grid;
+  flex: none;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 9px;
-  padding: 0 14px 10px;
+  gap: 8px;
+  padding: 0 var(--session-control-gutter) 8px;
 }
-.session-filter-field {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-.session-filter-field > span {
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-}
-.session-filter-field select {
+.session-filters select {
   width: 100%;
   min-width: 0;
-  height: 36px;
-  padding: 6px 9px;
+  height: var(--session-control-height);
+  padding: 0 9px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 9px;
   background: var(--panel);
   color: var(--text);
   font: inherit;
   font-size: 13px;
   text-overflow: ellipsis;
 }
-.session-filter-field select.filter-selected {
+.session-filters select.filter-selected {
   border-color: var(--accent);
 }
 .saved-group-notice {
   padding: 0 9px;
-}
-@media (max-width: 760px) {
-  .session-filters {
-    padding: 0 11px 8px;
-    gap: 7px;
-  }
-  .session-filter-field select {
-    height: 38px;
-  }
 }

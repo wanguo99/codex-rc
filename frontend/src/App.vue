@@ -2123,6 +2123,14 @@ function queuedDone(text: string) {
           {{ isSavedFilter ? (savedLoading ? '加载中' : '刷新历史') : scanBusy ? '扫描中' : '扫描会话' }}
         </button>
       </header>
+      <button
+        v-if="permitted('manage') && !state.restricted"
+        class="new-session-action"
+        :disabled="!state.connected"
+        @click="showWorkspace = true"
+      >
+        ＋ 新会话
+      </button>
       <div class="search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="10" cy="10" r="6" />
@@ -2142,32 +2150,38 @@ function queuedDone(text: string) {
         {{ scanNotice }}<button title="关闭提示" @click="scanNotice = ''">×</button>
       </p>
       <div class="session-filters" role="group" aria-label="会话筛选">
-        <label class="session-filter-field">
-          <span>状态</span>
-          <select
-            aria-label="按状态筛选"
-            :value="filter"
-            :class="{ 'filter-selected': filter !== 'all' }"
-            @change="changeStatusFilter"
-          >
-            <option v-for="option in statusOptions" :key="option.id" :value="option.id">
-              {{ option.label }}
-            </option>
-          </select>
-        </label>
-        <label class="session-filter-field">
-          <span>分组</span>
-          <select aria-label="按分组筛选" v-model="groupFilter" :class="{ 'filter-selected': !!groupFilter }">
-            <option value="">全部分组</option>
-            <option v-for="group in directoryEntries" :key="group.id" :value="group.id">
-              {{ group.label }}
-            </option>
-          </select>
-        </label>
+        <select
+          aria-label="按状态筛选"
+          :value="filter"
+          :class="{ 'filter-selected': filter !== 'all' }"
+          @change="changeStatusFilter"
+        >
+          <option v-for="option in statusOptions" :key="option.id" :value="option.id">
+            {{ option.label }}
+          </option>
+        </select>
+        <select aria-label="按分组筛选" v-model="groupFilter" :class="{ 'filter-selected': !!groupFilter }">
+          <option value="">全部分组</option>
+          <option v-for="group in directoryEntries" :key="group.id" :value="group.id">
+            {{ group.label }}
+          </option>
+        </select>
       </div>
       <div class="list-meta group-toolbar">
         <span v-if="isSavedFilter">{{ filter === 'archived' ? '已归档' : '已保存 · 未加载' }}</span>
-        <div class="list-actions">
+        <div class="list-actions" role="group" aria-label="会话整理操作">
+          <button v-if="!isSavedFilter" class="group-add group-manage" @click="openGroupManager">
+            分组管理
+          </button>
+          <button v-if="permitted('manage')" class="group-add" @click="showLibrary = true">批量整理</button>
+          <button
+            v-if="!isSavedFilter && prefs.manualOrder.length && permitted('manage')"
+            class="group-add reset-order"
+            @click="prefs.manualOrder = []"
+            title="按最后一次输入时间恢复自动排序"
+          >
+            恢复自动排序
+          </button>
           <button
             v-if="foldableGroups && sections.length"
             class="outline fold-all"
@@ -2182,26 +2196,6 @@ function queuedDone(text: string) {
                 stroke-linejoin="round"
               />
             </svg>
-          </button>
-          <button
-            v-if="!isSavedFilter && prefs.manualOrder.length && permitted('manage')"
-            class="group-add reset-order"
-            @click="prefs.manualOrder = []"
-            title="按最后一次输入时间恢复自动排序"
-          >
-            恢复自动排序
-          </button>
-          <button v-if="!isSavedFilter" class="group-add group-manage" @click="openGroupManager">
-            分组管理
-          </button>
-          <button v-if="permitted('manage')" class="group-add" @click="showLibrary = true">批量整理</button>
-          <button
-            v-if="permitted('manage') && !state.restricted"
-            class="group-add new-session-action"
-            :disabled="!state.connected"
-            @click="showWorkspace = true"
-          >
-            ＋ 新会话
           </button>
         </div>
       </div>

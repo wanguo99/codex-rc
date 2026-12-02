@@ -593,6 +593,56 @@ try {
   }
 
   const entry = (title) => page.locator('.thread-entry').filter({ has: row(title) })
+  async function assertManagementToolbar() {
+    const metrics = await page.locator('.group-toolbar').evaluate((toolbar) => {
+      const group = toolbar.querySelector('.group-manage')?.getBoundingClientRect()
+      const batch = [...toolbar.querySelectorAll('button')]
+        .find((button) => button.textContent.trim() === '批量整理')
+        ?.getBoundingClientRect()
+      const bounds = toolbar.getBoundingClientRect()
+      return {
+        separated: getComputedStyle(toolbar).borderTopWidth === '1px',
+        groupOffset: group ? group.left - bounds.left : null,
+        ordered: group && batch && batch.left >= group.right,
+        fits: toolbar.scrollWidth <= toolbar.clientWidth + 1,
+      }
+    })
+    assert.ok(
+      metrics.separated && metrics.ordered && metrics.fits && metrics.groupOffset <= 4,
+      JSON.stringify(metrics),
+    )
+  }
+  async function assertFilterLayout() {
+    const metrics = await page.locator('.sessions').evaluate((panel) => {
+      const search = panel.querySelector('.search').getBoundingClientRect()
+      const filters = panel.querySelector('.session-filters')
+      const boxes = [...filters.querySelectorAll('select')].map((select) => select.getBoundingClientRect())
+      return {
+        count: boxes.length,
+        captions: filters.querySelectorAll('label, span').length,
+        uniformHeight: boxes.every((box) => Math.abs(box.height - search.height) < 1),
+        aligned: Math.abs(boxes[0].left - search.left) < 1 && Math.abs(boxes[1].right - search.right) < 1,
+        sideBySide: boxes[0].right < boxes[1].left && Math.abs(boxes[0].top - boxes[1].top) < 1,
+      }
+    })
+    assert.deepEqual(metrics, { count: 2, captions: 0, uniformHeight: true, aligned: true, sideBySide: true })
+  }
+  async function assertCreateAboveSearch() {
+    const metrics = await page.locator('.sessions').evaluate((panel) => {
+      const create = panel.querySelector('.new-session-action')
+      const search = panel.querySelector('.search')
+      const a = create.getBoundingClientRect()
+      const b = search.getBoundingClientRect()
+      return {
+        count: panel.querySelectorAll('.new-session-action').length,
+        above: a.bottom <= b.top,
+        aligned: Math.abs(a.left - b.left) < 1 && Math.abs(a.width - b.width) < 1,
+        outsideToolbar: !create.closest('.group-toolbar'),
+      }
+    })
+    assert.deepEqual(metrics, { count: 1, above: true, aligned: true, outsideToolbar: true })
+  }
+
   const statusIds = {
     全部: 'all',
     待处理: 'attention',
@@ -622,6 +672,13 @@ try {
     throw error
   }
   assert.equal(await page.locator('.thread-row').count(), 2)
+  await assertManagementToolbar()
+  await assertFilterLayout()
+  assert.equal(
+    await page.locator('.new-session-action').count(),
+    0,
+    'Restricted scope must not show creation',
+  )
   await page.getByRole('button', { name: '扫描会话' }).click()
   await page.locator('.scan-notice').getByText('扫描完成：3 个会话，新增 1 个').waitFor()
   await row('Session three').waitFor()
@@ -991,6 +1048,8 @@ try {
   await page.setViewportSize({ width: 320, height: 844 })
   if (await page.locator('.chat').isVisible()) await page.locator('.back').click()
   await waitingFolder.waitFor()
+  await assertManagementToolbar()
+  await assertFilterLayout()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
   await page.getByRole('button', { name: '分组管理', exact: true }).click()
   await directory.waitFor()
@@ -1271,7 +1330,24 @@ try {
 
   fixtureRestricted = false
   invalidate()
-  await page.getByRole('button', { name: '＋ 新会话' }).click()
+  const createSession = page.getByRole('button', { name: '＋ 新会话' })
+  await createSession.waitFor()
+  await assertCreateAboveSearch()
+  await assertManagementToolbar()
+  await assertFilterLayout()
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-toolbar-desktop.png' })
+  await page.setViewportSize({ width: 320, height: 844 })
+  if (await page.locator('.back').isVisible()) await page.locator('.back').click()
+  await createSession.waitFor()
+  await assertCreateAboveSearch()
+  await assertManagementToolbar()
+  await assertFilterLayout()
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-toolbar-mobile.png' })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await createSession.click()
   const workspace = page.getByRole('dialog', { name: '新建会话' })
   await workspace.getByLabel('查找授权工作目录').fill('Fixture project')
   await workspace.getByText('Fixture project', { exact: true }).click()
