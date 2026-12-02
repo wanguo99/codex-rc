@@ -61,7 +61,7 @@ const emit = defineEmits<{
       <span class="thread-text"
         ><span class="thread-title"
           ><span v-if="pinned" class="pin-mark" title="已置顶">◆</span>{{ thread.title }}</span
-        ><span class="thread-project"
+        ><span class="thread-project" :title="thread.cwd || project"
           >{{ project }} · {{ statusText }}<span v-if="hidden"> · 已隐藏</span></span
         ><span v-if="thread.lastMessage?.preview" class="thread-preview"
           >{{ thread.lastMessage.role === 'user' ? '你：' : '' }}{{ thread.lastMessage.preview }}</span

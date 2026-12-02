@@ -116,9 +116,9 @@ const emit = defineEmits<{ toggle: [] }>()
 .folder-name {
   flex: 1;
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
 }
 .folder-toggle .folder-count {
   min-width: 24px;

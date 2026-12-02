@@ -2105,6 +2105,7 @@ function queuedDone(text: string) {
         </select>
         <select
           aria-label="按工作目录筛选"
+          :title="directoryLabels.get(directoryFilter) ?? '全部目录'"
           v-model="directoryFilter"
           :class="{ 'filter-selected': !!directoryFilter }"
         >

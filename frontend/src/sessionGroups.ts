@@ -31,36 +31,23 @@ export function collapseKey(id: string) {
   return 'cwd:' + hash.toString(16).padStart(16, '0')
 }
 
+function directoryName(path: string) {
+  return path.split('/').filter(Boolean).at(-1) ?? path
+}
+
+const nameOrder = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
+
 export function directoryGroups(threads: ThreadSummary[]): DirectoryGroup[] {
   const paths = [...new Set(threads.map((thread) => directoryPath(thread.cwd)))]
-  const parts = new Map(paths.map((path) => [path, path.split('/').filter(Boolean)]))
-  const byName = new Map<string, string[]>()
-  for (const path of paths) {
-    const name = parts.get(path)!.at(-1) ?? path
-    const siblings = byName.get(name) ?? []
-    siblings.push(path)
-    byName.set(name, siblings)
-  }
-  const suffix = (path: string, depth: number) => parts.get(path)!.slice(-depth).join('/')
   return paths
-    .sort((a, b) => Number(!a) - Number(!b) || a.localeCompare(b))
-    .map((path) => {
-      let label = path || '未知目录'
-      if (path && path !== '/') {
-        for (let depth = 1; depth <= parts.get(path)!.length; depth++) {
-          const candidate = suffix(path, depth)
-          if (
-            byName
-              .get(parts.get(path)!.at(-1)!)!
-              .every((other) => other === path || suffix(other, depth) !== candidate)
-          ) {
-            label = candidate
-            break
-          }
-        }
-      }
-      return { id: directoryId(path), path, label }
-    })
+    .sort(
+      (a, b) =>
+        Number(!a) - Number(!b) ||
+        nameOrder.compare(directoryName(a), directoryName(b)) ||
+        nameOrder.compare(a, b) ||
+        (a < b ? -1 : a > b ? 1 : 0),
+    )
+    .map((path) => ({ id: directoryId(path), path, label: path || '未知目录' }))
 }
 
 // The input is already sorted by attention, pin/manual order and last input.

@@ -1124,8 +1124,8 @@ try {
   // sessions; equal basenames with distinct paths are not merged.
   const teamPath = '/fixture/team/project'
   const historyPath = '/fixture/history/project'
-  const longGroup = '移动端长名称测试工作目录用于验证标签不会换行'
-  const waitingPath = '/fixture/other/' + longGroup
+  const longGroup = 'zz-移动端长名称测试工作目录用于验证完整路径自动换行'
+  const waitingPath = '/fixture/aaa/' + longGroup
   const folderByPath = (path) =>
     page.locator('.folder-section').filter({ has: page.locator('.folder-name[title="' + path + '"]') })
   const teamFolder = folderByPath(teamPath)
@@ -1134,10 +1134,8 @@ try {
   await historyFolder.waitFor()
   assert.equal(await teamFolder.locator('.thread-entry').count(), 3)
   assert.equal(await historyFolder.locator('.thread-entry').count(), 1)
-  assert.notEqual(
-    await teamFolder.locator('.folder-name').innerText(),
-    await historyFolder.locator('.folder-name').innerText(),
-  )
+  assert.equal(await teamFolder.locator('.folder-name').innerText(), teamPath)
+  assert.equal(await historyFolder.locator('.folder-name').innerText(), historyPath)
   await entry('Session one').getByRole('button', { name: '管理 Session one' }).click()
   assert.equal(await page.getByRole('button', { name: /移动分组/ }).count(), 0)
   await page.getByTitle('关闭会话管理').click()
@@ -1152,6 +1150,11 @@ try {
   invalidate()
   const waitingFolder = folderByPath(waitingPath)
   await waitingFolder.locator('.folder-pending').waitFor()
+  assert.equal(await waitingFolder.locator('.folder-name').innerText(), waitingPath)
+  // Parent path /aaa sorts before /history, but the leaf name zz... sorts after project.
+  assert.deepEqual(await page.locator('.folder-name').allTextContents(), [historyPath, teamPath, waitingPath])
+  const directoryOptions = page.getByLabel('按工作目录筛选').locator('option')
+  assert.deepEqual(await directoryOptions.allTextContents(), ['全部目录', historyPath, teamPath, waitingPath])
   assert.equal(await teamFolder.locator('.thread-entry').count(), 2)
   assert.equal(await waitingFolder.locator('.thread-entry').count(), 1)
   await page.getByRole('button', { name: '折叠全部目录' }).click()
@@ -1238,6 +1241,18 @@ try {
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-flat-mobile.png' })
   await layoutToggle.getByRole('button', { name: '按目录' }).click()
   await waitingFolder.waitFor()
+  const pathMetrics = await waitingFolder.locator('.folder-name').evaluate((node) => ({
+    text: node.textContent,
+    wrapped: getComputedStyle(node).whiteSpace === 'normal',
+    fits: node.scrollWidth <= node.clientWidth + 1,
+    height: node.getBoundingClientRect().height,
+    lineHeight: parseFloat(getComputedStyle(node).lineHeight),
+  }))
+  assert.equal(pathMetrics.text, waitingPath)
+  assert.ok(
+    pathMetrics.wrapped && pathMetrics.fits && pathMetrics.height > pathMetrics.lineHeight,
+    JSON.stringify(pathMetrics),
+  )
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-groups-mobile.png' })
   await page.setViewportSize({ width: 1280, height: 800 })
