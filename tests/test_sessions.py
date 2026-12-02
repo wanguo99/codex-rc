@@ -29,6 +29,26 @@ def metadata(ident=T, status=None):
 
 
 class StateTests(unittest.TestCase):
+    def test_recent_detail_counts_items_across_turns_without_mutating_cache(self):
+        s = ThreadState(T, metadata())
+        for n in range(3):
+            s.absorb_turn(
+                {
+                    "id": str(n),
+                    "status": "completed",
+                    "items": [
+                        {"type": "agentMessage", "id": f"{n}-{i}", "text": "fixture"} for i in range(20)
+                    ],
+                }
+            )
+        s.pending["request"] = Pending("request", 1, APPROVAL, {"turnId": "0"})
+        d = s.detail(30)
+        self.assertEqual([t["id"] for t in d["turns"]], ["1", "2"])
+        self.assertEqual([len(t["items"]) for t in d["turns"]], [10, 20])
+        self.assertEqual(d["turns"][0]["items"][0]["id"], "1-10")
+        self.assertEqual(len(d["pending"]), 1)
+        self.assertEqual(sum(len(t["items"]) for t in s.detail()["turns"]), 60)
+
     def test_pending_kept_until_resolved_and_scoped(self):
         m = SessionManager(Path("/unused"), frozenset({T}))
         m.states[T] = ThreadState(T, metadata())
@@ -242,6 +262,66 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ScanTests(unittest.IsolatedAsyncioTestCase):
+    async def test_transcript_pages_are_bounded_chronological_and_item_anchored(self):
+        from unittest.mock import AsyncMock
+
+        m = SessionManager(Path("/unused"), frozenset({T}))
+        state = m.states[T] = ThreadState(T, metadata())
+        state.put_item("turn-2", {"type": "agentMessage", "id": "item-79", "text": "streaming latest"})
+        m.connected = True
+        m.rpc = AsyncMock()
+        raw = [
+            {
+                "turnId": f"turn-{i // 30}",
+                "startedAtMs": i * 1000,
+                "item": {
+                    "type": "reasoning" if i % 4 == 0 else "agentMessage",
+                    "id": f"item-{i}",
+                    "text": "fixture",
+                },
+            }
+            for i in reversed(range(80))
+        ]
+
+        async def page(method, params):
+            self.assertEqual(method, "thread/items/list")
+            self.assertEqual(params["threadId"], T)
+            self.assertEqual(params["sortDirection"], "desc")
+            self.assertLessEqual(params["limit"], 30)
+            start = int(params["cursor"] or 0)
+            end = min(start + params["limit"], len(raw))
+            return {"data": raw[start:end], "nextCursor": str(end) if end < len(raw) else None}
+
+        m.rpc.call.side_effect = page
+        recent = await m.transcript(T, None)
+        self.assertIsNotNone(recent["nextCursor"])
+        earlier = await m.transcript(T, recent["nextCursor"])
+        first_items = [i for t in recent["turns"] for i in t["items"]]
+        earlier_items = [i for t in earlier["turns"] for i in t["items"]]
+        self.assertEqual(len(first_items), 30)
+        self.assertEqual(len(earlier_items), 30)
+        self.assertEqual(
+            [i["id"] for i in earlier_items + first_items], [f"item-{i}" for i in range(80) if i % 4]
+        )
+        self.assertEqual(first_items[-1]["text"], "streaming latest")
+        # The native cursor may still point at an older, non-displayable item.
+        if earlier["nextCursor"]:
+            tail = await m.transcript(T, earlier["nextCursor"])
+            self.assertEqual(tail, {"turns": [], "nextCursor": None})
+        with self.assertRaises(KeyError):
+            await m.transcript(OTHER, None)
+
+    async def test_transcript_rejects_nonadvancing_cursor(self):
+        from unittest.mock import AsyncMock
+
+        m = SessionManager(Path("/unused"), frozenset({T}))
+        m.states[T] = ThreadState(T, metadata())
+        m.connected = True
+        m.rpc = AsyncMock()
+        m.rpc.call.return_value = {"data": [], "nextCursor": "same"}
+        with self.assertRaises(Conflict):
+            await m.transcript(T, "same")
+
     async def test_all_pages_active_roots_only_and_no_turn_operations(self):
         class DiscoveryRpc:
             def __init__(self):

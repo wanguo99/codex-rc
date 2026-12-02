@@ -10,7 +10,6 @@ import QueuePanel from './QueuePanel.vue'
 import NotificationPanel from './NotificationPanel.vue'
 import WorkspaceDialog from './WorkspaceDialog.vue'
 import ThreadDetails from './ThreadDetails.vue'
-import EarlierItems from './EarlierItems.vue'
 import OperationsPanel from './OperationsPanel.vue'
 import { loadAppearance, saveAppearance, type Appearance } from './appearance'
 import { usePreferencesSync } from './preferencesSync'
@@ -18,6 +17,7 @@ import { request, ApiError, clearOperations, setOperationScope, opaqueId } from 
 import ChatItem from './ChatItem.vue'
 import { copyText } from './markdown'
 import { loadPreferences, savePreferences, UNGROUPED } from './preferences'
+import { mergeLive, mergePages, recordCount, splitLatest, TRANSCRIPT_PAGE_SIZE } from './transcript'
 import type { Answer, HistoryPage, Pending, State, ThreadDetail, ThreadSummary, Turn } from './types'
 import { normalizeState, normalizeDetail, normalizeThread, type WireState, type WireDetail } from './types'
 
@@ -109,14 +109,35 @@ const menuSummary = computed(() => state.value.threads.find((t) => t.id === rowM
 const quickTitle = computed(
   () => state.value.threads.find((t) => t.id === quickThread.value)?.title ?? '待处理会话',
 )
-const detailCache = new Map<string, ThreadDetail>()
 let scrollGeneration = 0,
   bottomFrame: number | undefined,
   transcriptObserver: ResizeObserver | undefined
 let lastScrollGeometry: { el: HTMLElement; height: number; viewport: number } | undefined
-const olderByThread = ref<
-  Record<string, { turns: Turn[]; nextCursor: string | null; loaded: boolean; loading: boolean }>
->({})
+const visibleTurns = ref<Turn[]>([]),
+  historyPrefix = ref<Turn[]>([]),
+  historyCursor = ref<string | null>(null),
+  historyReady = ref(false),
+  historyLoading = ref(false),
+  historyError = ref(''),
+  historyGap = ref(false)
+let transcriptGeneration = 0,
+  previousScrollTop = 0,
+  adjustingHistory = false,
+  touchStartY: number | null = null
+function resetTranscript() {
+  transcriptGeneration++
+  visibleTurns.value = []
+  historyPrefix.value = []
+  historyCursor.value = null
+  historyReady.value = false
+  historyLoading.value = false
+  historyError.value = ''
+  historyGap.value = false
+  adjustingHistory = false
+  previousScrollTop = 0
+  touchStartY = null
+  followingLatest.value = true
+}
 let socket: WebSocket | undefined,
   refreshTimer: number | undefined,
   poll: number | undefined,
@@ -235,20 +256,8 @@ const canSend = computed(() =>
 const canDraft = computed(() =>
   Boolean(permitted('message') && current.value?.canSend && state.value.connected && !sending.value),
 )
-const older = computed(() => (selected.value ? olderByThread.value[selected.value] : undefined))
-const visibleTurns = computed(() => {
-  const all = new Map<string, Turn>()
-  for (const t of [...(older.value?.turns ?? []), ...(current.value?.turns ?? [])]) all.set(t.id, t)
-  return [...all.values()]
-})
-const hasOlder = computed(() =>
-  older.value?.loaded
-    ? Boolean(older.value.nextCursor)
-    : Boolean(
-        current.value?.historyCursor ||
-        current.value?.historyTruncated ||
-        (current.value?.turns.length ?? 0) >= 24,
-      ),
+const hasOlder = computed(
+  () => historyReady.value && Boolean(historyCursor.value || historyPrefix.value.length),
 )
 
 function formatTime(epoch?: number | null) {
@@ -384,8 +393,7 @@ function setLoggedOut() {
   selected.value = null
   drafts.value = {}
   imageDrafts.value = {}
-  olderByThread.value = {}
-  detailCache.clear()
+  resetTranscript()
   scrollGeneration++
   followingLatest.value = true
   loadedOnce = false
@@ -536,6 +544,7 @@ function markSeen() {
     document.visibilityState === 'visible' &&
     el?.clientHeight &&
     followingLatest.value &&
+    !historyGap.value &&
     el.scrollHeight - el.scrollTop - el.clientHeight <= 140
   )
     prefs.value.seen[t.id] = t.lastAgentVersion
@@ -543,6 +552,8 @@ function markSeen() {
 function onScroll() {
   const el = scroll.value
   if (!el || !chatVisible.value || !el.clientHeight) return
+  const movedUp = el.scrollTop < previousScrollTop - 1
+  previousScrollTop = el.scrollTop
   const near = el.scrollHeight - el.scrollTop - el.clientHeight <= 140
   // A content or viewport resize is not an intention to read history. In particular,
   // a streamed response can grow after Vue's render, and the browser may emit a scroll
@@ -560,11 +571,14 @@ function onScroll() {
   followingLatest.value = near
   lastScrollGeometry = { el, height: el.scrollHeight, viewport: el.clientHeight }
   markSeen()
+  if (movedUp && el.scrollTop <= 64 && !adjustingHistory && !historyError.value && hasOlder.value)
+    void loadOlder()
 }
 function pinBottom() {
   const el = scroll.value
   if (!el || !chatVisible.value || !el.clientHeight || !followingLatest.value) return
   el.scrollTop = el.scrollHeight
+  previousScrollTop = el.scrollTop
   lastScrollGeometry = { el, height: el.scrollHeight, viewport: el.clientHeight }
   markSeen()
 }
@@ -576,6 +590,10 @@ function scheduleBottom() {
   })
 }
 function goBottom() {
+  if (historyGap.value && selected.value) {
+    void selectThread(selected.value)
+    return
+  }
   scrollGeneration++
   followingLatest.value = true
   pinBottom()
@@ -589,6 +607,7 @@ watch(
   ([el, content, visible]) => {
     transcriptObserver?.disconnect()
     lastScrollGeometry = undefined
+    previousScrollTop = el?.scrollTop ?? 0
     if (!el || !content || !visible) return
     transcriptObserver = new ResizeObserver(scheduleBottom)
     transcriptObserver.observe(el)
@@ -598,6 +617,64 @@ watch(
   },
   { flush: 'post' },
 )
+function scrollWheel(event: WheelEvent) {
+  if (
+    event.deltaY < 0 &&
+    (scroll.value?.scrollTop ?? Infinity) <= 32 &&
+    !historyError.value &&
+    hasOlder.value
+  )
+    void loadOlder()
+}
+function scrollTouchStart(event: TouchEvent) {
+  touchStartY = event.touches[0]?.clientY ?? null
+}
+function scrollTouchEnd(event: TouchEvent) {
+  if (
+    touchStartY !== null &&
+    (event.changedTouches[0]?.clientY ?? touchStartY) - touchStartY > 48 &&
+    (scroll.value?.scrollTop ?? Infinity) <= 64 &&
+    !historyError.value &&
+    hasOlder.value
+  )
+    void loadOlder()
+  touchStartY = null
+}
+function transcriptPath(id: string, cursor?: string, limit = TRANSCRIPT_PAGE_SIZE) {
+  const params = new URLSearchParams({ limit: String(limit) })
+  if (cursor) params.set('cursor', cursor)
+  return `/api/v1/threads/${encodeURIComponent(id)}/transcript?${params}`
+}
+function sameTranscript(id: string, generation: number) {
+  return authenticated.value && selected.value === id && transcriptGeneration === generation
+}
+async function loadRecentTranscript(data: ThreadDetail, generation: number) {
+  if (historyLoading.value || !sameTranscript(data.id, generation)) return
+  historyLoading.value = true
+  historyError.value = ''
+  try {
+    const page = await api<HistoryPage>(transcriptPath(data.id))
+    if (!sameTranscript(data.id, generation)) return
+    const merged = mergeLive(page.turns, current.value?.turns ?? data.turns)
+    // A live item can appear after the native page was captured. Preserve its
+    // predecessor for the first older page, but keep the opening view at one page.
+    const { older, latest } = splitLatest(merged ?? page.turns, TRANSCRIPT_PAGE_SIZE)
+    historyPrefix.value = older
+    visibleTurns.value = latest
+    historyGap.value = merged === null
+    historyCursor.value = page.nextCursor
+    historyReady.value = true
+    await nextTick()
+    if (sameTranscript(data.id, generation)) {
+      pinBottom()
+      scheduleBottom()
+    }
+  } catch (e) {
+    if (sameTranscript(data.id, generation)) historyError.value = (e as Error).message
+  } finally {
+    if (sameTranscript(data.id, generation)) historyLoading.value = false
+  }
+}
 async function refresh(skipState = false) {
   if (!authenticated.value || destroyed) return
   if (refreshing) {
@@ -611,8 +688,7 @@ async function refresh(skipState = false) {
     if (next.epoch === state.value.epoch && next.revision < state.value.revision) next = state.value
     if (!authenticated.value || authEpoch !== epoch) return
     if (state.value.epoch && next.epoch && state.value.epoch !== next.epoch) {
-      detailCache.clear()
-      olderByThread.value = {}
+      resetTranscript()
       detail.value = null
       preferenceSync.reset()
       savedEpoch++
@@ -628,50 +704,47 @@ async function refresh(skipState = false) {
     seedUnread(next.threads)
     state.value = next
     const liveIds = new Set(next.threads.map((t) => t.id))
-    for (const id of detailCache.keys())
-      if (!liveIds.has(id)) {
-        detailCache.delete(id)
-        delete olderByThread.value[id]
-      }
     if (selected.value && !liveIds.has(selected.value) && resumeBusy.value !== selected.value) {
       selected.value = null
       detail.value = null
+      resetTranscript()
     }
     if (notificationTarget && liveIds.has(notificationTarget)) {
+      resetTranscript()
       selected.value = notificationTarget
+      detail.value = null
       mobileChat.value = true
       goBottom()
       notificationTarget = null
       filter.value = 'all'
     }
     if (!selected.value && !isMobile.value && filtered.value.length) {
+      resetTranscript()
       selected.value = filtered.value[0].id
       goBottom()
     }
     const id = selected.value
     if (id && chatVisible.value) {
-      const data = normalizeDetail(await api<WireDetail>(`/api/v1/threads/${encodeURIComponent(id)}`))
-      if (
-        selected.value === id &&
-        authenticated.value &&
-        authEpoch === epoch &&
-        state.value.epoch === next.epoch
-      ) {
-        detailCache.delete(id)
-        detailCache.set(id, data)
-        if (detailCache.size > 12) {
-          const oldest = detailCache.keys().next().value
-          if (oldest) {
-            detailCache.delete(oldest)
-            delete olderByThread.value[oldest]
-          }
-        }
-        const cachedHistory = olderByThread.value[id]
-        if (cachedHistory?.loaded) {
-          const latest = new Map(data.turns.map((t) => [t.id, t]))
-          cachedHistory.turns = cachedHistory.turns.map((t) => latest.get(t.id) ?? t)
-        }
+      const generation = transcriptGeneration
+      const data = normalizeDetail(
+        await api<WireDetail>(`/api/v1/threads/${encodeURIComponent(id)}?itemLimit=${TRANSCRIPT_PAGE_SIZE}`),
+      )
+      if (sameTranscript(id, generation) && authEpoch === epoch && state.value.epoch === next.epoch) {
         detail.value = data
+        if (!historyReady.value) {
+          visibleTurns.value = mergeLive(visibleTurns.value, data.turns) ?? data.turns
+          if (next.connected && !historyError.value) await loadRecentTranscript(data, generation)
+        } else if (!historyGap.value) {
+          const merged = mergeLive(visibleTurns.value, data.turns)
+          if (merged) visibleTurns.value = merged
+          else if (followingLatest.value && !historyLoading.value) {
+            // A burst exceeded the live window. Rebase at the newest page rather
+            // than silently concatenating disjoint histories.
+            resetTranscript()
+            visibleTurns.value = data.turns
+            if (next.connected) await loadRecentTranscript(data, transcriptGeneration)
+          } else historyGap.value = true
+        }
         await nextTick()
         if (selected.value === id) {
           pinBottom()
@@ -768,8 +841,9 @@ async function resumeSaved(id: string) {
 async function selectThread(id: string) {
   followingLatest.value = true
   const generation = ++scrollGeneration
+  resetTranscript()
   selected.value = id
-  detail.value = detailCache.get(id) ?? null
+  detail.value = null
   mobileChat.value = true
   error.value = ''
   rowMenu.value = null
@@ -789,33 +863,60 @@ function backToList() {
 }
 async function loadOlder() {
   const t = current.value
-  if (!t || !hasOlder.value || older.value?.loading) return
+  if (!t || historyLoading.value || !state.value.connected) return
   const id = t.id,
-    generation = scrollGeneration,
-    old = olderByThread.value[id] ?? { turns: [], nextCursor: null, loaded: false, loading: false }
-  olderByThread.value[id] = { ...old, loading: true }
+    generation = transcriptGeneration,
+    view = scrollGeneration
+  if (!historyReady.value) {
+    await loadRecentTranscript(t, generation)
+    return
+  }
+  const cursor = historyCursor.value
+  const prefix = historyPrefix.value
+  if (!cursor && !prefix.length) return
+  historyLoading.value = true
+  historyError.value = ''
+  followingLatest.value = false
+  let anchor: HTMLElement | null = null
+  let previousAnchor = ''
   try {
-    const query = old.loaded && old.nextCursor ? `?cursor=${encodeURIComponent(old.nextCursor)}` : ''
-    const page = await api<HistoryPage>(`/api/threads/${encodeURIComponent(id)}/history${query}`)
+    const remaining = TRANSCRIPT_PAGE_SIZE - recordCount(prefix)
+    const page =
+      cursor && remaining > 0
+        ? await api<HistoryPage>(transcriptPath(id, cursor, remaining))
+        : { turns: [], nextCursor: cursor }
+    if (!sameTranscript(id, generation)) return
+    if (cursor && remaining > 0 && page.nextCursor === cursor)
+      throw new Error('历史分页游标未推进，请重新打开会话。')
     const el = scroll.value,
       height = el?.scrollHeight ?? 0,
       top = el?.scrollTop ?? 0
-    const all = new Map<string, Turn>()
-    for (const turn of [...page.turns, ...old.turns]) all.set(turn.id, turn)
-    olderByThread.value[id] = {
-      turns: [...all.values()],
-      nextCursor: page.nextCursor,
-      loaded: true,
-      loading: false,
+    if (el) {
+      // Disable native anchoring while applying our own height compensation.
+      anchor = el
+      previousAnchor = el.style.overflowAnchor
+      el.style.overflowAnchor = 'none'
     }
+    adjustingHistory = true
+    visibleTurns.value = mergePages(mergePages(page.turns, prefix), visibleTurns.value)
+    historyPrefix.value = []
+    historyCursor.value = page.nextCursor
     await nextTick()
-    if (selected.value === id && scrollGeneration === generation && scroll.value && chatVisible.value) {
-      scroll.value.scrollTop = top + scroll.value.scrollHeight - height
-      onScroll()
+    if (sameTranscript(id, generation) && scroll.value === el && el && chatVisible.value) {
+      if (scrollGeneration === view && !followingLatest.value) {
+        el.scrollTop = top + el.scrollHeight - height
+        previousScrollTop = el.scrollTop
+        onScroll()
+      } else pinBottom()
     }
   } catch (e) {
-    olderByThread.value[id] = { ...old, loading: false }
-    error.value = (e as Error).message
+    if (sameTranscript(id, generation)) historyError.value = (e as Error).message
+  } finally {
+    if (anchor) anchor.style.overflowAnchor = previousAnchor
+    if (sameTranscript(id, generation)) {
+      adjustingHistory = false
+      historyLoading.value = false
+    }
   }
 }
 async function addImages(event: Event) {
@@ -1029,8 +1130,7 @@ async function lifecycleDone() {
     prefs.value.pins = prefs.value.pins.filter((x) => x !== id)
     prefs.value.hidden = prefs.value.hidden.filter((x) => x !== id)
     delete drafts.value[id]
-    delete olderByThread.value[id]
-    detailCache.delete(id)
+    if (selected.value === id) resetTranscript()
   }
   showToast('操作已由后台确认')
   await refresh()
@@ -1631,27 +1731,38 @@ function queuedDone() {
             class="transcript"
             :class="{ 'follow-latest': followingLatest }"
             @scroll.passive="onScroll"
+            @wheel.passive="scrollWheel"
+            @touchstart.passive="scrollTouchStart"
+            @touchend.passive="scrollTouchEnd"
+            @touchcancel.passive="touchStartY = null"
           >
             <div ref="transcriptContent" class="transcript-content">
               <div class="history-label">
                 <span></span
-                ><button v-if="hasOlder" class="history-more" :disabled="older?.loading" @click="loadOlder">
-                  {{ older?.loading ? '正在加载…' : '↑ 加载更早消息' }}</button
-                ><template v-else>{{ older?.loaded ? '已显示全部可用历史' : '近期会话记录' }}</template
-                ><span></span>
+                ><button
+                  v-if="hasOlder || !historyReady"
+                  class="history-more"
+                  :disabled="historyLoading || !state.connected"
+                  @click="loadOlder"
+                >
+                  {{
+                    historyLoading
+                      ? '正在加载…'
+                      : historyError
+                        ? '重试加载历史'
+                        : `↑ 加载更早消息（${TRANSCRIPT_PAGE_SIZE} 条）`
+                  }}</button
+                ><template v-else>已显示全部可用历史</template> ><span></span>
               </div>
+              <p v-if="historyError" class="error small" role="alert">{{ historyError }}</p>
               <div v-if="!visibleTurns.length" class="chat-empty compact">
-                <p class="muted">暂无记录，发送一条消息开始。</p>
+                <p class="muted">
+                  {{ historyLoading ? '正在加载最近的记录…' : '暂无记录，发送一条消息开始。' }}
+                </p>
               </div>
               <section v-for="turn in visibleTurns" :key="turn.id" class="turn">
                 <div v-if="turn.startedAt" class="turn-time">{{ turnTime(turn.startedAt) }}</div>
-                <EarlierItems
-                  v-if="turn.truncatedItems"
-                  :thread-id="current.id"
-                  :turn-id="turn.id"
-                  :anchor="turn.items[0]?.id"
-                  :time="formatTime(turn.startedAt)"
-                /><ChatItem
+                <ChatItem
                   v-for="item in turn.items"
                   :key="item.id"
                   :item="item"
@@ -1668,8 +1779,13 @@ function queuedDone() {
               </section>
             </div>
           </div>
-          <button v-if="awayFromBottom" class="jump-bottom" title="跳到最新消息" @click="goBottom">
-            ↓ 最新消息
+          <button
+            v-if="awayFromBottom || historyGap"
+            class="jump-bottom"
+            title="跳到最新消息"
+            @click="goBottom"
+          >
+            {{ historyGap ? '↓ 重新加载最新消息' : '↓ 最新消息' }}
           </button>
         </div>
         <div v-if="current.needsAttention" class="interaction-panel">

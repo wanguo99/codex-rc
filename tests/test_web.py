@@ -132,6 +132,20 @@ class WebTests(unittest.TestCase):
         )
         self.manager.history.assert_awaited_once_with("test", "fixture")
 
+    def test_transcript_pages_require_scope_and_limit(self):
+        self.manager.transcript = AsyncMock(return_value={"turns": [], "nextCursor": "next"})
+        path = "/api/v1/threads/test/transcript"
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.login()
+        self.assertEqual(self.client.get("/api/v1/threads/other/transcript").status_code, 404)
+        self.assertEqual(self.client.get(path + "?limit=51").status_code, 422)
+        self.assertEqual(self.client.get(path + "?limit=0").status_code, 422)
+        self.assertEqual(self.client.get("/api/v1/threads/test?itemLimit=51").status_code, 422)
+        self.assertEqual(
+            self.client.get(path + "?cursor=fixture&limit=30").json(), {"turns": [], "nextCursor": "next"}
+        )
+        self.manager.transcript.assert_awaited_once_with("test", "fixture", 30)
+
     def test_saved_list_and_resume_are_authenticated(self):
         self.manager.saved_threads = AsyncMock(return_value={"threads": [], "nextCursor": None})
         self.manager.resume_saved = AsyncMock(return_value={"thread": {"id": "test"}})

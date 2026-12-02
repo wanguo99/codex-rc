@@ -128,6 +128,19 @@ try {
     archived = [],
     deleteCount = 0,
     modelUpdates = 0
+  const transcriptCalls = []
+  let nativePageLag = 0
+  let holdOlder = null
+  const flatten = (turns) => turns.flatMap((turn) => turn.items.map((item) => ({ turn, item })))
+  const groupRows = (rows) => {
+    const turns = new Map()
+    for (const { turn, item } of rows) {
+      if (!turns.has(turn.id)) turns.set(turn.id, { ...turn, items: [] })
+      turns.get(turn.id).items.push(item)
+    }
+    return [...turns.values()]
+  }
+  const anchor = ({ turn, item }) => JSON.stringify([turn.id, item.id])
   const invalidate = () => {
     revision++
     socket?.send(JSON.stringify({ type: 'changed', revision }))
@@ -309,19 +322,42 @@ try {
       deleteCount++
       invalidate()
       data = { accepted: true }
-    } else if (path === '/api/threads/one/history')
-      data = {
-        turns: [
-          {
-            id: 'old',
-            status: 'completed',
-            items: [{ id: 'old-m', type: 'agentMessage', text: 'Earlier fixture message' }],
-          },
-          live,
-        ],
-        nextCursor: null,
+    } else if (path.endsWith('/transcript')) {
+      const id = path.split('/').at(-2),
+        params = new URL(req.url()).searchParams
+      const limit = Number(params.get('limit')),
+        cursor = params.get('cursor')
+      assert.ok(limit >= 1 && limit <= 30)
+      if (!cursor) assert.equal(limit, 30)
+      transcriptCalls.push({ id, cursor, limit })
+      const t = threads.find((t) => t.id === id)
+      if (t === first && first.turns[0] === live) {
+        data = cursor
+          ? {
+              turns: [
+                {
+                  id: 'old',
+                  status: 'completed',
+                  items: [{ id: 'old-m', type: 'agentMessage', text: 'Earlier fixture message' }],
+                },
+              ],
+              nextCursor: null,
+            }
+          : { turns: [live], nextCursor: 'fixture-initial' }
+      } else {
+        const allRows = flatten(t.turns)
+        const rows = !cursor && t === first && nativePageLag ? allRows.slice(0, -nativePageLag) : allRows
+        const end = cursor ? rows.findIndex((r) => anchor(r) === cursor) : rows.length
+        assert.ok(end >= 0, 'The earlier page cursor must remain anchored after live appends')
+        const start = Math.max(0, end - limit)
+        data = { turns: groupRows(rows.slice(start, end)), nextCursor: start ? anchor(rows[start]) : null }
       }
-    else if (path === '/api/threads/two/requests')
+      if (cursor && holdOlder) {
+        const waiting = holdOlder
+        holdOlder = null
+        await waiting
+      }
+    } else if (path === '/api/threads/two/requests')
       data = { pending: second.pending, needsAttention: second.needsAttention }
     else if (path.includes('/requests/') && path.endsWith('/answer')) {
       answerCount++
@@ -331,9 +367,13 @@ try {
       second.pending[0].submitted = true
       invalidate()
       data = { accepted: true }
-    } else if (path.startsWith('/api/threads/') || path.startsWith('/api/v1/threads/'))
+    } else if (path.startsWith('/api/threads/') || path.startsWith('/api/v1/threads/')) {
       data = threads.find((t) => t.id === path.split('/').pop())
-    else {
+      if (data && path.startsWith('/api/v1/threads/')) {
+        assert.equal(new URL(req.url()).searchParams.get('itemLimit'), '30')
+        data = { ...data, turns: groupRows(flatten(data.turns).slice(-30)) }
+      }
+    } else {
       await route.fulfill({ status: 404, json: { detail: 'fixture not found' } })
       return
     }
@@ -696,13 +736,19 @@ try {
         id: `tool-${i}-${j}`,
         type: 'commandExecution',
         status: 'completed',
-        text: 'fixture command',
+        text: `Fixture command ${i}-${j}`,
         output: 'fixture output',
       })),
     ],
   }))
   invalidate()
   const transcript = page.locator('.transcript')
+  const rows = page.locator('.transcript .message, .transcript .tool-item')
+  const waitRows = (n) =>
+    page.waitForFunction(
+      (count) => document.querySelectorAll('.transcript .message,.transcript .tool-item').length === count,
+      n,
+    )
   const assertLatest = async () => {
     await page.waitForFunction(() => {
       const el = document.querySelector('.transcript')
@@ -733,19 +779,61 @@ try {
     )
   }
   // Opening via notification/deep link loads detail before the authenticated transcript is mounted.
+  nativePageLag = 1
   await page.goto(`${origin}/#thread=one`)
   await page.reload()
-  await page.waitForFunction(() => document.querySelectorAll('.transcript .turn').length === 24)
+  await waitRows(30)
   await assertLatest()
-  await transcript.evaluate((el) => (el.scrollTop = 0))
-  await page.waitForFunction(() => document.querySelector('.transcript')?.scrollTop < 5)
+  assert.equal(await rows.count(), 30, 'A long session initially renders only one page')
+  const previousRequests = transcriptCalls.length
+  await page.locator('.history-more').evaluate((el) => el.click())
+  await waitRows(60)
+  assert.equal(
+    transcriptCalls.length,
+    previousRequests + 1,
+    'One explicit older request appends exactly one page',
+  )
+  assert.equal(
+    transcriptCalls.at(-1).limit,
+    29,
+    'A live item ahead of the stored page must not drop the buffered boundary record',
+  )
+  const readingAnchor = await transcript.evaluate((el) => {
+    el.scrollTop = 0
+    const row = el.querySelector('.message,.tool-item')
+    return { text: row.textContent, offset: row.getBoundingClientRect().top - el.getBoundingClientRect().top }
+  })
+  await waitRows(90)
+  assert.equal(transcriptCalls.length, previousRequests + 2, 'Scrolling to the top loads one additional page')
+  const compensatedPosition = await transcript.evaluate((el, anchor) => {
+    const row = [...el.querySelectorAll('.message,.tool-item')].find((r) => r.textContent === anchor.text)
+    return row ? row.getBoundingClientRect().top - el.getBoundingClientRect().top : Infinity
+  }, readingAnchor)
+  assert.ok(
+    Math.abs(compensatedPosition - readingAnchor.offset) < 6,
+    'Prepending must preserve the reading anchor',
+  )
+  nativePageLag = 0
+  let releaseOlder
+  holdOlder = new Promise((resolve) => {
+    releaseOlder = resolve
+  })
+  await page.locator('.history-more').evaluate((el) => el.click())
+  await page.waitForFunction(() => document.querySelector('.history-more')?.disabled)
+  await row('Session one').click()
+  await waitRows(30)
+  releaseOlder()
+  await page.waitForTimeout(400)
+  assert.equal(await rows.count(), 30, 'An older response from the previous opening must be ignored')
   await row('Session two').click()
   await row('Session one').click()
+  await waitRows(30)
   await assertLatest()
-  await transcript.evaluate((el) => (el.scrollTop = 0))
+  await transcript.evaluate((el) => (el.scrollTop = 100))
   await page.waitForFunction(() => document.querySelector('.jump-bottom'))
   // Clicking the already selected row also means reopen at latest.
   await row('Session one').click()
+  await waitRows(30)
   await assertLatest()
   first.turns.at(-1).items.push({
     id: 'streaming-growth',
@@ -757,9 +845,9 @@ try {
   await assertLatest()
   await page.setViewportSize({ width: 1024, height: 680 })
   await assertLatest()
-  await transcript.evaluate((el) => (el.scrollTop = 0))
+  await transcript.evaluate((el) => (el.scrollTop = 100))
   await page.waitForFunction(
-    () => document.querySelector('.transcript')?.scrollTop < 5 && document.querySelector('.jump-bottom'),
+    () => document.querySelector('.transcript')?.scrollTop < 120 && document.querySelector('.jump-bottom'),
   )
   first.turns.push({
     id: 'newest-fixture',
@@ -772,10 +860,36 @@ try {
     await transcript.evaluate((el) => el.scrollTop < 120),
     'Live refresh must not pull a reader away from history',
   )
+  first.turns.push({
+    id: 'burst-fixture',
+    status: 'completed',
+    items: Array.from({ length: 35 }, (_, i) => ({
+      id: `burst-${i}`,
+      type: 'agentMessage',
+      text: `Burst fixture ${i}\n\n${'More text. '.repeat(20)}`,
+    })),
+  })
+  invalidate()
+  await page.getByRole('button', { name: '↓ 重新加载最新消息' }).waitFor()
+  assert.equal(
+    await page.getByText(/^Burst fixture 34/).count(),
+    0,
+    'A disjoint live window must not silently skip history',
+  )
+  await page.getByRole('button', { name: '↓ 重新加载最新消息' }).click()
+  await waitRows(30)
+  await assertLatest()
   await page.setViewportSize({ width: 320, height: 700 })
   if (await page.locator('.back').isVisible()) await page.locator('.back').click()
   await row('Session one').click()
   await page.locator('.composer textarea').waitFor()
+  await waitRows(30)
+  await assertLatest()
+  await transcript.evaluate((el) => (el.scrollTop = 0))
+  await waitRows(60)
+  await page.locator('.back').click()
+  await row('Session one').click()
+  await waitRows(30)
   await assertLatest()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
   await page.locator('.back').click()

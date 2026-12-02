@@ -24,7 +24,8 @@ from .queue import NativeQueue
 from .notifications import Push, Subscription
 from .workspaces import Workspaces
 from .attachments import image_inputs
-from .schemas import StateResponse, ThreadDetail, SavedPage, OperationResponse, ErrorResponse
+from .schemas import StateResponse, ThreadDetail, TranscriptPage, SavedPage, OperationResponse, ErrorResponse
+from .domain import TRANSCRIPT_PAGE_SIZE, TRANSCRIPT_MAX_PAGE_SIZE
 from . import __version__
 from .rpc import RpcError
 from .sessions import SessionManager, Conflict, UncertainOperation
@@ -641,9 +642,24 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
 
     @app.get("/api/v1/threads/{ident}", response_model=ThreadDetail)
     @app.get("/api/threads/{ident}", response_model=ThreadDetail)
-    async def detail(ident: str, request: Request):
+    async def detail(
+        ident: str,
+        request: Request,
+        itemLimit: int | None = Query(default=None, ge=1, le=TRANSCRIPT_MAX_PAGE_SIZE),
+    ):
         require_auth(request)
-        return thread(ident).detail()
+        return thread(ident).detail(itemLimit)
+
+    @app.get("/api/v1/threads/{ident}/transcript", response_model=TranscriptPage)
+    async def transcript(
+        ident: str,
+        request: Request,
+        cursor: str | None = Query(default=None, max_length=8192),
+        limit: int = Query(default=TRANSCRIPT_PAGE_SIZE, ge=1, le=TRANSCRIPT_MAX_PAGE_SIZE),
+    ):
+        require_auth(request)
+        thread(ident)
+        return await manager.transcript(ident, cursor, limit)
 
     @app.get("/api/v1/threads/{ident}/interactions")
     @app.get("/api/threads/{ident}/requests")

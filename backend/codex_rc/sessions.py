@@ -11,6 +11,7 @@ from .rpc import AppServer, RpcError
 from .domain import (
     MAX_TURNS,
     HISTORY_PAGE_SIZE,
+    TRANSCRIPT_PAGE_SIZE,
     SAVED_PAGE_SIZE,
     SAVED_SOURCES,
     MAX_TEXT,
@@ -549,6 +550,67 @@ class SessionManager:
                     item["truncatedOutput"] = True
                 items.append(item)
         return {"items": items, "nextCursor": result.get("nextCursor")}
+
+    async def transcript(self, ident: str, cursor: str | None, limit: int = TRANSCRIPT_PAGE_SIZE) -> dict:
+        """A bounded visible-item page across turns, using the official opaque item cursor."""
+        state = self.require(ident)
+        rpc = self.ensure_connected()
+        epoch = self.epoch
+        entries = []
+        seen_items = set()
+        seen_cursors = {cursor} if cursor else set()
+        next_cursor = cursor
+        # Upstream also includes items that this UI does not render (e.g. reasoning).
+        # Request only the remaining slots per call, so no visible item is lost at a page boundary.
+        # Bound calls for histories dominated by unsupported item types.
+        for _ in range(12):
+            result = await rpc.call(
+                "thread/items/list",
+                {
+                    "threadId": ident,
+                    "cursor": next_cursor,
+                    "limit": limit - len(entries),
+                    "sortDirection": "desc",
+                },
+            )
+            if epoch != self.epoch or self.states.get(ident) is not state:
+                raise Conflict("会话状态已变化。")
+            raw = result.get("data", [])
+            if len(raw) > limit - len(entries):
+                raise Conflict("后台返回的历史分页大小异常。")
+            for entry in raw:
+                turn_id = entry.get("turnId")
+                item = display_item(entry.get("item") or {})
+                if not turn_id or item is None or (turn_id, item["id"]) in seen_items:
+                    continue
+                seen_items.add((turn_id, item["id"]))
+                if entry.get("outputDeferred"):
+                    item["truncatedOutput"] = True
+                entries.append((turn_id, item, entry.get("startedAtMs")))
+            next_cursor = result.get("nextCursor")
+            if next_cursor in seen_cursors:
+                raise Conflict("历史记录分页游标未推进，请重新打开会话。")
+            if len(entries) >= limit or not next_cursor:
+                break
+            seen_cursors.add(next_cursor)
+        turns = {}
+        for turn_id, item, started_ms in reversed(entries):
+            cached = state.turns.get(turn_id, {})
+            turn = turns.setdefault(
+                turn_id,
+                {
+                    "id": turn_id,
+                    "status": cached.get("status") or "unknown",
+                    "startedAt": cached.get("startedAt")
+                    or (started_ms / 1000 if isinstance(started_ms, (int, float)) else None),
+                    "completedAt": cached.get("completedAt"),
+                    "items": [],
+                },
+            )
+            # Live items may contain more recent streaming content than the stored history.
+            latest = next((i for i in cached.get("items", []) if i["id"] == item["id"]), None)
+            turn["items"].append(latest or item)
+        return {"turns": list(turns.values()), "nextCursor": next_cursor}
 
     async def item_content(self, ident: str, turn_id: str, item_id: str, field: str, offset: int):
         state = self.require(ident)

@@ -53,6 +53,11 @@ class ThreadDetail(ThreadSummary):
     historyTruncated: bool = False
 
 
+class TranscriptPage(BaseModel):
+    turns: list[dict[str, Any]]
+    nextCursor: str | None = None
+
+
 class ErrorResponse(BaseModel):
     detail: str
     code: str

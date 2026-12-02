@@ -11,6 +11,8 @@ from uuid import uuid4
 
 MAX_TURNS = 24
 HISTORY_PAGE_SIZE = 20
+TRANSCRIPT_PAGE_SIZE = 30
+TRANSCRIPT_MAX_PAGE_SIZE = 50
 SAVED_PAGE_SIZE = 40
 SAVED_SOURCES = ["cli", "vscode", "exec", "appServer", "unknown"]
 MAX_TEXT = 30000
@@ -303,9 +305,30 @@ class ThreadState:
             pending.append(data)
         return pending
 
-    def detail(self) -> dict:
+    def recent_turns(self, limit: int) -> list[dict]:
+        """A bounded display-item window; never split a message into visual lines."""
+        turns = []
+        remaining = limit
+        for turn in reversed(list(self.turns.values())):
+            items = turn["items"]
+            if not items and turn["id"] != self.active_turn:
+                continue
+            if remaining <= 0:
+                break
+            tail = items[-remaining:]
+            turns.append(
+                {
+                    **turn,
+                    "items": tail,
+                    "truncatedItems": len(tail) < len(items) or turn.get("truncatedItems", False),
+                }
+            )
+            remaining -= len(tail)
+        return list(reversed(turns))
+
+    def detail(self, item_limit: int | None = None) -> dict:
         return self.summary() | {
-            "turns": list(self.turns.values()),
+            "turns": list(self.turns.values()) if item_limit is None else self.recent_turns(item_limit),
             "pending": self.public_pending(),
             "historyCursor": self.cursor,
             "historyTruncated": self.history_truncated,
