@@ -638,6 +638,46 @@
   background: var(--chat-inset-bg);
   text-decoration: none;
 }
+.session-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+}
+.session-view-toggle button {
+  color: var(--muted);
+  border-radius: 5px;
+  padding: 4px 5px;
+  min-height: 26px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.session-view-toggle button[aria-pressed='true'] {
+  color: var(--chat-link);
+  background: var(--accent-bg);
+  font-weight: 650;
+}
+.session-view-toggle button:hover:not([aria-pressed='true']) {
+  background: var(--chat-inset-bg);
+}
+.group-toolbar .time-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 32px;
+  padding: 4px 6px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.group-toolbar .time-sort:hover {
+  background: var(--chat-inset-bg);
+  color: var(--text);
+}
 .group-toolbar .reset-order {
   color: var(--muted);
 }

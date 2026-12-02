@@ -470,7 +470,12 @@ function sessionTime(t: ThreadSummary) {
   return t.lastInputAt ?? (t.status === 'notLoaded' ? (t.recencyAt ?? 0) : 0)
 }
 function compareInput(a: ThreadSummary, b: ThreadSummary) {
-  return sessionTime(b) - sessionTime(a) || a.id.localeCompare(b.id)
+  const left = sessionTime(a)
+  const right = sessionTime(b)
+  // Unknown history/input times remain last in either direction.
+  const known = Number(Boolean(right)) - Number(Boolean(left))
+  const direction = appearance.value.sessionSort === 'oldest' ? 1 : -1
+  return known || direction * (left - right) || a.id.localeCompare(b.id)
 }
 function compareSessions(a: ThreadSummary, b: ThreadSummary) {
   const attention = Number(b.needsAttention) - Number(a.needsAttention)
@@ -500,14 +505,17 @@ const filtered = computed(() =>
     })
     .sort(compareSessions),
 )
-const foldableGroups = computed(
+const layoutChoiceVisible = computed(
   () => filter.value === 'all' && !search.value.trim() && !directoryFilter.value,
+)
+const foldableGroups = computed(
+  () => layoutChoiceVisible.value && appearance.value.sessionLayout === 'directory',
 )
 const sections = computed(() =>
   buildSessionSections(filtered.value, directoryEntries.value, foldableGroups.value),
 )
-// Drag only within a group and priority tier. Other views may be incomplete
-// (hidden/search/filtered), so they cannot accidentally rewrite ordering.
+// Directory mode limits ordering to a directory; flat mode can order the
+// full visible list within a priority tier. Neither changes the actual cwd.
 const reorderEnabled = computed(() => permitted('manage') && filter.value === 'all' && !search.value.trim())
 const sessionDrag = ref<{ source: string; pointer: number; target: string | null; after: boolean } | null>(
   null,
@@ -517,7 +525,7 @@ function sameReorderTier(a: ThreadSummary, b: ThreadSummary) {
     !a.needsAttention &&
     !b.needsAttention &&
     isPinned(a.id) === isPinned(b.id) &&
-    directoryId(a.cwd) === directoryId(b.cwd)
+    (appearance.value.sessionLayout === 'flat' || directoryId(a.cwd) === directoryId(b.cwd))
   )
 }
 function reorderable(thread: ThreadSummary) {
@@ -586,6 +594,12 @@ function reorderByKey(id: string, delta: number) {
 watch(reorderEnabled, (enabled) => {
   if (!enabled) sessionDrag.value = null
 })
+watch(
+  () => appearance.value.sessionLayout,
+  () => {
+    sessionDrag.value = null
+  },
+)
 const isCollapsed = (id: string) => foldableGroups.value && prefs.value.collapsed.includes(collapseKey(id))
 const allGroupsCollapsed = computed(
   () => sections.value.length > 0 && sections.value.every((group) => isCollapsed(group.id)),
@@ -2104,6 +2118,43 @@ function queuedDone(text: string) {
         <span v-if="isSavedFilter">{{ filter === 'archived' ? '已归档' : '已保存 · 未加载' }}</span>
         <div class="list-actions" role="group" aria-label="会话整理操作">
           <button v-if="permitted('manage')" class="group-add" @click="showLibrary = true">批量整理</button>
+          <div v-if="layoutChoiceVisible" class="session-view-toggle" role="group" aria-label="会话显示方式">
+            <button
+              type="button"
+              :aria-pressed="appearance.sessionLayout === 'directory'"
+              title="按工作目录显示"
+              @click="appearance.sessionLayout = 'directory'"
+            >
+              按目录
+            </button>
+            <button
+              type="button"
+              :aria-pressed="appearance.sessionLayout === 'flat'"
+              title="不分组，平铺全部会话"
+              @click="appearance.sessionLayout = 'flat'"
+            >
+              不分组
+            </button>
+          </div>
+          <button
+            v-if="!isSavedFilter && !prefs.manualOrder.length"
+            type="button"
+            class="outline time-sort"
+            :aria-label="
+              appearance.sessionSort === 'recent'
+                ? '按最后一次输入时间排序：最近优先'
+                : '按最后一次输入时间排序：最早优先'
+            "
+            :title="
+              appearance.sessionSort === 'recent'
+                ? '最近输入优先，点击切换为最早输入优先'
+                : '最早输入优先，点击切换为最近输入优先'
+            "
+            @click="appearance.sessionSort = appearance.sessionSort === 'recent' ? 'oldest' : 'recent'"
+          >
+            {{ appearance.sessionSort === 'recent' ? '最近输入' : '最早输入' }}
+            <span aria-hidden="true">{{ appearance.sessionSort === 'recent' ? '↓' : '↑' }}</span>
+          </button>
           <button
             v-if="!isSavedFilter && prefs.manualOrder.length && permitted('manage')"
             class="group-add reset-order"
