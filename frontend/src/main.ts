@@ -4,4 +4,5 @@ import './style.css'
 import './theme.css'
 createApp(App).mount('#app')
 
-if ('serviceWorker' in navigator && window.isSecureContext) void navigator.serviceWorker.register('/sw.js').catch(() => {})
+if ('serviceWorker' in navigator && window.isSecureContext)
+  void navigator.serviceWorker.register('/sw.js').catch(() => {})

@@ -22,6 +22,8 @@ from .preferences import Preferences, PreferenceWrite
 from .events import state_event
 from .queue import NativeQueue
 from .notifications import Push, Subscription
+from .workspaces import Workspaces
+from .attachments import image_inputs
 from .schemas import StateResponse, ThreadDetail, SavedPage, OperationResponse
 from . import __version__
 from .rpc import RpcError
@@ -72,9 +74,14 @@ class QueueBody(OperationBody):
     order: list[str] | None = Field(default=None, max_length=500)
 
 
+class CreateThread(OperationBody):
+    workspaceId: str = Field(min_length=1, max_length=128)
+
+
 class Message(OperationBody):
     text: str = Field(min_length=1, max_length=16000)
     expectedTurnId: str | None = None
+    images: list[str] = Field(default_factory=list, max_length=2)
 
 
 class Interrupt(OperationBody):
@@ -92,6 +99,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     operations = Operations(auth)
     lifecycle = Lifecycle(manager)
     native_queue = NativeQueue(manager)
+    workspaces = Workspaces(manager, config.workspaces)
     usage = Usage(manager)
     preferences = Preferences(auth, manager, usage)
     push = Push(auth, manager, config.push_contact)
@@ -104,7 +112,8 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         push_task = None
         if autostart:
             manager.task = asyncio.create_task(manager.run())
-            if push.vapid:push_task = asyncio.create_task(push.run())
+            if push.vapid:
+                push_task = asyncio.create_task(push.run())
         try:
             yield
         finally:
@@ -117,7 +126,11 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
             auth.close()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=sorted({urlsplit(o).hostname for o in config.origins}), www_redirect=False)
+    app.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=sorted({urlsplit(o).hostname for o in config.origins}),
+        www_redirect=False,
+    )
     app.state.manager = manager
     app.state.auth = auth
 
@@ -126,20 +139,27 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         if request.method not in ("GET", "HEAD", "POST", "PATCH", "DELETE"):
             return JSONResponse({"detail": "Method not allowed"}, status_code=405)
         if request.method not in ("GET", "HEAD") and request.headers.get("origin") not in config.origins:
-            return JSONResponse({"detail": "Access from an untrusted origin is not allowed."}, status_code=403)
+            return JSONResponse(
+                {"detail": "Access from an untrusted origin is not allowed."}, status_code=403
+            )
         if request.method not in ("GET", "HEAD"):
             try:
                 length = int(request.headers.get("content-length", "0"))
             except ValueError:
                 return JSONResponse({"detail": "Invalid body length"}, status_code=400)
-            if length < 0 or length > 128 * 1024 or request.headers.get("transfer-encoding"):
+            max_body = 3 * 1024 * 1024 if request.url.path.endswith(("/message", "/messages")) else 128 * 1024
+            if length < 0 or length > max_body or request.headers.get("transfer-encoding"):
                 return JSONResponse({"detail": "Request body is too large"}, status_code=413)
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' " + " ".join(o.replace("https://", "wss://", 1) for o in config.origins) + "; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' "
+            + " ".join(o.replace("https://", "wss://", 1) for o in config.origins)
+            + "; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        )
         return response
 
     def require_auth(request: Request, permission: str = "read") -> Identity:
@@ -151,15 +171,19 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
             raise HTTPException(403, "当前设备没有此操作权限。")
         return identity
 
-    async def execute(request: Request, body: OperationBody, action: str, permission: str, perform, *, pending: bool = False):
+    async def execute(
+        request: Request, body: OperationBody, action: str, permission: str, perform, *, pending: bool = False
+    ):
         identity = require_auth(request, permission)
-        ident, previous = operations.begin(identity, body.operationId, action, body.model_dump(exclude_unset=True, exclude={"operationId"}))
+        ident, previous = operations.begin(
+            identity, body.operationId, action, body.model_dump(exclude_unset=True, exclude={"operationId"})
+        )
         if previous:
             if previous in ("confirmed", "awaiting_confirmation"):
-                return {"accepted": True, "operationId": ident, "state": previous}
+                return {"accepted": True, **operations.get(identity, ident)}
             raise HTTPException(409, "操作已提交或结果未知，请查询操作状态，不要重复提交。")
         try:
-            await perform(ident)
+            resource = await perform(ident)
         except (ConnectionError, TimeoutError, UncertainOperation, asyncio.CancelledError):
             operations.update(ident, "unknown")
             auth.audit(identity.device_id, action.split(":", 1)[0], "unknown")
@@ -171,7 +195,11 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         except Exception:
             operations.update(ident, "unknown")
             raise
-        operations.update(ident, "awaiting_confirmation" if pending else "confirmed")
+        operations.update(
+            ident,
+            "awaiting_confirmation" if pending else "confirmed",
+            resource if isinstance(resource, str) else None,
+        )
         result = operations.get(identity, ident)
         auth.audit(identity.device_id, action.split(":", 1)[0], result["state"])
         if result["state"] == "unknown":
@@ -186,24 +214,46 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request, exc):
-        return JSONResponse({"detail": exc.detail if isinstance(exc.detail, str) else "请求失败。", "code": f"HTTP_{exc.status_code}", "requestId": str(uuid4())}, status_code=exc.status_code, headers=exc.headers)
+        return JSONResponse(
+            {
+                "detail": exc.detail if isinstance(exc.detail, str) else "请求失败。",
+                "code": f"HTTP_{exc.status_code}",
+                "requestId": str(uuid4()),
+            },
+            status_code=exc.status_code,
+            headers=exc.headers,
+        )
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request, exc):
-        return JSONResponse({"detail": "请求格式不正确。", "code": "INVALID_REQUEST", "requestId": str(uuid4())}, status_code=422)
+        return JSONResponse(
+            {"detail": "请求格式不正确。", "code": "INVALID_REQUEST", "requestId": str(uuid4())},
+            status_code=422,
+        )
 
     @app.exception_handler(Conflict)
     async def conflict(request, exc):
-        return JSONResponse({"detail": str(exc), "code": "CONFLICT", "requestId": str(uuid4())}, status_code=409)
+        return JSONResponse(
+            {"detail": str(exc), "code": "CONFLICT", "requestId": str(uuid4())}, status_code=409
+        )
 
     @app.exception_handler(RpcError)
     async def rpc_error(request, exc):
-        return JSONResponse({"detail": f"Codex 未接受操作（错误码 {exc.code}）。请刷新状态或在原终端核对。"}, status_code=409)
+        return JSONResponse(
+            {"detail": f"Codex 未接受操作（错误码 {exc.code}）。请刷新状态或在原终端核对。"}, status_code=409
+        )
 
     @app.exception_handler(ConnectionError)
     @app.exception_handler(TimeoutError)
     async def disconnected(request, exc):
-        return JSONResponse({"detail": "后台连接异常，操作结果可能未知；请刷新核对，不要重复提交。", "code": "RESULT_UNKNOWN", "requestId": str(uuid4())}, status_code=503)
+        return JSONResponse(
+            {
+                "detail": "后台连接异常，操作结果可能未知；请刷新核对，不要重复提交。",
+                "code": "RESULT_UNKNOWN",
+                "requestId": str(uuid4()),
+            },
+            status_code=503,
+        )
 
     @app.get("/api/health")
     async def health():
@@ -215,25 +265,54 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
 
     @app.get("/api/v1/health/ready")
     async def ready():
-        return JSONResponse({"status": "ready" if manager.connected and manager.synchronized else "unavailable"}, status_code=200 if manager.connected and manager.synchronized else 503)
+        return JSONResponse(
+            {"status": "ready" if manager.connected and manager.synchronized else "unavailable"},
+            status_code=200 if manager.connected and manager.synchronized else 503,
+        )
 
     @app.get("/api/v1/diagnostics")
     async def diagnostics(request: Request):
         require_auth(request, "devices")
-        return {"version": __version__, "connected": manager.connected, "synchronized": manager.synchronized, "epoch": manager.epoch, "revision": manager.revision, "threads": len(manager.states)}
+        return {
+            "version": __version__,
+            "connected": manager.connected,
+            "synchronized": manager.synchronized,
+            "epoch": manager.epoch,
+            "revision": manager.revision,
+            "threads": len(manager.states),
+        }
 
     @app.get("/api/v1/auth/session")
     @app.get("/api/session")
     async def session(request: Request):
         identity = auth.identity(request.cookies.get(COOKIE))
-        return {"authenticated": identity is not None, **({"deviceId": identity.device_id, "role": identity.role, "permissions": sorted(ROLES[identity.role])} if identity else {})}
+        return {
+            "authenticated": identity is not None,
+            **(
+                {
+                    "deviceId": identity.device_id,
+                    "role": identity.role,
+                    "permissions": sorted(ROLES[identity.role]),
+                }
+                if identity
+                else {}
+            ),
+        }
 
     @app.post("/api/v1/auth/login")
     @app.post("/api/login")
     async def login(body: Login):
         token = auth.login(body.password.get_secret_value(), body.remember, body.label)
         res = JSONResponse({"authenticated": True})
-        res.set_cookie(COOKIE, token, max_age=REMEMBER_SECONDS if body.remember else SESSION_SECONDS, secure=True, httponly=True, samesite="strict", path="/")
+        res.set_cookie(
+            COOKIE,
+            token,
+            max_age=REMEMBER_SECONDS if body.remember else SESSION_SECONDS,
+            secure=True,
+            httponly=True,
+            samesite="strict",
+            path="/",
+        )
         return res
 
     @app.post("/api/v1/devices/pairings")
@@ -245,7 +324,15 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     async def redeem(body: Redeem):
         token = auth.redeem(body.code.get_secret_value(), body.remember)
         res = JSONResponse({"authenticated": True})
-        res.set_cookie(COOKIE, token, max_age=REMEMBER_SECONDS if body.remember else SESSION_SECONDS, secure=True, httponly=True, samesite="strict", path="/")
+        res.set_cookie(
+            COOKIE,
+            token,
+            max_age=REMEMBER_SECONDS if body.remember else SESSION_SECONDS,
+            secure=True,
+            httponly=True,
+            samesite="strict",
+            path="/",
+        )
         return res
 
     @app.get("/api/v1/devices")
@@ -255,8 +342,8 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
 
     @app.delete("/api/v1/devices/{device}")
     async def revoke(device: str, request: Request):
-        require_auth(request, "devices")
-        auth.revoke(device)
+        identity = require_auth(request, "devices")
+        auth.revoke(device, identity.device_id)
         push.revoke(device)
         manager.changed()
         return {"accepted": True}
@@ -269,7 +356,8 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     @app.post("/api/logout")
     async def logout(request: Request):
         identity = auth.identity(request.cookies.get(COOKIE))
-        if identity:push.revoke(identity.device_id)
+        if identity:
+            push.revoke(identity.device_id)
         auth.logout(request.cookies.get(COOKIE))
         manager.changed()
         res = JSONResponse({"authenticated": False})
@@ -282,14 +370,16 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
 
     @app.post("/api/v1/push")
     async def push_subscribe(body: Subscription, request: Request):
-        identity=require_auth(request)
-        try:return push.subscribe(identity,body)
-        except ValueError as exc:raise HTTPException(422,str(exc)) from None
+        identity = require_auth(request)
+        try:
+            return push.subscribe(identity, body)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
 
     @app.delete("/api/v1/push")
     async def push_unsubscribe(request: Request):
         push.revoke(require_auth(request).device_id)
-        return {"accepted":True}
+        return {"accepted": True}
 
     @app.get("/api/v1/preferences")
     async def read_preferences(request: Request):
@@ -300,13 +390,18 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
 
     @app.patch("/api/v1/preferences")
     async def write_preferences(body: PreferenceWrite, request: Request):
-        require_auth(request,"manage")
+        require_auth(request, "manage")
         return await preferences.write(body)
 
     @app.get("/api/v1/capabilities")
     async def capabilities(request: Request):
         identity = require_auth(request)
-        return {"version": __version__, "protocolTarget": "0.173.0", "permissions": sorted(ROLES[identity.role]), "connected": manager.connected and manager.synchronized}
+        return {
+            "version": __version__,
+            "protocolTarget": "0.173.0",
+            "permissions": sorted(ROLES[identity.role]),
+            "connected": manager.connected and manager.synchronized,
+        }
 
     @app.get("/api/v1/state", response_model=StateResponse)
     @app.get("/api/state", response_model=StateResponse)
@@ -320,8 +415,36 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         require_auth(request)
         return await manager.scan()
 
+    @app.get("/api/v1/workspaces")
+    async def workspace_list(request: Request):
+        require_auth(request, "manage")
+        return {"items": workspaces.catalog()}
+
+    @app.post("/api/v1/threads", response_model=OperationResponse)
+    async def create_thread(body: CreateThread, request: Request):
+        return await execute(
+            request, body, "thread.create", "manage", lambda op: workspaces.start(body.workspaceId)
+        )
+
+    @app.get("/api/v1/threads/{ident}/children")
+    async def children(ident: str, request: Request):
+        require_auth(request)
+        thread(ident)
+        return await workspaces.children(ident)
+
+    @app.get("/api/v1/threads/{ident}/goal")
+    async def goal(ident: str, request: Request):
+        require_auth(request)
+        thread(ident)
+        return await workspaces.goal(ident)
+
     @app.get("/api/v1/threads", response_model=SavedPage)
-    async def catalog(request: Request, kind: str = Query(default="loaded", pattern="^(loaded|history|archived)$"), cursor: str | None = Query(default=None,max_length=8192), search: str = Query(default="",max_length=200)):
+    async def catalog(
+        request: Request,
+        kind: str = Query(default="loaded", pattern="^(loaded|history|archived)$"),
+        cursor: str | None = Query(default=None, max_length=8192),
+        search: str = Query(default="", max_length=200),
+    ):
         require_auth(request)
         if kind == "loaded":
             return {"threads": manager.state()["threads"], "nextCursor": None}
@@ -329,8 +452,11 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
 
     @app.get("/api/v1/saved-threads", response_model=SavedPage)
     @app.get("/api/saved-threads", response_model=SavedPage)
-    async def saved_threads(request: Request, cursor: str | None = Query(default=None, max_length=8192),
-                            search: str = Query(default="", max_length=200)):
+    async def saved_threads(
+        request: Request,
+        cursor: str | None = Query(default=None, max_length=8192),
+        search: str = Query(default="", max_length=200),
+    ):
         require_auth(request)
         return await manager.saved_threads(cursor, search)
 
@@ -350,12 +476,16 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
             raise HTTPException(422, "永久删除需要确认原会话 ID。")
         if action == "rename" and not (body.name or "").strip():
             raise HTTPException(422, "请输入会话名称。")
+
         async def perform(op):
             try:
-                await lifecycle.change(ident, action, archived=body.archived, name=body.name.strip() if body.name else None)
+                await lifecycle.change(
+                    ident, action, archived=body.archived, name=body.name.strip() if body.name else None
+                )
             except KeyError:
                 raise HTTPException(404, "会话不可用。") from None
-        return await execute(request, body, action+":"+ident, permission, perform)
+
+        return await execute(request, body, action + ":" + ident, permission, perform)
 
     @app.patch("/api/v1/threads/{ident}", response_model=OperationResponse)
     async def rename(ident: str, body: LifecycleBody, request: Request):
@@ -363,23 +493,47 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
 
     @app.post("/api/v1/threads/{ident}/archive", response_model=OperationResponse)
     async def archive(ident: str, body: LifecycleBody, request: Request):
-        if body.archived: raise HTTPException(422, "会话已归档。")
+        if body.archived:
+            raise HTTPException(422, "会话已归档。")
         return await lifecycle_operation(ident, "archive", body, request)
 
     @app.post("/api/v1/threads/{ident}/unarchive", response_model=OperationResponse)
     async def unarchive(ident: str, body: LifecycleBody, request: Request):
-        if not body.archived: raise HTTPException(422, "请选择已归档会话。")
+        if not body.archived:
+            raise HTTPException(422, "请选择已归档会话。")
         return await lifecycle_operation(ident, "unarchive", body, request)
 
     @app.delete("/api/v1/threads/{ident}", response_model=OperationResponse)
     async def delete(ident: str, body: LifecycleBody, request: Request):
         return await lifecycle_operation(ident, "delete", body, request)
 
+    @app.get("/api/v1/threads/{ident}/turns/{turn_id}/items")
+    async def earlier_items(
+        ident: str,
+        turn_id: str,
+        request: Request,
+        anchor: str | None = Query(default=None, max_length=128),
+        cursor: str | None = Query(default=None, max_length=8192),
+    ):
+        require_auth(request)
+        thread(ident)
+        return await manager.earlier_items(ident, turn_id, anchor, cursor)
+
     @app.get("/api/v1/threads/{ident}/items/{item_id}")
-    async def item_content(ident:str,item_id:str,request:Request,turnId:str=Query(min_length=1,max_length=128),field:str=Query(default="text",pattern="^(text|output)$"),offset:int=Query(default=0,ge=0,le=10000000)):
-        require_auth(request);thread(ident)
-        try:return await manager.item_content(ident,turnId,item_id,field,offset)
-        except KeyError:raise HTTPException(404,"内容不可用。") from None
+    async def item_content(
+        ident: str,
+        item_id: str,
+        request: Request,
+        turnId: str = Query(min_length=1, max_length=128),
+        field: str = Query(default="text", pattern="^(text|output)$"),
+        offset: int = Query(default=0, ge=0, le=10000000),
+    ):
+        require_auth(request)
+        thread(ident)
+        try:
+            return await manager.item_content(ident, turnId, item_id, field, offset)
+        except KeyError:
+            raise HTTPException(404, "内容不可用。") from None
 
     @app.get("/api/v1/threads/{ident}/queue")
     async def list_queue(ident: str, request: Request):
@@ -388,31 +542,39 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         return await native_queue.list(ident)
 
     async def queue_change(ident, action, body, request, item_id=None):
-        require_auth(request,"message")
+        require_auth(request, "message")
         thread(ident)
-        if action=="reorder" and body.order is None:
-            raise HTTPException(422,"缺少队列顺序。")
-        return await execute(request,body,f"queue.{action}:{ident}:{item_id or ''}","message",lambda op:native_queue.change(ident,action,op,text=body.text,item_id=item_id or body.itemId,order=body.order))
+        if action == "reorder" and body.order is None:
+            raise HTTPException(422, "缺少队列顺序。")
+        return await execute(
+            request,
+            body,
+            f"queue.{action}:{ident}:{item_id or ''}",
+            "message",
+            lambda op: native_queue.change(
+                ident, action, op, text=body.text, item_id=item_id or body.itemId, order=body.order
+            ),
+        )
 
-    @app.post("/api/v1/threads/{ident}/queue",response_model=OperationResponse)
+    @app.post("/api/v1/threads/{ident}/queue", response_model=OperationResponse)
     async def queue_add(ident: str, body: QueueBody, request: Request):
-        return await queue_change(ident,"add",body,request)
+        return await queue_change(ident, "add", body, request)
 
-    @app.post("/api/v1/threads/{ident}/queue/reorder",response_model=OperationResponse)
+    @app.post("/api/v1/threads/{ident}/queue/reorder", response_model=OperationResponse)
     async def queue_reorder(ident: str, body: QueueBody, request: Request):
-        return await queue_change(ident,"reorder",body,request)
+        return await queue_change(ident, "reorder", body, request)
 
-    @app.post("/api/v1/threads/{ident}/queue/start",response_model=OperationResponse)
+    @app.post("/api/v1/threads/{ident}/queue/start", response_model=OperationResponse)
     async def queue_start(ident: str, body: QueueBody, request: Request):
-        return await queue_change(ident,"start",body,request)
+        return await queue_change(ident, "start", body, request)
 
-    @app.patch("/api/v1/threads/{ident}/queue/{item_id}",response_model=OperationResponse)
+    @app.patch("/api/v1/threads/{ident}/queue/{item_id}", response_model=OperationResponse)
     async def queue_update(ident: str, item_id: str, body: QueueBody, request: Request):
-        return await queue_change(ident,"update",body,request,item_id)
+        return await queue_change(ident, "update", body, request, item_id)
 
-    @app.delete("/api/v1/threads/{ident}/queue/{item_id}",response_model=OperationResponse)
+    @app.delete("/api/v1/threads/{ident}/queue/{item_id}", response_model=OperationResponse)
     async def queue_delete(ident: str, item_id: str, body: QueueBody, request: Request):
-        return await queue_change(ident,"delete",body,request,item_id)
+        return await queue_change(ident, "delete", body, request, item_id)
 
     @app.get("/api/v1/threads/{ident}/models")
     async def models(ident: str, request: Request):
@@ -424,16 +586,21 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     async def read_settings(ident: str, request: Request):
         require_auth(request)
         summary = thread(ident).summary()
-        return {k:summary.get(k) for k in ("model","modelProvider","reasoningEffort","serviceTier","actualModel")}
+        return {
+            k: summary.get(k)
+            for k in ("model", "modelProvider", "reasoningEffort", "serviceTier", "actualModel")
+        }
 
     @app.patch("/api/v1/threads/{ident}/settings", response_model=OperationResponse)
     async def settings(ident: str, body: SettingsBody, request: Request):
         require_auth(request, "model")
         thread(ident)
-        fields = body.model_dump(exclude_unset=True,exclude={"operationId"})
+        fields = body.model_dump(exclude_unset=True, exclude={"operationId"})
         if "model" in fields and fields["model"] is None or "effort" in fields and fields["effort"] is None:
-            raise HTTPException(422,"模型与推理强度不能设为空。")
-        return await execute(request,body,"settings:"+ident,"model",lambda op:usage.change(ident,fields))
+            raise HTTPException(422, "模型与推理强度不能设为空。")
+        return await execute(
+            request, body, "settings:" + ident, "model", lambda op: usage.change(ident, fields)
+        )
 
     @app.get("/api/v1/account")
     async def account(request: Request):
@@ -465,7 +632,9 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
 
     @app.get("/api/v1/threads/{ident}/turns")
     @app.get("/api/threads/{ident}/history")
-    async def history(ident: str, request: Request, cursor: str | None = Query(default=None, max_length=8192)):
+    async def history(
+        ident: str, request: Request, cursor: str | None = Query(default=None, max_length=8192)
+    ):
         require_auth(request)
         thread(ident)
         return await manager.history(ident, cursor)
@@ -477,21 +646,49 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         thread(ident)
         if not body.text.strip():
             raise HTTPException(400, "请输入消息。")
-        return await execute(request, body, f"message:{ident}", "message", lambda op: manager.send_message(ident, body.text, body.expectedTurnId, op))
+
+        async def send(op):
+            if not body.images:
+                return await manager.send_message(ident, body.text, body.expectedTurnId, op)
+            catalog = await usage.models(ident)
+            model = thread(ident).summary()["model"]
+            available = next((item for item in catalog["items"] if item["model"] == model), None)
+            if not available or "image" not in available.get("inputModalities", []):
+                raise Conflict("当前模型图片输入能力不可用。")
+            try:
+                images = await asyncio.to_thread(image_inputs, body.images)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from None
+            return await manager.send_message(ident, body.text, body.expectedTurnId, op, images)
+
+        return await execute(request, body, f"message:{ident}", "message", send)
 
     @app.post("/api/v1/threads/{ident}/interrupt", response_model=OperationResponse)
     @app.post("/api/threads/{ident}/interrupt", response_model=OperationResponse)
     async def interrupt(ident: str, body: Interrupt, request: Request):
         require_auth(request, "message")
         thread(ident)
-        return await execute(request, body, f"interrupt:{ident}", "message", lambda op: manager.interrupt(ident, body.expectedTurnId))
+        return await execute(
+            request,
+            body,
+            f"interrupt:{ident}",
+            "message",
+            lambda op: manager.interrupt(ident, body.expectedTurnId),
+        )
 
     @app.post("/api/v1/threads/{ident}/interactions/{key}/responses", response_model=OperationResponse)
     @app.post("/api/threads/{ident}/requests/{key}/answer", response_model=OperationResponse)
     async def answer(ident: str, key: str, body: Answer, request: Request):
         require_auth(request, "approve")
         thread(ident)
-        return await execute(request, body, f"answer:{ident}:{key}", "approve", lambda op: manager.answer(ident, key, body.choice, body.answers, op), pending=True)
+        return await execute(
+            request,
+            body,
+            f"answer:{ident}:{key}",
+            "approve",
+            lambda op: manager.answer(ident, key, body.choice, body.answers, op),
+            pending=True,
+        )
 
     @app.websocket("/api/v1/events")
     @app.websocket("/api/events")
@@ -512,7 +709,9 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         try:
             while auth.valid(token):
                 changed = asyncio.create_task(queue.get())
-                done, _ = await asyncio.wait({receive, changed}, timeout=5, return_when=asyncio.FIRST_COMPLETED)
+                done, _ = await asyncio.wait(
+                    {receive, changed}, timeout=5, return_when=asyncio.FIRST_COMPLETED
+                )
                 if receive in done:
                     changed.cancel()
                     await asyncio.gather(changed, return_exceptions=True)
@@ -523,7 +722,11 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
                 if not auth.valid(token):
                     break
                 current = manager.state()
-                payload = state_event(previous, current) if ws.url.path == "/api/v1/events" else {"type": "changed", "revision": manager.revision, "epoch": manager.epoch}
+                payload = (
+                    state_event(previous, current)
+                    if ws.url.path == "/api/v1/events"
+                    else {"type": "changed", "revision": manager.revision, "epoch": manager.epoch}
+                )
                 await asyncio.wait_for(ws.send_json(payload), timeout=5)
                 previous = current
         except (WebSocketDisconnect, RuntimeError, OSError, TimeoutError):
@@ -542,21 +745,35 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
 
     @app.get("/manifest.webmanifest")
     async def manifest():
-        return FileResponse(config.frontend / "manifest.webmanifest",media_type="application/manifest+json") if (config.frontend / "manifest.webmanifest").is_file() else JSONResponse({},status_code=404)
+        return (
+            FileResponse(config.frontend / "manifest.webmanifest", media_type="application/manifest+json")
+            if (config.frontend / "manifest.webmanifest").is_file()
+            else JSONResponse({}, status_code=404)
+        )
 
     @app.get("/sw.js")
     async def service_worker():
-        return FileResponse(config.frontend / "sw.js",media_type="application/javascript") if (config.frontend / "sw.js").is_file() else JSONResponse({},status_code=404)
+        return (
+            FileResponse(config.frontend / "sw.js", media_type="application/javascript")
+            if (config.frontend / "sw.js").is_file()
+            else JSONResponse({}, status_code=404)
+        )
 
     @app.get("/icons/{name}")
     async def icons(name: str):
-        if name not in {"icon.svg","icon-192.png","icon-512.png"} or not (config.frontend / "icons" / name).is_file():raise HTTPException(404)
+        if (
+            name not in {"icon.svg", "icon-192.png", "icon-512.png"}
+            or not (config.frontend / "icons" / name).is_file()
+        ):
+            raise HTTPException(404)
         return FileResponse(config.frontend / "icons" / name)
 
     @app.get("/")
     async def index():
         if not (config.frontend / "index.html").is_file():
-            return JSONResponse({"detail": "Build the frontend first: npm --prefix frontend run build"}, status_code=503)
+            return JSONResponse(
+                {"detail": "Build the frontend first: npm --prefix frontend run build"}, status_code=503
+            )
         return FileResponse(config.frontend / "index.html")
 
     return app

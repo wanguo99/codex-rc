@@ -1,15 +1,64 @@
 <script setup lang="ts">
 import type { ThreadSummary } from './types'
-defineProps<{thread:ThreadSummary;selected:boolean;pinned:boolean;hidden:boolean;unread:boolean;initials:string;project:string;statusText:string;time:string;menuOpen:boolean}>()
-const emit=defineEmits<{select:[];quick:[MouseEvent];menu:[MouseEvent]}>()
+defineProps<{
+  thread: ThreadSummary
+  selected: boolean
+  pinned: boolean
+  hidden: boolean
+  unread: boolean
+  initials: string
+  project: string
+  statusText: string
+  time: string
+  menuOpen: boolean
+}>()
+const emit = defineEmits<{ select: []; quick: [MouseEvent]; menu: [MouseEvent] }>()
 </script>
 <template>
-<div class="thread-entry" :data-thread-id="thread.id" :class="{selected}">
-  <button class="thread-row" :class="{selected}" @click="emit('select')">
-    <span class="avatar" :class="{'avatar-attention':thread.needsAttention}">{{initials}}<span class="avatar-status" :class="thread.needsAttention?'waiting':thread.status==='active'?'running':'idle'"></span></span>
-    <span class="thread-text"><span class="thread-title"><span v-if="pinned" class="pin-mark" title="已置顶">◆</span>{{thread.title}}</span><span class="thread-project">{{project}} · {{statusText}}<span v-if="hidden"> · 已隐藏</span></span><span v-if="thread.lastMessage?.preview" class="thread-preview">{{thread.lastMessage.role==='user'?'你：':''}}{{thread.lastMessage.preview}}</span></span>
-    <span class="row-end"><span class="time">{{time}}</span><span class="row-badges"><span v-if="unread" class="unread-dot" aria-label="未读消息"></span><span v-if="thread.needsAttention" class="red-dot big" aria-label="等待交互"></span></span></span>
-  </button>
-  <div class="row-tools"><button v-if="thread.needsAttention" class="quick-key" title="不进入会话，快捷处理交互" :aria-label="'快捷处理 '+thread.title" @click="emit('quick',$event)">↵</button><button class="row-more" title="会话管理" aria-haspopup="dialog" :aria-expanded="menuOpen" :aria-label="'管理 '+thread.title" @click="emit('menu',$event)">···</button></div>
-</div>
+  <div class="thread-entry" :data-thread-id="thread.id" :class="{ selected }">
+    <button class="thread-row" :class="{ selected }" @click="emit('select')">
+      <span class="avatar" :class="{ 'avatar-attention': thread.needsAttention }"
+        >{{ initials
+        }}<span
+          class="avatar-status"
+          :class="thread.needsAttention ? 'waiting' : thread.status === 'active' ? 'running' : 'idle'"
+        ></span
+      ></span>
+      <span class="thread-text"
+        ><span class="thread-title"
+          ><span v-if="pinned" class="pin-mark" title="已置顶">◆</span>{{ thread.title }}</span
+        ><span class="thread-project"
+          >{{ project }} · {{ statusText }}<span v-if="hidden"> · 已隐藏</span></span
+        ><span v-if="thread.lastMessage?.preview" class="thread-preview"
+          >{{ thread.lastMessage.role === 'user' ? '你：' : '' }}{{ thread.lastMessage.preview }}</span
+        ></span
+      >
+      <span class="row-end"
+        ><span class="time">{{ time }}</span
+        ><span class="row-badges"
+          ><span v-if="unread" class="unread-dot" aria-label="未读消息"></span
+          ><span v-if="thread.needsAttention" class="red-dot big" aria-label="等待交互"></span></span
+      ></span>
+    </button>
+    <div class="row-tools">
+      <button
+        v-if="thread.needsAttention"
+        class="quick-key"
+        title="不进入会话，快捷处理交互"
+        :aria-label="'快捷处理 ' + thread.title"
+        @click="emit('quick', $event)"
+      >
+        ↵</button
+      ><button
+        class="row-more"
+        title="会话管理"
+        aria-haspopup="dialog"
+        :aria-expanded="menuOpen"
+        :aria-label="'管理 ' + thread.title"
+        @click="emit('menu', $event)"
+      >
+        ···
+      </button>
+    </div>
+  </div>
 </template>

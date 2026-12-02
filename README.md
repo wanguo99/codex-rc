@@ -4,7 +4,7 @@ Codex RC（Remote Control）是一个面向 Linux 的自托管 Codex CLI Web 远
 
 用户继续在 Linux 终端中正常运行 `codex`，并通过手机或电脑浏览器辅助管理已经运行的会话。Web 客户端采用即时通讯软件式的会话列表与聊天交互模式，不替代原生 Codex CLI。
 
-> 当前状态：0.5.0 开发验证版。已实现共享 App Server 接入、会话列表及整理、历史会话后台恢复、消息历史分页、实时事件、Markdown/代码展示、文本输入、列表快捷交互、人工审批、结构化问题组件和 HTTPS 登录。已针对 Codex CLI 0.173.0 进行真实会话与隔离自动化测试；开发部署支持通过会话允许列表限定联调范围；当前开发机经用户授权已启用全部独立运行会话扫描。
+> 当前状态：0.6.0 开发验证版。已实现共享 App Server 接入、会话列表及整理、历史会话后台恢复、消息历史分页、实时事件、Markdown/代码展示、文本输入、列表快捷交互、人工审批、结构化问题组件和 HTTPS 登录。已针对 Codex CLI 0.173.0 进行真实会话与隔离自动化测试；开发部署支持通过会话允许列表限定联调范围；当前开发机经用户授权已启用全部独立运行会话扫描。
 
 ## 核心目标
 
@@ -185,6 +185,25 @@ npm --prefix frontend run test:browser
 聊天输入区的“队列”读取 Codex 原生待执行消息，支持加入、编辑文本项、移除、排序及对空闲会话明确开始队列任务；当前会话的普通发送和补充指令不变。RC 不建立独立自动执行队列。含附件、超长或不完整的队列消息不允许通过文本编辑覆盖。新增代码高亮、工具耗时和截断提示，长内容可通过已授权 Thread 的 `thread/items/read` 分段加载。
 
 Manifest 和 Service Worker 支持安装为 Web App；仅缓存公共壳及静态资源，不缓存 API 或排队离线执行操作。后台 Web Push 可选开启：为 RC 服务配置 `CODEX_RC_PUSH_CONTACT`（有效的 `mailto:` 或 HTTPS 联系 URI），通过可信 HTTPS 浏览器在通知设置中明确订阅。VAPID 私钥及订阅仅存 RC 私有数据库；通知不含会话正文，支持免打扰、单会话静音、撤销设备/退出后停止通知。仅支持明确允许的浏览器推送服务；未配置、浏览器不支持时正常降级。实际外部推送和手机安装仍需专项验证，不默认发送任何通知。
+
+## 扩展会话能力及运维（0.6.0）
+
+所有者可从当前已授权会话的现有工作目录或显式 `CODEX_RC_WORKSPACES`（Linux 以冒号分隔的绝对目录）选择项目，新建空白 Thread，不自动创建任务或改变安全配置；使用允许列表的联调模式禁用新建。会话列表提供项目筛选及按项目整理未分组会话；聊天支持最多两张各 1 MB 的 PNG/JPEG/WebP 图片（服务端验证、重新编码并移除元数据，只提供内存图片输入，不接受任意 URL 或路径）。模型必须声明支持图片；队列仍为文本管理。会话详情展示目标及已授权子会话、按需载入本轮较早内容和明确导出已加载消息，不独立接管子 Agent。额度详情展示后台提供的近期 Token 统计。
+
+正式用户服务管理命令（安装使用已提交的源码、原子版本指针与锁定依赖，在干净构建后注册独立 `codex-rc.service`）：
+
+```bash
+./scripts/codex-rc version
+./scripts/codex-rc doctor
+./scripts/codex-rc install --dry-run
+./scripts/codex-rc install
+codex-rc start
+codex-rc status
+codex-rc update --source <本地源码仓库>
+codex-rc rollback
+```
+
+安装不会停止现有开发服务、共享 Codex Daemon 或 FRPC；若 6201 已占用，`start` 明确失败。配置仍由私有目录及可选 `~/.config/codex-rc/service.env` 管理。构建版本在 `$XDG_DATA_HOME/codex-rc/releases`（默认 XDG 用户路径），更新前备份 RC 私有数据库，切换失败尽可能还原旧版本。`uninstall --yes` 只移除受管理的 RC 服务注册，保留私有数据。实际安装及生产迁移需另行明确进行，不与当前开发服务同时争抢端口。
 
 ## 开发计划
 

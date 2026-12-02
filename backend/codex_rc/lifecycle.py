@@ -1,11 +1,18 @@
 """Official, user-initiated thread lifecycle operations only."""
+
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
 from .sessions import SessionManager, Conflict, UncertainOperation, SAVED_SOURCES
 
-DESCENDANT_SOURCES = SAVED_SOURCES + ["subAgent", "subAgentReview", "subAgentCompact", "subAgentThreadSpawn", "subAgentOther"]
+DESCENDANT_SOURCES = SAVED_SOURCES + [
+    "subAgent",
+    "subAgentReview",
+    "subAgentCompact",
+    "subAgentThreadSpawn",
+    "subAgentOther",
+]
 
 
 @asynccontextmanager
@@ -43,7 +50,11 @@ class Lifecycle:
             raise Conflict("正在执行或等待交互的会话不可移除。")
         meta = (await rpc.call("thread/read", {"threadId": ident, "includeTurns": False})).get("thread", {})
         status = meta.get("status") or {}
-        if meta.get("id") != ident or status.get("type") not in {"idle", "notLoaded"} or status.get("activeFlags"):
+        if (
+            meta.get("id") != ident
+            or status.get("type") not in {"idle", "notLoaded"}
+            or status.get("activeFlags")
+        ):
             raise Conflict("会话状态未知或仍在运行，无法移除。")
         # Check descendants rather than assuming an idle parent implies idle children.
         cursor = None
@@ -52,11 +63,25 @@ class Lifecycle:
             cursor = None
             seen.clear()
             while True:
-                result = await rpc.call("thread/list", {"ancestorThreadId": ident, "archived": archived_children,
-                    "currentAccountOnly": True, "sourceKinds": DESCENDANT_SOURCES, "modelProviders": [], "limit": 100, "cursor": cursor})
+                result = await rpc.call(
+                    "thread/list",
+                    {
+                        "ancestorThreadId": ident,
+                        "archived": archived_children,
+                        "currentAccountOnly": True,
+                        "sourceKinds": DESCENDANT_SOURCES,
+                        "modelProviders": [],
+                        "limit": 100,
+                        "cursor": cursor,
+                    },
+                )
                 for child in result.get("data", []):
                     child_status = child.get("status") or {}
-                    if not m.allowed(child.get("id", "")) or child_status.get("type") not in {"idle", "notLoaded"} or child_status.get("activeFlags"):
+                    if (
+                        not m.allowed(child.get("id", ""))
+                        or child_status.get("type") not in {"idle", "notLoaded"}
+                        or child_status.get("activeFlags")
+                    ):
                         raise Conflict("派生会话仍在执行、状态未知或超出授权范围。")
                 cursor = result.get("nextCursor")
                 if not cursor:
@@ -65,7 +90,47 @@ class Lifecycle:
                     raise Conflict("派生会话列表不完整，无法安全移除。")
                 seen.add(cursor)
 
-    async def change(self, ident: str, action: str, *, archived: bool = False, name: str | None = None) -> None:
+    async def check_loaded_descendants(self, ident: str, rpc):
+        # Persisted ancestry may omit a just-spawned child. Inspect loaded metadata only, never its transcript.
+        loaded = {}
+        cursor = None
+        seen = set()
+        while True:
+            page = await rpc.call("thread/loaded/list", {"limit": 100, "cursor": cursor})
+            for child_id in page.get("data", []):
+                if child_id == ident:
+                    continue
+                meta = (await rpc.call("thread/read", {"threadId": child_id, "includeTurns": False})).get(
+                    "thread", {}
+                )
+                if meta.get("id") != child_id:
+                    raise Conflict("已加载会话状态无法完整核对。")
+                loaded[child_id] = meta
+            cursor = page.get("nextCursor")
+            if not cursor:
+                break
+            if cursor in seen or len(loaded) > 500:
+                raise Conflict("已加载会话范围异常。")
+            seen.add(cursor)
+        for child_id, meta in loaded.items():
+            parent = meta.get("parentThreadId")
+            visited = set()
+            while parent and parent not in visited:
+                if parent == ident:
+                    status = meta.get("status") or {}
+                    if (
+                        not self.manager.allowed(child_id)
+                        or status.get("type") not in {"idle", "notLoaded"}
+                        or status.get("activeFlags")
+                    ):
+                        raise Conflict("派生会话仍在执行或超出授权范围。")
+                    break
+                visited.add(parent)
+                parent = (loaded.get(parent) or {}).get("parentThreadId")
+
+    async def change(
+        self, ident: str, action: str, *, archived: bool = False, name: str | None = None
+    ) -> None:
         m = self.manager
         async with m.scan_lock:
             state = m.states.get(ident)
@@ -74,16 +139,32 @@ class Lifecycle:
                 await self.find(ident, archived)
                 if action in {"archive", "delete"}:
                     await self.safe_to_remove(ident, archived, rpc)
+                    await self.check_loaded_descendants(ident, rpc)
                 if action in {"archive", "delete"}:
-                    latest = (await rpc.call("thread/read", {"threadId": ident, "includeTurns": False})).get("thread", {})
+                    latest = (await rpc.call("thread/read", {"threadId": ident, "includeTurns": False})).get(
+                        "thread", {}
+                    )
                     latest_status = latest.get("status") or {}
-                    if latest.get("id") != ident or latest_status.get("type") not in {"idle", "notLoaded"} or latest_status.get("activeFlags"):
+                    if (
+                        latest.get("id") != ident
+                        or latest_status.get("type") not in {"idle", "notLoaded"}
+                        or latest_status.get("activeFlags")
+                    ):
                         raise Conflict("会话状态已变化，无法移除。")
                 if m.epoch != epoch or (state is not None and m.states.get(ident) is not state):
                     raise Conflict("会话或账户状态已变化。")
-                if action in {"archive", "delete"} and state and (state.pending or state.active_turn or state.pending_uncertain):
+                if (
+                    action in {"archive", "delete"}
+                    and state
+                    and (state.pending or state.active_turn or state.pending_uncertain)
+                ):
                     raise Conflict("会话状态已变化，无法移除。")
-                methods = {"rename": "thread/name/set", "archive": "thread/archive", "unarchive": "thread/unarchive", "delete": "thread/delete"}
+                methods = {
+                    "rename": "thread/name/set",
+                    "archive": "thread/archive",
+                    "unarchive": "thread/unarchive",
+                    "delete": "thread/delete",
+                }
                 params = {"threadId": ident}
                 if action == "rename":
                     params["name"] = name

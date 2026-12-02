@@ -1,4 +1,5 @@
 """Revocable per-device authentication; no raw credentials in persistent storage."""
+
 from __future__ import annotations
 
 import hashlib
@@ -56,26 +57,43 @@ class Auth:
         else:
             self.memory = sqlite3.connect(":memory:", check_same_thread=False)
         with self.db() as conn:
-            conn.execute("CREATE TABLE IF NOT EXISTS remembered (digest TEXT PRIMARY KEY, expires REAL NOT NULL)")
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS remembered (digest TEXT PRIMARY KEY, expires REAL NOT NULL)"
+            )
             cols = {r[1] for r in conn.execute("PRAGMA table_info(remembered)")}
             if "device" not in cols:
                 conn.execute("ALTER TABLE remembered ADD COLUMN device TEXT")
-            conn.execute("CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, label TEXT NOT NULL, role TEXT NOT NULL, created REAL NOT NULL, revoked INTEGER NOT NULL DEFAULT 0)")
-            conn.execute("CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at REAL NOT NULL, device TEXT, action TEXT NOT NULL, object TEXT, outcome TEXT NOT NULL)")
-            conn.execute("CREATE TABLE IF NOT EXISTS operations (id TEXT PRIMARY KEY, device TEXT NOT NULL, fingerprint TEXT NOT NULL, state TEXT NOT NULL, updated REAL NOT NULL)")
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, label TEXT NOT NULL, role TEXT NOT NULL, created REAL NOT NULL, revoked INTEGER NOT NULL DEFAULT 0)"
+            )
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at REAL NOT NULL, device TEXT, action TEXT NOT NULL, object TEXT, outcome TEXT NOT NULL)"
+            )
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS operations (id TEXT PRIMARY KEY, device TEXT NOT NULL, fingerprint TEXT NOT NULL, state TEXT NOT NULL, updated REAL NOT NULL)"
+            )
+            if "resource_id" not in {r[1] for r in conn.execute("PRAGMA table_info(operations)")}:
+                conn.execute("ALTER TABLE operations ADD COLUMN resource_id TEXT")
             conn.execute("CREATE TABLE IF NOT EXISTS rc_metadata (key TEXT PRIMARY KEY,value TEXT NOT NULL)")
             generation = self.digest("credential-generation", "auth")
-            previous = conn.execute("SELECT value FROM rc_metadata WHERE key='credential_generation'").fetchone()
+            previous = conn.execute(
+                "SELECT value FROM rc_metadata WHERE key='credential_generation'"
+            ).fetchone()
             if previous and previous[0] != generation:
                 conn.execute("DELETE FROM remembered")
                 conn.execute("UPDATE devices SET revoked=1")
                 if conn.execute("SELECT 1 FROM sqlite_master WHERE name='push_subscriptions'").fetchone():
                     conn.execute("DELETE FROM push_subscriptions")
-            conn.execute("INSERT INTO rc_metadata VALUES ('credential_generation',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (generation,))
+            conn.execute(
+                "INSERT INTO rc_metadata VALUES ('credential_generation',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (generation,),
+            )
             conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)")
             conn.execute("INSERT OR IGNORE INTO schema_migrations VALUES (1)")
             # Never replay in-flight operations after a service restart.
-            conn.execute("UPDATE operations SET state='unknown' WHERE state IN ('submitting','awaiting_confirmation')")
+            conn.execute(
+                "UPDATE operations SET state='unknown' WHERE state IN ('submitting','awaiting_confirmation')"
+            )
 
     @contextmanager
     def db(self):
@@ -93,16 +111,26 @@ class Auth:
             self.memory = None
 
     def digest(self, token: str, purpose: str = "session") -> str:
-        return hmac.new(self.password.encode(), f"codex-rc:{purpose}:".encode() + token.encode(), hashlib.sha256).hexdigest()
+        return hmac.new(
+            self.password.encode(), f"codex-rc:{purpose}:".encode() + token.encode(), hashlib.sha256
+        ).hexdigest()
 
     def audit(self, device: str | None, action: str, outcome: str, object_id: str | None = None) -> None:
         with self.db() as conn:
-            conn.execute("INSERT INTO audit(at,device,action,object,outcome) VALUES (?,?,?,?,?)", (time(), device, action, object_id, outcome))
-            conn.execute("DELETE FROM audit WHERE at < ? OR id < (SELECT COALESCE(MAX(id),0)-10000 FROM audit)", (time() - 30*86400,))
+            conn.execute(
+                "INSERT INTO audit(at,device,action,object,outcome) VALUES (?,?,?,?,?)",
+                (time(), device, action, object_id, outcome),
+            )
+            conn.execute(
+                "DELETE FROM audit WHERE at < ? OR id < (SELECT COALESCE(MAX(id),0)-10000 FROM audit)",
+                (time() - 30 * 86400,),
+            )
 
     def _device(self, conn, role: str, label: str) -> str:
         ident = str(uuid4())
-        conn.execute("INSERT INTO devices(id,label,role,created) VALUES (?,?,?,?)", (ident, label[:80], role, time()))
+        conn.execute(
+            "INSERT INTO devices(id,label,role,created) VALUES (?,?,?,?)", (ident, label[:80], role, time())
+        )
         return ident
 
     def identity(self, token: str | None) -> Identity | None:
@@ -115,7 +143,9 @@ class Auth:
                 device = entry[1]
             else:
                 self.sessions.pop(digest, None)
-                row = conn.execute("SELECT expires,device FROM remembered WHERE digest=?", (digest,)).fetchone()
+                row = conn.execute(
+                    "SELECT expires,device FROM remembered WHERE digest=?", (digest,)
+                ).fetchone()
                 if row is None or row[0] <= time():
                     return None
                 device = row[1]
@@ -137,7 +167,7 @@ class Auth:
             raise HTTPException(429, "请求频率过高，请稍候。")
         queue.append(now)
         if len(self.request_limits) > 256:
-            self.request_limits = {k: v for k, v in self.request_limits.items() if v and v[-1] >= now-60}
+            self.request_limits = {k: v for k, v in self.request_limits.items() if v and v[-1] >= now - 60}
 
     def _check_attempts(self) -> None:
         now = monotonic()
@@ -153,23 +183,35 @@ class Auth:
             conn.execute("DELETE FROM remembered WHERE expires<=?", (time(),))
             # Bound the device registry as well as credentials. Revoked/inactive records may be removed.
             active = {v[1] for v in self.sessions.values() if v[0] > monotonic()}
-            active.update(r[0] for r in conn.execute("SELECT device FROM remembered WHERE device IS NOT NULL"))
+            active.update(
+                r[0] for r in conn.execute("SELECT device FROM remembered WHERE device IS NOT NULL")
+            )
             if len(active) >= 128:
                 raise HTTPException(429, "可信设备数量已达上限，请撤销不使用的设备。")
-            for row in conn.execute("SELECT id FROM devices ORDER BY created DESC LIMIT -1 OFFSET 128").fetchall():
+            for row in conn.execute(
+                "SELECT id FROM devices ORDER BY created DESC LIMIT -1 OFFSET 128"
+            ).fetchall():
                 if row[0] not in active:
                     conn.execute("DELETE FROM devices WHERE id=?", row)
             device = self._device(conn, role, label)
             if remember and self.db_path is not None:
                 now = time()
                 conn.execute("DELETE FROM remembered WHERE expires<=?", (now,))
-                conn.execute("DELETE FROM remembered WHERE digest IN (SELECT digest FROM remembered ORDER BY expires DESC LIMIT -1 OFFSET 63)")
-                conn.execute("INSERT INTO remembered(digest,expires,device) VALUES (?,?,?)", (digest, now + REMEMBER_SECONDS, device))
+                conn.execute(
+                    "DELETE FROM remembered WHERE digest IN (SELECT digest FROM remembered ORDER BY expires DESC LIMIT -1 OFFSET 63)"
+                )
+                conn.execute(
+                    "INSERT INTO remembered(digest,expires,device) VALUES (?,?,?)",
+                    (digest, now + REMEMBER_SECONDS, device),
+                )
             else:
                 self.sessions = {k: v for k, v in self.sessions.items() if v[0] > monotonic()}
                 if len(self.sessions) >= 64:
                     self.sessions.pop(min(self.sessions, key=lambda k: self.sessions[k][0]), None)
-                self.sessions[digest] = (monotonic() + (REMEMBER_SECONDS if remember else SESSION_SECONDS), device)
+                self.sessions[digest] = (
+                    monotonic() + (REMEMBER_SECONDS if remember else SESSION_SECONDS),
+                    device,
+                )
         self.audit(device, "login", "success")
         return token
 
@@ -204,20 +246,31 @@ class Auth:
 
     def devices(self) -> list[dict]:
         with self.db() as conn:
-            return [dict(id=r[0], label=r[1], role=r[2], createdAt=r[3]) for r in conn.execute(
-                "SELECT id,label,role,created FROM devices WHERE revoked=0 ORDER BY created DESC LIMIT 100")]
+            return [
+                dict(id=r[0], label=r[1], role=r[2], createdAt=r[3])
+                for r in conn.execute(
+                    "SELECT id,label,role,created FROM devices WHERE revoked=0 ORDER BY created DESC LIMIT 100"
+                )
+            ]
 
     def device_active(self, device: str) -> bool:
         with self.db() as conn:
-            if not conn.execute("SELECT 1 FROM devices WHERE id=? AND revoked=0",(device,)).fetchone():return False
-            return any(d==device and expires>monotonic() for expires,d in self.sessions.values()) or bool(conn.execute("SELECT 1 FROM remembered WHERE device=? AND expires>?",(device,time())).fetchone())
+            if not conn.execute("SELECT 1 FROM devices WHERE id=? AND revoked=0", (device,)).fetchone():
+                return False
+            return any(
+                d == device and expires > monotonic() for expires, d in self.sessions.values()
+            ) or bool(
+                conn.execute(
+                    "SELECT 1 FROM remembered WHERE device=? AND expires>?", (device, time())
+                ).fetchone()
+            )
 
-    def revoke(self, device: str) -> None:
+    def revoke(self, device: str, by: str | None = None) -> None:
         with self.db() as conn:
             conn.execute("UPDATE devices SET revoked=1 WHERE id=?", (device,))
             conn.execute("DELETE FROM remembered WHERE device=?", (device,))
             self.sessions = {k: v for k, v in self.sessions.items() if v[1] != device}
-        self.audit(device, "device.revoke", "success")
+        self.audit(by or device, "device.revoke", "success", device)
 
     def logout(self, token: str | None) -> None:
         if not token or len(token) > 512:

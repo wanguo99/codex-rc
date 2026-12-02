@@ -1,4 +1,5 @@
 """Codex thread state projection and human-interaction domain model."""
+
 from __future__ import annotations
 
 import asyncio
@@ -29,39 +30,64 @@ def trim(value: Any, maximum: int = MAX_TEXT) -> str:
     return str(value or "")[:maximum]
 
 
-def item_field(item:dict,field:str)->str | None:
-    typ=item.get('type')
-    if field=='text':
-        if typ=='userMessage':return '\n'.join(str(c.get('text') or '') if c.get('type')=='text' else f"[{c.get('type','附件')}]" for c in item.get('content',[]))
-        if typ in ('agentMessage','plan'):return str(item.get('text') or '')
-        if typ=='commandExecution':return str(item.get('command') or '')
-        if typ=='fileChange':return '\n'.join(str(c.get('path') or '') for c in item.get('changes',[]))
-        if typ=='mcpToolCall':return f"{trim(item.get('server'),100)}/{trim(item.get('tool'),100)}"
-    if field=='output':
-        if typ=='commandExecution':return str(item.get('aggregatedOutput') or '')
-        if typ=='fileChange':return '\n'.join(str(c.get('diff') or '') for c in item.get('changes',[]))
+def item_field(item: dict, field: str) -> str | None:
+    typ = item.get("type")
+    if field == "text":
+        if typ == "userMessage":
+            return "\n".join(
+                str(c.get("text") or "") if c.get("type") == "text" else f"[{c.get('type', '附件')}]"
+                for c in item.get("content", [])
+            )
+        if typ in ("agentMessage", "plan"):
+            return str(item.get("text") or "")
+        if typ == "commandExecution":
+            return str(item.get("command") or "")
+        if typ == "fileChange":
+            return "\n".join(str(c.get("path") or "") for c in item.get("changes", []))
+        if typ == "mcpToolCall":
+            return f"{trim(item.get('server'), 100)}/{trim(item.get('tool'), 100)}"
+    if field == "output":
+        if typ == "commandExecution":
+            return str(item.get("aggregatedOutput") or "")
+        if typ == "fileChange":
+            return "\n".join(str(c.get("diff") or "") for c in item.get("changes", []))
     return None
 
 
 def display_item(item: dict) -> dict | None:
-    typ=item.get('type');ident=item.get('id')
-    if not ident:return None
-    text=item_field(item,'text')
-    if text is None:return None
-    output=item_field(item,'output');text_limit=6000 if typ=='commandExecution' else MAX_TEXT
-    base={'id':ident,'type':typ,'status':item.get('status'),'text':text[:text_limit]}
-    if len(text)>text_limit:base['truncatedText']=True
-    if output is not None:base['output']=output[:MAX_TEXT]
-    if output is not None and len(output)>MAX_TEXT:base['truncatedOutput']=True
-    if base.get('truncatedText') or base.get('truncatedOutput'):base['truncated']=True
-    if typ=='commandExecution':base.update(exitCode=item.get('exitCode'),durationMs=item.get('durationMs'))
+    typ = item.get("type")
+    ident = item.get("id")
+    if not ident:
+        return None
+    text = item_field(item, "text")
+    if text is None:
+        return None
+    output = item_field(item, "output")
+    text_limit = 6000 if typ == "commandExecution" else MAX_TEXT
+    base = {"id": ident, "type": typ, "status": item.get("status"), "text": text[:text_limit]}
+    if len(text) > text_limit:
+        base["truncatedText"] = True
+    if output is not None:
+        base["output"] = output[:MAX_TEXT]
+    if output is not None and len(output) > MAX_TEXT:
+        base["truncatedOutput"] = True
+    if base.get("truncatedText") or base.get("truncatedOutput"):
+        base["truncated"] = True
+    if typ == "commandExecution":
+        base.update(exitCode=item.get("exitCode"), durationMs=item.get("durationMs"))
     return base
 
 
 def display_turn(turn: dict) -> dict:
     items = [shown for item in turn.get("items", []) if (shown := display_item(item)) is not None]
-    return {"id": turn["id"], "status": turn.get("status"), "startedAt": turn.get("startedAt"),
-            "completedAt": turn.get("completedAt"), "items": items[-250:], "truncatedItems":len(items)>250}
+    return {
+        "id": turn["id"],
+        "status": turn.get("status"),
+        "startedAt": turn.get("startedAt"),
+        "completedAt": turn.get("completedAt"),
+        "items": items[-250:],
+        "truncatedItems": len(items) > 250,
+    }
 
 
 @dataclass
@@ -75,8 +101,14 @@ class Pending:
 
     def public(self) -> dict:
         p = self.params
-        data = {"key": self.key, "method": self.method, "submitted": self.submitted,
-                "title": "需要人工交互", "reason": trim(p.get("reason"), 4000), "options": []}
+        data = {
+            "key": self.key,
+            "method": self.method,
+            "submitted": self.submitted,
+            "title": "需要人工交互",
+            "reason": trim(p.get("reason"), 4000),
+            "options": [],
+        }
         if self.method in APPROVALS:
             data["title"] = "命令执行审批" if "commandExecution" in self.method else "文件修改审批"
             data["command"] = trim(p.get("command"), 6000)
@@ -92,7 +124,11 @@ class Pending:
                 safe.discard("acceptForSession")
             data["options"] = [c for c in choices if isinstance(c, str) and c in safe]
             if self.method == "item/commandExecution/requestApproval" and (
-                not p.get("command") or not p.get("cwd") or len(str(p.get("command"))) > 6000 or len(str(p.get("cwd"))) > 1000 or len(str(p.get("reason") or "")) > 4000
+                not p.get("command")
+                or not p.get("cwd")
+                or len(str(p.get("command"))) > 6000
+                or len(str(p.get("cwd"))) > 1000
+                or len(str(p.get("reason") or "")) > 4000
             ):
                 data["contextIncomplete"] = True
                 data["options"] = [c for c in data["options"] if c in {"decline", "cancel"}]
@@ -101,7 +137,12 @@ class Pending:
             data["questions"] = p.get("questions", [])
             data["blocking"] = p.get("isBlocking", True)
         elif self.method == PERMISSION:
-            data.update(title="权限申请", permissions=p.get("permissions", {}), options=["accept", "decline"], cwd=trim(p.get("cwd"), 1000))
+            data.update(
+                title="权限申请",
+                permissions=p.get("permissions", {}),
+                options=["accept", "decline"],
+                cwd=trim(p.get("cwd"), 1000),
+            )
         else:
             data.update(title="请在原终端处理此请求", reason="当前版本不支持此类交互。不会自动批准或拒绝。")
         return data
@@ -126,7 +167,12 @@ class Pending:
             result = {}
             for q in questions:
                 values = answers[q["id"]]
-                if len(values) != 1 or not isinstance(values[0], str) or not values[0].strip() or len(values[0]) > 8000:
+                if (
+                    len(values) != 1
+                    or not isinstance(values[0], str)
+                    or not values[0].strip()
+                    or len(values[0]) > 8000
+                ):
                     raise Conflict("每个问题需要一个有效答案。")
                 opts = [o["label"] for o in q.get("options") or []]
                 if opts and not q.get("isOther") and values[0] not in opts:
@@ -176,26 +222,44 @@ class ThreadState:
                 if item["type"] not in ("userMessage", "agentMessage") or not item.get("text"):
                     continue
                 if last_message is None:
-                    last_message = {"role": "user" if item["type"] == "userMessage" else "agent",
-                                    "preview": " ".join(item["text"].split())[:160]}
+                    last_message = {
+                        "role": "user" if item["type"] == "userMessage" else "agent",
+                        "preview": " ".join(item["text"].split())[:160],
+                    }
                 if last_agent_version is None and item["type"] == "agentMessage":
                     # Stable across proxy restarts; browsers persist only a digest, not messages.
-                    last_agent_version = hashlib.blake2s((item["id"] + "\0" + item["text"]).encode(), digest_size=12).hexdigest()
+                    last_agent_version = hashlib.blake2s(
+                        (item["id"] + "\0" + item["text"]).encode(), digest_size=12
+                    ).hexdigest()
                 if last_message is not None and last_agent_version is not None:
                     break
             if last_message is not None and last_agent_version is not None:
                 break
-        return {"id": self.id, "title": trim(m.get("name") or m.get("preview") or "新会话", 120),
-                "cwd": trim(m.get("cwd"), 1000), "source": m.get("source") if isinstance(m.get("source"), str) else "custom", "model": self.settings.get("model", m.get("model")),
-                "reasoningEffort": self.settings.get("effort", m.get("reasoningEffort")),
-                "modelProvider": self.settings.get("modelProvider", m.get("modelProvider")),
-                "serviceTier": self.settings.get("serviceTier"), "gitBranch": (m.get("gitInfo") or {}).get("branch"),
-                "actualModel": self.rerouted_model, "tokenUsage": self.token_usage,
-                "updatedAt": activity_at, "lastMessage": last_message, "lastAgentVersion": last_agent_version,
-                "status": status.get("type"), "flags": flags,
-                "pendingCount": len(self.pending), "needsAttention": bool(self.pending or flags or self.pending_uncertain), "pendingUncertain": self.pending_uncertain,
-                "attached": self.attached, "attachNote": self.attach_note,
-                "activeTurnId": self.active_turn, "canSend": m.get("canAcceptDirectInput") is True}
+        return {
+            "id": self.id,
+            "title": trim(m.get("name") or m.get("preview") or "新会话", 120),
+            "cwd": trim(m.get("cwd"), 1000),
+            "source": m.get("source") if isinstance(m.get("source"), str) else "custom",
+            "model": self.settings.get("model", m.get("model")),
+            "reasoningEffort": self.settings.get("effort", m.get("reasoningEffort")),
+            "modelProvider": self.settings.get("modelProvider", m.get("modelProvider")),
+            "serviceTier": self.settings.get("serviceTier"),
+            "gitBranch": (m.get("gitInfo") or {}).get("branch"),
+            "actualModel": self.rerouted_model,
+            "tokenUsage": self.token_usage,
+            "updatedAt": activity_at,
+            "lastMessage": last_message,
+            "lastAgentVersion": last_agent_version,
+            "status": status.get("type"),
+            "flags": flags,
+            "pendingCount": len(self.pending),
+            "needsAttention": bool(self.pending or flags or self.pending_uncertain),
+            "pendingUncertain": self.pending_uncertain,
+            "attached": self.attached,
+            "attachNote": self.attach_note,
+            "activeTurnId": self.active_turn,
+            "canSend": m.get("canAcceptDirectInput") is True,
+        }
 
     def public_pending(self) -> list[dict]:
         pending = []
@@ -214,7 +278,11 @@ class ThreadState:
         return pending
 
     def detail(self) -> dict:
-        return self.summary() | {"turns": list(self.turns.values()), "pending": self.public_pending(), "historyCursor": self.cursor}
+        return self.summary() | {
+            "turns": list(self.turns.values()),
+            "pending": self.public_pending(),
+            "historyCursor": self.cursor,
+        }
 
     def absorb_turn(self, turn: dict) -> None:
         ident = turn.get("id")
@@ -243,8 +311,8 @@ class ThreadState:
                 return
         items.append(item)
         if len(items) > 250:
-            turn["truncatedItems"]=True
-            del items[:len(items)-250]
+            turn["truncatedItems"] = True
+            del items[: len(items) - 250]
 
     def prune(self) -> None:
         while len(self.turns) > MAX_TURNS:
@@ -288,19 +356,28 @@ class ThreadState:
             ident, turn_id = p.get("itemId"), p.get("turnId")
             if not ident or not turn_id:
                 return
-            typ = {"item/agentMessage/delta": "agentMessage", "item/plan/delta": "plan", "item/commandExecution/outputDelta": "commandExecution"}[method]
+            typ = {
+                "item/agentMessage/delta": "agentMessage",
+                "item/plan/delta": "plan",
+                "item/commandExecution/outputDelta": "commandExecution",
+            }[method]
             field_name = "output" if typ == "commandExecution" else "text"
             turn = self.turns.setdefault(turn_id, {"id": turn_id, "status": "inProgress", "items": []})
-            item = next((x for x in turn["items"] if x["id"] == ident), {"id": ident, "type": typ, "text": "", "status": "inProgress"})
+            item = next(
+                (x for x in turn["items"] if x["id"] == ident),
+                {"id": ident, "type": typ, "text": "", "status": "inProgress"},
+            )
             combined = str(item.get(field_name, "")) + str(p.get("delta") or "")
             item[field_name] = trim(combined)
-            if len(combined)>MAX_TEXT:
-                item["truncated"+field_name.title()]=True
-                item["truncated"]=True
+            if len(combined) > MAX_TEXT:
+                item["truncated" + field_name.title()] = True
+                item["truncated"] = True
             self.put_item(turn_id, item)
         elif method == "thread/settings/updated":
             settings = p.get("threadSettings") or {}
-            self.settings.update({k: settings[k] for k in ("model", "modelProvider", "effort", "serviceTier") if k in settings})
+            self.settings.update(
+                {k: settings[k] for k in ("model", "modelProvider", "effort", "serviceTier") if k in settings}
+            )
         elif method == "thread/tokenUsage/updated":
             usage = p.get("tokenUsage") or {}
             self.token_usage = {k: usage[k] for k in ("last", "total", "modelContextWindow") if k in usage}

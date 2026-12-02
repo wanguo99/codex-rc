@@ -8,7 +8,10 @@ import SessionRow from './SessionRow.vue'
 import AppearancePanel from './AppearancePanel.vue'
 import QueuePanel from './QueuePanel.vue'
 import NotificationPanel from './NotificationPanel.vue'
-import { loadAppearance,saveAppearance,type Appearance } from './appearance'
+import WorkspaceDialog from './WorkspaceDialog.vue'
+import ThreadDetails from './ThreadDetails.vue'
+import EarlierItems from './EarlierItems.vue'
+import { loadAppearance, saveAppearance, type Appearance } from './appearance'
 import { usePreferencesSync } from './preferencesSync'
 import { request, ApiError, clearOperations } from './api'
 import ChatItem from './ChatItem.vue'
@@ -16,258 +19,1815 @@ import { copyText } from './markdown'
 import { loadPreferences, savePreferences, UNGROUPED } from './preferences'
 import type { Answer, HistoryPage, Pending, State, ThreadDetail, ThreadSummary, Turn } from './types'
 
-const authLoading=ref(true), authenticated=ref(false), password=ref(''), loginBusy=ref(false), rememberLogin=ref(true)
-const permissions=ref<string[]>([]), pairingLogin=ref(false), showDevices=ref(false)
-const permitted=(permission:string)=>permissions.value.includes(permission)
-let authEpoch=0
-const state=ref<State>({connected:false,revision:0,restricted:false,threads:[]})
-const selected=ref<string|null>(null), detail=ref<ThreadDetail|null>(null), search=ref(''), error=ref('')
-const drafts=ref<Record<string,string>>({}), sending=ref(false), answering=ref(false), mobileChat=ref(false)
-const wsOnline=ref(false), scroll=ref<HTMLElement|null>(null), awayFromBottom=ref(false)
-const scanBusy=ref(false), scanNotice=ref(''), scanFailed=ref(false), toast=ref(''), showInfo=ref(false)
-const isMobile=ref(window.innerWidth<=760), prefs=ref(loadPreferences())
-const preferenceSync=usePreferencesSync(prefs)
-const appearance=ref(loadAppearance()), showAppearance=ref(false)
-const systemTheme=window.matchMedia('(prefers-color-scheme: dark)')
-function applyTheme(){document.documentElement.dataset.theme=appearance.value.theme==='system'?(systemTheme.matches?'dark':'light'):appearance.value.theme;saveAppearance(appearance.value)}
-watch(appearance,applyTheme,{deep:true,immediate:true})
-systemTheme.addEventListener('change',applyTheme)
-function changeAppearance(value:Appearance){appearance.value=value;showAppearance.value=false}
-const filter=ref<'all'|'attention'|'running'|'idle'|'unread'|'hidden'|'history'|'archived'>('all')
-const isSavedFilter=computed(()=>filter.value==='history'||filter.value==='archived')
-const showQueue=ref(false),showNotifications=ref(false)
-let notificationTarget:string|null=null
-function notificationMessage(event:MessageEvent){if(event.data?.type==='open-thread'&&typeof event.data.threadId==='string'){notificationTarget=event.data.threadId;scheduleRefresh()}}
-const lifecycleDialog=ref<{thread:ThreadSummary;action:'rename'|'archive'|'unarchive'|'delete';archived:boolean}|null>(null)
-const savedThreads=ref<ThreadSummary[]>([]), savedCursor=ref<string|null>(null), savedLoading=ref(false), savedError=ref(''), resumeBusy=ref<string|null>(null)
-let savedEpoch=0, savedSearchTimer:number|undefined
-const rowMenu=ref<string|null>(null), groupEditor=ref<{id?:string;target?:string}|null>(null), groupName=ref(''), groupError=ref('')
-const quickThread=ref<string|null>(null), quickPending=ref<Pending[]>([]), quickNeedsAttention=ref(false), quickError=ref(''), quickLoading=ref(false)
-const menuSummary=computed(()=>state.value.threads.find(t=>t.id===rowMenu.value)??null)
-const quickTitle=computed(()=>state.value.threads.find(t=>t.id===quickThread.value)?.title??'待处理会话')
-const detailCache=new Map<string,ThreadDetail>(), positions=new Map<string,number>()
-const olderByThread=ref<Record<string,{turns:Turn[];nextCursor:string|null;loaded:boolean;loading:boolean}>>({})
-let socket:WebSocket|undefined, refreshTimer:number|undefined, poll:number|undefined, retry:number|undefined, toastTimer:number|undefined
-let refreshing=false, rerun=false, destroyed=false, loadedOnce=false, quickFocus:HTMLElement|null=null, menuFocus:HTMLElement|null=null
-
-const chatVisible=computed(()=>!isMobile.value||mobileChat.value)
-const current=computed(()=>detail.value?.id===selected.value?detail.value:null)
-const isPinned=(id:string)=>prefs.value.pins.includes(id)
-const isHidden=(id:string)=>prefs.value.hidden.includes(id)
-const isUnread=(t:ThreadSummary)=>Boolean(t.lastAgentVersion&&prefs.value.seen[t.id]!==t.lastAgentVersion)
-const project=(cwd:string)=>cwd.split('/').filter(Boolean).pop()??'Codex'
-const initials=(t:ThreadSummary)=>project(t.cwd).slice(0,2).toUpperCase()
-const statusText=(t:ThreadSummary)=>t.needsAttention?'等待交互':t.status==='active'?'正在执行':t.status==='idle'?'空闲':t.status==='systemError'?'异常':'不可用'
-const attentionCount=computed(()=>state.value.threads.filter(t=>t.needsAttention).length)
-const hiddenAttentionCount=computed(()=>state.value.threads.filter(t=>isHidden(t.id)&&t.needsAttention).length)
-const visibleCount=computed(()=>state.value.threads.filter(t=>!isHidden(t.id)).length)
-const counts=computed(()=>({all:visibleCount.value,attention:attentionCount.value,running:state.value.threads.filter(t=>!isHidden(t.id)&&t.status==='active').length,idle:state.value.threads.filter(t=>!isHidden(t.id)&&t.status==='idle').length,unread:state.value.threads.filter(t=>!isHidden(t.id)&&isUnread(t)).length,hidden:state.value.threads.filter(t=>isHidden(t.id)).length}))
-const savedVisible=computed(()=>{const loaded=new Set(state.value.threads.map(t=>t.id));return savedThreads.value.filter(t=>!loaded.has(t.id))})
-const tabs=computed(()=>[{id:'all' as const,label:'全部',count:counts.value.all},{id:'attention' as const,label:'待处理',count:counts.value.attention},{id:'running' as const,label:'运行中',count:counts.value.running},{id:'unread' as const,label:'未读',count:counts.value.unread},{id:'idle' as const,label:'空闲',count:counts.value.idle},{id:'hidden' as const,label:'隐藏',count:counts.value.hidden},{id:'history' as const,label:'历史',count:0},{id:'archived' as const,label:'归档',count:0}])
-const groupOptions=computed(()=>[{id:UNGROUPED,label:'未分组'},...prefs.value.groups])
-function groupOf(id:string){const g=prefs.value.assignments[id];return g&&prefs.value.groups.some(x=>x.id===g)?g:UNGROUPED}
-const filtered=computed(()=>state.value.threads.filter(t=>{
-  const hidden=isHidden(t.id), kind=filter.value
-  if(kind==='history'||kind==='archived')return false
-  if(kind==='hidden'?!hidden:kind==='attention'?!t.needsAttention:hidden)return false
-  if(kind==='running'&&t.status!=='active'||kind==='idle'&&t.status!=='idle'||kind==='unread'&&!isUnread(t))return false
-  return `${t.title} ${t.cwd} ${t.id} ${t.lastMessage?.preview??''}`.toLowerCase().includes(search.value.trim().toLowerCase())
-}).sort((a,b)=>Number(b.needsAttention)-Number(a.needsAttention)||Number(isPinned(b.id))-Number(isPinned(a.id))||Number(isUnread(b))-Number(isUnread(a))||b.updatedAt-a.updatedAt))
-const sections=computed(()=>groupOptions.value.map(g=>({ ...g,threads:filtered.value.filter(t=>groupOf(t.id)===g.id)})).filter(g=>g.threads.length||(filter.value==='all'&&!search.value.trim()&&g.id!==UNGROUPED)))
-const isCollapsed=(id:string)=>filter.value==='all'&&!search.value.trim()&&prefs.value.collapsed.includes(id)
-const draft=computed({get:()=>selected.value?drafts.value[selected.value]??'':'',set:v=>{if(selected.value)drafts.value[selected.value]=v}})
-const canSend=computed(()=>Boolean(permitted("message")&&current.value?.canSend&&state.value.connected&&!current.value.needsAttention&&(current.value.status==='idle'||(current.value.status==='active'&&current.value.activeTurnId))))
-const canDraft=computed(()=>Boolean(permitted("message")&&current.value?.canSend&&state.value.connected&&!sending.value))
-const older=computed(()=>selected.value?olderByThread.value[selected.value]:undefined)
-const visibleTurns=computed(()=>{const all=new Map<string,Turn>();for(const t of [...(older.value?.turns??[]),...(current.value?.turns??[])])all.set(t.id,t);return [...all.values()]})
-const hasOlder=computed(()=>older.value?.loaded?Boolean(older.value.nextCursor):Boolean(current.value?.historyCursor||((current.value?.turns.length??0)>=24)))
-
-
-function formatTime(epoch?:number|null){if(!epoch)return '';const d=new Date(epoch*1000);return d.toDateString()===new Date().toDateString()?d.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit'})}
-function turnTime(epoch?:number|null){return epoch?new Date(epoch*1000).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):''}
-function showToast(message:string){toast.value=message;clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>{toast.value=''},2400)}
-function togglePin(id:string){const pinned=isPinned(id);prefs.value.pins=pinned?prefs.value.pins.filter(x=>x!==id):[id,...prefs.value.pins];closeMenu();showToast(pinned?'已取消置顶':'已置顶会话')}
-function toggleHide(id:string){const hidden=isHidden(id);prefs.value.hidden=hidden?prefs.value.hidden.filter(x=>x!==id):[id,...prefs.value.hidden];closeMenu();showToast(hidden?'已恢复会话':'已隐藏，可在“隐藏”中恢复')}
-function setGroup(id:string,group:string){if(group===UNGROUPED)delete prefs.value.assignments[id];else prefs.value.assignments[id]=group;prefs.value.collapsed=prefs.value.collapsed.filter(x=>x!==group);closeMenu();showToast('已移动会话')}
-function toggleFold(id:string){if(prefs.value.collapsed.includes(id))prefs.value.collapsed=prefs.value.collapsed.filter(x=>x!==id);else prefs.value.collapsed.push(id)}
-function editGroup(id?:string,target?:string){groupEditor.value={id,target};groupName.value=id?prefs.value.groups.find(g=>g.id===id)?.label??'':'';groupError.value='';rowMenu.value=null;void nextTick(()=>document.querySelector<HTMLInputElement>('#group-name')?.focus())}
-function saveGroup(){const name=groupName.value.trim();const edit=groupEditor.value;if(!edit||!name||name.length>32){groupError.value='请输入 1–32 个字符的分组名';return}if(name==='未分组'||prefs.value.groups.some(g=>g.label===name&&g.id!==edit.id)){groupError.value='分组名已存在';return}let id=edit.id;if(id){const g=prefs.value.groups.find(g=>g.id===id);if(g)g.label=name}else{id=crypto.randomUUID();prefs.value.groups.push({id,label:name})}if(edit.target)setGroup(edit.target,id);prefs.value.collapsed=prefs.value.collapsed.filter(x=>x!==id);groupEditor.value=null;showToast(edit.id?'分组已更新':'分组已创建')}
-function deleteGroup(){const id=groupEditor.value?.id;if(!id)return;if(!window.confirm('删除此分组？其中会话将移至未分组，不会关闭 Codex。'))return;prefs.value.groups=prefs.value.groups.filter(g=>g.id!==id);for(const [thread,group] of Object.entries(prefs.value.assignments))if(group===id)delete prefs.value.assignments[thread];prefs.value.collapsed=prefs.value.collapsed.filter(x=>x!==id);groupEditor.value=null;showToast('已移除分组，会话保留')}
-
-async function api<T>(path:string,body?:unknown):Promise<T>{
- const started=authEpoch;try{return await request<T>(path,body)}catch(e){if(started===authEpoch&&e instanceof ApiError&&e.status===401&&!['/api/login','/api/v1/auth/pair'].includes(path))setLoggedOut();throw e}
+const authLoading = ref(true),
+  authenticated = ref(false),
+  password = ref(''),
+  loginBusy = ref(false),
+  rememberLogin = ref(true)
+const permissions = ref<string[]>([]),
+  pairingLogin = ref(false),
+  showDevices = ref(false)
+const permitted = (permission: string) => permissions.value.includes(permission)
+let authEpoch = 0
+const state = ref<State>({ connected: false, revision: 0, restricted: false, threads: [] })
+const selected = ref<string | null>(null),
+  detail = ref<ThreadDetail | null>(null),
+  search = ref(''),
+  error = ref('')
+const drafts = ref<Record<string, string>>({}),
+  sending = ref(false),
+  answering = ref(false),
+  mobileChat = ref(false)
+const wsOnline = ref(false),
+  scroll = ref<HTMLElement | null>(null),
+  awayFromBottom = ref(false)
+const scanBusy = ref(false),
+  scanNotice = ref(''),
+  scanFailed = ref(false),
+  toast = ref(''),
+  showInfo = ref(false)
+const isMobile = ref(window.innerWidth <= 760),
+  prefs = ref(loadPreferences())
+const preferenceSync = usePreferencesSync(prefs)
+const appearance = ref(loadAppearance()),
+  showAppearance = ref(false)
+const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
+function applyTheme() {
+  document.documentElement.dataset.theme =
+    appearance.value.theme === 'system' ? (systemTheme.matches ? 'dark' : 'light') : appearance.value.theme
+  saveAppearance(appearance.value)
 }
-async function loadIdentity(){const identity=await api<{authenticated:boolean;permissions?:string[]}>('/api/session');authenticated.value=identity.authenticated;permissions.value=identity.permissions??[]}
-function setLoggedOut(){notificationTarget=null;authEpoch++;preferenceSync.reset();clearOperations();permissions.value=[];showDevices.value=false;showQueue.value=false;showNotifications.value=false;lifecycleDialog.value=null;authenticated.value=false;showAppearance.value=false;state.value={connected:false,revision:0,restricted:false,threads:[]};detail.value=null;selected.value=null;drafts.value={};olderByThread.value={};detailCache.clear();positions.clear();loadedOnce=false;filter.value='all';savedEpoch++;savedThreads.value=[];savedCursor.value=null;savedLoading.value=false;savedError.value='';resumeBusy.value=null;scanNotice.value='';closeQuick();rowMenu.value=null;socket?.close();socket=undefined;wsOnline.value=false}
-async function login(){loginBusy.value=true;error.value='';try{await api(pairingLogin.value?'/api/v1/auth/pair':'/api/login',pairingLogin.value?{code:password.value,remember:rememberLogin.value}:{password:password.value,remember:rememberLogin.value});password.value='';await loadIdentity();connect();await refresh()}catch(e){error.value=(e as Error).message}finally{loginBusy.value=false}}
-async function logout(){try{await api('/api/logout',{})}finally{setLoggedOut()}}
-function connect(){if(!authenticated.value||destroyed||socket?.readyState===WebSocket.OPEN||socket?.readyState===WebSocket.CONNECTING)return;const s=new WebSocket(`wss://${location.host}/api/v1/events`);socket=s;s.onopen=()=>{wsOnline.value=true;scheduleRefresh()};s.onmessage=event=>{if(socket!==s||!authenticated.value)return;try{const msg=JSON.parse(event.data);if(msg.schemaVersion===1)applyStream(msg);else scheduleRefresh()}catch{scheduleRefresh()}};s.onclose=()=>{if(socket===s){socket=undefined;wsOnline.value=false;if(authenticated.value&&!destroyed)retry=window.setTimeout(connect,2000)}};s.onerror=()=>s.close()}
-let refreshNeedsState=false
-function scheduleRefresh(skipState=false){if(!skipState)refreshNeedsState=true;if(refreshTimer!==undefined)return;refreshTimer=window.setTimeout(()=>{refreshTimer=undefined;const skip=!refreshNeedsState;refreshNeedsState=false;void refresh(skip)},140)}
-function applyStream(msg:{schemaVersion:number;type:string;epoch:string;revision:number;baseRevision?:number;data:any}){
- if(msg.type==='state.snapshot'&&msg.data?.threads&&Array.isArray(msg.data.threads)){
-  // A different generation is reconciled through the HTTP snapshot to clear all dependent caches.
-  if(state.value.epoch&&state.value.epoch!==msg.epoch){scheduleRefresh();return}
-  if(state.value.epoch===msg.epoch&&msg.revision<state.value.revision)return
-  state.value=msg.data as State;scheduleRefresh(true);return
- }
- if(msg.type!=='state.delta'||msg.epoch!==state.value.epoch||msg.baseRevision!==state.value.revision||!Array.isArray(msg.data?.threads)||!Array.isArray(msg.data?.removed)){scheduleRefresh();return}
- const map=new Map(state.value.threads.map(t=>[t.id,t]));for(const id of msg.data.removed)map.delete(id);for(const t of msg.data.threads)map.set(t.id,t)
- const order=Array.isArray(msg.data.order)?msg.data.order:Array.from(map.keys());state.value={...state.value,revision:msg.revision,connected:msg.data.connected,restricted:msg.data.restricted,usageRevision:msg.data.usageRevision,preferencesRevision:msg.data.preferencesRevision,threads:order.map((id:string)=>map.get(id)).filter((t:ThreadSummary|undefined):t is ThreadSummary=>!!t)};scheduleRefresh(true)
+watch(appearance, applyTheme, { deep: true, immediate: true })
+systemTheme.addEventListener('change', applyTheme)
+function changeAppearance(value: Appearance) {
+  appearance.value = value
+  showAppearance.value = false
 }
-function seedUnread(threads:ThreadSummary[]){if(!threads.length)return;for(const t of threads)if(!Object.prototype.hasOwnProperty.call(prefs.value.seen,t.id))prefs.value.seen[t.id]=loadedOnce?null:t.lastAgentVersion??null;loadedOnce=true}
-function markSeen(){const t=current.value;if(t?.lastAgentVersion&&chatVisible.value&&document.visibilityState==='visible'&&!awayFromBottom.value)prefs.value.seen[t.id]=t.lastAgentVersion}
-function onScroll(){const el=scroll.value;if(!el)return;awayFromBottom.value=el.scrollHeight-el.scrollTop-el.clientHeight>140;if(selected.value)positions.set(selected.value,el.scrollTop);markSeen()}
-function goBottom(){if(scroll.value)scroll.value.scrollTop=scroll.value.scrollHeight;awayFromBottom.value=false;markSeen()}
-async function refresh(skipState=false){if(!authenticated.value||destroyed)return;if(refreshing){rerun=true;return}refreshing=true;const epoch=authEpoch;try{
- let next=skipState?state.value:await api<State>('/api/state');if(next.epoch===state.value.epoch&&next.revision<state.value.revision)next=state.value;if(!authenticated.value||authEpoch!==epoch)return;if(state.value.epoch&&next.epoch&&state.value.epoch!==next.epoch){detailCache.clear();olderByThread.value={};detail.value=null;preferenceSync.reset();savedEpoch++;savedThreads.value=[];savedCursor.value=null;drafts.value={};if(isSavedFilter.value)void loadSaved(true)};if(next.connected)await preferenceSync.pull(next.preferencesRevision??0);if(authEpoch!==epoch)return;if(next.epoch===state.value.epoch&&next.revision<state.value.revision)next=state.value;seedUnread(next.threads);state.value=next
- const liveIds=new Set(next.threads.map(t=>t.id));for(const id of detailCache.keys())if(!liveIds.has(id)){detailCache.delete(id);positions.delete(id);delete olderByThread.value[id]}
- if(selected.value&&!liveIds.has(selected.value)&&resumeBusy.value!==selected.value){selected.value=null;detail.value=null}
- if(notificationTarget&&liveIds.has(notificationTarget)){selected.value=notificationTarget;mobileChat.value=true;notificationTarget=null;filter.value='all'}
- if(!selected.value&&!isMobile.value&&filtered.value.length)selected.value=filtered.value[0].id
- const id=selected.value
- if(id&&chatVisible.value){const el=scroll.value;const nearBottom=!el||el.scrollHeight-el.scrollTop-el.clientHeight<140;const data=await api<ThreadDetail>(`/api/threads/${encodeURIComponent(id)}`);if(selected.value===id&&authenticated.value&&authEpoch===epoch&&state.value.epoch===next.epoch){detailCache.delete(id);detailCache.set(id,data);if(detailCache.size>12){const oldest=detailCache.keys().next().value;if(oldest){detailCache.delete(oldest);positions.delete(oldest);delete olderByThread.value[oldest]}}const cachedHistory=olderByThread.value[id];if(cachedHistory?.loaded){const latest=new Map(data.turns.map(t=>[t.id,t]));cachedHistory.turns=cachedHistory.turns.map(t=>latest.get(t.id)??t)}detail.value=data;await nextTick();if(nearBottom)goBottom();else onScroll()}}
- if(quickThread.value)await refreshQuick()
-}catch(e){if(authenticated.value)error.value=(e as Error).message}finally{refreshing=false;if(rerun){rerun=false;scheduleRefresh()}}}
-async function scan(){if(isSavedFilter.value){await loadSaved(true);return}if(scanBusy.value||!state.value.connected)return;scanBusy.value=true;scanFailed.value=false;scanNotice.value='正在扫描共享后台中的活动会话…';try{const result=await api<{total:number;added:number;removed:number;unreadable:number}>('/api/scan',{});await refresh();scanNotice.value=`扫描完成：${result.total} 个会话，新增 ${result.added} 个${result.unreadable?`，${result.unreadable} 个暂不可读`:''}`}catch(e){scanFailed.value=true;scanNotice.value=(e as Error).message}finally{scanBusy.value=false}}
-async function loadSaved(reset:boolean){
-  if(!authenticated.value||(!reset&&(savedLoading.value||!savedCursor.value)))return
-  const epoch=++savedEpoch
-  if(reset){savedThreads.value=[];savedCursor.value=null}
-  savedLoading.value=true;savedError.value=''
-  try{
-    const params=new URLSearchParams();if(search.value.trim())params.set('search',search.value.trim());if(!reset&&savedCursor.value)params.set('cursor',savedCursor.value)
-    const page=await api<{threads:ThreadSummary[];nextCursor:string|null}>(`${filter.value==='archived'?'/api/v1/threads?kind=archived&':'/api/saved-threads?'}${params.toString()}`)
-    if(savedEpoch!==epoch||!isSavedFilter.value)return
-    const rows=new Map(savedThreads.value.map(t=>[t.id,t]));for(const thread of page.threads)rows.set(thread.id,thread)
-    savedThreads.value=[...rows.values()];savedCursor.value=page.nextCursor
-  }catch(e){if(savedEpoch===epoch)savedError.value=(e as Error).message}finally{if(savedEpoch===epoch)savedLoading.value=false}
+const filter = ref<'all' | 'attention' | 'running' | 'idle' | 'unread' | 'hidden' | 'history' | 'archived'>(
+  'all',
+)
+const isSavedFilter = computed(() => filter.value === 'history' || filter.value === 'archived')
+const showQueue = ref(false),
+  showNotifications = ref(false),
+  showWorkspace = ref(false)
+const imageDrafts = ref<Record<string, string[]>>({}),
+  filePicker = ref<HTMLInputElement | null>(null)
+let notificationTarget: string | null = null
+function notificationMessage(event: MessageEvent) {
+  if (event.data?.type === 'open-thread' && typeof event.data.threadId === 'string') {
+    notificationTarget = event.data.threadId
+    scheduleRefresh()
+  }
 }
-async function resumeSaved(id:string){
-  if(resumeBusy.value||!state.value.connected)return;resumeBusy.value=id;savedError.value=''
-  try{
-    const result=await api<{thread:ThreadSummary}>(`/api/saved-threads/${encodeURIComponent(id)}/resume`,{})
-    if(result.thread.id!==id)throw new Error('恢复后的会话 ID 不匹配，请重新扫描')
-    if(!state.value.threads.some(t=>t.id===id))state.value.threads.push(result.thread)
-    savedThreads.value=savedThreads.value.filter(t=>t.id!==id);prefs.value.hidden=prefs.value.hidden.filter(x=>x!==id);prefs.value.collapsed=prefs.value.collapsed.filter(x=>x!==groupOf(id))
-    filter.value='all';search.value='';await selectThread(id);await refresh();showToast('会话已在后台恢复')
-  }catch(e){savedError.value=(e as Error).message}finally{resumeBusy.value=null}
-}
-async function selectThread(id:string){if(selected.value&&scroll.value)positions.set(selected.value,scroll.value.scrollTop);selected.value=id;detail.value=detailCache.get(id)??null;mobileChat.value=true;error.value='';rowMenu.value=null;showInfo.value=false;await nextTick();if(scroll.value&&positions.has(id)){scroll.value.scrollTop=positions.get(id)!;onScroll()}else goBottom();scheduleRefresh()}
-function backToList(){mobileChat.value=false;showInfo.value=false;rowMenu.value=null}
-async function loadOlder(){const t=current.value;if(!t||!hasOlder.value||older.value?.loading)return;const id=t.id,old=olderByThread.value[id]??{turns:[],nextCursor:null,loaded:false,loading:false};olderByThread.value[id]={...old,loading:true};try{const query=old.loaded&&old.nextCursor?`?cursor=${encodeURIComponent(old.nextCursor)}`:'';const page=await api<HistoryPage>(`/api/threads/${encodeURIComponent(id)}/history${query}`);const el=scroll.value,height=el?.scrollHeight??0,top=el?.scrollTop??0;const all=new Map<string,Turn>();for(const turn of [...page.turns,...old.turns])all.set(turn.id,turn);olderByThread.value[id]={turns:[...all.values()],nextCursor:page.nextCursor,loaded:true,loading:false};await nextTick();if(selected.value===id&&scroll.value){scroll.value.scrollTop=top+scroll.value.scrollHeight-height;onScroll()}}catch(e){olderByThread.value[id]={...old,loading:false};error.value=(e as Error).message}}
-async function send(){const t=current.value,text=draft.value.trim();if(!t||!canSend.value||!text||sending.value)return;sending.value=true;error.value='';try{await api(`/api/threads/${encodeURIComponent(t.id)}/message`,{text,expectedTurnId:t.activeTurnId});drafts.value[t.id]='';scheduleRefresh()}catch(e){error.value=(e as Error).message}finally{sending.value=false}}
-async function answerFor(id:string,key:string,response:Answer){if(answering.value||!permitted("approve")||!state.value.connected)return;answering.value=true;error.value='';quickError.value='';try{await api(`/api/threads/${encodeURIComponent(id)}/requests/${encodeURIComponent(key)}/answer`,response);scheduleRefresh();if(quickThread.value===id)await refreshQuick()}catch(e){if(quickThread.value===id)quickError.value=(e as Error).message;else error.value=(e as Error).message}finally{answering.value=false}}
-async function interrupt(){const t=current.value;if(!permitted("message")||!t?.activeTurnId||!window.confirm('确认中断当前正在执行的任务？'))return;error.value='';try{await api(`/api/threads/${encodeURIComponent(t.id)}/interrupt`,{expectedTurnId:t.activeTurnId});scheduleRefresh()}catch(e){error.value=(e as Error).message}}
-function composerKey(e:KeyboardEvent){if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&canSend.value){e.preventDefault();void send()}}
-async function copyThreadId(id:string){const copied=await copyText(id);closeMenu();if(copied)showToast('已复制会话 ID');else window.prompt('浏览器限制剪贴板，请手动复制会话 ID：',id)}
-async function copyId(){if(current.value)await copyThreadId(current.value.id)}
-async function openQuick(id:string,event:MouseEvent){quickFocus=event.currentTarget as HTMLElement;rowMenu.value=null;quickThread.value=id;quickPending.value=[];quickNeedsAttention.value=true;quickError.value='';quickLoading.value=true;await refreshQuick();if(quickThread.value!==id)return;quickLoading.value=false;await nextTick();const target=document.querySelector<HTMLElement>('.quick-dialog .option-list,.quick-dialog .question,.quick-dialog .dialog-close');target?.focus({preventScroll:true})}
-async function refreshQuick(){const id=quickThread.value;if(!id)return;try{const result=await api<{pending:Pending[];needsAttention:boolean}>(`/api/threads/${encodeURIComponent(id)}/requests`);if(quickThread.value!==id)return;quickPending.value=result.pending;quickNeedsAttention.value=result.needsAttention;quickError.value='';if(state.value.connected&&!result.needsAttention&&!result.pending.length){closeQuick();showToast('交互已处理')}}catch(e){if(quickThread.value===id)quickError.value=(e as Error).message}}
-function closeQuick(){const target=quickFocus;quickThread.value=null;quickPending.value=[];quickError.value='';quickLoading.value=false;quickFocus=null;void nextTick(()=>{if(target?.isConnected)target.focus({preventScroll:true})})}
-function closeMenu(){if(!rowMenu.value)return;const target=menuFocus;rowMenu.value=null;menuFocus=null;void nextTick(()=>{if(target?.isConnected)target.focus({preventScroll:true})})}
-function openLifecycle(thread:ThreadSummary,action:'rename'|'archive'|'unarchive'|'delete',archived=false){closeMenu();lifecycleDialog.value={thread,action,archived}}
-async function lifecycleDone(){const operation=lifecycleDialog.value;lifecycleDialog.value=null;if(operation?.action==='delete'){const id=operation.thread.id;delete prefs.value.assignments[id];delete prefs.value.seen[id];prefs.value.pins=prefs.value.pins.filter(x=>x!==id);prefs.value.hidden=prefs.value.hidden.filter(x=>x!==id);delete drafts.value[id];delete olderByThread.value[id];detailCache.delete(id)}showToast('操作已由后台确认');await refresh();if(isSavedFilter.value)await loadSaved(true)}
-async function copyResume(id:string){const ok=await copyText(`codex resume --remote unix:// ${id}`);closeMenu();showToast(ok?'已复制恢复命令':'复制失败')}
-function openRowMenu(id:string,event:MouseEvent){if(rowMenu.value===id){closeMenu();return}menuFocus=event.currentTarget as HTMLElement;rowMenu.value=id;void nextTick(()=>document.querySelector<HTMLElement>('.session-menu-dialog .menu-action')?.focus({preventScroll:true}))}
-function showMenuDetails(){const id=rowMenu.value;if(!id)return;if(current.value?.id===id){showInfo.value=true;closeMenu()}else{closeMenu();void selectThread(id).then(()=>{showInfo.value=true})}}
+const lifecycleDialog = ref<{
+  thread: ThreadSummary
+  action: 'rename' | 'archive' | 'unarchive' | 'delete'
+  archived: boolean
+} | null>(null)
+const savedThreads = ref<ThreadSummary[]>([]),
+  savedCursor = ref<string | null>(null),
+  savedLoading = ref(false),
+  savedError = ref(''),
+  resumeBusy = ref<string | null>(null)
+let savedEpoch = 0,
+  savedSearchTimer: number | undefined
+const rowMenu = ref<string | null>(null),
+  groupEditor = ref<{ id?: string; target?: string } | null>(null),
+  groupName = ref(''),
+  groupError = ref('')
+const quickThread = ref<string | null>(null),
+  quickPending = ref<Pending[]>([]),
+  quickNeedsAttention = ref(false),
+  quickError = ref(''),
+  quickLoading = ref(false)
+const menuSummary = computed(() => state.value.threads.find((t) => t.id === rowMenu.value) ?? null)
+const quickTitle = computed(
+  () => state.value.threads.find((t) => t.id === quickThread.value)?.title ?? '待处理会话',
+)
+const detailCache = new Map<string, ThreadDetail>(),
+  positions = new Map<string, number>()
+const olderByThread = ref<
+  Record<string, { turns: Turn[]; nextCursor: string | null; loaded: boolean; loading: boolean }>
+>({})
+let socket: WebSocket | undefined,
+  refreshTimer: number | undefined,
+  poll: number | undefined,
+  retry: number | undefined,
+  toastTimer: number | undefined
+let refreshing = false,
+  rerun = false,
+  destroyed = false,
+  loadedOnce = false,
+  quickFocus: HTMLElement | null = null,
+  menuFocus: HTMLElement | null = null
 
-function escapeKey(event:KeyboardEvent){if(event.key==='Tab'&&(quickThread.value||groupEditor.value||rowMenu.value||showNotifications.value||showQueue.value||showAppearance.value||showDevices.value||lifecycleDialog.value)){const dialogs=document.querySelectorAll('.modal-scrim .dialog');const dialog=dialogs[dialogs.length-1];const nodes=Array.from(dialog?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]')??[]).filter(el=>el.getClientRects().length);if(nodes.length){const first=nodes[0],last=nodes[nodes.length-1];if(event.shiftKey&&(document.activeElement===first||!dialog?.contains(document.activeElement))){event.preventDefault();last.focus()}else if(!event.shiftKey&&(document.activeElement===last||!dialog?.contains(document.activeElement))){event.preventDefault();first.focus()}}return}if(event.key!=='Escape')return;if(showNotifications.value){showNotifications.value=false;event.preventDefault()}else if(showQueue.value){showQueue.value=false;event.preventDefault()}else if(showAppearance.value){showAppearance.value=false;event.preventDefault()}else if(showDevices.value){showDevices.value=false;event.preventDefault()}else if(groupEditor.value){groupEditor.value=null;event.preventDefault()}else if(quickThread.value){closeQuick();event.preventDefault()}else if(rowMenu.value){closeMenu();event.preventDefault()}}
-function resize(){isMobile.value=window.innerWidth<=760;if(!isMobile.value)scheduleRefresh()}
-function visibility(){if(document.visibilityState==='visible'){scheduleRefresh();markSeen()}}
-watch(selected,()=>{error.value='';scheduleRefresh()})
-watch(menuSummary,(value)=>{if(rowMenu.value&&!value)closeMenu()})
-watch(filter,(value)=>{clearTimeout(savedSearchTimer);if(value==='history'||value==='archived'){void loadSaved(true)}else{savedEpoch++;savedLoading.value=false}})
-watch(search,()=>{if(isSavedFilter.value){clearTimeout(savedSearchTimer);savedSearchTimer=window.setTimeout(()=>{void loadSaved(true)},300)}})
-watch([()=>current.value?.pending[0]?.key,mobileChat],async ([key])=>{if(!key||quickThread.value)return;await nextTick();const el=document.activeElement;if(el?.matches('input,textarea:not(:disabled),.request-card button'))return;const target=document.querySelector<HTMLElement>('.chat .request-card .option-list,.chat .request-card .question');if(target&&target.getClientRects().length)target.focus({preventScroll:true})})
-onMounted(async()=>{if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',notificationMessage);if(location.hash.startsWith('#thread=')){try{notificationTarget=decodeURIComponent(location.hash.slice(8))}catch{}history.replaceState(null,'',location.pathname+location.search)}window.addEventListener('resize',resize);document.addEventListener('visibilitychange',visibility);document.addEventListener('keydown',escapeKey);try{await loadIdentity();if(authenticated.value){connect();await refresh()}}catch(e){error.value=(e as Error).message}finally{authLoading.value=false}poll=window.setInterval(()=>{if(authenticated.value){connect();void refresh()}},5000)})
-onBeforeUnmount(()=>{if('serviceWorker' in navigator)navigator.serviceWorker.removeEventListener('message',notificationMessage);systemTheme.removeEventListener('change',applyTheme);destroyed=true;preferenceSync.reset();socket?.close();clearTimeout(retry);clearTimeout(refreshTimer);clearInterval(poll);clearTimeout(toastTimer);clearTimeout(savedSearchTimer);window.removeEventListener('resize',resize);document.removeEventListener('visibilitychange',visibility);document.removeEventListener('keydown',escapeKey)})
+const chatVisible = computed(() => !isMobile.value || mobileChat.value)
+const current = computed(() => (detail.value?.id === selected.value ? detail.value : null))
+const isPinned = (id: string) => prefs.value.pins.includes(id)
+const isHidden = (id: string) => prefs.value.hidden.includes(id)
+const isUnread = (t: ThreadSummary) =>
+  Boolean(t.lastAgentVersion && prefs.value.seen[t.id] !== t.lastAgentVersion)
+const project = (cwd: string) => cwd.split('/').filter(Boolean).pop() ?? 'Codex'
+const initials = (t: ThreadSummary) => project(t.cwd).slice(0, 2).toUpperCase()
+const statusText = (t: ThreadSummary) =>
+  t.needsAttention
+    ? '等待交互'
+    : t.status === 'active'
+      ? '正在执行'
+      : t.status === 'idle'
+        ? '空闲'
+        : t.status === 'systemError'
+          ? '异常'
+          : '不可用'
+const attentionCount = computed(() => state.value.threads.filter((t) => t.needsAttention).length)
+const hiddenAttentionCount = computed(
+  () => state.value.threads.filter((t) => isHidden(t.id) && t.needsAttention).length,
+)
+const visibleCount = computed(() => state.value.threads.filter((t) => !isHidden(t.id)).length)
+const counts = computed(() => ({
+  all: visibleCount.value,
+  attention: attentionCount.value,
+  running: state.value.threads.filter((t) => !isHidden(t.id) && t.status === 'active').length,
+  idle: state.value.threads.filter((t) => !isHidden(t.id) && t.status === 'idle').length,
+  unread: state.value.threads.filter((t) => !isHidden(t.id) && isUnread(t)).length,
+  hidden: state.value.threads.filter((t) => isHidden(t.id)).length,
+}))
+const savedVisible = computed(() => {
+  const loaded = new Set(state.value.threads.map((t) => t.id))
+  return savedThreads.value.filter((t) => !loaded.has(t.id))
+})
+const tabs = computed(() => [
+  { id: 'all' as const, label: '全部', count: counts.value.all },
+  { id: 'attention' as const, label: '待处理', count: counts.value.attention },
+  { id: 'running' as const, label: '运行中', count: counts.value.running },
+  { id: 'unread' as const, label: '未读', count: counts.value.unread },
+  { id: 'idle' as const, label: '空闲', count: counts.value.idle },
+  { id: 'hidden' as const, label: '隐藏', count: counts.value.hidden },
+  { id: 'history' as const, label: '历史', count: 0 },
+  { id: 'archived' as const, label: '归档', count: 0 },
+])
+const groupOptions = computed(() => [{ id: UNGROUPED, label: '未分组' }, ...prefs.value.groups])
+function groupOf(id: string) {
+  const g = prefs.value.assignments[id]
+  return g && prefs.value.groups.some((x) => x.id === g) ? g : UNGROUPED
+}
+const filtered = computed(() =>
+  state.value.threads
+    .filter((t) => {
+      const hidden = isHidden(t.id),
+        kind = filter.value
+      if (kind === 'history' || kind === 'archived') return false
+      if (kind === 'hidden' ? !hidden : kind === 'attention' ? !t.needsAttention : hidden) return false
+      if (
+        (kind === 'running' && t.status !== 'active') ||
+        (kind === 'idle' && t.status !== 'idle') ||
+        (kind === 'unread' && !isUnread(t))
+      )
+        return false
+      if (projectFilter.value && t.cwd !== projectFilter.value) return false
+      return `${t.title} ${t.cwd} ${t.id} ${t.lastMessage?.preview ?? ''}`
+        .toLowerCase()
+        .includes(search.value.trim().toLowerCase())
+    })
+    .sort(
+      (a, b) =>
+        Number(b.needsAttention) - Number(a.needsAttention) ||
+        Number(isPinned(b.id)) - Number(isPinned(a.id)) ||
+        Number(isUnread(b)) - Number(isUnread(a)) ||
+        b.updatedAt - a.updatedAt,
+    ),
+)
+const sections = computed(() =>
+  groupOptions.value
+    .map((g) => ({ ...g, threads: filtered.value.filter((t) => groupOf(t.id) === g.id) }))
+    .filter(
+      (g) => g.threads.length || (filter.value === 'all' && !search.value.trim() && g.id !== UNGROUPED),
+    ),
+)
+const isCollapsed = (id: string) =>
+  filter.value === 'all' && !search.value.trim() && prefs.value.collapsed.includes(id)
+const projectFilter = ref('')
+const projects = computed(() => [...new Set(state.value.threads.map((t) => t.cwd).filter(Boolean))])
+const draft = computed({
+  get: () => (selected.value ? (drafts.value[selected.value] ?? '') : ''),
+  set: (v) => {
+    if (selected.value) drafts.value[selected.value] = v
+  },
+})
+const draftImages = computed(() => (selected.value ? (imageDrafts.value[selected.value] ?? []) : []))
+const canSend = computed(() =>
+  Boolean(
+    permitted('message') &&
+    current.value?.canSend &&
+    state.value.connected &&
+    !current.value.needsAttention &&
+    (current.value.status === 'idle' || (current.value.status === 'active' && current.value.activeTurnId)),
+  ),
+)
+const canDraft = computed(() =>
+  Boolean(permitted('message') && current.value?.canSend && state.value.connected && !sending.value),
+)
+const older = computed(() => (selected.value ? olderByThread.value[selected.value] : undefined))
+const visibleTurns = computed(() => {
+  const all = new Map<string, Turn>()
+  for (const t of [...(older.value?.turns ?? []), ...(current.value?.turns ?? [])]) all.set(t.id, t)
+  return [...all.values()]
+})
+const hasOlder = computed(() =>
+  older.value?.loaded
+    ? Boolean(older.value.nextCursor)
+    : Boolean(current.value?.historyCursor || (current.value?.turns.length ?? 0) >= 24),
+)
+
+function formatTime(epoch?: number | null) {
+  if (!epoch) return ''
+  const d = new Date(epoch * 1000)
+  return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })
+}
+function turnTime(epoch?: number | null) {
+  return epoch
+    ? new Date(epoch * 1000).toLocaleString('zh-CN', {
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : ''
+}
+function showToast(message: string) {
+  toast.value = message
+  clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => {
+    toast.value = ''
+  }, 2400)
+}
+function togglePin(id: string) {
+  const pinned = isPinned(id)
+  prefs.value.pins = pinned ? prefs.value.pins.filter((x) => x !== id) : [id, ...prefs.value.pins]
+  closeMenu()
+  showToast(pinned ? '已取消置顶' : '已置顶会话')
+}
+function toggleHide(id: string) {
+  const hidden = isHidden(id)
+  prefs.value.hidden = hidden ? prefs.value.hidden.filter((x) => x !== id) : [id, ...prefs.value.hidden]
+  closeMenu()
+  showToast(hidden ? '已恢复会话' : '已隐藏，可在“隐藏”中恢复')
+}
+function setGroup(id: string, group: string) {
+  if (group === UNGROUPED) delete prefs.value.assignments[id]
+  else prefs.value.assignments[id] = group
+  prefs.value.collapsed = prefs.value.collapsed.filter((x) => x !== group)
+  closeMenu()
+  showToast('已移动会话')
+}
+function toggleFold(id: string) {
+  if (prefs.value.collapsed.includes(id))
+    prefs.value.collapsed = prefs.value.collapsed.filter((x) => x !== id)
+  else prefs.value.collapsed.push(id)
+}
+function editGroup(id?: string, target?: string) {
+  groupEditor.value = { id, target }
+  groupName.value = id ? (prefs.value.groups.find((g) => g.id === id)?.label ?? '') : ''
+  groupError.value = ''
+  rowMenu.value = null
+  void nextTick(() => document.querySelector<HTMLInputElement>('#group-name')?.focus())
+}
+function saveGroup() {
+  const name = groupName.value.trim()
+  const edit = groupEditor.value
+  if (!edit || !name || name.length > 32) {
+    groupError.value = '请输入 1–32 个字符的分组名'
+    return
+  }
+  if (name === '未分组' || prefs.value.groups.some((g) => g.label === name && g.id !== edit.id)) {
+    groupError.value = '分组名已存在'
+    return
+  }
+  let id = edit.id
+  if (id) {
+    const g = prefs.value.groups.find((g) => g.id === id)
+    if (g) g.label = name
+  } else {
+    id = crypto.randomUUID()
+    prefs.value.groups.push({ id, label: name })
+  }
+  if (edit.target) setGroup(edit.target, id)
+  prefs.value.collapsed = prefs.value.collapsed.filter((x) => x !== id)
+  groupEditor.value = null
+  showToast(edit.id ? '分组已更新' : '分组已创建')
+}
+function deleteGroup() {
+  const id = groupEditor.value?.id
+  if (!id) return
+  if (!window.confirm('删除此分组？其中会话将移至未分组，不会关闭 Codex。')) return
+  prefs.value.groups = prefs.value.groups.filter((g) => g.id !== id)
+  for (const [thread, group] of Object.entries(prefs.value.assignments))
+    if (group === id) delete prefs.value.assignments[thread]
+  prefs.value.collapsed = prefs.value.collapsed.filter((x) => x !== id)
+  groupEditor.value = null
+  showToast('已移除分组，会话保留')
+}
+
+async function api<T>(path: string, body?: unknown): Promise<T> {
+  const started = authEpoch
+  try {
+    return await request<T>(path, body)
+  } catch (e) {
+    if (
+      started === authEpoch &&
+      e instanceof ApiError &&
+      e.status === 401 &&
+      !['/api/login', '/api/v1/auth/pair'].includes(path)
+    )
+      setLoggedOut()
+    throw e
+  }
+}
+async function loadIdentity() {
+  const identity = await api<{ authenticated: boolean; permissions?: string[] }>('/api/session')
+  authenticated.value = identity.authenticated
+  permissions.value = identity.permissions ?? []
+}
+function setLoggedOut() {
+  notificationTarget = null
+  authEpoch++
+  preferenceSync.reset()
+  clearOperations()
+  permissions.value = []
+  showDevices.value = false
+  showQueue.value = false
+  showNotifications.value = false
+  showWorkspace.value = false
+  lifecycleDialog.value = null
+  authenticated.value = false
+  showAppearance.value = false
+  state.value = { connected: false, revision: 0, restricted: false, threads: [] }
+  detail.value = null
+  selected.value = null
+  drafts.value = {}
+  imageDrafts.value = {}
+  olderByThread.value = {}
+  detailCache.clear()
+  positions.clear()
+  loadedOnce = false
+  filter.value = 'all'
+  savedEpoch++
+  savedThreads.value = []
+  savedCursor.value = null
+  savedLoading.value = false
+  savedError.value = ''
+  resumeBusy.value = null
+  scanNotice.value = ''
+  closeQuick()
+  rowMenu.value = null
+  socket?.close()
+  socket = undefined
+  wsOnline.value = false
+}
+async function login() {
+  loginBusy.value = true
+  error.value = ''
+  try {
+    await api(
+      pairingLogin.value ? '/api/v1/auth/pair' : '/api/login',
+      pairingLogin.value
+        ? { code: password.value, remember: rememberLogin.value }
+        : { password: password.value, remember: rememberLogin.value },
+    )
+    password.value = ''
+    await loadIdentity()
+    connect()
+    await refresh()
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    loginBusy.value = false
+  }
+}
+async function logout() {
+  try {
+    await api('/api/logout', {})
+  } finally {
+    setLoggedOut()
+  }
+}
+function connect() {
+  if (
+    !authenticated.value ||
+    destroyed ||
+    socket?.readyState === WebSocket.OPEN ||
+    socket?.readyState === WebSocket.CONNECTING
+  )
+    return
+  const s = new WebSocket(`wss://${location.host}/api/v1/events`)
+  socket = s
+  s.onopen = () => {
+    wsOnline.value = true
+    scheduleRefresh()
+  }
+  s.onmessage = (event) => {
+    if (socket !== s || !authenticated.value) return
+    try {
+      const msg = JSON.parse(event.data)
+      if (msg.schemaVersion === 1) applyStream(msg)
+      else scheduleRefresh()
+    } catch {
+      scheduleRefresh()
+    }
+  }
+  s.onclose = () => {
+    if (socket === s) {
+      socket = undefined
+      wsOnline.value = false
+      if (authenticated.value && !destroyed) retry = window.setTimeout(connect, 2000)
+    }
+  }
+  s.onerror = () => s.close()
+}
+let refreshNeedsState = false
+function scheduleRefresh(skipState = false) {
+  if (!skipState) refreshNeedsState = true
+  if (refreshTimer !== undefined) return
+  refreshTimer = window.setTimeout(() => {
+    refreshTimer = undefined
+    const skip = !refreshNeedsState
+    refreshNeedsState = false
+    void refresh(skip)
+  }, 140)
+}
+function applyStream(msg: {
+  schemaVersion: number
+  type: string
+  epoch: string
+  revision: number
+  baseRevision?: number
+  data: any
+}) {
+  if (msg.type === 'state.snapshot' && msg.data?.threads && Array.isArray(msg.data.threads)) {
+    // A different generation is reconciled through the HTTP snapshot to clear all dependent caches.
+    if (state.value.epoch && state.value.epoch !== msg.epoch) {
+      scheduleRefresh()
+      return
+    }
+    if (state.value.epoch === msg.epoch && msg.revision < state.value.revision) return
+    state.value = msg.data as State
+    scheduleRefresh(true)
+    return
+  }
+  if (
+    msg.type !== 'state.delta' ||
+    msg.epoch !== state.value.epoch ||
+    msg.baseRevision !== state.value.revision ||
+    !Array.isArray(msg.data?.threads) ||
+    !Array.isArray(msg.data?.removed)
+  ) {
+    scheduleRefresh()
+    return
+  }
+  const map = new Map(state.value.threads.map((t) => [t.id, t]))
+  for (const id of msg.data.removed) map.delete(id)
+  for (const t of msg.data.threads) map.set(t.id, t)
+  const order = Array.isArray(msg.data.order) ? msg.data.order : Array.from(map.keys())
+  state.value = {
+    ...state.value,
+    revision: msg.revision,
+    connected: msg.data.connected,
+    restricted: msg.data.restricted,
+    usageRevision: msg.data.usageRevision,
+    preferencesRevision: msg.data.preferencesRevision,
+    threads: order
+      .map((id: string) => map.get(id))
+      .filter((t: ThreadSummary | undefined): t is ThreadSummary => !!t),
+  }
+  scheduleRefresh(true)
+}
+function seedUnread(threads: ThreadSummary[]) {
+  if (!threads.length) return
+  for (const t of threads)
+    if (!Object.prototype.hasOwnProperty.call(prefs.value.seen, t.id))
+      prefs.value.seen[t.id] = loadedOnce ? null : (t.lastAgentVersion ?? null)
+  loadedOnce = true
+}
+function markSeen() {
+  const t = current.value
+  if (
+    t?.lastAgentVersion &&
+    chatVisible.value &&
+    document.visibilityState === 'visible' &&
+    !awayFromBottom.value
+  )
+    prefs.value.seen[t.id] = t.lastAgentVersion
+}
+function onScroll() {
+  const el = scroll.value
+  if (!el) return
+  awayFromBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight > 140
+  if (selected.value) positions.set(selected.value, el.scrollTop)
+  markSeen()
+}
+function goBottom() {
+  if (scroll.value) scroll.value.scrollTop = scroll.value.scrollHeight
+  awayFromBottom.value = false
+  markSeen()
+}
+async function refresh(skipState = false) {
+  if (!authenticated.value || destroyed) return
+  if (refreshing) {
+    rerun = true
+    return
+  }
+  refreshing = true
+  const epoch = authEpoch
+  try {
+    let next = skipState ? state.value : await api<State>('/api/state')
+    if (next.epoch === state.value.epoch && next.revision < state.value.revision) next = state.value
+    if (!authenticated.value || authEpoch !== epoch) return
+    if (state.value.epoch && next.epoch && state.value.epoch !== next.epoch) {
+      detailCache.clear()
+      olderByThread.value = {}
+      detail.value = null
+      preferenceSync.reset()
+      savedEpoch++
+      savedThreads.value = []
+      savedCursor.value = null
+      drafts.value = {}
+      imageDrafts.value = {}
+      if (isSavedFilter.value) void loadSaved(true)
+    }
+    if (next.connected) await preferenceSync.pull(next.preferencesRevision ?? 0)
+    if (authEpoch !== epoch) return
+    if (next.epoch === state.value.epoch && next.revision < state.value.revision) next = state.value
+    seedUnread(next.threads)
+    state.value = next
+    const liveIds = new Set(next.threads.map((t) => t.id))
+    for (const id of detailCache.keys())
+      if (!liveIds.has(id)) {
+        detailCache.delete(id)
+        positions.delete(id)
+        delete olderByThread.value[id]
+      }
+    if (selected.value && !liveIds.has(selected.value) && resumeBusy.value !== selected.value) {
+      selected.value = null
+      detail.value = null
+    }
+    if (notificationTarget && liveIds.has(notificationTarget)) {
+      selected.value = notificationTarget
+      mobileChat.value = true
+      notificationTarget = null
+      filter.value = 'all'
+    }
+    if (!selected.value && !isMobile.value && filtered.value.length) selected.value = filtered.value[0].id
+    const id = selected.value
+    if (id && chatVisible.value) {
+      const el = scroll.value
+      const nearBottom = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 140
+      const data = await api<ThreadDetail>(`/api/threads/${encodeURIComponent(id)}`)
+      if (
+        selected.value === id &&
+        authenticated.value &&
+        authEpoch === epoch &&
+        state.value.epoch === next.epoch
+      ) {
+        detailCache.delete(id)
+        detailCache.set(id, data)
+        if (detailCache.size > 12) {
+          const oldest = detailCache.keys().next().value
+          if (oldest) {
+            detailCache.delete(oldest)
+            positions.delete(oldest)
+            delete olderByThread.value[oldest]
+          }
+        }
+        const cachedHistory = olderByThread.value[id]
+        if (cachedHistory?.loaded) {
+          const latest = new Map(data.turns.map((t) => [t.id, t]))
+          cachedHistory.turns = cachedHistory.turns.map((t) => latest.get(t.id) ?? t)
+        }
+        detail.value = data
+        await nextTick()
+        if (nearBottom) goBottom()
+        else onScroll()
+      }
+    }
+    if (quickThread.value) await refreshQuick()
+  } catch (e) {
+    if (authenticated.value) error.value = (e as Error).message
+  } finally {
+    refreshing = false
+    if (rerun) {
+      rerun = false
+      scheduleRefresh()
+    }
+  }
+}
+async function scan() {
+  if (isSavedFilter.value) {
+    await loadSaved(true)
+    return
+  }
+  if (scanBusy.value || !state.value.connected) return
+  scanBusy.value = true
+  scanFailed.value = false
+  scanNotice.value = '正在扫描共享后台中的活动会话…'
+  try {
+    const result = await api<{ total: number; added: number; removed: number; unreadable: number }>(
+      '/api/scan',
+      {},
+    )
+    await refresh()
+    scanNotice.value = `扫描完成：${result.total} 个会话，新增 ${result.added} 个${result.unreadable ? `，${result.unreadable} 个暂不可读` : ''}`
+  } catch (e) {
+    scanFailed.value = true
+    scanNotice.value = (e as Error).message
+  } finally {
+    scanBusy.value = false
+  }
+}
+async function loadSaved(reset: boolean) {
+  if (!authenticated.value || (!reset && (savedLoading.value || !savedCursor.value))) return
+  const epoch = ++savedEpoch
+  if (reset) {
+    savedThreads.value = []
+    savedCursor.value = null
+  }
+  savedLoading.value = true
+  savedError.value = ''
+  try {
+    const params = new URLSearchParams()
+    if (search.value.trim()) params.set('search', search.value.trim())
+    if (!reset && savedCursor.value) params.set('cursor', savedCursor.value)
+    const page = await api<{ threads: ThreadSummary[]; nextCursor: string | null }>(
+      `${filter.value === 'archived' ? '/api/v1/threads?kind=archived&' : '/api/saved-threads?'}${params.toString()}`,
+    )
+    if (savedEpoch !== epoch || !isSavedFilter.value) return
+    const rows = new Map(savedThreads.value.map((t) => [t.id, t]))
+    for (const thread of page.threads) rows.set(thread.id, thread)
+    savedThreads.value = [...rows.values()]
+    savedCursor.value = page.nextCursor
+  } catch (e) {
+    if (savedEpoch === epoch) savedError.value = (e as Error).message
+  } finally {
+    if (savedEpoch === epoch) savedLoading.value = false
+  }
+}
+async function resumeSaved(id: string) {
+  if (resumeBusy.value || !state.value.connected) return
+  resumeBusy.value = id
+  savedError.value = ''
+  try {
+    const result = await api<{ thread: ThreadSummary }>(
+      `/api/saved-threads/${encodeURIComponent(id)}/resume`,
+      {},
+    )
+    if (result.thread.id !== id) throw new Error('恢复后的会话 ID 不匹配，请重新扫描')
+    if (!state.value.threads.some((t) => t.id === id)) state.value.threads.push(result.thread)
+    savedThreads.value = savedThreads.value.filter((t) => t.id !== id)
+    prefs.value.hidden = prefs.value.hidden.filter((x) => x !== id)
+    prefs.value.collapsed = prefs.value.collapsed.filter((x) => x !== groupOf(id))
+    filter.value = 'all'
+    search.value = ''
+    await selectThread(id)
+    await refresh()
+    showToast('会话已在后台恢复')
+  } catch (e) {
+    savedError.value = (e as Error).message
+  } finally {
+    resumeBusy.value = null
+  }
+}
+async function selectThread(id: string) {
+  if (selected.value && scroll.value) positions.set(selected.value, scroll.value.scrollTop)
+  selected.value = id
+  detail.value = detailCache.get(id) ?? null
+  mobileChat.value = true
+  error.value = ''
+  rowMenu.value = null
+  showInfo.value = false
+  await nextTick()
+  if (scroll.value && positions.has(id)) {
+    scroll.value.scrollTop = positions.get(id)!
+    onScroll()
+  } else goBottom()
+  scheduleRefresh()
+}
+function backToList() {
+  mobileChat.value = false
+  showInfo.value = false
+  rowMenu.value = null
+}
+async function loadOlder() {
+  const t = current.value
+  if (!t || !hasOlder.value || older.value?.loading) return
+  const id = t.id,
+    old = olderByThread.value[id] ?? { turns: [], nextCursor: null, loaded: false, loading: false }
+  olderByThread.value[id] = { ...old, loading: true }
+  try {
+    const query = old.loaded && old.nextCursor ? `?cursor=${encodeURIComponent(old.nextCursor)}` : ''
+    const page = await api<HistoryPage>(`/api/threads/${encodeURIComponent(id)}/history${query}`)
+    const el = scroll.value,
+      height = el?.scrollHeight ?? 0,
+      top = el?.scrollTop ?? 0
+    const all = new Map<string, Turn>()
+    for (const turn of [...page.turns, ...old.turns]) all.set(turn.id, turn)
+    olderByThread.value[id] = {
+      turns: [...all.values()],
+      nextCursor: page.nextCursor,
+      loaded: true,
+      loading: false,
+    }
+    await nextTick()
+    if (selected.value === id && scroll.value) {
+      scroll.value.scrollTop = top + scroll.value.scrollHeight - height
+      onScroll()
+    }
+  } catch (e) {
+    olderByThread.value[id] = { ...old, loading: false }
+    error.value = (e as Error).message
+  }
+}
+async function addImages(event: Event) {
+  const input = event.target as HTMLInputElement,
+    id = selected.value
+  if (!id) return
+  const existing = imageDrafts.value[id] ?? []
+  const files = Array.from(input.files ?? [])
+  input.value = ''
+  for (const file of files.slice(0, Math.max(0, 2 - existing.length))) {
+    if (file.size > 1000000 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      error.value = '仅支持不超过 1 MB 的 PNG/JPEG/WebP 图片。'
+      continue
+    }
+    const data = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result))
+      reader.onerror = reject
+      reader.readAsDataURL(file)
+    }).catch(() => null)
+    if (data && authenticated.value) {
+      const list = imageDrafts.value[id] ?? []
+      if (list.length < 2) imageDrafts.value[id] = [...list, data]
+    }
+  }
+}
+function removeImage(index: number) {
+  if (selected.value)
+    imageDrafts.value[selected.value] = (imageDrafts.value[selected.value] ?? []).filter(
+      (_, i) => i !== index,
+    )
+}
+async function createdThread(id: string | null) {
+  showWorkspace.value = false
+  filter.value = 'all'
+  search.value = ''
+  projectFilter.value = ''
+  await refresh()
+  if (id && state.value.threads.some((t) => t.id === id)) await selectThread(id)
+  showToast('会话已创建，请输入消息')
+}
+function autoGroup() {
+  for (const t of state.value.threads) {
+    if (prefs.value.assignments[t.id] || !t.cwd) continue
+    const label = project(t.cwd).slice(0, 32)
+    let g = prefs.value.groups.find((x) => x.label === label)
+    if (!g && prefs.value.groups.length < 50) {
+      g = { id: crypto.randomUUID(), label }
+      prefs.value.groups.push(g)
+    }
+    if (g) prefs.value.assignments[t.id] = g.id
+  }
+  showToast('已按项目整理未分组会话')
+}
+function exportVisible() {
+  if (
+    !current.value ||
+    !window.confirm('导出当前已加载的会话内容？文件可能含敏感信息，将仅保存在此浏览器的下载目录。')
+  )
+    return
+  const payload = {
+    threadId: current.value.id,
+    title: current.value.title,
+    scope: 'loaded-view',
+    turns: visibleTurns.value,
+  }
+  const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'codex-rc-' + current.value.id + '.json'
+  a.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+async function send() {
+  const t = current.value,
+    text = draft.value.trim()
+  if (!t || !canSend.value || !text || sending.value) return
+  sending.value = true
+  error.value = ''
+  try {
+    await api(`/api/threads/${encodeURIComponent(t.id)}/message`, {
+      text,
+      expectedTurnId: t.activeTurnId,
+      ...(draftImages.value.length ? { images: draftImages.value } : {}),
+    })
+    drafts.value[t.id] = ''
+    delete imageDrafts.value[t.id]
+    scheduleRefresh()
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    sending.value = false
+  }
+}
+async function answerFor(id: string, key: string, response: Answer) {
+  if (answering.value || !permitted('approve') || !state.value.connected) return
+  answering.value = true
+  error.value = ''
+  quickError.value = ''
+  try {
+    await api(`/api/threads/${encodeURIComponent(id)}/requests/${encodeURIComponent(key)}/answer`, response)
+    scheduleRefresh()
+    if (quickThread.value === id) await refreshQuick()
+  } catch (e) {
+    if (quickThread.value === id) quickError.value = (e as Error).message
+    else error.value = (e as Error).message
+  } finally {
+    answering.value = false
+  }
+}
+async function interrupt() {
+  const t = current.value
+  if (!permitted('message') || !t?.activeTurnId || !window.confirm('确认中断当前正在执行的任务？')) return
+  error.value = ''
+  try {
+    await api(`/api/threads/${encodeURIComponent(t.id)}/interrupt`, { expectedTurnId: t.activeTurnId })
+    scheduleRefresh()
+  } catch (e) {
+    error.value = (e as Error).message
+  }
+}
+function composerKey(e: KeyboardEvent) {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && canSend.value) {
+    e.preventDefault()
+    void send()
+  }
+}
+async function copyThreadId(id: string) {
+  const copied = await copyText(id)
+  closeMenu()
+  if (copied) showToast('已复制会话 ID')
+  else window.prompt('浏览器限制剪贴板，请手动复制会话 ID：', id)
+}
+async function copyId() {
+  if (current.value) await copyThreadId(current.value.id)
+}
+async function openQuick(id: string, event: MouseEvent) {
+  quickFocus = event.currentTarget as HTMLElement
+  rowMenu.value = null
+  quickThread.value = id
+  quickPending.value = []
+  quickNeedsAttention.value = true
+  quickError.value = ''
+  quickLoading.value = true
+  await refreshQuick()
+  if (quickThread.value !== id) return
+  quickLoading.value = false
+  await nextTick()
+  const target = document.querySelector<HTMLElement>(
+    '.quick-dialog .option-list,.quick-dialog .question,.quick-dialog .dialog-close',
+  )
+  target?.focus({ preventScroll: true })
+}
+async function refreshQuick() {
+  const id = quickThread.value
+  if (!id) return
+  try {
+    const result = await api<{ pending: Pending[]; needsAttention: boolean }>(
+      `/api/threads/${encodeURIComponent(id)}/requests`,
+    )
+    if (quickThread.value !== id) return
+    quickPending.value = result.pending
+    quickNeedsAttention.value = result.needsAttention
+    quickError.value = ''
+    if (state.value.connected && !result.needsAttention && !result.pending.length) {
+      closeQuick()
+      showToast('交互已处理')
+    }
+  } catch (e) {
+    if (quickThread.value === id) quickError.value = (e as Error).message
+  }
+}
+function closeQuick() {
+  const target = quickFocus
+  quickThread.value = null
+  quickPending.value = []
+  quickError.value = ''
+  quickLoading.value = false
+  quickFocus = null
+  void nextTick(() => {
+    if (target?.isConnected) target.focus({ preventScroll: true })
+  })
+}
+function closeMenu() {
+  if (!rowMenu.value) return
+  const target = menuFocus
+  rowMenu.value = null
+  menuFocus = null
+  void nextTick(() => {
+    if (target?.isConnected) target.focus({ preventScroll: true })
+  })
+}
+function openLifecycle(
+  thread: ThreadSummary,
+  action: 'rename' | 'archive' | 'unarchive' | 'delete',
+  archived = false,
+) {
+  closeMenu()
+  lifecycleDialog.value = { thread, action, archived }
+}
+async function lifecycleDone() {
+  const operation = lifecycleDialog.value
+  lifecycleDialog.value = null
+  if (operation?.action === 'delete') {
+    const id = operation.thread.id
+    delete prefs.value.assignments[id]
+    delete prefs.value.seen[id]
+    prefs.value.pins = prefs.value.pins.filter((x) => x !== id)
+    prefs.value.hidden = prefs.value.hidden.filter((x) => x !== id)
+    delete drafts.value[id]
+    delete olderByThread.value[id]
+    detailCache.delete(id)
+  }
+  showToast('操作已由后台确认')
+  await refresh()
+  if (isSavedFilter.value) await loadSaved(true)
+}
+async function copyResume(id: string) {
+  const ok = await copyText(`codex resume --remote unix:// ${id}`)
+  closeMenu()
+  showToast(ok ? '已复制恢复命令' : '复制失败')
+}
+function openRowMenu(id: string, event: MouseEvent) {
+  if (rowMenu.value === id) {
+    closeMenu()
+    return
+  }
+  menuFocus = event.currentTarget as HTMLElement
+  rowMenu.value = id
+  void nextTick(() =>
+    document.querySelector<HTMLElement>('.session-menu-dialog .menu-action')?.focus({ preventScroll: true }),
+  )
+}
+function showMenuDetails() {
+  const id = rowMenu.value
+  if (!id) return
+  if (current.value?.id === id) {
+    showInfo.value = true
+    closeMenu()
+  } else {
+    closeMenu()
+    void selectThread(id).then(() => {
+      showInfo.value = true
+    })
+  }
+}
+
+function escapeKey(event: KeyboardEvent) {
+  if (
+    event.key === 'Tab' &&
+    (quickThread.value ||
+      groupEditor.value ||
+      rowMenu.value ||
+      showWorkspace.value ||
+      showNotifications.value ||
+      showQueue.value ||
+      showAppearance.value ||
+      showDevices.value ||
+      lifecycleDialog.value)
+  ) {
+    const dialogs = document.querySelectorAll('.modal-scrim .dialog')
+    const dialog = dialogs[dialogs.length - 1]
+    const nodes = Array.from(
+      dialog?.querySelectorAll<HTMLElement>(
+        'button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]',
+      ) ?? [],
+    ).filter((el) => el.getClientRects().length)
+    if (nodes.length) {
+      const first = nodes[0],
+        last = nodes[nodes.length - 1]
+      if (event.shiftKey && (document.activeElement === first || !dialog?.contains(document.activeElement))) {
+        event.preventDefault()
+        last.focus()
+      } else if (
+        !event.shiftKey &&
+        (document.activeElement === last || !dialog?.contains(document.activeElement))
+      ) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    return
+  }
+  if (event.key !== 'Escape') return
+  if (showWorkspace.value) {
+    showWorkspace.value = false
+    event.preventDefault()
+  } else if (showNotifications.value) {
+    showNotifications.value = false
+    event.preventDefault()
+  } else if (showQueue.value) {
+    showQueue.value = false
+    event.preventDefault()
+  } else if (showAppearance.value) {
+    showAppearance.value = false
+    event.preventDefault()
+  } else if (showDevices.value) {
+    showDevices.value = false
+    event.preventDefault()
+  } else if (groupEditor.value) {
+    groupEditor.value = null
+    event.preventDefault()
+  } else if (quickThread.value) {
+    closeQuick()
+    event.preventDefault()
+  } else if (rowMenu.value) {
+    closeMenu()
+    event.preventDefault()
+  }
+}
+function resize() {
+  isMobile.value = window.innerWidth <= 760
+  if (!isMobile.value) scheduleRefresh()
+}
+function visibility() {
+  if (document.visibilityState === 'visible') {
+    scheduleRefresh()
+    markSeen()
+  }
+}
+watch(selected, () => {
+  error.value = ''
+  scheduleRefresh()
+})
+watch(menuSummary, (value) => {
+  if (rowMenu.value && !value) closeMenu()
+})
+watch(filter, (value) => {
+  clearTimeout(savedSearchTimer)
+  if (value === 'history' || value === 'archived') {
+    void loadSaved(true)
+  } else {
+    savedEpoch++
+    savedLoading.value = false
+  }
+})
+watch(search, () => {
+  if (isSavedFilter.value) {
+    clearTimeout(savedSearchTimer)
+    savedSearchTimer = window.setTimeout(() => {
+      void loadSaved(true)
+    }, 300)
+  }
+})
+watch([() => current.value?.pending[0]?.key, mobileChat], async ([key]) => {
+  if (!key || quickThread.value) return
+  await nextTick()
+  const el = document.activeElement
+  if (el?.matches('input,textarea:not(:disabled),.request-card button')) return
+  const target = document.querySelector<HTMLElement>(
+    '.chat .request-card .option-list,.chat .request-card .question',
+  )
+  if (target && target.getClientRects().length) target.focus({ preventScroll: true })
+})
+onMounted(async () => {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', notificationMessage)
+  if (location.hash.startsWith('#thread=')) {
+    try {
+      notificationTarget = decodeURIComponent(location.hash.slice(8))
+    } catch {}
+    history.replaceState(null, '', location.pathname + location.search)
+  }
+  window.addEventListener('resize', resize)
+  document.addEventListener('visibilitychange', visibility)
+  document.addEventListener('keydown', escapeKey)
+  try {
+    await loadIdentity()
+    if (authenticated.value) {
+      connect()
+      await refresh()
+    }
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    authLoading.value = false
+  }
+  poll = window.setInterval(() => {
+    if (authenticated.value) {
+      connect()
+      void refresh()
+    }
+  }, 5000)
+})
+onBeforeUnmount(() => {
+  if ('serviceWorker' in navigator)
+    navigator.serviceWorker.removeEventListener('message', notificationMessage)
+  systemTheme.removeEventListener('change', applyTheme)
+  destroyed = true
+  preferenceSync.reset()
+  socket?.close()
+  clearTimeout(retry)
+  clearTimeout(refreshTimer)
+  clearInterval(poll)
+  clearTimeout(toastTimer)
+  clearTimeout(savedSearchTimer)
+  window.removeEventListener('resize', resize)
+  document.removeEventListener('visibilitychange', visibility)
+  document.removeEventListener('keydown', escapeKey)
+})
+function togglePairing() {
+  pairingLogin.value = !pairingLogin.value
+  password.value = ''
+  error.value = ''
+}
+function showAttention() {
+  filter.value = 'attention'
+  backToList()
+}
+function selectFilter(value: typeof filter.value) {
+  filter.value = value
+  rowMenu.value = null
+}
+function queuedDone() {
+  draft.value = ''
+  scheduleRefresh()
+}
 </script>
 <template>
-  <div v-if="authLoading" class="login-shell"><div class="brandmark">&gt;_</div><p class="muted">正在连接 Codex RC…</p></div>
+  <div v-if="authLoading" class="login-shell">
+    <div class="brandmark">&gt;_</div>
+    <p class="muted">正在连接 Codex RC…</p>
+  </div>
   <div v-else-if="!authenticated" class="login-shell">
-    <section class="login-card"><div class="login-brand"><div class="brandmark">&gt;_</div><div><strong>Codex RC</strong><small>REMOTE COMPANION</small></div></div>
-      <p class="eyebrow">PRIVATE WORKSPACE</p><h1>随时接续你的工作</h1><p class="muted">登录后查看进度、管理会话，或快速处理等待你的交互。</p>
-      <form @submit.prevent="login"><label for="password">{{pairingLogin?'一次性配对码':'访问口令'}}</label><input id="password" v-model="password" type="password" autocomplete="current-password" :placeholder="pairingLogin?'输入配对码':'输入访问口令'" required /><label class="remember-field"><input v-model="rememberLogin" type="checkbox" />记住登录 <span class="muted">（30 天，仅在可信设备上）</span></label><button class="primary" :disabled="loginBusy||!password">{{loginBusy?'登录中…':'进入工作台'}}</button></form><button class="outline" @click="pairingLogin=!pairingLogin;password='';error=''">{{pairingLogin?'使用访问口令':'使用设备配对码'}}</button>
-      <p v-if="error" class="error" role="alert">{{error}}</p><div class="login-footer"><span class="status-light online"></span> HTTPS 连接 · 人工审批保留</div>
+    <section class="login-card">
+      <div class="login-brand">
+        <div class="brandmark">&gt;_</div>
+        <div><strong>Codex RC</strong><small>REMOTE COMPANION</small></div>
+      </div>
+      <p class="eyebrow">PRIVATE WORKSPACE</p>
+      <h1>随时接续你的工作</h1>
+      <p class="muted">登录后查看进度、管理会话，或快速处理等待你的交互。</p>
+      <form @submit.prevent="login">
+        <label for="password">{{ pairingLogin ? '一次性配对码' : '访问口令' }}</label><input
+          id="password"
+          v-model="password"
+          type="password"
+          autocomplete="current-password"
+          :placeholder="pairingLogin ? '输入配对码' : '输入访问口令'"
+          required
+        /><label class="remember-field"
+          ><input v-model="rememberLogin" type="checkbox" />记住登录
+          <span class="muted">（30 天，仅在可信设备上）</span></label
+        ><button class="primary" :disabled="loginBusy || !password">
+          {{ loginBusy ? '登录中…' : '进入工作台' }}
+        </button>
+      </form>
+      <button class="outline" @click="togglePairing">
+        {{ pairingLogin ? '使用访问口令' : '使用设备配对码' }}
+      </button>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <div class="login-footer"><span class="status-light online"></span> HTTPS 连接 · 人工审批保留</div>
     </section>
   </div>
-  <div v-else class="workspace" :style="{'--list-width':appearance.width+'px'}" :class="{'mobile-chat':mobileChat}">
-    <aside class="rail"><div class="brandmark">&gt;_</div><button class="rail-tool active" title="会话" @click="backToList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v12H9l-5 4V5Z"/><path d="M8 9h8M8 13h5"/></svg><i v-if="attentionCount" class="rail-badge">{{attentionCount}}</i></button><button class="rail-tool" title="待处理会话" @click="filter='attention';backToList()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3a7 7 0 0 0-7 7v5l-2 3h18l-2-3v-5a7 7 0 0 0-7-7ZM9 21h6"/></svg></button><div class="rail-spacer"></div><button class="rail-tool" title="通知设置" aria-label="通知设置" @click="showNotifications=true">◉</button><button class="rail-tool" title="界面设置" aria-label="界面设置" @click="showAppearance=true">⚙</button><span class="rail-dot" :class="{connected:state.connected}" :title="state.connected?'后台已连接':'后台断开'"></span><button class="rail-tool" title="退出登录" @click="logout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 4H5v16h5M13 8l4 4-4 4M9 12h12"/></svg></button></aside>
+  <div
+    v-else
+    class="workspace"
+    :style="{ '--list-width': appearance.width + 'px' }"
+    :class="{ 'mobile-chat': mobileChat }"
+  >
+    <aside class="rail">
+      <div class="brandmark">&gt;_</div>
+      <button class="rail-tool active" title="会话" @click="backToList">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M4 5h16v12H9l-5 4V5Z" />
+          <path d="M8 9h8M8 13h5" /></svg
+        ><i v-if="attentionCount" class="rail-badge">{{ attentionCount }}</i></button
+      ><button class="rail-tool" title="待处理会话" @click="showAttention">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M12 3a7 7 0 0 0-7 7v5l-2 3h18l-2-3v-5a7 7 0 0 0-7-7ZM9 21h6" />
+        </svg>
+      </button>
+      <div class="rail-spacer"></div>
+      <button class="rail-tool" title="通知设置" aria-label="通知设置" @click="showNotifications = true">
+        ◉</button
+      ><button class="rail-tool" title="界面设置" aria-label="界面设置" @click="showAppearance = true">
+        ⚙</button
+      ><span
+        class="rail-dot"
+        :class="{ connected: state.connected }"
+        :title="state.connected ? '后台已连接' : '后台断开'"
+      ></span
+      ><button class="rail-tool" title="退出登录" @click="logout">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M10 4H5v16h5M13 8l4 4-4 4M9 12h12" />
+        </svg>
+      </button>
+    </aside>
     <aside class="sessions">
-      <header class="list-header"><div><p class="eyebrow">CODEX RC · WORKSPACE</p><h2>{{filter==='attention'?'待处理中心':filter==='archived'?'归档会话':filter==='history'?'历史会话':'会话'}}<span class="count">{{isSavedFilter?savedVisible.length:visibleCount}}</span></h2></div><button class="scan-button" :title="isSavedFilter?'刷新历史会话':'扫描当前用户的活动会话'" :disabled="scanBusy||savedLoading||!state.connected" @click="scan"><span :class="{spinning:scanBusy||savedLoading}">↻</span> {{isSavedFilter?(savedLoading?'加载中':'刷新历史'):(scanBusy?'扫描中':'扫描会话')}}</button></header>
-      <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><input v-model="search" :placeholder="isSavedFilter?'搜索历史标题或会话 ID':'搜索会话、项目或消息'" aria-label="搜索会话" /><button v-if="search" title="清空搜索" @click="search=''">×</button></div>
-      <p v-if="scanNotice&&!isSavedFilter" class="scan-notice" :class="{failed:scanFailed}" role="status">{{scanNotice}}<button title="关闭提示" @click="scanNotice=''">×</button></p>
-      <nav class="filter-strip" aria-label="会话筛选"><button v-for="tab in tabs" :key="tab.id" class="filter-chip" :class="{active:filter===tab.id,attention:tab.id==='attention'&&tab.count>0}" @click="filter=tab.id;rowMenu=null">{{tab.label}}<span v-if="tab.count">{{tab.count}}</span></button></nav>
-      <div class="list-meta"><span>{{filter==='archived'?'已归档':filter==='history'?'已保存 · 未加载':filter==='hidden'?'隐藏的会话':'当前运行会话'}}</span><button v-if="!isSavedFilter" class="group-add" @click="editGroup()">＋ 新建分组</button></div>
-      <button v-if="hiddenAttentionCount&&filter==='all'" class="hidden-alert" @click="filter='attention'"><span class="red-dot"></span> {{hiddenAttentionCount}} 个隐藏会话需要处理 <span>›</span></button>
+      <header class="list-header">
+        <div>
+          <p class="eyebrow">CODEX RC · WORKSPACE</p>
+          <h2>
+            {{
+              filter === 'attention'
+                ? '待处理中心'
+                : filter === 'archived'
+                  ? '归档会话'
+                  : filter === 'history'
+                    ? '历史会话'
+                    : '会话'
+            }}<span class="count">{{ isSavedFilter ? savedVisible.length : visibleCount }}</span>
+          </h2>
+        </div>
+        <button
+          class="scan-button"
+          :title="isSavedFilter ? '刷新历史会话' : '扫描当前用户的活动会话'"
+          :disabled="scanBusy || savedLoading || !state.connected"
+          @click="scan"
+        >
+          <span :class="{ spinning: scanBusy || savedLoading }">↻</span>
+          {{ isSavedFilter ? (savedLoading ? '加载中' : '刷新历史') : scanBusy ? '扫描中' : '扫描会话' }}
+        </button>
+      </header>
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="10" cy="10" r="6" />
+          <path d="m15 15 5 5" /></svg
+        ><input
+          v-model="search"
+          :placeholder="isSavedFilter ? '搜索历史标题或会话 ID' : '搜索会话、项目或消息'"
+          aria-label="搜索会话"
+        /><button v-if="search" title="清空搜索" @click="search = ''">×</button>
+      </div>
+      <p
+        v-if="scanNotice && !isSavedFilter"
+        class="scan-notice"
+        :class="{ failed: scanFailed }"
+        role="status"
+      >
+        {{ scanNotice }}<button title="关闭提示" @click="scanNotice = ''">×</button>
+      </p>
+      <nav class="filter-strip" aria-label="会话筛选">
+        <button
+          v-for="tab in tabs"
+          :key="tab.id"
+          class="filter-chip"
+          :class="{ active: filter === tab.id, attention: tab.id === 'attention' && tab.count > 0 }"
+          @click="selectFilter(tab.id)"
+        >
+          {{ tab.label }}<span v-if="tab.count">{{ tab.count }}</span>
+        </button>
+      </nav>
+      <div v-if="!isSavedFilter" class="project-controls">
+        <select v-model="projectFilter" aria-label="按项目筛选">
+          <option value="">全部项目</option>
+          <option v-for="p in projects" :key="p" :value="p">{{ project(p) }}</option></select
+        ><button class="outline" title="按项目整理未分组会话" @click="autoGroup">按项目分组</button>
+      </div>
+      <div class="list-meta">
+        <span>{{
+          filter === 'archived'
+            ? '已归档'
+            : filter === 'history'
+              ? '已保存 · 未加载'
+              : filter === 'hidden'
+                ? '隐藏的会话'
+                : '当前运行会话'
+        }}</span>
+        <div v-if="!isSavedFilter" class="list-actions">
+          <button
+            v-if="permitted('manage') && !state.restricted"
+            class="group-add"
+            @click="showWorkspace = true"
+          >
+            ＋ 新会话</button
+          ><button class="group-add" @click="editGroup()">＋ 分组</button>
+        </div>
+      </div>
+      <button
+        v-if="hiddenAttentionCount && filter === 'all'"
+        class="hidden-alert"
+        @click="filter = 'attention'"
+      >
+        <span class="red-dot"></span> {{ hiddenAttentionCount }} 个隐藏会话需要处理 <span>›</span>
+      </button>
       <div v-if="isSavedFilter" class="thread-list saved-list">
-        <p class="saved-intro">{{filter==='archived'?'已归档的会话可以取消归档或永久删除。取消归档不会自动开始任务。':'恢复已保存的会话，不需要在 Linux 上打开终端。仅加载对话，不会自动开始任务。'}}</p>
-        <p v-if="savedError" class="saved-error" role="alert">{{savedError}}</p>
+        <p class="saved-intro">
+          {{
+            filter === 'archived'
+              ? '已归档的会话可以取消归档或永久删除。取消归档不会自动开始任务。'
+              : '恢复已保存的会话，不需要在 Linux 上打开终端。仅加载对话，不会自动开始任务。'
+          }}
+        </p>
+        <p v-if="savedError" class="saved-error" role="alert">{{ savedError }}</p>
         <div v-for="t in savedVisible" :key="t.id" class="saved-entry" :data-saved-thread-id="t.id">
-          <div class="saved-heading"><span class="avatar saved-avatar">{{initials(t)}}</span><div class="saved-text"><strong :title="t.title">{{t.title}}</strong><small :title="t.cwd">{{project(t.cwd)}} · {{formatTime(t.updatedAt)}}</small><span class="saved-state">{{filter==='archived'?'已归档':'未加载'}}</span></div></div>
-          <div class="saved-actions"><button class="outline saved-copy" @click="copyThreadId(t.id)">复制 ID</button><button v-if="filter!=='archived'" class="primary restore-button" :disabled="!!resumeBusy||!state.connected||!permitted('manage')" @click="resumeSaved(t.id)">{{resumeBusy===t.id?'正在恢复…':'▶ 恢复会话'}}</button><button v-if="permitted('manage')" class="outline" @click="openLifecycle(t,filter==='archived'?'unarchive':'archive',filter==='archived')">{{filter==='archived'?'取消归档':'归档'}}</button><button v-if="permitted('delete')" class="outline danger-text" @click="openLifecycle(t,'delete',filter==='archived')">删除</button></div>
+          <div class="saved-heading">
+            <span class="avatar saved-avatar">{{ initials(t) }}</span>
+            <div class="saved-text">
+              <strong :title="t.title">{{ t.title }}</strong><small :title="t.cwd"
+                >{{ project(t.cwd) }} · {{ formatTime(t.updatedAt) }}</small
+              ><span class="saved-state">{{ filter === 'archived' ? '已归档' : '未加载' }}</span>
+            </div>
+          </div>
+          <div class="saved-actions">
+            <button class="outline saved-copy" @click="copyThreadId(t.id)">复制 ID</button
+            ><button
+              v-if="filter !== 'archived'"
+              class="primary restore-button"
+              :disabled="!!resumeBusy || !state.connected || !permitted('manage')"
+              @click="resumeSaved(t.id)"
+            >
+              {{ resumeBusy === t.id ? '正在恢复…' : '▶ 恢复会话' }}</button
+            ><button
+              v-if="permitted('manage')"
+              class="outline"
+              @click="
+                openLifecycle(t, filter === 'archived' ? 'unarchive' : 'archive', filter === 'archived')
+              "
+            >
+              {{ filter === 'archived' ? '取消归档' : '归档' }}</button
+            ><button
+              v-if="permitted('delete')"
+              class="outline danger-text"
+              @click="openLifecycle(t, 'delete', filter === 'archived')"
+            >
+              删除
+            </button>
+          </div>
         </div>
         <div v-if="savedLoading" class="list-empty">正在查询已保存的会话…</div>
-        <div v-else-if="!savedVisible.length&&!savedCursor&&!savedError" class="list-empty">没有符合条件的未加载会话</div>
-        <button v-if="savedCursor&&!savedLoading" class="saved-more" @click="loadSaved(false)">加载更多历史会话 ↓</button>
+        <div v-else-if="!savedVisible.length && !savedCursor && !savedError" class="list-empty">
+          没有符合条件的未加载会话
+        </div>
+        <button v-if="savedCursor && !savedLoading" class="saved-more" @click="loadSaved(false)">
+          加载更多历史会话 ↓
+        </button>
       </div>
-      <div v-else class="thread-list" @click.self="rowMenu=null">
+      <div v-else class="thread-list" @click.self="rowMenu = null">
         <section v-for="group in sections" :key="group.id" class="thread-group">
-          <div class="group-header"><button class="group-toggle" :aria-expanded="!isCollapsed(group.id)" :disabled="filter!=='all'||Boolean(search.trim())" @click="toggleFold(group.id)"><span class="fold-chevron" :class="{folded:isCollapsed(group.id)}">▾</span><span>{{group.label}}</span><small>{{group.threads.length}}</small><span v-if="group.threads.some(t=>t.needsAttention)" class="group-attention"><i class="red-dot"></i>{{group.threads.filter(t=>t.needsAttention).length}}</span></button><button v-if="group.id!==UNGROUPED" class="group-edit" title="编辑分组" @click="editGroup(group.id)">···</button></div>
+          <div class="group-header">
+            <button
+              class="group-toggle"
+              :aria-expanded="!isCollapsed(group.id)"
+              :disabled="filter !== 'all' || Boolean(search.trim())"
+              @click="toggleFold(group.id)"
+            >
+              <span class="fold-chevron" :class="{ folded: isCollapsed(group.id) }">▾</span
+              ><span>{{ group.label }}</span
+              ><small>{{ group.threads.length }}</small
+              ><span v-if="group.threads.some((t) => t.needsAttention)" class="group-attention"
+                ><i class="red-dot"></i>{{ group.threads.filter((t) => t.needsAttention).length }}</span
+              ></button
+            ><button
+              v-if="group.id !== UNGROUPED"
+              class="group-edit"
+              title="编辑分组"
+              @click="editGroup(group.id)"
+            >
+              ···
+            </button>
+          </div>
           <template v-if="!isCollapsed(group.id)">
-            <SessionRow v-for="t in group.threads" :key="t.id" :thread="t" :selected="t.id===selected" :pinned="isPinned(t.id)" :hidden="isHidden(t.id)" :unread="isUnread(t)" :initials="initials(t)" :project="project(t.cwd)" :status-text="statusText(t)" :time="formatTime(t.updatedAt)" :menu-open="rowMenu===t.id" @select="selectThread(t.id)" @quick="openQuick(t.id,$event)" @menu="openRowMenu(t.id,$event)" />
+            <SessionRow
+              v-for="t in group.threads"
+              :key="t.id"
+              :thread="t"
+              :selected="t.id === selected"
+              :pinned="isPinned(t.id)"
+              :hidden="isHidden(t.id)"
+              :unread="isUnread(t)"
+              :initials="initials(t)"
+              :project="project(t.cwd)"
+              :status-text="statusText(t)"
+              :time="formatTime(t.updatedAt)"
+              :menu-open="rowMenu === t.id"
+              @select="selectThread(t.id)"
+              @quick="openQuick(t.id, $event)"
+              @menu="openRowMenu(t.id, $event)"
+            />
             <p v-if="!group.threads.length" class="empty-group">暂无会话，可从会话管理菜单移入</p>
           </template>
         </section>
-        <div v-if="!filtered.length&&!sections.length" class="list-empty">{{state.connected?'没有符合条件的会话':'正在等待 App Server 连接…'}}</div>
+        <div v-if="!filtered.length && !sections.length" class="list-empty">
+          {{ state.connected ? '没有符合条件的会话' : '正在等待 App Server 连接…' }}
+        </div>
       </div>
-      <nav class="mobile-nav" aria-label="移动端导航"><button @click="filter='all'">会话</button><button @click="filter='attention'">待处理{{attentionCount?` (${attentionCount})`:''}}</button><button @click="filter='history'">历史</button><button @click="showAppearance=true">设置</button><button @click="showNotifications=true">通知</button><button @click="logout">退出</button></nav>
-      <footer class="list-footer"><button v-if="permitted('devices')" class="outline" title="管理设备" @click="showDevices=true">设备</button><span class="status-light" :class="{online:state.connected}"></span>{{state.connected?'Codex 后台已连接':'Codex 后台未连接'}}<span v-if="preferenceSync.notice.value" class="badge" :title="preferenceSync.notice.value">{{preferenceSync.notice.value}}</span><span v-if="state.restricted" class="badge">测试范围</span><span v-else class="badge">{{state.threads.length}} 个会话</span></footer>
+      <nav class="mobile-nav" aria-label="移动端导航">
+        <button @click="filter = 'all'">会话</button
+        ><button @click="filter = 'attention'">
+          待处理{{ attentionCount ? ` (${attentionCount})` : '' }}</button
+        ><button @click="filter = 'history'">历史</button><button @click="showAppearance = true">设置</button
+        ><button @click="showNotifications = true">通知</button><button @click="logout">退出</button>
+      </nav>
+      <footer class="list-footer">
+        <button v-if="permitted('devices')" class="outline" title="管理设备" @click="showDevices = true">
+          设备</button
+        ><span class="status-light" :class="{ online: state.connected }"></span
+        >{{ state.connected ? 'Codex 后台已连接' : 'Codex 后台未连接'
+        }}<span v-if="preferenceSync.notice.value" class="badge" :title="preferenceSync.notice.value">{{
+          preferenceSync.notice.value
+        }}</span
+        ><span v-if="state.restricted" class="badge">测试范围</span
+        ><span v-else class="badge">{{ state.threads.length }} 个会话</span>
+      </footer>
     </aside>
-    <main class="chat" @click.self="rowMenu=null">
-      <header class="chat-header"><button class="back icon-btn" title="返回会话列表" @click="backToList">‹</button><div v-if="current" class="chat-avatar avatar">{{initials(current)}}</div><div class="chat-heading"><h2>{{current?.title??'Codex RC'}}</h2><div v-if="current" class="chat-sub"><span class="status-light" :class="{online:current.status==='active',waiting:current.needsAttention}"></span>{{statusText(current)}}<span class="divider">·</span><span class="path" :title="current.cwd">{{current.cwd}}</span></div><div v-else class="muted small">选择一个会话开始辅助管理</div></div><div class="header-actions"><span class="live-label"><span class="status-light" :class="{online:wsOnline}"></span>{{wsOnline?'实时':'重连中'}}</span><button v-if="current" class="outline header-copy-id" title="复制当前会话 ID" aria-label="复制当前会话 ID" @click="copyId"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg> <span>复制 ID</span></button><button v-if="current" class="outline header-info" :aria-expanded="showInfo" @click="showInfo=!showInfo">详情</button><button v-if="current?.activeTurnId" class="outline stop" @click="interrupt">中断</button><button v-if="current" class="header-more" title="当前会话更多操作" aria-label="当前会话更多操作" aria-haspopup="dialog" :aria-expanded="rowMenu===current.id" @click="openRowMenu(current.id,$event)">···</button></div></header>
-      <div v-if="current&&showInfo" class="session-info"><div><span>会话 ID</span><code>{{current.id}}</code><button @click="copyId">复制</button></div><div><span>模型 · 来源</span><strong>{{current.model??'默认'}} · {{current.source}}</strong></div><div><span>工作目录</span><strong>{{current.cwd}}</strong></div><div><span>分组 · 显示</span><strong>{{groupOptions.find(g=>g.id===groupOf(current!.id))?.label}} · {{isHidden(current.id)?'隐藏':'显示'}}</strong></div><div class="info-actions"><button class="outline" @click="togglePin(current.id)">{{isPinned(current.id)?'取消置顶':'置顶会话'}}</button><button class="outline" @click="toggleHide(current.id)">{{isHidden(current.id)?'恢复显示':'隐藏会话'}}</button></div></div>
-      <div v-if="error" class="error-strip" role="alert">{{error}}<button @click="error=''" aria-label="关闭">×</button></div>
+    <main class="chat" @click.self="rowMenu = null">
+      <header class="chat-header">
+        <button class="back icon-btn" title="返回会话列表" @click="backToList">‹</button>
+        <div v-if="current" class="chat-avatar avatar">{{ initials(current) }}</div>
+        <div class="chat-heading">
+          <h2>{{ current?.title ?? 'Codex RC' }}</h2>
+          <div v-if="current" class="chat-sub">
+            <span
+              class="status-light"
+              :class="{ online: current.status === 'active', waiting: current.needsAttention }"
+            ></span
+            >{{ statusText(current) }}<span class="divider">·</span
+            ><span class="path" :title="current.cwd">{{ current.cwd }}</span>
+          </div>
+          <div v-else class="muted small">选择一个会话开始辅助管理</div>
+        </div>
+        <div class="header-actions">
+          <span class="live-label"
+            ><span class="status-light" :class="{ online: wsOnline }"></span
+            >{{ wsOnline ? '实时' : '重连中' }}</span
+          ><button
+            v-if="current"
+            class="outline header-copy-id"
+            title="复制当前会话 ID"
+            aria-label="复制当前会话 ID"
+            @click="copyId"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <rect x="8" y="8" width="12" height="12" rx="2" />
+              <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+            </svg>
+            <span>复制 ID</span></button
+          ><button
+            v-if="current"
+            class="outline header-info"
+            :aria-expanded="showInfo"
+            @click="showInfo = !showInfo"
+          >
+            详情</button
+          ><button v-if="current?.activeTurnId" class="outline stop" @click="interrupt">中断</button
+          ><button
+            v-if="current"
+            class="header-more"
+            title="当前会话更多操作"
+            aria-label="当前会话更多操作"
+            aria-haspopup="dialog"
+            :aria-expanded="rowMenu === current.id"
+            @click="openRowMenu(current.id, $event)"
+          >
+            ···
+          </button>
+        </div>
+      </header>
+      <div v-if="current && showInfo" class="session-info">
+        <div>
+          <span>会话 ID</span><code>{{ current.id }}</code
+          ><button @click="copyId">复制</button>
+        </div>
+        <div>
+          <span>模型 · 来源</span><strong>{{ current.model ?? '默认' }} · {{ current.source }}</strong>
+        </div>
+        <div>
+          <span>工作目录</span><strong>{{ current.cwd }}</strong>
+        </div>
+        <div>
+          <span>分组 · 显示</span
+          ><strong
+            >{{ groupOptions.find((g) => g.id === groupOf(current!.id))?.label }} ·
+            {{ isHidden(current.id) ? '隐藏' : '显示' }}</strong
+          >
+        </div>
+        <div class="info-actions">
+          <button class="outline" @click="togglePin(current.id)">
+            {{ isPinned(current.id) ? '取消置顶' : '置顶会话' }}</button><button
+            class="outline"
+            @click="toggleHide(current.id)"
+          >
+            {{ isHidden(current.id) ? '恢复显示' : '隐藏会话' }}
+          </button>
+        </div>
+        <ThreadDetails :thread="current" :connected="state.connected" /><button
+          class="outline"
+          @click="exportVisible"
+        >
+          导出已加载消息
+        </button>
+      </div>
+      <div v-if="error" class="error-strip" role="alert">
+        {{ error }}<button @click="error = ''" aria-label="关闭">×</button>
+      </div>
       <div v-if="!state.connected" class="notice">后台暂时断开，正在重新连接；不会自动提交任何操作。</div>
-      <div v-if="current?.attachNote" class="notice">{{current.attachNote}}</div>
-      <div v-if="!current" class="chat-empty"><div class="empty-symbol">&gt;_</div><h2>{{selected?'正在同步会话…':'你的远程工作台'}}</h2><p class="muted">原终端继续运行；在这里随时查看进度。</p><button v-if="!selected" class="outline" :disabled="scanBusy||!state.connected" @click="scan">扫描活动会话</button></div>
+      <div v-if="current?.attachNote" class="notice">{{ current.attachNote }}</div>
+      <div v-if="!current" class="chat-empty">
+        <div class="empty-symbol">&gt;_</div>
+        <h2>{{ selected ? '正在同步会话…' : '你的远程工作台' }}</h2>
+        <p class="muted">原终端继续运行；在这里随时查看进度。</p>
+        <button v-if="!selected" class="outline" :disabled="scanBusy || !state.connected" @click="scan">
+          扫描活动会话
+        </button>
+      </div>
       <template v-else>
-        <div class="transcript-wrap"><div ref="scroll" class="transcript" @scroll.passive="onScroll">
-          <div class="history-label"><span></span><button v-if="hasOlder" class="history-more" :disabled="older?.loading" @click="loadOlder">{{older?.loading?'正在加载…':'↑ 加载更早消息'}}</button><template v-else>{{older?.loaded?'已显示全部可用历史':'近期会话记录'}}</template><span></span></div>
-          <div v-if="!visibleTurns.length" class="chat-empty compact"><p class="muted">暂无记录，发送一条消息开始。</p></div>
-          <section v-for="turn in visibleTurns" :key="turn.id" class="turn"><div v-if="turn.startedAt" class="turn-time">{{turnTime(turn.startedAt)}}</div><p v-if="turn.truncatedItems" class="muted small">本轮较早的展示项已从实时缓存移出，请在原终端核对。</p><ChatItem v-for="item in turn.items" :key="item.id" :item="item" :thread-id="current.id" :turn-id="turn.id" :time="formatTime(turn.startedAt)"/><div v-if="turn.status==='inProgress'" class="working"><span class="pulse"></span> Codex 正在处理…</div><div v-else-if="turn.status==='interrupted'||turn.status==='failed'" class="turn-ended">{{turn.status==='interrupted'?'本轮任务已中断':'本轮任务失败'}}</div></section>
-        </div><button v-if="awayFromBottom" class="jump-bottom" title="跳到最新消息" @click="goBottom">↓ 最新消息</button></div>
-        <div v-if="current.needsAttention" class="interaction-panel"><div class="interaction-label"><span class="red-dot"></span> 待处理交互 <span>{{current.pendingCount||'等待同步'}}</span></div><PendingCard v-for="p in current.pending" :key="p.key" :request="p" :disabled="!state.connected||answering||!permitted('approve')" @answer="answerFor(current!.id,p.key,$event)"/><p v-if="!current.pending.length" class="muted small">后台报告正在等待交互，尚未收到可响应的请求。请稍候或在原终端处理。</p></div>
-        <div class="composer"><textarea v-model="draft" rows="3" :disabled="!canDraft" :placeholder="current.needsAttention?'等待交互，可先编辑草稿…':current.status==='active'?'补充指令给正在工作的 Codex…':'输入消息，继续当前会话…'" @keydown="composerKey"></textarea><div class="composer-bottom"><span class="muted small">{{current.needsAttention?'先处理交互再发送':'Enter 发送 · Shift+Enter 换行'}}<span v-if="draft.length" class="draft-count"> · {{draft.length}} 字</span></span><button class="outline queue-button" :disabled="!state.connected" @click="showQueue=true">队列</button><button class="primary send" :disabled="!canSend||!draft.trim()||sending" @click="send">{{sending?'发送中…':current.status==='active'?'补充指令':'发送'}} <span>↗</span></button></div></div>
-        <StatusBar :thread="current" :connected="state.connected" :can-change="permitted('model')" :epoch="state.epoch" :usage-revision="state.usageRevision" :fields="appearance.statusFields" @changed="scheduleRefresh" />
+        <div class="transcript-wrap">
+          <div ref="scroll" class="transcript" @scroll.passive="onScroll">
+            <div class="history-label">
+              <span></span
+              ><button v-if="hasOlder" class="history-more" :disabled="older?.loading" @click="loadOlder">
+                {{ older?.loading ? '正在加载…' : '↑ 加载更早消息' }}</button
+              ><template v-else>{{ older?.loaded ? '已显示全部可用历史' : '近期会话记录' }}</template
+              ><span></span>
+            </div>
+            <div v-if="!visibleTurns.length" class="chat-empty compact">
+              <p class="muted">暂无记录，发送一条消息开始。</p>
+            </div>
+            <section v-for="turn in visibleTurns" :key="turn.id" class="turn">
+              <div v-if="turn.startedAt" class="turn-time">{{ turnTime(turn.startedAt) }}</div>
+              <EarlierItems
+                v-if="turn.truncatedItems"
+                :thread-id="current.id"
+                :turn-id="turn.id"
+                :anchor="turn.items[0]?.id"
+                :time="formatTime(turn.startedAt)"
+              /><ChatItem
+                v-for="item in turn.items"
+                :key="item.id"
+                :item="item"
+                :thread-id="current.id"
+                :turn-id="turn.id"
+                :time="formatTime(turn.startedAt)"
+              />
+              <div v-if="turn.status === 'inProgress'" class="working">
+                <span class="pulse"></span> Codex 正在处理…
+              </div>
+              <div v-else-if="turn.status === 'interrupted' || turn.status === 'failed'" class="turn-ended">
+                {{ turn.status === 'interrupted' ? '本轮任务已中断' : '本轮任务失败' }}
+              </div>
+            </section>
+          </div>
+          <button v-if="awayFromBottom" class="jump-bottom" title="跳到最新消息" @click="goBottom">
+            ↓ 最新消息
+          </button>
+        </div>
+        <div v-if="current.needsAttention" class="interaction-panel">
+          <div class="interaction-label">
+            <span class="red-dot"></span> 待处理交互 <span>{{ current.pendingCount || '等待同步' }}</span>
+          </div>
+          <PendingCard
+            v-for="p in current.pending"
+            :key="p.key"
+            :request="p"
+            :disabled="!state.connected || answering || !permitted('approve')"
+            @answer="answerFor(current!.id, p.key, $event)"
+          />
+          <p v-if="!current.pending.length" class="muted small">
+            后台报告正在等待交互，尚未收到可响应的请求。请稍候或在原终端处理。
+          </p>
+        </div>
+        <div class="composer">
+          <div v-if="draftImages.length" class="attachment-preview">
+            <div v-for="(img, i) in draftImages" :key="i">
+              <img :src="img" alt="待发送图片" /><button class="outline" @click="removeImage(i)">移除</button>
+            </div>
+          </div>
+          <input
+            ref="filePicker"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            multiple
+            hidden
+            @change="addImages"
+          /><textarea
+            v-model="draft"
+            rows="3"
+            :disabled="!canDraft"
+            :placeholder="
+              current.needsAttention
+                ? '等待交互，可先编辑草稿…'
+                : current.status === 'active'
+                  ? '补充指令给正在工作的 Codex…'
+                  : '输入消息，继续当前会话…'
+            "
+            @keydown="composerKey"
+          ></textarea>
+          <div class="composer-bottom">
+            <span class="muted small"
+              >{{ current.needsAttention ? '先处理交互再发送' : 'Enter 发送 · Shift+Enter 换行'
+              }}<span v-if="draft.length" class="draft-count"> · {{ draft.length }} 字</span></span
+            ><button
+              v-if="permitted('message')"
+              class="outline attach-button"
+              :disabled="!canDraft || draftImages.length >= 2"
+              @click="filePicker?.click()"
+              title="添加图片"
+              aria-label="添加图片"
+            >
+              ＋ 图片</button
+            ><button
+              class="outline queue-button"
+              :disabled="!state.connected || draftImages.length > 0"
+              :title="draftImages.length ? '图片请直接发送' : '原生消息队列'"
+              @click="showQueue = true"
+            >
+              队列</button
+            ><button class="primary send" :disabled="!canSend || !draft.trim() || sending" @click="send">
+              {{ sending ? '发送中…' : current.status === 'active' ? '补充指令' : '发送' }} <span>↗</span>
+            </button>
+          </div>
+        </div>
+        <StatusBar
+          :thread="current"
+          :connected="state.connected"
+          :can-change="permitted('model')"
+          :epoch="state.epoch"
+          :usage-revision="state.usageRevision"
+          :fields="appearance.statusFields"
+          @changed="scheduleRefresh"
+        />
       </template>
     </main>
-    <div v-if="rowMenu&&menuSummary" class="modal-scrim session-menu-scrim" @click.self="closeMenu">
-      <section class="dialog session-menu-dialog" role="dialog" aria-modal="true" aria-labelledby="session-menu-title">
-        <header class="dialog-header"><div><p class="eyebrow">SESSION ACTIONS</p><h2 id="session-menu-title">会话管理</h2><p class="muted small menu-session-title">{{menuSummary.title}}</p></div><button class="dialog-close icon-btn" title="关闭会话管理" @click="closeMenu">×</button></header>
-        <div class="dialog-body session-menu-body">
-          <div class="menu-id"><span class="muted small">会话 ID</span><code>{{menuSummary.id}}</code></div>
-          <div class="menu-action-list">
-            <button class="menu-action" @click="copyThreadId(menuSummary.id)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>复制会话 ID</span><span class="menu-arrow" aria-hidden="true">›</span></button>
-            <button class="menu-action" @click="togglePin(menuSummary.id)"><span class="menu-icon" aria-hidden="true">◆</span><span>{{isPinned(menuSummary.id)?'取消置顶':'置顶会话'}}</span><span class="menu-arrow" aria-hidden="true">›</span></button>
-            <button class="menu-action" @click="toggleHide(menuSummary.id)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></svg><span>{{isHidden(menuSummary.id)?'恢复显示':'隐藏会话'}}</span><span class="menu-arrow" aria-hidden="true">›</span></button>
-            <button class="menu-action" @click="showMenuDetails"><span class="menu-icon" aria-hidden="true">ⓘ</span><span>查看会话详情</span><span class="menu-arrow" aria-hidden="true">›</span></button>
+    <div v-if="rowMenu && menuSummary" class="modal-scrim session-menu-scrim" @click.self="closeMenu">
+      <section
+        class="dialog session-menu-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="session-menu-title"
+      >
+        <header class="dialog-header">
+          <div>
+            <p class="eyebrow">SESSION ACTIONS</p>
+            <h2 id="session-menu-title">会话管理</h2>
+            <p class="muted small menu-session-title">{{ menuSummary.title }}</p>
           </div>
-          <div class="menu-actions lifecycle-menu"><button class="menu-action" @click="copyResume(menuSummary.id)">复制终端恢复命令</button><button v-if="permitted('manage')" class="menu-action" @click="openLifecycle(menuSummary,'rename')">重命名会话</button><button v-if="permitted('manage')" class="menu-action" :disabled="menuSummary.status!=='idle'||menuSummary.needsAttention||!state.connected" @click="openLifecycle(menuSummary,'archive')">归档会话</button><button v-if="permitted('delete')" class="menu-action danger-text" :disabled="menuSummary.status!=='idle'||menuSummary.needsAttention||!state.connected" @click="openLifecycle(menuSummary,'delete')">永久删除会话</button></div>
-          <div class="menu-group-heading">移动到分组 <span class="muted small">{{groupOptions.find(g=>g.id===groupOf(menuSummary!.id))?.label}}</span></div>
-          <div class="menu-group-options"><button v-for="g in groupOptions" :key="g.id" class="menu-group-option" :class="{current:groupOf(menuSummary!.id)===g.id}" :disabled="groupOf(menuSummary.id)===g.id" @click="setGroup(menuSummary!.id,g.id)">{{g.label}}<span v-if="groupOf(menuSummary.id)===g.id">✓</span></button></div>
-          <button class="menu-new-group" @click="editGroup(undefined,menuSummary!.id)">＋ 新建分组并移动</button>
+          <button class="dialog-close icon-btn" title="关闭会话管理" @click="closeMenu">×</button>
+        </header>
+        <div class="dialog-body session-menu-body">
+          <div class="menu-id">
+            <span class="muted small">会话 ID</span><code>{{ menuSummary.id }}</code>
+          </div>
+          <div class="menu-action-list">
+            <button class="menu-action" @click="copyThreadId(menuSummary.id)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="8" y="8" width="12" height="12" rx="2" />
+                <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg
+              ><span>复制会话 ID</span><span class="menu-arrow" aria-hidden="true">›</span>
+            </button>
+            <button class="menu-action" @click="togglePin(menuSummary.id)">
+              <span class="menu-icon" aria-hidden="true">◆</span
+              ><span>{{ isPinned(menuSummary.id) ? '取消置顶' : '置顶会话' }}</span
+              ><span class="menu-arrow" aria-hidden="true">›</span>
+            </button>
+            <button class="menu-action" @click="toggleHide(menuSummary.id)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6Z" />
+                <circle cx="12" cy="12" r="2.5" /></svg
+              ><span>{{ isHidden(menuSummary.id) ? '恢复显示' : '隐藏会话' }}</span
+              ><span class="menu-arrow" aria-hidden="true">›</span>
+            </button>
+            <button class="menu-action" @click="showMenuDetails">
+              <span class="menu-icon" aria-hidden="true">ⓘ</span><span>查看会话详情</span
+              ><span class="menu-arrow" aria-hidden="true">›</span>
+            </button>
+          </div>
+          <div class="menu-actions lifecycle-menu">
+            <button class="menu-action" @click="copyResume(menuSummary.id)">复制终端恢复命令</button
+            ><button
+              v-if="permitted('manage')"
+              class="menu-action"
+              @click="openLifecycle(menuSummary, 'rename')"
+            >
+              重命名会话</button
+            ><button
+              v-if="permitted('manage')"
+              class="menu-action"
+              :disabled="menuSummary.status !== 'idle' || menuSummary.needsAttention || !state.connected"
+              @click="openLifecycle(menuSummary, 'archive')"
+            >
+              归档会话</button
+            ><button
+              v-if="permitted('delete')"
+              class="menu-action danger-text"
+              :disabled="menuSummary.status !== 'idle' || menuSummary.needsAttention || !state.connected"
+              @click="openLifecycle(menuSummary, 'delete')"
+            >
+              永久删除会话
+            </button>
+          </div>
+          <div class="menu-group-heading">
+            移动到分组
+            <span class="muted small">{{
+              groupOptions.find((g) => g.id === groupOf(menuSummary!.id))?.label
+            }}</span>
+          </div>
+          <div class="menu-group-options">
+            <button
+              v-for="g in groupOptions"
+              :key="g.id"
+              class="menu-group-option"
+              :class="{ current: groupOf(menuSummary!.id) === g.id }"
+              :disabled="groupOf(menuSummary.id) === g.id"
+              @click="setGroup(menuSummary!.id, g.id)"
+            >
+              {{ g.label }}<span v-if="groupOf(menuSummary.id) === g.id">✓</span>
+            </button>
+          </div>
+          <button class="menu-new-group" @click="editGroup(undefined, menuSummary!.id)">
+            ＋ 新建分组并移动
+          </button>
         </div>
       </section>
     </div>
-    <div v-if="quickThread" class="modal-scrim" @click.self="closeQuick"><section class="dialog quick-dialog" role="dialog" aria-modal="true" aria-labelledby="quick-title"><header class="dialog-header"><div><p class="eyebrow">QUICK ACTION</p><h2 id="quick-title">快捷处理</h2><p class="muted small">{{quickTitle}} · 不切换当前聊天</p></div><button class="dialog-close icon-btn" title="关闭快捷处理" @click="closeQuick">×</button></header><div class="dialog-body"><p v-if="quickError" class="error">{{quickError}}</p><p v-if="quickLoading" class="muted">正在获取实际交互请求…</p><PendingCard v-for="p in quickPending" :key="p.key" :request="p" :disabled="answering||!state.connected||!permitted('approve')" @answer="answerFor(quickThread!,p.key,$event)"/><p v-if="!quickLoading&&!quickPending.length" class="dialog-empty">{{quickNeedsAttention?'后台尚未提供可响应请求，请稍候或在原终端处理。':'✓ 该会话已无待处理请求'}}</p></div><footer class="dialog-footer"><span class="muted small">选择实际操作后确认 · Esc 关闭</span><button class="outline" @click="closeQuick">关闭</button></footer></section></div>
-    <NotificationPanel v-if="showNotifications" :threads="state.threads" @close="showNotifications=false" />
-    <QueuePanel v-if="showQueue&&current" :key="current.id" :thread-id="current.id" :connected="state.connected" :can-change="permitted('message')" :idle="current.status==='idle'&&!current.needsAttention" :revision="state.revision" :draft="draft" @close="showQueue=false" @queued="draft='';scheduleRefresh()" />
-    <AppearancePanel v-if="showAppearance" :appearance="appearance" @save="changeAppearance" @close="showAppearance=false" />
-    <LifecycleDialog v-if="lifecycleDialog" v-bind="lifecycleDialog" @close="lifecycleDialog=null" @done="lifecycleDone" />
-    <DevicesPanel v-if="showDevices" @close="showDevices=false" />
-    <div v-if="groupEditor" class="modal-scrim" @click.self="groupEditor=null"><section class="dialog group-dialog" role="dialog" aria-modal="true" aria-labelledby="group-title"><header class="dialog-header"><h2 id="group-title">{{groupEditor.id?'编辑分组':'新建分组'}}</h2><button class="dialog-close icon-btn" @click="groupEditor=null" title="关闭">×</button></header><form class="dialog-body group-form" @submit.prevent="saveGroup"><label for="group-name">分组名称</label><input id="group-name" v-model="groupName" maxlength="32" placeholder="例如：正在开发、待跟进" /><p v-if="groupError" class="error">{{groupError}}</p><div class="group-form-actions"><button v-if="groupEditor.id" type="button" class="outline stop" @click="deleteGroup">删除分组</button><button type="submit" class="primary">保存分组</button></div></form></section></div>
-    <div v-if="toast" class="toast" role="status">{{toast}}</div>
+    <div v-if="quickThread" class="modal-scrim" @click.self="closeQuick">
+      <section class="dialog quick-dialog" role="dialog" aria-modal="true" aria-labelledby="quick-title">
+        <header class="dialog-header">
+          <div>
+            <p class="eyebrow">QUICK ACTION</p>
+            <h2 id="quick-title">快捷处理</h2>
+            <p class="muted small">{{ quickTitle }} · 不切换当前聊天</p>
+          </div>
+          <button class="dialog-close icon-btn" title="关闭快捷处理" @click="closeQuick">×</button>
+        </header>
+        <div class="dialog-body">
+          <p v-if="quickError" class="error">{{ quickError }}</p>
+          <p v-if="quickLoading" class="muted">正在获取实际交互请求…</p>
+          <PendingCard
+            v-for="p in quickPending"
+            :key="p.key"
+            :request="p"
+            :disabled="answering || !state.connected || !permitted('approve')"
+            @answer="answerFor(quickThread!, p.key, $event)"
+          />
+          <p v-if="!quickLoading && !quickPending.length" class="dialog-empty">
+            {{
+              quickNeedsAttention
+                ? '后台尚未提供可响应请求，请稍候或在原终端处理。'
+                : '✓ 该会话已无待处理请求'
+            }}
+          </p>
+        </div>
+        <footer class="dialog-footer">
+          <span class="muted small">选择实际操作后确认 · Esc 关闭</span
+          ><button class="outline" @click="closeQuick">关闭</button>
+        </footer>
+      </section>
+    </div>
+    <WorkspaceDialog v-if="showWorkspace" @close="showWorkspace = false" @created="createdThread" />
+    <NotificationPanel v-if="showNotifications" :threads="state.threads" @close="showNotifications = false" />
+    <QueuePanel
+      v-if="showQueue && current"
+      :key="current.id"
+      :thread-id="current.id"
+      :connected="state.connected"
+      :can-change="permitted('message')"
+      :idle="current.status === 'idle' && !current.needsAttention"
+      :revision="state.revision"
+      :draft="draft"
+      @close="showQueue = false"
+      @queued="queuedDone"
+    />
+    <AppearancePanel
+      v-if="showAppearance"
+      :appearance="appearance"
+      @save="changeAppearance"
+      @close="showAppearance = false"
+    />
+    <LifecycleDialog
+      v-if="lifecycleDialog"
+      v-bind="lifecycleDialog"
+      @close="lifecycleDialog = null"
+      @done="lifecycleDone"
+    />
+    <DevicesPanel v-if="showDevices" @close="showDevices = false" />
+    <div v-if="groupEditor" class="modal-scrim" @click.self="groupEditor = null">
+      <section class="dialog group-dialog" role="dialog" aria-modal="true" aria-labelledby="group-title">
+        <header class="dialog-header">
+          <h2 id="group-title">{{ groupEditor.id ? '编辑分组' : '新建分组' }}</h2>
+          <button class="dialog-close icon-btn" @click="groupEditor = null" title="关闭">×</button>
+        </header>
+        <form class="dialog-body group-form" @submit.prevent="saveGroup">
+          <label for="group-name">分组名称</label
+          ><input id="group-name" v-model="groupName" maxlength="32" placeholder="例如：正在开发、待跟进" />
+          <p v-if="groupError" class="error">{{ groupError }}</p>
+          <div class="group-form-actions">
+            <button v-if="groupEditor.id" type="button" class="outline stop" @click="deleteGroup">
+              删除分组</button
+            ><button type="submit" class="primary">保存分组</button>
+          </div>
+        </form>
+      </section>
+    </div>
+    <div v-if="toast" class="toast" role="status">{{ toast }}</div>
   </div>
 </template>

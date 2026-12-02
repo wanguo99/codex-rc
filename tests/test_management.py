@@ -6,74 +6,138 @@ from codex_rc.lifecycle import Lifecycle
 from codex_rc.usage import Usage
 
 
-def metadata(status='idle', ident='fixture'):
-    return {'id':ident, 'status':{'type':status}, 'source':'cli','model':'model-a','modelProvider':'fixture','reasoningEffort':'medium'}
+def metadata(status="idle", ident="fixture"):
+    return {
+        "id": ident,
+        "status": {"type": status},
+        "source": "cli",
+        "model": "model-a",
+        "modelProvider": "fixture",
+        "reasoningEffort": "medium",
+    }
 
 
 class LifecycleTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.m=SessionManager(Path('/unused')); self.m.connected=True; self.m.synchronized=True
-        self.m.rpc=AsyncMock(); self.s=ThreadState('fixture',metadata(),attached=True)
-        self.m.states['fixture']=self.s
-        self.calls=[];self.status='idle';self.child=None
+        self.m = SessionManager(Path("/unused"))
+        self.m.connected = True
+        self.m.synchronized = True
+        self.m.rpc = AsyncMock()
+        self.s = ThreadState("fixture", metadata(), attached=True)
+        self.m.states["fixture"] = self.s
+        self.calls = []
+        self.status = "idle"
+        self.child = None
+
         async def call(method, params):
-            self.calls.append((method,params))
-            if method=='thread/list':
-                if params.get('ancestorThreadId'):return {'data':[self.child] if self.child else []}
-                self.assertTrue(params['currentAccountOnly']);return {'data':[metadata(self.status)]}
-            if method=='thread/read':return {'thread':metadata(self.status)}
+            self.calls.append((method, params))
+            if method == "thread/list":
+                if params.get("ancestorThreadId"):
+                    return {"data": [self.child] if self.child else []}
+                self.assertTrue(params["currentAccountOnly"])
+                return {"data": [metadata(self.status)]}
+            if method == "thread/read":
+                return {"thread": metadata(self.status)}
             return {}
-        self.m.rpc.call.side_effect=call
-        self.service=Lifecycle(self.m)
+
+        self.m.rpc.call.side_effect = call
+        self.service = Lifecycle(self.m)
 
     async def test_delete_confirmed_via_official_api_only(self):
-        await self.service.change('fixture','delete')
-        self.assertEqual(self.calls[-1],('thread/delete',{'threadId':'fixture'}))
-        self.assertNotIn('fixture',self.m.states)
-        self.assertFalse(any(method=='turn/interrupt' for method,_ in self.calls))
+        await self.service.change("fixture", "delete")
+        self.assertEqual(self.calls[-1], ("thread/delete", {"threadId": "fixture"}))
+        self.assertNotIn("fixture", self.m.states)
+        self.assertFalse(any(method == "turn/interrupt" for method, _ in self.calls))
 
     async def test_blocks_active_and_active_descendant(self):
-        self.status='active'
-        with self.assertRaises(Conflict):await self.service.change('fixture','delete')
-        self.status='idle';self.child=metadata('active','child')
-        with self.assertRaises(Conflict):await self.service.change('fixture','archive')
-        self.assertFalse(any(method in {'thread/delete','thread/archive'} for method,_ in self.calls))
+        self.status = "active"
+        with self.assertRaises(Conflict):
+            await self.service.change("fixture", "delete")
+        self.status = "idle"
+        self.child = metadata("active", "child")
+        with self.assertRaises(Conflict):
+            await self.service.change("fixture", "archive")
+        self.assertFalse(any(method in {"thread/delete", "thread/archive"} for method, _ in self.calls))
 
     async def test_rename_uses_same_id(self):
-        await self.service.change('fixture','rename',name='Example')
-        self.assertEqual(self.calls[-1],('thread/name/set',{'threadId':'fixture','name':'Example'}))
+        await self.service.change("fixture", "rename", name="Example")
+        self.assertEqual(self.calls[-1], ("thread/name/set", {"threadId": "fixture", "name": "Example"}))
 
 
 class UsageTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.m=SessionManager(Path('/unused'));self.m.connected=self.m.synchronized=True
-        self.m.rpc=AsyncMock();self.m.states['fixture']=ThreadState('fixture',metadata(),attached=True)
-        self.calls=[]
+        self.m = SessionManager(Path("/unused"))
+        self.m.connected = self.m.synchronized = True
+        self.m.rpc = AsyncMock()
+        self.m.states["fixture"] = ThreadState("fixture", metadata(), attached=True)
+        self.calls = []
+
         async def call(method, params):
-            self.calls.append((method,params))
-            if method=='model/list':return {'data':[{'model':'model-a','displayName':'A','supportedReasoningEfforts':[{'reasoningEffort':'medium'}],'serviceTiers':[]}]}
-            if method=='thread/read':return {'thread':metadata()}
-            if method=='account/rateLimits/read':return {'rateLimitsByLimitId':{'bucket':{'primary':{'usedPercent':25,'windowDurationMins':90,'resetsAt':1234}}}}
+            self.calls.append((method, params))
+            if method == "model/list":
+                return {
+                    "data": [
+                        {
+                            "model": "model-a",
+                            "displayName": "A",
+                            "supportedReasoningEfforts": [{"reasoningEffort": "medium"}],
+                            "serviceTiers": [],
+                        }
+                    ]
+                }
+            if method == "thread/read":
+                return {"thread": metadata()}
+            if method == "account/rateLimits/read":
+                return {
+                    "rateLimitsByLimitId": {
+                        "bucket": {"primary": {"usedPercent": 25, "windowDurationMins": 90, "resetsAt": 1234}}
+                    }
+                }
             return {}
-        self.m.rpc.call.side_effect=call
-        self.service=Usage(self.m)
+
+        self.m.rpc.call.side_effect = call
+        self.service = Usage(self.m)
 
     async def test_model_validation_and_whitelist(self):
-        await self.service.change('fixture',{'model':'model-a','effort':'medium'})
-        self.assertEqual(self.calls[-1],('thread/settings/update',{'threadId':'fixture','model':'model-a','effort':'medium'}))
-        with self.assertRaises(Conflict):await self.service.change('fixture',{'model':'model-a','effort':'unsupported'})
-        with self.assertRaises(Conflict):await self.service.change('fixture',{'approvalPolicy':'never'})
-        self.assertEqual(sum(x[0]=='thread/settings/update' for x in self.calls),1)
+        await self.service.change("fixture", {"model": "model-a", "effort": "medium"})
+        self.assertEqual(
+            self.calls[-1],
+            ("thread/settings/update", {"threadId": "fixture", "model": "model-a", "effort": "medium"}),
+        )
+        with self.assertRaises(Conflict):
+            await self.service.change("fixture", {"model": "model-a", "effort": "unsupported"})
+        with self.assertRaises(Conflict):
+            await self.service.change("fixture", {"approvalPolicy": "never"})
+        self.assertEqual(sum(x[0] == "thread/settings/update" for x in self.calls), 1)
 
     async def test_quota_dynamic_window_and_epoch_invalidation(self):
-        a=await self.service.limits(); self.assertEqual(a['items'][0]['windows'][0]['durationMinutes'],90)
-        await self.service.limits();self.assertEqual(sum(x[0]=='account/rateLimits/read' for x in self.calls),1)
-        self.m.event({'method':'account/updated','params':{}},1)
-        await self.service.limits();self.assertEqual(sum(x[0]=='account/rateLimits/read' for x in self.calls),2)
+        a = await self.service.limits()
+        self.assertEqual(a["items"][0]["windows"][0]["durationMinutes"], 90)
+        await self.service.limits()
+        self.assertEqual(sum(x[0] == "account/rateLimits/read" for x in self.calls), 1)
+        self.m.event({"method": "account/updated", "params": {}}, 1)
+        await self.service.limits()
+        self.assertEqual(sum(x[0] == "account/rateLimits/read" for x in self.calls), 2)
 
     async def test_usage_and_settings_events(self):
-        s=self.m.states['fixture']
-        s.apply({'method':'thread/settings/updated','params':{'threadSettings':{'model':'model-b','effort':'high'}}})
-        s.apply({'method':'thread/tokenUsage/updated','params':{'tokenUsage':{'last':{'totalTokens':10},'total':{'totalTokens':100},'modelContextWindow':1000}}})
-        self.assertEqual(s.summary()['model'],'model-b')
-        self.assertEqual(s.summary()['tokenUsage']['last']['totalTokens'],10)
+        s = self.m.states["fixture"]
+        s.apply(
+            {
+                "method": "thread/settings/updated",
+                "params": {"threadSettings": {"model": "model-b", "effort": "high"}},
+            }
+        )
+        s.apply(
+            {
+                "method": "thread/tokenUsage/updated",
+                "params": {
+                    "tokenUsage": {
+                        "last": {"totalTokens": 10},
+                        "total": {"totalTokens": 100},
+                        "modelContextWindow": 1000,
+                    }
+                },
+            }
+        )
+        self.assertEqual(s.summary()["model"], "model-b")
+        self.assertEqual(s.summary()["tokenUsage"]["last"]["totalTokens"], 10)

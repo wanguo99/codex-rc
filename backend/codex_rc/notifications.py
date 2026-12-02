@@ -1,4 +1,5 @@
 """Opt-in Web Push with minimal payloads; no notification leaves an unconfigured host."""
+
 from __future__ import annotations
 
 import asyncio
@@ -7,121 +8,213 @@ import json
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field
-from .auth import Auth, Identity
+from .auth import Identity
 
-PUSH_HOSTS={'fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com','android.googleapis.com'}
+PUSH_HOSTS = {
+    "fcm.googleapis.com",
+    "updates.push.services.mozilla.com",
+    "web.push.apple.com",
+    "android.googleapis.com",
+}
 
 
 class PushKeys(BaseModel):
-    model_config=ConfigDict(extra='forbid')
-    p256dh:str=Field(min_length=1,max_length=256,pattern=r'^[A-Za-z0-9_-]+={0,2}$')
-    auth:str=Field(min_length=1,max_length=128,pattern=r'^[A-Za-z0-9_-]+={0,2}$')
+    model_config = ConfigDict(extra="forbid")
+    p256dh: str = Field(min_length=1, max_length=256, pattern=r"^[A-Za-z0-9_-]+={0,2}$")
+    auth: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+={0,2}$")
 
 
 class Subscription(BaseModel):
-    model_config=ConfigDict(extra='forbid')
-    endpoint:str=Field(min_length=1,max_length=2048)
-    keys:PushKeys
-    paused:bool=False
-    mutedThreads:list[str]=Field(default_factory=list,max_length=200)
+    model_config = ConfigDict(extra="forbid")
+    endpoint: str = Field(min_length=1, max_length=2048)
+    keys: PushKeys
+    paused: bool = False
+    mutedThreads: list[str] = Field(default_factory=list, max_length=200)
 
 
-def valid_endpoint(endpoint:str)->bool:
+def valid_endpoint(endpoint: str) -> bool:
     try:
-        u=urlsplit(endpoint)
-        return u.scheme=='https' and u.hostname in PUSH_HOSTS and u.netloc.lower() in {u.hostname,u.hostname+':443'} and not u.fragment and bool(u.path and u.path!='/')
-    except ValueError:return False
+        u = urlsplit(endpoint)
+        return (
+            u.scheme == "https"
+            and u.hostname in PUSH_HOSTS
+            and u.netloc.lower() in {u.hostname, u.hostname + ":443"}
+            and not u.fragment
+            and bool(u.path and u.path != "/")
+        )
+    except ValueError:
+        return False
 
 
 class Push:
     def __init__(self, auth, manager, contact=None):
-        self.auth,self.manager,self.contact=auth,manager,contact
-        self.vapid=None;self.public_key=None
+        self.auth, self.manager, self.contact = auth, manager, contact
+        self.vapid = None
+        self.public_key = None
         with auth.db() as db:
-            db.execute('CREATE TABLE IF NOT EXISTS push_subscriptions (device TEXT PRIMARY KEY,data TEXT NOT NULL)')
-            db.execute('INSERT OR IGNORE INTO schema_migrations VALUES (3)')
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS push_subscriptions (device TEXT PRIMARY KEY,data TEXT NOT NULL)"
+            )
+            db.execute("INSERT OR IGNORE INTO schema_migrations VALUES (3)")
         if contact:
-            u=urlsplit(contact)
-            if not (u.scheme=='mailto' and '@' in u.path and not u.query and not u.fragment or u.scheme=='https' and u.hostname and not u.username and not u.password and not u.query and not u.fragment):
-                raise ValueError('Push contact must be a mailto or HTTPS contact URI.')
+            u = urlsplit(contact)
+            if not (
+                u.scheme == "mailto"
+                and "@" in u.path
+                and not u.query
+                and not u.fragment
+                or u.scheme == "https"
+                and u.hostname
+                and not u.username
+                and not u.password
+                and not u.query
+                and not u.fragment
+            ):
+                raise ValueError("Push contact must be a mailto or HTTPS contact URI.")
             from py_vapid import Vapid
             from cryptography.hazmat.primitives import serialization
+
             with auth.db() as db:
-                row=db.execute('SELECT value FROM rc_metadata WHERE key=?',('vapid_private_key',)).fetchone()
-                if row:self.vapid=Vapid.from_pem(row[0].encode())
+                row = db.execute(
+                    "SELECT value FROM rc_metadata WHERE key=?", ("vapid_private_key",)
+                ).fetchone()
+                if row:
+                    self.vapid = Vapid.from_pem(row[0].encode())
                 else:
-                    self.vapid=Vapid();self.vapid.generate_keys()
-                    key=self.vapid.private_key.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,serialization.NoEncryption()).decode()
-                    db.execute('INSERT INTO rc_metadata VALUES (?,?)',('vapid_private_key',key))
-            public=self.vapid.public_key.public_bytes(serialization.Encoding.X962,serialization.PublicFormat.UncompressedPoint)
-            self.public_key=base64.urlsafe_b64encode(public).decode().rstrip('=')
+                    self.vapid = Vapid()
+                    self.vapid.generate_keys()
+                    key = self.vapid.private_key.private_bytes(
+                        serialization.Encoding.PEM,
+                        serialization.PrivateFormat.PKCS8,
+                        serialization.NoEncryption(),
+                    ).decode()
+                    db.execute("INSERT INTO rc_metadata VALUES (?,?)", ("vapid_private_key", key))
+            public = self.vapid.public_key.public_bytes(
+                serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+            )
+            self.public_key = base64.urlsafe_b64encode(public).decode().rstrip("=")
 
-    def status(self, identity:Identity):
+    def status(self, identity: Identity):
         with self.auth.db() as db:
-            row=db.execute('SELECT data FROM push_subscriptions WHERE device=?',(identity.device_id,)).fetchone()
-        saved=Subscription.model_validate_json(row[0]) if row else None
-        return {'available':bool(self.vapid),'publicKey':self.public_key,'subscribed':bool(saved),'paused':saved.paused if saved else False,'mutedThreads':saved.mutedThreads if saved else []}
+            row = db.execute(
+                "SELECT data FROM push_subscriptions WHERE device=?", (identity.device_id,)
+            ).fetchone()
+        saved = Subscription.model_validate_json(row[0]) if row else None
+        return {
+            "available": bool(self.vapid),
+            "publicKey": self.public_key,
+            "subscribed": bool(saved),
+            "paused": saved.paused if saved else False,
+            "mutedThreads": saved.mutedThreads if saved else [],
+        }
 
-    def subscribe(self, identity:Identity, subscription:Subscription):
-        if not self.vapid:raise ValueError('后台通知未配置。')
-        if not valid_endpoint(subscription.endpoint):raise ValueError('此浏览器推送服务暂不受支持。')
+    def subscribe(self, identity: Identity, subscription: Subscription):
+        if not self.vapid:
+            raise ValueError("后台通知未配置。")
+        if not valid_endpoint(subscription.endpoint):
+            raise ValueError("此浏览器推送服务暂不受支持。")
         try:
             from cryptography.hazmat.primitives.asymmetric import ec
-            decode=lambda s:base64.urlsafe_b64decode(s+'='*((-len(s))%4))
-            key=decode(subscription.keys.p256dh);auth=decode(subscription.keys.auth)
-            if len(key)!=65 or len(auth)!=16:raise ValueError()
-            ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(),key)
-        except (ValueError,TypeError):raise ValueError('推送订阅密钥格式无效。') from None
-        if any(len(x)>128 or not self.manager.allowed(x) for x in subscription.mutedThreads):raise ValueError('静音会话范围无效。')
+
+            decode = lambda s: base64.urlsafe_b64decode(s + "=" * ((-len(s)) % 4))
+            key = decode(subscription.keys.p256dh)
+            auth = decode(subscription.keys.auth)
+            if len(key) != 65 or len(auth) != 16:
+                raise ValueError()
+            ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), key)
+        except (ValueError, TypeError):
+            raise ValueError("推送订阅密钥格式无效。") from None
+        if any(len(x) > 128 or not self.manager.allowed(x) for x in subscription.mutedThreads):
+            raise ValueError("静音会话范围无效。")
         with self.auth.db() as db:
-            db.execute('INSERT INTO push_subscriptions VALUES (?,?) ON CONFLICT(device) DO UPDATE SET data=excluded.data',(identity.device_id,subscription.model_dump_json()))
-        self.auth.audit(identity.device_id,'push.subscribe','success')
+            db.execute(
+                "INSERT INTO push_subscriptions VALUES (?,?) ON CONFLICT(device) DO UPDATE SET data=excluded.data",
+                (identity.device_id, subscription.model_dump_json()),
+            )
+        self.auth.audit(identity.device_id, "push.subscribe", "success")
         return self.status(identity)
 
-    def revoke(self, device:str):
-        with self.auth.db() as db:db.execute('DELETE FROM push_subscriptions WHERE device=?',(device,))
+    def revoke(self, device: str):
+        with self.auth.db() as db:
+            db.execute("DELETE FROM push_subscriptions WHERE device=?", (device,))
 
-    def send(self, subscription:Subscription, kind:str, thread_id:str|None):
-        if not self.vapid or not valid_endpoint(subscription.endpoint):return
-        from pywebpush import webpush,WebPushException
+    def send(self, subscription: Subscription, kind: str, thread_id: str | None):
+        if not self.vapid or not valid_endpoint(subscription.endpoint):
+            return
+        from pywebpush import webpush, WebPushException
         import requests
+
         class DirectSession(requests.Session):
-            def request(self,*args,**kwargs):
-                kwargs['allow_redirects']=False
-                return super().request(*args,**kwargs)
+            def request(self, *args, **kwargs):
+                kwargs["allow_redirects"] = False
+                return super().request(*args, **kwargs)
+
         with DirectSession() as session:
-            session.trust_env=False
+            session.trust_env = False
             try:
-                webpush(subscription_info={'endpoint':subscription.endpoint,'keys':subscription.keys.model_dump()},data=json.dumps({'kind':kind,'threadId':thread_id}),vapid_private_key=self.vapid,vapid_claims={'sub':self.contact},ttl=60,timeout=8,requests_session=session)
+                webpush(
+                    subscription_info={
+                        "endpoint": subscription.endpoint,
+                        "keys": subscription.keys.model_dump(),
+                    },
+                    data=json.dumps({"kind": kind, "threadId": thread_id}),
+                    vapid_private_key=self.vapid,
+                    vapid_claims={"sub": self.contact},
+                    ttl=60,
+                    timeout=8,
+                    requests_session=session,
+                )
             except WebPushException as exc:
-                if getattr(exc.response,'status_code',None) in (404,410):return 'expired'
-            except (requests.RequestException,ValueError,TypeError):pass
+                if getattr(exc.response, "status_code", None) in (404, 410):
+                    return "expired"
+            except (requests.RequestException, ValueError, TypeError):
+                pass
         return None
 
     async def notify(self, kind, ident):
-        epoch=self.manager.epoch
-        with self.auth.db() as db:rows=db.execute('SELECT device,data FROM push_subscriptions LIMIT 128').fetchall()
-        for device,raw in rows:
-            if epoch!=self.manager.epoch:return
-            if not self.auth.device_active(device):continue
-            s=Subscription.model_validate_json(raw)
-            if s.paused or ident in s.mutedThreads:continue
-            if await asyncio.to_thread(self.send,s,kind,ident)=='expired':self.revoke(device)
+        epoch = self.manager.epoch
+        with self.auth.db() as db:
+            rows = db.execute("SELECT device,data FROM push_subscriptions LIMIT 128").fetchall()
+        for device, raw in rows:
+            if epoch != self.manager.epoch:
+                return
+            if not self.auth.device_active(device):
+                continue
+            s = Subscription.model_validate_json(raw)
+            if s.paused or ident in s.mutedThreads:
+                continue
+            if await asyncio.to_thread(self.send, s, kind, ident) == "expired":
+                self.revoke(device)
 
     async def run(self):
-        if not self.vapid:return
-        q=asyncio.Queue(maxsize=1);self.manager.watchers.add(q);previous=None
+        if not self.vapid:
+            return
+        q = asyncio.Queue(maxsize=1)
+        self.manager.watchers.add(q)
+        previous = None
         try:
             while True:
-                current=self.manager.state()
-                if previous and previous['epoch']==current['epoch'] and previous['connected'] and current['connected']:
-                    old={t['id']:t for t in previous['threads']}
-                    for t in current['threads']:
-                        before=old.get(t['id'])
-                        if t['needsAttention'] and (not before or not before['needsAttention']):await self.notify('attention',t['id'])
-                        elif before and before['status']=='active' and t['status']=='idle':await self.notify('complete',t['id'])
-                        elif t['status']=='systemError' and (not before or before['status']!='systemError'):await self.notify('failure',t['id'])
-                if previous and previous['connected'] and not current['connected']:await self.notify('connection',None)
-                previous=current
+                current = self.manager.state()
+                if (
+                    previous
+                    and previous["epoch"] == current["epoch"]
+                    and previous["connected"]
+                    and current["connected"]
+                ):
+                    old = {t["id"]: t for t in previous["threads"]}
+                    for t in current["threads"]:
+                        before = old.get(t["id"])
+                        if t["needsAttention"] and (not before or not before["needsAttention"]):
+                            await self.notify("attention", t["id"])
+                        elif before and before["status"] == "active" and t["status"] == "idle":
+                            await self.notify("complete", t["id"])
+                        elif t["status"] == "systemError" and (
+                            not before or before["status"] != "systemError"
+                        ):
+                            await self.notify("failure", t["id"])
+                if previous and previous["connected"] and not current["connected"]:
+                    await self.notify("connection", None)
+                previous = current
                 await q.get()
-        finally:self.manager.watchers.discard(q)
+        finally:
+            self.manager.watchers.discard(q)

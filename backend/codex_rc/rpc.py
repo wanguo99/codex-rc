@@ -34,13 +34,25 @@ class AppServer:
         self.send_lock = asyncio.Lock()
 
     async def connect(self) -> None:
-        self.ws = await unix_connect(str(self.socket), uri="ws://localhost/", max_size=32 * 1024 * 1024,
-                                     open_timeout=5, close_timeout=2, ping_interval=15, ping_timeout=15)
+        self.ws = await unix_connect(
+            str(self.socket),
+            uri="ws://localhost/",
+            max_size=32 * 1024 * 1024,
+            open_timeout=5,
+            close_timeout=2,
+            ping_interval=15,
+            ping_timeout=15,
+        )
         self.closed.clear()
         self.reader = asyncio.create_task(self._read())
         try:
-            await self.call("initialize", {"clientInfo": {"name": "codex-rc", "title": "Codex RC", "version": __version__},
-                                           "capabilities": {"experimentalApi": True, "requiredHumanApproval": True}})
+            await self.call(
+                "initialize",
+                {
+                    "clientInfo": {"name": "codex-rc", "title": "Codex RC", "version": __version__},
+                    "capabilities": {"experimentalApi": True, "requiredHumanApproval": True},
+                },
+            )
             await self.send({"method": "initialized"})
         except BaseException:
             await self.close()
@@ -56,7 +68,10 @@ class AppServer:
                         raise ValueError("Invalid message envelope")
                     if "id" in msg and not isinstance(msg["id"], (str, int)):
                         raise ValueError("Invalid request id")
-                    if "method" in msg and (not isinstance(msg["method"], str) or (msg.get("params") is not None and not isinstance(msg["params"], dict))):
+                    if "method" in msg and (
+                        not isinstance(msg["method"], str)
+                        or (msg.get("params") is not None and not isinstance(msg["params"], dict))
+                    ):
                         raise ValueError("Invalid notification envelope")
                 except (ValueError, TypeError):
                     log.warning("Ignored malformed App Server envelope")

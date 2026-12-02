@@ -1,5 +1,6 @@
 """Public response contracts; upstream fields are projected before reaching the API."""
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel
 from typing import Any
 
 
@@ -60,3 +61,4 @@ class OperationResponse(BaseModel):
     operationId: str
     state: str
     updatedAt: float | None = None
+    resourceId: str | None = None

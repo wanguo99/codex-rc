@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+SCRIPT=$(readlink -f "$0")
+ROOT=$(CDPATH= cd -- "$(dirname -- "$SCRIPT")/.." && pwd)
+PYTHON="$ROOT/.venv/bin/python"
+[ -x "$PYTHON" ] || PYTHON=python3
+PYTHONPATH="$ROOT/backend" exec "$PYTHON" -m codex_rc.cli "$@"

@@ -2,33 +2,385 @@
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { request } from './api'
 import type { ThreadSummary } from './types'
-import {STATUS_FIELDS,type StatusField} from './appearance'
-interface Model { model:string;displayName?:string;description?:string;defaultReasoningEffort?:string;supportedReasoningEfforts?:{reasoningEffort:string;description:string}[];serviceTiers?:{id:string;name:string;description:string}[] }
-interface Window {kind:string;usedPercent:number;durationMinutes?:number|null;resetsAt?:number|null}
-interface Limits {available:boolean;items:{id:string;label:string;windows:Window[];plan?:string}[];updatedAt?:number}
-const props=defineProps<{thread:ThreadSummary;connected:boolean;canChange:boolean;epoch?:string;usageRevision?:number;fields?:StatusField[]}>()
-const emit=defineEmits<{changed:[]}>()
-const panel=ref<'model'|'limits'|'context'|null>(null), models=ref<Model[]>([]), limits=ref<Limits|null>(null), account=ref<{plan?:string;type?:string}|null>(null), error=ref(''), loading=ref(false), saving=ref(false), model=ref(''), effort=ref(''), serviceTier=ref('')
-const activeModel=computed(()=>models.value.find(m=>m.model===model.value))
-const last=computed(()=>props.thread.tokenUsage?.last?.totalTokens), windowSize=computed(()=>props.thread.tokenUsage?.modelContextWindow)
-const estimate=computed(()=>typeof last.value==='number'&&typeof windowSize.value==='number'&&windowSize.value>0?Math.min(100,Math.round(last.value/windowSize.value*100)):null)
-const primary=computed(()=>limits.value?.items?.[0]?.windows?.[0])
-const remaining=(w:Window)=>Math.max(0,Math.min(100,100-w.usedPercent))
-const duration=(w:Window)=>w.durationMinutes? w.durationMinutes%1440===0?`${w.durationMinutes/1440} 天`:w.durationMinutes%60===0?`${w.durationMinutes/60} 小时`:`${w.durationMinutes} 分钟`:w.kind==='primary'?'主额度':'次额度'
-const format=(n?:number|null)=>typeof n==='number'?n.toLocaleString('zh-CN'):'未知'
-let generation=0
-async function loadLimits(refresh=false){if(!props.connected)return;const before=generation;try{const result=await request<Limits>(`/api/v1/account/limits${refresh?'?refresh=true':''}`);if(before===generation)limits.value=result.available?result:null}catch{if(before===generation)limits.value=null}}
-async function open(which:'model'|'limits'|'context'){panel.value=which;error.value='';loading.value=true;const before=generation;try{if(which==='model'){model.value=props.thread.model??'';effort.value=props.thread.reasoningEffort??'';serviceTier.value=props.thread.serviceTier??'';const r=await request<{items?:Model[]}>(`/api/v1/threads/${encodeURIComponent(props.thread.id)}/models`);if(before===generation)models.value=r.items??[]}else if(which==='limits'){await loadLimits(true);const r=await request<{plan?:string;type?:string}>('/api/v1/account');if(before===generation)account.value=r}}catch(e){if(before===generation)error.value=(e as Error).message}finally{if(before===generation)loading.value=false}}
-function chooseModel(){effort.value=activeModel.value?.defaultReasoningEffort??activeModel.value?.supportedReasoningEfforts?.[0]?.reasoningEffort??'';serviceTier.value=''}
-async function save(){if(!props.canChange||!props.connected||!activeModel.value||saving.value)return;saving.value=true;error.value='';try{await request(`/api/v1/threads/${encodeURIComponent(props.thread.id)}/settings`,{model:model.value,...(effort.value?{effort:effort.value}:{}),...(serviceTier.value?{serviceTier:serviceTier.value}:{serviceTier:null})},'PATCH');panel.value=null;emit('changed')}catch(e){error.value=(e as Error).message}finally{saving.value=false}}
-watch(()=>[props.thread.id,props.epoch,props.connected],()=>{generation++;panel.value=null;models.value=[];limits.value=null;account.value=null;void loadLimits()},{immediate:true})
-watch(()=>props.usageRevision,()=>void loadLimits(true))
-const timer=window.setInterval(()=>void loadLimits(),30000);onBeforeUnmount(()=>clearInterval(timer))
+import { STATUS_FIELDS, type StatusField } from './appearance'
+interface Model {
+  model: string
+  displayName?: string
+  description?: string
+  defaultReasoningEffort?: string
+  supportedReasoningEfforts?: { reasoningEffort: string; description: string }[]
+  serviceTiers?: { id: string; name: string; description: string }[]
+}
+interface Window {
+  kind: string
+  usedPercent: number
+  durationMinutes?: number | null
+  resetsAt?: number | null
+}
+interface Limits {
+  available: boolean
+  items: { id: string; label: string; windows: Window[]; plan?: string }[]
+  updatedAt?: number
+}
+const props = defineProps<{
+  thread: ThreadSummary
+  connected: boolean
+  canChange: boolean
+  epoch?: string
+  usageRevision?: number
+  fields?: StatusField[]
+}>()
+const emit = defineEmits<{ changed: [] }>()
+const activity = ref<{
+  summary: Record<string, number>
+  daily: { date: string; tokens: number }[]
+  available: boolean
+} | null>(null)
+const panel = ref<'model' | 'limits' | 'context' | null>(null),
+  models = ref<Model[]>([]),
+  limits = ref<Limits | null>(null),
+  account = ref<{ plan?: string; type?: string } | null>(null),
+  error = ref(''),
+  loading = ref(false),
+  saving = ref(false),
+  model = ref(''),
+  effort = ref(''),
+  serviceTier = ref('')
+const activeModel = computed(() => models.value.find((m) => m.model === model.value))
+const last = computed(() => props.thread.tokenUsage?.last?.totalTokens),
+  windowSize = computed(() => props.thread.tokenUsage?.modelContextWindow)
+const estimate = computed(() =>
+  typeof last.value === 'number' && typeof windowSize.value === 'number' && windowSize.value > 0
+    ? Math.min(100, Math.round((last.value / windowSize.value) * 100))
+    : null,
+)
+const primary = computed(() => limits.value?.items?.[0]?.windows?.[0])
+const remaining = (w: Window) => Math.max(0, Math.min(100, 100 - w.usedPercent))
+const duration = (w: Window) =>
+  w.durationMinutes
+    ? w.durationMinutes % 1440 === 0
+      ? `${w.durationMinutes / 1440} 天`
+      : w.durationMinutes % 60 === 0
+        ? `${w.durationMinutes / 60} 小时`
+        : `${w.durationMinutes} 分钟`
+    : w.kind === 'primary'
+      ? '主额度'
+      : '次额度'
+const format = (n?: number | null) => (typeof n === 'number' ? n.toLocaleString('zh-CN') : '未知')
+let generation = 0
+async function loadLimits(refresh = false) {
+  if (!props.connected) return
+  const before = generation
+  try {
+    const result = await request<Limits>(`/api/v1/account/limits${refresh ? '?refresh=true' : ''}`)
+    if (before === generation) limits.value = result.available ? result : null
+  } catch {
+    if (before === generation) limits.value = null
+  }
+}
+async function open(which: 'model' | 'limits' | 'context') {
+  panel.value = which
+  error.value = ''
+  loading.value = true
+  const before = generation
+  try {
+    if (which === 'model') {
+      model.value = props.thread.model ?? ''
+      effort.value = props.thread.reasoningEffort ?? ''
+      serviceTier.value = props.thread.serviceTier ?? ''
+      const r = await request<{ items?: Model[] }>(
+        `/api/v1/threads/${encodeURIComponent(props.thread.id)}/models`,
+      )
+      if (before === generation) models.value = r.items ?? []
+    } else if (which === 'limits') {
+      await loadLimits(true)
+      const r = await request<{ plan?: string; type?: string }>('/api/v1/account')
+      if (before === generation) account.value = r
+      try {
+        const usage = await request<{
+          summary: Record<string, number>
+          daily: { date: string; tokens: number }[]
+          available: boolean
+        }>('/api/v1/account/usage')
+        if (before === generation) activity.value = usage
+      } catch {
+        if (before === generation) activity.value = null
+      }
+    }
+  } catch (e) {
+    if (before === generation) error.value = (e as Error).message
+  } finally {
+    if (before === generation) loading.value = false
+  }
+}
+function chooseModel() {
+  effort.value =
+    activeModel.value?.defaultReasoningEffort ??
+    activeModel.value?.supportedReasoningEfforts?.[0]?.reasoningEffort ??
+    ''
+  serviceTier.value = ''
+}
+async function save() {
+  if (!props.canChange || !props.connected || !activeModel.value || saving.value) return
+  saving.value = true
+  error.value = ''
+  try {
+    await request(
+      `/api/v1/threads/${encodeURIComponent(props.thread.id)}/settings`,
+      {
+        model: model.value,
+        ...(effort.value ? { effort: effort.value } : {}),
+        ...(serviceTier.value ? { serviceTier: serviceTier.value } : { serviceTier: null }),
+      },
+      'PATCH',
+    )
+    panel.value = null
+    emit('changed')
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    saving.value = false
+  }
+}
+watch(
+  () => [props.thread.id, props.epoch, props.connected],
+  () => {
+    generation++
+    panel.value = null
+    models.value = []
+    limits.value = null
+    account.value = null
+    activity.value = null
+    void loadLimits()
+  },
+  { immediate: true },
+)
+watch(
+  () => props.usageRevision,
+  () => void loadLimits(true),
+)
+const timer = window.setInterval(() => void loadLimits(), 30000)
+onBeforeUnmount(() => clearInterval(timer))
 </script>
 <template>
-<div class="session-statusbar" aria-label="会话状态栏"><template v-for="field in fields??STATUS_FIELDS" :key="field"><button v-if="field==='model'" class="status-control model-control" :disabled="!connected" @click="open('model')">{{thread.model??'模型未知'}} <span v-if="thread.reasoningEffort">· {{thread.reasoningEffort}}</span> ▾</button><span v-else-if="field==='git'&&thread.gitBranch" class="status-branch" :title="'记录的 Git 分支：'+thread.gitBranch">⑂ {{thread.gitBranch}}</span><button v-else-if="field==='context'" class="status-control" @click="open('context')">上下文 {{estimate===null?'—':`约 ${estimate}% 已用`}}</button><button v-else-if="field==='quota'" class="status-control" @click="open('limits')">额度 {{primary?remaining(primary)+'%':'—'}} ▾</button><span v-else-if="field==='connection'" class="status-link" :class="{offline:!connected}">{{connected?'● 已连接':'○ 离线'}}</span></template></div>
-<div v-if="panel" class="modal-scrim" @click.self="panel=null"><section class="dialog status-dialog" role="dialog" aria-modal="true" @keydown.esc="panel=null" :aria-label="panel==='model'?'模型与推理':panel==='limits'?'账户额度':'会话上下文'"><header class="dialog-header"><div><p class="eyebrow">SESSION STATUS</p><h2>{{panel==='model'?'模型与推理':panel==='limits'?'账户额度':'会话上下文'}}</h2></div><button class="dialog-close icon-btn" title="关闭状态详情" aria-label="关闭状态详情" @click="panel=null">×</button></header><div class="dialog-body status-details"><p v-if="error" class="error">{{error}}</p><p v-if="loading" class="muted">正在读取后台数据…</p><template v-if="panel==='model'"><p class="muted small">当前配置：{{thread.model??'未知'}} · {{thread.reasoningEffort??'默认'}}。修改影响后续轮次，不中断当前任务。</p><p v-if="thread.actualModel">本轮重路由至：{{thread.actualModel}}</p><label>模型<select aria-label="模型" v-model="model" :disabled="!canChange||!models.length" @change="chooseModel"><option v-for="m in models" :key="m.model" :value="m.model">{{m.displayName??m.model}}</option></select></label><p v-if="activeModel?.description" class="muted small">{{activeModel.description}}</p><label>推理强度<select aria-label="推理强度" v-model="effort" :disabled="!canChange||!activeModel?.supportedReasoningEfforts?.length"><option v-for="e in activeModel?.supportedReasoningEfforts??[]" :key="e.reasoningEffort" :value="e.reasoningEffort">{{e.reasoningEffort}}</option></select></label><label>服务档位<select aria-label="服务档位" v-model="serviceTier" :disabled="!canChange"><option value="">默认</option><option v-for="s in activeModel?.serviceTiers??[]" :key="s.id" :value="s.id">{{s.name}} · {{s.description}}</option></select></label><button v-if="canChange" class="primary" :disabled="saving||!activeModel||!connected||thread.needsAttention" @click="save">{{saving?'提交中…':'应用到后续轮次'}}</button><p v-if="!loading&&!models.length" class="muted">模型目录不可用，保留原配置。</p></template><template v-else-if="panel==='limits'"><p>登录方式：{{account?.type??'未知'}} · 套餐：{{account?.plan??'未知'}}</p><div v-for="group in limits?.items??[]" :key="group.id" class="quota-group"><strong>{{group.label}}</strong><div v-for="w in group.windows" :key="w.kind" class="quota-window"><span>{{duration(w)}} · {{remaining(w)}}% 剩余</span><progress :value="remaining(w)" max="100"/><small>重置时间：{{w.resetsAt?new Date(w.resetsAt*1000).toLocaleString():'未知'}}</small></div></div><p v-if="!limits&&!loading" class="muted">账户额度不可用（并非无限额度）。</p><p v-if="limits?.updatedAt" class="muted small">更新于 {{new Date(limits.updatedAt*1000).toLocaleTimeString()}}</p><button class="outline" :disabled="!connected" @click="loadLimits(true)">刷新额度</button></template><template v-else><p>模型上下文窗口：{{format(windowSize)}}</p><p>最近报告的 Token：{{format(last)}}</p><p v-if="estimate!==null" class="muted small">估算比例 {{estimate}}%，非 CLI 精确剩余容量。</p><p>累计输入：{{format(thread.tokenUsage?.total?.inputTokens)}}</p><p>累计输出：{{format(thread.tokenUsage?.total?.outputTokens)}}</p><p>缓存输入：{{format(thread.tokenUsage?.total?.cachedInputTokens)}}</p><p>推理输出：{{format(thread.tokenUsage?.total?.reasoningOutputTokens)}}</p></template></div></section></div>
+  <div class="session-statusbar" aria-label="会话状态栏">
+    <template v-for="field in fields ?? STATUS_FIELDS" :key="field"
+      ><button
+        v-if="field === 'model'"
+        class="status-control model-control"
+        :disabled="!connected"
+        @click="open('model')"
+      >
+        {{ thread.model ?? '模型未知' }}
+        <span v-if="thread.reasoningEffort">· {{ thread.reasoningEffort }}</span> ▾</button
+      ><span
+        v-else-if="field === 'git' && thread.gitBranch"
+        class="status-branch"
+        :title="'记录的 Git 分支：' + thread.gitBranch"
+        >⑂ {{ thread.gitBranch }}</span
+      ><button v-else-if="field === 'context'" class="status-control" @click="open('context')">
+        上下文 {{ estimate === null ? '—' : `约 ${estimate}% 已用` }}</button
+      ><button v-else-if="field === 'quota'" class="status-control" @click="open('limits')">
+        额度 {{ primary ? remaining(primary) + '%' : '—' }} ▾</button
+      ><span v-else-if="field === 'connection'" class="status-link" :class="{ offline: !connected }">{{
+        connected ? '● 已连接' : '○ 离线'
+      }}</span></template
+    >
+  </div>
+  <div v-if="panel" class="modal-scrim" @click.self="panel = null">
+    <section
+      class="dialog status-dialog"
+      role="dialog"
+      aria-modal="true"
+      @keydown.esc="panel = null"
+      :aria-label="panel === 'model' ? '模型与推理' : panel === 'limits' ? '账户额度' : '会话上下文'"
+    >
+      <header class="dialog-header">
+        <div>
+          <p class="eyebrow">SESSION STATUS</p>
+          <h2>{{ panel === 'model' ? '模型与推理' : panel === 'limits' ? '账户额度' : '会话上下文' }}</h2>
+        </div>
+        <button
+          class="dialog-close icon-btn"
+          title="关闭状态详情"
+          aria-label="关闭状态详情"
+          @click="panel = null"
+        >
+          ×
+        </button>
+      </header>
+      <div class="dialog-body status-details">
+        <p v-if="error" class="error">{{ error }}</p>
+        <p v-if="loading" class="muted">正在读取后台数据…</p>
+        <template v-if="panel === 'model'"
+          ><p class="muted small">
+            当前配置：{{ thread.model ?? '未知' }} ·
+            {{ thread.reasoningEffort ?? '默认' }}。修改影响后续轮次，不中断当前任务。
+          </p>
+          <p v-if="thread.actualModel">本轮重路由至：{{ thread.actualModel }}</p>
+          <label
+            >模型<select
+              aria-label="模型"
+              v-model="model"
+              :disabled="!canChange || !models.length"
+              @change="chooseModel"
+            >
+              <option v-for="m in models" :key="m.model" :value="m.model">
+                {{ m.displayName ?? m.model }}
+              </option>
+            </select></label
+          >
+          <p v-if="activeModel?.description" class="muted small">{{ activeModel.description }}</p>
+          <label
+            >推理强度<select
+              aria-label="推理强度"
+              v-model="effort"
+              :disabled="!canChange || !activeModel?.supportedReasoningEfforts?.length"
+            >
+              <option
+                v-for="e in activeModel?.supportedReasoningEfforts ?? []"
+                :key="e.reasoningEffort"
+                :value="e.reasoningEffort"
+              >
+                {{ e.reasoningEffort }}
+              </option>
+            </select></label
+          ><label
+            >服务档位<select aria-label="服务档位" v-model="serviceTier" :disabled="!canChange">
+              <option value="">默认</option>
+              <option v-for="s in activeModel?.serviceTiers ?? []" :key="s.id" :value="s.id">
+                {{ s.name }} · {{ s.description }}
+              </option>
+            </select></label
+          ><button
+            v-if="canChange"
+            class="primary"
+            :disabled="saving || !activeModel || !connected || thread.needsAttention"
+            @click="save"
+          >
+            {{ saving ? '提交中…' : '应用到后续轮次' }}
+          </button>
+          <p v-if="!loading && !models.length" class="muted">模型目录不可用，保留原配置。</p></template
+        ><template v-else-if="panel === 'limits'"
+          ><p>登录方式：{{ account?.type ?? '未知' }} · 套餐：{{ account?.plan ?? '未知' }}</p>
+          <div v-for="group in limits?.items ?? []" :key="group.id" class="quota-group">
+            <strong>{{ group.label }}</strong>
+            <div v-for="w in group.windows" :key="w.kind" class="quota-window">
+              <span>{{ duration(w) }} · {{ remaining(w) }}% 剩余</span
+              ><progress :value="remaining(w)" max="100" /><small
+                >重置时间：{{ w.resetsAt ? new Date(w.resetsAt * 1000).toLocaleString() : '未知' }}</small
+              >
+            </div>
+          </div>
+          <p v-if="!limits && !loading" class="muted">账户额度不可用（并非无限额度）。</p>
+          <p v-if="limits?.updatedAt" class="muted small">
+            更新于 {{ new Date(limits.updatedAt * 1000).toLocaleTimeString() }}
+          </p>
+          <button class="outline" :disabled="!connected" @click="loadLimits(true)">刷新额度</button>
+          <section v-if="activity?.available && activity.daily.length" class="usage-trend">
+            <h3>最近每日 Token</h3>
+            <div v-for="day in activity.daily.slice(-14)" :key="day.date" class="usage-day">
+              <span>{{ day.date }}</span><progress
+                :value="day.tokens"
+                :max="Math.max(1, ...activity.daily.slice(-14).map((x) => x.tokens))"
+              /><span>{{ format(day.tokens) }}</span>
+            </div>
+          </section></template
+        ><template v-else
+          ><p>模型上下文窗口：{{ format(windowSize) }}</p>
+          <p>最近报告的 Token：{{ format(last) }}</p>
+          <p v-if="estimate !== null" class="muted small">估算比例 {{ estimate }}%，非 CLI 精确剩余容量。</p>
+          <p>累计输入：{{ format(thread.tokenUsage?.total?.inputTokens) }}</p>
+          <p>累计输出：{{ format(thread.tokenUsage?.total?.outputTokens) }}</p>
+          <p>缓存输入：{{ format(thread.tokenUsage?.total?.cachedInputTokens) }}</p>
+          <p>推理输出：{{ format(thread.tokenUsage?.total?.reasoningOutputTokens) }}</p></template
+        >
+      </div>
+    </section>
+  </div>
 </template>
 <style scoped>
-.session-statusbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 16px;background:#f3f6fb;border-top:1px solid #dce3ee;font-size:12px;color:#46546c;min-height:34px;flex-shrink:0}.status-control{border:0;background:transparent;font-size:inherit;color:inherit;padding:4px 6px;cursor:pointer;border-radius:4px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.status-control:hover{background:#e1e8f4}.status-link{margin-left:auto;color:#347b61;white-space:nowrap}.status-link.offline{color:#9b4c43}.status-details{display:grid;gap:12px}.status-details label{display:grid;gap:8px}.status-details select{padding:10px;border:1px solid #c6d1e0;border-radius:8px;max-width:100%}.quota-group{display:grid;gap:9px;padding:12px;border:1px solid #dce3ee;border-radius:10px}.quota-window{display:grid;gap:5px}.quota-window progress{width:100%;height:10px;accent-color:#4282d0}@media(max-width:760px){.session-statusbar{gap:4px;padding:5px 9px;font-size:11px}.status-branch{display:none}.model-control{max-width:43%}.status-link{display:none}}
+.session-statusbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px 16px;
+  background: #f3f6fb;
+  border-top: 1px solid #dce3ee;
+  font-size: 12px;
+  color: #46546c;
+  min-height: 34px;
+  flex-shrink: 0;
+}
+.status-control {
+  border: 0;
+  background: transparent;
+  font-size: inherit;
+  color: inherit;
+  padding: 4px 6px;
+  cursor: pointer;
+  border-radius: 4px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status-control:hover {
+  background: #e1e8f4;
+}
+.status-link {
+  margin-left: auto;
+  color: #347b61;
+  white-space: nowrap;
+}
+.status-link.offline {
+  color: #9b4c43;
+}
+.status-details {
+  display: grid;
+  gap: 12px;
+}
+.status-details label {
+  display: grid;
+  gap: 8px;
+}
+.status-details select {
+  padding: 10px;
+  border: 1px solid #c6d1e0;
+  border-radius: 8px;
+  max-width: 100%;
+}
+.quota-group {
+  display: grid;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid #dce3ee;
+  border-radius: 10px;
+}
+.quota-window {
+  display: grid;
+  gap: 5px;
+}
+.quota-window progress {
+  width: 100%;
+  height: 10px;
+  accent-color: #4282d0;
+}
+@media (max-width: 760px) {
+  .session-statusbar {
+    gap: 4px;
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+  .status-branch {
+    display: none;
+  }
+  .model-control {
+    max-width: 43%;
+  }
+  .status-link {
+    display: none;
+  }
+}
 </style>

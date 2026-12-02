@@ -5,60 +5,633 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
-const root=fileURLToPath(new URL('../dist/',import.meta.url))
-const server=createServer(async(req,res)=>{const url=new URL(req.url,'http://localhost');const file=resolve(root,url.pathname==='/'?'index.html':url.pathname.slice(1));if(!file.startsWith(root)){res.writeHead(404).end();return}try{const bytes=await readFile(file);res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html');res.end(bytes)}catch{res.writeHead(404).end()}})
-await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin=`http://127.0.0.1:${server.address().port}`
+const root = fileURLToPath(new URL('../dist/', import.meta.url))
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost')
+  const file = resolve(root, url.pathname === '/' ? 'index.html' : url.pathname.slice(1))
+  if (!file.startsWith(root)) {
+    res.writeHead(404).end()
+    return
+  }
+  try {
+    const bytes = await readFile(file)
+    res.setHeader(
+      'Content-Type',
+      file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html',
+    )
+    res.end(bytes)
+  } catch {
+    res.writeHead(404).end()
+  }
+})
+await new Promise((r) => server.listen(0, '127.0.0.1', r))
+const origin = `http://127.0.0.1:${server.address().port}`
 let browser
-try{
- browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}:{})})
- const page=await browser.newPage({serviceWorkers:'block',viewport:{width:1280,height:800}})
- await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin})
- let socket,revision=0,answerCount=0,submitted=[], prefRevision=0, sharedEnabled=false, remotePrefs={pins:[],hidden:[],groups:[],assignments:{},seen:{}}, prefWrites=0,queueItems=[],queueWrites=0
- const meta=(id,title,marker)=>({id,title,cwd:`/fixture/${id}`,model:'fixture',updatedAt:Math.floor(Date.now()/1000),source:'cli',status:'idle',flags:[],pendingCount:0,needsAttention:false,attached:true,attachNote:'',activeTurnId:null,canSend:true,lastAgentVersion:marker,lastMessage:{role:'agent',preview:'Fixture reply'}})
- const markdown='## Fixture heading\n\n**Important text**\n\n```sh\nprintf fixture\n```\n\n<img src=bad onerror=alert(1)>\n\n[unsafe](javascript:alert(1))';
- const live={id:'live',status:'completed',startedAt:Math.floor(Date.now()/1000),items:[{id:'m',type:'agentMessage',text:markdown}]}
- const first={...meta('one','Session one','a'.repeat(24)),turns:[live],pending:[],historyCursor:'initial'}
- const second={...meta('two','Session two','b'.repeat(24)),status:'active',activeTurnId:'turn',flags:['waitingOnApproval'],pendingCount:1,needsAttention:true,turns:[],historyCursor:null,pending:[{key:'approval',method:'item/commandExecution/requestApproval',title:'命令执行审批',reason:'fixture',command:'printf fixture',options:['accept','cancel'],submitted:false}]}
- const third={...meta('three','Session three',null),turns:[],pending:[],historyCursor:null};const threads=[first,second]
- const savedOne={...meta('saved-one','Saved session alpha',null),status:'notLoaded',attached:false,canSend:false,turns:[],pending:[],historyCursor:null};const savedTwo={...meta('saved-two','Saved session beta',null),status:'notLoaded',attached:false,canSend:false,turns:[],pending:[],historyCursor:null};let resumeCount=0, archived=[], deleteCount=0, modelUpdates=0
- const invalidate=()=>{revision++;socket?.send(JSON.stringify({type:'changed',revision}))}
- await page.routeWebSocket('**/api/v1/events',ws=>{socket=ws;ws.send(JSON.stringify({type:'changed',revision}))})
- await page.route('**/api/**',async route=>{const req=route.request(),path=new URL(req.url()).pathname;let data={};if(path==='/api/session')data={authenticated:true,permissions:['read','message','approve','manage','model','delete','devices']};else if(path==='/api/state')data={connected:true,restricted:true,revision,threads,preferencesRevision:prefRevision};else if(path==='/api/scan'&&req.method()==='POST'){if(!threads.includes(third))threads.push(third);invalidate();data={total:3,added:1,removed:0,unreadable:0}}else if(path==='/api/saved-threads'){const q=new URL(req.url()).searchParams;const term=q.get('search');const list=term?[savedOne,savedTwo].filter(t=>t.title.includes(term)):(q.get('cursor')?[savedTwo]:[savedOne]);data={threads:list.filter(t=>!threads.some(x=>x.id===t.id)),nextCursor:!term&&!q.get('cursor')?'saved-page2':null}}else if(path==='/api/saved-threads/saved-one/resume'&&req.method()==='POST'){resumeCount++;const restored={...savedOne,status:'idle',attached:true,canSend:true,turns:[{id:'restored-turn',status:'completed',items:[{type:'agentMessage',id:'restored-item',text:'Original saved history'}]}]};threads.push(restored);invalidate();data={thread:restored}}else if(path==='/api/v1/threads/one/queue'){if(req.method()==='POST'){const body=req.postDataJSON();assert.ok(body.operationId);queueItems.push({id:'queued-fixture',text:body.text,editable:true,truncated:false});queueWrites++}data={available:true,items:queueItems}}else if(path==='/api/v1/threads/one/queue/queued-fixture'&&req.method()==='PATCH'){const body=req.postDataJSON();queueItems[0].text=body.text;queueWrites++;data={accepted:true}}else if(path==='/api/v1/preferences'&&sharedEnabled){if(req.method()==='PATCH'){const body=req.postDataJSON();assert.equal(body.revision,prefRevision);remotePrefs=body.data;prefRevision++;prefWrites++;invalidate()}data={scope:'fixture-scope',revision:prefRevision,data:remotePrefs,writable:true}}else if(path==='/api/v1/account/limits')data={available:true,items:[{id:'fixture',label:'Codex',windows:[{kind:'primary',usedPercent:25,durationMinutes:90,resetsAt:2000000000}]}],updatedAt:2000000000};else if(path==='/api/v1/account')data={type:'chatgpt',plan:'fixture'};else if(path==='/api/v1/threads/saved-one/models')data={items:[{model:'fixture',displayName:'Fixture',supportedReasoningEfforts:[{reasoningEffort:'medium'}]},{model:'fixture-other',displayName:'Fixture other',defaultReasoningEffort:'high',supportedReasoningEfforts:[{reasoningEffort:'high'}]}]};else if(path==='/api/v1/threads/saved-one/settings'&&req.method()==='PATCH'){const body=req.postDataJSON();assert.ok(body.operationId);assert.equal(body.model,'fixture-other');modelUpdates++;const t=threads.find(t=>t.id==='saved-one');t.model=body.model;t.reasoningEffort=body.effort;invalidate();data={accepted:true}}else if(path==='/api/v1/threads/saved-one/archive'){const idx=threads.findIndex(t=>t.id==='saved-one');archived.push({...threads.splice(idx,1)[0],status:'notLoaded'});invalidate();data={accepted:true}}else if(path==='/api/v1/threads'&&new URL(req.url()).searchParams.get('kind')==='archived')data={threads:archived,nextCursor:null};else if(path==='/api/v1/threads/saved-one'&&req.method()==='DELETE'){const body=req.postDataJSON();assert.equal(body.confirmId,'saved-one');assert.ok(body.operationId);archived=[];deleteCount++;invalidate();data={accepted:true}}else if(path==='/api/threads/one/history')data={turns:[{id:'old',status:'completed',items:[{id:'old-m',type:'agentMessage',text:'Earlier fixture message'}]},live],nextCursor:null};else if(path==='/api/threads/two/requests')data={pending:second.pending,needsAttention:second.needsAttention};else if(path.includes('/requests/')&&path.endsWith('/answer')){answerCount++;const {operationId,...answer}=req.postDataJSON();assert.ok(operationId);submitted.push(answer);second.pending[0].submitted=true;invalidate();data={accepted:true}}else if(path.startsWith('/api/threads/'))data=threads.find(t=>t.id===path.split('/').pop());else{await route.fulfill({status:404,json:{detail:'fixture not found'}});return}await route.fulfill({json:data})})
- const row=(title)=>page.locator('.thread-row').filter({hasText:title})
- const entry=(title)=>page.locator('.thread-entry').filter({has:row(title)})
- const tab=(label)=>page.locator('.filter-chip').filter({hasText:label})
- const resolvePending=()=>{second.pending=[];second.needsAttention=false;second.pendingCount=0;second.status='idle';second.flags=[];second.activeTurnId=null;invalidate()}
- await page.goto(origin);await row('Session two').locator('.red-dot').waitFor();assert.equal(await page.locator('.thread-row').count(),2)
- await page.getByRole('button',{name:'扫描会话'}).click();await page.locator('.scan-notice').getByText('扫描完成：3 个会话，新增 1 个').waitFor();await row('Session three').waitFor()
- await row('Session one').click();await page.getByRole('heading',{name:'Fixture heading'}).waitFor();await page.getByRole('button',{name:'复制当前会话 ID'}).click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'one');await entry('Session two').getByRole('button',{name:'管理 Session two'}).click();await page.locator('.session-menu-dialog').waitFor();assert.equal(await page.locator('.thread-entry .row-menu').count(),0);await page.getByRole('button',{name:'复制会话 ID',exact:true}).click();await page.locator('.session-menu-dialog').waitFor({state:'detached'});assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'two');assert.equal(await page.locator('.markdown-body strong').innerText(),'Important text');assert.equal(await page.locator('.markdown-body img').count(),0);assert.equal(await page.locator('.markdown-body a[href^="javascript:"]').count(),0);await page.locator('.code-block button').waitFor()
- await page.getByRole('button',{name:/加载更早消息/}).click();await page.getByText('Earlier fixture message',{exact:true}).waitFor();assert.equal(await page.getByRole('heading',{name:'Fixture heading'}).count(),1)
- // Create a group from the list, move a session, and fold it without closing the underlying session.
- await entry('Session one').getByRole('button',{name:'管理 Session one'}).click();await page.getByRole('button',{name:'＋ 新建分组并移动'}).click();await page.locator('#group-name').fill('Development');await page.getByRole('button',{name:'保存分组'}).click();const group=page.locator('.thread-group').filter({hasText:'Development'});await group.locator('.group-toggle').waitFor();await group.locator('.group-toggle').click();await row('Session one').waitFor({state:'detached'});await group.locator('.group-toggle').click();await row('Session one').waitFor()
- // Hide a waiting thread, ensure its pending alert is still discoverable, then use quick entry without changing the selected chat.
- await entry('Session two').getByRole('button',{name:'管理 Session two'}).click();await page.getByRole('button',{name:'隐藏会话',exact:true}).click();await row('Session two').waitFor({state:'detached'});await page.locator('.hidden-alert').waitFor();await tab('待处理').click();await row('Session two').waitFor()
- await entry('Session two').getByRole('button',{name:'快捷处理 Session two'}).click();const dialog=page.locator('.quick-dialog');await dialog.waitFor();if(process.env.CODEX_RC_SCREENSHOT_DIR)await page.screenshot({path:process.env.CODEX_RC_SCREENSHOT_DIR+'/fixture-quick.png'});assert.equal(await page.locator('.chat-heading h2').innerText(),'Session one');const card=dialog.locator('.request-card');await card.waitFor();const options=card.locator('.option-list');await options.focus();await options.press('Enter');assert.equal(answerCount,0,'No default approval');await options.press('ArrowUp');await options.press('Enter');await dialog.getByText('已提交，等待确认').waitFor();assert.deepEqual(submitted[0],{choice:'cancel'});assert.equal(await row('Session two').locator('.red-dot').count(),1)
- resolvePending();await dialog.waitFor({state:'detached'});await page.locator('.toast').getByText('交互已处理',{exact:true}).waitFor();assert.equal(await page.locator('.chat-heading h2').innerText(),'Session one');await tab('隐藏').click();await entry('Session two').getByRole('button',{name:'管理 Session two'}).click();await page.getByRole('button',{name:'恢复显示',exact:true}).click();await tab('全部').click();await row('Session two').waitFor()
- // A click on the actual operation button needs no additional confirmation, and another outstanding request keeps the popup open.
- second.status='active';second.activeTurnId='quick2';second.flags=['waitingOnApproval'];second.pendingCount=2;second.needsAttention=true;second.pending=[{key:'first-quick',method:'item/commandExecution/requestApproval',title:'命令执行审批',reason:'fixture',command:'printf first',options:['cancel'],submitted:false},{key:'second-quick',method:'item/commandExecution/requestApproval',title:'命令执行审批',reason:'fixture',command:'printf second',options:['cancel'],submitted:false}];invalidate();await entry('Session two').locator('.quick-key').click();await dialog.locator('.request-card').first().locator('.option').click();await dialog.getByText('已提交，等待确认').waitFor();assert.deepEqual(submitted[1],{choice:'cancel'});second.pending.shift();second.pendingCount=1;invalidate();await dialog.locator('.request-card').filter({hasText:'printf first'}).waitFor({state:'detached'});await dialog.locator('.request-card').filter({hasText:'printf second'}).locator('.option').click();await dialog.getByText('已提交，等待确认').waitFor();assert.deepEqual(submitted[2],{choice:'cancel'});resolvePending();await dialog.waitFor({state:'detached'});assert.equal(await page.locator('.chat-heading h2').innerText(),'Session one')
- // A new background reply is distinct from a pending request.
- second.lastAgentVersion='c'.repeat(24);invalidate();await row('Session two').locator('.unread-dot').waitFor();await tab('未读').click();await row('Session two').click();await row('Session two').waitFor({state:'detached'});await tab('全部').click();assert.equal(await row('Session two').locator('.unread-dot').count(),0)
- // Structured question and keyboard selection in conversation view.
- second.status='active';second.activeTurnId='turn2';second.flags=['waitingOnUserInput'];second.pendingCount=1;second.needsAttention=true;second.pending=[{key:'question',method:'item/tool/requestUserInput',title:'Codex 提问',reason:'',options:[],submitted:false,questions:[{id:'q',header:'测试问题',question:'选择一个选项',options:[{label:'A',description:'First'},{label:'B',description:'Second'}]}]}];invalidate();const question=page.locator('.interaction-panel .question');await question.waitFor();await question.focus();await question.press('ArrowUp');await question.press('Enter');await page.locator('.interaction-panel .request-card').getByText('已提交，等待确认').waitFor();assert.deepEqual(submitted[3],{answers:{q:['B']}});resolvePending();await page.locator('.interaction-panel').waitFor({state:'detached'})
- // Pin, reload and mobile navigation retain only organization preferences.
- await entry('Session one').getByRole('button',{name:'管理 Session one'}).click();await page.getByRole('button',{name:'置顶会话',exact:true}).click();await row('Session one').locator('.pin-mark').waitFor();await page.reload();await row('Session one').locator('.pin-mark').waitFor();await page.locator('.group-toggle').filter({hasText:'Development'}).waitFor();if(process.env.CODEX_RC_SCREENSHOT_DIR)await page.screenshot({path:process.env.CODEX_RC_SCREENSHOT_DIR+'/fixture-desktop.png'});await page.setViewportSize({width:390,height:844});await row('Session one').click();await page.locator('.composer textarea').waitFor();if(process.env.CODEX_RC_SCREENSHOT_DIR)await page.screenshot({path:process.env.CODEX_RC_SCREENSHOT_DIR+'/fixture-mobile.png'});await page.getByRole('button',{name:'当前会话更多操作'}).click();await page.locator('.session-menu-dialog').waitFor();if(process.env.CODEX_RC_SCREENSHOT_DIR)await page.screenshot({path:process.env.CODEX_RC_SCREENSHOT_DIR+'/fixture-mobile-menu.png'});await page.getByRole('button',{name:'复制会话 ID',exact:true}).click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'one');await page.locator('.session-menu-dialog').waitFor({state:'detached'});assert.equal(await page.locator('.chat-heading h2').innerText(),'Session one');await page.locator('.back').click();await row('Session two').waitFor();assert.equal(answerCount,4)
- // Cold-session flow: browse saved threads without activating any, copy the original ID, then explicitly resume one.
- await page.setViewportSize({width:1280,height:800});await tab('历史').click();const savedCard=page.locator('.saved-entry').filter({hasText:'Saved session alpha'});await savedCard.waitFor();assert.equal(resumeCount,0);await savedCard.getByRole('button',{name:'复制 ID'}).click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'saved-one');await page.getByRole('button',{name:/加载更多历史会话/}).click();await page.locator('.saved-entry').filter({hasText:'Saved session beta'}).waitFor();await page.getByRole('textbox',{name:'搜索会话'}).fill('alpha');await page.locator('.saved-entry').filter({hasText:'Saved session beta'}).waitFor({state:'detached'});await savedCard.locator('.restore-button').click();await row('Saved session alpha').waitFor();await page.getByText('Original saved history',{exact:true}).waitFor();assert.equal(resumeCount,1);assert.equal(await page.locator('.chat-heading h2').innerText(),'Saved session alpha');await page.getByRole('button',{name:'复制当前会话 ID'}).click();assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'saved-one')
+try {
+  browser = await chromium.launch({
+    headless: true,
+    ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
+      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE }
+      : {}),
+  })
+  const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 1280, height: 800 } })
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
+  let socket,
+    revision = 0,
+    answerCount = 0,
+    submitted = [],
+    prefRevision = 0,
+    sharedEnabled = false,
+    remotePrefs = { pins: [], hidden: [], groups: [], assignments: {}, seen: {} },
+    prefWrites = 0,
+    queueItems = [],
+    queueWrites = 0,
+    fixtureRestricted = true,
+    createdCount = 0,
+    imageSent = 0
+  const meta = (id, title, marker) => ({
+    id,
+    title,
+    cwd: `/fixture/${id}`,
+    model: 'fixture',
+    updatedAt: Math.floor(Date.now() / 1000),
+    source: 'cli',
+    status: 'idle',
+    flags: [],
+    pendingCount: 0,
+    needsAttention: false,
+    attached: true,
+    attachNote: '',
+    activeTurnId: null,
+    canSend: true,
+    lastAgentVersion: marker,
+    lastMessage: { role: 'agent', preview: 'Fixture reply' },
+  })
+  const markdown =
+    '## Fixture heading\n\n**Important text**\n\n```sh\nprintf fixture\n```\n\n<img src=bad onerror=alert(1)>\n\n[unsafe](javascript:alert(1))'
+  const live = {
+    id: 'live',
+    status: 'completed',
+    startedAt: Math.floor(Date.now() / 1000),
+    items: [{ id: 'm', type: 'agentMessage', text: markdown }],
+  }
+  const first = {
+    ...meta('one', 'Session one', 'a'.repeat(24)),
+    turns: [live],
+    pending: [],
+    historyCursor: 'initial',
+  }
+  const second = {
+    ...meta('two', 'Session two', 'b'.repeat(24)),
+    status: 'active',
+    activeTurnId: 'turn',
+    flags: ['waitingOnApproval'],
+    pendingCount: 1,
+    needsAttention: true,
+    turns: [],
+    historyCursor: null,
+    pending: [
+      {
+        key: 'approval',
+        method: 'item/commandExecution/requestApproval',
+        title: '命令执行审批',
+        reason: 'fixture',
+        command: 'printf fixture',
+        options: ['accept', 'cancel'],
+        submitted: false,
+      },
+    ],
+  }
+  const third = { ...meta('three', 'Session three', null), turns: [], pending: [], historyCursor: null }
+  const threads = [first, second]
+  const savedOne = {
+    ...meta('saved-one', 'Saved session alpha', null),
+    status: 'notLoaded',
+    attached: false,
+    canSend: false,
+    turns: [],
+    pending: [],
+    historyCursor: null,
+  }
+  const savedTwo = {
+    ...meta('saved-two', 'Saved session beta', null),
+    status: 'notLoaded',
+    attached: false,
+    canSend: false,
+    turns: [],
+    pending: [],
+    historyCursor: null,
+  }
+  let resumeCount = 0,
+    archived = [],
+    deleteCount = 0,
+    modelUpdates = 0
+  const invalidate = () => {
+    revision++
+    socket?.send(JSON.stringify({ type: 'changed', revision }))
+  }
+  await page.routeWebSocket('**/api/v1/events', (ws) => {
+    socket = ws
+    ws.send(JSON.stringify({ type: 'changed', revision }))
+  })
+  await page.route('**/api/**', async (route) => {
+    const req = route.request(),
+      path = new URL(req.url()).pathname
+    let data = {}
+    if (path === '/api/session')
+      data = {
+        authenticated: true,
+        permissions: ['read', 'message', 'approve', 'manage', 'model', 'delete', 'devices'],
+      }
+    else if (path === '/api/state')
+      data = {
+        connected: true,
+        restricted: fixtureRestricted,
+        revision,
+        threads,
+        preferencesRevision: prefRevision,
+      }
+    else if (path === '/api/scan' && req.method() === 'POST') {
+      if (!threads.includes(third)) threads.push(third)
+      invalidate()
+      data = { total: 3, added: 1, removed: 0, unreadable: 0 }
+    } else if (path === '/api/saved-threads') {
+      const q = new URL(req.url()).searchParams
+      const term = q.get('search')
+      const list = term
+        ? [savedOne, savedTwo].filter((t) => t.title.includes(term))
+        : q.get('cursor')
+          ? [savedTwo]
+          : [savedOne]
+      data = {
+        threads: list.filter((t) => !threads.some((x) => x.id === t.id)),
+        nextCursor: !term && !q.get('cursor') ? 'saved-page2' : null,
+      }
+    } else if (path === '/api/saved-threads/saved-one/resume' && req.method() === 'POST') {
+      resumeCount++
+      const restored = {
+        ...savedOne,
+        status: 'idle',
+        attached: true,
+        canSend: true,
+        turns: [
+          {
+            id: 'restored-turn',
+            status: 'completed',
+            items: [{ type: 'agentMessage', id: 'restored-item', text: 'Original saved history' }],
+          },
+        ],
+      }
+      threads.push(restored)
+      invalidate()
+      data = { thread: restored }
+    } else if (path === '/api/v1/workspaces')
+      data = { items: [{ id: 'workspace-fixture', name: 'Fixture project', cwd: '/fixture/project' }] }
+    else if (path === '/api/v1/threads' && req.method() === 'POST') {
+      const body = req.postDataJSON()
+      assert.equal(body.workspaceId, 'workspace-fixture')
+      assert.ok(body.operationId)
+      createdCount++
+      threads.push({
+        ...meta('created-fixture', 'New fixture session', null),
+        turns: [],
+        pending: [],
+        historyCursor: null,
+      })
+      data = { accepted: true, resourceId: 'created-fixture' }
+      invalidate()
+    } else if (path === '/api/threads/created-fixture/message' && req.method() === 'POST') {
+      const body = req.postDataJSON()
+      assert.equal(body.text, 'Image fixture')
+      assert.ok(body.operationId)
+      assert.equal(body.images.length, 1)
+      assert.ok(body.images[0].startsWith('data:image/png;base64,'))
+      imageSent++
+      data = { accepted: true }
+      invalidate()
+    } else if (path === '/api/v1/threads/created-fixture/children')
+      data = { items: [{ id: 'child-fixture', title: 'Fixture child', status: 'idle' }] }
+    else if (path === '/api/v1/threads/created-fixture/goal')
+      data = { goal: { objective: 'Fixture goal', status: 'active', tokensUsed: 10 } }
+    else if (path === '/api/v1/threads/one/queue') {
+      if (req.method() === 'POST') {
+        const body = req.postDataJSON()
+        assert.ok(body.operationId)
+        queueItems.push({ id: 'queued-fixture', text: body.text, editable: true, truncated: false })
+        queueWrites++
+      }
+      data = { available: true, items: queueItems }
+    } else if (path === '/api/v1/threads/one/queue/queued-fixture' && req.method() === 'PATCH') {
+      const body = req.postDataJSON()
+      queueItems[0].text = body.text
+      queueWrites++
+      data = { accepted: true }
+    } else if (path === '/api/v1/preferences' && sharedEnabled) {
+      if (req.method() === 'PATCH') {
+        const body = req.postDataJSON()
+        assert.equal(body.revision, prefRevision)
+        remotePrefs = body.data
+        prefRevision++
+        prefWrites++
+        invalidate()
+      }
+      data = { scope: 'fixture-scope', revision: prefRevision, data: remotePrefs, writable: true }
+    } else if (path === '/api/v1/account/limits')
+      data = {
+        available: true,
+        items: [
+          {
+            id: 'fixture',
+            label: 'Codex',
+            windows: [{ kind: 'primary', usedPercent: 25, durationMinutes: 90, resetsAt: 2000000000 }],
+          },
+        ],
+        updatedAt: 2000000000,
+      }
+    else if (path === '/api/v1/account') data = { type: 'chatgpt', plan: 'fixture' }
+    else if (path === '/api/v1/threads/saved-one/models')
+      data = {
+        items: [
+          {
+            model: 'fixture',
+            displayName: 'Fixture',
+            supportedReasoningEfforts: [{ reasoningEffort: 'medium' }],
+          },
+          {
+            model: 'fixture-other',
+            displayName: 'Fixture other',
+            defaultReasoningEffort: 'high',
+            supportedReasoningEfforts: [{ reasoningEffort: 'high' }],
+          },
+        ],
+      }
+    else if (path === '/api/v1/threads/saved-one/settings' && req.method() === 'PATCH') {
+      const body = req.postDataJSON()
+      assert.ok(body.operationId)
+      assert.equal(body.model, 'fixture-other')
+      modelUpdates++
+      const t = threads.find((t) => t.id === 'saved-one')
+      t.model = body.model
+      t.reasoningEffort = body.effort
+      invalidate()
+      data = { accepted: true }
+    } else if (path === '/api/v1/threads/saved-one/archive') {
+      const idx = threads.findIndex((t) => t.id === 'saved-one')
+      archived.push({ ...threads.splice(idx, 1)[0], status: 'notLoaded' })
+      invalidate()
+      data = { accepted: true }
+    } else if (path === '/api/v1/threads' && new URL(req.url()).searchParams.get('kind') === 'archived')
+      data = { threads: archived, nextCursor: null }
+    else if (path === '/api/v1/threads/saved-one' && req.method() === 'DELETE') {
+      const body = req.postDataJSON()
+      assert.equal(body.confirmId, 'saved-one')
+      assert.ok(body.operationId)
+      archived = []
+      deleteCount++
+      invalidate()
+      data = { accepted: true }
+    } else if (path === '/api/threads/one/history')
+      data = {
+        turns: [
+          {
+            id: 'old',
+            status: 'completed',
+            items: [{ id: 'old-m', type: 'agentMessage', text: 'Earlier fixture message' }],
+          },
+          live,
+        ],
+        nextCursor: null,
+      }
+    else if (path === '/api/threads/two/requests')
+      data = { pending: second.pending, needsAttention: second.needsAttention }
+    else if (path.includes('/requests/') && path.endsWith('/answer')) {
+      answerCount++
+      const { operationId, ...answer } = req.postDataJSON()
+      assert.ok(operationId)
+      submitted.push(answer)
+      second.pending[0].submitted = true
+      invalidate()
+      data = { accepted: true }
+    } else if (path.startsWith('/api/threads/')) data = threads.find((t) => t.id === path.split('/').pop())
+    else {
+      await route.fulfill({ status: 404, json: { detail: 'fixture not found' } })
+      return
+    }
+    await route.fulfill({ json: data })
+  })
+  const row = (title) => page.locator('.thread-row').filter({ hasText: title })
+  const entry = (title) => page.locator('.thread-entry').filter({ has: row(title) })
+  const tab = (label) => page.locator('.filter-chip').filter({ hasText: label })
+  const resolvePending = () => {
+    second.pending = []
+    second.needsAttention = false
+    second.pendingCount = 0
+    second.status = 'idle'
+    second.flags = []
+    second.activeTurnId = null
+    invalidate()
+  }
+  await page.goto(origin)
+  await row('Session two').locator('.red-dot').waitFor()
+  assert.equal(await page.locator('.thread-row').count(), 2)
+  await page.getByRole('button', { name: '扫描会话' }).click()
+  await page.locator('.scan-notice').getByText('扫描完成：3 个会话，新增 1 个').waitFor()
+  await row('Session three').waitFor()
+  await row('Session one').click()
+  await page.getByRole('heading', { name: 'Fixture heading' }).waitFor()
+  await page.getByRole('button', { name: '复制当前会话 ID' }).click()
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'one')
+  await entry('Session two').getByRole('button', { name: '管理 Session two' }).click()
+  await page.locator('.session-menu-dialog').waitFor()
+  assert.equal(await page.locator('.thread-entry .row-menu').count(), 0)
+  await page.getByRole('button', { name: '复制会话 ID', exact: true }).click()
+  await page.locator('.session-menu-dialog').waitFor({ state: 'detached' })
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'two')
+  assert.equal(await page.locator('.markdown-body strong').innerText(), 'Important text')
+  assert.equal(await page.locator('.markdown-body img').count(), 0)
+  assert.equal(await page.locator('.markdown-body a[href^="javascript:"]').count(), 0)
+  await page.locator('.code-block button').waitFor()
+  await page.getByRole('button', { name: /加载更早消息/ }).click()
+  await page.getByText('Earlier fixture message', { exact: true }).waitFor()
+  assert.equal(await page.getByRole('heading', { name: 'Fixture heading' }).count(), 1)
+  // Create a group from the list, move a session, and fold it without closing the underlying session.
+  await entry('Session one').getByRole('button', { name: '管理 Session one' }).click()
+  await page.getByRole('button', { name: '＋ 新建分组并移动' }).click()
+  await page.locator('#group-name').fill('Development')
+  await page.getByRole('button', { name: '保存分组' }).click()
+  const group = page.locator('.thread-group').filter({ hasText: 'Development' })
+  await group.locator('.group-toggle').waitFor()
+  await group.locator('.group-toggle').click()
+  await row('Session one').waitFor({ state: 'detached' })
+  await group.locator('.group-toggle').click()
+  await row('Session one').waitFor()
+  // Hide a waiting thread, ensure its pending alert is still discoverable, then use quick entry without changing the selected chat.
+  await entry('Session two').getByRole('button', { name: '管理 Session two' }).click()
+  await page.getByRole('button', { name: '隐藏会话', exact: true }).click()
+  await row('Session two').waitFor({ state: 'detached' })
+  await page.locator('.hidden-alert').waitFor()
+  await tab('待处理').click()
+  await row('Session two').waitFor()
+  await entry('Session two').getByRole('button', { name: '快捷处理 Session two' }).click()
+  const dialog = page.locator('.quick-dialog')
+  await dialog.waitFor()
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-quick.png' })
+  assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
+  const card = dialog.locator('.request-card')
+  await card.waitFor()
+  const options = card.locator('.option-list')
+  await options.focus()
+  await options.press('Enter')
+  assert.equal(answerCount, 0, 'No default approval')
+  await options.press('ArrowUp')
+  await options.press('Enter')
+  await dialog.getByText('已提交，等待确认').waitFor()
+  assert.deepEqual(submitted[0], { choice: 'cancel' })
+  assert.equal(await row('Session two').locator('.red-dot').count(), 1)
+  resolvePending()
+  await dialog.waitFor({ state: 'detached' })
+  await page.locator('.toast').getByText('交互已处理', { exact: true }).waitFor()
+  assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
+  await tab('隐藏').click()
+  await entry('Session two').getByRole('button', { name: '管理 Session two' }).click()
+  await page.getByRole('button', { name: '恢复显示', exact: true }).click()
+  await tab('全部').click()
+  await row('Session two').waitFor()
+  // A click on the actual operation button needs no additional confirmation, and another outstanding request keeps the popup open.
+  second.status = 'active'
+  second.activeTurnId = 'quick2'
+  second.flags = ['waitingOnApproval']
+  second.pendingCount = 2
+  second.needsAttention = true
+  second.pending = [
+    {
+      key: 'first-quick',
+      method: 'item/commandExecution/requestApproval',
+      title: '命令执行审批',
+      reason: 'fixture',
+      command: 'printf first',
+      options: ['cancel'],
+      submitted: false,
+    },
+    {
+      key: 'second-quick',
+      method: 'item/commandExecution/requestApproval',
+      title: '命令执行审批',
+      reason: 'fixture',
+      command: 'printf second',
+      options: ['cancel'],
+      submitted: false,
+    },
+  ]
+  invalidate()
+  await entry('Session two').locator('.quick-key').click()
+  await dialog.locator('.request-card').first().locator('.option').click()
+  await dialog.getByText('已提交，等待确认').waitFor()
+  assert.deepEqual(submitted[1], { choice: 'cancel' })
+  second.pending.shift()
+  second.pendingCount = 1
+  invalidate()
+  await dialog.locator('.request-card').filter({ hasText: 'printf first' }).waitFor({ state: 'detached' })
+  await dialog.locator('.request-card').filter({ hasText: 'printf second' }).locator('.option').click()
+  await dialog.getByText('已提交，等待确认').waitFor()
+  assert.deepEqual(submitted[2], { choice: 'cancel' })
+  resolvePending()
+  await dialog.waitFor({ state: 'detached' })
+  assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
+  // A new background reply is distinct from a pending request.
+  second.lastAgentVersion = 'c'.repeat(24)
+  invalidate()
+  await row('Session two').locator('.unread-dot').waitFor()
+  await tab('未读').click()
+  await row('Session two').click()
+  await row('Session two').waitFor({ state: 'detached' })
+  await tab('全部').click()
+  assert.equal(await row('Session two').locator('.unread-dot').count(), 0)
+  // Structured question and keyboard selection in conversation view.
+  second.status = 'active'
+  second.activeTurnId = 'turn2'
+  second.flags = ['waitingOnUserInput']
+  second.pendingCount = 1
+  second.needsAttention = true
+  second.pending = [
+    {
+      key: 'question',
+      method: 'item/tool/requestUserInput',
+      title: 'Codex 提问',
+      reason: '',
+      options: [],
+      submitted: false,
+      questions: [
+        {
+          id: 'q',
+          header: '测试问题',
+          question: '选择一个选项',
+          options: [
+            { label: 'A', description: 'First' },
+            { label: 'B', description: 'Second' },
+          ],
+        },
+      ],
+    },
+  ]
+  invalidate()
+  const question = page.locator('.interaction-panel .question')
+  await question.waitFor()
+  await question.focus()
+  await question.press('ArrowUp')
+  await question.press('Enter')
+  await page.locator('.interaction-panel .request-card').getByText('已提交，等待确认').waitFor()
+  assert.deepEqual(submitted[3], { answers: { q: ['B'] } })
+  resolvePending()
+  await page.locator('.interaction-panel').waitFor({ state: 'detached' })
+  // Pin, reload and mobile navigation retain only organization preferences.
+  await entry('Session one').getByRole('button', { name: '管理 Session one' }).click()
+  await page.getByRole('button', { name: '置顶会话', exact: true }).click()
+  await row('Session one').locator('.pin-mark').waitFor()
+  await page.reload()
+  await row('Session one').locator('.pin-mark').waitFor()
+  await page.locator('.group-toggle').filter({ hasText: 'Development' }).waitFor()
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-desktop.png' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await row('Session one').click()
+  await page.locator('.composer textarea').waitFor()
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-mobile.png' })
+  await page.getByRole('button', { name: '当前会话更多操作' }).click()
+  await page.locator('.session-menu-dialog').waitFor()
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-mobile-menu.png' })
+  await page.getByRole('button', { name: '复制会话 ID', exact: true }).click()
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'one')
+  await page.locator('.session-menu-dialog').waitFor({ state: 'detached' })
+  assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
+  await page.locator('.back').click()
+  await row('Session two').waitFor()
+  assert.equal(answerCount, 4)
+  // Cold-session flow: browse saved threads without activating any, copy the original ID, then explicitly resume one.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await tab('历史').click()
+  const savedCard = page.locator('.saved-entry').filter({ hasText: 'Saved session alpha' })
+  await savedCard.waitFor()
+  assert.equal(resumeCount, 0)
+  await savedCard.getByRole('button', { name: '复制 ID' }).click()
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'saved-one')
+  await page.getByRole('button', { name: /加载更多历史会话/ }).click()
+  await page.locator('.saved-entry').filter({ hasText: 'Saved session beta' }).waitFor()
+  await page.getByRole('textbox', { name: '搜索会话' }).fill('alpha')
+  await page.locator('.saved-entry').filter({ hasText: 'Saved session beta' }).waitFor({ state: 'detached' })
+  await savedCard.locator('.restore-button').click()
+  await row('Saved session alpha').waitFor()
+  await page.getByText('Original saved history', { exact: true }).waitFor()
+  assert.equal(resumeCount, 1)
+  assert.equal(await page.locator('.chat-heading h2').innerText(), 'Saved session alpha')
+  await page.getByRole('button', { name: '复制当前会话 ID' }).click()
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'saved-one')
 
- // Model configuration, account quota and explicit destructive action in a fully synthetic fixture.
- await page.locator('.session-statusbar .model-control').click();await page.getByRole('dialog',{name:'模型与推理'}).waitFor();await page.getByLabel('模型',{exact:true}).selectOption('fixture-other');await page.getByRole('button',{name:'应用到后续轮次'}).click();await page.locator('.model-control').getByText('fixture-other',{exact:false}).waitFor();assert.equal(modelUpdates,1)
- await page.locator('.session-statusbar').getByRole('button',{name:/额度/}).click();await page.getByText('90 分钟 · 75% 剩余').waitFor();await page.getByRole('button',{name:'关闭状态详情'}).click()
- await entry('Saved session alpha').getByRole('button',{name:'管理 Saved session alpha'}).click();await page.getByRole('button',{name:'归档会话',exact:true}).click();await page.getByRole('dialog',{name:'归档会话'}).getByRole('button',{name:'归档会话'}).click();await row('Saved session alpha').waitFor({state:'detached'});await tab('归档').click();const archiveCard=page.locator('.saved-entry').filter({hasText:'Saved session alpha'});await archiveCard.waitFor();await archiveCard.getByRole('button',{name:'删除',exact:true}).click();const deletion=page.getByRole('dialog',{name:'永久删除会话'});await deletion.waitFor();assert.equal(await deletion.getByRole('button',{name:'永久删除会话'}).isEnabled(),false);await deletion.getByPlaceholder('删除').fill('删除');await deletion.getByRole('button',{name:'永久删除会话'}).click();await archiveCard.waitFor({state:'detached'});assert.equal(deleteCount,1)
+  // Model configuration, account quota and explicit destructive action in a fully synthetic fixture.
+  await page.locator('.session-statusbar .model-control').click()
+  await page.getByRole('dialog', { name: '模型与推理' }).waitFor()
+  await page.getByLabel('模型', { exact: true }).selectOption('fixture-other')
+  await page.getByRole('button', { name: '应用到后续轮次' }).click()
+  await page.locator('.model-control').getByText('fixture-other', { exact: false }).waitFor()
+  assert.equal(modelUpdates, 1)
+  await page.locator('.session-statusbar').getByRole('button', { name: /额度/ }).click()
+  await page.getByText('90 分钟 · 75% 剩余').waitFor()
+  await page.getByRole('button', { name: '关闭状态详情' }).click()
+  await entry('Saved session alpha').getByRole('button', { name: '管理 Saved session alpha' }).click()
+  await page.getByRole('button', { name: '归档会话', exact: true }).click()
+  await page.getByRole('dialog', { name: '归档会话' }).getByRole('button', { name: '归档会话' }).click()
+  await row('Saved session alpha').waitFor({ state: 'detached' })
+  await tab('归档').click()
+  const archiveCard = page.locator('.saved-entry').filter({ hasText: 'Saved session alpha' })
+  await archiveCard.waitFor()
+  await archiveCard.getByRole('button', { name: '删除', exact: true }).click()
+  const deletion = page.getByRole('dialog', { name: '永久删除会话' })
+  await deletion.waitFor()
+  assert.equal(await deletion.getByRole('button', { name: '永久删除会话' }).isEnabled(), false)
+  await deletion.getByPlaceholder('删除').fill('删除')
+  await deletion.getByRole('button', { name: '永久删除会话' }).click()
+  await archiveCard.waitFor({ state: 'detached' })
+  assert.equal(deleteCount, 1)
 
- // Import another device's preference snapshot, then save a new shared revision.
- sharedEnabled=true;prefRevision=1;remotePrefs={pins:['two'],hidden:[],groups:[],assignments:{},seen:{}};invalidate();await tab('全部').click();await row('Session two').locator('.pin-mark').waitFor();await entry('Session two').getByRole('button',{name:'管理 Session two'}).click();await page.getByRole('button',{name:'取消置顶',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('[data-thread-id="two"] .pin-mark'));await new Promise(r=>setTimeout(r,800));assert.ok(prefWrites>0);assert.ok(!remotePrefs.pins.includes('two'))
- await page.getByRole('button',{name:'界面设置'}).click();const appearance=page.getByRole('dialog',{name:'界面设置'});await appearance.locator('select').selectOption('dark');await appearance.getByRole('button',{name:'保存设置'}).click();assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark')
+  // Import another device's preference snapshot, then save a new shared revision.
+  sharedEnabled = true
+  prefRevision = 1
+  remotePrefs = { pins: ['two'], hidden: [], groups: [], assignments: {}, seen: {} }
+  invalidate()
+  await tab('全部').click()
+  await row('Session two').locator('.pin-mark').waitFor()
+  await entry('Session two').getByRole('button', { name: '管理 Session two' }).click()
+  await page.getByRole('button', { name: '取消置顶', exact: true }).click()
+  await page.waitForFunction(() => !document.querySelector('[data-thread-id="two"] .pin-mark'))
+  await new Promise((r) => setTimeout(r, 800))
+  assert.ok(prefWrites > 0)
+  assert.ok(!remotePrefs.pins.includes('two'))
+  await page.getByRole('button', { name: '界面设置' }).click()
+  const appearance = page.getByRole('dialog', { name: '界面设置' })
+  await appearance.locator('select').selectOption('dark')
+  await appearance.getByRole('button', { name: '保存设置' }).click()
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark')
 
- await tab('全部').click();await row('Session one').click();await page.getByRole('button',{name:'队列',exact:true}).click();const queue=page.getByRole('dialog',{name:'原生消息队列'});await queue.waitFor();await queue.locator('textarea').fill('Queued fixture');await queue.getByRole('button',{name:'加入队列'}).click();await queue.getByText('Queued fixture',{exact:true}).waitFor();await queue.getByRole('button',{name:'编辑'}).click();await queue.locator('textarea').fill('Updated queue fixture');await queue.getByRole('button',{name:'保存修改'}).click();await queue.getByText('Updated queue fixture',{exact:true}).waitFor();assert.equal(queueWrites,2);await queue.getByRole('button',{name:'关闭队列'}).click()
- const pwa=await browser.newPage();await pwa.goto(origin);const manifest=await pwa.evaluate(async()=>await fetch('/manifest.webmanifest').then(r=>r.json()));assert.equal(manifest.display,'standalone');const pwaCheck=await pwa.evaluate(async()=>{await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(new Error('service worker timeout')),10000))]);const keys=await caches.keys();const cache=await caches.open(keys.find(k=>k.startsWith('codex-rc-static-')));return {cachedShell:Boolean(await cache.match('/')),cachedApi:Boolean(await cache.match('/api/session'))}});assert.deepEqual(pwaCheck,{cachedShell:true,cachedApi:false});await pwa.close()
- console.log('PASS: scanning, safe Markdown/code, history, saved thread paging/search/restore with same ID, copy thread ID and floating menu on desktop/mobile, groups/fold/hide/restore, quick keyboard approval without switching and automatic close, unread/read, question controls, pin persistence, mobile, model, quota, archive, explicit deletion, shared preferences, appearance, queue, PWA shell')
-}finally{await browser?.close();await new Promise(r=>server.close(r))}
+  await tab('全部').click()
+  await row('Session one').click()
+  await page.getByRole('button', { name: '队列', exact: true }).click()
+  const queue = page.getByRole('dialog', { name: '原生消息队列' })
+  await queue.waitFor()
+  await queue.locator('textarea').fill('Queued fixture')
+  await queue.getByRole('button', { name: '加入队列' }).click()
+  await queue.getByText('Queued fixture', { exact: true }).waitFor()
+  await queue.getByRole('button', { name: '编辑' }).click()
+  await queue.locator('textarea').fill('Updated queue fixture')
+  await queue.getByRole('button', { name: '保存修改' }).click()
+  await queue.getByText('Updated queue fixture', { exact: true }).waitFor()
+  assert.equal(queueWrites, 2)
+  await queue.getByRole('button', { name: '关闭队列' }).click()
+
+  fixtureRestricted = false
+  invalidate()
+  await page.getByRole('button', { name: '＋ 新会话' }).click()
+  const workspace = page.getByRole('dialog', { name: '新建会话' })
+  await workspace.getByText('Fixture project', { exact: true }).click()
+  await workspace.getByRole('button', { name: '创建空白会话' }).click()
+  await row('New fixture session').waitFor()
+  await page.locator('.chat-heading h2').getByText('New fixture session', { exact: true }).waitFor()
+  assert.equal(createdCount, 1)
+  await page
+    .locator('input[type=file]')
+    .setInputFiles(fileURLToPath(new URL('../public/icons/icon-192.png', import.meta.url)))
+  await page.locator('.attachment-preview img').waitFor()
+  await page.locator('.composer textarea').fill('Image fixture')
+  await page.locator('.composer .send').click()
+  await page.locator('.attachment-preview').waitFor({ state: 'detached' })
+  assert.equal(imageSent, 1)
+  await page.getByRole('button', { name: '详情', exact: true }).click()
+  await page.getByText('Fixture goal', { exact: true }).waitFor()
+  await page.getByText('Fixture child', { exact: false }).waitFor()
+  const pwa = await browser.newPage()
+  await pwa.goto(origin)
+  const manifest = await pwa.evaluate(async () => await fetch('/manifest.webmanifest').then((r) => r.json()))
+  assert.equal(manifest.display, 'standalone')
+  const pwaCheck = await pwa.evaluate(async () => {
+    await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('service worker timeout')), 10000)),
+    ])
+    const keys = await caches.keys()
+    const cache = await caches.open(keys.find((k) => k.startsWith('codex-rc-static-')))
+    return {
+      cachedShell: Boolean(await cache.match('/')),
+      cachedApi: Boolean(await cache.match('/api/session')),
+    }
+  })
+  assert.deepEqual(pwaCheck, { cachedShell: true, cachedApi: false })
+  await pwa.close()
+  console.log(
+    'PASS: scanning, safe Markdown/code, history, saved thread paging/search/restore with same ID, copy thread ID and floating menu on desktop/mobile, groups/fold/hide/restore, quick keyboard approval without switching and automatic close, unread/read, question controls, pin persistence, mobile, model, quota, archive, explicit deletion, shared preferences, appearance, queue, workspace, attachments, child/goal, PWA shell',
+  )
+} finally {
+  await browser?.close()
+  await new Promise((r) => server.close(r))
+}
