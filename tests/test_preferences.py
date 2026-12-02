@@ -25,12 +25,14 @@ class PreferenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first["revision"], 0)
         data = {
             "pins": ["own", "unverified"],
+            "manualOrder": ["unverified", "own", "own"],
             "groups": [{"id": "group", "label": "Fixture"}],
             "assignments": {"own": "group"},
         }
         body = PreferenceWrite.model_validate({"revision": 0, "data": data})
         saved = await self.prefs.write(body)
         self.assertEqual(saved["data"]["pins"], ["own"])
+        self.assertEqual(saved["data"]["manualOrder"], ["own"])
         self.assertEqual(saved["revision"], 1)
         duplicate = await self.prefs.read()
         self.assertEqual(saved, duplicate)
@@ -40,6 +42,20 @@ class PreferenceTests(unittest.IsolatedAsyncioTestCase):
         other = await self.prefs.read()
         self.assertNotEqual(saved["scope"], other["scope"])
         self.assertEqual(other["data"]["pins"], [])
+
+    async def test_manual_order_preserved_for_old_client_and_removed_on_delete(self):
+        saved = await self.prefs.write(
+            PreferenceWrite.model_validate({"revision": 0, "data": {"manualOrder": ["own"]}})
+        )
+        self.assertEqual(saved["data"]["manualOrder"], ["own"])
+        saved = await self.prefs.write(
+            PreferenceWrite.model_validate({"revision": 1, "data": {"pins": ["own"]}})
+        )
+        self.assertEqual(saved["data"]["manualOrder"], ["own"])
+        self.prefs.remove_thread("own")
+        updated = await self.prefs.read()
+        self.assertEqual(updated["data"]["manualOrder"], [])
+        self.assertEqual(updated["revision"], 3)
 
     async def test_restricted_scope_cannot_overwrite_shared_preferences(self):
         self.manager.allowlist = frozenset({"own"})

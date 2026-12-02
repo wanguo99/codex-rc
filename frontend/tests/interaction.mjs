@@ -122,6 +122,7 @@ try {
     cwd: `/fixture/${id}`,
     model: 'fixture',
     updatedAt: Math.floor(Date.now() / 1000),
+    lastInputAt: id === 'one' ? 200 : id === 'two' ? 100 : 50,
     source: 'cli',
     status: 'idle',
     flags: [],
@@ -220,6 +221,13 @@ try {
   const activityCalls = []
   let nativePageLag = 0
   let holdOlder = null
+  let steerBody, releaseSteer, releaseReject
+  const rejection = new Promise((resolve) => {
+    releaseReject = resolve
+  })
+  const steering = new Promise((resolve) => {
+    releaseSteer = resolve
+  })
   const flatten = (turns) => turns.flatMap((turn) => turn.items.map((item) => ({ turn, item })))
   const isMessage = (item) => item.type === 'agentMessage' || item.type === 'userMessage'
   const messageRows = (turns) => flatten(turns).filter(({ item }) => isMessage(item))
@@ -328,11 +336,53 @@ try {
         await route.fulfill({ json: { accepted: true, operationId: uncertainId, state: 'confirmed' } })
         return
       }
+      if (body.text === 'Legacy echo fixture') {
+        const created = threads.find((t) => t.id === 'created-fixture')
+        created.turns.push({
+          id: 'legacy-turn',
+          status: 'completed',
+          items: [{ id: 'legacy-echo', type: 'userMessage', text: body.text, startedAtMs: Date.now() }],
+        })
+        await route.fulfill({ json: { accepted: true, operationId: body.operationId } })
+        invalidate()
+        return
+      }
+      if (body.text === 'Reject fixture') {
+        await rejection
+        await route.fulfill({ status: 422, json: { detail: '模拟发送失败' } })
+        return
+      }
+      if (body.text === 'Steer fixture') {
+        assert.equal(body.expectedTurnId, 'created-turn')
+        steerBody = body
+        await steering
+        data = { accepted: true, operationId: body.operationId }
+        await route.fulfill({ json: data })
+        return
+      }
       assert.equal(body.text, 'Image fixture')
       assert.ok(body.operationId)
       assert.equal(body.images.length, 1)
       assert.ok(body.images[0].startsWith('data:image/png;base64,'))
       imageSent++
+      const created = threads.find((t) => t.id === 'created-fixture')
+      created.turns = [
+        {
+          id: 'created-turn',
+          status: 'inProgress',
+          items: [
+            {
+              id: 'image-prompt',
+              type: 'userMessage',
+              clientId: body.operationId,
+              text: 'Image fixture\n[image]',
+              startedAtMs: Date.now(),
+            },
+          ],
+        },
+      ]
+      created.status = 'active'
+      created.activeTurnId = 'created-turn'
       data = { accepted: true }
       invalidate()
     } else if (path.startsWith('/api/v1/operations/')) data = { state: 'unknown' }
@@ -543,7 +593,18 @@ try {
   }
 
   const entry = (title) => page.locator('.thread-entry').filter({ has: row(title) })
-  const tab = (label) => page.locator('.filter-chip').filter({ hasText: label })
+  const statusIds = {
+    全部: 'all',
+    待处理: 'attention',
+    运行中: 'running',
+    未读: 'unread',
+    空闲: 'idle',
+    隐藏: 'hidden',
+    历史: 'history',
+    归档: 'archived',
+  }
+  const tab = (label) => ({ click: () => page.getByLabel('按状态筛选').selectOption(statusIds[label]) })
+
   const resolvePending = () => {
     second.pending = []
     second.needsAttention = false
@@ -564,6 +625,75 @@ try {
   await page.getByRole('button', { name: '扫描会话' }).click()
   await page.locator('.scan-notice').getByText('扫描完成：3 个会话，新增 1 个').waitFor()
   await row('Session three').waitFor()
+  const idsInOrder = () =>
+    page.locator('.thread-entry').evaluateAll((rows) => rows.map((r) => r.dataset.threadId))
+  assert.deepEqual(await idsInOrder(), ['two', 'one', 'three'])
+  third.updatedAt = Date.now() / 1000 + 999
+  third.lastAgentVersion = 'new-agent'
+  third.lastMessage = { role: 'agent', preview: 'Agent output does not reorder' }
+  invalidate()
+  await row('Session three').getByText('Agent output does not reorder').waitFor()
+  assert.deepEqual(await idsInOrder(), ['two', 'one', 'three'])
+  third.needsAttention = true
+  third.pendingCount = 1
+  invalidate()
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('.thread-entry')].map((e) => e.dataset.threadId).join(',') ===
+      'two,three,one',
+  )
+  third.needsAttention = false
+  third.pendingCount = 0
+  invalidate()
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('.thread-entry')].map((e) => e.dataset.threadId).join(',') ===
+      'two,one,three',
+  )
+  third.lastInputAt = 300
+  invalidate()
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('.thread-entry')].map((e) => e.dataset.threadId).join(',') ===
+      'two,three,one',
+  )
+  third.lastInputAt = 50
+  third.lastAgentVersion = null
+  invalidate()
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('.thread-entry')].map((e) => e.dataset.threadId).join(',') ===
+      'two,one,three',
+  )
+
+  const dragHandle = page.getByRole('button', { name: '拖动排序 Session three' })
+  await dragHandle.waitFor()
+  assert.equal(await page.getByRole('button', { name: '拖动排序 Session two' }).count(), 0)
+  const handleBox = await dragHandle.boundingBox()
+  const targetBox = await entry('Session one').boundingBox()
+  await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + 5, { steps: 8 })
+  await page.locator('.thread-entry.drop-before').waitFor()
+  await page.mouse.up()
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('.thread-entry')].map((e) => e.dataset.threadId).join(',') ===
+      'two,three,one',
+  )
+  const persistedOrder = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('codex-rc.ui.v1')).manualOrder,
+  )
+  assert.ok(persistedOrder.indexOf('three') < persistedOrder.indexOf('one'))
+  await page.getByRole('button', { name: '拖动排序 Session three' }).focus()
+  await page.keyboard.press('ArrowDown')
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('.thread-entry')].map((e) => e.dataset.threadId).join(',') ===
+      'two,one,three',
+  )
+  await page.getByRole('button', { name: '恢复自动排序' }).click()
+  assert.equal(await page.getByRole('button', { name: '恢复自动排序' }).count(), 0)
   await row('Session one').click()
   await page.getByRole('heading', { name: 'Fixture heading' }).waitFor()
   await assertReadableTranscript()
@@ -818,12 +948,29 @@ try {
   await tab('全部').click()
   await page.getByRole('button', { name: '展开全部分组' }).click()
   await row('Session two').waitFor()
+  assert.equal(await page.locator('.sessions select').count(), 2, 'Exactly one status and one group dropdown')
+  assert.equal(await page.locator('.sessions .filter-chip,.sessions .list-view-switch').count(), 0)
+  const groupFilterSelect = page.getByLabel('按分组筛选')
+  await groupFilterSelect.selectOption({ label: longGroup })
+  await row('Session two').waitFor()
+  await row('Session one').waitFor({ state: 'detached' })
+  assert.equal(await page.locator('.folder-header').count(), 0)
+  await tab('空闲').click()
+  await row('Session two').waitFor({ state: 'detached' })
+  await page.locator('.list-empty').waitFor()
+  await tab('待处理').click()
+  await row('Session two').waitFor()
   assert.equal(
-    await page.locator('.sessions select').count(),
-    0,
-    'No duplicate project filter alongside the existing search/status controls',
+    await groupFilterSelect.inputValue(),
+    await groupFilterSelect.locator('option').filter({ hasText: longGroup }).getAttribute('value'),
   )
-  assert.equal(await page.locator('.sessions .list-view-switch').count(), 0)
+  await groupFilterSelect.selectOption({ label: 'Development' })
+  await row('Session two').waitFor({ state: 'detached' })
+  // The global pending shortcut must expose all groups regardless of a narrower filter.
+  await rail.getByRole('button', { name: '待处理会话' }).click()
+  assert.equal(await groupFilterSelect.inputValue(), '')
+  await row('Session two').waitFor()
+  await rail.getByRole('button', { name: '会话', exact: true }).click()
   await waitingFolder.waitFor()
   await page.getByLabel('搜索会话').fill(longGroup)
   await row('Session two').waitFor()
@@ -1010,6 +1157,12 @@ try {
   await tab('历史').click()
   const savedCard = page.locator('.saved-entry').filter({ hasText: 'Saved session alpha' })
   await savedCard.waitFor()
+  await groupFilterSelect.selectOption({ label: 'Development' })
+  await savedCard.waitFor({ state: 'detached' })
+  await page.getByText('分组筛选基于已加载历史，可继续加载更多历史。').waitFor()
+  await groupFilterSelect.selectOption('ungrouped')
+  await savedCard.waitFor()
+  await groupFilterSelect.selectOption('')
   assert.equal(resumeCount, 0)
   await savedCard.getByRole('button', { name: '复制 ID' }).click()
   await assertClipboard('saved-one')
@@ -1097,6 +1250,8 @@ try {
   await row('Session one').click()
   await page.getByRole('heading', { name: 'Fixture heading' }).waitFor()
   await assertReadableTranscript()
+  const selectedBg = await entry('Session one').evaluate((node) => getComputedStyle(node).backgroundColor)
+  assert.equal(selectedBg, 'rgb(37, 54, 77)', 'Dark selected row must not use a light background')
   await auditAccessibility('desktop dark')
   await page.getByRole('button', { name: '队列', exact: true }).click()
   const queue = page.getByRole('dialog', { name: '原生消息队列' })
@@ -1137,7 +1292,66 @@ try {
   await page.locator('.composer textarea').fill('Image fixture')
   await page.locator('.composer .send').click()
   await page.locator('.attachment-preview').waitFor({ state: 'detached' })
+  await page.locator('.outgoing-message').waitFor({ state: 'detached' })
+  await page.locator('.message.user .bubble').filter({ hasText: 'Image fixture' }).waitFor()
   assert.equal(imageSent, 1)
+  await page.locator('.composer textarea').fill('Steer fixture')
+  await page.locator('.composer .send').click()
+  await page.locator('.outgoing-message .bubble').getByText('Steer fixture', { exact: true }).waitFor()
+  assert.equal(await page.locator('.composer textarea').inputValue(), '')
+  assert.equal(await page.getByText('发送中…', { exact: true }).count(), 0)
+  const created = threads.find((t) => t.id === 'created-fixture')
+  const createdTurn = created.turns[0]
+  // A same-text prompt from the terminal is not the browser's optimistic row.
+  createdTurn.items.push({ id: 'terminal-steer', type: 'userMessage', text: 'Steer fixture' })
+  invalidate()
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('.message.user .bubble')].filter((e) => e.textContent === 'Steer fixture')
+        .length === 2,
+  )
+  assert.equal(await page.locator('.outgoing-message').count(), 1)
+  assert.ok(steerBody?.operationId)
+  createdTurn.items.push({
+    id: 'web-steer',
+    type: 'userMessage',
+    clientId: steerBody.operationId,
+    text: 'Steer fixture',
+  })
+  invalidate()
+  await page.locator('.outgoing-message').waitFor({ state: 'detached' })
+  assert.equal(
+    await page.locator('.message.user .bubble').getByText('Steer fixture', { exact: true }).count(),
+    2,
+  )
+  releaseSteer()
+  await page.waitForFunction(() => !document.querySelector('.composer textarea')?.disabled)
+  created.status = 'idle'
+  created.activeTurnId = null
+  invalidate()
+  await page.locator('.composer .send').getByText('发送', { exact: false }).waitFor()
+  await page.locator('.composer textarea').fill('Legacy echo fixture')
+  await page.locator('.composer .send').click()
+  await page.locator('.message.user .bubble').getByText('Legacy echo fixture', { exact: true }).waitFor()
+  await page.locator('.outgoing-message').waitFor({ state: 'detached' })
+  assert.equal(
+    await page.locator('.message.user .bubble').getByText('Legacy echo fixture', { exact: true }).count(),
+    1,
+  )
+  await page.locator('.composer textarea').fill('Reject fixture')
+  await page.locator('.composer .send').click()
+  await page.locator('.outgoing-message .bubble').getByText('Reject fixture').waitFor()
+  await page.locator('.composer textarea').fill('Next draft fixture')
+  releaseReject()
+  await page.getByText('模拟发送失败', { exact: true }).waitFor()
+  assert.equal(await page.locator('.composer textarea').inputValue(), 'Next draft fixture')
+  assert.ok(await page.getByRole('button', { name: '恢复草稿' }).isDisabled())
+  await page.locator('.composer textarea').fill('')
+  await page.getByRole('button', { name: '恢复草稿' }).click()
+  assert.equal(await page.locator('.composer textarea').inputValue(), 'Reject fixture')
+  await page.locator('.outgoing-message').waitFor({ state: 'detached' })
+  await page.locator('.composer textarea').fill('')
+
   await page.getByRole('button', { name: '详情', exact: true }).click()
   await page.getByText('Fixture goal', { exact: true }).waitFor()
   await page.getByText('Fixture child', { exact: false }).waitFor()

@@ -6,6 +6,7 @@ export interface Group {
 }
 export interface Preferences {
   pins: string[]
+  manualOrder: string[]
   seen: Record<string, string | null>
   hidden: string[]
   groups: Group[]
@@ -19,6 +20,7 @@ const stringList = (value: unknown, max: number): string[] =>
 function empty(): Preferences {
   return {
     pins: [],
+    manualOrder: [],
     seen: Object.create(null),
     hidden: [],
     groups: [],
@@ -32,6 +34,7 @@ export function loadPreferences(): Preferences {
     const data = JSON.parse(localStorage.getItem(KEY) || '{}')
     const prefs = empty()
     prefs.pins = stringList(data.pins, 100)
+    prefs.manualOrder = stringList(data.manualOrder, 2000)
     prefs.hidden = stringList(data.hidden, 1000)
     prefs.collapsed = stringList(data.collapsed, 100)
     if (Array.isArray(data.groups)) {
@@ -80,6 +83,7 @@ export function savePreferences(prefs: Preferences): void {
       KEY,
       JSON.stringify({
         pins: prefs.pins.slice(0, 100),
+        manualOrder: prefs.manualOrder.slice(0, 2000),
         seen: Object.fromEntries(Object.entries(prefs.seen).slice(-2000)),
         hidden: prefs.hidden.slice(0, 1000),
         groups: prefs.groups.slice(0, 50),

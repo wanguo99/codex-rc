@@ -12,6 +12,7 @@ interface Remote {
 const SCOPE = 'codex-rc.pref-scope.v1'
 const shared = (p: Preferences): Shared => ({
   pins: p.pins,
+  manualOrder: p.manualOrder,
   hidden: p.hidden,
   groups: p.groups,
   assignments: p.assignments,
@@ -29,7 +30,7 @@ export function usePreferencesSync(prefs: Ref<Preferences>) {
   function apply(r: Remote) {
     applying = true
     try {
-      prefs.value = { ...r.data, collapsed: prefs.value.collapsed }
+      prefs.value = { ...r.data, manualOrder: r.data.manualOrder ?? [], collapsed: prefs.value.collapsed }
       savePreferences(prefs.value)
     } finally {
       applying = false

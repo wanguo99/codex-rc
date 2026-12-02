@@ -19,6 +19,7 @@ class Group(BaseModel):
 class PreferenceData(BaseModel):
     model_config = ConfigDict(extra="forbid")
     pins: list[str] = Field(default_factory=list, max_length=100)
+    manualOrder: list[str] = Field(default_factory=list, max_length=2000)
     hidden: list[str] = Field(default_factory=list, max_length=1000)
     groups: list[Group] = Field(default_factory=list, max_length=50)
     assignments: dict[str, str] = Field(default_factory=dict, max_length=2000)
@@ -67,6 +68,7 @@ class Preferences:
         return data.model_copy(
             update={
                 "pins": [x for x in data.pins if allowed(x)],
+                "manualOrder": [x for x in data.manualOrder if allowed(x)],
                 "hidden": [x for x in data.hidden if allowed(x)],
                 "assignments": {k: v for k, v in data.assignments.items() if allowed(k)},
                 "seen": {k: v for k, v in data.seen.items() if allowed(k)},
@@ -85,9 +87,12 @@ class Preferences:
                 "SELECT scope,revision,data FROM preferences"
             ).fetchall():
                 data = PreferenceData.model_validate_json(raw)
-                if ident not in set(data.pins) | set(data.hidden) | set(data.assignments) | set(data.seen):
+                if ident not in set(data.pins) | set(data.hidden) | set(data.assignments) | set(
+                    data.seen
+                ) | set(data.manualOrder):
                     continue
                 data.pins = [x for x in data.pins if x != ident]
+                data.manualOrder = [x for x in data.manualOrder if x != ident]
                 data.hidden = [x for x in data.hidden if x != ident]
                 data.assignments.pop(ident, None)
                 data.seen.pop(ident, None)
@@ -106,10 +111,18 @@ class Preferences:
         old_revision, old = self.stored(scope)
         if body.revision != old_revision:
             raise Conflict("其他设备已更新偏好，请重新加载。")
+        if "manualOrder" not in body.data.model_fields_set:
+            body.data.manualOrder = old.manualOrder
         group_ids = {g.id for g in body.data.groups}
         if len(group_ids) != len(body.data.groups) or "ungrouped" in group_ids:
             raise Conflict("分组标识无效。")
-        refs = set(body.data.pins) | set(body.data.hidden) | set(body.data.assignments) | set(body.data.seen)
+        refs = (
+            set(body.data.pins)
+            | set(body.data.hidden)
+            | set(body.data.assignments)
+            | set(body.data.seen)
+            | set(body.data.manualOrder)
+        )
         if any(not r or len(r) > 128 for r in refs):
             raise Conflict("会话标识无效。")
         if any(v not in group_ids for v in body.data.assignments.values()):
@@ -119,7 +132,9 @@ class Preferences:
             for v in body.data.seen.values()
         ):
             raise Conflict("已读标记无效。")
-        previous = set(old.pins) | set(old.hidden) | set(old.assignments) | set(old.seen)
+        previous = (
+            set(old.pins) | set(old.hidden) | set(old.assignments) | set(old.seen) | set(old.manualOrder)
+        )
         fresh = sorted(refs - previous - set(self.manager.verified))
         if len(fresh) > 500:
             raise Conflict("待验证的会话偏好过多，请分批整理。")
@@ -141,6 +156,7 @@ class Preferences:
         data = body.data.model_copy(
             update={
                 "pins": [x for x in dict.fromkeys(body.data.pins) if x in valid],
+                "manualOrder": [x for x in dict.fromkeys(body.data.manualOrder) if x in valid],
                 "hidden": [x for x in dict.fromkeys(body.data.hidden) if x in valid],
                 "assignments": {k: v for k, v in body.data.assignments.items() if k in valid},
                 "seen": {k: v for k, v in body.data.seen.items() if k in valid},

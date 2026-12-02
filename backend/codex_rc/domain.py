@@ -132,7 +132,10 @@ def item_timing(*sources: dict) -> dict:
 
 def merge_item_timing(old: dict, new: dict) -> dict:
     # Historical detail and live deltas often omit timing. Preserve recorded facts.
-    return new | item_timing(new, old)
+    merged = new | item_timing(new, old)
+    if old.get("clientId") and not merged.get("clientId"):
+        merged["clientId"] = old["clientId"]
+    return merged
 
 
 def display_item(item: dict, envelope: dict | None = None) -> dict | None:
@@ -148,6 +151,8 @@ def display_item(item: dict, envelope: dict | None = None) -> dict | None:
     base = {"id": ident, "type": typ, "status": item.get("status"), "text": text[:text_limit]} | item_timing(
         item, envelope or {}
     )
+    if typ == "userMessage" and isinstance(item.get("clientId"), str):
+        base["clientId"] = item["clientId"]
     if typ == "agentMessage":
         base["contentVersion"] = hashlib.blake2s((ident + "\0" + text).encode(), digest_size=12).hexdigest()
     if len(text) > text_limit:
@@ -291,6 +296,7 @@ class ThreadState:
     buffer: list[tuple[dict, int]] | None = None
     cursor: str | None = None
     history_truncated: bool = False
+    last_input_at: float | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def update_metadata(self, meta: dict) -> None:
@@ -344,6 +350,7 @@ class ThreadState:
             "tokenUsage": self.token_usage,
             "contextRemainingPercent": context_remaining(self.token_usage),
             "updatedAt": activity_at,
+            "lastInputAt": self.last_input_at,
             "lastMessage": last_message,
             "lastAgentVersion": last_agent_version,
             "status": status.get("type"),
@@ -426,6 +433,8 @@ class ThreadState:
                 existing[k] = turn[k]
         if turn.get("status") == "inProgress":
             self.active_turn = ident
+        for item in existing["items"]:
+            self.observe_input(existing, item)
         for item in turn.get("items", []):
             shown = display_item(item)
             if shown:
@@ -436,16 +445,31 @@ class ThreadState:
             self.active_turn = None
         self.prune()
 
+    def observe_input(self, turn: dict, item: dict) -> None:
+        """Track user input independently of message preview, activity, and cache eviction."""
+        if item.get("type") != "userMessage":
+            return
+        timestamp = item.get("startedAtMs")
+        if timestamp is None:
+            timestamp = item.get("completedAtMs")
+        # Historical turn snapshots may omit per-item times. Turn start is a
+        # conservative fallback; never use the constantly changing updatedAt.
+        at = timestamp / 1000 if timestamp is not None else turn.get("startedAt")
+        if type(at) in (int, float) and math.isfinite(at) and at >= 0:
+            self.last_input_at = max(self.last_input_at or 0, at)
+
     def put_item(self, turn_id: str, item: dict, *, prune: bool = True) -> None:
         turn = self.turns.setdefault(turn_id, {"id": turn_id, "status": "inProgress", "items": []})
         items = turn["items"]
         for i, old in enumerate(items):
             if old["id"] == item["id"]:
                 items[i] = merge_item_timing(old, item)
+                self.observe_input(turn, items[i])
                 if prune:
                     self.prune()
                 return
         items.append(item)
+        self.observe_input(turn, item)
         if len(items) > 250:
             turn["truncatedItems"] = True
             del items[: len(items) - 250]

@@ -56,6 +56,8 @@ FIELDS = {
     "ThreadItemsReadParams": {"threadId", "turnId", "itemIds"},
     "ThreadQueueAddParams": {"threadId", "clientUserMessageId", "input"},
     "ThreadStartParams": {"cwd"},
+    "TurnStartParams": {"clientUserMessageId"},
+    "TurnSteerParams": {"clientUserMessageId"},
     "ThreadTokenUsageUpdatedNotification": {"threadId", "tokenUsage"},
     "GetAccountRateLimitsResponse": {"rateLimits", "rateLimitsByLimitId"},
     "ItemStartedNotification": {"threadId", "turnId", "item", "startedAtMs"},
@@ -87,6 +89,19 @@ def main():
     ]["properties"]
     if not {"startedAtMs", "completedAtMs"} <= entry.keys():
         raise SystemExit("Incompatible ThreadItemEntry timing fields")
+    items = json.loads((args.schema / "v2/ItemStartedNotification.json").read_text())["definitions"][
+        "ThreadItem"
+    ]
+    user_item = next(
+        (
+            item
+            for item in items["oneOf"]
+            if item.get("properties", {}).get("type", {}).get("enum") == ["userMessage"]
+        ),
+        {},
+    )
+    if "clientId" not in user_item.get("properties", {}):
+        raise SystemExit("Incompatible userMessage clientId")
     optional = {"thread/fork", "thread/compact/start"} & declared(args.schema / "ClientRequest.json")
     print("Extension methods declared (not runtime-verified): " + ", ".join(sorted(optional)))
     print(

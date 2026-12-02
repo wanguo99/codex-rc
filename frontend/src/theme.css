@@ -141,16 +141,24 @@
 [data-theme='dark'] textarea,
 [data-theme='dark'] select,
 [data-theme='dark'] .outline,
-[data-theme='dark'] .filter-chip,
 [data-theme='dark'] .option,
 [data-theme='dark'] .menu-action {
   background: var(--surface-soft);
   color: var(--text);
   border-color: var(--border);
 }
-[data-theme='dark'] .thread-row.selected,
-[data-theme='dark'] .thread-row:hover,
-[data-theme='dark'] .filter-chip.active,
+[data-theme='dark'] .thread-entry:hover {
+  background: #1d2a3b;
+}
+[data-theme='dark'] .thread-entry.selected {
+  background: #25364d;
+  border-color: #3b5271;
+}
+[data-theme='dark'] .thread-entry .thread-row.selected,
+[data-theme='dark'] .thread-entry .thread-row:hover {
+  background: transparent;
+  color: var(--text);
+}
 [data-theme='dark'] .option.chosen {
   background: #263c5e;
   color: var(--text);
@@ -393,12 +401,8 @@
 .badge,
 .chat-sub,
 .chat-sub .path,
-.live-label,
-.filter-chip:not(.active):not(.attention) {
+.live-label {
   color: var(--muted);
-}
-:root:not([data-theme='dark']) .filter-chip.attention {
-  color: #9c303e;
 }
 :root:not([data-theme='dark']) .avatar {
   color: #294e78;
@@ -439,6 +443,10 @@
 }
 [data-theme='dark'] .group-add {
   color: var(--accent);
+}
+[data-theme='dark'] .session-statusbar .status-control:hover {
+  background: var(--accent-bg);
+  color: var(--text);
 }
 [data-theme='dark'] .session-statusbar .status-link {
   color: #8bd3ab;
@@ -604,10 +612,6 @@
   gap: 6px;
   padding-bottom: 7px;
 }
-.group-toolbar .list-result-count {
-  color: var(--muted);
-  white-space: nowrap;
-}
 .group-toolbar .list-actions {
   margin-left: auto;
   align-items: center;
@@ -663,14 +667,6 @@
     margin-left: 4px;
     padding-left: 3px;
   }
-}
-/* The pending status chip remains readable next to collapsed folder alerts. */
-.filter-chip.attention span {
-  color: inherit;
-}
-[data-theme='dark'] .filter-chip.attention:not(.active) {
-  color: #ffadb4;
-  background: #422d35;
 }
 
 /* Responsive, expandable navigation; the conversation and list remain usable. */
@@ -779,5 +775,51 @@
     background: var(--accent-bg);
     color: var(--chat-link);
     font-weight: 650;
+  }
+}
+
+/* Two independent filters, no repeated state chip bar. */
+.session-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 9px;
+  padding: 0 14px 10px;
+}
+.session-filter-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.session-filter-field > span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.session-filter-field select {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+.session-filter-field select.filter-selected {
+  border-color: var(--accent);
+}
+.saved-group-notice {
+  padding: 0 9px;
+}
+@media (max-width: 760px) {
+  .session-filters {
+    padding: 0 11px 8px;
+    gap: 7px;
+  }
+  .session-filter-field select {
+    height: 38px;
   }
 }

@@ -308,6 +308,17 @@
       "ItemView": {
         "additionalProperties": true,
         "properties": {
+          "clientId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clientid"
+          },
           "completedAtMs": {
             "anyOf": [
               {
@@ -588,6 +599,14 @@
             },
             "maxItems": 1000,
             "title": "Hidden",
+            "type": "array"
+          },
+          "manualOrder": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "title": "Manualorder",
             "type": "array"
           },
           "pins": {
@@ -1070,6 +1089,17 @@
             ],
             "title": "Lastagentversion"
           },
+          "lastInputAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastinputat"
+          },
           "lastMessage": {
             "anyOf": [
               {
@@ -1296,6 +1326,17 @@
               }
             ],
             "title": "Lastagentversion"
+          },
+          "lastInputAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastinputat"
           },
           "lastMessage": {
             "anyOf": [

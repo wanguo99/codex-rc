@@ -23,6 +23,7 @@ class ThreadSummary(BaseModel):
     tokenUsage: dict[str, Any] | None = None
     contextRemainingPercent: int | None = None
     updatedAt: int | float
+    lastInputAt: float | None = None
     lastMessage: Preview | None = None
     lastAgentVersion: str | None = None
     status: str | None = None
@@ -50,6 +51,7 @@ class ItemView(BaseModel):
     model_config = ConfigDict(extra="allow")
     id: str
     type: str
+    clientId: str | None = None
     startedAtMs: int | None = None
     completedAtMs: int | None = None
 

@@ -252,6 +252,61 @@ class StateTests(unittest.TestCase):
         self.assertEqual(s.summary()["lastMessage"]["role"], "user")
         self.assertEqual(s.summary()["updatedAt"], 10)
 
+    def test_input_recency_ignores_agent_output_metadata_and_read_state(self):
+        m = SessionManager(Path("/unused"))
+        older = m.states[T] = ThreadState(T, metadata())
+        newer = m.states[OTHER] = ThreadState(OTHER, metadata(OTHER))
+        older.absorb_turn(
+            {
+                "id": "turn",
+                "status": "inProgress",
+                "startedAt": 10,
+                "items": [
+                    {"id": "original", "type": "userMessage", "content": [{"type": "text", "text": "First"}]}
+                ],
+            }
+        )
+        newer.put_item("turn", {"id": "user", "type": "userMessage", "text": "Second", "startedAtMs": 20000})
+
+        def order():
+            return [t["id"] for t in m.state()["threads"]]
+
+        self.assertEqual(order(), [OTHER, T])
+        older.metadata["updatedAt"] = 99
+        older.absorb_turn({"id": "turn", "status": "completed", "completedAt": 100, "items": []})
+        older.apply(
+            {
+                "method": "item/agentMessage/delta",
+                "params": {"turnId": "turn", "itemId": "reply", "delta": "more"},
+            }
+        )
+        self.assertEqual(older.summary()["lastInputAt"], 10)
+        self.assertEqual(order(), [OTHER, T])
+        older.apply(
+            {
+                "method": "item/started",
+                "params": {
+                    "turnId": "turn",
+                    "startedAtMs": 30001,
+                    "item": {
+                        "id": "steer",
+                        "type": "userMessage",
+                        "clientId": "fixture-op",
+                        "content": [{"type": "text", "text": "Follow up"}],
+                    },
+                },
+            }
+        )
+        self.assertEqual(older.summary()["lastInputAt"], 30.001)
+        self.assertEqual(older.turns["turn"]["items"][-1]["clientId"], "fixture-op")
+        self.assertEqual(order(), [T, OTHER])
+        older.hydrate({"data": []})
+        self.assertEqual(older.summary()["lastInputAt"], 30.001)
+        newer.pending["key"] = Pending("key", 10, QUESTION, {"questions": []})
+        self.assertEqual(order(), [OTHER, T])
+        newer.pending.clear()
+        self.assertEqual(order(), [T, OTHER])
+
     def test_quick_pending_includes_file_change_context_without_history(self):
         s = ThreadState(T, metadata())
         s.put_item("turn", {"id": "file", "type": "fileChange", "text": "example.py", "output": "+example"})
@@ -351,6 +406,29 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ScanTests(unittest.IsolatedAsyncioTestCase):
+    async def test_attach_reads_latest_user_item_time_for_historical_steer(self):
+        from unittest.mock import AsyncMock
+
+        manager = SessionManager(Path("/unused"))
+        state = manager.states[T] = ThreadState(T, metadata())
+        manager.rpc = AsyncMock()
+        item = {"id": "steer", "type": "userMessage", "content": [{"type": "text", "text": "Follow up"}]}
+        manager.rpc.request.return_value = (
+            {
+                "thread": metadata(),
+                "initialTurnsPage": {"data": [{"id": "turn", "startedAt": 10, "items": [item]}]},
+            },
+            1,
+        )
+        manager.rpc.call.return_value = {
+            "data": [{"turnId": "turn", "item": dict(item), "startedAtMs": 20000}]
+        }
+        await manager.attach(state)
+        self.assertEqual(state.summary()["lastInputAt"], 20)
+        manager.rpc.call.assert_awaited_once_with(
+            "thread/items/read", {"threadId": T, "turnId": "turn", "itemIds": ["steer"]}
+        )
+
     async def test_text_pages_and_on_demand_turn_activity_are_separate(self):
         from unittest.mock import AsyncMock
 

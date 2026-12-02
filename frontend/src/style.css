@@ -376,8 +376,8 @@ pre {
   background: #edf2f8;
 }
 .thread-row.selected {
-  background: #e8effe;
-  border-color: #dce6ff;
+  background: #dce7f7;
+  border-color: #c2d4ed;
 }
 .thread-row.selected:before {
   content: '';
@@ -1065,42 +1065,6 @@ pre {
   color: #8796aa;
   padding: 0 2px;
 }
-.filter-strip {
-  display: flex;
-  gap: 5px;
-  flex-wrap: wrap;
-  padding: 0 14px 12px;
-}
-.filter-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 7px;
-  border-radius: 7px;
-  color: #7a8ba4;
-  font-size: 11px;
-  white-space: nowrap;
-  background: #edf1f6;
-}
-.filter-chip span {
-  font-size: 9px;
-  color: #899bad;
-}
-.filter-chip.active {
-  color: #315bd8;
-  background: #e6edff;
-  font-weight: 700;
-}
-.filter-chip.active span {
-  color: #315bd8;
-}
-.filter-chip.attention:not(.active) {
-  color: #c3535d;
-  background: #fff0f0;
-}
-.filter-chip.attention span {
-  color: #d45760;
-}
 .list-meta {
   padding-bottom: 8px;
   align-items: center;
@@ -1787,13 +1751,6 @@ pre {
     margin-left: 12px;
     margin-right: 12px;
   }
-  .filter-strip {
-    padding: 0 10px 9px;
-  }
-  .filter-chip {
-    padding: 5px 6px;
-    font-size: 10px;
-  }
   .list-meta {
     padding: 0 12px 8px;
   }
@@ -2163,4 +2120,49 @@ pre {
 }
 .saved-actions {
   flex-wrap: wrap;
+}
+
+.outgoing-error {
+  color: var(--muted);
+  border-inline-end: 2px solid var(--danger);
+  padding-inline-end: 8px;
+  margin: 4px 0 12px;
+  font-size: 12px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.outgoing-error button {
+  display: inline-block;
+  margin-inline-start: 8px;
+  margin-top: 4px;
+}
+
+.session-drag-handle {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 6px;
+}
+.session-drag-handle svg {
+  width: 16px;
+  height: 20px;
+}
+.session-drag-handle:active {
+  cursor: grabbing;
+}
+.thread-entry.session-dragging {
+  opacity: 0.6;
+}
+.thread-entry.drop-before {
+  box-shadow: 0 -3px 0 var(--accent);
+}
+.thread-entry.drop-after {
+  box-shadow: 0 3px 0 var(--accent);
 }

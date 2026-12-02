@@ -6,6 +6,7 @@ export interface ThreadSummary {
   cwd: string
   model: string | null
   updatedAt: number
+  lastInputAt?: number | null
   reasoningEffort?: string | null
   modelProvider?: string | null
   serviceTier?: string | null
@@ -33,6 +34,7 @@ export interface ThreadSummary {
 export interface Item {
   id: string
   type: string
+  clientId?: string | null
   status?: string
   text?: string
   output?: string

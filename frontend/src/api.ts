@@ -69,6 +69,7 @@ export async function request<T>(
   body?: unknown,
   method = body === undefined ? 'GET' : 'POST',
   signal?: AbortSignal,
+  onOperationId?: (id: string) => void,
 ): Promise<T> {
   const isOperation =
     body !== undefined &&
@@ -87,6 +88,7 @@ export async function request<T>(
     id = previous?.id ?? opaqueId()
     operations.set(path, { id, fingerprint })
     persist()
+    onOperationId?.(id)
     body = { ...(body as object), operationId: id }
   }
   const readOnly =

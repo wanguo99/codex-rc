@@ -33,6 +33,7 @@ from .domain import (
     display_turn,
     has_activity,
     item_field,
+    item_timing,
 )
 
 __all__ = [
@@ -108,7 +109,7 @@ class SessionManager:
                     if s.metadata.get("status", {}).get("type") != "notLoaded"
                     and (not self.connected or self.synchronized or s.id in self.verified)
                 ),
-                key=lambda t: (not t["needsAttention"], -t["updatedAt"]),
+                key=lambda t: (not t["needsAttention"], -(t["lastInputAt"] or 0), t["id"]),
             ),
         }
 
@@ -216,6 +217,35 @@ class SessionManager:
                     "thread/turns/list",
                     {"threadId": s.id, "limit": MAX_TURNS, "itemsView": "full", "sortDirection": "desc"},
                 )
+            if self.states.get(s.id) is not s or self.epoch != epoch:
+                return
+            # The latest historical user item may be a steer within a long
+            # turn. Read that one scoped entry for its actual input timestamp.
+            latest_input = next(
+                (
+                    (turn["id"], item)
+                    for turn in page.get("data", [])
+                    for item in reversed(turn.get("items", []))
+                    if item.get("type") == "userMessage" and item.get("id")
+                ),
+                None,
+            )
+            if latest_input and not item_timing(latest_input[1]):
+                turn_id, item = latest_input
+                try:
+                    timing = await self.rpc.call(
+                        "thread/items/read", {"threadId": s.id, "turnId": turn_id, "itemIds": [item["id"]]}
+                    )
+                    for entry in timing.get("data", []):
+                        if (
+                            entry.get("turnId") == turn_id
+                            and (entry.get("item") or {}).get("id") == item["id"]
+                        ):
+                            item.update(item_timing(entry))
+                            break
+                except RpcError:
+                    # Older backends may lack item timing; turn-start fallback is stable.
+                    pass
             if self.states.get(s.id) is not s or self.epoch != epoch:
                 return
             s.hydrate(page)

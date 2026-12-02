@@ -12,11 +12,32 @@ defineProps<{
   statusText: string
   time: string
   menuOpen: boolean
+  reorderable: boolean
+  dragging: boolean
+  dropPosition?: 'before' | 'after'
 }>()
-const emit = defineEmits<{ select: []; quick: [MouseEvent]; menu: [MouseEvent] }>()
+const emit = defineEmits<{
+  select: []
+  quick: [MouseEvent]
+  menu: [MouseEvent]
+  dragStart: [PointerEvent]
+  dragMove: [PointerEvent]
+  dragEnd: [PointerEvent]
+  dragCancel: [PointerEvent]
+  reorder: [number]
+}>()
 </script>
 <template>
-  <div class="thread-entry" :data-thread-id="thread.id" :class="{ selected }">
+  <div
+    class="thread-entry"
+    :data-thread-id="thread.id"
+    :class="{
+      selected,
+      'session-dragging': dragging,
+      'drop-before': dropPosition === 'before',
+      'drop-after': dropPosition === 'after',
+    }"
+  >
     <button
       class="thread-row"
       :class="{ selected }"
@@ -48,6 +69,25 @@ const emit = defineEmits<{ select: []; quick: [MouseEvent]; menu: [MouseEvent] }
       ></span>
     </button>
     <div class="row-tools">
+      <button
+        v-if="reorderable"
+        type="button"
+        class="session-drag-handle"
+        :aria-label="'拖动排序 ' + thread.title"
+        title="拖动排序（也可用上下方向键）"
+        @pointerdown="emit('dragStart', $event)"
+        @pointermove="emit('dragMove', $event)"
+        @pointerup="emit('dragEnd', $event)"
+        @pointercancel="emit('dragCancel', $event)"
+        @lostpointercapture="emit('dragCancel', $event)"
+        @keydown.up.prevent="emit('reorder', -1)"
+        @keydown.down.prevent="emit('reorder', 1)"
+      >
+        <svg viewBox="0 0 16 20" fill="currentColor" aria-hidden="true">
+          <circle v-for="n in 3" :key="'a' + n" cx="5" :cy="n * 5" r="1.4" />
+          <circle v-for="n in 3" :key="'b' + n" cx="11" :cy="n * 5" r="1.4" />
+        </svg>
+      </button>
       <button
         v-if="thread.needsAttention"
         class="quick-key"

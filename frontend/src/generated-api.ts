@@ -887,6 +887,8 @@ export interface components {
     }
     /** ItemView */
     ItemView: {
+      /** Clientid */
+      clientId?: string | null
       /** Completedatms */
       completedAtMs?: number | null
       /** Id */
@@ -976,6 +978,8 @@ export interface components {
       groups?: components['schemas']['Group'][]
       /** Hidden */
       hidden?: string[]
+      /** Manualorder */
+      manualOrder?: string[]
       /** Pins */
       pins?: string[]
       /** Seen */
@@ -1121,6 +1125,8 @@ export interface components {
       id: string
       /** Lastagentversion */
       lastAgentVersion?: string | null
+      /** Lastinputat */
+      lastInputAt?: number | null
       lastMessage?: components['schemas']['Preview'] | null
       /** Model */
       model?: string | null
@@ -1182,6 +1188,8 @@ export interface components {
       id: string
       /** Lastagentversion */
       lastAgentVersion?: string | null
+      /** Lastinputat */
+      lastInputAt?: number | null
       lastMessage?: components['schemas']['Preview'] | null
       /** Model */
       model?: string | null

@@ -19,7 +19,7 @@ import TurnActivity from './TurnActivity.vue'
 import TranscriptBlock from './TranscriptBlock.vue'
 import { loadAppearance, saveAppearance, type Appearance, type ReadingMode } from './appearance'
 import { usePreferencesSync } from './preferencesSync'
-import { request, ApiError, clearOperations, setOperationScope, opaqueId } from './api'
+import { request, ApiError, clearOperations, setOperationScope, opaqueId, outstandingOperations } from './api'
 import ChatItem from './ChatItem.vue'
 import ComposerInput from './ComposerInput.vue'
 import AttachmentPreview from './AttachmentPreview.vue'
@@ -63,9 +63,25 @@ const selected = ref<string | null>(null),
 let draftGeneration = 0
 const templates = ref<string[]>([])
 const drafts = ref<Record<string, string>>({}),
-  sending = ref(false),
   answering = ref(false),
   mobileChat = ref(false)
+type OutgoingMessage = {
+  id: string
+  clientId?: string
+  text: string
+  plainText: string
+  expectedTurnId: string | null
+  baseline: string[]
+  acceptedAt?: number
+  startedAtMs: number
+  error?: string
+  recovery?: { text: string; images: string[]; uncertain: boolean }
+}
+const outgoing = ref<Record<string, OutgoingMessage[]>>({})
+const fallbackClaims = new Map<string, Set<string>>()
+const sendingThreads = ref(new Set<string>())
+const sending = computed(() => !!selected.value && sendingThreads.value.has(selected.value))
+const currentOutgoing = computed(() => outgoing.value[selected.value ?? ''] ?? [])
 const wsOnline = ref(false),
   scroll = ref<HTMLElement | null>(null),
   transcriptContent = ref<HTMLElement | null>(null),
@@ -99,6 +115,7 @@ function changeAppearance(value: Appearance) {
 const filter = ref<'all' | 'attention' | 'running' | 'idle' | 'unread' | 'hidden' | 'history' | 'archived'>(
   'all',
 )
+const groupFilter = ref('')
 const isSavedFilter = computed(() => filter.value === 'history' || filter.value === 'archived')
 const showOperations = ref(false),
   showLibrary = ref(false)
@@ -302,6 +319,54 @@ let refreshing = false,
 
 const chatVisible = computed(() => !isMobile.value || mobileChat.value)
 const current = computed(() => (detail.value?.id === selected.value ? detail.value : null))
+// Prefer the official userMessage.clientId. An older snapshot can omit
+// that field; only after a successful acknowledgement may a newly observed,
+// same-turn, same-text user item remove a provisional bubble. Never remove
+// or merge actual transcript items, including repeated terminal messages.
+function reconcileOutgoing(thread: ThreadDetail, turns: Turn[]) {
+  const pending = outgoing.value[thread.id]
+  if (!pending?.length) return
+  const confirmed = new Set(
+    [...thread.turns, ...turns].flatMap((turn) =>
+      turn.items.filter((item) => item.type === 'userMessage' && item.clientId).map((item) => item.clientId),
+    ),
+  )
+  const claimed = fallbackClaims.get(thread.id) ?? new Set<string>()
+  const remaining = pending.filter((row) => {
+    if (row.clientId && confirmed.has(row.clientId)) return false
+    if (!row.acceptedAt) return true
+    const match = thread.turns
+      .flatMap((turn) => turn.items.map((item) => ({ turn, item })))
+      .find(({ turn, item }) => {
+        const key = messageKey(turn.id, item.id)
+        return (
+          item.type === 'userMessage' &&
+          !item.clientId &&
+          (!row.expectedTurnId || turn.id === row.expectedTurnId) &&
+          !row.baseline.includes(key) &&
+          !claimed.has(key) &&
+          (item.text === row.text || item.text === row.plainText)
+        )
+      })
+    if (match) {
+      claimed.add(messageKey(match.turn.id, match.item.id))
+      return false
+    }
+    if (Date.now() - row.acceptedAt > 30000) {
+      // A confirmed operation should never occupy the transcript indefinitely.
+      // This does not retry, or assert that a missing transcript item failed.
+      if (selected.value === thread.id) showToast('消息已提交，但记录尚未同步，请刷新核对。')
+      return false
+    }
+    return true
+  })
+  if (claimed.size > 1000) claimed.delete(claimed.values().next().value!)
+  if (claimed.size) fallbackClaims.set(thread.id, claimed)
+  if (remaining.length !== pending.length) outgoing.value[thread.id] = remaining
+}
+watch([visibleTurns, current], ([turns, thread]) => {
+  if (thread) reconcileOutgoing(thread, turns)
+})
 const readingMode = computed(
   () => (selected.value && readingOverrides.value[selected.value]) || appearance.value.readingMode,
 )
@@ -338,39 +403,52 @@ const attentionCount = computed(() => state.value.threads.filter((t) => t.needsA
 const hiddenAttentionCount = computed(
   () => state.value.threads.filter((t) => isHidden(t.id) && t.needsAttention).length,
 )
-const visibleCount = computed(() => state.value.threads.filter((t) => !isHidden(t.id)).length)
-const counts = computed(() => ({
-  all: visibleCount.value,
-  attention: attentionCount.value,
-  running: state.value.threads.filter((t) => !isHidden(t.id) && t.status === 'active').length,
-  idle: state.value.threads.filter((t) => !isHidden(t.id) && t.status === 'idle').length,
-  unread: state.value.threads.filter((t) => !isHidden(t.id) && isUnread(t)).length,
-  hidden: state.value.threads.filter((t) => isHidden(t.id)).length,
-}))
-const savedVisible = computed(() => {
-  const loaded = new Set(state.value.threads.map((t) => t.id))
-  return savedThreads.value.filter((t) => !loaded.has(t.id))
-})
-const tabs = computed(() => [
-  { id: 'all' as const, label: '全部', count: counts.value.all },
-  { id: 'attention' as const, label: '待处理', count: counts.value.attention },
-  { id: 'running' as const, label: '运行中', count: counts.value.running },
-  { id: 'unread' as const, label: '未读', count: counts.value.unread },
-  { id: 'idle' as const, label: '空闲', count: counts.value.idle },
-  { id: 'hidden' as const, label: '隐藏', count: counts.value.hidden },
-  { id: 'history' as const, label: '历史', count: 0 },
-  { id: 'archived' as const, label: '归档', count: 0 },
-])
+const statusOptions = [
+  { id: 'all', label: '全部状态' },
+  { id: 'attention', label: '待处理' },
+  { id: 'running', label: '运行中' },
+  { id: 'unread', label: '未读' },
+  { id: 'idle', label: '空闲' },
+  { id: 'hidden', label: '隐藏' },
+  { id: 'history', label: '历史' },
+  { id: 'archived', label: '归档' },
+] as const
 const groupOptions = computed(() => [{ id: UNGROUPED, label: '未分组' }, ...prefs.value.groups])
+const groupLabels = computed(() => new Map(groupOptions.value.map((group) => [group.id, group.label])))
 function groupOf(id: string) {
   return sessionGroupOf(id, prefs.value.groups, prefs.value.assignments)
+}
+function groupLabel(id: string) {
+  return groupLabels.value.get(groupOf(id)) ?? '未分组'
+}
+function matchesGroup(id: string) {
+  return !groupFilter.value || groupOf(id) === groupFilter.value
+}
+watch(groupOptions, (options) => {
+  if (groupFilter.value && !options.some((group) => group.id === groupFilter.value)) groupFilter.value = ''
+})
+const savedVisible = computed(() => {
+  const loaded = new Set(state.value.threads.map((t) => t.id))
+  return savedThreads.value.filter((t) => !loaded.has(t.id) && matchesGroup(t.id))
+})
+const rankById = computed(() => new Map(prefs.value.manualOrder.map((id, index) => [id, index])))
+function compareInput(a: ThreadSummary, b: ThreadSummary) {
+  return (b.lastInputAt ?? 0) - (a.lastInputAt ?? 0) || a.id.localeCompare(b.id)
+}
+function compareSessions(a: ThreadSummary, b: ThreadSummary) {
+  const attention = Number(b.needsAttention) - Number(a.needsAttention)
+  if (attention) return attention
+  if (a.needsAttention) return compareInput(a, b)
+  const pinned = Number(isPinned(b.id)) - Number(isPinned(a.id))
+  const rank = rankById.value
+  return pinned || (rank.get(a.id) ?? 2000) - (rank.get(b.id) ?? 2000) || compareInput(a, b)
 }
 const filtered = computed(() =>
   state.value.threads
     .filter((t) => {
       const hidden = isHidden(t.id),
         kind = filter.value
-      if (kind === 'history' || kind === 'archived') return false
+      if (kind === 'history' || kind === 'archived' || !matchesGroup(t.id)) return false
       if (kind === 'hidden' ? !hidden : kind === 'attention' ? !t.needsAttention : hidden) return false
       if (
         (kind === 'running' && t.status !== 'active') ||
@@ -378,22 +456,96 @@ const filtered = computed(() =>
         (kind === 'unread' && !isUnread(t))
       )
         return false
-      return `${t.title} ${t.cwd} ${t.id} ${t.lastMessage?.preview ?? ''} ${groupOptions.value.find((g) => g.id === groupOf(t.id))?.label ?? ''}`
+      return `${t.title} ${t.cwd} ${t.id} ${t.lastMessage?.preview ?? ''} ${groupLabel(t.id)}`
         .toLowerCase()
         .includes(search.value.trim().toLowerCase())
     })
-    .sort(
-      (a, b) =>
-        Number(b.needsAttention) - Number(a.needsAttention) ||
-        Number(isPinned(b.id)) - Number(isPinned(a.id)) ||
-        Number(isUnread(b)) - Number(isUnread(a)) ||
-        b.updatedAt - a.updatedAt,
-    ),
+    .sort(compareSessions),
 )
-const foldableGroups = computed(() => filter.value === 'all' && !search.value.trim())
+const foldableGroups = computed(() => filter.value === 'all' && !search.value.trim() && !groupFilter.value)
 const sections = computed(() =>
   buildSessionSections(filtered.value, prefs.value.groups, prefs.value.assignments, foldableGroups.value),
 )
+// Drag only within a group and priority tier. Other views may be incomplete
+// (hidden/search/filtered), so they cannot accidentally rewrite ordering.
+const reorderEnabled = computed(() => permitted('manage') && filter.value === 'all' && !search.value.trim())
+const sessionDrag = ref<{ source: string; pointer: number; target: string | null; after: boolean } | null>(
+  null,
+)
+function sameReorderTier(a: ThreadSummary, b: ThreadSummary) {
+  return (
+    !a.needsAttention &&
+    !b.needsAttention &&
+    isPinned(a.id) === isPinned(b.id) &&
+    groupOf(a.id) === groupOf(b.id)
+  )
+}
+function reorderable(thread: ThreadSummary) {
+  return (
+    reorderEnabled.value &&
+    !thread.needsAttention &&
+    filtered.value.some((t) => t.id !== thread.id && sameReorderTier(t, thread))
+  )
+}
+function validDrop(source: string, target: string) {
+  if (!reorderEnabled.value || source === target) return false
+  const a = filtered.value.find((t) => t.id === source)
+  const b = filtered.value.find((t) => t.id === target)
+  return !!a && !!b && sameReorderTier(a, b)
+}
+function reorderSession(source: string, target: string, after: boolean) {
+  if (!validDrop(source, target)) return
+  const order = [
+    ...new Set([...prefs.value.manualOrder, ...[...state.value.threads].sort(compareInput).map((t) => t.id)]),
+  ]
+  if (order.length > 2000) {
+    showToast('手动排序容量已满，请恢复自动排序后重试。')
+    return
+  }
+  order.splice(order.indexOf(source), 1)
+  order.splice(order.indexOf(target) + Number(after), 0, source)
+  prefs.value.manualOrder = order
+}
+function startSessionDrag(id: string, event: PointerEvent) {
+  if (!event.isPrimary || event.button !== 0 || sessionDrag.value) return
+  const thread = filtered.value.find((t) => t.id === id)
+  if (!thread || !reorderable(thread)) return
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  sessionDrag.value = { source: id, pointer: event.pointerId, target: null, after: false }
+}
+function moveSessionDrag(event: PointerEvent) {
+  const drag = sessionDrag.value
+  if (!drag || drag.pointer !== event.pointerId) return
+  const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('.thread-entry')
+  const target = row?.dataset.threadId
+  drag.target = target && validDrop(drag.source, target) ? target : null
+  if (row && drag.target) {
+    const rect = row.getBoundingClientRect()
+    drag.after = event.clientY > rect.top + rect.height / 2
+  }
+  const list = (event.currentTarget as HTMLElement).closest('.thread-list')
+  if (list) {
+    const rect = list.getBoundingClientRect()
+    if (event.clientY < rect.top + 24) list.scrollBy(0, -14)
+    else if (event.clientY > rect.bottom - 24) list.scrollBy(0, 14)
+  }
+}
+function endSessionDrag(event: PointerEvent, cancel = false) {
+  const drag = sessionDrag.value
+  if (!drag || drag.pointer !== event.pointerId) return
+  sessionDrag.value = null
+  if (!cancel && drag.target) reorderSession(drag.source, drag.target, drag.after)
+}
+function reorderByKey(id: string, delta: number) {
+  const source = filtered.value.find((t) => t.id === id)
+  if (!source) return
+  const siblings = filtered.value.filter((t) => sameReorderTier(source, t))
+  const target = siblings[siblings.findIndex((t) => t.id === id) + delta]
+  if (target) reorderSession(id, target.id, delta > 0)
+}
+watch(reorderEnabled, (enabled) => {
+  if (!enabled) sessionDrag.value = null
+})
 const directoryEntries = computed(() =>
   groupDirectory(prefs.value.groups, prefs.value.assignments, state.value.threads, prefs.value.hidden),
 )
@@ -429,11 +581,12 @@ const canSend = computed(() =>
     current.value?.canSend &&
     state.value.connected &&
     !current.value.needsAttention &&
+    !sending.value &&
     (current.value.status === 'idle' || (current.value.status === 'active' && current.value.activeTurnId)),
   ),
 )
 const canDraft = computed(() =>
-  Boolean(permitted('message') && current.value?.canSend && state.value.connected && !sending.value),
+  Boolean(permitted('message') && current.value?.canSend && state.value.connected),
 )
 const hasOlder = computed(
   () => historyReady.value && Boolean(historyCursor.value || historyPrefix.value.length),
@@ -651,10 +804,15 @@ function deleteGroup() {
   showToast('已移除分组，会话保留')
 }
 
-async function api<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+async function api<T>(
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+  onOperationId?: (id: string) => void,
+): Promise<T> {
   const started = authEpoch
   try {
-    return await request<T>(path, body, undefined, signal)
+    return await request<T>(path, body, undefined, signal, onOperationId)
   } catch (e) {
     if (
       started === authEpoch &&
@@ -698,6 +856,9 @@ function setLoggedOut() {
   detail.value = null
   selected.value = null
   draftGeneration++
+  outgoing.value = {}
+  fallbackClaims.clear()
+  sendingThreads.value.clear()
   drafts.value = {}
   templates.value = []
   readingOverrides.value = {}
@@ -707,6 +868,8 @@ function setLoggedOut() {
   followingLatest.value = true
   loadedOnce = false
   filter.value = 'all'
+  groupFilter.value = ''
+  sessionDrag.value = null
   savedEpoch++
   savedThreads.value = []
   savedCursor.value = null
@@ -1013,12 +1176,17 @@ async function refresh(skipState = false) {
       groupWindow.value = null
       groupEditor.value = null
       groupFocus = null
+      groupFilter.value = ''
+      sessionDrag.value = null
       detail.value = null
       preferenceSync.reset()
       savedEpoch++
       savedThreads.value = []
       savedCursor.value = null
       draftGeneration++
+      outgoing.value = {}
+      fallbackClaims.clear()
+      sendingThreads.value.clear()
       drafts.value = {}
       templates.value = []
       readingOverrides.value = {}
@@ -1043,7 +1211,7 @@ async function refresh(skipState = false) {
       mobileChat.value = true
       goBottom()
       notificationTarget = null
-      filter.value = 'all'
+      selectFilter('all', true)
     }
     if (!selected.value && !isMobile.value && filtered.value.length) {
       resetTranscript()
@@ -1158,8 +1326,7 @@ async function resumeSaved(id: string) {
     savedThreads.value = savedThreads.value.filter((t) => t.id !== id)
     prefs.value.hidden = prefs.value.hidden.filter((x) => x !== id)
     prefs.value.collapsed = prefs.value.collapsed.filter((x) => x !== groupOf(id))
-    filter.value = 'all'
-    search.value = ''
+    selectFilter('all', true)
     await selectThread(id)
     await refresh()
     showToast('会话已在后台恢复')
@@ -1297,8 +1464,7 @@ function removeImage(index: number) {
 }
 async function createdThread(id: string | null) {
   showWorkspace.value = false
-  filter.value = 'all'
-  search.value = ''
+  selectFilter('all', true)
   // A concurrent stream refresh may still be processing the creation event.
   // Retain the intended selection until the confirmed thread appears in the snapshot.
   notificationTarget = id
@@ -1350,26 +1516,94 @@ async function send() {
     images = draftImages.value,
     epoch = draftGeneration
   if (!t || !canSend.value || !text || sending.value) return
-  sending.value = true
+  if (Object.values(outgoing.value).reduce((count, items) => count + items.length, 0) >= 100) {
+    error.value = '待同步消息过多，请刷新核对。'
+    return
+  }
+  const id = t.id
+  const path = `/api/threads/${encodeURIComponent(id)}/message`
+  const localId = opaqueId()
+  const row: OutgoingMessage = {
+    id: localId,
+    text: text + '\n[image]'.repeat(images.length),
+    plainText: text,
+    expectedTurnId: t.activeTurnId,
+    baseline: [
+      ...new Set(
+        [...t.turns, ...visibleTurns.value].flatMap((turn) =>
+          turn.items.map((item) => messageKey(turn.id, item.id)),
+        ),
+      ),
+    ].slice(-1000),
+    startedAtMs: Date.now(),
+  }
+  const updateRow = (change: Partial<OutgoingMessage>) => {
+    outgoing.value[id] = (outgoing.value[id] ?? []).map((item) =>
+      item.id === localId ? { ...item, ...change } : item,
+    )
+  }
+  outgoing.value[id] = [...(outgoing.value[id] ?? []), row]
+  sendingThreads.value.add(id)
+  drafts.value[id] = ''
+  delete imageDrafts.value[id]
   error.value = ''
+  goBottom()
   try {
-    await api(`/api/threads/${encodeURIComponent(t.id)}/message`, {
-      text,
-      expectedTurnId: t.activeTurnId,
-      ...(images.length ? { images } : {}),
-    })
+    await api(
+      path,
+      {
+        text,
+        expectedTurnId: t.activeTurnId,
+        ...(images.length ? { images } : {}),
+      },
+      undefined,
+      (operationId) => {
+        // The idempotency layer may reuse an unresolved operation ID.
+        outgoing.value[id] = (outgoing.value[id] ?? []).filter(
+          (item) => item.id === localId || item.clientId !== operationId,
+        )
+        updateRow({ clientId: operationId })
+      },
+    )
     if (epoch === draftGeneration) {
-      if (drafts.value[t.id] === priorDraft) drafts.value[t.id] = ''
-      if (imageDrafts.value[t.id] === images) delete imageDrafts.value[t.id]
-      else if (images.length)
-        imageDrafts.value[t.id] = (imageDrafts.value[t.id] ?? []).filter((img) => !images.includes(img))
+      updateRow({ acceptedAt: Date.now() })
+      if (current.value?.id === id) reconcileOutgoing(current.value, visibleTurns.value)
       scheduleRefresh()
     }
   } catch (e) {
-    if (epoch === draftGeneration) error.value = (e as Error).message
+    if (epoch !== draftGeneration || !outgoing.value[id]?.some((item) => item.id === localId)) return
+    const message = (e as Error).message
+    const uncertain =
+      outgoing.value[id].some((item) => item.id === localId && item.clientId) &&
+      outstandingOperations().some((item) => item.path === path)
+    // Restore only into an untouched composer; never overwrite a new draft.
+    const canRestore = !drafts.value[id] && !imageDrafts.value[id]?.length
+    if (canRestore) {
+      drafts.value[id] = priorDraft
+      if (images.length) imageDrafts.value[id] = images
+    }
+    if (!uncertain && canRestore) {
+      outgoing.value[id] = outgoing.value[id].filter((item) => item.id !== localId)
+      if (selected.value === id) error.value = message
+      else showToast('会话消息未发送，请返回该会话检查草稿。')
+    } else
+      updateRow({
+        error: message,
+        ...(!canRestore ? { recovery: { text: priorDraft, images, uncertain } } : {}),
+      })
+    scheduleRefresh()
   } finally {
-    sending.value = false
+    if (epoch === draftGeneration) sendingThreads.value.delete(id)
   }
+}
+function restoreOutgoing(item: OutgoingMessage) {
+  const id = selected.value
+  if (!id || !item.recovery || draft.value || draftImages.value.length) return
+  drafts.value[id] = item.recovery.text
+  if (item.recovery.images.length) imageDrafts.value[id] = item.recovery.images
+  if (item.recovery.uncertain) {
+    delete item.recovery
+  } else outgoing.value[id] = (outgoing.value[id] ?? []).filter((row) => row.id !== item.id)
 }
 async function answerFor(id: string, key: string, response: Answer) {
   if (answering.value || !permitted('approve') || !state.value.connected) return
@@ -1488,6 +1722,7 @@ async function lifecycleDone() {
     delete prefs.value.assignments[id]
     delete prefs.value.seen[id]
     prefs.value.pins = prefs.value.pins.filter((x) => x !== id)
+    prefs.value.manualOrder = prefs.value.manualOrder.filter((x) => x !== id)
     prefs.value.hidden = prefs.value.hidden.filter((x) => x !== id)
     delete drafts.value[id]
     if (selected.value === id) resetTranscript()
@@ -1730,7 +1965,7 @@ function railAction(action: RailAction) {
   if (mobileRailOpen.value) closeMobileRail(action === 'sessions' || action === 'attention')
   switch (action) {
     case 'sessions':
-      filter.value = 'all'
+      selectFilter('all', true)
       backToList()
       break
     case 'attention':
@@ -1751,13 +1986,27 @@ function railAction(action: RailAction) {
   }
 }
 function showAttention() {
-  filter.value = 'attention'
+  selectFilter('attention', true)
   backToList()
 }
-function selectFilter(value: typeof filter.value) {
+function selectFilter(value: typeof filter.value, resetScope = false) {
+  if (resetScope) {
+    groupFilter.value = ''
+    search.value = ''
+  }
   filter.value = value
   rowMenu.value = null
 }
+function changeStatusFilter(event: Event) {
+  const value = (event.target as HTMLSelectElement).value
+  const option = statusOptions.find((item) => item.id === value)
+  if (option) selectFilter(option.id)
+}
+watch(groupFilter, () => {
+  sessionDrag.value = null
+  rowMenu.value = null
+})
+
 function copyQueueToDraft(text: string) {
   if (draft.value.trim() && !window.confirm('替换当前未发送草稿？')) return
   draft.value = text
@@ -1861,7 +2110,7 @@ function queuedDone(text: string) {
                   : filter === 'history'
                     ? '历史会话'
                     : '会话'
-            }}<span class="count">{{ isSavedFilter ? savedVisible.length : visibleCount }}</span>
+            }}<span class="count">{{ isSavedFilter ? savedVisible.length : filtered.length }}</span>
           </h2>
         </div>
         <button
@@ -1892,23 +2141,32 @@ function queuedDone(text: string) {
       >
         {{ scanNotice }}<button title="关闭提示" @click="scanNotice = ''">×</button>
       </p>
-      <nav class="filter-strip" aria-label="会话筛选">
-        <button
-          v-for="tab in tabs"
-          :key="tab.id"
-          class="filter-chip"
-          :class="{ active: filter === tab.id, attention: tab.id === 'attention' && tab.count > 0 }"
-          :aria-pressed="filter === tab.id"
-          @click="selectFilter(tab.id)"
-        >
-          {{ tab.label }}<span v-if="tab.count">{{ tab.count }}</span>
-        </button>
-      </nav>
+      <div class="session-filters" role="group" aria-label="会话筛选">
+        <label class="session-filter-field">
+          <span>状态</span>
+          <select
+            aria-label="按状态筛选"
+            :value="filter"
+            :class="{ 'filter-selected': filter !== 'all' }"
+            @change="changeStatusFilter"
+          >
+            <option v-for="option in statusOptions" :key="option.id" :value="option.id">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+        <label class="session-filter-field">
+          <span>分组</span>
+          <select aria-label="按分组筛选" v-model="groupFilter" :class="{ 'filter-selected': !!groupFilter }">
+            <option value="">全部分组</option>
+            <option v-for="group in directoryEntries" :key="group.id" :value="group.id">
+              {{ group.label }}
+            </option>
+          </select>
+        </label>
+      </div>
       <div class="list-meta group-toolbar">
         <span v-if="isSavedFilter">{{ filter === 'archived' ? '已归档' : '已保存 · 未加载' }}</span>
-        <span v-else-if="filter !== 'all' || search.trim()" class="list-result-count"
-          >{{ filtered.length }} 个会话</span
-        >
         <div class="list-actions">
           <button
             v-if="foldableGroups && sections.length"
@@ -1925,6 +2183,14 @@ function queuedDone(text: string) {
               />
             </svg>
           </button>
+          <button
+            v-if="!isSavedFilter && prefs.manualOrder.length && permitted('manage')"
+            class="group-add reset-order"
+            @click="prefs.manualOrder = []"
+            title="按最后一次输入时间恢复自动排序"
+          >
+            恢复自动排序
+          </button>
           <button v-if="!isSavedFilter" class="group-add group-manage" @click="openGroupManager">
             分组管理
           </button>
@@ -1939,11 +2205,7 @@ function queuedDone(text: string) {
           </button>
         </div>
       </div>
-      <button
-        v-if="hiddenAttentionCount && filter === 'all'"
-        class="hidden-alert"
-        @click="filter = 'attention'"
-      >
+      <button v-if="hiddenAttentionCount && filter === 'all'" class="hidden-alert" @click="showAttention()">
         <span class="red-dot"></span> {{ hiddenAttentionCount }} 个隐藏会话需要处理 <span>›</span>
       </button>
       <div v-if="isSavedFilter" class="thread-list saved-list">
@@ -1953,6 +2215,9 @@ function queuedDone(text: string) {
               ? '已归档的会话可以取消归档或永久删除。取消归档不会自动开始任务。'
               : '恢复已保存的会话，不需要在 Linux 上打开终端。仅加载对话，不会自动开始任务。'
           }}
+        </p>
+        <p v-if="groupFilter && savedCursor" class="muted small saved-group-notice">
+          分组筛选基于已加载历史，可继续加载更多历史。
         </p>
         <p v-if="savedError" class="saved-error" role="alert">{{ savedError }}</p>
         <div v-for="t in savedVisible" :key="t.id" class="saved-entry" :data-saved-thread-id="t.id">
@@ -2031,13 +2296,23 @@ function queuedDone(text: string) {
               :initials="initials(t)"
               :project="project(t.cwd)"
               :group-label="
-                group.kind !== 'folder' && groupOf(t.id) !== UNGROUPED
-                  ? groupOptions.find((g) => g.id === groupOf(t.id))?.label
+                group.kind !== 'folder' && !groupFilter && groupOf(t.id) !== UNGROUPED
+                  ? groupLabel(t.id)
                   : undefined
               "
               :status-text="statusText(t)"
-              :time="formatTime(t.updatedAt)"
+              :time="formatTime(t.lastInputAt)"
               :menu-open="rowMenu === t.id"
+              :reorderable="reorderable(t)"
+              :dragging="sessionDrag?.source === t.id"
+              :drop-position="
+                sessionDrag?.target === t.id ? (sessionDrag.after ? 'after' : 'before') : undefined
+              "
+              @drag-start="startSessionDrag(t.id, $event)"
+              @drag-move="moveSessionDrag"
+              @drag-end="endSessionDrag"
+              @drag-cancel="endSessionDrag($event, true)"
+              @reorder="reorderByKey(t.id, $event)"
               @select="selectThread(t.id)"
               @quick="openQuick(t.id, $event)"
               @menu="openRowMenu(t.id, $event)"
@@ -2049,10 +2324,10 @@ function queuedDone(text: string) {
         </div>
       </div>
       <nav class="mobile-nav" aria-label="移动端导航">
-        <button :aria-pressed="filter === 'all'" @click="filter = 'all'">会话</button
-        ><button :aria-pressed="filter === 'attention'" @click="filter = 'attention'">
+        <button :aria-pressed="filter === 'all'" @click="selectFilter('all', true)">会话</button
+        ><button :aria-pressed="filter === 'attention'" @click="selectFilter('attention', true)">
           待处理{{ attentionCount ? ` (${attentionCount})` : '' }}</button
-        ><button :aria-pressed="filter === 'history'" @click="filter = 'history'">历史</button>
+        ><button :aria-pressed="filter === 'history'" @click="selectFilter('history', true)">历史</button>
       </nav>
       <footer class="list-footer">
         <button v-if="permitted('devices')" class="outline" title="管理设备" @click="showDevices = true">
@@ -2228,7 +2503,7 @@ function queuedDone(text: string) {
                 ><template v-else>已显示全部可用历史</template> ><span></span>
               </div>
               <p v-if="historyError" class="error small" role="alert">{{ historyError }}</p>
-              <div v-if="!visibleTurns.length" class="chat-empty compact">
+              <div v-if="!visibleTurns.length && !currentOutgoing.length" class="chat-empty compact">
                 <p class="muted">
                   {{ historyLoading ? '正在加载最近的记录…' : '暂无记录，发送一条消息开始。' }}
                 </p>
@@ -2277,6 +2552,22 @@ function queuedDone(text: string) {
                   {{ block.turn.status === 'interrupted' ? '本轮任务已中断' : '本轮任务失败' }}
                 </div>
               </TranscriptBlock>
+              <div v-for="item in currentOutgoing" :key="item.id" class="outgoing-message">
+                <ChatItem
+                  :item="{ id: item.id, text: item.text, startedAtMs: item.startedAtMs, type: 'userMessage' }"
+                />
+                <div v-if="item.error" class="outgoing-error">
+                  <span role="alert">{{ item.error }}</span>
+                  <button
+                    v-if="item.recovery"
+                    class="outline"
+                    :disabled="!!draft || !!draftImages.length"
+                    @click="restoreOutgoing(item)"
+                  >
+                    恢复草稿
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
           <button
@@ -2310,7 +2601,7 @@ function queuedDone(text: string) {
           <AttachmentPreview
             :key="current.id"
             :images="draftImages"
-            :disabled="sending || !canDraft"
+            :disabled="!canDraft"
             @remove="removeImage"
             @replace="chooseImage"
           />
@@ -2342,7 +2633,7 @@ function queuedDone(text: string) {
             ><button
               v-if="permitted('message')"
               class="outline attach-button"
-              :disabled="!canDraft || sending || draftImages.length >= 2"
+              :disabled="!canDraft || draftImages.length >= 2"
               @click="chooseImage()"
               title="添加图片"
               aria-label="添加图片"
@@ -2356,7 +2647,7 @@ function queuedDone(text: string) {
             >
               队列</button
             ><button class="primary send" :disabled="!canSend || !draft.trim() || sending" @click="send">
-              {{ sending ? '发送中…' : current.status === 'active' ? '补充指令' : '发送' }} <span>↗</span>
+              {{ current.status === 'active' ? '补充指令' : '发送' }} <span>↗</span>
             </button>
           </div>
         </div>

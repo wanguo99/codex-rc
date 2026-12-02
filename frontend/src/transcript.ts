@@ -55,6 +55,7 @@ export function splitLatest(turns: Turn[], limit: number): { older: Turn[]; late
 function mergeItem(old: Item | undefined, item: Item): Item {
   return {
     ...item,
+    clientId: item.clientId ?? old?.clientId,
     startedAtMs: old?.startedAtMs ?? item.startedAtMs,
     completedAtMs: old?.completedAtMs ?? item.completedAtMs,
   }
