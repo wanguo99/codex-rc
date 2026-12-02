@@ -123,6 +123,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/auth/ssh': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Ssh Session */
+    post: operations['ssh_session_api_v1_auth_ssh_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/capabilities': {
     parameters: {
       query?: never
@@ -887,12 +904,21 @@ export interface components {
     }
     /** DeviceView */
     DeviceView: {
+      /**
+       * Authmethod
+       * @default legacy
+       */
+      authMethod: string
       /** Createdat */
       createdAt: number
       /** Id */
       id: string
       /** Label */
       label: string
+      /** Linuxuid */
+      linuxUid?: number | null
+      /** Linuxuser */
+      linuxUser?: string | null
       /** Role */
       role: string
     }
@@ -1353,10 +1379,22 @@ export interface components {
     }
     /** SessionResponse */
     SessionResponse: {
+      /** Authmethod */
+      authMethod?: string | null
+      /**
+       * Authmode
+       * @default token
+       * @enum {string}
+       */
+      authMode: 'token' | 'ssh'
       /** Authenticated */
       authenticated: boolean
       /** Deviceid */
       deviceId?: string | null
+      /** Linuxuid */
+      linuxUid?: number | null
+      /** Linuxuser */
+      linuxUser?: string | null
       /** Permissions */
       permissions?: string[] | null
       /** Role */
@@ -1414,6 +1452,8 @@ export interface components {
        */
       usageRevision: number
     }
+    /** StrictBody */
+    StrictBody: Record<string, never>
     /** Subscription */
     Subscription: {
       /** Endpoint */
@@ -2300,6 +2340,120 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['SessionResponse']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  ssh_session_api_v1_auth_ssh_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StrictBody']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AuthResponse']
         }
       }
       /** @description Bad Request */

@@ -22,6 +22,8 @@ class Config:
     push_contact: str | None = None
     workspaces: tuple[Path, ...] = ()
     hsts_seconds: int = 0
+    auth_mode: str = "token"
+    ssh_web_socket: Path | None = None
 
     @classmethod
     def from_env(cls) -> Config:
@@ -34,6 +36,11 @@ class Config:
         if len(token) < 24:
             raise ValueError("Use a random access token of at least 24 characters.")
         port = int(os.environ.get("CODEX_RC_PORT", "6201"))
+        auth_mode = os.environ.get("CODEX_RC_AUTH_MODE", "token")
+        if auth_mode not in {"token", "ssh"}:
+            raise ValueError("CODEX_RC_AUTH_MODE must be token or ssh.")
+        if auth_mode == "ssh" and os.geteuid() == 0:
+            raise ValueError("SSH-only mode must run as the unprivileged Codex Linux user.")
         hsts_seconds = int(os.environ.get("CODEX_RC_HSTS_SECONDS", "0"))
         if not 0 <= hsts_seconds <= 63072000:
             raise ValueError("CODEX_RC_HSTS_SECONDS must be between 0 and 63072000.")
@@ -80,6 +87,14 @@ class Config:
             session_db=private / "remember-sessions.sqlite3",
             push_contact=os.environ.get("CODEX_RC_PUSH_CONTACT") or None,
             hsts_seconds=hsts_seconds,
+            auth_mode=auth_mode,
+            ssh_web_socket=(
+                Path(os.environ.get("CODEX_RC_SSH_WEB_SOCKET", private / f"web-{port}.sock"))
+                .expanduser()
+                .absolute()
+                if auth_mode == "ssh"
+                else None
+            ),
             workspaces=tuple(
                 Path(x).expanduser()
                 for x in os.environ.get("CODEX_RC_WORKSPACES", "").split(os.pathsep)

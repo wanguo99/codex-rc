@@ -14,6 +14,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .config import Config
+from .ssh_transport import PrivateWebListener
 from .auth import Auth, Identity, ROLES, REMEMBER_SECONDS, SESSION_SECONDS
 from .operations import Operations
 from .lifecycle import Lifecycle
@@ -139,9 +140,21 @@ class Answer(OperationBody):
     answers: dict[str, list[str]] | None = None
 
 
-def create_app(config: Config, manager: SessionManager | None = None, *, autostart: bool = True) -> FastAPI:
+def create_app(
+    config: Config,
+    manager: SessionManager | None = None,
+    *,
+    autostart: bool = True,
+    ssh_listener: PrivateWebListener | None = None,
+) -> FastAPI:
+    if config.auth_mode not in {"token", "ssh"}:
+        raise ValueError("Unknown authentication mode.")
+    if config.auth_mode == "ssh" and (ssh_listener is None or ssh_listener.path != config.ssh_web_socket):
+        raise ValueError("SSH-only mode requires its private Unix Web listener; TCP is not allowed.")
     manager = manager or SessionManager(config.socket, config.allowlist)
-    auth = Auth(config.token, config.session_db)
+    auth = Auth(config.token, config.session_db, mode=config.auth_mode)
+    if config.auth_mode == "ssh" and ssh_listener:
+        auth.ssh_principal = lambda: ssh_listener.principal(config.socket)
     operations = Operations(auth)
     lifecycle = Lifecycle(manager)
     native_queue = NativeQueue(manager)
@@ -246,6 +259,8 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
 
     @app.middleware("http")
     async def headers(request: Request, call_next):
+        if config.auth_mode == "ssh" and (ssh_listener is None or not ssh_listener.matches(request.scope)):
+            return reject(403, "SSH-only mode requires the private SSH transport.")
         if request.method not in ("GET", "HEAD", "POST", "PATCH", "DELETE"):
             return reject(405, "Method not allowed")
         if request.method not in ("GET", "HEAD") and request.headers.get("origin") not in config.origins:
@@ -396,16 +411,35 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         identity = auth.identity(request.cookies.get(COOKIE))
         return {
             "authenticated": identity is not None,
+            "authMode": config.auth_mode,
             **(
                 {
                     "deviceId": identity.device_id,
                     "role": identity.role,
+                    "authMethod": identity.auth_method,
+                    "linuxUid": identity.unix_uid,
+                    "linuxUser": identity.unix_user,
                     "permissions": sorted(ROLES[identity.role]),
                 }
                 if identity
                 else {}
             ),
         }
+
+    @app.post("/api/v1/auth/ssh", response_model=AuthResponse)
+    async def ssh_session(body: StrictBody, request: Request):
+        # This API is not an SSH credential verifier. It only initializes a
+        # browser session on the already authenticated, same-user private socket.
+        if config.auth_mode != "ssh" or ssh_listener is None or not ssh_listener.matches(request.scope):
+            raise HTTPException(403, "仅 SSH 私有通道可初始化此登录。")
+        if auth.identity(request.cookies.get(COOKIE)) is not None:
+            return {"authenticated": True}
+        token = auth.issue_ssh()
+        response = JSONResponse({"authenticated": True})
+        response.set_cookie(
+            COOKIE, token, max_age=SESSION_SECONDS, secure=True, httponly=True, samesite="strict", path="/"
+        )
+        return response
 
     @app.post("/api/v1/auth/login", response_model=AuthResponse)
     @app.post("/api/login")
@@ -885,6 +919,9 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     @app.websocket("/api/v1/events")
     @app.websocket("/api/events")
     async def events(ws: WebSocket):
+        if config.auth_mode == "ssh" and (ssh_listener is None or not ssh_listener.matches(ws.scope)):
+            await ws.close(code=1008)
+            return
         token = ws.cookies.get(COOKIE)
         identity = auth.identity(token)
         if ws.headers.get("origin") not in config.origins or identity is None:

@@ -117,7 +117,10 @@ try {
     imageSent = 0,
     uncertainId = null,
     uncertainAttempts = 0,
-    stateFailure = null
+    stateFailure = null,
+    fixtureAuthMode = 'token',
+    fixtureAuthenticated = true,
+    sshInitializations = 0
   const workspaceItems = [{ id: 'workspace-fixture', name: 'Fixture project', cwd: '/fixture/project' }]
   const meta = (id, title, marker) => ({
     id,
@@ -293,11 +296,43 @@ try {
     let data = {}
     if (path === '/api/v1/auth/session')
       data = {
-        authenticated: true,
-        deviceId: 'fixture-device',
-        permissions: ['read', 'message', 'approve', 'manage', 'model', 'delete', 'devices'],
+        authenticated: fixtureAuthenticated,
+        authMode: fixtureAuthMode,
+        ...(fixtureAuthenticated
+          ? {
+              deviceId: 'fixture-device',
+              permissions: ['read', 'message', 'approve', 'manage', 'model', 'delete', 'devices'],
+              ...(fixtureAuthMode === 'ssh'
+                ? { authMethod: 'ssh', linuxUid: 1000, linuxUser: 'fixture' }
+                : {}),
+            }
+          : {}),
       }
-    else if (path === '/api/state' || path === '/api/v1/state') {
+    else if (path === '/api/v1/auth/ssh') {
+      assert.equal(fixtureAuthMode, 'ssh')
+      assert.deepEqual(req.postDataJSON(), {}, 'SSH transport requires no browser credential')
+      sshInitializations++
+      fixtureAuthenticated = true
+      data = { authenticated: true }
+    } else if (path === '/api/v1/auth/logout') {
+      fixtureAuthenticated = false
+      data = { authenticated: false }
+    } else if (path === '/api/v1/devices' && fixtureAuthMode === 'ssh') {
+      data = {
+        currentDeviceId: 'fixture-device',
+        items: [
+          {
+            id: 'fixture-device',
+            label: 'SSH browser',
+            role: 'owner',
+            createdAt: 1,
+            authMethod: 'ssh',
+            linuxUid: 1000,
+            linuxUser: 'fixture',
+          },
+        ],
+      }
+    } else if (path === '/api/state' || path === '/api/v1/state') {
       if (stateFailure === 'network') {
         await route.abort('failed')
         return
@@ -2299,6 +2334,27 @@ try {
   await page.getByRole('button', { name: '队列', exact: true }).click()
   await page.getByRole('button', { name: '进入工作台' }).waitFor()
   assert.equal(await page.locator('.workspace').count(), 0)
+  // SSH-only transport mode initializes its browser device automatically,
+  // without a password, one-time code, or uploaded key. The real kernel
+  // boundary is tested separately by the Linux Unix/TLS integration test.
+  fixtureAuthMode = 'ssh'
+  fixtureAuthenticated = false
+  await page.reload()
+  await page.locator('.workspace').waitFor()
+  assert.equal(sshInitializations, 1)
+  assert.equal(await page.locator('.login-card').count(), 0)
+  await page.getByRole('button', { name: '设备', exact: true }).click()
+  const sshDevices = page.getByRole('dialog', { name: '设备授权' })
+  await sshDevices.getByText('SSH · Linux fixture (UID 1000)', { exact: true }).waitFor()
+  assert.equal(await sshDevices.getByRole('button', { name: '生成一次性配对码' }).count(), 0)
+  await sshDevices.getByTitle('关闭').click()
+  await page.getByRole('button', { name: '退出登录' }).click()
+  await page.getByRole('button', { name: '重新连接工作台' }).waitFor()
+  assert.equal(await page.locator('.login-card input[type=password]').count(), 0)
+  assert.equal(await page.getByRole('button', { name: '使用设备配对码' }).count(), 0)
+  await page.getByRole('button', { name: '重新连接工作台' }).click()
+  await page.locator('.workspace').waitFor()
+  assert.equal(sshInitializations, 2)
   const pwa = await browser.newPage()
   await pwa.goto(origin)
   const manifest = await pwa.evaluate(async () => await fetch('/manifest.webmanifest').then((r) => r.json()))

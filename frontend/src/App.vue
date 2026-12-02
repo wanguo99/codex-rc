@@ -65,6 +65,7 @@ const authLoading = ref(true),
   password = ref(''),
   loginBusy = ref(false),
   rememberLogin = ref(true)
+const authMode = ref<'token' | 'ssh'>('token')
 const permissions = ref<string[]>([]),
   pairingLogin = ref(false),
   showDevices = ref(false)
@@ -825,10 +826,32 @@ async function api<T>(
   }
 }
 async function loadIdentity() {
-  const identity = await api<import('./api').ApiSchema<'SessionResponse'>>('/api/v1/auth/session')
+  let identity = await api<import('./api').ApiSchema<'SessionResponse'>>('/api/v1/auth/session')
+  authMode.value = identity.authMode ?? 'token'
+  if (!identity.authenticated && authMode.value === 'ssh') {
+    // No password, key or challenge: the server accepts this only via its
+    // same-user SSH-protected Unix transport.
+    await api('/api/v1/auth/ssh', {})
+    identity = await api<import('./api').ApiSchema<'SessionResponse'>>('/api/v1/auth/session')
+  }
   authenticated.value = identity.authenticated
   permissions.value = identity.permissions ?? []
   setOperationScope(identity.deviceId ?? undefined)
+}
+async function reconnectSSH() {
+  if (loginBusy.value || authMode.value !== 'ssh') return
+  loginBusy.value = true
+  error.value = ''
+  try {
+    await loadIdentity()
+    if (!authenticated.value) throw new Error('SSH 通道身份尚不可用。')
+    connect()
+    await refresh()
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    loginBusy.value = false
+  }
 }
 function authExpired() {
   if (authenticated.value) setLoggedOut()
@@ -2065,6 +2088,7 @@ onBeforeUnmount(() => {
   window.removeEventListener(AUTH_EXPIRED, authExpired)
 })
 function togglePairing() {
+  if (authMode.value === 'ssh') return
   pairingLogin.value = !pairingLogin.value
   password.value = ''
   error.value = ''
@@ -2157,7 +2181,16 @@ function queuedDone(text: string) {
       <p class="eyebrow">PRIVATE WORKSPACE</p>
       <h1>随时接续你的工作</h1>
       <p class="muted">登录后查看进度、管理会话，或快速处理等待你的交互。</p>
-      <form @submit.prevent="login">
+      <div v-if="authMode === 'ssh'" class="ssh-reconnect">
+        <p class="muted">
+          此服务仅接受 SSH 私有通道。Linux 身份由 SSH 完成认证，无需网页登录口令、配对码或密钥上传。
+        </p>
+        <button class="primary" :disabled="loginBusy" @click="reconnectSSH">
+          {{ loginBusy ? '正在连接…' : '重新连接工作台' }}
+        </button>
+        <p class="muted small">结束 SSH 隧道即可断开访问。</p>
+      </div>
+      <form v-else @submit.prevent="login">
         <label for="password">{{ pairingLogin ? '一次性配对码' : '访问口令' }}</label><input
           id="password"
           v-model="password"
@@ -2172,7 +2205,7 @@ function queuedDone(text: string) {
           {{ loginBusy ? '登录中…' : '进入工作台' }}
         </button>
       </form>
-      <button class="outline" @click="togglePairing">
+      <button v-if="authMode !== 'ssh'" class="outline" @click="togglePairing">
         {{ pairingLogin ? '使用访问口令' : '使用设备配对码' }}
       </button>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -3106,7 +3139,7 @@ function queuedDone(text: string) {
       @close="lifecycleDialog = null"
       @done="lifecycleDone"
     />
-    <DevicesPanel v-if="showDevices" @close="showDevices = false" />
+    <DevicesPanel v-if="showDevices" :ssh-only="authMode === 'ssh'" @close="showDevices = false" />
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>
   </div>
 </template>

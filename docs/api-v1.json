@@ -308,6 +308,11 @@
       },
       "DeviceView": {
         "properties": {
+          "authMethod": {
+            "default": "legacy",
+            "title": "Authmethod",
+            "type": "string"
+          },
           "createdAt": {
             "title": "Createdat",
             "type": "number"
@@ -319,6 +324,28 @@
           "label": {
             "title": "Label",
             "type": "string"
+          },
+          "linuxUid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linuxuid"
+          },
+          "linuxUser": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linuxuser"
           },
           "role": {
             "title": "Role",
@@ -1867,6 +1894,26 @@
       },
       "SessionResponse": {
         "properties": {
+          "authMethod": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authmethod"
+          },
+          "authMode": {
+            "default": "token",
+            "enum": [
+              "token",
+              "ssh"
+            ],
+            "title": "Authmode",
+            "type": "string"
+          },
           "authenticated": {
             "title": "Authenticated",
             "type": "boolean"
@@ -1881,6 +1928,28 @@
               }
             ],
             "title": "Deviceid"
+          },
+          "linuxUid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linuxuid"
+          },
+          "linuxUser": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linuxuser"
           },
           "permissions": {
             "anyOf": [
@@ -2090,6 +2159,12 @@
           "threads"
         ],
         "title": "StateResponse",
+        "type": "object"
+      },
+      "StrictBody": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "StrictBody",
         "type": "object"
       },
       "Subscription": {
@@ -3637,6 +3712,134 @@
           }
         },
         "summary": "Session"
+      }
+    },
+    "/api/v1/auth/ssh": {
+      "post": {
+        "operationId": "ssh_session_api_v1_auth_ssh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrictBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Ssh Session"
       }
     },
     "/api/v1/capabilities": {

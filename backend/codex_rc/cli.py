@@ -116,6 +116,21 @@ def probe(endpoint="live") -> bool:
 
         cfg = Config.from_env()
         ctx = ssl.create_default_context(cafile=str(cfg.tls_cert))
+        if cfg.auth_mode == "ssh":
+            import httpx
+
+            try:
+                with httpx.Client(
+                    transport=httpx.HTTPTransport(uds=str(cfg.ssh_web_socket), verify=ctx),
+                    trust_env=False,
+                    timeout=3,
+                ) as client:
+                    return (
+                        client.get(f"https://localhost:{cfg.port}/api/v1/health/{endpoint}").status_code
+                        == 200
+                    )
+            except httpx.HTTPError:
+                return False
         opener = build_opener(ProxyHandler({}), HTTPSHandler(context=ctx))
         with opener.open(f"https://127.0.0.1:{cfg.port}/api/v1/health/{endpoint}", timeout=3) as response:
             return response.status == 200
@@ -272,6 +287,10 @@ def doctor():
         print("Codex connectivity:", "ready" if probe("ready") else "not ready")
         print("Background push:", "configured" if cfg.push_contact else "disabled")
         print("Configured workspaces:", len(cfg.workspaces))
+        print(
+            "Authentication:",
+            "SSH-only private Unix transport" if cfg.auth_mode == "ssh" else "RC access token",
+        )
     except (ValueError, OSError) as exc:
         print("Configuration requires attention:", type(exc).__name__)
         return 1
@@ -344,7 +363,7 @@ def main(argv=None):
             systemctl("daemon-reload")
             return 0
         managed_unit()
-        if args.action == "start" and not active():
+        if args.action == "start" and not active() and os.environ.get("CODEX_RC_AUTH_MODE", "token") != "ssh":
             with socket.socket() as sock:
                 sock.settimeout(0.3)
                 if sock.connect_ex(("127.0.0.1", 6201)) == 0:

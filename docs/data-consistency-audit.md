@@ -30,7 +30,7 @@
 ## API 契约
 
 - 前端统一使用 `/api/v1/`，旧路径仅保留兼容；迁移旧的待核对操作路径时保留原操作 ID。
-- 55 个 HTTP v1 操作的成功响应都有 OpenAPI Schema，常见 HTTP 错误使用 `detail/code/requestId`；健康探针的 503 使用独立状态响应。基于服务端模型生成 `docs/api-v1.json` 及 `frontend/src/generated-api.ts`，会话、目录、队列、偏好、账户、模型、设备、通知及操作状态使用生成类型。
+- 该轮 55 个 HTTP v1 操作（后续增加 SSH 会话初始化后为 56 个）的成功响应都有 OpenAPI Schema，常见 HTTP 错误使用 `detail/code/requestId`；健康探针的 503 使用独立状态响应。基于服务端模型生成 `docs/api-v1.json` 及 `frontend/src/generated-api.ts`，会话、目录、队列、偏好、账户、模型、设备、通知及操作状态使用生成类型。
 - 请求经公共认证、权限和体积限制；隐私响应不缓存。所有原生写操作检查返回操作标识和确认状态；创建/恢复响应必须包含资源 ID，异常格式或结果未知不解除操作保护。
 - WebSocket 仍采用独立版本化快照/增量协议，HTTP 回退核对；新增 catalogRevision 表示目录变更，不把每次文本流式输出变成目录重读。
 - 上游可变的结构化交互、项目扩展字段保留受控可选结构；代理和上游中间层异常不一定能提供 JSON 错误，前端按网络异常保守处理。

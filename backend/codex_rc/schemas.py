@@ -1,7 +1,7 @@
 """Public response contracts; upstream fields are projected before reaching the API."""
 
 from pydantic import BaseModel, ConfigDict
-from typing import Any
+from typing import Any, Literal
 
 
 class Preview(BaseModel):
@@ -143,12 +143,19 @@ class AuthResponse(BaseModel):
 
 
 class SessionResponse(AuthResponse):
+    authMode: Literal["token", "ssh"] = "token"
+    authMethod: str | None = None
+    linuxUid: int | None = None
+    linuxUser: str | None = None
     deviceId: str | None = None
     role: str | None = None
     permissions: list[str] | None = None
 
 
 class DeviceView(BaseModel):
+    authMethod: str = "legacy"
+    linuxUid: int | None = None
+    linuxUser: str | None = None
     id: str
     label: str
     role: str

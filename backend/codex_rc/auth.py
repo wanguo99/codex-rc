@@ -15,6 +15,7 @@ from pathlib import Path
 from threading import RLock
 from time import monotonic, time
 from uuid import uuid4
+from typing import Callable
 
 from fastapi import HTTPException
 
@@ -32,14 +33,19 @@ ROLES = {
 class Identity:
     device_id: str
     role: str
+    auth_method: str = "legacy"
+    unix_uid: int | None = None
+    unix_user: str | None = None
 
     def permits(self, permission: str) -> bool:
         return permission in ROLES.get(self.role, ())
 
 
 class Auth:
-    def __init__(self, password: str, db_path: Path | None = None):
+    def __init__(self, password: str, db_path: Path | None = None, *, mode: str = "token"):
         self.password = password
+        self.mode = mode
+        self.ssh_principal: Callable[[], tuple[int, str] | None] = lambda: None
         self.db_path = db_path
         self.sessions: dict[str, tuple[float, str]] = {}
         self.failed: deque[float] = deque()
@@ -66,6 +72,13 @@ class Auth:
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, label TEXT NOT NULL, role TEXT NOT NULL, created REAL NOT NULL, revoked INTEGER NOT NULL DEFAULT 0)"
             )
+            columns = {r[1] for r in conn.execute("PRAGMA table_info(devices)")}
+            if "auth_method" not in columns:
+                conn.execute("ALTER TABLE devices ADD COLUMN auth_method TEXT NOT NULL DEFAULT 'legacy'")
+            if "unix_uid" not in columns:
+                conn.execute("ALTER TABLE devices ADD COLUMN unix_uid INTEGER")
+            if "unix_user" not in columns:
+                conn.execute("ALTER TABLE devices ADD COLUMN unix_user TEXT")
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at REAL NOT NULL, device TEXT, action TEXT NOT NULL, object TEXT, outcome TEXT NOT NULL)"
             )
@@ -90,6 +103,7 @@ class Auth:
             )
             conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)")
             conn.execute("INSERT OR IGNORE INTO schema_migrations VALUES (1)")
+            conn.execute("INSERT OR IGNORE INTO schema_migrations VALUES (2)")
             # Never replay in-flight operations after a service restart.
             conn.execute(
                 "UPDATE operations SET state='unknown' WHERE state IN ('submitting','awaiting_confirmation')"
@@ -126,12 +140,35 @@ class Auth:
                 (time() - 30 * 86400,),
             )
 
-    def _device(self, conn, role: str, label: str) -> str:
+    def _device(
+        self,
+        conn,
+        role: str,
+        label: str,
+        method: str = "access_token",
+        principal: tuple[int, str] | None = None,
+    ) -> str:
         ident = str(uuid4())
+        uid, user = principal or (None, None)
         conn.execute(
-            "INSERT INTO devices(id,label,role,created) VALUES (?,?,?,?)", (ident, label[:80], role, time())
+            "INSERT INTO devices(id,label,role,created,auth_method,unix_uid,unix_user) VALUES (?,?,?,?,?,?,?)",
+            (ident, label[:80], role, time(), method, uid, user),
         )
         return ident
+
+    def _identity_for_device(self, conn, device: str) -> Identity | None:
+        row = conn.execute(
+            "SELECT role,auth_method,unix_uid,unix_user FROM devices WHERE id=? AND revoked=0", (device,)
+        ).fetchone()
+        if not row or row[0] not in ROLES:
+            return None
+        if (self.mode == "ssh") != (row[1] == "ssh"):
+            return None
+        if row[1] == "ssh":
+            principal = self.ssh_principal()
+            if principal is None or principal != (row[2], row[3]) or row[2] == 0:
+                return None
+        return Identity(device, *row)
 
     def identity(self, token: str | None) -> Identity | None:
         if not token or len(token) > 512:
@@ -150,10 +187,11 @@ class Auth:
                     return None
                 device = row[1]
                 if device is None:  # Migrate only an existing, successfully authenticated legacy cookie.
+                    if self.mode == "ssh":
+                        return None
                     device = self._device(conn, "owner", "Existing remembered device")
                     conn.execute("UPDATE remembered SET device=? WHERE digest=?", (device, digest))
-            row = conn.execute("SELECT role FROM devices WHERE id=? AND revoked=0", (device,)).fetchone()
-            return Identity(device, row[0]) if row and row[0] in ROLES else None
+            return self._identity_for_device(conn, device)
 
     def valid(self, token: str | None) -> bool:
         return self.identity(token) is not None
@@ -176,7 +214,14 @@ class Auth:
         if len(self.failed) >= 10:
             raise HTTPException(429, "登录尝试过多，请一分钟后重试。")
 
-    def _issue(self, role: str, label: str, remember: bool) -> str:
+    def _issue(
+        self,
+        role: str,
+        label: str,
+        remember: bool,
+        method: str = "access_token",
+        principal: tuple[int, str] | None = None,
+    ) -> str:
         token = secrets.token_urlsafe(32)
         digest = self.digest(token)
         with self.db() as conn:
@@ -193,7 +238,7 @@ class Auth:
             ).fetchall():
                 if row[0] not in active:
                     conn.execute("DELETE FROM devices WHERE id=?", row)
-            device = self._device(conn, role, label)
+            device = self._device(conn, role, label, method, principal)
             if remember and self.db_path is not None:
                 now = time()
                 conn.execute("DELETE FROM remembered WHERE expires<=?", (now,))
@@ -212,10 +257,12 @@ class Auth:
                     monotonic() + (REMEMBER_SECONDS if remember else SESSION_SECONDS),
                     device,
                 )
-        self.audit(device, "login", "success")
+        self.audit(device, "ssh.login" if method == "ssh" else "login", "success")
         return token
 
     def login(self, password: str, remember: bool = False, label: str = "Browser") -> str:
+        if self.mode == "ssh":
+            raise HTTPException(403, "当前仅允许 SSH 认证。")
         self._check_attempts()
         if not secrets.compare_digest(password.encode(), self.password.encode()):
             self.failed.append(monotonic())
@@ -225,7 +272,11 @@ class Auth:
         return self._issue("owner", label, remember)
 
     def create_pairing(self, owner: Identity, role: str, label: str) -> str:
-        if not owner.permits("devices") or role not in {"read", "message", "interactive"}:
+        if (
+            self.mode == "ssh"
+            or not owner.permits("devices")
+            or role not in {"read", "message", "interactive"}
+        ):
             raise HTTPException(403, "设备权限不允许。")
         self.pairings = {k: v for k, v in self.pairings.items() if v[0] > monotonic()}
         if len(self.pairings) >= 16:
@@ -236,26 +287,43 @@ class Auth:
         return code
 
     def redeem(self, code: str, remember: bool) -> str:
+        if self.mode == "ssh":
+            raise HTTPException(403, "当前仅允许 SSH 认证。")
         self._check_attempts()
         entry = self.pairings.pop(self.digest(code, "pairing"), None)
         if not entry or entry[0] <= monotonic():
             self.failed.append(monotonic())
             raise HTTPException(401, "配对码无效或已过期。")
         self.failed.clear()
-        return self._issue(entry[1], entry[2], remember)
+        return self._issue(entry[1], entry[2], remember, "pairing")
+
+    def issue_ssh(self) -> str:
+        principal = self.ssh_principal()
+        if self.mode != "ssh" or principal is None or principal[0] == 0:
+            raise HTTPException(403, "SSH 本机身份无法核验。")
+        return self._issue("owner", "SSH browser", False, "ssh", principal)
 
     def devices(self) -> list[dict]:
         with self.db() as conn:
             return [
-                dict(id=r[0], label=r[1], role=r[2], createdAt=r[3])
+                dict(
+                    id=r[0],
+                    label=r[1],
+                    role=r[2],
+                    createdAt=r[3],
+                    authMethod=r[4],
+                    linuxUid=r[5],
+                    linuxUser=r[6],
+                )
                 for r in conn.execute(
-                    "SELECT id,label,role,created FROM devices WHERE revoked=0 ORDER BY created DESC LIMIT 100"
+                    "SELECT id,label,role,created,auth_method,unix_uid,unix_user FROM devices WHERE revoked=0 AND (auth_method='ssh')=? ORDER BY created DESC LIMIT 100",
+                    (self.mode == "ssh",),
                 )
             ]
 
     def device_active(self, device: str) -> bool:
         with self.db() as conn:
-            if not conn.execute("SELECT 1 FROM devices WHERE id=? AND revoked=0", (device,)).fetchone():
+            if self._identity_for_device(conn, device) is None:
                 return False
             return any(
                 d == device and expires > monotonic() for expires, d in self.sessions.values()

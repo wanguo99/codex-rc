@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { request, type ApiSchema } from './api'
 import { copyText } from './markdown'
 type Device = ApiSchema<'DeviceView'>
+defineProps<{ sshOnly?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const items = ref<Device[]>([]),
   current = ref(''),
@@ -72,10 +73,13 @@ onMounted(refresh)
               {{ roleNames[d.role] ?? d.role }} ·
               {{ d.id === current ? '当前设备' : new Date(d.createdAt * 1000).toLocaleDateString() }}
             </p>
+            <p v-if="d.authMethod === 'ssh'" class="muted small">
+              SSH · Linux {{ d.linuxUser }} (UID {{ d.linuxUid }})
+            </p>
           </div>
           <button v-if="d.id !== current" class="outline" @click="revoke(d.id)">撤销</button>
         </div>
-        <form class="pair-form" @submit.prevent="pair">
+        <form v-if="!sshOnly" class="pair-form" @submit.prevent="pair">
           <h3>配对其他设备</h3>
           <label>设备名称<input v-model="label" maxlength="80" placeholder="例如：手机" required /></label
           ><label
@@ -86,7 +90,11 @@ onMounted(refresh)
             </select></label
           ><button class="primary" :disabled="busy || !label.trim()">生成一次性配对码</button>
         </form>
-        <div v-if="code" class="pair-result">
+        <p v-if="sshOnly" class="muted small">
+          SSH-only 模式不提供设备配对；浏览器使用已认证的当前 Linux 用户通道。撤销浏览器设备不会终止 SSH
+          隧道。
+        </p>
+        <div v-if="!sshOnly && code" class="pair-result">
           <p>仅在可信设备的配对登录页面输入。5 分钟有效，只能使用一次。</p>
           <code>{{ code }}</code><button class="outline" @click="copyText(code)">复制配对码</button>
         </div>

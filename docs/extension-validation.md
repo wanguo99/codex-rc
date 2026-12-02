@@ -190,3 +190,9 @@
 ### 手机输入框聚焦缩放
 
 移动布局和触控设备（含横屏）统一将文本输入、文本域及下拉控件调整至 16px，避免移动 WebKit 因小字体聚焦自动放大。保留原 viewport 配置、用户主动双指缩放及 visualViewport 软键盘高度适配，不强制锁定页面比例。前端类型、格式、生产构建及 Chromium、Firefox、WebKit 全量模拟回归通过，新增检查 320px 输入、搜索、状态与目录筛选字号，模拟键盘缩短视口、输入后失焦恢复视口和无横向溢出；模拟浏览器回归不等同真机 iOS 键盘测试。6201 仅更新前端静态构建。
+
+### SSH-only 认证与私有传输
+
+按用户不保留一次性网页认证的要求，实现无挑战流程的 SSH-only 模式：仅使用原生 OpenSSH 密码或密钥登录后的 StreamLocal 转发，RC HTTPS 绑定同 UID 的私有 Unix Socket（0700 父目录、0600 Socket），HTTP 解析前核验内核 peer UID；会话初始化及后续身份确认绑定实际连接、代理用户和 Codex Socket 所有权。浏览器自动建立内部设备 Cookie，SSH 模式拒绝访问口令/配对及旧认证 Cookie，设备页显示 Linux UID/用户名；不上传或处理 SSH 密码/私钥，不执行 shell、不修改 sshd。既有公开 TCP 6201 部署保留原受认证模式，切换需明确配置，防止访问中断及无认证公开。
+
+验收：82 项 Python 测试、Ruff、前端类型/格式/生产构建、OpenAPI 和生成类型无漂移、Chromium/Firefox/WebKit 完整模拟回归通过。新增真实隔离 TLS-over-Unix HTTP 与 WebSocket 集成、私有路径冲突/权限、无匹配 transport 拒绝、旧认证与 UID 失效、自动浏览器进入及退出重连、SSH 模式无口令/配对 UI；不使用或测试真实 SSH 账号密码、私钥、系统级 SSH 策略，不启动额外真实 Codex 后台。原生 SSH 客户端/服务器连接方法取决于用户实际 sshd 配置；端到端真实 SSH 登录仍待用户选择传输方式后验收。

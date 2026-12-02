@@ -1,22 +1,43 @@
-# SSH 连接认证方案
+# SSH-only 认证与访问
 
-Codex RC 可与 Linux 现有 OpenSSH 服务配合，而不是自行实现 SSH Server 或将通用 Shell 接入网页。SSH 和 Web 设备身份是两个安全边界。
+Codex RC 支持 **SSH-only 私有通道模式**，在 Linux 的原有 OpenSSH 服务完成认证后直接进入网页。该模式不提供网页口令、一次性网页登录/配对码、私钥上传或通用 Shell，也不运行第二个 SSH Server。
 
-## 推荐：SSH 私网转发 + RC Web 认证
+## 认证及权限边界
 
-在受信客户端使用已核验主机密钥的 OpenSSH 连接，客户端私钥留在本地，远端使用现有 `sshd` 的公钥/证书认证。匿名公网访问不是必须条件。RC 仍监听 `127.0.0.1:6201`，保持 TLS、Origin 检查、独立设备权限及撤销。
+- SSH 客户端使用服务器已有的 OpenSSH 认证。密码、密钥、SSH Agent 或证书能否使用，由管理员配置的 sshd 策略决定；RC 不收集、转发或保存这些凭证。
+- RC 以目标 Codex CLI 相同的非 root Linux 用户运行。Web 服务仅绑定该用户私有目录（0700）中的 Unix Socket（0600），不监听 TCP；HTTP 连接和 WebSocket 升级前核验 Linux 内核的 SO_PEERCRED UID，拒绝其他 UID 与 TCP 连接。
+- 只有服务进程 UID、Web Socket 所有者与 Codex 控制 Socket 所有者一致时才初始化 SSH 浏览器身份；不信任客户端提供的用户名、UID、来源 IP 或转发 HTTP 头，不使用 sudo、setuid 或跨账户代理。
+- 已通过 SSH 认证的浏览器会自动初始化可撤销的短期 HttpOnly Secure Cookie，用于设备请求限流、操作 ID 与审计归属。这不是另一次用户认证，不需要填写任何网页凭证。旧 RC 口令与设备配对 API 在本模式返回拒绝，旧凭证也不能登录。
+- 同 UID 的本地进程与 SSH 会话处于同一信任边界，不能把此接口经 FRPC、反向代理、socat 等无认证转发公开到网络。RC 使用代理进程实际 Linux 身份和 Codex 原有授权策略，不提升系统权限或改变 Codex 沙箱/审批设置。
+
+## 启动与连接
+
+本模式需要显式配置，旧部署不会在升级时突然失去公开访问能力。已有私有配置目录、TLS 证书和内部会话摘要密钥仍需保留，内部密钥不用于网页登录。
+
+在运行 RC 的 Linux 用户的服务环境中设置：
+
+```bash
+export CODEX_RC_AUTH_MODE=ssh
+export CODEX_RC_ORIGINS=https://localhost:6201,https://127.0.0.1:6201
+```
+
+默认私有 Web Socket 为 `~/.config/codex-rc/web-6201.sock`（使用配置目录及端口决定文件名）；可通过 `CODEX_RC_SSH_WEB_SOCKET` 指定已有私有目录下的绝对路径。使用安装版 systemd 用户服务时，在既有 `service.env` 配置相同变量并仅重启 RC 服务。不要启动第二个 Codex Daemon，不修改 sshd、FRPC 或系统防火墙配置。
+
+客户端应使用 OpenSSH 原生 StreamLocal 转发，远程 Socket 路径必须是服务器上该 Linux 用户自己的绝对路径：
 
 ```bash
 ssh -N -T -o ExitOnForwardFailure=yes \
-  -L 127.0.0.1:6201:127.0.0.1:6201 <linux账号>@<服务器域名>
+  -L 127.0.0.1:6201:/home/<linux用户>/.config/codex-rc/web-6201.sock \
+  <linux用户>@<服务器域名>
 ```
 
-随后访问 `https://localhost:6201`（证书必须包含实际访问名称并已受信，服务的 `CODEX_RC_ORIGINS` 必须包含相应 HTTPS Origin）。本地端口被占用时显式解决冲突或选定客户端端口并配置对应 Origin，服务器端保持 6201。不要关闭主机密钥校验、将私钥上传至 RC 或无条件忽略 TLS 警告。手机可使用可信 VPN/SSH 客户端的本地转发，仍在浏览器操作 RC；普通网页本身不实现 SSH 客户端。
+然后在客户端浏览器打开 `https://localhost:6201`，无需再次登录。按实际 SSH 客户端配置使用密码或密钥（例如本机既有 SSH Agent 或 `-i <本地私钥文件>`）。保持主机密钥校验和 HTTPS 证书校验；证书必须包含浏览器访问的名称并由客户端信任。不要上传私钥、关闭主机密钥校验或忽略 TLS 警告。
 
-SSH 的成功认证表示该 SSH 连接的 Linux 身份经过验证；HTTP 转发本身不携带可验证的 SSH 用户身份，因此 **不能将源地址为 loopback 或一个任意 HTTP 头当作 SSH 登录证明**。继续使用 RC 口令或设备配对 Cookie，分别管理访问与操作权限。SSH-only 部署可选择关闭 RC 的外部映射，但不自动修改当前开发 FRPC、`sshd`、防火墙或系统全局配置。
+SSH-only 模式下服务器不再提供 TCP 6201 页面；6201 是客户端隧道的本地访问端口。SSH 客户端必须支持远端 Unix Socket 转发（服务器需允许 StreamLocal 转发）；手机可使用具备此能力的原生 SSH 客户端。若客户端已占用本地 6201，需要选择并显式配置其他客户端端口/HTTPS Origin，服务端不自动回退端口。关闭 SSH 隧道后浏览器不能访问服务；浏览器退出或撤销单一设备不会终止独立 SSH 连接或 Codex 任务。
 
-## 后续可选：Web 公钥签名登录
+## HTTP 契约与兼容
 
-如果需要在 Web 登录时直接使用现有 SSH 公钥作为身份，需要单独设计受审计的登录协议，而非让浏览器建立裸 SSH、上传私钥或传送 Linux 密码。可研究标准化的签名挑战/身份系统（例如可靠的 WebAuthn 平台认证），或使用经签名的短期可信身份中继。设计须包含一次性挑战、有效期、服务/设备绑定、重放拒绝、密钥登记与撤销、最小账户映射、审计、恢复机制及独立安全验收；不直接将任意 `authorized_keys` 映射为 RC 所有者权限。
-
-当前第一项可复用现有配置部署，无需新 RPC 或浏览器扩展。第二项尚未实施、不能宣传为已支持；需独立需求与安全评估后再纳入发布。当前 6201 服务保持原 HTTPS 和 Web 身份配置，不改变现有访问方式。
+- `GET /api/v1/auth/session` 返回当前 `authMode`；SSH 模式的浏览器自动调用 `POST /api/v1/auth/ssh`（空请求体），由已认证 Unix transport 创建会话。客户端无法指定目标 SSH 主机、用户或凭证。
+- 已认证 SSH 设备提供实际 `linuxUid`、`linuxUser` 与 `authMethod: ssh`；设备管理隐藏配对入口。撤销浏览器设备可阻止其旧 Cookie，但同 UID 的有效 SSH 通道可以重新进入。
+- 历史 `CODEX_RC_AUTH_MODE=token` 模式继续受原 RC 私有口令/配对认证保护，用于既有公网部署迁移；该模式不会接受 SSH 初始化请求。SSH-only 模式禁用旧认证，不混用两种方式。
+- 两种模式均保留 Origin 校验、TLS、HTTP v1 与事件流、当前账户/会话允许列表、操作 ID、人工审批和设备审计。当前实现不提供把任意互联网 HTTP 请求视为 SSH 身份的模式。

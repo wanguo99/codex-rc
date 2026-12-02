@@ -142,7 +142,9 @@ codex resume --remote unix:// <会话ID>
 | `CODEX_RC_THREAD_ALLOWLIST` | 逗号分隔的可访问会话 ID；联调限定测试会话，明确授权后可设为空以扫描当前用户的全部已加载独立会话 |
 | `CODEX_RC_ORIGINS` | 精确允许的 HTTPS 浏览器来源，逗号分隔 |
 | `CODEX_RC_CONFIG_DIR` | 私有配置目录，默认 `~/.config/codex-rc` |
-| `CODEX_RC_TOKEN_FILE` | 访问口令文件（0600） |
+| `CODEX_RC_TOKEN_FILE` | 私有访问口令/内部会话摘要密钥文件（0600，SSH-only 模式不用于网页登录） |
+| `CODEX_RC_AUTH_MODE` | `ssh`：仅 SSH 私有 Unix 通道；`token`：兼容既有 RC 口令部署 |
+| `CODEX_RC_SSH_WEB_SOCKET` | SSH-only 模式的绝对私有 Web Socket 路径，默认配置目录的 `web-6201.sock` |
 | `CODEX_RC_TLS_CERT`、`CODEX_RC_TLS_KEY` | TLS 证书及私钥文件 |
 | `CODEX_RC_SOCKET` | 共享后台 Unix Socket；默认根据 `CODEX_HOME` 查找 |
 | `CODEX_RC_PORT` | 服务监听端口，默认 6201 |
@@ -258,7 +260,7 @@ R1 在既有候选版基础上增加会话内已加载消息查找、逐条提�
 
 ## SSH 私网连接
 
-可使用 Linux 已有 OpenSSH 公钥认证和本地端口转发访问 RC，仍保留独立 Web 设备身份、HTTPS 与授权校验。详见 [SSH 连接认证方案](docs/ssh-access.md)。不上传 SSH 私钥、不暴露通用远程 Shell；直接使用 SSH 密钥进行网页登录作为单独设计事项。
+支持显式 `CODEX_RC_AUTH_MODE=ssh` 的 SSH-only 模式：SSH 通过服务器原有密码或密钥策略认证，随后经同 UID 的私有 Unix Web Socket 直接打开 HTTPS 页面，不需要网页口令、一次性挑战或配对码，不上传私钥。该模式不监听服务器 TCP 6201，核验 Linux 内核 peer UID 与 Codex Socket 所有权；旧认证 API 及旧 Cookie 在此模式不可用。详见 [SSH-only 认证与访问](docs/ssh-access.md)。既有 `token` 部署保留原有安全认证，不会在升级时自动切换或开放未认证的公网入口。
 
 ## 安全设计
 

@@ -173,6 +173,11 @@ pre {
   letter-spacing: -0.04em;
   margin: 7px 0 9px;
 }
+.ssh-reconnect {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+}
 .login-card form {
   display: grid;
   gap: 11px;
