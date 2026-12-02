@@ -24,6 +24,7 @@ class ThreadSummary(BaseModel):
     contextRemainingPercent: int | None = None
     updatedAt: int | float
     lastInputAt: float | None = None
+    recencyAt: float | None = None
     lastMessage: Preview | None = None
     lastAgentVersion: str | None = None
     status: str | None = None

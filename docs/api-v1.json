@@ -1164,6 +1164,17 @@
             ],
             "title": "Reasoningeffort"
           },
+          "recencyAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recencyat"
+          },
           "serviceTier": {
             "anyOf": [
               {
@@ -1393,6 +1404,17 @@
               }
             ],
             "title": "Reasoningeffort"
+          },
+          "recencyAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recencyat"
           },
           "serviceTier": {
             "anyOf": [
@@ -3337,7 +3359,7 @@
             "required": false,
             "schema": {
               "default": "loaded",
-              "pattern": "^(loaded|history|archived)$",
+              "pattern": "^(loaded|history|archived|catalog)$",
               "title": "Kind",
               "type": "string"
             }

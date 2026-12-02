@@ -150,6 +150,16 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
                 history_requests[device] -= 1
 
     @asynccontextmanager
+    async def read_slot(identity: Identity, ident: str):
+        if not manager.allowed(ident):
+            raise HTTPException(404, "会话不在授权范围内。")
+        async with history_slot(identity):
+            try:
+                yield
+            except KeyError:
+                raise HTTPException(404, "会话或内容不可用、不属于当前账户或不在授权范围内。") from None
+
+    @asynccontextmanager
     async def lifespan(app: FastAPI):
         push_task = None
         if autostart:
@@ -513,14 +523,17 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     @app.get("/api/v1/threads", response_model=SavedPage)
     async def catalog(
         request: Request,
-        kind: str = Query(default="loaded", pattern="^(loaded|history|archived)$"),
+        kind: str = Query(default="loaded", pattern="^(loaded|history|archived|catalog)$"),
         cursor: str | None = Query(default=None, max_length=8192),
         search: str = Query(default="", max_length=200),
     ):
-        require_auth(request)
+        identity = require_auth(request)
         if kind == "loaded":
             return {"threads": manager.state()["threads"], "nextCursor": None}
-        return await manager.saved_threads(cursor, search, archived=kind == "archived")
+        async with history_slot(identity):
+            return await manager.saved_threads(
+                cursor, search, archived=kind == "archived", catalog=kind == "catalog"
+            )
 
     @app.get("/api/v1/saved-threads", response_model=SavedPage)
     @app.get("/api/saved-threads", response_model=SavedPage)
@@ -597,8 +610,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         cursor: str | None = Query(default=None, max_length=8192),
     ):
         identity = require_auth(request)
-        thread(ident)
-        async with history_slot(identity):
+        async with read_slot(identity, ident):
             return await manager.earlier_items(ident, turn_id, anchor, cursor)
 
     @app.get("/api/v1/threads/{ident}/items/{item_id}")
@@ -611,12 +623,8 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         offset: int = Query(default=0, ge=0, le=10000000),
     ):
         identity = require_auth(request)
-        thread(ident)
-        try:
-            async with history_slot(identity):
-                return await manager.item_content(ident, turnId, item_id, field, offset)
-        except KeyError:
-            raise HTTPException(404, "内容不可用。") from None
+        async with read_slot(identity, ident):
+            return await manager.item_content(ident, turnId, item_id, field, offset)
 
     @app.get("/api/v1/threads/{ident}/queue")
     async def list_queue(ident: str, request: Request):
@@ -715,8 +723,14 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         itemLimit: int | None = Query(default=None, ge=1, le=TRANSCRIPT_MAX_PAGE_SIZE),
         view: Literal["all", "messages"] = "all",
     ):
-        require_auth(request)
-        return thread(ident).detail(itemLimit, view == "messages")
+        identity = require_auth(request)
+        try:
+            live = manager.require(ident)
+        except KeyError:
+            async with read_slot(identity, ident):
+                scope = await manager.read_scope(ident)
+                return scope.state.detail(itemLimit, view == "messages")
+        return live.detail(itemLimit, view == "messages")
 
     @app.post("/api/v1/threads/{ident}/fork", response_model=OperationResponse)
     async def fork_thread(ident: str, body: ForkBody, request: Request):
@@ -744,8 +758,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     @app.post("/api/v1/threads/{ident}/history-search", response_model=HistorySearchPage)
     async def search_history(ident: str, body: SearchBody, request: Request):
         identity = require_auth(request)
-        thread(ident)
-        async with history_slot(identity):
+        async with read_slot(identity, ident):
             return await history_search.page(ident, body.query, body.cursor)
 
     @app.get("/api/v1/threads/{ident}/transcript", response_model=TranscriptPage)
@@ -757,8 +770,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         view: Literal["all", "messages"] = "all",
     ):
         identity = require_auth(request)
-        thread(ident)
-        async with history_slot(identity):
+        async with read_slot(identity, ident):
             return await manager.transcript(ident, cursor, limit, view)
 
     @app.get("/api/v1/threads/{ident}/turns/{turn_id}/activity", response_model=ActivityPage)
@@ -770,8 +782,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         limit: int = Query(default=TRANSCRIPT_PAGE_SIZE, ge=1, le=TRANSCRIPT_MAX_PAGE_SIZE),
     ):
         identity = require_auth(request)
-        thread(ident)
-        async with history_slot(identity):
+        async with read_slot(identity, ident):
             return await manager.turn_activity(ident, turn_id, cursor, limit)
 
     @app.get("/api/v1/threads/{ident}/interactions")
@@ -787,8 +798,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         ident: str, request: Request, cursor: str | None = Query(default=None, max_length=8192)
     ):
         identity = require_auth(request)
-        thread(ident)
-        async with history_slot(identity):
+        async with read_slot(identity, ident):
             return await manager.history(ident, cursor)
 
     @app.post("/api/v1/threads/{ident}/messages", response_model=OperationResponse)

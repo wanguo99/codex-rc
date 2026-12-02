@@ -200,12 +200,35 @@ try {
     status: 'notLoaded',
     attached: false,
     canSend: false,
-    turns: [],
+    lastInputAt: null,
+    recencyAt: 25,
+    turns: [
+      {
+        id: 'restored-turn',
+        status: 'completed',
+        items: [
+          ...Array.from({ length: 32 }, (_, i) => ({
+            id: 'cold-' + i,
+            type: 'agentMessage',
+            text: 'Saved earlier ' + i,
+          })),
+          { id: 'restored-item', type: 'agentMessage', text: 'Original saved history' },
+          {
+            id: 'cold-command',
+            type: 'commandExecution',
+            text: 'Saved fixture execution',
+            output: 'Synthetic output',
+          },
+        ],
+      },
+    ],
     pending: [],
     historyCursor: null,
   }
   const savedTwo = {
     ...meta('saved-two', 'Saved session beta', null),
+    lastInputAt: null,
+    recencyAt: 20,
     status: 'notLoaded',
     attached: false,
     canSend: false,
@@ -217,6 +240,8 @@ try {
     archived = [],
     deleteCount = 0,
     modelUpdates = 0
+  const catalogCalls = []
+  const findThread = (id) => threads.find((t) => t.id === id) ?? [savedOne, savedTwo].find((t) => t.id === id)
   const transcriptCalls = []
   const activityCalls = []
   let nativePageLag = 0
@@ -274,6 +299,36 @@ try {
       if (!threads.includes(third)) threads.push(third)
       invalidate()
       data = { total: 3, added: 1, removed: 0, unreadable: 0 }
+    } else if (path === '/api/v1/threads' && new URL(req.url()).searchParams.get('kind') === 'catalog') {
+      const params = new URL(req.url()).searchParams
+      const search = params.get('search')
+      const cursor = params.get('cursor')
+      catalogCalls.push({ search, cursor })
+      const eligible = [savedOne, savedTwo].filter(
+        (t) => !archived.some((a) => a.id === t.id) && !(t.id === savedOne.id && deleteCount),
+      )
+      const rows = search
+        ? [...threads, ...eligible].filter((t) =>
+            (t.title + ' ' + t.id).toLowerCase().includes(search.toLowerCase()),
+          )
+        : cursor === 'catalog-last'
+          ? eligible.filter((t) => t.id === savedTwo.id)
+          : cursor === 'catalog-middle'
+            ? []
+            : [...threads, ...eligible.filter((t) => t.id === savedOne.id)]
+      data = {
+        threads: [
+          ...new Map(
+            rows.map(({ turns: _turns, pending: _pending, historyCursor: _cursor, ...t }) => [t.id, t]),
+          ).values(),
+        ],
+        nextCursor:
+          search || cursor === 'catalog-last'
+            ? null
+            : cursor === 'catalog-middle'
+              ? 'catalog-last'
+              : 'catalog-middle',
+      }
     } else if (path === '/api/saved-threads') {
       const q = new URL(req.url()).searchParams
       const term = q.get('search')
@@ -293,13 +348,7 @@ try {
         status: 'idle',
         attached: true,
         canSend: true,
-        turns: [
-          {
-            id: 'restored-turn',
-            status: 'completed',
-            items: [{ type: 'agentMessage', id: 'restored-item', text: 'Original saved history' }],
-          },
-        ],
+        turns: savedOne.turns,
       }
       threads.push(restored)
       invalidate()
@@ -497,7 +546,7 @@ try {
         id = parts.at(-4),
         turnId = parts.at(-2)
       activityCalls.push({ id, turnId })
-      const t = threads.find((t) => t.id === id).turns.find((t) => t.id === turnId)
+      const t = findThread(id).turns.find((t) => t.id === turnId)
       data = { items: t.items.filter((item) => !isMessage(item)).slice(-30), nextCursor: null }
     } else if (path.endsWith('/transcript')) {
       const id = path.split('/').at(-2),
@@ -508,7 +557,7 @@ try {
       assert.equal(params.get('view'), 'messages')
       if (!cursor) assert.equal(limit, 30)
       transcriptCalls.push({ id, cursor, limit })
-      const t = threads.find((t) => t.id === id)
+      const t = findThread(id)
       if (t === first && first.turns[0] === live) {
         data = cursor
           ? {
@@ -546,11 +595,14 @@ try {
       invalidate()
       data = { accepted: true }
     } else if (path.startsWith('/api/threads/') || path.startsWith('/api/v1/threads/')) {
-      data = threads.find((t) => t.id === path.split('/').pop())
+      data = findThread(path.split('/').pop())
       if (data && path.startsWith('/api/v1/threads/')) {
         assert.equal(new URL(req.url()).searchParams.get('itemLimit'), '30')
         assert.equal(new URL(req.url()).searchParams.get('view'), 'messages')
-        data = { ...data, turns: groupRows(messageRows(data.turns).slice(-30)) }
+        data = {
+          ...data,
+          turns: data.status === 'notLoaded' ? [] : groupRows(messageRows(data.turns).slice(-30)),
+        }
       }
     } else {
       await route.fulfill({ status: 404, json: { detail: 'fixture not found' } })
@@ -671,7 +723,10 @@ try {
     console.error('Fixture startup state:', (await page.locator('body').innerText()).slice(0, 500))
     throw error
   }
-  assert.equal(await page.locator('.thread-row').count(), 2)
+  await row('Saved session alpha').waitFor()
+  assert.equal(await page.locator('.thread-row').count(), 3)
+  assert.equal(resumeCount, 0)
+  assert.equal(await row('Saved session alpha').count(), 1)
   await assertManagementToolbar()
   await assertFilterLayout()
   assert.equal(
@@ -680,10 +735,17 @@ try {
     'Restricted scope must not show creation',
   )
   await page.getByRole('button', { name: '扫描会话' }).click()
-  await page.locator('.scan-notice').getByText('扫描完成：3 个会话，新增 1 个').waitFor()
+  await page
+    .locator('.scan-notice')
+    .getByText('扫描完成：4 个已显示会话，3 个后台已加载（还有更多历史）')
+    .waitFor()
   await row('Session three').waitFor()
   const idsInOrder = () =>
-    page.locator('.thread-entry').evaluateAll((rows) => rows.map((r) => r.dataset.threadId))
+    page
+      .locator('.thread-entry')
+      .evaluateAll((rows) =>
+        rows.map((r) => r.dataset.threadId).filter((id) => ['one', 'two', 'three'].includes(id)),
+      )
   assert.deepEqual(await idsInOrder(), ['two', 'one', 'three'])
   third.updatedAt = Date.now() / 1000 + 999
   third.lastAgentVersion = 'new-agent'
@@ -696,31 +758,39 @@ try {
   invalidate()
   await page.waitForFunction(
     () =>
-      [...document.querySelectorAll('.thread-entry')].map((e) => e.dataset.threadId).join(',') ===
-      'two,three,one',
+      [...document.querySelectorAll('.thread-entry')]
+        .map((e) => e.dataset.threadId)
+        .filter((id) => ['one', 'two', 'three'].includes(id))
+        .join(',') === 'two,three,one',
   )
   third.needsAttention = false
   third.pendingCount = 0
   invalidate()
   await page.waitForFunction(
     () =>
-      [...document.querySelectorAll('.thread-entry')].map((e) => e.dataset.threadId).join(',') ===
-      'two,one,three',
+      [...document.querySelectorAll('.thread-entry')]
+        .map((e) => e.dataset.threadId)
+        .filter((id) => ['one', 'two', 'three'].includes(id))
+        .join(',') === 'two,one,three',
   )
   third.lastInputAt = 300
   invalidate()
   await page.waitForFunction(
     () =>
-      [...document.querySelectorAll('.thread-entry')].map((e) => e.dataset.threadId).join(',') ===
-      'two,three,one',
+      [...document.querySelectorAll('.thread-entry')]
+        .map((e) => e.dataset.threadId)
+        .filter((id) => ['one', 'two', 'three'].includes(id))
+        .join(',') === 'two,three,one',
   )
   third.lastInputAt = 50
   third.lastAgentVersion = null
   invalidate()
   await page.waitForFunction(
     () =>
-      [...document.querySelectorAll('.thread-entry')].map((e) => e.dataset.threadId).join(',') ===
-      'two,one,three',
+      [...document.querySelectorAll('.thread-entry')]
+        .map((e) => e.dataset.threadId)
+        .filter((id) => ['one', 'two', 'three'].includes(id))
+        .join(',') === 'two,one,three',
   )
 
   const dragHandle = page.getByRole('button', { name: '拖动排序 Session three' })
@@ -735,8 +805,10 @@ try {
   await page.mouse.up()
   await page.waitForFunction(
     () =>
-      [...document.querySelectorAll('.thread-entry')].map((e) => e.dataset.threadId).join(',') ===
-      'two,three,one',
+      [...document.querySelectorAll('.thread-entry')]
+        .map((e) => e.dataset.threadId)
+        .filter((id) => ['one', 'two', 'three'].includes(id))
+        .join(',') === 'two,three,one',
   )
   const persistedOrder = await page.evaluate(
     () => JSON.parse(localStorage.getItem('codex-rc.ui.v1')).manualOrder,
@@ -746,8 +818,10 @@ try {
   await page.keyboard.press('ArrowDown')
   await page.waitForFunction(
     () =>
-      [...document.querySelectorAll('.thread-entry')].map((e) => e.dataset.threadId).join(',') ===
-      'two,one,three',
+      [...document.querySelectorAll('.thread-entry')]
+        .map((e) => e.dataset.threadId)
+        .filter((id) => ['one', 'two', 'three'].includes(id))
+        .join(',') === 'two,one,three',
   )
   await page.getByRole('button', { name: '恢复自动排序' }).click()
   assert.equal(await page.getByRole('button', { name: '恢复自动排序' }).count(), 0)
@@ -1211,28 +1285,71 @@ try {
   await page.locator('.back').click()
   await row('Session two').waitFor()
   assert.equal(answerCount, 4)
-  // Cold-session flow: browse saved threads without activating any, copy the original ID, then explicitly resume one.
+  // The default directory includes cold history. Filtering, grouping, preview and
+  // pagination are read-only; recovery is an explicit action on the original ID.
   await page.setViewportSize({ width: 1280, height: 800 })
+  await tab('全部').click()
+  await row('Saved session alpha').waitFor()
+  assert.equal(await row('Saved session alpha').count(), 1)
   await tab('历史').click()
-  const savedCard = page.locator('.saved-entry').filter({ hasText: 'Saved session alpha' })
-  await savedCard.waitFor()
+  assert.equal(await row('Session one').count(), 0)
+  const coldRow = row('Saved session alpha')
+  await coldRow.waitFor()
   await groupFilterSelect.selectOption({ label: 'Development' })
-  await savedCard.waitFor({ state: 'detached' })
-  await page.getByText('分组筛选基于已加载历史，可继续加载更多历史。').waitFor()
+  await coldRow.waitFor({ state: 'detached' })
   await groupFilterSelect.selectOption('ungrouped')
-  await savedCard.waitFor()
+  await coldRow.waitFor()
   await groupFilterSelect.selectOption('')
   assert.equal(resumeCount, 0)
-  await savedCard.getByRole('button', { name: '复制 ID' }).click()
+  await entry('Saved session alpha').getByRole('button', { name: '管理 Saved session alpha' }).click()
+  await page.getByRole('button', { name: '复制会话 ID', exact: true }).click()
   await assertClipboard('saved-one')
-  await page.getByRole('button', { name: /加载更多历史会话/ }).click()
-  await page.locator('.saved-entry').filter({ hasText: 'Saved session beta' }).waitFor()
-  await page.getByRole('textbox', { name: '搜索会话' }).fill('alpha')
-  await page.locator('.saved-entry').filter({ hasText: 'Saved session beta' }).waitFor({ state: 'detached' })
-  await savedCard.locator('.restore-button').click()
+  await coldRow.click()
+  await page.getByText('Original saved history', { exact: true }).waitFor()
+  await page.locator('.cold-composer').waitFor()
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-cold-preview.png' })
+  assert.equal(await page.locator('.composer textarea').count(), 0)
+  assert.equal(resumeCount, 0)
+  assert.equal(await page.locator('.transcript .message').count(), 30)
+  // Scrolling to the top also triggers the existing lazy-page path. Do not
+  // race the auto-page with Playwright's own scroll-to-click behavior.
+  await page.locator('.transcript').evaluate((el) => (el.scrollTop = 0))
+  await page.getByText('Saved earlier 0', { exact: true }).waitFor()
+  assert.equal(resumeCount, 0)
+  const searchBox = page.getByRole('textbox', { name: '搜索会话' })
+  await searchBox.fill('beta')
+  await row('Saved session beta').waitFor()
+  assert.ok(catalogCalls.some((call) => call.search === 'beta'))
+  await searchBox.fill('')
+  await page.getByRole('button', { name: /加载更多会话/ }).click()
+  await row('Saved session beta').waitFor()
+  await row('Saved session beta').click()
+  await page.locator('.cold-composer').waitFor()
+  // The original CLI may activate or unload the same ID while we are browsing.
+  const nativeActivated = { ...savedTwo, status: 'idle', attached: true, canSend: true }
+  threads.push(nativeActivated)
+  invalidate()
+  await page.locator('.composer textarea').waitFor()
+  assert.equal(resumeCount, 0)
+  await tab('全部').click()
+  assert.equal(await row('Saved session beta').count(), 1)
+  threads.splice(threads.indexOf(nativeActivated), 1)
+  invalidate()
+  await page.locator('.cold-composer').waitFor()
+  assert.equal(await row('Saved session beta').count(), 1)
+  assert.equal(resumeCount, 0)
+  await tab('历史').click()
+  await searchBox.fill('alpha')
+  await row('Saved session beta').waitFor({ state: 'detached' })
+  await coldRow.click()
+  await page.getByText('Original saved history', { exact: true }).waitFor()
+  await page.locator('.cold-composer').getByRole('button', { name: '恢复会话' }).click()
   await row('Saved session alpha').waitFor()
   await page.getByText('Original saved history', { exact: true }).waitFor()
+  await page.locator('.composer textarea').waitFor()
   assert.equal(resumeCount, 1)
+  assert.equal(await row('Saved session alpha').count(), 1)
   assert.equal(await page.locator('.chat-heading h2').innerText(), 'Saved session alpha')
   await page.getByRole('button', { name: '复制当前会话 ID' }).click()
   await assertClipboard('saved-one')

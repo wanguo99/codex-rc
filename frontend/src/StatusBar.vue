@@ -23,6 +23,7 @@ const props = defineProps<{
   thread: ThreadSummary
   connected: boolean
   canChange: boolean
+  readOnly?: boolean
   epoch?: string
   usageRevision?: number
   fields?: StatusField[]
@@ -150,7 +151,7 @@ async function save() {
   }
 }
 watch(
-  () => [props.thread.id, props.epoch, props.connected],
+  [() => props.thread.id, () => props.epoch, () => props.connected, () => props.readOnly],
   () => {
     generation++
     panel.value = null
@@ -170,7 +171,7 @@ onBeforeUnmount(() => clearInterval(timer))
       ><button
         v-if="field === 'model'"
         class="status-control model-control"
-        :disabled="!connected"
+        :disabled="!connected || readOnly"
         @click="open('model')"
       >
         {{ thread.model ?? '模型未知' }}

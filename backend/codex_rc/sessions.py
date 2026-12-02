@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
+from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic
 from uuid import UUID, uuid4
@@ -49,6 +50,14 @@ __all__ = [
 ]
 
 log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ReadScope:
+    state: ThreadState
+    epoch: str
+    removed_at: int
+    live: bool
 
 
 class SessionManager:
@@ -127,6 +136,45 @@ class SessionManager:
         ):
             raise KeyError(ident)
         return s
+
+    async def read_scope(self, ident: str) -> ReadScope:
+        """Authorize a read without subscribing to, or waking, a saved thread."""
+        if not self.allowed(ident):
+            raise KeyError(ident)
+        epoch, removed = self.epoch, self.removed_at.get(ident, 0)
+        try:
+            live = self.require(ident)
+        except KeyError:
+            live = None
+        if live is not None and live.metadata.get("status", {}).get("type") != "notLoaded":
+            return ReadScope(live, epoch, removed, True)
+        rpc = self.ensure_connected()
+        params = self.saved_params(ident=ident)
+        params["useStateDbOnly"] = True
+        result = await rpc.call("thread/list", params)
+        if epoch != self.epoch or removed != self.removed_at.get(ident, 0):
+            raise Conflict("会话状态已变化。")
+        meta = next(
+            (
+                item
+                for item in result.get("data", [])
+                if item.get("id") == ident and self.eligible(item) and not item.get("ephemeral")
+            ),
+            None,
+        )
+        if meta is None:
+            raise KeyError(ident)
+        # Catalogue membership alone is never permission to send inputs or approve.
+        readonly = dict(meta, status={"type": "notLoaded"}, canAcceptDirectInput=False)
+        return ReadScope(ThreadState(ident, readonly), epoch, removed, False)
+
+    def validate_read(self, scope: ReadScope) -> None:
+        if (
+            scope.epoch != self.epoch
+            or scope.removed_at != self.removed_at.get(scope.state.id, 0)
+            or (scope.live and self.states.get(scope.state.id) is not scope.state)
+        ):
+            raise Conflict("会话状态已变化。")
 
     def event(self, msg: dict, seq: int) -> None:
         self.last_seq = max(self.last_seq, seq)
@@ -385,7 +433,9 @@ class SessionManager:
             params["searchTerm"] = search
         return params
 
-    async def saved_threads(self, cursor: str | None, search: str, archived: bool = False) -> dict:
+    async def saved_threads(
+        self, cursor: str | None, search: str, archived: bool = False, *, catalog: bool = False
+    ) -> dict:
         rpc = self.ensure_connected()
         search = search.strip()
         exact_id = None
@@ -398,6 +448,10 @@ class SessionManager:
             return {"threads": [], "nextCursor": None}
         params = self.saved_params(cursor, "" if exact_id else search, exact_id)
         params["archived"] = archived
+        if catalog:
+            # Match the native Agents overview's indexed metadata, without
+            # replaying rollouts or attaching every persisted thread.
+            params.update(sortKey="recency_at", useStateDbOnly=True, limit=100)
         epoch = self.epoch
         result = await rpc.call("thread/list", params)
         if epoch != self.epoch:
@@ -408,10 +462,16 @@ class SessionManager:
                 self.eligible(meta)
                 and (exact_id is None or meta["id"] == exact_id)
                 and not meta.get("ephemeral")
-                and (archived or meta.get("status", {}).get("type") == "notLoaded")
-                and meta["id"] not in self.states
+                and (catalog or archived or meta.get("status", {}).get("type") == "notLoaded")
+                and (catalog or meta["id"] not in self.states)
             ):
-                threads.append(ThreadState(meta["id"], meta).summary())
+                if catalog:
+                    # The live stream, not the catalog, authorizes live actions.
+                    # Cold metadata is deliberately passive even during scan races.
+                    readonly = dict(meta, status={"type": "notLoaded"}, canAcceptDirectInput=False)
+                    threads.append(ThreadState(meta["id"], readonly).summary())
+                else:
+                    threads.append(ThreadState(meta["id"], meta).summary())
         return {"threads": threads, "nextCursor": result.get("nextCursor")}
 
     async def resume_saved(self, ident: str) -> dict:
@@ -529,10 +589,9 @@ class SessionManager:
         return self.rpc
 
     async def history(self, ident: str, cursor: str | None) -> dict:
-        """Read-only pagination, always scoped to an already discovered live thread."""
-        self.require(ident)
+        """Read-only pagination of one authorized live or stored thread."""
+        scope = await self.read_scope(ident)
         rpc = self.ensure_connected()
-        epoch = self.epoch
 
         async def page(anchor: str | None, limit: int) -> dict:
             return await rpc.call(
@@ -560,23 +619,20 @@ class SessionManager:
             older = await page(cursor, HISTORY_PAGE_SIZE)
             entries, next_cursor = older.get("data", []), older.get("nextCursor")
         # Keep chronological order and tolerate a repeated anchor item.
-        if epoch != self.epoch or ident not in self.states:
-            raise Conflict("会话状态已变化。")
+        self.validate_read(scope)
         normalized = {turn["id"]: display_turn(turn) for turn in reversed(entries)}
         return {"turns": list(normalized.values()), "nextCursor": next_cursor}
 
     async def earlier_items(self, ident: str, turn_id: str, anchor: str | None, cursor: str | None):
-        state = self.require(ident)
+        scope = await self.read_scope(ident)
         rpc = self.ensure_connected()
-        epoch = self.epoch
         params = {"threadId": ident, "turnId": turn_id, "sortDirection": "desc", "limit": 50}
         if cursor:
             params["cursor"] = cursor
         elif anchor:
             params["cursor"] = {"type": "item", "itemId": anchor}
         result = await rpc.call("thread/items/list", params)
-        if epoch != self.epoch or self.states.get(ident) is not state:
-            raise Conflict("会话已变化。")
+        self.validate_read(scope)
         items = []
         for entry in reversed(result.get("data", [])):
             if entry.get("turnId") != turn_id:
@@ -597,9 +653,9 @@ class SessionManager:
         turn_id: str | None = None,
     ) -> dict:
         """A bounded visible-item page across turns, using the official opaque item cursor."""
-        state = self.require(ident)
+        scope = await self.read_scope(ident)
         rpc = self.ensure_connected()
-        epoch = self.epoch
+        state = scope.state
         entries = []
         seen_items = set()
         seen_cursors = {cursor} if cursor else set()
@@ -619,8 +675,7 @@ class SessionManager:
                     **({"turnId": turn_id} if turn_id else {}),
                 },
             )
-            if epoch != self.epoch or self.states.get(ident) is not state:
-                raise Conflict("会话状态已变化。")
+            self.validate_read(scope)
             raw = result.get("data", [])
             if len(raw) > limit - len(entries):
                 raise Conflict("后台返回的历史分页大小异常。")
@@ -696,14 +751,12 @@ class SessionManager:
         }
 
     async def item_content(self, ident: str, turn_id: str, item_id: str, field: str, offset: int):
-        state = self.require(ident)
+        scope = await self.read_scope(ident)
         rpc = self.ensure_connected()
-        epoch = self.epoch
         result = await rpc.call(
             "thread/items/read", {"threadId": ident, "turnId": turn_id, "itemIds": [item_id]}
         )
-        if epoch != self.epoch or self.states.get(ident) is not state:
-            raise Conflict("会话状态已变化。")
+        self.validate_read(scope)
         for entry in result.get("data", []):
             item = entry.get("item") or {}
             if entry.get("turnId") == turn_id and item.get("id") == item_id:

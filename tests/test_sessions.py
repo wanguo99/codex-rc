@@ -723,6 +723,80 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(m.rpc.call.call_args.args[1]["includedThreadIds"], [ident])
         self.assertNotIn("searchTerm", m.rpc.call.call_args.args[1])
 
+    async def test_catalog_is_passive_and_cold_reads_are_scoped(self):
+        m = self.manager(frozenset({T, OTHER}))
+        m.states[T] = ThreadState(T, metadata(T))
+        saved = metadata(OTHER, {"type": "notLoaded"}) | {"recencyAt": 123}
+        calls = []
+
+        async def rpc(method, params):
+            calls.append((method, params))
+            if method == "thread/list":
+                return {
+                    "data": [
+                        metadata(T),
+                        saved,
+                        metadata("outside"),
+                        metadata("child") | {"parentThreadId": T},
+                    ]
+                }
+            if method == "thread/items/list":
+                return {
+                    "data": [
+                        {
+                            "turnId": "cold-turn",
+                            "item": {"id": "msg", "type": "agentMessage", "text": "Fixture"},
+                        }
+                    ]
+                }
+            if method == "thread/items/read":
+                return {
+                    "data": [
+                        {
+                            "turnId": "cold-turn",
+                            "item": {"id": "msg", "type": "agentMessage", "text": "Fixture"},
+                        }
+                    ]
+                }
+            raise AssertionError(method)
+
+        m.rpc.call.side_effect = rpc
+        directory = await m.saved_threads(None, "", catalog=True)
+        self.assertEqual({row["id"] for row in directory["threads"]}, {T, OTHER})
+        cold = next(row for row in directory["threads"] if row["id"] == OTHER)
+        self.assertEqual(cold["recencyAt"], 123)
+        self.assertEqual(cold["status"], "notLoaded")
+        self.assertFalse(cold["canSend"])
+        self.assertTrue(calls[0][1]["useStateDbOnly"])
+        self.assertTrue(calls[0][1]["currentAccountOnly"])
+        self.assertEqual(calls[0][1]["sortKey"], "recency_at")
+        self.assertEqual(set(m.states), {T})
+        scope = await m.read_scope(OTHER)
+        self.assertFalse(scope.live)
+        self.assertFalse(scope.state.summary()["canSend"])
+        page = await m.transcript(OTHER, None, view="messages")
+        self.assertEqual(page["turns"][0]["items"][0]["text"], "Fixture")
+        item = await m.item_content(OTHER, "cold-turn", "msg", "text", 0)
+        self.assertEqual(item["text"], "Fixture")
+        from codex_rc.history_search import HistorySearch
+
+        matches = await HistorySearch(m).page(OTHER, "fixture", None)
+        self.assertEqual(matches["matches"][0]["itemId"], "msg")
+        self.assertEqual(set(m.states), {T})
+        with self.assertRaises(KeyError):
+            await m.send_message(OTHER, "Must not send", None)
+        before = len(calls)
+        with self.assertRaises(KeyError):
+            await m.transcript("outside", None)
+        self.assertEqual(len(calls), before)
+        m.event({"method": "thread/archived", "params": {"threadId": OTHER}}, 5)
+        with self.assertRaises(Conflict):
+            m.validate_read(scope)
+        m.rpc.request.assert_not_awaited()
+        self.assertTrue(
+            all(method in {"thread/list", "thread/items/list", "thread/items/read"} for method, _ in calls)
+        )
+
     async def test_resume_cold_thread_reuses_id_and_never_starts_a_turn(self):
         m = self.manager(frozenset({T}))
         m.rpc.call.return_value = {"data": [metadata(T, {"type": "notLoaded"})]}

@@ -1147,6 +1147,8 @@ export interface components {
       pendingUncertain: boolean
       /** Reasoningeffort */
       reasoningEffort?: string | null
+      /** Recencyat */
+      recencyAt?: number | null
       /** Servicetier */
       serviceTier?: string | null
       /** Source */
@@ -1206,6 +1208,8 @@ export interface components {
       pendingUncertain: boolean
       /** Reasoningeffort */
       reasoningEffort?: string | null
+      /** Recencyat */
+      recencyAt?: number | null
       /** Servicetier */
       serviceTier?: string | null
       /** Source */

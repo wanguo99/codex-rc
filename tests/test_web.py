@@ -212,6 +212,60 @@ class WebTests(unittest.TestCase):
         )
         self.manager.history.assert_awaited_once_with("test", "fixture")
 
+    def test_cold_catalog_and_transcript_without_resume(self):
+        self.manager.states.clear()
+        self.manager.connected = self.manager.synchronized = True
+        self.manager.rpc = AsyncMock()
+        meta = {
+            "id": "test",
+            "name": "Saved fixture",
+            "source": "cli",
+            "cwd": "/fixture",
+            "status": {"type": "notLoaded"},
+            "recencyAt": 100,
+            "canAcceptDirectInput": False,
+        }
+
+        async def rpc(method, params):
+            if method == "thread/list":
+                self.assertTrue(params["currentAccountOnly"])
+                self.assertFalse(params["archived"])
+                return {"data": [meta]}
+            if method == "thread/items/list":
+                self.assertEqual(params["threadId"], "test")
+                return {
+                    "data": [
+                        {
+                            "turnId": "turn",
+                            "item": {"id": "message", "type": "agentMessage", "text": "Stored reply"},
+                        }
+                    ]
+                }
+            raise AssertionError(method)
+
+        self.manager.rpc.call.side_effect = rpc
+        path = "/api/v1/threads/test"
+        self.assertEqual(self.client.get("/api/v1/threads?kind=catalog").status_code, 401)
+        self.assertEqual(self.client.get(path + "/transcript").status_code, 401)
+        self.login()
+        catalog = self.client.get("/api/v1/threads?kind=catalog").json()
+        self.assertEqual(catalog["threads"][0]["status"], "notLoaded")
+        detail = self.client.get(path).json()
+        self.assertEqual(detail["turns"], [])
+        self.assertFalse(detail["canSend"])
+        response = self.client.get(path + "/transcript?view=messages")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["turns"][0]["items"][0]["text"], "Stored reply")
+        self.assertEqual(self.client.get("/api/v1/threads/outside/transcript").status_code, 404)
+        self.assertEqual(
+            self.client.post(
+                path + "/messages", json={"text": "Must not send"}, headers={"Origin": ORIGIN}
+            ).status_code,
+            404,
+        )
+        self.assertEqual(self.manager.states, {})
+        self.manager.rpc.request.assert_not_awaited()
+
     def test_transcript_pages_require_scope_and_limit(self):
         self.manager.transcript = AsyncMock(return_value={"turns": [], "nextCursor": "next"})
         path = "/api/v1/threads/test/transcript"

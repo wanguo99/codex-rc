@@ -847,3 +847,34 @@
 .saved-group-notice {
   padding: 0 9px;
 }
+
+.cold-composer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
+.cold-composer strong {
+  font-size: 13px;
+}
+.cold-composer .primary {
+  flex: none;
+}
+.avatar-status.cold {
+  background: var(--panel);
+  border-color: #8694a5;
+  box-shadow: none;
+}
+@media (max-width: 760px) {
+  .cold-composer {
+    padding: 10px 12px;
+  }
+  .cold-composer .primary {
+    padding: 8px 12px;
+  }
+}

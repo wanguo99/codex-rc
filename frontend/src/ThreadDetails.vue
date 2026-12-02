@@ -3,7 +3,7 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import TurnActivity from './TurnActivity.vue'
 import { request } from './api'
 import type { ThreadSummary, Turn } from './types'
-const props = defineProps<{ thread: ThreadSummary; connected: boolean; turns?: Turn[] }>()
+const props = defineProps<{ thread: ThreadSummary; connected: boolean; readOnly?: boolean; turns?: Turn[] }>()
 interface Child {
   id: string
   parentId?: string
@@ -26,7 +26,7 @@ const tab = ref<'goal' | 'overview' | 'usage' | 'activity'>('goal')
 let controller: AbortController | null = null
 onBeforeUnmount(() => controller?.abort())
 async function load() {
-  if (!props.connected) return
+  if (!props.connected || props.readOnly) return
   controller?.abort()
   const active = new AbortController()
   controller = active
@@ -46,7 +46,7 @@ async function load() {
   loading.value = false
 }
 watch(
-  () => [props.thread.id, props.connected],
+  [() => props.thread.id, () => props.connected, () => props.readOnly],
   () => {
     controller?.abort()
     children.value = []
@@ -95,9 +95,10 @@ watch(
     <template v-else>
       <div class="extra-heading">
         <strong>任务目标与子会话</strong
-        ><button class="outline" :disabled="loading || !connected" @click="load">刷新</button>
+        ><button class="outline" :disabled="loading || !connected || readOnly" @click="load">刷新</button>
       </div>
-      <p v-if="error" class="muted small">{{ error }}</p>
+      <p v-if="readOnly" class="muted small">恢复会话后可读取实时任务与子会话信息。</p>
+      <p v-else-if="error" class="muted small">{{ error }}</p>
       <div v-if="goal" class="goal-card">
         <p>{{ goal.objective }}</p>
         <small

@@ -351,6 +351,7 @@ class ThreadState:
             "contextRemainingPercent": context_remaining(self.token_usage),
             "updatedAt": activity_at,
             "lastInputAt": self.last_input_at,
+            "recencyAt": m.get("recencyAt"),
             "lastMessage": last_message,
             "lastAgentVersion": last_agent_version,
             "status": status.get("type"),

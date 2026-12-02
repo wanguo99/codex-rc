@@ -48,7 +48,15 @@ const emit = defineEmits<{
         >{{ initials
         }}<span
           class="avatar-status"
-          :class="thread.needsAttention ? 'waiting' : thread.status === 'active' ? 'running' : 'idle'"
+          :class="
+            thread.needsAttention
+              ? 'waiting'
+              : thread.status === 'active'
+                ? 'running'
+                : thread.status === 'notLoaded'
+                  ? 'cold'
+                  : 'idle'
+          "
         ></span
       ></span>
       <span class="thread-text"

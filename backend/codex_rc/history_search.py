@@ -1,4 +1,4 @@
-"""Bounded, explicitly paged search of one authorized loaded thread; no index."""
+"""Bounded, explicitly paged search of one authorized live or stored thread; no index."""
 
 from __future__ import annotations
 
@@ -44,8 +44,8 @@ class HistorySearch:
 
     async def page(self, ident: str, query: str, cursor: str | None):
         m = self.manager
-        state = m.require(ident)
-        rpc, epoch = m.ensure_connected(), m.epoch
+        scope = await m.read_scope(ident)
+        rpc, epoch = m.ensure_connected(), scope.epoch
         needle = unicodedata.normalize("NFC", query.strip())
         if not needle or len(needle) > 300:
             raise Conflict("请输入 1–300 字的搜索词。")
@@ -60,8 +60,7 @@ class HistorySearch:
                 )
         except TimeoutError as exc:
             raise Conflict("历史搜索超时，请稍后继续。") from exc
-        if epoch != m.epoch or m.states.get(ident) is not state:
-            raise Conflict("会话已变化，请重新搜索。")
+        m.validate_read(scope)
         entries = result.get("data", [])
         if len(entries) > 20:
             raise Conflict("历史搜索分页异常。")
