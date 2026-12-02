@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+from uuid import uuid4
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
@@ -9,12 +10,16 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .config import Config
-from .auth import Auth, REMEMBER_SECONDS, SESSION_SECONDS
+from .auth import Auth, Identity, ROLES, REMEMBER_SECONDS, SESSION_SECONDS
+from .operations import Operations
+from .schemas import StateResponse, ThreadDetail, SavedPage, OperationResponse
+from . import __version__
 from .rpc import RpcError
-from .sessions import SessionManager, Conflict
+from .sessions import SessionManager, Conflict, UncertainOperation
 
 COOKIE = "codex_rc_session"
 
@@ -26,18 +31,33 @@ class StrictBody(BaseModel):
 class Login(StrictBody):
     password: SecretStr = Field(min_length=1, max_length=512)
     remember: bool = False
+    label: str = Field(default="Browser", max_length=80)
 
 
-class Message(StrictBody):
+class Pairing(StrictBody):
+    role: str = Field(pattern="^(read|message|interactive)$")
+    label: str = Field(min_length=1, max_length=80)
+
+
+class Redeem(StrictBody):
+    code: SecretStr = Field(min_length=1, max_length=128)
+    remember: bool = True
+
+
+class OperationBody(StrictBody):
+    operationId: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class Message(OperationBody):
     text: str = Field(min_length=1, max_length=16000)
     expectedTurnId: str | None = None
 
 
-class Interrupt(StrictBody):
+class Interrupt(OperationBody):
     expectedTurnId: str = Field(min_length=1, max_length=128)
 
 
-class Answer(StrictBody):
+class Answer(OperationBody):
     choice: str | None = None
     answers: dict[str, list[str]] | None = None
 
@@ -45,6 +65,9 @@ class Answer(StrictBody):
 def create_app(config: Config, manager: SessionManager | None = None, *, autostart: bool = True) -> FastAPI:
     manager = manager or SessionManager(config.socket, config.allowlist)
     auth = Auth(config.token, config.session_db)
+    operations = Operations(auth)
+    manager.on_resolved = lambda ident: operations.update(ident, "confirmed")
+    manager.on_disconnect = operations.disconnected
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -56,18 +79,20 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
             if manager.task:
                 manager.task.cancel()
                 await asyncio.gather(manager.task, return_exceptions=True)
+            auth.close()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=sorted({urlsplit(o).hostname for o in config.origins}), www_redirect=False)
     app.state.manager = manager
+    app.state.auth = auth
 
     @app.middleware("http")
     async def headers(request: Request, call_next):
-        if request.method not in ("GET", "HEAD", "POST"):
+        if request.method not in ("GET", "HEAD", "POST", "PATCH", "DELETE"):
             return JSONResponse({"detail": "Method not allowed"}, status_code=405)
-        if request.method == "POST" and request.headers.get("origin") not in config.origins:
+        if request.method not in ("GET", "HEAD") and request.headers.get("origin") not in config.origins:
             return JSONResponse({"detail": "Access from an untrusted origin is not allowed."}, status_code=403)
-        if request.method == "POST":
+        if request.method not in ("GET", "HEAD"):
             try:
                 length = int(request.headers.get("content-length", "0"))
             except ValueError:
@@ -82,9 +107,41 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' " + " ".join(o.replace("https://", "wss://", 1) for o in config.origins) + "; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
         return response
 
-    def require_auth(request: Request) -> None:
-        if not auth.valid(request.cookies.get(COOKIE)):
+    def require_auth(request: Request, permission: str = "read") -> Identity:
+        identity = auth.identity(request.cookies.get(COOKIE))
+        if identity is None:
             raise HTTPException(401, "请先登录。")
+        auth.limit(identity)
+        if not identity.permits(permission):
+            raise HTTPException(403, "当前设备没有此操作权限。")
+        return identity
+
+    async def execute(request: Request, body: OperationBody, action: str, permission: str, perform, *, pending: bool = False):
+        identity = require_auth(request, permission)
+        ident, previous = operations.begin(identity, body.operationId, action, body.model_dump(exclude={"operationId"}))
+        if previous:
+            if previous in ("confirmed", "awaiting_confirmation"):
+                return {"accepted": True, "operationId": ident, "state": previous}
+            raise HTTPException(409, "操作已提交或结果未知，请查询操作状态，不要重复提交。")
+        try:
+            await perform(ident)
+        except (ConnectionError, TimeoutError, UncertainOperation, asyncio.CancelledError):
+            operations.update(ident, "unknown")
+            auth.audit(identity.device_id, action.split(":", 1)[0], "unknown")
+            raise
+        except (Conflict, RpcError, HTTPException, KeyError):
+            operations.update(ident, "rejected")
+            auth.audit(identity.device_id, action.split(":", 1)[0], "rejected")
+            raise
+        except Exception:
+            operations.update(ident, "unknown")
+            raise
+        operations.update(ident, "awaiting_confirmation" if pending else "confirmed")
+        result = operations.get(identity, ident)
+        auth.audit(identity.device_id, action.split(":", 1)[0], result["state"])
+        if result["state"] == "unknown":
+            raise UncertainOperation("操作结果未知。")
+        return {"accepted": True, **result}
 
     def thread(ident: str):
         try:
@@ -92,13 +149,17 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         except KeyError:
             raise HTTPException(404, "会话不可用或已结束。") from None
 
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request, exc):
+        return JSONResponse({"detail": exc.detail if isinstance(exc.detail, str) else "请求失败。", "code": f"HTTP_{exc.status_code}", "requestId": str(uuid4())}, status_code=exc.status_code, headers=exc.headers)
+
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request, exc):
-        return JSONResponse({"detail": "请求格式不正确。"}, status_code=422)
+        return JSONResponse({"detail": "请求格式不正确。", "code": "INVALID_REQUEST", "requestId": str(uuid4())}, status_code=422)
 
     @app.exception_handler(Conflict)
     async def conflict(request, exc):
-        return JSONResponse({"detail": str(exc)}, status_code=409)
+        return JSONResponse({"detail": str(exc), "code": "CONFLICT", "requestId": str(uuid4())}, status_code=409)
 
     @app.exception_handler(RpcError)
     async def rpc_error(request, exc):
@@ -107,98 +168,161 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
     @app.exception_handler(ConnectionError)
     @app.exception_handler(TimeoutError)
     async def disconnected(request, exc):
-        return JSONResponse({"detail": "后台连接异常，操作结果可能未知；请刷新核对，不要重复提交。"}, status_code=503)
+        return JSONResponse({"detail": "后台连接异常，操作结果可能未知；请刷新核对，不要重复提交。", "code": "RESULT_UNKNOWN", "requestId": str(uuid4())}, status_code=503)
 
     @app.get("/api/health")
     async def health():
         return {"status": "ok", "service": "codex-rc"}
 
+    @app.get("/api/v1/health/live")
+    async def live():
+        return {"status": "ok"}
+
+    @app.get("/api/v1/health/ready")
+    async def ready():
+        return JSONResponse({"status": "ready" if manager.connected and manager.synchronized else "unavailable"}, status_code=200 if manager.connected and manager.synchronized else 503)
+
+    @app.get("/api/v1/diagnostics")
+    async def diagnostics(request: Request):
+        require_auth(request, "devices")
+        return {"version": __version__, "connected": manager.connected, "synchronized": manager.synchronized, "epoch": manager.epoch, "revision": manager.revision, "threads": len(manager.states)}
+
+    @app.get("/api/v1/auth/session")
     @app.get("/api/session")
     async def session(request: Request):
-        return {"authenticated": auth.valid(request.cookies.get(COOKIE))}
+        identity = auth.identity(request.cookies.get(COOKIE))
+        return {"authenticated": identity is not None, **({"deviceId": identity.device_id, "role": identity.role, "permissions": sorted(ROLES[identity.role])} if identity else {})}
 
+    @app.post("/api/v1/auth/login")
     @app.post("/api/login")
     async def login(body: Login):
-        token = auth.login(body.password.get_secret_value(), body.remember)
+        token = auth.login(body.password.get_secret_value(), body.remember, body.label)
         res = JSONResponse({"authenticated": True})
         res.set_cookie(COOKIE, token, max_age=REMEMBER_SECONDS if body.remember else SESSION_SECONDS, secure=True, httponly=True, samesite="strict", path="/")
         return res
 
+    @app.post("/api/v1/devices/pairings")
+    async def pair(body: Pairing, request: Request):
+        identity = require_auth(request, "devices")
+        return {"code": auth.create_pairing(identity, body.role, body.label), "expiresIn": 300}
+
+    @app.post("/api/v1/auth/pair")
+    async def redeem(body: Redeem):
+        token = auth.redeem(body.code.get_secret_value(), body.remember)
+        res = JSONResponse({"authenticated": True})
+        res.set_cookie(COOKIE, token, max_age=REMEMBER_SECONDS if body.remember else SESSION_SECONDS, secure=True, httponly=True, samesite="strict", path="/")
+        return res
+
+    @app.get("/api/v1/devices")
+    async def devices(request: Request):
+        identity = require_auth(request, "devices")
+        return {"currentDeviceId": identity.device_id, "items": auth.devices()}
+
+    @app.delete("/api/v1/devices/{device}")
+    async def revoke(device: str, request: Request):
+        require_auth(request, "devices")
+        auth.revoke(device)
+        manager.changed()
+        return {"accepted": True}
+
+    @app.get("/api/v1/operations/{operation_id}")
+    async def operation(operation_id: str, request: Request):
+        return operations.get(require_auth(request), operation_id)
+
+    @app.post("/api/v1/auth/logout")
     @app.post("/api/logout")
     async def logout(request: Request):
         auth.logout(request.cookies.get(COOKIE))
+        manager.changed()
         res = JSONResponse({"authenticated": False})
         res.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict")
         return res
 
-    @app.get("/api/state")
+    @app.get("/api/v1/capabilities")
+    async def capabilities(request: Request):
+        identity = require_auth(request)
+        return {"version": __version__, "protocolTarget": "0.173.0", "permissions": sorted(ROLES[identity.role]), "connected": manager.connected and manager.synchronized}
+
+    @app.get("/api/v1/state", response_model=StateResponse)
+    @app.get("/api/state", response_model=StateResponse)
     async def state(request: Request):
         require_auth(request)
         return manager.state()
 
+    @app.post("/api/v1/threads/scan")
     @app.post("/api/scan")
     async def scan(request: Request):
         require_auth(request)
         return await manager.scan()
 
-    @app.get("/api/saved-threads")
+    @app.get("/api/v1/saved-threads", response_model=SavedPage)
+    @app.get("/api/saved-threads", response_model=SavedPage)
     async def saved_threads(request: Request, cursor: str | None = Query(default=None, max_length=8192),
                             search: str = Query(default="", max_length=200)):
         require_auth(request)
         return await manager.saved_threads(cursor, search)
 
+    @app.post("/api/v1/threads/{ident}/resume")
     @app.post("/api/saved-threads/{ident}/resume")
     async def resume_saved(ident: str, request: Request):
-        require_auth(request)
+        require_auth(request, "manage")
         try:
             return await manager.resume_saved(ident)
         except KeyError:
             raise HTTPException(404, "历史会话不可用、不属于当前账户或不在授权范围内。") from None
 
-    @app.get("/api/threads/{ident}")
+    @app.get("/api/v1/threads/{ident}", response_model=ThreadDetail)
+    @app.get("/api/threads/{ident}", response_model=ThreadDetail)
     async def detail(ident: str, request: Request):
         require_auth(request)
         return thread(ident).detail()
 
+    @app.get("/api/v1/threads/{ident}/interactions")
     @app.get("/api/threads/{ident}/requests")
     async def requests(ident: str, request: Request):
         require_auth(request)
         state = thread(ident)
         return {"pending": state.public_pending(), "needsAttention": state.summary()["needsAttention"]}
 
+    @app.get("/api/v1/threads/{ident}/turns")
     @app.get("/api/threads/{ident}/history")
     async def history(ident: str, request: Request, cursor: str | None = Query(default=None, max_length=8192)):
         require_auth(request)
         thread(ident)
         return await manager.history(ident, cursor)
 
-    @app.post("/api/threads/{ident}/message")
+    @app.post("/api/v1/threads/{ident}/messages", response_model=OperationResponse)
+    @app.post("/api/threads/{ident}/message", response_model=OperationResponse)
     async def message(ident: str, body: Message, request: Request):
-        require_auth(request)
+        require_auth(request, "message")
         thread(ident)
         if not body.text.strip():
             raise HTTPException(400, "请输入消息。")
-        return await manager.send_message(ident, body.text, body.expectedTurnId)
+        return await execute(request, body, f"message:{ident}", "message", lambda op: manager.send_message(ident, body.text, body.expectedTurnId, op))
 
-    @app.post("/api/threads/{ident}/interrupt")
+    @app.post("/api/v1/threads/{ident}/interrupt", response_model=OperationResponse)
+    @app.post("/api/threads/{ident}/interrupt", response_model=OperationResponse)
     async def interrupt(ident: str, body: Interrupt, request: Request):
-        require_auth(request)
+        require_auth(request, "message")
         thread(ident)
-        await manager.interrupt(ident, body.expectedTurnId)
-        return {"accepted": True}
+        return await execute(request, body, f"interrupt:{ident}", "message", lambda op: manager.interrupt(ident, body.expectedTurnId))
 
-    @app.post("/api/threads/{ident}/requests/{key}/answer")
+    @app.post("/api/v1/threads/{ident}/interactions/{key}/responses", response_model=OperationResponse)
+    @app.post("/api/threads/{ident}/requests/{key}/answer", response_model=OperationResponse)
     async def answer(ident: str, key: str, body: Answer, request: Request):
-        require_auth(request)
+        require_auth(request, "approve")
         thread(ident)
-        await manager.answer(ident, key, body.choice, body.answers)
-        return {"accepted": True}
+        return await execute(request, body, f"answer:{ident}:{key}", "approve", lambda op: manager.answer(ident, key, body.choice, body.answers, op), pending=True)
 
+    @app.websocket("/api/v1/events")
     @app.websocket("/api/events")
     async def events(ws: WebSocket):
         token = ws.cookies.get(COOKIE)
         if ws.headers.get("origin") not in config.origins or not auth.valid(token):
             await ws.close(code=1008)
+            return
+        if len(manager.watchers) >= 32:
+            await ws.close(code=1013)
             return
         await ws.accept()
         queue: asyncio.Queue = asyncio.Queue(maxsize=1)
@@ -208,7 +332,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
         try:
             while auth.valid(token):
                 changed = asyncio.create_task(queue.get())
-                done, _ = await asyncio.wait({receive, changed}, timeout=15, return_when=asyncio.FIRST_COMPLETED)
+                done, _ = await asyncio.wait({receive, changed}, timeout=5, return_when=asyncio.FIRST_COMPLETED)
                 if receive in done:
                     changed.cancel()
                     await asyncio.gather(changed, return_exceptions=True)
@@ -218,8 +342,8 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
                     await asyncio.gather(changed, return_exceptions=True)
                 if not auth.valid(token):
                     break
-                await ws.send_json({"type": "changed", "revision": manager.revision})
-        except (WebSocketDisconnect, RuntimeError, OSError):
+                await asyncio.wait_for(ws.send_json({"type": "changed", "revision": manager.revision, "epoch": manager.epoch}), timeout=5)
+        except (WebSocketDisconnect, RuntimeError, OSError, TimeoutError):
             pass
         finally:
             receive.cancel()
@@ -227,7 +351,7 @@ def create_app(config: Config, manager: SessionManager | None = None, *, autosta
             manager.watchers.discard(queue)
             try:
                 await ws.close()
-            except (WebSocketDisconnect, RuntimeError, OSError):
+            except (WebSocketDisconnect, RuntimeError, OSError, TimeoutError):
                 pass
 
     if (config.frontend / "assets").is_dir():

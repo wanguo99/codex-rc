@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import random
 from dataclasses import dataclass, field
 from pathlib import Path
 from time import monotonic
@@ -26,6 +27,10 @@ class Conflict(Exception):
     pass
 
 
+class UncertainOperation(ConnectionError):
+    pass
+
+
 def trim(value: Any, maximum: int = MAX_TEXT) -> str:
     return str(value or "")[:maximum]
 
@@ -43,7 +48,9 @@ def display_item(item: dict) -> dict | None:
         base.update(text=trim(item.get("command"), 6000), output=trim(item.get("aggregatedOutput")), exitCode=item.get("exitCode"))
     elif typ == "fileChange":
         base["text"] = "\n".join(trim(c.get("path"), 1000) for c in item.get("changes", []))
-        base["output"] = trim("\n".join(trim(c.get("diff")) for c in item.get("changes", [])))
+        all_diffs = "\n".join(str(c.get("diff") or "") for c in item.get("changes", []))
+        base["output"] = trim(all_diffs)
+        base["truncated"] = len(all_diffs) > MAX_TEXT or any(len(str(c.get("path") or "")) > 1000 for c in item.get("changes", []))
     elif typ == "mcpToolCall":
         base["text"] = f"{trim(item.get('server'), 100)}/{trim(item.get('tool'), 100)}"
     else:
@@ -64,6 +71,7 @@ class Pending:
     method: str
     params: dict
     submitted: bool = False
+    operation_id: str | None = None
 
     def public(self) -> dict:
         p = self.params
@@ -74,6 +82,8 @@ class Pending:
             data["command"] = trim(p.get("command"), 6000)
             data["cwd"] = trim(p.get("cwd"), 1000)
             data["networkContext"] = p.get("networkApprovalContext")
+            data["permissions"] = p.get("additionalPermissions")
+            data["grantRoot"] = p.get("grantRoot")
             choices = p.get("availableDecisions")
             if choices is None:
                 choices = ["accept", "acceptForSession", "decline", "cancel"]
@@ -81,6 +91,11 @@ class Pending:
             if p.get("kind") == "humanCommand":
                 safe.discard("acceptForSession")
             data["options"] = [c for c in choices if isinstance(c, str) and c in safe]
+            if self.method == "item/commandExecution/requestApproval" and (
+                not p.get("command") or not p.get("cwd") or len(str(p.get("command"))) > 6000 or len(str(p.get("cwd"))) > 1000 or len(str(p.get("reason") or "")) > 4000
+            ):
+                data["contextIncomplete"] = True
+                data["options"] = [c for c in data["options"] if c in {"decline", "cancel"}]
         elif self.method == QUESTION:
             data["title"] = "Codex 提问"
             data["questions"] = p.get("questions", [])
@@ -127,6 +142,8 @@ class ThreadState:
     metadata: dict
     attached: bool = False
     attach_retry: float = 0
+    pending_uncertain: bool = False
+    event_seq: int = 0
     attach_note: str = ""
     active_turn: str | None = None
     turns: dict[str, dict] = field(default_factory=dict)
@@ -164,7 +181,7 @@ class ThreadState:
                 "cwd": trim(m.get("cwd"), 1000), "source": m.get("source") if isinstance(m.get("source"), str) else "custom", "model": m.get("model"),
                 "updatedAt": activity_at, "lastMessage": last_message, "lastAgentVersion": last_agent_version,
                 "status": status.get("type"), "flags": flags,
-                "pendingCount": len(self.pending), "needsAttention": bool(self.pending or flags),
+                "pendingCount": len(self.pending), "needsAttention": bool(self.pending or flags or self.pending_uncertain), "pendingUncertain": self.pending_uncertain,
                 "attached": self.attached, "attachNote": self.attach_note,
                 "activeTurnId": self.active_turn, "canSend": m.get("canAcceptDirectInput") is True}
 
@@ -178,6 +195,9 @@ class ThreadState:
                 if item:
                     data["fileChanges"] = item.get("text", "")
                     data["diff"] = item.get("output", "")
+                if not item or item.get("truncated") or not item.get("text") or not item.get("output"):
+                    data["contextIncomplete"] = True
+                    data["options"] = [c for c in data["options"] if c in {"decline", "cancel"}]
             pending.append(data)
         return pending
 
@@ -275,6 +295,13 @@ class SessionManager:
         self.watchers: set[asyncio.Queue] = set()
         self.task: asyncio.Task | None = None
         self.scan_lock = asyncio.Lock()
+        self.epoch = str(uuid4())
+        self.synchronized = False
+        self.last_seq = 0
+        self.removed_at: dict[str, int] = {}
+        self.verified: set[str] = set()
+        self.on_resolved = lambda operation_id: None
+        self.on_disconnect = lambda: None
 
     def changed(self) -> None:
         self.revision += 1
@@ -291,31 +318,51 @@ class SessionManager:
                 and not meta.get("attachedToThreadId") and not (isinstance(source, dict) and "subAgent" in source))
 
     def state(self) -> dict:
-        return {"connected": self.connected, "revision": self.revision, "restricted": bool(self.allowlist),
+        return {"connected": self.connected and self.synchronized, "revision": self.revision, "epoch": self.epoch, "restricted": bool(self.allowlist),
                 "threads": sorted((s.summary() for s in self.states.values()
-                                   if s.metadata.get("status", {}).get("type") != "notLoaded"),
+                                   if s.metadata.get("status", {}).get("type") != "notLoaded"
+                                   and (not self.connected or self.synchronized or s.id in self.verified)),
                                   key=lambda t: (not t["needsAttention"], -t["updatedAt"]))}
 
     def require(self, ident: str) -> ThreadState:
         s = self.states.get(ident)
-        if s is None or not self.allowed(ident):
+        if s is None or not self.allowed(ident) or (self.connected and not self.synchronized and ident not in self.verified and isinstance(self.rpc, AppServer)):
             raise KeyError(ident)
         return s
 
     def event(self, msg: dict, seq: int) -> None:
+        self.last_seq = max(self.last_seq, seq)
         p = msg.get("params") or {}
+        if msg["method"] == "account/updated":
+            self.epoch = str(uuid4())
+            self.synchronized = False
+            self.verified.clear()
+            self.states.clear()
+            self.removed_at.clear()
+            self.on_disconnect()
+            self.changed()
+            return
         ident = p.get("threadId") or p.get("thread", {}).get("id")
         if not ident or not self.allowed(ident):
             return
-        if msg["method"] == "thread/started" and self.eligible(p.get("thread", {})) and ident not in self.states:
+        if msg["method"] == "thread/started" and ident in self.verified and self.eligible(p.get("thread", {})) and ident not in self.states:
             self.states[ident] = ThreadState(ident, p["thread"])
         s = self.states.get(ident)
-        if s is None:
-            return
         if msg["method"] in ("thread/closed", "thread/archived", "thread/deleted") or (msg["method"] == "thread/status/changed" and p.get("status", {}).get("type") == "notLoaded"):
             self.states.pop(ident, None)
+            self.verified.discard(ident)
+            self.removed_at[ident] = seq
+            if len(self.removed_at) > 4096:
+                self.removed_at.pop(next(iter(self.removed_at)))
             self.changed()
             return
+        if s is None:
+            return
+        s.event_seq = max(s.event_seq, seq)
+        if msg["method"] == "serverRequest/resolved":
+            for req in s.pending.values():
+                if req.request_id == p.get("requestId") and req.operation_id:
+                    self.on_resolved(req.operation_id)
         if s.buffer is not None and "id" not in msg and msg["method"] != "serverRequest/resolved":
             s.buffer.append((msg, seq))
         else:
@@ -327,11 +374,12 @@ class SessionManager:
             return
         s.attach_retry = monotonic() + 5
         s.buffer = []
+        epoch = self.epoch
         try:
             # No model, cwd, sandbox or approval overrides.
             result, barrier = await self.rpc.request("thread/resume", {"threadId": s.id, "excludeTurns": True,
                 "initialTurnsPage": {"limit": MAX_TURNS, "itemsView": "full", "sortDirection": "desc"}})
-            if self.states.get(s.id) is not s:
+            if self.states.get(s.id) is not s or self.epoch != epoch:
                 return
             if result["thread"].get("id") != s.id:
                 raise Conflict("Codex 返回的会话 ID 不匹配，请刷新核对。")
@@ -339,7 +387,10 @@ class SessionManager:
             page = result.get("initialTurnsPage")
             if page is None:
                 page, barrier = await self.rpc.request("thread/turns/list", {"threadId": s.id, "limit": MAX_TURNS, "itemsView": "full", "sortDirection": "desc"})
+            if self.states.get(s.id) is not s or self.epoch != epoch:
+                return
             s.hydrate(page)
+            s.pending_uncertain = False
             s.attached = True
             s.attach_note = ""
             # Resume's snapshot and response form an in-band barrier. Apply only later transcript events.
@@ -360,6 +411,8 @@ class SessionManager:
     async def refresh(self) -> dict:
         rpc = self.ensure_connected()
         previous = dict(self.states)
+        epoch = self.epoch
+        starting_seq = self.last_seq
         ids: dict[str, None] = {}
         cursor = None
         cursors = set()
@@ -372,6 +425,28 @@ class SessionManager:
             if cursor in cursors:
                 raise Conflict("会话分页异常，请稍后重新扫描。")
             cursors.add(cursor)
+        # Membership must be confirmed by the current-account catalog before exposing or attaching a loaded thread.
+        verified = set()
+        candidates = list(ids)
+        for offset in range(0, len(candidates), 100):
+            subset = candidates[offset:offset+100]
+            params = self.saved_params()
+            params.update(includedThreadIds=subset, limit=100)
+            seen = set()
+            while True:
+                page = await rpc.call("thread/list", params)
+                verified.update(t["id"] for t in page.get("data", []) if self.eligible(t) and t["id"] in subset)
+                next_cursor = page.get("nextCursor")
+                if not next_cursor:
+                    break
+                if next_cursor in seen:
+                    raise Conflict("会话分页异常。")
+                seen.add(next_cursor)
+                params["cursor"] = next_cursor
+        if self.epoch != epoch:
+            raise Conflict("账户或连接已变化。")
+        ids = {ident: None for ident in ids if ident in verified and self.removed_at.get(ident, 0) <= starting_seq}
+        self.verified = set(ids)
         for ident in set(previous) - set(ids):
             # Do not discard a new session announced while scanning the snapshot.
             if self.states.get(ident) is previous[ident]:
@@ -380,12 +455,16 @@ class SessionManager:
         unreadable = 0
         for ident in ids:
             try:
-                data, _ = await rpc.request("thread/read", {"threadId": ident, "includeTurns": False})
+                data, barrier = await rpc.request("thread/read", {"threadId": ident, "includeTurns": False})
             except RpcError:
                 unreadable += 1
                 continue
+            if self.epoch != epoch:
+                raise Conflict("账户或连接已变化。")
+            if self.removed_at.get(ident, 0) > starting_seq:
+                continue
             meta = data["thread"]
-            if not self.eligible(meta) or meta.get("status", {}).get("type") == "notLoaded":
+            if meta.get("id") != ident or not self.eligible(meta) or meta.get("status", {}).get("type") == "notLoaded":
                 if self.states.pop(ident, None) is not None:
                     self.changed()
                 continue
@@ -393,12 +472,17 @@ class SessionManager:
             if s is None:
                 s = self.states[ident] = ThreadState(ident, meta)
                 self.changed()
-            elif s.metadata != meta:
+            elif s.metadata != meta and s.event_seq <= barrier:
                 s.update_metadata(meta)
                 self.changed()
         # Discover all metadata first so a slow/unavailable history does not hide later sessions.
         for s in list(self.states.values()):
             await self.attach(s)
+        if self.epoch != epoch:
+            raise Conflict("账户或连接已变化。")
+        if not self.synchronized:
+            self.synchronized = True
+            self.changed()
         return {"total": len(self.states), "added": len(set(self.states) - set(previous)),
                 "removed": len(set(previous) - set(self.states)), "unreadable": unreadable}
 
@@ -432,7 +516,10 @@ class SessionManager:
         if exact_id and not self.allowed(exact_id):
             return {"threads": [], "nextCursor": None}
         params = self.saved_params(cursor, "" if exact_id else search, exact_id)
+        epoch = self.epoch
         result = await rpc.call("thread/list", params)
+        if epoch != self.epoch:
+            raise Conflict("账户或连接已变化。")
         threads = []
         for meta in result.get("data", []):
             if (self.eligible(meta) and (exact_id is None or meta["id"] == exact_id) and not meta.get("ephemeral")
@@ -447,14 +534,18 @@ class SessionManager:
         async with self.scan_lock:
             rpc = self.ensure_connected()
             existing = self.states.get(ident)
-            if existing and existing.attached and existing.metadata.get("status", {}).get("type") != "notLoaded":
-                return {"thread": existing.summary()}
             # Revalidate membership of this ID in the current account's non-archived saved threads.
+            epoch = self.epoch
             result = await rpc.call("thread/list", self.saved_params(ident=ident))
+            if epoch != self.epoch:
+                raise Conflict("账户或连接已变化。")
             meta = next((t for t in result.get("data", []) if t.get("id") == ident and self.eligible(t)
                          and not t.get("ephemeral")), None)
             if meta is None:
                 raise KeyError(ident)
+            if existing and existing.attached and existing.metadata.get("status", {}).get("type") != "notLoaded":
+                return {"thread": existing.summary()}
+            self.verified.add(ident)
             s = existing or ThreadState(ident, meta)
             self.states[ident] = s
             s.attach_retry = 0
@@ -472,14 +563,29 @@ class SessionManager:
                 raise
 
     async def run(self) -> None:
+        delay = 1.0
         while True:
+            self.epoch = str(uuid4())
+            self.last_seq = 0
+            self.removed_at.clear()
+            self.verified.clear()
+            self.synchronized = False
             self.rpc = AppServer(self.socket, self.event)
             try:
                 await self.rpc.connect()
                 self.connected = True
                 self.changed()
                 while not self.rpc.closed.is_set():
-                    await self.scan()
+                    try:
+                        await self.scan()
+                    except Conflict:
+                        # Initialization/account updates can invalidate a scan while it is in flight.
+                        # Reconcile on the same connection instead of reconnecting into the same race.
+                        self.synchronized = False
+                        self.changed()
+                        await asyncio.sleep(0.5)
+                        continue
+                    delay = 1.0
                     try:
                         await asyncio.wait_for(self.rpc.closed.wait(), 2)
                     except TimeoutError:
@@ -490,17 +596,22 @@ class SessionManager:
                 log.warning("App Server sync failed (%s); retrying", type(exc).__name__)
             finally:
                 self.connected = False
+                self.synchronized = False
+                self.on_disconnect()
                 for s in self.states.values():
                     s.attached = False
                     s.attach_retry = 0
+                    s.pending_uncertain = bool(s.pending_uncertain or s.pending or s.metadata.get("status", {}).get("activeFlags"))
                     s.pending.clear()
+                    s.event_seq = 0
                 self.changed()
                 await self.rpc.close()
                 self.rpc = None
-            await asyncio.sleep(2)
+            await asyncio.sleep(delay + random.uniform(0, 0.5))
+            delay = min(30, delay * 2)
 
     def ensure_connected(self) -> AppServer:
-        if not self.connected or not self.rpc:
+        if not self.connected or not self.rpc or (isinstance(self.rpc, AppServer) and self.rpc.closed.is_set()):
             raise Conflict("Codex 后台未连接，请稍后重试。")
         return self.rpc
 
@@ -508,6 +619,7 @@ class SessionManager:
         """Read-only pagination, always scoped to an already discovered live thread."""
         self.require(ident)
         rpc = self.ensure_connected()
+        epoch = self.epoch
         async def page(anchor: str | None, limit: int) -> dict:
             return await rpc.call("thread/turns/list", {"threadId": ident, "cursor": anchor, "limit": limit,
                                                        "itemsView": "full", "sortDirection": "desc"})
@@ -525,27 +637,32 @@ class SessionManager:
             older = await page(cursor, HISTORY_PAGE_SIZE)
             entries, next_cursor = older.get("data", []), older.get("nextCursor")
         # Keep chronological order and tolerate a repeated anchor item.
+        if epoch != self.epoch or ident not in self.states:
+            raise Conflict("会话状态已变化。")
         normalized = {turn["id"]: display_turn(turn) for turn in reversed(entries)}
         return {"turns": list(normalized.values()), "nextCursor": next_cursor}
 
-    async def send_message(self, ident: str, text: str, expected: str | None) -> dict:
+    async def send_message(self, ident: str, text: str, expected: str | None, operation_id: str | None = None) -> dict:
         s = self.require(ident)
         async with s.lock:
             rpc = self.ensure_connected()
-            if s.pending:
+            if s.pending or s.pending_uncertain or not s.attached:
                 raise Conflict("请先处理待交互请求。")
+            epoch = self.epoch
             meta = (await rpc.call("thread/read", {"threadId": ident, "includeTurns": False}))["thread"]
+            if epoch != self.epoch or self.states.get(ident) is not s or s.pending or s.pending_uncertain:
+                raise Conflict("会话状态已变化。")
             if not self.eligible(meta) or meta.get("canAcceptDirectInput") is not True:
                 raise Conflict("当前会话不接受直接输入。")
             status = meta.get("status", {}).get("type")
             if meta.get("status", {}).get("activeFlags"):
                 raise Conflict("请先处理待交互请求。")
             if status == "idle" and expected is None:
-                result = await rpc.call("turn/start", {"threadId": ident, "input": [{"type": "text", "text": text}], "clientUserMessageId": str(uuid4())})
+                result = await rpc.call("turn/start", {"threadId": ident, "input": [{"type": "text", "text": text}], "clientUserMessageId": operation_id or str(uuid4())})
                 s.absorb_turn(result["turn"])
                 s.metadata["status"] = {"type": "active", "activeFlags": []} if result["turn"].get("status") == "inProgress" else s.metadata.get("status")
             elif status == "active" and expected is not None and s.active_turn == expected:
-                result = await rpc.call("turn/steer", {"threadId": ident, "expectedTurnId": expected, "input": [{"type": "text", "text": text}], "clientUserMessageId": str(uuid4())})
+                result = await rpc.call("turn/steer", {"threadId": ident, "expectedTurnId": expected, "input": [{"type": "text", "text": text}], "clientUserMessageId": operation_id or str(uuid4())})
             else:
                 raise Conflict("会话状态已变化，请刷新后再发送。")
             self.changed()
@@ -555,22 +672,28 @@ class SessionManager:
         s = self.require(ident)
         async with s.lock:
             rpc = self.ensure_connected()
-            if s.active_turn != expected:
+            if self.states.get(ident) is not s or not s.attached or s.pending_uncertain or s.active_turn != expected:
                 raise Conflict("当前任务已变化。")
             await rpc.call("turn/interrupt", {"threadId": ident, "turnId": expected})
 
-    async def answer(self, ident: str, key: str, choice: str | None, answers: dict[str, list[str]] | None) -> None:
+    async def answer(self, ident: str, key: str, choice: str | None, answers: dict[str, list[str]] | None, operation_id: str | None = None) -> None:
         s = self.require(ident)
         async with s.lock:
             rpc = self.ensure_connected()
             req = s.pending.get(key)
             if req is None:
                 raise Conflict("该请求已处理或已过期。")
+            if self.states.get(ident) is not s or s.pending_uncertain or not s.attached:
+                raise Conflict("会话正在重新同步，请稍后核对。")
+            public = next(x for x in s.public_pending() if x["key"] == key)
+            if choice is not None and choice not in public["options"]:
+                raise Conflict("审批内容不完整或选项不可用，请在原终端处理。")
             payload = req.response(choice, answers)
+            req.operation_id = operation_id
             req.submitted = True
             self.changed()
             try:
                 await rpc.respond(req.request_id, payload)
             except Exception:
                 # Never automatically retry a potentially delivered decision.
-                raise Conflict("响应发送状态未知，请等待重新连接或在终端核对。")
+                raise UncertainOperation("响应发送状态未知，请等待重新连接或在终端核对。")

@@ -21,7 +21,9 @@ class WebTests(unittest.TestCase):
         manager = SessionManager(config.socket, config.allowlist)
         manager.states['test'] = ThreadState('test', {'id':'test','status':{'type':'idle'},'updatedAt':1,'canAcceptDirectInput':True})
         self.manager = manager
-        self.client = TestClient(create_app(config, manager, autostart=False), base_url=ORIGIN)
+        app = create_app(config, manager, autostart=False)
+        self.addCleanup(app.state.auth.close)
+        self.client = TestClient(app, base_url=ORIGIN)
 
     def tearDown(self): self.client.close()
 

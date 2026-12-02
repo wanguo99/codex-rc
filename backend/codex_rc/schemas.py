@@ -1,0 +1,54 @@
+"""Public response contracts; upstream fields are projected before reaching the API."""
+from pydantic import BaseModel, Field
+from typing import Any
+
+
+class Preview(BaseModel):
+    role: str
+    preview: str
+
+
+class ThreadSummary(BaseModel):
+    id: str
+    title: str
+    cwd: str
+    source: str
+    model: str | None = None
+    updatedAt: int | float
+    lastMessage: Preview | None = None
+    lastAgentVersion: str | None = None
+    status: str | None = None
+    flags: list[str]
+    pendingCount: int
+    needsAttention: bool
+    pendingUncertain: bool = False
+    attached: bool
+    attachNote: str
+    activeTurnId: str | None = None
+    canSend: bool
+
+
+class StateResponse(BaseModel):
+    connected: bool
+    epoch: str
+    revision: int
+    restricted: bool
+    threads: list[ThreadSummary]
+
+
+class ThreadDetail(ThreadSummary):
+    turns: list[dict[str, Any]]
+    pending: list[dict[str, Any]]
+    historyCursor: str | None = None
+
+
+class SavedPage(BaseModel):
+    threads: list[ThreadSummary]
+    nextCursor: str | None = None
+
+
+class OperationResponse(BaseModel):
+    accepted: bool
+    operationId: str
+    state: str
+    updatedAt: float | None = None

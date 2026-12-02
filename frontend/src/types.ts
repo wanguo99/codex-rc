@@ -12,9 +12,9 @@ export interface Pending {
   key: string; method: string; title: string; reason: string; submitted: boolean;
   options: string[]; command?: string; cwd?: string; networkContext?: unknown;
   permissions?: unknown; questions?: Question[]; blocking?: boolean;
-  fileChanges?: string; diff?: string;
+  fileChanges?: string; diff?: string; contextIncomplete?: boolean; grantRoot?: string;
 }
 export interface ThreadDetail extends ThreadSummary { turns: Turn[]; pending: Pending[]; historyCursor: string | null }
-export interface State { connected: boolean; revision: number; restricted: boolean; threads: ThreadSummary[] }
+export interface State { connected: boolean; revision: number; epoch?: string; restricted: boolean; threads: ThreadSummary[] }
 export interface Answer { choice?: string; answers?: Record<string, string[]> }
 export interface HistoryPage { turns: Turn[]; nextCursor: string | null }

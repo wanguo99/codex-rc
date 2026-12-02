@@ -36,6 +36,8 @@ function submitQuestions() {
 <template>
   <section class="request-card" :class="{ submitted: request.submitted }">
     <div class="request-heading"><span class="red-dot"></span><strong>{{ request.title }}</strong><span class="request-caption">{{ request.submitted ? '已提交，等待确认' : '等待你的处理' }}</span></div>
+    <p v-if="request.contextIncomplete" class="error">审批信息不完整，请在原终端核对后处理。</p>
+    <p v-if="request.grantRoot" class="mono small">请求写入范围：{{request.grantRoot}}</p>
     <p v-if="request.reason" class="request-reason">{{ request.reason }}</p>
     <p v-if="request.cwd" class="mono muted small">{{ request.cwd }}</p>
     <pre v-if="request.command" class="request-code">{{ request.command }}</pre>

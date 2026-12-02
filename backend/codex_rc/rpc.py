@@ -7,6 +7,8 @@ from collections.abc import Callable
 from pathlib import Path
 from uuid import uuid4
 
+from . import __version__
+
 from websockets.asyncio.client import ClientConnection, unix_connect
 
 log = logging.getLogger(__name__)
@@ -37,7 +39,7 @@ class AppServer:
         self.closed.clear()
         self.reader = asyncio.create_task(self._read())
         try:
-            await self.call("initialize", {"clientInfo": {"name": "codex-rc", "title": "Codex RC", "version": "0.1.0"},
+            await self.call("initialize", {"clientInfo": {"name": "codex-rc", "title": "Codex RC", "version": __version__},
                                            "capabilities": {"experimentalApi": True, "requiredHumanApproval": True}})
             await self.send({"method": "initialized"})
         except BaseException:
@@ -48,18 +50,34 @@ class AppServer:
         try:
             assert self.ws is not None
             async for raw in self.ws:
-                msg = json.loads(raw)
+                try:
+                    msg = json.loads(raw)
+                    if not isinstance(msg, dict):
+                        raise ValueError("Invalid message envelope")
+                    if "id" in msg and not isinstance(msg["id"], (str, int)):
+                        raise ValueError("Invalid request id")
+                    if "method" in msg and (not isinstance(msg["method"], str) or (msg.get("params") is not None and not isinstance(msg["params"], dict))):
+                        raise ValueError("Invalid notification envelope")
+                except (ValueError, TypeError):
+                    log.warning("Ignored malformed App Server envelope")
+                    continue
                 self.sequence += 1
                 if "method" not in msg and "id" in msg:
                     f = self.waiters.get(msg["id"])
                     if f is not None and not f.done():
                         if "error" in msg:
-                            e = msg["error"]
-                            f.set_exception(RpcError(e.get("code", -1), e.get("message", "RPC error")))
+                            e = msg["error"] if isinstance(msg["error"], dict) else {}
+                            f.set_exception(RpcError(e.get("code", -1), "RPC error"))
                         else:
-                            f.set_result((msg.get("result", {}), self.sequence))
+                            if not isinstance(msg.get("result"), dict):
+                                f.set_exception(ConnectionError("Invalid RPC result"))
+                            else:
+                                f.set_result((msg["result"], self.sequence))
                 elif "method" in msg:
-                    self.event(msg, self.sequence)
+                    try:
+                        self.event(msg, self.sequence)
+                    except (ValueError, KeyError, TypeError, AttributeError):
+                        log.warning("Ignored malformed App Server event")
         except asyncio.CancelledError:
             raise
         except Exception as exc:

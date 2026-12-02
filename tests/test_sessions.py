@@ -24,7 +24,7 @@ class StateTests(unittest.TestCase):
     def test_pending_kept_until_resolved_and_scoped(self):
         m = SessionManager(Path("/unused"), frozenset({T}))
         m.states[T] = ThreadState(T, metadata())
-        m.event({"id": 42, "method": APPROVAL, "params": {"threadId": T, "availableDecisions": ["accept", "decline"]}}, 1)
+        m.event({"id": 42, "method": APPROVAL, "params": {"threadId": T, "availableDecisions": ["accept", "decline"], "command":"example", "cwd":"/workspace/test"}}, 1)
         m.event({"id": 42, "method": APPROVAL, "params": {"threadId": T}}, 2)
         m.event({"id": 13, "method": APPROVAL, "params": {"threadId": OTHER}}, 3)
         s = m.states[T]
@@ -91,6 +91,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.requests = []
         self.reply = None
         self.ws = None
+        self.account_notice = False
         self.server = await unix_serve(self.handle, path=str(self.socket))
         self.m = SessionManager(self.socket, frozenset({T}))
         self.task = asyncio.create_task(self.m.run())
@@ -121,11 +122,16 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
             if "id" not in msg: continue
             self.requests.append((method, params))
             result = {}
-            if method == "thread/loaded/list": result = {"data": [T, OTHER]}
+            if method == "thread/loaded/list":
+                if not self.account_notice:
+                    self.account_notice = True
+                    await self.transmit({"method":"account/updated","params":{}})
+                result = {"data": [T, OTHER]}
+            elif method == "thread/list": result = {"data": [metadata(i) for i in params.get("includedThreadIds", [])]}
             elif method == "thread/read": result = {"thread": metadata(params["threadId"])}
             elif method == "thread/resume":
                 result = {"thread": metadata(), "initialTurnsPage": {"data": []}}
-                await self.transmit({"id": 7, "method": APPROVAL, "params": {"threadId": T, "availableDecisions": ["accept", "decline"]}})
+                await self.transmit({"id": 7, "method": APPROVAL, "params": {"threadId": T, "availableDecisions": ["accept", "decline"], "command":"example", "cwd":"/workspace/test"}})
             elif method == "turn/start": result = {"turn": {"id": "turn1", "status": "inProgress", "items": []}}
             await self.transmit({"id": msg["id"], "result": result})
 
@@ -155,6 +161,8 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
 
             async def call(self, method, params):
                 self.calls.append((method, params))
+                if method == "thread/list":
+                    return {"data": [metadata(i) for i in params.get("includedThreadIds", [])]}
                 self.assert_method(method, "thread/loaded/list")
                 n = int(params.get("cursor") or 0)
                 return {"data": self.pages[n], "nextCursor": str(n + 1) if n + 1 < len(self.pages) else None}
@@ -184,7 +192,7 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
         rpc.pages = [[T, "new"]]
         second = await m.scan()
         self.assertEqual(second, {"total": 2, "added": 1, "removed": 2, "unreadable": 0})
-        self.assertTrue(all(method in {"thread/loaded/list", "thread/read", "thread/resume"} for method, _ in rpc.calls))
+        self.assertTrue(all(method in {"thread/loaded/list", "thread/list", "thread/read", "thread/resume"} for method, _ in rpc.calls))
 
     async def test_manual_scan_rejects_disconnected_server(self):
         m = SessionManager(Path("/unused"), frozenset({T}))
@@ -257,7 +265,7 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
         await m.resume_saved(T)
         m.rpc.request.assert_awaited_once()
         with self.assertRaises(KeyError):await m.resume_saved(OTHER)
-        m.rpc.call.assert_awaited_once()
+        self.assertEqual(m.rpc.call.await_count,2)
 
     async def test_unauthorized_or_failed_resume_does_not_leave_phantom_thread(self):
         m=self.manager()
