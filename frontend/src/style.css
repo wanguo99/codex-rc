@@ -1120,68 +1120,6 @@ pre {
 .thread-group {
   margin-bottom: 7px;
 }
-.group-header {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin: 1px 5px 5px;
-  color: #667b95;
-}
-.group-toggle {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 7px 3px;
-  text-align: left;
-  font-weight: 700;
-  font-size: 12px;
-}
-.group-toggle > span:nth-child(2) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.group-toggle small {
-  color: #9aabbd;
-  font-size: 10px;
-  font-weight: 500;
-}
-.fold-chevron {
-  font-size: 13px;
-  color: #8ba1b8;
-  transition: transform 0.15s;
-  display: inline-block;
-  flex: none;
-}
-.fold-chevron.folded {
-  transform: rotate(-90deg);
-}
-.group-attention {
-  margin-left: auto;
-  color: #c9515d;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  font-weight: 600;
-}
-.group-edit {
-  font-size: 18px;
-  line-height: 1;
-  padding: 4px;
-  color: #8294ac;
-  border-radius: 6px;
-}
-.group-edit:hover {
-  background: #e6edf7;
-}
-.empty-group {
-  margin: 6px 11px 10px;
-  color: #a0adbc;
-  font-size: 11px;
-}
 .thread-entry {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -2174,53 +2112,6 @@ pre {
   color: #91a4c0;
   font-size: 19px;
 }
-.menu-group-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  color: #667d9c;
-  font-weight: 650;
-  margin: 16px 1px 8px;
-}
-.menu-group-options {
-  display: flex;
-  gap: 7px;
-  flex-wrap: wrap;
-}
-.menu-group-option {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid #dce5f0;
-  border-radius: 7px;
-  padding: 8px 10px;
-  background: white;
-  color: #536c90;
-  font-size: 12px;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  text-align: left;
-}
-.menu-group-option.current {
-  background: #eaf1ff;
-  color: #315bd8;
-  border-color: #c9d9ff;
-  opacity: 1;
-}
-.menu-group-option:not(:disabled):hover {
-  background: #eaf1ff;
-}
-.menu-new-group {
-  margin-top: 12px;
-  font-size: 12px;
-  color: #4c76bc;
-  padding: 8px 2px;
-}
-.menu-new-group:hover {
-  text-decoration: underline;
-}
 @media (max-width: 760px) {
   .chat-header .header-copy-id,
   .chat-header .header-info {
@@ -2261,9 +2152,6 @@ pre {
   }
   .menu-session-title {
     max-width: calc(100vw - 100px);
-  }
-  .menu-group-option {
-    padding: 9px 12px;
   }
 }
 

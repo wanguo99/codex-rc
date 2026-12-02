@@ -143,8 +143,7 @@
 [data-theme='dark'] .outline,
 [data-theme='dark'] .filter-chip,
 [data-theme='dark'] .option,
-[data-theme='dark'] .menu-action,
-[data-theme='dark'] .menu-group-option {
+[data-theme='dark'] .menu-action {
   background: var(--surface-soft);
   color: var(--text);
   border-color: var(--border);
@@ -602,4 +601,136 @@
 .rc-math-source .katex,
 .rc-math-source .katex * {
   color: inherit !important;
+}
+
+/* Session folders: one quiet outline, stable counts, and no wrapped group chips. */
+.session-view-toolbar {
+  align-items: center;
+  gap: 7px;
+  padding-bottom: 7px;
+}
+.list-view-switch {
+  flex: none;
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 2px;
+  background: var(--surface-soft);
+}
+.list-view-switch button {
+  padding: 5px 10px;
+  min-height: 27px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.list-view-switch button[aria-pressed='true'] {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 1px 3px #00000012;
+}
+.fold-all {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 6px;
+}
+.fold-all svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+.group-toolbar {
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 7px;
+}
+.group-toolbar .list-result-count {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.group-toolbar .list-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 9px;
+}
+.group-toolbar .group-add {
+  white-space: nowrap;
+  color: var(--chat-link);
+}
+.group-toolbar .new-session-action {
+  color: var(--text);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  padding: 4px 7px;
+  border-radius: 6px;
+}
+.folder-section {
+  margin-bottom: 5px;
+}
+.folder-children {
+  margin-left: 8px;
+  padding-left: 5px;
+  border-left: 1px solid var(--border);
+}
+.folder-children .thread-entry {
+  margin-top: 2px;
+  margin-bottom: 2px;
+}
+.plain-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.plain-section-title small {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.move-group-action {
+  margin-top: 10px;
+}
+.move-group-current {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.move-group-action .menu-arrow {
+  margin-left: 0;
+}
+@media (max-width: 760px) {
+  .session-view-toolbar {
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+  .group-toolbar .list-actions {
+    gap: 7px;
+  }
+  .folder-children {
+    margin-left: 4px;
+    padding-left: 3px;
+  }
+  .list-view-switch button {
+    padding: 5px 8px;
+  }
+}
+/* The pending status chip remains readable next to collapsed folder alerts. */
+.filter-chip.attention span {
+  color: inherit;
+}
+[data-theme='dark'] .filter-chip.attention:not(.active) {
+  color: #ffadb4;
+  background: #422d35;
 }
