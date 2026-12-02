@@ -56,3 +56,11 @@
 ## RC 安装专项（2026-12-02）
 
 - rc.1 通过干净 Git archive、独立虚拟环境安装锁定依赖、npm ci、生产构建、47 项测试；在隔离目录生成 systemd 单元并用 `systemd-analyze --user verify` 发现 WorkingDirectory 的引号被当作路径的一部分。rc.2 修复标量路径格式，并增加安装前单元校验和回归检查。现有开发服务没有被替换。
+
+## 1.0.0-rc.2 安装与运行验证（2026-12-02）
+
+- 发布代码 `9350279`（标签 `v1.0.0-rc.2`）已推送。47 项后端测试、静态检查、类型检查、生产构建及 Chromium 回归再次通过。
+- 对该提交使用隔离 XDG 数据目录执行 `scripts/codex-rc install --build-only`：干净发布源码、独立 Python 环境、npm ci、前端构建、47 项测试、systemd 服务单元校验均通过，并生成 `.ready` 标记；未注册或激活正式服务。
+- 仅更新现有 `codex-rc-dev.service`，6201 本机及现有公网 HTTPS 就绪接口在显式信任开发证书后均返回 `ready`。未重启或替换共享 Codex Daemon、FRPC。
+- rc.2 的 72 小时隔离合成浸泡测试已启动（30 会话、5 设备、2 秒周期，资源受限用户服务 `codex-rc-soak.service`）。首次 60 秒检查点 290 请求、0 错误；**尚未完成**，不得以此判定长期稳定性。可用 `systemctl --user status codex-rc-soak.service` 查看服务，并从仓库的 `.local/soak-72h.json` 读取聚合指标；测试不会访问真实会话或公网。
+- 永久删除的验收范围仍为模拟测试，不执行真实删除。正式安装切换、长稳结果、可信入口及真机等未关闭门槛见发布验收清单。
