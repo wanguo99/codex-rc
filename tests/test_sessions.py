@@ -453,6 +453,43 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ScanTests(unittest.IsolatedAsyncioTestCase):
+    async def test_terminal_resolution_while_waiting_for_response_send_lock(self):
+        from unittest.mock import AsyncMock
+
+        m = SessionManager(Path("/unused"))
+        s = m.states[T] = ThreadState(T, metadata(), attached=True)
+        s.pending["fixture"] = Pending(
+            "fixture",
+            42,
+            APPROVAL,
+            {
+                "threadId": T,
+                "command": "printf fixture",
+                "cwd": "/fixture",
+                "availableDecisions": ["accept", "decline"],
+            },
+        )
+        m.connected = True
+        m.rpc = AsyncMock()
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        sent = []
+
+        async def respond(req, payload, *, before_send):
+            entered.set()
+            await release.wait()
+            before_send()
+            sent.append((req, payload))
+
+        m.rpc.respond.side_effect = respond
+        task = asyncio.create_task(m.answer(T, "fixture", "decline", None, "operation"))
+        await asyncio.wait_for(entered.wait(), 1)
+        m.event({"method": "serverRequest/resolved", "params": {"threadId": T, "requestId": 42}}, 1)
+        release.set()
+        with self.assertRaises(Conflict):
+            await task
+        self.assertEqual(sent, [])
+
     async def test_attach_successful_resume_of_unmaterialized_blank_history(self):
         from unittest.mock import AsyncMock
 

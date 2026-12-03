@@ -14,7 +14,7 @@ from uuid import uuid4
 from .config import private_file, validate_private_dir
 
 APPLICATION_ID = 0x43524332
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -139,6 +139,22 @@ MIGRATIONS = {
     ),
     7: (
         "ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0 CHECK(must_change_password IN (0,1))",
+    ),
+    8: (
+        "ALTER TABLE central_operations RENAME TO central_operations_v6",
+        """CREATE TABLE central_operations (
+            target_id TEXT NOT NULL, workspace_id TEXT NOT NULL, user_id TEXT NOT NULL,
+            operation_id TEXT NOT NULL, thread_id TEXT NOT NULL, action TEXT NOT NULL,
+            fingerprint TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN
+                ('submitting','awaiting_confirmation','confirmed','rejected','unknown')),
+            created_at REAL NOT NULL, updated_at REAL NOT NULL, reviewed_at REAL,
+            PRIMARY KEY(target_id,operation_id),
+            FOREIGN KEY(workspace_id,target_id) REFERENCES targets(workspace_id,id),
+            FOREIGN KEY(workspace_id,user_id) REFERENCES memberships(workspace_id,user_id)
+        )""",
+        "INSERT INTO central_operations SELECT * FROM central_operations_v6",
+        "DROP TABLE central_operations_v6",
+        "CREATE INDEX central_operations_owner ON central_operations(workspace_id,user_id,target_id,thread_id,updated_at)",
     ),
 }
 

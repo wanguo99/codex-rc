@@ -3,6 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError, request } from './api'
 import ChatItem from './ChatItem.vue'
 import CentralControls from './CentralControls.vue'
+import CentralInteractions from './CentralInteractions.vue'
+import { loadAppearance, saveAppearance } from './appearance'
 import { copyText } from './markdown'
 import TurnActivity from './TurnActivity.vue'
 import type { Turn } from './types'
@@ -39,6 +41,47 @@ const limits = ref<Schema<'LimitsResponse'> | null>(null)
 const modelCatalog = ref<Schema<'ModelsResponse'> | null>(null),
   modelsOpen = ref(false)
 const controlRevision = ref(0)
+const autoInteractionPopup = ref(loadAppearance().autoInteractionPopup)
+const interactionRow = ref<Row | null>(null)
+const interactionAutomatic = ref(false)
+let interactionFocus: HTMLElement | null = null
+const presentedInteractions = new Set<string>()
+const interactionKey = (row: Row, key: string) => JSON.stringify([row.target, row.epoch, row.thread.id, key])
+function markPresented(row: Row, keys: string[]) {
+  for (const key of keys) {
+    presentedInteractions.add(interactionKey(row, key))
+    if (presentedInteractions.size > 8192) {
+      const oldest = presentedInteractions.values().next().value
+      if (oldest) presentedInteractions.delete(oldest)
+    }
+  }
+}
+function openInteraction(row: Row, event?: MouseEvent, automatic = false) {
+  if (archived.value || reconnecting.value || interactionRow.value) return
+  if (lastTargets && lastTargets[row.target]?.epoch !== row.epoch) return
+  interactionFocus =
+    (event?.currentTarget as HTMLElement | null) ??
+    (document.activeElement instanceof HTMLElement ? document.activeElement : null)
+  interactionAutomatic.value = automatic
+  interactionRow.value = row
+}
+function closeInteraction(restoreFocus = true) {
+  const focus = interactionFocus
+  interactionRow.value = null
+  interactionAutomatic.value = false
+  interactionFocus = null
+  if (restoreFocus)
+    void nextTick(() => {
+      if (!interactionRow.value && focus?.isConnected) focus.focus({ preventScroll: true })
+    })
+}
+watch(autoInteractionPopup, (value) => {
+  saveAppearance({ ...loadAppearance(), autoInteractionPopup: value })
+  if (!value) {
+    presentedInteractions.clear()
+    if (interactionAutomatic.value) closeInteraction()
+  }
+})
 const drafts = ref<Record<string, string>>({}),
   templates = ref<string[]>([])
 const controlDraft = computed(() =>
@@ -93,6 +136,46 @@ const rows = computed(() =>
         a.target.localeCompare(b.target) ||
         a.thread.id.localeCompare(b.thread.id),
     ),
+)
+const pendingRows = computed(() =>
+  groups.value.flatMap((g) =>
+    (g.page?.threads ?? [])
+      .filter(
+        (thread) =>
+          thread.attached && !thread.pendingUncertain && thread.needsAttention && thread.pendingKeys?.length,
+      )
+      .map((thread) => ({
+        target: g.targetId,
+        label: g.label,
+        epoch: g.page!.epoch,
+        thread,
+        loaded: true,
+      })),
+  ),
+)
+watch(
+  [pendingRows, autoInteractionPopup, interactionRow, reconnecting, archived],
+  () => {
+    if (
+      !autoInteractionPopup.value ||
+      interactionRow.value ||
+      reconnecting.value ||
+      archived.value ||
+      document.visibilityState !== 'visible' ||
+      Array.from(document.querySelectorAll<HTMLElement>('.modal-scrim')).some(
+        (el) => el.getClientRects().length,
+      )
+    )
+      return
+    const row = pendingRows.value.find((r) =>
+      r.thread.pendingKeys?.some((key) => !presentedInteractions.has(interactionKey(r, key))),
+    )
+    if (row) {
+      markPresented(row, row.thread.pendingKeys ?? [])
+      openInteraction(row, undefined, true)
+    }
+  },
+  { flush: 'post' },
 )
 const threadBase = computed(() =>
   selected.value
@@ -246,6 +329,9 @@ async function refresh() {
     )
     rememberOrder(current)
     groups.value = current
+    const quick = interactionRow.value
+    if (quick && !current.some((g) => g.targetId === quick.target && g.page?.epoch === quick.epoch))
+      closeInteraction(false)
     catalogError.value = ''
     const selectedRow = selected.value
     if (selectedRow) {
@@ -269,6 +355,7 @@ async function refresh() {
   } catch (e) {
     if (!ctl.signal.aborted) {
       groups.value = []
+      closeInteraction(false)
       orderTimes.value.clear()
       closeChat()
       report(e)
@@ -292,9 +379,13 @@ function find() {
   groups.value = []
   orderTimes.value.clear()
   closeChat()
+  closeInteraction(false)
   void refresh()
 }
-watch(selectedTarget, () => closeChat())
+watch(selectedTarget, () => {
+  closeChat()
+  closeInteraction(false)
+})
 watch(filter, find)
 async function more(g: Schema<'CatalogGroup'>) {
   if (!g.page?.nextCursor || moreFor.value || loading.value || !catalogRequest) return
@@ -318,6 +409,7 @@ async function more(g: Schema<'CatalogGroup'>) {
       else if (e instanceof ApiError && [403, 404, 409].includes(e.status)) {
         groups.value = groups.value.filter((item) => item.targetId !== g.targetId)
         if (selected.value?.target === g.targetId) closeChat()
+        if (interactionRow.value?.target === g.targetId) closeInteraction(false)
         scheduleCatalog()
       } else pageErrors.value[g.targetId] = e instanceof Error ? e.message : '分页读取失败。'
     }
@@ -560,6 +652,11 @@ function controlChanged() {
   scheduleMessages()
   scheduleCatalog()
 }
+function interactionChanged(row: Row) {
+  controlRevision.value++
+  scheduleCatalog()
+  if (selected.value?.target === row.target && selected.value.thread.id === row.thread.id) scheduleMessages()
+}
 async function showModels() {
   modelsOpen.value = !modelsOpen.value
   if (!modelsOpen.value || modelCatalog.value || !selected.value || !chatScope) return
@@ -594,11 +691,13 @@ function listen() {
         Object.keys(previous).some((t) => versions[t]?.epoch !== previous[t].epoch) ||
         Object.keys(versions).some((t) => versions[t].epoch !== previous[t]?.epoch)
       const current = selected.value
+      const quick = interactionRow.value
       lastTargets = versions
       reconnecting.value = false
       if (membershipChanged) {
         cancelCatalog()
         if (current && versions[current.target]?.epoch !== current.epoch) closeChat()
+        if (quick && versions[quick.target]?.epoch !== quick.epoch) closeInteraction(false)
         groups.value = groups.value.filter(
           (g) => versions[g.targetId] && (!g.page || g.page.epoch === versions[g.targetId].epoch),
         )
@@ -613,6 +712,8 @@ function listen() {
         if (selectedTarget.value && !versions[selectedTarget.value]) selectedTarget.value = ''
         void refresh()
       } else {
+        if (quick && previous?.[quick.target]?.revision !== versions[quick.target]?.revision)
+          controlRevision.value++
         if (current && previous?.[current.target]?.revision !== versions[current.target]?.revision) {
           controlRevision.value++
           scheduleMessages()
@@ -630,6 +731,7 @@ function listen() {
     lastTargets = null
     orderTimes.value.clear()
     closeChat()
+    closeInteraction(false)
     if (event.code === 1008) {
       pageDepth.clear()
       reconnecting.value = false
@@ -659,11 +761,13 @@ onBeforeUnmount(() => {
   socket?.close()
   cancelCatalog()
   closeChat()
+  closeInteraction(false)
+  presentedInteractions.clear()
 })
 </script>
 <template>
   <h2>会话</h2>
-  <form class="catalog-tools" @submit.prevent="find">
+  <form class="catalog-tools" :inert="!!interactionRow" @submit.prevent="find">
     <label
       >运行环境<select v-model="selectedTarget">
         <option value="">全部已连接环境</option>
@@ -680,35 +784,55 @@ onBeforeUnmount(() => {
     <label>搜索会话<input v-model="search" type="search" maxlength="160" /></label
     ><button class="outline">查询</button>
   </form>
+  <details class="central-interaction-setting" :inert="!!interactionRow">
+    <summary>交互设置</summary>
+    <label>
+      待处理交互
+      <select v-model="autoInteractionPopup" aria-label="待处理交互方式">
+        <option :value="true">自动弹窗（默认）</option>
+        <option :value="false">在会话内处理</option>
+      </select>
+    </label>
+  </details>
   <p v-if="reconnecting" class="muted" role="status">会话连接断开，正在自动恢复…</p>
   <p v-if="catalogError" role="alert">{{ catalogError }}</p>
   <p v-if="!groups.length && !catalogError" class="muted">
     {{ loading ? '正在读取会话…' : '请先在运行环境中验证并连接设备。' }}
   </p>
-  <div v-if="groups.length" class="catalog-layout" :class="{ reading: selected }">
+  <div v-if="groups.length" class="catalog-layout" :class="{ reading: selected }" :inert="!!interactionRow">
     <aside aria-label="环境会话列表">
-      <button
-        v-for="r in rows"
-        :key="r.target + '/' + r.thread.id"
-        class="catalog-row"
-        :aria-current="selected?.target === r.target && selected?.thread.id === r.thread.id"
-        @click="readMessages(r)"
-      >
-        <strong>{{ r.thread.title }}</strong><small
-          >{{ r.label }} ·
-          {{
-            r.thread.needsAttention
-              ? '待处理'
-              : archived
-                ? '已归档'
-                : r.loaded === true
-                  ? '已加载'
-                  : r.loaded === false
-                    ? '历史会话'
-                    : '状态待核对'
-          }}</small
+      <div v-for="r in rows" :key="rowKey(r.target, r.epoch, r.thread.id)" class="central-catalog-entry">
+        <button
+          class="catalog-row"
+          :aria-current="selected?.target === r.target && selected?.thread.id === r.thread.id"
+          @click="readMessages(r)"
         >
-      </button>
+          <strong>{{ r.thread.title }}</strong><small
+            >{{ r.label }} ·
+            {{
+              r.thread.needsAttention
+                ? '待处理'
+                : archived
+                  ? '已归档'
+                  : r.loaded === true
+                    ? '已加载'
+                    : r.loaded === false
+                      ? '历史会话'
+                      : '状态待核对'
+            }}</small
+          >
+        </button>
+        <button
+          v-if="!archived && r.thread.needsAttention"
+          type="button"
+          class="outline central-quick-key"
+          :title="'快捷处理 ' + r.label + ' · ' + r.thread.title"
+          :aria-label="'快捷处理 ' + r.label + ' · ' + r.thread.title"
+          @click="openInteraction(r, $event)"
+        >
+          ↵<span class="red-dot" aria-hidden="true"></span>
+        </button>
+      </div>
       <p v-if="!rows.length" class="muted">暂无匹配会话</p>
       <template v-for="g in visible" :key="g.targetId">
         <p v-if="pageErrors[g.targetId]" role="status">{{ g.label }} · {{ pageErrors[g.targetId] }}</p>
@@ -774,6 +898,20 @@ onBeforeUnmount(() => {
         </p>
       </div>
       <button v-if="latestPending && !historyBusy" class="outline" @click="jumpLatest">查看最新消息</button>
+      <CentralInteractions
+        v-if="!archived && !autoInteractionPopup && selected.thread.needsAttention && !interactionRow"
+        :key="'inline-' + rowKey(selected.target, selected.epoch, selected.thread.id)"
+        :target-id="selected.target"
+        :thread-id="selected.thread.id"
+        :epoch="selected.epoch"
+        :target-label="selected.label"
+        :title="selected.thread.title"
+        :revision="controlRevision"
+        :modal="false"
+        @changed="selected && interactionChanged(selected)"
+        @shown="selected && markPresented(selected, $event)"
+        @fail="report($event, true)"
+      />
       <CentralControls
         v-if="!archived"
         :key="rowKey(selected.target, selected.epoch, selected.thread.id)"
@@ -783,6 +921,7 @@ onBeforeUnmount(() => {
         :revision="controlRevision"
         :loaded="selected.loaded"
         :draft="controlDraft"
+        :inline-interactions="!autoInteractionPopup"
         @update-draft="updateDraft"
         v-model:templates="templates"
         @changed="controlChanged"
@@ -790,6 +929,7 @@ onBeforeUnmount(() => {
         @outgoing="preview"
         @result="operationResult"
         @reviewed="reviewed"
+        @interaction="selected && openInteraction(selected, $event)"
       />
       <footer v-if="limits?.available">
         额度用量
@@ -800,6 +940,22 @@ onBeforeUnmount(() => {
     </section>
   </div>
   <p v-if="messageError" role="alert">{{ messageError }}</p>
+  <CentralInteractions
+    v-if="interactionRow"
+    :key="'modal-' + rowKey(interactionRow.target, interactionRow.epoch, interactionRow.thread.id)"
+    :target-id="interactionRow.target"
+    :thread-id="interactionRow.thread.id"
+    :epoch="interactionRow.epoch"
+    :target-label="interactionRow.label"
+    :title="interactionRow.thread.title"
+    :revision="controlRevision"
+    :modal="true"
+    :automatic="interactionAutomatic"
+    @changed="interactionRow && interactionChanged(interactionRow)"
+    @shown="interactionRow && markPresented(interactionRow, $event)"
+    @fail="report($event)"
+    @close="closeInteraction()"
+  />
 </template>
 <style scoped>
 .catalog-tools,
@@ -818,6 +974,24 @@ onBeforeUnmount(() => {
 .catalog-tools select {
   font-size: 1rem;
   max-width: 100%;
+}
+.central-interaction-setting {
+  font-size: 13px;
+  color: var(--muted);
+}
+.central-interaction-setting summary {
+  cursor: pointer;
+}
+.central-interaction-setting label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.central-interaction-setting select {
+  max-width: 100%;
+  font-size: 16px;
 }
 .catalog-layout {
   display: grid;
@@ -842,6 +1016,30 @@ onBeforeUnmount(() => {
   border: 0;
   border-bottom: 1px solid var(--border);
   overflow-wrap: anywhere;
+}
+.central-catalog-entry {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.central-catalog-entry .catalog-row {
+  flex: 1;
+  min-width: 0;
+  border-bottom: 0;
+}
+.central-quick-key {
+  position: relative;
+  flex: none;
+  width: 38px;
+  min-height: 38px;
+  padding: 4px;
+}
+.central-quick-key .red-dot {
+  position: absolute;
+  right: 3px;
+  top: 3px;
 }
 .catalog-row[aria-current='true'] {
   box-shadow: inset 3px 0 var(--accent);

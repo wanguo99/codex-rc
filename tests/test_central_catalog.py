@@ -24,6 +24,7 @@ class FakeWire:
         self.name = name
         self.q = asyncio.Queue()
         self.calls = []
+        self.responses = []
         self.pause = None
         self.fail_catalog = False
         self.active_turn = None
@@ -45,6 +46,9 @@ class FakeWire:
     async def send(self, raw):
         msg = json.loads(raw)
         if "id" not in msg:
+            return
+        if "method" not in msg:
+            self.responses.append(msg)
             return
         method = msg["method"]
         params = msg.get("params", {})
@@ -335,6 +339,111 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         result = (await self.a.post(base + "/resume", json=body)).json()
         self.assertEqual(result["state"], "unknown")
         self.assertEqual(sum(m == "thread/resume" for m, _ in self.wires["alpha"].calls), 1)
+
+    async def test_scoped_interactions_are_manual_and_confirmed_by_native_event(self):
+        alpha, beta = self.ids
+        bases = [f"/api/v2/targets/{target}/threads/{T}" for target in self.ids]
+        epochs = [self.runtime.active[target].manager.epoch for target in self.ids]
+        for base, epoch in zip(bases, epochs):
+            before = (await self.a.get(base + "/interactions")).json()
+            self.assertFalse(before["attached"])
+            self.assertEqual(before["pending"], [])
+            self.assertEqual(
+                (
+                    await self.a.post(
+                        base + "/resume", json={"connectionEpoch": epoch, "operationId": str(uuid4())}
+                    )
+                ).json()["state"],
+                "confirmed",
+            )
+
+        def request(req_id, method, params):
+            return json.dumps({"id": req_id, "method": method, "params": {"threadId": T, **params}})
+
+        for name in ("alpha", "beta"):
+            await self.wires[name].q.put(
+                request(
+                    42,
+                    "item/commandExecution/requestApproval",
+                    {
+                        "command": "printf fixture",
+                        "cwd": "/fixture",
+                        "availableDecisions": ["accept", "decline"],
+                    },
+                )
+            )
+        async with asyncio.timeout(2):
+            while not all(self.runtime.active[t].manager.states[T].pending for t in self.ids):
+                await asyncio.sleep(0.01)
+        first, second = [(await self.a.get(base + "/interactions")).json() for base in bases]
+        key, other_key = first["pending"][0]["key"], second["pending"][0]["key"]
+        self.assertNotEqual(key, other_key)
+        self.assertEqual((await self.b.get(bases[0] + "/interactions")).status_code, 404)
+        catalog = (await self.a.get("/api/v2/targets/" + alpha + "/threads")).json()
+        self.assertTrue(catalog["threads"][0]["needsAttention"])
+        self.assertEqual(catalog["threads"][0]["pendingKeys"], [key])
+        url = bases[0] + "/interactions/" + key + "/responses"
+        body = {"connectionEpoch": epochs[0], "operationId": str(uuid4()), "choice": "decline"}
+        self.assertEqual((await self.b.post(url, json=body)).status_code, 404)
+        self.assertEqual(
+            (await self.a.post(url, json={**body, "connectionEpoch": epochs[1]})).status_code, 409
+        )
+        wrong = await self.a.post(
+            bases[1] + "/interactions/" + key + "/responses",
+            json={**body, "connectionEpoch": epochs[1], "operationId": str(uuid4())},
+        )
+        self.assertEqual(wrong.json()["state"], "rejected")
+        self.assertFalse(self.wires["alpha"].responses or self.wires["beta"].responses)
+        result = (await self.a.post(url, json=body)).json()
+        self.assertEqual(result["state"], "awaiting_confirmation")
+        self.assertEqual((await self.a.post(url, json=body)).json(), result)
+        self.assertEqual(self.wires["alpha"].responses, [{"id": 42, "result": {"decision": "decline"}}])
+        self.assertFalse(self.wires["beta"].responses)
+        self.assertEqual((await self.a.post(url, json={**body, "choice": "accept"})).status_code, 409)
+        pending = (await self.a.get(bases[0] + "/interactions")).json()["pending"]
+        self.assertTrue(pending[0]["submitted"])
+        resolve = json.dumps({"method": "serverRequest/resolved", "params": {"threadId": T, "requestId": 42}})
+        await self.wires["beta"].q.put(resolve)
+        await asyncio.sleep(0)
+        record_url = f"/api/v2/targets/{alpha}/operations/{body['operationId']}"
+        self.assertEqual((await self.a.get(record_url)).json()["state"], "awaiting_confirmation")
+        await self.wires["alpha"].q.put(resolve)
+        async with asyncio.timeout(2):
+            while (await self.a.get(record_url)).json()["state"] != "confirmed":
+                await asyncio.sleep(0.01)
+        self.assertEqual((await self.a.get(bases[0] + "/interactions")).json()["pending"], [])
+        expired = await self.a.post(url, json={**body, "operationId": str(uuid4())})
+        self.assertEqual(expired.json()["state"], "rejected")
+        self.assertEqual(len(self.wires["alpha"].responses), 1)
+        # Native question answers are explicit and validated by the same domain adapter.
+        await self.wires["alpha"].q.put(
+            request(
+                43,
+                "item/tool/requestUserInput",
+                {
+                    "questions": [
+                        {
+                            "id": "q",
+                            "header": "Fixture",
+                            "question": "Choose",
+                            "options": [{"label": "A", "description": "A"}],
+                        }
+                    ],
+                },
+            )
+        )
+        async with asyncio.timeout(2):
+            while not self.runtime.active[alpha].manager.states[T].pending:
+                await asyncio.sleep(0.01)
+        question = (await self.a.get(bases[0] + "/interactions")).json()["pending"][0]
+        answer_url = bases[0] + "/interactions/" + question["key"] + "/responses"
+        answer_body = {"connectionEpoch": epochs[0], "operationId": str(uuid4()), "answers": {"q": ["A"]}}
+        result = (await self.a.post(answer_url, json=answer_body)).json()
+        self.assertEqual(result["state"], "awaiting_confirmation")
+        self.assertEqual(self.wires["alpha"].responses[-1]["result"], {"answers": {"q": {"answers": ["A"]}}})
+        await self.runtime.stop(alpha)
+        record_url = f"/api/v2/targets/{alpha}/operations/{answer_body['operationId']}"
+        self.assertEqual((await self.a.get(record_url)).json()["state"], "unknown")
 
     async def test_revoke_before_control_delivery(self):
         target = self.ids[0]

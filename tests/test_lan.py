@@ -136,6 +136,7 @@ class LANConfigTests(unittest.TestCase):
                     json={"username": "fixture-admin", "password": PASSWORD},
                     headers={"Origin": origin},
                 )
+
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(web.get("/api/v2/targets").json()["items"], [])
                 with web.websocket_connect(
@@ -145,6 +146,19 @@ class LANConfigTests(unittest.TestCase):
             self.certificate(["127.0.0.1"])
             with self.assertRaisesRegex(ValueError, "IP SAN"):
                 CentralConfig.from_env()
+
+    def test_central_default_port_is_independent_of_local(self):
+        from codex_rc.central.config import CentralConfig, initialize_private_directory
+
+        initialize_private_directory(self.root)
+        with patch.dict(os.environ, {"CODEX_RC_CENTRAL_DIR": str(self.root), "CODEX_RC_LAN_HOST": LAN}):
+            os.environ.pop("CODEX_RC_PORT", None)
+            os.environ.pop("CODEX_RC_ORIGINS", None)
+            config = CentralConfig.from_env()
+            self.assertEqual(config.port, 6202)
+            self.assertEqual(
+                config.origins, {"https://127.0.0.1:6202", "https://localhost:6202", f"https://{LAN}:6202"}
+            )
 
     def test_invalid_listener_ssh_mode_and_certificate(self):
         for address in ("0.0.0.0", "127.0.0.1", "8.8.8.8", "::", "lan.fixture", "192.168.1.0/24"):

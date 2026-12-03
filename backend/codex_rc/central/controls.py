@@ -7,14 +7,14 @@ import hashlib
 import hmac
 import json
 from time import time
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import HTTPException, Query, Request
 from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated
 
-from ..domain import Conflict
+from ..domain import Conflict, ThreadState
 from ..rpc import RpcError
 from ..schemas import ThreadSummary
 from .schemas import StrictBody
@@ -35,12 +35,26 @@ class InterruptBody(OperationBody):
     expectedTurnId: str = Field(min_length=1, max_length=128)
 
 
+class InteractionBody(OperationBody):
+    choice: Literal["accept", "acceptForSession", "decline", "cancel"] | None = None
+    answers: (
+        dict[
+            Annotated[str, StringConstraints(min_length=1, max_length=128)],
+            Annotated[
+                list[Annotated[str, StringConstraints(min_length=1, max_length=8000)]],
+                Field(min_length=1, max_length=1),
+            ],
+        ]
+        | None
+    ) = Field(default=None, max_length=32)
+
+
 class OperationView(BaseModel):
     targetId: str
     threadId: str
     operationId: str
-    action: Literal["resume", "message", "interrupt"]
-    state: Literal["submitting", "confirmed", "rejected", "unknown"]
+    action: Literal["resume", "message", "interrupt", "interaction"]
+    state: Literal["submitting", "awaiting_confirmation", "confirmed", "rejected", "unknown"]
     updatedAt: float
     reviewed: bool
 
@@ -55,6 +69,16 @@ class ControlView(BaseModel):
     thread: ThreadSummary
 
 
+class InteractionView(BaseModel):
+    targetId: str
+    threadId: str
+    epoch: str
+    attached: bool
+    pendingUncertain: bool
+    needsAttention: bool
+    pending: list[dict[str, Any]]
+
+
 class CentralOperations:
     def __init__(self, registry, key):
         self.registry = registry
@@ -64,7 +88,7 @@ class CentralOperations:
         # the result. Never repeat an unfinished operation after restart.
         with self.repo.db(write=True) as db:
             db.execute(
-                "UPDATE central_operations SET state='unknown',updated_at=? WHERE state='submitting'",
+                "UPDATE central_operations SET state='unknown',updated_at=? WHERE state IN ('submitting','awaiting_confirmation')",
                 (time(),),
             )
 
@@ -80,12 +104,22 @@ class CentralOperations:
             "reviewed": row["reviewed_at"] is not None,
         }
 
-    def begin(self, owner, target, thread, action, body, authorize):
+    def begin(self, owner, target, thread, action, body, authorize, request_key=None):
         operation = str(body.operationId)
+        fingerprint_fields = [
+            owner.workspace_id,
+            owner.user_id,
+            target,
+            thread,
+            action,
+            body.model_dump(mode="json"),
+        ]
+        if request_key is not None:
+            fingerprint_fields.append(request_key)
         fingerprint = hmac.new(
             self.key,
             json.dumps(
-                [owner.workspace_id, owner.user_id, target, thread, action, body.model_dump(mode="json")],
+                fingerprint_fields,
                 sort_keys=True,
                 separators=(",", ":"),
             ).encode(),
@@ -104,7 +138,7 @@ class CentralOperations:
             authorize()
             if db.execute(
                 """SELECT 1 FROM central_operations WHERE target_id=? AND thread_id=? AND
-                    (state='submitting' OR (state='unknown' AND reviewed_at IS NULL)) LIMIT 1""",
+                    (state IN ('submitting','awaiting_confirmation') OR (state='unknown' AND reviewed_at IS NULL)) LIMIT 1""",
                 (target, thread),
             ).fetchone():
                 raise HTTPException(409, "此会话有待核对的操作，请先查看操作记录。")
@@ -152,6 +186,23 @@ class CentralOperations:
                 (state, time(), target, operation),
             )
 
+    def confirmed_interaction(self, target, operation):
+        with self.repo.db(write=True) as db:
+            db.execute(
+                """UPDATE central_operations SET state='confirmed',updated_at=?
+                WHERE target_id=? AND operation_id=? AND action='interaction'
+                AND state IN ('submitting','awaiting_confirmation','unknown')""",
+                (time(), target, operation),
+            )
+
+    def connection_lost(self, target):
+        with self.repo.db(write=True) as db:
+            db.execute(
+                """UPDATE central_operations SET state='unknown',updated_at=?
+                WHERE target_id=? AND action='interaction' AND state IN ('submitting','awaiting_confirmation')""",
+                (time(), target),
+            )
+
     def record(self, owner, target, operation):
         with self.repo.db() as db:
             self.registry.require_active(db, owner)
@@ -193,9 +244,11 @@ class CentralOperations:
 
 def install_control_routes(app, connections, require, key):
     journal = CentralOperations(connections.registry, key)
+    connections.on_interaction_resolved = journal.confirmed_interaction
+    connections.on_connection_lost = journal.connection_lost
     control_reads: dict[str, int] = {}
 
-    async def execute(owner, target, thread, action, body):
+    async def execute(owner, target, thread, action, body, request_key=None):
         if not 1 <= len(thread) <= 128:
             raise HTTPException(422, "会话 ID 无效。")
         entry = None
@@ -208,7 +261,7 @@ def install_control_routes(app, connections, require, key):
             entry = current
 
         try:
-            previous = journal.begin(owner, target, thread, action, body, authorize)
+            previous = journal.begin(owner, target, thread, action, body, authorize, request_key)
         except Conflict as exc:
             raise HTTPException(409, str(exc)) from None
         if previous:
@@ -250,8 +303,12 @@ def install_control_routes(app, connections, require, key):
                         if latest.get("id") != thread or latest.get("status", {}).get("type") != "active":
                             raise Conflict("任务已变化。")
                         await manager.interrupt(thread, body.expectedTurnId, before_send=before_send)
+                    elif action == "interaction":
+                        await manager.answer(
+                            thread, request_key, body.choice, body.answers, operation, before_send=before_send
+                        )
                 authorize()
-                state = "confirmed"
+                state = "awaiting_confirmation" if action == "interaction" else "confirmed"
         except asyncio.CancelledError:
             state = "unknown" if sent else "rejected"
             raise
@@ -303,6 +360,76 @@ def install_control_routes(app, connections, require, key):
     @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/interrupt", response_model=OperationView)
     async def interrupt(target_id: str, thread_id: str, body: InterruptBody, request: Request):
         return await execute(require(request), target_id, thread_id, "interrupt", body)
+
+    @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/interactions", response_model=InteractionView)
+    async def interactions(target_id: str, thread_id: str, request: Request):
+        owner = require(request)
+        with connections.registry.repo.db() as db:
+            connections.registry.require_active(db, owner)
+            connections.registry.owned(db, owner, target_id)
+        if not 1 <= len(thread_id) <= 128:
+            raise HTTPException(422, "会话 ID 无效。")
+        if control_reads.get(target_id, 0) >= 4 or sum(control_reads.values()) >= 32:
+            raise HTTPException(429, "环境读取请求过多，请稍候。")
+        control_reads[target_id] = control_reads.get(target_id, 0) + 1
+        try:
+            entry = connections.reader(owner, target_id)
+            manager = entry.manager
+            epoch = manager.epoch
+            async with asyncio.timeout(25):
+                page = await entry.rpc.call("thread/list", manager.saved_params(ident=thread_id))
+                if not any(
+                    item.get("id") == thread_id and manager.eligible(item) and not item.get("ephemeral")
+                    for item in page.get("data", [])
+                ):
+                    raise KeyError(thread_id)
+                if connections.reader(owner, target_id) is not entry or manager.epoch != epoch:
+                    raise Conflict("运行环境连接已变化。")
+                state = manager.states.get(thread_id)
+                attached = bool(
+                    state and state.attached and state.metadata.get("status", {}).get("type") != "notLoaded"
+                )
+                if not attached:
+                    # A read never resumes or subscribes to a thread. The
+                    # browser can explicitly request the existing resume action.
+                    meta = (
+                        await entry.rpc.call("thread/read", {"threadId": thread_id, "includeTurns": False})
+                    ).get("thread", {})
+                    if meta.get("id") != thread_id or not manager.eligible(meta):
+                        raise KeyError(thread_id)
+                    state = ThreadState(thread_id, meta)
+                if connections.reader(owner, target_id) is not entry or manager.epoch != epoch:
+                    raise Conflict("运行环境连接已变化。")
+                summary = state.summary()
+                return {
+                    "targetId": target_id,
+                    "threadId": thread_id,
+                    "epoch": epoch,
+                    "attached": attached,
+                    "pendingUncertain": summary["pendingUncertain"],
+                    "needsAttention": summary["needsAttention"],
+                    "pending": state.public_pending() if attached else [],
+                }
+        except Conflict as exc:
+            raise HTTPException(409, str(exc)) from None
+        except (ConnectionError, TimeoutError, RpcError):
+            raise TargetReadUnavailable() from None
+        finally:
+            control_reads[target_id] -= 1
+            if not control_reads[target_id]:
+                del control_reads[target_id]
+
+    @app.post(
+        "/api/v2/targets/{target_id}/threads/{thread_id}/interactions/{request_key}/responses",
+        response_model=OperationView,
+    )
+    async def answer(
+        target_id: str, thread_id: str, request_key: UUID, body: InteractionBody, request: Request
+    ):
+        owner = require(request)
+        if (body.choice is None) == (body.answers is None):
+            raise HTTPException(422, "请选择审批操作或提供问题答案。")
+        return await execute(owner, target_id, thread_id, "interaction", body, str(request_key))
 
     @app.get("/api/v2/targets/{target_id}/operations/{operation_id}", response_model=OperationView)
     async def operation(target_id: str, operation_id: UUID, request: Request):

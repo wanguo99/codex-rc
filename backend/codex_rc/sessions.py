@@ -1004,6 +1004,8 @@ class SessionManager:
         choice: str | None,
         answers: dict[str, list[str]] | None,
         operation_id: str | None = None,
+        *,
+        before_send: Callable[[], None] | None = None,
     ) -> None:
         s = self.require(ident)
         async with s.lock:
@@ -1017,11 +1019,40 @@ class SessionManager:
             if choice is not None and choice not in public["options"]:
                 raise Conflict("审批内容不完整或选项不可用，请在原终端处理。")
             payload = req.response(choice, answers)
-            req.operation_id = operation_id
-            req.submitted = True
-            self.changed()
+            epoch = self.epoch
+            committed = False
+
+            def claim():
+                nonlocal committed
+                # A terminal client may resolve the request while this client
+                # waits for the transport's send lock. Recheck at that boundary.
+                if (
+                    self.epoch != epoch
+                    or self.rpc is not rpc
+                    or self.states.get(ident) is not s
+                    or s.pending.get(key) is not req
+                    or req.submitted
+                    or s.pending_uncertain
+                    or not s.attached
+                ):
+                    raise Conflict("该请求已处理或会话正在重新同步。")
+                if (
+                    choice is not None
+                    and choice
+                    not in next(item for item in s.public_pending() if item["key"] == key)["options"]
+                ):
+                    raise Conflict("审批内容不完整或选项不可用，请在原终端处理。")
+                if before_send:
+                    before_send()
+                req.operation_id = operation_id
+                req.submitted = True
+                committed = True
+                self.changed()
+
             try:
-                await rpc.respond(req.request_id, payload)
+                await rpc.respond(req.request_id, payload, before_send=claim)
             except Exception:
+                if not committed:
+                    raise
                 # Never automatically retry a potentially delivered decision.
                 raise UncertainOperation("响应发送状态未知，请等待重新连接或在终端核对。")

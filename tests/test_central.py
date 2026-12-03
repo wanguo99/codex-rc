@@ -25,6 +25,42 @@ OTHER = "synthetic-different-fixture-pass"
 
 
 class ModeAndStorageTests(unittest.TestCase):
+    def test_v8_preserves_existing_operation_journal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            database = Path(tmp) / "central.db"
+            with patch("codex_rc.central.repository.SCHEMA_VERSION", 7):
+                repo = CentralRepository(database)
+                user = repo.bootstrap_admin("fixture-admin", "fixture-hash")
+                target = repo.add_placeholder(user["id"], "Fixture", "ssh")
+                with repo.db(write=True) as db:
+                    workspace = db.execute(
+                        "SELECT id FROM workspaces WHERE owner_id=?", (user["id"],)
+                    ).fetchone()[0]
+                    row = (
+                        target,
+                        workspace,
+                        user["id"],
+                        "fixture-op",
+                        "fixture-thread",
+                        "message",
+                        "fixture-digest",
+                        "confirmed",
+                        1.0,
+                        2.0,
+                        None,
+                    )
+                    db.execute("INSERT INTO central_operations VALUES (?,?,?,?,?,?,?,?,?,?,?)", row)
+            upgraded = CentralRepository(database)
+            with upgraded.db(write=True) as db:
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+                self.assertEqual(tuple(db.execute("SELECT * FROM central_operations").fetchone()), row)
+                db.execute(
+                    "UPDATE central_operations SET state='awaiting_confirmation' WHERE operation_id='fixture-op'"
+                )
+                self.assertEqual(
+                    db.execute("SELECT state FROM central_operations").fetchone()[0], "awaiting_confirmation"
+                )
+
     def test_explicit_modes(self):
         with patch.dict(os.environ, {}, clear=True):
             self.assertEqual(resolve_mode(None), "local")

@@ -42,6 +42,8 @@ class TargetConnections:
         self.registry = registry
         self.transport_factory = transport_factory
         self.active: dict[str, ActiveConnection] = {}
+        self.on_interaction_resolved = lambda target, operation: None
+        self.on_connection_lost = lambda target: None
 
     def status(self, owner, target):
         with self.registry.repo.db() as db:
@@ -114,6 +116,8 @@ class TargetConnections:
         )
         rpc = AppServer(transport, manager.event)
         manager.rpc = rpc
+        manager.on_resolved = lambda operation_id: self.on_interaction_resolved(target, operation_id)
+        manager.on_disconnect = lambda: self.on_connection_lost(target)
         entry = ActiveConnection(
             owner, target, operation, manager, rpc, Usage(manager), key_revision, candidate_id, monotonic()
         )
@@ -209,7 +213,11 @@ class TargetConnections:
             verification.cancel()
             await asyncio.gather(verification, return_exceptions=True)
             try:
-                await entry.rpc.close()
+                entry.online = entry.manager.connected = entry.manager.synchronized = False
+                try:
+                    entry.manager.on_disconnect()
+                finally:
+                    await entry.rpc.close()
                 if error:
                     with self.registry.repo.db(write=True) as db:
                         db.execute(

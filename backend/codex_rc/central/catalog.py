@@ -157,6 +157,14 @@ def install_catalog_routes(app, connections, require, key):
                     snapshot = ThreadState(row["id"], meta).summary()
                     for field in ("status", "flags", "needsAttention", "model", "modelProvider"):
                         row[field] = snapshot[field]
+                    attached = m.states.get(row["id"])
+                    if attached and attached.attached and snapshot["status"] != "notLoaded":
+                        # The verified live request lifecycle overrides the
+                        # passive catalog; native status flags can lag a reply.
+                        live = attached.summary()
+                        for field in ("pendingCount", "pendingKeys", "pendingUncertain", "attached"):
+                            row[field] = live[field]
+                        row["needsAttention"] = snapshot["needsAttention"] or live["needsAttention"]
                     if snapshot["status"] == "notLoaded":
                         loaded.discard(row["id"])
             return {

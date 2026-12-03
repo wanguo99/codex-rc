@@ -68,7 +68,7 @@ class CentralConfig:
     tls_key: Path
     frontend: Path
     host: str = "127.0.0.1"
-    port: int = 6201
+    port: int = 6202
     hsts_seconds: int = 0
     lan_host: str | None = None
 
@@ -83,7 +83,7 @@ class CentralConfig:
             raise ValueError("Local CODEX_RC_AUTH_MODE is not applicable to central deployment.")
         lan_value = os.environ.get("CODEX_RC_LAN_HOST", "").strip()
         lan_host = parse_lan_host(lan_value) if lan_value else None
-        port = int(os.environ.get("CODEX_RC_PORT", "6201"))
+        port = int(os.environ.get("CODEX_RC_PORT", "6202"))
         if not 1024 <= port <= 65535:
             raise ValueError("Central service port must be unprivileged and valid.")
         origins = frozenset(

@@ -3016,6 +3016,8 @@ try {
     peerOperations = { west: [], east: [] },
     peerMessages = { west: [], east: [] }
   const peerTurns = { west: null, east: null }
+  const peerPending = { west: [], east: [] }
+  const interactionOperations = new Map()
   const centralWrites = []
 
   let centralSocket
@@ -3045,11 +3047,14 @@ try {
     cwd: '/fixture',
     status: 'notLoaded',
     source: 'cli',
-    attached: false,
-    canSend: false,
+    attached: peerAttached.has(name),
+    canSend: peerAttached.has(name),
     attachNote: '',
-    pendingCount: 0,
-    needsAttention: false,
+    pendingCount: peerPending[name].length,
+    pendingKeys: peerAttached.has(name)
+      ? peerPending[name].filter((p) => !p.submitted).map((p) => p.key)
+      : [],
+    needsAttention: peerPending[name].length > 0,
     model: 'fixture-model',
     label: name,
   })
@@ -3153,6 +3158,37 @@ try {
             activeTurnId: peerTurns[name],
           },
         }
+      } else if (path.endsWith('/interactions')) {
+        data = {
+          targetId: name,
+          threadId: 'shared',
+          epoch: name,
+          attached: peerAttached.has(name),
+          pendingUncertain: false,
+          needsAttention: peerPending[name].length > 0,
+          pending: peerAttached.has(name) ? peerPending[name] : [],
+        }
+      } else if (path.endsWith('/responses') && req.method() === 'POST') {
+        const body = req.postDataJSON()
+        const key = path.split('/').at(-2)
+        const pending = peerPending[name].find((p) => p.key === key)
+        assert.ok(pending && !pending.submitted)
+        assert.equal(body.connectionEpoch, name)
+        assert.ok(body.operationId)
+        centralWrites.push({ name, action: 'interaction', ...body })
+        pending.submitted = true
+        data = {
+          targetId: name,
+          threadId: 'shared',
+          operationId: body.operationId,
+          action: 'interaction',
+          state: 'awaiting_confirmation',
+          updatedAt: Date.now() / 1000,
+          reviewed: false,
+        }
+        peerOperations[name].unshift(data)
+        interactionOperations.set(JSON.stringify([name, key]), data)
+        invalidateCentral()
       } else if (path.endsWith('/operations')) {
         data = { items: peerOperations[name] }
       } else if (path.endsWith('/review')) {
@@ -3219,6 +3255,9 @@ try {
               title: '较早会话',
               recencyAt: 1,
               needsAttention: olderAttention,
+              attached: false,
+              pendingCount: 0,
+              pendingKeys: [],
             },
           ],
           nextCursor: null,
@@ -3464,6 +3503,99 @@ try {
     ],
   )
   assert.equal(await centralPage.getByText('west latest fixture', { exact: true }).count(), 0)
+  // M5-02: identical thread IDs in independent environments. Opening a
+  // request is read-only; attaching and submitting are explicit human actions.
+  const approvalFixture = (key) => ({
+    key,
+    title: '命令执行审批',
+    method: 'item/commandExecution/requestApproval',
+    reason: 'Synthetic fixture',
+    command: 'printf fixture',
+    options: ['accept', 'decline'],
+    submitted: false,
+  })
+  function resolveCentral(name, key) {
+    peerPending[name] = peerPending[name].filter((item) => item.key !== key)
+    const operation = interactionOperations.get(JSON.stringify([name, key]))
+    if (operation) operation.state = 'confirmed'
+    invalidateCentral()
+  }
+  await centralPage.setViewportSize({ width: 1024, height: 768 })
+  const initialInteractionWrites = centralWrites.length
+  peerPending.west = [approvalFixture('west-approval')]
+  invalidateCentral()
+  const centralPopup = centralPage.getByRole('dialog', { name: '待处理交互', exact: true })
+  const westQuick = centralPage.getByRole('button', { name: /快捷处理 west · 共享 ID 会话/ })
+  await westQuick.waitFor()
+  assert.equal(await centralPopup.count(), 0, 'An unattached thread is not resumed automatically')
+  await westQuick.click()
+  await centralPopup.getByRole('button', { name: '接入/恢复会话' }).waitFor()
+  assert.equal(centralWrites.length, initialInteractionWrites)
+  await centralPopup.getByRole('button', { name: '接入/恢复会话' }).click()
+  await centralPopup.getByText('命令执行审批', { exact: true }).waitFor()
+  assert.equal(centralWrites.at(-1).name, 'west')
+  await centralPopup.getByRole('button', { name: '拒绝', exact: true }).click()
+  await centralPopup.getByText('已提交，等待确认', { exact: true }).waitFor()
+  assert.equal(centralWrites.at(-1).action, 'interaction')
+  assert.equal(centralWrites.at(-1).choice, 'decline')
+  assert.ok((await centralPage.locator('.catalog-chat header small').innerText()).includes('east'))
+  resolveCentral('west', 'west-approval')
+  await centralPopup.waitFor({ state: 'detached' })
+  await westQuick.waitFor({ state: 'detached' })
+  // A newly arriving request from an already attached thread produces a
+  // popup on mobile. It starts with neutral focus, never a default approval.
+  await centralPage.setViewportSize({ width: 320, height: 700 })
+  peerPending.east = [approvalFixture('east-popup')]
+  invalidateCentral()
+  await centralPopup.getByText('命令执行审批', { exact: true }).waitFor()
+  await centralPage.waitForFunction(() => document.activeElement?.matches('.central-interaction-dialog'))
+  const beforePopup = centralWrites.length
+  await centralPage.keyboard.press('Enter')
+  assert.equal(centralWrites.length, beforePopup)
+  await centralPopup.getByRole('button', { name: '关闭待处理交互' }).click()
+  await centralPopup.waitFor({ state: 'detached' })
+  invalidateCentral()
+  await new Promise((r) => setTimeout(r, 1800))
+  assert.equal(await centralPopup.count(), 0)
+  peerPending.east = [approvalFixture('east-popup-replaced')]
+  invalidateCentral()
+  await centralPopup.getByText('命令执行审批', { exact: true }).waitFor()
+  await centralPopup.getByRole('button', { name: '拒绝', exact: true }).click()
+  await centralPopup.getByText('已提交，等待确认', { exact: true }).waitFor()
+  resolveCentral('east', 'east-popup-replaced')
+  await centralPopup.waitFor({ state: 'detached' })
+  await centralPage.getByText('交互设置', { exact: true }).click()
+  await centralPage.getByLabel('待处理交互方式').selectOption({ label: '在会话内处理' })
+  peerPending.east = [
+    {
+      key: 'east-question',
+      title: 'Codex 提问',
+      method: 'item/tool/requestUserInput',
+      reason: '',
+      options: [],
+      questions: [
+        {
+          id: 'q',
+          header: 'Fixture',
+          question: 'Choose one',
+          options: [{ label: 'Fixture option', description: 'Synthetic' }],
+        },
+      ],
+      submitted: false,
+    },
+  ]
+  invalidateCentral()
+  const inlineInteraction = centralPage.getByRole('group', { name: '待处理交互' })
+  await inlineInteraction.getByText('Codex 提问', { exact: true }).waitFor()
+  assert.equal(await centralPopup.count(), 0)
+  assert.equal(await centralPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await inlineInteraction.getByText('Fixture option', { exact: true }).click()
+  await inlineInteraction.getByRole('button', { name: '提交答案' }).click()
+  await inlineInteraction.getByText('已提交，等待确认', { exact: true }).waitFor()
+  assert.equal(centralWrites.at(-1).name, 'east')
+  assert.deepEqual(centralWrites.at(-1).answers, { q: ['Fixture option'] })
+  resolveCentral('east', 'east-question')
+  await inlineInteraction.waitFor({ state: 'detached' })
   await centralPage.getByRole('button', { name: '可信设备' }).click()
   await centralPage.getByRole('button', { name: '撤销' }).waitFor()
   centralFailure = true

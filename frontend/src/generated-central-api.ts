@@ -520,6 +520,40 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v2/targets/{target_id}/threads/{thread_id}/interactions': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Interactions */
+    get: operations['interactions_api_v2_targets__target_id__threads__thread_id__interactions_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v2/targets/{target_id}/threads/{thread_id}/interactions/{request_key}/responses': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Answer */
+    post: operations['answer_api_v2_targets__target_id__threads__thread_id__interactions__request_key__responses_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v2/targets/{target_id}/threads/{thread_id}/interrupt': {
     parameters: {
       query?: never
@@ -985,6 +1019,41 @@ export interface components {
       /** Status */
       status: string
     }
+    /** InteractionBody */
+    InteractionBody: {
+      /** Answers */
+      answers?: {
+        [key: string]: string[]
+      } | null
+      /** Choice */
+      choice?: ('accept' | 'acceptForSession' | 'decline' | 'cancel') | null
+      /** Connectionepoch */
+      connectionEpoch: string
+      /**
+       * Operationid
+       * Format: uuid
+       */
+      operationId: string
+    }
+    /** InteractionView */
+    InteractionView: {
+      /** Attached */
+      attached: boolean
+      /** Epoch */
+      epoch: string
+      /** Needsattention */
+      needsAttention: boolean
+      /** Pending */
+      pending: {
+        [key: string]: unknown
+      }[]
+      /** Pendinguncertain */
+      pendingUncertain: boolean
+      /** Targetid */
+      targetId: string
+      /** Threadid */
+      threadId: string
+    }
     /** InterruptBody */
     InterruptBody: {
       /** Connectionepoch */
@@ -1129,7 +1198,7 @@ export interface components {
        * Action
        * @enum {string}
        */
-      action: 'resume' | 'message' | 'interrupt'
+      action: 'resume' | 'message' | 'interrupt' | 'interaction'
       /** Operationid */
       operationId: string
       /** Reviewed */
@@ -1138,7 +1207,7 @@ export interface components {
        * State
        * @enum {string}
        */
-      state: 'submitting' | 'confirmed' | 'rejected' | 'unknown'
+      state: 'submitting' | 'awaiting_confirmation' | 'confirmed' | 'rejected' | 'unknown'
       /** Targetid */
       targetId: string
       /** Threadid */
@@ -5435,6 +5504,237 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ControlView']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  interactions_api_v2_targets__target_id__threads__thread_id__interactions_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        target_id: string
+        thread_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InteractionView']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  answer_api_v2_targets__target_id__threads__thread_id__interactions__request_key__responses_post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        target_id: string
+        thread_id: string
+        request_key: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['InteractionBody']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OperationView']
         }
       }
       /** @description Bad Request */

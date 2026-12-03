@@ -149,8 +149,10 @@ class AppServer:
         result, _ = await self.request(method, params, timeout, before_send=before_send)
         return result
 
-    async def respond(self, request_id: str | int, result: dict) -> None:
-        await self.send({"id": request_id, "result": result})
+    async def respond(
+        self, request_id: str | int, result: dict, *, before_send: Callable[[], None] | None = None
+    ) -> None:
+        await self.send({"id": request_id, "result": result}, before_send=before_send)
 
     async def close(self) -> None:
         try:

@@ -6,6 +6,7 @@ import type { components } from './generated-central-api'
 
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 type Operation = Schema<'OperationView'>
+type ThreadAction = Exclude<Operation['action'], 'interaction'>
 const props = defineProps<{
   targetId: string
   threadId: string
@@ -13,6 +14,7 @@ const props = defineProps<{
   revision: number
   loaded: boolean | null
   draft: string
+  inlineInteractions?: boolean
 }>()
 const templates = defineModel<string[]>('templates', { required: true })
 const emit = defineEmits<{
@@ -22,6 +24,7 @@ const emit = defineEmits<{
   outgoing: [operation: { id: string; text: string; startedAtMs: number; expectedTurnId: string | null }]
   result: [id: string, state: Operation['state']]
   reviewed: [id: string]
+  interaction: [event: MouseEvent]
 }>()
 const draft = computed({
   get: () => props.draft,
@@ -43,7 +46,12 @@ let loading = false,
 const blocked = computed(
   () =>
     !!lostOperation.value ||
-    operations.value.some((op) => op.state === 'submitting' || (op.state === 'unknown' && !op.reviewed)),
+    operations.value.some(
+      (op) =>
+        op.state === 'submitting' ||
+        op.state === 'awaiting_confirmation' ||
+        (op.state === 'unknown' && !op.reviewed),
+    ),
 )
 const thread = computed(() => control.value?.thread)
 const canSend = computed(
@@ -110,7 +118,7 @@ async function load() {
   }
 }
 async function perform(
-  action: Operation['action'],
+  action: ThreadAction,
   fields: Record<string, unknown>,
   text?: string,
   clearDraft = false,
@@ -152,7 +160,12 @@ async function perform(
       error.value =
         result.state === 'rejected' ? '当前会话状态已变化，操作未执行。' : '操作结果尚未确认，请核对原终端。'
       if (result.state === 'rejected' && clearDraft && !draft.value) draft.value = before
-      if (result.state === 'unknown' || result.state === 'submitting') showRecords.value = true
+      if (
+        result.state === 'unknown' ||
+        result.state === 'submitting' ||
+        result.state === 'awaiting_confirmation'
+      )
+        showRecords.value = true
     }
   } catch (e) {
     if (scope.signal.aborted) return
@@ -255,9 +268,13 @@ onBeforeUnmount(() => {
         {{ loaded ? '接入会话' : '恢复原会话' }}
       </button>
       <template v-else>
-        <p v-if="thread.needsAttention" role="status" class="muted small">
-          当前会话等待交互，请在原终端处理。
-        </p>
+        <button
+          v-if="thread.needsAttention && !inlineInteractions"
+          class="outline"
+          @click="emit('interaction', $event)"
+        >
+          查看待处理交互
+        </button>
         <ComposerInput
           v-model="draft"
           v-model:templates="templates"
@@ -288,9 +305,20 @@ onBeforeUnmount(() => {
       </p>
       <div v-for="op in operations" :key="op.operationId" class="central-operation-row">
         <div>
-          {{ { resume: '接入/恢复', message: '发送消息', interrupt: '中断任务' }[op.action] }} ·
           {{
-            { submitting: '提交中', confirmed: '已确认', rejected: '已拒绝', unknown: '结果未知' }[op.state]
+            { resume: '接入/恢复', message: '发送消息', interrupt: '中断任务', interaction: '人工交互' }[
+              op.action
+            ]
+          }}
+          ·
+          {{
+            {
+              submitting: '提交中',
+              awaiting_confirmation: '等待 Codex 确认',
+              confirmed: '已确认',
+              rejected: '已拒绝',
+              unknown: '结果未知',
+            }[op.state]
           }}
           <small class="muted">{{ new Date(op.updatedAt * 1000).toLocaleString() }}</small>
         </div>
