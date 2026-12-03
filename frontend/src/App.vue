@@ -2843,7 +2843,7 @@ function queuedDone(text: string) {
                 title="添加图片"
                 aria-label="添加图片"
               >
-                ＋ 图片
+                图片
               </button>
             </template>
             <template #tools>
@@ -2862,9 +2862,11 @@ function queuedDone(text: string) {
                 type="button"
                 class="primary send"
                 :disabled="!canSend || !draft.trim() || sending"
+                :aria-label="current.status === 'active' ? '补充指令' : '发送'"
+                :title="current.status === 'active' ? '补充指令' : '发送消息'"
                 @click="send"
               >
-                {{ current.status === 'active' ? '补充指令' : '发送' }} <span>↗</span>
+                {{ current.status === 'active' ? '补充' : '发送' }}
               </button>
             </template>
           </ComposerInput>

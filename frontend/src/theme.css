@@ -509,6 +509,7 @@
 }
 .composer-input {
   position: relative;
+  container-type: inline-size;
 }
 .template-panel {
   max-height: 160px;
@@ -786,31 +787,43 @@
 
 .composer-bottom > .outline {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 5px 8px;
-  min-height: 32px;
+  min-width: 36px;
+  min-height: 28px;
+  padding: 4px 6px;
   font-size: 12px;
+  line-height: 1.25;
   white-space: nowrap;
-}
-.paste-button svg,
-.cut-button svg {
-  width: 15px;
-  height: 15px;
-  flex: none;
+  border-radius: 6px;
 }
 .paste-note {
   margin: 5px 0 0;
   overflow-wrap: anywhere;
 }
+@container (max-width: 380px) {
+  .composer-bottom .draft-count {
+    display: none;
+  }
+}
+@container (max-width: 280px) {
+  .composer-bottom {
+    gap: 3px;
+  }
+  .composer-bottom > .outline {
+    min-width: 32px;
+    padding-inline: 4px;
+  }
+  .composer-send-actions .send {
+    min-width: 48px;
+    padding-inline: 6px;
+  }
+}
 @media (max-width: 760px) {
   .composer-bottom > .outline,
   .composer-send-actions .send {
     min-height: 34px;
-  }
-  .composer-bottom {
-    gap: 5px;
   }
 }
 

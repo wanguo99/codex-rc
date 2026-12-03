@@ -163,14 +163,10 @@ function apply(text: string) {
         :disabled="disabled || pasteBusy || cutBusy"
         title="将剪贴板文字插入草稿，不会发送"
         aria-label="粘贴文字"
+        :aria-busy="pasteBusy"
         @click="pasteText"
       >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-          <path d="M8 5H6a2 2 0 0 0-2 2v13a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V7a2 2 0 0 0-2-2h-2" />
-          <rect x="8" y="3" width="8" height="4" rx="1.5" />
-          <path d="M8 12h8M8 16h6" stroke-linecap="round" />
-        </svg>
-        {{ pasteBusy ? '读取中…' : '粘贴' }}
+        粘贴
       </button>
       <button
         type="button"
@@ -178,23 +174,22 @@ function apply(text: string) {
         :disabled="disabled || pasteBusy || cutBusy || !draft.length"
         title="将全部草稿文字剪切到剪贴板，不影响附件"
         aria-label="剪切全部"
+        :aria-busy="cutBusy"
         @click="cutAll"
       >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-          <circle cx="6" cy="6" r="3" />
-          <circle cx="6" cy="18" r="3" />
-          <path d="m8.4 8.4 11 11M8.4 15.6 19.4 4.6" stroke-linecap="round" />
-        </svg>
-        {{ cutBusy ? '剪切中…' : '剪切全部' }}
+        剪切
       </button>
       <slot name="attachment" />
       <button
+        type="button"
         class="outline template-toggle"
         :aria-expanded="showTemplates"
+        :aria-label="showTemplates ? '收起常用提示词' : '常用提示词'"
+        :title="showTemplates ? '收起常用提示词' : '常用提示词'"
         :disabled="disabled"
         @click="showTemplates = !showTemplates"
       >
-        {{ showTemplates ? '收起常用提示词' : '常用提示词' }}
+        提示词
       </button>
       <slot name="tools" />
       <div class="composer-send-actions">

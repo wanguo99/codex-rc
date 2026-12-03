@@ -758,7 +758,7 @@ try {
   }
 
   const entry = (title) => page.locator('.thread-entry').filter({ has: row(title) })
-  async function assertComposerToolbar(wide = true) {
+  async function assertComposerToolbar() {
     const metrics = await page.locator('.composer').evaluate((composer) => {
       const toolbar = composer.querySelector('.composer-bottom')
       const input = composer.querySelector('textarea')
@@ -773,25 +773,31 @@ try {
           toolbar.parentElement.lastElementChild === toolbar &&
           bounds.top >= input.getBoundingClientRect().bottom,
         oldToolbar: composer.querySelectorAll('.composer-input-tools').length,
-        aligned: rects
-          .slice(0, 3)
-          .every(
-            (rect) => Math.abs(rect.top - rects[0].top) < 1 && Math.abs(rect.height - rects[0].height) < 1,
-          ),
-        allAligned: rects.every((rect) => Math.abs(rect.top - rects[0].top) < 1),
+        labels: buttons.map((button) => button.textContent.trim()),
+        compact: rects.every((rect) => rect.height >= 28 && rect.height <= 34),
+        allAligned: rects.every(
+          (rect) => Math.abs(rect.top - rects[0].top) < 1 && Math.abs(rect.height - rects[0].height) < 1,
+        ),
+        draftCountFits:
+          !toolbar.querySelector('.draft-count') ||
+          bounds.width > 380 ||
+          getComputedStyle(toolbar.querySelector('.draft-count')).display === 'none',
         sendRight: Math.abs(rects.at(-1).right - bounds.right) < 1,
         fits: toolbar.scrollWidth <= toolbar.clientWidth + 1,
       }
     })
     assert.equal(metrics.hint, 'Enter 发送 · Shift+Enter 换行')
+    assert.deepEqual(metrics.labels.slice(0, 5), ['粘贴', '剪切', '图片', '提示词', '队列'])
+    assert.ok(['发送', '补充'].includes(metrics.labels[5]))
     assert.ok(
       metrics.movedHint &&
         metrics.bottom &&
         !metrics.oldToolbar &&
-        metrics.aligned &&
+        metrics.compact &&
+        metrics.allAligned &&
         metrics.sendRight &&
         metrics.fits &&
-        (!wide || metrics.allAligned),
+        metrics.draftCountFits,
       JSON.stringify(metrics),
     )
   }
@@ -2191,7 +2197,9 @@ try {
     )
   })
   await assertLatest()
-  await assertComposerToolbar(false)
+  await assertComposerToolbar()
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-compact-composer.png' })
   await auditAccessibility('mobile compact')
   await mobileInput.fill('')
   await mobileInput.blur()
