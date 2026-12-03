@@ -26,6 +26,7 @@ import {
   type SortMode,
   type Filter,
 } from './centralCatalog'
+import { SORT_OPTIONS, isSortMode } from './sessionSorting'
 import { useCentralPreferences } from './centralPreferences'
 import CentralBatch from './CentralBatch.vue'
 import CentralOperationHistory from './CentralOperationHistory.vue'
@@ -78,7 +79,8 @@ function topList() {
   })
 }
 function changeView() {
-  sortMode.value = viewMode.value === 'directory' ? 'directory' : 'recent'
+  if (sortMode.value === 'recent' || sortMode.value === 'directory')
+    sortMode.value = viewMode.value === 'directory' ? 'directory' : 'recent'
   topList()
 }
 function toggleFolder(id: string) {
@@ -335,6 +337,21 @@ function messageTimeLabel(row: Row) {
         hour: '2-digit',
         minute: '2-digit',
       })
+}
+const hasManualOrder = computed(() =>
+  visible.value.some(
+    (g) => g.page && prefs.data({ target: g.targetId, epoch: g.page.epoch }).manualOrder.length,
+  ),
+)
+function changeSort(event: Event) {
+  const mode = (event.target as HTMLSelectElement).value
+  if (mode === 'reset') {
+    ;(event.target as HTMLSelectElement).value = sortMode.value
+    void resetOrder()
+  } else if (isSortMode(mode)) {
+    sortMode.value = mode
+    topList()
+  }
 }
 async function resetOrder() {
   for (const g of visible.value)
@@ -688,6 +705,7 @@ function find() {
   void refresh()
 }
 watch(selectedTarget, () => {
+  if (!selectedTarget.value && sortMode.value === 'manual') sortMode.value = 'recent'
   closeChat()
   closeInteraction(false)
 })
@@ -1119,7 +1137,8 @@ onMounted(() => {
   try {
     const layout = JSON.parse(localStorage.getItem('codex-rc-central-layout-v1') ?? '{}')
     if (['flat', 'directory'].includes(layout.view)) viewMode.value = layout.view
-    if (['recent', 'oldest', 'directory', 'manual'].includes(layout.sort)) sortMode.value = layout.sort
+    if (isSortMode(layout.sort))
+      sortMode.value = layout.sort === 'manual' && !selectedTarget.value ? 'recent' : layout.sort
     if (Array.isArray(layout.folded))
       folded.value = layout.folded
         .filter((v: unknown) => typeof v === 'string' && /^cwd:[0-9a-f]{16}$/.test(v))
@@ -1215,6 +1234,12 @@ onBeforeUnmount(() => {
             <option value="active">运行中</option>
             <option value="idle">空闲</option>
             <option value="unloaded">历史会话</option>
+            <option value="unread">未读</option>
+            <option value="pinned">已置顶</option>
+            <option value="attached">已连接</option>
+            <option value="error">异常 / 未知</option>
+            <option value="source-cli">终端来源</option>
+            <option value="source-other">其他来源</option>
           </select></label
         >
         <label class="central-view"
@@ -1224,14 +1249,18 @@ onBeforeUnmount(() => {
           </select></label
         >
         <label class="central-sort"
-          >排序<select aria-label="排序" v-model="sortMode" @change="topList">
-            <option value="recent">最近输入</option>
-            <option value="oldest">最早输入</option>
-            <option value="directory">目录名</option>
-            <option value="manual" :disabled="!selectedTarget">手动</option>
+          >排序<select aria-label="排序" :value="sortMode" @change="changeSort">
+            <option
+              v-for="option in SORT_OPTIONS"
+              :key="option.id"
+              :value="option.id"
+              :disabled="option.id === 'manual' && !selectedTarget"
+            >
+              {{ option.label }}
+            </option>
+            <option v-if="hasManualOrder" value="reset">恢复自动排序</option>
           </select></label
         >
-        <button class="outline" type="button" @click="resetOrder">恢复自动排序</button>
         <div v-if="searchVisible" class="central-search-row">
           <input
             ref="searchInput"
@@ -1478,25 +1507,34 @@ onBeforeUnmount(() => {
           @interaction="selected && openInteraction(selected, $event)"
         />
         <details class="central-status-footer">
-          <summary>上下文与额度</summary>
-          <span
-            >上下文
-            {{
-              selected.thread.contextRemainingPercent == null
-                ? '—'
-                : selected.thread.contextRemainingPercent + '%'
-            }}
-            · 权限 {{ selected.thread.permissionProfile ?? '未知' }}</span
-          >
-          <template v-if="limits?.available">
-            · 额度剩余 <span v-if="quotaStale">（上次读取）</span>
-            <span v-for="limit in limits.items" :key="limit.id"
-              >{{ limit.label }}
-              <span v-for="w in limit.windows" :key="w.kind"
-                >{{ Math.max(0, 100 - w.usedPercent) }}%
-              </span></span
+          <summary>
+            上下文与额度
+            <span class="central-status-permission"
+              >· 权限 {{ selected.thread.permissionProfile ?? '未知' }}</span
             >
-          </template>
+          </summary>
+          <div class="central-status-secondary">
+            <span
+              >上下文
+              {{
+                selected.thread.contextRemainingPercent == null
+                  ? '—'
+                  : selected.thread.contextRemainingPercent + '%'
+              }}</span
+            >
+            <span
+              >额度剩余 <span v-if="quotaStale">（上次读取）</span>
+              <template v-if="limits?.available">
+                <span v-for="limit in limits.items" :key="limit.id"
+                  >{{ limit.label }}
+                  <span v-for="w in limit.windows" :key="w.kind"
+                    >{{ Math.max(0, 100 - w.usedPercent) }}%
+                  </span>
+                </span>
+              </template>
+              <template v-else>—</template>
+            </span>
+          </div>
         </details>
       </section>
     </div>
@@ -1588,11 +1626,6 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border);
   border-radius: 8px;
   overflow-wrap: anywhere;
-}
-.central-status-footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
 }
 .central-aux-tools {
   display: inline-flex;
@@ -1840,6 +1873,20 @@ onBeforeUnmount(() => {
 }
 .central-status-footer summary {
   cursor: pointer;
+}
+.central-status-secondary {
+  display: flex;
+  gap: 10px;
+  padding: 2px 0;
+  align-items: baseline;
+}
+.central-status-secondary > span:first-child {
+  white-space: nowrap;
+  flex: none;
+}
+.central-status-secondary > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .mobile-chat-options {
   display: none;

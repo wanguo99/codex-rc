@@ -720,22 +720,16 @@
 .session-view-toggle button:hover:not([aria-pressed='true']) {
   background: var(--chat-inset-bg);
 }
-.group-toolbar .time-sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  min-height: 32px;
-  padding: 4px 6px;
+.group-toolbar .session-sort {
+  min-width: 0;
+  max-width: 105px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 4px 5px;
   font-size: 12px;
-  white-space: nowrap;
-  color: var(--muted);
-}
-.group-toolbar .time-sort:hover {
-  background: var(--chat-inset-bg);
   color: var(--text);
-}
-.group-toolbar .reset-order {
-  color: var(--muted);
+  background: var(--surface-soft);
 }
 .folder-section {
   margin-bottom: 5px;
@@ -1141,5 +1135,52 @@
     flex: 0 1 auto;
     min-height: 0;
     max-height: min(45vh, calc(var(--app-height, 100dvh) * 0.45));
+  }
+}
+
+/* Local and Central batch dialogs share a compact, aligned action footer. */
+.dialog-footer.batch-action-row {
+  padding-block: 8px;
+  gap: 8px;
+  flex: none;
+}
+.batch-action-row select {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  height: 32px;
+  min-height: 32px;
+  margin: 0;
+  padding: 4px 9px;
+  line-height: 1.2;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: 14px;
+}
+.batch-action-row button {
+  flex: none;
+  min-width: 64px;
+  height: 32px;
+  min-height: 32px;
+  margin: 0;
+  padding: 5px 13px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.batch-action-row .batch-delete-button {
+  background: #b82435;
+  color: white;
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .batch-action-row select {
+    font-size: 16px;
+  }
+  .batch-action-row select,
+  .batch-action-row button {
+    height: 34px;
+    min-height: 34px;
   }
 }

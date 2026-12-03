@@ -1,4 +1,5 @@
 import type { ThreadSummary } from './types'
+import { compareDirectories, compareGroups, type SortMode } from './sessionSorting'
 
 export interface DirectoryGroup {
   id: string
@@ -31,22 +32,10 @@ export function collapseKey(id: string) {
   return 'cwd:' + hash.toString(16).padStart(16, '0')
 }
 
-function directoryName(path: string) {
-  return path.split('/').filter(Boolean).at(-1) ?? path
-}
-
-const nameOrder = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
-
 export function directoryGroups(threads: ThreadSummary[]): DirectoryGroup[] {
   const paths = [...new Set(threads.map((thread) => directoryPath(thread.cwd)))]
   return paths
-    .sort(
-      (a, b) =>
-        Number(!a) - Number(!b) ||
-        nameOrder.compare(directoryName(a), directoryName(b)) ||
-        nameOrder.compare(a, b) ||
-        (a < b ? -1 : a > b ? 1 : 0),
-    )
+    .sort(compareDirectories)
     .map((path) => ({ id: directoryId(path), path, label: path || '未知目录' }))
 }
 
@@ -56,8 +45,9 @@ export function buildSessionSections(
   threads: ThreadSummary[],
   directories: DirectoryGroup[],
   grouped: boolean,
-  sort: 'recent' | 'oldest',
+  sort: SortMode,
   inputTime: (thread: ThreadSummary) => number,
+  messageTime: (thread: ThreadSummary) => number | null | undefined,
 ): SessionSection[] {
   if (!threads.length) return []
   if (!grouped) return [{ id: 'view', path: '', label: '', kind: 'flat', threads }]
@@ -68,22 +58,19 @@ export function buildSessionSections(
   }))
   const byId = new Map(folders.map((folder) => [folder.id, folder]))
   for (const thread of threads) byId.get(directoryId(thread.cwd))?.threads.push(thread)
-  const ranked = folders
+  return folders
     .filter((folder) => folder.threads.length)
-    .map((folder) => {
-      const known = folder.threads.map(inputTime).filter((time) => Number.isFinite(time) && time > 0)
-      const time = known.length ? (sort === 'recent' ? Math.max(...known) : Math.min(...known)) : 0
-      return { folder, time, attention: folder.threads.some((thread) => thread.needsAttention) }
-    })
-  // Stable directory-name ordering is the tie breaker, and unknown time stays
-  // last in either direction. Output/tool events do not participate.
-  return ranked
     .sort(
       (a, b) =>
-        Number(b.attention) - Number(a.attention) ||
-        Number(!a.folder.path) - Number(!b.folder.path) ||
-        Number(Boolean(b.time)) - Number(Boolean(a.time)) ||
-        (sort === 'recent' ? b.time - a.time : a.time - b.time),
+        Number(b.threads.some((thread) => thread.needsAttention)) -
+          Number(a.threads.some((thread) => thread.needsAttention)) ||
+        compareGroups(
+          { path: a.path, items: a.threads },
+          { path: b.path, items: b.threads },
+          sort,
+          (t) => t,
+          inputTime,
+          messageTime,
+        ),
     )
-    .map((entry) => entry.folder)
 }

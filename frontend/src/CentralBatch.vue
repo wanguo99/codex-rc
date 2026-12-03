@@ -61,11 +61,19 @@ const allSelected = computed(
 function selectAll() {
   chosen.value = allSelected.value ? [] : eligible.value.slice(0, 20).map((r) => r.thread.id)
 }
-watch([targetId, action], () => {
+watch(targetId, () => {
   chosen.value = []
   result.value = []
   error.value = ''
   submitted.value = false
+})
+// Changing the action after selecting sessions retains only still-eligible rows.
+// Changing the environment still clears the entire selection.
+watch(eligible, (list) => {
+  if (busy.value || submitted.value) return
+  const ids = new Set(list.map((row) => row.thread.id))
+  const remaining = chosen.value.filter((id) => ids.has(id))
+  if (remaining.length !== chosen.value.length) chosen.value = remaining
 })
 watch(
   () => target.value?.epoch,
@@ -148,18 +156,6 @@ async function submit() {
             <option v-for="t in targets" :key="t.id" :value="t.id">{{ t.label }}</option>
           </select></label
         >
-        <label
-          >操作<select v-model="action" aria-label="批量操作" :disabled="busy || submitted">
-            <option v-if="!archived" value="archive">归档</option>
-            <option v-else value="unarchive">恢复归档</option>
-            <option value="delete">永久删除</option>
-            <option value="hide">隐藏</option>
-            <option value="restore">取消隐藏</option>
-            <option value="pin">置顶</option>
-            <option value="unpin">取消置顶</option>
-            <option value="read">标记已读</option>
-          </select></label
-        >
         <p class="small muted">
           仅当前环境及筛选中已读取的会话，每批最多 20 项；任何未知结果均停止后续操作。
         </p>
@@ -209,16 +205,29 @@ async function submit() {
           </button>
         </template>
       </div>
-      <footer class="dialog-footer">
-        <button class="outline" :disabled="busy" @click="emit('close')">关闭</button
-        ><button
-          v-if="!submitted"
-          class="primary"
-          :disabled="!target || !chosen.length || busy"
-          @click="submit"
-        >
-          确认{{ labels[action] }} {{ chosen.length }} 项
-        </button>
+      <footer class="dialog-footer batch-action-row">
+        <template v-if="!submitted">
+          <select v-model="action" aria-label="批量操作" :disabled="busy">
+            <option v-if="!archived" value="archive">归档</option>
+            <option v-else value="unarchive">恢复归档</option>
+            <option value="delete">永久删除</option>
+            <option value="hide">隐藏</option>
+            <option value="restore">取消隐藏</option>
+            <option value="pin">置顶</option>
+            <option value="unpin">取消置顶</option>
+            <option value="read">标记已读</option>
+          </select>
+          <button
+            type="button"
+            :class="action === 'delete' ? 'batch-delete-button' : 'primary'"
+            :aria-label="'确认' + labels[action] + ' ' + chosen.length + ' 项'"
+            :disabled="!target || !chosen.length || busy"
+            @click="submit"
+          >
+            确认
+          </button>
+        </template>
+        <button v-else class="outline" :disabled="busy" @click="emit('close')">关闭</button>
       </footer>
     </section>
   </div>

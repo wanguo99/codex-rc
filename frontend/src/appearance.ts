@@ -1,3 +1,4 @@
+import { isSortMode, type SortMode } from './sessionSorting'
 export type StatusField = 'model' | 'git' | 'context' | 'quota' | 'connection'
 export type ReadingMode = 'text' | 'summary' | 'manual'
 export interface Appearance {
@@ -8,7 +9,7 @@ export interface Appearance {
   readingMode: ReadingMode
   railExpanded: boolean
   sessionLayout: 'directory' | 'flat'
-  sessionSort: 'recent' | 'oldest'
+  sessionSort: SortMode
   autoInteractionPopup: boolean
 }
 export const STATUS_FIELDS: StatusField[] = ['model', 'git', 'context', 'quota', 'connection']
@@ -27,7 +28,7 @@ export function defaults(): Appearance {
     autoInteractionPopup: true,
   }
 }
-export function loadAppearance(): Appearance {
+export function loadAppearance(hasManualOrder = false): Appearance {
   try {
     const data = JSON.parse(localStorage.getItem(KEY) || '{}')
     return {
@@ -45,7 +46,12 @@ export function loadAppearance(): Appearance {
         data.sessionLayoutVersion === LAYOUT_VERSION && data.sessionLayout === 'directory'
           ? 'directory'
           : 'flat',
-      sessionSort: data.sessionSort === 'oldest' ? 'oldest' : 'recent',
+      sessionSort:
+        data.sessionSortVersion !== 2 && hasManualOrder
+          ? 'manual'
+          : isSortMode(data.sessionSort)
+            ? data.sessionSort
+            : 'recent',
       autoInteractionPopup: data.autoInteractionPopup !== false,
     }
   } catch {
@@ -54,7 +60,10 @@ export function loadAppearance(): Appearance {
 }
 export function saveAppearance(value: Appearance) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...value, sessionLayoutVersion: LAYOUT_VERSION }))
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ ...value, sessionLayoutVersion: LAYOUT_VERSION, sessionSortVersion: 2 }),
+    )
   } catch {
     /* storage unavailable */
   }

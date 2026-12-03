@@ -1,10 +1,31 @@
 import { directoryPath, collapseKey } from './sessionGroups'
 import { sessionKey, type CentralRow, type CentralSchema } from './centralScope'
+import {
+  compareThreads,
+  compareGroups,
+  compareNames,
+  isAbnormal,
+  isOtherSource,
+  type SortMode,
+} from './sessionSorting'
 type Group = CentralSchema<'CatalogGroup'>
 type Pref = { pins: string[]; hidden: string[]; manualOrder: string[]; seen: Record<string, string | null> }
-export type SortMode = 'recent' | 'oldest' | 'directory' | 'manual'
+export type { SortMode } from './sessionSorting'
 export type ViewMode = 'flat' | 'directory'
-export type Filter = 'all' | 'attention' | 'archived' | 'hidden' | 'active' | 'idle' | 'unloaded'
+export type Filter =
+  | 'all'
+  | 'attention'
+  | 'archived'
+  | 'hidden'
+  | 'active'
+  | 'idle'
+  | 'unloaded'
+  | 'unread'
+  | 'pinned'
+  | 'attached'
+  | 'error'
+  | 'source-cli'
+  | 'source-other'
 export type Section = {
   id: string
   target: string
@@ -13,8 +34,6 @@ export type Section = {
   rows: CentralRow[]
   attention: boolean
 }
-const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
-const basename = (p: string) => p.split('/').filter(Boolean).at(-1) ?? p
 const dir = (r: CentralRow) => directoryPath(r.thread.cwd)
 export const directoryKey = (r: CentralRow) => JSON.stringify([r.target, dir(r)])
 export const sectionKey = (id: string) => collapseKey(id)
@@ -44,6 +63,13 @@ export function listRows(
     if (hidden) return false
     if (filter === 'active' || filter === 'idle') return r.thread.status === filter
     if (filter === 'unloaded') return r.loaded === false
+    if (filter === 'pinned') return pref(r).pins.includes(r.thread.id)
+    if (filter === 'unread')
+      return !!r.thread.lastAgentVersion && pref(r).seen[r.thread.id] !== r.thread.lastAgentVersion
+    if (filter === 'attached') return r.thread.attached
+    if (filter === 'error') return isAbnormal(r.thread.status)
+    if (filter === 'source-cli') return r.thread.source === 'cli'
+    if (filter === 'source-other') return isOtherSource(r.thread.source)
     return true
   })
   const rank = (r: CentralRow) => {
@@ -53,24 +79,15 @@ export function listRows(
   return allowed.sort((a, b) => {
     const pending = Number(b.thread.needsAttention) - Number(a.thread.needsAttention)
     const pinned = Number(pref(b).pins.includes(b.thread.id)) - Number(pref(a).pins.includes(a.thread.id))
-    if (pending || pinned) return pending || pinned
-    if (mode === 'manual' && selectedTarget) {
+    if (pending) return pending
+    if (!a.thread.needsAttention && pinned) return pinned
+    if (mode === 'manual' && selectedTarget && !a.thread.needsAttention) {
       const manual = rank(a) - rank(b)
       if (manual) return manual
     }
-    if (mode === 'directory') {
-      const byDir =
-        Number(!dir(a)) - Number(!dir(b)) ||
-        collator.compare(basename(dir(a)), basename(dir(b))) ||
-        collator.compare(dir(a), dir(b))
-      if (byDir) return byDir
-    }
-    const t1 = time(a),
-      t2 = time(b)
     return (
-      Number(Boolean(t2)) - Number(Boolean(t1)) ||
-      (mode === 'oldest' ? t1 - t2 : t2 - t1) ||
-      collator.compare(a.label, b.label) ||
+      compareThreads(a, b, mode, (r) => r.thread, time) ||
+      compareNames(a.label, b.label) ||
       a.thread.id.localeCompare(b.thread.id)
     )
   })
@@ -105,27 +122,19 @@ export function sections(
     group.rows.push(row)
     group.attention ||= row.thread.needsAttention
   }
-  const stamp = (group: Section) => {
-    const values = group.rows.map(time).filter((v) => Number.isFinite(v) && v > 0)
-    return values.length ? (mode === 'oldest' ? Math.min(...values) : Math.max(...values)) : 0
-  }
-  return [...grouped.values()].sort((a, b) => {
-    const attention = Number(b.attention) - Number(a.attention)
-    if (attention) return attention
-    if (mode !== 'directory') {
-      const x = stamp(a),
-        y = stamp(b)
-      const t = Number(Boolean(y)) - Number(Boolean(x)) || (mode === 'oldest' ? x - y : y - x)
-      if (t) return t
-    }
-    return (
-      Number(!a.cwd) - Number(!b.cwd) ||
-      collator.compare(basename(a.cwd), basename(b.cwd)) ||
-      collator.compare(a.cwd, b.cwd) ||
-      collator.compare(a.label, b.label) ||
-      a.id.localeCompare(b.id)
-    )
-  })
+  return [...grouped.values()].sort(
+    (a, b) =>
+      Number(b.attention) - Number(a.attention) ||
+      compareGroups(
+        { path: a.cwd, items: a.rows },
+        { path: b.cwd, items: b.rows },
+        mode,
+        (r) => r.thread,
+        time,
+      ) ||
+      compareNames(a.label, b.label) ||
+      a.id.localeCompare(b.id),
+  )
 }
 export function sampleOrder(
   groups: Group[],

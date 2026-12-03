@@ -10,6 +10,7 @@ import StatusBar from './StatusBar.vue'
 import SessionRow from './SessionRow.vue'
 import SessionClock from './SessionClock.vue'
 import GroupHeader from './GroupHeader.vue'
+import { SORT_OPTIONS, compareThreads, isSortMode, isAbnormal, isOtherSource } from './sessionSorting'
 import { buildSessionSections, directoryGroups, directoryId, collapseKey } from './sessionGroups'
 import AppearancePanel from './AppearancePanel.vue'
 import QueuePanel from './QueuePanel.vue'
@@ -138,7 +139,7 @@ const isMobile = ref(window.innerWidth <= 760),
   prefs = ref(loadPreferences())
 const preferenceSync = usePreferencesSync(prefs)
 const readingOverrides = ref<Record<string, ReadingMode>>({})
-const appearance = ref(loadAppearance()),
+const appearance = ref(loadAppearance(prefs.value.manualOrder.length > 0)),
   showAppearance = ref(false)
 const mobileRailOpen = ref(false),
   mobileRailTrigger = ref<HTMLButtonElement | null>(null)
@@ -161,9 +162,21 @@ function changeAppearance(value: Appearance) {
   appearance.value = value
   showAppearance.value = false
 }
-const filter = ref<'all' | 'attention' | 'running' | 'idle' | 'unread' | 'hidden' | 'history' | 'archived'>(
-  'all',
-)
+const filter = ref<
+  | 'all'
+  | 'attention'
+  | 'running'
+  | 'idle'
+  | 'unread'
+  | 'hidden'
+  | 'history'
+  | 'archived'
+  | 'pinned'
+  | 'attached'
+  | 'error'
+  | 'source-cli'
+  | 'source-other'
+>('all')
 const directoryFilter = ref('')
 const isSavedFilter = computed(() => filter.value === 'archived')
 const showOperations = ref(false),
@@ -512,6 +525,11 @@ const statusOptions = [
   { id: 'hidden', label: '隐藏' },
   { id: 'history', label: '未加载' },
   { id: 'archived', label: '归档' },
+  { id: 'pinned', label: '已置顶' },
+  { id: 'attached', label: '已连接' },
+  { id: 'error', label: '异常 / 未知' },
+  { id: 'source-cli', label: '终端来源' },
+  { id: 'source-other', label: '其他来源' },
 ] as const
 const directoryEntries = computed(() =>
   directoryGroups(isSavedFilter.value ? [...allThreads.value, ...savedThreads.value] : allThreads.value),
@@ -531,7 +549,7 @@ watch(directoryEntries, (options) => {
 })
 const savedVisible = computed(() => {
   const loaded = new Set(state.value.threads.map((t) => t.id))
-  return savedThreads.value.filter((t) => !loaded.has(t.id) && matchesDirectory(t.cwd))
+  return savedThreads.value.filter((t) => !loaded.has(t.id) && matchesDirectory(t.cwd)).sort(compareSessions)
 })
 const rankById = computed(() => new Map(prefs.value.manualOrder.map((id, index) => [id, index])))
 function sessionTime(t: ThreadSummary) {
@@ -540,18 +558,26 @@ function sessionTime(t: ThreadSummary) {
 // Looking up historical timestamps is lazy, serial and scoped. No transcript
 // text is fetched by the browser merely to decorate the session directory.
 const messageTimes = new Map<string, Promise<number | null>>()
+const resolvedMessageTimes = ref(new Map<string, number>())
+function messageTimeKey(thread: ThreadSummary, archived: boolean) {
+  return JSON.stringify([thread.id, archived, thread.updatedAt, thread.recencyAt])
+}
+function sessionMessageTime(thread: ThreadSummary) {
+  return thread.lastMessageAt ?? resolvedMessageTimes.value.get(messageTimeKey(thread, isSavedFilter.value))
+}
 let messageTimeTail = Promise.resolve()
 let messageTimeAbort = new AbortController()
 function resetMessageTimes() {
   messageTimeAbort.abort()
   messageTimeAbort = new AbortController()
   messageTimes.clear()
+  resolvedMessageTimes.value.clear()
   messageTimeTail = Promise.resolve()
 }
 watch(() => state.value.epoch, resetMessageTimes)
 function lookupMessageTime(thread: ThreadSummary, archived = false): Promise<number | null> {
   if (!authenticated.value || !state.value.connected) return Promise.resolve(null)
-  const key = JSON.stringify([thread.id, archived, thread.updatedAt, thread.recencyAt])
+  const key = messageTimeKey(thread, archived)
   const previous = messageTimes.get(key)
   if (previous) return previous
   const started = authEpoch,
@@ -568,9 +594,10 @@ function lookupMessageTime(thread: ThreadSummary, archived = false): Promise<num
         undefined,
         signal,
       )
-      return signal.aborted || started !== authEpoch || epoch !== state.value.epoch
-        ? null
-        : (result.lastMessageAt ?? null)
+      if (signal.aborted || started !== authEpoch || epoch !== state.value.epoch) return null
+      const time = result.lastMessageAt ?? null
+      if (time != null && messageTimes.has(key)) resolvedMessageTimes.value.set(key, time)
+      return time
     } catch {
       if (!signal.aborted) messageTimes.delete(key)
       return null
@@ -578,24 +605,28 @@ function lookupMessageTime(thread: ThreadSummary, archived = false): Promise<num
   })
   messageTimeTail = job.then(() => {})
   messageTimes.set(key, job)
-  if (messageTimes.size > 512) messageTimes.delete(messageTimes.keys().next().value!)
+  if (messageTimes.size > 512) {
+    const oldest = messageTimes.keys().next().value!
+    messageTimes.delete(oldest)
+    resolvedMessageTimes.value.delete(oldest)
+  }
   return job
 }
-function compareInput(a: ThreadSummary, b: ThreadSummary) {
-  const left = sessionTime(a)
-  const right = sessionTime(b)
-  // Unknown history/input times remain last in either direction.
-  const known = Number(Boolean(right)) - Number(Boolean(left))
-  const direction = appearance.value.sessionSort === 'oldest' ? 1 : -1
-  return known || direction * (left - right) || a.id.localeCompare(b.id)
+function compareSelected(a: ThreadSummary, b: ThreadSummary) {
+  return (
+    compareThreads(a, b, appearance.value.sessionSort, (t) => t, sessionTime, sessionMessageTime) ||
+    a.id.localeCompare(b.id)
+  )
 }
 function compareSessions(a: ThreadSummary, b: ThreadSummary) {
   const attention = Number(b.needsAttention) - Number(a.needsAttention)
   if (attention) return attention
-  if (a.needsAttention) return compareInput(a, b)
+  if (a.needsAttention) return compareSelected(a, b)
   const pinned = Number(isPinned(b.id)) - Number(isPinned(a.id))
   const rank = rankById.value
-  return pinned || (rank.get(a.id) ?? 2000) - (rank.get(b.id) ?? 2000) || compareInput(a, b)
+  const manual =
+    appearance.value.sessionSort === 'manual' ? (rank.get(a.id) ?? 2000) - (rank.get(b.id) ?? 2000) : 0
+  return pinned || manual || compareSelected(a, b)
 }
 const filtered = computed(() =>
   allThreads.value
@@ -608,7 +639,12 @@ const filtered = computed(() =>
         (kind === 'history' && t.status !== 'notLoaded') ||
         (kind === 'running' && t.status !== 'active') ||
         (kind === 'idle' && t.status !== 'idle') ||
-        (kind === 'unread' && !isUnread(t))
+        (kind === 'unread' && !isUnread(t)) ||
+        (kind === 'pinned' && !isPinned(t.id)) ||
+        (kind === 'attached' && !t.attached) ||
+        (kind === 'error' && !isAbnormal(t.status)) ||
+        (kind === 'source-cli' && t.source !== 'cli') ||
+        (kind === 'source-other' && !isOtherSource(t.source))
       )
         return false
       return `${t.title} ${t.cwd} ${t.id} ${t.lastMessage?.preview ?? ''} ${directoryLabel(t.cwd)}`
@@ -630,6 +666,7 @@ const sections = computed(() =>
     foldableGroups.value,
     appearance.value.sessionSort,
     sessionTime,
+    sessionMessageTime,
   ),
 )
 const sessionListScroll = ref<HTMLElement | null>(null)
@@ -639,12 +676,20 @@ async function scrollSessionListToTop() {
   await nextTick()
   if (sessionListScroll.value) sessionListScroll.value.scrollTop = 0
 }
-function toggleSessionSort() {
-  appearance.value.sessionSort = appearance.value.sessionSort === 'recent' ? 'oldest' : 'recent'
+function changeSessionSort(event: Event) {
+  const mode = (event.target as HTMLSelectElement).value
+  if (mode === 'reset' && permitted('manage')) {
+    prefs.value.manualOrder = []
+    appearance.value.sessionSort = appearance.value.sessionLayout === 'directory' ? 'directory' : 'recent'
+  } else if (isSortMode(mode)) appearance.value.sessionSort = mode
+  ;(event.target as HTMLSelectElement).value = appearance.value.sessionSort
   void scrollSessionListToTop()
 }
-function restoreAutomaticOrder() {
-  prefs.value.manualOrder = []
+function changeSessionLayout(layout: Appearance['sessionLayout']) {
+  if (appearance.value.sessionLayout === layout) return
+  appearance.value.sessionLayout = layout
+  if (appearance.value.sessionSort === 'recent' || appearance.value.sessionSort === 'directory')
+    appearance.value.sessionSort = layout === 'directory' ? 'directory' : 'recent'
   void scrollSessionListToTop()
 }
 // Directory mode limits ordering to a directory; flat mode can order the
@@ -677,7 +722,7 @@ function validDrop(source: string, target: string) {
 function reorderSession(source: string, target: string, after: boolean) {
   if (!validDrop(source, target)) return
   const order = [
-    ...new Set([...prefs.value.manualOrder, ...[...allThreads.value].sort(compareInput).map((t) => t.id)]),
+    ...new Set([...[...allThreads.value].sort(compareSessions).map((t) => t.id), ...prefs.value.manualOrder]),
   ]
   if (order.length > 2000) {
     showToast('手动排序容量已满，请恢复自动排序后重试。')
@@ -686,6 +731,7 @@ function reorderSession(source: string, target: string, after: boolean) {
   order.splice(order.indexOf(source), 1)
   order.splice(order.indexOf(target) + Number(after), 0, source)
   prefs.value.manualOrder = order
+  appearance.value.sessionSort = 'manual'
 }
 function startSessionDrag(id: string, event: PointerEvent) {
   if (!event.isPrimary || event.button !== 0 || sessionDrag.value) return
@@ -2798,7 +2844,7 @@ function queuedDone(text: string) {
               type="button"
               :aria-pressed="appearance.sessionLayout === 'flat'"
               title="不分组，平铺全部会话"
-              @click="appearance.sessionLayout = 'flat'"
+              @click="changeSessionLayout('flat')"
             >
               不分组
             </button>
@@ -2806,38 +2852,22 @@ function queuedDone(text: string) {
               type="button"
               :aria-pressed="appearance.sessionLayout === 'directory'"
               title="按工作目录显示"
-              @click="appearance.sessionLayout = 'directory'"
+              @click="changeSessionLayout('directory')"
             >
               按目录
             </button>
           </div>
-          <button
-            v-if="!isSavedFilter && !prefs.manualOrder.length"
-            type="button"
-            class="outline time-sort"
-            :aria-label="
-              appearance.sessionSort === 'recent'
-                ? '按最后一次输入时间排序：最近优先'
-                : '按最后一次输入时间排序：最早优先'
-            "
-            :title="
-              appearance.sessionSort === 'recent'
-                ? '目录及会话均按最近输入排序，点击切换为最早输入优先'
-                : '目录及会话均按最早输入排序，点击切换为最近输入优先'
-            "
-            @click="toggleSessionSort"
+          <select
+            class="session-sort"
+            aria-label="会话排序"
+            :value="appearance.sessionSort"
+            @change="changeSessionSort"
           >
-            {{ appearance.sessionSort === 'recent' ? '最近输入' : '最早输入' }}
-            <span aria-hidden="true">{{ appearance.sessionSort === 'recent' ? '↓' : '↑' }}</span>
-          </button>
-          <button
-            v-if="!isSavedFilter && prefs.manualOrder.length && permitted('manage')"
-            class="group-add reset-order"
-            @click="restoreAutomaticOrder"
-            title="按最后一次输入时间恢复自动排序"
-          >
-            恢复自动排序
-          </button>
+            <option v-for="option in SORT_OPTIONS" :key="option.id" :value="option.id">
+              {{ option.label }}
+            </option>
+            <option v-if="prefs.manualOrder.length && permitted('manage')" value="reset">恢复自动排序</option>
+          </select>
           <button
             v-if="foldableGroups && sections.length"
             class="outline fold-all"

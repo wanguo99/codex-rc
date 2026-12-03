@@ -32,6 +32,12 @@ const hasDetails = computed(() => availableFields.value.some((field) => field !=
 const visibleFields = computed(() =>
   detailsExpanded.value ? availableFields.value : availableFields.value.filter((field) => field === 'model'),
 )
+const primaryFields = computed(() =>
+  visibleFields.value.filter((field) => field !== 'context' && field !== 'quota'),
+)
+const secondaryFields = computed(() =>
+  visibleFields.value.filter((field) => field === 'context' || field === 'quota'),
+)
 function toggleDetails() {
   expandedChoice.value = !detailsExpanded.value
 }
@@ -271,60 +277,68 @@ onBeforeUnmount(() => clearInterval(timer))
     role="group"
     aria-label="会话状态栏"
   >
-    <template v-for="field in visibleFields" :key="field"
-      ><template v-if="field === 'model'"
-        ><button
-          class="status-control model-control"
-          :disabled="!connected || readOnly"
-          @click="open('model')"
-        >
-          {{ thread.model ?? '模型未知' }}
-          <span v-if="thread.reasoningEffort">· {{ thread.reasoningEffort }}</span> ▾
+    <div class="status-row status-row-primary">
+      <template v-for="field in primaryFields" :key="field"
+        ><template v-if="field === 'model'"
+          ><button
+            class="status-control model-control"
+            :disabled="!connected || readOnly"
+            @click="open('model')"
+          >
+            {{ thread.model ?? '模型未知' }}
+            <span v-if="thread.reasoningEffort">· {{ thread.reasoningEffort }}</span> ▾
+          </button>
+          <button
+            class="status-control permission-control"
+            aria-label="选择权限模式"
+            :disabled="!connected || readOnly || !canChange"
+            @click="open('permissions')"
+          >
+            权限 {{ thread.permissionProfile ?? '模式' }} ▾
+          </button> </template
+        ><span
+          v-else-if="field === 'git' && thread.gitBranch"
+          class="status-branch"
+          :title="'记录的 Git 分支：' + thread.gitBranch"
+          >⑂ {{ thread.gitBranch }}</span
+        ><span v-else-if="field === 'connection'" class="status-link" :class="{ offline: !connected }">{{
+          connected ? '● 已连接' : '○ 离线'
+        }}</span></template
+      >
+      <button
+        v-if="hasDetails"
+        type="button"
+        class="status-control status-toggle"
+        :aria-expanded="detailsExpanded"
+        :aria-label="detailsExpanded ? '收起会话状态' : '展开会话状态'"
+        :title="detailsExpanded ? '收起上下文、额度等信息' : '展开上下文、额度等信息'"
+        @click="toggleDetails"
+      >
+        {{ detailsExpanded ? '收起' : '状态' }}
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <path
+            :d="detailsExpanded ? 'm5 7 5 5 5-5' : 'm5 12 5-5 5 5'"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+    </div>
+    <div v-if="secondaryFields.length" class="status-row status-row-secondary">
+      <template v-for="field in secondaryFields" :key="field">
+        <button v-if="field === 'context'" class="status-control context-control" @click="open('context')">
+          上下文 {{ estimate === null ? '—' : `剩余 ${estimate}%` }}
         </button>
         <button
-          class="status-control permission-control"
-          aria-label="选择权限模式"
-          :disabled="!connected || readOnly || !canChange"
-          @click="open('permissions')"
+          v-else-if="field === 'quota'"
+          class="status-control quota-control"
+          :title="quotaStale ? '上次有效额度，等待更新' : '额度每30秒刷新'"
+          @click="open('limits')"
         >
-          权限 {{ thread.permissionProfile ?? '模式' }} ▾
-        </button> </template
-      ><span
-        v-else-if="field === 'git' && thread.gitBranch"
-        class="status-branch"
-        :title="'记录的 Git 分支：' + thread.gitBranch"
-        >⑂ {{ thread.gitBranch }}</span
-      ><button v-else-if="field === 'context'" class="status-control" @click="open('context')">
-        上下文 {{ estimate === null ? '—' : `剩余 ${estimate}%` }}</button
-      ><button
-        v-else-if="field === 'quota'"
-        class="status-control"
-        :title="quotaStale ? '上次有效额度，等待更新' : '额度每30秒刷新'"
-        @click="open('limits')"
-      >
-        额度 {{ quotaText }} ▾</button
-      ><span v-else-if="field === 'connection'" class="status-link" :class="{ offline: !connected }">{{
-        connected ? '● 已连接' : '○ 离线'
-      }}</span></template
-    >
-    <button
-      v-if="hasDetails"
-      type="button"
-      class="status-control status-toggle"
-      :aria-expanded="detailsExpanded"
-      :aria-label="detailsExpanded ? '收起会话状态' : '展开会话状态'"
-      :title="detailsExpanded ? '收起上下文、额度等信息' : '展开上下文、额度等信息'"
-      @click="toggleDetails"
-    >
-      {{ detailsExpanded ? '收起' : '状态' }}
-      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-        <path
-          :d="detailsExpanded ? 'm5 7 5 5 5-5' : 'm5 12 5-5 5 5'"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
-    </button>
+          额度 {{ quotaText }} ▾
+        </button>
+      </template>
+    </div>
   </div>
   <div v-if="panel" class="modal-scrim" @click.self="panel = null">
     <section
@@ -511,11 +525,9 @@ onBeforeUnmount(() => clearInterval(timer))
 </template>
 <style scoped>
 .session-statusbar {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-  padding: 5px 12px;
+  display: grid;
+  gap: 1px;
+  padding: 2px 12px;
   background: #f3f6fb;
   border-top: 1px solid #dce3ee;
   font-size: 12px;
@@ -523,8 +535,21 @@ onBeforeUnmount(() => clearInterval(timer))
   min-height: 34px;
   flex-shrink: 0;
 }
-.session-statusbar:not(.details-expanded) {
-  flex-wrap: nowrap;
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.status-row-secondary {
+  gap: 12px;
+}
+.context-control {
+  flex: none;
+}
+.quota-control {
+  min-width: 0;
+  flex-shrink: 1;
 }
 .status-control {
   border: 0;
@@ -641,13 +666,17 @@ onBeforeUnmount(() => clearInterval(timer))
 }
 @media (max-width: 760px) {
   .session-statusbar {
-    gap: 2px 4px;
+    gap: 0;
     padding: 1px max(5px, env(safe-area-inset-right)) max(2px, env(safe-area-inset-bottom))
       max(5px, env(safe-area-inset-left));
     font-size: 11px;
   }
-  .status-control {
+  .status-row {
+    gap: 4px;
+  }
+  .status-row .status-control {
     padding: 3px 4px;
+    min-height: 26px;
   }
   .model-control {
     max-width: 50%;

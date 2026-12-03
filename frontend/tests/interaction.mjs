@@ -924,7 +924,7 @@ try {
       JSON.stringify(metrics),
     )
   }
-  async function sortFromScrolledList(button) {
+  async function sortFromScrolledList(select, value) {
     const list = page.locator('.thread-list')
     const before = await list.evaluate((el) => {
       el.style.maxHeight = '96px'
@@ -932,7 +932,7 @@ try {
       return el.scrollTop
     })
     assert.ok(before > 0, 'Fixture list must be scrolled before sorting')
-    await button.click()
+    await select.selectOption(value)
     await page.waitForFunction(() => document.querySelector('.thread-list')?.scrollTop === 0)
     await list.evaluate((el) => el.style.removeProperty('max-height'))
   }
@@ -1167,6 +1167,24 @@ try {
   invalidate()
   await row('Session three').getByText('Agent output does not reorder').waitFor()
   assert.deepEqual(await idsInOrder(), ['two', 'one', 'three'])
+  const catalogSort = page.getByLabel('会话排序')
+  await catalogSort.selectOption('message-recent')
+  assert.deepEqual(await idsInOrder(), ['two', 'three', 'one'])
+  await catalogSort.selectOption('message-oldest')
+  assert.deepEqual(await idsInOrder(), ['two', 'one', 'three'])
+  await catalogSort.selectOption('title-desc')
+  assert.deepEqual(await idsInOrder(), ['two', 'three', 'one'])
+  await catalogSort.selectOption('title-asc')
+  assert.deepEqual(await idsInOrder(), ['two', 'one', 'three'])
+  await catalogSort.selectOption('recent')
+  await page.getByLabel('按状态筛选').selectOption('attached')
+  assert.equal(await row('Saved session alpha').count(), 0)
+  await page.getByLabel('按状态筛选').selectOption('source-cli')
+  await row('Session one').waitFor()
+  await page.getByLabel('按状态筛选').selectOption('source-other')
+  assert.equal(await row('Session one').count(), 0)
+  await page.getByLabel('按状态筛选').selectOption('all')
+  await row('Session three').waitFor()
   assert.equal(
     await row('Session three').locator('.time time').getAttribute('datetime'),
     new Date((fixtureMessageAt + 30) * 1000).toISOString(),
@@ -1241,8 +1259,8 @@ try {
         .filter((id) => ['one', 'two', 'three'].includes(id))
         .join(',') === 'two,one,three',
   )
-  await page.getByRole('button', { name: '恢复自动排序' }).click()
-  assert.equal(await page.getByRole('button', { name: '恢复自动排序' }).count(), 0)
+  await page.getByLabel('会话排序').selectOption('reset')
+  assert.equal(await page.getByLabel('会话排序').locator('option[value=reset]').count(), 0)
   await row('Session one').click()
   await page.getByRole('heading', { name: 'Fixture heading' }).waitFor()
   await assertReadableTranscript()
@@ -1745,18 +1763,20 @@ try {
   assert.equal(await waitingFolder.locator('.folder-name').innerText(), waitingPath)
   // Group ordering follows the same time direction as the rows; directories
   // with pending requests remain first, even when collapsed.
-  const timeSort = page.getByRole('button', { name: /按最后一次输入时间排序/ })
+  const timeSort = page.getByLabel('会话排序')
+  assert.equal(await timeSort.inputValue(), 'directory')
+  await timeSort.selectOption('recent')
   const folderOrder = () => page.locator('.folder-name').allTextContents()
   const teamOrder = () =>
     teamFolder.locator('.thread-entry').evaluateAll((rows) => rows.map((r) => r.dataset.threadId))
   const selectedConversationBeforeSort = await page.locator('.chat-heading h2').innerText()
   assert.deepEqual(await folderOrder(), [waitingPath, teamPath, historyPath])
   assert.deepEqual(await teamOrder(), ['one', 'three'])
-  await sortFromScrolledList(timeSort)
+  await sortFromScrolledList(timeSort, 'oldest')
   assert.deepEqual(await folderOrder(), [waitingPath, historyPath, teamPath])
   assert.equal(await page.locator('.chat-heading h2').innerText(), selectedConversationBeforeSort)
   assert.deepEqual(await teamOrder(), ['three', 'one'])
-  await sortFromScrolledList(timeSort)
+  await sortFromScrolledList(timeSort, 'recent')
   assert.deepEqual(await folderOrder(), [waitingPath, teamPath, historyPath])
   const directoryOptions = page.getByLabel('按工作目录筛选').locator('option')
   assert.deepEqual(await directoryOptions.allTextContents(), ['全部目录', historyPath, teamPath, waitingPath])
@@ -1772,15 +1792,20 @@ try {
   const visibleIds = () =>
     page.locator('.thread-entry').evaluateAll((rows) => rows.map((row) => row.dataset.threadId))
   assert.deepEqual(await visibleIds(), ['two', 'one', 'three', 'saved-one'])
-  await sortFromScrolledList(timeSort)
+  await sortFromScrolledList(timeSort, 'oldest')
   assert.deepEqual(await visibleIds(), ['two', 'saved-one', 'three', 'one'])
-  await sortFromScrolledList(timeSort)
+  await sortFromScrolledList(timeSort, 'recent')
   assert.deepEqual(await visibleIds(), ['two', 'one', 'three', 'saved-one'])
   // Flat view allows ordering across cwd, without moving any thread.
   await page.getByRole('button', { name: '拖动排序 Saved session alpha' }).focus()
   await page.keyboard.press('ArrowUp')
   assert.deepEqual(await visibleIds(), ['two', 'one', 'saved-one', 'three'])
-  await sortFromScrolledList(page.getByRole('button', { name: '恢复自动排序' }))
+  assert.equal(await timeSort.inputValue(), 'manual')
+  await timeSort.selectOption('recent')
+  assert.deepEqual(await visibleIds(), ['two', 'one', 'three', 'saved-one'])
+  await timeSort.selectOption('manual')
+  assert.deepEqual(await visibleIds(), ['two', 'one', 'saved-one', 'three'])
+  await sortFromScrolledList(timeSort, 'reset')
   assert.deepEqual(await visibleIds(), ['two', 'one', 'three', 'saved-one'])
   await layoutToggle.getByRole('button', { name: '按目录' }).click()
   await row('Session two').waitFor({ state: 'detached' })
@@ -1793,8 +1818,8 @@ try {
   await row('Session two').waitFor()
   assert.equal(
     await page.locator('.sessions select').count(),
-    2,
-    'Exactly one status and one directory dropdown',
+    3,
+    'Exactly one status, directory and sort dropdown',
   )
   assert.equal(await page.locator('.sessions .filter-chip,.sessions .list-view-switch').count(), 0)
   const groupFilterSelect = page.getByLabel('按工作目录筛选')
@@ -2044,7 +2069,7 @@ try {
   await page.getByRole('button', { name: '置顶会话', exact: true }).click()
   await row('Session one').locator('.pin-mark').waitFor()
   await layoutToggle.getByRole('button', { name: '不分组' }).click()
-  await timeSort.click()
+  await timeSort.selectOption('oldest')
   await page.reload()
   await row('Session one').locator('.pin-mark').waitFor()
   assert.equal(
@@ -2052,8 +2077,8 @@ try {
     'true',
   )
   assert.equal(await page.locator('.folder-header').count(), 0)
-  assert.match(await timeSort.innerText(), /最早输入/)
-  await timeSort.click()
+  assert.equal(await timeSort.inputValue(), 'oldest')
+  await timeSort.selectOption('recent')
   await layoutToggle.getByRole('button', { name: '按目录' }).click()
   await teamFolder.waitFor()
   await page.reload()
@@ -2065,8 +2090,8 @@ try {
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-desktop.png' })
   await page.setViewportSize({ width: 390, height: 844 })
-  await sortFromScrolledList(timeSort)
-  await sortFromScrolledList(timeSort)
+  await sortFromScrolledList(timeSort, 'oldest')
+  await sortFromScrolledList(timeSort, 'recent')
   await row('Session one').click()
   await page.locator('.composer textarea').waitFor()
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
@@ -2261,7 +2286,32 @@ try {
   await library.getByLabel('筛选管理会话').fill('Session two')
   await library.getByRole('button', { name: '选择当前可操作会话（最多 100）' }).click()
   await library.getByLabel('批量操作').selectOption('pin')
-  await library.getByRole('button', { name: '应用到 1 个会话' }).click()
+  const confirmLibrary = library.getByRole('button', { name: '确认置顶 1 个会话' })
+  assert.equal(await confirmLibrary.innerText(), '确认')
+  const libraryLayout = await library.evaluate((dialog) => {
+    const filter = dialog.querySelector('input[aria-label="筛选管理会话"]').getBoundingClientRect()
+    const select = dialog.querySelector('select[aria-label="批量操作"]').getBoundingClientRect()
+    const confirm = dialog.querySelector('.batch-action-row button').getBoundingClientRect()
+    return {
+      left: filter.left - select.left,
+      right: filter.right - confirm.right,
+      below: select.top - filter.bottom,
+      width: confirm.width,
+      vertical: select.y - confirm.y,
+    }
+  })
+  assert.ok(
+    Math.abs(libraryLayout.left) <= 2 &&
+      Math.abs(libraryLayout.right) <= 2 &&
+      libraryLayout.below > 0 &&
+      libraryLayout.width < 100 &&
+      Math.abs(libraryLayout.vertical) <= 3,
+    'Batch action selector and compact confirmation must be in aligned bottom footer: ' +
+      JSON.stringify(libraryLayout),
+  )
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-batch.png' })
+  await confirmLibrary.click()
   await library.waitFor({ state: 'detached' })
   await page.waitForFunction(() => Boolean(document.querySelector('[data-thread-id="two"] .pin-mark')))
   await new Promise((r) => setTimeout(r, 800))
@@ -2739,7 +2789,22 @@ try {
   await expandedStatus.click()
   await mobileStatusbar.getByRole('button', { name: /^额度/ }).waitFor()
   await mobileStatusbar.getByRole('button', { name: /^上下文/ }).waitFor()
+  assert.ok(
+    await mobileStatusbar.evaluate((bar) => {
+      const model = bar.querySelector('.status-row-primary').getBoundingClientRect()
+      const context = bar.querySelector('.context-control').getBoundingClientRect()
+      const quota = bar.querySelector('.quota-control').getBoundingClientRect()
+      return (
+        context.top >= model.bottom - 1 &&
+        Math.abs(context.y - quota.y) <= 1 &&
+        quota.right <= bar.getBoundingClientRect().right
+      )
+    }),
+    'Context and quota occupy the same second row, below model and permissions',
+  )
   assert.ok((await transcript.boundingBox()).height < collapsedTranscriptHeight)
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-status-expanded.png' })
   await mobileStatusbar.getByRole('button', { name: '收起会话状态' }).click()
   assert.ok(Math.abs((await transcript.boundingBox()).height - collapsedTranscriptHeight) <= 1)
   assert.ok(
@@ -3075,7 +3140,7 @@ try {
     false,
   )
   await batch.getByRole('button', { name: '选择当前可操作会话（最多 100）' }).click()
-  await batch.getByRole('button', { name: '归档 3 个会话', exact: true }).click()
+  await batch.getByRole('button', { name: '确认归档 3 个会话', exact: true }).click()
   await batch.getByText('已确认 2 / 3 项', { exact: true }).waitFor()
   await batch.getByText('Batch fixture reject · 未执行', { exact: true }).waitFor()
   assert.equal(batchCalls.filter((c) => c.action === 'archive').length, 3)
@@ -3104,10 +3169,11 @@ try {
     { ...batchThread('batch-unknown', 'Batch uncertain A'), status: 'notLoaded' },
     { ...batchThread('batch-skipped', 'Batch uncertain B'), status: 'notLoaded' },
   )
-  // Provide explicit directory ordering for the fixture.
+  // Explicit title order makes the unknown result the first selected operation.
   catalogRevision++
   invalidate()
   await page.locator('.saved-entry').filter({ hasText: 'Batch uncertain A' }).waitFor()
+  await timeSort.selectOption('title-asc')
   await page.getByRole('button', { name: '批量管理', exact: true }).click()
   await batch.getByLabel('批量操作').selectOption('delete')
   await batch.getByLabel('筛选管理会话').fill('Batch uncertain')
@@ -3117,6 +3183,7 @@ try {
   await batch.getByText('Batch uncertain B · 已跳过', { exact: true }).waitFor()
   assert.ok(!batchCalls.some((c) => c.id === 'batch-skipped'))
   await batch.getByRole('button', { name: '关闭批量管理' }).click()
+  await timeSort.selectOption('recent')
   await tab('全部').click()
   await tab('全部').click()
   await row('Session one').click()
@@ -3914,7 +3981,21 @@ try {
   await centralDirectories.nth(0).click()
   assert.equal(await centralDirectories.nth(0).getAttribute('aria-expanded'), 'false')
   await centralDirectories.nth(0).click()
-  await centralPage.getByLabel('排序', { exact: true }).selectOption('recent')
+  const centralSort = centralPage.getByLabel('排序', { exact: true })
+  for (const mode of [
+    'title-asc',
+    'title-desc',
+    'message-recent',
+    'message-oldest',
+    'oldest',
+    'directory',
+    'recent',
+  ]) {
+    await centralSort.selectOption(mode)
+    assert.equal(await centralSort.inputValue(), mode)
+    assert.equal(await centralDirectories.count(), 2)
+  }
+
   await centralPage.getByLabel('显示方式', { exact: true }).selectOption('flat')
   await centralPage.setViewportSize({ width: 1024, height: 768 })
   const centralCreate = centralPage
@@ -3993,6 +4074,22 @@ try {
   invalidateCentral()
   await centralPage.getByRole('button', { name: /较早会话.*west/ }).waitFor()
   await centralPage.getByRole('button', { name: /共享 ID 会话.*west/ }).click()
+  const centralStatusFooter = centralPage.locator('.central-status-footer')
+  await centralStatusFooter.locator('summary').click()
+  assert.ok(
+    await centralStatusFooter.evaluate((footer) => {
+      const summary = footer.querySelector('summary').getBoundingClientRect()
+      const cells = [...footer.querySelector('.central-status-secondary').children].map((el) =>
+        el.getBoundingClientRect(),
+      )
+      return (
+        cells.length === 2 && cells[0].top >= summary.bottom && Math.abs(cells[0].top - cells[1].top) <= 2
+      )
+    }),
+    'Central context and quota appear together on the second status row',
+  )
+  await centralStatusFooter.locator('summary').click()
+
   await centralPage.getByText('west latest fixture', { exact: true }).waitFor()
   await auditAccessibility('central desktop chat', centralPage)
   await centralPage.setViewportSize({ width: 320, height: 700 })
@@ -4339,8 +4436,23 @@ try {
   await centralPage.getByRole('button', { name: '批量管理', exact: true }).click()
   const batchPanel = centralPage.getByRole('dialog', { name: '批量管理', exact: true })
   await batchPanel.getByLabel('运行环境').selectOption('east')
-  await batchPanel.getByLabel('批量操作', { exact: true }).selectOption('delete')
   await batchPanel.getByLabel('共享 ID 会话').check()
+  await batchPanel.getByLabel('批量操作', { exact: true }).selectOption('delete')
+  assert.equal(await batchPanel.getByLabel('共享 ID 会话').isChecked(), true)
+  assert.equal(await batchPanel.locator('.batch-action-row button').innerText(), '确认')
+  assert.ok(
+    await batchPanel.evaluate((panel) => {
+      const env = panel.querySelector('.dialog-body select').getBoundingClientRect()
+      const op = panel.querySelector('.batch-action-row select').getBoundingClientRect()
+      const confirm = panel.querySelector('.batch-action-row button').getBoundingClientRect()
+      return (
+        Math.abs(env.left - op.left) <= 2 &&
+        Math.abs(env.right - confirm.right) <= 2 &&
+        op.top > env.bottom &&
+        confirm.width < 100
+      )
+    }),
+  )
   assert.equal(centralBatchWrites.length, 0)
   await batchPanel.getByRole('button', { name: '确认永久删除 1 项' }).click()
   await batchPanel.getByText('已确认', { exact: true }).waitFor()

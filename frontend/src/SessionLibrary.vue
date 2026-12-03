@@ -84,9 +84,6 @@ function apply() {
       </header>
       <div class="dialog-body">
         <div class="library-controls">
-          <select v-model="action" aria-label="批量操作" :disabled="busy">
-            <option v-for="item in labels" :key="item.id" :value="item.id">{{ item.label }}</option>
-          </select>
           <input
             v-model="query"
             aria-label="筛选管理会话"
@@ -131,22 +128,6 @@ function apply() {
         </p>
         <p v-else class="muted small">仅调整列表偏好，不改变任务状态；待处理红点不受影响。</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <button
-          type="button"
-          :class="action === 'delete' ? 'batch-delete-button' : 'primary'"
-          :disabled="!canApply"
-          @click="apply"
-        >
-          {{
-            busy
-              ? '处理中…'
-              : action === 'delete'
-                ? '确认删除 ' + chosen.length + ' 个会话'
-                : destructive
-                  ? labels.find((a) => a.id === action)?.label + ' ' + chosen.length + ' 个会话'
-                  : '应用到 ' + chosen.length + ' 个会话'
-          }}
-        </button>
         <section v-if="results.length" class="batch-results" aria-label="批量操作结果">
           <strong role="status"
             >已确认 {{ results.filter((r) => r.state === 'confirmed').length }} /
@@ -158,6 +139,26 @@ function apply() {
           </div>
         </section>
       </div>
+      <footer class="dialog-footer batch-action-row">
+        <select v-model="action" aria-label="批量操作" :disabled="busy">
+          <option v-for="item in labels" :key="item.id" :value="item.id">{{ item.label }}</option>
+        </select>
+        <button
+          type="button"
+          :class="action === 'delete' ? 'batch-delete-button' : 'primary'"
+          :aria-label="
+            busy
+              ? '处理中'
+              : action === 'delete'
+                ? '确认删除 ' + chosen.length + ' 个会话'
+                : '确认' + labels.find((a) => a.id === action)?.label + ' ' + chosen.length + ' 个会话'
+          "
+          :disabled="!canApply"
+          @click="apply"
+        >
+          {{ busy ? '处理中…' : '确认' }}
+        </button>
+      </footer>
     </section>
   </div>
 </template>
@@ -171,7 +172,13 @@ function apply() {
 }
 .library-controls input {
   flex: 1;
-  min-width: 120px;
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  margin: 0;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  padding: 4px 9px;
 }
 .library-rows,
 .batch-results {
@@ -196,13 +203,6 @@ function apply() {
 }
 .library-row small {
   color: var(--muted);
-}
-.batch-delete-button {
-  background: #b82435;
-  color: white;
-  border-radius: 8px;
-  padding: 10px 14px;
-  font-weight: 600;
 }
 .batch-results {
   margin-top: 12px;
