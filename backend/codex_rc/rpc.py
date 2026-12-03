@@ -97,26 +97,34 @@ class AppServer:
                 if not f.done():
                     f.set_exception(ConnectionError("App Server disconnected"))
 
-    async def send(self, msg: dict) -> None:
+    async def send(self, msg: dict, *, before_send: Callable[[], None] | None = None) -> None:
         if self.ws is None or self.closed.is_set():
             raise ConnectionError("App Server disconnected")
         async with self.send_lock:
+            if self.ws is None or self.closed.is_set():
+                raise ConnectionError("App Server disconnected")
+            if before_send:
+                before_send()
             await self.ws.send(json.dumps(msg, ensure_ascii=False, separators=(",", ":")))
 
-    async def request(self, method: str, params: dict, timeout: float = 20) -> tuple[dict, int]:
+    async def request(
+        self, method: str, params: dict, timeout: float = 20, *, before_send: Callable[[], None] | None = None
+    ) -> tuple[dict, int]:
         request_id = f"rc-{uuid4()}"
         f = asyncio.get_running_loop().create_future()
         self.waiters[request_id] = f
         try:
-            await self.send({"id": request_id, "method": method, "params": params})
+            await self.send({"id": request_id, "method": method, "params": params}, before_send=before_send)
             return await asyncio.wait_for(f, timeout)
         finally:
             self.waiters.pop(request_id, None)
             if not f.done():
                 f.cancel()
 
-    async def call(self, method: str, params: dict, timeout: float = 20) -> dict:
-        result, _ = await self.request(method, params, timeout)
+    async def call(
+        self, method: str, params: dict, timeout: float = 20, *, before_send: Callable[[], None] | None = None
+    ) -> dict:
+        result, _ = await self.request(method, params, timeout, before_send=before_send)
         return result
 
     async def respond(self, request_id: str | int, result: dict) -> None:

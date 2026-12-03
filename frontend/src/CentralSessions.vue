@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError, request } from './api'
 import ChatItem from './ChatItem.vue'
+import CentralControls from './CentralControls.vue'
+import { copyText } from './markdown'
 import TurnActivity from './TurnActivity.vue'
 import type { Turn } from './types'
 import { mergePages, mergeLive } from './transcript'
@@ -36,6 +38,31 @@ const historyBusy = ref(false),
 const limits = ref<Schema<'LimitsResponse'> | null>(null)
 const modelCatalog = ref<Schema<'ModelsResponse'> | null>(null),
   modelsOpen = ref(false)
+const controlRevision = ref(0)
+const drafts = ref<Record<string, string>>({}),
+  templates = ref<string[]>([])
+const controlDraft = computed(() =>
+  selected.value
+    ? (drafts.value[rowKey(selected.value.target, selected.value.epoch, selected.value.thread.id)] ?? '')
+    : '',
+)
+function updateDraft(target: string, epoch: string, thread: string, value: string) {
+  if (!active || reconnecting.value || (lastTargets && lastTargets[target]?.epoch !== epoch)) return
+  const key = rowKey(target, epoch, thread)
+  if (value) drafts.value[key] = value
+  else delete drafts.value[key]
+}
+type Preview = {
+  id: string
+  text: string
+  startedAtMs: number
+  expectedTurnId: string | null
+  baseline: string[]
+  state?: Schema<'OperationView'>['state']
+  confirmedAt?: number
+}
+const optimistic = ref<Preview[]>([])
+const copied = ref(false)
 const reconnecting = ref(false),
   latestPending = ref(false)
 const orderTimes = ref(new Map<string, number>())
@@ -102,6 +129,8 @@ function closeChat() {
   messageTimer = undefined
   selected.value = null
   history.value = null
+  optimistic.value = []
+  copied.value = false
   limits.value = null
   modelCatalog.value = null
   modelsOpen.value = false
@@ -423,6 +452,8 @@ async function readMessages(row: Row, older = false, updating = false, restore?:
       }
     }
     history.value = data
+    messageError.value = ''
+    reconcilePreview(data.turns)
     const lastInput = data.turns
       .flatMap((t) => t.items)
       .reverse()
@@ -432,7 +463,6 @@ async function readMessages(row: Row, older = false, updating = false, restore?:
       const key = rowKey(row.target, row.epoch, row.thread.id)
       orderTimes.value.set(key, timestamp / 1000)
     }
-    messageError.value = ''
     await nextTick()
     if (!ctl.signal.aborted && pane.value) {
       const target = restore?.anchor
@@ -456,6 +486,79 @@ async function readMessages(row: Row, older = false, updating = false, restore?:
       if (latestPending.value && followingLatest()) scheduleMessages()
     }
   }
+}
+async function copyId() {
+  const row = selected.value
+  if (!row) return
+  const result = await copyText(row.thread.id)
+  if (selected.value !== row) return
+  if (result) copied.value = true
+  else window.prompt('复制会话 ID', row.thread.id)
+}
+function reconcilePreview(turns: Turn[]) {
+  const items = turns.flatMap((t) =>
+    t.items.map((i) => ({ turn: t.id, item: i, key: messageKey(t.id, i.id) })),
+  )
+  const claimed = new Set<string>()
+  optimistic.value = optimistic.value.filter((row) => {
+    if (items.some(({ item }) => item.clientId?.replaceAll('-', '') === row.id.replaceAll('-', '')))
+      return false
+    if (row.state === 'confirmed') {
+      const match = items.find(
+        ({ item, key, turn }) =>
+          item.type === 'userMessage' &&
+          !item.clientId &&
+          item.text === row.text &&
+          (!row.expectedTurnId || row.expectedTurnId === turn) &&
+          !row.baseline.includes(key) &&
+          !claimed.has(key) &&
+          typeof item.startedAtMs === 'number' &&
+          item.startedAtMs >= row.startedAtMs - 10000,
+      )
+      if (match) {
+        claimed.add(match.key)
+        return false
+      }
+      if (row.confirmedAt && Date.now() - row.confirmedAt > 30000) {
+        messageError.value = '消息已提交，但记录尚未同步，请刷新核对。'
+        return false
+      }
+    }
+    return true
+  })
+}
+function preview(item: { id: string; text: string; startedAtMs: number; expectedTurnId: string | null }) {
+  optimistic.value = [
+    ...optimistic.value,
+    {
+      ...item,
+      baseline: (history.value?.turns ?? [])
+        .flatMap((t) => t.items.map((i) => messageKey(t.id, i.id)))
+        .slice(-1000),
+    },
+  ]
+  void nextTick(() => {
+    if (pane.value) pane.value.scrollTop = pane.value.scrollHeight
+  })
+}
+function operationResult(id: string, state: Schema<'OperationView'>['state']) {
+  if (state === 'rejected') optimistic.value = optimistic.value.filter((item) => item.id !== id)
+  else
+    optimistic.value = optimistic.value.map((item) =>
+      item.id === id
+        ? { ...item, state, ...(state === 'confirmed' ? { confirmedAt: Date.now() } : {}) }
+        : item,
+    )
+  if (history.value) reconcilePreview(history.value.turns)
+}
+function reviewed(id: string) {
+  optimistic.value = optimistic.value.filter((item) => item.id.replaceAll('-', '') !== id.replaceAll('-', ''))
+}
+function controlChanged() {
+  controlRevision.value++
+  if (pane.value) pane.value.scrollTop = pane.value.scrollHeight
+  scheduleMessages()
+  scheduleCatalog()
 }
 async function showModels() {
   modelsOpen.value = !modelsOpen.value
@@ -502,12 +605,18 @@ function listen() {
         for (const target of pageDepth.keys()) {
           if (previous && previous[target]?.epoch !== versions[target]?.epoch) pageDepth.delete(target)
         }
+        for (const key of Object.keys(drafts.value)) {
+          const [target, epoch] = JSON.parse(key) as [string, string, string]
+          if (versions[target]?.epoch !== epoch) delete drafts.value[key]
+        }
         rememberOrder(groups.value)
         if (selectedTarget.value && !versions[selectedTarget.value]) selectedTarget.value = ''
         void refresh()
       } else {
-        if (current && previous?.[current.target]?.revision !== versions[current.target]?.revision)
+        if (current && previous?.[current.target]?.revision !== versions[current.target]?.revision) {
+          controlRevision.value++
           scheduleMessages()
+        }
         scheduleCatalog()
       }
     } catch {}
@@ -517,6 +626,7 @@ function listen() {
     const point = captureReading()
     cancelCatalog()
     groups.value = []
+    drafts.value = {}
     lastTargets = null
     orderTimes.value.clear()
     closeChat()
@@ -612,6 +722,7 @@ onBeforeUnmount(() => {
       <header>
         <button class="outline" @click="closeChat">返回列表</button>
         <h3>{{ selected.thread.title }}</h3>
+        <button class="outline" @click="copyId">{{ copied ? '已复制' : '复制 ID' }}</button>
         <small
           >{{ selected.label }}
           <template v-if="selected.thread.model">· {{ selected.thread.model }}</template></small
@@ -652,11 +763,34 @@ onBeforeUnmount(() => {
             :cached-count="turn.cachedActivityCount"
           />
         </template>
-        <p v-if="!history?.turns.length && !messageError" class="muted">
+        <div v-for="item in optimistic" :key="item.id" class="outgoing-message">
+          <ChatItem
+            :item="{ id: item.id, text: item.text, startedAtMs: item.startedAtMs, type: 'userMessage' }"
+          />
+          <small v-if="item.state === 'unknown'" class="muted">发送结果待核对</small>
+        </div>
+        <p v-if="!history?.turns.length && !optimistic.length && !messageError" class="muted">
           {{ historyBusy ? '正在读取消息…' : '暂无文字消息' }}
         </p>
       </div>
       <button v-if="latestPending && !historyBusy" class="outline" @click="jumpLatest">查看最新消息</button>
+      <CentralControls
+        v-if="!archived"
+        :key="rowKey(selected.target, selected.epoch, selected.thread.id)"
+        :target-id="selected.target"
+        :thread-id="selected.thread.id"
+        :epoch="selected.epoch"
+        :revision="controlRevision"
+        :loaded="selected.loaded"
+        :draft="controlDraft"
+        @update-draft="updateDraft"
+        v-model:templates="templates"
+        @changed="controlChanged"
+        @fail="report($event, true)"
+        @outgoing="preview"
+        @result="operationResult"
+        @reviewed="reviewed"
+      />
       <footer v-if="limits?.available">
         额度用量
         <span v-for="limit in limits.items" :key="limit.id"

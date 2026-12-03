@@ -262,7 +262,9 @@ class SessionManager:
             s.apply(msg)
         self.changed()
 
-    async def attach(self, s: ThreadState, *, strict: bool = False) -> None:
+    async def attach(
+        self, s: ThreadState, *, strict: bool = False, before_send: Callable[[], None] | None = None
+    ) -> None:
         if not self.rpc or self.states.get(s.id) is not s or s.attached or monotonic() < s.attach_retry:
             return
         s.attach_retry = monotonic() + 5
@@ -277,6 +279,7 @@ class SessionManager:
                     "excludeTurns": True,
                     "initialTurnsPage": {"limit": MAX_TURNS, "itemsView": "full", "sortDirection": "desc"},
                 },
+                **({"before_send": before_send} if before_send else {}),
             )
             if self.states.get(s.id) is not s or self.epoch != epoch:
                 return
@@ -508,7 +511,7 @@ class SessionManager:
                     threads.append(ThreadState(meta["id"], meta).summary())
         return {"threads": threads, "nextCursor": result.get("nextCursor")}
 
-    async def resume_saved(self, ident: str) -> dict:
+    async def resume_saved(self, ident: str, *, before_send: Callable[[], None] | None = None) -> dict:
         """Explicitly wake one saved thread, with no new turn or execution-policy overrides."""
         if not self.allowed(ident):
             raise KeyError(ident)
@@ -541,7 +544,7 @@ class SessionManager:
             self.states[ident] = s
             s.attach_retry = 0
             try:
-                await self.attach(s, strict=True)
+                await self.attach(s, strict=True, before_send=before_send)
                 if (
                     not s.attached
                     or self.states.get(ident) is not s
@@ -853,6 +856,8 @@ class SessionManager:
         expected: str | None,
         operation_id: str | None = None,
         images: list[dict] | None = None,
+        *,
+        before_send: Callable[[], None] | None = None,
     ) -> dict:
         s = self.require(ident)
         async with s.lock:
@@ -863,7 +868,11 @@ class SessionManager:
             meta = (await rpc.call("thread/read", {"threadId": ident, "includeTurns": False}))["thread"]
             if epoch != self.epoch or self.states.get(ident) is not s or s.pending or s.pending_uncertain:
                 raise Conflict("会话状态已变化。")
-            if not self.eligible(meta) or meta.get("canAcceptDirectInput") is not True:
+            if (
+                meta.get("id") != ident
+                or not self.eligible(meta)
+                or meta.get("canAcceptDirectInput") is not True
+            ):
                 raise Conflict("当前会话不接受直接输入。")
             status = meta.get("status", {}).get("type")
             if meta.get("status", {}).get("activeFlags"):
@@ -876,6 +885,7 @@ class SessionManager:
                         "input": [{"type": "text", "text": text}, *(images or [])],
                         "clientUserMessageId": operation_id or str(uuid4()),
                     },
+                    **({"before_send": before_send} if before_send else {}),
                 )
                 s.absorb_turn(result["turn"])
                 s.metadata["status"] = (
@@ -892,13 +902,16 @@ class SessionManager:
                         "input": [{"type": "text", "text": text}, *(images or [])],
                         "clientUserMessageId": operation_id or str(uuid4()),
                     },
+                    **({"before_send": before_send} if before_send else {}),
                 )
             else:
                 raise Conflict("会话状态已变化，请刷新后再发送。")
             self.changed()
             return {"accepted": True}
 
-    async def interrupt(self, ident: str, expected: str) -> None:
+    async def interrupt(
+        self, ident: str, expected: str, *, before_send: Callable[[], None] | None = None
+    ) -> None:
         s = self.require(ident)
         async with s.lock:
             rpc = self.ensure_connected()
@@ -909,7 +922,11 @@ class SessionManager:
                 or s.active_turn != expected
             ):
                 raise Conflict("当前任务已变化。")
-            await rpc.call("turn/interrupt", {"threadId": ident, "turnId": expected})
+            await rpc.call(
+                "turn/interrupt",
+                {"threadId": ident, "turnId": expected},
+                **({"before_send": before_send} if before_send else {}),
+            )
 
     async def answer(
         self,

@@ -59,9 +59,14 @@ def main(argv=None):
         log_level="info",
     )
     if mode == "central":
-        uvicorn.run(
-            create_central_app(config, require_bootstrap=True), host=config.host, port=config.port, **options
-        )
+        app = create_central_app(config, require_bootstrap=True)
+        if config.lan_host:
+            with tcp_listeners((config.host, config.lan_host), config.port, options["backlog"]) as listeners:
+                for listener in listeners:
+                    logging.info("Codex RC Central HTTPS listening on %s:%d", *listener.getsockname())
+                uvicorn.Server(uvicorn.Config(app, **options)).run(sockets=listeners)
+        else:
+            uvicorn.run(app, host=config.host, port=config.port, **options)
     elif config.auth_mode == "ssh":
         if config.ssh_web_socket is None:
             raise ValueError("SSH-only mode requires a private Unix Web socket.")

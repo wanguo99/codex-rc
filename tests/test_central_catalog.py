@@ -26,6 +26,9 @@ class FakeWire:
         self.calls = []
         self.pause = None
         self.fail_catalog = False
+        self.active_turn = None
+        self.fail_write = False
+        self.pause_catalog = None
 
     async def connect(self):
         return self
@@ -51,12 +54,33 @@ class FakeWire:
             await self.q.put(json.dumps({"id": msg["id"], "error": {"code": -1, "message": "fixture"}}))
             return
         if method == "thread/list":
+            if self.pause_catalog:
+                await self.pause_catalog.wait()
             assert params["currentAccountOnly"] is True
             ids = params.get("includedThreadIds", [T])
             rows = [dict(metadata(T), name=self.name)] if T in ids else []
             data = {"data": rows, "nextCursor": None if params.get("cursor") else "upstream-cursor"}
         elif method == "thread/read":
-            data = {"thread": dict(metadata(T), name=self.name)}
+            data = {
+                "thread": dict(
+                    metadata(T, {"type": "active"} if self.active_turn else {"type": "idle"}), name=self.name
+                )
+            }
+        elif method == "thread/resume":
+            data = {"thread": dict(metadata(T), name=self.name), "initialTurnsPage": {"data": []}}
+        elif method in ("turn/start", "turn/steer", "turn/interrupt"):
+            if self.fail_write:
+                await self.q.put(json.dumps({"id": msg["id"], "error": {"code": -1, "message": "fixture"}}))
+                return
+            if method == "turn/start":
+                self.active_turn = "fixture-turn"
+                data = {"turn": {"id": self.active_turn, "status": "inProgress", "items": []}}
+            elif method == "turn/steer":
+                assert params["expectedTurnId"] == self.active_turn
+                data = {"turnId": self.active_turn}
+            else:
+                assert params["turnId"] == self.active_turn
+                self.active_turn = None
         elif method == "thread/loaded/list":
             data = {"data": [T]}
         elif method == "thread/items/list":
@@ -221,6 +245,123 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             [g["targetId"] for g in (await self.a.get("/api/v2/threads")).json()["items"]], [self.ids[1]]
         )
+
+    async def test_explicit_control_scoped_resume_message_and_interrupt(self):
+        target = self.ids[0]
+        epoch = self.runtime.active[target].manager.epoch
+        base = f"/api/v2/targets/{target}/threads/{T}"
+
+        def op(**values):
+            return {"connectionEpoch": epoch, "operationId": str(uuid4()), **values}
+
+        body = op()
+        self.assertEqual((await self.b.post(base + "/resume", json=body)).status_code, 404)
+        self.assertEqual(
+            (await self.a.post(base + "/resume", json={**body, "connectionEpoch": "stale"})).status_code, 409
+        )
+        response = await self.a.post(base + "/resume", json=body)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["state"], "confirmed", response.text)
+        self.assertEqual((await self.a.post(base + "/resume", json=body)).json(), response.json())
+        self.assertEqual(sum(method == "thread/resume" for method, _ in self.wires["alpha"].calls), 1)
+        control = (await self.a.get(base + "/control")).json()
+        self.assertTrue(control["thread"]["attached"])
+        self.assertTrue(control["thread"]["canSend"])
+        text = "synthetic manual fixture"
+        message = op(text=text, expectedTurnId=None)
+        result = await self.a.post(base + "/messages", json=message)
+        self.assertEqual(result.json()["state"], "confirmed", result.text)
+        self.assertEqual((await self.a.post(base + "/messages", json=message)).json(), result.json())
+        self.assertEqual(
+            (await self.a.post(base + "/messages", json={**message, "text": "different"})).status_code, 409
+        )
+        stale = await self.a.post(base + "/messages", json=op(text="fixture", expectedTurnId="stale-turn"))
+        self.assertEqual(stale.json()["state"], "rejected")
+        steered = await self.a.post(
+            base + "/messages", json=op(text="fixture follow-up", expectedTurnId="fixture-turn")
+        )
+        self.assertEqual(steered.json()["state"], "confirmed", steered.text)
+        stopped = await self.a.post(base + "/interrupt", json=op(expectedTurnId="fixture-turn"))
+        self.assertEqual(stopped.json()["state"], "confirmed", stopped.text)
+        self.assertEqual(
+            [m for m, _ in self.wires["alpha"].calls if m.startswith("turn/")],
+            ["turn/start", "turn/steer", "turn/interrupt"],
+        )
+        self.assertFalse(
+            any(m.startswith("turn/") or m == "thread/resume" for m, _ in self.wires["beta"].calls)
+        )
+        self.assertNotIn(text.encode(), self.runtime.registry.repo.path.read_bytes())
+
+    async def test_unknown_operation_blocks_replay_until_review(self):
+        target = self.ids[0]
+        epoch = self.runtime.active[target].manager.epoch
+        base = f"/api/v2/targets/{target}/threads/{T}"
+        operation = lambda **fields: {"connectionEpoch": epoch, "operationId": str(uuid4()), **fields}
+        self.assertEqual((await self.a.post(base + "/resume", json=operation())).json()["state"], "confirmed")
+        self.wires["alpha"].fail_write = True
+        body = operation(text="fixture unknown", expectedTurnId=None)
+        result = await self.a.post(base + "/messages", json=body)
+        self.assertEqual(result.json()["state"], "unknown", result.text)
+        self.assertEqual((await self.a.post(base + "/messages", json=body)).json(), result.json())
+        self.assertEqual(
+            (
+                await self.a.post(base + "/messages", json=operation(text="fixture", expectedTurnId=None))
+            ).status_code,
+            409,
+        )
+        path = f"/api/v2/targets/{target}/operations/{body['operationId']}"
+        self.assertEqual((await self.b.get(path)).status_code, 404)
+        self.assertEqual((await self.b.post(path + "/review")).status_code, 404)
+        review = (await self.a.post(path + "/review")).json()
+        self.assertTrue(review["reviewed"])
+        self.assertEqual(review["state"], "unknown")
+        self.assertEqual(sum(m == "turn/start" for m, _ in self.wires["alpha"].calls), 1)
+        self.assertEqual((await self.a.get(path)).json(), review)
+
+    async def test_unfinished_journal_becomes_unknown_on_restart(self):
+        from codex_rc.central.controls import CentralOperations
+
+        target = self.ids[0]
+        epoch = self.runtime.active[target].manager.epoch
+        base = f"/api/v2/targets/{target}/threads/{T}"
+        body = {"connectionEpoch": epoch, "operationId": str(uuid4())}
+        self.assertEqual((await self.a.post(base + "/resume", json=body)).json()["state"], "confirmed")
+        with self.runtime.registry.repo.db(write=True) as db:
+            db.execute(
+                "UPDATE central_operations SET state='submitting' WHERE operation_id=?",
+                (body["operationId"],),
+            )
+        CentralOperations(self.runtime.registry, b"d" * 32)
+        result = (await self.a.post(base + "/resume", json=body)).json()
+        self.assertEqual(result["state"], "unknown")
+        self.assertEqual(sum(m == "thread/resume" for m, _ in self.wires["alpha"].calls), 1)
+
+    async def test_revoke_before_control_delivery(self):
+        target = self.ids[0]
+        wire = self.wires["alpha"]
+        epoch = self.runtime.active[target].manager.epoch
+        base = f"/api/v2/targets/{target}/threads/{T}"
+        body = {"connectionEpoch": epoch, "operationId": str(uuid4())}
+        self.assertEqual((await self.a.post(base + "/resume", json=body)).json()["state"], "confirmed")
+        wire.pause_catalog = asyncio.Event()
+        observed = len(wire.calls)
+        action = asyncio.create_task(
+            self.a.post(
+                base + "/messages",
+                json={**body, "operationId": str(uuid4()), "text": "fixture", "expectedTurnId": None},
+            )
+        )
+        async with asyncio.timeout(2):
+            while len(wire.calls) == observed:
+                await asyncio.sleep(0.01)
+        with self.runtime.registry.repo.db() as db:
+            approval = db.execute("SELECT id FROM approved_bindings WHERE target_id=?", (target,)).fetchone()[
+                0
+            ]
+        self.runtime.registry.revoke(approval)
+        wire.pause_catalog.set()
+        self.assertEqual((await action).status_code, 404)
+        self.assertFalse(any(m.startswith("turn/") for m, _ in wire.calls))
 
     async def test_ws_origin_and_owner_isolation(self):
         from contextlib import closing

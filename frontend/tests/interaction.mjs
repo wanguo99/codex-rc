@@ -2772,6 +2772,12 @@ try {
   let centralFailure = false
   const centralCalls = []
   const peers = ['west', 'east']
+  const peerAttached = new Set(),
+    peerOperations = { west: [], east: [] },
+    peerMessages = { west: [], east: [] }
+  const peerTurns = { west: null, east: null }
+  const centralWrites = []
+
   let centralSocket
   let centralVersion = 1,
     chatVersion = 1,
@@ -2886,7 +2892,64 @@ try {
     } else if (peers.some((name) => path.startsWith('/api/v2/targets/' + name + '/')) && centralUser) {
       const name = path.split('/')[4]
       const older = new URL(req.url()).searchParams.has('cursor')
-      if (path.endsWith('/threads')) {
+      if (path.endsWith('/control')) {
+        data = {
+          targetId: name,
+          epoch: name,
+          thread: {
+            ...summary(name),
+            attached: peerAttached.has(name),
+            canSend: peerAttached.has(name),
+            status: peerAttached.has(name) ? (peerTurns[name] ? 'active' : 'idle') : 'notLoaded',
+            activeTurnId: peerTurns[name],
+          },
+        }
+      } else if (path.endsWith('/operations')) {
+        data = { items: peerOperations[name] }
+      } else if (path.endsWith('/review')) {
+        const op = peerOperations[name].find((o) => o.operationId === path.split('/').at(-2))
+        assert.equal(op.state, 'unknown')
+        op.reviewed = true
+        data = op
+      } else if (
+        ['resume', 'messages', 'interrupt'].includes(path.split('/').at(-1)) &&
+        req.method() === 'POST'
+      ) {
+        const body = req.postDataJSON()
+        assert.equal(body.connectionEpoch, name)
+        assert.ok(body.operationId)
+        const endpoint = path.split('/').at(-1)
+        const action = endpoint === 'messages' ? 'message' : endpoint
+        centralWrites.push({ name, action, ...body })
+        if (action === 'resume') peerAttached.add(name)
+        if (action === 'message') assert.equal(body.expectedTurnId, peerTurns[name])
+        if (action === 'interrupt') {
+          assert.equal(body.expectedTurnId, peerTurns[name])
+          peerTurns[name] = null
+        }
+        const state = body.text === 'central unknown fixture' ? 'unknown' : 'confirmed'
+        if (action === 'message' && state === 'confirmed') {
+          peerTurns[name] = 'fixture-turn'
+          peerMessages[name].push({
+            id: 'echo-' + body.operationId,
+            type: 'userMessage',
+            clientId: body.operationId,
+            text: body.text,
+            startedAtMs: Date.now(),
+          })
+        }
+        data = {
+          targetId: name,
+          threadId: 'shared',
+          operationId: body.operationId,
+          action,
+          state,
+          updatedAt: Date.now() / 1000,
+          reviewed: false,
+        }
+        peerOperations[name].unshift(data)
+        invalidateCentral()
+      } else if (path.endsWith('/threads')) {
         centralPageReads++
         if (westUnavailable && name === 'west') {
           await route.fulfill({
@@ -2931,6 +2994,7 @@ try {
                 ...(!older && name === 'west' && chatVersion > 1
                   ? [{ id: 'new2', type: 'agentMessage', text: 'west updated fixture', startedAtMs: 2000 }]
                   : []),
+                ...(!older ? peerMessages[name] : []),
               ],
             },
           ],
@@ -3085,6 +3149,45 @@ try {
   await centralPage.getByText('east latest fixture', { exact: true }).waitFor({ timeout: 15000 })
   await centralPage.getByText('会话连接断开，正在自动恢复…', { exact: true }).waitFor({ state: 'detached' })
 
+  const controls = centralPage.getByRole('region', { name: '会话操作' })
+  await controls.getByRole('button', { name: '接入会话' }).click()
+  const centralComposer = centralPage.getByLabel('会话消息输入')
+  await centralComposer.fill('central saved draft')
+  await centralPage.getByRole('button', { name: '常用提示词', exact: true }).click()
+  const centralPicker = centralPage.getByRole('dialog', { name: '常用提示词' })
+  await centralPicker.getByRole('button', { name: /添加常用提示词/ }).click()
+  await centralPicker.getByLabel('新的常用提示词').fill('central reusable prompt')
+  await centralPicker.getByRole('button', { name: '添加', exact: true }).click()
+  await centralPicker.getByRole('button', { name: 'central reusable prompt', exact: true }).click()
+  await centralPage.getByText('central reusable prompt', { exact: true }).waitFor()
+  await centralPage.locator('.catalog-messages .outgoing-message').waitFor({ state: 'detached' })
+  assert.equal(await centralComposer.inputValue(), 'central saved draft')
+  assert.equal(await centralPage.getByText('central reusable prompt', { exact: true }).count(), 1)
+  await centralComposer.fill('central manual fixture')
+  await controls.getByRole('button', { name: '补充', exact: true }).click()
+  await centralPage.getByText('central manual fixture', { exact: true }).waitFor()
+  await centralPage.locator('.catalog-messages .outgoing-message').waitFor({ state: 'detached' })
+  assert.equal(await centralComposer.inputValue(), '')
+  await centralComposer.fill('central unknown fixture')
+  await controls.getByRole('button', { name: '补充', exact: true }).click()
+  await controls.getByText('操作结果尚未确认，请核对原终端。', { exact: true }).waitFor()
+  await controls.getByRole('button', { name: '已核对', exact: true }).waitFor()
+  centralPage.once('dialog', (dialog) => dialog.accept())
+  await controls.getByRole('button', { name: '已核对', exact: true }).click()
+  await controls.getByText('已人工核对', { exact: true }).waitFor()
+  centralPage.once('dialog', (dialog) => dialog.accept())
+  await controls.getByRole('button', { name: '中断任务' }).click()
+  await controls.getByRole('button', { name: '发送', exact: true }).waitFor()
+  assert.deepEqual(
+    centralWrites.map((w) => [w.name, w.action]),
+    [
+      ['east', 'resume'],
+      ['east', 'message'],
+      ['east', 'message'],
+      ['east', 'message'],
+      ['east', 'interrupt'],
+    ],
+  )
   assert.equal(await centralPage.getByText('west latest fixture', { exact: true }).count(), 0)
   await centralPage.getByRole('button', { name: '可信设备' }).click()
   await centralPage.getByRole('button', { name: '撤销' }).waitFor()

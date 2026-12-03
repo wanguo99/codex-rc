@@ -85,6 +85,53 @@ class LANConfigTests(unittest.TestCase):
         self.assertEqual((cfg.host, cfg.lan_host, cfg.port), ("127.0.0.1", LAN, 6201))
         self.assertEqual(cfg.origins, {LOCAL_ORIGIN, FRP_ORIGIN, LAN_ORIGIN})
 
+    def test_central_explicit_port_and_lan(self):
+        from codex_rc.central.config import CentralConfig, initialize_private_directory
+        from codex_rc.central.web import create_central_app
+        from codex_rc.central.auth import hash_password
+
+        initialize_private_directory(self.root)
+        with patch.dict(
+            os.environ,
+            {
+                "CODEX_RC_CENTRAL_DIR": str(self.root),
+                "CODEX_RC_PORT": "6901",
+                "CODEX_RC_LAN_HOST": LAN,
+                "CODEX_RC_ORIGINS": "https://127.0.0.1:6901",
+            },
+        ):
+            config = CentralConfig.from_env()
+            origin = f"https://{LAN}:6901"
+            self.assertEqual(config.port, 6901)
+            self.assertEqual(config.host, "127.0.0.1")
+            self.assertEqual(config.lan_host, LAN)
+            self.assertEqual(config.origins, {"https://127.0.0.1:6901", origin})
+            app = create_central_app(config)
+            app.state.repository.bootstrap_admin("fixture-admin", hash_password(PASSWORD))
+            with TestClient(app, base_url=origin) as web:
+                self.assertEqual(web.get("/api/v2/targets").status_code, 401)
+                with (
+                    self.assertRaises(WebSocketDisconnect),
+                    web.websocket_connect(
+                        origin.replace("https:", "wss:") + "/api/v2/events", headers={"Origin": origin}
+                    ),
+                ):
+                    pass
+                response = web.post(
+                    "/api/v2/auth/login",
+                    json={"username": "fixture-admin", "password": PASSWORD},
+                    headers={"Origin": origin},
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(web.get("/api/v2/targets").json()["items"], [])
+                with web.websocket_connect(
+                    origin.replace("https:", "wss:") + "/api/v2/events", headers={"Origin": origin}
+                ) as stream:
+                    self.assertEqual(stream.receive_json()["targets"], {})
+            self.certificate(["127.0.0.1"])
+            with self.assertRaisesRegex(ValueError, "IP SAN"):
+                CentralConfig.from_env()
+
     def test_invalid_listener_ssh_mode_and_certificate(self):
         for address in ("0.0.0.0", "127.0.0.1", "8.8.8.8", "::", "lan.fixture", "192.168.1.0/24"):
             with self.subTest(address=address):

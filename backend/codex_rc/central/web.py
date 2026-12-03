@@ -24,6 +24,7 @@ from .registry import TargetRegistry
 from .runtime import TargetConnections
 from .connections import install_connection_routes
 from .catalog import TargetReadUnavailable, install_catalog_routes, install_catalog_events
+from .controls import install_control_routes
 from .repository import CentralRepository, CentralIdentity
 from .schemas import (
     LoginBody,
@@ -166,7 +167,7 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
     @app.get("/api/deployment", response_model=DeploymentView, include_in_schema=False)
     @app.get("/api/v2/deployment", response_model=DeploymentView)
     async def deployment():
-        return {"mode": "central", "apiVersion": 2, "stage": "M4"}
+        return {"mode": "central", "apiVersion": 2, "stage": "M5"}
 
     @app.get("/api/v2/health/live", response_model=HealthView)
     async def live():
@@ -325,6 +326,7 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
     install_connection_routes(app, connections, require, config.database.parent)
     install_catalog_routes(app, connections, require, config.session_key)
     install_catalog_events(app, connections, auth, COOKIE, config.origins)
+    install_control_routes(app, connections, require, config.session_key)
     if (config.frontend / "assets").is_dir():
         app.mount("/assets", PublicAssets(directory=config.frontend / "assets"), name="assets")
 

@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from ..config import parse_lan_host, require_lan_certificate
+
 
 def central_directory() -> Path:
     return (
@@ -68,6 +70,7 @@ class CentralConfig:
     host: str = "127.0.0.1"
     port: int = 6201
     hsts_seconds: int = 0
+    lan_host: str | None = None
 
     @classmethod
     def from_env(cls) -> CentralConfig:
@@ -78,8 +81,8 @@ class CentralConfig:
         # The central Web identity is independent of the old local access token.
         if os.environ.get("CODEX_RC_AUTH_MODE") is not None:
             raise ValueError("Local CODEX_RC_AUTH_MODE is not applicable to central deployment.")
-        if os.environ.get("CODEX_RC_LAN_HOST", "").strip():
-            raise ValueError("CODEX_RC_LAN_HOST is only supported by local deployment.")
+        lan_value = os.environ.get("CODEX_RC_LAN_HOST", "").strip()
+        lan_host = parse_lan_host(lan_value) if lan_value else None
         port = int(os.environ.get("CODEX_RC_PORT", "6201"))
         if not 1024 <= port <= 65535:
             raise ValueError("Central service port must be unprivileged and valid.")
@@ -90,6 +93,8 @@ class CentralConfig:
             ).split(",")
             if x.strip()
         )
+        if lan_host:
+            origins |= {f"https://{lan_host}:{port}"}
         if not origins:
             raise ValueError("At least one HTTPS origin is required.")
         for origin in origins:
@@ -110,6 +115,8 @@ class CentralConfig:
         if not cert.is_file():
             raise ValueError("Central HTTPS certificate is required.")
         private_file(key)
+        if lan_host:
+            require_lan_certificate(cert, lan_host)
         hsts = int(os.environ.get("CODEX_RC_HSTS_SECONDS", "0"))
         if not 0 <= hsts <= 63072000:
             raise ValueError("Invalid HSTS duration.")
@@ -122,4 +129,5 @@ class CentralConfig:
             Path(__file__).resolve().parents[3] / "frontend/dist",
             port=port,
             hsts_seconds=hsts,
+            lan_host=lan_host,
         )

@@ -21,6 +21,20 @@ def parse_lan_host(value: str) -> str:
     return str(address)
 
 
+def require_lan_certificate(cert: Path, lan_host: str) -> None:
+    from cryptography import x509
+
+    certificate = x509.load_pem_x509_certificates(cert.read_bytes())[0]
+    try:
+        ips = certificate.extensions.get_extension_for_class(
+            x509.SubjectAlternativeName
+        ).value.get_values_for_type(x509.IPAddress)
+    except x509.ExtensionNotFound:
+        ips = []
+    if IPv4Address(lan_host) not in ips:
+        raise ValueError("TLS server certificate must include CODEX_RC_LAN_HOST as an IP SAN.")
+
+
 @dataclass(frozen=True)
 class Config:
     socket: Path
@@ -100,17 +114,7 @@ class Config:
         if stat.S_IMODE(key.stat().st_mode) & 0o077:
             raise ValueError("TLS private key must be private (0600).")
         if lan_host:
-            from cryptography import x509
-
-            certificate = x509.load_pem_x509_certificates(cert.read_bytes())[0]
-            try:
-                ips = certificate.extensions.get_extension_for_class(
-                    x509.SubjectAlternativeName
-                ).value.get_values_for_type(x509.IPAddress)
-            except x509.ExtensionNotFound:
-                ips = []
-            if IPv4Address(lan_host) not in ips:
-                raise ValueError("TLS server certificate must include CODEX_RC_LAN_HOST as an IP SAN.")
+            require_lan_certificate(cert, lan_host)
         return cls(
             socket=Path(
                 os.environ.get("CODEX_RC_SOCKET", home / "app-server-control/app-server-control.sock")
