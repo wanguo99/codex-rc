@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .local_account import LocalAccount, local_account_file, local_config_directory, read_local_account
+
 
 def parse_lan_host(value: str) -> str:
     """Allow an explicit RFC1918 interface address, never a wildcard bind."""
@@ -53,13 +55,14 @@ class Config:
     auth_mode: str = "token"
     ssh_web_socket: Path | None = None
     lan_host: str | None = None
+    local_account: LocalAccount | None = None
 
     @classmethod
     def from_env(cls) -> Config:
         if os.geteuid() == 0:
             raise ValueError("Local deployment must use the unprivileged Codex Linux user.")
         home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")).expanduser()
-        private = Path(os.environ.get("CODEX_RC_CONFIG_DIR", Path.home() / ".config/codex-rc")).expanduser()
+        private = local_config_directory()
         token_file = Path(os.environ.get("CODEX_RC_TOKEN_FILE", private / "access-token")).expanduser()
         if not token_file.is_file() or stat.S_IMODE(token_file.stat().st_mode) & 0o077:
             raise ValueError("Access token file must exist and be private (0600).")
@@ -67,14 +70,18 @@ class Config:
         if len(token) < 24:
             raise ValueError("Use a random access token of at least 24 characters.")
         port = int(os.environ.get("CODEX_RC_PORT", "6201"))
-        auth_mode = os.environ.get("CODEX_RC_AUTH_MODE", "token")
-        if auth_mode not in {"token", "ssh"}:
-            raise ValueError("CODEX_RC_AUTH_MODE must be token or ssh.")
+        account_path = local_account_file(private)
+        auth_mode = os.environ.get("CODEX_RC_AUTH_MODE") or (
+            "password" if account_path.exists() or account_path.is_symlink() else "token"
+        )
+        if auth_mode not in {"token", "password", "ssh"}:
+            raise ValueError("CODEX_RC_AUTH_MODE must be password, token or ssh.")
+        account = read_local_account(account_path) if auth_mode == "password" else None
         lan_host = None
         if value := os.environ.get("CODEX_RC_LAN_HOST", "").strip():
-            if auth_mode != "token":
+            if auth_mode == "ssh":
                 raise ValueError(
-                    "LAN TCP access requires the authenticated token mode; SSH-only stays private."
+                    "LAN TCP access requires Web account authentication; SSH-only stays private."
                 )
             lan_host = parse_lan_host(value)
             if not 1024 <= port <= 65535:
@@ -132,6 +139,7 @@ class Config:
             push_contact=os.environ.get("CODEX_RC_PUSH_CONTACT") or None,
             hsts_seconds=hsts_seconds,
             auth_mode=auth_mode,
+            local_account=account,
             lan_host=lan_host,
             ssh_web_socket=(
                 Path(os.environ.get("CODEX_RC_SSH_WEB_SOCKET", private / f"web-{port}.sock"))

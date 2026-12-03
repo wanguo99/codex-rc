@@ -1141,6 +1141,8 @@ export interface components {
        * @default false
        */
       remember: boolean
+      /** Username */
+      username?: string | null
     }
     /** Message */
     Message: {
@@ -1441,7 +1443,7 @@ export interface components {
        * @default token
        * @enum {string}
        */
-      authMode: 'token' | 'ssh'
+      authMode: 'token' | 'password' | 'ssh'
       /** Authenticated */
       authenticated: boolean
       /** Deviceid */

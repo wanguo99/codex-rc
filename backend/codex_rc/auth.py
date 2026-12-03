@@ -19,6 +19,9 @@ from typing import Callable
 
 from fastapi import HTTPException
 
+from .local_account import LocalAccount
+from .passwords import normalize_username, verify_password
+
 SESSION_SECONDS = 8 * 3600
 REMEMBER_SECONDS = 30 * 24 * 3600
 ROLES = {
@@ -42,9 +45,19 @@ class Identity:
 
 
 class Auth:
-    def __init__(self, password: str, db_path: Path | None = None, *, mode: str = "token"):
+    def __init__(
+        self,
+        password: str,
+        db_path: Path | None = None,
+        *,
+        mode: str = "token",
+        account: LocalAccount | None = None,
+    ):
         self.password = password
         self.mode = mode
+        self.account = account
+        if mode == "password" and account is None:
+            raise ValueError("Initialize the local Web account first.")
         self.ssh_principal: Callable[[], tuple[int, str] | None] = lambda: None
         self.db_path = db_path
         self.sessions: dict[str, tuple[float, str]] = {}
@@ -88,7 +101,10 @@ class Auth:
             if "resource_id" not in {r[1] for r in conn.execute("PRAGMA table_info(operations)")}:
                 conn.execute("ALTER TABLE operations ADD COLUMN resource_id TEXT")
             conn.execute("CREATE TABLE IF NOT EXISTS rc_metadata (key TEXT PRIMARY KEY,value TEXT NOT NULL)")
-            generation = self.digest("credential-generation", "auth")
+            generation_material = "credential-generation"
+            if self.mode == "password":
+                generation_material += ":" + account.username + ":" + account.password_hash
+            generation = self.digest(generation_material, "auth")
             previous = conn.execute(
                 "SELECT value FROM rc_metadata WHERE key='credential_generation'"
             ).fetchone()
@@ -163,6 +179,10 @@ class Auth:
         if not row or row[0] not in ROLES:
             return None
         if (self.mode == "ssh") != (row[1] == "ssh"):
+            return None
+        if self.mode == "password" and row[1] != "password":
+            return None
+        if self.mode == "token" and row[1] == "password":
             return None
         if row[1] == "ssh":
             principal = self.ssh_principal()
@@ -259,9 +279,27 @@ class Auth:
         self.audit(device, "ssh.login" if method == "ssh" else "login", "success")
         return token
 
-    def login(self, password: str, remember: bool = False, label: str = "Browser") -> str:
+    def login(
+        self, password: str, remember: bool = False, label: str = "Browser", *, username: str | None = None
+    ) -> str:
         if self.mode == "ssh":
             raise HTTPException(403, "当前仅允许 SSH 认证。")
+        if self.mode == "password":
+            # Reserve an attempt before the expensive password verification.
+            with self.lock:
+                self._check_attempts()
+                self.failed.append(monotonic())
+            try:
+                name = normalize_username(username or "")
+            except ValueError:
+                name = ""
+            valid = verify_password(password, self.account.password_hash)
+            if not valid or not secrets.compare_digest(name.encode(), self.account.username.encode()):
+                self.audit(None, "login", "rejected")
+                raise HTTPException(401, "用户名或密码不正确。")
+            with self.lock:
+                self.failed.clear()
+            return self._issue("owner", label, remember, "password")
         self._check_attempts()
         if not secrets.compare_digest(password.encode(), self.password.encode()):
             self.failed.append(monotonic())
@@ -272,7 +310,7 @@ class Auth:
 
     def create_pairing(self, owner: Identity, role: str, label: str) -> str:
         if (
-            self.mode == "ssh"
+            self.mode != "token"
             or not owner.permits("devices")
             or role not in {"read", "message", "interactive"}
         ):
@@ -286,8 +324,8 @@ class Auth:
         return code
 
     def redeem(self, code: str, remember: bool) -> str:
-        if self.mode == "ssh":
-            raise HTTPException(403, "当前仅允许 SSH 认证。")
+        if self.mode != "token":
+            raise HTTPException(403, "当前登录方式不支持设备配对码。")
         self._check_attempts()
         entry = self.pairings.pop(self.digest(code, "pairing"), None)
         if not entry or entry[0] <= monotonic():

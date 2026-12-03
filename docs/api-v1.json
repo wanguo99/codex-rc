@@ -936,6 +936,19 @@
             "default": false,
             "title": "Remember",
             "type": "boolean"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
           }
         },
         "required": [
@@ -1983,6 +1996,7 @@
             "default": "token",
             "enum": [
               "token",
+              "password",
               "ssh"
             ],
             "title": "Authmode",

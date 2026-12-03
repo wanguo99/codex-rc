@@ -149,7 +149,7 @@ class AuthResponse(BaseModel):
 
 
 class SessionResponse(AuthResponse):
-    authMode: Literal["token", "ssh"] = "token"
+    authMode: Literal["token", "password", "ssh"] = "token"
     authMethod: str | None = None
     linuxUid: int | None = None
     linuxUser: str | None = None

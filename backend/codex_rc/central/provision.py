@@ -16,11 +16,13 @@ def provision(argv):
     action = argv[0]
     if action == "approve-target":
         parser.add_argument("--user", required=True, help="RC account owning the environment")
-        parser.add_argument("--label", required=True)
+        parser.add_argument("--label", help="Defaults to Linux user@SSH address")
         parser.add_argument("--address", required=True, help="Verified numeric SSH address")
         parser.add_argument("--port", type=int, default=22)
         parser.add_argument("--linux-user", required=True)
-        parser.add_argument("--socket-path", required=True)
+        parser.add_argument(
+            "--socket-path", help="Defaults to the standard Codex socket under /home/<Linux user>"
+        )
         parser.add_argument(
             "--host-key-file", required=True, type=Path, help="Independently verified Ed25519 public host key"
         )
@@ -54,10 +56,14 @@ def provision(argv):
         or len(data.strip().splitlines()) != 1
     ):
         raise ValueError("Expected one OpenSSH Ed25519 public host key")
-    binding = ApprovedSSHBinding(
-        args.address, args.port, args.linux_user, args.socket_path, data.decode("utf-8")
+    socket_path = (
+        args.socket_path
+        if args.socket_path is not None
+        else f"/home/{args.linux_user}/.codex/app-server-control/app-server-control.sock"
     )
-    ident = registry.approve(user["id"], args.label, binding)
+    label = args.label if args.label is not None else f"{args.linux_user}@{args.address}"
+    binding = ApprovedSSHBinding(args.address, args.port, args.linux_user, socket_path, data.decode("utf-8"))
+    ident = registry.approve(user["id"], label, binding)
     registry.repo.audit(None, "binding.approve", "success", ident)
     print(ident)
     return 0

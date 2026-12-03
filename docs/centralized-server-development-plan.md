@@ -155,7 +155,7 @@ flowchart LR
 | --- | --- | --- |
 | 运行位置 | 运行 Codex CLI 的当前 Linux 用户环境 | 任意受信中心服务器上的普通用户/服务账号 |
 | Codex 接入 | 当前用户的一个明确本机 Unix Socket | 已授权 LocalUnixTransport 或各目标 SSH 私有通道 |
-| Web 登录 | 保留当前 RC 口令/设备权限，或既有 SSH-only 安全入站（按明确配置选择） | 独立 RC 用户账号、工作区/目标授权；不会把 SSH 登录当 Web 登录 |
+| Web 登录 | 独立单用户 Web 账号与设备管理，兼容旧 RC 口令或既有 SSH-only 私有入站（按明确配置选择） | 独立 RC 用户账号、工作区/目标授权；不会把 SSH 登录当 Web 登录 |
 | 用户管理 | 单一拥有者及授权设备，不强制搭建多用户账号体系 | 多 RC 用户、独立目标绑定与隔离 |
 | SSH 出站和凭证库 | 不需要、不初始化远端凭证库 | 每目标连接和独立凭证 |
 | UI | 现有会话列表与聊天布局，不强制添加环境管理操作 | 额外显示运行环境、连接绑定、用户管理及环境筛选 |
@@ -504,7 +504,7 @@ v2 使用 Pydantic 响应、生成 OpenAPI 和 TypeScript 类型，保留 detail
 
 ### 9.1 双模式长期维护与可选迁移
 
-启动参数 --mode local 和 --mode central 明确决定该进程的部署能力（见 3.3 节）。local 直接服务当前 Linux 用户，保留现有 token 或 ssh 安全 Web 入站认证；central 使用独立 Web 用户身份及已授权本机/远端目标，不混用 local 身份。local 是一等长期支持模式，不强制迁移。下面的迁移流程仅适用于明确希望从现有 local 改用 central 的用户。
+启动参数 --mode local 和 --mode central 明确决定该进程的部署能力（见 3.3 节）。local 直接服务当前 Linux 用户，使用密码账号、兼容旧版 token 或 ssh 私有入站认证；central 使用独立 Web 用户身份及已授权本机/远端目标，不混用 local 身份。local 是一等长期支持模式，不强制迁移。下面的迁移流程仅适用于明确希望从现有 local 改用 central 的用户。
 
 迁移顺序：
 1. 保持旧服务可用，使用隔离数据库和 fixture 开发；不自动将公网 6201 切到其他模式。

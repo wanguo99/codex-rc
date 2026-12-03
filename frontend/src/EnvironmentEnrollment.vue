@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { request } from './api'
 import type { components } from './generated-central-api'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
@@ -15,6 +15,23 @@ const form = ref<Schema<'EnvironmentBody'>>({
   linuxUser: '',
   socketPath: '',
 })
+function defaultSocket(user: string) {
+  return /^[a-zA-Z_][a-zA-Z0-9_.-]{0,63}$/.test(user)
+    ? `/home/${user}/.codex/app-server-control/app-server-control.sock`
+    : ''
+}
+function defaultLabel(user: string, address: string) {
+  return user && address ? `${user}@${address}` : ''
+}
+watch(
+  () => [form.value.linuxUser, form.value.address] as const,
+  ([user, address], [oldUser, oldAddress]) => {
+    if (!form.value.socketPath || form.value.socketPath === defaultSocket(oldUser))
+      form.value.socketPath = defaultSocket(user)
+    if (!form.value.label || form.value.label === defaultLabel(oldUser, oldAddress))
+      form.value.label = defaultLabel(user, address)
+  },
+)
 let active = true
 let revision = 0
 onBeforeUnmount(() => {
@@ -71,7 +88,6 @@ onMounted(refresh)
     </button>
   </div>
   <form v-if="open" class="central-enroll-form" @submit.prevent="submit">
-    <label>环境名称<input v-model.trim="form.label" required maxlength="120" /></label>
     <label
       >主机 IP<input
         v-model.trim="form.address"
@@ -89,14 +105,42 @@ onMounted(refresh)
         autocapitalize="none"
         spellcheck="false"
     /></label>
-    <label
-      >Codex Socket 绝对路径<input
-        v-model.trim="form.socketPath"
-        required
-        maxlength="107"
-        autocapitalize="none"
-        spellcheck="false"
-    /></label>
+    <div class="enrollment-field">
+      <label
+        >环境名称<input
+          v-model.trim="form.label"
+          required
+          maxlength="120"
+          placeholder="自动生成 user@hostname"
+      /></label>
+      <button
+        v-if="form.label !== defaultLabel(form.linuxUser, form.address)"
+        type="button"
+        class="outline"
+        @click="form.label = defaultLabel(form.linuxUser, form.address)"
+      >
+        使用默认名称
+      </button>
+    </div>
+    <div class="enrollment-field">
+      <label
+        >Codex Socket 绝对路径<input
+          v-model.trim="form.socketPath"
+          placeholder="根据 Linux 用户自动生成"
+          required
+          maxlength="107"
+          autocapitalize="none"
+          spellcheck="false"
+      /></label>
+      <button
+        v-if="form.socketPath !== defaultSocket(form.linuxUser)"
+        type="button"
+        class="outline"
+        @click="form.socketPath = defaultSocket(form.linuxUser)"
+      >
+        使用默认路径
+      </button>
+    </div>
     <button class="primary" :disabled="busy">提交登记</button>
   </form>
   <div v-for="item in pending" :key="item.id" class="central-row">
@@ -139,7 +183,8 @@ onMounted(refresh)
   align-items: end;
   margin: 1rem 0;
 }
-.central-enroll-form label {
+.central-enroll-form label,
+.enrollment-field {
   display: grid;
   gap: 0.25rem;
   font-size: 0.9rem;

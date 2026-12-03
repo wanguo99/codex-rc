@@ -55,6 +55,40 @@ class RegistryVaultTests(unittest.TestCase):
         master = initialize_vault_key(self.registry, self.root)
         return CredentialVault(self.registry, master)
 
+    def test_provisioning_uses_standard_environment_defaults(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from codex_rc.central.provision import provision
+
+        repo = CentralRepository(self.root / "central.sqlite3")
+        user = repo.bootstrap_admin("fixture-owner", HASH)
+        repo.issue(user["id"], HASH, "fixture-defaults-session", time() + 600)
+        identity = repo.identity("fixture-defaults-session")
+        host_key = self.root / "fixture-host.pub"
+        host_key.write_text(self.binding.host_public_key)
+        with patch.dict(os.environ, {"CODEX_RC_CENTRAL_DIR": str(self.root)}), redirect_stdout(StringIO()):
+            self.assertEqual(
+                provision(
+                    [
+                        "approve-target",
+                        "--user",
+                        user["username"],
+                        "--address",
+                        "192.0.2.20",
+                        "--linux-user",
+                        "fixture",
+                        "--host-key-file",
+                        str(host_key),
+                    ]
+                ),
+                0,
+            )
+        item = TargetRegistry(repo).available(identity)[0]
+        self.assertEqual(item["label"], "fixture@192.0.2.20")
+        self.assertEqual(
+            item["socketPath"], "/home/fixture/.codex/app-server-control/app-server-control.sock"
+        )
+
     def test_v2_upgrade_preserves_users_sessions_and_targets(self):
         path = self.root / "v2.db"
         with patch("codex_rc.central.repository.SCHEMA_VERSION", 2):

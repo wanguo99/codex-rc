@@ -70,9 +70,10 @@ import { normalizeState, normalizeDetail, normalizeThread, type WireState, type 
 const authLoading = ref(true),
   authenticated = ref(false),
   password = ref(''),
+  username = ref(''),
   loginBusy = ref(false),
   rememberLogin = ref(true)
-const authMode = ref<'token' | 'ssh'>('token')
+const authMode = ref<'token' | 'password' | 'ssh'>('token')
 const permissions = ref<string[]>([]),
   pairingLogin = ref(false),
   showDevices = ref(false)
@@ -913,6 +914,7 @@ async function api<T>(
 async function loadIdentity() {
   let identity = await api<import('./api').ApiSchema<'SessionResponse'>>('/api/v1/auth/session')
   authMode.value = identity.authMode ?? 'token'
+  if (authMode.value !== 'token') pairingLogin.value = false
   if (!identity.authenticated && authMode.value === 'ssh') {
     // No password, key or challenge: the server accepts this only via its
     // same-user SSH-protected Unix transport.
@@ -1007,7 +1009,11 @@ async function login() {
       pairingLogin.value ? '/api/v1/auth/pair' : '/api/v1/auth/login',
       pairingLogin.value
         ? { code: password.value, remember: rememberLogin.value }
-        : { password: password.value, remember: rememberLogin.value },
+        : {
+            ...(authMode.value === 'password' ? { username: username.value.trim() } : {}),
+            password: password.value,
+            remember: rememberLogin.value,
+          },
     )
     accepted = true
     password.value = ''
@@ -2313,7 +2319,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('online', networkOnline)
 })
 function togglePairing() {
-  if (authMode.value === 'ssh') return
+  if (authMode.value !== 'token') return
   pairingLogin.value = !pairingLogin.value
   password.value = ''
   error.value = ''
@@ -2417,19 +2423,34 @@ function queuedDone(text: string) {
         <p class="muted small">结束 SSH 隧道即可断开访问。</p>
       </div>
       <form v-else @submit.prevent="login">
-        <label for="password">{{ pairingLogin ? '一次性配对码' : '访问口令' }}</label><input
+        <template v-if="authMode === 'password'">
+          <label for="local-username">用户名</label>
+          <input
+            id="local-username"
+            v-model.trim="username"
+            autocomplete="username"
+            maxlength="40"
+            required
+          />
+        </template>
+        <label for="password">{{
+          authMode === 'password' ? '密码' : pairingLogin ? '一次性配对码' : '访问口令'
+        }}</label><input
           id="password"
           v-model="password"
           type="password"
           autocomplete="current-password"
-          :placeholder="pairingLogin ? '输入配对码' : '输入访问口令'"
+          :placeholder="authMode === 'password' ? '输入密码' : pairingLogin ? '输入配对码' : '输入访问口令'"
           required
         /><RememberLogin v-model="rememberLogin" />
-        <button class="primary" :disabled="loginBusy || !password">
+        <button
+          class="primary"
+          :disabled="loginBusy || !password || (authMode === 'password' && !username.trim())"
+        >
           {{ loginBusy ? '登录中…' : '进入工作台' }}
         </button>
       </form>
-      <button v-if="authMode !== 'ssh'" class="outline" @click="togglePairing">
+      <button v-if="authMode === 'token'" class="outline" @click="togglePairing">
         {{ pairingLogin ? '使用访问口令' : '使用设备配对码' }}
       </button>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -3380,7 +3401,12 @@ function queuedDone(text: string) {
       @close="lifecycleDialog = null"
       @done="lifecycleDone"
     />
-    <DevicesPanel v-if="showDevices" :ssh-only="authMode === 'ssh'" @close="showDevices = false" />
+    <DevicesPanel
+      v-if="showDevices"
+      :ssh-only="authMode === 'ssh'"
+      :pairing-enabled="authMode === 'token'"
+      @close="showDevices = false"
+    />
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>
   </div>
 </template>

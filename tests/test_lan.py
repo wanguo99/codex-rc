@@ -85,6 +85,20 @@ class LANConfigTests(unittest.TestCase):
         self.assertEqual((cfg.host, cfg.lan_host, cfg.port), ("127.0.0.1", LAN, 6201))
         self.assertEqual(cfg.origins, {LOCAL_ORIGIN, FRP_ORIGIN, LAN_ORIGIN})
 
+    def test_local_account_file_selects_password_mode(self):
+        from codex_rc.local_account import write_local_account
+
+        account_file = self.root / "local-account.json"
+        write_local_account(account_file, "fixture-admin", "synthetic-fixture-password")
+        os.environ["CODEX_RC_LAN_HOST"] = LAN
+        config = Config.from_env()
+        self.assertEqual(config.auth_mode, "password")
+        self.assertEqual(config.local_account.username, "fixture-admin")
+        self.assertEqual(config.lan_host, LAN)
+        account_file.chmod(0o644)
+        with self.assertRaisesRegex(ValueError, "private"):
+            Config.from_env()
+
     def test_central_explicit_port_and_lan(self):
         from codex_rc.central.config import CentralConfig, initialize_private_directory
         from codex_rc.central.web import create_central_app

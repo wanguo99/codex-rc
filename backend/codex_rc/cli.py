@@ -290,11 +290,29 @@ def doctor():
         print("Configured workspaces:", len(cfg.workspaces))
         print(
             "Authentication:",
-            "SSH-only private Unix transport" if cfg.auth_mode == "ssh" else "RC access token",
+            {
+                "ssh": "SSH-only private Unix transport",
+                "password": "Local Web account",
+                "token": "Legacy RC access token",
+            }[cfg.auth_mode],
         )
     except (ValueError, OSError) as exc:
         print("Configuration requires attention:", type(exc).__name__)
         return 1
+    return 0
+
+
+def set_local_account() -> int:
+    from .local_account import local_account_file, write_local_account
+
+    if not sys.stdin.isatty():
+        raise ValueError("Local account configuration requires an interactive terminal.")
+    username = input("Local Web username: ")
+    password = getpass.getpass("Local Web password (at least 8 characters): ")
+    if getpass.getpass("Confirm password: ") != password:
+        raise ValueError("Passwords do not match.")
+    write_local_account(local_account_file(), username, password)
+    print("Local Web account configured. Restart Codex RC to apply the new credentials.")
     return 0
 
 
@@ -345,6 +363,7 @@ def main(argv=None):
             "version",
             "uninstall",
             "init-central",
+            "set-local-account",
             *provisioning,
         ],
     )
@@ -356,6 +375,8 @@ def main(argv=None):
     parser.add_argument("--yes", action="store_true")
     args = parser.parse_args(argv)
     try:
+        if args.action == "set-local-account":
+            return set_local_account()
         if args.action == "init-central":
             return init_central()
         if args.action == "version":

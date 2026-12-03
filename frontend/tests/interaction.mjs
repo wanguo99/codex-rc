@@ -347,7 +347,15 @@ try {
             }
           : {}),
       }
-    else if (path === '/api/v1/auth/ssh') {
+    else if (path === '/api/v1/auth/login' && fixtureAuthMode === 'password') {
+      assert.deepEqual(req.postDataJSON(), {
+        username: 'fixture-admin',
+        password: 'synthetic-fixture-password',
+        remember: true,
+      })
+      fixtureAuthenticated = true
+      data = { authenticated: true }
+    } else if (path === '/api/v1/auth/ssh') {
       assert.equal(fixtureAuthMode, 'ssh')
       assert.deepEqual(req.postDataJSON(), {}, 'SSH transport requires no browser credential')
       sshInitializations++
@@ -356,7 +364,7 @@ try {
     } else if (path === '/api/v1/auth/logout') {
       fixtureAuthenticated = false
       data = { authenticated: false }
-    } else if (path === '/api/v1/devices' && fixtureAuthMode === 'ssh') {
+    } else if (path === '/api/v1/devices' && fixtureAuthMode !== 'token') {
       data = {
         currentDeviceId: 'fixture-device',
         items: [
@@ -2742,6 +2750,18 @@ try {
   await page.getByRole('button', { name: '队列', exact: true }).click()
   await page.getByRole('button', { name: '进入工作台' }).waitFor()
   assert.equal(await page.locator('.workspace').count(), 0)
+  fixtureAuthMode = 'password'
+  fixtureAuthenticated = false
+  await page.reload()
+  await page.getByLabel('用户名', { exact: true }).fill('fixture-admin')
+  await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture-password')
+  assert.equal(await page.getByRole('button', { name: '使用设备配对码' }).count(), 0)
+  await page.getByRole('button', { name: '进入工作台' }).click()
+  await page.locator('.workspace').waitFor()
+  await page.getByRole('button', { name: '设备', exact: true }).click()
+  await page.getByRole('dialog', { name: '设备授权' }).waitFor()
+  assert.equal(await page.getByRole('button', { name: '生成一次性配对码' }).count(), 0)
+  await page.getByRole('dialog', { name: '设备授权' }).locator('.dialog-close').click()
   // SSH-only transport mode initializes its browser device automatically,
   // without a password, one-time code, or uploaded key. The real kernel
   // boundary is tested separately by the Linux Unix/TLS integration test.
@@ -3082,14 +3102,30 @@ try {
   await centralPage.setViewportSize({ width: 320, height: 700 })
   assert.equal(await centralPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   await centralPage.getByRole('button', { name: '添加运行环境' }).click()
-  await centralPage.getByLabel('环境名称').fill('测试设备')
   await centralPage.getByLabel('主机 IP').fill('192.0.2.20')
   await centralPage.getByLabel('Linux 用户').fill('fixture')
+  assert.equal(await centralPage.getByLabel('环境名称').inputValue(), 'fixture@192.0.2.20')
+  assert.equal(
+    await centralPage.getByLabel('Codex Socket 绝对路径').inputValue(),
+    '/home/fixture/.codex/app-server-control/app-server-control.sock',
+  )
+  await centralPage.getByLabel('Linux 用户').fill('fixture-next')
+  assert.equal(await centralPage.getByLabel('环境名称').inputValue(), 'fixture-next@192.0.2.20')
+  assert.equal(
+    await centralPage.getByLabel('Codex Socket 绝对路径').inputValue(),
+    '/home/fixture-next/.codex/app-server-control/app-server-control.sock',
+  )
+  await centralPage.getByLabel('环境名称').fill('custom-fixture')
   await centralPage.getByLabel('Codex Socket 绝对路径').fill('/fixture/control.sock')
+  await centralPage.getByLabel('Linux 用户').fill('fixture')
+  assert.equal(await centralPage.getByLabel('环境名称').inputValue(), 'custom-fixture')
+  assert.equal(await centralPage.getByLabel('Codex Socket 绝对路径').inputValue(), '/fixture/control.sock')
+  await centralPage.getByRole('button', { name: '使用默认名称' }).click()
+  await centralPage.getByRole('button', { name: '使用默认路径' }).click()
   await centralPage.getByRole('button', { name: '提交登记' }).click()
-  await centralPage.getByText('测试设备', { exact: true }).waitFor()
+  await centralPage.getByText('fixture@192.0.2.20', { exact: true }).waitFor()
   await centralPage.getByRole('button', { name: '取消登记' }).click()
-  await centralPage.getByText('测试设备', { exact: true }).waitFor({ state: 'detached' })
+  await centralPage.getByText('fixture@192.0.2.20', { exact: true }).waitFor({ state: 'detached' })
   assert.ok(!centralCalls.some((path) => path.endsWith('/connect')), 'Enrollment never starts SSH')
   await centralPage.getByRole('button', { name: '管理连接' }).click()
   await centralPage.getByLabel('SSH 密码').fill('synthetic-ssh-password')

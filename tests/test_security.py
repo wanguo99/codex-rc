@@ -202,3 +202,77 @@ class HistoryLimitTests(unittest.IsolatedAsyncioTestCase):
                 results = await asyncio.gather(*tasks)
             self.assertEqual([r.status_code for r in results], [200, 200])
             self.assertEqual((await client.get(path)).status_code, 200)
+
+
+class LocalAccountTests(unittest.TestCase):
+    def test_account_mode_migration_credentials_and_remembered_login(self):
+        from codex_rc.local_account import read_local_account, write_local_account
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "sessions.db"
+            old = Auth(SECRET, path)
+            old_cookie = old.login(SECRET, remember=True)
+            username = "fixture-admin"
+            password = "synthetic-fixture-pass"
+            write_local_account(root / "local-account.json", username, password)
+            account = read_local_account(root / "local-account.json")
+            self.assertEqual(account.username, username)
+            self.assertNotIn(password, (root / "local-account.json").read_text())
+            config = Config(
+                Path("/unused"),
+                SECRET,
+                frozenset({ORIGIN}),
+                Path("/unused"),
+                Path("/unused"),
+                Path("/unused"),
+                session_db=path,
+                auth_mode="password",
+                local_account=account,
+            )
+            app = create_app(config, autostart=False)
+            with TestClient(app, base_url=ORIGIN) as web:
+                self.assertEqual(web.get("/api/v1/auth/session").json()["authMode"], "password")
+                # Existing token and missing/wrong usernames cannot enter account mode.
+                for body in (
+                    {"password": SECRET},
+                    {"password": password},
+                    {"username": username, "password": SECRET},
+                    {"username": "other-fixture", "password": password},
+                ):
+                    response = web.post("/api/v1/auth/login", headers=HEADERS, json=body)
+                    self.assertEqual(response.status_code, 401)
+                body = {"username": username, "password": password, "remember": True}
+                reply = web.post("/api/v1/auth/login", headers=HEADERS, json=body)
+                self.assertEqual(reply.status_code, 200)
+                cookie = reply.cookies.get("codex_rc_session")
+                self.assertIsNotNone(cookie)
+                self.assertIn("Max-Age=2592000", reply.headers["set-cookie"])
+                self.assertEqual(web.get("/api/v1/auth/session").json()["authMethod"], "password")
+                self.assertEqual(
+                    web.post(
+                        "/api/v1/devices/pairings", headers=HEADERS, json={"role": "read", "label": "fixture"}
+                    ).status_code,
+                    403,
+                )
+                self.assertEqual(
+                    web.post("/api/v1/auth/pair", headers=HEADERS, json={"code": "fixture"}).status_code, 403
+                )
+            reopened = Auth(SECRET, path, mode="password", account=account)
+            self.assertFalse(reopened.valid(old_cookie))
+            self.assertTrue(reopened.valid(cookie))
+            write_local_account(root / "local-account.json", username, "synthetic-new-fixture-pass")
+            changed = Auth(
+                SECRET, path, mode="password", account=read_local_account(root / "local-account.json")
+            )
+            self.assertFalse(changed.valid(cookie))
+
+    def test_private_account_file_rejects_unsafe_modes(self):
+        from codex_rc.local_account import read_local_account, write_local_account
+
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "local-account.json"
+            write_local_account(file, "fixture-admin", "fixture-admin")
+            file.chmod(0o644)
+            with self.assertRaisesRegex(ValueError, "private"):
+                read_local_account(file)

@@ -76,6 +76,7 @@ class StrictBody(BaseModel):
 
 
 class Login(StrictBody):
+    username: str | None = Field(default=None, min_length=1, max_length=40)
     password: SecretStr = Field(min_length=1, max_length=512)
     remember: bool = False
     label: str = Field(default="Browser", max_length=80)
@@ -150,12 +151,13 @@ def create_app(
     autostart: bool = True,
     ssh_listener: PrivateWebListener | None = None,
 ) -> FastAPI:
-    if config.auth_mode not in {"token", "ssh"}:
+    if config.auth_mode not in {"token", "password", "ssh"}:
         raise ValueError("Unknown authentication mode.")
     if config.auth_mode == "ssh" and (ssh_listener is None or ssh_listener.path != config.ssh_web_socket):
         raise ValueError("SSH-only mode requires its private Unix Web listener; TCP is not allowed.")
     manager = manager or SessionManager(config.socket, config.allowlist)
-    auth = Auth(config.token, config.session_db, mode=config.auth_mode)
+    auth = Auth(config.token, config.session_db, mode=config.auth_mode, account=config.local_account)
+    login_slots = asyncio.Semaphore(2)
     if config.auth_mode == "ssh" and ssh_listener:
         auth.ssh_principal = lambda: ssh_listener.principal(config.socket)
     operations = Operations(auth)
@@ -451,7 +453,17 @@ def create_app(
     @app.post("/api/v1/auth/login", response_model=AuthResponse)
     @app.post("/api/login")
     async def login(body: Login):
-        token = auth.login(body.password.get_secret_value(), body.remember, body.label)
+        if config.auth_mode == "password":
+            async with login_slots:
+                token = await asyncio.to_thread(
+                    auth.login,
+                    body.password.get_secret_value(),
+                    body.remember,
+                    body.label,
+                    username=body.username,
+                )
+        else:
+            token = auth.login(body.password.get_secret_value(), body.remember, body.label)
         res = JSONResponse({"authenticated": True})
         res.set_cookie(
             COOKIE,

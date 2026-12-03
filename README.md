@@ -114,9 +114,9 @@ scripts/codex-rc init-central
 
 没有默认账号或密码，中心会话摘要密钥与 local 口令独立。使用受信任 HTTPS 证书及私有密钥文件（`CODEX_RC_TLS_CERT`、`CODEX_RC_TLS_KEY`，缺省为中心目录中的 `tls.crt`、`tls.key`），配置 `CODEX_RC_ORIGINS` 后，可在独立部署环境运行 `PYTHONPATH=backend .venv/bin/python -m codex_rc --mode central`。中心模式不接受 local 的 `CODEX_RC_AUTH_MODE` 配置，不自动导入旧登录设备或原生 Codex 数据。默认监听 `127.0.0.1:6201`。双模式并行开发可通过 `CODEX_RC_PORT=6901` 启动单独的 central 服务，使用 `CODEX_RC_CENTRAL_DIR` 指定专属配置目录。设置 `CODEX_RC_LAN_HOST` 为明确的私有 IPv4 地址可在相同 HTTPS 端口提供局域网访问，同时保留回环监听。TLS 证书必须包含该 IP 的 SAN；FRP 可独立映射中心回环，公网入口需配置对应 HTTPS Origin。
 
-中心账户使用 Argon2id 密码哈希、HTTPS Cookie、登录限流和可撤销的浏览器设备。新用户登录后可以在“运行环境 → 添加运行环境”填写主机 IP、端口、Linux 用户和 Codex 控制 Socket 的绝对路径。提交后可以查看或取消本人的待核准申请。登记不会联系该地址。
+中心账户使用 Argon2id 密码哈希、HTTPS Cookie、登录限流和可撤销的浏览器设备。新用户登录后可以在“运行环境 → 添加运行环境”填写主机 IP、端口和 Linux 用户，默认生成 `user@hostname` 环境名称及 `/home/<Linux用户>/.codex/app-server-control/app-server-control.sock`，两项均可手动修改并恢复默认值。提交后可以查看或取消本人的待核准申请。登记不会联系该地址。
 
-部署者从可信渠道核实目标主机公钥、登录用户和实际 Socket 归属，再以中心服务的系统账号运行以下命令。参数中的 IP、账号和路径均为示例。输出的批准 ID 用于撤销。
+部署者从可信渠道核实目标主机公钥、登录用户和实际 Socket 归属，再以中心服务的系统账号运行以下命令。省略 `--label`、`--socket-path` 时使用和网页相同的默认值。参数中的 IP、账号和路径均为示例。输出的批准 ID 用于撤销。
 
 ```sh
 scripts/codex-rc approve-target --user alice --label lab --address 192.0.2.10 --port 22 \
@@ -142,15 +142,16 @@ npm --prefix frontend ci
 npm --prefix frontend run build
 ```
 
-初始化独立私有配置（不会覆盖已有证书或口令）：
+初始化独立私有配置（不会覆盖已有证书或签名密钥），再设置 local 的 Web 用户名和密码：
 
 ```bash
 .venv/bin/python scripts/init-dev-config.py --public-host <浏览器访问的IP或域名>
+scripts/codex-rc set-local-account
 ```
 
 首次初始化时可重复指定 `--public-host`，将公网域名/IP 和局域网 IP 一并纳入证书 SAN；已有证书不会被覆盖。对已有部署启用局域网时，应使用原信任链签发包含所有访问地址的新证书，或明确向客户端分发新信任证书；通过 `CODEX_RC_TLS_CERT`、`CODEX_RC_TLS_KEY` 选择新文件。
 
-口令保存在 `~/.config/codex-rc/access-token`，开发证书为同目录下的 `tls.crt`。请通过可信渠道获取并验证证书指纹或将证书导入受信任的客户端；正式部署应换成经过可信 CA 验证的证书。**开发证书为自签名，不应无条件忽略浏览器证书警告。**
+内部随机会话签名密钥保存在 `~/.config/codex-rc/access-token`，用户账号及 Argon2id 密码哈希保存在私有 `local-account.json` 中。开发证书为同目录下的 `tls.crt`。请通过可信渠道获取并验证证书指纹或将证书导入受信任的客户端；正式部署应换成经过可信 CA 验证的证书。**开发证书为自签名，不应无条件忽略浏览器证书警告。**
 
 启动开发服务（将 `PUBLIC_HOST` 和 `TEST_THREAD` 替换为相应值）：
 
@@ -162,7 +163,7 @@ export CODEX_RC_THREAD_ALLOWLIST="${TEST_THREAD}"
 PYTHONPATH=backend .venv/bin/python -m codex_rc --mode local
 ```
 
-访问 `https://<浏览器访问的IP或域名>:6201/`，使用私有口令登录。登录有效期默认选中“记住登录 30 天”，在同一浏览器、同一 HTTPS 主机使用持久化安全 Cookie（局域网 IP 与公网 IP 各自登录一次）；刷新、关闭浏览器或重启代理不需要重新输入口令。主动退出、口令轮换或过期会使凭证失效。浏览器不在 LocalStorage 中保存访问口令，服务端只在私有 `remember-sessions.sqlite3`（0600）中保存登录凭证摘要和过期时间。
+访问 `https://<浏览器访问的IP或域名>:6201/`，使用 local Web 用户名与密码登录。配置文件存在时自动选择密码认证模式，旧版口令登录与一次性配对在此模式中禁用。登录有效期默认选中“记住登录 30 天”，在同一浏览器、同一 HTTPS 主机使用持久化安全 Cookie（局域网 IP 与公网 IP 各自登录一次）；刷新、关闭浏览器或重启代理不需要重新输入密码。主动退出、密码轮换或过期会使凭证失效。浏览器不在 LocalStorage 中保存密码，服务端只在私有 `remember-sessions.sqlite3`（0600）中保存登录凭证摘要和过期时间。
 
 若要管理当前 Linux 用户的所有已加载独立会话，在明确授权后将 `CODEX_RC_THREAD_ALLOWLIST` 设为空。点击“扫描会话”会扫描共享 Daemon 的 `thread/loaded/list`（包含分页）并刷新统一元数据目录。已保存历史会加入主列表但保持未加载状态，绝不因为扫描自动订阅或恢复。子代理和附属线程不作为独立会话加入。测试允许列表仍然有效，扫描接口不能绕过它。代理不启动新的 Codex 后台，也不改变已加载会话的执行配置。
 
@@ -185,8 +186,9 @@ codex resume --remote unix:// <会话ID>
 | `CODEX_RC_THREAD_ALLOWLIST` | 逗号分隔的可访问会话 ID；联调限定测试会话，明确授权后可设为空以扫描当前用户的全部已加载独立会话 |
 | `CODEX_RC_ORIGINS` | 精确允许的 HTTPS 浏览器来源，逗号分隔 |
 | `CODEX_RC_CONFIG_DIR` | 私有配置目录，默认 `~/.config/codex-rc` |
-| `CODEX_RC_TOKEN_FILE` | 私有访问口令/内部会话摘要密钥文件（0600，SSH-only 模式不用于网页登录） |
-| `CODEX_RC_AUTH_MODE` | `ssh`：仅 SSH 私有 Unix 通道；`token`：兼容既有 RC 口令部署 |
+| `CODEX_RC_TOKEN_FILE` | 内部会话摘要密钥文件（0600）；仅在显式旧版 token 模式中用作访问口令 |
+| `CODEX_RC_ACCOUNT_FILE` | local 用户名和密码哈希私有文件，默认配置目录中的 `local-account.json` |
+| `CODEX_RC_AUTH_MODE` | `password`：Web 账号密码（存在账号文件时自动启用）；`ssh`：仅 SSH 私有 Unix 通道；`token`：兼容旧版部署 |
 | `CODEX_RC_SSH_WEB_SOCKET` | SSH-only 模式的绝对私有 Web Socket 路径，默认配置目录的 `web-6201.sock` |
 | `CODEX_RC_TLS_CERT`、`CODEX_RC_TLS_KEY` | TLS 证书及私钥文件 |
 | `CODEX_RC_SOCKET` | 共享后台 Unix Socket；默认根据 `CODEX_HOME` 查找 |
