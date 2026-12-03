@@ -326,7 +326,7 @@ def install_catalog_events(app, connections, auth, cookie, origins):
     async def events(ws: WebSocket):
         token = ws.cookies.get(cookie)
         owner = auth.identity(token)
-        if ws.headers.get("origin") not in origins or not owner:
+        if ws.headers.get("origin") not in origins or not owner or auth.requires_password_change(owner):
             await ws.close(code=1008)
             return
         device = owner.device_id
@@ -344,7 +344,8 @@ def install_catalog_events(app, connections, auth, cookie, origins):
             incoming = asyncio.create_task(ws.receive())
             previous = None
             while True:
-                if not auth.identity(token):
+                current_identity = auth.identity(token)
+                if not current_identity or auth.requires_password_change(current_identity):
                     await ws.close(code=1008)
                     break
                 current = {}

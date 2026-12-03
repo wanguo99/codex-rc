@@ -21,7 +21,7 @@ class TargetRegistry:
         row = conn.execute(
             """SELECT 1 FROM users u JOIN memberships m ON m.user_id=u.id
             JOIN devices d ON d.user_id=u.id JOIN web_sessions s ON s.device_id=d.id AND s.user_id=u.id
-            WHERE u.id=? AND u.enabled=1 AND m.workspace_id=? AND d.id=? AND d.revoked_at IS NULL
+            WHERE u.id=? AND u.enabled=1 AND u.must_change_password=0 AND m.workspace_id=? AND d.id=? AND d.revoked_at IS NULL
             AND s.expires_at>? AND s.issued_at=? AND s.issued_at>=?""",
             (
                 identity.user_id,

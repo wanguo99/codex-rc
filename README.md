@@ -112,9 +112,9 @@ remotePort = 6201
 scripts/codex-rc init-central
 ```
 
-没有默认账号或密码，中心会话摘要密钥与 local 口令独立。使用受信任 HTTPS 证书及私有密钥文件（`CODEX_RC_TLS_CERT`、`CODEX_RC_TLS_KEY`，缺省为中心目录中的 `tls.crt`、`tls.key`），配置 `CODEX_RC_ORIGINS` 后，可在独立部署环境运行 `PYTHONPATH=backend .venv/bin/python -m codex_rc --mode central`。中心模式不接受 local 的 `CODEX_RC_AUTH_MODE` 配置，不自动导入旧登录设备或原生 Codex 数据。默认监听 `127.0.0.1:6201`。双模式并行开发可通过 `CODEX_RC_PORT=6901` 启动单独的 central 服务，使用 `CODEX_RC_CENTRAL_DIR` 指定专属配置目录。设置 `CODEX_RC_LAN_HOST` 为明确的私有 IPv4 地址可在相同 HTTPS 端口提供局域网访问，同时保留回环监听。TLS 证书必须包含该 IP 的 SAN；FRP 可独立映射中心回环，公网入口需配置对应 HTTPS Origin。
+首次初始化默认用户名和初始密码均为 `admin`（交互提示直接回车），也可以指定自定义用户名和至少 12 字符的初始密码。中心会话摘要密钥与 local 口令独立。使用受信任 HTTPS 证书及私有密钥文件（`CODEX_RC_TLS_CERT`、`CODEX_RC_TLS_KEY`，缺省为中心目录中的 `tls.crt`、`tls.key`），配置 `CODEX_RC_ORIGINS` 后，可在独立部署环境运行 `PYTHONPATH=backend .venv/bin/python -m codex_rc --mode central`。中心模式不接受 local 的 `CODEX_RC_AUTH_MODE` 配置，不自动导入旧登录设备或原生 Codex 数据。默认监听 `127.0.0.1:6201`。双模式并行开发可通过 `CODEX_RC_PORT=6901` 启动单独的 central 服务，使用 `CODEX_RC_CENTRAL_DIR` 指定专属配置目录。设置 `CODEX_RC_LAN_HOST` 为明确的私有 IPv4 地址可在相同 HTTPS 端口提供局域网访问，同时保留回环监听。TLS 证书必须包含该 IP 的 SAN；FRP 可独立映射中心回环，公网入口需配置对应 HTTPS Origin。
 
-中心账户使用 Argon2id 密码哈希、HTTPS Cookie、登录限流和可撤销的浏览器设备。新用户登录后可以在“运行环境 → 添加运行环境”填写主机 IP、端口和 Linux 用户，默认生成 `user@hostname` 环境名称及 `/home/<Linux用户>/.codex/app-server-control/app-server-control.sock`，两项均可手动修改并恢复默认值。提交后可以查看或取消本人的待核准申请。登记不会联系该地址。
+中心账户使用 Argon2id 密码哈希、HTTPS Cookie、登录限流和可撤销的浏览器设备。初始管理员和新建账号必须先修改密码，才可访问工作区及管理设备；已有账户升级时保留其密码。登录后的页头提供“修改密码”。默认 `admin/admin` 的首次设置仅允许直连指定的可信局域网 HTTPS 监听地址（纯回环部署则仅开放回环）。FRP 公网入口不接受默认凭据，密码更新后才能通过该入口登录。新用户完成密码设置后可以在“运行环境 → 添加运行环境”填写主机 IP、端口和 Linux 用户，默认生成 `user@hostname` 环境名称及 `/home/<Linux用户>/.codex/app-server-control/app-server-control.sock`，两项均可手动修改并恢复默认值。提交后可以查看或取消本人的待核准申请。登记不会联系该地址。
 
 部署者从可信渠道核实目标主机公钥、登录用户和实际 Socket 归属，再以中心服务的系统账号运行以下命令。省略 `--label`、`--socket-path` 时使用和网页相同的默认值。参数中的 IP、账号和路径均为示例。输出的批准 ID 用于撤销。
 
@@ -149,6 +149,8 @@ npm --prefix frontend run build
 scripts/codex-rc set-local-account
 ```
 
+`set-local-account` 默认用户名和初始密码均为 `admin`。首次登录后必须设置至少 12 字符、不同于原密码及用户名的新密码，才可进入工作台。常规密码修改入口在“设备 → 修改密码”。local 与 central 均在修改成功后撤销此前全部浏览器登录，并重新签发当前浏览器凭证。密码以带随机盐的不可逆 Argon2id 哈希保存，不保存明文。默认凭据只可从实际直连的可信 LAN HTTPS 监听地址首次设置，纯回环且无外部 Origin 的部署可从回环设置；FRP 不支持使用默认密码首次登录。请立即完成首次设置，避免在不可信局域网暴露初始账号。
+
 首次初始化时可重复指定 `--public-host`，将公网域名/IP 和局域网 IP 一并纳入证书 SAN；已有证书不会被覆盖。对已有部署启用局域网时，应使用原信任链签发包含所有访问地址的新证书，或明确向客户端分发新信任证书；通过 `CODEX_RC_TLS_CERT`、`CODEX_RC_TLS_KEY` 选择新文件。
 
 内部随机会话签名密钥保存在 `~/.config/codex-rc/access-token`，用户账号及 Argon2id 密码哈希保存在私有 `local-account.json` 中。开发证书为同目录下的 `tls.crt`。请通过可信渠道获取并验证证书指纹或将证书导入受信任的客户端；正式部署应换成经过可信 CA 验证的证书。**开发证书为自签名，不应无条件忽略浏览器证书警告。**
@@ -163,7 +165,7 @@ export CODEX_RC_THREAD_ALLOWLIST="${TEST_THREAD}"
 PYTHONPATH=backend .venv/bin/python -m codex_rc --mode local
 ```
 
-访问 `https://<浏览器访问的IP或域名>:6201/`，使用 local Web 用户名与密码登录。配置文件存在时自动选择密码认证模式，旧版口令登录与一次性配对在此模式中禁用。登录有效期默认选中“记住登录 30 天”，在同一浏览器、同一 HTTPS 主机使用持久化安全 Cookie（局域网 IP 与公网 IP 各自登录一次）；刷新、关闭浏览器或重启代理不需要重新输入密码。主动退出、密码轮换或过期会使凭证失效。浏览器不在 LocalStorage 中保存密码，服务端只在私有 `remember-sessions.sqlite3`（0600）中保存登录凭证摘要和过期时间。
+访问 `https://<浏览器访问的IP或域名>:6201/`，使用 local Web 用户名与密码登录。配置文件存在时自动选择密码认证模式，旧版口令登录与一次性配对在此模式中禁用。登录有效期默认选中“记住登录 30 天”，在同一浏览器、同一 HTTPS 主机使用持久化安全 Cookie（局域网 IP 与公网 IP 各自登录一次）；刷新、关闭浏览器或重启代理不需要重新输入密码（首次密码设置完成后）。主动退出、密码轮换或过期会使凭证失效。浏览器不在 LocalStorage 中保存密码，服务端只在私有 `remember-sessions.sqlite3`（0600）中保存登录凭证摘要和过期时间。
 
 若要管理当前 Linux 用户的所有已加载独立会话，在明确授权后将 `CODEX_RC_THREAD_ALLOWLIST` 设为空。点击“扫描会话”会扫描共享 Daemon 的 `thread/loaded/list`（包含分页）并刷新统一元数据目录。已保存历史会加入主列表但保持未加载状态，绝不因为扫描自动订阅或恢复。子代理和附属线程不作为独立会话加入。测试允许列表仍然有效，扫描接口不能绕过它。代理不启动新的 Codex 后台，也不改变已加载会话的执行配置。
 

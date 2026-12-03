@@ -30,3 +30,27 @@ def verify_password(password: str, encoded: str) -> bool:
         return True
     except (InvalidKey, ValueError):
         return False
+
+
+def initial_password_hash(username: str, password: str) -> str:
+    """The explicit bootstrap administrator may start with the documented default."""
+    return hash_password(password, minimum=5 if username == password == "admin" else 12)
+
+
+def replacement_password_hash(username: str, current: str, replacement: str) -> str:
+    if replacement == current or replacement.casefold() == username.casefold():
+        raise ValueError("新密码不能与当前密码或用户名相同。")
+    return hash_password(replacement)
+
+
+def trusted_bootstrap_listener(request, config) -> bool:
+    """The shared FRP loopback listener cannot establish physical LAN presence."""
+    from urllib.parse import urlsplit
+
+    server = request.scope.get("server")
+    if not server:
+        return False
+    if config.lan_host:
+        return server[0] == config.lan_host
+    loopback = {"127.0.0.1", "localhost", "::1"}
+    return server[0] in loopback and all(urlsplit(origin).hostname in loopback for origin in config.origins)

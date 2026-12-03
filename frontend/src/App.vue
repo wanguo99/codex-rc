@@ -37,6 +37,7 @@ import {
 } from './api'
 import ChatItem from './ChatItem.vue'
 import ComposerInput from './ComposerInput.vue'
+import PasswordChangeForm from './PasswordChangeForm.vue'
 import AttachmentPreview from './AttachmentPreview.vue'
 import QuickActions from './QuickActions.vue'
 import type { QuickActionId } from './quickActions'
@@ -70,13 +71,15 @@ import { normalizeState, normalizeDetail, normalizeThread, type WireState, type 
 const authLoading = ref(true),
   authenticated = ref(false),
   password = ref(''),
-  username = ref(''),
+  username = ref('admin'),
   loginBusy = ref(false),
   rememberLogin = ref(true)
 const authMode = ref<'token' | 'password' | 'ssh'>('token')
 const permissions = ref<string[]>([]),
   pairingLogin = ref(false),
   showDevices = ref(false)
+const mustChangePassword = ref(false),
+  showPasswordChange = ref(false)
 const permitted = (permission: string) => permissions.value.includes(permission)
 let authEpoch = 0
 const state = ref<State>({ connected: false, revision: 0, restricted: false, threads: [] })
@@ -921,9 +924,10 @@ async function loadIdentity() {
     await api('/api/v1/auth/ssh', {})
     identity = await api<import('./api').ApiSchema<'SessionResponse'>>('/api/v1/auth/session')
   }
-  authenticated.value = identity.authenticated
-  permissions.value = identity.permissions ?? []
-  setOperationScope(identity.deviceId ?? undefined)
+  mustChangePassword.value = identity.authenticated && !!identity.mustChangePassword
+  authenticated.value = identity.authenticated && !mustChangePassword.value
+  permissions.value = mustChangePassword.value ? [] : (identity.permissions ?? [])
+  setOperationScope(authenticated.value ? (identity.deviceId ?? undefined) : undefined)
 }
 async function reconnectSSH() {
   if (loginBusy.value || authMode.value !== 'ssh') return
@@ -944,6 +948,8 @@ function authExpired() {
   if (authenticated.value) setLoggedOut()
 }
 function setLoggedOut() {
+  mustChangePassword.value = false
+  showPasswordChange.value = false
   resetQuota()
   notificationTarget = null
   authEpoch++
@@ -1025,6 +1031,25 @@ async function login() {
     else error.value = (e as Error).message
   } finally {
     loginBusy.value = false
+  }
+}
+function openPasswordChange() {
+  showDevices.value = false
+  showPasswordChange.value = true
+}
+async function passwordChanged() {
+  setLoggedOut()
+  authLoading.value = true
+  try {
+    await loadIdentity()
+    if (authenticated.value) {
+      connect()
+      await refresh()
+    }
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    authLoading.value = false
   }
 }
 async function logout() {
@@ -2403,6 +2428,18 @@ function queuedDone(text: string) {
     <div class="brandmark">&gt;_</div>
     <p class="muted" role="status">{{ linkRecovering ? '连接异常，正在自动重连…' : '正在连接 Codex RC…' }}</p>
   </div>
+  <div v-else-if="mustChangePassword" class="login-shell">
+    <section class="login-card">
+      <h1>设置新密码</h1>
+      <PasswordChangeForm
+        endpoint="/api/v1/auth/password"
+        :initial="true"
+        @changed="passwordChanged"
+        @logout="logout"
+        @expired="setLoggedOut"
+      />
+    </section>
+  </div>
   <div v-else-if="!authenticated" class="login-shell">
     <section class="login-card">
       <div class="login-brand">
@@ -3401,10 +3438,29 @@ function queuedDone(text: string) {
       @close="lifecycleDialog = null"
       @done="lifecycleDone"
     />
+    <div v-if="showPasswordChange" class="modal-scrim" @click.self="showPasswordChange = false">
+      <section class="dialog" role="dialog" aria-modal="true" aria-label="修改密码">
+        <header class="dialog-header">
+          <h2>修改密码</h2>
+          <button class="dialog-close icon-btn" title="关闭" @click="showPasswordChange = false">×</button>
+        </header>
+        <div class="dialog-body">
+          <PasswordChangeForm
+            endpoint="/api/v1/auth/password"
+            :initial="false"
+            @changed="passwordChanged"
+            @cancel="showPasswordChange = false"
+            @expired="setLoggedOut"
+          />
+        </div>
+      </section>
+    </div>
     <DevicesPanel
       v-if="showDevices"
       :ssh-only="authMode === 'ssh'"
       :pairing-enabled="authMode === 'token'"
+      :password-mode="authMode === 'password'"
+      @change-password="openPasswordChange"
       @close="showDevices = false"
     />
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>

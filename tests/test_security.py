@@ -276,3 +276,87 @@ class LocalAccountTests(unittest.TestCase):
             file.chmod(0o644)
             with self.assertRaisesRegex(ValueError, "private"):
                 read_local_account(file)
+
+    def test_default_password_is_lan_only_and_forces_password_change(self):
+        from codex_rc.local_account import read_local_account, write_local_account
+        from dataclasses import replace
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            account_path = root / "local-account.json"
+            write_local_account(account_path, "admin", "admin", initial=True)
+            lan = "192.168.50.10"
+            origin = f"https://{lan}:6201"
+            config = Config(
+                Path("/unused"),
+                SECRET,
+                frozenset({origin, ORIGIN}),
+                Path("/unused"),
+                Path("/unused"),
+                Path("/unused"),
+                session_db=root / "state.db",
+                auth_mode="password",
+                local_account=read_local_account(account_path),
+                local_account_path=account_path,
+                lan_host=lan,
+            )
+            app = create_app(config, autostart=False)
+            body = {"username": "admin", "password": "admin", "remember": True}
+            with TestClient(app, base_url=ORIGIN) as proxy:
+                # A spoofed HTTP Host/Origin cannot change the underlying listener.
+                self.assertEqual(
+                    proxy.post(
+                        "/api/v1/auth/login", json=body, headers={"Origin": origin, "Host": lan + ":6201"}
+                    ).status_code,
+                    403,
+                )
+            with TestClient(app, base_url=origin) as web:
+                headers = {"Origin": origin}
+                self.assertEqual(web.post("/api/v1/auth/login", json=body, headers=headers).status_code, 200)
+                initial_cookie = web.cookies.get("codex_rc_session")
+                session = web.get("/api/v1/auth/session").json()
+                self.assertTrue(session["mustChangePassword"])
+                self.assertEqual(session["permissions"], [])
+                self.assertEqual(web.get("/api/v1/state").status_code, 403)
+                with (
+                    self.assertRaises(WebSocketDisconnect),
+                    web.websocket_connect(
+                        origin.replace("https:", "wss:") + "/api/v1/events", headers=headers
+                    ),
+                ):
+                    pass
+                replacement = "synthetic-renewed-password"
+                change = {"currentPassword": "wrong", "newPassword": replacement, "remember": True}
+                self.assertEqual(
+                    web.post("/api/v1/auth/password", json=change, headers=headers).status_code, 403
+                )
+                changed = web.post(
+                    "/api/v1/auth/password", json={**change, "currentPassword": "admin"}, headers=headers
+                )
+                self.assertEqual(changed.status_code, 200, changed.text)
+                self.assertFalse(web.get("/api/v1/auth/session").json()["mustChangePassword"])
+                self.assertEqual(web.get("/api/v1/state").status_code, 200)
+                new_cookie = web.cookies.get("codex_rc_session")
+                self.assertNotEqual(initial_cookie, new_cookie)
+            self.assertFalse(read_local_account(account_path).must_change_password)
+            restarted = create_app(
+                replace(config, local_account=read_local_account(account_path)), autostart=False
+            )
+            with TestClient(restarted, base_url=ORIGIN) as web:
+                self.assertEqual(web.post("/api/v1/auth/login", json=body, headers=HEADERS).status_code, 401)
+                web.cookies.set("codex_rc_session", initial_cookie)
+                self.assertEqual(web.get("/api/v1/state").status_code, 401)
+                web.cookies.set("codex_rc_session", new_cookie)
+                self.assertEqual(web.get("/api/v1/state").status_code, 200)
+                self.assertEqual(
+                    web.post(
+                        "/api/v1/auth/password",
+                        headers=HEADERS,
+                        json={
+                            "currentPassword": replacement,
+                            "newPassword": "synthetic-second-password",
+                            "remember": True,
+                        },
+                    ).status_code,
+                    200,
+                )

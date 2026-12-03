@@ -15,7 +15,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .. import __version__
-from ..schemas import ErrorResponse, AuthResponse, AcceptedResponse
+from ..schemas import ErrorResponse, AuthResponse, AcceptedResponse, PasswordChangeBody
+from ..passwords import trusted_bootstrap_listener
 from ..static_assets import PublicAssets
 from .auth import CentralAuth, REMEMBER_SECONDS, RECENT_SECONDS
 from .config import CentralConfig
@@ -150,7 +151,9 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
     async def changed_identity(request, exc):
         return error(403, "授权已变化，请重新登录。")
 
-    def require(request: Request, *, admin=False, recent=False) -> CentralIdentity:
+    def require(
+        request: Request, *, admin=False, recent=False, allow_password_change=False
+    ) -> CentralIdentity:
         identity = auth.identity(request.cookies.get(COOKIE))
         if not identity:
             raise HTTPException(401, "请先登录。")
@@ -158,6 +161,8 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
         if expected_device is not None and expected_device != identity.device_id:
             raise HTTPException(401, "登录身份已变化，请刷新。")
         auth.limit(identity)
+        if not allow_password_change and auth.requires_password_change(identity):
+            raise HTTPException(403, "请先修改初始密码。")
         if admin and identity.platform_role != "admin":
             raise HTTPException(403, "当前用户无管理权限。")
         if recent:
@@ -188,6 +193,7 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
             return {"authenticated": False}
         return {
             "authenticated": True,
+            "mustChangePassword": auth.requires_password_change(identity),
             "needsConfirmation": time() - identity.issued_at >= RECENT_SECONDS,
             "user": {
                 "id": identity.user_id,
@@ -205,6 +211,7 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
             body.password.get_secret_value(),
             body.remember,
             request.client.host if request.client else "local",
+            bootstrap_allowed=trusted_bootstrap_listener(request, config),
         )
         # A successful replacement login invalidates the previous browser device.
         old = auth.identity(request.cookies.get(COOKIE))
@@ -224,6 +231,29 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
             path="/",
         )
         return res
+
+    @app.post("/api/v2/auth/password", response_model=AuthResponse)
+    async def change_password(body: PasswordChangeBody, request: Request):
+        identity = require(request, allow_password_change=True)
+        token = await auth.change_password(
+            identity,
+            body.currentPassword.get_secret_value(),
+            body.newPassword.get_secret_value(),
+            body.remember,
+            request.client.host if request.client else "local",
+            bootstrap_allowed=trusted_bootstrap_listener(request, config),
+        )
+        response = JSONResponse({"authenticated": True})
+        response.set_cookie(
+            COOKIE,
+            token,
+            max_age=REMEMBER_SECONDS if body.remember else None,
+            secure=True,
+            httponly=True,
+            samesite="strict",
+            path="/",
+        )
+        return response
 
     @app.post("/api/v2/auth/confirm", response_model=AcceptedResponse)
     async def confirm_identity(body: ConfirmIdentityBody, request: Request):

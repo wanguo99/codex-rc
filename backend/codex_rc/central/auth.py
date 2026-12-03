@@ -12,7 +12,7 @@ from time import monotonic, time
 from fastapi import HTTPException
 
 from .repository import CentralIdentity, CentralRepository
-from ..passwords import normalize_username, hash_password, verify_password
+from ..passwords import normalize_username, hash_password, verify_password, replacement_password_hash
 
 SESSION_SECONDS = 8 * 3600
 REMEMBER_SECONDS = 30 * 86400
@@ -66,7 +66,9 @@ class CentralAuth:
         if len(self.requests) > 512:
             self.requests = {k: v for k, v in self.requests.items() if v and v[-1] >= now - 60}
 
-    async def login(self, username: str, password: str, remember: bool, source: str):
+    async def login(
+        self, username: str, password: str, remember: bool, source: str, *, bootstrap_allowed=True
+    ):
         try:
             username = normalize_username(username)
         except ValueError:
@@ -79,6 +81,8 @@ class CentralAuth:
             if not row or not row["enabled"] or not valid:
                 self.repo.audit(None, "login", "rejected")
                 raise HTTPException(401, "用户名或密码不正确。")
+            if row["must_change_password"] and username == password == "admin" and not bootstrap_allowed:
+                raise HTTPException(403, "请在直连可信局域网完成初始密码设置。")
             token = secrets.token_urlsafe(32)
             try:
                 self.repo.issue(
@@ -129,11 +133,49 @@ class CentralAuth:
                     raise HTTPException(409, "登录状态已变化，请刷新。")
         self.repo.audit(identity, "identity.confirm", "success")
 
+    def requires_password_change(self, identity):
+        return self.repo.requires_password_change(identity.user_id)
+
+    async def change_password(
+        self, identity, current, replacement, remember, source, *, bootstrap_allowed=True
+    ):
+        self.limit_login(identity.username, source)
+        async with self.kdf_slots:
+            row = self.repo.login_record(identity.username)
+            if not row or not await asyncio.to_thread(verify_password, current, row["password_hash"]):
+                self.repo.audit(identity, "password.change", "rejected")
+                raise HTTPException(403, "当前密码不正确。")
+            if (
+                row["must_change_password"]
+                and identity.username == current == "admin"
+                and not bootstrap_allowed
+            ):
+                raise HTTPException(403, "请在直连可信局域网完成初始密码设置。")
+            try:
+                encoded = await asyncio.to_thread(
+                    replacement_password_hash, identity.username, current, replacement
+                )
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from None
+            self.repo.change_password(identity, row["password_hash"], encoded)
+            token = secrets.token_urlsafe(32)
+            try:
+                self.repo.issue(
+                    identity.user_id,
+                    encoded,
+                    self.digest(token),
+                    time() + (REMEMBER_SECONDS if remember else SESSION_SECONDS),
+                )
+            except ValueError:
+                raise HTTPException(409, "密码已更新，请使用新密码重新登录。") from None
+        self.repo.audit(identity, "password.change", "success")
+        return token
+
     async def new_user(self, username: str, password: str, actor: CentralIdentity):
         username = normalize_username(username)
         async with self.kdf_slots:
             encoded = await asyncio.to_thread(hash_password, password)
-        return self.repo.create_user(username, encoded, actor)
+        return self.repo.create_user(username, encoded, actor, must_change_password=True)
 
     @staticmethod
     def require_recent(identity: CentralIdentity):

@@ -30,6 +30,7 @@ class SetUserBody(StrictBody):
 
 
 class UserView(BaseModel):
+    mustChangePassword: bool = False
     id: str
     username: str
     platformRole: Literal["admin", "user"]
@@ -67,6 +68,7 @@ class SessionUser(BaseModel):
 
 
 class SessionView(BaseModel):
+    mustChangePassword: bool = False
     needsConfirmation: bool = False
     authenticated: bool
     user: SessionUser | None = None

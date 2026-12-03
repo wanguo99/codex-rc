@@ -144,6 +144,7 @@ try {
     wsConnections = 0,
     fixtureAuthMode = 'token',
     fixtureAuthenticated = true,
+    fixtureMustChange = false,
     sshInitializations = 0
   const workspaceItems = [{ id: 'workspace-fixture', name: 'Fixture project', cwd: '/fixture/project' }]
   const fixtureMessageAt = Math.floor(Date.now() / 1000) - 120
@@ -340,6 +341,7 @@ try {
         ...(fixtureAuthenticated
           ? {
               deviceId: 'fixture-device',
+              mustChangePassword: fixtureMustChange,
               permissions: ['read', 'message', 'approve', 'manage', 'model', 'delete', 'devices'],
               ...(fixtureAuthMode === 'ssh'
                 ? { authMethod: 'ssh', linuxUid: 1000, linuxUser: 'fixture' }
@@ -354,6 +356,14 @@ try {
         remember: true,
       })
       fixtureAuthenticated = true
+      data = { authenticated: true }
+    } else if (path === '/api/v1/auth/password' && fixtureAuthMode === 'password') {
+      assert.deepEqual(req.postDataJSON(), {
+        currentPassword: 'synthetic-fixture-password',
+        newPassword: 'synthetic-fixture-replacement',
+        remember: true,
+      })
+      fixtureMustChange = false
       data = { authenticated: true }
     } else if (path === '/api/v1/auth/ssh') {
       assert.equal(fixtureAuthMode, 'ssh')
@@ -2752,16 +2762,25 @@ try {
   assert.equal(await page.locator('.workspace').count(), 0)
   fixtureAuthMode = 'password'
   fixtureAuthenticated = false
+  fixtureMustChange = true
   await page.reload()
   await page.getByLabel('用户名', { exact: true }).fill('fixture-admin')
   await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture-password')
   assert.equal(await page.getByRole('button', { name: '使用设备配对码' }).count(), 0)
   await page.getByRole('button', { name: '进入工作台' }).click()
+  await page.getByRole('heading', { name: '设置新密码' }).waitFor()
+  assert.equal(await page.locator('.workspace').count(), 0)
+  await page.getByLabel('当前密码', { exact: true }).fill('synthetic-fixture-password')
+  await page.getByLabel('新密码', { exact: true }).fill('synthetic-fixture-replacement')
+  await page.getByLabel('确认新密码', { exact: true }).fill('synthetic-fixture-replacement')
+  await page.getByRole('button', { name: '修改密码', exact: true }).click()
   await page.locator('.workspace').waitFor()
   await page.getByRole('button', { name: '设备', exact: true }).click()
   await page.getByRole('dialog', { name: '设备授权' }).waitFor()
   assert.equal(await page.getByRole('button', { name: '生成一次性配对码' }).count(), 0)
-  await page.getByRole('dialog', { name: '设备授权' }).locator('.dialog-close').click()
+  await page.getByRole('dialog', { name: '设备授权' }).getByRole('button', { name: '修改密码' }).click()
+  await page.getByRole('dialog', { name: '修改密码' }).getByRole('button', { name: '取消' }).click()
+  assert.equal(await page.getByRole('dialog', { name: '修改密码' }).count(), 0)
   // SSH-only transport mode initializes its browser device automatically,
   // without a password, one-time code, or uploaded key. The real kernel
   // boundary is tested separately by the Linux Unix/TLS integration test.
@@ -2789,6 +2808,7 @@ try {
     viewport: { width: 1024, height: 768 },
   })
   let centralUser = null
+  let centralMustChange = true
   let centralFailure = false
   const centralCalls = []
   const peers = ['west', 'east']
@@ -2860,6 +2880,7 @@ try {
         ? {
             authenticated: true,
             user: centralUser,
+            mustChangePassword: centralMustChange && centralUser.platformRole === 'admin',
             needsConfirmation,
             workspace: { id: 'workspace-' + centralUser.id, label: '个人工作区' },
             deviceId: 'device-' + centralUser.id,
@@ -2870,6 +2891,14 @@ try {
       assert.equal(body.password, 'synthetic-central-fixture')
       centralUser = centralUsers.find((u) => u.username === body.username)
       data = { authenticated: !!centralUser }
+    } else if (path === '/api/v2/auth/password' && centralUser) {
+      assert.deepEqual(req.postDataJSON(), {
+        currentPassword: 'synthetic-central-fixture',
+        newPassword: 'synthetic-central-replacement',
+        remember: true,
+      })
+      centralMustChange = false
+      data = { authenticated: true }
     } else if (path === '/api/v2/auth/confirm' && centralUser) {
       assert.equal(req.postDataJSON().password, 'synthetic-central-fixture')
       needsConfirmation = false
@@ -3088,6 +3117,16 @@ try {
   await centralPage.getByLabel('用户名', { exact: true }).fill('fixture-admin')
   await centralPage.getByLabel('密码', { exact: true }).fill('synthetic-central-fixture')
   await centralPage.getByRole('button', { name: '进入工作台' }).click()
+  await centralPage.getByRole('heading', { name: '设置新密码' }).waitFor()
+  assert.equal(await centralPage.locator('.central-shell').count(), 0)
+  await centralPage.getByLabel('当前密码', { exact: true }).fill('synthetic-central-fixture')
+  await centralPage.getByLabel('新密码', { exact: true }).fill('synthetic-central-replacement')
+  await centralPage.getByLabel('确认新密码', { exact: true }).fill('synthetic-central-replacement')
+  await centralPage.getByRole('button', { name: '修改密码', exact: true }).click()
+  await centralPage.getByRole('button', { name: '用户管理' }).waitFor()
+  await centralPage.getByRole('button', { name: '修改密码', exact: true }).click()
+  await centralPage.getByRole('dialog', { name: '修改密码' }).getByRole('button', { name: '取消' }).click()
+  assert.equal(await centralPage.getByRole('dialog', { name: '修改密码' }).count(), 0)
   await centralPage.getByRole('button', { name: '用户管理' }).click()
   await centralPage.getByLabel('用户名', { exact: true }).fill('fixture-created')
   await centralPage.getByLabel('初始密码').fill('synthetic-new-fixture')

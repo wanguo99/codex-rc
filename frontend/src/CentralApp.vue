@@ -3,6 +3,7 @@ import CentralSessions from './CentralSessions.vue'
 import EnvironmentConnection from './EnvironmentConnection.vue'
 import EnvironmentEnrollment from './EnvironmentEnrollment.vue'
 import RememberLogin from './RememberLogin.vue'
+import PasswordChangeForm from './PasswordChangeForm.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   ApiError,
@@ -22,6 +23,7 @@ const loading = ref(true),
   error = ref('')
 const confirmation = ref('')
 const connectionNotice = ref('')
+const showPasswordChange = ref(false)
 let identityRetry = false
 let checking = false
 function readLost() {
@@ -33,7 +35,7 @@ function readRestored() {
   identityRetry = false
   confirmReadConnection()
 }
-const username = ref(''),
+const username = ref('admin'),
   password = ref(''),
   remember = ref(true)
 const newUsername = ref(''),
@@ -49,6 +51,7 @@ function clearSession() {
   generation++
   bindCentralDevice(null)
   session.value = null
+  showPasswordChange.value = false
   targets.value = []
   devices.value = []
   users.value = []
@@ -67,7 +70,7 @@ function failure(e: unknown, started: number) {
   error.value = e instanceof Error ? e.message : '请求失败'
 }
 async function loadTab(): Promise<boolean> {
-  if (!session.value?.authenticated) return false
+  if (!session.value?.authenticated || session.value.mustChangePassword) return false
   const started = generation
   const chosenTab = tab.value
   const expectedUser = session.value.user?.id,
@@ -115,7 +118,7 @@ async function loadSession() {
     if (started !== generation) return
     bindCentralDevice(value.deviceId ?? null)
     session.value = value
-    if (!value.authenticated || (await loadTab())) readRestored()
+    if (!value.authenticated || value.mustChangePassword || (await loadTab())) readRestored()
   } catch (e) {
     if (started === generation && isTransientReadError(e)) readLost()
     else failure(e, started)
@@ -159,6 +162,11 @@ async function confirmIdentity() {
   } finally {
     busy.value = false
   }
+}
+async function passwordChanged() {
+  clearSession()
+  loading.value = true
+  await loadSession()
 }
 async function logout() {
   if (busy.value) return
@@ -252,6 +260,7 @@ async function checkIdentity() {
       error.value = '登录身份已变化，请重新确认。'
     } else {
       session.value.needsConfirmation = next.needsConfirmation
+      session.value.mustChangePassword = next.mustChangePassword
       if (connectionNotice.value && (await loadTab()) && started === generation) readRestored()
     }
   } catch (e) {
@@ -307,6 +316,18 @@ onBeforeUnmount(() => {
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </section>
   </div>
+  <div v-else-if="session?.mustChangePassword" class="login-shell">
+    <section class="login-card">
+      <h1>设置新密码</h1>
+      <PasswordChangeForm
+        endpoint="/api/v2/auth/password"
+        :initial="true"
+        @changed="passwordChanged"
+        @logout="logout"
+        @expired="clearSession"
+      />
+    </section>
+  </div>
   <main v-else class="central-shell">
     <header class="central-header">
       <div class="brandmark">&gt;_</div>
@@ -315,6 +336,7 @@ onBeforeUnmount(() => {
         <p class="muted small">中心服务 · {{ session.workspace?.label }}</p>
       </div>
       <span class="central-account">{{ session.user?.username }}</span>
+      <button class="outline" :disabled="busy" @click="showPasswordChange = true">修改密码</button>
       <button class="outline" :disabled="busy" @click="logout">退出登录</button>
     </header>
     <form
@@ -331,6 +353,23 @@ onBeforeUnmount(() => {
       /></label>
       <button class="outline" :disabled="busy || !confirmation">确认账号身份</button>
     </form>
+    <div v-if="showPasswordChange" class="modal-scrim" @click.self="showPasswordChange = false">
+      <section class="dialog" role="dialog" aria-modal="true" aria-label="修改密码">
+        <header class="dialog-header">
+          <h2>修改密码</h2>
+          <button class="dialog-close icon-btn" title="关闭" @click="showPasswordChange = false">×</button>
+        </header>
+        <div class="dialog-body">
+          <PasswordChangeForm
+            endpoint="/api/v2/auth/password"
+            :initial="false"
+            @changed="passwordChanged"
+            @cancel="showPasswordChange = false"
+            @expired="clearSession"
+          />
+        </div>
+      </section>
+    </div>
     <nav class="central-nav" aria-label="中心工作台">
       <button class="outline" :aria-pressed="tab === 'targets'" @click="select('targets')">运行环境</button>
       <button

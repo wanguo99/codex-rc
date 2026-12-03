@@ -19,8 +19,8 @@ from typing import Callable
 
 from fastapi import HTTPException
 
-from .local_account import LocalAccount
-from .passwords import normalize_username, verify_password
+from .local_account import LocalAccount, store_local_account
+from .passwords import normalize_username, verify_password, replacement_password_hash
 
 SESSION_SECONDS = 8 * 3600
 REMEMBER_SECONDS = 30 * 24 * 3600
@@ -101,22 +101,7 @@ class Auth:
             if "resource_id" not in {r[1] for r in conn.execute("PRAGMA table_info(operations)")}:
                 conn.execute("ALTER TABLE operations ADD COLUMN resource_id TEXT")
             conn.execute("CREATE TABLE IF NOT EXISTS rc_metadata (key TEXT PRIMARY KEY,value TEXT NOT NULL)")
-            generation_material = "credential-generation"
-            if self.mode == "password":
-                generation_material += ":" + account.username + ":" + account.password_hash
-            generation = self.digest(generation_material, "auth")
-            previous = conn.execute(
-                "SELECT value FROM rc_metadata WHERE key='credential_generation'"
-            ).fetchone()
-            if previous and previous[0] != generation:
-                conn.execute("DELETE FROM remembered")
-                conn.execute("UPDATE devices SET revoked=1")
-                if conn.execute("SELECT 1 FROM sqlite_master WHERE name='push_subscriptions'").fetchone():
-                    conn.execute("DELETE FROM push_subscriptions")
-            conn.execute(
-                "INSERT INTO rc_metadata VALUES ('credential_generation',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                (generation,),
-            )
+            self.sync_generation(conn)
             conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)")
             conn.execute("INSERT OR IGNORE INTO schema_migrations VALUES (1)")
             conn.execute("INSERT OR IGNORE INTO schema_migrations VALUES (2)")
@@ -124,6 +109,34 @@ class Auth:
             conn.execute(
                 "UPDATE operations SET state='unknown' WHERE state IN ('submitting','awaiting_confirmation')"
             )
+
+    @property
+    def must_change_password(self):
+        return bool(self.mode == "password" and self.account and self.account.must_change_password)
+
+    def credential_generation(self):
+        material = "credential-generation"
+        if self.mode == "password":
+            material += ":" + self.account.username + ":" + self.account.password_hash
+            # Preserve previously issued account sessions across this upgrade.
+            if self.account.must_change_password:
+                material += ":initial"
+        return self.digest(material, "auth")
+
+    def sync_generation(self, conn):
+        generation = self.credential_generation()
+        previous = conn.execute("SELECT value FROM rc_metadata WHERE key='credential_generation'").fetchone()
+        if previous and previous[0] != generation:
+            conn.execute("DELETE FROM remembered")
+            conn.execute("UPDATE devices SET revoked=1")
+            self.sessions.clear()
+            self.pairings.clear()
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE name='push_subscriptions'").fetchone():
+                conn.execute("DELETE FROM push_subscriptions")
+        conn.execute(
+            "INSERT INTO rc_metadata VALUES ('credential_generation',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (generation,),
+        )
 
     @contextmanager
     def db(self):
@@ -195,6 +208,11 @@ class Auth:
             return None
         digest = self.digest(token)
         with self.db() as conn:
+            generation = conn.execute(
+                "SELECT value FROM rc_metadata WHERE key='credential_generation'"
+            ).fetchone()
+            if not generation or generation[0] != self.credential_generation():
+                return None
             entry = self.sessions.get(digest)
             if entry and entry[0] > monotonic():
                 device = entry[1]
@@ -214,7 +232,7 @@ class Auth:
             return self._identity_for_device(conn, device)
 
     def valid(self, token: str | None) -> bool:
-        return self.identity(token) is not None
+        return not self.must_change_password and self.identity(token) is not None
 
     def limit(self, identity: Identity) -> None:
         now = monotonic()
@@ -289,17 +307,22 @@ class Auth:
             with self.lock:
                 self._check_attempts()
                 self.failed.append(monotonic())
+                account = self.account
             try:
                 name = normalize_username(username or "")
             except ValueError:
                 name = ""
-            valid = verify_password(password, self.account.password_hash)
-            if not valid or not secrets.compare_digest(name.encode(), self.account.username.encode()):
+            valid = verify_password(password, account.password_hash)
+            if not valid or not secrets.compare_digest(name.encode(), account.username.encode()):
                 self.audit(None, "login", "rejected")
                 raise HTTPException(401, "用户名或密码不正确。")
             with self.lock:
+                if self.account != account:
+                    raise HTTPException(409, "账号密码已变化，请重新登录。")
+                with self.db() as conn:
+                    self.sync_generation(conn)
                 self.failed.clear()
-            return self._issue("owner", label, remember, "password")
+                return self._issue("owner", label, remember, "password")
         self._check_attempts()
         if not secrets.compare_digest(password.encode(), self.password.encode()):
             self.failed.append(monotonic())
@@ -307,6 +330,42 @@ class Auth:
             raise HTTPException(401, "访问口令不正确。")
         self.failed.clear()
         return self._issue("owner", label, remember)
+
+    def change_password(
+        self,
+        identity: Identity,
+        current: str,
+        replacement: str,
+        remember: bool,
+        path: Path,
+        token: str | None,
+    ):
+        if self.mode != "password" or not identity.permits("devices"):
+            raise HTTPException(403, "当前登录方式不可修改密码。")
+        with self.lock:
+            self._check_attempts()
+            self.failed.append(monotonic())
+            account = self.account
+        if not verify_password(current, account.password_hash):
+            self.audit(identity.device_id, "password.change", "rejected")
+            raise HTTPException(403, "当前密码不正确。")
+        try:
+            encoded = replacement_password_hash(account.username, current, replacement)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        with self.lock:
+            if self.account != account:
+                raise HTTPException(409, "账号密码已变化，请重新登录。")
+            if self.identity(token) != identity:
+                raise HTTPException(401, "登录已失效。")
+            next_account = LocalAccount(account.username, encoded)
+            store_local_account(path, next_account)
+            self.account = next_account
+            with self.db() as conn:
+                self.sync_generation(conn)
+            self.failed.clear()
+            self.audit(identity.device_id, "password.change", "success")
+            return self._issue("owner", "Browser", remember, "password")
 
     def create_pairing(self, owner: Identity, role: str, label: str) -> str:
         if (
@@ -380,10 +439,11 @@ class Auth:
     def logout(self, token: str | None) -> None:
         if not token or len(token) > 512:
             return
-        ident = self.identity(token)
-        digest = self.digest(token)
-        self.sessions.pop(digest, None)
-        with self.db() as conn:
-            conn.execute("DELETE FROM remembered WHERE digest=?", (digest,))
+        with self.lock:
+            ident = self.identity(token)
+            digest = self.digest(token)
+            self.sessions.pop(digest, None)
+            with self.db() as conn:
+                conn.execute("DELETE FROM remembered WHERE digest=?", (digest,))
         if ident:
             self.audit(ident.device_id, "logout", "success")

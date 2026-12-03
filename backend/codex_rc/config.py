@@ -56,6 +56,7 @@ class Config:
     ssh_web_socket: Path | None = None
     lan_host: str | None = None
     local_account: LocalAccount | None = None
+    local_account_path: Path | None = None
 
     @classmethod
     def from_env(cls) -> Config:
@@ -140,6 +141,7 @@ class Config:
             hsts_seconds=hsts_seconds,
             auth_mode=auth_mode,
             local_account=account,
+            local_account_path=account_path if auth_mode == "password" else None,
             lan_host=lan_host,
             ssh_web_socket=(
                 Path(os.environ.get("CODEX_RC_SSH_WEB_SOCKET", private / f"web-{port}.sock"))

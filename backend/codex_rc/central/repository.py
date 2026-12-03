@@ -14,7 +14,7 @@ from uuid import uuid4
 from .config import private_file, validate_private_dir
 
 APPLICATION_ID = 0x43524332
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -137,6 +137,9 @@ MIGRATIONS = {
         )""",
         "CREATE INDEX central_operations_owner ON central_operations(workspace_id,user_id,target_id,thread_id,updated_at)",
     ),
+    7: (
+        "ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0 CHECK(must_change_password IN (0,1))",
+    ),
 }
 
 
@@ -205,21 +208,33 @@ class CentralRepository:
             platformRole=row["platform_role"],
             enabled=bool(row["enabled"]),
             createdAt=row["created_at"],
+            mustChangePassword=bool(row["must_change_password"])
+            if "must_change_password" in row.keys()
+            else False,
         )
 
     @staticmethod
-    def insert_user(conn, username, password_hash, role):
+    def insert_user(conn, username, password_hash, role, *, must_change_password=False):
         ident, workspace = str(uuid4()), str(uuid4())
-        conn.execute("INSERT INTO users VALUES (?,?,?,?,1,?)", (ident, username, password_hash, role, time()))
+        conn.execute(
+            "INSERT INTO users(id,username,password_hash,platform_role,enabled,created_at) VALUES (?,?,?,?,1,?)",
+            (ident, username, password_hash, role, time()),
+        )
+        if must_change_password:
+            conn.execute("UPDATE users SET must_change_password=1 WHERE id=?", (ident,))
         conn.execute("INSERT INTO workspaces VALUES (?,?,?)", (workspace, ident, "个人工作区"))
         conn.execute("INSERT INTO memberships VALUES (?,?, 'owner')", (workspace, ident))
         return conn.execute("SELECT * FROM users WHERE id=?", (ident,)).fetchone()
 
-    def bootstrap_admin(self, username: str, password_hash: str):
+    def bootstrap_admin(self, username: str, password_hash: str, *, must_change_password=False):
         with self.db(write=True) as conn:
             if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
                 raise ValueError("Central account already initialized.")
-            return self.user_view(self.insert_user(conn, username, password_hash, "admin"))
+            return self.user_view(
+                self.insert_user(
+                    conn, username, password_hash, "admin", must_change_password=must_change_password
+                )
+            )
 
     def has_admin(self):
         with self.db() as conn:
@@ -227,13 +242,20 @@ class CentralRepository:
                 conn.execute("SELECT 1 FROM users WHERE platform_role='admin' AND enabled=1").fetchone()
             )
 
-    def create_user(self, username: str, password_hash: str, actor: CentralIdentity | None = None):
+    def create_user(
+        self,
+        username: str,
+        password_hash: str,
+        actor: CentralIdentity | None = None,
+        *,
+        must_change_password=False,
+    ):
         with self.db(write=True) as conn:
             if actor is not None:
                 active = conn.execute(
                     """SELECT 1 FROM users u JOIN devices d ON d.user_id=u.id
                     JOIN web_sessions s ON s.device_id=d.id
-                    WHERE u.id=? AND u.enabled=1 AND u.platform_role='admin'
+                    WHERE u.id=? AND u.enabled=1 AND u.platform_role='admin' AND u.must_change_password=0
                     AND d.id=? AND d.revoked_at IS NULL AND s.expires_at>? AND s.issued_at>?""",
                     (actor.user_id, actor.device_id, time(), time() - 900),
                 ).fetchone()
@@ -241,12 +263,38 @@ class CentralRepository:
                     raise PermissionError("Administrator authorization changed.")
             if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] >= 1000:
                 raise ValueError("Central user capacity reached.")
-            return self.user_view(self.insert_user(conn, username, password_hash, "user"))
+            return self.user_view(
+                self.insert_user(
+                    conn, username, password_hash, "user", must_change_password=must_change_password
+                )
+            )
 
     def login_record(self, username: str):
         with self.db() as conn:
             row = conn.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
             return dict(row) if row else None
+
+    def requires_password_change(self, user_id):
+        with self.db() as conn:
+            row = conn.execute("SELECT must_change_password FROM users WHERE id=?", (user_id,)).fetchone()
+            return not row or bool(row[0])
+
+    def change_password(self, identity, expected_hash, encoded):
+        with self.db(write=True) as conn:
+            result = conn.execute(
+                """UPDATE users SET password_hash=?,must_change_password=0
+                WHERE id=? AND enabled=1 AND password_hash=? AND EXISTS(
+                  SELECT 1 FROM devices d JOIN web_sessions s ON s.device_id=d.id AND s.user_id=d.user_id
+                  WHERE d.user_id=users.id AND d.id=? AND d.revoked_at IS NULL AND s.expires_at>? AND s.issued_at=?)""",
+                (encoded, identity.user_id, expected_hash, identity.device_id, time(), identity.issued_at),
+            )
+            if not result.rowcount:
+                raise PermissionError("Web authorization changed")
+            conn.execute(
+                "UPDATE devices SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",
+                (time(), identity.user_id),
+            )
+            conn.execute("DELETE FROM web_sessions WHERE user_id=?", (identity.user_id,))
 
     def list_users(self):
         with self.db() as conn:

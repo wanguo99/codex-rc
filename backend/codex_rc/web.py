@@ -14,6 +14,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .config import Config
+from .passwords import trusted_bootstrap_listener
 from .ssh_transport import PrivateWebListener
 from .auth import Auth, Identity, ROLES, REMEMBER_SECONDS, SESSION_SECONDS
 from .operations import Operations
@@ -43,6 +44,7 @@ from .schemas import (
     AcceptedResponse,
     AccountResponse,
     AuthResponse,
+    PasswordChangeBody,
     CapabilitiesResponse,
     ChildrenResponse,
     DevicesResponse,
@@ -288,6 +290,8 @@ def create_app(
         if identity is None:
             raise HTTPException(401, "请先登录。")
         auth.limit(identity)
+        if auth.must_change_password:
+            raise HTTPException(403, "请先修改初始密码。")
         if not identity.permits(permission):
             raise HTTPException(403, "当前设备没有此操作权限。")
         return identity
@@ -428,7 +432,8 @@ def create_app(
                     "authMethod": identity.auth_method,
                     "linuxUid": identity.unix_uid,
                     "linuxUser": identity.unix_user,
-                    "permissions": sorted(ROLES[identity.role]),
+                    "mustChangePassword": auth.must_change_password,
+                    "permissions": [] if auth.must_change_password else sorted(ROLES[identity.role]),
                 }
                 if identity
                 else {}
@@ -452,8 +457,15 @@ def create_app(
 
     @app.post("/api/v1/auth/login", response_model=AuthResponse)
     @app.post("/api/login")
-    async def login(body: Login):
+    async def login(body: Login, request: Request):
         if config.auth_mode == "password":
+            if (
+                auth.must_change_password
+                and auth.account.username == "admin"
+                and body.password.get_secret_value() == "admin"
+                and not trusted_bootstrap_listener(request, config)
+            ):
+                raise HTTPException(403, "请在直连可信局域网完成初始密码设置。")
             async with login_slots:
                 token = await asyncio.to_thread(
                     auth.login,
@@ -464,6 +476,43 @@ def create_app(
                 )
         else:
             token = auth.login(body.password.get_secret_value(), body.remember, body.label)
+        res = JSONResponse({"authenticated": True})
+        res.set_cookie(
+            COOKIE,
+            token,
+            max_age=REMEMBER_SECONDS if body.remember else None,
+            secure=True,
+            httponly=True,
+            samesite="strict",
+            path="/",
+        )
+        return res
+
+    @app.post("/api/v1/auth/password", response_model=AuthResponse)
+    async def change_password(body: PasswordChangeBody, request: Request):
+        identity = auth.identity(request.cookies.get(COOKIE))
+        if not identity:
+            raise HTTPException(401, "请先登录。")
+        auth.limit(identity)
+        if config.auth_mode != "password" or config.local_account_path is None:
+            raise HTTPException(403, "当前登录方式不可修改密码。")
+        if (
+            auth.must_change_password
+            and auth.account.username == "admin"
+            and body.currentPassword.get_secret_value() == "admin"
+            and not trusted_bootstrap_listener(request, config)
+        ):
+            raise HTTPException(403, "请在直连可信局域网完成初始密码设置。")
+        async with login_slots:
+            token = await asyncio.to_thread(
+                auth.change_password,
+                identity,
+                body.currentPassword.get_secret_value(),
+                body.newPassword.get_secret_value(),
+                body.remember,
+                config.local_account_path,
+                request.cookies.get(COOKIE),
+            )
         res = JSONResponse({"authenticated": True})
         res.set_cookie(
             COOKIE,
@@ -965,7 +1014,7 @@ def create_app(
             return
         token = ws.cookies.get(COOKIE)
         identity = auth.identity(token)
-        if ws.headers.get("origin") not in config.origins or identity is None:
+        if ws.headers.get("origin") not in config.origins or identity is None or auth.must_change_password:
             await ws.close(code=1008)
             return
         try:

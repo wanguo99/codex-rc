@@ -1,6 +1,6 @@
 """Public response contracts; upstream fields are projected before reaching the API."""
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from typing import Any, Literal
 
 
@@ -148,8 +148,16 @@ class AuthResponse(BaseModel):
     authenticated: bool
 
 
+class PasswordChangeBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    currentPassword: SecretStr = Field(min_length=1, max_length=512)
+    newPassword: SecretStr = Field(min_length=12, max_length=256)
+    remember: bool = True
+
+
 class SessionResponse(AuthResponse):
     authMode: Literal["token", "password", "ssh"] = "token"
+    mustChangePassword: bool = False
     authMethod: str | None = None
     linuxUid: int | None = None
     linuxUser: str | None = None

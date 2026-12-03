@@ -3,8 +3,8 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { request, type ApiSchema } from './api'
 import { copyText } from './markdown'
 type Device = ApiSchema<'DeviceView'>
-defineProps<{ sshOnly?: boolean; pairingEnabled: boolean }>()
-const emit = defineEmits<{ close: [] }>()
+defineProps<{ sshOnly?: boolean; pairingEnabled: boolean; passwordMode?: boolean }>()
+const emit = defineEmits<{ close: []; changePassword: [] }>()
 const items = ref<Device[]>([]),
   current = ref(''),
   label = ref(''),
@@ -107,9 +107,8 @@ onMounted(refresh)
           SSH-only 模式不提供设备配对；浏览器使用已认证的当前 Linux 用户通道。撤销浏览器设备不会终止 SSH
           隧道。
         </p>
-        <p v-else-if="!pairingEnabled" class="muted small">
-          使用用户名和密码登录新设备，可在这里撤销已有设备。
-        </p>
+        <button v-if="passwordMode" class="outline" @click="emit('changePassword')">修改密码</button>
+        <p v-if="passwordMode" class="muted small">使用用户名和密码登录新设备，可在这里撤销已有设备。</p>
         <div v-if="pairingEnabled && code" class="pair-result">
           <p>仅在可信设备的配对登录页面输入。5 分钟有效，只能使用一次。</p>
           <code>{{ code }}</code><button class="outline" @click="copyText(code)">复制配对码</button>

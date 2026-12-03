@@ -130,7 +130,7 @@ class TargetConnections:
                 if not db.execute(
                     """SELECT 1 FROM users u JOIN web_sessions s ON s.user_id=u.id
                     JOIN devices d ON d.id=s.device_id AND d.user_id=u.id
-                    WHERE u.id=? AND u.enabled=1 AND d.revoked_at IS NULL AND s.expires_at>? LIMIT 1""",
+                    WHERE u.id=? AND u.enabled=1 AND u.must_change_password=0 AND d.revoked_at IS NULL AND s.expires_at>? LIMIT 1""",
                     (entry.owner.user_id, time()),
                 ).fetchone():
                     raise PermissionError()

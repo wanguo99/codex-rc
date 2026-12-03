@@ -319,3 +319,92 @@ class CentralWebTests(unittest.TestCase):
             ).status_code,
             429,
         )
+
+
+class InitialCentralPasswordTests(unittest.TestCase):
+    def test_initial_admin_lan_restriction_rotation_and_owner_gating(self):
+        from codex_rc.passwords import initial_password_hash
+        from starlette.websockets import WebSocketDisconnect
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            lan = "192.168.50.10"
+            endpoint = f"https://{lan}:6901"
+            loopback = "https://127.0.0.1:6901"
+            config = CentralConfig(
+                root / "central.db",
+                b"k" * 32,
+                frozenset({endpoint, loopback}),
+                root,
+                root,
+                root,
+                port=6901,
+                lan_host=lan,
+            )
+            app = create_central_app(config)
+            repo = app.state.repository
+            repo.bootstrap_admin("admin", initial_password_hash("admin", "admin"), must_change_password=True)
+            body = {"username": "admin", "password": "admin", "remember": True}
+            with TestClient(app, base_url=loopback) as proxy:
+                self.assertEqual(
+                    proxy.post(
+                        "/api/v2/auth/login", json=body, headers={"Origin": endpoint, "Host": lan + ":6901"}
+                    ).status_code,
+                    403,
+                )
+            headers = {"Origin": endpoint}
+            with TestClient(app, base_url=endpoint) as web:
+                self.assertEqual(web.post("/api/v2/auth/login", json=body, headers=headers).status_code, 200)
+                cookie = web.cookies.get(COOKIE)
+                self.assertTrue(web.get("/api/v2/auth/session").json()["mustChangePassword"])
+                self.assertEqual(web.get("/api/v2/targets").status_code, 403)
+                self.assertEqual(web.get("/api/v2/admin/users").status_code, 403)
+                self.assertEqual(
+                    web.post("/api/v2/auth/confirm", headers=headers, json={"password": "admin"}).status_code,
+                    403,
+                )
+                with (
+                    self.assertRaises(WebSocketDisconnect),
+                    web.websocket_connect(
+                        endpoint.replace("https:", "wss:") + "/api/v2/events", headers=headers
+                    ),
+                ):
+                    pass
+                new_password = "synthetic-central-renewed"
+                response = web.post(
+                    "/api/v2/auth/password",
+                    headers=headers,
+                    json={"currentPassword": "admin", "newPassword": new_password, "remember": True},
+                )
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertFalse(web.get("/api/v2/auth/session").json()["mustChangePassword"])
+                self.assertEqual(web.get("/api/v2/targets").status_code, 200)
+                self.assertNotEqual(cookie, web.cookies.get(COOKIE))
+                created = web.post(
+                    "/api/v2/admin/users",
+                    headers=headers,
+                    json={"username": "fixture-user", "password": PASSWORD},
+                )
+                self.assertTrue(created.json()["mustChangePassword"])
+            with TestClient(create_central_app(config), base_url=loopback) as web:
+                headers = {"Origin": loopback}
+                self.assertEqual(web.post("/api/v2/auth/login", headers=headers, json=body).status_code, 401)
+                web.cookies.set(COOKIE, cookie)
+                self.assertEqual(web.get("/api/v2/targets").status_code, 401)
+                self.assertEqual(
+                    web.post(
+                        "/api/v2/auth/login", headers=headers, json={**body, "password": new_password}
+                    ).status_code,
+                    200,
+                )
+                self.assertEqual(web.get("/api/v2/targets").status_code, 200)
+                self.assertEqual(
+                    web.post(
+                        "/api/v2/auth/login",
+                        headers=headers,
+                        json={"username": "fixture-user", "password": PASSWORD},
+                    ).status_code,
+                    200,
+                )
+                self.assertTrue(web.get("/api/v2/auth/session").json()["mustChangePassword"])
+                self.assertEqual(web.get("/api/v2/targets").status_code, 403)

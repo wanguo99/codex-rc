@@ -307,17 +307,17 @@ def set_local_account() -> int:
 
     if not sys.stdin.isatty():
         raise ValueError("Local account configuration requires an interactive terminal.")
-    username = input("Local Web username: ")
-    password = getpass.getpass("Local Web password (at least 8 characters): ")
-    if getpass.getpass("Confirm password: ") != password:
+    username = input("Local Web username [admin]: ").strip() or "admin"
+    password = getpass.getpass("Initial password [admin]: ") or "admin"
+    if (getpass.getpass("Confirm initial password [admin]: ") or "admin") != password:
         raise ValueError("Passwords do not match.")
-    write_local_account(local_account_file(), username, password)
+    write_local_account(local_account_file(), username, password, initial=True)
     print("Local Web account configured. Restart Codex RC to apply the new credentials.")
     return 0
 
 
 def init_central() -> int:
-    from .central.auth import hash_password, normalize_username
+    from .passwords import initial_password_hash, normalize_username
     from .central.config import central_directory, initialize_private_directory
     from .central.repository import CentralRepository
 
@@ -328,11 +328,11 @@ def init_central() -> int:
     repo = CentralRepository(directory / "central.sqlite3")
     if repo.has_admin():
         raise ValueError("Central administrator already exists.")
-    username = normalize_username(input("RC administrator username: "))
-    password = getpass.getpass("RC administrator password (at least 12 characters): ")
-    if getpass.getpass("Confirm password: ") != password:
+    username = normalize_username(input("RC administrator username [admin]: ").strip() or "admin")
+    password = getpass.getpass("Initial password [admin]: ") or "admin"
+    if (getpass.getpass("Confirm initial password [admin]: ") or "admin") != password:
         raise ValueError("Passwords do not match.")
-    repo.bootstrap_admin(username, hash_password(password))
+    repo.bootstrap_admin(username, initial_password_hash(username, password), must_change_password=True)
     print("Central account initialized. Configure trusted HTTPS and start with --mode central.")
     return 0
 

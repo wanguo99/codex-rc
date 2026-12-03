@@ -29,7 +29,7 @@
 
 ## 3. 从首次登录到再次使用
 
-1. **登录**　用户名和 Web 密码进入个人工作区。首页读取自己的环境摘要。零环境时显示“添加运行环境”。此时出站 SSH、原生会话枚举和模型额度请求均为零。
+1. **登录**　用户名和 Web 密码认证后，初始账号需先修改密码才可进入个人工作区。初始默认管理员为 `admin/admin`，仅允许从实际可信 LAN 监听入口（或仅回环部署）首次设置；新密码至少 12 字符，更新撤销旧设备和会话。首页读取自己的环境摘要。零环境时显示“添加运行环境”。此时出站 SSH、原生会话枚举和模型额度请求均为零。
 2. **手动添加**　输入显示名、主机地址、SSH 端口、Linux 用户，选择认证方式。本机指运行中心服务的服务器，也走同一套 SSH 流程。需要自定义 CODEX_HOME 时选择已核准的 Socket。地址和账号是此次登记的输入，只在用户提交后与个人可用的批准绑定匹配。
 3. **确定连接身份**　已有精确匹配时直接进入验证。新地址生成仅本人可见的登记申请，显示“待登记”，部署方核实所有权、主机公钥及 Socket 后签发批准引用。所有者可以取消申请。相同的有效绑定重复添加时返回原环境，新增连接无需重新开设 Web 用户。
 4. **验证并进入**　显示可信来源取得的主机指纹，选择临时密码或该环境的专用密钥。点击“验证并连接”后，依次检查主机密钥、SSH 身份、StreamLocal 通道、App Server 初始化和只读目录权限。支持的 Codex 目录为空同样算成功。验证期间的登记行出现在“运行环境”管理页，首次成功同步后才进入会话筛选和汇总。
@@ -87,7 +87,7 @@ flowchart LR
 
 | 数据 | 当前基础 | 拟增约束或字段 |
 | --- | --- | --- |
-| users、workspaces、memberships、devices、web_sessions | 中心独立 SQLite 和外键，每用户个人工作区 | 密码恢复、设备最近活动和到期展示。设备容量满时明确提示 |
+| users、workspaces、memberships、devices、web_sessions | 中心独立 SQLite 和外键，每用户个人工作区 | v7 添加首次密码修改标记，支持密码更新、全设备撤销；设备最近活动和到期展示。设备容量满时明确提示 |
 | approved_bindings、targets、target_grants | 不可变绑定、所有者认领、撤销与私有归属 | 登记申请与审批分表，稳定主机标识，防止同一实际环境跨用户重复认领。旧占位条目仅作未验证元数据 |
 | target_credentials、vault_metadata | 专用私钥密文与公钥元数据，独立主密钥校验 | 候选密钥、版本、轮换时间。事务比较版本后切换 |
 | 环境运行态 | 单目标传输和 SessionManager 已可复用 | 持久化显示名、configRevision、lastVerifiedAt、脱敏错误码。活动 Socket 和在线标志由当前进程持有 |
@@ -97,6 +97,7 @@ v2 已有登录、设备、账号管理、工作区和目标摘要路由。下�
 
 | 操作 | 请求 | 返回及约束 |
 | --- | --- | --- |
+| 修改密码 | POST /auth/password | 当前密码、新密码、记住登录；更新 Argon2id 哈希并重新签发 Cookie，此前凭证全部失效 |
 | 手动登记、查看进度 | POST /environment-requests，GET /environment-requests | 返回本人申请及状态。重复提交同一申请幂等。请求本身只登记元数据 |
 | 查看本人可认领绑定、添加环境 | GET /approved-bindings，POST /targets | 仅在向导中按需展示本人的批准项。添加提交 approvalId 和显示名，返回本人 targetId |
 | 配置与凭证 | PATCH /targets/{id}，POST /targets/{id}/credentials，POST /targets/{id}/credentials/rotate | 标签和凭证修订带 expectedRevision，冲突返回 409，密钥响应只含公开数据 |
