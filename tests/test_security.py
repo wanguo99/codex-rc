@@ -135,7 +135,11 @@ class SafetyStateTests(unittest.TestCase):
             "fixture",
             1,
             "item/commandExecution/requestApproval",
-            {"command": "x" * 6001, "cwd": "/workspace/test", "availableDecisions": ["accept", "decline"]},
+            {
+                "command": "x" * (256 * 1024 + 1),
+                "cwd": "/workspace/test",
+                "availableDecisions": ["accept", "decline"],
+            },
         )
         self.assertTrue(p.public()["contextIncomplete"])
         self.assertEqual(p.public()["options"], ["decline"])

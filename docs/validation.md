@@ -104,3 +104,10 @@
 - 候选发布代码 `8d52f78`（标签 `v1.0.0-rc.3`）：干净 Git archive、独立 Python 虚拟环境及锁定依赖、npm ci、包含公开压缩资源的生产构建、59 项测试与 systemd 单元校验全部通过。`install --build-only` 不注册或切换正式服务。现有开发服务 `doctor` 通过配置、证书、前端和本机连接检查。
 - rc.2 旧隔离长稳在 4440.77 秒检查点累计 21720 请求、0 错误，主动停止并保留部分记录；不冒充完整 72 小时结果。因 rc.3 改进历史/活动读、断线与认证时限，重新从已验证的不可变 rc.3 发布构建启动 72 小时隔离测试，30 个合成会话、5 设备，独立资源限制单元 `codex-rc-soak.service`，聚合记录 `.local/soak-72h.json` 已确认版本为 rc.3 且服务运行。尚需完整 72 小时和结果复核。
 - 未完成的门槛：新授权隔离会话上的真实冷恢复、模型/队列/结构化问答等，实际 iOS/Android 设备、可信公网证书/正式迁移、独立完整安全审查、项目许可证所有者决定。真实会话永久删除不列为待执行测试（只做模拟）。因此发布候选版，不提前标为正式稳定版。
+
+## 审批上下文误报修复（2026-12-03）
+
+- 核对 Codex 0.173.0 生成的 `ServerRequest.json`、`ThreadItemsReadResponse.json` 及该版本 [App Server 原始审批事件转换](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/app-server/src/bespoke_event_handling.rs)：管理网络审批的 `command`、`cwd` 原生为 null；普通命令审批使用原始完整命令，历史命令可能脱敏，不可用历史替代原始审批命令。
+- local、central 共用独立的完整审批上下文投影（每请求 256 KiB JSON）。模拟覆盖网络审批、长命令及原因、完整文件类型/路径/Diff、空文件、事件到达顺序、限定同 Thread/Turn/Item 的只读补查、回调与父命令隔离、超限/缺失拒绝、并发解决与提交前重查；未向实际会话发送审批响应。
+- 152 项 Python 测试、Ruff、Prettier、Vue 类型检查、生产构建、Chromium/Firefox/WebKit 全量模拟浏览器回归均通过；官方协议核对通过，API v1/v2 导出及 TypeScript 生成结果无差异。
+- 仅刷新 Codex RC 开发服务，未重启 Codex Daemon 或 FRPC；local 6201 与 central 6202 的本机、局域网和 FRP HTTPS 页面及健康检查均返回 200。实际用户审批仍由用户显式决定。

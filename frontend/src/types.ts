@@ -85,6 +85,8 @@ export interface Pending {
   fileChanges?: string
   diff?: string
   contextIncomplete?: boolean
+  contextIssue?: 'missing' | 'oversize' | 'unsupported'
+  environmentId?: string | null
   grantRoot?: string
 }
 export interface ThreadDetail extends ThreadSummary {

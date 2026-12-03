@@ -400,6 +400,10 @@ def install_control_routes(app, connections, require, key):
                     state = ThreadState(thread_id, meta)
                 if connections.reader(owner, target_id) is not entry or manager.epoch != epoch:
                     raise Conflict("运行环境连接已变化。")
+                if attached and state.pending:
+                    await manager.recover_approval_contexts(state)
+                    if connections.reader(owner, target_id) is not entry or manager.epoch != epoch:
+                        raise Conflict("运行环境连接已变化。")
                 summary = state.summary()
                 return {
                     "targetId": target_id,

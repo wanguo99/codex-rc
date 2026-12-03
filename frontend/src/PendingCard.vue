@@ -100,7 +100,16 @@ function submitQuestions() {
       </button>
     </div>
     <div v-show="!collapsed">
-      <p v-if="request.contextIncomplete" class="error">审批信息不完整，请在原终端核对后处理。</p>
+      <p v-if="request.contextIncomplete" class="error">
+        {{
+          request.contextIssue === 'oversize'
+            ? '审批内容超过完整展示上限，请在原终端核对后处理。'
+            : request.contextIssue === 'unsupported'
+              ? '此类审批暂不支持远程处理，请在原终端核对。'
+              : '尚未取得完整审批上下文，请稍后刷新或在原终端核对。'
+        }}
+      </p>
+      <p v-if="request.environmentId" class="mono muted small">执行环境：{{ request.environmentId }}</p>
       <p v-if="request.grantRoot" class="mono small">请求写入范围：{{ request.grantRoot }}</p>
       <p v-if="request.reason" class="request-reason">{{ request.reason }}</p>
       <p v-if="request.cwd" class="mono muted small">{{ request.cwd }}</p>

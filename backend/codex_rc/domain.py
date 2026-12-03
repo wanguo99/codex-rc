@@ -23,6 +23,9 @@ SAVED_SOURCES = ["cli", "vscode", "exec", "appServer", "unknown"]
 MAX_TEXT = 30000
 MAX_THREAD_TEXT = 2_000_000
 MAX_THREAD_ITEMS = 1000
+APPROVAL_CONTEXT_BYTES = 256 * 1024
+APPROVAL_CWD_LIMIT = 4096
+APPROVAL_RECENT_ITEMS = 4
 APPROVALS = {"item/commandExecution/requestApproval", "item/fileChange/requestApproval"}
 QUESTION = "item/tool/requestUserInput"
 PERMISSION = "item/permissions/requestApproval"
@@ -196,6 +199,46 @@ def has_activity(turn: dict) -> bool:
     )
 
 
+def approval_item(item: dict) -> dict | None:
+    """Project a native item for approval, independently of the chat preview budget."""
+    typ = item.get("type")
+    if typ == "commandExecution":
+        context = {"command": item.get("command"), "cwd": item.get("cwd")}
+        if not all(isinstance(value, str) and value for value in context.values()):
+            return None
+    elif typ == "fileChange":
+        changes = item.get("changes")
+        if not isinstance(changes, list) or not changes:
+            return None
+        paths, diffs = [], []
+        for change in changes:
+            if not isinstance(change, dict):
+                return None
+            path, diff, kind = change.get("path"), change.get("diff"), change.get("kind")
+            if (
+                not isinstance(path, str)
+                or not path
+                or not isinstance(diff, str)
+                or not isinstance(kind, dict)
+            ):
+                return None
+            action = {"add": "新增", "delete": "删除", "update": "修改"}.get(kind.get("type"))
+            if not action:
+                return None
+            move = kind.get("move_path")
+            if move is not None and (not isinstance(move, str) or not move or kind.get("type") != "update"):
+                return None
+            label = f"{action} {path}" + (f" → {move}" if move else "")
+            paths.append(label)
+            diffs.append(f"{label}\n{diff}")
+        context = {"fileChanges": "\n".join(paths), "diff": "\n\n".join(diffs)}
+    else:
+        return None
+    if json_bytes(context) > APPROVAL_CONTEXT_BYTES:
+        return {"type": typ, "oversize": True}
+    return {"type": typ, **context}
+
+
 @dataclass
 class Pending:
     key: str
@@ -204,6 +247,8 @@ class Pending:
     params: dict
     submitted: bool = False
     operation_id: str | None = None
+    item_context: dict | None = None
+    context_retry_at: float = 0
 
     def public(self) -> dict:
         p = self.params
@@ -216,27 +261,108 @@ class Pending:
             "options": [],
         }
         if self.method in APPROVALS:
-            data["title"] = "命令执行审批" if "commandExecution" in self.method else "文件修改审批"
-            data["command"] = trim(p.get("command"), 6000)
-            data["cwd"] = trim(p.get("cwd"), 1000)
-            data["networkContext"] = p.get("networkApprovalContext")
+            is_command = self.method == "item/commandExecution/requestApproval"
+            kind = p.get("kind", "command")
+            network = p.get("networkApprovalContext")
+            data["title"] = (
+                "文件修改审批"
+                if not is_command
+                else "向终端输入审批"
+                if kind == "writeStdin"
+                else "人工确认审批"
+                if kind == "humanCommand"
+                else "网络访问审批"
+                if network is not None
+                else "命令执行审批"
+            )
+            data["reason"] = p.get("reason") or ""
+            data["command"] = p.get("command") or ""
+            data["cwd"] = p.get("cwd") or ""
+            data["networkContext"] = network
             data["permissions"] = p.get("additionalPermissions")
             data["grantRoot"] = p.get("grantRoot")
+            data["environmentId"] = p.get("environmentId")
             choices = p.get("availableDecisions")
             if choices is None:
                 choices = ["accept", "acceptForSession", "decline", "cancel"]
+                if kind != "command" or network is not None:
+                    choices.remove("acceptForSession")
             safe = {"accept", "acceptForSession", "decline", "cancel"}
-            if p.get("kind") == "humanCommand":
+            if kind == "humanCommand":
                 safe.discard("acceptForSession")
-            data["options"] = [c for c in choices if isinstance(c, str) and c in safe]
-            if self.method == "item/commandExecution/requestApproval" and (
-                not p.get("command")
-                or not p.get("cwd")
-                or len(str(p.get("command"))) > 6000
-                or len(str(p.get("cwd"))) > 1000
-                or len(str(p.get("reason") or "")) > 4000
+            data["options"] = (
+                [c for c in choices if isinstance(c, str) and c in safe] if isinstance(choices, list) else []
+            )
+            context = self.item_context or {}
+            issue = None
+            # Native approval commands are exact; historical commands may be redacted.
+            # Only supplement cwd when a regular request supplies the exact matching command.
+            # Never replace the command, or use a parent item for subcommand/stdin callbacks.
+            if is_command:
+                if kind not in ("command", "writeStdin", "humanCommand"):
+                    issue = "unsupported"
+                if (
+                    kind == "command"
+                    and p.get("approvalId") is None
+                    and network is None
+                    and context.get("type") == "commandExecution"
+                    and not context.get("oversize")
+                    and isinstance(p.get("command"), str)
+                    and p["command"] == context.get("command")
+                    and p.get("cwd") is None
+                ):
+                    data["cwd"] = context.get("cwd") or ""
+                if network is not None:
+                    # Native managed-network prompts identify the host and protocol;
+                    # command and cwd are optional, not an alternative network target.
+                    if (
+                        kind != "command"
+                        or not isinstance(network, dict)
+                        or not isinstance(network.get("host"), str)
+                        or not network["host"].strip()
+                        or network.get("protocol") not in ("http", "https", "socks5Tcp", "socks5Udp")
+                    ):
+                        issue = "missing"
+                    data["options"] = [c for c in data["options"] if c != "acceptForSession"]
+                elif not data["command"] or not data["cwd"]:
+                    issue = issue or ("oversize" if context.get("oversize") else "missing")
+            elif context.get("type") != "fileChange" or context.get("oversize"):
+                issue = "oversize" if context.get("oversize") else "missing"
+            else:
+                data["fileChanges"] = context["fileChanges"]
+                data["diff"] = context["diff"]
+            # The approval display must contain the entire supplied context; unlike
+            # transcript previews, approval text is never silently shortened.
+            for key in ("command", "cwd", "reason", "grantRoot", "environmentId"):
+                value = data.get(key)
+                if (value is not None and not isinstance(value, str)) or (
+                    p.get(key) is not None and not isinstance(p[key], str)
+                ):
+                    data[key] = ""
+                    issue = "missing"
+            if (
+                len(data["cwd"]) > APPROVAL_CWD_LIMIT
+                or len(data.get("grantRoot") or "") > APPROVAL_CWD_LIMIT
+                or json_bytes(data) > APPROVAL_CONTEXT_BYTES
             ):
+                issue = "oversize"
+                for key, limit in (
+                    ("command", 6000),
+                    ("reason", 4000),
+                    ("cwd", 1000),
+                    ("grantRoot", 1000),
+                    ("environmentId", 1000),
+                    ("fileChanges", 6000),
+                    ("diff", 6000),
+                ):
+                    if key in data:
+                        data[key] = trim(data[key], limit)
+                for key in ("networkContext", "permissions"):
+                    if json_bytes(data[key]) > 8192:
+                        data[key] = None
+            if issue:
                 data["contextIncomplete"] = True
+                data["contextIssue"] = issue
                 data["options"] = [c for c in data["options"] if c in {"decline", "cancel"}]
         elif self.method == QUESTION:
             data["title"] = "Codex 提问"
@@ -303,6 +429,7 @@ class ThreadState:
     active_turn: str | None = None
     turns: dict[str, dict] = field(default_factory=dict)
     pending: dict[str, Pending] = field(default_factory=dict)
+    approval_items: dict[tuple[str, str], dict] = field(default_factory=dict)
     buffer: list[tuple[dict, int]] | None = None
     cursor: str | None = None
     history_truncated: bool = False
@@ -380,21 +507,22 @@ class ThreadState:
             "canSend": m.get("canAcceptDirectInput") is True,
         }
 
+    def remember_approval_item(self, turn_id: str, item: dict) -> None:
+        if not item.get("id"):
+            return
+        context = approval_item(item)
+        key = (turn_id, item["id"])
+        self.approval_items.pop(key, None)
+        if context is not None:
+            self.approval_items[key] = context
+            while len(self.approval_items) > APPROVAL_RECENT_ITEMS:
+                self.approval_items.pop(next(iter(self.approval_items)))
+        for request in self.pending.values():
+            if (request.params.get("turnId"), request.params.get("itemId")) == key:
+                request.item_context = context
+
     def public_pending(self) -> list[dict]:
-        pending = []
-        for p in self.pending.values():
-            data = p.public()
-            if p.method == "item/fileChange/requestApproval":
-                turn = self.turns.get(p.params.get("turnId"), {})
-                item = next((i for i in turn.get("items", []) if i["id"] == p.params.get("itemId")), None)
-                if item:
-                    data["fileChanges"] = item.get("text", "")
-                    data["diff"] = item.get("output", "")
-                if not item or item.get("truncated") or not item.get("text") or not item.get("output"):
-                    data["contextIncomplete"] = True
-                    data["options"] = [c for c in data["options"] if c in {"decline", "cancel"}]
-            pending.append(data)
-        return pending
+        return [p.public() for p in self.pending.values()]
 
     def recent_turns(self, limit: int, messages_only: bool = False) -> list[dict]:
         """A bounded display-item window; never split a message into visual lines."""
@@ -452,6 +580,7 @@ class ThreadState:
         for item in existing["items"]:
             self.observe_input(existing, item)
         for item in turn.get("items", []):
+            self.remember_approval_item(ident, item)
             shown = display_item(item)
             if shown:
                 self.put_item(ident, shown, prune=False)
@@ -550,7 +679,13 @@ class ThreadState:
             # Store only thread-scoped requests; never answer an unknown request automatically.
             if not any(x.request_id == msg["id"] for x in self.pending.values()):
                 key = str(uuid4())
-                self.pending[key] = Pending(key, msg["id"], method, p)
+                self.pending[key] = Pending(
+                    key,
+                    msg["id"],
+                    method,
+                    p,
+                    item_context=self.approval_items.get((p.get("turnId"), p.get("itemId"))),
+                )
             return
         if method == "serverRequest/resolved":
             for key, req in list(self.pending.items()):
@@ -565,6 +700,8 @@ class ThreadState:
                 self.rerouted_model = None
                 self.metadata["status"] = {"type": "active", "activeFlags": []}
         elif method in ("item/started", "item/completed"):
+            if p.get("turnId"):
+                self.remember_approval_item(p["turnId"], p.get("item", {}))
             item = display_item(p.get("item", {}), p)
             if item and p.get("turnId"):
                 old = next(

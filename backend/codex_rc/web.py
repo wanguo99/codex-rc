@@ -885,6 +885,9 @@ def create_app(
             async with read_slot(identity, ident):
                 scope = await manager.read_scope(ident)
                 return scope.state.detail(itemLimit, view == "messages")
+        if manager.approval_recovery_candidates(live):
+            async with read_slot(identity, ident):
+                await manager.recover_approval_contexts(live)
         return live.detail(itemLimit, view == "messages")
 
     @app.post("/api/v1/threads/{ident}/fork", response_model=OperationResponse)
@@ -943,8 +946,11 @@ def create_app(
     @app.get("/api/v1/threads/{ident}/interactions", response_model=InteractionsResponse)
     @app.get("/api/threads/{ident}/requests")
     async def requests(ident: str, request: Request):
-        require_auth(request)
+        identity = require_auth(request)
         state = thread(ident)
+        if manager.approval_recovery_candidates(state):
+            async with read_slot(identity, ident):
+                await manager.recover_approval_contexts(state)
         return {"pending": state.public_pending(), "needsAttention": state.summary()["needsAttention"]}
 
     @app.get("/api/v1/threads/{ident}/turns", response_model=TranscriptPage)

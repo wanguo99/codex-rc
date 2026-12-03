@@ -17,6 +17,7 @@ from .domain import (
     TRANSCRIPT_PAGE_SIZE,
     TRANSCRIPT_PAGE_BYTES,
     budget_item,
+    approval_item,
     json_bytes,
     CHAT_ITEM_TYPES,
     ACTIVITY_ITEM_TYPES,
@@ -676,6 +677,7 @@ class SessionManager:
                         s.pending_uncertain or s.pending or s.metadata.get("status", {}).get("activeFlags")
                     )
                     s.pending.clear()
+                    s.approval_items.clear()
                     s.event_seq = 0
                 self.changed()
                 if self.rpc is not None:
@@ -996,6 +998,104 @@ class SessionManager:
                 {"threadId": ident, "turnId": expected},
                 **({"before_send": before_send} if before_send else {}),
             )
+
+    def approval_recovery_candidates(self, s: ThreadState) -> list[tuple[Pending, str]]:
+        if (
+            not s.attached
+            or s.pending_uncertain
+            or not self.connected
+            or not self.rpc
+            or self.states.get(s.id) is not s
+        ):
+            return []
+        # Limit per-read work and retry failed/unavailable reads with a cooldown.
+        candidates = []
+        for req in s.pending.values():
+            p = req.params
+            if (
+                req.submitted
+                or req.context_retry_at > monotonic()
+                or req.public().get("contextIssue") != "missing"
+                or p.get("threadId") != s.id
+                or not isinstance(p.get("turnId"), str)
+                or not p["turnId"]
+                or not isinstance(p.get("itemId"), str)
+                or not p["itemId"]
+            ):
+                continue
+            if req.method == "item/fileChange/requestApproval":
+                expected = "fileChange"
+            elif (
+                req.method == "item/commandExecution/requestApproval"
+                and p.get("kind", "command") == "command"
+                and p.get("approvalId") is None
+                and p.get("networkApprovalContext") is None
+                and isinstance(p.get("command"), str)
+                and p.get("cwd") is None
+            ):
+                expected = "commandExecution"
+            else:
+                continue
+            candidates.append((req, expected))
+            if len(candidates) == 4:
+                break
+
+        return candidates
+
+    async def recover_approval_contexts(self, s: ThreadState) -> None:
+        """Read only the actual pending item's missing context, never a different command."""
+        candidates = self.approval_recovery_candidates(s)
+        if not candidates:
+            return
+        rpc = self.rpc
+        epoch = self.epoch
+
+        def current():
+            return (
+                self.epoch == epoch
+                and self.connected
+                and self.rpc is rpc
+                and self.states.get(s.id) is s
+                and s.attached
+                and not s.pending_uncertain
+            )
+
+        for req, expected in candidates:
+            if not current():
+                raise Conflict("会话状态已变化。")
+            if s.pending.get(req.key) is not req or req.submitted or req.context_retry_at > monotonic():
+                continue
+            p = req.params
+            previous = req.item_context
+            req.context_retry_at = monotonic() + 5
+            try:
+                result = await rpc.call(
+                    "thread/items/read",
+                    {"threadId": s.id, "turnId": p["turnId"], "itemIds": [p["itemId"]]},
+                    timeout=2,
+                )
+            except (RpcError, TimeoutError, ConnectionError):
+                if not current():
+                    raise Conflict("会话状态已变化。") from None
+                continue
+            if not current():
+                raise Conflict("会话状态已变化。")
+            if s.pending.get(req.key) is not req or req.submitted or req.item_context is not previous:
+                continue
+            matching = [
+                entry["item"]
+                for entry in result.get("data", [])
+                if entry.get("turnId") == p["turnId"]
+                and isinstance(entry.get("item"), dict)
+                and entry["item"].get("id") == p["itemId"]
+                and entry["item"].get("type") == expected
+            ]
+            if len(matching) == 1:
+                context = approval_item(matching[0])
+                if context is not None:
+                    req.item_context = context
+                    if req.public().get("contextIssue") != "missing":
+                        self.changed()
 
     async def answer(
         self,

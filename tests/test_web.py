@@ -274,6 +274,54 @@ class WebTests(unittest.TestCase):
         )
         self.manager.history.assert_awaited_once_with("test", "fixture")
 
+    def test_pending_file_context_recovered_by_scoped_quick_read(self):
+        self.login()
+        s = self.manager.states["test"]
+        s.attached = True
+        self.manager.connected = True
+        self.manager.rpc = AsyncMock()
+        self.manager.rpc.call.return_value = {
+            "data": [
+                {
+                    "turnId": "turn",
+                    "item": {
+                        "id": "item",
+                        "type": "fileChange",
+                        "changes": [{"path": "example.txt", "kind": {"type": "add"}, "diff": "+fixture"}],
+                    },
+                }
+            ]
+        }
+        s.apply(
+            {
+                "id": 42,
+                "method": "item/fileChange/requestApproval",
+                "params": {
+                    "threadId": "test",
+                    "turnId": "turn",
+                    "itemId": "item",
+                },
+            }
+        )
+        self.assertTrue(s.public_pending()[0]["contextIncomplete"])
+        response = self.client.get("/api/v1/threads/test/interactions")
+        self.assertEqual(response.status_code, 200)
+        pending = response.json()["pending"][0]
+        self.assertIn("accept", pending["options"])
+        self.assertIn("+fixture", pending["diff"])
+        self.assertEqual(pending["fileChanges"], "新增 example.txt")
+        self.manager.rpc.call.assert_awaited_once_with(
+            "thread/items/read",
+            {
+                "threadId": "test",
+                "turnId": "turn",
+                "itemIds": ["item"],
+            },
+            timeout=2,
+        )
+        self.assertEqual(self.client.get("/api/v1/threads/test?view=messages").json()["pending"][0], pending)
+        self.manager.rpc.respond.assert_not_called()
+
     def test_cold_catalog_and_transcript_without_resume(self):
         self.manager.states.clear()
         self.manager.connected = self.manager.synchronized = True

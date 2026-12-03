@@ -1780,16 +1780,16 @@ try {
       method: 'item/commandExecution/requestApproval',
       title: '命令执行审批',
       reason: 'fixture',
-      command: 'printf first',
+      command: 'printf first\n' + 'printf fixture\n'.repeat(1500) + '# context-end',
       options: ['accept', 'cancel'],
       submitted: false,
     },
     {
       key: 'second-quick',
       method: 'item/commandExecution/requestApproval',
-      title: '命令执行审批',
-      reason: 'fixture',
-      command: 'printf second',
+      title: '网络访问审批',
+      networkContext: { host: 'example.invalid', protocol: 'https' },
+      reason: 'printf second',
       options: ['cancel'],
       submitted: false,
     },
@@ -1799,6 +1799,18 @@ try {
   await dialog.locator('.request-card').first().getByRole('button', { name: '折叠请求' }).click()
   assert.equal(await dialog.locator('.request-card').first().locator('.option-list').isVisible(), false)
   await dialog.locator('.request-card').first().getByRole('button', { name: '展开请求' }).click()
+  assert.ok(
+    (await dialog.locator('.request-card').first().locator('.request-code').innerText()).endsWith(
+      '# context-end',
+    ),
+  )
+  assert.ok((await dialog.getByText('网络访问审批', { exact: true }).count()) === 1)
+  assert.ok(
+    (await dialog.locator('.request-card').last().locator('.request-code').innerText()).includes(
+      'example.invalid',
+    ),
+  )
+  assert.equal(await dialog.locator('.request-card .error').count(), 0)
   const firstOptions = dialog.locator('.request-card').first().locator('.option-list')
   await firstOptions.press('ArrowUp')
   await firstOptions.press('Enter')

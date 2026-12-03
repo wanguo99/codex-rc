@@ -356,13 +356,142 @@ class StateTests(unittest.TestCase):
 
     def test_quick_pending_includes_file_change_context_without_history(self):
         s = ThreadState(T, metadata())
-        s.put_item("turn", {"id": "file", "type": "fileChange", "text": "example.py", "output": "+example"})
-        s.pending["key"] = Pending(
-            "key", 7, "item/fileChange/requestApproval", {"turnId": "turn", "itemId": "file"}
+        item = {
+            "id": "file",
+            "type": "fileChange",
+            "changes": [
+                {
+                    "path": "example.py",
+                    "kind": {"type": "update", "move_path": "renamed.py"},
+                    "diff": "+example",
+                },
+                {"path": "empty.txt", "kind": {"type": "add"}, "diff": ""},
+            ],
+        }
+        s.apply({"method": "item/started", "params": {"turnId": "turn", "item": item}})
+        s.apply(
+            {
+                "id": 7,
+                "method": "item/fileChange/requestApproval",
+                "params": {"threadId": T, "turnId": "turn", "itemId": "file"},
+            }
         )
         public = s.public_pending()[0]
-        self.assertEqual(public["fileChanges"], "example.py")
-        self.assertEqual(public["diff"], "+example")
+        self.assertEqual(public["fileChanges"], "修改 example.py → renamed.py\n新增 empty.txt")
+        self.assertIn("+example", public["diff"])
+        self.assertIn("accept", public["options"])
+        self.assertNotIn("contextIncomplete", public)
+
+    def test_full_long_approval_independent_of_chat_preview(self):
+        s = ThreadState(T, metadata())
+        command = "printf fixture\n" * 2000
+        req = Pending(
+            "key",
+            1,
+            APPROVAL,
+            {
+                "command": command,
+                "cwd": "/fixture",
+                "reason": "fixture reason " * 400,
+                "availableDecisions": ["accept", "decline"],
+            },
+        )
+        s.pending[req.key] = req
+        public = s.public_pending()[0]
+        self.assertEqual(public["command"], command)
+        self.assertEqual(public["reason"], req.params["reason"])
+        self.assertEqual(req.response("accept", None), {"decision": "accept"})
+        self.assertNotIn("contextIncomplete", public)
+
+    def test_approval_context_regular_item_only(self):
+        s = ThreadState(T, metadata())
+        item = {"id": "item", "type": "commandExecution", "command": "printf fixture", "cwd": "/fixture"}
+        s.apply({"method": "item/started", "params": {"turnId": "turn", "item": item}})
+        params = {"threadId": T, "turnId": "turn", "itemId": "item", "command": "printf fixture"}
+        for index, (extra, allowed) in enumerate(
+            [
+                ({}, True),
+                ({"command": None}, False),
+                ({"command": "different"}, False),
+                ({"approvalId": "callback"}, False),
+                ({"kind": "writeStdin"}, False),
+                ({"kind": "humanCommand"}, False),
+                ({"turnId": "other"}, False),
+                ({"kind": "unknown"}, False),
+            ]
+        ):
+            with self.subTest(extra=extra):
+                s.apply({"id": index, "method": APPROVAL, "params": params | extra})
+                req = list(s.pending.values())[-1]
+                self.assertEqual("accept" in req.public()["options"], allowed)
+                if allowed:
+                    self.assertEqual(req.public()["cwd"], "/fixture")
+                    self.assertEqual(req.response("accept", None), {"decision": "accept"})
+                else:
+                    with self.assertRaises(Conflict):
+                        req.response("accept", None)
+        # A subsequent wrong-type item may not turn the matching ID into usable context.
+        s.apply(
+            {
+                "method": "item/started",
+                "params": {
+                    "turnId": "turn",
+                    "item": {"id": "item", "type": "agentMessage", "text": "fixture"},
+                },
+            }
+        )
+        self.assertNotIn("accept", list(s.pending.values())[0].public()["options"])
+
+    def test_network_prompt_has_its_own_context(self):
+        p = Pending(
+            "key",
+            1,
+            APPROVAL,
+            {
+                "networkApprovalContext": {"host": "example.invalid", "protocol": "https"},
+                "availableDecisions": ["accept", "acceptForSession", "decline"],
+            },
+        )
+        self.assertEqual(p.public()["title"], "网络访问审批")
+        self.assertEqual(p.public()["options"], ["accept", "decline"])
+        self.assertEqual(p.response("accept", None), {"decision": "accept"})
+        for bad in (
+            {},
+            {"host": "example.invalid"},
+            {"host": "", "protocol": "https"},
+            {"host": "example.invalid", "protocol": "unknown"},
+        ):
+            p.params["networkApprovalContext"] = bad
+            self.assertEqual(p.public()["options"], ["decline"])
+            with self.assertRaises(Conflict):
+                p.response("accept", None)
+
+    def test_file_approval_large_diff_and_late_item(self):
+        s = ThreadState(T, metadata())
+        s.apply(
+            {
+                "id": 2,
+                "method": "item/fileChange/requestApproval",
+                "params": {"threadId": T, "turnId": "turn", "itemId": "file"},
+            }
+        )
+        req = next(iter(s.pending.values()))
+        self.assertNotIn("accept", req.public()["options"])
+        diff = "+fixture\n" * 5000
+        item = {
+            "type": "fileChange",
+            "id": "file",
+            "changes": [{"path": "fixture.txt", "diff": diff, "kind": {"type": "add"}}],
+        }
+        s.apply({"method": "item/started", "params": {"turnId": "turn", "item": item}})
+        self.assertTrue(s.turns["turn"]["items"][0]["truncatedOutput"])
+        self.assertTrue(req.public()["diff"].endswith(diff))
+        self.assertEqual(req.response("accept", None), {"decision": "accept"})
+        item["changes"][0]["diff"] = "字" * 100000
+        s.apply({"method": "item/started", "params": {"turnId": "turn", "item": item}})
+        self.assertEqual(req.public()["contextIssue"], "oversize")
+        with self.assertRaises(Conflict):
+            req.response("accept", None)
 
 
 class IntegrationTests(unittest.IsolatedAsyncioTestCase):
@@ -453,6 +582,77 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ScanTests(unittest.IsolatedAsyncioTestCase):
+    async def test_recover_approval_exact_scope_and_recheck_before_send(self):
+        from unittest.mock import AsyncMock
+
+        m = SessionManager(Path("/unused"))
+        s = m.states[T] = ThreadState(T, metadata(), attached=True)
+        m.connected = True
+        m.rpc = AsyncMock()
+        req = s.pending["fixture"] = Pending(
+            "fixture",
+            9,
+            APPROVAL,
+            {"threadId": T, "turnId": "turn", "itemId": "item", "command": "printf fixture"},
+        )
+        item = {"id": "item", "type": "commandExecution", "command": "printf fixture", "cwd": "/fixture"}
+        m.rpc.call.return_value = {"data": [{"turnId": "other", "item": item}]}
+        await m.recover_approval_contexts(s)
+        self.assertNotIn("accept", req.public()["options"])
+        self.assertEqual(m.rpc.call.await_count, 1)
+        await m.recover_approval_contexts(s)
+        self.assertEqual(m.rpc.call.await_count, 1)  # bounded cooldown
+        req.context_retry_at = 0
+        m.rpc.call.return_value = {"data": [{"turnId": "turn", "item": item}]}
+        await m.recover_approval_contexts(s)
+        m.rpc.call.assert_awaited_with(
+            "thread/items/read", {"threadId": T, "turnId": "turn", "itemIds": ["item"]}, timeout=2
+        )
+        self.assertEqual(req.public()["cwd"], "/fixture")
+
+        async def respond(request_id, payload, *, before_send):
+            before_send()
+            self.assertEqual((request_id, payload), (9, {"decision": "accept"}))
+
+        m.rpc.respond.side_effect = respond
+        await m.answer(T, req.key, "accept", None)
+        self.assertTrue(req.submitted)
+
+    async def test_pending_resolved_during_context_read(self):
+        from unittest.mock import AsyncMock
+
+        m = SessionManager(Path("/unused"))
+        s = m.states[T] = ThreadState(T, metadata(), attached=True)
+        m.connected = True
+        m.rpc = AsyncMock()
+        req = s.pending["fixture"] = Pending(
+            "fixture",
+            9,
+            "item/fileChange/requestApproval",
+            {"threadId": T, "turnId": "turn", "itemId": "file"},
+        )
+
+        async def read(*args, **kwargs):
+            s.pending.clear()
+            return {
+                "data": [
+                    {
+                        "turnId": "turn",
+                        "item": {
+                            "id": "file",
+                            "type": "fileChange",
+                            "changes": [{"path": "fixture", "diff": "+fixture", "kind": {"type": "add"}}],
+                        },
+                    }
+                ]
+            }
+
+        m.rpc.call.side_effect = read
+        await m.recover_approval_contexts(s)
+        self.assertIsNone(req.item_context)
+        self.assertEqual(s.public_pending(), [])
+        m.rpc.respond.assert_not_called()
+
     async def test_terminal_resolution_while_waiting_for_response_send_lock(self):
         from unittest.mock import AsyncMock
 

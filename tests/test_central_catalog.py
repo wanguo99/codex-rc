@@ -366,8 +366,11 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
                     42,
                     "item/commandExecution/requestApproval",
                     {
-                        "command": "printf fixture",
-                        "cwd": "/fixture",
+                        **(
+                            {"networkApprovalContext": {"host": "example.invalid", "protocol": "https"}}
+                            if name == "alpha"
+                            else {"command": "printf fixture", "cwd": "/fixture"}
+                        ),
                         "availableDecisions": ["accept", "decline"],
                     },
                 )
@@ -378,6 +381,9 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         first, second = [(await self.a.get(base + "/interactions")).json() for base in bases]
         key, other_key = first["pending"][0]["key"], second["pending"][0]["key"]
         self.assertNotEqual(key, other_key)
+        self.assertEqual(first["pending"][0]["title"], "网络访问审批")
+        self.assertNotIn("contextIncomplete", first["pending"][0])
+        self.assertEqual(first["pending"][0]["options"], ["accept", "decline"])
         self.assertEqual((await self.b.get(bases[0] + "/interactions")).status_code, 404)
         catalog = (await self.a.get("/api/v2/targets/" + alpha + "/threads")).json()
         self.assertTrue(catalog["threads"][0]["needsAttention"])
