@@ -130,6 +130,16 @@ def item_timing(*sources: dict) -> dict:
     return result
 
 
+def message_time(item: dict, envelope: dict | None = None) -> float | None:
+    """User send time or agent receive time, never command/turn activity time."""
+    typ = item.get("type")
+    if typ not in CHAT_ITEM_TYPES:
+        return None
+    timing = item_timing(item, envelope or {})
+    preferred = ("startedAtMs", "completedAtMs") if typ == "userMessage" else ("completedAtMs", "startedAtMs")
+    return next((timing[key] / 1000 for key in preferred if key in timing), None)
+
+
 def merge_item_timing(old: dict, new: dict) -> dict:
     # Historical detail and live deltas often omit timing. Preserve recorded facts.
     merged = new | item_timing(new, old)
@@ -312,6 +322,7 @@ class ThreadState:
         status = m.get("status") or {"type": "notLoaded"}
         flags = status.get("activeFlags", [])
         last_message = None
+        last_message_at = None
         last_agent_version = None
         activity_at = m.get("updatedAt") or 0
         for turn in reversed(list(self.turns.values())):
@@ -320,6 +331,7 @@ class ThreadState:
                 if item["type"] not in ("userMessage", "agentMessage") or not item.get("text"):
                     continue
                 if last_message is None:
+                    last_message_at = message_time(item)
                     last_message = {
                         "role": "user" if item["type"] == "userMessage" else "agent",
                         "preview": " ".join(item["text"].split())[:160],
@@ -353,6 +365,7 @@ class ThreadState:
             "lastInputAt": self.last_input_at,
             "recencyAt": m.get("recencyAt"),
             "lastMessage": last_message,
+            "lastMessageAt": last_message_at,
             "lastAgentVersion": last_agent_version,
             "status": status.get("type"),
             "flags": flags,

@@ -30,6 +30,31 @@ def metadata(ident=T, status=None):
 
 
 class StateTests(unittest.TestCase):
+    def test_latest_message_time_ignores_tool_and_metadata_activity(self):
+        s = ThreadState(T, metadata())
+        s.put_item(
+            "turn",
+            {
+                "id": "user",
+                "type": "userMessage",
+                "text": "Hello",
+                "startedAtMs": 10001,
+                "completedAtMs": 10002,
+            },
+        )
+        self.assertEqual(s.summary()["lastMessageAt"], 10.001)
+        s.put_item("turn", {"id": "reply", "type": "agentMessage", "text": "Reply", "startedAtMs": 20001})
+        self.assertEqual(s.summary()["lastMessageAt"], 20.001)
+        s.put_item("turn", {"id": "reply", "type": "agentMessage", "text": "Reply", "completedAtMs": 21001})
+        s.put_item(
+            "turn", {"id": "tool", "type": "commandExecution", "text": "fixture", "completedAtMs": 90000}
+        )
+        s.metadata["updatedAt"] = 100
+        self.assertEqual(s.summary()["lastMessageAt"], 21.001)
+        self.assertEqual(s.summary()["lastInputAt"], 10.001)
+        s.put_item("turn", {"id": "next", "type": "agentMessage", "text": "Unknown time"})
+        self.assertIsNone(s.summary()["lastMessageAt"])
+
     def test_individual_item_times_survive_live_delta_and_late_start(self):
         s = ThreadState(T, metadata())
         for entry in chat_entries()[:2]:
@@ -699,6 +724,51 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
         m.connected = True
         return m
 
+    async def test_latest_message_time_cold_read_is_bounded_and_scoped(self):
+        m = self.manager(frozenset({T}))
+        calls = []
+
+        async def rpc(method, params):
+            calls.append((method, params))
+            if method == "thread/list":
+                self.assertTrue(params["currentAccountOnly"])
+                self.assertEqual(params["includedThreadIds"], [T])
+                return {"data": [metadata(T, {"type": "notLoaded"})]}
+            self.assertEqual(method, "thread/items/list")
+            self.assertTrue(params["deferOutput"])
+            if not params.get("cursor"):
+                return {
+                    "data": [
+                        {
+                            "item": {"id": "tool", "type": "commandExecution", "command": "fixture"},
+                            "completedAtMs": 99000,
+                        }
+                    ],
+                    "nextCursor": "older",
+                }
+            return {
+                "data": [
+                    {
+                        "item": {"id": "msg", "type": "agentMessage", "text": "Fixture"},
+                        "startedAtMs": 2000,
+                        "completedAtMs": 3001,
+                    }
+                ]
+            }
+
+        m.rpc.call.side_effect = rpc
+        self.assertEqual(await m.last_message_time(T), {"lastMessageAt": 3.001})
+        self.assertEqual(
+            [method for method, _ in calls], ["thread/list", "thread/items/list", "thread/items/list"]
+        )
+        self.assertNotIn(T, m.states)
+        with self.assertRaises(KeyError):
+            await m.last_message_time(OTHER)
+        self.assertEqual(len(calls), 3)
+        calls.clear()
+        self.assertEqual(await m.last_message_time(T, archived=True), {"lastMessageAt": 3.001})
+        self.assertTrue(calls[0][1]["archived"])
+
     async def test_saved_list_only_current_account_inactive_roots_and_search(self):
         m = self.manager()
         saved = metadata("saved", {"type": "notLoaded"})
@@ -820,8 +890,12 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["thread"]["attached"])
         self.assertEqual(result["thread"]["status"], "idle")
         self.assertEqual(list(m.states[T].turns), ["old-turn"])
-        self.assertEqual(m.rpc.call.call_args.args[0], "thread/list")
-        self.assertEqual(m.rpc.call.call_args.args[1]["includedThreadIds"], [T])
+        self.assertEqual(m.rpc.call.call_args_list[0].args[0], "thread/list")
+        self.assertEqual(m.rpc.call.call_args_list[0].args[1]["includedThreadIds"], [T])
+        self.assertEqual(
+            m.rpc.call.call_args_list[1].args,
+            ("thread/items/read", {"threadId": T, "turnId": "old-turn", "itemIds": ["old-item"]}),
+        )
         method, params = m.rpc.request.call_args.args
         self.assertEqual(method, "thread/resume")
         self.assertEqual(set(params), {"threadId", "excludeTurns", "initialTurnsPage"})
@@ -830,7 +904,7 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
         m.rpc.request.assert_awaited_once()
         with self.assertRaises(KeyError):
             await m.resume_saved(OTHER)
-        self.assertEqual(m.rpc.call.await_count, 2)
+        self.assertEqual(m.rpc.call.await_count, 3)
 
     async def test_unauthorized_or_failed_resume_does_not_leave_phantom_thread(self):
         m = self.manager()

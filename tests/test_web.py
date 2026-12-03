@@ -327,6 +327,15 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.manager.states, {})
         self.manager.rpc.request.assert_not_awaited()
 
+    def test_message_time_requires_auth_scope_and_returns_only_time(self):
+        self.manager.last_message_time = AsyncMock(return_value={"lastMessageAt": 123.456})
+        path = "/api/v1/threads/test/message-time"
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.login()
+        self.assertEqual(self.client.get("/api/v1/threads/other/message-time").status_code, 404)
+        self.assertEqual(self.client.get(path + "?archived=true").json(), {"lastMessageAt": 123.456})
+        self.manager.last_message_time.assert_awaited_once_with("test", archived=True)
+
     def test_transcript_pages_require_scope_and_limit(self):
         self.manager.transcript = AsyncMock(return_value={"turns": [], "nextCursor": "next"})
         path = "/api/v1/threads/test/transcript"

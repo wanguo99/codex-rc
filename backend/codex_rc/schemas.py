@@ -24,6 +24,7 @@ class ThreadSummary(BaseModel):
     contextRemainingPercent: int | None = None
     updatedAt: int | float
     lastInputAt: float | None = None
+    lastMessageAt: float | None = None
     recencyAt: float | None = None
     lastMessage: Preview | None = None
     lastAgentVersion: str | None = None
@@ -104,6 +105,10 @@ class ErrorResponse(BaseModel):
     detail: str
     code: str
     requestId: str
+
+
+class MessageTimeResponse(BaseModel):
+    lastMessageAt: float | None = None
 
 
 class SavedPage(BaseModel):

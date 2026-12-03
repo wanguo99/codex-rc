@@ -122,6 +122,7 @@ try {
     fixtureAuthenticated = true,
     sshInitializations = 0
   const workspaceItems = [{ id: 'workspace-fixture', name: 'Fixture project', cwd: '/fixture/project' }]
+  const fixtureMessageAt = Math.floor(Date.now() / 1000) - 120
   const meta = (id, title, marker) => ({
     id,
     title,
@@ -129,6 +130,7 @@ try {
     model: 'fixture',
     updatedAt: Math.floor(Date.now() / 1000),
     lastInputAt: id === 'one' ? 200 : id === 'two' ? 100 : 50,
+    lastMessageAt: fixtureMessageAt,
     source: 'cli',
     status: 'idle',
     flags: [],
@@ -214,6 +216,7 @@ try {
     attached: false,
     canSend: false,
     lastInputAt: null,
+    lastMessageAt: null,
     recencyAt: 25,
     turns: [
       {
@@ -242,6 +245,7 @@ try {
     ...meta('saved-two', 'Saved session beta', null),
     cwd: '/fixture/history/project/',
     lastInputAt: null,
+    lastMessageAt: null,
     recencyAt: 20,
     status: 'notLoaded',
     attached: false,
@@ -358,6 +362,8 @@ try {
         catalogRevision,
         usageRevision: revision,
       }
+    } else if (/^\/api\/v1\/threads\/[^/]+\/message-time$/.test(path)) {
+      data = { lastMessageAt: path.includes('saved-one') ? fixtureMessageAt - 600 : null }
     } else if (path === '/api/v1/threads/scan' && req.method() === 'POST') {
       if (!threads.includes(third)) threads.push(third)
       invalidate()
@@ -879,6 +885,14 @@ try {
     throw error
   }
   await row('Saved session alpha').waitFor()
+  const liveClock = row('Session one').locator('.time time')
+  assert.equal(await liveClock.getAttribute('datetime'), new Date(fixtureMessageAt * 1000).toISOString())
+  const coldClock = row('Saved session alpha').locator('.time time')
+  await coldClock.waitFor()
+  assert.equal(
+    await coldClock.getAttribute('datetime'),
+    new Date((fixtureMessageAt - 600) * 1000).toISOString(),
+  )
   const layoutToggle = page.getByRole('group', { name: '会话显示方式' })
   assert.deepEqual(
     (await layoutToggle.getByRole('button').allTextContents()).map((label) => label.trim()),
@@ -929,9 +943,14 @@ try {
   third.updatedAt = Date.now() / 1000 + 999
   third.lastAgentVersion = 'new-agent'
   third.lastMessage = { role: 'agent', preview: 'Agent output does not reorder' }
+  third.lastMessageAt = fixtureMessageAt + 30
   invalidate()
   await row('Session three').getByText('Agent output does not reorder').waitFor()
   assert.deepEqual(await idsInOrder(), ['two', 'one', 'three'])
+  assert.equal(
+    await row('Session three').locator('.time time').getAttribute('datetime'),
+    new Date((fixtureMessageAt + 30) * 1000).toISOString(),
+  )
   third.needsAttention = true
   third.pendingCount = 1
   invalidate()

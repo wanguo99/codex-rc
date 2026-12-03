@@ -37,6 +37,7 @@ from .domain import (
     has_activity,
     item_field,
     item_timing,
+    message_time,
 )
 
 __all__ = [
@@ -154,7 +155,7 @@ class SessionManager:
             raise KeyError(ident)
         return s
 
-    async def read_scope(self, ident: str) -> ReadScope:
+    async def read_scope(self, ident: str, *, archived: bool = False) -> ReadScope:
         """Authorize a read without subscribing to, or waking, a saved thread."""
         if not self.allowed(ident):
             raise KeyError(ident)
@@ -163,11 +164,13 @@ class SessionManager:
             live = self.require(ident)
         except KeyError:
             live = None
-        if live is not None and live.metadata.get("status", {}).get("type") != "notLoaded":
+        if not archived and live is not None and live.metadata.get("status", {}).get("type") != "notLoaded":
             return ReadScope(live, epoch, removed, True)
         rpc = self.ensure_connected()
         params = self.saved_params(ident=ident)
         params["useStateDbOnly"] = True
+        if archived:
+            params["archived"] = True
         result = await rpc.call("thread/list", params)
         if epoch != self.epoch or removed != self.removed_at.get(ident, 0):
             raise Conflict("会话状态已变化。")
@@ -293,32 +296,33 @@ class SessionManager:
                 )
             if self.states.get(s.id) is not s or self.epoch != epoch:
                 return
-            # The latest historical user item may be a steer within a long
-            # turn. Read that one scoped entry for its actual input timestamp.
-            latest_input = next(
-                (
-                    (turn["id"], item)
-                    for turn in page.get("data", [])
-                    for item in reversed(turn.get("items", []))
-                    if item.get("type") == "userMessage" and item.get("id")
-                ),
-                None,
-            )
-            if latest_input and not item_timing(latest_input[1]):
-                turn_id, item = latest_input
+            # Turn snapshots can omit per-item timestamps. Read only the latest
+            # message and latest user item (which may be a steer) for exact times.
+            newest = [
+                (turn["id"], item)
+                for turn in page.get("data", [])
+                for item in reversed(turn.get("items", []))
+                if item.get("type") in CHAT_ITEM_TYPES and item.get("id") and item_field(item, "text")
+            ]
+            latest_by_turn: dict[str, dict] = {}
+            for candidate in (
+                next(iter(newest), None),
+                next((x for x in newest if x[1]["type"] == "userMessage"), None),
+            ):
+                if candidate and not item_timing(candidate[1]):
+                    turn_id, item = candidate
+                    latest_by_turn.setdefault(turn_id, {})[item["id"]] = item
+            for turn_id, items in latest_by_turn.items():
                 try:
                     timing = await self.rpc.call(
-                        "thread/items/read", {"threadId": s.id, "turnId": turn_id, "itemIds": [item["id"]]}
+                        "thread/items/read", {"threadId": s.id, "turnId": turn_id, "itemIds": list(items)}
                     )
                     for entry in timing.get("data", []):
-                        if (
-                            entry.get("turnId") == turn_id
-                            and (entry.get("item") or {}).get("id") == item["id"]
-                        ):
-                            item.update(item_timing(entry))
-                            break
+                        ident = (entry.get("item") or {}).get("id")
+                        if entry.get("turnId") == turn_id and ident in items:
+                            items[ident].update(item_timing(entry))
                 except RpcError:
-                    # Older backends may lack item timing; turn-start fallback is stable.
+                    # Older versions may not supply individual message timing.
                     pass
             if self.states.get(s.id) is not s or self.epoch != epoch:
                 return
@@ -677,6 +681,32 @@ class SessionManager:
                     item["truncatedOutput"] = True
                 items.append(budget_item(item, 50))
         return {"items": items, "nextCursor": result.get("nextCursor")}
+
+    async def last_message_time(self, ident: str, *, archived: bool = False) -> dict:
+        """Bounded timestamp-only history lookup; never attach or resume a thread."""
+        scope = await self.read_scope(ident, archived=archived)
+        if scope.live:
+            known = scope.state.summary()["lastMessageAt"]
+            if known is not None:
+                return {"lastMessageAt": known}
+        rpc = self.ensure_connected()
+        cursor = None
+        seen = set()
+        for _ in range(3):
+            params = {"threadId": ident, "sortDirection": "desc", "limit": 20, "deferOutput": True}
+            if cursor:
+                params["cursor"] = cursor
+            result = await rpc.call("thread/items/list", params)
+            self.validate_read(scope)
+            for entry in result.get("data", []):
+                item = entry.get("item") or {}
+                if item.get("type") in CHAT_ITEM_TYPES and item_field(item, "text"):
+                    return {"lastMessageAt": message_time(item, entry)}
+            cursor = result.get("nextCursor")
+            if not cursor or cursor in seen:
+                break
+            seen.add(cursor)
+        return {"lastMessageAt": None}
 
     async def transcript(
         self,

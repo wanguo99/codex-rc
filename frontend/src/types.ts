@@ -7,6 +7,7 @@ export interface ThreadSummary {
   model: string | null
   updatedAt: number
   lastInputAt?: number | null
+  lastMessageAt?: number | null
   recencyAt?: number | null
   reasoningEffort?: string | null
   modelProvider?: string | null

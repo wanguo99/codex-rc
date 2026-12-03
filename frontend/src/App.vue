@@ -6,6 +6,7 @@ import DevicesPanel from './DevicesPanel.vue'
 import LifecycleDialog from './LifecycleDialog.vue'
 import StatusBar from './StatusBar.vue'
 import SessionRow from './SessionRow.vue'
+import SessionClock from './SessionClock.vue'
 import GroupHeader from './GroupHeader.vue'
 import { buildSessionSections, directoryGroups, directoryId, collapseKey } from './sessionGroups'
 import AppearancePanel from './AppearancePanel.vue'
@@ -497,6 +498,50 @@ const rankById = computed(() => new Map(prefs.value.manualOrder.map((id, index) 
 function sessionTime(t: ThreadSummary) {
   return t.lastInputAt ?? (t.status === 'notLoaded' ? (t.recencyAt ?? 0) : 0)
 }
+// Looking up historical timestamps is lazy, serial and scoped. No transcript
+// text is fetched by the browser merely to decorate the session directory.
+const messageTimes = new Map<string, Promise<number | null>>()
+let messageTimeTail = Promise.resolve()
+let messageTimeAbort = new AbortController()
+function resetMessageTimes() {
+  messageTimeAbort.abort()
+  messageTimeAbort = new AbortController()
+  messageTimes.clear()
+  messageTimeTail = Promise.resolve()
+}
+watch(() => state.value.epoch, resetMessageTimes)
+function lookupMessageTime(thread: ThreadSummary, archived = false): Promise<number | null> {
+  if (!authenticated.value || !state.value.connected) return Promise.resolve(null)
+  const key = JSON.stringify([thread.id, archived, thread.updatedAt, thread.recencyAt])
+  const previous = messageTimes.get(key)
+  if (previous) return previous
+  const started = authEpoch,
+    epoch = state.value.epoch,
+    signal = messageTimeAbort.signal
+  const job = messageTimeTail.then(async () => {
+    if (signal.aborted || started !== authEpoch || epoch !== state.value.epoch || !state.value.connected) {
+      if (!signal.aborted && started === authEpoch && epoch === state.value.epoch) messageTimes.delete(key)
+      return null
+    }
+    try {
+      const result = await api<import('./api').ApiSchema<'MessageTimeResponse'>>(
+        `/api/v1/threads/${encodeURIComponent(thread.id)}/message-time${archived ? '?archived=true' : ''}`,
+        undefined,
+        signal,
+      )
+      return signal.aborted || started !== authEpoch || epoch !== state.value.epoch
+        ? null
+        : (result.lastMessageAt ?? null)
+    } catch {
+      if (!signal.aborted) messageTimes.delete(key)
+      return null
+    }
+  })
+  messageTimeTail = job.then(() => {})
+  messageTimes.set(key, job)
+  if (messageTimes.size > 512) messageTimes.delete(messageTimes.keys().next().value!)
+  return job
+}
 function compareInput(a: ThreadSummary, b: ThreadSummary) {
   const left = sessionTime(a)
   const right = sessionTime(b)
@@ -860,6 +905,7 @@ function setLoggedOut() {
   resetQuota()
   notificationTarget = null
   authEpoch++
+  resetMessageTimes()
   preferenceSync.reset()
   clearOperations()
   permissions.value = []
@@ -2407,7 +2453,13 @@ function queuedDone(text: string) {
             <span class="avatar saved-avatar">{{ initials(t) }}</span>
             <div class="saved-text">
               <strong :title="t.title">{{ t.title }}</strong><small :title="t.cwd"
-                >{{ project(t.cwd) }} · {{ formatTime(t.updatedAt) }}</small
+                >{{ project(t.cwd) }} ·
+                <SessionClock
+                  :thread="t"
+                  :ready="state.connected"
+                  :scope="state.epoch ?? ''"
+                  :archived="filter === 'archived'"
+                  :lookup="lookupMessageTime" /></small
               ><span class="saved-state">已归档</span>
             </div>
           </div>
@@ -2471,7 +2523,9 @@ function queuedDone(text: string) {
               :initials="initials(t)"
               :project="directoryLabel(t.cwd)"
               :status-text="statusText(t)"
-              :time="formatTime(sessionTime(t))"
+              :clock-ready="state.connected"
+              :clock-scope="state.epoch ?? ''"
+              :lookup-time="lookupMessageTime"
               :menu-open="rowMenu === t.id && menuSource === 'list'"
               :reorderable="reorderable(t)"
               :dragging="sessionDrag?.source === t.id"

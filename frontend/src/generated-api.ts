@@ -571,6 +571,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/threads/{ident}/message-time': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Thread Message Time */
+    get: operations['thread_message_time_api_v1_threads__ident__message_time_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/threads/{ident}/messages': {
     parameters: {
       query?: never
@@ -1119,6 +1136,11 @@ export interface components {
       /** Text */
       text: string
     }
+    /** MessageTimeResponse */
+    MessageTimeResponse: {
+      /** Lastmessageat */
+      lastMessageAt?: number | null
+    }
     /** ModelView */
     ModelView: {
       /** Defaultreasoningeffort */
@@ -1501,6 +1523,8 @@ export interface components {
       /** Lastinputat */
       lastInputAt?: number | null
       lastMessage?: components['schemas']['Preview'] | null
+      /** Lastmessageat */
+      lastMessageAt?: number | null
       /** Model */
       model?: string | null
       /** Modelprovider */
@@ -1566,6 +1590,8 @@ export interface components {
       /** Lastinputat */
       lastInputAt?: number | null
       lastMessage?: components['schemas']['Preview'] | null
+      /** Lastmessageat */
+      lastMessageAt?: number | null
       /** Model */
       model?: string | null
       /** Modelprovider */
@@ -5958,6 +5984,120 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ItemContentResponse']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  thread_message_time_api_v1_threads__ident__message_time_get: {
+    parameters: {
+      query?: {
+        archived?: boolean
+      }
+      header?: never
+      path: {
+        ident: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MessageTimeResponse']
         }
       }
       /** @description Bad Request */

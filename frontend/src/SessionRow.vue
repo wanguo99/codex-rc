@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ThreadSummary } from './types'
+import SessionClock from './SessionClock.vue'
 defineProps<{
   thread: ThreadSummary
   selected: boolean
@@ -9,7 +10,9 @@ defineProps<{
   initials: string
   project: string
   statusText: string
-  time: string
+  clockReady: boolean
+  clockScope: string
+  lookupTime: (thread: ThreadSummary, archived?: boolean) => Promise<number | null>
   menuOpen: boolean
   reorderable: boolean
   dragging: boolean
@@ -68,8 +71,8 @@ const emit = defineEmits<{
         ></span
       >
       <span class="row-end"
-        ><span class="time">{{ time }}</span
-        ><span class="row-badges"
+        ><SessionClock :thread="thread" :ready="clockReady" :scope="clockScope" :lookup="lookupTime" />
+        <span class="row-badges"
           ><span v-if="unread" class="unread-dot" aria-label="未读消息"></span
           ><span v-if="thread.needsAttention" class="red-dot big" aria-label="等待交互"></span></span
       ></span>

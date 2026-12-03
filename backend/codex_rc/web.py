@@ -34,6 +34,7 @@ from .schemas import (
     TranscriptPage,
     ActivityPage,
     SavedPage,
+    MessageTimeResponse,
     OperationResponse,
     ErrorResponse,
     HistorySearchPage,
@@ -610,6 +611,12 @@ def create_app(
     ):
         require_auth(request)
         return await manager.saved_threads(cursor, search)
+
+    @app.get("/api/v1/threads/{ident}/message-time", response_model=MessageTimeResponse)
+    async def thread_message_time(ident: str, request: Request, archived: bool = False):
+        identity = require_auth(request)
+        async with read_slot(identity, ident):
+            return await manager.last_message_time(ident, archived=archived)
 
     @app.post("/api/v1/threads/{ident}/resume", response_model=ResumeResponse)
     @app.post("/api/saved-threads/{ident}/resume")
