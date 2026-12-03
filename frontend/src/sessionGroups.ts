@@ -51,11 +51,13 @@ export function directoryGroups(threads: ThreadSummary[]): DirectoryGroup[] {
 }
 
 // The input is already sorted by attention, pin/manual order and last input.
-// A directory never changes position just because Codex produces an update.
+// Group priority and time are computed independently of the within-group pin/manual order.
 export function buildSessionSections(
   threads: ThreadSummary[],
   directories: DirectoryGroup[],
   grouped: boolean,
+  sort: 'recent' | 'oldest',
+  inputTime: (thread: ThreadSummary) => number,
 ): SessionSection[] {
   if (!threads.length) return []
   if (!grouped) return [{ id: 'view', path: '', label: '', kind: 'flat', threads }]
@@ -66,5 +68,22 @@ export function buildSessionSections(
   }))
   const byId = new Map(folders.map((folder) => [folder.id, folder]))
   for (const thread of threads) byId.get(directoryId(thread.cwd))?.threads.push(thread)
-  return folders.filter((folder) => folder.threads.length)
+  const ranked = folders
+    .filter((folder) => folder.threads.length)
+    .map((folder) => {
+      const known = folder.threads.map(inputTime).filter((time) => Number.isFinite(time) && time > 0)
+      const time = known.length ? (sort === 'recent' ? Math.max(...known) : Math.min(...known)) : 0
+      return { folder, time, attention: folder.threads.some((thread) => thread.needsAttention) }
+    })
+  // Stable directory-name ordering is the tie breaker, and unknown time stays
+  // last in either direction. Output/tool events do not participate.
+  return ranked
+    .sort(
+      (a, b) =>
+        Number(b.attention) - Number(a.attention) ||
+        Number(!a.folder.path) - Number(!b.folder.path) ||
+        Number(Boolean(b.time)) - Number(Boolean(a.time)) ||
+        (sort === 'recent' ? b.time - a.time : a.time - b.time),
+    )
+    .map((entry) => entry.folder)
 }

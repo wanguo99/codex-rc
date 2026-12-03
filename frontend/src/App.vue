@@ -22,6 +22,11 @@ import { usePreferencesSync } from './preferencesSync'
 import { useSessionCatalog } from './sessionCatalog'
 import {
   AUTH_EXPIRED,
+  READ_CONNECTION_LOST,
+  confirmReadConnection,
+  resetReadConnection,
+  reportReadConnectionLoss,
+  isTransientReadError,
   request,
   ApiError,
   clearOperations,
@@ -79,9 +84,14 @@ const selected = ref<string | null>(null),
   error = ref('')
 // Read/synchronization failures are transient; never clear a write-operation error on reconnect.
 const syncError = ref('')
+const linkRecovering = ref(false)
+let authRetryPending = false
+let identityChecking = false
+let reconnectThread: string | null = null
+let linkFailureRevision = 0
 let historyReadInterrupted = false
 function isTransportReadError(e: unknown) {
-  return e instanceof ApiError && !e.operationId && (e.status === 0 || e.status >= 500 || e.status === 200)
+  return isTransientReadError(e)
 }
 let draftGeneration = 0
 const templates = ref<string[]>([])
@@ -110,6 +120,7 @@ const wsOnline = ref(false),
   transcriptContent = ref<HTMLElement | null>(null),
   followingLatest = ref(true)
 const awayFromBottom = computed(() => !followingLatest.value)
+let scanTransportInterrupted = false
 const scanBusy = ref(false),
   scanNotice = ref(''),
   scanFailed = ref(false),
@@ -585,7 +596,13 @@ const foldableGroups = computed(
   () => layoutChoiceVisible.value && appearance.value.sessionLayout === 'directory',
 )
 const sections = computed(() =>
-  buildSessionSections(filtered.value, directoryEntries.value, foldableGroups.value),
+  buildSessionSections(
+    filtered.value,
+    directoryEntries.value,
+    foldableGroups.value,
+    appearance.value.sessionSort,
+    sessionTime,
+  ),
 )
 // Directory mode limits ordering to a directory; flat mode can order the
 // full visible list within a priority tier. Neither changes the actual cwd.
@@ -695,6 +712,7 @@ const canSend = computed(() =>
     permitted('message') &&
     current.value?.canSend &&
     state.value.connected &&
+    !linkRecovering.value &&
     !current.value.needsAttention &&
     !selectedCold.value &&
     !sending.value &&
@@ -702,7 +720,13 @@ const canSend = computed(() =>
   ),
 )
 const canDraft = computed(() =>
-  Boolean(permitted('message') && current.value?.canSend && !selectedCold.value && state.value.connected),
+  Boolean(
+    permitted('message') &&
+    current.value?.canSend &&
+    !selectedCold.value &&
+    state.value.connected &&
+    !linkRecovering.value,
+  ),
 )
 const hasOlder = computed(
   () => historyReady.value && Boolean(historyCursor.value || historyPrefix.value.length),
@@ -918,6 +942,10 @@ function setLoggedOut() {
   lifecycleDialog.value = null
   authenticated.value = false
   syncError.value = ''
+  linkRecovering.value = false
+  authRetryPending = false
+  reconnectThread = null
+  resetReadConnection()
   showAppearance.value = false
   mobileRailOpen.value = false
   state.value = { connected: false, revision: 0, restricted: false, threads: [] }
@@ -947,6 +975,7 @@ function setLoggedOut() {
   savedError.value = ''
   resumeBusy.value = null
   scanNotice.value = ''
+  scanTransportInterrupted = false
   closeQuick()
   rowMenu.value = null
   socket?.close()
@@ -956,6 +985,7 @@ function setLoggedOut() {
 async function login() {
   loginBusy.value = true
   error.value = ''
+  let accepted = false
   try {
     await api(
       pairingLogin.value ? '/api/v1/auth/pair' : '/api/v1/auth/login',
@@ -963,12 +993,14 @@ async function login() {
         ? { code: password.value, remember: rememberLogin.value }
         : { password: password.value, remember: rememberLogin.value },
     )
+    accepted = true
     password.value = ''
     await loadIdentity()
     connect()
     await refresh()
   } catch (e) {
-    error.value = (e as Error).message
+    if (accepted && isTransportReadError(e)) authRetryPending = true
+    else error.value = (e as Error).message
   } finally {
     loginBusy.value = false
   }
@@ -979,6 +1011,23 @@ async function logout() {
   } finally {
     setLoggedOut()
   }
+}
+function onReadConnectionLost() {
+  linkFailureRevision++
+  linkRecovering.value = true
+  if (!authenticated.value) {
+    if (authLoading.value) authRetryPending = true
+    return
+  }
+  reconnectThread ??= selected.value
+  syncError.value = '网络连接异常。'
+  state.value = { ...state.value, connected: false }
+  scheduleRefresh()
+}
+function connectionReady() {
+  syncError.value = ''
+  linkRecovering.value = false
+  confirmReadConnection()
 }
 function connect() {
   if (
@@ -991,6 +1040,7 @@ function connect() {
   const s = new WebSocket(`wss://${location.host}/api/v1/events`)
   socket = s
   s.onopen = () => {
+    if (socket !== s || !authenticated.value) return
     wsOnline.value = true
     scheduleRefresh()
   }
@@ -1008,7 +1058,11 @@ function connect() {
     if (socket === s) {
       socket = undefined
       wsOnline.value = false
-      if (authenticated.value && !destroyed) retry = window.setTimeout(connect, 2000)
+      if (authenticated.value && !destroyed) {
+        clearTimeout(retry)
+        retry = window.setTimeout(connect, 2000)
+        scheduleRefresh()
+      }
     }
   }
   s.onerror = () => s.close()
@@ -1032,6 +1086,11 @@ function applyStream(msg: {
   baseRevision?: number
   data: any
 }) {
+  // A stream event alone must not clear a failed HTTP read or re-enable writes.
+  if (linkRecovering.value) {
+    scheduleRefresh()
+    return
+  }
   if (msg.type === 'state.snapshot' && msg.data?.threads && Array.isArray(msg.data.threads)) {
     // A different generation is reconciled through the HTTP snapshot to clear all dependent caches.
     if (state.value.epoch && state.value.epoch !== msg.epoch) {
@@ -1266,12 +1325,17 @@ async function refresh(skipState = false) {
   const epoch = authEpoch
   const generationAtStart = snapshotGeneration
   let stateConfirmed = false
+  let healthy = false
+  let healthyRevision = linkFailureRevision
   let readingThread: string | null = null
   try {
-    let next = skipState ? state.value : normalizeState(await api<WireState>('/api/v1/state'))
+    let next =
+      skipState && !linkRecovering.value ? state.value : normalizeState(await api<WireState>('/api/v1/state'))
+    healthyRevision = linkFailureRevision
     if (next.epoch === state.value.epoch && next.revision < state.value.revision) next = state.value
     if (!authenticated.value || authEpoch !== epoch || generationAtStart !== snapshotGeneration) return
     if (state.value.epoch && next.epoch && state.value.epoch !== next.epoch) {
+      reconnectThread ??= selected.value
       resetQuota()
       resetTranscript()
       resetLibrary()
@@ -1308,11 +1372,10 @@ async function refresh(skipState = false) {
     if (authEpoch !== epoch || generationAtStart !== snapshotGeneration) return
     if (next.epoch === state.value.epoch && next.revision < state.value.revision) next = state.value
     seedUnread(next.threads)
-    const recovered = next.connected && (!state.value.connected || !!syncError.value)
+    const recovered = next.connected && (!state.value.connected || linkRecovering.value || !!syncError.value)
     state.value = next
     stateConfirmed = true
     if (next.connected) {
-      syncError.value = ''
       if (historyReadInterrupted) {
         historyError.value = ''
         historyReadInterrupted = false
@@ -1327,6 +1390,16 @@ async function refresh(skipState = false) {
       } else catalog.ensure()
     }
     const knownIds = new Set(allThreads.value.map((t) => t.id))
+    // Restore only an ID proven by the new authorized directory; old detail
+    // and account-scoped caches have already been cleared on epoch change.
+    if (next.connected && reconnectThread && knownIds.has(reconnectThread)) {
+      if (!selected.value) {
+        selected.value = reconnectThread
+        mobileChat.value = true
+        goBottom()
+      }
+      reconnectThread = null
+    }
     if (
       selected.value &&
       !knownIds.has(selected.value) &&
@@ -1357,7 +1430,10 @@ async function refresh(skipState = false) {
     const id = selected.value
     if (id && chatVisible.value) {
       const cold = !liveIds.value.has(id)
-      if (cold && current.value?.status === 'notLoaded' && historyReady.value && knownIds.has(id)) return
+      if (cold && current.value?.status === 'notLoaded' && historyReady.value && knownIds.has(id)) {
+        healthy = next.connected
+        return
+      }
       readingThread = id
       const generation = transcriptGeneration
       const data = normalizeDetail(
@@ -1403,6 +1479,7 @@ async function refresh(skipState = false) {
         }
       }
     }
+    healthy = next.connected && !historyReadInterrupted
   } catch (e) {
     if (
       authenticated.value &&
@@ -1429,6 +1506,14 @@ async function refresh(skipState = false) {
       if (!stateConfirmed || isTransportReadError(e)) state.value = { ...state.value, connected: false }
     }
   } finally {
+    if (
+      healthy &&
+      healthyRevision === linkFailureRevision &&
+      authenticated.value &&
+      authEpoch === epoch &&
+      generationAtStart === snapshotGeneration
+    )
+      connectionReady()
     refreshing = false
     if (rerun || generationAtStart !== snapshotGeneration) {
       rerun = false
@@ -1444,6 +1529,7 @@ async function scan() {
   if (scanBusy.value || !state.value.connected) return
   scanBusy.value = true
   scanFailed.value = false
+  scanTransportInterrupted = false
   scanNotice.value = '正在扫描活动与已保存会话…'
   try {
     const result = await api<import('./api').ApiSchema<'ScanResponse'>>('/api/v1/threads/scan', {})
@@ -1453,7 +1539,9 @@ async function scan() {
     scanNotice.value = `扫描完成：${allThreads.value.length} 个已显示会话，${result.total} 个后台已加载${catalogMore.value ? '（还有更多历史）' : ''}${result.unreadable ? `，${result.unreadable} 个暂不可读` : ''}`
   } catch (e) {
     scanFailed.value = true
-    scanNotice.value = (e as Error).message
+    scanTransportInterrupted = e instanceof ApiError && !e.operationId && (e.status === 0 || e.status >= 500)
+    scanNotice.value = scanTransportInterrupted ? '网络连接异常，正在自动同步目录…' : (e as Error).message
+    if (scanTransportInterrupted) reportReadConnectionLoss()
   } finally {
     scanBusy.value = false
   }
@@ -1520,6 +1608,7 @@ async function resumeSaved(id: string) {
   }
 }
 async function selectThread(id: string) {
+  reconnectThread = null
   followingLatest.value = true
   const generation = ++scrollGeneration
   resetTranscript()
@@ -1537,6 +1626,7 @@ async function selectThread(id: string) {
   scheduleRefresh()
 }
 function backToList() {
+  reconnectThread = null
   mobileRailOpen.value = false
   showShortcuts.value = false
   closeMessageSearch(false)
@@ -2103,6 +2193,13 @@ watch(search, () => {
   }
 })
 watch(catalogRows, () => scheduleRefresh())
+watch([catalogLoading, catalogError, () => state.value.connected], ([loading, failure, connected]) => {
+  if (scanTransportInterrupted && connected && !loading && !failure) {
+    scanTransportInterrupted = false
+    scanFailed.value = false
+    scanNotice.value = ''
+  }
+})
 watch(selectedCold, (cold) => {
   if (cold) showQueue.value = false
 })
@@ -2116,6 +2213,30 @@ watch([() => current.value?.pending[0]?.key, mobileChat], async ([key]) => {
   )
   if (target && target.getClientRects().length) target.focus({ preventScroll: true })
 })
+async function checkInitialIdentity() {
+  if (identityChecking || loginBusy.value || destroyed) return
+  identityChecking = true
+  try {
+    await loadIdentity()
+    authRetryPending = false
+    if (authenticated.value) {
+      connect()
+      await refresh()
+    } else connectionReady()
+  } catch (e) {
+    authRetryPending = isTransportReadError(e)
+    if (!authRetryPending) error.value = (e as Error).message
+  } finally {
+    identityChecking = false
+    authLoading.value = false
+  }
+}
+function networkOnline() {
+  if (authenticated.value) {
+    connect()
+    scheduleRefresh()
+  } else if (authRetryPending) void checkInitialIdentity()
+}
 onMounted(async () => {
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', notificationMessage)
   if (location.hash.startsWith('#thread=')) {
@@ -2133,23 +2254,10 @@ onMounted(async () => {
   document.addEventListener('visibilitychange', visibility)
   document.addEventListener('keydown', escapeKey)
   window.addEventListener(AUTH_EXPIRED, authExpired)
-  try {
-    await loadIdentity()
-    if (authenticated.value) {
-      connect()
-      await refresh()
-    }
-  } catch (e) {
-    error.value = (e as Error).message
-  } finally {
-    authLoading.value = false
-  }
-  poll = window.setInterval(() => {
-    if (authenticated.value) {
-      connect()
-      void refresh()
-    }
-  }, 5000)
+  window.addEventListener(READ_CONNECTION_LOST, onReadConnectionLost)
+  window.addEventListener('online', networkOnline)
+  void checkInitialIdentity()
+  poll = window.setInterval(networkOnline, 5000)
 })
 onBeforeUnmount(() => {
   if ('serviceWorker' in navigator)
@@ -2179,6 +2287,8 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', visibility)
   document.removeEventListener('keydown', escapeKey)
   window.removeEventListener(AUTH_EXPIRED, authExpired)
+  window.removeEventListener(READ_CONNECTION_LOST, onReadConnectionLost)
+  window.removeEventListener('online', networkOnline)
 })
 function togglePairing() {
   if (authMode.value === 'ssh') return
@@ -2263,7 +2373,7 @@ function queuedDone(text: string) {
 <template>
   <div v-if="authLoading" class="login-shell">
     <div class="brandmark">&gt;_</div>
-    <p class="muted">正在连接 Codex RC…</p>
+    <p class="muted" role="status">{{ linkRecovering ? '连接异常，正在自动重连…' : '正在连接 Codex RC…' }}</p>
   </div>
   <div v-else-if="!authenticated" class="login-shell">
     <section class="login-card">
@@ -2274,6 +2384,7 @@ function queuedDone(text: string) {
       <p class="eyebrow">PRIVATE WORKSPACE</p>
       <h1>随时接续你的工作</h1>
       <p class="muted">登录后查看进度、管理会话，或快速处理等待你的交互。</p>
+      <p v-if="linkRecovering" class="muted" role="status">连接异常，正在自动重连…</p>
       <div v-if="authMode === 'ssh'" class="ssh-reconnect">
         <p class="muted">
           此服务仅接受 SSH 私有通道。Linux 身份由 SSH 完成认证，无需网页登录口令、配对码或密钥上传。
@@ -2453,8 +2564,8 @@ function queuedDone(text: string) {
             "
             :title="
               appearance.sessionSort === 'recent'
-                ? '最近输入优先，点击切换为最早输入优先'
-                : '最早输入优先，点击切换为最近输入优先'
+                ? '目录及会话均按最近输入排序，点击切换为最早输入优先'
+                : '目录及会话均按最早输入排序，点击切换为最近输入优先'
             "
             @click="appearance.sessionSort = appearance.sessionSort === 'recent' ? 'oldest' : 'recent'"
           >
@@ -2628,7 +2739,12 @@ function queuedDone(text: string) {
         <button v-if="permitted('devices')" class="outline" title="管理设备" @click="showDevices = true">
           设备</button
         ><span class="status-light" :class="{ online: state.connected }"></span
-        >{{ state.connected ? 'Codex 后台已连接' : 'Codex 后台未连接'
+        >{{
+          state.connected && !linkRecovering
+            ? 'Codex 后台已连接'
+            : linkRecovering
+              ? '后台自动重连中'
+              : 'Codex 后台未连接'
         }}<span v-if="preferenceSync.notice.value" class="badge" :title="preferenceSync.notice.value">{{
           preferenceSync.notice.value
         }}</span
@@ -2734,7 +2850,7 @@ function queuedDone(text: string) {
         {{ error }}<button @click="error = ''" aria-label="关闭">×</button>
       </div>
       <div v-if="syncError" class="error-strip sync-error-strip" role="status">
-        {{ syncError }} 正在重新同步…
+        {{ syncError }} 正在自动重连…
         <button @click="syncError = ''" aria-label="关闭连接提示">×</button>
       </div>
       <div v-else-if="!state.connected" class="notice">

@@ -6,8 +6,13 @@ export class ApiError extends Error {
     message: string,
     public readonly status: number,
     public readonly operationId?: string,
+    public readonly transientRead = false,
   ) {
-    super(operationId && [0, 409, 503].includes(status) ? `${message}（操作 ID：${operationId}）` : message)
+    super(
+      operationId && ([0, 409].includes(status) || status >= 500)
+        ? `${message}（操作 ID：${operationId}）`
+        : message,
+    )
   }
 }
 
@@ -16,6 +21,42 @@ const operations = new Map<string, Operation>()
 let scope: string | null = null
 let scopeGeneration = 0
 export const AUTH_EXPIRED = 'codex-rc:auth-expired'
+export const READ_CONNECTION_LOST = 'codex-rc:read-connection-lost'
+export const READ_CONNECTION_RESTORED = 'codex-rc:read-connection-restored'
+let readConnectionLost = false
+export const isTransientReadError = (error: unknown) => error instanceof ApiError && error.transientRead
+export function reportReadConnectionLoss() {
+  if (readConnectionLost) return
+  readConnectionLost = true
+  window.dispatchEvent(new Event(READ_CONNECTION_LOST))
+}
+// Called by the application only after a fresh, authorized state/identity read.
+export function confirmReadConnection() {
+  if (!readConnectionLost) return
+  readConnectionLost = false
+  window.dispatchEvent(new Event(READ_CONNECTION_RESTORED))
+}
+export function resetReadConnection() {
+  readConnectionLost = false
+}
+function delay(ms: number, signal?: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason)
+      return
+    }
+    const done = () => {
+      signal?.removeEventListener('abort', abort)
+      resolve()
+    }
+    const abort = () => {
+      clearTimeout(timer)
+      reject(signal?.reason)
+    }
+    const timer = window.setTimeout(done, ms)
+    signal?.addEventListener('abort', abort, { once: true })
+  })
+}
 function canonicalPath(path: string) {
   return path
     .replace(/^\/api\/saved-threads\/([^/]+)\/resume$/, '/api/v1/threads/$1/resume')
@@ -112,30 +153,80 @@ export async function request<T>(
   }
   const readOnly =
     method === 'GET' || (method === 'POST' && /^\/api\/v1\/threads\/[^/]+\/history-search$/.test(path))
+  // Safe reads may be retried; every mutation still makes exactly one attempt.
+  // An individual read without a cancellation owner has a bounded retry window.
+  const began = Date.now()
+  let retryDelay = 350
+  let reported = false
   let response: Response
-  try {
-    response = await fetch(path, {
-      credentials: 'same-origin',
-      method,
-      ...(signal && readOnly ? { signal } : {}),
-      ...(body !== undefined
-        ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
-        : {}),
-    })
-  } catch (e) {
-    if (signal?.aborted && readOnly) throw e
-    throw new ApiError(id ? '网络异常，操作结果可能未知，请勿重复操作。' : '网络连接异常。', 0, id)
-  }
-  if (started !== scopeGeneration) throw new ApiError('登录会话已变化。', 409)
-  if (response.status === 401 && scope && !['/api/v1/auth/login', '/api/v1/auth/pair'].includes(path))
-    window.dispatchEvent(new Event(AUTH_EXPIRED))
   let result: Record<string, unknown>
-  try {
-    result = await response.json()
-  } catch {
-    throw new ApiError('响应无效，请刷新核对。', response.status, id)
+  async function attempt(): Promise<{ response: Response; result: Record<string, unknown> }> {
+    if (started !== scopeGeneration) throw new ApiError('登录会话已变化。', 409)
+    if (signal?.aborted && readOnly) throw signal.reason ?? new DOMException('Read cancelled', 'AbortError')
+    const controller = readOnly ? new AbortController() : undefined
+    const abort = () => controller?.abort(signal?.reason)
+    if (controller) signal?.addEventListener('abort', abort, { once: true })
+    const timeout = controller
+      ? window.setTimeout(() => controller.abort(), /\/(state|auth\/session)$/.test(path) ? 12000 : 25000)
+      : undefined
+    const connectionError = (status: number) => new ApiError('网络连接异常。', status, undefined, true)
+    try {
+      let response: Response
+      try {
+        response = await fetch(path, {
+          credentials: 'same-origin',
+          method,
+          ...(controller ? { signal: controller.signal } : {}),
+          ...(body !== undefined
+            ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+            : {}),
+        })
+      } catch (e) {
+        if (signal?.aborted && readOnly) throw signal.reason ?? e
+        if (readOnly) throw connectionError(0)
+        throw new ApiError(
+          id ? '网络异常，操作结果可能未知，请勿重复操作。' : '网络连接异常，请核对操作结果。',
+          0,
+          id,
+        )
+      }
+      if (started !== scopeGeneration) throw new ApiError('登录会话已变化。', 409)
+      if (response.status === 401 && scope && !['/api/v1/auth/login', '/api/v1/auth/pair'].includes(path))
+        window.dispatchEvent(new Event(AUTH_EXPIRED))
+      let result: Record<string, unknown>
+      try {
+        result = await response.json()
+      } catch (e) {
+        if (signal?.aborted && readOnly) throw signal.reason ?? e
+        if (readOnly && (response.ok || response.status >= 500)) throw connectionError(response.status)
+        throw new ApiError('响应无效，请刷新核对。', response.status, id)
+      }
+      if (started !== scopeGeneration) throw new ApiError('登录会话已变化。', 409)
+      if (readOnly && (response.status >= 500 || (response.ok && (!result || typeof result !== 'object'))))
+        throw connectionError(response.status)
+      return { response, result }
+    } finally {
+      clearTimeout(timeout)
+      if (controller) signal?.removeEventListener('abort', abort)
+    }
   }
-  if (started !== scopeGeneration) throw new ApiError('登录会话已变化。', response.status, id)
+  for (;;) {
+    try {
+      ;({ response, result } = await attempt())
+      break
+    } catch (e) {
+      if (!readOnly || !isTransientReadError(e) || started !== scopeGeneration || signal?.aborted) throw e
+      if (!reported) {
+        reportReadConnectionLoss()
+        reported = true
+      }
+      // A cancelable view owns its read and stops retries when closed or
+      // invalidated. Non-owned reads are retried for up to 45s only.
+      if (!signal && Date.now() - began >= 45000) throw e
+      await delay(retryDelay, signal)
+      retryDelay = Math.min(5000, retryDelay * 2)
+    }
+  }
   if (!response.ok) {
     if (id && [400, 401, 403, 404, 405, 413, 422, 429].includes(response.status)) releaseOperation(path, id)
     if (id && response.status === 409) {

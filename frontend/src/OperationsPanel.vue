@@ -1,16 +1,25 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { outstandingOperations, releaseOperation, request, type ApiSchema } from './api'
 const emit = defineEmits<{ close: [] }>()
 const rows = ref<{ path: string; id: string; state: string }[]>([]),
   error = ref('')
+let readController = new AbortController()
+onBeforeUnmount(() => readController.abort())
 async function load() {
+  readController.abort()
+  const controller = new AbortController()
+  readController = controller
   const pending = outstandingOperations()
-  rows.value = await Promise.all(
+  rows.value = pending.map((row) => ({ ...row, state: 'checking' }))
+  const result = await Promise.all(
     pending.map(async (row) => {
       try {
         const value = await request<ApiSchema<'OperationStatus'>>(
           `/api/v1/operations/${encodeURIComponent(row.id)}`,
+          undefined,
+          'GET',
+          controller.signal,
         )
         return { ...row, state: value.state }
       } catch {
@@ -18,6 +27,7 @@ async function load() {
       }
     }),
   )
+  if (!controller.signal.aborted) rows.value = result
 }
 function release(row: (typeof rows.value)[number]) {
   if (

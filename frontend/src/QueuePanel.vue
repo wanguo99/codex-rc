@@ -17,6 +17,7 @@ const items = ref<QueueItem[]>([]),
   loading = ref(false),
   busy = ref(false),
   error = ref(''),
+  readError = ref(''),
   text = ref(props.draft),
   editId = ref<string | null>(null),
   snapshot = ref<string | null>(null),
@@ -48,6 +49,7 @@ async function load(force = false) {
   controller = new AbortController()
   const generation = ++readGeneration
   loading.value = true
+  readError.value = ''
   try {
     const r = await request<ApiSchema<'QueueResponse'>>(path(), undefined, 'GET', controller.signal)
     if (active && generation === readGeneration) {
@@ -58,7 +60,7 @@ async function load(force = false) {
   } catch (e) {
     if (active && generation === readGeneration) {
       available.value = false
-      error.value = (e as Error).message
+      if (!controller.signal.aborted) readError.value = (e as Error).message
     }
   } finally {
     if (generation === readGeneration) loading.value = false
@@ -186,7 +188,7 @@ function cancelEdit() {
         <button class="dialog-close icon-btn" aria-label="关闭队列" @click="emit('close')">×</button>
       </header>
       <div class="dialog-body queue-body">
-        <p v-if="error" class="error">{{ error }}</p>
+        <p v-if="error || readError" class="error">{{ error || readError }}</p>
         <div v-if="blocked" class="notice">
           存在待核对队列操作，不能重复提交。<button class="outline" @click="emit('operations')">
             查看操作记录

@@ -118,6 +118,11 @@ try {
     uncertainId = null,
     uncertainAttempts = 0,
     stateFailure = null,
+    fixtureEpoch = 'fixture-epoch',
+    initialDeploymentFailures = 1,
+    initialIdentityFailures = 1,
+    activityFailure = false,
+    wsConnections = 0,
     fixtureAuthMode = 'token',
     fixtureAuthenticated = true,
     sshInitializations = 0
@@ -291,6 +296,7 @@ try {
     socket?.send(JSON.stringify({ type: 'changed', revision }))
   }
   await page.routeWebSocket('**/api/v1/events', (ws) => {
+    wsConnections++
     socket = ws
     ws.send(JSON.stringify({ type: 'changed', revision }))
   })
@@ -298,7 +304,15 @@ try {
     const req = route.request(),
       path = new URL(req.url()).pathname
     let data = {}
-    if (path === '/api/deployment') data = { mode: 'local', apiVersion: 1, stage: 'stable-local' }
+    if (path === '/api/deployment' && initialDeploymentFailures > 0) {
+      initialDeploymentFailures--
+      await route.fulfill({ status: 502, body: 'fixture boot temporarily unavailable' })
+      return
+    } else if (path === '/api/v1/auth/session' && initialIdentityFailures > 0) {
+      initialIdentityFailures--
+      await route.abort('failed')
+      return
+    } else if (path === '/api/deployment') data = { mode: 'local', apiVersion: 1, stage: 'stable-local' }
     else if (path === '/api/v1/auth/session')
       data = {
         authenticated: fixtureAuthenticated,
@@ -353,7 +367,7 @@ try {
       data = {
         connected: true,
         restricted: fixtureRestricted,
-        epoch: 'fixture-epoch',
+        epoch: fixtureEpoch,
         revision,
         threads: threads.map(
           ({ turns: _turns, pending: _pending, historyCursor: _cursor, ...summary }) => summary,
@@ -658,6 +672,10 @@ try {
       invalidate()
       data = { accepted: true }
     } else if (path.endsWith('/activity')) {
+      if (activityFailure) {
+        await route.abort('failed')
+        return
+      }
       const parts = path.split('/'),
         id = parts.at(-4),
         turnId = parts.at(-2)
@@ -891,6 +909,9 @@ try {
     throw error
   }
   await row('Saved session alpha').waitFor()
+  assert.equal(initialDeploymentFailures, 0)
+  assert.equal(initialIdentityFailures, 0)
+  assert.equal(await page.locator('.bootstrap-reconnecting').count(), 0)
   const liveClock = row('Session one').locator('.time time')
   assert.equal(await liveClock.getAttribute('datetime'), new Date(fixtureMessageAt * 1000).toISOString())
   const coldClock = row('Saved session alpha').locator('.time time')
@@ -1098,10 +1119,22 @@ try {
     await page.locator('.sync-error-strip').waitFor()
     assert.ok(await page.locator('.composer .send').isDisabled())
     stateFailure = null
-    invalidate()
+    // No new WS notification or manual refresh; the read retry must recover.
     await page.locator('.sync-error-strip').waitFor({ state: 'detached' })
     await page.waitForFunction(() => !document.querySelector('.composer textarea')?.disabled)
   }
+  // Backend service restart also drops the event stream; reconnect it independently.
+  const previousSockets = wsConnections
+  const previousConversation = await page.locator('.chat-heading h2').innerText()
+  stateFailure = 'gateway'
+  await socket.close({ code: 1012, reason: 'fixture backend restart' })
+  await page.locator('.sync-error-strip').waitFor()
+  fixtureEpoch = 'fixture-epoch-after-restart'
+  stateFailure = null
+  await page.locator('.sync-error-strip').waitFor({ state: 'detached' })
+  await page.waitForFunction(() => document.querySelector('.live-label')?.textContent?.includes('实时'))
+  assert.ok(wsConnections > previousSockets)
+  assert.equal(await page.locator('.chat-heading h2').innerText(), previousConversation)
 
   // Paste is an explicit clipboard read, inserts at the selected range, and never sends.
   const paste = page.getByRole('button', { name: '粘贴文字' })
@@ -1263,7 +1296,11 @@ try {
   assert.equal(await page.getByText('Lazy fixture command', { exact: true }).count(), 0)
   const activity = page.locator('.turn-activity')
   assert.equal(await activity.count(), 1, 'One compact activity button per turn')
+  activityFailure = true
   await activity.getByRole('button', { name: '查看本轮执行记录' }).click()
+  await page.locator('.sync-error-strip').waitFor()
+  activityFailure = false
+  await page.locator('.sync-error-strip').waitFor({ state: 'detached' })
   await activity.getByText('Lazy fixture command', { exact: true }).first().waitFor()
   assert.equal(activityCalls.length, 1)
   assert.equal(await activity.locator('.tool-item').count(), 2)
@@ -1396,8 +1433,19 @@ try {
   const waitingFolder = folderByPath(waitingPath)
   await waitingFolder.locator('.folder-pending').waitFor()
   assert.equal(await waitingFolder.locator('.folder-name').innerText(), waitingPath)
-  // Parent path /aaa sorts before /history, but the leaf name zz... sorts after project.
-  assert.deepEqual(await page.locator('.folder-name').allTextContents(), [historyPath, teamPath, waitingPath])
+  // Group ordering follows the same time direction as the rows; directories
+  // with pending requests remain first, even when collapsed.
+  const timeSort = page.getByRole('button', { name: /按最后一次输入时间排序/ })
+  const folderOrder = () => page.locator('.folder-name').allTextContents()
+  const teamOrder = () =>
+    teamFolder.locator('.thread-entry').evaluateAll((rows) => rows.map((r) => r.dataset.threadId))
+  assert.deepEqual(await folderOrder(), [waitingPath, teamPath, historyPath])
+  assert.deepEqual(await teamOrder(), ['one', 'three'])
+  await timeSort.click()
+  assert.deepEqual(await folderOrder(), [waitingPath, historyPath, teamPath])
+  assert.deepEqual(await teamOrder(), ['three', 'one'])
+  await timeSort.click()
+  assert.deepEqual(await folderOrder(), [waitingPath, teamPath, historyPath])
   const directoryOptions = page.getByLabel('按工作目录筛选').locator('option')
   assert.deepEqual(await directoryOptions.allTextContents(), ['全部目录', historyPath, teamPath, waitingPath])
   assert.equal(await teamFolder.locator('.thread-entry').count(), 2)
@@ -1405,7 +1453,6 @@ try {
   await page.getByRole('button', { name: '折叠全部目录' }).click()
   await row('Session two').waitFor({ state: 'detached' })
   await waitingFolder.locator('.folder-pending').waitFor()
-  const timeSort = page.getByRole('button', { name: /按最后一次输入时间排序/ })
   await layoutToggle.getByRole('button', { name: '不分组' }).click()
   await row('Session two').waitFor()
   assert.equal(await page.locator('.folder-header').count(), 0)
@@ -2535,6 +2582,7 @@ try {
     viewport: { width: 1024, height: 768 },
   })
   let centralUser = null
+  let centralFailure = false
   const centralCalls = []
   const centralUsers = [
     { id: 'admin-fixture', username: 'fixture-admin', platformRole: 'admin', enabled: true, createdAt: 1 },
@@ -2545,6 +2593,10 @@ try {
       path = new URL(req.url()).pathname
     centralCalls.push(path)
     let data
+    if (centralFailure && path === '/api/v2/auth/session') {
+      await route.abort('failed')
+      return
+    }
     if (path === '/api/deployment') data = { mode: 'central', apiVersion: 2, stage: 'M1' }
     else if (path === '/api/v2/auth/session')
       data = centralUser
@@ -2621,6 +2673,13 @@ try {
   await centralPage.setViewportSize({ width: 320, height: 700 })
   assert.equal(await centralPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   await centralPage.getByRole('button', { name: '可信设备' }).click()
+  await centralPage.getByRole('button', { name: '撤销' }).waitFor()
+  centralFailure = true
+  await centralPage.getByText('连接异常，正在自动重连…', { exact: true }).waitFor({ timeout: 9000 })
+  centralFailure = false
+  await centralPage
+    .getByText('连接异常，正在自动重连…', { exact: true })
+    .waitFor({ state: 'detached', timeout: 10000 })
   await centralPage.getByRole('button', { name: '撤销' }).waitFor()
   centralUser = null
   await centralPage.getByRole('heading', { name: '登录中心服务' }).waitFor({ timeout: 8000 })

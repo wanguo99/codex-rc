@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { request, type ApiSchema } from './api'
 import type { ThreadSummary } from './types'
 const props = defineProps<{ threads: ThreadSummary[] }>()
@@ -9,20 +9,28 @@ const status = ref<PushStatus | null>(null),
   paused = ref(false),
   muted = ref<string[]>([]),
   error = ref(''),
+  readError = ref(''),
   busy = ref(false)
 const supported =
   window.isSecureContext &&
   'serviceWorker' in navigator &&
   'PushManager' in window &&
   'Notification' in window
+let readController = new AbortController()
+onBeforeUnmount(() => readController.abort())
 async function refresh() {
+  readController.abort()
+  const controller = new AbortController()
+  readController = controller
+  readError.value = ''
   try {
-    const r = await request<PushStatus>('/api/v1/push')
+    const r = await request<PushStatus>('/api/v1/push', undefined, 'GET', controller.signal)
+    if (controller.signal.aborted) return
     status.value = r
     paused.value = r.paused
     muted.value = r.mutedThreads ?? []
   } catch (e) {
-    error.value = (e as Error).message
+    if (!controller.signal.aborted) readError.value = (e as Error).message
   }
 }
 function decode(key: string) {
@@ -94,7 +102,7 @@ onMounted(refresh)
         <p class="muted">
           通知只显示需要处理、任务结束或连接异常等通用状态。点击后重新验证登录及会话权限，不包含聊天内容、代码或命令。
         </p>
-        <p v-if="error" class="error">{{ error }}</p>
+        <p v-if="error || readError" class="error">{{ error || readError }}</p>
         <p v-if="!supported" class="muted">当前浏览器不支持 Web Push；手机可能需要先添加到主屏幕。</p>
         <p v-else-if="status && !status.available" class="muted">
           服务器尚未配置通知服务（CODEX_RC_PUSH_CONTACT）。

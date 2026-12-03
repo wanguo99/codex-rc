@@ -176,13 +176,14 @@ async function save() {
 }
 watch(
   [() => props.thread.id, () => props.epoch, () => props.connected, () => props.readOnly],
-  () => {
+  (current, previous) => {
     generation++
     panel.value = null
     models.value = []
     account.value = null
     activity.value = null
-    void loadLimits()
+    // Refresh a stale quota once after recovery, not on every state event.
+    void loadLimits(Boolean(current[2] && previous?.[2] === false && quotaStale.value))
   },
   { immediate: true },
 )

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { request, type ApiSchema } from './api'
 import { copyText } from './markdown'
 type Device = ApiSchema<'DeviceView'>
@@ -11,6 +11,7 @@ const items = ref<Device[]>([]),
   role = ref('read'),
   code = ref(''),
   error = ref(''),
+  readError = ref(''),
   busy = ref(false)
 const roleNames: Record<string, string> = {
   owner: '所有者',
@@ -18,13 +19,25 @@ const roleNames: Record<string, string> = {
   message: '查看与发送',
   interactive: '查看、发送与人工审批',
 }
+let readController = new AbortController()
+onBeforeUnmount(() => readController.abort())
 async function refresh() {
+  readController.abort()
+  const controller = new AbortController()
+  readController = controller
+  readError.value = ''
   try {
-    const result = await request<ApiSchema<'DevicesResponse'>>('/api/v1/devices')
+    const result = await request<ApiSchema<'DevicesResponse'>>(
+      '/api/v1/devices',
+      undefined,
+      'GET',
+      controller.signal,
+    )
+    if (controller.signal.aborted) return
     items.value = result.items
     current.value = result.currentDeviceId
   } catch (e) {
-    error.value = (e as Error).message
+    if (!controller.signal.aborted) readError.value = (e as Error).message
   }
 }
 async function pair() {
@@ -65,7 +78,7 @@ onMounted(refresh)
         <button class="icon-btn dialog-close" title="关闭" @click="emit('close')">×</button>
       </header>
       <div class="dialog-body">
-        <p v-if="error" class="error">{{ error }}</p>
+        <p v-if="error || readError" class="error">{{ error || readError }}</p>
         <div v-for="d in items" :key="d.id" class="device-row">
           <div>
             <strong>{{ d.label }}</strong>

@@ -12,6 +12,7 @@ const items = ref<Workspace[]>([]),
   loading = ref(true),
   busy = ref(false),
   error = ref(''),
+  readError = ref(''),
   query = ref(''),
   complete = ref(true),
   catalogValid = ref(false)
@@ -27,7 +28,7 @@ async function load() {
   const current = ++generation
   loading.value = true
   catalogValid.value = false
-  error.value = ''
+  readError.value = ''
   try {
     const result = await request<Catalog>('/api/v1/workspaces', undefined, 'GET', controller.signal)
     if (current !== generation) return
@@ -37,7 +38,7 @@ async function load() {
     if (!items.value.some((item) => item.id === selected.value)) selected.value = ''
   } catch (e) {
     if (current === generation) {
-      error.value = (e as Error).message
+      readError.value = (e as Error).message
     }
   } finally {
     if (current === generation) loading.value = false
@@ -114,7 +115,7 @@ onBeforeUnmount(() => {
           <button class="outline" :disabled="busy || loading || !connected" @click="load">刷新目录</button>
         </div>
         <p v-if="!complete" class="muted small">目录超过读取预算，仅显示当前已获取的可用目录。</p>
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-if="error || readError" class="error" role="alert">{{ error || readError }}</p>
         <p v-if="loading" class="muted">正在查找工作目录…</p>
         <p v-else-if="!items.length" class="muted">
           没有可用目录。请先从终端打开项目或配置 CODEX_RC_WORKSPACES。

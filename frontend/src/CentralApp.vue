@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ApiError, request } from './api'
+import {
+  ApiError,
+  request,
+  READ_CONNECTION_LOST,
+  confirmReadConnection,
+  isTransientReadError,
+  resetReadConnection,
+} from './api'
 import type { components } from './generated-central-api'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 type Session = Schema<'SessionView'>
@@ -8,6 +15,18 @@ const session = ref<Session | null>(null)
 const loading = ref(true),
   busy = ref(false),
   error = ref('')
+const connectionNotice = ref('')
+let identityRetry = false
+let checking = false
+function readLost() {
+  connectionNotice.value = '连接异常，正在自动重连…'
+  identityRetry = true
+}
+function readRestored() {
+  connectionNotice.value = ''
+  identityRetry = false
+  confirmReadConnection()
+}
 const username = ref(''),
   password = ref(''),
   remember = ref(true)
@@ -30,28 +49,55 @@ function clearSession() {
   newPassword.value = ''
   newUsername.value = ''
   tab.value = 'targets'
+  connectionNotice.value = ''
+  identityRetry = false
+  resetReadConnection()
 }
 function failure(e: unknown, started: number) {
   if (started !== generation) return
   if (e instanceof ApiError && e.status === 401) clearSession()
   error.value = e instanceof Error ? e.message : '请求失败'
 }
-async function loadTab() {
-  if (!session.value?.authenticated) return
+async function loadTab(): Promise<boolean> {
+  if (!session.value?.authenticated) return false
   const started = generation
+  const chosenTab = tab.value
+  const expectedUser = session.value.user?.id,
+    expectedDevice = session.value.deviceId
+  async function stillAuthorized() {
+    if (started !== generation || chosenTab !== tab.value) return false
+    if (connectionNotice.value) {
+      // A retried response might have crossed a cookie/identity change in
+      // another browser tab; recheck the Web identity before using its data.
+      const actual = await request<Session>('/api/v2/auth/session')
+      if (started !== generation || chosenTab !== tab.value) return false
+      if (!actual.authenticated || actual.user?.id !== expectedUser || actual.deviceId !== expectedDevice) {
+        clearSession()
+        error.value = '登录身份已变化，请重新确认。'
+        return false
+      }
+    }
+    return started === generation && chosenTab === tab.value
+  }
   try {
     if (tab.value === 'targets') {
       const result = await request<Schema<'TargetList'>>('/api/v2/targets')
-      if (started === generation) targets.value = result.items
+      if (!(await stillAuthorized())) return false
+      targets.value = result.items
     } else if (tab.value === 'devices') {
       const result = await request<Schema<'DevicesView'>>('/api/v2/devices')
-      if (started === generation) devices.value = result.items
+      if (!(await stillAuthorized())) return false
+      devices.value = result.items
     } else if (tab.value === 'users' && admin.value) {
       const result = await request<Schema<'UserList'>>('/api/v2/admin/users')
-      if (started === generation) users.value = result.items
+      if (!(await stillAuthorized())) return false
+      users.value = result.items
     }
+    return started === generation
   } catch (e) {
-    failure(e, started)
+    if (started === generation && isTransientReadError(e)) readLost()
+    else failure(e, started)
+    return false
   }
 }
 async function loadSession() {
@@ -60,9 +106,10 @@ async function loadSession() {
     const value = await request<Session>('/api/v2/auth/session')
     if (started !== generation) return
     session.value = value
-    if (value.authenticated) await loadTab()
+    if (!value.authenticated || (await loadTab())) readRestored()
   } catch (e) {
-    failure(e, started)
+    if (started === generation && isTransientReadError(e)) readLost()
+    else failure(e, started)
   } finally {
     loading.value = false
   }
@@ -161,9 +208,14 @@ async function revoke(device: Schema<'DeviceView'>) {
 }
 let sessionTimer: number | undefined
 async function checkIdentity() {
-  if (!session.value?.authenticated || busy.value) return
+  if (busy.value || checking || (!session.value?.authenticated && !identityRetry)) return
+  checking = true
   const started = generation
   try {
+    if (!session.value?.authenticated) {
+      await loadSession()
+      return
+    }
     const next = await request<Session>('/api/v2/auth/session')
     if (started !== generation) return
     if (
@@ -173,18 +225,28 @@ async function checkIdentity() {
     ) {
       clearSession()
       error.value = '登录身份已变化，请重新确认。'
-    }
+    } else if (connectionNotice.value && (await loadTab()) && started === generation) readRestored()
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) failure(e, started)
+    if (started === generation && isTransientReadError(e)) readLost()
+    else if (e instanceof ApiError && e.status === 401) failure(e, started)
+  } finally {
+    checking = false
   }
 }
 onMounted(() => {
-  void loadSession()
+  window.addEventListener(READ_CONNECTION_LOST, readLost)
+  window.addEventListener('online', checkIdentity)
+  checking = true
+  void loadSession().finally(() => {
+    checking = false
+  })
   sessionTimer = window.setInterval(() => void checkIdentity(), 5000)
 })
 onBeforeUnmount(() => {
   generation++
   clearInterval(sessionTimer)
+  window.removeEventListener(READ_CONNECTION_LOST, readLost)
+  window.removeEventListener('online', checkIdentity)
 })
 </script>
 <template>
@@ -217,6 +279,7 @@ onBeforeUnmount(() => {
           {{ busy ? '登录中…' : '进入工作台' }}
         </button>
       </form>
+      <p v-if="connectionNotice" class="muted" role="status">{{ connectionNotice }}</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </section>
   </div>
@@ -238,6 +301,7 @@ onBeforeUnmount(() => {
       </button>
     </nav>
     <section class="central-content">
+      <p v-if="connectionNotice" class="muted" role="status">{{ connectionNotice }}</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <template v-if="tab === 'targets'">
         <h2>运行环境</h2>
