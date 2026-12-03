@@ -209,6 +209,7 @@ def install_catalog_routes(app, connections, require, key):
                             "lastMessageAt",
                             "lastInputAt",
                             "lastMessage",
+                            "lastAgentVersion",
                         ):
                             row[field] = live[field]
                         row["needsAttention"] = snapshot["needsAttention"] or live["needsAttention"]
@@ -480,6 +481,7 @@ def install_catalog_events(app, connections, auth, cookie, origins):
                         "epoch": entry.manager.epoch,
                         "revision": entry.manager.last_seq,
                         "catalogRevision": entry.manager.catalog_revision,
+                        "preferencesRevision": entry.manager.preferences_revision,
                     }
                 if current != previous:
                     async with asyncio.timeout(5):

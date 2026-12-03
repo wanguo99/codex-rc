@@ -6,7 +6,8 @@ import asyncio
 import hashlib
 import hmac
 import json
-from time import time
+from time import time, monotonic
+from math import isfinite
 from typing import Any, Literal
 from uuid import UUID
 
@@ -21,7 +22,7 @@ from ..lifecycle import Lifecycle
 from ..workspaces import Workspaces
 from ..schemas import ThreadSummary
 from .schemas import StrictBody
-from .catalog import TargetReadUnavailable
+from .catalog import TargetReadUnavailable, ScopedCursor
 
 
 class OperationBody(StrictBody):
@@ -121,6 +122,35 @@ class OperationView(BaseModel):
 
 class OperationList(BaseModel):
     items: list[OperationView]
+
+
+class OperationHistory(OperationList):
+    nextCursor: str | None = None
+
+
+class BatchItem(StrictBody):
+    threadId: str = Field(min_length=1, max_length=128)
+    operationId: UUID
+    archived: bool = False
+
+
+class BatchBody(StrictBody):
+    connectionEpoch: str = Field(min_length=1, max_length=128)
+    action: Literal["archive", "unarchive", "delete"]
+    confirmed: Literal[True]
+    items: list[BatchItem] = Field(min_length=1, max_length=20)
+
+
+class BatchResultItem(BaseModel):
+    threadId: str
+    operationId: str
+    state: Literal["confirmed", "rejected", "unknown", "submitting", "awaiting_confirmation", "skipped"]
+
+
+class BatchResult(BaseModel):
+    targetId: str
+    epoch: str
+    items: list[BatchResultItem]
 
 
 class ControlView(BaseModel):
@@ -310,6 +340,44 @@ class CentralOperations:
                     params,
                 )
             ]
+
+    def history(self, owner, target, *, thread, state, cursor, limit):
+        scoped = ScopedCursor(
+            self.key, ("operation-history", owner.workspace_id, owner.user_id, target, thread, state)
+        )
+        anchor = scoped.unpack(cursor)
+        params = [target, owner.workspace_id, owner.user_id]
+        where = "target_id=? AND workspace_id=? AND user_id=?"
+        if thread is not None:
+            where += " AND thread_id=?"
+            params.append(thread)
+        if state is not None:
+            where += " AND state=?"
+            params.append(state)
+        if anchor is not None:
+            try:
+                updated, ident = json.loads(anchor)
+                if type(updated) not in (int, float) or not isfinite(updated) or str(UUID(ident)) != ident:
+                    raise ValueError()
+            except (ValueError, TypeError):
+                raise Conflict("操作记录分页已失效。") from None
+            where += " AND (updated_at<? OR (updated_at=? AND operation_id<?))"
+            params.extend((updated, updated, ident))
+        with self.repo.db() as db:
+            self.registry.require_active(db, owner)
+            self.registry.owned(db, owner, target)
+            rows = db.execute(
+                "SELECT * FROM central_operations WHERE "
+                + where
+                + " ORDER BY updated_at DESC,operation_id DESC LIMIT ?",
+                (*params, limit + 1),
+            ).fetchall()
+        more = len(rows) > limit
+        rows = rows[:limit]
+        next_cursor = (
+            scoped.pack(json.dumps([rows[-1]["updated_at"], rows[-1]["operation_id"]])) if more else None
+        )
+        return {"items": [self.view(row) for row in rows], "nextCursor": next_cursor}
 
 
 def install_control_routes(app, connections, require, key):
@@ -625,6 +693,71 @@ def install_control_routes(app, connections, require, key):
         if (body.choice is None) == (body.answers is None):
             raise HTTPException(422, "请选择审批操作或提供问题答案。")
         return await execute(owner, target_id, thread_id, "interaction", body, str(request_key))
+
+    @app.post("/api/v2/targets/{target_id}/batch", response_model=BatchResult)
+    async def batch(target_id: str, body: BatchBody, request: Request):
+        owner = require(request)
+        entry = connections.reader(owner, target_id)
+        if entry.manager.epoch != body.connectionEpoch:
+            raise Conflict("环境连接已变化。")
+        if len({item.threadId for item in body.items}) != len(body.items) or len(
+            {item.operationId for item in body.items}
+        ) != len(body.items):
+            raise HTTPException(422, "批量项目或操作 ID 重复。")
+        if (body.action == "archive" and any(i.archived for i in body.items)) or (
+            body.action == "unarchive" and not all(i.archived for i in body.items)
+        ):
+            raise HTTPException(422, "归档状态与批量操作不一致。")
+        results = []
+        stop = False
+        deadline = monotonic() + 45
+        for item in body.items:
+            if stop or monotonic() > deadline:
+                state = "skipped"
+            else:
+                try:
+                    if (
+                        connections.reader(owner, target_id) is not entry
+                        or entry.manager.epoch != body.connectionEpoch
+                    ):
+                        raise Conflict("环境连接已变化。")
+                    fields = {"operationId": item.operationId, "connectionEpoch": body.connectionEpoch}
+                    op_body = (
+                        DeleteBody(**fields, confirmId=item.threadId, archived=item.archived)
+                        if body.action == "delete"
+                        else OperationBody(**fields)
+                    )
+                    result = await execute(owner, target_id, item.threadId, body.action, op_body)
+                    state = result["state"]
+                    if state in {"unknown", "submitting", "awaiting_confirmation"}:
+                        stop = True
+                except Conflict:
+                    state, stop = "skipped", True
+                except HTTPException as exc:
+                    if exc.status_code not in (409, 422, 429):
+                        raise
+                    # A 409 may represent an unreviewed prior operation.
+                    # Stop instead of proceeding after an uncertain conflict.
+                    state, stop = "rejected", True
+            results.append({"threadId": item.threadId, "operationId": str(item.operationId), "state": state})
+        with journal.repo.db() as db:
+            journal.registry.require_active(db, owner)
+            journal.registry.owned(db, owner, target_id)
+        return {"targetId": target_id, "epoch": body.connectionEpoch, "items": results}
+
+    @app.get("/api/v2/targets/{target_id}/operation-history", response_model=OperationHistory)
+    async def operation_history(
+        target_id: str,
+        request: Request,
+        threadId: str | None = Query(None, min_length=1, max_length=128),
+        state: Literal["submitting", "awaiting_confirmation", "confirmed", "rejected", "unknown"]
+        | None = None,
+        cursor: str | None = Query(None, max_length=4200),
+        limit: int = Query(30, ge=1, le=100),
+    ):
+        return journal.history(
+            require(request), target_id, thread=threadId, state=state, cursor=cursor, limit=limit
+        )
 
     @app.get("/api/v2/targets/{target_id}/operations/{operation_id}", response_model=OperationView)
     async def operation(target_id: str, operation_id: UUID, request: Request):

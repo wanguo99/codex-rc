@@ -14,7 +14,7 @@ from uuid import uuid4
 from .config import private_file, validate_private_dir
 
 APPLICATION_ID = 0x43524332
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -155,6 +155,33 @@ MIGRATIONS = {
         "INSERT INTO central_operations SELECT * FROM central_operations_v6",
         "DROP TABLE central_operations_v6",
         "CREATE INDEX central_operations_owner ON central_operations(workspace_id,user_id,target_id,thread_id,updated_at)",
+    ),
+    9: (
+        "CREATE INDEX central_operations_target_time ON central_operations(target_id,workspace_id,user_id,updated_at,operation_id)",
+        """CREATE TABLE central_preferences (
+            target_id TEXT NOT NULL, workspace_id TEXT NOT NULL, user_id TEXT NOT NULL,
+            account_scope TEXT NOT NULL, revision INTEGER NOT NULL, data TEXT NOT NULL,
+            PRIMARY KEY(target_id,workspace_id,user_id,account_scope),
+            FOREIGN KEY(workspace_id,target_id,user_id) REFERENCES target_grants(workspace_id,target_id,user_id) ON DELETE CASCADE
+        )""",
+        """CREATE TABLE central_push_subscriptions (
+            device_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, endpoint_digest TEXT NOT NULL UNIQUE, data TEXT NOT NULL,
+            FOREIGN KEY(device_id,user_id) REFERENCES devices(id,user_id) ON DELETE CASCADE
+        )""",
+        """CREATE TABLE central_push_mutes (
+            device_id TEXT NOT NULL REFERENCES central_push_subscriptions(device_id) ON DELETE CASCADE,
+            workspace_id TEXT NOT NULL, user_id TEXT NOT NULL, target_id TEXT NOT NULL, thread_id TEXT NOT NULL, account_scope TEXT NOT NULL,
+            PRIMARY KEY(device_id,target_id,thread_id,account_scope),
+            FOREIGN KEY(workspace_id,target_id,user_id) REFERENCES target_grants(workspace_id,target_id,user_id) ON DELETE CASCADE
+        )""",
+        """CREATE TABLE central_push_key (id INTEGER PRIMARY KEY CHECK(id=1), nonce BLOB NOT NULL, ciphertext BLOB NOT NULL)""",
+        """CREATE TRIGGER central_prefs_target_revoked AFTER UPDATE OF status ON targets WHEN NEW.status='disabled' BEGIN
+            DELETE FROM central_preferences WHERE target_id=NEW.id;
+            DELETE FROM central_push_mutes WHERE target_id=NEW.id;
+        END""",
+        """CREATE TRIGGER central_push_device_revoked AFTER UPDATE OF revoked_at ON devices WHEN NEW.revoked_at IS NOT NULL BEGIN
+            DELETE FROM central_push_subscriptions WHERE device_id=NEW.id;
+        END""",
     ),
 }
 

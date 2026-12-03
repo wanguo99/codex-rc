@@ -13,8 +13,17 @@ const props = defineProps<{
   initialTarget: string
   row: ManagedRow | null
   archived: boolean
+  pinned?: boolean
+  hidden?: boolean
+  preferenceBusy?: boolean
 }>()
-const emit = defineEmits<{ close: []; completed: [operation: Operation]; fail: [error: unknown] }>()
+const emit = defineEmits<{
+  close: []
+  completed: [operation: Operation]
+  fail: [error: unknown]
+  pin: []
+  hide: []
+}>()
 const targetId = ref(props.row?.target ?? props.initialTarget ?? '')
 if (!targetId.value && props.targets.length === 1) targetId.value = props.targets[0].id
 const target = computed(() => props.targets.find((item) => item.id === targetId.value))
@@ -314,6 +323,12 @@ onBeforeUnmount(() => ctl?.abort())
           <strong>{{ row.thread.title }}</strong>
           <p class="small muted">{{ target?.label }} · {{ row.thread.cwd }}</p>
           <div class="lifecycle-actions">
+            <button class="outline" :disabled="busy || preferenceBusy || stale" @click="emit('pin')">
+              {{ pinned ? '取消置顶' : '置顶' }}
+            </button>
+            <button class="outline" :disabled="busy || preferenceBusy || stale" @click="emit('hide')">
+              {{ hidden ? '恢复显示' : '隐藏会话' }}
+            </button>
             <button class="outline" :disabled="!ready" @click="action = 'rename'">重命名</button>
             <button
               v-if="!archived"

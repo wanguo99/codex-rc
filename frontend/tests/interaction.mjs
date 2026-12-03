@@ -3057,6 +3057,22 @@ try {
   const peerCreatedMessages = { west: [], east: [] }
   const peerCreated = { west: null, east: null }
   const peerArchived = { west: false, east: false }
+  const peerPrefs = Object.fromEntries(
+    peers.map((name, index) => [
+      name,
+      {
+        targetId: name,
+        epoch: name,
+        scope: String(index + 1).repeat(64),
+        revision: 0,
+        writable: true,
+        data: { pins: [], hidden: [], manualOrder: [], seen: {} },
+      },
+    ]),
+  )
+  const centralBatchWrites = []
+  const peerSharedDeleted = { west: false, east: false }
+  let allowCentralHistoryTargets = false
 
   let centralSocket
   let centralVersion = 1,
@@ -3068,7 +3084,12 @@ try {
     centralSocket?.send(
       JSON.stringify({
         type: 'targets.changed',
-        targets: Object.fromEntries(peers.map((name) => [name, { epoch: name, revision: centralVersion }])),
+        targets: Object.fromEntries(
+          peers.map((name) => [
+            name,
+            { epoch: name, revision: centralVersion, preferencesRevision: peerPrefs[name].revision },
+          ]),
+        ),
       }),
     )
   const invalidateCentral = () => {
@@ -3149,7 +3170,20 @@ try {
     } else if (path === '/api/v2/auth/logout') {
       centralUser = null
       data = { authenticated: false }
-    } else if (path === '/api/v2/targets' && centralUser)
+    } else if (path === '/api/v2/push' && centralUser)
+      data = { available: false, publicKey: null, subscribed: false, paused: false, mutedThreads: [] }
+    else if (path === '/api/v2/targets' && centralUser && allowCentralHistoryTargets)
+      data = {
+        items: peers.map((name) => ({
+          id: name,
+          label: name,
+          kind: 'ssh',
+          status: 'unconfigured',
+          role: 'owner',
+          manageable: true,
+        })),
+      }
+    else if (path === '/api/v2/targets' && centralUser)
       data = {
         items:
           centralUser.platformRole === 'user'
@@ -3180,7 +3214,7 @@ try {
               ...(peerCreated[name] && !peerArchived[name] ? [peerCreated[name].id] : []),
             ],
             threads: [
-              ...(new URL(req.url()).searchParams.get('archived') === 'true'
+              ...(new URL(req.url()).searchParams.get('archived') === 'true' || peerSharedDeleted[name]
                 ? []
                 : [{ ...summary(name), updatedAt: name === 'west' ? 10 + centralVersion * 100 : 10 }]),
               ...(peerCreated[name] &&
@@ -3196,7 +3230,41 @@ try {
       const name = path.split('/')[4]
       const older = new URL(req.url()).searchParams.has('cursor')
       const thread = path.split('/')[6]
-      if (path.endsWith('/directories')) {
+      if (path.endsWith('/preferences')) {
+        if (req.method() === 'PATCH') {
+          const body = req.postDataJSON()
+          assert.equal(body.connectionEpoch, name)
+          assert.equal(body.scope, peerPrefs[name].scope)
+          assert.equal(body.revision, peerPrefs[name].revision)
+          peerPrefs[name].data = body.data
+          peerPrefs[name].revision++
+          invalidateCentral()
+        }
+        data = peerPrefs[name]
+      } else if (path.endsWith('/batch') && req.method() === 'POST') {
+        const body = req.postDataJSON()
+        assert.equal(body.connectionEpoch, name)
+        assert.equal(body.confirmed, true)
+        centralBatchWrites.push({ target: name, ...body })
+        const items = body.items.map((item) => {
+          peerOperations[name].unshift({
+            targetId: name,
+            threadId: item.threadId,
+            operationId: item.operationId,
+            action: body.action,
+            state: 'confirmed',
+            updatedAt: Date.now() / 1000,
+            reviewed: false,
+          })
+          if (item.threadId === 'shared') peerSharedDeleted[name] = true
+          return { threadId: item.threadId, operationId: item.operationId, state: 'confirmed' }
+        })
+        data = { targetId: name, epoch: name, items }
+        invalidateCentral()
+      } else if (path.endsWith('/operation-history')) {
+        const state = new URL(req.url()).searchParams.get('state')
+        data = { items: peerOperations[name].filter((op) => !state || op.state === state), nextCursor: null }
+      } else if (path.endsWith('/directories')) {
         data = {
           targetId: name,
           epoch: name,
@@ -3903,6 +3971,22 @@ try {
   await centralPage.getByRole('button', { name: '返回列表', exact: true }).click()
   await centralPage.getByRole('button', { name: '管理 east · Central new fixture', exact: true }).click()
   const manageCentral = centralPage.getByRole('dialog', { name: '会话管理', exact: true })
+  await manageCentral.getByRole('button', { name: '置顶', exact: true }).click()
+  await manageCentral.waitFor({ state: 'detached' })
+  assert.deepEqual(peerPrefs.east.data.pins, ['created-central'])
+  assert.deepEqual(peerPrefs.west.data.pins, [])
+  await centralPage.getByRole('button', { name: '管理 east · Central new fixture', exact: true }).click()
+  await manageCentral.getByRole('button', { name: '隐藏会话', exact: true }).click()
+  await manageCentral.waitFor({ state: 'detached' })
+  await centralPage
+    .getByRole('button', { name: '管理 east · Central new fixture', exact: true })
+    .waitFor({ state: 'detached' })
+  await centralPage.getByLabel('会话状态').selectOption('hidden')
+  await centralPage.getByRole('button', { name: '管理 east · Central new fixture', exact: true }).click()
+  await manageCentral.getByRole('button', { name: '恢复显示', exact: true }).click()
+  await manageCentral.waitFor({ state: 'detached' })
+  await centralPage.getByLabel('会话状态').selectOption('all')
+  await centralPage.getByRole('button', { name: '管理 east · Central new fixture', exact: true }).click()
   await manageCentral.getByRole('button', { name: '重命名', exact: true }).click()
   await manageCentral.getByLabel('新名称').fill('Central renamed fixture')
   await manageCentral.getByRole('button', { name: '确认重命名', exact: true }).click()
@@ -3933,6 +4017,31 @@ try {
       ['east', 'delete'],
     ],
   )
+  // Target-scoped batch selection and explicit confirmation; all deletes are fixture-only.
+  await centralPage.getByRole('button', { name: '批量管理', exact: true }).click()
+  const batchPanel = centralPage.getByRole('dialog', { name: '批量管理', exact: true })
+  await batchPanel.getByLabel('运行环境').selectOption('east')
+  await batchPanel.getByLabel('批量操作', { exact: true }).selectOption('delete')
+  await batchPanel.getByLabel('共享 ID 会话').check()
+  assert.equal(centralBatchWrites.length, 0)
+  await batchPanel.getByRole('button', { name: '确认永久删除 1 项' }).click()
+  await batchPanel.getByText('已确认', { exact: true }).waitFor()
+  assert.equal(centralBatchWrites.length, 1)
+  assert.equal(centralBatchWrites[0].target, 'east')
+  assert.deepEqual(
+    centralBatchWrites[0].items.map((i) => i.threadId),
+    ['shared'],
+  )
+  allowCentralHistoryTargets = true
+  await batchPanel.getByRole('button', { name: '查看操作记录' }).click()
+  const historyPanel = centralPage.getByRole('dialog', { name: '目标操作记录' })
+  await historyPanel.getByText('删除 · 已确认', { exact: true }).first().waitFor()
+  await historyPanel.getByRole('button', { name: '关闭操作查询' }).click()
+  await centralPage.getByRole('button', { name: '通知设置', exact: true }).click()
+  const notificationPanel = centralPage.getByRole('dialog', { name: '中心通知设置' })
+  await notificationPanel.waitFor()
+  assert.equal(await notificationPanel.getByRole('button', { name: '启用后台通知' }).count(), 0)
+  await notificationPanel.getByRole('button', { name: '关闭通知设置' }).click()
   await centralPage.getByRole('button', { name: '可信设备' }).click()
   await centralPage.getByRole('button', { name: '撤销' }).waitFor()
   centralFailure = true

@@ -29,6 +29,8 @@ class FakeWire:
         self.fail_catalog = False
         self.active_turn = None
         self.fail_write = False
+        self.fail_delete = False
+        self.account_id = "fixture-account"
         self.pause_catalog = None
         self.created = {}
         self.archived = set()
@@ -121,6 +123,9 @@ class FakeWire:
         elif method == "thread/unarchive":
             self.archived.remove(params["threadId"])
         elif method == "thread/delete":
+            if self.fail_delete:
+                await self.q.put(json.dumps({"id": msg["id"], "error": {"code": -1, "message": "fixture"}}))
+                return
             self.deleted.add(params["threadId"])
         elif method == "thread/resume":
             data = {
@@ -217,6 +222,12 @@ class FakeWire:
             await self.q.put(json.dumps({"method": "thread/queue/changed", "params": {"threadId": T}}))
         elif method == "thread/goal/get":
             data = {"goal": {"threadId": T, "objective": "fixture goal", "status": "active"}}
+        elif method == "account/read":
+            data = {
+                "account": {"type": "chatgpt"},
+                "userId": "synthetic-native-user",
+                "workspaceRouting": {"chatgptAccountId": self.account_id},
+            }
         elif method == "account/rateLimits/read":
             data = {"rateLimits": {"limitId": "default", "primary": {"usedPercent": 10}}}
         elif method != "initialize":
@@ -234,7 +245,15 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         root = Path(tmp.name)
         self.origin = "https://localhost:6201"
         app = self.app = create_central_app(
-            CentralConfig(root / "central.db", b"d" * 32, frozenset({self.origin}), root, root, root)
+            CentralConfig(
+                root / "central.db",
+                b"d" * 32,
+                frozenset({self.origin}),
+                root,
+                root,
+                root,
+                push_contact="mailto:fixture@example.invalid",
+            )
         )
         self.runtime = app.state.connections
         repo = app.state.repository
@@ -262,6 +281,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
             return web, app.state.auth.identity(token)
 
         self.a, identity = client(self.owner)
+        self.identity = identity
         self.b, _ = client(other)
         self.ids = []
         for name in ("alpha", "beta"):
@@ -798,6 +818,165 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
                 for m, _ in self.wires["beta"].calls
             )
         )
+
+    async def test_preferences_cas_target_account_and_revocation(self):
+        alpha, beta = self.ids
+        paths = [f"/api/v2/targets/{target}/preferences" for target in self.ids]
+        a, b = [(await self.a.get(path)).json() for path in paths]
+        self.assertTrue(a["writable"])
+        self.assertNotEqual(a["scope"], b["scope"])
+        body = {
+            "connectionEpoch": a["epoch"],
+            "scope": a["scope"],
+            "revision": 0,
+            "data": {"pins": [T], "hidden": [T], "manualOrder": [T], "seen": {T: "a" * 24}},
+        }
+        self.assertEqual((await self.b.patch(paths[0], json=body)).status_code, 404)
+        saved = (await self.a.patch(paths[0], json=body)).json()
+        self.assertEqual(saved["revision"], 1)
+        self.assertEqual(saved["data"]["pins"], [T])
+        self.assertEqual((await self.a.get(paths[1])).json()["data"]["pins"], [])
+        self.assertEqual((await self.a.patch(paths[0], json=body)).status_code, 409)
+        self.assertEqual(
+            (await self.a.patch(paths[1], json={**body, "connectionEpoch": b["epoch"]})).status_code, 409
+        )
+        invalid = {**body, "revision": 1, "data": {"pins": ["not-in-account"]}}
+        self.assertEqual((await self.a.patch(paths[0], json=invalid)).status_code, 409)
+        entry = self.runtime.active[alpha]
+        self.wires["alpha"].account_id = "other-synthetic-account"
+        entry.usage.cache.clear()
+        changed = (await self.a.get(paths[0])).json()
+        self.assertNotEqual(changed["scope"], saved["scope"])
+        self.assertEqual(changed["data"]["pins"], [])
+        self.assertEqual((await self.a.patch(paths[0], json={**body, "revision": 1})).status_code, 409)
+        self.wires["alpha"].account_id = "fixture-account"
+        entry.usage.cache.clear()
+        entry.manager.on_thread_deleted(T)
+        self.assertEqual((await self.a.get(paths[0])).json()["data"]["pins"], [])
+        with self.runtime.registry.repo.db() as db:
+            approval = db.execute("SELECT id FROM approved_bindings WHERE target_id=?", (alpha,)).fetchone()[
+                0
+            ]
+        self.runtime.registry.revoke(approval)
+        with self.runtime.registry.repo.db() as db:
+            self.assertEqual(
+                db.execute("SELECT COUNT(*) FROM central_preferences WHERE target_id=?", (alpha,)).fetchone()[
+                    0
+                ],
+                0,
+            )
+
+    async def test_batch_unknown_stops_and_history_cursor_scoped(self):
+        alpha, beta = self.ids
+        base = f"/api/v2/targets/{alpha}"
+        epoch = self.runtime.active[alpha].manager.epoch
+        created = (
+            await self.a.post(
+                base + "/threads",
+                json={"connectionEpoch": epoch, "operationId": str(uuid4()), "cwd": "/workspace/test"},
+            )
+        ).json()["threadId"]
+        body = {
+            "connectionEpoch": epoch,
+            "action": "delete",
+            "confirmed": True,
+            "items": [
+                {"threadId": T, "operationId": str(uuid4())},
+                {"threadId": created, "operationId": str(uuid4())},
+            ],
+        }
+        self.assertEqual((await self.b.post(base + "/batch", json=body)).status_code, 404)
+        self.assertEqual(
+            (await self.a.post(base + "/batch", json={**body, "confirmed": False})).status_code, 422
+        )
+        self.wires["alpha"].fail_delete = True
+        result = (await self.a.post(base + "/batch", json=body)).json()
+        self.assertEqual([r["state"] for r in result["items"]], ["unknown", "skipped"])
+        calls = [p for method, p in self.wires["alpha"].calls if method == "thread/delete"]
+        self.assertEqual(calls, [{"threadId": T}])
+        self.assertEqual((await self.a.post(base + "/batch", json=body)).json(), result)
+        history = (await self.a.get(base + "/operation-history", params={"limit": 1})).json()
+        self.assertEqual(history["items"][0]["state"], "unknown")
+        self.assertTrue(history["nextCursor"])
+        second = (
+            await self.a.get(
+                base + "/operation-history", params={"limit": 1, "cursor": history["nextCursor"]}
+            )
+        ).json()
+        self.assertEqual(second["items"][0]["action"], "create")
+        self.assertEqual(
+            (
+                await self.a.get(
+                    f"/api/v2/targets/{beta}/operation-history", params={"cursor": history["nextCursor"]}
+                )
+            ).status_code,
+            409,
+        )
+        self.assertEqual((await self.b.get(base + "/operation-history")).status_code, 404)
+        self.assertFalse(any(m == "thread/delete" for m, _ in self.wires["beta"].calls))
+
+    async def test_central_push_muted_target_and_device_revocation_no_network(self):
+        from base64 import urlsafe_b64encode
+        from unittest.mock import patch
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from codex_rc.central.notifications import Notice
+
+        push = self.app.state.push
+        alpha, beta = self.ids
+        public = (
+            ec.generate_private_key(ec.SECP256R1())
+            .public_key()
+            .public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+        )
+        encode = lambda b: urlsafe_b64encode(b).decode().rstrip("=")
+        body = {
+            "endpoint": "https://fcm.googleapis.com/fcm/send/synthetic-fixture",
+            "keys": {"p256dh": encode(public), "auth": encode(b"a" * 16)},
+            "mutedThreads": [{"targetId": alpha, "threadId": T}],
+        }
+        self.assertEqual((await self.a.get("/api/v2/push")).json()["available"], True)
+        self.assertEqual(
+            (
+                await self.a.post(
+                    "/api/v2/push", json={**body, "endpoint": "https://example.invalid/synthetic"}
+                )
+            ).status_code,
+            422,
+        )
+        saved = (await self.a.post("/api/v2/push", json=body)).json()
+        self.assertEqual(saved["mutedThreads"], body["mutedThreads"])
+        from codex_rc.central.notifications import CentralPush
+
+        with self.runtime.registry.repo.db() as db:
+            encrypted = db.execute("SELECT data FROM central_push_subscriptions").fetchone()[0]
+            self.assertNotIn(body["endpoint"], encrypted)
+            self.assertNotIn(body["keys"]["auth"], encrypted)
+            self.assertNotIn(
+                b"PRIVATE KEY", db.execute("SELECT ciphertext FROM central_push_key").fetchone()[0]
+            )
+        self.assertEqual(
+            CentralPush(self.runtime, b"d" * 32, "mailto:fixture@example.invalid").public_key, push.public_key
+        )
+
+        self.assertEqual(
+            (await self.b.post("/api/v2/push", json={**body, "mutedThreads": []})).status_code, 409
+        )
+        scopes = await push.scopes(self.identity)
+        with patch("codex_rc.central.notifications.send_web_push", return_value=None) as send:
+            await push.deliver(
+                Notice(self.identity, alpha, scopes[alpha][1], scopes[alpha][2], "attention", T)
+            )
+            send.assert_not_called()
+            await push.deliver(Notice(self.identity, beta, scopes[beta][1], scopes[beta][2], "attention", T))
+            self.assertEqual(send.call_count, 1)
+            self.assertEqual(send.call_args.args[-1], {"kind": "attention", "targetId": beta, "threadId": T})
+            self.runtime.registry.repo.revoke(self.identity.user_id, self.identity.device_id)
+            await push.deliver(Notice(self.identity, beta, scopes[beta][1], scopes[beta][2], "attention", T))
+            self.assertEqual(send.call_count, 1)
+        with self.runtime.registry.repo.db() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM central_push_subscriptions").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM central_push_mutes").fetchone()[0], 0)
 
     async def test_revoke_before_control_delivery(self):
         target = self.ids[0]

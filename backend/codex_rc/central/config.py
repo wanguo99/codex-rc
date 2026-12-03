@@ -71,6 +71,7 @@ class CentralConfig:
     port: int = 6202
     hsts_seconds: int = 0
     lan_host: str | None = None
+    push_contact: str | None = None
 
     @classmethod
     def from_env(cls) -> CentralConfig:
@@ -130,4 +131,5 @@ class CentralConfig:
             port=port,
             hsts_seconds=hsts,
             lan_host=lan_host,
+            push_contact=os.environ.get("CODEX_RC_CENTRAL_PUSH_CONTACT") or None,
         )

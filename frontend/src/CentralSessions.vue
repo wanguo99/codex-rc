@@ -5,6 +5,10 @@ import ChatItem from './ChatItem.vue'
 import CentralControls from './CentralControls.vue'
 import CentralInteractions from './CentralInteractions.vue'
 import CentralLifecycle from './CentralLifecycle.vue'
+import { useCentralPreferences } from './centralPreferences'
+import CentralBatch from './CentralBatch.vue'
+import CentralOperationHistory from './CentralOperationHistory.vue'
+import CentralNotificationPanel from './CentralNotificationPanel.vue'
 import { loadAppearance, saveAppearance } from './appearance'
 import { copyText } from './markdown'
 import TurnActivity from './TurnActivity.vue'
@@ -21,14 +25,15 @@ type Row = {
 }
 type Transcript = Omit<Schema<'TargetTranscript'>, 'turns'> & { turns: Turn[] }
 type ResumePoint = { target: string; thread: string; anchor?: string; depth: number }
-type TargetVersions = Record<string, { epoch: string; revision: number }>
-const props = defineProps<{ deviceId: string }>()
-const emit = defineEmits<{ fail: [error: unknown] }>()
+type TargetVersions = Record<string, { epoch: string; revision: number; preferencesRevision?: number }>
+const props = defineProps<{ deviceId: string; openRef?: { target: string; thread: string | null } | null }>()
+const emit = defineEmits<{ fail: [error: unknown]; opened: [] }>()
+const prefs = useCentralPreferences()
 const groups = ref<Schema<'CatalogGroup'>[]>([]),
   selectedTarget = ref(''),
   search = ref(''),
   query = ref('')
-const filter = ref<'all' | 'attention' | 'archived'>('all')
+const filter = ref<'all' | 'attention' | 'archived' | 'hidden'>('all')
 const archived = computed(() => filter.value === 'archived')
 const loading = ref(false),
   catalogError = ref(''),
@@ -48,6 +53,17 @@ const controlRevision = ref(0)
 const autoInteractionPopup = ref(loadAppearance().autoInteractionPopup)
 const interactionRow = ref<Row | null>(null)
 const lifecycleOpen = ref(false)
+const auxPanel = ref<'batch' | 'history' | 'notifications' | null>(null)
+const historyTarget = ref('')
+const notificationNotice = ref('')
+function openHistory(target = selectedTarget.value) {
+  historyTarget.value = target
+  auxPanel.value = 'history'
+}
+function batchChanged() {
+  controlRevision.value++
+  scheduleCatalog()
+}
 const lifecycleRow = ref<Row | null>(null)
 const lifecycleTargets = computed(() =>
   groups.value
@@ -56,7 +72,7 @@ const lifecycleTargets = computed(() =>
 )
 let lifecycleFocus: HTMLElement | null = null
 function openLifecycle(row: Row | null, event: MouseEvent) {
-  if (interactionRow.value || reconnecting.value) return
+  if (interactionRow.value || reconnecting.value || auxPanel.value) return
   lifecycleFocus = event.currentTarget as HTMLElement
   lifecycleRow.value = row
   lifecycleOpen.value = true
@@ -103,7 +119,8 @@ function markPresented(row: Row, keys: string[]) {
   }
 }
 function openInteraction(row: Row, event?: MouseEvent, automatic = false) {
-  if (archived.value || reconnecting.value || interactionRow.value || lifecycleOpen.value) return
+  if (archived.value || reconnecting.value || interactionRow.value || lifecycleOpen.value || auxPanel.value)
+    return
   if (lastTargets && lastTargets[row.target]?.epoch !== row.epoch) return
   interactionFocus =
     (event?.currentTarget as HTMLElement | null) ??
@@ -185,15 +202,85 @@ const rows = computed(() =>
         loaded: g.page!.loadedIds.includes(thread.id) ? true : g.page!.loadedComplete ? false : null,
       })),
     )
-    .filter((r) => filter.value !== 'attention' || r.thread.needsAttention)
-    .sort(
-      (a, b) =>
+    .filter((r) => {
+      if (filter.value === 'attention') return r.thread.needsAttention
+      if (filter.value === 'archived') return true
+      const hidden = prefs.data(r).hidden.includes(r.thread.id)
+      return filter.value === 'hidden' ? hidden : !hidden
+    })
+    .sort((a, b) => {
+      const rank = (r: Row) => {
+        const i = prefs.data(r).manualOrder.indexOf(r.thread.id)
+        return i < 0 ? Number.MAX_SAFE_INTEGER : i
+      }
+      return (
         Number(b.thread.needsAttention) - Number(a.thread.needsAttention) ||
+        Number(prefs.data(b).pins.includes(b.thread.id)) - Number(prefs.data(a).pins.includes(a.thread.id)) ||
+        (selectedTarget.value ? rank(a) - rank(b) : 0) ||
         (orderTimes.value.get(rowKey(b.target, b.epoch, b.thread.id)) ?? 0) -
           (orderTimes.value.get(rowKey(a.target, a.epoch, a.thread.id)) ?? 0) ||
         a.target.localeCompare(b.target) ||
-        a.thread.id.localeCompare(b.thread.id),
-    ),
+        a.thread.id.localeCompare(b.thread.id)
+      )
+    }),
+)
+const dragged = ref<Row | null>(null)
+function isPinned(row: Row) {
+  return prefs.data(row).pins.includes(row.thread.id)
+}
+function isHidden(row: Row) {
+  return prefs.data(row).hidden.includes(row.thread.id)
+}
+function isUnread(row: Row) {
+  return !!row.thread.lastAgentVersion && prefs.data(row).seen[row.thread.id] !== row.thread.lastAgentVersion
+}
+async function togglePreference(kind: 'pins' | 'hidden') {
+  const row = lifecycleRow.value
+  if (!row) return
+  if (
+    await prefs.change(row, (data) => {
+      const values = data[kind]
+      data[kind] = values.includes(row.thread.id)
+        ? values.filter((id) => id !== row.thread.id)
+        : [...values, row.thread.id]
+    })
+  )
+    closeLifecycle()
+}
+function dropOrder(row: Row) {
+  const source = dragged.value
+  dragged.value = null
+  if (
+    !source ||
+    source.target !== row.target ||
+    source.epoch !== row.epoch ||
+    source.thread.id === row.thread.id ||
+    !selectedTarget.value
+  )
+    return
+  const order = rows.value.filter((item) => item.target === row.target).map((item) => item.thread.id)
+  const from = order.indexOf(source.thread.id),
+    to = order.indexOf(row.thread.id)
+  if (from < 0 || to < 0) return
+  order.splice(from, 1)
+  order.splice(to, 0, source.thread.id)
+  void prefs.change(row, (data) => {
+    data.manualOrder = [...order, ...data.manualOrder.filter((id) => !order.includes(id))]
+  })
+}
+async function markSeen(row: Row) {
+  const version = row.thread.lastAgentVersion
+  if (version && prefs.data(row).seen[row.thread.id] !== version)
+    await prefs.change(row, (data) => {
+      data.seen[row.thread.id] = version
+    })
+}
+const preferenceNotices = computed(() =>
+  visible.value.flatMap((g) =>
+    g.page && prefs.notices.value[prefs.key({ target: g.targetId, epoch: g.page.epoch })]
+      ? [g.label + ' · ' + prefs.notices.value[prefs.key({ target: g.targetId, epoch: g.page.epoch })]]
+      : [],
+  ),
 )
 const pendingRows = computed(() =>
   groups.value.flatMap((g) =>
@@ -212,10 +299,11 @@ const pendingRows = computed(() =>
   ),
 )
 watch(
-  [pendingRows, autoInteractionPopup, interactionRow, reconnecting, archived, lifecycleOpen],
+  [pendingRows, autoInteractionPopup, interactionRow, reconnecting, archived, lifecycleOpen, auxPanel],
   () => {
     if (
       lifecycleOpen.value ||
+      auxPanel.value ||
       !autoInteractionPopup.value ||
       interactionRow.value ||
       reconnecting.value ||
@@ -333,6 +421,35 @@ function finishCatalog(ctl: AbortController) {
   moreFor.value = ''
   if (refreshPending) scheduleCatalog()
 }
+async function openNotification() {
+  const ref = props.openRef
+  if (!ref || !active || reconnecting.value) return
+  const group = groups.value.find((g) => g.targetId === ref.target && g.page)
+  if (!group) {
+    if (lastTargets && !lastTargets[ref.target]) {
+      notificationNotice.value = '通知对应运行环境当前不可用，请连接已授权环境后重新打开。'
+      emit('opened')
+    }
+    return
+  }
+  notificationNotice.value = ''
+  emit('opened')
+  selectedTarget.value = ref.target
+  filter.value = 'all'
+  query.value = ''
+  search.value = ref.thread ?? ''
+  await nextTick()
+  if (!active) return
+  find()
+  if (ref.thread) {
+    resumePoint = { target: ref.target, thread: ref.thread, depth: 1 }
+    scheduleCatalog()
+  }
+}
+watch(
+  () => props.openRef,
+  () => void openNotification(),
+)
 async function refresh() {
   if (!active || (reconnecting.value && !lastTargets)) return
   if (loading.value || moreFor.value) {
@@ -391,6 +508,13 @@ async function refresh() {
     )
     rememberOrder(current)
     groups.value = current
+    if (props.openRef) void openNotification()
+    for (const group of current)
+      if (group.page)
+        void prefs.pull(
+          { target: group.targetId, epoch: group.page.epoch },
+          lastTargets?.[group.targetId]?.preferencesRevision ?? 0,
+        )
     const quick = interactionRow.value
     if (quick && !current.some((g) => g.targetId === quick.target && g.page?.epoch === quick.epoch))
       closeInteraction(false)
@@ -606,6 +730,7 @@ async function readMessages(row: Row, older = false, updating = false, restore?:
       }
     }
     history.value = data
+    if (!older) void markSeen(row)
     messageError.value = ''
     reconcilePreview(data.turns)
     const lastInput = data.turns
@@ -777,6 +902,9 @@ function listen() {
       const current = selected.value
       const quick = interactionRow.value
       lastTargets = versions
+      prefs.prune(Object.entries(versions).map(([target, value]) => ({ target, epoch: value.epoch })))
+      for (const [target, value] of Object.entries(versions))
+        void prefs.pull({ target, epoch: value.epoch }, value.preferencesRevision ?? 0)
       reconnecting.value = false
       if (membershipChanged) {
         cancelCatalog()
@@ -857,12 +985,19 @@ onBeforeUnmount(() => {
   <h2>会话</h2>
   <button
     class="primary"
-    :disabled="!lifecycleTargets.length || reconnecting || lifecycleOpen || !!interactionRow"
+    :disabled="!lifecycleTargets.length || reconnecting || lifecycleOpen || !!interactionRow || !!auxPanel"
     @click="openLifecycle(null, $event)"
   >
     ＋ 新建会话
   </button>
-  <form class="catalog-tools" :inert="!!interactionRow || lifecycleOpen" @submit.prevent="find">
+  <div class="central-aux-tools" :inert="!!interactionRow || lifecycleOpen || !!auxPanel">
+    <button class="outline" :disabled="!lifecycleTargets.length || reconnecting" @click="auxPanel = 'batch'">
+      批量管理
+    </button>
+    <button class="outline" @click="openHistory()">操作查询</button>
+    <button class="outline" @click="auxPanel = 'notifications'">通知设置</button>
+  </div>
+  <form class="catalog-tools" :inert="!!interactionRow || lifecycleOpen || !!auxPanel" @submit.prevent="find">
     <label
       >运行环境<select v-model="selectedTarget">
         <option value="">全部已连接环境</option>
@@ -874,12 +1009,13 @@ onBeforeUnmount(() => {
         <option value="all">全部</option>
         <option value="attention">待处理</option>
         <option value="archived">已归档</option>
+        <option value="hidden">隐藏</option>
       </select></label
     >
     <label>搜索会话<input v-model="search" type="search" maxlength="160" /></label
     ><button class="outline">查询</button>
   </form>
-  <details class="central-interaction-setting" :inert="!!interactionRow || lifecycleOpen">
+  <details class="central-interaction-setting" :inert="!!interactionRow || lifecycleOpen || !!auxPanel">
     <summary>交互设置</summary>
     <label>
       待处理交互
@@ -891,6 +1027,8 @@ onBeforeUnmount(() => {
   </details>
   <p v-if="reconnecting" class="muted" role="status">会话连接断开，正在自动恢复…</p>
   <p v-if="catalogError" role="alert">{{ catalogError }}</p>
+  <p v-if="notificationNotice" class="muted small" role="status">{{ notificationNotice }}</p>
+  <p v-for="notice in preferenceNotices" :key="notice" class="muted small" role="status">{{ notice }}</p>
   <p v-if="!groups.length && !catalogError" class="muted">
     {{ loading ? '正在读取会话…' : '请先在运行环境中验证并连接设备。' }}
   </p>
@@ -898,16 +1036,32 @@ onBeforeUnmount(() => {
     v-if="groups.length"
     class="catalog-layout"
     :class="{ reading: selected }"
-    :inert="!!interactionRow || lifecycleOpen"
+    :inert="!!interactionRow || lifecycleOpen || !!auxPanel"
   >
     <aside aria-label="环境会话列表">
-      <div v-for="r in rows" :key="rowKey(r.target, r.epoch, r.thread.id)" class="central-catalog-entry">
+      <div
+        v-for="r in rows"
+        :key="rowKey(r.target, r.epoch, r.thread.id)"
+        class="central-catalog-entry"
+        :draggable="!!selectedTarget && !archived && !reconnecting"
+        @dragstart="dragged = r"
+        @dragend="dragged = null"
+        @dragover.prevent
+        @drop.prevent="dropOrder(r)"
+      >
         <button
           class="catalog-row"
           :aria-current="selected?.target === r.target && selected?.thread.id === r.thread.id"
           @click="readMessages(r)"
         >
-          <strong>{{ r.thread.title }}</strong><small
+          <strong
+            ><span v-if="isPinned(r)" class="muted" aria-label="已置顶">◆ </span>{{ r.thread.title
+            }}<span
+              v-if="isUnread(r) && !r.thread.needsAttention"
+              class="central-unread"
+              aria-label="未读"
+            ></span></strong
+          ><small
             >{{ r.label }} ·
             {{
               r.thread.needsAttention
@@ -1083,12 +1237,33 @@ onBeforeUnmount(() => {
     </section>
   </div>
   <p v-if="messageError" role="alert">{{ messageError }}</p>
+  <CentralBatch
+    v-if="auxPanel === 'batch'"
+    :targets="lifecycleTargets"
+    :rows="rows"
+    :initial-target="selectedTarget"
+    :archived="archived"
+    @close="auxPanel = null"
+    @changed="batchChanged"
+    @history="openHistory"
+  />
+  <CentralOperationHistory
+    v-if="auxPanel === 'history'"
+    :initial-target="historyTarget"
+    @close="auxPanel = null"
+  />
+  <CentralNotificationPanel v-if="auxPanel === 'notifications'" :rows="rows" @close="auxPanel = null" />
   <CentralLifecycle
     v-if="lifecycleOpen"
     :targets="lifecycleTargets"
     :initial-target="selectedTarget"
     :row="lifecycleRow"
     :archived="archived"
+    :pinned="!!lifecycleRow && isPinned(lifecycleRow)"
+    :hidden="!!lifecycleRow && isHidden(lifecycleRow)"
+    :preference-busy="!!lifecycleRow && !!prefs.busy.value[prefs.key(lifecycleRow)]"
+    @pin="togglePreference('pins')"
+    @hide="togglePreference('hidden')"
     @close="closeLifecycle"
     @completed="lifecycleCompleted"
     @fail="report($event)"
@@ -1139,6 +1314,12 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 5px;
 }
+.central-aux-tools {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 5px;
+}
 .central-interaction-setting {
   font-size: 13px;
   color: var(--muted);
@@ -1180,6 +1361,14 @@ onBeforeUnmount(() => {
   border: 0;
   border-bottom: 1px solid var(--border);
   overflow-wrap: anywhere;
+}
+.central-unread {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent, #467beb);
+  margin-left: 6px;
 }
 .central-catalog-entry {
   display: flex;

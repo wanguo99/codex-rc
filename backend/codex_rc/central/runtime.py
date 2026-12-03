@@ -46,6 +46,7 @@ class TargetConnections:
         self.active: dict[str, ActiveConnection] = {}
         self.on_interaction_resolved = lambda target, operation: None
         self.on_connection_lost = lambda target: None
+        self.on_thread_deleted = lambda target, ident: None
 
     def status(self, owner, target):
         with self.registry.repo.db() as db:
@@ -120,6 +121,7 @@ class TargetConnections:
         manager.rpc = rpc
         manager.on_resolved = lambda operation_id: self.on_interaction_resolved(target, operation_id)
         manager.on_disconnect = lambda: self.on_connection_lost(target)
+        manager.on_thread_deleted = lambda ident: self.on_thread_deleted(target, ident)
         entry = ActiveConnection(
             owner,
             target,

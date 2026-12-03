@@ -46,6 +46,41 @@ def valid_endpoint(endpoint: str) -> bool:
         return False
 
 
+def send_web_push(vapid, contact, subscription: Subscription, payload: dict):
+    """One bounded HTTPS delivery, no proxy, no redirects or arbitrary hosts."""
+    if not vapid or not valid_endpoint(subscription.endpoint):
+        return None
+    from pywebpush import webpush, WebPushException
+    import requests
+
+    class DirectSession(requests.Session):
+        def request(self, *args, **kwargs):
+            kwargs["allow_redirects"] = False
+            return super().request(*args, **kwargs)
+
+    with DirectSession() as session:
+        session.trust_env = False
+        try:
+            webpush(
+                subscription_info={
+                    "endpoint": subscription.endpoint,
+                    "keys": subscription.keys.model_dump(),
+                },
+                data=json.dumps(payload),
+                vapid_private_key=vapid,
+                vapid_claims={"sub": contact},
+                ttl=60,
+                timeout=8,
+                requests_session=session,
+            )
+        except WebPushException as exc:
+            if getattr(exc.response, "status_code", None) in (404, 410):
+                return "expired"
+        except (requests.RequestException, ValueError, TypeError):
+            pass
+    return None
+
+
 class Push:
     def __init__(self, auth, manager, contact=None):
         self.auth, self.manager, self.contact = auth, manager, contact
@@ -139,37 +174,7 @@ class Push:
             db.execute("DELETE FROM push_subscriptions WHERE device=?", (device,))
 
     def send(self, subscription: Subscription, kind: str, thread_id: str | None):
-        if not self.vapid or not valid_endpoint(subscription.endpoint):
-            return
-        from pywebpush import webpush, WebPushException
-        import requests
-
-        class DirectSession(requests.Session):
-            def request(self, *args, **kwargs):
-                kwargs["allow_redirects"] = False
-                return super().request(*args, **kwargs)
-
-        with DirectSession() as session:
-            session.trust_env = False
-            try:
-                webpush(
-                    subscription_info={
-                        "endpoint": subscription.endpoint,
-                        "keys": subscription.keys.model_dump(),
-                    },
-                    data=json.dumps({"kind": kind, "threadId": thread_id}),
-                    vapid_private_key=self.vapid,
-                    vapid_claims={"sub": self.contact},
-                    ttl=60,
-                    timeout=8,
-                    requests_session=session,
-                )
-            except WebPushException as exc:
-                if getattr(exc.response, "status_code", None) in (404, 410):
-                    return "expired"
-            except (requests.RequestException, ValueError, TypeError):
-                pass
-        return None
+        return send_web_push(self.vapid, self.contact, subscription, {"kind": kind, "threadId": thread_id})
 
     async def notify(self, kind, ident):
         epoch = self.manager.epoch

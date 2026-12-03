@@ -119,25 +119,35 @@ self.addEventListener('push', (event) => {
   } catch {}
   const kind = Object.prototype.hasOwnProperty.call(messages, data.kind) ? data.kind : 'attention'
   const id = typeof data.threadId === 'string' && data.threadId.length <= 128 ? data.threadId : null
+  const target = typeof data.targetId === 'string' && data.targetId.length <= 128 ? data.targetId : null
   event.waitUntil(
     self.registration.showNotification('Codex RC', {
       body: messages[kind],
       icon: '/icons/icon-192.png',
-      tag: 'codex-rc-' + kind,
-      data: { threadId: id },
+      tag: 'codex-rc-' + kind + (target ? '-' + target : ''),
+      data: { threadId: id, targetId: target },
     }),
   )
 })
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const id = event.notification.data?.threadId
+  const target = event.notification.data?.targetId
   event.waitUntil(
     (async () => {
       const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       if (clients.length) {
-        clients[0].postMessage({ type: 'open-thread', threadId: id })
+        clients[0].postMessage({ type: 'open-thread', threadId: id, targetId: target })
         await clients[0].focus()
-      } else await self.clients.openWindow('/' + (id ? '#thread=' + encodeURIComponent(id) : ''))
+      } else
+        await self.clients.openWindow(
+          '/' +
+            (target
+              ? '#target=' + encodeURIComponent(target) + (id ? '&thread=' + encodeURIComponent(id) : '')
+              : id
+                ? '#thread=' + encodeURIComponent(id)
+                : ''),
+        )
     })(),
   )
 })

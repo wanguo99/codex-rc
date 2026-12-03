@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import re
 
 import sqlite3
@@ -17,6 +19,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .. import __version__
+from ..domain import Conflict
 from ..schemas import ErrorResponse, AuthResponse, AcceptedResponse, PasswordChangeBody
 from ..passwords import trusted_bootstrap_listener
 from ..static_assets import PublicAssets
@@ -28,6 +31,8 @@ from .runtime import TargetConnections
 from .connections import install_connection_routes
 from .catalog import TargetReadUnavailable, install_catalog_routes, install_catalog_events
 from .controls import install_control_routes
+from .preferences import install_preference_routes
+from .notifications import CentralPush, install_push_routes
 from .repository import CentralRepository, CentralIdentity
 from .schemas import (
     LoginBody,
@@ -56,12 +61,17 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
     auth = CentralAuth(repo, config.session_key)
     registry = TargetRegistry(repo)
     connections = TargetConnections(registry)
+    push = CentralPush(connections, config.session_key, config.push_contact)
 
     @asynccontextmanager
     async def lifespan(app):
+        push_task = asyncio.create_task(push.run()) if push.vapid else None
         try:
             yield
         finally:
+            if push_task:
+                push_task.cancel()
+                await asyncio.gather(push_task, return_exceptions=True)
             await connections.close()
 
     app = FastAPI(
@@ -78,6 +88,7 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
     app.state.repository = repo
     app.state.auth = auth
     app.state.connections = connections
+    app.state.push = push
     app.add_middleware(
         TrustedHostMiddleware,
         allowed_hosts=sorted({urlsplit(x).hostname for x in config.origins}),
@@ -149,6 +160,10 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
         return error(
             exc.status_code, exc.detail if isinstance(exc.detail, str) else "请求失败。", headers=exc.headers
         )
+
+    @app.exception_handler(Conflict)
+    async def state_conflict(request, exc):
+        return error(409, str(exc))
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request, exc):
@@ -372,6 +387,8 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
     install_catalog_routes(app, connections, require, config.session_key)
     install_catalog_events(app, connections, auth, COOKIE, config.origins)
     install_control_routes(app, connections, require, config.session_key)
+    install_preference_routes(app, connections, require, config.session_key)
+    install_push_routes(app, push, require)
     if (config.frontend / "assets").is_dir():
         app.mount("/assets", PublicAssets(directory=config.frontend / "assets"), name="assets")
 

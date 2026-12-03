@@ -44,6 +44,32 @@ const targets = ref<Schema<'TargetView'>[]>([]),
   devices = ref<Schema<'DeviceView'>[]>([]),
   users = ref<Schema<'UserView'>[]>([])
 const tab = ref<'targets' | 'devices' | 'users' | 'threads'>('targets')
+const notificationRef = ref<{ target: string; thread: string | null } | null>(null)
+function notificationMessage(event: MessageEvent) {
+  const data = event.data
+  if (
+    data?.type !== 'open-thread' ||
+    typeof data.targetId !== 'string' ||
+    !data.targetId ||
+    data.targetId.length > 128
+  )
+    return
+  notificationRef.value = {
+    target: data.targetId,
+    thread: typeof data.threadId === 'string' && data.threadId.length <= 128 ? data.threadId : null,
+  }
+  if (session.value?.authenticated && !session.value.mustChangePassword) tab.value = 'threads'
+}
+function readNotificationLink() {
+  const params = new URLSearchParams(location.hash.slice(1))
+  const target = params.get('target')
+  if (target && target.length <= 128) {
+    const thread = params.get('thread')
+    notificationRef.value = { target, thread: thread && thread.length <= 128 ? thread : null }
+    history.replaceState(history.state, '', location.pathname + location.search)
+  }
+}
+
 let generation = 0
 const admin = computed(() => session.value?.user?.platformRole === 'admin')
 
@@ -118,6 +144,7 @@ async function loadSession() {
     if (started !== generation) return
     bindCentralDevice(value.deviceId ?? null)
     session.value = value
+    if (value.authenticated && !value.mustChangePassword && notificationRef.value) tab.value = 'threads'
     if (!value.authenticated || value.mustChangePassword || (await loadTab())) readRestored()
   } catch (e) {
     if (started === generation && isTransientReadError(e)) readLost()
@@ -174,6 +201,7 @@ async function logout() {
   error.value = ''
   try {
     await request('/api/v2/auth/logout', {})
+    notificationRef.value = null
     clearSession()
   } catch (e) {
     clearSession()
@@ -271,6 +299,8 @@ async function checkIdentity() {
   }
 }
 onMounted(() => {
+  readNotificationLink()
+  navigator.serviceWorker?.addEventListener('message', notificationMessage)
   window.addEventListener(READ_CONNECTION_LOST, readLost)
   window.addEventListener('online', checkIdentity)
   checking = true
@@ -280,6 +310,7 @@ onMounted(() => {
   sessionTimer = window.setInterval(() => void checkIdentity(), 5000)
 })
 onBeforeUnmount(() => {
+  navigator.serviceWorker?.removeEventListener('message', notificationMessage)
   generation++
   clearInterval(sessionTimer)
   window.removeEventListener(READ_CONNECTION_LOST, readLost)
@@ -411,6 +442,8 @@ onBeforeUnmount(() => {
       </template>
       <CentralSessions
         :device-id="session.deviceId ?? ''"
+        :open-ref="notificationRef"
+        @opened="notificationRef = null"
         v-else-if="tab === 'threads'"
         @fail="failure($event, generation)"
       />
