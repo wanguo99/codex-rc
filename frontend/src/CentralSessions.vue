@@ -41,6 +41,9 @@ const historyBusy = ref(false),
 const limits = ref<Schema<'LimitsResponse'> | null>(null)
 const modelCatalog = ref<Schema<'ModelsResponse'> | null>(null),
   modelsOpen = ref(false)
+const detailsOpen = ref(false),
+  details = ref<Schema<'TargetDetails'> | null>(null),
+  detailsError = ref('')
 const controlRevision = ref(0)
 const autoInteractionPopup = ref(loadAppearance().autoInteractionPopup)
 const interactionRow = ref<Row | null>(null)
@@ -127,6 +130,18 @@ watch(autoInteractionPopup, (value) => {
 })
 const drafts = ref<Record<string, string>>({}),
   templates = ref<string[]>([])
+const imageDrafts = ref<Record<string, string[]>>({})
+const controlImages = computed(() =>
+  selected.value
+    ? (imageDrafts.value[rowKey(selected.value.target, selected.value.epoch, selected.value.thread.id)] ?? [])
+    : [],
+)
+function updateImages(target: string, epoch: string, thread: string, value: string[]) {
+  if (!active || reconnecting.value || (lastTargets && lastTargets[target]?.epoch !== epoch)) return
+  const key = rowKey(target, epoch, thread)
+  if (value.length) imageDrafts.value[key] = value
+  else delete imageDrafts.value[key]
+}
 const controlDraft = computed(() =>
   selected.value
     ? (drafts.value[rowKey(selected.value.target, selected.value.epoch, selected.value.thread.id)] ?? '')
@@ -261,6 +276,9 @@ function closeChat() {
   limits.value = null
   modelCatalog.value = null
   modelsOpen.value = false
+  detailsOpen.value = false
+  details.value = null
+  detailsError.value = ''
   historyBusy.value = false
   historyDepth = 1
   latestPending.value = false
@@ -701,6 +719,28 @@ function interactionChanged(row: Row) {
   scheduleCatalog()
   if (selected.value?.target === row.target && selected.value.thread.id === row.thread.id) scheduleMessages()
 }
+async function showDetails() {
+  detailsOpen.value = !detailsOpen.value
+  if (!detailsOpen.value || !selected.value || !chatScope) return
+  const row = selected.value,
+    scope = chatScope
+  details.value = null
+  detailsError.value = ''
+  try {
+    const result = await request<Schema<'TargetDetails'>>(
+      threadBase.value + '/details?archived=' + archived.value,
+      undefined,
+      'GET',
+      scope.signal,
+    )
+    if (scope.signal.aborted || !detailsOpen.value) return
+    if (result.targetId !== row.target || result.threadId !== row.thread.id || result.epoch !== row.epoch)
+      throw new Error('运行环境连接已变化。')
+    details.value = result
+  } catch (e) {
+    if (!scope.signal.aborted) detailsError.value = e instanceof Error ? e.message : '读取详情失败。'
+  }
+}
 async function showModels() {
   modelsOpen.value = !modelsOpen.value
   if (!modelsOpen.value || modelCatalog.value || !selected.value || !chatScope) return
@@ -751,6 +791,10 @@ function listen() {
         for (const key of Object.keys(drafts.value)) {
           const [target, epoch] = JSON.parse(key) as [string, string, string]
           if (versions[target]?.epoch !== epoch) delete drafts.value[key]
+        }
+        for (const key of Object.keys(imageDrafts.value)) {
+          const [target, epoch] = JSON.parse(key) as [string, string, string]
+          if (versions[target]?.epoch !== epoch) delete imageDrafts.value[key]
         }
         rememberOrder(groups.value)
         if (selectedTarget.value && !versions[selectedTarget.value]) selectedTarget.value = ''
@@ -917,6 +961,27 @@ onBeforeUnmount(() => {
         >
       </header>
       <button class="outline" :aria-expanded="modelsOpen" @click="showModels">可用模型</button>
+      <button class="outline" :aria-expanded="detailsOpen" @click="showDetails">会话详情</button>
+      <div v-if="detailsOpen" class="central-details">
+        <p v-if="detailsError" role="alert">{{ detailsError }}</p>
+        <p v-else-if="!details" class="small muted">正在读取目标详情…</p>
+        <template v-else>
+          <p class="small mono">{{ details.thread.id }}</p>
+          <p class="small">{{ details.thread.cwd }}</p>
+          <p class="small">权限模式：{{ details.thread.permissionProfile ?? '未知' }}</p>
+          <p class="small">
+            任务目标：{{ details.goal?.goal?.objective ?? (details.goal ? '未设置' : '不可用或尚未接入') }}
+          </p>
+          <p class="small">
+            派生会话：{{ details.children ? details.children.items.length : '不可用或尚未接入' }}
+          </p>
+          <ul v-if="details.children">
+            <li v-for="child in details.children.items" :key="child.id">
+              {{ child.title }} · {{ child.status ?? '未知' }}
+            </li>
+          </ul>
+        </template>
+      </div>
       <p v-if="modelsOpen && modelCatalog">
         {{ modelCatalog.items.map((m) => m.displayName || m.model).join('、') || '当前环境未返回可用模型' }}
       </p>
@@ -985,6 +1050,8 @@ onBeforeUnmount(() => {
         :revision="controlRevision"
         :loaded="selected.loaded"
         :draft="controlDraft"
+        :images="controlImages"
+        @update-images="updateImages"
         :inline-interactions="!autoInteractionPopup"
         @update-draft="updateDraft"
         v-model:templates="templates"
@@ -995,11 +1062,23 @@ onBeforeUnmount(() => {
         @reviewed="reviewed"
         @interaction="selected && openInteraction(selected, $event)"
       />
-      <footer v-if="limits?.available">
-        额度用量
-        <span v-for="limit in limits.items" :key="limit.id"
-          >{{ limit.label }} <span v-for="w in limit.windows" :key="w.kind">{{ w.usedPercent }}% </span></span
+      <footer class="central-status-footer">
+        <span
+          >上下文
+          {{
+            selected.thread.contextRemainingPercent == null
+              ? '—'
+              : selected.thread.contextRemainingPercent + '%'
+          }}
+          · 权限 {{ selected.thread.permissionProfile ?? '未知' }}</span
         >
+        <template v-if="limits?.available">
+          · 额度用量
+          <span v-for="limit in limits.items" :key="limit.id"
+            >{{ limit.label }}
+            <span v-for="w in limit.windows" :key="w.kind">{{ w.usedPercent }}% </span></span
+          >
+        </template>
       </footer>
     </section>
   </div>
@@ -1048,6 +1127,17 @@ onBeforeUnmount(() => {
 .catalog-tools select {
   font-size: 1rem;
   max-width: 100%;
+}
+.central-details {
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.central-status-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
 }
 .central-interaction-setting {
   font-size: 13px;

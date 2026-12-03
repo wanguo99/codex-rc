@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
+from collections.abc import Callable
 
 from .sessions import SessionManager, Conflict, UncertainOperation
 from .rpc import RpcError
@@ -75,6 +76,7 @@ class NativeQueue:
         item_id=None,
         order=None,
         expected_snapshot=None,
+        before_send: Callable[[], None] | None = None,
     ):
         m = self.manager
         s = m.require(ident)
@@ -83,6 +85,7 @@ class NativeQueue:
             epoch = m.epoch
             if not s.attached or s.pending_uncertain:
                 raise Conflict("会话正在同步。")
+            revision = s.queue_revision
             queue = await self.list(ident)
             if not queue["available"]:
                 raise Conflict("当前后台不支持原生队列。")
@@ -118,9 +121,32 @@ class NativeQueue:
                     or (meta.get("status") or {}).get("activeFlags")
                 ):
                     raise Conflict("只能显式开始空闲且无待交互的会话队列。")
-            if epoch != m.epoch or m.states.get(ident) is not s:
-                raise Conflict("会话或账户已变化。")
-            await rpc.call("thread/queue/" + action, params)
+
+            def claim():
+                if (
+                    epoch != m.epoch
+                    or m.rpc is not rpc
+                    or m.states.get(ident) is not s
+                    or not s.attached
+                    or s.pending_uncertain
+                    or s.queue_revision != revision
+                ):
+                    raise Conflict("会话或原生队列已变化，请刷新后确认。")
+                if action == "start" and (
+                    s.pending
+                    or s.active_turn
+                    or s.metadata.get("status", {}).get("activeFlags")
+                    or s.metadata.get("status", {}).get("type") != "idle"
+                ):
+                    raise Conflict("只能显式开始空闲且无待交互的会话队列。")
+                if before_send:
+                    before_send()
+
+            if before_send is None:
+                claim()
+            await rpc.call(
+                "thread/queue/" + action, params, **({"before_send": claim} if before_send else {})
+            )
             if epoch != m.epoch:
                 raise UncertainOperation("队列操作结果未知。")
             m.changed()

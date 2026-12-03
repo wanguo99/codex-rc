@@ -36,6 +36,31 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.m.rpc.call.side_effect = call
         self.q = NativeQueue(self.m)
 
+    async def test_queue_event_during_send_lock_rejects_before_delivery(self):
+        existing = self.m.rpc.call.side_effect
+        delivered = []
+
+        async def call(method, params, *, before_send=None):
+            if method != "thread/queue/add":
+                return await existing(method, params)
+            self.m.event({"method": "thread/queue/changed", "params": {"threadId": "thread"}}, 1)
+            before_send()
+            delivered.append(params)
+            return {}
+
+        self.m.rpc.call.side_effect = call
+        snapshot = (await self.q.list("thread"))["snapshot"]
+        with self.assertRaises(Conflict):
+            await self.q.change(
+                "thread",
+                "add",
+                "fixture",
+                text="fixture",
+                expected_snapshot=snapshot,
+                before_send=lambda: None,
+            )
+        self.assertEqual(delivered, [])
+
     async def test_native_queue_and_safe_edit(self):
         page = await self.q.list("thread")
         self.assertTrue(page["available"])

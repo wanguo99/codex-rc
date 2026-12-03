@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated
 
 from ..domain import Conflict, ThreadState
+from ..attachments import image_inputs
 from ..rpc import RpcError
 from ..lifecycle import Lifecycle
 from ..workspaces import Workspaces
@@ -31,6 +32,9 @@ class OperationBody(StrictBody):
 class MessageBody(OperationBody):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=16000)]
     expectedTurnId: str | None = Field(max_length=128)
+    images: list[Annotated[str, StringConstraints(max_length=1_350_000)]] = Field(
+        default_factory=list, max_length=2
+    )
 
 
 class InterruptBody(OperationBody):
@@ -65,12 +69,50 @@ class DeleteBody(OperationBody):
     archived: bool = False
 
 
+class SettingsBody(OperationBody):
+    permissions: str | None = Field(default=None, min_length=1, max_length=150)
+    model: str | None = Field(default=None, min_length=1, max_length=150)
+    effort: str | None = Field(default=None, min_length=1, max_length=80)
+    serviceTier: str | None = Field(default=None, max_length=80)
+
+
+class QueueBody(OperationBody):
+    expectedSnapshot: str = Field(pattern="^[0-9a-f]{32}$")
+
+
+class QueueTextBody(QueueBody):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=16000)]
+
+
+class QueueReorderBody(QueueBody):
+    order: list[Annotated[str, StringConstraints(min_length=1, max_length=128)]] = Field(max_length=500)
+
+
+class QueueStartBody(QueueBody):
+    itemId: str = Field(min_length=1, max_length=128)
+
+
 class OperationView(BaseModel):
     targetId: str
     threadId: str | None
     operationId: str
     action: Literal[
-        "resume", "message", "interrupt", "interaction", "create", "rename", "archive", "unarchive", "delete"
+        "resume",
+        "message",
+        "interrupt",
+        "interaction",
+        "create",
+        "rename",
+        "archive",
+        "unarchive",
+        "delete",
+        "settings",
+        "permissions",
+        "queue_add",
+        "queue_update",
+        "queue_delete",
+        "queue_reorder",
+        "queue_start",
     ]
     state: Literal["submitting", "awaiting_confirmation", "confirmed", "rejected", "unknown"]
     updatedAt: float
@@ -328,8 +370,59 @@ def install_control_routes(app, connections, require, key):
                     await Lifecycle(manager).find(thread, False)
                     authorize()
                     if action == "message":
+                        images = []
+                        model = None
+                        if body.images:
+                            catalog = await entry.usage.models(thread)
+                            state_now = manager.require(thread)
+                            model = state_now.summary().get("model")
+                            available = next(
+                                (item for item in catalog["items"] if item["model"] == model), None
+                            )
+                            if not available or "image" not in (available.get("inputModalities") or []):
+                                raise Conflict("当前模型图片输入能力不可用。")
+                            images = await asyncio.to_thread(image_inputs, body.images)
+                            authorize()
+
+                        def message_claim():
+                            current = manager.require(thread)
+                            if (
+                                not current.attached
+                                or current.pending
+                                or current.pending_uncertain
+                                or (current.metadata.get("status") or {}).get("activeFlags")
+                                or current.active_turn != body.expectedTurnId
+                            ):
+                                raise Conflict("会话或待交互状态已变化。")
+                            if images and current.summary().get("model") != model:
+                                raise Conflict("模型已变化，请重新核对图片输入能力。")
+                            before_send()
+
                         await manager.send_message(
-                            thread, body.text, body.expectedTurnId, operation, before_send=before_send
+                            thread,
+                            body.text,
+                            body.expectedTurnId,
+                            operation,
+                            images=images,
+                            before_send=message_claim,
+                        )
+                    elif action == "settings":
+                        fields = body.model_dump(
+                            exclude_unset=True, exclude={"operationId", "connectionEpoch"}
+                        )
+                        await entry.usage.change(thread, fields, before_send=before_send)
+                    elif action == "permissions":
+                        await entry.usage.change_profile(thread, body.permissions, before_send=before_send)
+                    elif action.startswith("queue_"):
+                        await entry.queue.change(
+                            thread,
+                            action.removeprefix("queue_"),
+                            operation,
+                            text=getattr(body, "text", None),
+                            item_id=request_key or getattr(body, "itemId", None),
+                            order=getattr(body, "order", None),
+                            expected_snapshot=body.expectedSnapshot,
+                            before_send=before_send,
                         )
                     elif action == "interrupt":
                         latest = (
@@ -419,6 +512,50 @@ def install_control_routes(app, connections, require, key):
         if body.confirmId != thread_id:
             raise HTTPException(422, "删除确认与会话 ID 不一致。")
         return await execute(owner, target_id, thread_id, "delete", body)
+
+    @app.patch("/api/v2/targets/{target_id}/threads/{thread_id}/settings", response_model=OperationView)
+    async def settings(target_id: str, thread_id: str, body: SettingsBody, request: Request):
+        owner = require(request)
+        fields = body.model_dump(exclude_unset=True, exclude={"operationId", "connectionEpoch"})
+        if "permissions" in fields:
+            if len(fields) != 1 or not body.permissions:
+                raise HTTPException(422, "请单独选择有效权限模式。")
+            action = "permissions"
+        else:
+            if not fields or fields.get("model", "x") is None or fields.get("effort", "x") is None:
+                raise HTTPException(422, "请选择有效的模型设置。")
+            action = "settings"
+        return await execute(owner, target_id, thread_id, action, body)
+
+    @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/queue", response_model=OperationView)
+    async def queue_add(target_id: str, thread_id: str, body: QueueTextBody, request: Request):
+        return await execute(require(request), target_id, thread_id, "queue_add", body)
+
+    @app.patch(
+        "/api/v2/targets/{target_id}/threads/{thread_id}/queue/{item_id}", response_model=OperationView
+    )
+    async def queue_update(
+        target_id: str, thread_id: str, item_id: str, body: QueueTextBody, request: Request
+    ):
+        if not 1 <= len(item_id) <= 128:
+            raise HTTPException(422, "队列项 ID 无效。")
+        return await execute(require(request), target_id, thread_id, "queue_update", body, item_id)
+
+    @app.delete(
+        "/api/v2/targets/{target_id}/threads/{thread_id}/queue/{item_id}", response_model=OperationView
+    )
+    async def queue_delete(target_id: str, thread_id: str, item_id: str, body: QueueBody, request: Request):
+        if not 1 <= len(item_id) <= 128:
+            raise HTTPException(422, "队列项 ID 无效。")
+        return await execute(require(request), target_id, thread_id, "queue_delete", body, item_id)
+
+    @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/queue/reorder", response_model=OperationView)
+    async def queue_reorder(target_id: str, thread_id: str, body: QueueReorderBody, request: Request):
+        return await execute(require(request), target_id, thread_id, "queue_reorder", body)
+
+    @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/queue/start", response_model=OperationView)
+    async def queue_start(target_id: str, thread_id: str, body: QueueStartBody, request: Request):
+        return await execute(require(request), target_id, thread_id, "queue_start", body)
 
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/interactions", response_model=InteractionView)
     async def interactions(target_id: str, thread_id: str, request: Request):

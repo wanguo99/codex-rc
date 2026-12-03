@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from time import monotonic, time
 
 from .rpc import RpcError
@@ -118,13 +119,15 @@ class Usage:
             raise Conflict("会话连接已变化。")
         return {"items": items, "current": state.summary()["permissionProfile"]}
 
-    async def change_profile(self, ident: str, profile: str):
+    async def change_profile(
+        self, ident: str, profile: str, *, before_send: Callable[[], None] | None = None
+    ):
         m = self.manager
         state = m.require(ident)
         async with state.lock:
             rpc, epoch = m.ensure_connected(), m.epoch
 
-            def claim():
+            def check():
                 if (
                     not state.attached
                     or state.pending
@@ -138,7 +141,12 @@ class Usage:
                 ):
                     raise Conflict("请先完成待处理交互并核对会话连接。")
 
-            claim()
+            def claim():
+                check()
+                if before_send:
+                    before_send()
+
+            check()
             catalog = await self.permission_profiles(ident, require_ready=True)
             if not any(item["id"] == profile and item["allowed"] for item in catalog["items"]):
                 raise Conflict("该权限模式不可用。")
@@ -162,7 +170,7 @@ class Usage:
                 raise UncertainOperation("权限设置结果未知。")
             m.changed()
 
-    async def change(self, ident: str, fields: dict):
+    async def change(self, ident: str, fields: dict, *, before_send: Callable[[], None] | None = None):
         m = self.manager
         state = m.require(ident)
         if not fields or set(fields) - {"model", "effort", "serviceTier"}:
@@ -201,7 +209,25 @@ class Usage:
                 or state.pending_uncertain
             ):
                 raise Conflict("会话或账户已变化。")
-            await rpc.call("thread/settings/update", {"threadId": ident, **fields})
+
+            def claim():
+                if (
+                    m.epoch != epoch
+                    or m.rpc is not rpc
+                    or m.states.get(ident) is not state
+                    or not state.attached
+                    or state.pending
+                    or state.pending_uncertain
+                ):
+                    raise Conflict("会话或账户已变化。")
+                if before_send:
+                    before_send()
+
+            await rpc.call(
+                "thread/settings/update",
+                {"threadId": ident, **fields},
+                **({"before_send": claim} if before_send else {}),
+            )
             if m.epoch != epoch:
                 raise UncertainOperation("设置结果未知。")
             m.changed()

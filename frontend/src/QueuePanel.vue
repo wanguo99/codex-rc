@@ -10,6 +10,9 @@ const props = defineProps<{
   needsAttention?: boolean
   revision: number
   draft: string
+  threadApiBase?: string
+  mutate?: (path: string, body: Record<string, unknown>, method?: string) => Promise<void>
+  externalBlocked?: boolean
 }>()
 const emit = defineEmits<{ close: []; queued: [string]; copy: [string]; operations: [] }>()
 const items = ref<QueueItem[]>([]),
@@ -23,9 +26,11 @@ const items = ref<QueueItem[]>([]),
   snapshot = ref<string | null>(null),
   editSnapshot = ref<string | null>(null),
   drag = ref<{ id: string; snapshot: string | null } | null>(null)
-const path = () => `/api/v1/threads/${encodeURIComponent(props.threadId)}/queue`
+const path = () => (props.threadApiBase ?? `/api/v1/threads/${encodeURIComponent(props.threadId)}`) + '/queue'
+const write = (url: string, body: Record<string, unknown>, method = 'POST') =>
+  props.mutate ? props.mutate(url, body, method) : request(url, body, method)
 const unsettled = () =>
-  outstandingOperations().some((o) => o.path === path() || o.path.startsWith(path() + '/'))
+  !props.mutate && outstandingOperations().some((o) => o.path === path() || o.path.startsWith(path() + '/'))
 const blocked = ref(unsettled())
 const canMutate = computed(
   () =>
@@ -35,7 +40,8 @@ const canMutate = computed(
     !!snapshot.value &&
     !loading.value &&
     !busy.value &&
-    !blocked.value,
+    !blocked.value &&
+    !props.externalBlocked,
 )
 const expected = (value: string | null) => (value ? { expectedSnapshot: value } : {})
 let timer: number | undefined,
@@ -71,7 +77,7 @@ async function submit() {
   busy.value = true
   error.value = ''
   try {
-    await request(
+    await write(
       editId.value ? path() + '/' + encodeURIComponent(editId.value) : path(),
       { text: text.value, ...expected(editId.value ? editSnapshot.value : snapshot.value) },
       editId.value ? 'PATCH' : 'POST',
@@ -103,16 +109,16 @@ async function action(item: QueueItem, kind: 'delete' | 'start' | 'up' | 'down')
   error.value = ''
   try {
     if (kind === 'delete')
-      await request(path() + '/' + encodeURIComponent(item.id), expected(snapshot.value), 'DELETE')
+      await write(path() + '/' + encodeURIComponent(item.id), expected(snapshot.value), 'DELETE')
     else if (kind === 'start')
-      await request(path() + '/start', { itemId: item.id, ...expected(snapshot.value) })
+      await write(path() + '/start', { itemId: item.id, ...expected(snapshot.value) })
     else {
       const order = items.value.map((x) => x.id),
         i = order.indexOf(item.id),
         j = i + (kind === 'up' ? -1 : 1)
       if (j < 0 || j >= order.length) return
       ;[order[i], order[j]] = [order[j], order[i]]
-      await request(path() + '/reorder', { order, ...expected(snapshot.value) })
+      await write(path() + '/reorder', { order, ...expected(snapshot.value) })
     }
     await load(true)
   } catch (e) {
@@ -160,7 +166,7 @@ async function drop(target: QueueItem) {
   busy.value = true
   error.value = ''
   try {
-    await request(path() + '/reorder', { order, ...expected(source.snapshot) })
+    await write(path() + '/reorder', { order, ...expected(source.snapshot) })
     await load(true)
   } catch (e) {
     error.value = (e as Error).message
@@ -189,7 +195,7 @@ function cancelEdit() {
       </header>
       <div class="dialog-body queue-body">
         <p v-if="error || readError" class="error">{{ error || readError }}</p>
-        <div v-if="blocked" class="notice">
+        <div v-if="blocked || externalBlocked" class="notice">
           存在待核对队列操作，不能重复提交。<button class="outline" @click="emit('operations')">
             查看操作记录
           </button>

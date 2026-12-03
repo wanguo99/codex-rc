@@ -3051,6 +3051,10 @@ try {
   const interactionOperations = new Map()
   const centralWrites = []
   const centralLifecycleWrites = []
+  const centralAuxWrites = []
+  const peerQueue = { west: [], east: [] }
+  const peerQueueVersion = { west: 1, east: 1 }
+  const peerCreatedMessages = { west: [], east: [] }
   const peerCreated = { west: null, east: null }
   const peerArchived = { west: false, east: false }
 
@@ -3229,6 +3233,115 @@ try {
         }
         peerOperations[name].unshift(data)
         invalidateCentral()
+      } else if (path.endsWith('/models')) {
+        data = {
+          items: [
+            {
+              model: 'fixture-model',
+              displayName: 'Fixture model',
+              defaultReasoningEffort: 'medium',
+              supportedReasoningEfforts: [{ reasoningEffort: 'medium' }],
+              serviceTiers: [{ id: 'priority', name: 'Fast' }],
+              inputModalities: ['text', 'image'],
+            },
+          ],
+        }
+      } else if (path.endsWith('/permission-profiles')) {
+        data = {
+          current: peerCreated[name]?.permissionProfile ?? null,
+          items: [
+            { id: 'fixture-safe', allowed: true },
+            { id: 'fixture-denied', allowed: false },
+          ],
+        }
+      } else if (path.endsWith('/settings') && thread === 'created-central' && req.method() === 'PATCH') {
+        const body = req.postDataJSON(),
+          action = body.permissions ? 'permissions' : 'settings'
+        assert.equal(body.connectionEpoch, name)
+        centralAuxWrites.push({ ...body, target: name, action })
+        if (body.permissions) peerCreated[name].permissionProfile = body.permissions
+        else
+          Object.assign(peerCreated[name], {
+            model: body.model,
+            reasoningEffort: body.effort,
+            serviceTier: body.serviceTier,
+          })
+        data = {
+          targetId: name,
+          threadId: thread,
+          operationId: body.operationId,
+          state: 'confirmed',
+          action,
+          updatedAt: Date.now() / 1000,
+          reviewed: false,
+        }
+        peerOperations[name].unshift(data)
+        invalidateCentral()
+      } else if (path.includes('/queue') && thread === 'created-central') {
+        const snapshot = peerQueueVersion[name].toString(16).padStart(32, '0')
+        if (req.method() === 'GET') data = { available: true, items: peerQueue[name], snapshot }
+        else {
+          const body = req.postDataJSON()
+          assert.equal(body.connectionEpoch, name)
+          assert.equal(body.expectedSnapshot, snapshot)
+          const action =
+            req.method() === 'PATCH'
+              ? 'queue_update'
+              : req.method() === 'DELETE'
+                ? 'queue_delete'
+                : 'queue_add'
+          centralAuxWrites.push({ ...body, target: name, action })
+          if (action === 'queue_add')
+            peerQueue[name].push({ id: 'queued-central', text: body.text, editable: true, truncated: false })
+          else if (action === 'queue_update') peerQueue[name][0].text = body.text
+          else peerQueue[name] = []
+          peerQueueVersion[name]++
+          data = {
+            targetId: name,
+            threadId: thread,
+            operationId: body.operationId,
+            state: 'confirmed',
+            action,
+            updatedAt: Date.now() / 1000,
+            reviewed: false,
+          }
+          peerOperations[name].unshift(data)
+          invalidateCentral()
+        }
+      } else if (path.endsWith('/details') && thread === 'created-central') {
+        data = {
+          targetId: name,
+          threadId: thread,
+          epoch: name,
+          thread: peerCreated[name],
+          children: { items: [], more: false },
+          goal: { goal: { objective: 'Fixture central goal', status: 'active' } },
+        }
+      } else if (path.endsWith('/messages') && thread === 'created-central' && req.method() === 'POST') {
+        const body = req.postDataJSON()
+        assert.equal(body.connectionEpoch, name)
+        assert.equal(body.expectedTurnId, null)
+        assert.equal(body.images.length, 1)
+        assert.ok(body.images[0].startsWith('data:image/png;base64,'))
+        centralAuxWrites.push({ target: name, action: 'image message', text: body.text })
+        peerCreatedMessages[name].push({
+          id: 'created-message',
+          type: 'userMessage',
+          text: body.text,
+          clientId: body.operationId,
+          startedAtMs: Date.now(),
+        })
+        data = {
+          targetId: name,
+          threadId: thread,
+          operationId: body.operationId,
+          state: 'confirmed',
+          action: 'message',
+          updatedAt: Date.now() / 1000,
+          reviewed: false,
+        }
+        peerOperations[name].unshift(data)
+        invalidateCentral()
       } else if (
         thread === 'created-central' &&
         (['rename', 'archive', 'unarchive'].includes(path.split('/').at(-1)) || req.method() === 'DELETE')
@@ -3258,7 +3371,15 @@ try {
       } else if (path.endsWith('/control') && thread === 'created-central') {
         data = { targetId: name, epoch: name, thread: peerCreated[name] }
       } else if (path.endsWith('/transcript') && thread === 'created-central') {
-        data = { targetId: name, epoch: name, threadId: thread, turns: [], nextCursor: null }
+        data = {
+          targetId: name,
+          epoch: name,
+          threadId: thread,
+          turns: peerCreatedMessages[name].length
+            ? [{ id: 'created-turn', items: peerCreatedMessages[name] }]
+            : [],
+          nextCursor: null,
+        }
       } else if (path.endsWith('/control')) {
         data = {
           targetId: name,
@@ -3735,6 +3856,50 @@ try {
   await newCentral.getByRole('button', { name: '创建会话', exact: true }).click()
   await newCentral.waitFor({ state: 'detached' })
   await centralPage.getByRole('heading', { name: 'Central new fixture', exact: true }).waitFor()
+  // The new target's controls and all data stay within the original target/thread.
+  await centralPage.getByRole('button', { name: '模型与权限', exact: true }).click()
+  const targetSettings = centralPage.getByRole('dialog', { name: '模型与权限设置', exact: true })
+  await targetSettings.getByLabel('推理强度').selectOption('medium')
+  await targetSettings.getByRole('switch', { name: 'Fast' }).click()
+  await targetSettings.getByRole('button', { name: '应用模型', exact: true }).click()
+  await targetSettings.waitFor({ state: 'detached' })
+  await centralPage.getByRole('button', { name: '模型与权限', exact: true }).click()
+  assert.ok(await targetSettings.getByRole('option', { name: /fixture-denied/ }).isDisabled())
+  await targetSettings.getByLabel('后续轮次权限模式').selectOption('fixture-safe')
+  await targetSettings.getByRole('button', { name: '应用权限模式', exact: true }).click()
+  await targetSettings.waitFor({ state: 'detached' })
+  await centralPage.getByRole('button', { name: '会话详情', exact: true }).click()
+  await centralPage.getByText(/Fixture central goal/).waitFor()
+  await centralPage.getByRole('button', { name: '会话详情', exact: true }).click()
+  await centralPage.getByRole('button', { name: /队列 ↑/ }).click()
+  const targetQueue = centralPage.getByRole('dialog', { name: '原生消息队列' })
+  await targetQueue.locator('textarea').fill('Target queue fixture')
+  await targetQueue.getByRole('button', { name: '加入队列' }).click()
+  await targetQueue.getByText('Target queue fixture', { exact: true }).waitFor()
+  await targetQueue.getByRole('button', { name: '编辑' }).click()
+  await targetQueue.locator('textarea').fill('Target queue updated')
+  await targetQueue.getByRole('button', { name: '保存修改' }).click()
+  await targetQueue.getByText('Target queue updated', { exact: true }).waitFor()
+  await targetQueue.getByRole('button', { name: '关闭队列' }).click()
+  await centralPage
+    .locator('.central-control input[type=file]')
+    .setInputFiles(fileURLToPath(new URL('../public/icons/icon-192.png', import.meta.url)))
+  await centralPage.locator('.central-control .attachment-preview img').waitFor()
+  await centralPage.getByLabel('会话消息输入').fill('Target image fixture')
+  await centralPage.getByRole('button', { name: '发送', exact: true }).click()
+  await centralPage.locator('.central-control .attachment-preview img').waitFor({ state: 'detached' })
+  assert.deepEqual(
+    centralAuxWrites.map((op) => [op.target, op.action]),
+    [
+      ['east', 'settings'],
+      ['east', 'permissions'],
+      ['east', 'queue_add'],
+      ['east', 'queue_update'],
+      ['east', 'image message'],
+    ],
+  )
+  assert.equal(centralAuxWrites[0].serviceTier, 'priority')
+  assert.equal(centralAuxWrites[1].permissions, 'fixture-safe')
   await centralPage.getByRole('button', { name: '返回列表', exact: true }).click()
   await centralPage.getByRole('button', { name: '管理 east · Central new fixture', exact: true }).click()
   const manageCentral = centralPage.getByRole('dialog', { name: '会话管理', exact: true })

@@ -11,6 +11,7 @@ from ..domain import Conflict
 from ..rpc import AppServer
 from ..sessions import SessionManager
 from ..usage import Usage
+from ..queue import NativeQueue
 from ..transport import TransportFailure
 from .registry import TargetRegistry
 from .vault import CredentialVault
@@ -30,6 +31,7 @@ class ActiveConnection:
     manager: SessionManager
     rpc: AppServer
     usage: Usage
+    queue: NativeQueue
     key_revision: int | None
     candidate_id: str | None
     touched: float
@@ -119,7 +121,16 @@ class TargetConnections:
         manager.on_resolved = lambda operation_id: self.on_interaction_resolved(target, operation_id)
         manager.on_disconnect = lambda: self.on_connection_lost(target)
         entry = ActiveConnection(
-            owner, target, operation, manager, rpc, Usage(manager), key_revision, candidate_id, monotonic()
+            owner,
+            target,
+            operation,
+            manager,
+            rpc,
+            Usage(manager),
+            NativeQueue(manager),
+            key_revision,
+            candidate_id,
+            monotonic(),
         )
         self.active[target] = entry
         entry.task = asyncio.create_task(self._serve(entry))

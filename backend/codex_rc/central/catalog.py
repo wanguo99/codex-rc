@@ -14,8 +14,14 @@ from fastapi import HTTPException, Query, Request, WebSocket, WebSocketDisconnec
 from pydantic import BaseModel
 from ..domain import Conflict, ThreadState
 from ..rpc import RpcError
+from ..workspaces import Workspaces
 from ..schemas import (
     ActivityPage,
+    ChildrenResponse,
+    GoalResponse,
+    PermissionProfilesResponse,
+    QueueResponse,
+    ThreadSummary,
     ItemContentResponse,
     ModelsResponse,
     LimitsResponse,
@@ -58,6 +64,15 @@ class TargetTranscript(TranscriptPage):
     targetId: str
     threadId: str
     epoch: str
+
+
+class TargetDetails(BaseModel):
+    targetId: str
+    threadId: str
+    epoch: str
+    thread: ThreadSummary
+    children: ChildrenResponse | None
+    goal: GoalResponse | None
 
 
 class ScopedCursor:
@@ -178,7 +193,23 @@ def install_catalog_routes(app, connections, require, key):
                         # The verified live request lifecycle overrides the
                         # passive catalog; native status flags can lag a reply.
                         live = attached.summary()
-                        for field in ("pendingCount", "pendingKeys", "pendingUncertain", "attached"):
+                        for field in (
+                            "pendingCount",
+                            "pendingKeys",
+                            "pendingUncertain",
+                            "attached",
+                            "model",
+                            "modelProvider",
+                            "reasoningEffort",
+                            "serviceTier",
+                            "permissionProfile",
+                            "actualModel",
+                            "tokenUsage",
+                            "contextRemainingPercent",
+                            "lastMessageAt",
+                            "lastInputAt",
+                            "lastMessage",
+                        ):
                             row[field] = live[field]
                         row["needsAttention"] = snapshot["needsAttention"] or live["needsAttention"]
                     if snapshot["status"] == "notLoaded":
@@ -346,6 +377,55 @@ def install_catalog_routes(app, connections, require, key):
             result = await entry.usage.provider_models(scope.state.metadata.get("modelProvider"))
             entry.manager.validate_read(scope)
             return result
+
+    @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/queue", response_model=QueueResponse)
+    async def native_queue(target_id: str, thread_id: str, request: Request):
+        async with read(require(request), target_id) as entry:
+            scope = await entry.manager.read_scope(thread_id)
+            if not scope.live or not scope.state.attached:
+                return {"available": False, "items": []}
+            result = await entry.queue.list(thread_id)
+            entry.manager.validate_read(scope)
+            return result
+
+    @app.get(
+        "/api/v2/targets/{target_id}/threads/{thread_id}/permission-profiles",
+        response_model=PermissionProfilesResponse,
+    )
+    async def profiles(target_id: str, thread_id: str, request: Request):
+        async with read(require(request), target_id) as entry:
+            scope = await entry.manager.read_scope(thread_id)
+            if not scope.live or not scope.state.attached:
+                raise Conflict("请先接入此会话。")
+            result = await entry.usage.permission_profiles(thread_id)
+            entry.manager.validate_read(scope)
+            return result
+
+    @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/details", response_model=TargetDetails)
+    async def details(target_id: str, thread_id: str, request: Request, archived: bool = False):
+        async with read(require(request), target_id) as entry:
+            m = entry.manager
+            scope = await m.read_scope(thread_id, archived=archived)
+            children, goal = None, None
+            if scope.live and scope.state.attached:
+                service = Workspaces(m)
+                try:
+                    children = await service.children(thread_id)
+                except RpcError:
+                    pass
+                try:
+                    goal = await service.goal(thread_id)
+                except RpcError:
+                    pass
+            m.validate_read(scope)
+            return {
+                "targetId": target_id,
+                "threadId": thread_id,
+                "epoch": m.epoch,
+                "thread": scope.state.summary(),
+                "children": children,
+                "goal": goal,
+            }
 
     @app.get("/api/v2/targets/{target_id}/limits", response_model=LimitsResponse)
     async def limits(target_id: str, request: Request):

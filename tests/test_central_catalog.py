@@ -35,6 +35,9 @@ class FakeWire:
         self.deleted = set()
         self.fail_create = False
         self.directory_info = {"isDirectory": True, "isFile": False, "isSymlink": False}
+        self.model = "fixture"
+        self.profile = None
+        self.queue_items = [{"id": "q1", "input": [{"type": "text", "text": "fixture queued"}]}]
 
     async def connect(self):
         return self
@@ -96,6 +99,7 @@ class FakeWire:
                         else {"type": "idle"},
                     ),
                     name=self.name,
+                    model=self.model,
                 )
             data = {"thread": meta}
         elif method == "fs/getMetadata":
@@ -119,7 +123,11 @@ class FakeWire:
         elif method == "thread/delete":
             self.deleted.add(params["threadId"])
         elif method == "thread/resume":
-            data = {"thread": dict(metadata(T), name=self.name), "initialTurnsPage": {"data": []}}
+            data = {
+                "thread": dict(metadata(T), name=self.name, model=self.model),
+                "model": self.model,
+                "initialTurnsPage": {"data": []},
+            }
         elif method in ("turn/start", "turn/steer", "turn/interrupt"):
             if self.fail_write:
                 await self.q.put(json.dumps({"id": msg["id"], "error": {"code": -1, "message": "fixture"}}))
@@ -155,8 +163,60 @@ class FakeWire:
             }
         elif method == "model/list":
             data = {
-                "data": [{"id": "fixture", "model": "fixture", "displayName": "Fixture", "isDefault": True}]
+                "data": [
+                    {
+                        "id": "fixture",
+                        "model": "fixture",
+                        "displayName": "Fixture",
+                        "isDefault": True,
+                        "inputModalities": ["text", "image"],
+                        "defaultReasoningEffort": "medium",
+                        "supportedReasoningEfforts": [
+                            {"reasoningEffort": "medium", "description": "Fixture"}
+                        ],
+                        "serviceTiers": [{"id": "priority", "name": "Fast", "description": "Fixture"}],
+                    }
+                ]
             }
+        elif method == "permissionProfile/list":
+            assert params["cwd"] == "/workspace/test"
+            data = {
+                "data": [{"id": "fixture-safe", "allowed": True}, {"id": "fixture-denied", "allowed": False}]
+            }
+        elif method == "thread/settings/update":
+            if "permissions" in params:
+                self.profile = params["permissions"]
+                settings = {"activePermissionProfile": {"id": self.profile}}
+            else:
+                self.model = params.get("model", self.model)
+                settings = {k: params[k] for k in ("model", "effort", "serviceTier") if k in params}
+            await self.q.put(
+                json.dumps(
+                    {
+                        "method": "thread/settings/updated",
+                        "params": {"threadId": T, "threadSettings": settings},
+                    }
+                )
+            )
+        elif method == "thread/queue/list":
+            data = {"data": self.queue_items}
+        elif method.startswith("thread/queue/"):
+            action = method.split("/")[-1]
+            if action == "add":
+                self.queue_items.append({"id": "q2", "input": params["input"]})
+            elif action == "update":
+                item = next(i for i in self.queue_items if i["id"] == params["queuedSubmissionId"])
+                item["input"] = params["input"]
+            elif action == "reorder":
+                self.queue_items = [
+                    next(i for i in self.queue_items if i["id"] == ident)
+                    for ident in params["queuedSubmissionIds"]
+                ]
+            elif action in {"delete", "start"}:
+                self.queue_items = [i for i in self.queue_items if i["id"] != params["queuedSubmissionId"]]
+            await self.q.put(json.dumps({"method": "thread/queue/changed", "params": {"threadId": T}}))
+        elif method == "thread/goal/get":
+            data = {"goal": {"threadId": T, "objective": "fixture goal", "status": "active"}}
         elif method == "account/rateLimits/read":
             data = {"rateLimits": {"limitId": "default", "primary": {"usedPercent": 10}}}
         elif method != "initialize":
@@ -604,6 +664,140 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         await self.runtime.stop(alpha)
         record_url = f"/api/v2/targets/{alpha}/operations/{answer_body['operationId']}"
         self.assertEqual((await self.a.get(record_url)).json()["state"], "unknown")
+
+    async def test_target_settings_queue_details_and_image_inputs(self):
+        from base64 import b64encode
+        from io import BytesIO
+        from PIL import Image
+
+        target = self.ids[0]
+        base = f"/api/v2/targets/{target}/threads/{T}"
+        wire = self.wires["alpha"]
+        epoch = self.runtime.active[target].manager.epoch
+
+        def op(**extra):
+            return {"operationId": str(uuid4()), "connectionEpoch": epoch, **extra}
+
+        # The expanded body budget is restricted to authenticated message uploads.
+        large = op(text="fixture", expectedTurnId=None, images=["data:image/png;base64," + "A" * 150000])
+        async with httpx.AsyncClient(
+            base_url=self.origin, transport=httpx.ASGITransport(app=self.app), headers={"origin": self.origin}
+        ) as anonymous:
+            self.assertEqual((await anonymous.post(base + "/messages", json=large)).status_code, 401)
+            self.assertEqual((await anonymous.patch(base + "/settings", json=large)).status_code, 413)
+        self.assertFalse((await self.a.get(base + "/queue")).json()["available"])
+        self.assertEqual((await self.a.post(base + "/resume", json=op())).json()["state"], "confirmed")
+        profiles = (await self.a.get(base + "/permission-profiles")).json()
+        self.assertEqual([p["allowed"] for p in profiles["items"]], [True, False])
+        self.assertEqual(
+            (await self.b.patch(base + "/settings", json=op(permissions="fixture-safe"))).status_code, 404
+        )
+        self.assertEqual(
+            (await self.a.patch(base + "/settings", json=op(permissions="fixture-denied"))).json()["state"],
+            "rejected",
+        )
+        self.assertEqual(
+            (
+                await self.a.patch(base + "/settings", json=op(permissions="fixture-safe", model="fixture"))
+            ).status_code,
+            422,
+        )
+        changed = (await self.a.patch(base + "/settings", json=op(permissions="fixture-safe"))).json()
+        self.assertEqual(changed["state"], "confirmed")
+        self.assertEqual(wire.profile, "fixture-safe")
+        self.assertEqual(
+            (await self.a.get(base + "/control")).json()["thread"]["permissionProfile"], "fixture-safe"
+        )
+        self.assertEqual(
+            (
+                await self.a.patch(
+                    base + "/settings", json=op(model="fixture", effort="medium", serviceTier="priority")
+                )
+            ).json()["state"],
+            "confirmed",
+        )
+        details = (await self.a.get(base + "/details")).json()
+        self.assertEqual(details["goal"]["goal"]["objective"], "fixture goal")
+        self.assertEqual(details["children"]["items"], [])
+        queue = (await self.a.get(base + "/queue")).json()
+        self.assertTrue(queue["available"])
+        snapshot = queue["snapshot"]
+        self.assertEqual(
+            (await self.a.post(base + "/queue", json=op(text="fixture", expectedSnapshot="0" * 32))).json()[
+                "state"
+            ],
+            "rejected",
+        )
+        add = op(text="second fixture", expectedSnapshot=snapshot)
+        result = (await self.a.post(base + "/queue", json=add)).json()
+        self.assertEqual(result["state"], "confirmed")
+        self.assertEqual((await self.a.post(base + "/queue", json=add)).json(), result)
+        self.assertEqual(sum(method == "thread/queue/add" for method, _ in wire.calls), 1)
+        queue = (await self.a.get(base + "/queue")).json()
+        self.assertEqual(len(queue["items"]), 2)
+        self.assertEqual(
+            (
+                await self.a.patch(
+                    base + "/queue/q2", json=op(text="edited fixture", expectedSnapshot=queue["snapshot"])
+                )
+            ).json()["state"],
+            "confirmed",
+        )
+        queue = (await self.a.get(base + "/queue")).json()
+        self.assertEqual(
+            (
+                await self.a.post(
+                    base + "/queue/reorder", json=op(order=["q2", "q1"], expectedSnapshot=queue["snapshot"])
+                )
+            ).json()["state"],
+            "confirmed",
+        )
+        queue = (await self.a.get(base + "/queue")).json()
+        self.assertEqual([i["id"] for i in queue["items"]], ["q2", "q1"])
+        self.assertEqual(
+            (
+                await self.a.request(
+                    "DELETE", base + "/queue/q2", json=op(expectedSnapshot=queue["snapshot"])
+                )
+            ).json()["state"],
+            "confirmed",
+        )
+        queue = (await self.a.get(base + "/queue")).json()
+        self.assertEqual(
+            (
+                await self.a.post(
+                    base + "/queue/start", json=op(itemId="q1", expectedSnapshot=queue["snapshot"])
+                )
+            ).json()["state"],
+            "confirmed",
+        )
+        self.assertFalse(any(m == "turn/start" for m, _ in wire.calls))
+        bad = (
+            await self.a.post(
+                base + "/messages",
+                json=op(text="fixture", expectedTurnId=None, images=["https://example.invalid/image.png"]),
+            )
+        ).json()
+        self.assertEqual(bad["state"], "rejected")
+        self.assertFalse(any(m == "turn/start" for m, _ in wire.calls))
+        stream = BytesIO()
+        Image.new("RGB", (2, 2), "white").save(stream, format="PNG")
+        image = "data:image/png;base64," + b64encode(stream.getvalue()).decode()
+        sent = (
+            await self.a.post(
+                base + "/messages", json=op(text="fixture image", expectedTurnId=None, images=[image])
+            )
+        ).json()
+        self.assertEqual(sent["state"], "confirmed")
+        inputs = next(p["input"] for m, p in wire.calls if m == "turn/start")
+        self.assertEqual(inputs[0], {"type": "text", "text": "fixture image"})
+        self.assertTrue(inputs[1]["url"].startswith("data:image/jpeg;base64,"))
+        self.assertFalse(
+            any(
+                m.startswith("thread/queue/") or m == "thread/settings/update" or m == "turn/start"
+                for m, _ in self.wires["beta"].calls
+            )
+        )
 
     async def test_revoke_before_control_delivery(self):
         target = self.ids[0]

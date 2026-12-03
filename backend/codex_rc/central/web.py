@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import sqlite3
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
@@ -100,8 +102,21 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
                 length = int(request.headers.get("content-length", "0"))
             except ValueError:
                 length = -1
-            if length < 0 or length > 128 * 1024 or request.headers.get("transfer-encoding"):
+            message_upload = request.method == "POST" and re.fullmatch(
+                r"/api/v2/targets/[^/]+/threads/[^/]+/messages", request.url.path
+            )
+            max_body = 3 * 1024 * 1024 if message_upload else 128 * 1024
+            if length < 0 or length > max_body or request.headers.get("transfer-encoding"):
                 response = error(413, "Request body is too large")
+            elif message_upload and length > 128 * 1024:
+                # Reject unauthenticated large bodies before JSON/image parsing.
+                identity = auth.identity(request.cookies.get(COOKIE))
+                if not identity or (request.headers.get("x-rc-device") not in (None, identity.device_id)):
+                    response = error(401, "请先登录。")
+                elif auth.requires_password_change(identity):
+                    response = error(403, "请先修改初始密码。")
+                else:
+                    response = await call_next(request)
             else:
                 response = await call_next(request)
         else:
