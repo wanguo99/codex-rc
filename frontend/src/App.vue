@@ -2015,12 +2015,50 @@ function escapeKey(event: KeyboardEvent) {
     event.preventDefault()
   }
 }
+// On mobile the on-screen keyboard can shrink AND pan the visual viewport
+// without resizing the layout viewport. Anchor the workspace to both values.
+let viewportFrame: number | undefined
+let viewportTimers: number[] = []
 function updateViewport() {
   const viewport = window.visualViewport
-  if (isMobile.value && viewport && Math.abs(viewport.scale - 1) < 0.01 && viewport.height > 0)
-    document.documentElement.style.setProperty('--app-height', `${Math.round(viewport.height)}px`)
-  else document.documentElement.style.removeProperty('--app-height')
+  const root = document.documentElement
+  const normal = isMobile.value && viewport && Math.abs(viewport.scale - 1) < 0.01 && viewport.height > 0
+  if (normal && viewport) {
+    const height = `${Math.round(viewport.height)}px`
+    const top = `${Math.max(0, Math.round(viewport.offsetTop))}px`
+    if (root.style.getPropertyValue('--app-height') !== height) root.style.setProperty('--app-height', height)
+    if (root.style.getPropertyValue('--app-top') !== top) root.style.setProperty('--app-top', top)
+  } else {
+    root.style.removeProperty('--app-height')
+    root.style.removeProperty('--app-top')
+  }
+  // Only lock the authenticated workspace. Login screens remain scrollable,
+  // and deliberate pinch zoom always retains native browser behavior.
+  root.classList.toggle('rc-mobile-viewport', Boolean(normal && authenticated.value && !authLoading.value))
 }
+function cancelViewportSettling() {
+  if (viewportFrame !== undefined) window.cancelAnimationFrame(viewportFrame)
+  viewportFrame = undefined
+  for (const timer of viewportTimers) clearTimeout(timer)
+  viewportTimers = []
+}
+function settleComposerViewport(event?: FocusEvent) {
+  if (
+    !isMobile.value ||
+    (event && !(event.target instanceof HTMLElement && event.target.matches('.composer textarea')))
+  )
+    return
+  cancelViewportSettling()
+  updateViewport()
+  viewportFrame = window.requestAnimationFrame(() => {
+    viewportFrame = undefined
+    updateViewport()
+  })
+  // Safari sometimes publishes the final offset after the focus event and
+  // keyboard animation. Recheck briefly without forcing page or chat scroll.
+  viewportTimers = [80, 180, 350, 550].map((delay) => window.setTimeout(updateViewport, delay))
+}
+watch([authenticated, authLoading, isMobile], updateViewport, { flush: 'post' })
 function resize() {
   isMobile.value = window.innerWidth <= 760
   if (!isMobile.value) mobileRailOpen.value = false
@@ -2088,6 +2126,9 @@ onMounted(async () => {
   }
   window.addEventListener('resize', resize)
   window.visualViewport?.addEventListener('resize', updateViewport)
+  window.visualViewport?.addEventListener('scroll', updateViewport)
+  document.addEventListener('focusin', settleComposerViewport)
+  document.addEventListener('focusout', settleComposerViewport)
   updateViewport()
   document.addEventListener('visibilitychange', visibility)
   document.addEventListener('keydown', escapeKey)
@@ -2128,7 +2169,13 @@ onBeforeUnmount(() => {
   transcriptObserver?.disconnect()
   window.removeEventListener('resize', resize)
   window.visualViewport?.removeEventListener('resize', updateViewport)
+  window.visualViewport?.removeEventListener('scroll', updateViewport)
+  document.removeEventListener('focusin', settleComposerViewport)
+  document.removeEventListener('focusout', settleComposerViewport)
+  cancelViewportSettling()
   document.documentElement.style.removeProperty('--app-height')
+  document.documentElement.style.removeProperty('--app-top')
+  document.documentElement.classList.remove('rc-mobile-viewport')
   document.removeEventListener('visibilitychange', visibility)
   document.removeEventListener('keydown', escapeKey)
   window.removeEventListener(AUTH_EXPIRED, authExpired)

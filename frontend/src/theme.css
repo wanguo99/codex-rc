@@ -918,3 +918,27 @@
     font-size: 16px;
   }
 }
+
+/* At normal zoom, the mobile workspace follows the visible rectangle instead
+ * of the layout viewport. Only its inner lists and transcript can scroll. */
+@media (max-width: 760px) {
+  html.rc-mobile-viewport,
+  html.rc-mobile-viewport body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  .rc-mobile-viewport .workspace {
+    position: fixed;
+    inset: var(--app-top, 0px) 0 auto;
+    height: var(--app-height, 100dvh);
+  }
+  .rc-mobile-viewport .composer .composer-input textarea {
+    max-height: min(160px, max(34px, calc(var(--app-height, 100dvh) * 0.3)));
+  }
+  .rc-mobile-viewport .interaction-panel {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: min(45vh, calc(var(--app-height, 100dvh) * 0.45));
+  }
+}

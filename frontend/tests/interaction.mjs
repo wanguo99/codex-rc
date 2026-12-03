@@ -2235,15 +2235,35 @@ try {
     }),
     'User-controlled zoom must remain available',
   )
+  async function assertComposerInVisualViewport() {
+    await page.waitForFunction(() => {
+      const viewport = window.visualViewport
+      const top = viewport?.offsetTop ?? 0
+      const bottom = top + (viewport?.height ?? window.innerHeight)
+      const workspace = document.querySelector('.workspace')?.getBoundingClientRect()
+      const input = document.querySelector('.composer textarea')?.getBoundingClientRect()
+      const tools = document.querySelector('.composer-bottom')?.getBoundingClientRect()
+      return (
+        workspace &&
+        input &&
+        tools &&
+        Math.abs(workspace.top - top) <= 2 &&
+        Math.abs(workspace.bottom - bottom) <= 2 &&
+        input.top >= top - 2 &&
+        input.bottom <= bottom + 2 &&
+        tools.top >= top - 2 &&
+        tools.bottom <= bottom + 2
+      )
+    })
+  }
+  // Chromium-style layout resize: the empty editor must already be visible
+  // before the first input event, not only after the draft auto-resizes.
   await mobileInput.focus()
-  await mobileInput.fill('Mobile input focus fixture')
   await page.setViewportSize({ width: 320, height: 430 })
-  await page.waitForFunction(() => {
-    const input = document.querySelector('.composer textarea')?.getBoundingClientRect()
-    return (
-      input && input.top >= 0 && input.bottom <= (window.visualViewport?.height ?? window.innerHeight) + 2
-    )
-  })
+  await assertComposerInVisualViewport()
+  assert.equal(await mobileInput.inputValue(), '')
+  await mobileInput.fill('Mobile input focus fixture')
+  await assertComposerInVisualViewport()
   await assertLatest()
   await assertComposerToolbar()
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
@@ -2252,6 +2272,71 @@ try {
   await mobileInput.fill('')
   await mobileInput.blur()
   await page.setViewportSize({ width: 320, height: 700 })
+  await assertComposerInVisualViewport()
+  // Safari/modern mobile Chrome can keep layout height unchanged while
+  // reducing and panning only the visual viewport during keyboard focus.
+  async function simulateVisualViewport(height, offsetTop, scale = 1, event = 'resize') {
+    await page.evaluate(
+      ({ height, offsetTop, scale, event }) => {
+        const viewport = window.visualViewport
+        if (!viewport) throw new Error('VisualViewport fixture unavailable')
+        if (!window.__fixtureViewportDescriptors) {
+          window.__fixtureViewportDescriptors = Object.fromEntries(
+            ['height', 'offsetTop', 'scale'].map((key) => [
+              key,
+              Object.getOwnPropertyDescriptor(viewport, key),
+            ]),
+          )
+        }
+        for (const [key, value] of Object.entries({ height, offsetTop, scale })) {
+          Object.defineProperty(viewport, key, { configurable: true, value })
+        }
+        if (event) viewport.dispatchEvent(new Event(event))
+      },
+      { height, offsetTop, scale, event },
+    )
+  }
+  async function restoreVisualViewport() {
+    await page.evaluate(() => {
+      const viewport = window.visualViewport
+      for (const [key, descriptor] of Object.entries(window.__fixtureViewportDescriptors ?? {})) {
+        if (descriptor) Object.defineProperty(viewport, key, descriptor)
+        else delete viewport[key]
+      }
+      delete window.__fixtureViewportDescriptors
+      viewport.dispatchEvent(new Event('resize'))
+      viewport.dispatchEvent(new Event('scroll'))
+    })
+  }
+  await mobileInput.focus()
+  await simulateVisualViewport(300, 380)
+  await assertComposerInVisualViewport()
+  assert.equal(await mobileInput.inputValue(), '')
+  // Panning can emit scroll without a resize; this must update the shell too.
+  await simulateVisualViewport(300, 350, 1, 'scroll')
+  await assertComposerInVisualViewport()
+  await assertLatest()
+  // A late keyboard metric can appear after focus with no immediate event.
+  await mobileInput.blur()
+  await mobileInput.focus()
+  await simulateVisualViewport(300, 375, 1, null)
+  await assertComposerInVisualViewport()
+  assert.equal(await mobileInput.inputValue(), '')
+  await mobileInput.fill('Long draft '.repeat(100))
+  await assertComposerInVisualViewport()
+  await mobileInput.fill('')
+  await mobileInput.blur()
+  await restoreVisualViewport()
+  await assertComposerInVisualViewport()
+  // Deliberate pinch scaling must not be treated as a keyboard resize.
+  await simulateVisualViewport(400, 80, 1.5)
+  await page.waitForFunction(
+    () =>
+      !document.documentElement.classList.contains('rc-mobile-viewport') &&
+      !document.documentElement.style.getPropertyValue('--app-height'),
+  )
+  await restoreVisualViewport()
+  await assertComposerInVisualViewport()
   await assertLatest()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
   await page.locator('.back').click()
