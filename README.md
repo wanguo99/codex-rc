@@ -4,7 +4,7 @@ Codex RC（Remote Control）是一个面向 Linux 的自托管 Codex CLI Web 远
 
 用户继续在 Linux 终端中正常运行 `codex`，并通过手机或电脑浏览器辅助管理已经运行的会话。Web 客户端采用即时通讯软件式的会话列表与聊天交互模式，不替代原生 Codex CLI。
 
-> 当前状态：1.0.0-rc.4 扩展候选开发验证版（正式发布门槛仍未关闭）。已实现共享 App Server 接入、会话列表及整理、历史会话后台恢复、消息历史分页、实时事件、Markdown/代码展示、文本输入、列表快捷交互、人工审批、结构化问题组件和 HTTPS 登录。原 rc.3 基础能力已针对 Codex CLI 0.173.0 完成指定真实会话与隔离自动化测试；rc.4 新功能以合成验收为主，真实扩展写能力仍关闭。开发部署支持通过会话允许列表限定联调范围；当前开发机经用户授权已启用全部独立运行会话扫描。
+> 当前状态：1.0.0-rc.5 双模式中心工作台候选开发验证版（正式发布门槛仍未关闭）。已实现共享 App Server 接入、会话列表及整理、历史会话后台恢复、消息历史分页、实时事件、Markdown/代码展示、文本输入、列表快捷交互、人工审批、结构化问题组件和 HTTPS 登录。原 rc.3 基础能力已针对 Codex CLI 0.173.0 完成指定真实会话与隔离自动化测试；rc.4/rc.5 新功能以合成验收为主，真实扩展写入专项仍须另行授权验收。开发部署支持通过会话允许列表限定联调范围；当前开发机经用户授权已启用全部独立运行会话扫描。
 
 ## 核心目标
 
@@ -19,7 +19,7 @@ Codex RC（Remote Control）是一个面向 Linux 的自托管 Codex CLI Web 远
 
 ## 下一阶段开发规划
 
-长期支持两种显式启动模式：`--mode local`（当前 Linux 用户直连）和 `--mode central`（中心服务）。当前已实现 M1 中心账户、独立数据库、个人工作区、目标元数据授权及账户/设备管理页面；M2 已完成内部传输适配和隔离 SSH/实际 Codex 二进制只读 POC；M3 已支持个人 SSH 环境登记、受信本机核准、网页认领和连接管理；M4 已开放中心模式的跨环境目录和聊天记录；M5 已接入显式会话恢复、文本发送、补充指令、中断、人工审批、结构化问答、待处理弹窗和操作记录，现有 local 能力不变。两种形态均无需 sudo，后续中心模式将独立 Web 用户认证与目标 Linux SSH 认证解耦并复用会话管理内核。详细设计及实际完成情况见 [中心服务化开发方案](docs/centralized-server-development-plan.md) 和 [阶段验证记录](docs/central-development-validation.md)。以下架构和会话功能说明适用于 local 模式。
+长期支持两种显式启动模式：`--mode local`（当前 Linux 用户直连）和 `--mode central`（中心服务）。当前已实现 M1 中心账户、独立数据库、个人工作区、目标元数据授权及账户/设备管理页面；M2 已完成内部传输适配和隔离 SSH/实际 Codex 二进制只读 POC；M3 已支持个人 SSH 环境登记、受信本机核准、网页认领和连接管理；M4 已开放中心模式的跨环境目录和聊天记录；M5 已接入显式会话恢复、文本发送、补充指令、中断、人工审批、结构化问答、待处理弹窗和操作记录，现有 local 能力不变。两种形态均无需 sudo，后续中心模式将独立 Web 用户认证与目标 Linux SSH 认证解耦并复用会话管理内核。M6 已完成中心响应式界面与作用域状态重构；M7 已实现统一限流、隔离诊断、加密备份恢复及双模式用户服务安装，并启动合成 24 小时长稳。M8 为候选验证和发布准备，不等于稳定发布。详细设计及实际完成情况见 [中心服务化开发方案](docs/centralized-server-development-plan.md) 和 [阶段验证记录](docs/central-development-validation.md)。以下架构和会话功能说明适用于 local 模式。
 
 ## 架构
 
@@ -351,3 +351,10 @@ R1 在既有候选版基础上增加会话内已加载消息查找、逐条提�
 - [Codex App Server API](https://developers.openai.com/codex/app-server)
 - [Codex App Server 双客户端接入测试](https://github.com/openai/codex/blob/main/codex-rs/app-server-test-client/README.md#testing-thread-rejoin-behavior)
 - [Codex 开源仓库](https://github.com/openai/codex)
+
+
+## 双模式候选（1.0.0-rc.5）
+
+中心模式已实现个人工作区、多环境授权管理、历史检索、会话原生控制、模型与权限、队列、图片、通知、操作查询及批量偏好。local 保持原来的直连用法。默认端口仍为 local 6201、central 6202，两个独立私有配置、发布目录和登录体系并行。
+
+候选验收依据 [rc.5 双模式验收记录](docs/central-m8-candidate.md) 与 [M7 运维手册](docs/central-m7-operations.md)。当前仅开发部署，不创建稳定标签；24 小时基准、72 小时候选长稳、独立安全复核及明确授权的真实环境专项仍需完成。永久删除只做模拟验收。

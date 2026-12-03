@@ -168,3 +168,39 @@ class RpcResourceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(errors, [])
         finally:
             loop.set_exception_handler(old_handler)
+
+
+class SoakGateTests(unittest.TestCase):
+    def test_candidate_rejects_short_or_failed_baseline(self):
+        import runpy
+
+        ready = runpy.run_path(str(Path(__file__).parents[1] / "scripts/soak-central.py"))["baseline_ready"]
+        sample = {
+            "complete": True,
+            "durationSeconds": 86400,
+            "elapsedSeconds": 86400,
+            "users": 5,
+            "targets": 10,
+            "metadata": 1000,
+            "browserClients": 10,
+            "errors": [],
+            "counts": {
+                k: 1
+                for k in (
+                    "catalog",
+                    "transcript",
+                    "events",
+                    "isolation",
+                    "faults",
+                    "revocations",
+                    "staleWrites",
+                    "runtimeRestarts",
+                )
+            },
+        }
+        self.assertTrue(ready(sample))
+        self.assertFalse(ready(sample | {"complete": False}))
+        with self.assertRaises(ValueError):
+            ready(sample | {"durationSeconds": 90, "elapsedSeconds": 90})
+        with self.assertRaises(ValueError):
+            ready(sample | {"errors": ["fixture failure"]})

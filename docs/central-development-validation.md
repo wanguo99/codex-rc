@@ -112,3 +112,11 @@
 - [双模式功能迁移矩阵](central-feature-matrix.md) 列出实装能力、M6 交互/分层剩余工作、禁止开放的未验收高风险写入及真实验收边界。本阶段不因补齐矩阵开放分叉/压缩或其他未经验证写操作。
 - 161 项 Python、Ruff、Prettier、Vue 类型及生产构建、OpenAPI/TS 生成无漂移、目标协议与 Chromium/Firefox/WebKit 完整模拟回归通过；真实安装 CLI 的隔离临时 CODEX_HOME + loopback SSH StreamLocal 与原生 CLI proxy 双客户端仅只读联调通过，未创建任何线程或 turn，不使用现有用户 Daemon。
 - 6201/6202 local/central 更新后本机、LAN、FRP 健康均为 200，不修改 FRPC 或共享 Daemon。真实远端写入、长稳和正式候选发布仍在后续门槛中。
+
+### M5-05 / M5-06 / M6 / M7 候选阶段
+
+- `4a6ce0e`：v9 偏好 CAS、push 与授权撤销、批量生命周期、目标操作查询；160 Python 项及三浏览器测试通过，未触发真实删除或通知推送。
+- `2529f40`：历史检索/预览、扫描、账户/额度/配置读取；161 Python 项及三浏览器，真实安装版 Codex 隔离 SSH 只读 POC 通过。
+- `31923bd`：中心工作台响应式分层、完整目录、稳定排序、作用域草稿/额度/交互、批量偏好，161 Python 项及 Chromium/Firefox/WebKit 完整回归通过；发送回显布局竞态已修复复测。
+- `9f2718b`：统一预算、脱敏诊断、加密私有备份和恢复演练、双模式独立构建/启动及 90 秒故障负载 0 错误，171 Python 项；依赖审计、隔离 SSH 只读、两种 build-only 通过。24 小时合成基准后台进行。开发服务 6201、6202 回环、LAN 与 FRP HTTPS ready 均 200。
+- rc.5 候选与未验收门槛：[M8 验收记录](central-m8-candidate.md)。不以开发短测、合成浏览器或内部复核代替 24h/72h、真机或第三方安全验收。

@@ -56,3 +56,7 @@ PYTHONPATH=backend .venv/bin/python -B scripts/soak.py --seconds 259200 --thread
 性能指标是同进程 ASGI 的 API 投影及合成状态归并延迟，不是公网 RTT 或真实模型执行性能。正式验收必须保留这一差异。安装工具提供 `install --build-only`，可在隔离 XDG 目录构建已提交的发布源码，无服务注册或端口占用。长稳、安装及实际网络结果应附到验证记录，不提前升级为稳定标签。
 
 当前开发机已运行独立的 `codex-rc-soak.service` 测试单元，使用 `.local/soak-72h.json` 保存聚合检查点。通过 `systemctl --user status codex-rc-soak.service` 及 `cat .local/soak-72h.json` 查看进度；直到完整运行结束、复核结果后才能关闭长稳门槛。该运行记录仅保存在本地。
+
+## 双模式 rc.5 候选增量
+
+中心模式的专门发布门槛见 [rc.5 双模式验收记录](central-m8-candidate.md)。 local 与 central 分别构建、隔离启动和开发 HTTPS 核验；不得削弱原 local 候选门槛。24 小时中心基准与 72 小时候选运行均以实际测试结果为准，未通过时不能发布稳定版本或擅自迁移。

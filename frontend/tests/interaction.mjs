@@ -92,9 +92,9 @@ try {
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), expected)
     else await page.locator('.toast').filter({ hasText: '已复制' }).waitFor()
   }
-  const auditAccessibility = async (label) => {
-    await page.addScriptTag({ content: axe.source })
-    const violations = await page.evaluate(async () => {
+  const auditAccessibility = async (label, targetPage = page) => {
+    await targetPage.addScriptTag({ content: axe.source })
+    const violations = await targetPage.evaluate(async () => {
       const result = await window.axe.run(document, {
         runOnly: {
           type: 'rule',
@@ -3748,6 +3748,7 @@ try {
   await centralPage.getByLabel('管理运行环境前请确认账号密码').waitFor({ state: 'detached' })
   await centralPage.getByRole('button', { name: '会话', exact: true }).click()
   await centralPage.getByRole('button', { name: /共享 ID 会话.*west/ }).waitFor()
+  await auditAccessibility('central mobile catalog', centralPage)
   assert.equal(await centralPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   await centralPage.getByLabel('显示方式', { exact: true }).selectOption('directory')
   const centralDirectories = centralPage.locator('.central-directory')
@@ -3780,6 +3781,7 @@ try {
   await centralPage.getByRole('button', { name: /较早会话.*west/ }).waitFor()
   await centralPage.getByRole('button', { name: /共享 ID 会话.*west/ }).click()
   await centralPage.getByText('west latest fixture', { exact: true }).waitFor()
+  await auditAccessibility('central desktop chat', centralPage)
   await centralPage.setViewportSize({ width: 320, height: 700 })
   assert.equal(await centralPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   assert.equal(await centralPage.locator('.central-session-toolbar').isVisible(), false)

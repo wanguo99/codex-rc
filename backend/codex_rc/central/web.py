@@ -205,7 +205,7 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
     @app.get("/api/deployment", response_model=DeploymentView, include_in_schema=False)
     @app.get("/api/v2/deployment", response_model=DeploymentView)
     async def deployment():
-        return {"mode": "central", "apiVersion": 2, "stage": "M5"}
+        return {"mode": "central", "apiVersion": 2, "stage": "M8-candidate"}
 
     @app.get("/api/v2/health/live", response_model=HealthView)
     async def live():

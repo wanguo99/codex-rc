@@ -456,6 +456,57 @@ async def run(args):
     return 1 if errors else 0
 
 
+def baseline_ready(result):
+    """Only a full successful baseline admits the 72-hour candidate."""
+    if result.get("errors"):
+        raise ValueError("Baseline reported errors; candidate will not start.")
+    if not result.get("complete"):
+        return False
+    if (
+        result.get("durationSeconds", 0) < 86400
+        or result.get("elapsedSeconds", 0) < 86400
+        or result.get("users") != 5
+        or result.get("targets") != 10
+        or result.get("metadata", 0) < 1000
+        or result.get("browserClients") != 10
+        or any(
+            result.get("counts", {}).get(k, 0) <= 0
+            for k in (
+                "catalog",
+                "transcript",
+                "events",
+                "isolation",
+                "faults",
+                "revocations",
+                "staleWrites",
+                "runtimeRestarts",
+            )
+        )
+    ):
+        raise ValueError("Baseline does not meet the planned capacity and duration gates.")
+    return True
+
+
+async def wait_for_baseline(path):
+    deadline = time.monotonic() + 180
+    while True:
+        if path.is_file():
+            data = json.loads(path.read_text())
+            if baseline_ready(data):
+                return
+            if time.time() - path.stat().st_mtime > 180:
+                raise RuntimeError("Baseline stopped updating before completion; candidate will not start.")
+        elif time.monotonic() >= deadline:
+            raise RuntimeError("Baseline result unavailable; candidate will not start.")
+        await asyncio.sleep(30)
+
+
+async def execute(args):
+    if args.after_baseline:
+        await wait_for_baseline(args.after_baseline)
+    return await run(args)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seconds", type=int, default=60)
@@ -465,6 +516,9 @@ def main():
     parser.add_argument("--fault-interval", type=float, default=180)
     parser.add_argument("--restart-every", type=int, default=12)
     parser.add_argument("--result", type=Path, required=True)
+    parser.add_argument(
+        "--after-baseline", type=Path, help="Wait for a successful full 24h baseline before running."
+    )
     args = parser.parse_args()
     if (
         not 1 <= args.users <= 5
@@ -475,7 +529,14 @@ def main():
         or args.restart_every < 1
     ):
         parser.error("Invalid isolated test dimensions.")
-    raise SystemExit(asyncio.run(run(args)))
+    if args.after_baseline and (
+        args.seconds < 259200
+        or args.users != 5
+        or args.threads < 100
+        or args.after_baseline.resolve() == args.result.resolve()
+    ):
+        parser.error("Candidate after baseline requires 72h, full capacity, and a distinct result file.")
+    raise SystemExit(asyncio.run(execute(args)))
 
 
 if __name__ == "__main__":
