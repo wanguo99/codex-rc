@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RememberLogin from './RememberLogin.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import PendingCard from './PendingCard.vue'
 import ToolRail, { type RailAction } from './ToolRail.vue'
@@ -2421,10 +2422,8 @@ function queuedDone(text: string) {
           autocomplete="current-password"
           :placeholder="pairingLogin ? '输入配对码' : '输入访问口令'"
           required
-        /><label class="remember-field"
-          ><input v-model="rememberLogin" type="checkbox" />记住登录
-          <span class="muted">（30 天，仅在可信设备上）</span></label
-        ><button class="primary" :disabled="loginBusy || !password">
+        /><RememberLogin v-model="rememberLogin" />
+        <button class="primary" :disabled="loginBusy || !password">
           {{ loginBusy ? '登录中…' : '进入工作台' }}
         </button>
       </form>

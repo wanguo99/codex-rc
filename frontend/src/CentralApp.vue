@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RememberLogin from './RememberLogin.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   ApiError,
@@ -270,11 +271,7 @@ onBeforeUnmount(() => {
           maxlength="256"
           required
         />
-        <label class="remember-field"
-          ><input v-model="remember" type="checkbox" />记住登录<span class="muted"
-            >（仅可信设备）</span
-          ></label
-        >
+        <RememberLogin v-model="remember" />
         <button class="primary" :disabled="busy || !username.trim() || !password">
           {{ busy ? '登录中…' : '进入工作台' }}
         </button>

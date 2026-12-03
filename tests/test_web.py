@@ -251,6 +251,7 @@ class WebTests(unittest.TestCase):
         self.manager.scan.assert_awaited_once()
 
     def test_remember_cookie(self):
+        self.assertNotIn("max-age", self.login().headers["set-cookie"].lower())
         response = self.client.post(
             "/api/login", json={"password": PASSWORD, "remember": True}, headers={"Origin": ORIGIN}
         )
@@ -401,6 +402,19 @@ class WebTests(unittest.TestCase):
 
 
 class PersistentAuthTests(unittest.TestCase):
+    def test_remember_capacity_preserves_existing_logins(self):
+        with tempfile.TemporaryDirectory() as directory:
+            auth = Auth(PASSWORD, Path(directory) / "sessions.db")
+            tokens = [auth.login(PASSWORD, True) for _ in range(64)]
+            from fastapi import HTTPException
+
+            with self.assertRaises(HTTPException) as rejected:
+                auth.login(PASSWORD, True)
+            self.assertEqual(rejected.exception.status_code, 429)
+            self.assertTrue(all(auth.valid(token) for token in tokens))
+            auth.logout(tokens[0])
+            self.assertTrue(auth.valid(auth.login(PASSWORD, True)))
+
     def test_remember_restart_logout_and_key_rotation(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "sessions.sqlite3"

@@ -454,7 +454,7 @@ def create_app(
         res.set_cookie(
             COOKIE,
             token,
-            max_age=REMEMBER_SECONDS if body.remember else SESSION_SECONDS,
+            max_age=REMEMBER_SECONDS if body.remember else None,
             secure=True,
             httponly=True,
             samesite="strict",
@@ -474,7 +474,7 @@ def create_app(
         res.set_cookie(
             COOKIE,
             token,
-            max_age=REMEMBER_SECONDS if body.remember else SESSION_SECONDS,
+            max_age=REMEMBER_SECONDS if body.remember else None,
             secure=True,
             httponly=True,
             samesite="strict",

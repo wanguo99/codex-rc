@@ -238,13 +238,12 @@ class Auth:
             ).fetchall():
                 if row[0] not in active:
                     conn.execute("DELETE FROM devices WHERE id=?", row)
+            persistent = remember and self.db_path is not None
+            if persistent and conn.execute("SELECT COUNT(*) FROM remembered").fetchone()[0] >= 64:
+                raise HTTPException(429, "记住登录的设备已达上限，请先在可信设备中撤销旧设备。")
             device = self._device(conn, role, label, method, principal)
-            if remember and self.db_path is not None:
+            if persistent:
                 now = time()
-                conn.execute("DELETE FROM remembered WHERE expires<=?", (now,))
-                conn.execute(
-                    "DELETE FROM remembered WHERE digest IN (SELECT digest FROM remembered ORDER BY expires DESC LIMIT -1 OFFSET 63)"
-                )
                 conn.execute(
                     "INSERT INTO remembered(digest,expires,device) VALUES (?,?,?)",
                     (digest, now + REMEMBER_SECONDS, device),

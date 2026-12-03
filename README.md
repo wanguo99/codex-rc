@@ -102,6 +102,8 @@ remotePort = 6201
 
 ## 中心模式（M1 开发预览）
 
+个人工作区、手动添加 SSH 环境、连接验证与会话隔离的目标规格见[账户与运行环境设计](docs/central-account-environments.md)。
+
 中心模式必须显式指定 `--mode central`；无参数旧入口仍是 local。`CODEX_RC_MODE` 与命令行模式冲突时拒绝启动。中心模式使用当前非 root 服务账户的独立私有目录（默认 `~/.config/codex-rc/central`，可通过 `CODEX_RC_CENTRAL_DIR` 指定），从本机以交互方式初始化首个管理员：
 
 ```bash
@@ -143,7 +145,7 @@ export CODEX_RC_THREAD_ALLOWLIST="${TEST_THREAD}"
 PYTHONPATH=backend .venv/bin/python -m codex_rc --mode local
 ```
 
-访问 `https://<浏览器访问的IP或域名>:6201/`，使用私有口令登录。勾选默认提供的“记住登录”后，使用有效期 30 天的持久化安全 Cookie；刷新、关闭浏览器或重启代理不需要重新输入口令。主动退出、口令轮换或过期会使凭证失效。浏览器不在 LocalStorage 中保存访问口令，服务端只在私有 `remember-sessions.sqlite3`（0600）中保存登录凭证摘要和过期时间。
+访问 `https://<浏览器访问的IP或域名>:6201/`，使用私有口令登录。登录有效期默认选中“记住登录 30 天”，在同一浏览器、同一 HTTPS 主机使用持久化安全 Cookie（局域网 IP 与公网 IP 各自登录一次）；刷新、关闭浏览器或重启代理不需要重新输入口令。主动退出、口令轮换或过期会使凭证失效。浏览器不在 LocalStorage 中保存访问口令，服务端只在私有 `remember-sessions.sqlite3`（0600）中保存登录凭证摘要和过期时间。
 
 若要管理当前 Linux 用户的所有已加载独立会话，在明确授权后将 `CODEX_RC_THREAD_ALLOWLIST` 设为空。点击“扫描会话”会扫描共享 Daemon 的 `thread/loaded/list`（包含分页）并刷新统一元数据目录。已保存历史会加入主列表但保持未加载状态，绝不因为扫描自动订阅或恢复。子代理和附属线程不作为独立会话加入。测试允许列表仍然有效，扫描接口不能绕过它。代理不启动新的 Codex 后台，也不改变已加载会话的执行配置。
 
