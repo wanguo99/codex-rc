@@ -2150,7 +2150,11 @@ function cancelViewportSettling() {
 function settleComposerViewport(event?: FocusEvent) {
   if (
     !isMobile.value ||
-    (event && !(event.target instanceof HTMLElement && event.target.matches('.composer textarea')))
+    (event &&
+      !(
+        event.target instanceof HTMLElement &&
+        event.target.matches('.composer textarea, .template-dialog textarea')
+      ))
   )
     return
   cancelViewportSettling()
@@ -3075,7 +3079,7 @@ function queuedDone(text: string) {
                 title="添加图片"
                 aria-label="添加图片"
               >
-                图片
+                <span class="composer-mark" aria-hidden="true">+</span> 图片
               </button>
             </template>
             <template #tools>
@@ -3086,7 +3090,7 @@ function queuedDone(text: string) {
                 :title="draftImages.length ? '图片请直接发送' : '原生消息队列'"
                 @click="showQueue = true"
               >
-                队列
+                队列 <span class="composer-mark" aria-hidden="true">↑</span>
               </button>
             </template>
             <template #send>

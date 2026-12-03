@@ -511,28 +511,98 @@
   position: relative;
   container-type: inline-size;
 }
-.template-panel {
-  max-height: 160px;
-  overflow: auto;
-  padding: 8px;
+.template-dialog {
+  width: min(440px, 100%);
+}
+.template-dialog .dialog-header {
+  gap: 10px;
+}
+.template-header-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex: none;
+}
+.template-list {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.template-empty {
+  padding: 16px 0;
+  text-align: center;
+}
+.template-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+}
+.template-choice {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  text-align: left;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface);
+  background: var(--surface-soft);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 13px;
 }
-.template-actions,
-.template-row {
+.template-choice:hover:not(:disabled) {
+  background: var(--accent-bg);
+}
+.template-remove {
+  flex: none;
+  padding: 5px 9px;
+  font-size: 16px;
+}
+.template-footer {
+  flex: none;
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+}
+.template-add {
+  width: 100%;
+  color: var(--chat-link);
+  font-weight: 600;
+  min-height: 38px;
+}
+.template-add-form {
+  display: grid;
+  gap: 8px;
+}
+.template-add-form textarea {
+  font-size: 16px;
+  width: 100%;
+  min-height: 62px;
+  max-height: min(140px, calc(var(--app-height, 100dvh) * 0.28));
+  resize: vertical;
+  padding: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  border-radius: 8px;
+}
+.template-add-actions {
   display: flex;
-  gap: 6px;
-  margin: 5px 0;
   align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
 }
-.template-row .template-text {
-  flex: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: left;
-  min-width: 0;
+.template-add-actions small {
+  margin-right: auto;
+}
+@media (max-width: 760px) {
+  .rc-mobile-viewport .template-scrim {
+    inset: var(--app-top, 0px) 0 auto;
+    height: var(--app-height, 100dvh);
+  }
+  .template-dialog .dialog-header,
+  .template-dialog .dialog-body {
+    padding: 12px;
+  }
 }
 .request-heading {
   flex-wrap: wrap;
@@ -790,6 +860,7 @@
   flex: none;
   align-items: center;
   justify-content: center;
+  gap: 2px;
   min-width: 36px;
   min-height: 28px;
   padding: 4px 6px;
@@ -797,6 +868,12 @@
   line-height: 1.25;
   white-space: nowrap;
   border-radius: 6px;
+}
+.composer-mark {
+  flex: none;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--chat-link);
 }
 .paste-note {
   margin: 5px 0 0;
@@ -806,8 +883,6 @@
   .composer-bottom .draft-count {
     display: none;
   }
-}
-@container (max-width: 280px) {
   .composer-bottom {
     gap: 3px;
   }
@@ -818,6 +893,18 @@
   .composer-send-actions .send {
     min-width: 48px;
     padding-inline: 6px;
+  }
+}
+@container (max-width: 280px) {
+  .composer-bottom > .outline {
+    padding-inline: 3px;
+    font-size: 11px;
+  }
+  .composer-mark {
+    font-size: 10px;
+  }
+  .composer-send-actions .send {
+    min-width: 44px;
   }
 }
 @media (max-width: 760px) {

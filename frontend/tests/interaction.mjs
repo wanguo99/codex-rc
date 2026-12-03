@@ -792,7 +792,7 @@ try {
     const metrics = await page.locator('.composer').evaluate((composer) => {
       const toolbar = composer.querySelector('.composer-bottom')
       const input = composer.querySelector('textarea')
-      const names = ['paste-button', 'cut-button', 'attach-button', 'template-toggle', 'queue-button', 'send']
+      const names = ['paste-button', 'cut-button', 'attach-button', 'queue-button', 'template-toggle', 'send']
       const buttons = names.map((name) => toolbar.querySelector('.' + name))
       const rects = buttons.map((button) => button.getBoundingClientRect())
       const bounds = toolbar.getBoundingClientRect()
@@ -803,7 +803,8 @@ try {
           toolbar.parentElement.lastElementChild === toolbar &&
           bounds.top >= input.getBoundingClientRect().bottom,
         oldToolbar: composer.querySelectorAll('.composer-input-tools').length,
-        labels: buttons.map((button) => button.textContent.trim()),
+        labels: buttons.map((button) => button.textContent.replace(/\s+/g, '')),
+        ordered: rects.every((rect, index) => index === 0 || rect.left >= rects[index - 1].right - 1),
         compact: rects.every((rect) => rect.height >= 28 && rect.height <= 34),
         allAligned: rects.every(
           (rect) => Math.abs(rect.top - rects[0].top) < 1 && Math.abs(rect.height - rects[0].height) < 1,
@@ -817,7 +818,7 @@ try {
       }
     })
     assert.equal(metrics.hint, 'Enter 发送 · Shift+Enter 换行')
-    assert.deepEqual(metrics.labels.slice(0, 5), ['粘贴', '剪切', '图片', '提示词', '队列'])
+    assert.deepEqual(metrics.labels.slice(0, 5), ['粘贴', '剪切', '+图片', '队列↑', '提示词↑'])
     assert.ok(['发送', '补充'].includes(metrics.labels[5]))
     assert.ok(
       metrics.movedHint &&
@@ -825,6 +826,7 @@ try {
         !metrics.oldToolbar &&
         metrics.compact &&
         metrics.allAligned &&
+        metrics.ordered &&
         metrics.sendRight &&
         metrics.fits &&
         metrics.draftCountFits,
@@ -1094,13 +1096,44 @@ try {
   await page.getByRole('button', { name: '关闭消息查找' }).click()
   const templateInput = page.getByLabel('会话消息输入')
   await assertComposerToolbar()
+  const promptToggle = page.getByRole('button', { name: '常用提示词', exact: true })
+  const picker = page.getByRole('dialog', { name: '常用提示词', exact: true })
+  const promptChoice = picker.getByRole('button', { name: 'Fixture reusable prompt', exact: true })
+  const addPrompt = picker.locator('.template-footer').getByRole('button', { name: /添加常用提示词/ })
   await templateInput.fill('Fixture reusable prompt')
-  await page.getByRole('button', { name: '常用提示词', exact: true }).click()
-  await page.getByRole('button', { name: '收藏当前草稿' }).click()
+  await promptToggle.click()
+  await picker.waitFor()
+  await addPrompt.click()
+  const promptEditor = picker.getByLabel('新的常用提示词')
+  assert.equal(await promptEditor.inputValue(), 'Fixture reusable prompt')
+  await picker.getByRole('button', { name: '添加', exact: true }).click()
+  await promptChoice.waitFor()
+  await auditAccessibility('prompt picker')
+  await picker.getByRole('button', { name: '关闭常用提示词' }).click()
+  await picker.waitFor({ state: 'detached' })
   await templateInput.fill('')
-  await page.getByRole('button', { name: 'Fixture reusable prompt' }).click()
+  await promptToggle.click()
+  await promptChoice.click()
+  await picker.waitFor({ state: 'detached' })
   assert.equal(await templateInput.inputValue(), 'Fixture reusable prompt')
+  // A picker selection inserts at the captured caret rather than replacing
+  // unrelated draft text or sending a message.
+  await templateInput.fill('前后')
+  await templateInput.evaluate((el) => el.setSelectionRange(1, 1))
+  await promptToggle.click()
+  await promptChoice.click()
+  assert.equal(await templateInput.inputValue(), '前Fixture reusable prompt后')
   await templateInput.fill('')
+  await promptToggle.click()
+  await addPrompt.click()
+  await promptEditor.fill('Another reusable prompt')
+  await picker.getByRole('button', { name: '添加', exact: true }).click()
+  const addedOption = picker.locator('.template-option').filter({ hasText: 'Another reusable prompt' })
+  await addedOption.getByRole('button', { name: '移除常用提示词' }).click()
+  await addedOption.waitFor({ state: 'detached' })
+  await page.keyboard.press('Escape')
+  await picker.waitFor({ state: 'detached' })
+  assert.ok(await promptToggle.evaluate((el) => el === document.activeElement))
   // Desktop navigation labels expand without losing the conversation, and the preference is stored.
   const rail = page.getByRole('complementary', { name: '工作台工具' })
   await rail.getByRole('button', { name: '展开侧栏' }).click()
@@ -2401,6 +2434,20 @@ try {
   await restoreVisualViewport()
   await assertComposerInVisualViewport()
   await assertLatest()
+  // The teleported prompt picker stays compact and its text field must
+  // also avoid automatic mobile browser zoom.
+  await promptToggle.click()
+  await picker.waitFor()
+  assert.ok(await picker.evaluate((el) => el.getBoundingClientRect().width <= window.innerWidth))
+  await addPrompt.click()
+  assert.ok(await promptEditor.evaluate((el) => parseFloat(getComputedStyle(el).fontSize) >= 16))
+  await promptEditor.fill('Mobile reusable prompt')
+  await picker.getByRole('button', { name: '添加', exact: true }).click()
+  await picker.getByRole('button', { name: 'Mobile reusable prompt', exact: true }).click()
+  await picker.waitFor({ state: 'detached' })
+  assert.equal(await mobileInput.inputValue(), 'Mobile reusable prompt')
+  await mobileInput.fill('')
+  await mobileInput.blur()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
   await page.locator('.back').click()
   for (const control of [
