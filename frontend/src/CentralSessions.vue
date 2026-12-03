@@ -5,6 +5,25 @@ import ChatItem from './ChatItem.vue'
 import CentralControls from './CentralControls.vue'
 import CentralInteractions from './CentralInteractions.vue'
 import CentralLifecycle from './CentralLifecycle.vue'
+import {
+  useCentralDrafts,
+  useCentralUsage,
+  createPresentedInteractions,
+  sessionKey,
+  targetPath,
+  type CentralRow,
+  type TargetVersions,
+} from './centralScope'
+import {
+  listRows,
+  sections,
+  sampleOrder,
+  sectionKey,
+  directoryKey,
+  type ViewMode,
+  type SortMode,
+  type Filter,
+} from './centralCatalog'
 import { useCentralPreferences } from './centralPreferences'
 import CentralBatch from './CentralBatch.vue'
 import CentralOperationHistory from './CentralOperationHistory.vue'
@@ -17,16 +36,9 @@ import type { Turn } from './types'
 import { mergePages, mergeLive } from './transcript'
 import type { components } from './generated-central-api'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
-type Row = {
-  target: string
-  label: string
-  epoch: string
-  thread: Schema<'ThreadSummary'>
-  loaded: boolean | null
-}
+type Row = CentralRow
 type Transcript = Omit<Schema<'TargetTranscript'>, 'turns'> & { turns: Turn[] }
-type ResumePoint = { target: string; thread: string; anchor?: string; depth: number }
-type TargetVersions = Record<string, { epoch: string; revision: number; preferencesRevision?: number }>
+type ResumePoint = { target: string; epoch: string; thread: string; anchor?: string; depth: number }
 const props = defineProps<{ deviceId: string; openRef?: { target: string; thread: string | null } | null }>()
 const emit = defineEmits<{ fail: [error: unknown]; opened: [] }>()
 const prefs = useCentralPreferences()
@@ -34,7 +46,35 @@ const groups = ref<Schema<'CatalogGroup'>[]>([]),
   selectedTarget = ref(''),
   search = ref(''),
   query = ref('')
-const filter = ref<'all' | 'attention' | 'archived' | 'hidden'>('all')
+const filter = ref<Filter>('all')
+const viewMode = ref<ViewMode>('flat'),
+  sortMode = ref<SortMode>('recent')
+const mobileToolbarOpen = ref(false)
+const folded = ref<string[]>([]),
+  listPane = ref<HTMLElement | null>(null),
+  searchOpen = ref(false)
+function topList() {
+  void nextTick(() => {
+    if (listPane.value) listPane.value.scrollTop = 0
+  })
+}
+function changeView() {
+  sortMode.value = viewMode.value === 'directory' ? 'directory' : 'recent'
+  topList()
+}
+function toggleFolder(id: string) {
+  const key = sectionKey(id)
+  folded.value = folded.value.includes(key) ? folded.value.filter((k) => k !== key) : [...folded.value, key]
+}
+watch([viewMode, sortMode, folded], () => {
+  try {
+    localStorage.setItem(
+      'codex-rc-central-layout-v1',
+      JSON.stringify({ view: viewMode.value, sort: sortMode.value, folded: folded.value }),
+    )
+  } catch {}
+})
+
 const archived = computed(() => filter.value === 'archived')
 const loading = ref(false),
   catalogError = ref(''),
@@ -44,7 +84,9 @@ const selected = ref<Row | null>(null),
 const historyBusy = ref(false),
   moreFor = ref(''),
   pane = ref<HTMLElement | null>(null)
-const limits = ref<Schema<'LimitsResponse'> | null>(null)
+const usage = useCentralUsage()
+const limits = computed(() => usage.value(selected.value)?.value ?? null)
+const quotaStale = computed(() => usage.value(selected.value)?.stale ?? false)
 const modelCatalog = ref<Schema<'ModelsResponse'> | null>(null),
   modelsOpen = ref(false)
 const historySearchOpen = ref(false)
@@ -62,6 +104,34 @@ const notificationNotice = ref('')
 function openHistory(target = selectedTarget.value) {
   historyTarget.value = target
   auxPanel.value = 'history'
+}
+async function batchPreference(
+  target: string,
+  epoch: string,
+  ids: string[],
+  action: 'hide' | 'restore' | 'pin' | 'unpin' | 'read',
+) {
+  const scope = { target, epoch }
+  if (reconnecting.value || lastTargets?.[target]?.epoch !== epoch || ids.length > 20) return false
+  const candidates = rows.value.filter(
+    (r) => r.target === target && r.epoch === epoch && ids.includes(r.thread.id),
+  )
+  if (
+    candidates.length !== ids.length ||
+    (action === 'read' && candidates.some((r) => !r.thread.lastAgentVersion))
+  )
+    return false
+  return prefs.change(scope, (data) => {
+    if (action === 'read') {
+      for (const row of candidates) data.seen[row.thread.id] = row.thread.lastAgentVersion!
+    } else {
+      const key = action === 'hide' || action === 'restore' ? 'hidden' : 'pins'
+      data[key] =
+        action === 'hide' || action === 'pin'
+          ? [...new Set([...data[key], ...ids])]
+          : data[key].filter((id) => !ids.includes(id))
+    }
+  })
 }
 function batchChanged() {
   controlRevision.value++
@@ -95,7 +165,8 @@ async function lifecycleCompleted(operation: Schema<'OperationView'>) {
     search.value = ''
     await nextTick()
     find()
-    resumePoint = { target: operation.targetId, thread: operation.threadId, depth: 1 }
+    const epoch = lastTargets?.[operation.targetId]?.epoch
+    if (epoch) resumePoint = { target: operation.targetId, epoch, thread: operation.threadId, depth: 1 }
     scheduleCatalog()
   } else {
     if (
@@ -110,17 +181,8 @@ async function lifecycleCompleted(operation: Schema<'OperationView'>) {
 }
 const interactionAutomatic = ref(false)
 let interactionFocus: HTMLElement | null = null
-const presentedInteractions = new Set<string>()
-const interactionKey = (row: Row, key: string) => JSON.stringify([row.target, row.epoch, row.thread.id, key])
-function markPresented(row: Row, keys: string[]) {
-  for (const key of keys) {
-    presentedInteractions.add(interactionKey(row, key))
-    if (presentedInteractions.size > 8192) {
-      const oldest = presentedInteractions.values().next().value
-      if (oldest) presentedInteractions.delete(oldest)
-    }
-  }
-}
+const presentedInteractions = createPresentedInteractions()
+const markPresented = presentedInteractions.mark
 function openInteraction(row: Row, event?: MouseEvent, automatic = false) {
   if (archived.value || reconnecting.value || interactionRow.value || lifecycleOpen.value || auxPanel.value)
     return
@@ -148,30 +210,17 @@ watch(autoInteractionPopup, (value) => {
     if (interactionAutomatic.value) closeInteraction()
   }
 })
-const drafts = ref<Record<string, string>>({}),
-  templates = ref<string[]>([])
-const imageDrafts = ref<Record<string, string[]>>({})
-const controlImages = computed(() =>
-  selected.value
-    ? (imageDrafts.value[rowKey(selected.value.target, selected.value.epoch, selected.value.thread.id)] ?? [])
-    : [],
-)
+const draftStore = useCentralDrafts()
+const templates = ref<string[]>([])
+const controlImages = computed(() => draftStore.attachments(selected.value))
+const controlDraft = computed(() => draftStore.draft(selected.value))
 function updateImages(target: string, epoch: string, thread: string, value: string[]) {
   if (!active || reconnecting.value || (lastTargets && lastTargets[target]?.epoch !== epoch)) return
-  const key = rowKey(target, epoch, thread)
-  if (value.length) imageDrafts.value[key] = value
-  else delete imageDrafts.value[key]
+  draftStore.updateImages(target, epoch, thread, value)
 }
-const controlDraft = computed(() =>
-  selected.value
-    ? (drafts.value[rowKey(selected.value.target, selected.value.epoch, selected.value.thread.id)] ?? '')
-    : '',
-)
 function updateDraft(target: string, epoch: string, thread: string, value: string) {
   if (!active || reconnecting.value || (lastTargets && lastTargets[target]?.epoch !== epoch)) return
-  const key = rowKey(target, epoch, thread)
-  if (value) drafts.value[key] = value
-  else delete drafts.value[key]
+  draftStore.updateDraft(target, epoch, thread, value)
 }
 type Preview = {
   id: string
@@ -188,45 +237,34 @@ const reconnecting = ref(false),
   latestPending = ref(false)
 const orderTimes = ref(new Map<string, number>())
 const pageErrors = ref<Record<string, string>>({})
-function rowKey(target: string, epoch: string, thread: string) {
-  return JSON.stringify([target, epoch, thread])
-}
+const rowKey = sessionKey
+const orderTime = (r: Row) => orderTimes.value.get(rowKey(r.target, r.epoch, r.thread.id)) ?? 0
 const visible = computed(() =>
   groups.value.filter((g) => !selectedTarget.value || g.targetId === selectedTarget.value),
 )
 const rows = computed(() =>
-  visible.value
-    .flatMap((g) =>
-      (g.page?.threads ?? []).map((thread) => ({
-        target: g.targetId,
-        label: g.label,
-        epoch: g.page!.epoch,
-        thread,
-        loaded: g.page!.loadedIds.includes(thread.id) ? true : g.page!.loadedComplete ? false : null,
-      })),
-    )
-    .filter((r) => {
-      if (filter.value === 'attention') return r.thread.needsAttention
-      if (filter.value === 'archived') return true
-      const hidden = prefs.data(r).hidden.includes(r.thread.id)
-      return filter.value === 'hidden' ? hidden : !hidden
-    })
-    .sort((a, b) => {
-      const rank = (r: Row) => {
-        const i = prefs.data(r).manualOrder.indexOf(r.thread.id)
-        return i < 0 ? Number.MAX_SAFE_INTEGER : i
-      }
-      return (
-        Number(b.thread.needsAttention) - Number(a.thread.needsAttention) ||
-        Number(prefs.data(b).pins.includes(b.thread.id)) - Number(prefs.data(a).pins.includes(a.thread.id)) ||
-        (selectedTarget.value ? rank(a) - rank(b) : 0) ||
-        (orderTimes.value.get(rowKey(b.target, b.epoch, b.thread.id)) ?? 0) -
-          (orderTimes.value.get(rowKey(a.target, a.epoch, a.thread.id)) ?? 0) ||
-        a.target.localeCompare(b.target) ||
-        a.thread.id.localeCompare(b.thread.id)
-      )
-    }),
+  listRows(groups.value, filter.value, selectedTarget.value, prefs.data, orderTime, sortMode.value),
 )
+const rowSections = computed(() => sections(rows.value, viewMode.value, sortMode.value, orderTime))
+function messageTimeLabel(row: Row) {
+  return row.thread.lastMessageAt == null
+    ? '—'
+    : new Date(row.thread.lastMessageAt * 1000).toLocaleString(undefined, {
+        month: 'numeric',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+}
+async function resetOrder() {
+  for (const g of visible.value)
+    if (g.page && g.available && prefs.data({ target: g.targetId, epoch: g.page.epoch }).manualOrder.length)
+      await prefs.change({ target: g.targetId, epoch: g.page.epoch }, (d) => {
+        d.manualOrder = []
+      })
+  sortMode.value = viewMode.value === 'directory' ? 'directory' : 'recent'
+  topList()
+}
 const dragged = ref<Row | null>(null)
 function isPinned(row: Row) {
   return prefs.data(row).pins.includes(row.thread.id)
@@ -250,7 +288,7 @@ async function togglePreference(kind: 'pins' | 'hidden') {
   )
     closeLifecycle()
 }
-function dropOrder(row: Row) {
+async function dropOrder(row: Row) {
   const source = dragged.value
   dragged.value = null
   if (
@@ -258,6 +296,7 @@ function dropOrder(row: Row) {
     source.target !== row.target ||
     source.epoch !== row.epoch ||
     source.thread.id === row.thread.id ||
+    (viewMode.value === 'directory' && directoryKey(source) !== directoryKey(row)) ||
     !selectedTarget.value
   )
     return
@@ -267,9 +306,12 @@ function dropOrder(row: Row) {
   if (from < 0 || to < 0) return
   order.splice(from, 1)
   order.splice(to, 0, source.thread.id)
-  void prefs.change(row, (data) => {
-    data.manualOrder = [...order, ...data.manualOrder.filter((id) => !order.includes(id))]
-  })
+  if (
+    await prefs.change(row, (data) => {
+      data.manualOrder = [...order, ...data.manualOrder.filter((id) => !order.includes(id))]
+    })
+  )
+    sortMode.value = 'manual'
 }
 async function markSeen(row: Row) {
   const version = row.thread.lastAgentVersion
@@ -328,7 +370,7 @@ watch(
     )
       return
     const row = pendingRows.value.find((r) =>
-      r.thread.pendingKeys?.some((key) => !presentedInteractions.has(interactionKey(r, key))),
+      r.thread.pendingKeys?.some((key) => !presentedInteractions.has(r, key)),
     )
     if (row) {
       markPresented(row, row.thread.pendingKeys ?? [])
@@ -357,13 +399,13 @@ let timer: number | undefined,
   messageTimer: number | undefined
 let refreshPending = false,
   active = true
-let quotaReading: AbortController | undefined
 function report(e: unknown, chat = false) {
   if (e instanceof ApiError && e.status === 401) emit('fail', e)
   const field = chat ? messageError : catalogError
   field.value = e instanceof Error ? e.message : '读取失败。'
 }
 function closeChat() {
+  mobileToolbarOpen.value = false
   resumePoint = null
   chatRequest?.abort()
   chatScope?.abort()
@@ -374,7 +416,6 @@ function closeChat() {
   history.value = null
   optimistic.value = []
   copied.value = false
-  limits.value = null
   modelCatalog.value = null
   modelsOpen.value = false
   detailsOpen.value = false
@@ -386,9 +427,7 @@ function closeChat() {
   latestPending.value = false
   messageError.value = ''
 }
-function path(target: string) {
-  return '/api/v2/targets/' + encodeURIComponent(target)
-}
+const path = targetPath
 function mergeCatalog(a: Schema<'TargetPage'>, b: Schema<'TargetPage'>): Schema<'TargetPage'> {
   if (a.epoch !== b.epoch || a.targetId !== b.targetId) throw new Error('运行环境连接已变化。')
   if (a.nextCursor && a.nextCursor === b.nextCursor) throw new Error('会话分页游标未推进。')
@@ -400,22 +439,7 @@ function mergeCatalog(a: Schema<'TargetPage'>, b: Schema<'TargetPage'>): Schema<
   }
 }
 function rememberOrder(items: Schema<'CatalogGroup'>[]) {
-  const previous = orderTimes.value
-  const next = new Map<string, number>()
-  for (const g of items) {
-    if (!g.page) continue
-    for (const t of g.page.threads) {
-      const key = rowKey(g.targetId, g.page.epoch, t.id)
-      next.set(key, t.lastInputAt ?? previous.get(key) ?? t.recencyAt ?? 0)
-    }
-  }
-  // A transient unavailable target may recover in the same connection epoch.
-  for (const [key, time] of previous) {
-    const [target, epoch] = JSON.parse(key) as [string, string, string]
-    if (items.some((g) => g.targetId === target && !g.page) && lastTargets?.[target]?.epoch === epoch)
-      next.set(key, time)
-  }
-  orderTimes.value = next
+  orderTimes.value = sampleOrder(items, orderTimes.value, lastTargets)
 }
 function pageUrl(target: string, cursor: string, search: string, archivedView: boolean) {
   return path(target) + '/threads?' + new URLSearchParams({ search, archived: String(archivedView), cursor })
@@ -456,7 +480,7 @@ async function openNotification() {
   if (!active) return
   find()
   if (ref.thread) {
-    resumePoint = { target: ref.target, thread: ref.thread, depth: 1 }
+    resumePoint = { target: ref.target, epoch: group.page!.epoch, thread: ref.thread, depth: 1 }
     scheduleCatalog()
   }
 }
@@ -546,17 +570,18 @@ async function refresh() {
     }
     if (resumePoint) {
       const point = resumePoint
-      const row = rows.value.find((r) => r.target === point.target && r.thread.id === point.thread)
+      const row = rows.value.find(
+        (r) => r.target === point.target && r.epoch === point.epoch && r.thread.id === point.thread,
+      )
       if (row) {
         resumePoint = null
         void readMessages(row, false, false, point)
-      } else if (lastTargets && !lastTargets[point.target]) resumePoint = null
+      } else if (lastTargets && lastTargets[point.target]?.epoch !== point.epoch) resumePoint = null
     }
   } catch (e) {
     if (!ctl.signal.aborted) {
       groups.value = []
       closeInteraction(false)
-      orderTimes.value.clear()
       closeChat()
       report(e)
     }
@@ -635,42 +660,39 @@ function captureReading(): ResumePoint | null {
           (el) => el.getBoundingClientRect().bottom > top,
         )?.dataset.messageKey
       : undefined
-  return { target: row.target, thread: row.thread.id, anchor, depth: historyDepth }
+  return { target: row.target, epoch: row.epoch, thread: row.thread.id, anchor, depth: historyDepth }
 }
 async function quota() {
-  const row = selected.value,
-    ctl = chatScope
-  if (!row || !ctl || ctl.signal.aborted || quotaReading === ctl) return
-  quotaReading = ctl
+  const row = selected.value
+  if (!row) return
   try {
-    const value = await request<Schema<'LimitsResponse'>>(
-      path(row.target) + '/limits',
-      undefined,
-      'GET',
-      ctl.signal,
-    )
-    if (!ctl.signal.aborted) limits.value = value
+    await usage.pull(row)
   } catch (e) {
-    if (!ctl.signal.aborted && e instanceof ApiError && e.status === 401) report(e, true)
-  } finally {
-    if (quotaReading === ctl) quotaReading = undefined
+    if (active && e instanceof ApiError && e.status === 401) report(e, true)
   }
+}
+// A confirmed outgoing message must reconcile even when the composer changes
+// height during control refresh; layout changes are not a request to read history.
+const awaitingOwnEcho = () =>
+  optimistic.value.some((item) => item.state === 'confirmed' || item.state === undefined)
+function shouldReadLatest() {
+  return followingLatest() || awaitingOwnEcho()
 }
 function scheduleMessages() {
   if (!selected.value || !active) return
   latestPending.value = true
-  if (!followingLatest() || historyBusy.value || messageTimer !== undefined) return
+  if (!shouldReadLatest() || historyBusy.value || messageTimer !== undefined) return
   messageTimer = window.setTimeout(
     () => {
       messageTimer = undefined
-      if (selected.value && latestPending.value && followingLatest())
+      if (selected.value && latestPending.value && shouldReadLatest())
         void readMessages(selected.value, false, true)
     },
     Math.max(0, 3000 - (Date.now() - lastTranscriptRead)),
   )
 }
 function scrollMessages() {
-  if (latestPending.value && followingLatest()) scheduleMessages()
+  if (latestPending.value && shouldReadLatest()) scheduleMessages()
 }
 function jumpLatest() {
   const row = selected.value
@@ -679,7 +701,7 @@ function jumpLatest() {
 }
 async function readMessages(row: Row, older = false, updating = false, restore?: ResumePoint) {
   if (older && (historyBusy.value || !history.value?.nextCursor)) return
-  if (updating && (historyBusy.value || !followingLatest())) {
+  if (updating && (historyBusy.value || !shouldReadLatest())) {
     scheduleMessages()
     return
   }
@@ -721,7 +743,7 @@ async function readMessages(row: Row, older = false, updating = false, restore?:
     const cursor = older ? history.value!.nextCursor! : undefined
     let data = await read(cursor)
     if (ctl.signal.aborted) return
-    if (updating && !followingLatest()) {
+    if (updating && !shouldReadLatest()) {
       latestPending.value = true
       return
     }
@@ -776,7 +798,7 @@ async function readMessages(row: Row, older = false, updating = false, restore?:
   } finally {
     if (!ctl.signal.aborted) {
       historyBusy.value = false
-      if (latestPending.value && followingLatest()) scheduleMessages()
+      if (latestPending.value && shouldReadLatest()) scheduleMessages()
     }
   }
 }
@@ -850,7 +872,10 @@ function reviewed(id: string) {
 function controlChanged() {
   controlRevision.value++
   if (pane.value) pane.value.scrollTop = pane.value.scrollHeight
-  scheduleMessages()
+  void nextTick(() => {
+    if (awaitingOwnEcho() && pane.value) pane.value.scrollTop = pane.value.scrollHeight
+    scheduleMessages()
+  })
   scheduleCatalog()
 }
 function interactionChanged(row: Row) {
@@ -964,15 +989,16 @@ function listen() {
         for (const target of pageDepth.keys()) {
           if (previous && previous[target]?.epoch !== versions[target]?.epoch) pageDepth.delete(target)
         }
-        for (const key of Object.keys(drafts.value)) {
-          const [target, epoch] = JSON.parse(key) as [string, string, string]
-          if (versions[target]?.epoch !== epoch) delete drafts.value[key]
-        }
-        for (const key of Object.keys(imageDrafts.value)) {
-          const [target, epoch] = JSON.parse(key) as [string, string, string]
-          if (versions[target]?.epoch !== epoch) delete imageDrafts.value[key]
-        }
-        rememberOrder(groups.value)
+        draftStore.prune(versions)
+        usage.prune(versions)
+        presentedInteractions.prune(versions)
+        orderTimes.value = new Map(
+          [...orderTimes.value].filter(([key]) => {
+            const [target, epoch] = JSON.parse(key) as [string, string, string]
+            return versions[target]?.epoch === epoch
+          }),
+        )
+        if (resumePoint && versions[resumePoint.target]?.epoch !== resumePoint.epoch) resumePoint = null
         if (selectedTarget.value && !versions[selectedTarget.value]) selectedTarget.value = ''
         void refresh()
       } else {
@@ -991,12 +1017,14 @@ function listen() {
     const point = captureReading()
     cancelCatalog()
     groups.value = []
-    drafts.value = {}
     lastTargets = null
-    orderTimes.value.clear()
     closeChat()
     closeInteraction(false)
     if (event.code === 1008) {
+      draftStore.clear()
+      usage.prune({})
+      orderTimes.value.clear()
+      presentedInteractions.clear()
       pageDepth.clear()
       reconnecting.value = false
       emit('fail', new ApiError('会话授权已变化，请重新登录。', 401))
@@ -1008,6 +1036,15 @@ function listen() {
   }
 }
 onMounted(() => {
+  try {
+    const layout = JSON.parse(localStorage.getItem('codex-rc-central-layout-v1') ?? '{}')
+    if (['flat', 'directory'].includes(layout.view)) viewMode.value = layout.view
+    if (['recent', 'oldest', 'directory', 'manual'].includes(layout.sort)) sortMode.value = layout.sort
+    if (Array.isArray(layout.folded))
+      folded.value = layout.folded
+        .filter((v: unknown) => typeof v === 'string' && /^cwd:[0-9a-f]{16}$/.test(v))
+        .slice(0, 2000)
+  } catch {}
   void refresh()
   listen()
   timer = window.setInterval(() => {
@@ -1030,269 +1067,350 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <h2>会话</h2>
-  <button
-    class="primary"
-    :disabled="!lifecycleTargets.length || reconnecting || lifecycleOpen || !!interactionRow || !!auxPanel"
-    @click="openLifecycle(null, $event)"
-  >
-    ＋ 新建会话
-  </button>
-  <div class="central-aux-tools" :inert="!!interactionRow || lifecycleOpen || !!auxPanel">
-    <button class="outline" :disabled="!lifecycleTargets.length || reconnecting" @click="auxPanel = 'batch'">
-      批量管理
-    </button>
-    <button
-      class="outline"
-      :disabled="scanning || reconnecting || !lifecycleTargets.length"
-      @click="scanTargets"
-    >
-      {{ scanning ? '正在扫描…' : '扫描会话' }}
-    </button>
-    <button class="outline" @click="openHistory()">操作查询</button>
-    <button class="outline" @click="auxPanel = 'notifications'">通知设置</button>
-  </div>
-  <form class="catalog-tools" :inert="!!interactionRow || lifecycleOpen || !!auxPanel" @submit.prevent="find">
-    <label
-      >运行环境<select v-model="selectedTarget">
-        <option value="">全部已连接环境</option>
-        <option v-for="g in groups" :key="g.targetId" :value="g.targetId">{{ g.label }}</option>
-      </select></label
-    >
-    <label
-      >会话状态<select v-model="filter">
-        <option value="all">全部</option>
-        <option value="attention">待处理</option>
-        <option value="archived">已归档</option>
-        <option value="hidden">隐藏</option>
-      </select></label
-    >
-    <label>搜索会话<input v-model="search" type="search" maxlength="160" /></label
-    ><button class="outline">查询</button>
-  </form>
-  <details class="central-interaction-setting" :inert="!!interactionRow || lifecycleOpen || !!auxPanel">
-    <summary>交互设置</summary>
-    <label>
-      待处理交互
-      <select v-model="autoInteractionPopup" aria-label="待处理交互方式">
-        <option :value="true">自动弹窗（默认）</option>
-        <option :value="false">在会话内处理</option>
-      </select>
-    </label>
-  </details>
-  <p v-if="reconnecting" class="muted" role="status">会话连接断开，正在自动恢复…</p>
-  <p v-if="catalogError" role="alert">{{ catalogError }}</p>
-  <p v-if="notificationNotice" class="muted small" role="status">{{ notificationNotice }}</p>
-  <p v-for="notice in preferenceNotices" :key="notice" class="muted small" role="status">{{ notice }}</p>
-  <p v-if="!groups.length && !catalogError" class="muted">
-    {{ loading ? '正在读取会话…' : '请先在运行环境中验证并连接设备。' }}
-  </p>
   <div
-    v-if="groups.length"
-    class="catalog-layout"
-    :class="{ reading: selected }"
-    :inert="!!interactionRow || lifecycleOpen || !!auxPanel"
+    class="central-session-workspace"
+    :class="{ 'central-reading': !!selected, 'central-toolbar-open': mobileToolbarOpen }"
   >
-    <aside aria-label="环境会话列表">
-      <div
-        v-for="r in rows"
-        :key="rowKey(r.target, r.epoch, r.thread.id)"
-        class="central-catalog-entry"
-        :draggable="!!selectedTarget && !archived && !reconnecting"
-        @dragstart="dragged = r"
-        @dragend="dragged = null"
-        @dragover.prevent
-        @drop.prevent="dropOrder(r)"
+    <div class="central-session-toolbar">
+      <h2>会话</h2>
+      <button
+        class="primary"
+        :disabled="
+          !lifecycleTargets.length || reconnecting || lifecycleOpen || !!interactionRow || !!auxPanel
+        "
+        @click="openLifecycle(null, $event)"
       >
+        ＋ 新建会话
+      </button>
+      <div class="central-aux-tools" :inert="!!interactionRow || lifecycleOpen || !!auxPanel">
         <button
-          class="catalog-row"
-          :aria-current="selected?.target === r.target && selected?.thread.id === r.thread.id"
-          @click="readMessages(r)"
-        >
-          <strong
-            ><span v-if="isPinned(r)" class="muted" aria-label="已置顶">◆ </span>{{ r.thread.title
-            }}<span
-              v-if="isUnread(r) && !r.thread.needsAttention"
-              class="central-unread"
-              aria-label="未读"
-            ></span></strong
-          ><small
-            >{{ r.label }} ·
-            {{
-              r.thread.needsAttention
-                ? '待处理'
-                : archived
-                  ? '已归档'
-                  : r.loaded === true
-                    ? '已加载'
-                    : r.loaded === false
-                      ? '历史会话'
-                      : '状态待核对'
-            }}</small
-          >
-        </button>
-        <button
-          v-if="!archived && r.thread.needsAttention"
-          type="button"
-          class="outline central-quick-key"
-          :title="'快捷处理 ' + r.label + ' · ' + r.thread.title"
-          :aria-label="'快捷处理 ' + r.label + ' · ' + r.thread.title"
-          @click="openInteraction(r, $event)"
-        >
-          ↵<span class="red-dot" aria-hidden="true"></span>
-        </button>
-        <button
-          type="button"
-          class="outline central-quick-key"
-          :aria-label="'管理 ' + r.label + ' · ' + r.thread.title"
-          @click="openLifecycle(r, $event)"
-        >
-          ···
-        </button>
-      </div>
-      <p v-if="!rows.length" class="muted">暂无匹配会话</p>
-      <template v-for="g in visible" :key="g.targetId">
-        <p v-if="pageErrors[g.targetId]" role="status">{{ g.label }} · {{ pageErrors[g.targetId] }}</p>
-        <p v-if="!g.available" role="status">{{ g.label }} 暂时无法读取</p>
-        <button v-if="g.page?.nextCursor" class="outline" :disabled="!!moreFor || loading" @click="more(g)">
-          加载更多 · {{ g.label }}
-        </button>
-      </template>
-    </aside>
-    <section v-if="selected" class="catalog-chat">
-      <header>
-        <button class="outline" @click="closeChat">返回列表</button>
-        <h3>{{ selected.thread.title }}</h3>
-        <button class="outline" @click="copyId">{{ copied ? '已复制' : '复制 ID' }}</button>
-        <small
-          >{{ selected.label }}
-          <template v-if="selected.thread.model">· {{ selected.thread.model }}</template></small
-        >
-      </header>
-      <button class="outline" :aria-expanded="modelsOpen" @click="showModels">可用模型</button>
-      <button class="outline" :aria-expanded="detailsOpen" @click="showDetails">会话详情</button>
-      <button class="outline" @click="historySearchOpen = true">查找历史消息</button>
-      <div v-if="detailsOpen" class="central-details">
-        <p v-if="detailsError" role="alert">{{ detailsError }}</p>
-        <p v-else-if="!details" class="small muted">正在读取目标详情…</p>
-        <template v-else>
-          <p class="small mono">{{ details.thread.id }}</p>
-          <p class="small">{{ details.thread.cwd }}</p>
-          <p class="small">权限模式：{{ details.thread.permissionProfile ?? '未知' }}</p>
-          <p class="small">
-            任务目标：{{ details.goal?.goal?.objective ?? (details.goal ? '未设置' : '不可用或尚未接入') }}
-          </p>
-          <p class="small">
-            派生会话：{{ details.children ? details.children.items.length : '不可用或尚未接入' }}
-          </p>
-          <ul v-if="details.children">
-            <li v-for="child in details.children.items" :key="child.id">
-              {{ child.title }} · {{ child.status ?? '未知' }}
-            </li>
-          </ul>
-        </template>
-      </div>
-      <p v-if="modelsOpen && modelCatalog">
-        {{ modelCatalog.items.map((m) => m.displayName || m.model).join('、') || '当前环境未返回可用模型' }}
-      </p>
-      <div ref="pane" class="catalog-messages" @scroll.passive="scrollMessages">
-        <button
-          v-if="history?.nextCursor"
           class="outline"
-          :disabled="historyBusy"
-          @click="readMessages(selected, true)"
+          :disabled="!lifecycleTargets.length || reconnecting"
+          @click="auxPanel = 'batch'"
         >
-          较早消息
+          批量管理
         </button>
-        <template v-for="turn in history?.turns" :key="threadBase + '/' + history?.epoch + '/' + turn.id">
-          <ChatItem
-            v-for="item in turn.items"
-            :key="item.id"
-            :archived="archived"
-            :thread-api-base="threadBase"
-            :thread-id="selected.thread.id"
-            :turn-id="turn.id"
-            :item="item"
-            :message-anchor="messageKey(turn.id, item.id)"
-            :actual-model="turn.actualModel"
-          />
-          <TurnActivity
-            v-if="turn.hasActivity"
-            :archived="archived"
-            :thread-api-base="threadBase"
-            :thread-id="selected.thread.id"
-            :turn-id="turn.id"
-            :connected="true"
-            :cached-count="turn.cachedActivityCount"
-          />
-        </template>
-        <div v-for="item in optimistic" :key="item.id" class="outgoing-message">
-          <ChatItem
-            :item="{ id: item.id, text: item.text, startedAtMs: item.startedAtMs, type: 'userMessage' }"
-          />
-          <small v-if="item.state === 'unknown'" class="muted">发送结果待核对</small>
-        </div>
-        <p v-if="!history?.turns.length && !optimistic.length && !messageError" class="muted">
-          {{ historyBusy ? '正在读取消息…' : '暂无文字消息' }}
-        </p>
-      </div>
-      <button v-if="latestPending && !historyBusy" class="outline" @click="jumpLatest">查看最新消息</button>
-      <CentralInteractions
-        v-if="!archived && !autoInteractionPopup && selected.thread.needsAttention && !interactionRow"
-        :key="'inline-' + rowKey(selected.target, selected.epoch, selected.thread.id)"
-        :target-id="selected.target"
-        :thread-id="selected.thread.id"
-        :epoch="selected.epoch"
-        :target-label="selected.label"
-        :title="selected.thread.title"
-        :revision="controlRevision"
-        :modal="false"
-        @changed="selected && interactionChanged(selected)"
-        @shown="selected && markPresented(selected, $event)"
-        @fail="report($event, true)"
-      />
-      <CentralControls
-        v-if="!archived"
-        :key="rowKey(selected.target, selected.epoch, selected.thread.id)"
-        :target-id="selected.target"
-        :thread-id="selected.thread.id"
-        :epoch="selected.epoch"
-        :revision="controlRevision"
-        :loaded="selected.loaded"
-        :draft="controlDraft"
-        :images="controlImages"
-        @update-images="updateImages"
-        :inline-interactions="!autoInteractionPopup"
-        @update-draft="updateDraft"
-        v-model:templates="templates"
-        @changed="controlChanged"
-        @fail="report($event, true)"
-        @outgoing="preview"
-        @result="operationResult"
-        @reviewed="reviewed"
-        @interaction="selected && openInteraction(selected, $event)"
-      />
-      <footer class="central-status-footer">
-        <span
-          >上下文
-          {{
-            selected.thread.contextRemainingPercent == null
-              ? '—'
-              : selected.thread.contextRemainingPercent + '%'
-          }}
-          · 权限 {{ selected.thread.permissionProfile ?? '未知' }}</span
+        <button
+          class="outline"
+          :disabled="scanning || reconnecting || !lifecycleTargets.length"
+          @click="scanTargets"
         >
-        <template v-if="limits?.available">
-          · 额度用量
-          <span v-for="limit in limits.items" :key="limit.id"
-            >{{ limit.label }}
-            <span v-for="w in limit.windows" :key="w.kind">{{ w.usedPercent }}% </span></span
+          {{ scanning ? '正在扫描…' : '扫描会话' }}
+        </button>
+        <button class="outline" @click="openHistory()">操作查询</button>
+        <button class="outline" @click="auxPanel = 'notifications'">通知设置</button>
+      </div>
+      <form
+        class="catalog-tools"
+        :inert="!!interactionRow || lifecycleOpen || !!auxPanel"
+        @submit.prevent="find"
+      >
+        <label
+          >运行环境<select v-model="selectedTarget">
+            <option value="">全部已连接环境</option>
+            <option v-for="g in groups" :key="g.targetId" :value="g.targetId">{{ g.label }}</option>
+          </select></label
+        >
+        <label
+          >会话状态<select v-model="filter">
+            <option value="all">全部</option>
+            <option value="attention">待处理</option>
+            <option value="archived">已归档</option>
+            <option value="hidden">隐藏</option>
+            <option value="active">运行中</option>
+            <option value="idle">空闲</option>
+            <option value="unloaded">历史会话</option>
+          </select></label
+        >
+        <label class="central-view"
+          >显示方式<select aria-label="显示方式" v-model="viewMode" @change="changeView">
+            <option value="flat">全部会话</option>
+            <option value="directory">按目录</option>
+          </select></label
+        >
+        <label class="central-sort"
+          >排序<select aria-label="排序" v-model="sortMode" @change="topList">
+            <option value="recent">最近输入</option>
+            <option value="oldest">最早输入</option>
+            <option value="directory">目录名</option>
+            <option value="manual" :disabled="!selectedTarget">手动</option>
+          </select></label
+        >
+        <button class="outline" type="button" @click="resetOrder">恢复自动排序</button>
+        <button
+          type="button"
+          class="outline central-search-toggle"
+          aria-label="搜索会话"
+          :aria-expanded="searchOpen"
+          @click="searchOpen = !searchOpen"
+        >
+          ⌕
+        </button>
+        <label class="central-search" :class="{ opened: searchOpen }"
+          >搜索会话<input v-model="search" type="search" maxlength="160" /></label
+        ><button class="outline central-search-submit" :class="{ opened: searchOpen }">查询</button>
+      </form>
+      <details class="central-interaction-setting" :inert="!!interactionRow || lifecycleOpen || !!auxPanel">
+        <summary>交互设置</summary>
+        <label>
+          待处理交互
+          <select v-model="autoInteractionPopup" aria-label="待处理交互方式">
+            <option :value="true">自动弹窗（默认）</option>
+            <option :value="false">在会话内处理</option>
+          </select>
+        </label>
+      </details>
+    </div>
+    <p v-if="reconnecting" class="muted" role="status">会话连接断开，正在自动恢复…</p>
+    <p v-if="catalogError" role="alert">{{ catalogError }}</p>
+    <p v-if="notificationNotice" class="muted small" role="status">{{ notificationNotice }}</p>
+    <p v-for="notice in preferenceNotices" :key="notice" class="muted small" role="status">{{ notice }}</p>
+    <p v-if="!groups.length && !catalogError" class="muted">
+      {{ loading ? '正在读取会话…' : '请先在运行环境中验证并连接设备。' }}
+    </p>
+    <div
+      v-if="groups.length"
+      class="catalog-layout"
+      :class="{ reading: selected }"
+      :inert="!!interactionRow || lifecycleOpen || !!auxPanel"
+    >
+      <aside ref="listPane">
+        <template v-for="section in rowSections" :key="section.id">
+          <button
+            v-if="viewMode === 'directory'"
+            class="central-directory outline"
+            :aria-expanded="!folded.includes(sectionKey(section.id))"
+            @click="toggleFolder(section.id)"
           >
+            <span
+              >{{ folded.includes(sectionKey(section.id)) ? '▸' : '▾' }} {{ section.cwd || '未知目录' }}</span
+            ><small
+              >{{ section.label }} · {{ section.rows.length }}<i v-if="section.attention" class="red-dot"></i
+            ></small>
+          </button>
+          <div
+            v-for="r in viewMode === 'flat' || !folded.includes(sectionKey(section.id)) ? section.rows : []"
+            :key="rowKey(r.target, r.epoch, r.thread.id)"
+            class="central-catalog-entry"
+            :draggable="!!selectedTarget && !archived && !reconnecting"
+            @dragstart="dragged = r"
+            @dragend="dragged = null"
+            @dragover.prevent
+            @drop.prevent="dropOrder(r)"
+          >
+            <button
+              class="catalog-row"
+              :aria-current="selected?.target === r.target && selected?.thread.id === r.thread.id"
+              @click="readMessages(r)"
+            >
+              <strong
+                ><span v-if="isPinned(r)" class="muted" aria-label="已置顶">◆ </span>{{ r.thread.title
+                }}<span
+                  v-if="isUnread(r) && !r.thread.needsAttention"
+                  class="central-unread"
+                  aria-label="未读"
+                ></span></strong
+              ><small
+                >{{ r.label }} ·
+                {{
+                  r.thread.needsAttention
+                    ? '待处理'
+                    : archived
+                      ? '已归档'
+                      : r.loaded === true
+                        ? '已加载'
+                        : r.loaded === false
+                          ? '历史会话'
+                          : '状态待核对'
+                }}
+                · {{ messageTimeLabel(r) }}</small
+              >
+            </button>
+            <button
+              v-if="!archived && r.thread.needsAttention"
+              type="button"
+              class="outline central-quick-key"
+              :title="'快捷处理 ' + r.label + ' · ' + r.thread.title"
+              :aria-label="'快捷处理 ' + r.label + ' · ' + r.thread.title"
+              @click="openInteraction(r, $event)"
+            >
+              ↵<span class="red-dot" aria-hidden="true"></span>
+            </button>
+            <button
+              type="button"
+              class="outline central-quick-key"
+              :aria-label="'管理 ' + r.label + ' · ' + r.thread.title"
+              @click="openLifecycle(r, $event)"
+            >
+              ···
+            </button>
+          </div>
         </template>
-      </footer>
-    </section>
+        <p v-if="!rows.length" class="muted">暂无匹配会话</p>
+        <template v-for="g in visible" :key="g.targetId">
+          <p v-if="pageErrors[g.targetId]" role="status">{{ g.label }} · {{ pageErrors[g.targetId] }}</p>
+          <p v-if="!g.available" role="status">{{ g.label }} 暂时无法读取</p>
+          <button v-if="g.page?.nextCursor" class="outline" :disabled="!!moreFor || loading" @click="more(g)">
+            加载更多 · {{ g.label }}
+          </button>
+        </template>
+      </aside>
+      <section v-if="selected" class="catalog-chat">
+        <header>
+          <button class="outline" @click="closeChat">返回列表</button>
+          <h3>{{ selected.thread.title }}</h3>
+          <button class="outline" @click="copyId">{{ copied ? '已复制' : '复制 ID' }}</button><button
+            class="outline mobile-chat-options"
+            :aria-expanded="mobileToolbarOpen"
+            aria-label="会话设置"
+            @click="mobileToolbarOpen = !mobileToolbarOpen"
+          >
+            ···
+          </button>
+          <button
+            v-if="!mobileToolbarOpen"
+            class="outline mobile-chat-options"
+            aria-label="新建会话"
+            :disabled="!lifecycleTargets.length || reconnecting"
+            @click="openLifecycle(null, $event)"
+          >
+            ＋
+          </button>
+          <small class="central-chat-identity"
+            >{{ selected.label }} · {{ selected.thread.cwd || '未知目录' }}
+            <template v-if="selected.thread.model">· {{ selected.thread.model }}</template></small
+          >
+        </header>
+        <div class="central-chat-tools">
+          <button class="outline" :aria-expanded="modelsOpen" @click="showModels">可用模型</button>
+          <button class="outline" :aria-expanded="detailsOpen" @click="showDetails">会话详情</button>
+          <button class="outline" @click="historySearchOpen = true">查找历史消息</button>
+        </div>
+        <div v-if="detailsOpen" class="central-details">
+          <p v-if="detailsError" role="alert">{{ detailsError }}</p>
+          <p v-else-if="!details" class="small muted">正在读取目标详情…</p>
+          <template v-else>
+            <p class="small mono">{{ details.thread.id }}</p>
+            <p class="small">{{ details.thread.cwd }}</p>
+            <p class="small">权限模式：{{ details.thread.permissionProfile ?? '未知' }}</p>
+            <p class="small">
+              任务目标：{{ details.goal?.goal?.objective ?? (details.goal ? '未设置' : '不可用或尚未接入') }}
+            </p>
+            <p class="small">
+              派生会话：{{ details.children ? details.children.items.length : '不可用或尚未接入' }}
+            </p>
+            <ul v-if="details.children">
+              <li v-for="child in details.children.items" :key="child.id">
+                {{ child.title }} · {{ child.status ?? '未知' }}
+              </li>
+            </ul>
+          </template>
+        </div>
+        <p v-if="modelsOpen && modelCatalog">
+          {{ modelCatalog.items.map((m) => m.displayName || m.model).join('、') || '当前环境未返回可用模型' }}
+        </p>
+        <div ref="pane" class="catalog-messages" @scroll.passive="scrollMessages">
+          <button
+            v-if="history?.nextCursor"
+            class="outline"
+            :disabled="historyBusy"
+            @click="readMessages(selected, true)"
+          >
+            较早消息
+          </button>
+          <template v-for="turn in history?.turns" :key="threadBase + '/' + history?.epoch + '/' + turn.id">
+            <ChatItem
+              v-for="item in turn.items"
+              :key="item.id"
+              :archived="archived"
+              :thread-api-base="threadBase"
+              :thread-id="selected.thread.id"
+              :turn-id="turn.id"
+              :item="item"
+              :message-anchor="messageKey(turn.id, item.id)"
+              :actual-model="turn.actualModel"
+            />
+            <TurnActivity
+              v-if="turn.hasActivity"
+              :archived="archived"
+              :thread-api-base="threadBase"
+              :thread-id="selected.thread.id"
+              :turn-id="turn.id"
+              :connected="true"
+              :cached-count="turn.cachedActivityCount"
+            />
+          </template>
+          <div v-for="item in optimistic" :key="item.id" class="outgoing-message">
+            <ChatItem
+              :item="{ id: item.id, text: item.text, startedAtMs: item.startedAtMs, type: 'userMessage' }"
+            />
+            <small v-if="item.state === 'unknown'" class="muted">发送结果待核对</small>
+          </div>
+          <p v-if="!history?.turns.length && !optimistic.length && !messageError" class="muted">
+            {{ historyBusy ? '正在读取消息…' : '暂无文字消息' }}
+          </p>
+        </div>
+        <button v-if="latestPending && !historyBusy" class="outline" @click="jumpLatest">查看最新消息</button>
+        <CentralInteractions
+          v-if="!archived && !autoInteractionPopup && selected.thread.needsAttention && !interactionRow"
+          :key="'inline-' + rowKey(selected.target, selected.epoch, selected.thread.id)"
+          :target-id="selected.target"
+          :thread-id="selected.thread.id"
+          :epoch="selected.epoch"
+          :target-label="selected.label"
+          :title="selected.thread.title"
+          :revision="controlRevision"
+          :modal="false"
+          @changed="selected && interactionChanged(selected)"
+          @shown="selected && markPresented(selected, $event)"
+          @fail="report($event, true)"
+        />
+        <CentralControls
+          v-if="!archived"
+          :key="rowKey(selected.target, selected.epoch, selected.thread.id)"
+          :target-id="selected.target"
+          :thread-id="selected.thread.id"
+          :epoch="selected.epoch"
+          :revision="controlRevision"
+          :loaded="selected.loaded"
+          :draft="controlDraft"
+          :images="controlImages"
+          @update-images="updateImages"
+          :inline-interactions="!autoInteractionPopup"
+          @update-draft="updateDraft"
+          v-model:templates="templates"
+          @changed="controlChanged"
+          @fail="report($event, true)"
+          @outgoing="preview"
+          @result="operationResult"
+          @reviewed="reviewed"
+          @interaction="selected && openInteraction(selected, $event)"
+        />
+        <details class="central-status-footer">
+          <summary>上下文与额度</summary>
+          <span
+            >上下文
+            {{
+              selected.thread.contextRemainingPercent == null
+                ? '—'
+                : selected.thread.contextRemainingPercent + '%'
+            }}
+            · 权限 {{ selected.thread.permissionProfile ?? '未知' }}</span
+          >
+          <template v-if="limits?.available">
+            · 额度剩余 <span v-if="quotaStale">（上次读取）</span>
+            <span v-for="limit in limits.items" :key="limit.id"
+              >{{ limit.label }}
+              <span v-for="w in limit.windows" :key="w.kind"
+                >{{ Math.max(0, 100 - w.usedPercent) }}%
+              </span></span
+            >
+          </template>
+        </details>
+      </section>
+    </div>
+    <p v-if="messageError" role="alert">{{ messageError }}</p>
   </div>
-  <p v-if="messageError" role="alert">{{ messageError }}</p>
   <HistorySearchPanel
     v-if="historySearchOpen && selected"
     :key="rowKey(selected.target, selected.epoch, selected.thread.id)"
@@ -1309,6 +1427,7 @@ onBeforeUnmount(() => {
     v-if="auxPanel === 'batch'"
     :targets="lifecycleTargets"
     :rows="rows"
+    :apply-preference="batchPreference"
     :initial-target="selectedTarget"
     :archived="archived"
     @close="auxPanel = null"
@@ -1487,6 +1606,192 @@ onBeforeUnmount(() => {
   }
   .reading aside {
     display: none;
+  }
+}
+
+.central-session-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
+}
+.central-session-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.central-session-toolbar h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.central-session-toolbar .catalog-tools {
+  flex-basis: 100%;
+  gap: 5px;
+}
+.central-session-toolbar button {
+  font-size: 13px;
+  padding: 5px 8px;
+}
+.central-interaction-setting {
+  margin-left: auto;
+}
+.central-session-workspace > p {
+  margin: 2px 0;
+  flex: none;
+}
+.catalog-layout {
+  flex: 1;
+  min-height: 0;
+  margin-top: 0;
+  gap: 8px;
+  grid-template-columns: minmax(220px, 32%) minmax(0, 1fr);
+}
+.catalog-layout aside,
+.catalog-messages {
+  max-height: none;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.catalog-layout aside {
+  border-right: 1px solid var(--border);
+  padding-right: 5px;
+}
+.catalog-chat {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: auto;
+}
+.catalog-chat header {
+  gap: 6px;
+  flex: none;
+}
+.catalog-chat h3 {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  font-size: 1rem;
+}
+.central-chat-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.central-chat-tools button,
+.catalog-chat header button {
+  font-size: 12px;
+  padding: 4px 7px;
+}
+.central-chat-identity {
+  flex-basis: 100%;
+  font-size: 11px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.catalog-messages {
+  flex: 1;
+  min-height: 70px;
+}
+.catalog-row {
+  padding: 6px;
+  border-radius: 6px;
+}
+.catalog-row small {
+  font-size: 11px;
+}
+.central-directory {
+  width: 100%;
+  text-align: left;
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+  padding: 6px;
+  font-size: 13px;
+  margin-block: 4px;
+}
+.central-directory small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.central-status-footer {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 2px 0;
+  flex: none;
+}
+.central-status-footer summary {
+  cursor: pointer;
+}
+.mobile-chat-options,
+.central-search-toggle {
+  display: none;
+}
+@media (max-width: 760px) {
+  .central-session-toolbar {
+    gap: 4px;
+  }
+  .central-session-toolbar h2 {
+    display: none;
+  }
+  .central-session-toolbar .central-aux-tools {
+    margin: 0;
+    gap: 4px;
+  }
+  .catalog-tools label {
+    font-size: 11px;
+    gap: 2px;
+  }
+  .catalog-tools select,
+  .catalog-tools input {
+    font-size: 16px;
+    width: 100%;
+    min-width: 0;
+  }
+  .catalog-tools > label:not(.central-search) {
+    flex: 1;
+    min-width: 65px;
+  }
+  .mobile-chat-options,
+  .central-search-toggle {
+    display: inline-flex;
+  }
+  .central-search:not(.opened),
+  .central-search-submit:not(.opened) {
+    display: none;
+  }
+  .central-search {
+    flex-basis: 70%;
+  }
+  .catalog-layout {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .catalog-layout aside {
+    flex: 1;
+    border: 0;
+    padding: 0;
+  }
+  .central-reading:not(.central-toolbar-open) .central-session-toolbar {
+    display: none;
+  }
+  .catalog-chat {
+    flex: 1;
+    min-height: 0;
+  }
+  .reading aside {
+    display: none;
+  }
+  .catalog-chat .central-details {
+    max-height: 25dvh;
+    overflow: auto;
   }
 }
 </style>

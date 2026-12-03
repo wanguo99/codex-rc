@@ -1,27 +1,56 @@
 <script setup lang="ts">
+import { useDialogFocus } from './dialogFocus'
+const { dialog, trap } = useDialogFocus()
 import { computed, ref, watch } from 'vue'
 import { opaqueId, request } from './api'
 import type { components } from './generated-central-api'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 type Row = { target: string; label: string; epoch: string; thread: Schema<'ThreadSummary'> }
 type Target = { id: string; label: string; epoch: string }
-const props = defineProps<{ targets: Target[]; rows: Row[]; initialTarget: string; archived: boolean }>()
+type PreferenceAction = 'hide' | 'restore' | 'pin' | 'unpin' | 'read'
+type LifecycleAction = 'archive' | 'unarchive' | 'delete'
+const props = defineProps<{
+  targets: Target[]
+  rows: Row[]
+  initialTarget: string
+  archived: boolean
+  applyPreference: (
+    target: string,
+    epoch: string,
+    ids: string[],
+    action: PreferenceAction,
+  ) => Promise<boolean>
+}>()
 const emit = defineEmits<{ close: []; changed: []; history: [target: string] }>()
 const targetId = ref(props.initialTarget || (props.targets.length === 1 ? props.targets[0].id : ''))
 const target = computed(() => props.targets.find((t) => t.id === targetId.value))
 const rows = computed(() =>
   props.rows.filter((r) => r.target === targetId.value && r.epoch === target.value?.epoch),
 )
-const action = ref<'archive' | 'unarchive' | 'delete'>(props.archived ? 'unarchive' : 'archive')
+const action = ref<LifecycleAction | PreferenceAction>(props.archived ? 'unarchive' : 'archive')
 const chosen = ref<string[]>([])
 const busy = ref(false),
   submitted = ref(false),
   error = ref('')
 const result = ref<Schema<'BatchResultItem'>[]>([])
-const labels = { archive: '归档', unarchive: '恢复归档', delete: '永久删除' }
+const labels = {
+  archive: '归档',
+  unarchive: '恢复归档',
+  delete: '永久删除',
+  hide: '隐藏',
+  restore: '取消隐藏',
+  pin: '置顶',
+  unpin: '取消置顶',
+  read: '标记已读',
+}
+function preferenceAction(value: LifecycleAction | PreferenceAction): value is PreferenceAction {
+  return !['archive', 'unarchive', 'delete'].includes(value)
+}
 const allowed = (row: Row) =>
+  (preferenceAction(action.value) ? action.value !== 'read' || !!row.thread.lastAgentVersion : false) ||
   action.value === 'unarchive' ||
-  !(row.thread.needsAttention || row.thread.pendingUncertain || row.thread.status === 'active')
+  (!preferenceAction(action.value) &&
+    !(row.thread.needsAttention || row.thread.pendingUncertain || row.thread.status === 'active'))
 const eligible = computed(() => rows.value.filter(allowed))
 const allSelected = computed(
   () =>
@@ -58,6 +87,13 @@ async function submit() {
   error.value = ''
   result.value = items.map((i) => ({ ...i, state: 'submitting' }))
   try {
+    if (preferenceAction(action.value)) {
+      const ok = await props.applyPreference(selected.id, selected.epoch, ids, action.value)
+      result.value = items.map((i) => ({ ...i, state: ok ? 'confirmed' : 'unknown' }))
+      if (!ok) error.value = '偏好未确认，请刷新列表核对。'
+      else emit('changed')
+      return
+    }
     const r = await request<Schema<'BatchResult'>>(
       '/api/v2/targets/' + encodeURIComponent(selected.id) + '/batch',
       { connectionEpoch: selected.epoch, action: action.value, confirmed: true, items },
@@ -87,6 +123,8 @@ async function submit() {
   <div class="modal-scrim" @click.self="!busy && emit('close')">
     <section
       class="dialog central-batch"
+      ref="dialog"
+      @keydown="trap"
       role="dialog"
       aria-modal="true"
       aria-label="批量管理"
@@ -115,6 +153,11 @@ async function submit() {
             <option v-if="!archived" value="archive">归档</option>
             <option v-else value="unarchive">恢复归档</option>
             <option value="delete">永久删除</option>
+            <option value="hide">隐藏</option>
+            <option value="restore">取消隐藏</option>
+            <option value="pin">置顶</option>
+            <option value="unpin">取消置顶</option>
+            <option value="read">标记已读</option>
           </select></label
         >
         <p class="small muted">
@@ -156,7 +199,14 @@ async function submit() {
               }[item.state]
             }}</strong>
           </div>
-          <button class="outline" :disabled="busy" @click="emit('history', targetId)">查看操作记录</button>
+          <button
+            v-if="!preferenceAction(action)"
+            class="outline"
+            :disabled="busy"
+            @click="emit('history', targetId)"
+          >
+            查看操作记录
+          </button>
         </template>
       </div>
       <footer class="dialog-footer">

@@ -5,6 +5,7 @@ import AttachmentPreview from './AttachmentPreview.vue'
 import CentralSettings from './CentralSettings.vue'
 import QueuePanel from './QueuePanel.vue'
 import { ApiError, opaqueId, request } from './api'
+import { operationBlocked, operationMatches, targetPath } from './centralScope'
 import type { components } from './generated-central-api'
 
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
@@ -86,7 +87,7 @@ async function addImages(event: Event) {
     imageReading.value = false
   }
 }
-const base = '/api/v2/targets/' + encodeURIComponent(props.targetId)
+const base = targetPath(props.targetId)
 const threadPath = base + '/threads/' + encodeURIComponent(props.threadId)
 const control = ref<Schema<'ControlView'> | null>(null)
 const operations = ref<Operation[]>([])
@@ -99,16 +100,7 @@ const scope = new AbortController()
 let loading = false,
   refreshAgain = false,
   timer: number | undefined
-const blocked = computed(
-  () =>
-    !!lostOperation.value ||
-    operations.value.some(
-      (op) =>
-        op.state === 'submitting' ||
-        op.state === 'awaiting_confirmation' ||
-        (op.state === 'unknown' && !op.reviewed),
-    ),
-)
+const blocked = computed(() => operationBlocked(operations.value, lostOperation.value))
 const thread = computed(() => control.value?.thread)
 const canSend = computed(
   () =>
@@ -202,11 +194,7 @@ async function perform(
       ...fields,
     })
     if (scope.signal.aborted) return
-    if (
-      result.targetId !== props.targetId ||
-      result.threadId !== props.threadId ||
-      result.operationId.replaceAll('-', '') !== id.replaceAll('-', '')
-    ) {
+    if (!operationMatches(result, props.targetId, props.threadId, id)) {
       lostOperation.value = id
       throw new Error('操作确认响应不完整，请核对操作记录。')
     }
@@ -278,12 +266,7 @@ async function mutate(path: string, fields: Record<string, unknown>, method = 'P
               : method === 'PATCH'
                 ? 'queue_update'
                 : 'queue_add'
-    if (
-      result.targetId !== props.targetId ||
-      result.threadId !== props.threadId ||
-      result.action !== action ||
-      result.operationId.replaceAll('-', '') !== id.replaceAll('-', '')
-    )
+    if (!operationMatches(result, props.targetId, props.threadId, id) || result.action !== action)
       throw new Error('操作确认范围不匹配。')
     known = true
     operations.value = [result, ...operations.value.filter((op) => op.operationId !== result.operationId)]

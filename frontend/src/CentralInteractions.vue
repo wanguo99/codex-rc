@@ -4,6 +4,7 @@ import { ApiError, opaqueId, request } from './api'
 import PendingCard from './PendingCard.vue'
 import { focusPendingAction } from './interactionFocus'
 import type { Answer, Pending } from './types'
+import { operationBlocked, operationMatches, targetPath } from './centralScope'
 import type { components } from './generated-central-api'
 
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
@@ -24,7 +25,7 @@ const emit = defineEmits<{
   fail: [error: unknown]
   shown: [keys: string[]]
 }>()
-const endpoint = '/api/v2/targets/' + encodeURIComponent(props.targetId)
+const endpoint = targetPath(props.targetId)
 const threadPath = endpoint + '/threads/' + encodeURIComponent(props.threadId)
 const scope = new AbortController()
 const view = ref<Schema<'InteractionView'> | null>(null)
@@ -36,16 +37,7 @@ const error = ref('')
 const lostOperation = ref<string | null>(null)
 const dialog = ref<HTMLElement | null>(null)
 const pending = computed(() => (view.value?.pending ?? []) as unknown as Pending[])
-const blocked = computed(
-  () =>
-    !!lostOperation.value ||
-    records.value.some(
-      (op) =>
-        op.state === 'submitting' ||
-        op.state === 'awaiting_confirmation' ||
-        (op.state === 'unknown' && !op.reviewed),
-    ),
-)
+const blocked = computed(() => operationBlocked(records.value, lostOperation.value))
 const canAnswer = computed(
   () => !!view.value?.attached && !view.value.pendingUncertain && !blocked.value && !busy.value,
 )
@@ -71,11 +63,7 @@ function fail(e: unknown, reading = false) {
   } else error.value = e instanceof Error ? e.message : '交互操作失败。'
 }
 function matches(op: Operation, id?: string) {
-  return (
-    op.targetId === props.targetId &&
-    op.threadId === props.threadId &&
-    (!id || op.operationId.replaceAll('-', '') === id.replaceAll('-', ''))
-  )
+  return operationMatches(op, props.targetId, props.threadId, id ?? op.operationId)
 }
 async function load() {
   if (scope.signal.aborted) return

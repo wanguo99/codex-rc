@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import CentralSessions from './CentralSessions.vue'
+import { useCentralIdentity } from './centralScope'
 import EnvironmentConnection from './EnvironmentConnection.vue'
 import EnvironmentEnrollment from './EnvironmentEnrollment.vue'
 import RememberLogin from './RememberLogin.vue'
@@ -7,7 +8,6 @@ import PasswordChangeForm from './PasswordChangeForm.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   ApiError,
-  bindCentralDevice,
   request,
   READ_CONNECTION_LOST,
   confirmReadConnection,
@@ -17,7 +17,20 @@ import {
 import type { components } from './generated-central-api'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 type Session = Schema<'SessionView'>
-const session = ref<Session | null>(null)
+const railExpanded = ref(false)
+function updateViewport() {
+  const vp = window.visualViewport
+  const root = document.documentElement
+  if (innerWidth <= 760 && vp && Math.abs(vp.scale - 1) < 0.01 && vp.height > 0) {
+    root.style.setProperty('--central-height', Math.round(vp.height) + 'px')
+    root.style.setProperty('--central-top', Math.max(0, Math.round(vp.offsetTop)) + 'px')
+  } else {
+    root.style.removeProperty('--central-height')
+    root.style.removeProperty('--central-top')
+  }
+}
+const identity = useCentralIdentity()
+const { session, generation } = identity
 const loading = ref(true),
   busy = ref(false),
   error = ref('')
@@ -70,13 +83,10 @@ function readNotificationLink() {
   }
 }
 
-let generation = 0
 const admin = computed(() => session.value?.user?.platformRole === 'admin')
 
 function clearSession() {
-  generation++
-  bindCentralDevice(null)
-  session.value = null
+  identity.clear()
   showPasswordChange.value = false
   targets.value = []
   devices.value = []
@@ -91,30 +101,30 @@ function clearSession() {
   resetReadConnection()
 }
 function failure(e: unknown, started: number) {
-  if (started !== generation) return
+  if (started !== generation.value) return
   if (e instanceof ApiError && e.status === 401) clearSession()
   error.value = e instanceof Error ? e.message : '请求失败'
 }
 async function loadTab(): Promise<boolean> {
   if (!session.value?.authenticated || session.value.mustChangePassword) return false
-  const started = generation
+  const started = generation.value
   const chosenTab = tab.value
   const expectedUser = session.value.user?.id,
     expectedDevice = session.value.deviceId
   async function stillAuthorized() {
-    if (started !== generation || chosenTab !== tab.value) return false
+    if (started !== generation.value || chosenTab !== tab.value) return false
     if (connectionNotice.value) {
       // A retried response might have crossed a cookie/identity change in
       // another browser tab; recheck the Web identity before using its data.
       const actual = await request<Session>('/api/v2/auth/session')
-      if (started !== generation || chosenTab !== tab.value) return false
+      if (started !== generation.value || chosenTab !== tab.value) return false
       if (!actual.authenticated || actual.user?.id !== expectedUser || actual.deviceId !== expectedDevice) {
         clearSession()
         error.value = '登录身份已变化，请重新确认。'
         return false
       }
     }
-    return started === generation && chosenTab === tab.value
+    return started === generation.value && chosenTab === tab.value
   }
   try {
     if (tab.value === 'targets') {
@@ -130,24 +140,23 @@ async function loadTab(): Promise<boolean> {
       if (!(await stillAuthorized())) return false
       users.value = result.items
     }
-    return started === generation
+    return started === generation.value
   } catch (e) {
-    if (started === generation && isTransientReadError(e)) readLost()
+    if (started === generation.value && isTransientReadError(e)) readLost()
     else failure(e, started)
     return false
   }
 }
 async function loadSession() {
-  const started = generation
+  const started = generation.value
   try {
     const value = await request<Session>('/api/v2/auth/session')
-    if (started !== generation) return
-    bindCentralDevice(value.deviceId ?? null)
-    session.value = value
+    if (started !== generation.value) return
+    identity.accept(value)
     if (value.authenticated && !value.mustChangePassword && notificationRef.value) tab.value = 'threads'
     if (!value.authenticated || value.mustChangePassword || (await loadTab())) readRestored()
   } catch (e) {
-    if (started === generation && isTransientReadError(e)) readLost()
+    if (started === generation.value && isTransientReadError(e)) readLost()
     else failure(e, started)
   } finally {
     loading.value = false
@@ -160,7 +169,7 @@ async function login() {
   const entered = password.value
   password.value = ''
   clearSession()
-  const started = generation
+  const started = generation.value
   try {
     await request('/api/v2/auth/login', {
       username: username.value.trim(),
@@ -176,14 +185,14 @@ async function login() {
 }
 async function confirmIdentity() {
   if (busy.value || !confirmation.value) return
-  const started = generation
+  const started = generation.value
   const secret = confirmation.value
   confirmation.value = ''
   error.value = ''
   busy.value = true
   try {
     await request('/api/v2/auth/confirm', { password: secret })
-    if (started === generation && session.value) session.value.needsConfirmation = false
+    if (started === generation.value && session.value) session.value.needsConfirmation = false
   } catch (e) {
     failure(e, started)
   } finally {
@@ -218,14 +227,14 @@ async function select(value: typeof tab.value) {
 }
 async function createUser() {
   if (!admin.value || busy.value || newPassword.value.length < 12) return
-  const started = generation
+  const started = generation.value
   const secret = newPassword.value
   newPassword.value = ''
   busy.value = true
   error.value = ''
   try {
     await request('/api/v2/admin/users', { username: newUsername.value.trim(), password: secret })
-    if (started === generation) {
+    if (started === generation.value) {
       newUsername.value = ''
       await loadTab()
     }
@@ -238,12 +247,12 @@ async function createUser() {
 async function changeUser(user: Schema<'UserView'>) {
   if (!admin.value || busy.value || user.platformRole === 'admin') return
   if (!window.confirm(user.enabled ? '禁用此账号并撤销其登录设备？' : '重新启用此账号？')) return
-  const started = generation
+  const started = generation.value
   busy.value = true
   error.value = ''
   try {
     await request('/api/v2/admin/users/' + encodeURIComponent(user.id), { enabled: !user.enabled }, 'PATCH')
-    if (started === generation) await loadTab()
+    if (started === generation.value) await loadTab()
   } catch (e) {
     failure(e, started)
   } finally {
@@ -252,12 +261,12 @@ async function changeUser(user: Schema<'UserView'>) {
 }
 async function revoke(device: Schema<'DeviceView'>) {
   if (busy.value || !window.confirm('撤销此浏览器设备的访问授权？')) return
-  const started = generation
+  const started = generation.value
   busy.value = true
   error.value = ''
   try {
     await request('/api/v2/devices/' + encodeURIComponent(device.id), undefined, 'DELETE')
-    if (started === generation) {
+    if (started === generation.value) {
       if (device.id === session.value?.deviceId) clearSession()
       else await loadTab()
     }
@@ -271,14 +280,14 @@ let sessionTimer: number | undefined
 async function checkIdentity() {
   if (busy.value || checking || (!session.value?.authenticated && !identityRetry)) return
   checking = true
-  const started = generation
+  const started = generation.value
   try {
     if (!session.value?.authenticated) {
       await loadSession()
       return
     }
     const next = await request<Session>('/api/v2/auth/session')
-    if (started !== generation) return
+    if (started !== generation.value) return
     if (
       !next.authenticated ||
       next.user?.id !== session.value?.user?.id ||
@@ -289,10 +298,10 @@ async function checkIdentity() {
     } else {
       session.value.needsConfirmation = next.needsConfirmation
       session.value.mustChangePassword = next.mustChangePassword
-      if (connectionNotice.value && (await loadTab()) && started === generation) readRestored()
+      if (connectionNotice.value && (await loadTab()) && started === generation.value) readRestored()
     }
   } catch (e) {
-    if (started === generation && isTransientReadError(e)) readLost()
+    if (started === generation.value && isTransientReadError(e)) readLost()
     else if (e instanceof ApiError && e.status === 401) failure(e, started)
   } finally {
     checking = false
@@ -300,6 +309,10 @@ async function checkIdentity() {
 }
 onMounted(() => {
   readNotificationLink()
+  updateViewport()
+  window.addEventListener('resize', updateViewport)
+  window.visualViewport?.addEventListener('resize', updateViewport)
+  window.visualViewport?.addEventListener('scroll', updateViewport)
   navigator.serviceWorker?.addEventListener('message', notificationMessage)
   window.addEventListener(READ_CONNECTION_LOST, readLost)
   window.addEventListener('online', checkIdentity)
@@ -310,8 +323,13 @@ onMounted(() => {
   sessionTimer = window.setInterval(() => void checkIdentity(), 5000)
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', updateViewport)
+  window.visualViewport?.removeEventListener('resize', updateViewport)
+  window.visualViewport?.removeEventListener('scroll', updateViewport)
+  document.documentElement.style.removeProperty('--central-height')
+  document.documentElement.style.removeProperty('--central-top')
   navigator.serviceWorker?.removeEventListener('message', notificationMessage)
-  generation++
+  identity.invalidate()
   clearInterval(sessionTimer)
   window.removeEventListener(READ_CONNECTION_LOST, readLost)
   window.removeEventListener('online', checkIdentity)
@@ -359,7 +377,14 @@ onBeforeUnmount(() => {
       />
     </section>
   </div>
-  <main v-else class="central-shell">
+  <main
+    v-else
+    class="central-shell"
+    :class="{
+      'central-rail-expanded': railExpanded,
+      'central-chat-workspace': tab === 'threads' && !session.needsConfirmation,
+    }"
+  >
     <header class="central-header">
       <div class="brandmark">&gt;_</div>
       <div>
@@ -402,21 +427,54 @@ onBeforeUnmount(() => {
       </section>
     </div>
     <nav class="central-nav" aria-label="中心工作台">
-      <button class="outline" :aria-pressed="tab === 'targets'" @click="select('targets')">运行环境</button>
+      <button
+        class="outline central-rail-toggle"
+        :aria-expanded="railExpanded"
+        aria-label="展开侧栏"
+        @click="railExpanded = !railExpanded"
+      >
+        ☰
+      </button>
+      <button
+        class="outline"
+        aria-label="运行环境"
+        title="运行环境"
+        :aria-pressed="tab === 'targets'"
+        @click="select('targets')"
+      >
+        <span aria-hidden="true">▣</span><span class="rail-label">运行环境</span>
+      </button>
       <button
         v-if="targets.some((t) => t.manageable)"
         class="outline"
+        aria-label="会话"
+        title="会话"
         :aria-pressed="tab === 'threads'"
         @click="select('threads')"
       >
-        会话
+        <span aria-hidden="true">▤</span><span class="rail-label">会话</span>
       </button>
-      <button class="outline" :aria-pressed="tab === 'devices'" @click="select('devices')">可信设备</button>
-      <button v-if="admin" class="outline" :aria-pressed="tab === 'users'" @click="select('users')">
-        用户管理
+      <button
+        class="outline"
+        aria-label="可信设备"
+        title="可信设备"
+        :aria-pressed="tab === 'devices'"
+        @click="select('devices')"
+      >
+        <span aria-hidden="true">◇</span><span class="rail-label">可信设备</span>
+      </button>
+      <button
+        v-if="admin"
+        class="outline"
+        aria-label="用户管理"
+        title="用户管理"
+        :aria-pressed="tab === 'users'"
+        @click="select('users')"
+      >
+        <span aria-hidden="true">♙</span><span class="rail-label">用户管理</span>
       </button>
     </nav>
-    <section class="central-content">
+    <section class="central-content" :class="{ 'central-thread-content': tab === 'threads' }">
       <p v-if="connectionNotice" class="muted" role="status">{{ connectionNotice }}</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <template v-if="tab === 'targets'">
@@ -584,6 +642,126 @@ onBeforeUnmount(() => {
   }
   .central-nav button {
     min-height: 44px;
+  }
+}
+/* The workspace has its own bounded scrolling panes; keep the rest of the
+   account/settings pages in normal document flow. */
+.central-shell {
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px;
+}
+.central-shell.central-rail-expanded {
+  grid-template-columns: 152px minmax(0, 1fr);
+}
+.central-header,
+.central-shell > form {
+  grid-column: 1/-1;
+}
+.central-header p {
+  margin: 0;
+}
+.central-nav {
+  flex-direction: column;
+  align-self: start;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.central-nav button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 6px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.central-nav button > span:first-child {
+  font-size: 20px;
+}
+.central-nav .rail-label {
+  display: none;
+}
+.central-rail-expanded .rail-label {
+  display: inline;
+}
+.central-rail-expanded .central-nav button {
+  justify-content: flex-start;
+}
+.central-content {
+  max-width: 1100px;
+  align-content: start;
+}
+.central-chat-workspace {
+  height: var(--central-height, 100dvh);
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+.central-thread-content {
+  max-width: none;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  gap: 6px;
+  overflow: hidden;
+}
+.central-thread-content > p {
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .central-shell,
+  .central-shell.central-rail-expanded {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 4px;
+    gap: 4px;
+  }
+  .central-chat-workspace {
+    position: fixed;
+    inset-inline: 0;
+    top: var(--central-top, 0px);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .central-header {
+    padding: 5px 7px;
+    gap: 5px;
+    border-radius: 6px;
+  }
+  .central-header .brandmark {
+    display: none;
+  }
+  .central-header button {
+    padding: 4px 6px;
+    font-size: 12px;
+    min-height: 30px;
+  }
+  .central-header p {
+    display: none;
+  }
+  .central-account {
+    font-size: 12px;
+  }
+  .central-nav {
+    flex-direction: row;
+    gap: 4px;
+    overflow: auto;
+  }
+  .central-nav button {
+    flex: 1;
+    min-height: 36px;
+    padding: 4px;
+  }
+  .central-nav .rail-label {
+    display: inline;
+    font-size: 12px;
+  }
+  .central-nav .central-rail-toggle {
+    display: none;
+  }
+  .central-content {
+    padding: 7px;
   }
 }
 </style>

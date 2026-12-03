@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useDialogFocus } from './dialogFocus'
+const { dialog, trap } = useDialogFocus()
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { request } from './api'
 import type { components } from './generated-central-api'
@@ -94,6 +96,8 @@ onBeforeUnmount(() => ctl?.abort())
   <div class="modal-scrim" @click.self="!busy && emit('close')">
     <section
       class="dialog central-operation-history"
+      ref="dialog"
+      @keydown="trap"
       role="dialog"
       aria-modal="true"
       aria-label="目标操作记录"

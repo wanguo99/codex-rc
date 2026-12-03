@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useDialogFocus } from './dialogFocus'
+const { dialog, trap } = useDialogFocus()
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { request } from './api'
 import type { components } from './generated-central-api'
@@ -106,6 +108,8 @@ onBeforeUnmount(() => scope.abort())
   <div class="modal-scrim" @click.self="!saving && emit('close')">
     <section
       class="dialog central-settings"
+      ref="dialog"
+      @keydown="trap"
       role="dialog"
       aria-modal="true"
       aria-label="模型与权限设置"

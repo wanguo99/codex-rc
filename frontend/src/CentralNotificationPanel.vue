@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useDialogFocus } from './dialogFocus'
+const { dialog, trap } = useDialogFocus()
 import { onMounted, ref } from 'vue'
 import { request } from './api'
 import type { components } from './generated-central-api'
@@ -88,6 +90,8 @@ onMounted(refresh)
   <div class="modal-scrim" @click.self="!busy && emit('close')">
     <section
       class="dialog"
+      ref="dialog"
+      @keydown="trap"
       role="dialog"
       aria-modal="true"
       aria-label="中心通知设置"
