@@ -604,6 +604,21 @@ const sections = computed(() =>
     sessionTime,
   ),
 )
+const sessionListScroll = ref<HTMLElement | null>(null)
+async function scrollSessionListToTop() {
+  // Wait for Vue to finish reordering the rows (and removing the manual-sort
+  // control) before resetting the list's own scroll position.
+  await nextTick()
+  if (sessionListScroll.value) sessionListScroll.value.scrollTop = 0
+}
+function toggleSessionSort() {
+  appearance.value.sessionSort = appearance.value.sessionSort === 'recent' ? 'oldest' : 'recent'
+  void scrollSessionListToTop()
+}
+function restoreAutomaticOrder() {
+  prefs.value.manualOrder = []
+  void scrollSessionListToTop()
+}
 // Directory mode limits ordering to a directory; flat mode can order the
 // full visible list within a priority tier. Neither changes the actual cwd.
 const reorderEnabled = computed(() => permitted('manage') && filter.value === 'all' && !search.value.trim())
@@ -2567,7 +2582,7 @@ function queuedDone(text: string) {
                 ? '目录及会话均按最近输入排序，点击切换为最早输入优先'
                 : '目录及会话均按最早输入排序，点击切换为最近输入优先'
             "
-            @click="appearance.sessionSort = appearance.sessionSort === 'recent' ? 'oldest' : 'recent'"
+            @click="toggleSessionSort"
           >
             {{ appearance.sessionSort === 'recent' ? '最近输入' : '最早输入' }}
             <span aria-hidden="true">{{ appearance.sessionSort === 'recent' ? '↓' : '↑' }}</span>
@@ -2575,7 +2590,7 @@ function queuedDone(text: string) {
           <button
             v-if="!isSavedFilter && prefs.manualOrder.length && permitted('manage')"
             class="group-add reset-order"
-            @click="prefs.manualOrder = []"
+            @click="restoreAutomaticOrder"
             title="按最后一次输入时间恢复自动排序"
           >
             恢复自动排序
@@ -2648,7 +2663,7 @@ function queuedDone(text: string) {
           加载更多归档会话 ↓
         </button>
       </div>
-      <div v-else class="thread-list" @click.self="rowMenu = null">
+      <div v-else ref="sessionListScroll" class="thread-list" @click.self="rowMenu = null">
         <section
           v-for="group in sections"
           :key="group.kind + ':' + group.id"

@@ -831,6 +831,18 @@ try {
       JSON.stringify(metrics),
     )
   }
+  async function sortFromScrolledList(button) {
+    const list = page.locator('.thread-list')
+    const before = await list.evaluate((el) => {
+      el.style.maxHeight = '96px'
+      el.scrollTop = el.scrollHeight
+      return el.scrollTop
+    })
+    assert.ok(before > 0, 'Fixture list must be scrolled before sorting')
+    await button.click()
+    await page.waitForFunction(() => document.querySelector('.thread-list')?.scrollTop === 0)
+    await list.evaluate((el) => el.style.removeProperty('max-height'))
+  }
   async function assertManagementToolbar() {
     const metrics = await page.locator('.group-toolbar').evaluate((toolbar) => {
       const batch = [...toolbar.querySelectorAll('button')]
@@ -1439,12 +1451,14 @@ try {
   const folderOrder = () => page.locator('.folder-name').allTextContents()
   const teamOrder = () =>
     teamFolder.locator('.thread-entry').evaluateAll((rows) => rows.map((r) => r.dataset.threadId))
+  const selectedConversationBeforeSort = await page.locator('.chat-heading h2').innerText()
   assert.deepEqual(await folderOrder(), [waitingPath, teamPath, historyPath])
   assert.deepEqual(await teamOrder(), ['one', 'three'])
-  await timeSort.click()
+  await sortFromScrolledList(timeSort)
   assert.deepEqual(await folderOrder(), [waitingPath, historyPath, teamPath])
+  assert.equal(await page.locator('.chat-heading h2').innerText(), selectedConversationBeforeSort)
   assert.deepEqual(await teamOrder(), ['three', 'one'])
-  await timeSort.click()
+  await sortFromScrolledList(timeSort)
   assert.deepEqual(await folderOrder(), [waitingPath, teamPath, historyPath])
   const directoryOptions = page.getByLabel('按工作目录筛选').locator('option')
   assert.deepEqual(await directoryOptions.allTextContents(), ['全部目录', historyPath, teamPath, waitingPath])
@@ -1460,15 +1474,15 @@ try {
   const visibleIds = () =>
     page.locator('.thread-entry').evaluateAll((rows) => rows.map((row) => row.dataset.threadId))
   assert.deepEqual(await visibleIds(), ['two', 'one', 'three', 'saved-one'])
-  await timeSort.click()
+  await sortFromScrolledList(timeSort)
   assert.deepEqual(await visibleIds(), ['two', 'saved-one', 'three', 'one'])
-  await timeSort.click()
+  await sortFromScrolledList(timeSort)
   assert.deepEqual(await visibleIds(), ['two', 'one', 'three', 'saved-one'])
   // Flat view allows ordering across cwd, without moving any thread.
   await page.getByRole('button', { name: '拖动排序 Saved session alpha' }).focus()
   await page.keyboard.press('ArrowUp')
   assert.deepEqual(await visibleIds(), ['two', 'one', 'saved-one', 'three'])
-  await page.getByRole('button', { name: '恢复自动排序' }).click()
+  await sortFromScrolledList(page.getByRole('button', { name: '恢复自动排序' }))
   assert.deepEqual(await visibleIds(), ['two', 'one', 'three', 'saved-one'])
   await layoutToggle.getByRole('button', { name: '按目录' }).click()
   await row('Session two').waitFor({ state: 'detached' })
@@ -1704,6 +1718,8 @@ try {
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-desktop.png' })
   await page.setViewportSize({ width: 390, height: 844 })
+  await sortFromScrolledList(timeSort)
+  await sortFromScrolledList(timeSort)
   await row('Session one').click()
   await page.locator('.composer textarea').waitFor()
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
