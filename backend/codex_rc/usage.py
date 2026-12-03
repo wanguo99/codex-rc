@@ -34,8 +34,11 @@ class Usage:
         state = m.require(ident)
         provider = state.metadata.get("modelProvider") or state.settings.get("modelProvider")
 
+        return await self.provider_models(provider)
+
+    async def provider_models(self, provider: str | None):
         async def fetch():
-            rpc = m.ensure_connected()
+            rpc = self.manager.ensure_connected()
             params = {"includeHidden": False, "limit": 100}
             if provider:
                 params["modelProvider"] = provider

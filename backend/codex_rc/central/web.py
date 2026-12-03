@@ -1,4 +1,4 @@
-"""M1 central HTTP application: identities and authorized target metadata only."""
+"""Central Web authentication, environment management and scoped Codex APIs."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from .environments import install_environment_routes
 from .registry import TargetRegistry
 from .runtime import TargetConnections
 from .connections import install_connection_routes
+from .catalog import install_catalog_routes, install_catalog_events
 from .repository import CentralRepository, CentralIdentity
 from .schemas import (
     LoginBody,
@@ -148,6 +149,9 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
         identity = auth.identity(request.cookies.get(COOKIE))
         if not identity:
             raise HTTPException(401, "请先登录。")
+        expected_device = request.headers.get("x-rc-device")
+        if expected_device is not None and expected_device != identity.device_id:
+            raise HTTPException(401, "登录身份已变化，请刷新。")
         auth.limit(identity)
         if admin and identity.platform_role != "admin":
             raise HTTPException(403, "当前用户无管理权限。")
@@ -158,7 +162,7 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
     @app.get("/api/deployment", response_model=DeploymentView, include_in_schema=False)
     @app.get("/api/v2/deployment", response_model=DeploymentView)
     async def deployment():
-        return {"mode": "central", "apiVersion": 2, "stage": "M3"}
+        return {"mode": "central", "apiVersion": 2, "stage": "M4"}
 
     @app.get("/api/v2/health/live", response_model=HealthView)
     async def live():
@@ -228,6 +232,8 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
     async def logout(request: Request):
         identity = auth.identity(request.cookies.get(COOKIE))
         if identity:
+            if request.headers.get("x-rc-device", identity.device_id) != identity.device_id:
+                raise HTTPException(401, "登录身份已变化，请刷新。")
             try:
                 repo.revoke(identity.user_id, identity.device_id)
             except KeyError:
@@ -313,6 +319,8 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
 
     install_environment_routes(app, registry, require)
     install_connection_routes(app, connections, require, config.database.parent)
+    install_catalog_routes(app, connections, require, config.session_key)
+    install_catalog_events(app, connections, auth, COOKIE, config.origins)
     if (config.frontend / "assets").is_dir():
         app.mount("/assets", PublicAssets(directory=config.frontend / "assets"), name="assets")
 

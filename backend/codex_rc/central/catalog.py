@@ -1,0 +1,382 @@
+"""Read-only Codex views scoped to the owner, verified target and connection epoch."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+from pathlib import PurePosixPath
+import hmac
+import json
+from base64 import urlsafe_b64encode
+from contextlib import asynccontextmanager
+
+from fastapi import HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel
+from ..domain import Conflict, ThreadState
+from ..rpc import RpcError
+from ..schemas import (
+    ActivityPage,
+    ItemContentResponse,
+    ModelsResponse,
+    LimitsResponse,
+    SavedPage,
+    TranscriptPage,
+)
+
+
+class TargetPage(SavedPage):
+    targetId: str
+    epoch: str
+    loadedIds: list[str]
+    loadedComplete: bool
+
+
+class CatalogGroup(BaseModel):
+    targetId: str
+    label: str
+    page: TargetPage | None
+    available: bool
+
+
+class DirectoryCandidates(BaseModel):
+    paths: list[str]
+    nextCursor: str | None
+
+
+class CatalogView(BaseModel):
+    items: list[CatalogGroup]
+
+
+class TargetTranscript(TranscriptPage):
+    targetId: str
+    threadId: str
+    epoch: str
+
+
+class ScopedCursor:
+    def __init__(self, key, context):
+        self.key = key
+        self.context = context
+
+    def sign(self, value):
+        encoded = json.dumps(["catalog-v2", *self.context, value], separators=(",", ":")).encode()
+        return urlsafe_b64encode(hmac.digest(self.key, encoded, hashlib.sha256)).decode().rstrip("=")
+
+    def unpack(self, token):
+        if token is None:
+            return None
+        signature, _, upstream = token.partition(".")
+        if (
+            not upstream
+            or len(upstream) > 4096
+            or not signature.isascii()
+            or not hmac.compare_digest(signature, self.sign(upstream))
+        ):
+            raise Conflict("分页已失效，请重新打开当前环境。")
+        return upstream
+
+    def pack(self, value):
+        if value is None:
+            return None
+        if not isinstance(value, str) or not 0 < len(value) <= 4096:
+            raise Conflict("Codex 返回了无效的分页游标。")
+        return self.sign(value) + "." + value
+
+
+def install_catalog_routes(app, connections, require, key):
+    inflight = {}
+
+    @asynccontextmanager
+    async def read(owner, target):
+        with connections.registry.repo.db() as db:
+            connections.registry.require_active(db, owner)
+            connections.registry.owned(db, owner, target)
+        # Bound expensive upstream reads per target and across the process.
+        if inflight.get(target, 0) >= 4 or sum(inflight.values()) >= 32:
+            raise HTTPException(429, "环境读取请求过多，请稍候。")
+        inflight[target] = inflight.get(target, 0) + 1
+        try:
+            entry = connections.reader(owner, target)
+            epoch = entry.manager.epoch
+            async with asyncio.timeout(25):
+                yield entry
+            if connections.reader(owner, target) is not entry or entry.manager.epoch != epoch:
+                raise Conflict("连接已变化，请刷新。")
+        except Conflict as exc:
+            raise HTTPException(409, str(exc)) from None
+        except (ConnectionError, TimeoutError, RpcError):
+            raise HTTPException(503, "暂时无法读取此环境的 Codex 数据。") from None
+        finally:
+            inflight[target] -= 1
+            if not inflight[target]:
+                del inflight[target]
+
+    async def page(owner, target, cursor, search, archived):
+        async with read(owner, target) as entry:
+            m = entry.manager
+            scoped = ScopedCursor(
+                key, (owner.workspace_id, owner.user_id, target, m.epoch, "threads", search, archived)
+            )
+            data = await m.saved_threads(scoped.unpack(cursor), search, archived=archived, catalog=True)
+            # Status in the indexed historical catalog alone cannot establish
+            # liveness. Intersect the loaded IDs with this owner's returned page.
+            eligible = {row["id"] for row in data["threads"]}
+            loaded = set()
+            anchor = None
+            seen = set()
+            for _ in range(16):
+                if archived or not eligible - loaded:
+                    break
+                live = await entry.rpc.call("thread/loaded/list", {"cursor": anchor, "limit": 100})
+                ids = live.get("data")
+                if not isinstance(ids, list) or any(not isinstance(i, str) for i in ids):
+                    raise Conflict("活动会话目录异常。")
+                loaded.update(eligible.intersection(ids))
+                anchor = live.get("nextCursor")
+                if not anchor:
+                    break
+                if anchor in seen:
+                    raise Conflict("活动会话分页异常。")
+                seen.add(anchor)
+            for row in data["threads"]:
+                if row["id"] not in loaded:
+                    continue
+                try:
+                    result = await entry.rpc.call(
+                        "thread/read", {"threadId": row["id"], "includeTurns": False}
+                    )
+                except RpcError:
+                    continue
+                meta = result.get("thread", {})
+                if meta.get("id") == row["id"] and m.eligible(meta):
+                    snapshot = ThreadState(row["id"], meta).summary()
+                    for field in ("status", "flags", "needsAttention", "model", "modelProvider"):
+                        row[field] = snapshot[field]
+                    if snapshot["status"] == "notLoaded":
+                        loaded.discard(row["id"])
+            return {
+                **data,
+                "targetId": target,
+                "epoch": m.epoch,
+                "nextCursor": scoped.pack(data["nextCursor"]),
+                "loadedIds": sorted(loaded),
+                "loadedComplete": not anchor or eligible.issubset(loaded),
+            }
+
+    @app.get("/api/v2/targets/{target_id}/threads", response_model=TargetPage)
+    async def threads(
+        target_id: str,
+        request: Request,
+        cursor: str | None = Query(None, max_length=4200),
+        search: str = Query("", max_length=160),
+        archived: bool = False,
+    ):
+        return await page(require(request), target_id, cursor, search.strip(), archived)
+
+    @app.get("/api/v2/threads", response_model=CatalogView)
+    async def all_threads(request: Request, search: str = Query("", max_length=160), archived: bool = False):
+        owner = require(request)
+        targets = [
+            t
+            for t in connections.registry.repo.targets(owner)
+            if t["manageable"] and t["id"] in connections.active and connections.active[t["id"]].online
+        ]
+
+        async def group(t):
+            try:
+                result = await page(owner, t["id"], None, search.strip(), archived)
+            except HTTPException:
+                result = None
+            except (KeyError, PermissionError):
+                return None
+            return {"targetId": t["id"], "label": t["label"], "available": result is not None, "page": result}
+
+        groups = await asyncio.gather(*(group(t) for t in targets))
+        # Another target can be revoked while a slower peer finishes.
+        result = []
+        for item in groups:
+            if not item:
+                continue
+            try:
+                current = connections.reader(owner, item["targetId"])
+            except (KeyError, Conflict, PermissionError):
+                continue
+            if not item["page"] or current.manager.epoch == item["page"]["epoch"]:
+                result.append(item)
+        with connections.registry.repo.db() as db:
+            connections.registry.require_active(db, owner)
+        return {"items": result}
+
+    @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/transcript", response_model=TargetTranscript)
+    async def transcript(
+        target_id: str,
+        thread_id: str,
+        request: Request,
+        archived: bool = False,
+        cursor: str | None = Query(None, max_length=4200),
+    ):
+        owner = require(request)
+        async with read(owner, target_id) as entry:
+            m = entry.manager
+            scoped = ScopedCursor(
+                key,
+                (owner.workspace_id, owner.user_id, target_id, m.epoch, "transcript", thread_id, archived),
+            )
+            result = await m.transcript(thread_id, scoped.unpack(cursor), view="messages", archived=archived)
+            return {
+                **result,
+                "epoch": m.epoch,
+                "targetId": target_id,
+                "threadId": thread_id,
+                "nextCursor": scoped.pack(result["nextCursor"]),
+            }
+
+    @app.get(
+        "/api/v2/targets/{target_id}/threads/{thread_id}/turns/{turn_id}/activity",
+        response_model=ActivityPage,
+    )
+    async def activity(
+        target_id: str,
+        thread_id: str,
+        turn_id: str,
+        request: Request,
+        archived: bool = False,
+        cursor: str | None = Query(None, max_length=4200),
+        limit: int = Query(30, ge=1, le=50),
+    ):
+        owner = require(request)
+        async with read(owner, target_id) as entry:
+            m = entry.manager
+            scoped = ScopedCursor(
+                key,
+                (
+                    owner.workspace_id,
+                    owner.user_id,
+                    target_id,
+                    m.epoch,
+                    "activity",
+                    thread_id,
+                    turn_id,
+                    archived,
+                ),
+            )
+            result = await m.turn_activity(
+                thread_id, turn_id, scoped.unpack(cursor), limit, archived=archived
+            )
+            return {**result, "nextCursor": scoped.pack(result["nextCursor"])}
+
+    @app.get(
+        "/api/v2/targets/{target_id}/threads/{thread_id}/items/{item_id}", response_model=ItemContentResponse
+    )
+    async def item(
+        target_id: str,
+        thread_id: str,
+        item_id: str,
+        request: Request,
+        turnId: str = Query(min_length=1, max_length=128),
+        archived: bool = False,
+        field: str = Query(default="text", pattern="^(text|output)$"),
+        offset: int = Query(0, ge=0, le=10000000),
+    ):
+        async with read(require(request), target_id) as entry:
+            return await entry.manager.item_content(
+                thread_id, turnId, item_id, field, offset, archived=archived
+            )
+
+    @app.get("/api/v2/targets/{target_id}/directories", response_model=DirectoryCandidates)
+    async def directories(
+        target_id: str, request: Request, cursor: str | None = Query(None, max_length=4200)
+    ):
+        owner = require(request)
+        async with read(owner, target_id) as entry:
+            m = entry.manager
+            scoped = ScopedCursor(key, (owner.workspace_id, owner.user_id, target_id, m.epoch, "directories"))
+            result = await m.saved_threads(scoped.unpack(cursor), "", catalog=True)
+            paths = {
+                row["cwd"]
+                for row in result["threads"]
+                if row.get("cwd") and PurePosixPath(row["cwd"]).is_absolute()
+            }
+            return {"paths": sorted(paths), "nextCursor": scoped.pack(result["nextCursor"])}
+
+    @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/models", response_model=ModelsResponse)
+    async def models(target_id: str, thread_id: str, request: Request, archived: bool = False):
+        async with read(require(request), target_id) as entry:
+            scope = await entry.manager.read_scope(thread_id, archived=archived)
+            result = await entry.usage.provider_models(scope.state.metadata.get("modelProvider"))
+            entry.manager.validate_read(scope)
+            return result
+
+    @app.get("/api/v2/targets/{target_id}/limits", response_model=LimitsResponse)
+    async def limits(target_id: str, request: Request):
+        async with read(require(request), target_id) as entry:
+            return await entry.usage.limits()
+
+
+def install_catalog_events(app, connections, auth, cookie, origins):
+    """Coalesced target invalidations. Browser reads each private HTTP view afresh."""
+    watchers = {}
+
+    @app.websocket("/api/v2/events")
+    async def events(ws: WebSocket):
+        token = ws.cookies.get(cookie)
+        owner = auth.identity(token)
+        if ws.headers.get("origin") not in origins or not owner:
+            await ws.close(code=1008)
+            return
+        device = owner.device_id
+        protocols = ws.scope.get("subprotocols", [])
+        if protocols and protocols != ["codex-rc-v2", "device." + device]:
+            await ws.close(code=1008)
+            return
+        if sum(watchers.values()) >= 64 or watchers.get(device, 0) >= 4:
+            await ws.close(code=1013)
+            return
+        watchers[device] = watchers.get(device, 0) + 1
+        incoming = None
+        try:
+            await ws.accept(subprotocol="codex-rc-v2" if protocols else None)
+            incoming = asyncio.create_task(ws.receive())
+            previous = None
+            while True:
+                if not auth.identity(token):
+                    await ws.close(code=1008)
+                    break
+                current = {}
+                for entry in tuple(connections.active.values()):
+                    if entry.owner.user_id != owner.user_id or not entry.online:
+                        continue
+                    try:
+                        with connections.registry.repo.db() as db:
+                            connections.registry.require_active(db, owner)
+                            connections.registry.owned(db, owner, entry.target)
+                        connections.permitted(entry)
+                    except (PermissionError, KeyError):
+                        continue
+                    if entry.rpc.closed.is_set() or not entry.manager.synchronized:
+                        continue
+                    current[entry.target] = {
+                        "epoch": entry.manager.epoch,
+                        "revision": entry.manager.last_seq,
+                        "catalogRevision": entry.manager.catalog_revision,
+                    }
+                if current != previous:
+                    async with asyncio.timeout(5):
+                        await ws.send_json({"type": "targets.changed", "targets": current})
+                    previous = current
+                if (await asyncio.wait({incoming}, timeout=2))[0]:
+                    break
+                # A renewed identity keeps the same device but a new recent-auth time.
+                owner = auth.identity(token)
+                if owner is None:
+                    await ws.close(code=1008)
+                    break
+        except (WebSocketDisconnect, TimeoutError, OSError):
+            pass
+        finally:
+            if incoming:
+                incoming.cancel()
+                await asyncio.gather(incoming, return_exceptions=True)
+            watchers[device] -= 1
+            if not watchers[device]:
+                del watchers[device]

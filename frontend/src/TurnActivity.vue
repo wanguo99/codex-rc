@@ -5,6 +5,8 @@ import { request } from './api'
 import type { Item } from './types'
 
 const props = defineProps<{
+  archived?: boolean
+  threadApiBase?: string
   threadId: string
   turnId: string
   time?: string
@@ -29,10 +31,11 @@ async function load(earlier = false) {
   error.value = ''
   try {
     const params = new URLSearchParams({ limit: '30' })
+    if (props.archived) params.set('archived', 'true')
     const previous = earlier ? cursor.value : null
     if (previous) params.set('cursor', previous)
     const page = await request<{ items: Item[]; nextCursor: string | null }>(
-      `/api/v1/threads/${encodeURIComponent(props.threadId)}/turns/${encodeURIComponent(props.turnId)}/activity?${params}`,
+      `${props.threadApiBase ?? `/api/v1/threads/${encodeURIComponent(props.threadId)}`}/turns/${encodeURIComponent(props.turnId)}/activity?${params}`,
       undefined,
       'GET',
       current.signal,
@@ -83,6 +86,8 @@ function toggle() {
           :key="item.id"
           :item="item"
           :thread-id="threadId"
+          :thread-api-base="threadApiBase"
+          :archived="archived"
           :turn-id="turnId"
           :time="time"
         />

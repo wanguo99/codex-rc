@@ -2673,6 +2673,32 @@ try {
   let centralUser = null
   let centralFailure = false
   const centralCalls = []
+  const peers = ['west', 'east']
+  const summary = (name) => ({
+    id: 'shared',
+    title: '共享 ID 会话',
+    updatedAt: 10,
+    lastInputAt: 10,
+    flags: [],
+    cwd: '/fixture',
+    status: 'notLoaded',
+    source: 'cli',
+    attached: false,
+    canSend: false,
+    attachNote: '',
+    pendingCount: 0,
+    needsAttention: false,
+    model: 'fixture-model',
+    label: name,
+  })
+  await centralPage.routeWebSocket('**/api/v2/events', (ws) =>
+    ws.send(
+      JSON.stringify({
+        type: 'targets.changed',
+        targets: Object.fromEntries(peers.map((name) => [name, { epoch: name, revision: 1 }])),
+      }),
+    ),
+  )
   let proposal = null
   let targetConnection = 'offline'
   let remoteAttempts = 0
@@ -2690,7 +2716,7 @@ try {
       await route.abort('failed')
       return
     }
-    if (path === '/api/deployment') data = { mode: 'central', apiVersion: 2, stage: 'M1' }
+    if (path === '/api/deployment') data = { mode: 'central', apiVersion: 2, stage: 'M4' }
     else if (path === '/api/v2/auth/session')
       data = centralUser
         ? {
@@ -2729,7 +2755,53 @@ try {
               ]
             : [],
       }
-    else if (path.startsWith('/api/v2/targets/fixture-target/') && centralUser?.platformRole === 'user') {
+    else if (path === '/api/v2/threads' && centralUser) {
+      data = {
+        items: peers.map((name) => ({
+          targetId: name,
+          label: name,
+          available: true,
+          page: {
+            epoch: name,
+            targetId: name,
+            loadedComplete: true,
+            loadedIds: ['shared'],
+            threads: [summary(name)],
+            nextCursor: null,
+          },
+        })),
+      }
+    } else if (peers.some((name) => path.startsWith('/api/v2/targets/' + name + '/')) && centralUser) {
+      const name = path.split('/')[4]
+      const older = new URL(req.url()).searchParams.has('cursor')
+      if (path.endsWith('/transcript'))
+        data = {
+          targetId: name,
+          threadId: 'shared',
+          epoch: name,
+          nextCursor: older ? null : 'older',
+          turns: [
+            {
+              id: older ? 'past' : 'now',
+              hasActivity: true,
+              items: [
+                {
+                  type: 'agentMessage',
+                  id: older ? 'old' : 'new',
+                  text: name + (older ? ' older fixture' : ' latest fixture'),
+                  startedAtMs: 1000,
+                },
+              ],
+            },
+          ],
+        }
+      else if (path.endsWith('/activity'))
+        data = {
+          items: [{ id: 'tool', type: 'commandExecution', text: name + ' tool', output: name + ' output' }],
+          nextCursor: null,
+        }
+      else data = { available: false, items: [], updatedAt: 1 }
+    } else if (path.startsWith('/api/v2/targets/fixture-target/') && centralUser?.platformRole === 'user') {
       if (path.endsWith('/connect')) {
         const body = req.postDataJSON()
         assert.equal(body.password, 'synthetic-ssh-password')
@@ -2826,6 +2898,22 @@ try {
   await centralPage.getByLabel('管理运行环境前请确认账号密码').fill('synthetic-central-fixture')
   await centralPage.getByRole('button', { name: '确认账号身份' }).click()
   await centralPage.getByLabel('管理运行环境前请确认账号密码').waitFor({ state: 'detached' })
+  await centralPage.getByRole('button', { name: '会话', exact: true }).click()
+  await centralPage.getByRole('button', { name: /共享 ID 会话.*west/ }).click()
+  await centralPage.getByText('west latest fixture', { exact: true }).waitFor()
+  await centralPage.getByRole('button', { name: '较早消息' }).click()
+  await centralPage.getByText('west older fixture', { exact: true }).waitFor()
+  assert.equal(centralCalls.filter((path) => path.endsWith('/activity')).length, 0)
+  await centralPage
+    .getByRole('button', { name: /查看本轮执行记录/ })
+    .last()
+    .click()
+  await centralPage.locator('.tool-item summary').click()
+  await centralPage.getByText('west output', { exact: true }).waitFor()
+  await centralPage.getByRole('button', { name: '返回列表' }).click()
+  await centralPage.getByRole('button', { name: /共享 ID 会话.*east/ }).click()
+  await centralPage.getByText('east latest fixture', { exact: true }).waitFor()
+  assert.equal(await centralPage.getByText('west latest fixture', { exact: true }).count(), 0)
   await centralPage.getByRole('button', { name: '可信设备' }).click()
   await centralPage.getByRole('button', { name: '撤销' }).waitFor()
   centralFailure = true

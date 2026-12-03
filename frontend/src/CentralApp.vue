@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import CentralSessions from './CentralSessions.vue'
 import EnvironmentConnection from './EnvironmentConnection.vue'
 import EnvironmentEnrollment from './EnvironmentEnrollment.vue'
 import RememberLogin from './RememberLogin.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   ApiError,
+  bindCentralDevice,
   request,
   READ_CONNECTION_LOST,
   confirmReadConnection,
@@ -39,12 +41,13 @@ const newUsername = ref(''),
 const targets = ref<Schema<'TargetView'>[]>([]),
   devices = ref<Schema<'DeviceView'>[]>([]),
   users = ref<Schema<'UserView'>[]>([])
-const tab = ref<'targets' | 'devices' | 'users'>('targets')
+const tab = ref<'targets' | 'devices' | 'users' | 'threads'>('targets')
 let generation = 0
 const admin = computed(() => session.value?.user?.platformRole === 'admin')
 
 function clearSession() {
   generation++
+  bindCentralDevice(null)
   session.value = null
   targets.value = []
   devices.value = []
@@ -110,6 +113,7 @@ async function loadSession() {
   try {
     const value = await request<Session>('/api/v2/auth/session')
     if (started !== generation) return
+    bindCentralDevice(value.deviceId ?? null)
     session.value = value
     if (!value.authenticated || (await loadTab())) readRestored()
   } catch (e) {
@@ -329,6 +333,14 @@ onBeforeUnmount(() => {
     </form>
     <nav class="central-nav" aria-label="中心工作台">
       <button class="outline" :aria-pressed="tab === 'targets'" @click="select('targets')">运行环境</button>
+      <button
+        v-if="targets.some((t) => t.manageable)"
+        class="outline"
+        :aria-pressed="tab === 'threads'"
+        @click="select('threads')"
+      >
+        会话
+      </button>
       <button class="outline" :aria-pressed="tab === 'devices'" @click="select('devices')">可信设备</button>
       <button v-if="admin" class="outline" :aria-pressed="tab === 'users'" @click="select('users')">
         用户管理
@@ -358,6 +370,11 @@ onBeforeUnmount(() => {
         </div>
         <p v-if="!targets.length" class="central-empty muted">暂未登记任何已授权运行环境。</p>
       </template>
+      <CentralSessions
+        :device-id="session.deviceId ?? ''"
+        v-else-if="tab === 'threads'"
+        @fail="failure($event, generation)"
+      />
       <template v-else-if="tab === 'devices'">
         <h2>可信设备</h2>
         <p class="muted small">撤销设备需要最近登录确认，不会影响 Codex 运行中的任务。</p>

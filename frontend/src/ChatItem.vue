@@ -8,6 +8,8 @@ import { request } from './api'
 const props = defineProps<{
   item: Item
   time?: string
+  archived?: boolean
+  threadApiBase?: string
   threadId?: string
   turnId?: string
   actualModel?: string | null
@@ -44,7 +46,7 @@ async function more(field: 'text' | 'output') {
     const prior = extra.value[field]
     const offset = prior?.nextOffset ?? 0
     const r = await request<{ text: string; nextOffset: number | null }>(
-      `/api/v1/threads/${encodeURIComponent(props.threadId)}/items/${encodeURIComponent(props.item.id)}?turnId=${encodeURIComponent(props.turnId)}&field=${field}&offset=${offset}`,
+      `${props.threadApiBase ?? `/api/v1/threads/${encodeURIComponent(props.threadId)}`}/items/${encodeURIComponent(props.item.id)}?turnId=${encodeURIComponent(props.turnId)}&field=${field}&offset=${offset}${props.archived ? '&archived=true' : ''}`,
     )
     extra.value[field] = { text: (prior?.text ?? '') + r.text, nextOffset: r.nextOffset }
   } catch (e) {

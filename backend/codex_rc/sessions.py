@@ -719,9 +719,11 @@ class SessionManager:
         limit: int = TRANSCRIPT_PAGE_SIZE,
         view: str = "all",
         turn_id: str | None = None,
+        *,
+        archived: bool = False,
     ) -> dict:
         """A bounded visible-item page across turns, using the official opaque item cursor."""
-        scope = await self.read_scope(ident)
+        scope = await self.read_scope(ident, archived=archived)
         rpc = self.ensure_connected()
         state = scope.state
         entries = []
@@ -740,6 +742,7 @@ class SessionManager:
                     "cursor": next_cursor,
                     "limit": limit - len(entries),
                     "sortDirection": "desc",
+                    **({"deferOutput": True} if view == "messages" else {}),
                     **({"turnId": turn_id} if turn_id else {}),
                 },
             )
@@ -811,15 +814,19 @@ class SessionManager:
             raise Conflict("历史记录超出响应预算，请降低页大小。")
         return page
 
-    async def turn_activity(self, ident: str, turn_id: str, cursor: str | None, limit: int) -> dict:
-        page = await self.transcript(ident, cursor, limit, "activity", turn_id)
+    async def turn_activity(
+        self, ident: str, turn_id: str, cursor: str | None, limit: int, *, archived=False
+    ) -> dict:
+        page = await self.transcript(ident, cursor, limit, "activity", turn_id, archived=archived)
         return {
             "items": [item for turn in page["turns"] for item in turn["items"]],
             "nextCursor": page["nextCursor"],
         }
 
-    async def item_content(self, ident: str, turn_id: str, item_id: str, field: str, offset: int):
-        scope = await self.read_scope(ident)
+    async def item_content(
+        self, ident: str, turn_id: str, item_id: str, field: str, offset: int, *, archived=False
+    ):
+        scope = await self.read_scope(ident, archived=archived)
         rpc = self.ensure_connected()
         result = await rpc.call(
             "thread/items/read", {"threadId": ident, "turnId": turn_id, "itemIds": [item_id]}

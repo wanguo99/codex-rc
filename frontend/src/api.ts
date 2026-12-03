@@ -20,6 +20,11 @@ type Operation = { id: string; fingerprint: string }
 const operations = new Map<string, Operation>()
 let scope: string | null = null
 let scopeGeneration = 0
+let centralDevice: string | null = null
+export function bindCentralDevice(id: string | null) {
+  if (centralDevice !== id) scopeGeneration++
+  centralDevice = id
+}
 export const AUTH_EXPIRED = 'codex-rc:auth-expired'
 export const READ_CONNECTION_LOST = 'codex-rc:read-connection-lost'
 export const READ_CONNECTION_RESTORED = 'codex-rc:read-connection-restored'
@@ -131,8 +136,13 @@ export async function request<T>(
 ): Promise<T> {
   path = canonicalPath(path)
   const started = scopeGeneration
+  const expectedDevice =
+    path.startsWith('/api/v2/') && !['/api/v2/auth/session', '/api/v2/auth/login'].includes(path)
+      ? centralDevice
+      : null
   const isOperation =
     body !== undefined &&
+    !path.startsWith('/api/v2/') &&
     (path === '/api/v1/threads' ||
       /\/(message|messages|interrupt|answer|responses|archive|unarchive|settings|queue|reorder|start|resume|fork|compact)$/.test(
         path,
@@ -177,9 +187,11 @@ export async function request<T>(
           credentials: 'same-origin',
           method,
           ...(controller ? { signal: controller.signal } : {}),
-          ...(body !== undefined
-            ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
-            : {}),
+          headers: {
+            ...(expectedDevice ? { 'X-RC-Device': expectedDevice } : {}),
+            ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          },
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
         })
       } catch (e) {
         if (signal?.aborted && readOnly) throw signal.reason ?? e

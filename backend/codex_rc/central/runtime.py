@@ -10,6 +10,7 @@ from time import monotonic, time
 from ..domain import Conflict
 from ..rpc import AppServer
 from ..sessions import SessionManager
+from ..usage import Usage
 from ..transport import TransportFailure
 from .registry import TargetRegistry
 from .vault import CredentialVault
@@ -28,6 +29,7 @@ class ActiveConnection:
     operation: str
     manager: SessionManager
     rpc: AppServer
+    usage: Usage
     key_revision: int | None
     candidate_id: str | None
     touched: float
@@ -113,7 +115,7 @@ class TargetConnections:
         rpc = AppServer(transport, manager.event)
         manager.rpc = rpc
         entry = ActiveConnection(
-            owner, target, operation, manager, rpc, key_revision, candidate_id, monotonic()
+            owner, target, operation, manager, rpc, Usage(manager), key_revision, candidate_id, monotonic()
         )
         self.active[target] = entry
         entry.task = asyncio.create_task(self._serve(entry))

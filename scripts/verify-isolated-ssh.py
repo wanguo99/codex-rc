@@ -2,7 +2,7 @@
 """Manual M2 check: a disposable Codex App Server + a loopback SSH fixture.
 
 Does not use the user's CODEX_HOME, agent, SSH keys, credentials, or live daemon.
-Only initialization and thread/loaded/list are sent; no threads or turns created.
+Only initialization and read-only thread catalog queries are sent; no threads or turns created.
 This does not substitute for validation against an authorized real SSH deployment.
 """
 
@@ -105,6 +105,17 @@ async def check():
             rpc = AppServer(SSHStreamLocalTransport(binding, KeyAuth(key)), lambda *_: None)
             await rpc.connect()
             assert (await rpc.call("thread/loaded/list", {}))["data"] == []
+            catalog = await rpc.call(
+                "thread/list",
+                {
+                    "currentAccountOnly": True,
+                    "archived": False,
+                    "useStateDbOnly": True,
+                    "sortKey": "recency_at",
+                    "limit": 1,
+                },
+            )
+            assert catalog["data"] == []
             # CLI proxy is a byte stream, not the standalone stdio JSON-RPC listener.
             # Feed the WebSocket handshake through the actual CLI subprocess.
             ws_sock, proxy_sock = socket.socketpair()

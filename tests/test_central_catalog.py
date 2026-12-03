@@ -1,0 +1,251 @@
+"""Two owner-isolated synthetic App Servers intentionally return identical thread IDs."""
+
+import asyncio
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from time import time
+from uuid import uuid4
+
+import asyncssh
+import httpx
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from codex_rc.central.config import CentralConfig
+from codex_rc.central.ssh_connector import ApprovedSSHBinding
+from codex_rc.central.web import COOKIE, create_central_app
+from test_sessions import metadata, T
+
+
+class FakeWire:
+    def __init__(self, name):
+        self.name = name
+        self.q = asyncio.Queue()
+        self.calls = []
+        self.pause = None
+        self.fail_catalog = False
+
+    async def connect(self):
+        return self
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        msg = await self.q.get()
+        if msg is None:
+            raise StopAsyncIteration
+        return msg
+
+    async def send(self, raw):
+        msg = json.loads(raw)
+        if "id" not in msg:
+            return
+        method = msg["method"]
+        params = msg.get("params", {})
+        self.calls.append((method, params))
+        data = {}
+        if method == "thread/list" and self.fail_catalog:
+            await self.q.put(json.dumps({"id": msg["id"], "error": {"code": -1, "message": "fixture"}}))
+            return
+        if method == "thread/list":
+            assert params["currentAccountOnly"] is True
+            ids = params.get("includedThreadIds", [T])
+            rows = [dict(metadata(T), name=self.name)] if T in ids else []
+            data = {"data": rows, "nextCursor": None if params.get("cursor") else "upstream-cursor"}
+        elif method == "thread/read":
+            data = {"thread": dict(metadata(T), name=self.name)}
+        elif method == "thread/loaded/list":
+            data = {"data": [T]}
+        elif method == "thread/items/list":
+            if self.pause:
+                await self.pause.wait()
+            data = {
+                "data": [
+                    {
+                        "turnId": "turn",
+                        "startedAtMs": 1000,
+                        "item": {"id": "text", "type": "agentMessage", "text": self.name},
+                    }
+                ]
+            }
+        elif method == "model/list":
+            data = {
+                "data": [{"id": "fixture", "model": "fixture", "displayName": "Fixture", "isDefault": True}]
+            }
+        elif method == "account/rateLimits/read":
+            data = {"rateLimits": {"limitId": "default", "primary": {"usedPercent": 10}}}
+        elif method != "initialize":
+            raise AssertionError(method)
+        await self.q.put(json.dumps({"id": msg["id"], "result": data}))
+
+    async def close(self):
+        await self.q.put(None)
+
+
+class CatalogTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.origin = "https://localhost:6201"
+        app = self.app = create_central_app(
+            CentralConfig(root / "central.db", b"d" * 32, frozenset({self.origin}), root, root, root)
+        )
+        self.runtime = app.state.connections
+        repo = app.state.repository
+        self.owner = repo.bootstrap_admin("fixture-one", "hash")
+        other = repo.create_user("fixture-two", "hash")
+        self.wires = {}
+
+        def transport(binding, _credential):
+            wire = self.wires[binding.username] = FakeWire(binding.username)
+            return wire
+
+        self.runtime.transport_factory = transport
+        self.addAsyncCleanup(self.runtime.close)
+
+        def client(user):
+            token = "fixture-" + user["id"]
+            repo.issue(user["id"], "hash", app.state.auth.digest(token), time() + 600)
+            web = httpx.AsyncClient(
+                base_url=self.origin,
+                transport=httpx.ASGITransport(app=app),
+                headers={"origin": self.origin},
+                cookies={COOKIE: token},
+            )
+            self.addAsyncCleanup(web.aclose)
+            return web, app.state.auth.identity(token)
+
+        self.a, identity = client(self.owner)
+        self.b, _ = client(other)
+        self.ids = []
+        for name in ("alpha", "beta"):
+            binding = ApprovedSSHBinding(
+                "192.0.2.10",
+                22,
+                name,
+                "/fixture/" + name + ".sock",
+                asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode(),
+            )
+            registry = self.runtime.registry
+            approval = registry.approve(identity.user_id, name, binding)
+            target = registry.claim(identity, approval)
+            self.ids.append(target)
+            response = await self.a.post(
+                f"/api/v2/targets/{target}/connect",
+                json={"method": "password", "password": "fixture", "operationId": str(uuid4())},
+            )
+            self.assertEqual(response.status_code, 202)
+        async with asyncio.timeout(3):
+            while not all(self.runtime.active[t].online for t in self.ids):
+                await asyncio.sleep(0.01)
+
+    async def test_aggregate_same_thread_ids_scoped_cursors_and_history(self):
+        paths = ["/api/v2/targets/" + t for t in self.ids]
+        result = await self.a.get("/api/v2/threads")
+        self.assertEqual(result.status_code, 200)
+        rows = result.json()["items"]
+        self.assertEqual({g["page"]["threads"][0]["title"] for g in rows}, {"alpha", "beta"})
+        self.assertTrue(all(g["page"]["loadedIds"] == [T] for g in rows))
+        self.assertEqual((await self.b.get("/api/v2/threads")).json()["items"], [])
+        self.assertEqual(
+            (await self.a.get("/api/v2/threads", headers={"X-RC-Device": "other-device"})).status_code, 401
+        )
+        page = (await self.a.get(paths[0] + "/threads")).json()
+        cursor = page["nextCursor"]
+        self.assertEqual(
+            (await self.a.get(paths[0] + "/threads", params={"cursor": cursor})).status_code, 200
+        )
+        for url, params in (
+            (paths[1] + "/threads", {"cursor": cursor}),
+            (paths[0] + "/threads", {"cursor": cursor, "search": "other"}),
+            (paths[0] + f"/threads/{T}/transcript", {"cursor": cursor}),
+        ):
+            self.assertEqual((await self.a.get(url, params=params)).status_code, 409)
+        self.assertEqual(
+            (
+                await self.a.get(paths[0] + "/threads", params={"archived": "true", "cursor": cursor})
+            ).status_code,
+            409,
+        )
+        archive = (await self.a.get(paths[0] + "/threads", params={"archived": "true"})).json()
+        self.assertEqual(archive["loadedIds"], [])
+        for path, name in zip(paths, ("alpha", "beta")):
+            url = path + f"/threads/{T}/transcript"
+            self.assertEqual((await self.b.get(url)).status_code, 404)
+            self.assertEqual((await self.a.get(url)).json()["turns"][0]["items"][0]["text"], name)
+            self.assertEqual((await self.a.get(path + "/threads/foreign/transcript")).status_code, 404)
+            for _ in range(2):
+                self.assertEqual((await self.a.get(path + "/limits")).status_code, 200)
+            self.assertEqual(sum(m == "account/rateLimits/read" for m, _ in self.wires[name].calls), 1)
+            self.assertFalse(any(m == "thread/resume" for m, _ in self.wires[name].calls))
+
+    async def test_target_failure_keeps_peer_and_models_and_directories_are_scoped(self):
+        self.wires["alpha"].fail_catalog = True
+        groups = (await self.a.get("/api/v2/threads")).json()["items"]
+        self.assertEqual([g["available"] for g in groups], [False, True])
+        path = "/api/v2/targets/" + self.ids[1]
+        dirs = (await self.a.get(path + "/directories")).json()
+        self.assertEqual(dirs["paths"], ["/workspace/test"])
+        self.assertEqual(
+            (await self.a.get(path + "/threads", params={"cursor": dirs["nextCursor"]})).status_code, 409
+        )
+        self.assertEqual((await self.b.get(path + "/directories")).status_code, 404)
+        models = await self.a.get(path + f"/threads/{T}/models")
+        self.assertEqual(models.status_code, 200)
+        self.assertEqual(models.json()["items"][0]["model"], "fixture")
+
+    async def test_revoke_during_upstream_read_discards_reply(self):
+        target = self.ids[0]
+        wire = self.wires["alpha"]
+        wire.pause = asyncio.Event()
+        task = asyncio.create_task(self.a.get(f"/api/v2/targets/{target}/threads/{T}/transcript"))
+        async with asyncio.timeout(2):
+            while not any(m == "thread/items/list" for m, _ in wire.calls):
+                await asyncio.sleep(0.01)
+        with self.runtime.registry.repo.db() as db:
+            approval = db.execute("SELECT id FROM approved_bindings WHERE target_id=?", (target,)).fetchone()[
+                0
+            ]
+        self.runtime.registry.revoke(approval)
+        wire.pause.set()
+        reply = await task
+        self.assertEqual(reply.status_code, 404)
+        self.assertNotIn("alpha", reply.text)
+        self.assertEqual(
+            [g["targetId"] for g in (await self.a.get("/api/v2/threads")).json()["items"]], [self.ids[1]]
+        )
+
+    async def test_ws_origin_and_owner_isolation(self):
+        from contextlib import closing
+
+        with closing(TestClient(self.app, base_url=self.origin)) as c:
+            c.cookies.set(COOKIE, self.b.cookies.get(COOKIE))
+            with (
+                self.assertRaises(WebSocketDisconnect),
+                c.websocket_connect(
+                    "wss://localhost:6201/api/v2/events", headers={"Origin": "https://elsewhere.invalid"}
+                ),
+            ):
+                pass
+            with c.websocket_connect(
+                "wss://localhost:6201/api/v2/events", headers={"Origin": self.origin}
+            ) as ws:
+                self.assertEqual(ws.receive_json(), {"type": "targets.changed", "targets": {}})
+            with (
+                self.assertRaises(WebSocketDisconnect),
+                c.websocket_connect(
+                    "wss://localhost:6201/api/v2/events",
+                    headers={"Origin": self.origin},
+                    subprotocols=["codex-rc-v2", "device.foreign"],
+                ),
+            ):
+                pass
+            c.cookies.set(COOKIE, self.a.cookies.get(COOKIE))
+            with c.websocket_connect(
+                "wss://localhost:6201/api/v2/events", headers={"Origin": self.origin}
+            ) as ws:
+                self.assertEqual(set(ws.receive_json()["targets"]), set(self.ids))
