@@ -221,6 +221,20 @@ async def check(args):
                 await stop(cp)
                 cp = None
                 assert (await lc.get("/api/v1/health/ready")).status_code == 200
+                if args.previous_local_release and args.previous_central_release:
+                    await stop(lp)
+                    lp = None
+                    lp = await launch("local", args.previous_local_release, local_port)
+                    cp = await launch("central", args.previous_central_release, central_port)
+                    await asyncio.gather(ready(lc, 1, lp), ready(cc, 2, cp))
+                    assert (await lc.get("/api/v1/auth/session")).json()["authenticated"]
+                    assert (await cc.get("/api/v2/auth/session")).json()["authenticated"]
+                    assert (await lc.get("/api/deployment")).json()["mode"] == "local"
+                    assert (await cc.get("/api/deployment")).json()["mode"] == "central"
+                    assert set(calls) <= {"initialize", "thread/list", "thread/loaded/list"}
+                    print(
+                        "PASS: previous release rollback with the same isolated private data and daemon fixture"
+                    )
                 print(
                     "PASS: independent installed local/central HTTPS, isolated authentication, conflict refusal and restart; native fixture only"
                 )
@@ -233,9 +247,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--local-release", type=Path, required=True)
     parser.add_argument("--central-release", type=Path, required=True)
+    parser.add_argument("--previous-local-release", type=Path)
+    parser.add_argument("--previous-central-release", type=Path)
     args = parser.parse_args()
-    for name in ("local_release", "central_release"):
-        root = getattr(args, name).resolve()
+    if bool(args.previous_local_release) != bool(args.previous_central_release):
+        parser.error("Both previous release trees are required for rollback rehearsal.")
+    for name in ("local_release", "central_release", "previous_local_release", "previous_central_release"):
+        release = getattr(args, name)
+        if release is None:
+            continue
+        root = release.resolve()
         if not (root / "frontend/dist/index.html").is_file() or not (root / ".venv/bin/python").is_file():
             parser.error("Release is not built.")
         setattr(args, name, root)
