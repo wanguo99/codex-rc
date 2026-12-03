@@ -13,7 +13,10 @@ import subprocess
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--public-host", help="Public browser hostname or IP; include it in the certificate SAN."
+        "--public-host",
+        action="append",
+        default=[],
+        help="Browser hostname or IP to include in the certificate SAN; may be repeated.",
     )
     parser.add_argument("--config-dir", type=Path, default=Path.home() / ".config/codex-rc")
     args = parser.parse_args()
@@ -30,13 +33,13 @@ def main():
         parser.error("Incomplete existing certificate pair; refusing to overwrite.")
     if not cert.exists():
         names = ["DNS:localhost", "IP:127.0.0.1"]
-        if args.public_host:
+        for host in args.public_host:
             try:
-                names.append(f"IP:{ipaddress.ip_address(args.public_host)}")
+                names.append(f"IP:{ipaddress.ip_address(host)}")
             except ValueError:
-                if not re.fullmatch(r"[A-Za-z0-9.-]+", args.public_host):
+                if not re.fullmatch(r"[A-Za-z0-9.-]+", host):
                     parser.error("Invalid hostname")
-                names.append("DNS:" + args.public_host)
+                names.append("DNS:" + host)
         os.umask(0o077)
         subprocess.run(
             [

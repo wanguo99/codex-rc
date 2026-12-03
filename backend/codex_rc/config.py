@@ -2,9 +2,23 @@ from __future__ import annotations
 
 import os
 import stat
+from ipaddress import IPv4Address, IPv4Network
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
+
+
+def parse_lan_host(value: str) -> str:
+    """Allow an explicit RFC1918 interface address, never a wildcard bind."""
+    try:
+        address = IPv4Address(value)
+    except ValueError as exc:
+        raise ValueError("CODEX_RC_LAN_HOST must be a private LAN IPv4 address.") from exc
+    if not any(
+        address in IPv4Network(network) for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+    ):
+        raise ValueError("CODEX_RC_LAN_HOST must be a private LAN IPv4 address.")
+    return str(address)
 
 
 @dataclass(frozen=True)
@@ -24,6 +38,7 @@ class Config:
     hsts_seconds: int = 0
     auth_mode: str = "token"
     ssh_web_socket: Path | None = None
+    lan_host: str | None = None
 
     @classmethod
     def from_env(cls) -> Config:
@@ -41,6 +56,15 @@ class Config:
         auth_mode = os.environ.get("CODEX_RC_AUTH_MODE", "token")
         if auth_mode not in {"token", "ssh"}:
             raise ValueError("CODEX_RC_AUTH_MODE must be token or ssh.")
+        lan_host = None
+        if value := os.environ.get("CODEX_RC_LAN_HOST", "").strip():
+            if auth_mode != "token":
+                raise ValueError(
+                    "LAN TCP access requires the authenticated token mode; SSH-only stays private."
+                )
+            lan_host = parse_lan_host(value)
+            if not 1024 <= port <= 65535:
+                raise ValueError("The LAN listener requires a valid unprivileged service port.")
         hsts_seconds = int(os.environ.get("CODEX_RC_HSTS_SECONDS", "0"))
         if not 0 <= hsts_seconds <= 63072000:
             raise ValueError("CODEX_RC_HSTS_SECONDS must be between 0 and 63072000.")
@@ -51,6 +75,10 @@ class Config:
             ).split(",")
             if x.strip()
         )
+        if lan_host:
+            # The explicit LAN listener authorizes exactly its own browser
+            # origin, not additional hosts or all members of the subnet.
+            origins |= {f"https://{lan_host}:{port}"}
         for origin in origins:
             u = urlsplit(origin)
             if (
@@ -71,6 +99,18 @@ class Config:
             )
         if stat.S_IMODE(key.stat().st_mode) & 0o077:
             raise ValueError("TLS private key must be private (0600).")
+        if lan_host:
+            from cryptography import x509
+
+            certificate = x509.load_pem_x509_certificates(cert.read_bytes())[0]
+            try:
+                ips = certificate.extensions.get_extension_for_class(
+                    x509.SubjectAlternativeName
+                ).value.get_values_for_type(x509.IPAddress)
+            except x509.ExtensionNotFound:
+                ips = []
+            if IPv4Address(lan_host) not in ips:
+                raise ValueError("TLS server certificate must include CODEX_RC_LAN_HOST as an IP SAN.")
         return cls(
             socket=Path(
                 os.environ.get("CODEX_RC_SOCKET", home / "app-server-control/app-server-control.sock")
@@ -88,6 +128,7 @@ class Config:
             push_contact=os.environ.get("CODEX_RC_PUSH_CONTACT") or None,
             hsts_seconds=hsts_seconds,
             auth_mode=auth_mode,
+            lan_host=lan_host,
             ssh_web_socket=(
                 Path(os.environ.get("CODEX_RC_SSH_WEB_SOCKET", private / f"web-{port}.sock"))
                 .expanduser()

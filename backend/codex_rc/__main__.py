@@ -1,11 +1,32 @@
 import argparse
 import logging
+import socket
+from contextlib import ExitStack, contextmanager
+
 import uvicorn
 
 from .config import Config
 from .mode import resolve_mode
 from .web import create_app
 from .ssh_transport import private_web_listener, SameUserHTTPProtocol
+
+
+@contextmanager
+def tcp_listeners(hosts: tuple[str, ...], port: int, backlog: int):
+    """Bind every requested address before starting a single app lifespan."""
+    with ExitStack() as stack:
+        listeners = []
+        for host in hosts:
+            listener = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_STREAM))
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                listener.bind((host, port))
+                listener.listen(backlog)
+            except OSError as exc:
+                raise OSError(f"Cannot listen on {host}:{port}: {exc.strerror}") from exc
+            listener.setblocking(False)
+            listeners.append(listener)
+        yield listeners
 
 
 def main(argv=None):
@@ -49,6 +70,13 @@ def main(argv=None):
             uvicorn.Server(uvicorn.Config(app, http=SameUserHTTPProtocol, **options)).run(
                 sockets=[listener.sock]
             )
+    elif config.lan_host:
+        # Keep FRP's loopback endpoint and expose only the explicitly chosen
+        # LAN address, with the same authentication, TLS and application state.
+        with tcp_listeners((config.host, config.lan_host), config.port, options["backlog"]) as listeners:
+            for listener in listeners:
+                logging.info("Codex RC HTTPS listening on %s:%d", *listener.getsockname())
+            uvicorn.Server(uvicorn.Config(create_app(config), **options)).run(sockets=listeners)
     else:
         uvicorn.run(create_app(config), host=config.host, port=config.port, **options)
 

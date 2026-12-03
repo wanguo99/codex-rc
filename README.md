@@ -83,6 +83,8 @@ Unix Socket 上使用 WebSocket 承载 JSON-RPC 消息；代理对浏览器提�
 
 本项目固定使用 `127.0.0.1:6201` 作为默认 Linux 开发验证监听地址。FRP 公网映射同样使用 `6201`，不占用其他项目的端口；端口冲突时应明确报错，不自动切换端口。
 
+local 模式的受认证 TCP 部署可显式设置 `CODEX_RC_LAN_HOST=<本机可信局域网IPv4>`：同一个服务同时监听 `127.0.0.1:6201`（供 FRP 使用）和指定的局域网地址（访问 `https://<局域网IPv4>:6201`），不监听其他网卡或通配地址。只接受 RFC1918 私有 IPv4；局域网 HTTPS 来源自动精确加入白名单，既有公网来源和鉴权规则保持不变。必须使用包含该 IP SAN 的证书；任一监听失败均停止启动，不默默降级。SSH-only 私有 Unix 通道和 central 开发预览不启用此选项。
+
 当前开发机采用共享 FRPC 用户服务 `frpc.service`。在其子配置目录 `~/.config/frp/conf.d/` 中使用独立的 `codex-rc.toml`：
 
 ```toml
@@ -127,12 +129,16 @@ npm --prefix frontend run build
 .venv/bin/python scripts/init-dev-config.py --public-host <浏览器访问的IP或域名>
 ```
 
+首次初始化时可重复指定 `--public-host`，将公网域名/IP 和局域网 IP 一并纳入证书 SAN；已有证书不会被覆盖。对已有部署启用局域网时，应使用原信任链签发包含所有访问地址的新证书，或明确向客户端分发新信任证书；通过 `CODEX_RC_TLS_CERT`、`CODEX_RC_TLS_KEY` 选择新文件。
+
 口令保存在 `~/.config/codex-rc/access-token`，开发证书为同目录下的 `tls.crt`。请通过可信渠道获取并验证证书指纹或将证书导入受信任的客户端；正式部署应换成经过可信 CA 验证的证书。**开发证书为自签名，不应无条件忽略浏览器证书警告。**
 
 启动开发服务（将 `PUBLIC_HOST` 和 `TEST_THREAD` 替换为相应值）：
 
 ```bash
 export CODEX_RC_ORIGINS="https://127.0.0.1:6201,https://localhost:6201,https://${PUBLIC_HOST}:6201"
+# 可选：在可信局域网中同时监听本机指定的私有 IPv4。
+# export CODEX_RC_LAN_HOST="${LAN_IP}"
 export CODEX_RC_THREAD_ALLOWLIST="${TEST_THREAD}"
 PYTHONPATH=backend .venv/bin/python -m codex_rc --mode local
 ```
@@ -166,6 +172,7 @@ codex resume --remote unix:// <会话ID>
 | `CODEX_RC_TLS_CERT`、`CODEX_RC_TLS_KEY` | TLS 证书及私钥文件 |
 | `CODEX_RC_SOCKET` | 共享后台 Unix Socket；默认根据 `CODEX_HOME` 查找 |
 | `CODEX_RC_PORT` | 服务监听端口，默认 6201 |
+| `CODEX_RC_LAN_HOST` | local 受认证 TCP 模式额外监听的本机私有 IPv4，默认不启用；保留 FRP 本机回环端口 |
 | `CODEX_RC_HSTS_SECONDS` | 默认为 0（开发证书不强制 HSTS）；正式可信 HTTPS 域名部署并确认信任链后按需设置，例如 `31536000` |
 
 ## 验证

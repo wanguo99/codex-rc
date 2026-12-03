@@ -78,6 +78,8 @@ class CentralConfig:
         # The central Web identity is independent of the old local access token.
         if os.environ.get("CODEX_RC_AUTH_MODE") is not None:
             raise ValueError("Local CODEX_RC_AUTH_MODE is not applicable to central deployment.")
+        if os.environ.get("CODEX_RC_LAN_HOST", "").strip():
+            raise ValueError("CODEX_RC_LAN_HOST is only supported by local deployment.")
         port = int(os.environ.get("CODEX_RC_PORT", "6201"))
         if not 1024 <= port <= 65535:
             raise ValueError("Central service port must be unprivileged and valid.")
