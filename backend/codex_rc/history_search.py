@@ -45,7 +45,7 @@ class HistorySearch:
     async def page(self, ident: str, query: str, cursor: str | None):
         m = self.manager
         scope = await m.read_scope(ident)
-        rpc, epoch = m.ensure_connected(), scope.epoch
+        epoch = scope.epoch
         needle = unicodedata.normalize("NFC", query.strip())
         if not needle or len(needle) > 300:
             raise Conflict("请输入 1–300 字的搜索词。")
@@ -54,8 +54,8 @@ class HistorySearch:
         # One bounded upstream page per explicit user action. No background search.
         try:
             async with asyncio.timeout(8):
-                result = await rpc.call(
-                    "thread/items/list",
+                result = await m.read_item_page(
+                    scope,
                     {"threadId": ident, "cursor": upstream, "limit": 20, "sortDirection": "desc"},
                 )
         except TimeoutError as exc:

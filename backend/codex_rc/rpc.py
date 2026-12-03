@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from collections.abc import Callable
 from uuid import uuid4
 
@@ -16,9 +17,31 @@ log = logging.getLogger(__name__)
 
 
 class RpcError(Exception):
-    def __init__(self, code: int, message: str):
+    def __init__(self, code: int, message: str, *, reason: str | None = None):
         super().__init__(message)
         self.code = code
+        self.reason = reason
+
+    @classmethod
+    def from_wire(cls, error: dict) -> RpcError:
+        """Keep only allowlisted protocol conditions, never raw upstream text."""
+        code = error.get("code", -1)
+        code = code if type(code) is int else -1
+        message = error.get("message")
+        reason = None
+        if code == -32601 and message == "thread/items/list is not supported yet":
+            reason = "items_list_unavailable"
+        elif (
+            code == -32600
+            and isinstance(message, str)
+            and re.fullmatch(
+                r"thread [0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12} is not materialized yet; "
+                r"thread/turns/list is unavailable before first user message",
+                message,
+            )
+        ):
+            reason = "history_not_materialized"
+        return cls(code, "RPC error", reason=reason)
 
 
 class AppServer:
@@ -75,8 +98,7 @@ class AppServer:
                     if f is not None and not f.done():
                         if "error" in msg:
                             e = msg["error"] if isinstance(msg["error"], dict) else {}
-                            code = e.get("code", -1)
-                            f.set_exception(RpcError(code if isinstance(code, int) else -1, "RPC error"))
+                            f.set_exception(RpcError.from_wire(e))
                         else:
                             if not isinstance(msg.get("result"), dict):
                                 f.set_exception(ConnectionError("Invalid RPC result"))

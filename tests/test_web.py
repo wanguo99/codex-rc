@@ -351,6 +351,25 @@ class WebTests(unittest.TestCase):
         )
         self.manager.transcript.assert_awaited_once_with("test", "fixture", 30, "all")
 
+    def test_blank_thread_history_and_read_error_contract(self):
+        from codex_rc.rpc import RpcError
+
+        self.login()
+        self.manager.connected = self.manager.synchronized = True
+        self.manager.rpc = AsyncMock()
+        self.manager.rpc.call.side_effect = [
+            RpcError(-32601, "RPC error", reason="items_list_unavailable"),
+            RpcError(-32600, "RPC error", reason="history_not_materialized"),
+        ]
+        response = self.client.get("/api/v1/threads/test/transcript?view=messages")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"turns": [], "nextCursor": None})
+        self.manager.rpc.call.side_effect = RpcError(-32600, "private fixture error")
+        response = self.client.get("/api/v1/threads/test/transcript?view=messages")
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("读取会话信息", response.json()["detail"])
+        self.assertNotIn("private fixture", response.text)
+
     def test_lazy_activity_and_message_view_require_auth_and_scope(self):
         self.manager.turn_activity = AsyncMock(return_value={"items": [], "nextCursor": None})
         self.manager.transcript = AsyncMock(return_value={"turns": [], "nextCursor": None})

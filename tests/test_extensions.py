@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 from PIL import Image
 from codex_rc.attachments import image_inputs
 from codex_rc.sessions import SessionManager, Conflict
+from codex_rc.rpc import RpcError
 from codex_rc.workspaces import Workspaces
 from codex_rc.cli import switch, unit_text
 
@@ -49,6 +50,20 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(m.states[ident].attached)
             self.assertIn(ident, m.created_here)
             m.rpc.call.assert_awaited_once_with("thread/start", {"cwd": str(path.resolve())})
+            # Creating a thread does not materialize its history; opening it
+            # must succeed without issuing a first message on the user's behalf.
+            m.rpc.call.side_effect = [
+                RpcError(-32601, "RPC error", reason="items_list_unavailable"),
+                RpcError(-32600, "RPC error", reason="history_not_materialized"),
+            ]
+            self.assertEqual(
+                await m.transcript(ident, None, 30, "messages"),
+                {"turns": [], "nextCursor": None},
+            )
+            self.assertEqual(
+                [call.args[0] for call in m.rpc.call.await_args_list],
+                ["thread/start", "thread/items/list", "thread/turns/list"],
+            )
             with self.assertRaises(Conflict):
                 await service.start("unknown-catalog-id")
             m.allowlist = frozenset({"fixture"})

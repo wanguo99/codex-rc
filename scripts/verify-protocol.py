@@ -56,6 +56,7 @@ FIELDS = {
     "ThreadDeleteParams": {"threadId"},
     "ThreadListParams": {"currentAccountOnly", "includedThreadIds", "archived", "ancestorThreadId"},
     "ThreadItemsReadParams": {"threadId", "turnId", "itemIds"},
+    "ThreadItemsListParams": {"threadId", "turnId", "deferOutput", "cursor", "limit", "sortDirection"},
     "ThreadQueueAddParams": {"threadId", "clientUserMessageId", "input"},
     "ThreadStartParams": {"cwd"},
     "TurnStartParams": {"clientUserMessageId"},
@@ -91,6 +92,14 @@ def main():
     ]["properties"]
     if not {"startedAtMs", "completedAtMs"} <= entry.keys():
         raise SystemExit("Incompatible ThreadItemEntry timing fields")
+    item_list = json.loads((args.schema / "v2/ThreadItemsListParams.json").read_text())
+    deferral = item_list["definitions"]["ThreadItemOutputDeferral"]["properties"]
+    if {"$ref": "#/definitions/ThreadItemOutputDeferral"} not in item_list["properties"]["deferOutput"].get(
+        "anyOf", []
+    ) or any(
+        deferral.get(field, {}).get("type") != "boolean" for field in ("commandExecution", "mcpToolCall")
+    ):
+        raise SystemExit("Incompatible thread/items/list output deferral")
     items = json.loads((args.schema / "v2/ItemStartedNotification.json").read_text())["definitions"][
         "ThreadItem"
     ]

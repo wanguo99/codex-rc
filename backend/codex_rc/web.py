@@ -364,9 +364,10 @@ def create_app(
 
     @app.exception_handler(RpcError)
     async def rpc_error(request, exc):
+        action = "暂时无法读取会话信息" if request.method in {"GET", "HEAD"} else "未接受操作"
         return JSONResponse(
             {
-                "detail": f"Codex 未接受操作（错误码 {exc.code}）。请刷新状态或在原终端核对。",
+                "detail": f"Codex {action}（错误码 {exc.code}）。请刷新状态或在原终端核对。",
                 "code": "CODEX_REJECTED",
                 "requestId": str(uuid4()),
             },

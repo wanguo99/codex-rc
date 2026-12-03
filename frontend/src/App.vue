@@ -3137,7 +3137,7 @@ function queuedDone(text: string) {
                         ? '重试加载历史'
                         : `↑ 加载更早消息（${TRANSCRIPT_PAGE_SIZE} 条）`
                   }}</button
-                ><template v-else>已显示全部可用历史</template> ><span></span>
+                ><template v-else>已显示全部可用历史</template><span></span>
               </div>
               <p v-if="historyError" class="error small" role="alert">{{ historyError }}</p>
               <div v-if="!visibleTurns.length && !currentOutgoing.length" class="chat-empty compact">

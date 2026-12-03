@@ -2243,6 +2243,17 @@ try {
   await row('New fixture session').waitFor()
   await page.locator('.chat-heading h2').getByText('New fixture session', { exact: true }).waitFor()
   assert.equal(createdCount, 1)
+  await page.waitForFunction(
+    () =>
+      document.querySelector('.transcript .history-label')?.textContent?.includes('已显示全部可用历史') &&
+      !document.querySelector('.transcript .history-more'),
+  )
+  await page.getByText('暂无记录，发送一条消息开始。', { exact: true }).waitFor()
+  assert.equal(
+    transcriptCalls.some((call) => call.id === 'created-fixture' && !call.cursor),
+    true,
+  )
+  assert.equal(await page.locator('.transcript [role="alert"]').count(), 0)
   await page
     .locator('input[type=file]')
     .setInputFiles(fileURLToPath(new URL('../public/icons/icon-192.png', import.meta.url)))

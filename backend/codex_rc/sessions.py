@@ -196,6 +196,62 @@ class SessionManager:
         ):
             raise Conflict("会话状态已变化。")
 
+    @staticmethod
+    def empty_live_thread(state: ThreadState) -> bool:
+        return (
+            state.metadata.get("status", {}).get("type") == "idle"
+            and not state.turns
+            and not state.active_turn
+            and not state.pending
+            and not state.pending_uncertain
+        )
+
+    def confirm_unmaterialized(self, scope: ReadScope, error: RpcError) -> bool:
+        self.validate_read(scope)
+        return (
+            scope.live and error.reason == "history_not_materialized" and self.empty_live_thread(scope.state)
+        )
+
+    async def read_item_page(self, scope: ReadScope, params: dict) -> dict:
+        """A loaded empty thread has no saved item history until its first message."""
+        rpc = self.ensure_connected()
+        try:
+            return await rpc.call("thread/items/list", params)
+        except RpcError as exc:
+            self.validate_read(scope)
+            if (
+                exc.reason != "items_list_unavailable"
+                or params.get("cursor") is not None
+                or params.get("turnId") is not None
+                or not scope.live
+                or not self.empty_live_thread(scope.state)
+            ):
+                raise
+            # v0.173 may report items/list unsupported for an unmaterialized
+            # thread. Verify the precise condition with the official turn list;
+            # an unsupported method or a genuinely missing history is not empty.
+            try:
+                probe = await rpc.call(
+                    "thread/turns/list",
+                    {
+                        "threadId": scope.state.id,
+                        "limit": 1,
+                        "itemsView": "notLoaded",
+                        "sortDirection": "desc",
+                    },
+                )
+            except RpcError as probe_error:
+                if not self.confirm_unmaterialized(scope, probe_error):
+                    raise exc from None
+            else:
+                self.validate_read(scope)
+                if probe.get("data") != [] or probe.get("nextCursor"):
+                    raise exc from None
+            self.validate_read(scope)
+            if not self.empty_live_thread(scope.state):
+                raise Conflict("会话已开始，请刷新消息记录。")
+            return {"data": [], "nextCursor": None}
+
     def event(self, msg: dict, seq: int) -> None:
         self.last_seq = max(self.last_seq, seq)
         p = msg.get("params") or {}
@@ -297,10 +353,16 @@ class SessionManager:
                 s.settings["effort"] = result["reasoningEffort"]
             page = result.get("initialTurnsPage")
             if page is None:
-                page, barrier = await self.rpc.request(
-                    "thread/turns/list",
-                    {"threadId": s.id, "limit": MAX_TURNS, "itemsView": "full", "sortDirection": "desc"},
-                )
+                try:
+                    page, barrier = await self.rpc.request(
+                        "thread/turns/list",
+                        {"threadId": s.id, "limit": MAX_TURNS, "itemsView": "full", "sortDirection": "desc"},
+                    )
+                except RpcError as exc:
+                    if exc.reason != "history_not_materialized" or not self.empty_live_thread(s):
+                        raise
+                    # Resume itself succeeded; the blank thread has no turns yet.
+                    page = {"data": [], "nextCursor": None}
             if self.states.get(s.id) is not s or self.epoch != epoch:
                 return
             # Turn snapshots can omit per-item timestamps. Read only the latest
@@ -639,16 +701,21 @@ class SessionManager:
         rpc = self.ensure_connected()
 
         async def page(anchor: str | None, limit: int) -> dict:
-            return await rpc.call(
-                "thread/turns/list",
-                {
-                    "threadId": ident,
-                    "cursor": anchor,
-                    "limit": limit,
-                    "itemsView": "full",
-                    "sortDirection": "desc",
-                },
-            )
+            try:
+                return await rpc.call(
+                    "thread/turns/list",
+                    {
+                        "threadId": ident,
+                        "cursor": anchor,
+                        "limit": limit,
+                        "itemsView": "full",
+                        "sortDirection": "desc",
+                    },
+                )
+            except RpcError as exc:
+                if anchor is not None or not self.confirm_unmaterialized(scope, exc):
+                    raise
+                return {"data": [], "nextCursor": None}
 
         if cursor is None:
             # Rebase the first older page on today's newest turns, rather than a possibly stale
@@ -696,14 +763,13 @@ class SessionManager:
             known = scope.state.summary()["lastMessageAt"]
             if known is not None:
                 return {"lastMessageAt": known}
-        rpc = self.ensure_connected()
         cursor = None
         seen = set()
         for _ in range(3):
-            params = {"threadId": ident, "sortDirection": "desc", "limit": 20, "deferOutput": True}
+            params = {"threadId": ident, "sortDirection": "desc", "limit": 20}
             if cursor:
                 params["cursor"] = cursor
-            result = await rpc.call("thread/items/list", params)
+            result = await self.read_item_page(scope, params)
             self.validate_read(scope)
             for entry in result.get("data", []):
                 item = entry.get("item") or {}
@@ -727,7 +793,6 @@ class SessionManager:
     ) -> dict:
         """A bounded visible-item page across turns, using the official opaque item cursor."""
         scope = await self.read_scope(ident, archived=archived)
-        rpc = self.ensure_connected()
         state = scope.state
         entries = []
         seen_items = set()
@@ -738,14 +803,18 @@ class SessionManager:
         # Request only the remaining slots per call, so no visible item is lost at a page boundary.
         # Bound calls for histories dominated by unsupported item types.
         for _ in range(24 if view == "messages" else 12):
-            result = await rpc.call(
-                "thread/items/list",
+            result = await self.read_item_page(
+                scope,
                 {
                     "threadId": ident,
                     "cursor": next_cursor,
                     "limit": limit - len(entries),
                     "sortDirection": "desc",
-                    **({"deferOutput": True} if view == "messages" else {}),
+                    **(
+                        {"deferOutput": {"commandExecution": True, "mcpToolCall": True}}
+                        if view == "messages" and turn_id
+                        else {}
+                    ),
                     **({"turnId": turn_id} if turn_id else {}),
                 },
             )

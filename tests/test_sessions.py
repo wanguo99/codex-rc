@@ -30,6 +30,25 @@ def metadata(ident=T, status=None):
 
 
 class StateTests(unittest.TestCase):
+    def test_rpc_error_projection_recognizes_only_known_blank_history_errors(self):
+        ident = "00000000-0000-4000-8000-000000000000"
+        error = RpcError.from_wire(
+            {
+                "code": -32600,
+                "message": f"thread {ident} is not materialized yet; "
+                "thread/turns/list is unavailable before first user message",
+            }
+        )
+        self.assertEqual(error.reason, "history_not_materialized")
+        self.assertNotIn(ident, str(error))
+        unsupported = RpcError.from_wire(
+            {"code": -32601, "message": "thread/items/list is not supported yet"}
+        )
+        self.assertEqual(unsupported.reason, "items_list_unavailable")
+        unrelated = RpcError.from_wire({"code": -32600, "message": "Invalid request: private fixture"})
+        self.assertIsNone(unrelated.reason)
+        self.assertEqual(str(unrelated), "RPC error")
+
     def test_latest_message_time_ignores_tool_and_metadata_activity(self):
         s = ThreadState(T, metadata())
         s.put_item(
@@ -434,6 +453,21 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ScanTests(unittest.IsolatedAsyncioTestCase):
+    async def test_attach_successful_resume_of_unmaterialized_blank_history(self):
+        from unittest.mock import AsyncMock
+
+        m = SessionManager(Path("/unused"))
+        state = m.states[T] = ThreadState(T, metadata())
+        m.rpc = AsyncMock()
+        m.rpc.request.side_effect = [
+            ({"thread": metadata()}, 1),
+            RpcError(-32600, "RPC error", reason="history_not_materialized"),
+        ]
+        await m.attach(state)
+        self.assertTrue(state.attached)
+        self.assertEqual(state.turns, {})
+        self.assertEqual(state.attach_note, "")
+
     async def test_attach_reads_latest_user_item_time_for_historical_steer(self):
         from unittest.mock import AsyncMock
 
@@ -530,6 +564,7 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
         m.rpc = AsyncMock()
         m.rpc.call.return_value = {"data": list(reversed(chat_entries())), "nextCursor": None}
         data = await m.transcript(T, None, 30, "messages")
+        self.assertNotIn("deferOutput", m.rpc.call.call_args.args[1])
         items = {i["id"]: i for i in data["turns"][0]["items"]}
         self.assertEqual(items["prompt"]["startedAtMs"], FIXTURE_TIME)
         self.assertEqual(items["reply"]["startedAtMs"], FIXTURE_TIME + 1000)
@@ -537,6 +572,64 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("startedAtMs", items["next"])
         self.assertEqual(items["next"]["completedAtMs"], FIXTURE_TIME + 4000)
         self.assertNotIn("startedAtMs", items["unknown"])
+
+    async def test_fresh_thread_history_is_empty_until_first_message(self):
+        from unittest.mock import AsyncMock
+
+        m = SessionManager(Path("/unused"), frozenset({T}))
+        state = m.states[T] = ThreadState(T, metadata(), attached=True)
+        m.connected = True
+        m.rpc = AsyncMock()
+        materialized = False
+
+        async def call(method, params):
+            self.assertEqual(params["threadId"], T)
+            if method == "thread/items/list":
+                if params.get("turnId"):
+                    self.assertEqual(params["deferOutput"], {"commandExecution": True, "mcpToolCall": True})
+                else:
+                    self.assertNotIn("deferOutput", params)
+                if materialized:
+                    return {"data": list(reversed(chat_entries())), "nextCursor": None}
+                raise RpcError(-32601, "RPC error", reason="items_list_unavailable")
+            self.assertEqual(method, "thread/turns/list")
+            raise RpcError(-32600, "RPC error", reason="history_not_materialized")
+
+        m.rpc.call.side_effect = call
+        self.assertEqual(await m.transcript(T, None, 30, "messages"), {"turns": [], "nextCursor": None})
+        self.assertEqual(await m.history(T, None), {"turns": [], "nextCursor": None})
+        self.assertEqual(await m.last_message_time(T), {"lastMessageAt": None})
+        from codex_rc.history_search import HistorySearch
+
+        search = await HistorySearch(m).page(T, "fixture", None)
+        self.assertEqual(search["matches"], [])
+        self.assertEqual(search["scanned"], 0)
+        self.assertIsNone(search["nextCursor"])
+        self.assertTrue(state.attached)
+        materialized = True
+        self.assertTrue((await m.transcript(T, None, 30, "messages"))["turns"])
+        await m.transcript(T, None, 30, "messages", "fixture-turn")
+
+    async def test_blank_history_fallback_does_not_hide_other_errors_or_nonempty_history(self):
+        from unittest.mock import AsyncMock
+
+        m = SessionManager(Path("/unused"), frozenset({T}))
+        state = m.states[T] = ThreadState(T, metadata(), attached=True)
+        m.connected = True
+        m.rpc = AsyncMock()
+        unavailable = RpcError(-32601, "RPC error", reason="items_list_unavailable")
+        m.rpc.call.side_effect = [RpcError(-32600, "RPC error")]
+        with self.assertRaises(RpcError):
+            await m.transcript(T, None, 30, "messages")
+        m.rpc.call.side_effect = [unavailable, {"data": [{"id": "previous"}], "nextCursor": None}]
+        with self.assertRaises(RpcError):
+            await m.transcript(T, None, 30, "messages")
+        m.rpc.call.side_effect = unavailable
+        with self.assertRaises(RpcError):
+            await m.transcript(T, "older", 30, "messages")
+        state.put_item("turn", {"id": "item", "type": "agentMessage", "text": "Existing fixture"})
+        with self.assertRaises(RpcError):
+            await m.transcript(T, None, 30, "messages")
 
     async def test_transcript_pages_are_bounded_chronological_and_item_anchored(self):
         from unittest.mock import AsyncMock
@@ -738,7 +831,7 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(params["includedThreadIds"], [T])
                 return {"data": [metadata(T, {"type": "notLoaded"})]}
             self.assertEqual(method, "thread/items/list")
-            self.assertTrue(params["deferOutput"])
+            self.assertNotIn("deferOutput", params)
             if not params.get("cursor"):
                 return {
                     "data": [
