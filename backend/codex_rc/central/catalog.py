@@ -11,12 +11,18 @@ from base64 import urlsafe_b64encode
 from contextlib import asynccontextmanager
 
 from fastapi import HTTPException, Query, Request, WebSocket, WebSocketDisconnect
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from .schemas import StrictBody
 from ..domain import Conflict, ThreadState
 from ..rpc import RpcError
 from ..workspaces import Workspaces
 from ..schemas import (
     ActivityPage,
+    HistorySearchPage,
+    AccountResponse,
+    UsageResponse,
+    ScanResponse,
+    SettingsResponse,
     ChildrenResponse,
     GoalResponse,
     PermissionProfilesResponse,
@@ -73,6 +79,24 @@ class TargetDetails(BaseModel):
     thread: ThreadSummary
     children: ChildrenResponse | None
     goal: GoalResponse | None
+
+
+class HistorySearchBody(StrictBody):
+    query: str = Field(min_length=1, max_length=300)
+    cursor: str | None = Field(None, max_length=16384)
+    archived: bool = False
+
+
+class TargetSettings(SettingsResponse):
+    permissionProfile: str | None
+    targetId: str
+    threadId: str
+    epoch: str
+
+
+class TargetScan(ScanResponse):
+    targetId: str
+    epoch: str
 
 
 class ScopedCursor:
@@ -344,6 +368,41 @@ def install_catalog_routes(app, connections, require, key):
                 thread_id, turnId, item_id, field, offset, archived=archived
             )
 
+    @app.post(
+        "/api/v2/targets/{target_id}/threads/{thread_id}/history-search", response_model=HistorySearchPage
+    )
+    async def history_search(target_id: str, thread_id: str, body: HistorySearchBody, request: Request):
+        async with read(require(request), target_id) as entry:
+            return await entry.search.page(thread_id, body.query, body.cursor, archived=body.archived)
+
+    @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/settings", response_model=TargetSettings)
+    async def read_settings(target_id: str, thread_id: str, request: Request, archived: bool = False):
+        async with read(require(request), target_id) as entry:
+            scope = await entry.manager.read_scope(thread_id, archived=archived)
+            entry.manager.validate_read(scope)
+            summary = scope.state.summary()
+            return {
+                "targetId": target_id,
+                "threadId": thread_id,
+                "epoch": scope.epoch,
+                **{
+                    k: summary.get(k)
+                    for k in (
+                        "model",
+                        "modelProvider",
+                        "reasoningEffort",
+                        "serviceTier",
+                        "actualModel",
+                        "permissionProfile",
+                    )
+                },
+            }
+
+    @app.post("/api/v2/targets/{target_id}/scan", response_model=TargetScan)
+    async def scan(target_id: str, request: Request):
+        async with read(require(request), target_id) as entry:
+            return {"targetId": target_id, "epoch": entry.manager.epoch, **await entry.manager.scan()}
+
     @app.get("/api/v2/targets/{target_id}/directories", response_model=DirectoryCandidates)
     async def directories(
         target_id: str, request: Request, cursor: str | None = Query(None, max_length=4200)
@@ -427,6 +486,16 @@ def install_catalog_routes(app, connections, require, key):
                 "children": children,
                 "goal": goal,
             }
+
+    @app.get("/api/v2/targets/{target_id}/account", response_model=AccountResponse)
+    async def account(target_id: str, request: Request):
+        async with read(require(request), target_id) as entry:
+            return await entry.usage.account()
+
+    @app.get("/api/v2/targets/{target_id}/account/usage", response_model=UsageResponse)
+    async def account_usage(target_id: str, request: Request):
+        async with read(require(request), target_id) as entry:
+            return await entry.usage.activity()
 
     @app.get("/api/v2/targets/{target_id}/limits", response_model=LimitsResponse)
     async def limits(target_id: str, request: Request):

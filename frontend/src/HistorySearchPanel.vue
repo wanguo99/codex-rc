@@ -17,7 +17,15 @@ type Page = {
   limitReached?: boolean
   nextCursor: string | null
 }
-const props = defineProps<{ threadId: string; initialQuery: string; connected: boolean }>()
+const props = defineProps<{
+  threadId: string
+  initialQuery: string
+  connected: boolean
+  threadApiBase?: string
+  archived?: boolean
+  canLocate?: (turnId: string, itemId: string) => boolean
+}>()
+const base = () => props.threadApiBase ?? '/api/v1/threads/' + encodeURIComponent(props.threadId)
 const emit = defineEmits<{ close: []; locate: [turnId: string, itemId: string, query: string] }>()
 const query = ref(props.initialQuery),
   searched = ref(''),
@@ -62,8 +70,12 @@ async function search(continueSearch = false) {
   error.value = ''
   try {
     const page = await request<Page>(
-      '/api/v1/threads/' + encodeURIComponent(props.threadId) + '/history-search',
-      { query: searched.value, cursor: cursor.value },
+      base() + '/history-search',
+      {
+        query: searched.value,
+        cursor: cursor.value,
+        ...(props.threadApiBase ? { archived: !!props.archived } : {}),
+      },
       'POST',
       current.signal,
     )
@@ -105,14 +117,14 @@ async function read(match: Match, more = false) {
       ? (preview.value.next ?? 0)
       : 0
   try {
-    const params = new URLSearchParams({ turnId: match.turnId, field: 'text', offset: String(offset) })
+    const params = new URLSearchParams({
+      turnId: match.turnId,
+      field: 'text',
+      offset: String(offset),
+      ...(props.threadApiBase ? { archived: String(!!props.archived) } : {}),
+    })
     const data = await request<{ text: string; nextOffset: number | null }>(
-      '/api/v1/threads/' +
-        encodeURIComponent(props.threadId) +
-        '/items/' +
-        encodeURIComponent(match.itemId) +
-        '?' +
-        params,
+      base() + '/items/' + encodeURIComponent(match.itemId) + '?' + params,
       undefined,
       'GET',
       current.signal,
@@ -171,8 +183,12 @@ async function read(match: Match, more = false) {
             </div>
             <p>{{ item.excerpt }}</p>
             <button class="outline" @click="read(item)">查看原消息</button>
-            <button class="outline" @click="emit('locate', item.turnId, item.itemId, searched)">
-              定位已加载消息
+            <button
+              class="outline"
+              :disabled="canLocate && !canLocate(item.turnId, item.itemId)"
+              @click="emit('locate', item.turnId, item.itemId, searched)"
+            >
+              {{ canLocate && !canLocate(item.turnId, item.itemId) ? '未加载到聊天区' : '定位已加载消息' }}
             </button>
           </article>
         </div>

@@ -12,6 +12,7 @@ from ..rpc import AppServer
 from ..sessions import SessionManager
 from ..usage import Usage
 from ..queue import NativeQueue
+from ..history_search import HistorySearch
 from ..transport import TransportFailure
 from .registry import TargetRegistry
 from .vault import CredentialVault
@@ -32,6 +33,7 @@ class ActiveConnection:
     rpc: AppServer
     usage: Usage
     queue: NativeQueue
+    search: HistorySearch
     key_revision: int | None
     candidate_id: str | None
     touched: float
@@ -130,6 +132,7 @@ class TargetConnections:
             rpc,
             Usage(manager),
             NativeQueue(manager),
+            HistorySearch(manager),
             key_revision,
             candidate_id,
             monotonic(),

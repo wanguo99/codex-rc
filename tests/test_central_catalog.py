@@ -166,6 +166,14 @@ class FakeWire:
                     }
                 ]
             }
+            if params.get("limit") == 20 and not params.get("cursor"):
+                data["nextCursor"] = "search-fixture-cursor"
+        elif method == "thread/items/read":
+            data = {
+                "data": [
+                    {"turnId": "turn", "item": {"id": "text", "type": "agentMessage", "text": self.name}}
+                ]
+            }
         elif method == "model/list":
             data = {
                 "data": [
@@ -227,6 +235,11 @@ class FakeWire:
                 "account": {"type": "chatgpt"},
                 "userId": "synthetic-native-user",
                 "workspaceRouting": {"chatgptAccountId": self.account_id},
+            }
+        elif method == "account/usage/read":
+            data = {
+                "summary": {"tokens": 12},
+                "dailyUsageBuckets": [{"startDate": "2000-01-01", "tokens": 12}],
             }
         elif method == "account/rateLimits/read":
             data = {"rateLimits": {"limitId": "default", "primary": {"usedPercent": 10}}}
@@ -977,6 +990,42 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         with self.runtime.registry.repo.db() as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM central_push_subscriptions").fetchone()[0], 0)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM central_push_mutes").fetchone()[0], 0)
+
+    async def test_history_search_account_and_explicit_scan_are_scoped(self):
+        alpha, beta = self.ids
+        one = f"/api/v2/targets/{alpha}"
+        two = f"/api/v2/targets/{beta}"
+        a = one + f"/threads/{T}"
+        b = two + f"/threads/{T}"
+        query = {"query": "alpha"}
+        self.assertEqual((await self.b.post(a + "/history-search", json=query)).status_code, 404)
+        found = (await self.a.post(a + "/history-search", json=query)).json()
+        self.assertEqual(found["matches"][0]["excerpt"], "alpha")
+        self.assertTrue(found["nextCursor"])
+        self.assertEqual(
+            (
+                await self.a.post(b + "/history-search", json={**query, "cursor": found["nextCursor"]})
+            ).status_code,
+            409,
+        )
+        self.assertEqual(
+            (
+                await self.a.post(a + "/history-search", json={**query, "cursor": found["nextCursor"]})
+            ).status_code,
+            200,
+        )
+        self.assertFalse(any(m == "thread/resume" for m, _ in self.wires["alpha"].calls))
+        preview = (await self.a.get(a + "/items/text", params={"turnId": "turn"})).json()
+        self.assertEqual(preview["text"], "alpha")
+        self.assertEqual((await self.a.get(one + "/account")).json()["type"], "chatgpt")
+        self.assertEqual((await self.a.get(one + "/account/usage")).json()["summary"], {"tokens": 12})
+        self.assertEqual((await self.b.get(one + "/account/usage")).status_code, 404)
+        self.assertEqual((await self.a.get(a + "/settings")).json()["threadId"], T)
+        self.assertEqual((await self.b.post(one + "/scan", json={})).status_code, 404)
+        scan = (await self.a.post(one + "/scan", json={})).json()
+        self.assertEqual(scan["targetId"], alpha)
+        self.assertTrue(scan["total"])
+        self.assertFalse(any(m == "thread/resume" for m, _ in self.wires["beta"].calls))
 
     async def test_revoke_before_control_delivery(self):
         target = self.ids[0]

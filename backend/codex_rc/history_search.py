@@ -42,14 +42,14 @@ class HistorySearch:
         except (ValueError, TypeError, UnicodeError) as exc:
             raise Conflict("搜索游标过期或不属于当前查询，请重新搜索。") from exc
 
-    async def page(self, ident: str, query: str, cursor: str | None):
+    async def page(self, ident: str, query: str, cursor: str | None, *, archived=False):
         m = self.manager
-        scope = await m.read_scope(ident)
+        scope = await m.read_scope(ident, archived=archived)
         epoch = scope.epoch
         needle = unicodedata.normalize("NFC", query.strip())
         if not needle or len(needle) > 300:
             raise Conflict("请输入 1–300 字的搜索词。")
-        digest = hashlib.sha256(needle.encode()).hexdigest()
+        digest = hashlib.sha256((str(archived) + "\0" + needle).encode()).hexdigest()
         upstream, pages = self.decode(cursor, ident, epoch, digest) if cursor else (None, 0)
         # One bounded upstream page per explicit user action. No background search.
         try:

@@ -9,6 +9,7 @@ import { useCentralPreferences } from './centralPreferences'
 import CentralBatch from './CentralBatch.vue'
 import CentralOperationHistory from './CentralOperationHistory.vue'
 import CentralNotificationPanel from './CentralNotificationPanel.vue'
+import HistorySearchPanel from './HistorySearchPanel.vue'
 import { loadAppearance, saveAppearance } from './appearance'
 import { copyText } from './markdown'
 import TurnActivity from './TurnActivity.vue'
@@ -46,6 +47,8 @@ const historyBusy = ref(false),
 const limits = ref<Schema<'LimitsResponse'> | null>(null)
 const modelCatalog = ref<Schema<'ModelsResponse'> | null>(null),
   modelsOpen = ref(false)
+const historySearchOpen = ref(false)
+const scanning = ref(false)
 const detailsOpen = ref(false),
   details = ref<Schema<'TargetDetails'> | null>(null),
   detailsError = ref('')
@@ -299,11 +302,21 @@ const pendingRows = computed(() =>
   ),
 )
 watch(
-  [pendingRows, autoInteractionPopup, interactionRow, reconnecting, archived, lifecycleOpen, auxPanel],
+  [
+    pendingRows,
+    autoInteractionPopup,
+    interactionRow,
+    reconnecting,
+    archived,
+    lifecycleOpen,
+    auxPanel,
+    historySearchOpen,
+  ],
   () => {
     if (
       lifecycleOpen.value ||
       auxPanel.value ||
+      historySearchOpen.value ||
       !autoInteractionPopup.value ||
       interactionRow.value ||
       reconnecting.value ||
@@ -365,6 +378,7 @@ function closeChat() {
   modelCatalog.value = null
   modelsOpen.value = false
   detailsOpen.value = false
+  historySearchOpen.value = false
   details.value = null
   detailsError.value = ''
   historyBusy.value = false
@@ -844,6 +858,40 @@ function interactionChanged(row: Row) {
   scheduleCatalog()
   if (selected.value?.target === row.target && selected.value.thread.id === row.thread.id) scheduleMessages()
 }
+function canLocate(turnId: string, itemId: string) {
+  return !!history.value?.turns.some((t) => t.id === turnId && t.items.some((i) => i.id === itemId))
+}
+async function locateHistory(turnId: string, itemId: string) {
+  if (!canLocate(turnId, itemId)) return
+  historySearchOpen.value = false
+  await nextTick()
+  const anchor = messageKey(turnId, itemId)
+  const node = [...(pane.value?.querySelectorAll<HTMLElement>('[data-message-key]') ?? [])].find(
+    (el) => el.dataset.messageKey === anchor,
+  )
+  node?.scrollIntoView({ block: 'center', inline: 'nearest' })
+}
+async function scanTargets() {
+  if (scanning.value || reconnecting.value) return
+  const candidates = visible.value.filter((g) => g.page && g.available)
+  if (!candidates.length) return
+  scanning.value = true
+  try {
+    await Promise.all(
+      candidates.map(async (g) => {
+        try {
+          const data = await request<Schema<'TargetScan'>>(path(g.targetId) + '/scan', {})
+          if (!active || data.targetId !== g.targetId || data.epoch !== g.page?.epoch) return
+        } catch (e) {
+          if (active) pageErrors.value[g.targetId] = e instanceof Error ? e.message : '扫描暂不可用'
+        }
+      }),
+    )
+    scheduleCatalog()
+  } finally {
+    scanning.value = false
+  }
+}
 async function showDetails() {
   detailsOpen.value = !detailsOpen.value
   if (!detailsOpen.value || !selected.value || !chatScope) return
@@ -994,6 +1042,13 @@ onBeforeUnmount(() => {
     <button class="outline" :disabled="!lifecycleTargets.length || reconnecting" @click="auxPanel = 'batch'">
       批量管理
     </button>
+    <button
+      class="outline"
+      :disabled="scanning || reconnecting || !lifecycleTargets.length"
+      @click="scanTargets"
+    >
+      {{ scanning ? '正在扫描…' : '扫描会话' }}
+    </button>
     <button class="outline" @click="openHistory()">操作查询</button>
     <button class="outline" @click="auxPanel = 'notifications'">通知设置</button>
   </div>
@@ -1116,6 +1171,7 @@ onBeforeUnmount(() => {
       </header>
       <button class="outline" :aria-expanded="modelsOpen" @click="showModels">可用模型</button>
       <button class="outline" :aria-expanded="detailsOpen" @click="showDetails">会话详情</button>
+      <button class="outline" @click="historySearchOpen = true">查找历史消息</button>
       <div v-if="detailsOpen" class="central-details">
         <p v-if="detailsError" role="alert">{{ detailsError }}</p>
         <p v-else-if="!details" class="small muted">正在读取目标详情…</p>
@@ -1237,6 +1293,18 @@ onBeforeUnmount(() => {
     </section>
   </div>
   <p v-if="messageError" role="alert">{{ messageError }}</p>
+  <HistorySearchPanel
+    v-if="historySearchOpen && selected"
+    :key="rowKey(selected.target, selected.epoch, selected.thread.id)"
+    :thread-id="selected.thread.id"
+    :thread-api-base="threadBase"
+    :archived="archived"
+    :initial-query="''"
+    :connected="!reconnecting"
+    :can-locate="canLocate"
+    @close="historySearchOpen = false"
+    @locate="locateHistory"
+  />
   <CentralBatch
     v-if="auxPanel === 'batch'"
     :targets="lifecycleTargets"

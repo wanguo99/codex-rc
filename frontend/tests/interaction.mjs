@@ -3264,6 +3264,28 @@ try {
       } else if (path.endsWith('/operation-history')) {
         const state = new URL(req.url()).searchParams.get('state')
         data = { items: peerOperations[name].filter((op) => !state || op.state === state), nextCursor: null }
+      } else if (path.endsWith('/scan') && req.method() === 'POST') {
+        data = { targetId: name, epoch: name, total: 1, added: 0, removed: 0, unreadable: 0 }
+      } else if (path.endsWith('/history-search') && req.method() === 'POST') {
+        const body = req.postDataJSON()
+        assert.equal(body.archived, false)
+        data = {
+          matches: [
+            {
+              turnId: 'now',
+              itemId: 'new',
+              role: 'agent',
+              excerpt: name + ' latest fixture',
+              startedAtMs: 1000,
+            },
+          ],
+          scanned: 1,
+          partialCount: 0,
+          limitReached: false,
+          nextCursor: null,
+        }
+      } else if (path.endsWith('/items/new')) {
+        data = { text: name + ' latest fixture', nextOffset: null, totalLength: 19 }
       } else if (path.endsWith('/directories')) {
         data = {
           targetId: name,
@@ -3744,6 +3766,16 @@ try {
   await centralPage.getByRole('button', { name: /较早会话.*west/ }).waitFor()
   await centralPage.getByRole('button', { name: /共享 ID 会话.*west/ }).click()
   await centralPage.getByText('west latest fixture', { exact: true }).waitFor()
+  await centralPage.getByRole('button', { name: '扫描会话', exact: true }).click()
+  await centralPage.getByRole('button', { name: '查找历史消息', exact: true }).click()
+  const scopedSearch = centralPage.getByRole('dialog', { name: '搜索会话历史' })
+  await scopedSearch.getByLabel('历史搜索词').fill('fixture')
+  await scopedSearch.getByRole('button', { name: '开始搜索' }).click()
+  await scopedSearch.getByText('west latest fixture', { exact: true }).waitFor()
+  await scopedSearch.getByRole('button', { name: '查看原消息' }).click()
+  await scopedSearch.getByRole('button', { name: '定位已加载消息' }).click()
+  await scopedSearch.waitFor({ state: 'detached' })
+
   await centralPage.getByRole('button', { name: '较早消息' }).click()
   await centralPage.getByText('west older fixture', { exact: true }).waitFor()
   // After reading earlier history, live messages must still append when back at bottom.
