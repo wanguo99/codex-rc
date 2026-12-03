@@ -17,7 +17,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; apply: [ids: string[], action: BatchAction] }>()
 const chosen = ref<string[]>([]),
   query = ref(''),
-  action = ref<BatchAction>('hide')
+  action = ref<BatchAction>(props.canDelete ? 'delete' : 'hide')
 const destructive = computed(() => isLifecycleBatch(action.value))
 const labels = computed(() => [
   { id: 'hide', label: '隐藏' },

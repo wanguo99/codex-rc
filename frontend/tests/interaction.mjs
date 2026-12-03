@@ -2283,9 +2283,15 @@ try {
   await page.getByRole('button', { name: '批量管理', exact: true }).click()
   const library = page.getByRole('dialog', { name: '批量管理会话' })
   assert.equal(await library.locator('option[value=group]').count(), 0)
+  assert.equal(await library.getByLabel('批量操作').inputValue(), 'delete')
+  assert.equal(
+    await library.getByRole('button', { name: '确认删除 0 个会话', exact: true }).isEnabled(),
+    false,
+  )
+  assert.equal(await library.locator('input[type=checkbox]:checked').count(), 0)
+  await library.getByLabel('批量操作').selectOption('pin')
   await library.getByLabel('筛选管理会话').fill('Session two')
   await library.getByRole('button', { name: '选择当前可操作会话（最多 100）' }).click()
-  await library.getByLabel('批量操作').selectOption('pin')
   const confirmLibrary = library.getByRole('button', { name: '确认置顶 1 个会话' })
   assert.equal(await confirmLibrary.innerText(), '确认')
   const libraryLayout = await library.evaluate((dialog) => {
@@ -3151,7 +3157,8 @@ try {
   await tab('归档').click()
   await page.locator('.saved-entry').filter({ hasText: 'Batch fixture alpha' }).waitFor()
   await page.getByRole('button', { name: '批量管理', exact: true }).click()
-  await batch.getByLabel('批量操作').selectOption('delete')
+  assert.equal(await batch.getByLabel('批量操作').inputValue(), 'delete')
+  assert.equal(await batch.locator('input[type=checkbox]:checked').count(), 0)
   await batch.getByLabel('筛选管理会话').fill('Batch fixture')
   assert.equal(await batch.getByRole('button', { name: '确认删除 0 个会话', exact: true }).isEnabled(), false)
   await batch.getByRole('button', { name: '选择当前可操作会话（最多 100）' }).click()
@@ -4435,7 +4442,12 @@ try {
   // Target-scoped batch selection and explicit confirmation; all deletes are fixture-only.
   await centralPage.getByRole('button', { name: '批量管理', exact: true }).click()
   const batchPanel = centralPage.getByRole('dialog', { name: '批量管理', exact: true })
+  assert.equal(await batchPanel.getByLabel('批量操作', { exact: true }).inputValue(), 'delete')
+  assert.equal(await batchPanel.getByRole('button', { name: '确认永久删除 0 项' }).isEnabled(), false)
   await batchPanel.getByLabel('运行环境').selectOption('east')
+  assert.equal(await batchPanel.locator('input[type=checkbox]:checked').count(), 0)
+  // Selecting another action and switching back must preserve eligible selections.
+  await batchPanel.getByLabel('批量操作', { exact: true }).selectOption('archive')
   await batchPanel.getByLabel('共享 ID 会话').check()
   await batchPanel.getByLabel('批量操作', { exact: true }).selectOption('delete')
   assert.equal(await batchPanel.getByLabel('共享 ID 会话').isChecked(), true)

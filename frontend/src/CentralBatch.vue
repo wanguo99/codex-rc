@@ -27,7 +27,7 @@ const target = computed(() => props.targets.find((t) => t.id === targetId.value)
 const rows = computed(() =>
   props.rows.filter((r) => r.target === targetId.value && r.epoch === target.value?.epoch),
 )
-const action = ref<LifecycleAction | PreferenceAction>(props.archived ? 'unarchive' : 'archive')
+const action = ref<LifecycleAction | PreferenceAction>('delete')
 const chosen = ref<string[]>([])
 const busy = ref(false),
   submitted = ref(false),
