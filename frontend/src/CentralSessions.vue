@@ -3,10 +3,20 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError, request } from './api'
 import ChatItem from './ChatItem.vue'
 import TurnActivity from './TurnActivity.vue'
-import type { Item } from './types'
+import type { Turn } from './types'
+import { mergePages, mergeLive } from './transcript'
 import type { components } from './generated-central-api'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
-type Row = { target: string; label: string; thread: Schema<'ThreadSummary'>; loaded: boolean | null }
+type Row = {
+  target: string
+  label: string
+  epoch: string
+  thread: Schema<'ThreadSummary'>
+  loaded: boolean | null
+}
+type Transcript = Omit<Schema<'TargetTranscript'>, 'turns'> & { turns: Turn[] }
+type ResumePoint = { target: string; thread: string; anchor?: string; depth: number }
+type TargetVersions = Record<string, { epoch: string; revision: number }>
 const props = defineProps<{ deviceId: string }>()
 const emit = defineEmits<{ fail: [error: unknown] }>()
 const groups = ref<Schema<'CatalogGroup'>[]>([]),
@@ -19,13 +29,20 @@ const loading = ref(false),
   catalogError = ref(''),
   messageError = ref('')
 const selected = ref<Row | null>(null),
-  history = ref<Schema<'TargetTranscript'> | null>(null)
+  history = ref<Transcript | null>(null)
 const historyBusy = ref(false),
   moreFor = ref(''),
   pane = ref<HTMLElement | null>(null)
 const limits = ref<Schema<'LimitsResponse'> | null>(null)
 const modelCatalog = ref<Schema<'ModelsResponse'> | null>(null),
   modelsOpen = ref(false)
+const reconnecting = ref(false),
+  latestPending = ref(false)
+const orderTimes = ref(new Map<string, number>())
+const pageErrors = ref<Record<string, string>>({})
+function rowKey(target: string, epoch: string, thread: string) {
+  return JSON.stringify([target, epoch, thread])
+}
 const visible = computed(() =>
   groups.value.filter((g) => !selectedTarget.value || g.targetId === selectedTarget.value),
 )
@@ -35,6 +52,7 @@ const rows = computed(() =>
       (g.page?.threads ?? []).map((thread) => ({
         target: g.targetId,
         label: g.label,
+        epoch: g.page!.epoch,
         thread,
         loaded: g.page!.loadedIds.includes(thread.id) ? true : g.page!.loadedComplete ? false : null,
       })),
@@ -43,7 +61,8 @@ const rows = computed(() =>
     .sort(
       (a, b) =>
         Number(b.thread.needsAttention) - Number(a.thread.needsAttention) ||
-        (b.thread.lastInputAt ?? b.thread.updatedAt) - (a.thread.lastInputAt ?? a.thread.updatedAt) ||
+        (orderTimes.value.get(rowKey(b.target, b.epoch, b.thread.id)) ?? 0) -
+          (orderTimes.value.get(rowKey(a.target, a.epoch, a.thread.id)) ?? 0) ||
         a.target.localeCompare(b.target) ||
         a.thread.id.localeCompare(b.thread.id),
     ),
@@ -53,159 +72,378 @@ const threadBase = computed(() =>
     ? path(selected.value.target) + '/threads/' + encodeURIComponent(selected.value.thread.id)
     : '',
 )
-let expandedCatalog = false
-let hasOlder = false
-let lastTranscriptRead = 0,
-  lastQuotaRead = 0
-let catalogRequest: AbortController | undefined, chatRequest: AbortController | undefined
-let socket: WebSocket | undefined,
-  timer: number | undefined,
+const pageDepth = new Map<string, number>()
+let historyDepth = 1
+let lastTranscriptRead = 0
+let lastTargets: TargetVersions | null = null
+let resumePoint: ResumePoint | null = null
+let catalogRequest: AbortController | undefined,
+  chatRequest: AbortController | undefined,
+  chatScope: AbortController | undefined
+let socket: WebSocket | undefined
+let timer: number | undefined,
   retry: number | undefined,
+  catalogTimer: number | undefined,
+  messageTimer: number | undefined
+let refreshPending = false,
   active = true
+let quotaReading: AbortController | undefined
 function report(e: unknown, chat = false) {
   if (e instanceof ApiError && e.status === 401) emit('fail', e)
   const field = chat ? messageError : catalogError
   field.value = e instanceof Error ? e.message : '读取失败。'
 }
 function closeChat() {
+  resumePoint = null
   chatRequest?.abort()
-  chatRequest = undefined
+  chatScope?.abort()
+  chatRequest = chatScope = undefined
+  clearTimeout(messageTimer)
+  messageTimer = undefined
   selected.value = null
   history.value = null
   limits.value = null
   modelCatalog.value = null
   modelsOpen.value = false
   historyBusy.value = false
-  hasOlder = false
+  historyDepth = 1
+  latestPending.value = false
   messageError.value = ''
 }
+function path(target: string) {
+  return '/api/v2/targets/' + encodeURIComponent(target)
+}
+function mergeCatalog(a: Schema<'TargetPage'>, b: Schema<'TargetPage'>): Schema<'TargetPage'> {
+  if (a.epoch !== b.epoch || a.targetId !== b.targetId) throw new Error('运行环境连接已变化。')
+  if (a.nextCursor && a.nextCursor === b.nextCursor) throw new Error('会话分页游标未推进。')
+  return {
+    ...b,
+    threads: [...new Map([...a.threads, ...b.threads].map((t) => [t.id, t])).values()],
+    loadedIds: [...new Set([...a.loadedIds, ...b.loadedIds])],
+    loadedComplete: a.loadedComplete && b.loadedComplete,
+  }
+}
+function rememberOrder(items: Schema<'CatalogGroup'>[]) {
+  const previous = orderTimes.value
+  const next = new Map<string, number>()
+  for (const g of items) {
+    if (!g.page) continue
+    for (const t of g.page.threads) {
+      const key = rowKey(g.targetId, g.page.epoch, t.id)
+      next.set(key, t.lastInputAt ?? previous.get(key) ?? t.recencyAt ?? 0)
+    }
+  }
+  // A transient unavailable target may recover in the same connection epoch.
+  for (const [key, time] of previous) {
+    const [target, epoch] = JSON.parse(key) as [string, string, string]
+    if (items.some((g) => g.targetId === target && !g.page) && lastTargets?.[target]?.epoch === epoch)
+      next.set(key, time)
+  }
+  orderTimes.value = next
+}
+function pageUrl(target: string, cursor: string, search: string, archivedView: boolean) {
+  return path(target) + '/threads?' + new URLSearchParams({ search, archived: String(archivedView), cursor })
+}
+function scheduleCatalog() {
+  if (!active) return
+  refreshPending = true
+  if (loading.value || moreFor.value || catalogTimer !== undefined) return
+  catalogTimer = window.setTimeout(() => {
+    catalogTimer = undefined
+    if (refreshPending) void refresh()
+  }, 1500)
+}
+function finishCatalog(ctl: AbortController) {
+  if (ctl.signal.aborted) return
+  loading.value = false
+  moreFor.value = ''
+  if (refreshPending) scheduleCatalog()
+}
 async function refresh() {
+  if (!active || (reconnecting.value && !lastTargets)) return
+  if (loading.value || moreFor.value) {
+    scheduleCatalog()
+    return
+  }
+  clearTimeout(catalogTimer)
+  catalogTimer = undefined
+  refreshPending = false
   catalogRequest?.abort()
   const ctl = (catalogRequest = new AbortController())
+  const searchText = query.value,
+    archivedView = archived.value
   loading.value = true
-  moreFor.value = ''
+  pageErrors.value = {}
   try {
     const data = await request<Schema<'CatalogView'>>(
-      '/api/v2/threads?' + new URLSearchParams({ search: query.value, archived: String(archived.value) }),
+      '/api/v2/threads?' + new URLSearchParams({ search: searchText, archived: String(archivedView) }),
       undefined,
       'GET',
       ctl.signal,
     )
     if (ctl.signal.aborted) return
-    groups.value = data.items
+    const items = await Promise.all(
+      data.items.map(async (g) => {
+        // Re-read the window the user has explicitly loaded, using fresh cursors.
+        let page = g.page
+        try {
+          const depth = pageDepth.get(g.targetId) ?? 1
+          for (let i = 1; i < depth && page?.nextCursor; i++) {
+            const next = await request<Schema<'TargetPage'>>(
+              pageUrl(g.targetId, page.nextCursor, searchText, archivedView),
+              undefined,
+              'GET',
+              ctl.signal,
+            )
+            if (ctl.signal.aborted) return g
+            page = mergeCatalog(page, next)
+          }
+        } catch (e) {
+          if (ctl.signal.aborted) return g
+          if (e instanceof ApiError && e.status === 401) throw e
+          if (e instanceof ApiError && [403, 404, 409].includes(e.status))
+            return { ...g, page: null, available: false }
+          pageErrors.value[g.targetId] = e instanceof Error ? e.message : '分页读取失败。'
+        }
+        return { ...g, page }
+      }),
+    )
+    if (ctl.signal.aborted) return
+    // The newest WS snapshot is authoritative for connection membership.
+    const current = items.filter(
+      (g) =>
+        !lastTargets ||
+        (lastTargets[g.targetId] && (!g.page || g.page.epoch === lastTargets[g.targetId].epoch)),
+    )
+    rememberOrder(current)
+    groups.value = current
     catalogError.value = ''
-    const current = selected.value
-    if (current) {
-      const peer = data.items.find((g) => g.targetId === current.target)
-      if (!peer?.page || (history.value && peer.page.epoch !== history.value.epoch)) closeChat()
+    const selectedRow = selected.value
+    if (selectedRow) {
+      const peer = current.find((g) => g.targetId === selectedRow.target)
+      if (!peer || !peer.page || peer.page.epoch !== selectedRow.epoch) closeChat()
+      else {
+        const next = rows.value.find(
+          (r) => r.target === selectedRow.target && r.thread.id === selectedRow.thread.id,
+        )
+        if (next) selected.value = next
+      }
+    }
+    if (resumePoint) {
+      const point = resumePoint
+      const row = rows.value.find((r) => r.target === point.target && r.thread.id === point.thread)
+      if (row) {
+        resumePoint = null
+        void readMessages(row, false, false, point)
+      } else if (lastTargets && !lastTargets[point.target]) resumePoint = null
     }
   } catch (e) {
     if (!ctl.signal.aborted) {
       groups.value = []
+      orderTimes.value.clear()
       closeChat()
       report(e)
     }
   } finally {
-    if (!ctl.signal.aborted) loading.value = false
+    finishCatalog(ctl)
   }
 }
+function cancelCatalog() {
+  catalogRequest?.abort()
+  clearTimeout(catalogTimer)
+  catalogTimer = undefined
+  refreshPending = false
+  loading.value = false
+  moreFor.value = ''
+}
 function find() {
-  expandedCatalog = false
+  cancelCatalog()
+  pageDepth.clear()
   query.value = search.value.trim()
+  groups.value = []
+  orderTimes.value.clear()
   closeChat()
   void refresh()
 }
-watch(selectedTarget, closeChat)
+watch(selectedTarget, () => closeChat())
 watch(filter, find)
-function path(target: string) {
-  return '/api/v2/targets/' + encodeURIComponent(target)
-}
 async function more(g: Schema<'CatalogGroup'>) {
   if (!g.page?.nextCursor || moreFor.value || loading.value || !catalogRequest) return
   const ctl = catalogRequest
   moreFor.value = g.targetId
+  delete pageErrors.value[g.targetId]
   try {
-    const url =
-      path(g.targetId) +
-      '/threads?' +
-      new URLSearchParams({
-        search: query.value,
-        archived: String(archived.value),
-        cursor: g.page.nextCursor,
-      })
-    const page = await request<Schema<'TargetPage'>>(url, undefined, 'GET', ctl.signal)
-    if (ctl.signal.aborted || page.epoch !== g.page.epoch) return
-    expandedCatalog = true
-    const threads = new Map([...g.page.threads, ...page.threads].map((t) => [t.id, t]))
-    g.page = {
-      ...page,
-      threads: [...threads.values()],
-      loadedIds: [...new Set([...g.page.loadedIds, ...page.loadedIds])],
-      loadedComplete: g.page.loadedComplete && page.loadedComplete,
-    }
-  } catch (e) {
-    if (!ctl.signal.aborted) report(e)
-  } finally {
-    if (!ctl.signal.aborted) moreFor.value = ''
-  }
-}
-function followingLatest() {
-  const box = pane.value
-  return !hasOlder && !!box && box.scrollHeight - box.scrollTop - box.clientHeight < 60
-}
-async function readMessages(row: Row, older = false, updating = false) {
-  if (updating && (historyBusy.value || !followingLatest() || Date.now() - lastTranscriptRead < 3000)) return
-  lastTranscriptRead = Date.now()
-  if (older && (historyBusy.value || !history.value?.nextCursor)) return
-  if (!older && !updating) {
-    closeChat()
-    selected.value = row
-  }
-  chatRequest?.abort()
-  const ctl = (chatRequest = new AbortController())
-  const before = pane.value?.scrollHeight ?? 0
-  historyBusy.value = true
-  try {
-    const cursor =
-      '?' +
-      new URLSearchParams({
-        archived: String(archived.value),
-        ...(older ? { cursor: history.value!.nextCursor! } : {}),
-      })
-    const data = await request<Schema<'TargetTranscript'>>(
-      path(row.target) + '/threads/' + encodeURIComponent(row.thread.id) + '/transcript' + cursor,
+    const page = await request<Schema<'TargetPage'>>(
+      pageUrl(g.targetId, g.page.nextCursor, query.value, archived.value),
       undefined,
       'GET',
       ctl.signal,
     )
     if (ctl.signal.aborted) return
-    if (older && history.value?.epoch !== data.epoch) {
-      closeChat()
+    g.page = mergeCatalog(g.page, page)
+    pageDepth.set(g.targetId, (pageDepth.get(g.targetId) ?? 1) + 1)
+    rememberOrder(groups.value)
+  } catch (e) {
+    if (!ctl.signal.aborted) {
+      if (e instanceof ApiError && e.status === 401) report(e)
+      else if (e instanceof ApiError && [403, 404, 409].includes(e.status)) {
+        groups.value = groups.value.filter((item) => item.targetId !== g.targetId)
+        if (selected.value?.target === g.targetId) closeChat()
+        scheduleCatalog()
+      } else pageErrors.value[g.targetId] = e instanceof Error ? e.message : '分页读取失败。'
+    }
+  } finally {
+    finishCatalog(ctl)
+  }
+}
+function followingLatest() {
+  const box = pane.value
+  return !!box && box.scrollHeight - box.scrollTop - box.clientHeight < 60
+}
+function messageKey(turn: string, item: string) {
+  return JSON.stringify([turn, item])
+}
+function captureReading(): ResumePoint | null {
+  const row = selected.value
+  if (!row) return resumePoint
+  const box = pane.value
+  const top = box?.getBoundingClientRect().top ?? 0
+  const anchor =
+    box && !followingLatest()
+      ? [...box.querySelectorAll<HTMLElement>('[data-message-key]')].find(
+          (el) => el.getBoundingClientRect().bottom > top,
+        )?.dataset.messageKey
+      : undefined
+  return { target: row.target, thread: row.thread.id, anchor, depth: historyDepth }
+}
+async function quota() {
+  const row = selected.value,
+    ctl = chatScope
+  if (!row || !ctl || ctl.signal.aborted || quotaReading === ctl) return
+  quotaReading = ctl
+  try {
+    const value = await request<Schema<'LimitsResponse'>>(
+      path(row.target) + '/limits',
+      undefined,
+      'GET',
+      ctl.signal,
+    )
+    if (!ctl.signal.aborted) limits.value = value
+  } catch (e) {
+    if (!ctl.signal.aborted && e instanceof ApiError && e.status === 401) report(e, true)
+  } finally {
+    if (quotaReading === ctl) quotaReading = undefined
+  }
+}
+function scheduleMessages() {
+  if (!selected.value || !active) return
+  latestPending.value = true
+  if (!followingLatest() || historyBusy.value || messageTimer !== undefined) return
+  messageTimer = window.setTimeout(
+    () => {
+      messageTimer = undefined
+      if (selected.value && latestPending.value && followingLatest())
+        void readMessages(selected.value, false, true)
+    },
+    Math.max(0, 3000 - (Date.now() - lastTranscriptRead)),
+  )
+}
+function scrollMessages() {
+  if (latestPending.value && followingLatest()) scheduleMessages()
+}
+function jumpLatest() {
+  const row = selected.value
+  if (!row || historyBusy.value) return
+  void readMessages(row)
+}
+async function readMessages(row: Row, older = false, updating = false, restore?: ResumePoint) {
+  if (older && (historyBusy.value || !history.value?.nextCursor)) return
+  if (updating && (historyBusy.value || !followingLatest())) {
+    scheduleMessages()
+    return
+  }
+  if (!older && !updating) {
+    closeChat()
+    selected.value = row
+    chatScope = new AbortController()
+    void quota()
+  }
+  chatRequest?.abort()
+  const ctl = (chatRequest = new AbortController())
+  const archivedView = archived.value
+  const box = pane.value
+  const before = box?.scrollHeight ?? 0,
+    top = box?.scrollTop ?? 0
+  historyBusy.value = true
+  if (!older) latestPending.value = false
+  lastTranscriptRead = Date.now()
+  async function read(cursor?: string) {
+    const data = await request<Transcript>(
+      path(row.target) +
+        '/threads/' +
+        encodeURIComponent(row.thread.id) +
+        '/transcript?' +
+        new URLSearchParams({
+          archived: String(archivedView),
+          ...(cursor ? { cursor } : {}),
+        }),
+      undefined,
+      'GET',
+      ctl.signal,
+    )
+    if (data.targetId !== row.target || data.threadId !== row.thread.id || data.epoch !== row.epoch)
+      throw new ApiError('运行环境连接已变化，请重新打开会话。', 409)
+    if (cursor && data.nextCursor === cursor) throw new Error('历史分页游标未推进。')
+    return data
+  }
+  try {
+    const cursor = older ? history.value!.nextCursor! : undefined
+    let data = await read(cursor)
+    if (ctl.signal.aborted) return
+    if (updating && !followingLatest()) {
+      latestPending.value = true
       return
     }
-    if (updating && !followingLatest()) return
     if (older && history.value) {
-      hasOlder = true
-      const turns = new Map<string, Schema<'TurnView'>>()
-      for (const turn of [...data.turns, ...history.value.turns]) {
-        const items = new Map([...(turns.get(turn.id)?.items ?? []), ...turn.items].map((i) => [i.id, i]))
-        turns.set(turn.id, { ...turn, items: [...items.values()] })
+      historyDepth++
+      data = { ...data, turns: mergePages(data.turns, history.value.turns) }
+    } else if (updating && history.value) {
+      const merged = data.turns.length ? mergeLive(history.value.turns, data.turns) : null
+      if (merged) data = { ...data, turns: merged, nextCursor: history.value.nextCursor }
+      else historyDepth = 1
+    } else if (restore?.anchor) {
+      // Restore only as many historical pages as the reader had explicitly opened.
+      const contains = () =>
+        data.turns.some((t) => t.items.some((i) => messageKey(t.id, i.id) === restore.anchor))
+      while (!contains() && data.nextCursor && historyDepth < restore.depth) {
+        const earlier = await read(data.nextCursor)
+        if (ctl.signal.aborted) return
+        historyDepth++
+        data = { ...earlier, turns: mergePages(earlier.turns, data.turns) }
       }
-      history.value = { ...data, turns: [...turns.values()] }
-    } else history.value = data
+    }
+    history.value = data
+    const lastInput = data.turns
+      .flatMap((t) => t.items)
+      .reverse()
+      .find((i) => i.type === 'userMessage')
+    const timestamp = lastInput?.startedAtMs ?? lastInput?.completedAtMs
+    if (typeof timestamp === 'number' && Number.isFinite(timestamp) && !older) {
+      const key = rowKey(row.target, row.epoch, row.thread.id)
+      orderTimes.value.set(key, timestamp / 1000)
+    }
     messageError.value = ''
     await nextTick()
     if (!ctl.signal.aborted && pane.value) {
-      if (older) pane.value.scrollTop += pane.value.scrollHeight - before
+      const target = restore?.anchor
+        ? [...pane.value.querySelectorAll<HTMLElement>('[data-message-key]')].find(
+            (el) => el.dataset.messageKey === restore.anchor,
+          )
+        : undefined
+      if (target)
+        pane.value.scrollTop += target.getBoundingClientRect().top - pane.value.getBoundingClientRect().top
+      else if (older) pane.value.scrollTop = top + pane.value.scrollHeight - before
       else pane.value.scrollTop = pane.value.scrollHeight
-    }
-    if (!older && (!updating || Date.now() - lastQuotaRead >= 30000)) {
-      lastQuotaRead = Date.now()
-      void request<Schema<'LimitsResponse'>>(path(row.target) + '/limits', undefined, 'GET', ctl.signal)
-        .then((data) => {
-          if (!ctl.signal.aborted) limits.value = data
-        })
-        .catch(() => {})
     }
   } catch (e) {
     if (!ctl.signal.aborted) {
@@ -213,14 +451,16 @@ async function readMessages(row: Row, older = false, updating = false) {
       report(e, true)
     }
   } finally {
-    if (!ctl.signal.aborted) historyBusy.value = false
+    if (!ctl.signal.aborted) {
+      historyBusy.value = false
+      if (latestPending.value && followingLatest()) scheduleMessages()
+    }
   }
 }
-let lastTargets: Record<string, { epoch: string; revision: number }> = {}
 async function showModels() {
   modelsOpen.value = !modelsOpen.value
-  if (!modelsOpen.value || modelCatalog.value || !selected.value || !chatRequest) return
-  const ctl = chatRequest
+  if (!modelsOpen.value || modelCatalog.value || !selected.value || !chatScope) return
+  const ctl = chatScope
   try {
     const data = await request<Schema<'ModelsResponse'>>(
       threadBase.value + '/models?archived=' + archived.value,
@@ -240,41 +480,54 @@ function listen() {
     ['codex-rc-v2', 'device.' + props.deviceId],
   ))
   stream.onmessage = (event) => {
-    if (!active) return
+    if (!active || socket !== stream) return
     try {
       const data = JSON.parse(event.data)
-      if (data.type !== 'targets.changed') return
+      if (data.type !== 'targets.changed' || !data.targets) return
+      const versions = data.targets as TargetVersions
+      const previous = lastTargets
+      const membershipChanged =
+        !previous ||
+        Object.keys(previous).some((t) => versions[t]?.epoch !== previous[t].epoch) ||
+        Object.keys(versions).some((t) => versions[t].epoch !== previous[t]?.epoch)
       const current = selected.value
-      if (
-        current &&
-        (!data.targets[current.target] ||
-          (history.value && data.targets[current.target].epoch !== history.value.epoch))
-      )
-        closeChat()
-      if (
-        current &&
-        selected.value &&
-        lastTargets[current.target]?.revision !== data.targets[current.target]?.revision
-      )
-        void readMessages(current, false, true)
-      groups.value = groups.value.filter(
-        (g) => data.targets[g.targetId] && (!g.page || data.targets[g.targetId].epoch === g.page.epoch),
-      )
-      if (selectedTarget.value && !data.targets[selectedTarget.value]) selectedTarget.value = ''
-      lastTargets = data.targets
-      // Refresh by target after a snapshot changes. Keep older pages and the reader's position.
-      if (!moreFor.value && !loading.value && !expandedCatalog) void refresh()
+      lastTargets = versions
+      reconnecting.value = false
+      if (membershipChanged) {
+        cancelCatalog()
+        if (current && versions[current.target]?.epoch !== current.epoch) closeChat()
+        groups.value = groups.value.filter(
+          (g) => versions[g.targetId] && (!g.page || g.page.epoch === versions[g.targetId].epoch),
+        )
+        for (const target of pageDepth.keys()) {
+          if (previous && previous[target]?.epoch !== versions[target]?.epoch) pageDepth.delete(target)
+        }
+        rememberOrder(groups.value)
+        if (selectedTarget.value && !versions[selectedTarget.value]) selectedTarget.value = ''
+        void refresh()
+      } else {
+        if (current && previous?.[current.target]?.revision !== versions[current.target]?.revision)
+          scheduleMessages()
+        scheduleCatalog()
+      }
     } catch {}
   }
   stream.onclose = (event) => {
-    if (!active) return
-    catalogRequest?.abort()
+    if (!active || socket !== stream) return
+    const point = captureReading()
+    cancelCatalog()
     groups.value = []
-    lastTargets = {}
-    expandedCatalog = false
-    loading.value = false
+    lastTargets = null
+    orderTimes.value.clear()
     closeChat()
-    if (event.code === 1008) return
+    if (event.code === 1008) {
+      pageDepth.clear()
+      reconnecting.value = false
+      emit('fail', new ApiError('会话授权已变化，请重新登录。', 401))
+      return
+    }
+    resumePoint = point
+    reconnecting.value = true
     retry = window.setTimeout(listen, 5000)
   }
 }
@@ -282,8 +535,11 @@ onMounted(() => {
   void refresh()
   listen()
   timer = window.setInterval(() => {
-    if (selected.value) void readMessages(selected.value, false, true)
-    if (!loading.value && !moreFor.value && !selected.value && !expandedCatalog) void refresh()
+    if (selected.value) {
+      scheduleMessages()
+      void quota()
+    }
+    scheduleCatalog()
   }, 30000)
 })
 onBeforeUnmount(() => {
@@ -291,7 +547,7 @@ onBeforeUnmount(() => {
   clearTimeout(retry)
   clearInterval(timer)
   socket?.close()
-  catalogRequest?.abort()
+  cancelCatalog()
   closeChat()
 })
 </script>
@@ -314,6 +570,7 @@ onBeforeUnmount(() => {
     <label>搜索会话<input v-model="search" type="search" maxlength="160" /></label
     ><button class="outline">查询</button>
   </form>
+  <p v-if="reconnecting" class="muted" role="status">会话连接断开，正在自动恢复…</p>
   <p v-if="catalogError" role="alert">{{ catalogError }}</p>
   <p v-if="!groups.length && !catalogError" class="muted">
     {{ loading ? '正在读取会话…' : '请先在运行环境中验证并连接设备。' }}
@@ -344,6 +601,7 @@ onBeforeUnmount(() => {
       </button>
       <p v-if="!rows.length" class="muted">暂无匹配会话</p>
       <template v-for="g in visible" :key="g.targetId">
+        <p v-if="pageErrors[g.targetId]" role="status">{{ g.label }} · {{ pageErrors[g.targetId] }}</p>
         <p v-if="!g.available" role="status">{{ g.label }} 暂时无法读取</p>
         <button v-if="g.page?.nextCursor" class="outline" :disabled="!!moreFor || loading" @click="more(g)">
           加载更多 · {{ g.label }}
@@ -363,7 +621,7 @@ onBeforeUnmount(() => {
       <p v-if="modelsOpen && modelCatalog">
         {{ modelCatalog.items.map((m) => m.displayName || m.model).join('、') || '当前环境未返回可用模型' }}
       </p>
-      <div ref="pane" class="catalog-messages">
+      <div ref="pane" class="catalog-messages" @scroll.passive="scrollMessages">
         <button
           v-if="history?.nextCursor"
           class="outline"
@@ -380,7 +638,8 @@ onBeforeUnmount(() => {
             :thread-api-base="threadBase"
             :thread-id="selected.thread.id"
             :turn-id="turn.id"
-            :item="item as Item"
+            :item="item"
+            :message-anchor="messageKey(turn.id, item.id)"
             :actual-model="turn.actualModel"
           />
           <TurnActivity
@@ -397,6 +656,7 @@ onBeforeUnmount(() => {
           {{ historyBusy ? '正在读取消息…' : '暂无文字消息' }}
         </p>
       </div>
+      <button v-if="latestPending && !historyBusy" class="outline" @click="jumpLatest">查看最新消息</button>
       <footer v-if="limits?.available">
         额度用量
         <span v-for="limit in limits.items" :key="limit.id"

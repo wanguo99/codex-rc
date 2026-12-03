@@ -24,6 +24,11 @@ from ..schemas import (
 )
 
 
+class TargetReadUnavailable(HTTPException):
+    def __init__(self):
+        super().__init__(503, "暂时无法读取此环境的 Codex 数据。")
+
+
 class TargetPage(SavedPage):
     targetId: str
     epoch: str
@@ -105,7 +110,7 @@ def install_catalog_routes(app, connections, require, key):
         except Conflict as exc:
             raise HTTPException(409, str(exc)) from None
         except (ConnectionError, TimeoutError, RpcError):
-            raise HTTPException(503, "暂时无法读取此环境的 Codex 数据。") from None
+            raise TargetReadUnavailable() from None
         finally:
             inflight[target] -= 1
             if not inflight[target]:

@@ -214,7 +214,15 @@ export async function request<T>(
         throw new ApiError('响应无效，请刷新核对。', response.status, id)
       }
       if (started !== scopeGeneration) throw new ApiError('登录会话已变化。', 409)
-      if (readOnly && (response.status >= 500 || (response.ok && (!result || typeof result !== 'object'))))
+      const targetReadUnavailable =
+        path.startsWith('/api/v2/targets/') &&
+        response.status === 503 &&
+        result?.code === 'TARGET_READ_UNAVAILABLE'
+      if (
+        readOnly &&
+        ((response.status >= 500 && !targetReadUnavailable) ||
+          (response.ok && (!result || typeof result !== 'object')))
+      )
         throw connectionError(response.status)
       return { response, result }
     } finally {

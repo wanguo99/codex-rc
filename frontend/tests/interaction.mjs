@@ -2772,11 +2772,29 @@ try {
   let centralFailure = false
   const centralCalls = []
   const peers = ['west', 'east']
+  let centralSocket
+  let centralVersion = 1,
+    chatVersion = 1,
+    olderAttention = false,
+    westUnavailable = false
+  let centralPageReads = 0
+  const sendCentralSnapshot = () =>
+    centralSocket?.send(
+      JSON.stringify({
+        type: 'targets.changed',
+        targets: Object.fromEntries(peers.map((name) => [name, { epoch: name, revision: centralVersion }])),
+      }),
+    )
+  const invalidateCentral = () => {
+    centralVersion++
+    sendCentralSnapshot()
+  }
   const summary = (name) => ({
     id: 'shared',
     title: '共享 ID 会话',
     updatedAt: 10,
-    lastInputAt: 10,
+    lastInputAt: null,
+    recencyAt: name === 'west' ? 5 : 10,
     flags: [],
     cwd: '/fixture',
     status: 'notLoaded',
@@ -2789,14 +2807,10 @@ try {
     model: 'fixture-model',
     label: name,
   })
-  await centralPage.routeWebSocket('**/api/v2/events', (ws) =>
-    ws.send(
-      JSON.stringify({
-        type: 'targets.changed',
-        targets: Object.fromEntries(peers.map((name) => [name, { epoch: name, revision: 1 }])),
-      }),
-    ),
-  )
+  await centralPage.routeWebSocket('**/api/v2/events', (ws) => {
+    centralSocket = ws
+    sendCentralSnapshot()
+  })
   let proposal = null
   let targetConnection = 'offline'
   let remoteAttempts = 0
@@ -2864,15 +2878,40 @@ try {
             targetId: name,
             loadedComplete: true,
             loadedIds: ['shared'],
-            threads: [summary(name)],
-            nextCursor: null,
+            threads: [{ ...summary(name), updatedAt: name === 'west' ? 10 + centralVersion * 100 : 10 }],
+            nextCursor: name === 'west' ? 'older-catalog' : null,
           },
         })),
       }
     } else if (peers.some((name) => path.startsWith('/api/v2/targets/' + name + '/')) && centralUser) {
       const name = path.split('/')[4]
       const older = new URL(req.url()).searchParams.has('cursor')
-      if (path.endsWith('/transcript'))
+      if (path.endsWith('/threads')) {
+        centralPageReads++
+        if (westUnavailable && name === 'west') {
+          await route.fulfill({
+            status: 503,
+            json: { code: 'TARGET_READ_UNAVAILABLE', detail: '目标暂时不可用', requestId: 'fixture' },
+          })
+          return
+        }
+        data = {
+          targetId: name,
+          epoch: name,
+          loadedComplete: true,
+          loadedIds: [],
+          threads: [
+            {
+              ...summary(name),
+              id: 'older-thread',
+              title: '较早会话',
+              recencyAt: 1,
+              needsAttention: olderAttention,
+            },
+          ],
+          nextCursor: null,
+        }
+      } else if (path.endsWith('/transcript'))
         data = {
           targetId: name,
           threadId: 'shared',
@@ -2889,6 +2928,9 @@ try {
                   text: name + (older ? ' older fixture' : ' latest fixture'),
                   startedAtMs: 1000,
                 },
+                ...(!older && name === 'west' && chatVersion > 1
+                  ? [{ id: 'new2', type: 'agentMessage', text: 'west updated fixture', startedAtMs: 2000 }]
+                  : []),
               ],
             },
           ],
@@ -2997,10 +3039,36 @@ try {
   await centralPage.getByRole('button', { name: '确认账号身份' }).click()
   await centralPage.getByLabel('管理运行环境前请确认账号密码').waitFor({ state: 'detached' })
   await centralPage.getByRole('button', { name: '会话', exact: true }).click()
+  await centralPage.getByRole('button', { name: '加载更多 · west' }).click()
+  await centralPage.getByRole('button', { name: /较早会话.*west/ }).waitFor()
+  const reads = centralPageReads
+  olderAttention = true
+  invalidateCentral()
+  await centralPage.getByRole('button', { name: /较早会话.*待处理/ }).waitFor()
+  assert.ok(centralPageReads > reads, 'Loaded pages are refreshed after events')
+  assert.match(await centralPage.locator('.catalog-row').nth(1).innerText(), /east · 已加载/)
+  olderAttention = false
+  westUnavailable = true
+  invalidateCentral()
+  await centralPage.getByText('west · 目标暂时不可用', { exact: true }).waitFor()
+  assert.equal(await centralPage.getByRole('button', { name: /共享 ID 会话.*east/ }).count(), 1)
+  assert.equal(await centralPage.getByText('连接异常，正在自动重连…', { exact: true }).count(), 0)
+  westUnavailable = false
+  invalidateCentral()
+  await centralPage.getByRole('button', { name: /较早会话.*west/ }).waitFor()
   await centralPage.getByRole('button', { name: /共享 ID 会话.*west/ }).click()
   await centralPage.getByText('west latest fixture', { exact: true }).waitFor()
   await centralPage.getByRole('button', { name: '较早消息' }).click()
   await centralPage.getByText('west older fixture', { exact: true }).waitFor()
+  // After reading earlier history, live messages must still append when back at bottom.
+  await centralPage.locator('.catalog-messages').evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  chatVersion = 2
+  invalidateCentral()
+  await centralPage.getByText('west updated fixture', { exact: true }).waitFor({ timeout: 12000 })
+  assert.equal(await centralPage.getByText('west older fixture', { exact: true }).count(), 1)
+
   assert.equal(centralCalls.filter((path) => path.endsWith('/activity')).length, 0)
   await centralPage
     .getByRole('button', { name: /查看本轮执行记录/ })
@@ -3011,6 +3079,12 @@ try {
   await centralPage.getByRole('button', { name: '返回列表' }).click()
   await centralPage.getByRole('button', { name: /共享 ID 会话.*east/ }).click()
   await centralPage.getByText('east latest fixture', { exact: true }).waitFor()
+  await centralSocket.close({ code: 1011, reason: 'fixture disconnect' })
+  await centralPage.getByText('会话连接断开，正在自动恢复…', { exact: true }).waitFor()
+  assert.equal(await centralPage.getByText('east latest fixture', { exact: true }).count(), 0)
+  await centralPage.getByText('east latest fixture', { exact: true }).waitFor({ timeout: 15000 })
+  await centralPage.getByText('会话连接断开，正在自动恢复…', { exact: true }).waitFor({ state: 'detached' })
+
   assert.equal(await centralPage.getByText('west latest fixture', { exact: true }).count(), 0)
   await centralPage.getByRole('button', { name: '可信设备' }).click()
   await centralPage.getByRole('button', { name: '撤销' }).waitFor()

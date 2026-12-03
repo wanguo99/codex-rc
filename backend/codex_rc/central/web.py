@@ -23,7 +23,7 @@ from .environments import install_environment_routes
 from .registry import TargetRegistry
 from .runtime import TargetConnections
 from .connections import install_connection_routes
-from .catalog import install_catalog_routes, install_catalog_events
+from .catalog import TargetReadUnavailable, install_catalog_routes, install_catalog_events
 from .repository import CentralRepository, CentralIdentity
 from .schemas import (
     LoginBody,
@@ -122,6 +122,10 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
         if config.hsts_seconds:
             response.headers["Strict-Transport-Security"] = f"max-age={config.hsts_seconds}"
         return response
+
+    @app.exception_handler(TargetReadUnavailable)
+    async def target_read_error(request, exc):
+        return error(503, exc.detail, "TARGET_READ_UNAVAILABLE")
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request, exc):

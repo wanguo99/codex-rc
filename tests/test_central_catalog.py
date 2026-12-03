@@ -187,6 +187,9 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.wires["alpha"].fail_catalog = True
         groups = (await self.a.get("/api/v2/threads")).json()["items"]
         self.assertEqual([g["available"] for g in groups], [False, True])
+        failed = await self.a.get("/api/v2/targets/" + self.ids[0] + "/threads")
+        self.assertEqual(failed.status_code, 503)
+        self.assertEqual(failed.json()["code"], "TARGET_READ_UNAVAILABLE")
         path = "/api/v2/targets/" + self.ids[1]
         dirs = (await self.a.get(path + "/directories")).json()
         self.assertEqual(dirs["paths"], ["/workspace/test"])
