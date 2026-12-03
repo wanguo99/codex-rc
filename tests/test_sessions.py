@@ -185,10 +185,13 @@ class StateTests(unittest.TestCase):
         self.assertEqual(len(s.pending), 1)
         self.assertTrue(s.summary()["needsAttention"])
         req = next(iter(s.pending.values()))
+        self.assertEqual(s.summary()["pendingKeys"], [req.key])
         self.assertEqual(req.response("accept", None), {"decision": "accept"})
         with self.assertRaises(Conflict):
             req.response("acceptForSession", None)
         req.submitted = True
+        self.assertEqual(s.summary()["pendingKeys"], [])
+        self.assertTrue(s.summary()["needsAttention"])
         with self.assertRaises(Conflict):
             req.response("accept", None)
         m.event({"method": "serverRequest/resolved", "params": {"threadId": T, "requestId": 42}}, 4)

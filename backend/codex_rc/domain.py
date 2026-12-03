@@ -371,6 +371,7 @@ class ThreadState:
             "status": status.get("type"),
             "flags": flags,
             "pendingCount": len(self.pending),
+            "pendingKeys": sorted(key for key, request in self.pending.items() if not request.submitted),
             "needsAttention": bool(self.pending or flags or self.pending_uncertain),
             "pendingUncertain": self.pending_uncertain,
             "attached": self.attached,

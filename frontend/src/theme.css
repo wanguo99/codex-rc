@@ -771,16 +771,17 @@
 @media (max-width: 760px) {
   .sessions {
     --session-control-gutter: 12px;
-    --session-control-height: 38px;
+    --session-control-height: 36px;
+  }
+  .group-toolbar {
+    margin-bottom: 2px;
+    padding: 4px 0 3px;
   }
   .group-toolbar .list-actions {
     gap: 5px;
   }
   .group-toolbar .group-add {
     min-height: 34px;
-  }
-  .new-session-action {
-    min-height: 40px;
   }
   .folder-children {
     margin-left: 4px;
@@ -816,25 +817,76 @@
     display: grid;
     place-items: center;
     flex: none;
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     padding: 6px;
   }
-  .mobile-rail-trigger svg {
+  .mobile-rail-trigger svg,
+  .mobile-list-search svg {
     width: 20px;
     height: 20px;
   }
   .list-header {
-    gap: 8px;
+    flex: none;
+    gap: 6px;
+    padding: 7px var(--session-control-gutter) 6px;
   }
   .list-heading {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     flex: 1;
     min-width: 0;
   }
-  .list-heading .eyebrow {
+  .list-heading h2 {
+    display: block;
+    min-width: 0;
+    margin: 0;
+    font-size: 19px;
+    letter-spacing: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .mobile-list-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    white-space: nowrap;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .mobile-list-status .status-light.waiting {
+    background: #b78123;
+  }
+  .mobile-list-search,
+  .list-header .scan-button {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-color: var(--border);
+    background: var(--panel);
+    color: var(--muted);
+    border-radius: 8px;
+  }
+  .mobile-list-search.active {
+    background: var(--accent-bg);
+    color: var(--chat-link);
+  }
+  .list-header .scan-button:hover:not(:disabled) {
+    background: var(--chat-inset-bg);
+    border-color: var(--border);
+    color: var(--text);
+  }
+  .list-header .scan-button span {
+    font-size: 23px;
+  }
+  .sessions .scan-notice.failed {
+    margin: 0 var(--session-control-gutter) 5px;
   }
   .workspace.rail-open-mobile .rail-scrim {
     display: block;
@@ -956,6 +1008,11 @@
 .session-filters select.filter-selected {
   border-color: var(--accent);
 }
+@media (max-width: 760px) {
+  .session-filters {
+    padding-bottom: 5px;
+  }
+}
 .saved-group-notice {
   padding: 0 9px;
 }
@@ -1009,6 +1066,60 @@
 /* At normal zoom, the mobile workspace follows the visible rectangle instead
  * of the layout viewport. Only its inner lists and transcript can scroll. */
 @media (max-width: 760px) {
+  /* Keep the conversation, rather than its chrome, in the visible viewport. */
+  .chat .chat-header {
+    min-height: 52px;
+    padding: 5px max(7px, env(safe-area-inset-right)) 5px max(7px, env(safe-area-inset-left));
+  }
+  .chat .transcript {
+    padding: 8px max(6px, env(safe-area-inset-right)) 10px max(6px, env(safe-area-inset-left));
+  }
+  .chat .message {
+    gap: 5px;
+    margin-bottom: 12px;
+  }
+  .chat .message.agent .bubble,
+  .chat .message.user .bubble {
+    padding: 9px 10px;
+  }
+  .chat .message.user .bubble {
+    max-width: 94%;
+  }
+  .chat .composer {
+    padding: 5px max(6px, env(safe-area-inset-right)) 4px max(6px, env(safe-area-inset-left));
+  }
+  .chat .composer:last-child,
+  .chat .cold-composer:last-child {
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
+  }
+  .chat .interaction-panel {
+    padding: 6px max(6px, env(safe-area-inset-right)) 4px max(6px, env(safe-area-inset-left));
+  }
+  .chat .interaction-trigger {
+    padding-inline: 8px;
+  }
+  .chat .interaction-label {
+    margin-bottom: 5px;
+  }
+  .interaction-content .request-card,
+  .quick-dialog .request-card {
+    padding: 9px;
+  }
+  .quick-scrim {
+    padding: 6px;
+  }
+  .quick-dialog {
+    max-height: 100%;
+  }
+  .quick-dialog .dialog-header,
+  .quick-dialog .dialog-body,
+  .quick-dialog .dialog-footer {
+    padding: 8px 10px;
+  }
+  .rc-mobile-viewport .quick-scrim {
+    inset: var(--app-top, 0px) 0 auto;
+    height: var(--app-height, 100dvh);
+  }
   html.rc-mobile-viewport,
   html.rc-mobile-viewport body {
     height: 100%;

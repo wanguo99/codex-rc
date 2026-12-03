@@ -9,6 +9,7 @@ export interface Appearance {
   railExpanded: boolean
   sessionLayout: 'directory' | 'flat'
   sessionSort: 'recent' | 'oldest'
+  autoInteractionPopup: boolean
 }
 export const STATUS_FIELDS: StatusField[] = ['model', 'git', 'context', 'quota', 'connection']
 const KEY = 'codex-rc.appearance.v1'
@@ -23,6 +24,7 @@ export function defaults(): Appearance {
     railExpanded: false,
     sessionLayout: 'flat',
     sessionSort: 'recent',
+    autoInteractionPopup: true,
   }
 }
 export function loadAppearance(): Appearance {
@@ -44,6 +46,7 @@ export function loadAppearance(): Appearance {
           ? 'directory'
           : 'flat',
       sessionSort: data.sessionSort === 'oldest' ? 'oldest' : 'recent',
+      autoInteractionPopup: data.autoInteractionPopup !== false,
     }
   } catch {
     return defaults()

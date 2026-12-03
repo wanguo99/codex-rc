@@ -32,6 +32,7 @@ class ThreadSummary(BaseModel):
     status: str | None = None
     flags: list[str]
     pendingCount: int
+    pendingKeys: list[str] = Field(default_factory=list)
     needsAttention: bool
     pendingUncertain: bool = False
     attached: bool

@@ -1,10 +1,16 @@
 <script setup lang="ts">
-export type RailAction = 'sessions' | 'attention' | 'operations' | 'notifications' | 'appearance' | 'logout'
+export type RailAction =
+  'sessions' | 'attention' | 'create' | 'devices' | 'operations' | 'notifications' | 'appearance' | 'logout'
 const props = defineProps<{
   expanded: boolean
   drawer: boolean
   attentionCount: number
   connected: boolean
+  recovering: boolean
+  canCreate: boolean
+  canDevices: boolean
+  restricted: boolean
+  preferenceNotice: string
   attentionActive: boolean
 }>()
 const emit = defineEmits<{ toggle: []; action: [RailAction] }>()
@@ -51,6 +57,19 @@ const bottom = [
     </div>
     <nav class="rail-primary" aria-label="会话导航">
       <button
+        v-if="drawer && canCreate"
+        type="button"
+        class="rail-tool rail-create"
+        aria-label="新建会话"
+        :disabled="!connected"
+        @click="emit('action', 'create')"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+        </svg>
+        <span class="rail-label">新建会话</span>
+      </button>
+      <button
         v-for="item in top"
         :key="item.id"
         type="button"
@@ -93,6 +112,20 @@ const bottom = [
     </nav>
     <div class="rail-spacer"></div>
     <nav class="rail-secondary" aria-label="工作台操作">
+      <button
+        v-if="drawer && canDevices"
+        type="button"
+        class="rail-tool"
+        aria-label="设备"
+        @click="emit('action', 'devices')"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <rect x="3" y="4" width="13" height="11" rx="2" />
+          <path d="M9 15v4M5 19h8" stroke-linecap="round" />
+          <rect x="18" y="10" width="4" height="10" rx="1" />
+        </svg>
+        <span class="rail-label">设备</span>
+      </button>
       <button
         v-for="item in bottom"
         :key="item.id"
@@ -155,10 +188,17 @@ const bottom = [
         <span v-if="expanded" class="rail-label">{{ item.label }}</span>
       </button>
     </nav>
-    <div class="rail-connection" :title="connected ? '后台已连接' : '后台断开'">
-      <span class="rail-dot" :class="{ connected }"></span
-      ><span v-if="expanded">{{ connected ? '后台已连接' : '后台断开' }}</span>
+    <div
+      class="rail-connection"
+      :title="recovering ? '后台自动重连中' : connected ? '后台已连接' : '后台断开'"
+    >
+      <span class="rail-dot" :class="{ connected, recovering }"></span
+      ><span v-if="expanded">{{
+        recovering ? '后台自动重连中' : connected ? '后台已连接' : '后台断开'
+      }}</span>
     </div>
+    <p v-if="drawer && restricted" class="rail-notice">测试范围</p>
+    <p v-if="drawer && preferenceNotice" class="rail-notice">{{ preferenceNotice }}</p>
   </aside>
 </template>
 <style scoped>
@@ -241,6 +281,15 @@ const bottom = [
 .rail-connection .rail-dot {
   margin: 0;
 }
+.rail-connection .rail-dot.recovering {
+  background: #e6b353;
+}
+.rail-notice {
+  padding: 0 10px;
+  color: #c3d1e2;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
 .tool-rail.is-expanded {
   align-items: stretch;
   padding-left: 10px;
@@ -269,6 +318,15 @@ const bottom = [
   gap: 10px;
   padding: 10px;
   color: #c3d1e2;
+}
+.is-expanded .rail-create {
+  background: #ffffff16;
+  border: 1px solid #ffffff22;
+  margin-bottom: 4px;
+  color: #ecf2fa;
+}
+.is-expanded .rail-create:hover:not(:disabled) {
+  background: #ffffff28;
 }
 .is-expanded .rail-tool.active,
 .is-expanded .rail-tool:hover {

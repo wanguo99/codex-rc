@@ -1982,6 +1982,13 @@
             "title": "Pendingcount",
             "type": "integer"
           },
+          "pendingKeys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pendingkeys",
+            "type": "array"
+          },
           "pendingUncertain": {
             "default": false,
             "title": "Pendinguncertain",

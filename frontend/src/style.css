@@ -753,15 +753,44 @@ pre {
   }
 }
 .interaction-panel {
-  flex: none;
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
   background: #fff8f6;
   border-top: 1px solid #f4d9d6;
   padding: 12px max(24px, calc((100% - 880px) / 2));
   max-height: 48vh;
-  overflow: auto;
+  overflow: hidden;
+}
+.interaction-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 6px;
+  scroll-padding: 8px;
+}
+.interaction-trigger {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--chat-inset-bg);
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+}
+.interaction-trigger-action {
+  margin-inline-start: auto;
+  color: var(--chat-link);
 }
 .interaction-label {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 7px;
   font-size: 12px;
@@ -1686,6 +1715,12 @@ pre {
 }
 .quick-dialog .dialog-body {
   background: #fff9f8;
+  overscroll-behavior: contain;
+  scroll-padding-bottom: 8px;
+}
+.quick-dialog .dialog-header,
+.quick-dialog .dialog-footer {
+  flex: none;
 }
 .quick-dialog .request-card {
   margin-bottom: 10px;

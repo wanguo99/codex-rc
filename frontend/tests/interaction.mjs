@@ -407,9 +407,10 @@ try {
         restricted: fixtureRestricted,
         epoch: fixtureEpoch,
         revision,
-        threads: threads.map(
-          ({ turns: _turns, pending: _pending, historyCursor: _cursor, ...summary }) => summary,
-        ),
+        threads: threads.map(({ turns: _turns, pending, historyCursor: _cursor, ...summary }) => ({
+          ...summary,
+          pendingKeys: (pending ?? []).filter((request) => !request.submitted).map((request) => request.key),
+        })),
         preferencesRevision: prefRevision,
         catalogRevision,
         usageRevision: revision,
@@ -948,14 +949,19 @@ try {
   }
   async function assertFilterLayout() {
     const metrics = await page.locator('.sessions').evaluate((panel) => {
-      const search = panel.querySelector('.search').getBoundingClientRect()
+      const search = panel.querySelector('.search')?.getBoundingClientRect()
       const filters = panel.querySelector('.session-filters')
       const boxes = [...filters.querySelectorAll('select')].map((select) => select.getBoundingClientRect())
+      const panelBounds = panel.getBoundingClientRect()
+      const gutter = parseFloat(getComputedStyle(panel).getPropertyValue('--session-control-gutter'))
       return {
         count: boxes.length,
         captions: filters.querySelectorAll('label, span').length,
-        uniformHeight: boxes.every((box) => Math.abs(box.height - search.height) < 1),
-        aligned: Math.abs(boxes[0].left - search.left) < 1 && Math.abs(boxes[1].right - search.right) < 1,
+        uniformHeight: boxes.every((box) => Math.abs(box.height - (search?.height ?? boxes[0].height)) < 1),
+        aligned: search
+          ? Math.abs(boxes[0].left - search.left) < 1 && Math.abs(boxes[1].right - search.right) < 1
+          : Math.abs(boxes[0].left - panelBounds.left - gutter) < 2 &&
+            Math.abs(panelBounds.right - gutter - boxes[1].right) < 2,
         sideBySide: boxes[0].right < boxes[1].left && Math.abs(boxes[0].top - boxes[1].top) < 1,
       }
     })
@@ -1006,6 +1012,34 @@ try {
     throw error
   }
   await row('Saved session alpha').waitFor()
+  // Automatic interaction popups are enabled by default, deduplicated by
+  // request identity, and never turn a stray Enter into an approval.
+  const automaticPopup = page.getByRole('dialog', { name: '待处理交互', exact: true })
+  await automaticPopup.getByText('命令执行审批', { exact: true }).waitFor()
+  await page.waitForFunction(() => document.activeElement?.matches('.quick-dialog'))
+  await page.keyboard.press('Enter')
+  assert.equal(answerCount, 0, 'An automatic popup must not submit when Enter was pressed elsewhere')
+  await automaticPopup.getByTitle('关闭快捷处理').click()
+  await automaticPopup.waitFor({ state: 'detached' })
+  assert.equal(await row('Session two').locator('.red-dot').count(), 1)
+  invalidate()
+  await new Promise((r) => setTimeout(r, 350))
+  assert.equal(await automaticPopup.count(), 0, 'The same request must not reopen on refresh')
+  second.pending[0].key = 'approval-replaced'
+  invalidate()
+  await automaticPopup.getByText('命令执行审批', { exact: true }).waitFor()
+  await automaticPopup.getByTitle('关闭快捷处理').click()
+  await automaticPopup.waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: '界面设置' }).click()
+  const interactionSettings = page.getByRole('dialog', { name: '界面设置' })
+  await interactionSettings.getByLabel('待处理交互', { exact: true }).selectOption({ label: '在会话内处理' })
+  await interactionSettings.getByRole('button', { name: '保存设置' }).click()
+  assert.equal(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem('codex-rc.appearance.v1')).autoInteractionPopup,
+    ),
+    false,
+  )
   assert.equal(initialDeploymentFailures, 0)
   assert.equal(initialIdentityFailures, 0)
   assert.equal(await page.locator('.bootstrap-reconnecting').count(), 0)
@@ -2115,10 +2149,76 @@ try {
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-toolbar-desktop.png' })
   await page.setViewportSize({ width: 320, height: 844 })
   if (await page.locator('.back').isVisible()) await page.locator('.back').click()
-  await createSession.waitFor()
-  await assertCreateAboveSearch()
+  await createSession.waitFor({ state: 'detached' })
+  const compactList = page.locator('.thread-list')
+  const compactSearch = page.getByRole('textbox', { name: '搜索会话' })
+  const searchToggle = page.locator('.mobile-list-search')
+  const mobileStatus = page.locator('.mobile-list-status')
+  await mobileStatus.getByText('已连接', { exact: true }).waitFor()
+  assert.equal(await page.locator('.list-header .count, .list-footer, .list-header .eyebrow').count(), 0)
+  assert.equal(await compactSearch.count(), 0)
+  assert.equal(await searchToggle.getAttribute('aria-expanded'), 'false')
+  const compactHeight = (await compactList.boundingBox()).height
+  assert.ok(compactHeight >= 844 * 0.72, 'The session list should occupy most of the mobile viewport')
+  assert.ok((await page.locator('.list-header').boundingBox()).height <= 64)
+  await searchToggle.click()
+  await compactSearch.waitFor()
+  assert.equal(await compactSearch.evaluate((el) => document.activeElement === el), true)
+  assert.ok((await compactList.boundingBox()).height < compactHeight - 30)
   await assertManagementToolbar()
   await assertFilterLayout()
+  await compactSearch.fill('Session one')
+  await row('Session one').waitFor()
+  await row('Session two').waitFor({ state: 'detached' })
+  await page.keyboard.press('Escape')
+  await compactSearch.waitFor({ state: 'detached' })
+  await row('Session two').waitFor()
+  assert.equal(await searchToggle.getAttribute('aria-expanded'), 'false')
+  assert.ok(Math.abs((await compactList.boundingBox()).height - compactHeight) <= 1)
+  const compactRail = page.getByRole('dialog', { name: '导航侧栏' })
+  await page.getByRole('button', { name: '展开导航侧栏' }).click()
+  const mobileCreate = compactRail.getByRole('button', { name: '新建会话', exact: true })
+  await mobileCreate.waitFor()
+  fixtureRestricted = true
+  invalidate()
+  await mobileCreate.waitFor({ state: 'detached' })
+  fixtureRestricted = false
+  invalidate()
+  await mobileCreate.waitFor()
+  await mobileCreate.click()
+  await compactRail.waitFor({ state: 'hidden' })
+  const mobileWorkspace = page.getByRole('dialog', { name: '新建会话' })
+  await mobileWorkspace.getByLabel('查找授权工作目录').waitFor()
+  await mobileWorkspace.getByRole('button', { name: '关闭新建会话' }).click()
+  await mobileWorkspace.waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: '展开导航侧栏' }).click()
+  await compactRail.getByRole('button', { name: '设备', exact: true }).click()
+  const mobileDevices = page.getByRole('dialog', { name: '设备授权' })
+  await mobileDevices.waitFor()
+  await mobileDevices.getByTitle('关闭').click()
+  await mobileDevices.waitFor({ state: 'detached' })
+  stateFailure = 'gateway'
+  invalidate()
+  await mobileStatus.getByText('重连中', { exact: true }).waitFor()
+  stateFailure = null
+  await mobileStatus.getByText('已连接', { exact: true }).waitFor()
+  await page.getByRole('button', { name: '扫描会话' }).click()
+  await page.getByRole('status').filter({ hasText: '扫描完成' }).waitFor()
+  assert.equal(await page.locator('.scan-notice').count(), 0)
+  const mobileScanButton = page.getByRole('button', { name: '扫描会话' })
+  await mobileScanButton.hover()
+  assert.ok(
+    await mobileScanButton.evaluate((el) => {
+      const swatch = document.createElement('span')
+      swatch.style.backgroundColor = 'var(--chat-inset-bg)'
+      el.parentElement.appendChild(swatch)
+      const expected = getComputedStyle(swatch).backgroundColor
+      const actual = getComputedStyle(el).backgroundColor
+      swatch.remove()
+      return actual === expected
+    }),
+    'The mobile scan hover surface follows the selected theme',
+  )
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-toolbar-mobile.png' })
@@ -2454,6 +2554,93 @@ try {
   await page.locator('.composer textarea').waitFor()
   await waitRows(30)
   await assertLatest()
+  const mobileStatusbar = page.getByRole('group', { name: '会话状态栏' })
+  const collapsedStatusHeight = (await mobileStatusbar.boundingBox()).height
+  const expandedStatus = mobileStatusbar.getByRole('button', { name: '展开会话状态' })
+  await expandedStatus.waitFor()
+  assert.ok(collapsedStatusHeight <= 38, 'The folded status bar is a single compact row')
+  assert.equal(await mobileStatusbar.getByRole('button', { name: /^额度/ }).count(), 0)
+  assert.equal(await mobileStatusbar.getByRole('button', { name: /^上下文/ }).count(), 0)
+  assert.equal(await mobileStatusbar.locator('.model-control').count(), 1)
+  const collapsedTranscriptHeight = (await transcript.boundingBox()).height
+  await expandedStatus.click()
+  await mobileStatusbar.getByRole('button', { name: /^额度/ }).waitFor()
+  await mobileStatusbar.getByRole('button', { name: /^上下文/ }).waitFor()
+  assert.ok((await transcript.boundingBox()).height < collapsedTranscriptHeight)
+  await mobileStatusbar.getByRole('button', { name: '收起会话状态' }).click()
+  assert.ok(Math.abs((await transcript.boundingBox()).height - collapsedTranscriptHeight) <= 1)
+  assert.ok(
+    await transcript.evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft) <= 8),
+    'Mobile conversation edges should leave most of the width to messages',
+  )
+  await assertLatest()
+  // The inline fallback uses a bounded scroll region above the composer.
+  // The fixture also exercises a genuine new automatic popup on mobile.
+  async function chooseMobileInteractionMode(label) {
+    await page.locator('.back').click()
+    await page.getByRole('button', { name: '展开导航侧栏' }).click()
+    await page.getByRole('dialog', { name: '导航侧栏' }).getByRole('button', { name: '界面设置' }).click()
+    const settings = page.getByRole('dialog', { name: '界面设置' })
+    await settings.getByLabel('待处理交互', { exact: true }).selectOption({ label })
+    await settings.getByRole('button', { name: '保存设置' }).click()
+  }
+  await chooseMobileInteractionMode('自动弹窗（默认）')
+  await row('Session one').click()
+  const newMobilePending = (key) => ({
+    key,
+    method: 'item/commandExecution/requestApproval',
+    title: '命令执行审批',
+    reason: 'Synthetic long context '.repeat(80),
+    command: 'printf mobile-fixture',
+    options: ['accept', 'acceptForSession', 'decline', 'cancel'],
+    submitted: false,
+  })
+  function triggerMobilePending(key) {
+    second.status = 'active'
+    second.activeTurnId = 'mobile-interaction-fixture'
+    second.flags = ['waitingOnApproval']
+    second.needsAttention = true
+    second.pendingCount = 1
+    second.pending = [newMobilePending(key)]
+    invalidate()
+  }
+  triggerMobilePending('mobile-popup')
+  await automaticPopup.getByText('命令执行审批', { exact: true }).waitFor()
+  assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
+  const beforeMobileAnswer = answerCount
+  await automaticPopup.getByRole('button', { name: '拒绝', exact: true }).click()
+  await automaticPopup.getByText('已提交，等待确认').waitFor()
+  assert.equal(answerCount, beforeMobileAnswer + 1)
+  resolvePending()
+  await automaticPopup.waitFor({ state: 'detached' })
+  await chooseMobileInteractionMode('在会话内处理')
+  triggerMobilePending('mobile-inline')
+  await row('Session two').click()
+  const inlinePanel = page.locator('.interaction-panel')
+  await inlinePanel.locator('.option-list').waitFor()
+  const inlineContent = inlinePanel.locator('.interaction-content')
+  await inlineContent.evaluate((el) => (el.scrollTop = el.scrollHeight))
+  const geometry = await inlineContent.evaluate((el) => ({
+    scrollable: el.scrollHeight > el.clientHeight,
+    buttonBottom: el.querySelector('.option-list .option:last-of-type').getBoundingClientRect().bottom,
+    contentBottom: el.getBoundingClientRect().bottom,
+    panelBottom: el.closest('.interaction-panel').getBoundingClientRect().bottom,
+    composerTop: document.querySelector('.composer').getBoundingClientRect().top,
+  }))
+  assert.ok(
+    geometry.scrollable && geometry.buttonBottom <= geometry.contentBottom + 1,
+    JSON.stringify(geometry),
+  )
+  assert.ok(
+    geometry.panelBottom <= geometry.composerTop + 1,
+    'The composer must never obscure the interaction',
+  )
+  resolvePending()
+  await inlinePanel.waitFor({ state: 'detached' })
+  await page.locator('.back').click()
+  await row('Session one').click()
+  await waitRows(30)
+  await assertLatest()
   await transcript.evaluate((el) => (el.scrollTop = 0))
   await waitRows(60)
   await page.locator('.back').click()
@@ -2592,6 +2779,7 @@ try {
   await mobileInput.blur()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
   await page.locator('.back').click()
+  await page.getByRole('button', { name: '搜索会话', exact: true }).click()
   for (const control of [
     page.getByRole('textbox', { name: '搜索会话' }),
     page.getByLabel('按状态筛选'),
@@ -2599,6 +2787,7 @@ try {
   ]) {
     assert.ok(await control.evaluate((el) => parseFloat(getComputedStyle(el).fontSize) >= 16))
   }
+  await page.getByRole('button', { name: '关闭会话搜索', exact: true }).click()
   const primaryMobileNav = page.getByRole('navigation', { name: '移动端导航' })
   await primaryMobileNav.waitFor()
   assert.equal(

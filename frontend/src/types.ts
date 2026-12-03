@@ -26,6 +26,7 @@ export interface ThreadSummary {
   status: string
   flags: string[]
   pendingCount: number
+  pendingKeys?: string[]
   needsAttention: boolean
   pendingUncertain?: boolean
   attached: boolean
@@ -130,6 +131,8 @@ export function normalizeThread(wire: WireThread): ThreadSummary {
     typeof wire.cwd !== 'string' ||
     !Array.isArray(wire.flags) ||
     !Number.isInteger(wire.pendingCount) ||
+    (wire.pendingKeys !== undefined &&
+      (!Array.isArray(wire.pendingKeys) || !wire.pendingKeys.every((key) => typeof key === 'string'))) ||
     typeof wire.needsAttention !== 'boolean' ||
     typeof wire.canSend !== 'boolean'
   )

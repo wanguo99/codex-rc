@@ -139,6 +139,13 @@ const appearance = ref(loadAppearance()),
   showAppearance = ref(false)
 const mobileRailOpen = ref(false),
   mobileRailTrigger = ref<HTMLButtonElement | null>(null)
+const mobileSearchOpen = ref(false),
+  mobileListSearchTrigger = ref<HTMLButtonElement | null>(null),
+  listSearchInput = ref<HTMLInputElement | null>(null)
+const listSearchVisible = computed(() => !isMobile.value || mobileSearchOpen.value || !!search.value)
+const connectionText = computed(() =>
+  linkRecovering.value ? '后台自动重连中' : state.value.connected ? 'Codex 后台已连接' : 'Codex 后台未连接',
+)
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
 function applyTheme() {
   document.documentElement.dataset.theme =
@@ -227,7 +234,20 @@ const quickThread = ref<string | null>(null),
   quickPending = ref<Pending[]>([]),
   quickNeedsAttention = ref(false),
   quickError = ref(''),
-  quickLoading = ref(false)
+  quickLoading = ref(false),
+  quickAutomatic = ref(false)
+const quickDialogElement = ref<HTMLElement | null>(null)
+const presentedInteractions = new Set<string>()
+const interactionKey = (threadId: string, key: string) => JSON.stringify([threadId, key])
+function markInteractionPresented(threadId: string, key: string) {
+  presentedInteractions.add(interactionKey(threadId, key))
+  // Keys are unique per upstream request. Keep the recent history bounded,
+  // including during reconnects where an older snapshot may arrive.
+  if (presentedInteractions.size > 8192) {
+    const oldest = presentedInteractions.values().next().value
+    if (oldest !== undefined) presentedInteractions.delete(oldest)
+  }
+}
 const menuSummary = computed(() => allThreads.value.find((t) => t.id === rowMenu.value) ?? null)
 const quickTitle = computed(
   () => state.value.threads.find((t) => t.id === quickThread.value)?.title ?? '待处理会话',
@@ -972,6 +992,8 @@ function setLoggedOut() {
   resetReadConnection()
   showAppearance.value = false
   mobileRailOpen.value = false
+  mobileSearchOpen.value = false
+  search.value = ''
   state.value = { connected: false, revision: 0, restricted: false, threads: [] }
   detail.value = null
   selected.value = null
@@ -1001,6 +1023,7 @@ function setLoggedOut() {
   scanNotice.value = ''
   scanTransportInterrupted = false
   closeQuick()
+  presentedInteractions.clear()
   rowMenu.value = null
   socket?.close()
   socket = undefined
@@ -1584,6 +1607,7 @@ async function scan() {
     await catalog.reload()
     if (catalogError.value) throw new Error('活动会话已扫描，历史目录读取失败：' + catalogError.value)
     scanNotice.value = `扫描完成：${allThreads.value.length} 个已显示会话，${result.total} 个后台已加载${catalogMore.value ? '（还有更多历史）' : ''}${result.unreadable ? `，${result.unreadable} 个暂不可读` : ''}`
+    if (isMobile.value) showToast(result.unreadable ? '扫描完成，部分会话暂不可读' : '扫描完成')
   } catch (e) {
     scanFailed.value = true
     scanTransportInterrupted = e instanceof ApiError && !e.operationId && (e.status === 0 || e.status >= 500)
@@ -1958,18 +1982,56 @@ async function copyThreadId(id: string) {
 async function copyId() {
   if (current.value) await copyThreadId(current.value.id)
 }
-async function openQuick(id: string, event: MouseEvent) {
-  quickFocus = event.currentTarget as HTMLElement
+function maybeOpenInteractionPopup() {
+  if (!appearance.value.autoInteractionPopup) {
+    presentedInteractions.clear()
+    return
+  }
+  if (!authenticated.value || !state.value.connected || linkRecovering.value || !permitted('approve')) return
+  // Do not replace another dialog, open a second approval, or act in a background tab.
+  if (quickThread.value || answering.value || document.visibilityState !== 'visible') return
+  if (
+    Array.from(document.querySelectorAll<HTMLElement>('.modal-scrim, .rail-drawer')).some(
+      (element) => element.getClientRects().length,
+    )
+  )
+    return
+  const candidate = state.value.threads.find(
+    (thread) =>
+      thread.needsAttention &&
+      thread.pendingKeys?.some((key) => !presentedInteractions.has(interactionKey(thread.id, key))),
+  )
+  if (!candidate) return
+  for (const key of candidate.pendingKeys ?? []) markInteractionPresented(candidate.id, key)
+  void openQuick(candidate.id, undefined, true)
+}
+async function openQuick(id: string, event?: MouseEvent, automatic = false) {
+  quickFocus =
+    (event?.currentTarget as HTMLElement | null) ??
+    (document.activeElement instanceof HTMLElement ? document.activeElement : null)
   rowMenu.value = null
+  quickAutomatic.value = automatic
   quickThread.value = id
   quickPending.value = []
   quickNeedsAttention.value = true
   quickError.value = ''
   quickLoading.value = true
+  if (automatic) {
+    await nextTick()
+    if (quickThread.value !== id) return
+    // A newly arriving popup must not turn an in-flight Enter keystroke
+    // into approval of the preselected option.
+    quickDialogElement.value?.focus({ preventScroll: true })
+  }
   await refreshQuick()
   if (quickThread.value !== id) return
   quickLoading.value = false
   await nextTick()
+  if (automatic) {
+    const dialog = quickDialogElement.value
+    if (dialog && !dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true })
+    return
+  }
   const target =
     document.querySelector<HTMLElement>('.quick-dialog .option-list, .quick-dialog .question') ??
     document.querySelector<HTMLElement>('.quick-dialog .dialog-close')
@@ -1986,6 +2048,7 @@ async function refreshQuick() {
     )
     if (quickThread.value !== id || seq !== quickReadSeq) return
     quickPending.value = result.pending
+    for (const pending of result.pending) markInteractionPresented(id, pending.key)
     quickNeedsAttention.value = result.needsAttention
     quickError.value = ''
     if (state.value.connected && !result.needsAttention && !result.pending.length) {
@@ -2003,9 +2066,10 @@ function closeQuick() {
   quickPending.value = []
   quickError.value = ''
   quickLoading.value = false
+  quickAutomatic.value = false
   quickFocus = null
   void nextTick(() => {
-    if (target?.isConnected) target.focus({ preventScroll: true })
+    if (!quickThread.value && target?.isConnected) target.focus({ preventScroll: true })
   })
 }
 function closeMenu() {
@@ -2152,6 +2216,9 @@ function escapeKey(event: KeyboardEvent) {
   } else if (rowMenu.value) {
     closeMenu()
     event.preventDefault()
+  } else if (isMobile.value && !mobileChat.value && listSearchVisible.value) {
+    closeMobileSearch()
+    event.preventDefault()
   }
 }
 // On mobile the on-screen keyboard can shrink AND pan the visual viewport
@@ -2203,7 +2270,9 @@ function settleComposerViewport(event?: FocusEvent) {
 }
 watch([authenticated, authLoading, isMobile], updateViewport, { flush: 'post' })
 function resize() {
-  isMobile.value = window.innerWidth <= 760
+  const mobile = window.innerWidth <= 760
+  if (mobile && !isMobile.value && search.value) mobileSearchOpen.value = true
+  isMobile.value = mobile
   if (!isMobile.value) mobileRailOpen.value = false
   updateViewport()
   if (!isMobile.value) scheduleRefresh()
@@ -2256,8 +2325,22 @@ watch([catalogLoading, catalogError, () => state.value.connected], ([loading, fa
 watch(selectedCold, (cold) => {
   if (cold) showQueue.value = false
 })
+watch(
+  [
+    state,
+    authenticated,
+    linkRecovering,
+    quickThread,
+    answering,
+    showAppearance,
+    mobileRailOpen,
+    () => appearance.value.autoInteractionPopup,
+  ],
+  maybeOpenInteractionPopup,
+  { flush: 'post' },
+)
 watch([() => current.value?.pending[0]?.key, mobileChat], async ([key]) => {
-  if (!key || quickThread.value) return
+  if (!key || quickThread.value || appearance.value.autoInteractionPopup) return
   await nextTick()
   const el = document.activeElement
   if (el?.matches('input,textarea:not(:disabled),.request-card button')) return
@@ -2363,6 +2446,18 @@ function toggleRail() {
   if (isMobile.value) closeMobileRail()
   else appearance.value.railExpanded = !appearance.value.railExpanded
 }
+function closeMobileSearch() {
+  search.value = ''
+  mobileSearchOpen.value = false
+  void nextTick(() => mobileListSearchTrigger.value?.focus({ preventScroll: true }))
+}
+function toggleMobileSearch() {
+  if (listSearchVisible.value) closeMobileSearch()
+  else {
+    mobileSearchOpen.value = true
+    void nextTick(() => listSearchInput.value?.focus({ preventScroll: true }))
+  }
+}
 function railAction(action: RailAction) {
   if (mobileRailOpen.value) closeMobileRail(action === 'sessions' || action === 'attention')
   switch (action) {
@@ -2372,6 +2467,13 @@ function railAction(action: RailAction) {
       break
     case 'attention':
       showAttention()
+      break
+    case 'create':
+      if (permitted('manage') && !state.value.restricted && state.value.connected && !linkRecovering.value)
+        showWorkspace.value = true
+      break
+    case 'devices':
+      if (permitted('devices')) showDevices.value = true
       break
     case 'operations':
       showOperations.value = true
@@ -2395,6 +2497,7 @@ function selectFilter(value: typeof filter.value, resetScope = false) {
   if (resetScope) {
     directoryFilter.value = ''
     search.value = ''
+    mobileSearchOpen.value = false
   }
   filter.value = value
   rowMenu.value = null
@@ -2513,15 +2616,21 @@ function queuedDone(text: string) {
       @click="closeMobileRail()"
     />
     <ToolRail
+      :inert="quickAutomatic && !!quickThread"
       :expanded="isMobile ? mobileRailOpen : appearance.railExpanded"
       :drawer="isMobile && mobileRailOpen"
       :attention-count="attentionCount"
-      :connected="state.connected"
+      :connected="state.connected && !linkRecovering"
+      :recovering="linkRecovering"
+      :can-create="permitted('manage') && !state.restricted"
+      :can-devices="permitted('devices')"
+      :restricted="state.restricted"
+      :preference-notice="preferenceSync.notice.value"
       :attention-active="filter === 'attention'"
       @toggle="toggleRail"
       @action="railAction"
     />
-    <aside class="sessions" aria-label="会话列表">
+    <aside class="sessions" aria-label="会话列表" :inert="quickAutomatic && !!quickThread">
       <header class="list-header">
         <button
           v-if="isMobile"
@@ -2537,7 +2646,7 @@ function queuedDone(text: string) {
           </svg>
         </button>
         <div class="list-heading">
-          <p class="eyebrow">CODEX RC · WORKSPACE</p>
+          <p v-if="!isMobile" class="eyebrow">CODEX RC · WORKSPACE</p>
           <h2>
             {{
               filter === 'attention'
@@ -2547,39 +2656,73 @@ function queuedDone(text: string) {
                   : filter === 'history'
                     ? '未加载会话'
                     : '会话'
-            }}<span class="count">{{ isSavedFilter ? savedVisible.length : filtered.length }}</span>
+            }}<span v-if="!isMobile" class="count">{{
+              isSavedFilter ? savedVisible.length : filtered.length
+            }}</span>
           </h2>
+          <span v-if="isMobile" class="mobile-list-status" role="status" :title="connectionText">
+            <span
+              class="status-light"
+              :class="{ online: state.connected && !linkRecovering, waiting: linkRecovering }"
+            ></span>
+            <span>{{ linkRecovering ? '重连中' : state.connected ? '已连接' : '未连接' }}</span>
+          </span>
         </div>
+        <button
+          v-if="isMobile"
+          ref="mobileListSearchTrigger"
+          type="button"
+          class="outline mobile-list-search"
+          :class="{ active: listSearchVisible }"
+          :aria-expanded="listSearchVisible"
+          :aria-label="listSearchVisible ? '关闭会话搜索' : '搜索会话'"
+          :title="listSearchVisible ? '关闭会话搜索' : '搜索会话'"
+          @click="toggleMobileSearch"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <template v-if="!listSearchVisible">
+              <circle cx="10.5" cy="10.5" r="6.5" />
+              <path d="m15.5 15.5 4.5 4.5" stroke-linecap="round" />
+            </template>
+            <path v-else d="m6 6 12 12M18 6 6 18" stroke-linecap="round" />
+          </svg>
+        </button>
         <button
           class="scan-button"
           :title="isSavedFilter ? '刷新历史会话' : '扫描当前用户的活动及已保存会话'"
+          :aria-label="
+            isSavedFilter ? (savedLoading ? '加载中' : '刷新历史') : scanBusy ? '扫描中' : '扫描会话'
+          "
           :disabled="scanBusy || savedLoading || !state.connected"
           @click="scan"
         >
-          <span :class="{ spinning: scanBusy || savedLoading }">↻</span>
-          {{ isSavedFilter ? (savedLoading ? '加载中' : '刷新历史') : scanBusy ? '扫描中' : '扫描会话' }}
+          <span :class="{ spinning: scanBusy || savedLoading }" aria-hidden="true">↻</span>
+          <template v-if="!isMobile">
+            {{ isSavedFilter ? (savedLoading ? '加载中' : '刷新历史') : scanBusy ? '扫描中' : '扫描会话' }}
+          </template>
         </button>
       </header>
       <button
-        v-if="permitted('manage') && !state.restricted"
+        v-if="!isMobile && permitted('manage') && !state.restricted"
         class="new-session-action"
         :disabled="!state.connected"
         @click="showWorkspace = true"
       >
         ＋ 新会话
       </button>
-      <div class="search">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <div v-if="listSearchVisible" class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="10" cy="10" r="6" />
           <path d="m15 15 5 5" /></svg
         ><input
+          ref="listSearchInput"
           v-model="search"
           :placeholder="isSavedFilter ? '搜索历史标题或会话 ID' : '搜索会话、工作目录或消息'"
           aria-label="搜索会话"
         /><button v-if="search" title="清空搜索" @click="search = ''">×</button>
       </div>
       <p
-        v-if="scanNotice && !isSavedFilter"
+        v-if="scanNotice && !isSavedFilter && (!isMobile || scanFailed)"
         class="scan-notice"
         :class="{ failed: scanFailed }"
         role="status"
@@ -2610,7 +2753,9 @@ function queuedDone(text: string) {
         </select>
       </div>
       <div class="list-meta group-toolbar">
-        <span v-if="isSavedFilter">{{ filter === 'archived' ? '已归档' : '已保存 · 未加载' }}</span>
+        <span v-if="isSavedFilter && !isMobile">{{
+          filter === 'archived' ? '已归档' : '已保存 · 未加载'
+        }}</span>
         <div class="list-actions" role="group" aria-label="会话整理操作">
           <button v-if="permitted('manage')" class="group-add" @click="openLibrary">批量管理</button>
           <div v-if="layoutChoiceVisible" class="session-view-toggle" role="group" aria-label="会话显示方式">
@@ -2813,16 +2958,11 @@ function queuedDone(text: string) {
           待处理{{ attentionCount ? ` (${attentionCount})` : '' }}</button
         ><button :aria-pressed="filter === 'history'" @click="selectFilter('history', true)">历史</button>
       </nav>
-      <footer class="list-footer">
+      <footer v-if="!isMobile" class="list-footer">
         <button v-if="permitted('devices')" class="outline" title="管理设备" @click="showDevices = true">
           设备</button
-        ><span class="status-light" :class="{ online: state.connected }"></span
-        >{{
-          state.connected && !linkRecovering
-            ? 'Codex 后台已连接'
-            : linkRecovering
-              ? '后台自动重连中'
-              : 'Codex 后台未连接'
+        ><span class="status-light" :class="{ online: state.connected && !linkRecovering }"></span
+        >{{ connectionText
         }}<span v-if="preferenceSync.notice.value" class="badge" :title="preferenceSync.notice.value">{{
           preferenceSync.notice.value
         }}</span
@@ -2830,7 +2970,12 @@ function queuedDone(text: string) {
         ><span v-else class="badge">{{ allThreads.length }} 个会话</span>
       </footer>
     </aside>
-    <main class="chat" aria-label="会话聊天" @click.self="rowMenu = null">
+    <main
+      class="chat"
+      aria-label="会话聊天"
+      :inert="quickAutomatic && !!quickThread"
+      @click.self="rowMenu = null"
+    >
       <header class="chat-header">
         <button class="back icon-btn" title="返回会话列表" @click="backToList">‹</button>
         <div v-if="current" class="chat-avatar avatar">{{ initials(current) }}</div>
@@ -3071,23 +3216,39 @@ function queuedDone(text: string) {
             {{ historyGap ? '↓ 重新加载最新消息' : '↓ 最新消息' }}
           </button>
         </div>
-        <div v-if="!selectedCold && current.needsAttention" class="interaction-panel">
-          <div class="interaction-label">
-            <span class="red-dot"></span> 待处理交互 <span>{{ current.pendingCount || '等待同步' }}</span>
+        <template v-if="!selectedCold && current.needsAttention">
+          <button
+            v-if="appearance.autoInteractionPopup"
+            type="button"
+            class="interaction-trigger"
+            :disabled="!state.connected || linkRecovering"
+            aria-label="查看待处理交互"
+            @click="openQuick(current.id, $event)"
+          >
+            <span class="red-dot"></span>
+            待处理交互 {{ current.pendingCount || '' }}
+            <span class="interaction-trigger-action">查看 ›</span>
+          </button>
+          <div v-else class="interaction-panel">
+            <div class="interaction-label">
+              <span class="red-dot"></span> 待处理交互 <span>{{ current.pendingCount || '等待同步' }}</span>
+            </div>
+            <div class="interaction-content">
+              <PendingCard
+                v-for="(p, index) in current.pending"
+                :key="p.key"
+                :request="p"
+                :index="index"
+                :total="current.pending.length"
+                :disabled="!state.connected || answering || !permitted('approve')"
+                @answer="answerFor(current!.id, p.key, $event)"
+              />
+              <p v-if="!current.pending.length" class="muted small">
+                后台报告正在等待交互，尚未收到可响应的请求。请稍候或在原终端处理。
+              </p>
+            </div>
           </div>
-          <PendingCard
-            v-for="(p, index) in current.pending"
-            :key="p.key"
-            :request="p"
-            :index="index"
-            :total="current.pending.length"
-            :disabled="!state.connected || answering || !permitted('approve')"
-            @answer="answerFor(current!.id, p.key, $event)"
-          />
-          <p v-if="!current.pending.length" class="muted small">
-            后台报告正在等待交互，尚未收到可响应的请求。请稍候或在原终端处理。
-          </p>
-        </div>
+        </template>
         <div v-if="selectedCold" class="cold-composer">
           <div>
             <strong>此会话尚未加载</strong>
@@ -3176,6 +3337,7 @@ function queuedDone(text: string) {
           :epoch="state.epoch"
           :usage-revision="state.usageRevision"
           :fields="appearance.statusFields"
+          :compact="isMobile"
           @changed="scheduleRefresh"
         />
       </template>
@@ -3336,12 +3498,18 @@ function queuedDone(text: string) {
         </div>
       </section>
     </div>
-    <div v-if="quickThread" class="modal-scrim" @click.self="closeQuick">
-      <section class="dialog quick-dialog" role="dialog" aria-modal="true" aria-labelledby="quick-title">
+    <div v-if="quickThread" class="modal-scrim quick-scrim" @click.self="closeQuick">
+      <section
+        ref="quickDialogElement"
+        class="dialog quick-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="quick-title"
+        tabindex="-1"
+      >
         <header class="dialog-header">
           <div>
-            <p class="eyebrow">QUICK ACTION</p>
-            <h2 id="quick-title">快捷处理</h2>
+            <h2 id="quick-title">{{ quickAutomatic ? '待处理交互' : '快捷处理' }}</h2>
             <p class="muted small">{{ quickTitle }} · 不切换当前聊天</p>
           </div>
           <button class="dialog-close icon-btn" title="关闭快捷处理" @click="closeQuick">×</button>

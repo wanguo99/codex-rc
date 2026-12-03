@@ -53,6 +53,14 @@ function move(key: StatusField, delta: number) {
         <label class="status-preference"
           ><input v-model="value.renderAllMessages" type="checkbox" />完整渲染已加载消息（辅助阅读）</label
         >
+        <label>
+          待处理交互
+          <select v-model="value.autoInteractionPopup" aria-label="待处理交互">
+            <option :value="true">自动弹窗（默认）</option>
+            <option :value="false">在会话内处理</option>
+          </select>
+        </label>
+        <p class="muted small">自动弹窗不会切换会话或提交操作；关闭弹窗后仍可在会话列表手动处理。</p>
         <label
           >默认阅读模式<select v-model="value.readingMode">
             <option value="text">文字优先（默认）</option>

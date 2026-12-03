@@ -20,8 +20,21 @@ const props = defineProps<{
   epoch?: string
   usageRevision?: number
   fields?: StatusField[]
+  compact?: boolean
 }>()
 const emit = defineEmits<{ changed: [] }>()
+const expandedChoice = ref<boolean | null>(null)
+const detailsExpanded = computed(() => expandedChoice.value ?? !props.compact)
+const availableFields = computed(() =>
+  (props.fields ?? STATUS_FIELDS).filter((field) => field !== 'git' || !!props.thread.gitBranch),
+)
+const hasDetails = computed(() => availableFields.value.some((field) => field !== 'model'))
+const visibleFields = computed(() =>
+  detailsExpanded.value ? availableFields.value : availableFields.value.filter((field) => field === 'model'),
+)
+function toggleDetails() {
+  expandedChoice.value = !detailsExpanded.value
+}
 const activity = ref<ApiSchema<'UsageResponse'> | null>(null)
 type Panel = 'model' | 'limits' | 'context' | 'permissions'
 const titles = { model: '模型与推理', limits: '账户额度', context: '会话上下文', permissions: '选择权限模式' }
@@ -242,8 +255,14 @@ const timer = window.setInterval(() => void loadLimits(), QUOTA_REFRESH_MS)
 onBeforeUnmount(() => clearInterval(timer))
 </script>
 <template>
-  <div class="session-statusbar" aria-label="会话状态栏">
-    <template v-for="field in fields ?? STATUS_FIELDS" :key="field"
+  <div
+    v-if="availableFields.length"
+    class="session-statusbar"
+    :class="{ 'details-expanded': detailsExpanded }"
+    role="group"
+    aria-label="会话状态栏"
+  >
+    <template v-for="field in visibleFields" :key="field"
       ><template v-if="field === 'model'"
         ><button
           class="status-control model-control"
@@ -254,7 +273,7 @@ onBeforeUnmount(() => clearInterval(timer))
           <span v-if="thread.reasoningEffort">· {{ thread.reasoningEffort }}</span> ▾
         </button>
         <button
-          class="status-control"
+          class="status-control permission-control"
           aria-label="选择权限模式"
           :disabled="!connected || readOnly || !canChange"
           @click="open('permissions')"
@@ -279,6 +298,24 @@ onBeforeUnmount(() => clearInterval(timer))
         connected ? '● 已连接' : '○ 离线'
       }}</span></template
     >
+    <button
+      v-if="hasDetails"
+      type="button"
+      class="status-control status-toggle"
+      :aria-expanded="detailsExpanded"
+      :aria-label="detailsExpanded ? '收起会话状态' : '展开会话状态'"
+      :title="detailsExpanded ? '收起上下文、额度等信息' : '展开上下文、额度等信息'"
+      @click="toggleDetails"
+    >
+      {{ detailsExpanded ? '收起' : '状态' }}
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <path
+          :d="detailsExpanded ? 'm5 7 5 5 5-5' : 'm5 12 5-5 5 5'"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </button>
   </div>
   <div v-if="panel" class="modal-scrim" @click.self="panel = null">
     <section
@@ -463,13 +500,16 @@ onBeforeUnmount(() => clearInterval(timer))
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
-  padding: 8px 16px;
+  padding: 5px 12px;
   background: #f3f6fb;
   border-top: 1px solid #dce3ee;
   font-size: 12px;
   color: #46546c;
   min-height: 34px;
   flex-shrink: 0;
+}
+.session-statusbar:not(.details-expanded) {
+  flex-wrap: nowrap;
 }
 .status-control {
   border: 0;
@@ -480,12 +520,32 @@ onBeforeUnmount(() => clearInterval(timer))
   cursor: pointer;
   border-radius: 4px;
   max-width: 100%;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .status-control:hover {
   background: #e1e8f4;
+}
+.status-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+  flex: none;
+}
+.status-toggle svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.status-branch {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .status-link {
   margin-left: auto;
@@ -566,18 +626,22 @@ onBeforeUnmount(() => clearInterval(timer))
 }
 @media (max-width: 760px) {
   .session-statusbar {
-    gap: 4px;
-    padding: 5px 9px;
+    gap: 2px 4px;
+    padding: 1px max(5px, env(safe-area-inset-right)) max(2px, env(safe-area-inset-bottom))
+      max(5px, env(safe-area-inset-left));
     font-size: 11px;
   }
-  .status-branch {
-    display: none;
+  .status-control {
+    padding: 3px 4px;
   }
   .model-control {
-    max-width: 43%;
+    max-width: 50%;
+  }
+  .permission-control {
+    max-width: 44%;
   }
   .status-link {
-    display: none;
+    margin-inline-start: 0;
   }
 }
 </style>

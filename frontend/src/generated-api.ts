@@ -1614,6 +1614,8 @@ export interface components {
       }[]
       /** Pendingcount */
       pendingCount: number
+      /** Pendingkeys */
+      pendingKeys?: string[]
       /**
        * Pendinguncertain
        * @default false
@@ -1679,6 +1681,8 @@ export interface components {
       needsAttention: boolean
       /** Pendingcount */
       pendingCount: number
+      /** Pendingkeys */
+      pendingKeys?: string[]
       /**
        * Pendinguncertain
        * @default false
