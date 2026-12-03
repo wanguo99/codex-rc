@@ -8,8 +8,8 @@
     "dev": "vite",
     "typecheck": "vue-tsc --noEmit",
     "test:browser": "node tests/interaction.mjs",
-    "format:check": "prettier --check src tests scripts public/sw.js index.html vite.config.ts",
-    "format": "prettier --write src tests scripts public/sw.js index.html vite.config.ts",
+    "format:check": "prettier --check src tests scripts public/sw.js public/assets/boot.js index.html vite.config.ts",
+    "format": "prettier --write src tests scripts public/sw.js public/assets/boot.js index.html vite.config.ts",
     "api:generate": "openapi-typescript ../docs/api-v1.json -o src/generated-api.ts && openapi-typescript ../docs/api-v2.json -o src/generated-central-api.ts && prettier --write src/generated-api.ts src/generated-central-api.ts"
   },
   "dependencies": {

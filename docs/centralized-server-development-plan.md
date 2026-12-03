@@ -379,7 +379,7 @@ v2 使用 Pydantic 响应、生成 OpenAPI 和 TypeScript 类型，保留 detail
 
 ## 8. 分阶段开发计划
 
-以下为计划任务。实施进度见[阶段验证记录](central-development-validation.md)；M0–M1 已完成，M2 隔离开发验收通过（实际部署待授权联调），M3-01/02 内部基础见[初步实现记录](central-m3-foundation.md)，M3 总 Gate 及 M4–M8 尚待验证。估算为工程人日而非日历承诺，在 M2 POC 后按实际复杂度调整。
+以下为计划任务。实施进度见[阶段验证记录](central-development-validation.md)；M0–M1 已完成，M2 隔离开发验收通过（实际部署待授权联调），M3 的环境登记、凭证轮换与 SSH 验证已接入网页，M4 的多环境只读工作台已通过隔离验证。实际验收范围见 [M3 实现记录](central-m3-foundation.md) 及阶段验证记录。M5–M8 的目标化写操作、完整工作台和生产发布验收仍在后续计划中。估算为工程人日而非日历承诺，在 M2 POC 后按实际复杂度调整。
 
 | 阶段 | 目标 | 估算 | 依赖 |
 | --- | --- | --- | --- |

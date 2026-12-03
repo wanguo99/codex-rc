@@ -7,8 +7,27 @@ import { resolve } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
 import axe from 'axe-core'
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
+let invalidShell = false
+let assetProbes = 0
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost')
+  if (invalidShell && url.pathname === '/') {
+    res
+      .writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' })
+      .end('<html><body></body></html>')
+    return
+  }
+  if (url.pathname === '/assets/frp-recovery-test.js') {
+    assetProbes++
+    const broken = assetProbes === 1
+    res
+      .writeHead(200, {
+        'Content-Type': broken ? 'text/html' : 'application/javascript',
+        'Cache-Control': 'no-store',
+      })
+      .end(broken ? '<html>Gateway</html>' : '/* recovered */')
+    return
+  }
   const file = resolve(root, url.pathname === '/' ? 'index.html' : url.pathname.slice(1))
   if (!file.startsWith(root)) {
     res.writeHead(404).end()
@@ -2930,6 +2949,27 @@ try {
     'Central UI never calls local API',
   )
   await centralPage.close()
+  const entryTest = await browser.newPage({ serviceWorkers: 'block' })
+  let brokenEntry = 0
+  await entryTest.route('**/assets/index-*.js', async (route) => {
+    brokenEntry++
+    if (brokenEntry <= 2) await route.fulfill({ status: 502, body: 'Gateway temporarily unavailable' })
+    else await route.continue()
+  })
+  await entryTest.route('**/api/**', (route) =>
+    route.fulfill({
+      json:
+        new URL(route.request().url()).pathname === '/api/deployment'
+          ? { mode: 'central', apiVersion: 2, stage: 'M4' }
+          : { authenticated: false },
+    }),
+  )
+  await entryTest.goto(origin)
+  await entryTest.getByText('工作台入口加载失败，请重新加载。', { exact: true }).waitFor()
+  assert.equal(brokenEntry, 2, 'Entry module failure has one automatic retry')
+  await entryTest.getByRole('link', { name: '重新加载' }).click()
+  await entryTest.getByRole('heading', { name: '登录中心服务' }).waitFor()
+  await entryTest.close()
   const pwa = await browser.newPage()
   await pwa.goto(origin)
   const manifest = await pwa.evaluate(async () => await fetch('/manifest.webmanifest').then((r) => r.json()))
@@ -2947,6 +2987,23 @@ try {
     }
   })
   assert.deepEqual(pwaCheck, { cachedShell: true, cachedApi: false })
+  await pwa.waitForFunction(() => !!navigator.serviceWorker.controller)
+  const probe = await pwa.evaluate(async () => {
+    const path = '/assets/frp-recovery-test.js'
+    const first = await fetch(path)
+    const cache = await caches.open((await caches.keys()).find((k) => k.startsWith('codex-rc-static-')))
+    const poisoned = !!(await cache.match(path))
+    const next = await fetch(path)
+    return { status: first.status, poisoned, recovered: await next.text() }
+  })
+  assert.deepEqual(probe, { status: 502, poisoned: false, recovered: '/* recovered */' })
+  invalidShell = true
+  try {
+    await pwa.reload()
+    assert.equal(await pwa.title(), 'Codex RC', 'An empty 200 from a gateway keeps the last valid shell')
+  } finally {
+    invalidShell = false
+  }
   await pwa.close()
   console.log(
     'PASS: scanning, safe Markdown/code, history, saved thread paging/search/restore with same ID, copy thread ID and floating menu on desktop/mobile, groups/fold/hide/restore, quick keyboard approval without switching and automatic close, unread/read, question controls, pin persistence, mobile, model, quota, archive, explicit deletion, shared preferences, appearance, queue, workspace, attachments, child/goal, theme contrast, latest-message position, PWA shell',
