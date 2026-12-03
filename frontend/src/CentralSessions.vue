@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError, request } from './api'
 import ChatItem from './ChatItem.vue'
 import CentralControls from './CentralControls.vue'
+import { recentInputs, extendInputs } from './composerHistory'
 import CentralInteractions from './CentralInteractions.vue'
 import CentralLifecycle from './CentralLifecycle.vue'
 import {
@@ -232,6 +233,45 @@ type Preview = {
   confirmedAt?: number
 }
 const optimistic = ref<Preview[]>([])
+const inputHistory = computed(() =>
+  recentInputs(
+    history.value?.turns ?? [],
+    optimistic.value.filter((row) => row.state === 'confirmed').map((row) => row.text),
+  ),
+)
+async function loadInputHistory(initial: readonly string[], signal: AbortSignal) {
+  const row = selected.value
+  if (!row || reconnecting.value || archived.value) return [...initial]
+  return extendInputs(
+    initial,
+    history.value?.nextCursor ?? null,
+    async (cursor, pageSignal) => {
+      const data = await request<Transcript>(
+        targetPath(row.target) +
+          '/threads/' +
+          encodeURIComponent(row.thread.id) +
+          '/transcript?' +
+          new URLSearchParams({ archived: 'false', cursor }),
+        undefined,
+        'GET',
+        pageSignal,
+      )
+      if (
+        signal.aborted ||
+        selected.value?.target !== row.target ||
+        selected.value?.epoch !== row.epoch ||
+        selected.value.thread.id !== row.thread.id ||
+        data.targetId !== row.target ||
+        data.epoch !== row.epoch ||
+        data.threadId !== row.thread.id
+      )
+        throw new Error('会话已变化')
+      return data
+    },
+    signal,
+  )
+}
+
 const copied = ref(false)
 const reconnecting = ref(false),
   latestPending = ref(false)
@@ -1374,6 +1414,9 @@ onBeforeUnmount(() => {
           :revision="controlRevision"
           :loaded="selected.loaded"
           :draft="controlDraft"
+          :input-history="inputHistory"
+          :has-older-inputs="!!history?.nextCursor"
+          :load-input-history="loadInputHistory"
           :images="controlImages"
           @update-images="updateImages"
           :inline-interactions="!autoInteractionPopup"

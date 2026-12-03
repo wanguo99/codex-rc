@@ -739,18 +739,12 @@ pre {
   gap: 7px;
   margin: 8px 0 20px;
 }
-.pulse {
+.processing-dot {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: #638be4;
-  animation: pulse 1.4s ease infinite;
-}
-@keyframes pulse {
-  50% {
-    opacity: 0.3;
-    transform: scale(0.8);
-  }
 }
 .interaction-panel {
   display: flex;

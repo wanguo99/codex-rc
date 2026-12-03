@@ -1,9 +1,17 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { copyText } from './markdown'
+import { INPUT_HISTORY_LIMIT, mergeInputHistory } from './composerHistory'
 const draft = defineModel<string>({ required: true })
 const templates = defineModel<string[]>('templates', { required: true })
-const props = defineProps<{ disabled: boolean; placeholder: string; canSendTemplate: boolean }>()
+const props = defineProps<{
+  disabled: boolean
+  placeholder: string
+  canSendTemplate: boolean
+  inputHistory: string[]
+  loadInputHistory?: (initial: readonly string[], signal: AbortSignal) => Promise<string[]>
+  hasOlderInputs?: boolean
+}>()
 const emit = defineEmits<{ keydown: [KeyboardEvent]; sendTemplate: [text: string] }>()
 const area = ref<HTMLTextAreaElement | null>(null)
 const showTemplates = ref(false)
@@ -17,6 +25,136 @@ const pasteBusy = ref(false),
   cutBusy = ref(false),
   pasteNote = ref('')
 let mounted = true
+const historyPosition = ref(-1)
+const historySnapshot = ref<string[]>([])
+const historyNote = ref('')
+const historyLoading = ref(false)
+let historyAbort: AbortController | undefined
+let originalDraft: { text: string; start: number; end: number } | null = null
+let recalledText = ''
+let olderChecked = false
+
+function resetRecall() {
+  historyAbort?.abort()
+  historyAbort = undefined
+  historyLoading.value = false
+  historyPosition.value = -1
+  historySnapshot.value = []
+  historyNote.value = ''
+  originalDraft = null
+  recalledText = ''
+  olderChecked = false
+}
+function placeCaret(text: string, start = text.length, end = start) {
+  void nextTick(() => {
+    if (mounted && !props.disabled && draft.value === text && document.activeElement === area.value)
+      area.value?.setSelectionRange(start, end)
+  })
+}
+function showHistory(index: number) {
+  const text = historySnapshot.value[index]
+  if (text === undefined) return
+  historyPosition.value = index
+  recalledText = text
+  draft.value = text
+  historyNote.value = ''
+  placeCaret(text)
+}
+function restoreDraft() {
+  const saved = originalDraft
+  resetRecall()
+  if (!saved) return
+  draft.value = saved.text
+  placeCaret(saved.text, saved.start, saved.end)
+}
+async function olderInputs() {
+  if (!props.loadInputHistory || !props.hasOlderInputs || olderChecked || historyLoading.value) return
+  olderChecked = true
+  const ctl = (historyAbort = new AbortController())
+  historyLoading.value = true
+  const prior = draft.value
+  try {
+    const entries = await props.loadInputHistory(historySnapshot.value, ctl.signal)
+    if (ctl.signal.aborted || !mounted || props.disabled || draft.value !== prior) return
+    historySnapshot.value = mergeInputHistory(historySnapshot.value, entries)
+    if (historyPosition.value + 1 < historySnapshot.value.length) showHistory(historyPosition.value + 1)
+    else historyNote.value = '没有更早的可用输入'
+  } catch {
+    if (!ctl.signal.aborted && draft.value === prior) {
+      historyNote.value = '历史输入读取失败，可再次尝试'
+      olderChecked = false
+    }
+  } finally {
+    if (historyAbort === ctl) {
+      historyAbort = undefined
+      historyLoading.value = false
+      if (historyPosition.value < 0 && !historySnapshot.value.length) originalDraft = null
+    }
+  }
+}
+function composerKey(event: KeyboardEvent) {
+  const input = area.value
+  const browsing = historyPosition.value >= 0
+  if (
+    input &&
+    !props.disabled &&
+    !event.isComposing &&
+    event.keyCode !== 229 &&
+    !event.shiftKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.metaKey &&
+    input.selectionStart === input.selectionEnd
+  ) {
+    if (event.key === 'Escape' && (browsing || historyLoading.value)) {
+      event.preventDefault()
+      event.stopPropagation()
+      restoreDraft()
+      return
+    }
+    if (event.key === 'ArrowDown' && (browsing || historyLoading.value)) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (historyLoading.value) {
+        historyAbort?.abort()
+        historyAbort = undefined
+        historyLoading.value = false
+        olderChecked = false
+      }
+      if (historyPosition.value <= 0) restoreDraft()
+      else showHistory(historyPosition.value - 1)
+      return
+    }
+    if (event.key === 'ArrowUp' && (browsing || !draft.value.slice(0, input.selectionStart).includes('\n'))) {
+      if (!browsing && !historyLoading.value) {
+        historySnapshot.value = props.inputHistory.slice(0, INPUT_HISTORY_LIMIT)
+        olderChecked = false
+        if (!historySnapshot.value.length && !props.hasOlderInputs) {
+          emit('keydown', event)
+          return
+        }
+        originalDraft = { text: draft.value, start: input.selectionStart, end: input.selectionEnd }
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      if (historyLoading.value) return
+      if (historyPosition.value + 1 < historySnapshot.value.length) showHistory(historyPosition.value + 1)
+      else if (historySnapshot.value.length < INPUT_HISTORY_LIMIT) void olderInputs()
+      return
+    }
+  }
+  emit('keydown', event)
+}
+watch(draft, (value) => {
+  if (originalDraft && value !== (historyPosition.value >= 0 ? recalledText : originalDraft.text))
+    resetRecall()
+})
+watch(
+  () => props.disabled,
+  (disabled) => {
+    if (disabled) resetRecall()
+  },
+)
 function resize() {
   const el = area.value
   if (!el) return
@@ -37,6 +175,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   mounted = false
+  historyAbort?.abort()
   window.removeEventListener('resize', resize)
 })
 async function pasteText() {
@@ -190,9 +329,14 @@ function apply(text: string) {
       rows="1"
       :disabled="disabled"
       :placeholder="placeholder"
-      @keydown="emit('keydown', $event)"
+      title="↑/↓ 翻阅最近 10 条历史输入，↓ 返回草稿；多行输入从首行开始翻阅"
+      @input="resetRecall"
+      @keydown="composerKey"
     />
     <p v-if="pasteNote" class="muted small paste-note" role="status">{{ pasteNote }}</p>
+    <p v-if="historyLoading || historyNote" class="muted small paste-note" role="status">
+      {{ historyLoading ? '正在读取历史输入…' : historyNote }}
+    </p>
     <div class="composer-bottom" role="group" aria-label="消息输入工具">
       <button
         type="button"
@@ -232,7 +376,10 @@ function apply(text: string) {
         提示词 <span class="composer-mark" aria-hidden="true">↑</span>
       </button>
       <div class="composer-send-actions">
-        <span v-if="draft.length" class="muted small draft-count">{{ draft.length }} 字</span>
+        <span v-if="historyPosition >= 0" class="muted small draft-count" aria-live="polite"
+          >历史 {{ historyPosition + 1 }}/{{ historySnapshot.length }}</span
+        >
+        <span v-else-if="draft.length" class="muted small draft-count">{{ draft.length }} 字</span>
         <slot name="send" />
       </div>
     </div>

@@ -38,6 +38,7 @@ import {
 } from './api'
 import ChatItem from './ChatItem.vue'
 import ComposerInput from './ComposerInput.vue'
+import { recentInputs, extendInputs } from './composerHistory'
 import PasswordChangeForm from './PasswordChangeForm.vue'
 import AttachmentPreview from './AttachmentPreview.vue'
 import QuickActions from './QuickActions.vue'
@@ -769,6 +770,30 @@ const canDraft = computed(() =>
     !linkRecovering.value,
   ),
 )
+const inputHistory = computed(() =>
+  recentInputs(
+    [
+      ...historyPrefix.value,
+      ...(visibleTurns.value.length ? visibleTurns.value : (current.value?.turns ?? [])),
+    ],
+    currentOutgoing.value.filter((row) => row.acceptedAt && !row.error).map((row) => row.plainText),
+  ),
+)
+async function loadInputHistory(initial: readonly string[], signal: AbortSignal) {
+  const id = selected.value,
+    generation = transcriptGeneration
+  if (!id || !sameTranscript(id, generation)) return [...initial]
+  return extendInputs(
+    initial,
+    historyCursor.value,
+    async (cursor, pageSignal) => {
+      const page = await api<HistoryPage>(transcriptPath(id, cursor), undefined, pageSignal)
+      if (!sameTranscript(id, generation)) throw new Error('会话已变化')
+      return page
+    },
+    signal,
+  )
+}
 const hasOlder = computed(
   () => historyReady.value && Boolean(historyCursor.value || historyPrefix.value.length),
 )
@@ -3184,7 +3209,7 @@ function queuedDone(text: string) {
                   :cached-count="block.turn.cachedActivityCount"
                 />
                 <div v-if="block.last && block.turn.status === 'inProgress'" class="working">
-                  <span class="pulse"></span> Codex 正在处理…
+                  <span class="processing-dot" aria-hidden="true"></span> Codex 正在处理…
                 </div>
                 <div
                   v-else-if="
@@ -3286,11 +3311,14 @@ function queuedDone(text: string) {
             hidden
             @change="addImages"
           /><ComposerInput
-            :key="current.id"
+            :key="JSON.stringify([state.epoch, current.id])"
             v-model="draft"
             v-model:templates="templates"
             :disabled="!canDraft"
             :can-send-template="canSend"
+            :input-history="inputHistory"
+            :has-older-inputs="!!historyCursor"
+            :load-input-history="loadInputHistory"
             @send-template="send"
             :placeholder="
               current.needsAttention ? '等待交互后发送 · Shift+Enter 换行' : 'Enter 发送 · Shift+Enter 换行'

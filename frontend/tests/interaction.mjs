@@ -783,7 +783,14 @@ try {
                 {
                   id: 'old',
                   status: 'completed',
-                  items: [{ id: 'old-m', type: 'agentMessage', text: 'Earlier fixture message' }],
+                  items: [
+                    ...Array.from({ length: 11 }, (_, n) => ({
+                      id: 'fixture-input-' + n,
+                      type: 'userMessage',
+                      text: 'Earlier input ' + (n + 1),
+                    })),
+                    { id: 'old-m', type: 'agentMessage', text: 'Earlier fixture message' },
+                  ],
                 },
               ],
               nextCursor: null,
@@ -1219,6 +1226,35 @@ try {
   await page.getByRole('button', { name: '关闭消息查找' }).click()
   const templateInput = page.getByLabel('会话消息输入')
   await assertComposerToolbar()
+  // History recall is read-only, lazy, limited to ten distinct inputs, and
+  // keeps the draft and timeline intact.
+  await templateInput.fill('unsent history draft')
+  await templateInput.press('ArrowUp')
+  assert.equal(await templateInput.inputValue(), '测试提示词')
+  assert.equal(transcriptCalls.length, requestsBeforeSearch)
+  await templateInput.press('ArrowUp')
+  await page.waitForFunction(
+    () => document.querySelector('[aria-label="会话消息输入"]')?.value === 'Earlier input 11',
+  )
+  assert.equal(transcriptCalls.length, requestsBeforeSearch + 1)
+  for (let i = 0; i < 12; i++) await templateInput.press('ArrowUp')
+  assert.equal(await templateInput.inputValue(), 'Earlier input 3')
+  assert.equal(await page.getByText('Earlier fixture message', { exact: true }).count(), 0)
+  for (let i = 0; i < 10; i++) await templateInput.press('ArrowDown')
+  assert.equal(await templateInput.inputValue(), 'unsent history draft')
+  assert.equal(templateSends.length, 0)
+  await templateInput.fill('first line\nsecond line')
+  await templateInput.evaluate((el) => el.setSelectionRange(el.value.length, el.value.length))
+  await templateInput.press('ArrowUp')
+  assert.equal(await templateInput.inputValue(), 'first line\nsecond line')
+  await templateInput.evaluate((el) =>
+    el.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowUp', isComposing: true, bubbles: true, cancelable: true }),
+    ),
+  )
+  assert.equal(await templateInput.inputValue(), 'first line\nsecond line')
+  await templateInput.fill('')
+
   const promptToggle = page.getByRole('button', { name: '常用提示词', exact: true })
   const picker = page.getByRole('dialog', { name: '常用提示词', exact: true })
   const promptChoice = picker.getByRole('button', { name: 'Fixture reusable prompt', exact: true })
@@ -1241,6 +1277,11 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('.outgoing-message').length === 0)
   assert.equal(await templateInput.inputValue(), '')
   assert.deepEqual(templateSends, [{ path: '/api/v1/threads/one/messages', text: 'Fixture reusable prompt' }])
+  await templateInput.press('ArrowUp')
+  assert.equal(await templateInput.inputValue(), 'Fixture reusable prompt')
+  await templateInput.press('ArrowDown')
+  assert.equal(await templateInput.inputValue(), '')
+
   // Selecting a template sends a separate message without changing the current draft.
   await templateInput.fill('前后')
   await templateInput.evaluate((el) => el.setSelectionRange(1, 1))
@@ -2314,6 +2355,9 @@ try {
   assert.equal(await page.getByText('发送中…', { exact: true }).count(), 0)
   const created = threads.find((t) => t.id === 'created-fixture')
   const createdTurn = created.turns[0]
+  const processingDot = page.locator('.working .processing-dot')
+  await processingDot.waitFor()
+  assert.equal(await processingDot.evaluate((el) => getComputedStyle(el).animationName), 'none')
   // A same-text prompt from the terminal is not the browser's optimistic row.
   createdTurn.items.push({ id: 'terminal-steer', type: 'userMessage', text: 'Steer fixture' })
   invalidate()
@@ -3846,6 +3890,17 @@ try {
   await centralPage.getByText('central manual fixture', { exact: true }).waitFor()
   await centralPage.locator('.catalog-messages .outgoing-message').waitFor({ state: 'detached' })
   assert.equal(await centralComposer.inputValue(), '')
+  const writesBeforeRecall = centralWrites.length
+  await centralComposer.fill('central history draft')
+  await centralComposer.press('ArrowUp')
+  assert.equal(await centralComposer.inputValue(), 'central manual fixture')
+  await centralComposer.press('ArrowUp')
+  assert.equal(await centralComposer.inputValue(), 'central reusable prompt')
+  await centralComposer.press('ArrowDown')
+  assert.equal(await centralComposer.inputValue(), 'central manual fixture')
+  await centralComposer.press('ArrowDown')
+  assert.equal(await centralComposer.inputValue(), 'central history draft')
+  assert.equal(centralWrites.length, writesBeforeRecall)
   await centralComposer.fill('central unknown fixture')
   await controls.getByRole('button', { name: '补充', exact: true }).click()
   await controls.getByText('操作结果尚未确认，请核对原终端。', { exact: true }).waitFor()
@@ -3906,6 +3961,22 @@ try {
   resolveCentral('west', 'west-approval')
   await centralPopup.waitFor({ state: 'detached' })
   await westQuick.waitFor({ state: 'detached' })
+  peerMessages.west.push({
+    id: 'west-history-prompt',
+    type: 'userMessage',
+    text: 'west terminal input',
+    startedAtMs: Date.now(),
+  })
+  invalidateCentral()
+  await centralPage.getByRole('button', { name: /共享 ID 会话.*west/ }).click()
+  await centralPage.getByText('west terminal input', { exact: true }).waitFor()
+  await centralComposer.waitFor()
+  await centralComposer.press('ArrowUp')
+  assert.equal(await centralComposer.inputValue(), 'west terminal input')
+  await centralComposer.press('ArrowDown')
+  assert.equal(await centralComposer.inputValue(), '')
+  await centralPage.getByRole('button', { name: /共享 ID 会话.*east/ }).click()
+  await centralPage.getByText('east latest fixture', { exact: true }).waitFor()
   // An arriving mobile popup focuses the selected button but never sends on focus.
   await centralPage.setViewportSize({ width: 320, height: 700 })
   peerPending.east = [approvalFixture('east-popup')]

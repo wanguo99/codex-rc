@@ -18,6 +18,9 @@ const props = defineProps<{
   revision: number
   loaded: boolean | null
   draft: string
+  inputHistory: string[]
+  hasOlderInputs: boolean
+  loadInputHistory: (initial: readonly string[], signal: AbortSignal) => Promise<string[]>
   images: string[]
   inlineInteractions?: boolean
 }>()
@@ -405,6 +408,9 @@ onBeforeUnmount(() => {
           v-model:templates="templates"
           :disabled="!thread.canSend || blocked"
           :can-send-template="canSend"
+          :input-history="inputHistory"
+          :has-older-inputs="hasOlderInputs"
+          :load-input-history="loadInputHistory"
           :placeholder="thread.needsAttention ? '等待交互后发送' : 'Enter 发送 · Shift+Enter 换行'"
           @send-template="send"
           @keydown="composerKey"
