@@ -2334,19 +2334,19 @@ function queuedDone(text: string) {
           <div v-if="layoutChoiceVisible" class="session-view-toggle" role="group" aria-label="会话显示方式">
             <button
               type="button"
-              :aria-pressed="appearance.sessionLayout === 'directory'"
-              title="按工作目录显示"
-              @click="appearance.sessionLayout = 'directory'"
-            >
-              按目录
-            </button>
-            <button
-              type="button"
               :aria-pressed="appearance.sessionLayout === 'flat'"
               title="不分组，平铺全部会话"
               @click="appearance.sessionLayout = 'flat'"
             >
               不分组
+            </button>
+            <button
+              type="button"
+              :aria-pressed="appearance.sessionLayout === 'directory'"
+              title="按工作目录显示"
+              @click="appearance.sessionLayout = 'directory'"
+            >
+              按目录
             </button>
           </div>
           <button

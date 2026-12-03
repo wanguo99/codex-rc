@@ -12,6 +12,7 @@ export interface Appearance {
 }
 export const STATUS_FIELDS: StatusField[] = ['model', 'git', 'context', 'quota', 'connection']
 const KEY = 'codex-rc.appearance.v1'
+const LAYOUT_VERSION = 2
 export function defaults(): Appearance {
   return {
     theme: 'system',
@@ -20,7 +21,7 @@ export function defaults(): Appearance {
     renderAllMessages: false,
     readingMode: 'text',
     railExpanded: false,
-    sessionLayout: 'directory',
+    sessionLayout: 'flat',
     sessionSort: 'recent',
   }
 }
@@ -36,7 +37,12 @@ export function loadAppearance(): Appearance {
       renderAllMessages: data.renderAllMessages === true,
       readingMode: ['text', 'summary', 'manual'].includes(data.readingMode) ? data.readingMode : 'text',
       railExpanded: data.railExpanded === true,
-      sessionLayout: data.sessionLayout === 'flat' ? 'flat' : 'directory',
+      // The previous release saved the directory default even without a user choice.
+      // Migrate those legacy values once; subsequent explicit choices persist.
+      sessionLayout:
+        data.sessionLayoutVersion === LAYOUT_VERSION && data.sessionLayout === 'directory'
+          ? 'directory'
+          : 'flat',
       sessionSort: data.sessionSort === 'oldest' ? 'oldest' : 'recent',
     }
   } catch {
@@ -45,7 +51,7 @@ export function loadAppearance(): Appearance {
 }
 export function saveAppearance(value: Appearance) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(value))
+    localStorage.setItem(KEY, JSON.stringify({ ...value, sessionLayoutVersion: LAYOUT_VERSION }))
   } catch {
     /* storage unavailable */
   }

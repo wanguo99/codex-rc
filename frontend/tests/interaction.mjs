@@ -873,6 +873,30 @@ try {
     throw error
   }
   await row('Saved session alpha').waitFor()
+  const layoutToggle = page.getByRole('group', { name: '会话显示方式' })
+  assert.deepEqual(
+    (await layoutToggle.getByRole('button').allTextContents()).map((label) => label.trim()),
+    ['不分组', '按目录'],
+  )
+  assert.equal(
+    await layoutToggle.getByRole('button', { name: '不分组' }).getAttribute('aria-pressed'),
+    'true',
+  )
+  assert.equal(await page.locator('.folder-header').count(), 0)
+  // Old versions auto-saved a directory layout without indicating user choice.
+  await page.evaluate(() => {
+    const key = 'codex-rc.appearance.v1'
+    const value = JSON.parse(localStorage.getItem(key) || '{}')
+    delete value.sessionLayoutVersion
+    localStorage.setItem(key, JSON.stringify({ ...value, sessionLayout: 'directory' }))
+  })
+  await page.reload()
+  await row('Saved session alpha').waitFor()
+  assert.equal(
+    await layoutToggle.getByRole('button', { name: '不分组' }).getAttribute('aria-pressed'),
+    'true',
+  )
+  assert.equal(await page.locator('.folder-header').count(), 0)
   assert.equal(await page.locator('.thread-row').count(), 3)
   assert.equal(resumeCount, 0)
   assert.equal(await row('Saved session alpha').count(), 1)
@@ -1319,6 +1343,7 @@ try {
     page.locator('.folder-section').filter({ has: page.locator('.folder-name[title="' + path + '"]') })
   const teamFolder = folderByPath(teamPath)
   const historyFolder = folderByPath(historyPath)
+  await layoutToggle.getByRole('button', { name: '按目录' }).click()
   await teamFolder.waitFor()
   await historyFolder.waitFor()
   assert.equal(await teamFolder.locator('.thread-entry').count(), 3)
@@ -1349,7 +1374,6 @@ try {
   await page.getByRole('button', { name: '折叠全部目录' }).click()
   await row('Session two').waitFor({ state: 'detached' })
   await waitingFolder.locator('.folder-pending').waitFor()
-  const layoutToggle = page.getByRole('group', { name: '会话显示方式' })
   const timeSort = page.getByRole('button', { name: /按最后一次输入时间排序/ })
   await layoutToggle.getByRole('button', { name: '不分组' }).click()
   await row('Session two').waitFor()
@@ -1593,6 +1617,12 @@ try {
   await timeSort.click()
   await layoutToggle.getByRole('button', { name: '按目录' }).click()
   await teamFolder.waitFor()
+  await page.reload()
+  await teamFolder.waitFor()
+  assert.equal(
+    await layoutToggle.getByRole('button', { name: '按目录' }).getAttribute('aria-pressed'),
+    'true',
+  )
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-desktop.png' })
   await page.setViewportSize({ width: 390, height: 844 })
