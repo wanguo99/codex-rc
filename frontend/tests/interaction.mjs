@@ -2673,6 +2673,7 @@ try {
   let centralUser = null
   let centralFailure = false
   const centralCalls = []
+  let proposal = null
   const centralUsers = [
     { id: 'admin-fixture', username: 'fixture-admin', platformRole: 'admin', enabled: true, createdAt: 1 },
     { id: 'member-fixture', username: 'fixture-member', platformRole: 'user', enabled: true, createdAt: 1 },
@@ -2719,7 +2720,16 @@ try {
               ]
             : [],
       }
-    else if (path === '/api/v2/admin/users' && centralUser?.platformRole === 'admin') {
+    else if (path === '/api/v2/approved-bindings' && centralUser) data = { items: [] }
+    else if (path === '/api/v2/environment-requests' && centralUser) {
+      if (req.method() === 'POST') {
+        proposal = { id: 'fixture-proposal', ...req.postDataJSON() }
+        data = { requestId: proposal.id, approvalId: null }
+      } else data = { items: proposal ? [proposal] : [] }
+    } else if (path === '/api/v2/environment-requests/fixture-proposal' && req.method() === 'DELETE') {
+      proposal = null
+      data = { accepted: true }
+    } else if (path === '/api/v2/admin/users' && centralUser?.platformRole === 'admin') {
       if (req.method() === 'POST') {
         const body = req.postDataJSON()
         assert.equal(body.password, 'synthetic-new-fixture')
@@ -2761,6 +2771,16 @@ try {
   assert.equal(await centralPage.getByRole('button', { name: '用户管理' }).count(), 0)
   await centralPage.setViewportSize({ width: 320, height: 700 })
   assert.equal(await centralPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await centralPage.getByRole('button', { name: '添加运行环境' }).click()
+  await centralPage.getByLabel('环境名称').fill('测试设备')
+  await centralPage.getByLabel('主机 IP').fill('192.0.2.20')
+  await centralPage.getByLabel('Linux 用户').fill('fixture')
+  await centralPage.getByLabel('Codex Socket 绝对路径').fill('/fixture/control.sock')
+  await centralPage.getByRole('button', { name: '提交登记' }).click()
+  await centralPage.getByText('测试设备', { exact: true }).waitFor()
+  await centralPage.getByRole('button', { name: '取消登记' }).click()
+  await centralPage.getByText('测试设备', { exact: true }).waitFor({ state: 'detached' })
+  assert.ok(!centralCalls.some((path) => path.endsWith('/connect')), 'Enrollment never starts SSH')
   await centralPage.getByRole('button', { name: '可信设备' }).click()
   await centralPage.getByRole('button', { name: '撤销' }).waitFor()
   centralFailure = true

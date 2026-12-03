@@ -320,6 +320,16 @@ def init_central() -> int:
 
 
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    provisioning = ("approve-target", "revoke-target", "init-vault")
+    if argv and argv[0] in provisioning:
+        from .central.provision import provision
+
+        try:
+            return provision(argv)
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            print(str(exc) if isinstance(exc, ValueError) else type(exc).__name__, file=sys.stderr)
+            return 1
     parser = argparse.ArgumentParser(prog="codex-rc", description="Manage only the Codex RC user service.")
     parser.add_argument(
         "action",
@@ -335,6 +345,7 @@ def main(argv=None):
             "version",
             "uninstall",
             "init-central",
+            *provisioning,
         ],
     )
     parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[2])

@@ -8,7 +8,7 @@ from uuid import uuid4
 import asyncssh
 
 from .repository import CentralIdentity, CentralRepository
-from .ssh_connector import ApprovedSSHBinding
+from .ssh_connector import ApprovedSSHBinding, SSHEndpoint
 
 
 class TargetRegistry:
@@ -55,12 +55,76 @@ class TargetRegistry:
             "targetId": row["target_id"],
         }
 
+    @staticmethod
+    def label(value: str) -> str:
+        value = value.strip()
+        if not 1 <= len(value) <= 120 or any(ord(c) < 32 for c in value):
+            raise ValueError("Invalid environment label")
+        return value
+
+    def request(self, identity: CentralIdentity, label: str, endpoint: SSHEndpoint):
+        label = self.label(label)
+        with self.repo.db(write=True) as conn:
+            self.require_active(conn, identity, recent=True)
+            fields = (
+                identity.workspace_id,
+                identity.user_id,
+                endpoint.address,
+                endpoint.port,
+                endpoint.username,
+                endpoint.socket_path,
+            )
+            match = "workspace_id=? AND user_id=? AND address=? AND port=? AND linux_user=? AND socket_path=?"
+            approved = conn.execute(
+                f"SELECT id FROM approved_bindings WHERE enabled=1 AND {match}", fields
+            ).fetchone()
+            if approved:
+                return {"approvalId": approved["id"], "requestId": None}
+            existing = conn.execute(f"SELECT id FROM environment_requests WHERE {match}", fields).fetchone()
+            if existing:
+                return {"approvalId": None, "requestId": existing["id"]}
+            if (
+                conn.execute(
+                    "SELECT COUNT(*) FROM environment_requests WHERE user_id=?", (identity.user_id,)
+                ).fetchone()[0]
+                >= 100
+            ):
+                raise ValueError("Request capacity reached")
+            ident = str(uuid4())
+            conn.execute(
+                """INSERT INTO environment_requests
+                (workspace_id,user_id,address,port,linux_user,socket_path,label,id,created_at) VALUES (?,?,?,?,?,?,?,?,?)""",
+                (*fields, label, ident, time()),
+            )
+            return {"approvalId": None, "requestId": ident}
+
+    def requests(self, identity: CentralIdentity):
+        with self.repo.db() as conn:
+            self.require_active(conn, identity)
+            return [
+                dict(row)
+                for row in conn.execute(
+                    """SELECT id,label,address,port,linux_user AS linuxUser,socket_path AS socketPath
+                FROM environment_requests WHERE user_id=? AND workspace_id=? ORDER BY created_at,id""",
+                    (identity.user_id, identity.workspace_id),
+                )
+            ]
+
+    def cancel_request(self, identity: CentralIdentity, ident: str):
+        with self.repo.db(write=True) as conn:
+            self.require_active(conn, identity, recent=True)
+            if not conn.execute(
+                "DELETE FROM environment_requests WHERE user_id=? AND workspace_id=? AND id=?",
+                (identity.user_id, identity.workspace_id, ident),
+            ).rowcount:
+                raise KeyError("Request unavailable")
+
     def approve(self, user_id: str, label: str, binding: ApprovedSSHBinding) -> str:
         """Only for a trusted local provisioning workflow. Never a Web request."""
-        label = label.strip()
-        if not 1 <= len(label) <= 120 or any(ord(c) < 32 for c in label):
-            raise ValueError("Invalid approval label")
-        key = asyncssh.import_public_key(binding.host_public_key).export_public_key().decode().strip()
+        label = self.label(label)
+        key = " ".join(
+            asyncssh.import_public_key(binding.host_public_key).export_public_key().decode().split()[:2]
+        )
         with self.repo.db(write=True) as conn:
             workspace = conn.execute(
                 """SELECT w.id FROM workspaces w JOIN users u ON u.id=w.owner_id
@@ -69,10 +133,25 @@ class TargetRegistry:
             ).fetchone()
             if not workspace:
                 raise KeyError("User unavailable")
+            existing = conn.execute(
+                """SELECT * FROM approved_bindings WHERE enabled=1 AND socket_path=?
+                AND ((address=? AND port=?) OR substr(host_key,1,80)=?)""",
+                (binding.socket_path, binding.address, binding.port, key),
+            ).fetchone()
+            if existing:
+                if (
+                    existing["user_id"] == user_id
+                    and existing["address"] == binding.address
+                    and existing["port"] == binding.port
+                    and existing["linux_user"] == binding.username
+                    and existing["host_key"][:80] == key
+                ):
+                    return existing["id"]
+                raise ValueError("Destination already has an active binding")
             if (
-                conn.execute("SELECT COUNT(*) FROM approved_bindings WHERE user_id=?", (user_id,)).fetchone()[
-                    0
-                ]
+                conn.execute(
+                    "SELECT COUNT(*) FROM approved_bindings WHERE user_id=? AND enabled=1", (user_id,)
+                ).fetchone()[0]
                 >= 100
             ):
                 raise ValueError("Approval capacity reached")
@@ -90,6 +169,18 @@ class TargetRegistry:
                     binding.socket_path,
                     key,
                     time(),
+                ),
+            )
+            conn.execute(
+                """DELETE FROM environment_requests WHERE workspace_id=? AND user_id=? AND
+                address=? AND port=? AND linux_user=? AND socket_path=?""",
+                (
+                    workspace["id"],
+                    user_id,
+                    binding.address,
+                    binding.port,
+                    binding.username,
+                    binding.socket_path,
                 ),
             )
             return ident

@@ -69,6 +69,59 @@ class RegistryVaultTests(unittest.TestCase):
         self.assertEqual(TargetRegistry(reopened).available(ident), [])
         self.assertEqual(reopened.targets(ident, target)[0]["status"], "unconfigured")
 
+    def test_exact_reapproval_and_conflicting_source_aliases(self):
+        first = self.registry.approve(self.alice.user_id, "one", self.binding)
+        self.assertEqual(self.registry.approve(self.alice.user_id, "two", self.binding), first)
+        for conflict in (
+            self.binding,
+            replace(self.binding, address="192.0.2.33"),
+            replace(self.binding, username="other"),
+        ):
+            with self.assertRaises(ValueError):
+                self.registry.approve(self.bob.user_id, "conflict", conflict)
+        self.registry.revoke(first)
+        self.assertNotEqual(self.registry.approve(self.bob.user_id, "new", self.binding), first)
+
+    def test_v3_ambiguous_bindings_disabled_on_upgrade(self):
+        path = self.root / "v3.db"
+        with patch("codex_rc.central.repository.SCHEMA_VERSION", 3):
+            old = CentralRepository(path)
+        alice = old.bootstrap_admin("fixture-user", HASH)
+        bob = old.create_user("fixture-other", HASH)
+        key = self.binding.host_public_key.strip()
+        with old.db(write=True) as conn:
+            for user in (alice, bob):
+                workspace = conn.execute(
+                    "SELECT id FROM workspaces WHERE owner_id=?", (user["id"],)
+                ).fetchone()[0]
+                target = "t-" + user["id"]
+                conn.execute(
+                    "INSERT INTO targets VALUES (?,?,?,'ssh','unconfigured',0)", (target, workspace, "old")
+                )
+                conn.execute(
+                    "INSERT INTO approved_bindings VALUES (?,?,?,?,?,?,?,?,?,1,?,0)",
+                    (
+                        user["id"],
+                        workspace,
+                        user["id"],
+                        "old",
+                        self.binding.address,
+                        22,
+                        "fixture",
+                        self.binding.socket_path,
+                        key + " " + user["id"],
+                        target,
+                    ),
+                )
+        reopened = CentralRepository(path)
+        with reopened.db() as conn:
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM approved_bindings WHERE enabled=1").fetchone()[0], 0
+            )
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM targets WHERE status='disabled'").fetchone()[0], 2
+            )
+
     def test_approvals_are_immutable_and_owner_scoped(self):
         approval = self.registry.approve(self.alice.user_id, "approved fixture", self.binding)
         self.assertEqual([v["id"] for v in self.registry.available(self.alice)], [approval])
@@ -203,7 +256,9 @@ class RegistryVaultTests(unittest.TestCase):
 
     def test_revocation_and_db_relationships(self):
         approval, target = self.link(self.alice)
-        other, _ = self.link(self.alice, "fixture other")
+        other, _ = self.link(
+            self.alice, "fixture other", replace(self.binding, socket_path="/fixture/other.sock")
+        )
         vault = self.vault()
         vault.generate(self.alice, target, 0)
         with self.assertRaises(sqlite3.IntegrityError), self.repo.db(write=True) as conn:

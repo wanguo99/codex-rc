@@ -1,6 +1,6 @@
 # M3 目标批准与凭证库基础（开发中）
 
-本记录仅描述 M3-01/02 已实现的内部基础。Web 连接、目标页面、真实目标登记、凭证导入接口及运行态控制仍未开放，本阶段总 Gate 尚未关闭。
+M3 已接入环境登记、核准与认领。以下记录区分已交付的入口和仍待验证的运行态。
 
 ## 已实现
 
@@ -11,9 +11,9 @@
 
 ## 仍待实现（M3 Gate）
 
-- 受信本机批准清单的正式维护命令与安全运营流程；只有从该清单获取不可变批准引用才允许用户绑定目标。
+- 可信本机维护命令及登记页面已交付，操作步骤见 README 的中心模式章节。
 - 目标及凭证 v2 DTO、Web 页面、近期身份确认流程；实际密码临时传递与专用公钥授权/轮换工作流、操作审计、目标配置修订及错误展示。
 - 连接、断开、禁用的状态机，资源限额、撤权取消正在运行的连接、失败/断线的有限重试策略；将 RuntimeSupervisor 接入已授权 registry。尚未建立任何真实远端连接，不能提前开放会话查询或写操作。
 - M4 同 ID 双目标隔离和运行态授权 Gate、后续真实授权目标部署验证，M7 备份/轮换/恢复及独立审查。
 
-新增测试 `tests/test_registry_vault.py` 全为临时库和本地生成的合成 key。可执行 `PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -p test_registry_vault.py -v`。未修改真实配置、未登记实际环境；尚未将内部 registry/vault 挂载到 HTTP 路由或实际运行进程。
+新增测试 `tests/test_registry_vault.py` 全为临时库和本地生成的合成 key。可执行 `PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -p test_registry_vault.py -v`。未修改真实配置、未登记实际环境；registry 已接入环境登记和认领路由。

@@ -100,3 +100,37 @@ class DeploymentView(BaseModel):
 class HealthView(BaseModel):
     status: str
     mode: Literal["central"]
+
+
+class EnvironmentBody(StrictBody):
+    label: str = Field(min_length=1, max_length=120)
+    address: str = Field(min_length=1, max_length=45)
+    port: int = Field(ge=1, le=65535)
+    linuxUser: str = Field(min_length=1, max_length=64)
+    socketPath: str = Field(min_length=2, max_length=107)
+
+
+class EnvironmentRequestView(EnvironmentBody):
+    id: str
+
+
+class EnvironmentRequestList(BaseModel):
+    items: list[EnvironmentRequestView]
+
+
+class EnrollmentResult(BaseModel):
+    requestId: str | None
+    approvalId: str | None
+
+
+class ApprovalView(EnvironmentRequestView):
+    hostFingerprint: str
+    targetId: str | None
+
+
+class ApprovalList(BaseModel):
+    items: list[ApprovalView]
+
+
+class ClaimBody(StrictBody):
+    approvalId: str = Field(min_length=1, max_length=64)

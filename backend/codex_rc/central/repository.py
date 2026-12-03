@@ -14,7 +14,7 @@ from uuid import uuid4
 from .config import private_file, validate_private_dir
 
 APPLICATION_ID = 0x43524332
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -88,6 +88,28 @@ MIGRATIONS = {
             FOREIGN KEY(target_id,binding_id,workspace_id,user_id) REFERENCES approved_bindings(target_id,id,workspace_id,user_id),
             FOREIGN KEY(workspace_id,target_id,user_id) REFERENCES target_grants(workspace_id,target_id,user_id)
         )""",
+    ),
+    4: (
+        """CREATE TABLE environment_requests (
+            id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, user_id TEXT NOT NULL,
+            label TEXT NOT NULL, address TEXT NOT NULL, port INTEGER NOT NULL,
+            linux_user TEXT NOT NULL, socket_path TEXT NOT NULL, created_at REAL NOT NULL,
+            FOREIGN KEY(workspace_id,user_id) REFERENCES memberships(workspace_id,user_id),
+            UNIQUE(workspace_id,user_id,address,port,linux_user,socket_path)
+        )""",
+        # Ed25519 wire keys have a fixed 68-character base64 encoding. Ignore
+        # optional OpenSSH comments when matching v3 records without changing
+        # the immutable binding used as authenticated data by the vault.
+        """CREATE TEMP TABLE ambiguous_approvals AS SELECT a.id FROM approved_bindings a
+            JOIN approved_bindings b ON a.id != b.id AND a.socket_path=b.socket_path AND
+            ((a.address=b.address AND a.port=b.port) OR substr(a.host_key,1,80)=substr(b.host_key,1,80))
+            WHERE a.enabled=1 AND b.enabled=1""",
+        """UPDATE targets SET status='disabled' WHERE id IN
+            (SELECT target_id FROM approved_bindings JOIN ambiguous_approvals USING(id))""",
+        "UPDATE approved_bindings SET enabled=0 WHERE id IN (SELECT id FROM ambiguous_approvals)",
+        "DROP TABLE ambiguous_approvals",
+        "CREATE UNIQUE INDEX binding_endpoint ON approved_bindings(address,port,socket_path) WHERE enabled=1",
+        "CREATE UNIQUE INDEX binding_host_socket ON approved_bindings(substr(host_key,1,80),socket_path) WHERE enabled=1",
     ),
 }
 

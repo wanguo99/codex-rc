@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EnvironmentEnrollment from './EnvironmentEnrollment.vue'
 import RememberLogin from './RememberLogin.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
@@ -302,10 +303,11 @@ onBeforeUnmount(() => {
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <template v-if="tab === 'targets'">
         <h2>运行环境</h2>
-        <p class="muted small">
-          中心认证与授权基础已就绪。SSH 连接和会话管理将在后续阶段开放，当前不会连接任何远端或本机 Codex
-          后台。
-        </p>
+        <EnvironmentEnrollment
+          :key="session.deviceId ?? ''"
+          @changed="loadTab"
+          @fail="failure($event, generation)"
+        />
         <div v-for="target in targets" :key="target.id" class="central-row">
           <strong>{{ target.label }}</strong><span class="muted small"
             >{{ target.kind === 'ssh' ? '远程环境' : '本机环境' }} ·

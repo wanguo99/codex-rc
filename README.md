@@ -19,7 +19,7 @@ Codex RC（Remote Control）是一个面向 Linux 的自托管 Codex CLI Web 远
 
 ## 下一阶段开发规划
 
-长期支持两种显式启动模式：`--mode local`（当前 Linux 用户直连）和 `--mode central`（中心服务）。当前已实现 M1 中心账户、独立数据库、个人工作区、目标元数据授权及账户/设备管理页面；M2 已完成内部传输适配和隔离 SSH/实际 Codex 二进制只读 POC；M3 已开始内部目标批准与加密凭证库基础开发；中心模式尚不开放远程连接或会话操作，现有 local 能力不变。两种形态均无需 sudo，后续中心模式将独立 Web 用户认证与目标 Linux SSH 认证解耦并复用会话管理内核。详细设计及实际完成情况见 [中心服务化开发方案](docs/centralized-server-development-plan.md) 和 [阶段验证记录](docs/central-development-validation.md)。以下架构和会话功能说明适用于 local 模式。
+长期支持两种显式启动模式：`--mode local`（当前 Linux 用户直连）和 `--mode central`（中心服务）。当前已实现 M1 中心账户、独立数据库、个人工作区、目标元数据授权及账户/设备管理页面；M2 已完成内部传输适配和隔离 SSH/实际 Codex 二进制只读 POC；M3 已支持个人 SSH 环境登记、受信本机核准和网页认领；中心模式尚不开放远程连接或会话操作，现有 local 能力不变。两种形态均无需 sudo，后续中心模式将独立 Web 用户认证与目标 Linux SSH 认证解耦并复用会话管理内核。详细设计及实际完成情况见 [中心服务化开发方案](docs/centralized-server-development-plan.md) 和 [阶段验证记录](docs/central-development-validation.md)。以下架构和会话功能说明适用于 local 模式。
 
 ## 架构
 
@@ -102,7 +102,7 @@ remotePort = 6201
 
 实际会话页面与控制接口必须启用认证，并通过可信私网或 HTTPS 访问。FRP 传输层 TLS 不等于浏览器端 HTTPS，不允许通过未加密的公网 HTTP 传输 Codex 会话和交互数据。
 
-## 中心模式（M1 开发预览）
+## 中心模式（开发预览）
 
 个人工作区、手动添加 SSH 环境、连接验证与会话隔离的目标规格见[账户与运行环境设计](docs/central-account-environments.md)。
 
@@ -114,7 +114,18 @@ scripts/codex-rc init-central
 
 没有默认账号或密码，中心会话摘要密钥与 local 口令独立。使用受信任 HTTPS 证书及私有密钥文件（`CODEX_RC_TLS_CERT`、`CODEX_RC_TLS_KEY`，缺省为中心目录中的 `tls.crt`、`tls.key`），配置 `CODEX_RC_ORIGINS` 后，可在独立部署环境运行 `PYTHONPATH=backend .venv/bin/python -m codex_rc --mode central`。中心模式不接受 local 的 `CODEX_RC_AUTH_MODE` 配置，不自动导入旧登录设备或原生 Codex 数据。默认仍仅监听 `127.0.0.1:6201`；不要与现有 local 服务同时占用端口，也不应在当前开发机擅自切换运行模式。
 
-中心 API 使用 [v2 OpenAPI](docs/api-v2.json)，仅提供 Web 认证、个人工作区、授权目标元数据和设备/账号管理。平台管理员不是其他用户的目标管理员；不挂载 v1 会话接口、SSH 连接或任意 RPC。中心账户使用 Argon2id 密码哈希、安全 Cookie、登录限流和可撤销设备会话。M2 内部传输与隔离验收见 [传输选型与 POC](docs/central-m2-transport.md)，[M3 基础记录](docs/central-m3-foundation.md)说明内部批准/凭证库进展，连接管理与多环境会话功能在 M3–M5 按验收门槛开发。
+中心账户使用 Argon2id 密码哈希、HTTPS Cookie、登录限流和可撤销的浏览器设备。新用户登录后可以在“运行环境 → 添加运行环境”填写主机 IP、端口、Linux 用户和 Codex 控制 Socket 的绝对路径。提交后可以查看或取消本人的待核准申请。登记不会联系该地址。
+
+部署者从可信渠道核实目标主机公钥、登录用户和实际 Socket 归属，再以中心服务的系统账号运行以下命令。参数中的 IP、账号和路径均为示例。输出的批准 ID 用于撤销。
+
+```sh
+scripts/codex-rc approve-target --user alice --label lab --address 192.0.2.10 --port 22 \
+  --linux-user coder --socket-path /srv/codex/app-server-control/app-server-control.sock \
+  --host-key-file ./verified-host-ed25519.pub
+scripts/codex-rc revoke-target APPROVAL_ID
+```
+
+所有者刷新登记状态后点击“添加已核准环境”。已有精确匹配的登记会直接加入本人的环境列表。一个实际 Codex 控制 Socket 只分配给一名 RC 用户；部署者须核对路径别名和转发地址。同一地址或同一主机公钥下的相同 Socket 路径发生冲突时，数据库拒绝再次分配。旧 v3 库中的冲突绑定在升级后停用，需重新核实归属。环境接口见 [v2 OpenAPI](docs/api-v2.json)，传输和凭证库细节见 [M2 验证](docs/central-m2-transport.md) 和 [M3 实现记录](docs/central-m3-foundation.md)。
 
 ## 开发与运行
 

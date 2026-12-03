@@ -120,6 +120,52 @@ class CentralWebTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         return response
 
+    def test_private_registration_approval_and_repeat_claim(self):
+        import asyncssh
+        from codex_rc.central.registry import TargetRegistry
+        from codex_rc.central.ssh_connector import ApprovedSSHBinding
+
+        a, b = self.client(), self.client()
+        self.login(a, "fixture-alice")
+        self.login(b, "fixture-bob")
+        body = dict(
+            label="New environment",
+            address="192.0.2.42",
+            port=22,
+            linuxUser="fixture",
+            socketPath="/fixture/control.sock",
+        )
+        path = "/api/v2/environment-requests"
+        proposed = a.post(path, json=body, headers=HEADERS).json()
+        self.assertIsNone(proposed["approvalId"])
+        self.assertEqual(a.post(path, json=body, headers=HEADERS).json(), proposed)
+        self.assertEqual(len(a.get(path).json()["items"]), 1)
+        self.assertEqual(b.get(path).json()["items"], [])
+        self.assertEqual(b.delete(path + "/" + proposed["requestId"], headers=HEADERS).status_code, 404)
+        self.assertEqual(a.post(path, json={**body, "linuxUser": "root"}, headers=HEADERS).status_code, 422)
+        registry = TargetRegistry(self.repo)
+        binding = ApprovedSSHBinding(
+            body["address"],
+            22,
+            "fixture",
+            body["socketPath"],
+            asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode(),
+        )
+        approval = registry.approve(self.alice["id"], body["label"], binding)
+        self.assertEqual(a.get(path).json()["items"], [])
+        self.assertEqual(a.post(path, json=body, headers=HEADERS).json()["approvalId"], approval)
+        self.assertEqual(b.get("/api/v2/approved-bindings").json()["items"], [])
+        self.assertEqual(a.get("/api/v2/approved-bindings").json()["items"][0]["id"], approval)
+        claim = dict(approvalId=approval)
+        self.assertEqual(b.post("/api/v2/targets", json=claim, headers=HEADERS).status_code, 404)
+        result = a.post("/api/v2/targets", json=claim, headers=HEADERS).json()
+        self.assertEqual(result["label"], body["label"])
+        self.assertEqual(a.post("/api/v2/targets", json=claim, headers=HEADERS).json(), result)
+        self.assertEqual(
+            a.post("/api/v2/targets", json={**claim, "address": "192.0.2.77"}, headers=HEADERS).status_code,
+            422,
+        )
+
     def test_isolation_and_mode_boundary(self):
         a, b, admin = self.client(), self.client(), self.client()
         self.assertEqual(a.get("/api/deployment").json()["mode"], "central")
@@ -142,7 +188,7 @@ class CentralWebTests(unittest.TestCase):
         self.assertEqual(
             a.post("/api/v2/targets/" + self.target_a + "/connect", json={}, headers=HEADERS).status_code, 404
         )
-        self.assertEqual(a.post("/api/v2/targets", json={}, headers=HEADERS).status_code, 405)
+        self.assertEqual(a.post("/api/v2/targets", json={}, headers=HEADERS).status_code, 422)
         self.assertEqual(
             a.get("/api/v2/targets", headers={"X-User-Id": self.bob["id"]}).json()["items"][0]["id"],
             self.target_a,

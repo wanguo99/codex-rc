@@ -27,14 +27,13 @@ logging.getLogger("asyncssh").setLevel(logging.CRITICAL + 1)
 
 
 @dataclass(frozen=True)
-class ApprovedSSHBinding:
-    """Exact, separately approved identity and destination, not a user proposal."""
+class SSHEndpoint:
+    """Canonical address, login and Unix socket used for exact matching."""
 
     address: str
     port: int
     username: str
     socket_path: str
-    host_public_key: str
 
     def __post_init__(self):
         address = ipaddress.ip_address(self.address)
@@ -62,6 +61,14 @@ class ApprovedSSHBinding:
             or any(ord(char) < 32 for char in self.socket_path)
         ):
             raise ValueError("Invalid approved Unix socket path")
+
+
+@dataclass(frozen=True)
+class ApprovedSSHBinding(SSHEndpoint):
+    host_public_key: str
+
+    def __post_init__(self):
+        super().__post_init__()
         key = asyncssh.import_public_key(self.host_public_key)
         if key.get_algorithm() != "ssh-ed25519":
             raise ValueError("M2 requires an explicitly approved Ed25519 host key")

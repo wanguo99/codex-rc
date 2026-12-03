@@ -17,6 +17,8 @@ from ..schemas import ErrorResponse, AuthResponse, AcceptedResponse
 from ..static_assets import PublicAssets
 from .auth import CentralAuth, REMEMBER_SECONDS
 from .config import CentralConfig
+from .environments import install_environment_routes
+from .registry import TargetRegistry
 from .repository import CentralRepository, CentralIdentity
 from .schemas import (
     LoginBody,
@@ -117,6 +119,14 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
     async def database_error(request, exc):
         return error(503, "中心数据服务暂不可用。")
 
+    @app.exception_handler(KeyError)
+    async def missing_object(request, exc):
+        return error(404, "运行环境或登记记录不可用。")
+
+    @app.exception_handler(PermissionError)
+    async def changed_identity(request, exc):
+        return error(403, "授权已变化，请重新登录。")
+
     def require(request: Request, *, admin=False, recent=False) -> CentralIdentity:
         identity = auth.identity(request.cookies.get(COOKIE))
         if not identity:
@@ -131,7 +141,7 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
     @app.get("/api/deployment", response_model=DeploymentView, include_in_schema=False)
     @app.get("/api/v2/deployment", response_model=DeploymentView)
     async def deployment():
-        return {"mode": "central", "apiVersion": 2, "stage": "M1"}
+        return {"mode": "central", "apiVersion": 2, "stage": "M3"}
 
     @app.get("/api/v2/health/live", response_model=HealthView)
     async def live():
@@ -271,7 +281,7 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
         except KeyError:
             raise HTTPException(404, "运行环境不可用。") from None
 
-    # M1 intentionally has no remote connection, RPC, target creation or WS endpoint.
+    install_environment_routes(app, TargetRegistry(repo), require)
     if (config.frontend / "assets").is_dir():
         app.mount("/assets", PublicAssets(directory=config.frontend / "assets"), name="assets")
 
