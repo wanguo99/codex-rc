@@ -1,0 +1,170 @@
+"""Private backup/restore rehearsal and independent user-service setup."""
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from time import time
+from unittest.mock import patch
+from contextlib import redirect_stdout
+from io import StringIO
+
+from fastapi import HTTPException
+
+from codex_rc.cli import main, root_path, unit_name, unit_text
+from codex_rc.central.auth import CentralAuth
+from codex_rc.central.budget import ReadBudget
+from codex_rc.central.backup import backup_central, inspect_database, stage_restore, verify_backup
+from codex_rc.central.config import initialize_private_directory
+from codex_rc.central.registry import TargetRegistry
+from codex_rc.central.repository import CentralIdentity, CentralRepository, SCHEMA_VERSION
+from codex_rc.central.vault import CredentialVault, initialize_vault_key
+
+
+class PrivateBackupTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name)
+        initialize_private_directory(self.root)
+        self.repo = CentralRepository(self.root / "central.sqlite3")
+        self.user = self.repo.bootstrap_admin("fixture-admin", "synthetic-hash")
+        self.vault_key = initialize_vault_key(TargetRegistry(self.repo), self.root)
+        CredentialVault(TargetRegistry(self.repo), self.vault_key)
+        self.repo.add_placeholder(self.user["id"], "Synthetic environment", "ssh")
+
+    def test_snapshot_and_restore_rehearsal_preserve_live_data(self):
+        with self.repo.db() as before:
+            count = before.execute("SELECT COUNT(*) FROM targets").fetchone()[0]
+        snapshot = backup_central(self.root)
+        self.assertEqual(verify_backup(snapshot, self.root / "backup-key"), SCHEMA_VERSION)
+        self.assertEqual(inspect_database(snapshot / "central.sqlite3"), (SCHEMA_VERSION, True))
+        self.assertEqual(snapshot.stat().st_mode & 0o777, 0o700)
+        self.assertTrue(all(p.stat().st_mode & 0o077 == 0 for p in snapshot.iterdir()))
+        self.assertEqual(
+            {p.name for p in snapshot.iterdir()}, {"central.sqlite3", "key-envelope", "manifest.json"}
+        )
+        with self.repo.db() as after:
+            self.assertEqual(after.execute("SELECT COUNT(*) FROM targets").fetchone()[0], count)
+
+    def test_restore_stages_only_new_directory_and_revokes_browser_sessions(self):
+        self.repo.issue(self.user["id"], "synthetic-hash", "fixture-digest", time() + 600)
+        snapshot = backup_central(self.root)
+        recovered = self.root / "staged-recovery"
+        stage_restore(snapshot, recovered, self.root / "backup-key")
+        restored = CentralRepository(recovered / "central.sqlite3")
+        self.assertIsNotNone(self.repo.identity("fixture-digest"))
+        self.assertIsNone(restored.identity("fixture-digest"))
+        self.assertTrue(restored.has_admin())
+        with self.assertRaises(FileExistsError):
+            stage_restore(snapshot, recovered, self.root / "backup-key")
+        self.assertTrue(restored.has_admin())
+
+    def test_missing_tampered_and_nonprivate_keys_fail_closed(self):
+        snapshot = backup_central(self.root)
+        key = self.root / "backup-key"
+        original = key.read_bytes()
+        key.write_bytes(b"x" * 32)
+        with self.assertRaises(ValueError):
+            verify_backup(snapshot, self.root / "backup-key")
+        key.write_bytes(original)
+        key.chmod(0o644)
+        with self.assertRaises(ValueError):
+            verify_backup(snapshot, self.root / "backup-key")
+        self.assertTrue(self.repo.has_admin())
+
+    def test_wrong_vault_key_never_creates_usable_backup(self):
+        (self.root / "vault-key").write_bytes(b"x" * 32)
+        with self.assertRaises(ValueError):
+            backup_central(self.root)
+        self.assertEqual(list((self.root / "backups").iterdir()), [])
+
+    def test_cli_requires_explicit_central_and_no_changes_for_dry_run(self):
+        with patch.dict(os.environ, {"CODEX_RC_CENTRAL_DIR": str(self.root)}, clear=False):
+            with redirect_stdout(StringIO()):
+                self.assertEqual(main(["backup", "--mode", "central", "--dry-run"]), 0)
+            self.assertFalse((self.root / "backups").exists())
+            with redirect_stdout(StringIO()):
+                self.assertEqual(main(["backup", "--mode", "central"]), 0)
+            snapshot = next((self.root / "backups").iterdir())
+            with redirect_stdout(StringIO()):
+                self.assertEqual(
+                    main(["verify-backup", "--mode", "central", "--backup-dir", str(snapshot)]), 0
+                )
+
+
+class DeploymentModeTests(unittest.TestCase):
+    def test_independent_units_directories_and_modes(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"XDG_DATA_HOME": tmp}):
+            local, central = root_path(), root_path("central")
+            self.assertNotEqual(local, central)
+            self.assertEqual(unit_name(), "codex-rc.service")
+            self.assertEqual(unit_name("central"), "codex-rc-central.service")
+            self.assertIn("--mode local", unit_text(local))
+            self.assertIn("--mode central", unit_text(central, mode="central"))
+            self.assertIn("/central/service.env", unit_text(central, mode="central"))
+        with patch.dict(os.environ, {"CODEX_RC_MODE": "local"}):
+            self.assertEqual(main(["doctor", "--mode", "central"]), 1)
+
+    def test_per_user_request_budget_cannot_be_bypassed_by_multiple_devices(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = CentralRepository(Path(tmp) / "central.sqlite3")
+            auth = CentralAuth(repo, b"x" * 32)
+            users = [
+                CentralIdentity("fixture-owner", "fixture", "member", "workspace", f"device-{i}", time())
+                for i in range(4)
+            ]
+            for identity in users[:3]:
+                for _ in range(600):
+                    auth.limit(identity)
+            with self.assertRaises(HTTPException) as limited:
+                auth.limit(users[-1])
+            self.assertEqual(limited.exception.status_code, 429)
+            # A different account is not starved by this owner's request budget.
+            auth.limit(CentralIdentity("other-owner", "fixture2", "member", "workspace2", "other", time()))
+
+    def test_read_budget_is_shared_and_released(self):
+        budget = ReadBudget()
+        for target in ("a", "b", "c"):
+            for _ in range(4):
+                budget.acquire("owner", target)
+        with self.assertRaises(HTTPException):
+            budget.acquire("owner", "new")
+        with self.assertRaises(HTTPException):
+            budget.acquire("different", "a")
+        budget.acquire("different", "d")
+        budget.release("owner", "a")
+        budget.acquire("owner", "new")
+        for target, count in list(budget.targets.items()):
+            owner = "different" if target == "d" else "owner"
+            for _ in range(count):
+                budget.release(owner, target)
+        self.assertEqual(budget.targets, {})
+        self.assertEqual(budget.owners, {})
+
+
+class RpcResourceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_disconnect_during_send_consumes_orphaned_response_exception(self):
+        import asyncio
+        from codex_rc.rpc import AppServer
+
+        rpc = AppServer(None, lambda *_: None)
+        errors = []
+        loop = asyncio.get_running_loop()
+        old_handler = loop.get_exception_handler()
+        loop.set_exception_handler(lambda _, context: errors.append(context))
+        try:
+
+            async def interrupted_send(*args, **kwargs):
+                for waiter in rpc.waiters.values():
+                    waiter.set_exception(ConnectionError("fixture disconnect"))
+                raise ConnectionError("fixture send failed")
+
+            rpc.send = interrupted_send
+            with self.assertRaises(ConnectionError):
+                await rpc.request("fixture", {})
+            await asyncio.sleep(0)
+            self.assertEqual(rpc.waiters, {})
+            self.assertEqual(errors, [])
+        finally:
+            loop.set_exception_handler(old_handler)

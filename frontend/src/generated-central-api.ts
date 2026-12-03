@@ -192,6 +192,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v2/diagnostics': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Diagnostics */
+    get: operations['diagnostics_api_v2_diagnostics_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v2/environment-requests': {
     parameters: {
       query?: never
@@ -1214,6 +1231,43 @@ export interface components {
       /** Items */
       items: components['schemas']['CatalogGroup'][]
     }
+    /** CentralDiagnostics */
+    CentralDiagnostics: {
+      /** Activeconnections */
+      activeConnections: number
+      /**
+       * Connectionlimit
+       * @default 4
+       */
+      connectionLimit: number
+      /**
+       * Eventstreamlimit
+       * @default 12
+       */
+      eventStreamLimit: number
+      /** Eventstreams */
+      eventStreams: number
+      /** Inflightreads */
+      inFlightReads: number
+      /**
+       * Mode
+       * @default central
+       * @constant
+       */
+      mode: 'central'
+      /**
+       * Readlimit
+       * @default 12
+       */
+      readLimit: number
+      /**
+       * Requestlimitperminute
+       * @default 1800
+       */
+      requestLimitPerMinute: number
+      /** Targets */
+      targets: components['schemas']['TargetDiagnostics'][]
+    }
     /** CentralPushView */
     CentralPushView: {
       /** Available */
@@ -2086,6 +2140,23 @@ export interface components {
       thread: components['schemas']['ThreadSummary']
       /** Threadid */
       threadId: string
+    }
+    /** TargetDiagnostics */
+    TargetDiagnostics: {
+      /** Inflightreads */
+      inFlightReads: number
+      /**
+       * Readlimit
+       * @default 4
+       */
+      readLimit: number
+      /**
+       * State
+       * @enum {string}
+       */
+      state: 'online' | 'offline' | 'connecting' | 'failed' | 'unavailable'
+      /** Targetid */
+      targetId: string
     }
     /** TargetList */
     TargetList: {
@@ -3587,6 +3658,116 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['AcceptedResponse']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  diagnostics_api_v2_diagnostics_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CentralDiagnostics']
         }
       }
       /** @description Bad Request */

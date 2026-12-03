@@ -140,6 +140,13 @@ class AppServer:
             return await asyncio.wait_for(f, timeout)
         finally:
             self.waiters.pop(request_id, None)
+            # A connection may close while send() is still awaiting its lock.
+            # Consume the orphaned response exception without changing the
+            # transport failure returned to the caller.
+            if not f.done():
+                f.cancel()
+            elif not f.cancelled():
+                f.exception()
             if not f.done():
                 f.cancel()
 

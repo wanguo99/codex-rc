@@ -280,6 +280,8 @@ codex-rc update --source <本地源码仓库>
 codex-rc rollback
 ```
 
+安装工具支持显式 `--mode local` 和 `--mode central`（后者独立服务 codex-rc-central.service、6202、独立发布目录和配置），对应命令参见 [双模式运维与安全](docs/central-m7-operations.md)。中心提供私有加密备份、独立恢复密钥、隔离恢复演练及仅本用户可见的脱敏诊断。
+
 安装不会停止现有开发服务、共享 Codex Daemon 或 FRPC；若 6201 已占用，`start` 明确失败。配置仍由私有目录及可选 `~/.config/codex-rc/service.env` 管理。构建版本在 `$XDG_DATA_HOME/codex-rc/releases`（默认 XDG 用户路径），更新前备份 RC 私有数据库，切换失败尽可能还原旧版本。`uninstall --yes` 只移除受管理的 RC 服务注册，保留私有数据。实际安装及生产迁移需另行明确进行，不与当前开发服务同时争抢端口。
 
 ## 候选版本（1.0.0-rc.3）

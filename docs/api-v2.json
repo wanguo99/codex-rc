@@ -424,6 +424,63 @@
         "title": "CatalogView",
         "type": "object"
       },
+      "CentralDiagnostics": {
+        "properties": {
+          "activeConnections": {
+            "title": "Activeconnections",
+            "type": "integer"
+          },
+          "connectionLimit": {
+            "default": 4,
+            "title": "Connectionlimit",
+            "type": "integer"
+          },
+          "eventStreamLimit": {
+            "default": 12,
+            "title": "Eventstreamlimit",
+            "type": "integer"
+          },
+          "eventStreams": {
+            "title": "Eventstreams",
+            "type": "integer"
+          },
+          "inFlightReads": {
+            "title": "Inflightreads",
+            "type": "integer"
+          },
+          "mode": {
+            "const": "central",
+            "default": "central",
+            "title": "Mode",
+            "type": "string"
+          },
+          "readLimit": {
+            "default": 12,
+            "title": "Readlimit",
+            "type": "integer"
+          },
+          "requestLimitPerMinute": {
+            "default": 1800,
+            "title": "Requestlimitperminute",
+            "type": "integer"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/TargetDiagnostics"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "targets",
+          "activeConnections",
+          "inFlightReads",
+          "eventStreams"
+        ],
+        "title": "CentralDiagnostics",
+        "type": "object"
+      },
       "CentralPushView": {
         "properties": {
           "available": {
@@ -2989,6 +3046,41 @@
         "title": "TargetDetails",
         "type": "object"
       },
+      "TargetDiagnostics": {
+        "properties": {
+          "inFlightReads": {
+            "title": "Inflightreads",
+            "type": "integer"
+          },
+          "readLimit": {
+            "default": 4,
+            "title": "Readlimit",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "online",
+              "offline",
+              "connecting",
+              "failed",
+              "unavailable"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "targetId": {
+            "title": "Targetid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "targetId",
+          "state",
+          "inFlightReads"
+        ],
+        "title": "TargetDiagnostics",
+        "type": "object"
+      },
       "TargetList": {
         "properties": {
           "items": {
@@ -5267,6 +5359,124 @@
           }
         },
         "summary": "Revoke Device"
+      }
+    },
+    "/api/v2/diagnostics": {
+      "get": {
+        "operationId": "diagnostics_api_v2_diagnostics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CentralDiagnostics"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Diagnostics"
       }
     },
     "/api/v2/environment-requests": {

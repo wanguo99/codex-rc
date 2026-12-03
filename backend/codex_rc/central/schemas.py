@@ -210,3 +210,22 @@ class GenerateKey(StrictBody):
 class RegisterPublicKey(StrictBody):
     method: Literal["public_only"]
     publicKey: str = Field(min_length=1, max_length=2048)
+
+
+class TargetDiagnostics(BaseModel):
+    targetId: str
+    state: Literal["online", "offline", "connecting", "failed", "unavailable"]
+    inFlightReads: int
+    readLimit: int = 4
+
+
+class CentralDiagnostics(BaseModel):
+    mode: Literal["central"] = "central"
+    targets: list[TargetDiagnostics]
+    activeConnections: int
+    connectionLimit: int = 4
+    inFlightReads: int
+    readLimit: int = 12
+    eventStreams: int
+    eventStreamLimit: int = 12
+    requestLimitPerMinute: int = 1800

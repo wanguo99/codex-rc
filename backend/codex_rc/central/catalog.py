@@ -130,17 +130,14 @@ class ScopedCursor:
 
 
 def install_catalog_routes(app, connections, require, key):
-    inflight = {}
+    budget = app.state.read_budget
 
     @asynccontextmanager
     async def read(owner, target):
         with connections.registry.repo.db() as db:
             connections.registry.require_active(db, owner)
             connections.registry.owned(db, owner, target)
-        # Bound expensive upstream reads per target and across the process.
-        if inflight.get(target, 0) >= 4 or sum(inflight.values()) >= 32:
-            raise HTTPException(429, "环境读取请求过多，请稍候。")
-        inflight[target] = inflight.get(target, 0) + 1
+        budget.acquire(owner.user_id, target)
         try:
             entry = connections.reader(owner, target)
             epoch = entry.manager.epoch
@@ -153,9 +150,7 @@ def install_catalog_routes(app, connections, require, key):
         except (ConnectionError, TimeoutError, RpcError):
             raise TargetReadUnavailable() from None
         finally:
-            inflight[target] -= 1
-            if not inflight[target]:
-                del inflight[target]
+            budget.release(owner.user_id, target)
 
     async def page(owner, target, cursor, search, archived):
         async with read(owner, target) as entry:
@@ -506,6 +501,8 @@ def install_catalog_routes(app, connections, require, key):
 def install_catalog_events(app, connections, auth, cookie, origins):
     """Coalesced target invalidations. Browser reads each private HTTP view afresh."""
     watchers = {}
+    user_watchers = {}
+    app.state.central_user_watchers = user_watchers
 
     @app.websocket("/api/v2/events")
     async def events(ws: WebSocket):
@@ -519,10 +516,16 @@ def install_catalog_events(app, connections, auth, cookie, origins):
         if protocols and protocols != ["codex-rc-v2", "device." + device]:
             await ws.close(code=1008)
             return
-        if sum(watchers.values()) >= 64 or watchers.get(device, 0) >= 4:
+        user_id = owner.user_id
+        if (
+            sum(watchers.values()) >= 64
+            or watchers.get(device, 0) >= 4
+            or user_watchers.get(user_id, 0) >= 12
+        ):
             await ws.close(code=1013)
             return
         watchers[device] = watchers.get(device, 0) + 1
+        user_watchers[user_id] = user_watchers.get(user_id, 0) + 1
         incoming = None
         try:
             await ws.accept(subprotocol="codex-rc-v2" if protocols else None)
@@ -572,3 +575,6 @@ def install_catalog_events(app, connections, auth, cookie, origins):
             watchers[device] -= 1
             if not watchers[device]:
                 del watchers[device]
+            user_watchers[user_id] -= 1
+            if not user_watchers[user_id]:
+                del user_watchers[user_id]

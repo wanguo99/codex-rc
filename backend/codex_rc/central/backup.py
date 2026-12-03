@@ -1,0 +1,256 @@
+"""Private central snapshots and restoration rehearsal; never overwrites live state."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+import tempfile
+from base64 import b64decode, b64encode
+from contextlib import closing
+from pathlib import Path
+from time import monotonic, time, time_ns
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+from .config import central_directory, private_file, read_key, validate_private_dir
+from .registry import TargetRegistry
+from .repository import APPLICATION_ID, SCHEMA_VERSION, CentralRepository
+from .vault import CredentialVault, read_vault_key
+
+
+def _digest(path: Path) -> str:
+    private_file(path)
+    with path.open("rb") as src:
+        return hashlib.file_digest(src, "sha256").hexdigest()
+
+
+def _write_private(dest: Path, value: bytes):
+    fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "wb") as target:
+        target.write(value)
+        target.flush()
+        os.fsync(target.fileno())
+
+
+def _copy_private(source: Path, dest: Path):
+    private_file(source)
+    fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "wb") as target, source.open("rb") as src:
+        shutil.copyfileobj(src, target)
+        target.flush()
+        os.fsync(target.fileno())
+
+
+def _fsync_dir(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def inspect_database(path: Path) -> tuple[int, bool]:
+    path = path.absolute()
+    private_file(path)
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
+        if db.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID:
+            raise ValueError("Not a central database.")
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if not 1 <= version <= SCHEMA_VERSION:
+            raise ValueError("Unsupported central database schema.")
+        if db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+            raise ValueError("Database integrity check failed.")
+        if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            raise ValueError("Database foreign key check failed.")
+        has_vault = bool(
+            db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='vault_metadata'").fetchone()
+            and db.execute("SELECT 1 FROM vault_metadata WHERE id=1").fetchone()
+        )
+        return version, has_vault
+
+
+def verify_vault_key(database: Path, directory: Path):
+    with closing(sqlite3.connect(database.absolute().as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
+        row = db.execute("SELECT nonce,key_check FROM vault_metadata WHERE id=1").fetchone()
+    if row is None:
+        raise ValueError("Vault marker is missing.")
+    try:
+        if (
+            AESGCM(read_vault_key(directory)).decrypt(row[0], row[1], b"codex-rc:vault-check")
+            != b"codex-rc:vault-key:v1"
+        ):
+            raise ValueError()
+    except (InvalidTag, TypeError, ValueError):
+        raise ValueError("Vault key authentication failed.") from None
+
+
+def _recovery_key(directory: Path, backups: Path) -> bytes:
+    path = directory / "backup-key"
+    if not path.exists():
+        if any((item / "manifest.json").exists() for item in backups.iterdir() if item.is_dir()):
+            raise ValueError("Existing encrypted backup requires its original recovery key.")
+        _write_private(path, os.urandom(32))
+        _fsync_dir(directory)
+    return read_key(path)
+
+
+def _aad(version: int, database_digest: str):
+    return f"codex-rc:central-backup:v1:{version}:{database_digest}".encode()
+
+
+def _unpack(directory: Path, recovery_key: Path):
+    directory = directory.absolute()
+    validate_private_dir(directory)
+    manifest_path = directory / "manifest.json"
+    private_file(manifest_path)
+    if manifest_path.stat().st_size > 65536:
+        raise ValueError("Invalid backup manifest.")
+    manifest = json.loads(manifest_path.read_text())
+    if not isinstance(manifest, dict):
+        raise ValueError("Invalid backup manifest.")
+    files = manifest.get("files", {})
+    if (
+        not isinstance(files, dict)
+        or set(files) != {"central.sqlite3", "key-envelope"}
+        or manifest.get("format") != 1
+    ):
+        raise ValueError("Invalid backup manifest.")
+    for name, digest in files.items():
+        if _digest(directory / name) != digest:
+            raise ValueError("Backup checksum mismatch.")
+    original_version, has_vault = inspect_database(directory / "central.sqlite3")
+    if original_version != manifest.get("schema"):
+        raise ValueError("Backup schema mismatch.")
+    envelope = directory / "key-envelope"
+    if envelope.stat().st_size > 4096:
+        raise ValueError("Invalid recovery envelope.")
+    value = envelope.read_bytes()
+    try:
+        keys = json.loads(
+            AESGCM(read_key(recovery_key)).decrypt(
+                value[:12], value[12:], _aad(original_version, files["central.sqlite3"])
+            )
+        )
+        required = {"session-key"}
+        if not isinstance(keys, dict) or set(keys) not in (required, required | {"vault-key"}):
+            raise ValueError()
+        if has_vault and "vault-key" not in keys:
+            raise ValueError()
+        decoded = {name: b64decode(key, validate=True) for name, key in keys.items()}
+        if any(len(key) != 32 for key in decoded.values()):
+            raise ValueError()
+    except (InvalidTag, ValueError, TypeError, OSError):
+        raise ValueError("Backup recovery key or envelope is invalid.") from None
+    return original_version, decoded
+
+
+def _restore_private(directory, root, keys):
+    _copy_private(directory / "central.sqlite3", root / "central.sqlite3")
+    for name, key in keys.items():
+        _write_private(root / name, key)
+    read_key(root / "session-key")
+    repo = CentralRepository(root / "central.sqlite3")
+    if "vault-key" in keys:
+        CredentialVault(TargetRegistry(repo), read_vault_key(root))
+    version, _ = inspect_database(root / "central.sqlite3")
+    if version != SCHEMA_VERSION or not repo.has_admin():
+        raise ValueError("Backup cannot restore a usable administrator database.")
+    return repo
+
+
+def verify_backup(directory: Path, recovery_key: Path | None = None) -> int:
+    """Rehearse restoring into a fresh private directory, never live state."""
+    recovery_key = recovery_key or central_directory() / "backup-key"
+    original_version, keys = _unpack(directory, recovery_key)
+    with tempfile.TemporaryDirectory(prefix="codex-rc-restore-check-") as scratch:
+        _restore_private(directory, Path(scratch), keys)
+    return original_version
+
+
+def stage_restore(directory: Path, destination: Path, recovery_key: Path | None = None):
+    """Create a non-activated recovery directory; never replace an existing directory."""
+    recovery_key = recovery_key or central_directory() / "backup-key"
+    destination = destination.absolute()
+    if destination.resolve() == central_directory().resolve():
+        raise ValueError("Recovery destination must be separate from active configuration.")
+    _, keys = _unpack(directory, recovery_key)
+    destination.mkdir(mode=0o700, exist_ok=False)
+    try:
+        repo = _restore_private(directory, destination, keys)
+        # Old browser sessions/notifications and unconfirmed mutations must
+        # never become valid again after a recovery. Native sessions aren't touched.
+        with repo.db(write=True) as db:
+            db.execute("UPDATE devices SET revoked_at=? WHERE revoked_at IS NULL", (time(),))
+            db.execute("DELETE FROM web_sessions")
+            db.execute("DELETE FROM candidate_credentials")
+            db.execute(
+                "UPDATE central_operations SET state='unknown',updated_at=? WHERE state IN ('submitting','awaiting_confirmation')",
+                (time(),),
+            )
+        _write_private(destination / "backup-key", read_key(recovery_key))
+        inspect_database(destination / "central.sqlite3")
+        _fsync_dir(destination)
+        _fsync_dir(destination.parent)
+    except BaseException:
+        shutil.rmtree(destination)
+        raise
+
+
+def backup_central(directory: Path | None = None) -> Path:
+    directory = (directory or central_directory()).absolute()
+    validate_private_dir(directory)
+    source = directory / "central.sqlite3"
+    private_file(source)
+    keys = {"session-key": read_key(directory / "session-key")}
+    if (directory / "vault-key").exists():
+        keys["vault-key"] = read_vault_key(directory)
+    backups = directory / "backups"
+    backups.mkdir(mode=0o700, exist_ok=True)
+    validate_private_dir(backups)
+    recovery_key = _recovery_key(directory, backups)
+    stamp = str(time_ns())
+    stage = Path(tempfile.mkdtemp(prefix=".snapshot-", dir=backups))
+    try:
+        dest = stage / "central.sqlite3"
+        fd = os.open(dest, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+        os.close(fd)
+        deadline = monotonic() + 60
+
+        def progress(status, remaining, total):
+            if monotonic() > deadline:
+                raise TimeoutError("Central snapshot exceeded its time budget.")
+
+        with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True, timeout=5)) as src:
+            with closing(sqlite3.connect(dest)) as target:
+                src.backup(target, pages=128, sleep=0.05, progress=progress)
+        if any(read_key(directory / name) != value for name, value in keys.items()):
+            raise ValueError("Keys changed during backup; retry after key maintenance.")
+        version, has_vault = inspect_database(dest)
+        if has_vault and "vault-key" not in keys:
+            raise ValueError("Vault key is required to back up this database.")
+        database_digest = _digest(dest)
+        nonce = os.urandom(12)
+        payload = json.dumps({name: b64encode(key).decode() for name, key in keys.items()}).encode()
+        _write_private(
+            stage / "key-envelope",
+            nonce + AESGCM(recovery_key).encrypt(nonce, payload, _aad(version, database_digest)),
+        )
+        manifest = {
+            "format": 1,
+            "schema": version,
+            "files": {"central.sqlite3": database_digest, "key-envelope": _digest(stage / "key-envelope")},
+        }
+        _write_private(stage / "manifest.json", json.dumps(manifest).encode())
+        verify_backup(stage, directory / "backup-key")
+        _fsync_dir(stage)
+        final = backups / ("central-" + stamp)
+        stage.rename(final)
+        _fsync_dir(backups)
+        return final
+    finally:
+        if stage.exists():
+            shutil.rmtree(stage)

@@ -29,6 +29,7 @@ class CentralAuth:
         self.login_attempts: deque[float] = deque()
         self.login_buckets: dict[str, deque[float]] = {}
         self.requests: dict[str, deque[float]] = {}
+        self.user_requests: dict[str, deque[float]] = {}
 
     def digest(self, value: str, purpose="session") -> str:
         return hmac.new(
@@ -58,13 +59,18 @@ class CentralAuth:
 
     def limit(self, identity: CentralIdentity):
         now = monotonic()
-        queue = self.requests.setdefault(identity.device_id, deque())
-        self.trim(queue, now)
-        if len(queue) >= 600:
-            raise HTTPException(429, "请求频率过高，请稍后重试。")
-        queue.append(now)
+        device = self.requests.setdefault(identity.device_id, deque())
+        user = self.user_requests.setdefault(identity.user_id, deque())
+        for queue, limit in ((device, 600), (user, 1800)):
+            self.trim(queue, now)
+            if len(queue) >= limit:
+                raise HTTPException(429, "请求频率过高，请稍后重试。")
+        device.append(now)
+        user.append(now)
         if len(self.requests) > 512:
             self.requests = {k: v for k, v in self.requests.items() if v and v[-1] >= now - 60}
+        if len(self.user_requests) > 128:
+            self.user_requests = {k: v for k, v in self.user_requests.items() if v and v[-1] >= now - 60}
 
     async def login(
         self, username: str, password: str, remember: bool, source: str, *, bootstrap_allowed=True

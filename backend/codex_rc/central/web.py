@@ -23,6 +23,7 @@ from ..domain import Conflict
 from ..schemas import ErrorResponse, AuthResponse, AcceptedResponse, PasswordChangeBody
 from ..passwords import trusted_bootstrap_listener
 from ..static_assets import PublicAssets
+from .budget import ReadBudget
 from .auth import CentralAuth, REMEMBER_SECONDS, RECENT_SECONDS
 from .config import CentralConfig
 from .environments import install_environment_routes
@@ -49,6 +50,7 @@ from .schemas import (
     TargetView,
     DeploymentView,
     HealthView,
+    CentralDiagnostics,
 )
 
 COOKIE = "codex_rc_central_session"
@@ -89,6 +91,7 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
     app.state.auth = auth
     app.state.connections = connections
     app.state.push = push
+    app.state.read_budget = ReadBudget()
     app.add_middleware(
         TrustedHostMiddleware,
         allowed_hosts=sorted({urlsplit(x).hostname for x in config.origins}),
@@ -215,6 +218,33 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
             {"status": "ready" if status else "unavailable", "mode": "central"},
             status_code=200 if status else 503,
         )
+
+    @app.get("/api/v2/diagnostics", response_model=CentralDiagnostics)
+    async def diagnostics(request: Request):
+        owner = require(request)
+        targets = []
+        for target in repo.targets(owner):
+            state = "unavailable"
+            if target["manageable"]:
+                try:
+                    status = connections.status(owner, target["id"])
+                    state = status["state"]
+                except (PermissionError, KeyError):
+                    continue
+            targets.append(
+                {
+                    "targetId": target["id"],
+                    "state": state,
+                    "inFlightReads": app.state.read_budget.targets.get(target["id"], 0),
+                }
+            )
+        return {
+            "mode": "central",
+            "targets": targets,
+            "activeConnections": sum(t["state"] in {"online", "connecting"} for t in targets),
+            "inFlightReads": app.state.read_budget.owners.get(owner.user_id, 0),
+            "eventStreams": app.state.central_user_watchers.get(owner.user_id, 0),
+        }
 
     @app.get("/api/v2/auth/session", response_model=SessionView, response_model_exclude_unset=True)
     async def session(request: Request):

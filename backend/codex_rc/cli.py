@@ -26,6 +26,24 @@ from . import __version__
 UNIT = "codex-rc.service"
 
 
+def unit_name(mode="local"):
+    if mode not in {"local", "central"}:
+        raise ValueError("Unsupported deployment mode.")
+    return UNIT if mode == "local" else "codex-rc-central.service"
+
+
+def mode_config(mode):
+    if os.environ.get("CODEX_RC_MODE", mode) != mode:
+        raise ValueError("CODEX_RC_MODE conflicts with --mode.")
+    if mode == "central":
+        from .central.config import CentralConfig
+
+        return CentralConfig.from_env()
+    from .config import Config
+
+    return Config.from_env()
+
+
 def run(args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
 
@@ -34,25 +52,33 @@ def systemctl(*args, check=True):
     return subprocess.run(["systemctl", "--user", *args], check=check)
 
 
-def active() -> bool:
-    return subprocess.run(["systemctl", "--user", "is-active", "--quiet", UNIT], check=False).returncode == 0
+def active(mode="local") -> bool:
+    return (
+        subprocess.run(
+            ["systemctl", "--user", "is-active", "--quiet", unit_name(mode)], check=False
+        ).returncode
+        == 0
+    )
 
 
-def root_path() -> Path:
-    return Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))).expanduser() / "codex-rc"
+def root_path(mode="local") -> Path:
+    name = unit_name(mode).removesuffix(".service")
+    return Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))).expanduser() / name
 
 
 def quote(value: Path | str) -> str:
     return '"' + str(value).replace("%", "%%").replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def unit_text(root: Path, release: Path | None = None) -> str:
+def unit_text(root: Path, release: Path | None = None, mode="local") -> str:
     current = release or root / "current"
     # WorkingDirectory is a scalar systemd path, unlike the argument list in ExecStart.
     # Quoting it makes systemd treat the quote as part of the path.
     if not current.is_absolute() or any(char in str(current) for char in "\n\r\x00"):
         raise ValueError("Release directory must be an absolute, single-line path.")
     working_directory = str(current).replace("%", "%%")
+    unit_name(mode)
+    env_file = "%h/.config/codex-rc/" + ("central/service.env" if mode == "central" else "service.env")
     return f"""[Unit]
 Description=Codex RC remote session companion
 After=network-online.target
@@ -61,8 +87,9 @@ After=network-online.target
 Type=simple
 WorkingDirectory={working_directory}
 Environment={quote("PYTHONPATH=" + str(current / "backend"))}
-EnvironmentFile=-%h/.config/codex-rc/service.env
-ExecStart={quote(current / ".venv/bin/python")} -m codex_rc --mode local
+Environment=CODEX_RC_MODE={mode}
+EnvironmentFile=-{env_file}
+ExecStart={quote(current / ".venv/bin/python")} -m codex_rc --mode {mode}
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=15
@@ -74,11 +101,11 @@ WantedBy=default.target
 """
 
 
-def verify_unit(text: str) -> None:
+def verify_unit(text: str, mode="local") -> None:
     if not shutil.which("systemd-analyze"):
         return
     with tempfile.TemporaryDirectory(prefix="codex-rc-unit-") as directory:
-        unit = Path(directory) / UNIT
+        unit = Path(directory) / unit_name(mode)
         unit.write_text(text)
         run(["systemd-analyze", "--user", "verify", str(unit)])
 
@@ -111,13 +138,11 @@ def atomic_link(path: Path, target: Path):
     os.replace(temp, path)
 
 
-def probe(endpoint="live") -> bool:
+def probe(endpoint="live", mode="local") -> bool:
     try:
-        from .config import Config
-
-        cfg = Config.from_env()
+        cfg = mode_config(mode)
         ctx = ssl.create_default_context(cafile=str(cfg.tls_cert))
-        if cfg.auth_mode == "ssh":
+        if mode == "local" and cfg.auth_mode == "ssh":
             import httpx
 
             try:
@@ -133,22 +158,30 @@ def probe(endpoint="live") -> bool:
             except httpx.HTTPError:
                 return False
         opener = build_opener(ProxyHandler({}), HTTPSHandler(context=ctx))
-        with opener.open(f"https://127.0.0.1:{cfg.port}/api/v1/health/{endpoint}", timeout=3) as response:
+        version = 2 if mode == "central" else 1
+        with opener.open(
+            f"https://127.0.0.1:{cfg.port}/api/v{version}/health/{endpoint}", timeout=3
+        ) as response:
             return response.status == 200
     except (OSError, ValueError, URLError):
         return False
 
 
-def wait_live(seconds=20):
+def wait_live(seconds=20, mode="local"):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
-        if probe():
+        if probe(mode=mode):
             return True
         time.sleep(0.5)
     return False
 
 
-def backup_database():
+def backup_database(mode="local"):
+    if mode == "central":
+        from .central.backup import backup_central
+
+        return backup_central()
+
     private = Path(os.environ.get("CODEX_RC_CONFIG_DIR", Path.home() / ".config/codex-rc")).expanduser()
     src = private / "remember-sessions.sqlite3"
     if not src.is_file():
@@ -167,9 +200,10 @@ def backup_database():
             old.unlink()
 
 
-def install(source: Path, dry_run=False, build_only=False):
+def install(source: Path, dry_run=False, build_only=False, mode="local"):
     source = source.resolve()
-    root = root_path().resolve()
+    root = root_path(mode).resolve()
+    unit_id = unit_name(mode)
     commit = run(
         ["git", "-C", str(source), "rev-parse", "HEAD"], capture_output=True, text=True
     ).stdout.strip()
@@ -184,7 +218,7 @@ def install(source: Path, dry_run=False, build_only=False):
         print(
             "Plan: build committed release",
             commit[:12],
-            ", then atomically update the Codex RC user service. No changes made.",
+            f", then atomically update the {mode} Codex RC user service. No changes made.",
         )
         return
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -219,30 +253,38 @@ def install(source: Path, dry_run=False, build_only=False):
             shutil.rmtree(release)
             raise
     if build_only:
-        verify_unit(unit_text(root, release))
+        verify_unit(unit_text(root, release, mode), mode)
         print("Verified build of release", commit[:12], "without service registration or activation.")
         return
     unit_dir = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "systemd/user"
     unit_dir.mkdir(parents=True, exist_ok=True)
-    unit = unit_dir / UNIT
+    unit = unit_dir / unit_id
     if unit.exists() and "Codex RC remote session companion" not in unit.read_text():
         raise ValueError("A different service uses this unit name.")
     # Validate the scalar paths and executable before changing the active release pointer.
-    verify_unit(unit_text(root, release))
-    was_active = active()
-    backup_database()
+    verify_unit(unit_text(root, release, mode), mode)
+    was_active = active(mode)
+    # A first install only registers the selected mode; it cannot create or
+    # overwrite existing central configuration or silently initialize a key.
+    if mode == "central":
+        from .central.config import central_directory
+
+        if (central_directory() / "central.sqlite3").exists():
+            backup_database(mode)
+    else:
+        backup_database(mode)
     old = switch(root, release)
     tmp = unit.with_suffix(".service.new")
-    tmp.write_text(unit_text(root))
+    tmp.write_text(unit_text(root, mode=mode))
     os.replace(tmp, unit)
     systemctl("daemon-reload")
-    systemctl("enable", UNIT)
+    systemctl("enable", unit_id)
     if was_active:
-        systemctl("restart", UNIT)
-        if not wait_live():
+        systemctl("restart", unit_id)
+        if not wait_live(mode=mode):
             if old:
                 switch(root, old)
-                systemctl("restart", UNIT)
+                systemctl("restart", unit_id)
             raise RuntimeError("New service did not become live; previous release restored where available.")
     bin_dir = Path.home() / ".local/bin"
     bin_dir.mkdir(exist_ok=True, parents=True)
@@ -253,19 +295,53 @@ def install(source: Path, dry_run=False, build_only=False):
     print(
         "Installed release",
         commit[:12],
-        ". Start explicitly with codex-rc start; existing development/FRP/Codex services are not stopped.",
+        f". Start explicitly with codex-rc start --mode {mode}; existing development/FRP/Codex services are not stopped.",
     )
 
 
-def managed_unit() -> Path:
-    unit = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "systemd/user" / UNIT
+def managed_unit(mode="local") -> Path:
+    unit = (
+        Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+        / "systemd/user"
+        / unit_name(mode)
+    )
     if not unit.is_file() or "Codex RC remote session companion" not in unit.read_text():
         raise ValueError("No managed Codex RC user service; use the installer first.")
     return unit
 
 
-def doctor():
-    print("Codex RC", __version__)
+def doctor(mode="local"):
+    print("Codex RC", __version__, mode)
+    if mode == "central":
+        from .central.backup import inspect_database, verify_vault_key
+        from .central.config import central_directory
+
+        try:
+            cfg = mode_config(mode)
+            version, vault = inspect_database(cfg.database.absolute())
+            if vault:
+                verify_vault_key(cfg.database, central_directory())
+            # Loading a TLS context verifies the certificate/private key pair.
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(cfg.tls_cert, cfg.tls_key)
+            cert_info = ssl._ssl._test_decode_cert(str(cfg.tls_cert))
+            if (
+                not ssl.cert_time_to_seconds(cert_info["notBefore"])
+                <= time.time()
+                < ssl.cert_time_to_seconds(cert_info["notAfter"])
+            ):
+                raise ValueError("TLS certificate is not currently valid.")
+            print("Private configuration and TLS: valid")
+            print("Database: schema", version)
+            print("Vault:", "key available" if vault else "not initialized")
+            print("Frontend:", "built" if (cfg.frontend / "index.html").is_file() else "missing")
+            print("Web service:", "live" if probe(mode=mode) else "unavailable")
+            print("Central readiness:", "ready" if probe("ready", mode=mode) else "not ready")
+            print("Background push:", "configured" if cfg.push_contact else "disabled")
+            return 0
+        except (ValueError, OSError, sqlite3.Error, RuntimeError) as exc:
+            print("Configuration requires attention:", type(exc).__name__)
+            return 1
     try:
         from .config import Config
 
@@ -360,6 +436,9 @@ def main(argv=None):
             "restart",
             "status",
             "doctor",
+            "backup",
+            "verify-backup",
+            "stage-restore",
             "version",
             "uninstall",
             "init-central",
@@ -367,6 +446,10 @@ def main(argv=None):
             *provisioning,
         ],
     )
+    parser.add_argument("--mode", choices=("local", "central"), default="local")
+    parser.add_argument("--backup-dir", type=Path)
+    parser.add_argument("--recovery-key", type=Path)
+    parser.add_argument("--restore-dir", type=Path)
     parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument(
@@ -375,6 +458,38 @@ def main(argv=None):
     parser.add_argument("--yes", action="store_true")
     args = parser.parse_args(argv)
     try:
+        mode = args.mode
+        unit_id = unit_name(mode)
+        if os.environ.get("CODEX_RC_MODE", mode) != mode and args.action not in {
+            "version",
+            "init-central",
+            "set-local-account",
+        }:
+            raise ValueError("CODEX_RC_MODE conflicts with --mode.")
+        if args.action in ("backup", "verify-backup", "stage-restore"):
+            if mode != "central":
+                raise ValueError("Explicit --mode central is required for central backup commands.")
+            from .central.backup import backup_central, stage_restore, verify_backup
+
+            if args.action == "backup":
+                if args.dry_run:
+                    print("Would create an encrypted private central backup; no changes made.")
+                else:
+                    print("Private backup verified:", backup_central().name)
+            else:
+                if args.backup_dir is None:
+                    raise ValueError("--backup-dir is required.")
+                if args.action == "verify-backup" or args.dry_run:
+                    print(
+                        "Isolated restoration verified; source schema",
+                        verify_backup(args.backup_dir, args.recovery_key),
+                    )
+                else:
+                    if args.restore_dir is None:
+                        raise ValueError("--restore-dir is required and must not exist.")
+                    stage_restore(args.backup_dir, args.restore_dir, args.recovery_key)
+                    print("Private recovery directory prepared. No service or target was activated.")
+            return 0
         if args.action == "set-local-account":
             return set_local_account()
         if args.action == "init-central":
@@ -383,26 +498,26 @@ def main(argv=None):
             print(__version__)
             return 0
         if args.action == "doctor":
-            return doctor()
+            return doctor(mode)
         if args.action in ("install", "update"):
-            install(args.source, args.dry_run, args.build_only)
+            install(args.source, args.dry_run, args.build_only, mode)
             return 0
         if args.action == "rollback":
-            root = root_path()
+            root = root_path(mode)
             previous = root / "previous"
             if not previous.is_symlink():
                 raise ValueError("No previous release is installed.")
             if args.dry_run:
                 print("Would restore previous release.")
                 return 0
-            backup_database()
+            backup_database(mode)
             old = switch(root, previous.resolve())
-            if active():
-                systemctl("restart", UNIT)
-                if not wait_live():
+            if active(mode):
+                systemctl("restart", unit_id)
+                if not wait_live(mode=mode):
                     if old:
                         switch(root, old)
-                        systemctl("restart", UNIT)
+                        systemctl("restart", unit_id)
                     raise RuntimeError("Rollback did not become live.")
             return 0
         if args.action == "uninstall":
@@ -411,24 +526,30 @@ def main(argv=None):
                     "Use --yes to remove the Codex RC service registration; private data is preserved."
                 )
             unit = (
-                Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "systemd/user" / UNIT
+                Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+                / "systemd/user"
+                / unit_name(mode)
             )
             if not unit.is_file() or "Codex RC remote session companion" not in unit.read_text():
                 raise ValueError("No managed service registration.")
-            systemctl("disable", "--now", UNIT)
+            systemctl("disable", "--now", unit_id)
             unit.unlink()
             systemctl("daemon-reload")
             return 0
-        managed_unit()
-        if args.action == "start" and not active() and os.environ.get("CODEX_RC_AUTH_MODE", "token") != "ssh":
-            with socket.socket() as sock:
-                sock.settimeout(0.3)
-                if sock.connect_ex(("127.0.0.1", 6201)) == 0:
-                    raise ValueError(
-                        "Port 6201 is already in use. Stop only the intended service before starting."
-                    )
-        return systemctl(args.action, UNIT, check=False).returncode
-    except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
+        managed_unit(mode)
+        if args.action == "start" and not active(mode):
+            # The service itself validates its EnvironmentFile and refuses any
+            # bound port. Here check the default or explicitly exported port.
+            port = int(os.environ.get("CODEX_RC_PORT", "6202" if mode == "central" else "6201"))
+            if not 1024 <= port <= 65535:
+                raise ValueError("Invalid unprivileged port.")
+            if mode == "central" or os.environ.get("CODEX_RC_AUTH_MODE", "token") != "ssh":
+                with socket.socket() as sock:
+                    sock.settimeout(0.3)
+                    if sock.connect_ex(("127.0.0.1", port)) == 0:
+                        raise ValueError(f"Port {port} is already in use; no service stopped.")
+        return systemctl(args.action, unit_id, check=False).returncode
+    except (ValueError, OSError, RuntimeError, sqlite3.Error, subprocess.CalledProcessError) as exc:
         print(
             str(exc)
             if isinstance(exc, (ValueError, RuntimeError))

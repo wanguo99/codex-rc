@@ -384,7 +384,7 @@ def install_control_routes(app, connections, require, key):
     journal = CentralOperations(connections.registry, key)
     connections.on_interaction_resolved = journal.confirmed_interaction
     connections.on_connection_lost = journal.connection_lost
-    control_reads: dict[str, int] = {}
+    budget = app.state.read_budget
 
     async def execute(owner, target, thread, action, body, request_key=None):
         if (action == "create" and thread != "") or (action != "create" and not 1 <= len(thread) <= 128):
@@ -525,9 +525,7 @@ def install_control_routes(app, connections, require, key):
         with connections.registry.repo.db() as db:
             connections.registry.require_active(db, owner)
             connections.registry.owned(db, owner, target_id)
-        if control_reads.get(target_id, 0) >= 4 or sum(control_reads.values()) >= 32:
-            raise HTTPException(429, "环境读取请求过多，请稍候。")
-        control_reads[target_id] = control_reads.get(target_id, 0) + 1
+        budget.acquire(owner.user_id, target_id)
         try:
             entry = connections.reader(owner, target_id)
             epoch = entry.manager.epoch
@@ -542,9 +540,7 @@ def install_control_routes(app, connections, require, key):
         except (ConnectionError, TimeoutError, RpcError):
             raise TargetReadUnavailable() from None
         finally:
-            control_reads[target_id] -= 1
-            if not control_reads[target_id]:
-                del control_reads[target_id]
+            budget.release(owner.user_id, target_id)
 
     @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/resume", response_model=OperationView)
     async def resume(target_id: str, thread_id: str, body: OperationBody, request: Request):
@@ -633,9 +629,7 @@ def install_control_routes(app, connections, require, key):
             connections.registry.owned(db, owner, target_id)
         if not 1 <= len(thread_id) <= 128:
             raise HTTPException(422, "会话 ID 无效。")
-        if control_reads.get(target_id, 0) >= 4 or sum(control_reads.values()) >= 32:
-            raise HTTPException(429, "环境读取请求过多，请稍候。")
-        control_reads[target_id] = control_reads.get(target_id, 0) + 1
+        budget.acquire(owner.user_id, target_id)
         try:
             entry = connections.reader(owner, target_id)
             manager = entry.manager
@@ -678,9 +672,7 @@ def install_control_routes(app, connections, require, key):
         except (ConnectionError, TimeoutError, RpcError):
             raise TargetReadUnavailable() from None
         finally:
-            control_reads[target_id] -= 1
-            if not control_reads[target_id]:
-                del control_reads[target_id]
+            budget.release(owner.user_id, target_id)
 
     @app.post(
         "/api/v2/targets/{target_id}/threads/{thread_id}/interactions/{request_key}/responses",

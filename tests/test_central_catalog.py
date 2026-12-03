@@ -318,6 +318,20 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
             while not all(self.runtime.active[t].online for t in self.ids):
                 await asyncio.sleep(0.01)
 
+    async def test_diagnostics_are_owned_and_release_read_budget(self):
+        owner = await self.a.get("/api/v2/diagnostics")
+        self.assertEqual(owner.status_code, 200)
+        data = owner.json()
+        self.assertEqual({t["targetId"] for t in data["targets"]}, set(self.ids))
+        self.assertEqual(data["activeConnections"], 2)
+        self.assertEqual(data["inFlightReads"], 0)
+        self.assertEqual((await self.b.get("/api/v2/diagnostics")).json()["targets"], [])
+        self.assertEqual(
+            (await self.a.get("/api/v2/diagnostics", headers={"X-RC-Device": "foreign"})).status_code, 401
+        )
+        self.assertNotIn("hostname", owner.text)
+        self.assertNotIn("socketPath", owner.text)
+
     async def test_aggregate_same_thread_ids_scoped_cursors_and_history(self):
         paths = ["/api/v2/targets/" + t for t in self.ids]
         result = await self.a.get("/api/v2/threads")
