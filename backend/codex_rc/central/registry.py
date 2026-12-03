@@ -211,14 +211,15 @@ class TargetRegistry:
                 return row["target_id"]
             if (
                 conn.execute(
-                    "SELECT COUNT(*) FROM targets WHERE workspace_id=?", (identity.workspace_id,)
+                    "SELECT COUNT(*) FROM target_grants WHERE workspace_id=? AND user_id=?",
+                    (identity.workspace_id, identity.user_id),
                 ).fetchone()[0]
                 >= 100
             ):
                 raise ValueError("Target capacity reached")
             target = str(uuid4())
             conn.execute(
-                "INSERT INTO targets VALUES (?,?,?,'ssh','unconfigured',?)",
+                "INSERT INTO targets(id,workspace_id,label,kind,status,created_at) VALUES (?,?,?,'ssh','unconfigured',?)",
                 (target, identity.workspace_id, row["label"], time()),
             )
             conn.execute(

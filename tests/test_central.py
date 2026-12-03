@@ -159,6 +159,35 @@ class CentralWebTests(unittest.TestCase):
         claim = dict(approvalId=approval)
         self.assertEqual(b.post("/api/v2/targets", json=claim, headers=HEADERS).status_code, 404)
         result = a.post("/api/v2/targets", json=claim, headers=HEADERS).json()
+        # Knowing another owner's target and credential revision grants no actuator
+        # or metadata access. All routes use the same not-found response.
+        admin = self.client()
+        self.login(admin)
+        path = "/api/v2/targets/" + result["id"]
+        for other in (b, admin):
+            for suffix in ("/status", "/credentials"):
+                self.assertEqual(other.get(path + suffix).status_code, 404)
+            for suffix, payload in (
+                ("/credentials", {}),
+                ("/credentials/rotate", {"expectedRevision": 1}),
+                ("/disconnect", {}),
+                (
+                    "/connect",
+                    {
+                        "method": "password",
+                        "password": "fixture",
+                        "operationId": "00000000-0000-4000-a000-000000000001",
+                    },
+                ),
+            ):
+                self.assertEqual(other.post(path + suffix, headers=HEADERS, json=payload).status_code, 404)
+            self.assertEqual(other.delete(path, headers=HEADERS).status_code, 404)
+            self.assertEqual(
+                other.patch(
+                    path, json={"label": "other", "expectedRevision": 1}, headers=HEADERS
+                ).status_code,
+                404,
+            )
         self.assertEqual(result["label"], body["label"])
         self.assertEqual(a.post("/api/v2/targets", json=claim, headers=HEADERS).json(), result)
         self.assertEqual(
@@ -186,7 +215,7 @@ class CentralWebTests(unittest.TestCase):
         self.assertEqual(a.get("/api/v2/workspaces/" + workspace + "/members").status_code, 404)
         self.assertEqual(a.get("/api/v2/admin/users").status_code, 403)
         self.assertEqual(
-            a.post("/api/v2/targets/" + self.target_a + "/connect", json={}, headers=HEADERS).status_code, 404
+            a.post("/api/v2/targets/" + self.target_a + "/connect", json={}, headers=HEADERS).status_code, 422
         )
         self.assertEqual(a.post("/api/v2/targets", json={}, headers=HEADERS).status_code, 422)
         self.assertEqual(
@@ -254,6 +283,26 @@ class CentralWebTests(unittest.TestCase):
         self.repo.revoke(identity.user_id, identity.device_id)
         with self.assertRaises(PermissionError):
             self.repo.create_user("stale-admin", hash_password(OTHER), identity)
+
+    def test_confirm_refreshes_only_current_device_and_preserves_absolute_deadline(self):
+        c = self.client()
+        self.login(c, "fixture-alice", remember=True)
+        with self.repo.db(write=True) as db:
+            db.execute("UPDATE web_sessions SET issued_at=?", (time() - 1000,))
+            expiry = db.execute("SELECT expires_at FROM web_sessions").fetchone()[0]
+        self.assertTrue(c.get("/api/v2/auth/session").json()["needsConfirmation"])
+        self.assertEqual(
+            c.post("/api/v2/auth/confirm", headers=HEADERS, json={"password": OTHER}).status_code, 403
+        )
+        self.assertTrue(c.get("/api/v2/auth/session").json()["needsConfirmation"])
+        self.assertEqual(
+            c.post("/api/v2/auth/confirm", headers=HEADERS, json={"password": PASSWORD}).status_code, 200
+        )
+        self.assertFalse(c.get("/api/v2/auth/session").json()["needsConfirmation"])
+        with self.repo.db() as db:
+            self.assertEqual(
+                [tuple(row) for row in db.execute("SELECT expires_at FROM web_sessions")], [(expiry,)]
+            )
 
     def test_invalid_login_rate_and_generic_error(self):
         client = self.client()

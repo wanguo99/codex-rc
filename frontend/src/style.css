@@ -1114,7 +1114,6 @@ pre {
   position: relative;
   border-radius: 10px;
   border: 1px solid transparent;
-  transition: background 0.12s;
 }
 .thread-entry:hover {
   background: #edf2f8;

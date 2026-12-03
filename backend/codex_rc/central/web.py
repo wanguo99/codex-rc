@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 from uuid import uuid4
+from time import time
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -15,13 +17,16 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .. import __version__
 from ..schemas import ErrorResponse, AuthResponse, AcceptedResponse
 from ..static_assets import PublicAssets
-from .auth import CentralAuth, REMEMBER_SECONDS
+from .auth import CentralAuth, REMEMBER_SECONDS, RECENT_SECONDS
 from .config import CentralConfig
 from .environments import install_environment_routes
 from .registry import TargetRegistry
+from .runtime import TargetConnections
+from .connections import install_connection_routes
 from .repository import CentralRepository, CentralIdentity
 from .schemas import (
     LoginBody,
+    ConfirmIdentityBody,
     CreateUserBody,
     SetUserBody,
     SessionView,
@@ -44,7 +49,18 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
     if require_bootstrap and not repo.has_admin():
         raise ValueError("Initialize the central administrator using codex-rc init-central first.")
     auth = CentralAuth(repo, config.session_key)
+    registry = TargetRegistry(repo)
+    connections = TargetConnections(registry)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        try:
+            yield
+        finally:
+            await connections.close()
+
     app = FastAPI(
+        lifespan=lifespan,
         title="Codex RC Central",
         version=__version__,
         docs_url=None,
@@ -56,6 +72,7 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
     )
     app.state.repository = repo
     app.state.auth = auth
+    app.state.connections = connections
     app.add_middleware(
         TrustedHostMiddleware,
         allowed_hosts=sorted({urlsplit(x).hostname for x in config.origins}),
@@ -162,6 +179,7 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
             return {"authenticated": False}
         return {
             "authenticated": True,
+            "needsConfirmation": time() - identity.issued_at >= RECENT_SECONDS,
             "user": {
                 "id": identity.user_id,
                 "username": identity.username,
@@ -197,6 +215,14 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
             path="/",
         )
         return res
+
+    @app.post("/api/v2/auth/confirm", response_model=AcceptedResponse)
+    async def confirm_identity(body: ConfirmIdentityBody, request: Request):
+        identity = require(request)
+        await auth.confirm(
+            identity, body.password.get_secret_value(), request.client.host if request.client else ""
+        )
+        return {"accepted": True}
 
     @app.post("/api/v2/auth/logout", response_model=AuthResponse)
     async def logout(request: Request):
@@ -254,6 +280,10 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
             raise HTTPException(404, "用户不可用。") from None
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
+        if not body.enabled:
+            for entry in tuple(connections.active.values()):
+                if entry.owner.user_id == user_id:
+                    await connections.stop(entry.target)
         repo.audit(identity, "user.enabled", "success", user_id)
         return result
 
@@ -281,7 +311,8 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
         except KeyError:
             raise HTTPException(404, "运行环境不可用。") from None
 
-    install_environment_routes(app, TargetRegistry(repo), require)
+    install_environment_routes(app, registry, require)
+    install_connection_routes(app, connections, require, config.database.parent)
     if (config.frontend / "assets").is_dir():
         app.mount("/assets", PublicAssets(directory=config.frontend / "assets"), name="assets")
 

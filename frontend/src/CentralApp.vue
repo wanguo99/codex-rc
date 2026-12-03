@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EnvironmentConnection from './EnvironmentConnection.vue'
 import EnvironmentEnrollment from './EnvironmentEnrollment.vue'
 import RememberLogin from './RememberLogin.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -17,6 +18,7 @@ const session = ref<Session | null>(null)
 const loading = ref(true),
   busy = ref(false),
   error = ref('')
+const confirmation = ref('')
 const connectionNotice = ref('')
 let identityRetry = false
 let checking = false
@@ -48,6 +50,7 @@ function clearSession() {
   devices.value = []
   users.value = []
   password.value = ''
+  confirmation.value = ''
   newPassword.value = ''
   newUsername.value = ''
   tab.value = 'targets'
@@ -131,6 +134,22 @@ async function login() {
       remember: remember.value,
     })
     await loadSession()
+  } catch (e) {
+    failure(e, started)
+  } finally {
+    busy.value = false
+  }
+}
+async function confirmIdentity() {
+  if (busy.value || !confirmation.value) return
+  const started = generation
+  const secret = confirmation.value
+  confirmation.value = ''
+  error.value = ''
+  busy.value = true
+  try {
+    await request('/api/v2/auth/confirm', { password: secret })
+    if (started === generation && session.value) session.value.needsConfirmation = false
   } catch (e) {
     failure(e, started)
   } finally {
@@ -227,7 +246,10 @@ async function checkIdentity() {
     ) {
       clearSession()
       error.value = '登录身份已变化，请重新确认。'
-    } else if (connectionNotice.value && (await loadTab()) && started === generation) readRestored()
+    } else {
+      session.value.needsConfirmation = next.needsConfirmation
+      if (connectionNotice.value && (await loadTab()) && started === generation) readRestored()
+    }
   } catch (e) {
     if (started === generation && isTransientReadError(e)) readLost()
     else if (e instanceof ApiError && e.status === 401) failure(e, started)
@@ -291,6 +313,20 @@ onBeforeUnmount(() => {
       <span class="central-account">{{ session.user?.username }}</span>
       <button class="outline" :disabled="busy" @click="logout">退出登录</button>
     </header>
+    <form
+      v-if="session.needsConfirmation"
+      class="central-content central-form"
+      @submit.prevent="confirmIdentity"
+    >
+      <label
+        >管理运行环境前请确认账号密码<input
+          type="password"
+          v-model="confirmation"
+          autocomplete="current-password"
+          required
+      /></label>
+      <button class="outline" :disabled="busy || !confirmation">确认账号身份</button>
+    </form>
     <nav class="central-nav" aria-label="中心工作台">
       <button class="outline" :aria-pressed="tab === 'targets'" @click="select('targets')">运行环境</button>
       <button class="outline" :aria-pressed="tab === 'devices'" @click="select('devices')">可信设备</button>
@@ -308,11 +344,17 @@ onBeforeUnmount(() => {
           @changed="loadTab"
           @fail="failure($event, generation)"
         />
-        <div v-for="target in targets" :key="target.id" class="central-row">
+        <div v-for="target in targets" :key="target.id" class="central-row central-target-row">
           <strong>{{ target.label }}</strong><span class="muted small"
             >{{ target.kind === 'ssh' ? '远程环境' : '本机环境' }} ·
-            {{ target.status === 'disabled' ? '已停用' : '待配置' }}</span
+            {{ target.status === 'disabled' ? '已停用' : target.manageable ? '已登记' : '待配置' }}</span
           >
+          <EnvironmentConnection
+            v-if="target.manageable"
+            :target="target"
+            @changed="loadTab"
+            @fail="failure($event, generation)"
+          />
         </div>
         <p v-if="!targets.length" class="central-empty muted">暂未登记任何已授权运行环境。</p>
       </template>
@@ -454,5 +496,11 @@ onBeforeUnmount(() => {
   .central-nav button {
     min-height: 44px;
   }
+}
+</style>
+
+<style scoped>
+.central-target-row {
+  flex-wrap: wrap;
 }
 </style>

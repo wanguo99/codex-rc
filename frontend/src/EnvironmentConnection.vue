@@ -1,0 +1,308 @@
+<script setup lang="ts">
+import { ref, onBeforeUnmount } from 'vue'
+import { ApiError, request, opaqueId } from './api'
+import type { components } from './generated-central-api'
+type Schema<T extends keyof components['schemas']> = components['schemas'][T]
+const props = defineProps<{ target: Schema<'TargetView'> }>()
+const emit = defineEmits<{ changed: []; fail: [error: unknown] }>()
+const open = ref(false),
+  busy = ref(false),
+  error = ref(''),
+  readError = ref(''),
+  password = ref('')
+const method = ref<'password' | 'dedicated'>('password')
+const status = ref<Schema<'ConnectionStatus'> | null>(null),
+  key = ref<Schema<'CredentialView'> | null>(null)
+const candidate = ref<Schema<'CandidateView'> | null>(null)
+const newLabel = ref<string | null>(null),
+  publicInput = ref<string | null>(null)
+const root = '/api/v2/targets/' + encodeURIComponent(props.target.id)
+const errors: Record<string, string> = {
+  ssh_host_identity: 'SSH 主机指纹不匹配，请联系部署者复核。',
+  ssh_authentication: 'SSH 认证失败，请核对目标账号的密码或已授权公钥。',
+  ssh_connection: '无法连接 SSH 服务，请检查设备是否在线。',
+  ssh_socket_unavailable: 'SSH 已连接，无法打开 Codex Socket。请检查后台和路径权限。',
+  codex_handshake: 'Codex Socket 握手失败。',
+  codex_verification: '无法读取目标 Codex 会话目录。',
+  authorization_changed: '环境授权已变化，请刷新。',
+}
+let version = 0
+let timer: ReturnType<typeof setTimeout> | undefined
+function failure(e: unknown, reading = false) {
+  if (e instanceof ApiError && (e.status === 401 || e.status === 404)) emit('fail', e)
+  const notice = reading ? readError : error
+  notice.value = e instanceof Error ? e.message : '读取运行环境失败。'
+}
+function close() {
+  version++
+  open.value = false
+  clearTimeout(timer)
+  password.value = ''
+  error.value = ''
+  readError.value = ''
+  status.value = null
+  key.value = null
+  newLabel.value = null
+  publicInput.value = null
+  candidate.value = null
+  method.value = 'password'
+  busy.value = false
+}
+onBeforeUnmount(close)
+function schedule(v: number) {
+  clearTimeout(timer)
+  if (v !== version || !open.value) return
+  timer = setTimeout(
+    async () => {
+      try {
+        const value = await request<Schema<'ConnectionStatus'>>(root + '/status')
+        if (v !== version) return
+        if (status.value?.state !== 'connecting' || value.state !== 'connecting') await refreshKeys(v)
+        if (v !== version) return
+        status.value = value
+        readError.value = ''
+      } catch (e) {
+        if (v === version) failure(e, true)
+      }
+      schedule(v)
+    },
+    status.value?.state === 'connecting' ? 750 : 10000,
+  )
+}
+async function refreshKeys(v: number) {
+  const state = await request<Schema<'CredentialState'>>(root + '/credentials')
+  if (v === version) {
+    key.value = state.active
+    candidate.value = state.candidate
+  }
+}
+async function show() {
+  if (open.value) {
+    close()
+    return
+  }
+  open.value = true
+  const v = ++version
+  try {
+    const [value, credential] = await Promise.all([
+      request<Schema<'ConnectionStatus'>>(root + '/status'),
+      request<Schema<'CredentialState'>>(root + '/credentials'),
+    ])
+    if (v !== version) return
+    status.value = value
+    candidate.value = credential.candidate
+    key.value = credential.active
+    if (credential.active?.hasPrivateKey) method.value = 'dedicated'
+  } catch (e) {
+    if (v === version) failure(e, true)
+  }
+  schedule(v)
+}
+async function operate(work: () => Promise<void>) {
+  if (busy.value) return
+  const v = ++version
+  clearTimeout(timer)
+  error.value = ''
+  busy.value = true
+  try {
+    await work()
+  } catch (e) {
+    if (v === version) failure(e)
+  } finally {
+    if (v === version) {
+      busy.value = false
+      schedule(v)
+    }
+  }
+}
+function connect() {
+  const body =
+    method.value === 'password'
+      ? { method: 'password', password: password.value, operationId: opaqueId() }
+      : { method: 'dedicated', revision: key.value?.revision, operationId: opaqueId() }
+  password.value = ''
+  return operate(async () => {
+    const v = version
+    const value = await request<Schema<'ConnectionStatus'>>(root + '/connect', body)
+    if (v === version) status.value = value
+  })
+}
+function disconnect() {
+  return operate(async () => {
+    const v = version
+    const value = await request<Schema<'ConnectionStatus'>>(root + '/disconnect', {})
+    if (v === version) status.value = value
+  })
+}
+function generate(register = false) {
+  return operate(async () => {
+    const v = version
+    const value = await request<Schema<'CredentialView'>>(
+      root + '/credentials',
+      register ? { method: 'public_only', publicKey: publicInput.value } : {},
+    )
+    if (v === version) {
+      key.value = value
+      publicInput.value = null
+    }
+  })
+}
+function prepare() {
+  return operate(async () => {
+    const v = version
+    const value = await request<Schema<'CandidateView'>>(root + '/credentials/rotate', {
+      expectedRevision: key.value?.revision,
+    })
+    if (v === version) candidate.value = value
+  })
+}
+function verifyCandidate() {
+  return operate(async () => {
+    const v = version
+    const value = await request<Schema<'ConnectionStatus'>>(root + '/connect', {
+      method: 'candidate',
+      candidateId: candidate.value?.id,
+      revision: candidate.value?.revision,
+      operationId: opaqueId(),
+    })
+    if (v === version) {
+      status.value = value
+      if (value.state === 'online') await refreshKeys(v)
+    }
+  })
+}
+function discard() {
+  return operate(async () => {
+    const v = version
+    await request(root + '/credentials/candidates/' + candidate.value?.id, undefined, 'DELETE')
+    if (v === version) candidate.value = null
+  })
+}
+function rename() {
+  const expectedRevision = props.target.configRevision
+  return operate(async () => {
+    const v = version
+    await request(root, { label: newLabel.value, expectedRevision }, 'PATCH')
+    if (v === version) {
+      newLabel.value = null
+      emit('changed')
+    }
+  })
+}
+function remove() {
+  if (!window.confirm('从工作台移除“' + props.target.label + '”及其中心凭证？')) return
+  return operate(async () => {
+    await request(root, undefined, 'DELETE')
+    emit('changed')
+  })
+}
+</script>
+<template>
+  <button class="outline" :aria-expanded="open" @click="show">{{ open ? '收起' : '管理连接' }}</button>
+  <section v-if="open" class="environment-controls" :aria-label="target.label + ' SSH 连接'">
+    <p v-if="readError" class="muted" role="status">{{ readError }}</p>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <template v-if="status">
+      <p>
+        <strong>{{
+          { online: '已连接', offline: '未连接', connecting: '正在验证', failed: '验证失败' }[status.state]
+        }}</strong>
+        · {{ status.binding.linuxUser }}@{{ status.binding.address }} · {{ status.binding.port }}
+      </p>
+      <p class="muted small">主机指纹 {{ status.binding.hostFingerprint }}</p>
+      <p v-if="status.lastVerifiedAt" class="muted small">
+        上次验证 {{ new Date(status.lastVerifiedAt * 1000).toLocaleString() }}
+      </p>
+      <p v-if="status.errorCode" role="status">
+        {{ errors[status.errorCode] ?? '连接已结束，请重新验证。' }}
+      </p>
+      <button
+        v-if="status.state === 'online' || status.state === 'connecting'"
+        class="outline"
+        :disabled="busy"
+        @click="disconnect"
+      >
+        {{ status.state === 'online' ? '断开连接' : '取消验证' }}
+      </button>
+      <form v-else @submit.prevent="connect">
+        <label
+          >SSH 认证方式<select v-model="method" @change="password = ''">
+            <option value="password">临时密码</option>
+            <option value="dedicated">专用密钥</option>
+          </select></label
+        >
+        <label v-if="method === 'password'"
+          >SSH 密码<input type="password" v-model="password" required maxlength="1024" autocomplete="off"
+        /></label>
+        <template v-else>
+          <button v-if="!key" type="button" class="outline" :disabled="busy" @click="generate()">
+            生成专用公钥
+          </button>
+          <button v-if="!key && publicInput === null" type="button" class="outline" @click="publicInput = ''">
+            登记已有公钥
+          </button>
+          <template v-if="!key && publicInput !== null">
+            <label>Ed25519 公钥<textarea v-model.trim="publicInput" rows="2" maxlength="2048" /></label>
+            <button type="button" class="outline" :disabled="busy || !publicInput" @click="generate(true)">
+              保存公钥信息
+            </button>
+          </template>
+          <p v-if="key && !key.hasPrivateKey" class="muted small">
+            此公钥仅登记身份。可使用临时密码连接，或更换为专用密钥。
+          </p>
+          <label v-if="key"
+            >{{ key.hasPrivateKey ? '在目标 Linux 用户中授权此公钥' : '已登记的公钥'
+            }}<textarea :value="key.publicKey" rows="2" readonly />
+          </label>
+        </template>
+        <button class="primary" :disabled="busy || (method === 'password' ? !password : !key?.hasPrivateKey)">
+          验证并连接
+        </button>
+      </form>
+      <template
+        v-if="method === 'dedicated' && key && (status.state === 'offline' || status.state === 'failed')"
+      >
+        <template v-if="candidate">
+          <label>授权新公钥后验证并替换<textarea readonly rows="2" :value="candidate.publicKey" /></label>
+          <button class="outline" :disabled="busy" @click="verifyCandidate">验证新密钥</button>
+          <button class="outline" :disabled="busy" @click="discard">取消更换</button>
+        </template>
+        <button v-else class="outline" :disabled="busy" @click="prepare">更换专用密钥</button>
+      </template>
+      <form v-if="newLabel !== null" @submit.prevent="rename">
+        <label>环境显示名<input v-model.trim="newLabel" maxlength="120" required /></label>
+        <button class="outline" :disabled="busy || !newLabel">保存名称</button>
+      </form>
+      <button v-else class="outline" :disabled="busy" @click="newLabel = target.label">改名</button>
+      <button class="outline" :disabled="busy" @click="remove">移除环境</button>
+    </template>
+  </section>
+</template>
+<style scoped>
+.environment-controls {
+  grid-column: 1/-1;
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  padding-block: 0.5rem;
+}
+.environment-controls p {
+  margin: 0.35rem 0;
+}
+.environment-controls form,
+.environment-controls label {
+  display: grid;
+  gap: 0.4rem;
+  max-width: 28rem;
+  margin: 0.6rem 0;
+}
+.environment-controls input,
+.environment-controls select,
+.environment-controls textarea {
+  min-width: 0;
+  font-size: 1rem;
+  width: 100%;
+}
+.environment-controls button {
+  margin: 0.25rem 0.5rem 0.25rem 0;
+}
+</style>

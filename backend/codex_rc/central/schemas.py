@@ -1,6 +1,7 @@
 """Central HTTP v2 DTOs. No secret fields in response models."""
 
-from typing import Literal
+from typing import Literal, Annotated
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
@@ -13,6 +14,10 @@ class LoginBody(StrictBody):
     username: str = Field(min_length=1, max_length=40)
     password: SecretStr = Field(min_length=1, max_length=256)
     remember: bool = False
+
+
+class ConfirmIdentityBody(StrictBody):
+    password: SecretStr = Field(min_length=1, max_length=256)
 
 
 class CreateUserBody(StrictBody):
@@ -62,6 +67,7 @@ class SessionUser(BaseModel):
 
 
 class SessionView(BaseModel):
+    needsConfirmation: bool = False
     authenticated: bool
     user: SessionUser | None = None
     workspace: WorkspaceView | None = None
@@ -80,6 +86,8 @@ class DevicesView(BaseModel):
 
 
 class TargetView(BaseModel):
+    manageable: bool = False
+    configRevision: int = 1
     id: str
     label: str
     kind: Literal["local", "ssh"]
@@ -134,3 +142,69 @@ class ApprovalList(BaseModel):
 
 class ClaimBody(StrictBody):
     approvalId: str = Field(min_length=1, max_length=64)
+
+
+class PasswordConnect(StrictBody):
+    method: Literal["password"]
+    password: SecretStr = Field(min_length=1, max_length=1024)
+    operationId: UUID
+
+
+class DedicatedConnect(StrictBody):
+    method: Literal["dedicated"]
+    revision: int = Field(ge=1)
+    operationId: UUID
+
+
+class CandidateConnect(StrictBody):
+    method: Literal["candidate"]
+    candidateId: UUID
+    revision: int = Field(ge=2)
+    operationId: UUID
+
+
+ConnectBody = Annotated[PasswordConnect | DedicatedConnect | CandidateConnect, Field(discriminator="method")]
+
+
+class RotateBody(StrictBody):
+    expectedRevision: int = Field(ge=1)
+
+
+class ConnectionStatus(BaseModel):
+    binding: ApprovalView
+    targetId: str
+    state: Literal["offline", "connecting", "online", "failed"]
+    operationId: str | None
+    lastVerifiedAt: float | None
+    errorCode: str | None
+
+
+class CredentialView(BaseModel):
+    kind: Literal["dedicated", "public_only"]
+    revision: int
+    publicKey: str
+    fingerprint: str
+    hasPrivateKey: bool
+
+
+class CandidateView(CredentialView):
+    id: str
+
+
+class CredentialState(BaseModel):
+    candidate: CandidateView | None
+    active: CredentialView | None
+
+
+class RenameTarget(StrictBody):
+    label: str = Field(min_length=1, max_length=120)
+    expectedRevision: int = Field(ge=1)
+
+
+class GenerateKey(StrictBody):
+    method: Literal["dedicated"] = "dedicated"
+
+
+class RegisterPublicKey(StrictBody):
+    method: Literal["public_only"]
+    publicKey: str = Field(min_length=1, max_length=2048)

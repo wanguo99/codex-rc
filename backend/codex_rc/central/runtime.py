@@ -1,0 +1,252 @@
+"""One manually opened, pinned SSH transport per owner-bound Codex environment."""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+from pathlib import Path
+from time import monotonic, time
+
+from ..domain import Conflict
+from ..rpc import AppServer
+from ..sessions import SessionManager
+from ..transport import TransportFailure
+from .registry import TargetRegistry
+from .vault import CredentialVault
+from .repository import CentralIdentity
+from .ssh_connector import SSHStreamLocalTransport
+
+
+class ConnectionLimit(Exception):
+    pass
+
+
+@dataclass
+class ActiveConnection:
+    owner: CentralIdentity
+    target: str
+    operation: str
+    manager: SessionManager
+    rpc: AppServer
+    key_revision: int | None
+    candidate_id: str | None
+    touched: float
+    online: bool = False
+    task: asyncio.Task | None = None
+
+
+class TargetConnections:
+    def __init__(self, registry: TargetRegistry, transport_factory=SSHStreamLocalTransport):
+        self.registry = registry
+        self.transport_factory = transport_factory
+        self.active: dict[str, ActiveConnection] = {}
+
+    def status(self, owner, target):
+        with self.registry.repo.db() as db:
+            self.registry.require_active(db, owner)
+            binding = self.registry.view(self.registry.owned(db, owner, target))
+            row = db.execute(
+                """SELECT operation_id,error_code FROM connection_attempts
+                WHERE target_id=? ORDER BY created_at DESC LIMIT 1""",
+                (target,),
+            ).fetchone()
+            verified = db.execute(
+                "SELECT MAX(verified_at) FROM connection_attempts WHERE target_id=?", (target,)
+            ).fetchone()[0]
+        entry = self.active.get(target)
+        state = "failed" if row and row["error_code"] else "offline"
+        if entry and entry.owner.user_id == owner.user_id and entry.task and not entry.task.cancelling():
+            if entry.online and not entry.rpc.closed.is_set() and entry.manager.synchronized:
+                state = "online"
+            elif not entry.online:
+                state = "connecting"
+        return dict(
+            binding=binding,
+            targetId=target,
+            state=state,
+            operationId=row["operation_id"] if row else None,
+            lastVerifiedAt=verified,
+            errorCode=row["error_code"] if row else None,
+        )
+
+    def start(self, owner, target, operation, credential, key_revision=None, candidate_id=None):
+        binding = self.registry.resolve(owner, target)
+        with self.registry.repo.db(write=True) as db:
+            self.registry.require_active(db, owner, recent=True)
+            self.registry.owned(db, owner, target)
+            attempts = db.execute(
+                """SELECT operation_id,created_at FROM connection_attempts
+                WHERE target_id=? ORDER BY created_at DESC LIMIT 4""",
+                (target,),
+            ).fetchall()
+            if db.execute(
+                "SELECT 1 FROM connection_attempts WHERE target_id=? AND operation_id=?", (target, operation)
+            ).fetchone():
+                return
+            if entry := self.active.get(target):
+                if candidate_id != entry.candidate_id:
+                    raise Conflict("请先断开当前环境连接，再验证新密钥。")
+                return
+            if (
+                len(self.active) >= 32
+                or sum(x.owner.user_id == owner.user_id for x in self.active.values()) >= 4
+            ):
+                raise ConnectionLimit()
+            if len(attempts) >= 4 and attempts[-1]["created_at"] > time() - 300:
+                raise ConnectionLimit()
+            db.execute(
+                "INSERT INTO connection_attempts(target_id,operation_id,created_at) VALUES (?,?,?)",
+                (target, operation, time()),
+            )
+            # Keep the last successful verification plus one day of replay protection.
+            db.execute(
+                """DELETE FROM connection_attempts WHERE target_id=? AND created_at<? AND
+                (verified_at IS NULL OR verified_at < (SELECT MAX(verified_at) FROM connection_attempts WHERE target_id=?))""",
+                (target, time() - 86400, target),
+            )
+        transport = self.transport_factory(binding, credential)
+        # A directory query never wakes a persisted thread. Use the common
+        # account-scoped catalog and transcript projections on this SSH RPC.
+        manager = SessionManager(
+            Path(binding.socket_path), transport_factory=lambda: transport, reconnect=False
+        )
+        rpc = AppServer(transport, manager.event)
+        manager.rpc = rpc
+        entry = ActiveConnection(
+            owner, target, operation, manager, rpc, key_revision, candidate_id, monotonic()
+        )
+        self.active[target] = entry
+        entry.task = asyncio.create_task(self._serve(entry))
+
+    def permitted(self, entry):
+        with self.registry.repo.db() as db:
+            self.registry.owned(db, entry.owner, entry.target)
+            if not entry.online:
+                self.registry.require_active(db, entry.owner)
+            else:
+                # Another device belonging to this owner can keep using the environment.
+                if not db.execute(
+                    """SELECT 1 FROM users u JOIN web_sessions s ON s.user_id=u.id
+                    JOIN devices d ON d.id=s.device_id AND d.user_id=u.id
+                    WHERE u.id=? AND u.enabled=1 AND d.revoked_at IS NULL AND s.expires_at>? LIMIT 1""",
+                    (entry.owner.user_id, time()),
+                ).fetchone():
+                    raise PermissionError()
+            if entry.candidate_id:
+                valid = db.execute(
+                    """SELECT 1 FROM candidate_credentials c JOIN target_credentials a
+                    ON c.target_id=a.target_id AND a.revision=c.revision-1
+                    WHERE c.target_id=? AND c.id=? AND c.revision=?""",
+                    (entry.target, entry.candidate_id, entry.key_revision),
+                ).fetchone()
+                if not valid:
+                    raise PermissionError()
+            elif (
+                entry.key_revision is not None
+                and not db.execute(
+                    "SELECT 1 FROM target_credentials WHERE target_id=? AND revision=? AND kind='dedicated'",
+                    (entry.target, entry.key_revision),
+                ).fetchone()
+            ):
+                raise PermissionError()
+
+    async def _verify(self, entry):
+        self.permitted(entry)
+        async with asyncio.timeout(25):
+            await entry.rpc.connect()
+            self.permitted(entry)
+            epoch = entry.manager.epoch
+            params = entry.manager.saved_params()
+            params.update(limit=1, useStateDbOnly=True)
+            page = await entry.rpc.call("thread/list", params)
+            if not isinstance(page.get("data"), list) or epoch != entry.manager.epoch:
+                raise Conflict("Invalid initial catalog")
+        self.permitted(entry)
+        with self.registry.repo.db(write=True) as db:
+            self.registry.require_active(db, entry.owner)
+            self.registry.owned(db, entry.owner, entry.target)
+            if entry.candidate_id:
+                CredentialVault.promote(db, entry.target, entry.candidate_id, entry.key_revision)
+            db.execute(
+                "UPDATE connection_attempts SET verified_at=? WHERE target_id=? AND operation_id=?",
+                (time(), entry.target, entry.operation),
+            )
+        if entry.candidate_id:
+            entry.candidate_id = None
+            self.registry.repo.audit(entry.owner, "credential.rotate", "success", entry.target)
+        entry.online = entry.manager.connected = entry.manager.synchronized = True
+
+    async def _serve(self, entry):
+        verification = asyncio.create_task(self._verify(entry))
+        error = None
+        try:
+            while not verification.done():
+                await asyncio.wait({verification}, timeout=1)
+                self.permitted(entry)
+            await verification
+            self.registry.repo.audit(entry.owner, "target.connect", "success", entry.target)
+            while (
+                not entry.rpc.closed.is_set()
+                and entry.manager.synchronized
+                and monotonic() - entry.touched < 900
+            ):
+                self.permitted(entry)
+                try:
+                    await asyncio.wait_for(entry.rpc.closed.wait(), 1)
+                except TimeoutError:
+                    pass
+        except asyncio.CancelledError:
+            raise
+        except (KeyError, PermissionError):
+            error = "authorization_changed"
+        except TransportFailure as exc:
+            error = exc.code
+        except Exception:
+            error = "codex_verification"
+        finally:
+            verification.cancel()
+            await asyncio.gather(verification, return_exceptions=True)
+            try:
+                await entry.rpc.close()
+                if error:
+                    with self.registry.repo.db(write=True) as db:
+                        db.execute(
+                            "UPDATE connection_attempts SET error_code=? WHERE target_id=? AND operation_id=?",
+                            (error, entry.target, entry.operation),
+                        )
+                    self.registry.repo.audit(entry.owner, "target.connect", error, entry.target)
+            finally:
+                self.active.pop(entry.target, None)
+
+    async def stop(self, target):
+        entry = self.active.get(target)
+        if entry and entry.task:
+            if not entry.task.cancelling():
+                entry.task.cancel()
+            await asyncio.gather(entry.task, return_exceptions=True)
+            # A just-created task may have been cancelled before its first line.
+            if self.active.get(target) is entry:
+                await entry.rpc.close()
+                if self.active.get(target) is entry:
+                    self.active.pop(target, None)
+
+    async def close(self):
+        await asyncio.gather(*(self.stop(t) for t in tuple(self.active)))
+
+    def reader(self, owner, target):
+        with self.registry.repo.db() as db:
+            self.registry.require_active(db, owner)
+            self.registry.owned(db, owner, target)
+        entry = self.active.get(target)
+        if (
+            not entry
+            or not entry.online
+            or not entry.manager.synchronized
+            or entry.rpc.closed.is_set()
+            or not entry.task
+            or entry.task.cancelling()
+        ):
+            raise Conflict("请先连接此运行环境。")
+        self.permitted(entry)
+        entry.touched = monotonic()
+        return entry

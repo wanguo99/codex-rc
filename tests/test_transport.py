@@ -9,12 +9,19 @@ import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from time import time
+from uuid import uuid4
+
+import httpx
 from unittest.mock import patch
 
 import asyncssh
 from websockets.asyncio.server import unix_serve
 from websockets.exceptions import ConnectionClosed
 
+from codex_rc.central.config import CentralConfig
+from codex_rc.central.web import COOKIE, create_central_app
+from codex_rc.central.vault import initialize_vault_key
 from codex_rc.central.ssh_connector import ApprovedSSHBinding, KeyAuth, PasswordAuth, SSHStreamLocalTransport
 from codex_rc.rpc import AppServer
 from codex_rc.config import Config
@@ -154,6 +161,170 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             pass  # Expected when the isolated SSH channel is abruptly lost.
         finally:
             self.clients.discard(ws)
+
+    async def central_environment(self, binding=None):
+        root = Path(self.tmp.name)
+        origin = "https://localhost:6201"
+        config = CentralConfig(root / "central.db", os.urandom(32), frozenset({origin}), root, root, root)
+        app = create_central_app(config)
+        connections = app.state.connections
+        self.addAsyncCleanup(connections.close)
+        repo = app.state.repository
+        registry = connections.registry
+        user = repo.bootstrap_admin("fixture-owner", "hash")
+        token = "fixture-owner-cookie"
+        repo.issue(user["id"], "hash", app.state.auth.digest(token), time() + 3600)
+        owner = app.state.auth.identity(token)
+        approval = registry.approve(user["id"], "fixture", binding or self.binding)
+        client = httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url=origin,
+            headers={"Origin": origin},
+            cookies={COOKIE: token},
+        )
+        self.addAsyncCleanup(client.aclose)
+        target = registry.claim(owner, approval)
+        self.assertEqual(self.authentications, [])
+        return client, connections, owner, approval, target
+
+    async def test_owner_api_connect_duplicate_disconnect_and_key(self):
+        client, connections, owner, _, target = await self.central_environment()
+        path = "/api/v2/targets/" + target
+        body = dict(method="password", operationId=str(uuid4()), password=PASSWORD)
+        self.assertEqual((await client.get(path + "/status")).json()["state"], "offline")
+        for _ in range(2):
+            self.assertEqual((await client.post(path + "/connect", json=body)).status_code, 202)
+        await self.until(lambda: connections.active[target].online)
+        self.assertEqual((await client.get(path + "/status")).json()["state"], "online")
+        self.assertEqual(self.requests, ["initialize", "thread/list"])
+        self.assertEqual(len(self.authentications), 1)
+        await client.post(path + "/disconnect")
+        self.assertFalse(connections.active)
+        status = (await client.post(path + "/connect", json=body)).json()
+        self.assertIsNotNone(status["lastVerifiedAt"])
+        self.assertEqual(status["state"], "offline")
+        self.assertEqual(len(self.authentications), 1)
+        self.assertEqual((await client.post(path + "/credentials")).status_code, 503)
+        initialize_vault_key(connections.registry, Path(self.tmp.name))
+        info = (await client.post(path + "/credentials")).json()
+        self.assertTrue(info["hasPrivateKey"])
+        self.assertNotIn("PRIVATE", str(info))
+        self.assertEqual((await client.post(path + "/credentials")).status_code, 409)
+        self.client_key = asyncssh.import_public_key(info["publicKey"])
+        response = await client.post(
+            path + "/connect",
+            json=dict(method="dedicated", revision=info["revision"], operationId=str(uuid4())),
+        )
+        self.assertEqual(response.status_code, 202)
+        await self.until(lambda: connections.active[target].online)
+        self.assertEqual((await client.delete(path)).status_code, 200)
+        self.assertFalse(connections.active)
+        self.assertEqual((await client.get(path + "/status")).status_code, 404)
+        self.assertEqual((await client.get("/api/v2/targets")).json()["items"], [])
+        self.assertNotIn(PASSWORD.encode(), connections.registry.repo.path.read_bytes())
+
+    async def test_environment_rename_revision_and_public_metadata(self):
+        client, connections, _, _, target = await self.central_environment()
+        path = "/api/v2/targets/" + target
+        update = {"expectedRevision": 1, "label": "new name"}
+        renamed = await client.patch(path, json=update)
+        self.assertEqual(renamed.status_code, 200)
+        self.assertEqual(renamed.json()["configRevision"], 2)
+        self.assertEqual((await client.patch(path, json=update)).status_code, 409)
+        self.assertEqual((await client.get(path)).json()["label"], "new name")
+        initialize_vault_key(connections.registry, Path(self.tmp.name))
+        payload = dict(method="public_only", publicKey=self.client_key.export_public_key().decode())
+        info = await client.post(path + "/credentials", json=payload)
+        self.assertEqual(info.status_code, 201)
+        self.assertFalse(info.json()["hasPrivateKey"])
+        response = await client.post(
+            path + "/connect", json=dict(method="dedicated", operationId=str(uuid4()), revision=1)
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertFalse(self.authentications)
+
+    async def test_staged_key_rotation_promotes_only_after_verified_catalog(self):
+        client, connections, owner, _, target = await self.central_environment()
+        path = "/api/v2/targets/" + target
+        initialize_vault_key(connections.registry, Path(self.tmp.name))
+        old = (await client.post(path + "/credentials")).json()
+
+        async def stage():
+            return (
+                await client.post(path + "/credentials/rotate", json={"expectedRevision": old["revision"]})
+            ).json()
+
+        first = await stage()
+        self.assertEqual(first, await stage())
+        await client.delete(path + "/credentials/candidates/" + first["id"])
+        candidate = await stage()
+        self.assertNotEqual(candidate["id"], first["id"])
+
+        async def verify():
+            return await client.post(
+                path + "/connect",
+                json=dict(
+                    method="candidate",
+                    candidateId=candidate["id"],
+                    revision=candidate["revision"],
+                    operationId=str(uuid4()),
+                ),
+            )
+
+        self.assertEqual((await verify()).status_code, 202)
+        await self.until(lambda: not connections.active)
+        status = (await client.get(path + "/credentials")).json()
+        self.assertEqual(status["active"], old)
+        self.assertEqual(status["candidate"], candidate)
+        self.client_key = asyncssh.import_public_key(candidate["publicKey"])
+        self.assertEqual((await verify()).status_code, 202)
+        await self.until(lambda: target in connections.active and connections.active[target].online)
+        status = (await client.get(path + "/credentials")).json()
+        self.assertIsNone(status["candidate"])
+        self.assertEqual(status["active"]["publicKey"], candidate["publicKey"])
+        self.assertEqual(status["active"]["revision"], 2)
+        self.assertEqual(
+            (await client.post(path + "/credentials/rotate", json={"expectedRevision": 1})).status_code, 409
+        )
+        await client.post(path + "/disconnect")
+
+    async def test_owner_api_wrong_password_and_revocation_during_channel_open(self):
+        client, connections, owner, approval, target = await self.central_environment()
+        path = "/api/v2/targets/" + target
+        await client.post(
+            path + "/connect", json=dict(method="password", operationId=str(uuid4()), password="incorrect")
+        )
+        await self.until(lambda: not connections.active)
+        self.assertEqual((await client.get(path + "/status")).json()["errorCode"], "ssh_authentication")
+        self.assertEqual(len(self.authentications), 1)
+        self.hold_socket = asyncio.Event()
+        await client.post(
+            path + "/connect", json=dict(method="password", operationId=str(uuid4()), password=PASSWORD)
+        )
+        await self.until(lambda: bool(self.opened))
+        connections.registry.revoke(approval)
+        await self.until(lambda: not connections.active)
+        self.assertEqual((await client.get(path + "/status")).status_code, 404)
+        self.assertEqual(self.requests, [])
+
+    async def test_owner_api_host_mismatch_and_revoked_device(self):
+        binding = replace(
+            self.binding,
+            host_public_key=asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode(),
+        )
+        client, connections, owner, _, target = await self.central_environment(binding)
+        path = "/api/v2/targets/" + target
+        body = dict(method="password", operationId=str(uuid4()), password=PASSWORD)
+        await client.post(path + "/connect", json=body)
+        await self.until(lambda: not connections.active)
+        self.assertEqual((await client.get(path + "/status")).json()["errorCode"], "ssh_host_identity")
+        self.assertFalse(self.authentications)
+        repo = connections.registry.repo
+        # Use the fixture owner's active device revocation to test stale cookies.
+        repo.revoke(owner.user_id, owner.device_id)
+        self.assertEqual((await client.post(path + "/connect", json=body)).status_code, 401)
+        self.assertEqual((await client.get(path + "/credentials")).status_code, 401)
+        self.assertFalse(self.authentications)
 
     async def test_pinned_password_and_key_authenticated_read(self):
         for credential in (PasswordAuth(PASSWORD), KeyAuth(self.client_key)):

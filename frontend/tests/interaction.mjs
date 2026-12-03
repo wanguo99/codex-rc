@@ -2674,6 +2674,9 @@ try {
   let centralFailure = false
   const centralCalls = []
   let proposal = null
+  let targetConnection = 'offline'
+  let remoteAttempts = 0
+  let needsConfirmation = false
   const centralUsers = [
     { id: 'admin-fixture', username: 'fixture-admin', platformRole: 'admin', enabled: true, createdAt: 1 },
     { id: 'member-fixture', username: 'fixture-member', platformRole: 'user', enabled: true, createdAt: 1 },
@@ -2693,6 +2696,7 @@ try {
         ? {
             authenticated: true,
             user: centralUser,
+            needsConfirmation,
             workspace: { id: 'workspace-' + centralUser.id, label: '个人工作区' },
             deviceId: 'device-' + centralUser.id,
           }
@@ -2702,6 +2706,10 @@ try {
       assert.equal(body.password, 'synthetic-central-fixture')
       centralUser = centralUsers.find((u) => u.username === body.username)
       data = { authenticated: !!centralUser }
+    } else if (path === '/api/v2/auth/confirm' && centralUser) {
+      assert.equal(req.postDataJSON().password, 'synthetic-central-fixture')
+      needsConfirmation = false
+      data = { accepted: true }
     } else if (path === '/api/v2/auth/logout') {
       centralUser = null
       data = { authenticated: false }
@@ -2716,11 +2724,37 @@ try {
                   kind: 'ssh',
                   status: 'unconfigured',
                   role: 'owner',
+                  manageable: true,
                 },
               ]
             : [],
       }
-    else if (path === '/api/v2/approved-bindings' && centralUser) data = { items: [] }
+    else if (path.startsWith('/api/v2/targets/fixture-target/') && centralUser?.platformRole === 'user') {
+      if (path.endsWith('/connect')) {
+        const body = req.postDataJSON()
+        assert.equal(body.password, 'synthetic-ssh-password')
+        assert.equal(body.method, 'password')
+        assert.ok(body.operationId)
+        remoteAttempts++
+        targetConnection = 'online'
+      }
+      if (path.endsWith('/disconnect')) targetConnection = 'offline'
+      data = path.endsWith('/credentials')
+        ? { active: null, candidate: null }
+        : {
+            binding: {
+              address: '192.0.2.20',
+              linuxUser: 'fixture',
+              port: 22,
+              hostFingerprint: 'SHA256:fixture',
+            },
+            targetId: 'fixture-target',
+            state: targetConnection,
+            operationId: null,
+            lastVerifiedAt: null,
+            errorCode: null,
+          }
+    } else if (path === '/api/v2/approved-bindings' && centralUser) data = { items: [] }
     else if (path === '/api/v2/environment-requests' && centralUser) {
       if (req.method() === 'POST') {
         proposal = { id: 'fixture-proposal', ...req.postDataJSON() }
@@ -2781,6 +2815,17 @@ try {
   await centralPage.getByRole('button', { name: '取消登记' }).click()
   await centralPage.getByText('测试设备', { exact: true }).waitFor({ state: 'detached' })
   assert.ok(!centralCalls.some((path) => path.endsWith('/connect')), 'Enrollment never starts SSH')
+  await centralPage.getByRole('button', { name: '管理连接' }).click()
+  await centralPage.getByLabel('SSH 密码').fill('synthetic-ssh-password')
+  await centralPage.getByRole('button', { name: '验证并连接' }).click()
+  await centralPage.getByRole('button', { name: '断开连接' }).click()
+  await centralPage.getByRole('button', { name: '验证并连接' }).waitFor()
+  assert.equal(await centralPage.getByLabel('SSH 密码').inputValue(), '')
+  assert.equal(remoteAttempts, 1)
+  needsConfirmation = true
+  await centralPage.getByLabel('管理运行环境前请确认账号密码').fill('synthetic-central-fixture')
+  await centralPage.getByRole('button', { name: '确认账号身份' }).click()
+  await centralPage.getByLabel('管理运行环境前请确认账号密码').waitFor({ state: 'detached' })
   await centralPage.getByRole('button', { name: '可信设备' }).click()
   await centralPage.getByRole('button', { name: '撤销' }).waitFor()
   centralFailure = true

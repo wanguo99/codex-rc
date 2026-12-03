@@ -7,6 +7,7 @@ import os
 import secrets
 from pathlib import Path
 from time import time
+from uuid import uuid4
 
 import asyncssh
 from cryptography.exceptions import InvalidTag
@@ -191,14 +192,79 @@ class CredentialVault:
                 conn.execute("SELECT * FROM target_credentials WHERE target_id=?", (target_id,)).fetchone()
             )
 
+    @staticmethod
+    def pending_info(db, target):
+        row = db.execute(
+            """SELECT id,revision,public_key,'dedicated' AS kind FROM candidate_credentials
+            WHERE target_id=?""",
+            (target,),
+        ).fetchone()
+        return dict(id=row["id"], **CredentialVault.view(row)) if row else None
+
+    def prepare_rotation(self, owner, target, expected_revision):
+        with self.registry.repo.db(write=True) as db:
+            self.registry.require_active(db, owner, recent=True)
+            binding = self.registry.owned(db, owner, target)
+            current = db.execute(
+                "SELECT revision FROM target_credentials WHERE target_id=?", (target,)
+            ).fetchone()
+            if not current or current["revision"] != expected_revision:
+                raise ValueError("Credential revision changed")
+            existing = self.pending_info(db, target)
+            if existing:
+                return existing
+            key = asyncssh.generate_private_key("ssh-ed25519")
+            public = self.canonical_public(key.export_public_key().decode())
+            nonce = secrets.token_bytes(12)
+            revision = expected_revision + 1
+            encrypted = self.cipher.encrypt(
+                nonce, key.export_private_key(), self.aad(binding, target, revision, public)
+            )
+            db.execute(
+                "INSERT INTO candidate_credentials VALUES (?,?,?,?,?,?)",
+                (target, str(uuid4()), revision, public, nonce, encrypted),
+            )
+            return self.pending_info(db, target)
+
+    @staticmethod
+    def promote(db, target, candidate_id, revision):
+        row = db.execute(
+            "SELECT * FROM candidate_credentials WHERE target_id=? AND id=? AND revision=?",
+            (target, candidate_id, revision),
+        ).fetchone()
+        if (
+            not row
+            or not db.execute(
+                """UPDATE target_credentials SET revision=?,kind='dedicated',
+             public_key=?,nonce=?,ciphertext=?,updated_at=? WHERE target_id=? AND revision=?""",
+                (revision, row["public_key"], row["nonce"], row["ciphertext"], time(), target, revision - 1),
+            ).rowcount
+        ):
+            raise PermissionError("Candidate changed")
+        db.execute("DELETE FROM candidate_credentials WHERE target_id=? AND id=?", (target, candidate_id))
+
     def load_for_connection(
-        self, identity: CentralIdentity, target_id: str, expected_revision: int
+        self,
+        identity: CentralIdentity,
+        target_id: str,
+        expected_revision: int,
+        candidate_id: str | None = None,
     ) -> KeyAuth:
         """Internal authorized transport construction only; never serialized to HTTP."""
         with self.registry.repo.db() as conn:
             self.registry.require_active(conn, identity, recent=True)
             binding = self.registry.owned(conn, identity, target_id)
-            row = conn.execute("SELECT * FROM target_credentials WHERE target_id=?", (target_id,)).fetchone()
+            if candidate_id:
+                row = conn.execute(
+                    """SELECT c.*, 'dedicated' AS kind FROM candidate_credentials c
+                    JOIN target_credentials a ON a.target_id=c.target_id AND a.revision=c.revision-1
+                    WHERE c.target_id=? AND c.id=?""",
+                    (target_id, candidate_id),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT * FROM target_credentials WHERE target_id=?", (target_id,)
+                ).fetchone()
             if not row or row["kind"] != "dedicated" or row["revision"] != expected_revision:
                 raise VaultUnavailable("Dedicated credential unavailable or changed")
             try:

@@ -19,7 +19,7 @@ Codex RC（Remote Control）是一个面向 Linux 的自托管 Codex CLI Web 远
 
 ## 下一阶段开发规划
 
-长期支持两种显式启动模式：`--mode local`（当前 Linux 用户直连）和 `--mode central`（中心服务）。当前已实现 M1 中心账户、独立数据库、个人工作区、目标元数据授权及账户/设备管理页面；M2 已完成内部传输适配和隔离 SSH/实际 Codex 二进制只读 POC；M3 已支持个人 SSH 环境登记、受信本机核准和网页认领；中心模式尚不开放远程连接或会话操作，现有 local 能力不变。两种形态均无需 sudo，后续中心模式将独立 Web 用户认证与目标 Linux SSH 认证解耦并复用会话管理内核。详细设计及实际完成情况见 [中心服务化开发方案](docs/centralized-server-development-plan.md) 和 [阶段验证记录](docs/central-development-validation.md)。以下架构和会话功能说明适用于 local 模式。
+长期支持两种显式启动模式：`--mode local`（当前 Linux 用户直连）和 `--mode central`（中心服务）。当前已实现 M1 中心账户、独立数据库、个人工作区、目标元数据授权及账户/设备管理页面；M2 已完成内部传输适配和隔离 SSH/实际 Codex 二进制只读 POC；M3 已支持个人 SSH 环境登记、受信本机核准、网页认领和连接管理；中心模式支持手动验证 SSH 连接和读取首批目录进行连通性校验，会话操作仍在开发，现有 local 能力不变。两种形态均无需 sudo，后续中心模式将独立 Web 用户认证与目标 Linux SSH 认证解耦并复用会话管理内核。详细设计及实际完成情况见 [中心服务化开发方案](docs/centralized-server-development-plan.md) 和 [阶段验证记录](docs/central-development-validation.md)。以下架构和会话功能说明适用于 local 模式。
 
 ## 架构
 
@@ -126,6 +126,8 @@ scripts/codex-rc revoke-target APPROVAL_ID
 ```
 
 所有者刷新登记状态后点击“添加已核准环境”。已有精确匹配的登记会直接加入本人的环境列表。一个实际 Codex 控制 Socket 只分配给一名 RC 用户；部署者须核对路径别名和转发地址。同一地址或同一主机公钥下的相同 Socket 路径发生冲突时，数据库拒绝再次分配。旧 v3 库中的冲突绑定在升级后停用，需重新核实归属。环境接口见 [v2 OpenAPI](docs/api-v2.json)，传输和凭证库细节见 [M2 验证](docs/central-m2-transport.md) 和 [M3 实现记录](docs/central-m3-foundation.md)。
+
+打开已登记环境的“管理连接”，核对 SSH 用户、地址和主机指纹，使用临时密码或环境专用密钥验证。专用密钥需要部署者先运行 `scripts/codex-rc init-vault`，再由用户在网页生成公钥并授权给目标 Linux 账号。请备份私有中心目录中的数据库、`session-key` 和 `vault-key`。验证依次完成固定主机身份检查、SSH 认证、控制 Socket 握手、App Server 初始化和当前账号目录查询。空目录也会显示“已连接”。更换密钥时，在离线环境中生成候选公钥并在目标机授权，点击“验证新密钥”。SSH、Socket 和目录查询全部成功后才替换中心活动凭证。验证失败可以继续使用旧密钥；成功后可在目标机移除旧公钥。页面可以取消验证、断开和移除本人的环境，重启中心服务后需要再次点击连接。管理动作需要近期身份确认，登录超过 15 分钟时可在工作台输入 RC 账号密码确认，已选的 30 天登录到期时间保持原定日期。
 
 ## 开发与运行
 

@@ -14,7 +14,7 @@ from uuid import uuid4
 from .config import private_file, validate_private_dir
 
 APPLICATION_ID = 0x43524332
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -110,6 +110,20 @@ MIGRATIONS = {
         "DROP TABLE ambiguous_approvals",
         "CREATE UNIQUE INDEX binding_endpoint ON approved_bindings(address,port,socket_path) WHERE enabled=1",
         "CREATE UNIQUE INDEX binding_host_socket ON approved_bindings(substr(host_key,1,80),socket_path) WHERE enabled=1",
+    ),
+    5: (
+        "ALTER TABLE targets ADD COLUMN config_revision INTEGER NOT NULL DEFAULT 1",
+        """CREATE TABLE connection_attempts (
+            target_id TEXT NOT NULL REFERENCES targets(id), operation_id TEXT NOT NULL,
+            created_at REAL NOT NULL, verified_at REAL, error_code TEXT,
+            PRIMARY KEY(target_id,operation_id)
+        )""",
+        "CREATE INDEX connection_attempt_time ON connection_attempts(target_id,created_at DESC)",
+        """CREATE TABLE candidate_credentials (
+            target_id TEXT PRIMARY KEY REFERENCES target_credentials(target_id) ON DELETE CASCADE,
+            id TEXT NOT NULL UNIQUE, revision INTEGER NOT NULL, public_key TEXT NOT NULL,
+            nonce BLOB NOT NULL, ciphertext BLOB NOT NULL
+        )""",
     ),
 }
 
@@ -317,7 +331,10 @@ class CentralRepository:
         # Platform role is deliberately absent from this query. Target grants
         # and membership must both match the server-authenticated identity.
         with self.db() as conn:
-            sql = """SELECT t.id,t.label,t.kind,t.status,g.role FROM targets t
+            sql = """SELECT t.id,t.label,t.kind,t.status,t.config_revision AS configRevision,g.role,
+                     EXISTS(SELECT 1 FROM approved_bindings b WHERE b.target_id=t.id AND b.user_id=g.user_id
+                     AND b.workspace_id=t.workspace_id AND b.enabled=1 AND t.status!='disabled' AND g.role='owner') AS manageable
+                     FROM targets t
                      JOIN target_grants g ON g.target_id=t.id AND g.workspace_id=t.workspace_id
                      JOIN memberships m ON m.workspace_id=t.workspace_id AND m.user_id=g.user_id
                      JOIN users u ON u.id=g.user_id
@@ -340,7 +357,7 @@ class CentralRepository:
                 raise KeyError(user_id)
             workspace = row["id"]
             conn.execute(
-                "INSERT INTO targets VALUES (?,?,?,?,'unconfigured',?)",
+                "INSERT INTO targets(id,workspace_id,label,kind,status,created_at) VALUES (?,?,?,?,'unconfigured',?)",
                 (ident, workspace, label, kind, time()),
             )
             conn.execute("INSERT INTO target_grants VALUES (?,?,?,'owner')", (workspace, ident, user_id))

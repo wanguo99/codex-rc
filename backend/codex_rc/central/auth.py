@@ -125,6 +125,35 @@ class CentralAuth:
             return None
         return self.repo.identity(self.digest(token))
 
+    async def confirm(self, identity: CentralIdentity, password: str, source: str):
+        self.limit_login(identity.username, source)
+        async with self.kdf_slots:
+            row = self.repo.login_record(identity.username)
+            if not row or not await asyncio.to_thread(verify_password, password, row["password_hash"]):
+                self.repo.audit(identity, "identity.confirm", "rejected")
+                raise HTTPException(403, "账号密码不正确。")
+            with self.repo.db(write=True) as db:
+                # Refresh only this device's authentication time. The token and
+                # absolute login deadline remain tied to the original session.
+                matched = db.execute(
+                    """UPDATE web_sessions SET issued_at=? WHERE user_id=? AND device_id=?
+                    AND issued_at=? AND expires_at>? AND EXISTS(SELECT 1 FROM users u JOIN devices d
+                    ON u.id=d.user_id WHERE u.id=? AND u.enabled=1 AND u.password_hash=? AND d.id=? AND d.revoked_at IS NULL)""",
+                    (
+                        time(),
+                        identity.user_id,
+                        identity.device_id,
+                        identity.issued_at,
+                        time(),
+                        identity.user_id,
+                        row["password_hash"],
+                        identity.device_id,
+                    ),
+                ).rowcount
+                if not matched:
+                    raise HTTPException(409, "登录状态已变化，请刷新。")
+        self.repo.audit(identity, "identity.confirm", "success")
+
     async def new_user(self, username: str, password: str, actor: CentralIdentity):
         username = normalize_username(username)
         async with self.kdf_slots:
@@ -134,4 +163,4 @@ class CentralAuth:
     @staticmethod
     def require_recent(identity: CentralIdentity):
         if time() - identity.issued_at > RECENT_SECONDS:
-            raise HTTPException(403, "请重新登录后执行此管理操作。")
+            raise HTTPException(403, "请在工作台确认账号身份后重试。")
