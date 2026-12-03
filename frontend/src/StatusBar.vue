@@ -42,6 +42,38 @@ watch(panel, async (value, previous) => {
     returnFocus.focus({ preventScroll: true })
 })
 const activeModel = computed(() => models.value.find((m) => m.model === model.value))
+// Use only the tier IDs actually advertised for this model. Fast's legacy
+// request spelling is "priority"; the catalog can also advertise "fast".
+function isFastId(value?: string | null) {
+  return ['fast', 'priority'].includes(value?.trim().toLowerCase() ?? '')
+}
+function isFastTier(value?: string | null) {
+  return (
+    isFastId(value) ||
+    models.value.some((m) =>
+      m.serviceTiers?.some((tier) => tier.id === value && tier.name?.trim().toLowerCase() === 'fast'),
+    )
+  )
+}
+const fastTier = computed(() =>
+  activeModel.value?.serviceTiers?.find(
+    (tier) => isFastId(tier.id) || tier.name?.trim().toLowerCase() === 'fast',
+  ),
+)
+const fastEnabled = computed(() => isFastTier(serviceTier.value))
+const canToggleFast = computed(
+  () =>
+    props.canChange &&
+    props.connected &&
+    !loading.value &&
+    !saving.value &&
+    !!activeModel.value &&
+    (!!fastTier.value || fastEnabled.value),
+)
+function toggleFast() {
+  if (!canToggleFast.value) return
+  serviceTier.value = fastEnabled.value ? '' : (fastTier.value?.id ?? '')
+}
 const last = computed(() => props.thread.tokenUsage?.last?.totalTokens),
   windowSize = computed(() => props.thread.tokenUsage?.modelContextWindow)
 const estimate = computed(() => props.thread.contextRemainingPercent ?? null)
@@ -111,19 +143,26 @@ function chooseModel() {
     activeModel.value?.defaultReasoningEffort ??
     activeModel.value?.supportedReasoningEfforts?.[0]?.reasoningEffort ??
     ''
-  serviceTier.value = ''
+  serviceTier.value = fastEnabled.value && fastTier.value ? fastTier.value.id : ''
 }
 async function save() {
   if (!props.canChange || !props.connected || !activeModel.value || saving.value) return
   saving.value = true
   error.value = ''
   try {
+    // Preserve an existing non-Fast/legacy tier when changing unrelated
+    // settings. Only submit a supported tier or explicitly clear it.
+    const selectedTier = fastEnabled.value && fastTier.value ? fastTier.value.id : serviceTier.value
+    const tierFields =
+      !selectedTier || activeModel.value.serviceTiers?.some((tier) => tier.id === selectedTier)
+        ? { serviceTier: selectedTier || null }
+        : {}
     await request(
       `/api/v1/threads/${encodeURIComponent(props.thread.id)}/settings`,
       {
         model: model.value,
         ...(effort.value ? { effort: effort.value } : {}),
-        ...(serviceTier.value ? { serviceTier: serviceTier.value } : { serviceTier: null }),
+        ...tierFields,
       },
       'PATCH',
     )
@@ -240,14 +279,32 @@ onBeforeUnmount(() => clearInterval(timer))
                 {{ e.reasoningEffort }}
               </option>
             </select></label
-          ><label
-            >服务档位<select aria-label="服务档位" v-model="serviceTier" :disabled="!canChange">
-              <option value="">默认</option>
-              <option v-for="s in activeModel?.serviceTiers ?? []" :key="s.id" :value="s.id">
-                {{ s.name }} · {{ s.description }}
-              </option>
-            </select></label
-          ><button
+          >
+          <div class="fast-setting">
+            <div class="fast-setting-copy">
+              <strong>Fast</strong>
+              <small class="muted">{{
+                fastTier
+                  ? fastTier.description || '加速后续回复，可能消耗更多额度。'
+                  : fastEnabled
+                    ? '当前已配置 Fast，可关闭。'
+                    : '当前模型不支持 Fast。'
+              }}</small>
+            </div>
+            <button
+              type="button"
+              class="fast-switch"
+              role="switch"
+              aria-label="Fast"
+              :aria-checked="fastEnabled"
+              :disabled="!canToggleFast"
+              :title="fastEnabled ? '关闭 Fast，恢复默认档位' : '开启 Fast'"
+              @click="toggleFast"
+            >
+              <span aria-hidden="true"></span>
+            </button>
+          </div>
+          <button
             v-if="canChange"
             class="primary"
             :disabled="saving || !activeModel || !connected || thread.needsAttention"
@@ -371,6 +428,45 @@ onBeforeUnmount(() => clearInterval(timer))
   border: 1px solid #c6d1e0;
   border-radius: 8px;
   max-width: 100%;
+}
+.fast-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.fast-setting-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.fast-switch {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  border-radius: 99px;
+  background: #7d8b9d;
+  padding: 3px;
+  transition: background 0.15s;
+}
+.fast-switch span {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px #0002;
+  transition: transform 0.15s;
+}
+.fast-switch[aria-checked='true'] {
+  background: var(--accent);
+}
+.fast-switch[aria-checked='true'] span {
+  transform: translateX(18px);
 }
 .quota-group {
   display: grid;

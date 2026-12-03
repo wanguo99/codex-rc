@@ -17,8 +17,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; apply: [ids: string[], action: BatchAction] }>()
 const chosen = ref<string[]>([]),
   query = ref(''),
-  action = ref<BatchAction>('hide'),
-  confirmation = ref('')
+  action = ref<BatchAction>('hide')
 const destructive = computed(() => isLifecycleBatch(action.value))
 const labels = computed(() => [
   { id: 'hide', label: '隐藏' },
@@ -42,22 +41,14 @@ watch(selectable, (list) => {
   if (props.busy) return
   const ids = new Set(list.map((t) => t.id))
   const remaining = chosen.value.filter((id) => ids.has(id))
-  // A metadata refresh with the same selection must not erase explicit confirmation.
+  // Preserve the selection when only directory metadata has refreshed.
   if (remaining.length !== chosen.value.length) chosen.value = remaining
 })
-watch(
-  [action, chosen],
-  () => {
-    confirmation.value = ''
-  },
-  { deep: true },
-)
 watch(
   () => props.busy,
   (busy) => {
     if (!busy && props.results.length) {
       chosen.value = []
-      confirmation.value = ''
     }
   },
 )
@@ -66,7 +57,7 @@ const canApply = computed(
     !props.busy &&
     chosen.value.length > 0 &&
     (!destructive.value || props.connected) &&
-    (action.value !== 'delete' || confirmation.value === '删除') &&
+    (action.value !== 'delete' || props.canDelete) &&
     chosen.value.every((id) => selectable.value.some((t) => t.id === id)),
 )
 const stateLabel = { confirmed: '已确认', rejected: '未执行', unknown: '结果未知', skipped: '已跳过' }
@@ -134,15 +125,6 @@ function apply() {
           <p class="error small">
             永久删除所选会话及其派生会话历史，不可撤销，不回滚项目文件。后台逐个检查状态、权限和派生会话；可能部分成功，结果未知时停止。
           </p>
-          <label class="library-confirm"
-            >请手动输入 <strong>删除</strong> 确认删除 {{ chosen.length }} 个会话
-            <input
-              v-model="confirmation"
-              placeholder="删除"
-              autocomplete="off"
-              :disabled="busy || !chosen.length"
-            />
-          </label>
         </template>
         <p v-else-if="destructive" class="muted small">
           归档可恢复，不会中断正在执行的任务。每个会话独立检查和确认。
@@ -150,6 +132,7 @@ function apply() {
         <p v-else class="muted small">仅调整列表偏好，不改变任务状态；待处理红点不受影响。</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <button
+          type="button"
           :class="action === 'delete' ? 'batch-delete-button' : 'primary'"
           :disabled="!canApply"
           @click="apply"
@@ -157,9 +140,11 @@ function apply() {
           {{
             busy
               ? '处理中…'
-              : destructive
-                ? labels.find((a) => a.id === action)?.label + ' ' + chosen.length + ' 个会话'
-                : '应用到 ' + chosen.length + ' 个会话'
+              : action === 'delete'
+                ? '确认删除 ' + chosen.length + ' 个会话'
+                : destructive
+                  ? labels.find((a) => a.id === action)?.label + ' ' + chosen.length + ' 个会话'
+                  : '应用到 ' + chosen.length + ' 个会话'
           }}
         </button>
         <section v-if="results.length" class="batch-results" aria-label="批量操作结果">
@@ -211,11 +196,6 @@ function apply() {
 }
 .library-row small {
   color: var(--muted);
-}
-.library-confirm {
-  display: grid;
-  gap: 6px;
-  margin: 8px 0;
 }
 .batch-delete-button {
   background: #b82435;

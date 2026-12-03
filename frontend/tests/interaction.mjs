@@ -595,6 +595,10 @@ try {
             displayName: 'Fixture other',
             defaultReasoningEffort: 'high',
             supportedReasoningEfforts: [{ reasoningEffort: 'high' }],
+            serviceTiers: [
+              { id: 'priority', name: 'Fast', description: 'Fixture Fast' },
+              { id: 'flex', name: 'Flex', description: 'Fixture Flex' },
+            ],
           },
         ],
       }
@@ -602,10 +606,12 @@ try {
       const body = req.postDataJSON()
       assert.ok(body.operationId)
       assert.equal(body.model, 'fixture-other')
+      assert.equal(body.serviceTier, modelUpdates === 0 ? 'priority' : null)
       modelUpdates++
       const t = threads.find((t) => t.id === 'saved-one')
       t.model = body.model
       t.reasoningEffort = body.effort
+      t.serviceTier = body.serviceTier
       invalidate()
       data = { accepted: true }
     } else if (/^\/api\/v1\/threads\/batch-[a-z]+(?:\/archive)?$/.test(path) && req.method() !== 'GET') {
@@ -1744,10 +1750,27 @@ try {
   await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '关闭状态详情')
   await page.keyboard.press('Shift+Tab')
   assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('.status-dialog'))), true)
+  const modelPanel = page.getByRole('dialog', { name: '模型与推理' })
+  const fast = modelPanel.getByRole('switch', { name: 'Fast', exact: true })
+  await fast.waitFor()
+  assert.equal(await fast.isEnabled(), false, 'Unsupported model cannot enable Fast')
+  assert.equal(await modelPanel.getByLabel('服务档位').count(), 0)
   await page.getByLabel('模型', { exact: true }).selectOption('fixture-other')
+  assert.equal(await fast.getAttribute('aria-checked'), 'false')
+  await fast.click()
+  assert.equal(await fast.getAttribute('aria-checked'), 'true')
+  assert.equal(modelUpdates, 0, 'Fast is applied only after explicit save')
   await page.getByRole('button', { name: '应用到后续轮次' }).click()
   await page.locator('.model-control').getByText('fixture-other', { exact: false }).waitFor()
   assert.equal(modelUpdates, 1)
+  await page.locator('.session-statusbar .model-control').click()
+  await fast.waitFor()
+  assert.equal(await fast.getAttribute('aria-checked'), 'true')
+  await fast.click()
+  assert.equal(await fast.getAttribute('aria-checked'), 'false')
+  await page.getByRole('button', { name: '应用到后续轮次' }).click()
+  await modelPanel.waitFor({ state: 'detached' })
+  assert.equal(modelUpdates, 2)
   await page.locator('.session-statusbar').getByRole('button', { name: /额度/ }).click()
   await page.getByText('90 分钟 · 75% 剩余').waitFor()
   quotaAvailable = false
@@ -1768,9 +1791,15 @@ try {
   await archiveCard.getByRole('button', { name: '删除', exact: true }).click()
   const deletion = page.getByRole('dialog', { name: '永久删除会话' })
   await deletion.waitFor()
-  assert.equal(await deletion.getByRole('button', { name: '永久删除会话' }).isEnabled(), false)
-  await deletion.getByPlaceholder('删除').fill('删除')
-  await deletion.getByRole('button', { name: '永久删除会话' }).click()
+  assert.equal(await deletion.locator('input').count(), 0)
+  assert.equal(await deletion.getByRole('button', { name: '确认删除', exact: true }).isEnabled(), true)
+  assert.equal(deleteCount, 0)
+  await deletion.getByRole('button', { name: '取消', exact: true }).click()
+  await deletion.waitFor({ state: 'detached' })
+  assert.equal(deleteCount, 0)
+  await archiveCard.getByRole('button', { name: '删除', exact: true }).click()
+  await deletion.waitFor()
+  await deletion.getByRole('button', { name: '确认删除', exact: true }).click()
   await archiveCard.waitFor({ state: 'detached' })
   assert.equal(deleteCount, 1)
 
@@ -2355,10 +2384,11 @@ try {
   await page.getByRole('button', { name: '批量管理', exact: true }).click()
   await batch.getByLabel('批量操作').selectOption('delete')
   await batch.getByLabel('筛选管理会话').fill('Batch fixture')
+  assert.equal(await batch.getByRole('button', { name: '确认删除 0 个会话', exact: true }).isEnabled(), false)
   await batch.getByRole('button', { name: '选择当前可操作会话（最多 100）' }).click()
-  const batchDelete = batch.getByRole('button', { name: '永久删除 2 个会话', exact: true })
-  assert.equal(await batchDelete.isEnabled(), false)
-  await batch.getByPlaceholder('删除').fill('删除')
+  const batchDelete = batch.getByRole('button', { name: '确认删除 2 个会话', exact: true })
+  assert.equal(await batch.getByPlaceholder('删除').count(), 0)
+  assert.equal(batchCalls.filter((c) => c.action === 'delete').length, 0)
   assert.equal(await batchDelete.isEnabled(), true)
   await batchDelete.click()
   await batch.getByText('已确认 2 / 2 项', { exact: true }).waitFor()
@@ -2378,8 +2408,7 @@ try {
   await batch.getByLabel('批量操作').selectOption('delete')
   await batch.getByLabel('筛选管理会话').fill('Batch uncertain')
   await batch.getByRole('button', { name: '选择当前可操作会话（最多 100）' }).click()
-  await batch.getByPlaceholder('删除').fill('删除')
-  await batch.getByRole('button', { name: '永久删除 2 个会话', exact: true }).click()
+  await batch.getByRole('button', { name: '确认删除 2 个会话', exact: true }).click()
   await batch.getByText('Batch uncertain A · 结果未知', { exact: true }).waitFor()
   await batch.getByText('Batch uncertain B · 已跳过', { exact: true }).waitFor()
   assert.ok(!batchCalls.some((c) => c.id === 'batch-skipped'))
