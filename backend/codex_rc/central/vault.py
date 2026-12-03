@@ -1,0 +1,215 @@
+"""M3 internal per-target credential encryption. No SSH passwords are persisted."""
+
+from __future__ import annotations
+
+import json
+import os
+import secrets
+from pathlib import Path
+from time import time
+
+import asyncssh
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+from .config import private_file, validate_private_dir
+from .registry import TargetRegistry
+from .repository import CentralIdentity
+from .ssh_connector import KeyAuth
+
+
+class VaultUnavailable(ValueError):
+    pass
+
+
+def initialize_vault_key(registry: TargetRegistry, directory: Path) -> bytes:
+    """Explicit local initialization; do not silently create a key for ciphertext."""
+    validate_private_dir(directory)
+    path = directory / "vault-key"
+    if os.geteuid() == 0:
+        raise VaultUnavailable("Vault requires an unprivileged service user")
+    if not path.exists():
+        with registry.repo.db(write=True) as conn:
+            if (
+                conn.execute("SELECT 1 FROM vault_metadata LIMIT 1").fetchone()
+                or conn.execute(
+                    "SELECT 1 FROM target_credentials WHERE ciphertext IS NOT NULL LIMIT 1"
+                ).fetchone()
+            ):
+                raise VaultUnavailable("Existing credential data requires its original vault key")
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(secrets.token_bytes(32))
+    return read_vault_key(directory)
+
+
+def read_vault_key(directory: Path) -> bytes:
+    path = directory / "vault-key"
+    try:
+        validate_private_dir(directory)
+        private_file(path)
+        value = path.read_bytes()
+    except (OSError, ValueError):
+        raise VaultUnavailable("Vault master key is missing or not private") from None
+    if len(value) != 32:
+        raise VaultUnavailable("Invalid vault master key")
+    return value
+
+
+class CredentialVault:
+    def __init__(self, registry: TargetRegistry, master_key: bytes):
+        if len(master_key) != 32:
+            raise VaultUnavailable("Invalid vault master key")
+        self.registry = registry
+        self.cipher = AESGCM(master_key)
+        # Fail closed even for rotation: a wrong key must never overwrite
+        # still-recoverable credentials with unrelated ciphertext.
+        with registry.repo.db(write=True) as conn:
+            row = conn.execute("SELECT nonce,key_check FROM vault_metadata WHERE id=1").fetchone()
+            marker = b"codex-rc:vault-key:v1"
+            context = b"codex-rc:vault-check"
+            if row is None:
+                if conn.execute(
+                    "SELECT 1 FROM target_credentials WHERE ciphertext IS NOT NULL LIMIT 1"
+                ).fetchone():
+                    raise VaultUnavailable("Existing credential data requires its original vault key")
+                nonce = secrets.token_bytes(12)
+                conn.execute(
+                    "INSERT INTO vault_metadata VALUES (1,?,?)",
+                    (nonce, self.cipher.encrypt(nonce, marker, context)),
+                )
+            else:
+                try:
+                    if self.cipher.decrypt(row["nonce"], row["key_check"], context) != marker:
+                        raise ValueError("Key marker mismatch")
+                except (InvalidTag, ValueError, TypeError):
+                    raise VaultUnavailable("Vault master key authentication failed") from None
+
+    @staticmethod
+    def aad(binding, target_id, revision, public_key):
+        return json.dumps(
+            [
+                "codex-rc:credential:v1",
+                binding["id"],
+                binding["workspace_id"],
+                binding["user_id"],
+                binding["address"],
+                binding["port"],
+                binding["linux_user"],
+                binding["socket_path"],
+                binding["host_key"],
+                target_id,
+                revision,
+                public_key,
+            ],
+            separators=(",", ":"),
+        ).encode()
+
+    @staticmethod
+    def view(row):
+        key = asyncssh.import_public_key(row["public_key"])
+        return {
+            "kind": row["kind"],
+            "revision": row["revision"],
+            "publicKey": row["public_key"],
+            "fingerprint": key.get_fingerprint(),
+            "hasPrivateKey": row["kind"] == "dedicated",
+        }
+
+    @staticmethod
+    def canonical_public(public: str):
+        if (
+            not isinstance(public, str)
+            or len(public) > 8192
+            or "\n" in public.strip()
+            or "PRIVATE KEY" in public
+        ):
+            raise ValueError("Expected one public key")
+        fields = public.strip().split(maxsplit=2)
+        if len(fields) < 2 or fields[0] != "ssh-ed25519":
+            raise ValueError("Only Ed25519 public keys are supported by the M3 preview")
+        try:
+            key = asyncssh.import_public_key(" ".join(fields[:2]))
+        except (ValueError, asyncssh.KeyImportError):
+            raise ValueError("Invalid public key") from None
+        if key.get_algorithm() != "ssh-ed25519":
+            raise ValueError("Invalid public key")
+        # Discard user-supplied comments; imported public data cannot sign.
+        return " ".join(key.export_public_key().decode().split()[:2])
+
+    def metadata(self, identity: CentralIdentity, target_id: str):
+        with self.registry.repo.db() as conn:
+            self.registry.require_active(conn, identity)
+            self.registry.owned(conn, identity, target_id)
+            row = conn.execute("SELECT * FROM target_credentials WHERE target_id=?", (target_id,)).fetchone()
+            return self.view(row) if row else None
+
+    def generate(self, identity: CentralIdentity, target_id: str, expected_revision: int):
+        key = asyncssh.generate_private_key("ssh-ed25519")
+        public = self.canonical_public(key.export_public_key().decode())
+        return self._replace(identity, target_id, expected_revision, public, key.export_private_key())
+
+    def import_public(self, identity: CentralIdentity, target_id: str, expected_revision: int, public: str):
+        return self._replace(identity, target_id, expected_revision, self.canonical_public(public), None)
+
+    def _replace(self, identity, target_id, expected_revision, public, private):
+        with self.registry.repo.db(write=True) as conn:
+            self.registry.require_active(conn, identity, recent=True)
+            binding = self.registry.owned(conn, identity, target_id)
+            old = conn.execute(
+                "SELECT revision FROM target_credentials WHERE target_id=?", (target_id,)
+            ).fetchone()
+            actual = old["revision"] if old else 0
+            if actual != expected_revision:
+                raise ValueError("Credential revision changed")
+            revision = actual + 1
+            nonce = secrets.token_bytes(12) if private is not None else None
+            encrypted = (
+                self.cipher.encrypt(nonce, private, self.aad(binding, target_id, revision, public))
+                if nonce
+                else None
+            )
+            kind = "dedicated" if private is not None else "public_only"
+            conn.execute(
+                """INSERT INTO target_credentials VALUES (?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(target_id) DO UPDATE SET revision=excluded.revision,kind=excluded.kind,
+                public_key=excluded.public_key,nonce=excluded.nonce,ciphertext=excluded.ciphertext,updated_at=excluded.updated_at""",
+                (
+                    target_id,
+                    binding["id"],
+                    identity.workspace_id,
+                    identity.user_id,
+                    revision,
+                    kind,
+                    public,
+                    nonce,
+                    encrypted,
+                    time(),
+                ),
+            )
+            return self.view(
+                conn.execute("SELECT * FROM target_credentials WHERE target_id=?", (target_id,)).fetchone()
+            )
+
+    def load_for_connection(
+        self, identity: CentralIdentity, target_id: str, expected_revision: int
+    ) -> KeyAuth:
+        """Internal authorized transport construction only; never serialized to HTTP."""
+        with self.registry.repo.db() as conn:
+            self.registry.require_active(conn, identity, recent=True)
+            binding = self.registry.owned(conn, identity, target_id)
+            row = conn.execute("SELECT * FROM target_credentials WHERE target_id=?", (target_id,)).fetchone()
+            if not row or row["kind"] != "dedicated" or row["revision"] != expected_revision:
+                raise VaultUnavailable("Dedicated credential unavailable or changed")
+            try:
+                private = self.cipher.decrypt(
+                    row["nonce"],
+                    row["ciphertext"],
+                    self.aad(binding, target_id, expected_revision, row["public_key"]),
+                )
+                key = asyncssh.import_private_key(private)
+                if self.canonical_public(key.export_public_key().decode()) != row["public_key"]:
+                    raise ValueError("Credential public key mismatch")
+                return KeyAuth(key)
+            except (InvalidTag, ValueError, TypeError, asyncssh.KeyImportError):
+                raise VaultUnavailable("Stored credential cannot be authenticated") from None

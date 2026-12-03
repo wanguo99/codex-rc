@@ -1,0 +1,165 @@
+"""M3 internal target approval and owner claim. No network or Web route here."""
+
+from __future__ import annotations
+
+from time import time
+from uuid import uuid4
+
+import asyncssh
+
+from .repository import CentralIdentity, CentralRepository
+from .ssh_connector import ApprovedSSHBinding
+
+
+class TargetRegistry:
+    def __init__(self, repo: CentralRepository):
+        self.repo = repo
+
+    @staticmethod
+    def require_active(conn, identity: CentralIdentity, *, recent=False):
+        now = time()
+        row = conn.execute(
+            """SELECT 1 FROM users u JOIN memberships m ON m.user_id=u.id
+            JOIN devices d ON d.user_id=u.id JOIN web_sessions s ON s.device_id=d.id AND s.user_id=u.id
+            WHERE u.id=? AND u.enabled=1 AND m.workspace_id=? AND d.id=? AND d.revoked_at IS NULL
+            AND s.expires_at>? AND s.issued_at=? AND s.issued_at>=?""",
+            (
+                identity.user_id,
+                identity.workspace_id,
+                identity.device_id,
+                now,
+                identity.issued_at,
+                now - 900 if recent else 0,
+            ),
+        ).fetchone()
+        if not row:
+            raise PermissionError("Web authorization changed")
+
+    @staticmethod
+    def binding(row) -> ApprovedSSHBinding:
+        return ApprovedSSHBinding(
+            row["address"], row["port"], row["linux_user"], row["socket_path"], row["host_key"]
+        )
+
+    @staticmethod
+    def view(row):
+        key = asyncssh.import_public_key(row["host_key"])
+        return {
+            "id": row["id"],
+            "label": row["label"],
+            "address": row["address"],
+            "port": row["port"],
+            "linuxUser": row["linux_user"],
+            "socketPath": row["socket_path"],
+            "hostFingerprint": key.get_fingerprint(),
+            "targetId": row["target_id"],
+        }
+
+    def approve(self, user_id: str, label: str, binding: ApprovedSSHBinding) -> str:
+        """Only for a trusted local provisioning workflow. Never a Web request."""
+        label = label.strip()
+        if not 1 <= len(label) <= 120 or any(ord(c) < 32 for c in label):
+            raise ValueError("Invalid approval label")
+        key = asyncssh.import_public_key(binding.host_public_key).export_public_key().decode().strip()
+        with self.repo.db(write=True) as conn:
+            workspace = conn.execute(
+                """SELECT w.id FROM workspaces w JOIN users u ON u.id=w.owner_id
+                WHERE u.id=? AND u.enabled=1""",
+                (user_id,),
+            ).fetchone()
+            if not workspace:
+                raise KeyError("User unavailable")
+            if (
+                conn.execute("SELECT COUNT(*) FROM approved_bindings WHERE user_id=?", (user_id,)).fetchone()[
+                    0
+                ]
+                >= 100
+            ):
+                raise ValueError("Approval capacity reached")
+            ident = str(uuid4())
+            conn.execute(
+                "INSERT INTO approved_bindings VALUES (?,?,?,?,?,?,?,?,?,1,NULL,?)",
+                (
+                    ident,
+                    workspace["id"],
+                    user_id,
+                    label,
+                    binding.address,
+                    binding.port,
+                    binding.username,
+                    binding.socket_path,
+                    key,
+                    time(),
+                ),
+            )
+            return ident
+
+    def available(self, identity: CentralIdentity):
+        with self.repo.db() as conn:
+            self.require_active(conn, identity)
+            return [
+                self.view(row)
+                for row in conn.execute(
+                    "SELECT * FROM approved_bindings WHERE workspace_id=? AND user_id=? AND enabled=1 ORDER BY label,id",
+                    (identity.workspace_id, identity.user_id),
+                )
+            ]
+
+    def claim(self, identity: CentralIdentity, approval_id: str) -> str:
+        """Claim an immutable approved binding; no user-supplied endpoint fields."""
+        with self.repo.db(write=True) as conn:
+            self.require_active(conn, identity, recent=True)
+            row = conn.execute(
+                "SELECT * FROM approved_bindings WHERE id=? AND workspace_id=? AND user_id=? AND enabled=1",
+                (approval_id, identity.workspace_id, identity.user_id),
+            ).fetchone()
+            if not row:
+                raise KeyError("Approval unavailable")
+            if row["target_id"]:
+                self.owned(conn, identity, row["target_id"])
+                return row["target_id"]
+            if (
+                conn.execute(
+                    "SELECT COUNT(*) FROM targets WHERE workspace_id=?", (identity.workspace_id,)
+                ).fetchone()[0]
+                >= 100
+            ):
+                raise ValueError("Target capacity reached")
+            target = str(uuid4())
+            conn.execute(
+                "INSERT INTO targets VALUES (?,?,?,'ssh','unconfigured',?)",
+                (target, identity.workspace_id, row["label"], time()),
+            )
+            conn.execute(
+                "INSERT INTO target_grants VALUES (?,?,?,'owner')",
+                (identity.workspace_id, target, identity.user_id),
+            )
+            conn.execute("UPDATE approved_bindings SET target_id=? WHERE id=?", (target, approval_id))
+            return target
+
+    @staticmethod
+    def owned(conn, identity: CentralIdentity, target_id: str):
+        row = conn.execute(
+            """SELECT b.* FROM approved_bindings b JOIN targets t ON t.id=b.target_id AND t.workspace_id=b.workspace_id
+            JOIN target_grants g ON g.target_id=t.id AND g.workspace_id=t.workspace_id AND g.user_id=b.user_id
+            WHERE t.id=? AND b.workspace_id=? AND b.user_id=? AND b.enabled=1 AND t.status!='disabled' AND g.role='owner'""",
+            (target_id, identity.workspace_id, identity.user_id),
+        ).fetchone()
+        if not row:
+            raise KeyError("Target unavailable")
+        return row
+
+    def resolve(self, identity: CentralIdentity, target_id: str) -> ApprovedSSHBinding:
+        with self.repo.db() as conn:
+            self.require_active(conn, identity, recent=True)
+            return self.binding(self.owned(conn, identity, target_id))
+
+    def revoke(self, approval_id: str) -> None:
+        """Trusted local revocation; old approvals cannot be rebound or re-enabled."""
+        with self.repo.db(write=True) as conn:
+            row = conn.execute("SELECT * FROM approved_bindings WHERE id=?", (approval_id,)).fetchone()
+            if not row:
+                raise KeyError("Approval unavailable")
+            conn.execute("UPDATE approved_bindings SET enabled=0 WHERE id=?", (approval_id,))
+            if row["target_id"]:
+                conn.execute("UPDATE targets SET status='disabled' WHERE id=?", (row["target_id"],))

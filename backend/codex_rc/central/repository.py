@@ -14,7 +14,7 @@ from uuid import uuid4
 from .config import private_file, validate_private_dir
 
 APPLICATION_ID = 0x43524332
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -57,6 +57,36 @@ MIGRATIONS = {
         """CREATE TABLE audit (
             id INTEGER PRIMARY KEY, user_id TEXT, device_id TEXT, action TEXT NOT NULL,
             object_id TEXT, outcome TEXT NOT NULL, created_at REAL NOT NULL
+        )""",
+    ),
+    3: (
+        """CREATE TABLE approved_bindings (
+            id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, user_id TEXT NOT NULL,
+            label TEXT NOT NULL, address TEXT NOT NULL, port INTEGER NOT NULL CHECK(port BETWEEN 1 AND 65535),
+            linux_user TEXT NOT NULL, socket_path TEXT NOT NULL, host_key TEXT NOT NULL,
+            enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), target_id TEXT UNIQUE, created_at REAL NOT NULL,
+            UNIQUE(id,workspace_id,user_id), UNIQUE(target_id,id,workspace_id,user_id),
+            FOREIGN KEY(workspace_id,user_id) REFERENCES memberships(workspace_id,user_id),
+            FOREIGN KEY(workspace_id,target_id) REFERENCES targets(workspace_id,id)
+        )""",
+        "CREATE INDEX approved_bindings_owner ON approved_bindings(workspace_id,user_id,enabled)",
+        """CREATE TRIGGER approved_binding_immutable BEFORE UPDATE OF id,workspace_id,user_id,address,port,
+            linux_user,socket_path,host_key ON approved_bindings BEGIN
+            SELECT RAISE(ABORT,'Approved binding identity is immutable'); END""",
+        """CREATE TRIGGER approved_binding_no_reuse BEFORE UPDATE OF enabled,target_id ON approved_bindings
+            WHEN (OLD.enabled=0 AND NEW.enabled=1) OR (OLD.target_id IS NOT NULL AND NEW.target_id IS NOT OLD.target_id)
+            BEGIN SELECT RAISE(ABORT,'Approved binding cannot be reused'); END""",
+        """CREATE TABLE vault_metadata (
+            id INTEGER PRIMARY KEY CHECK(id=1), nonce BLOB NOT NULL, key_check BLOB NOT NULL
+        )""",
+        """CREATE TABLE target_credentials (
+            target_id TEXT PRIMARY KEY, binding_id TEXT NOT NULL, workspace_id TEXT NOT NULL, user_id TEXT NOT NULL,
+            revision INTEGER NOT NULL CHECK(revision>0), kind TEXT NOT NULL CHECK(kind IN ('dedicated','public_only')),
+            public_key TEXT NOT NULL, nonce BLOB, ciphertext BLOB, updated_at REAL NOT NULL,
+            CHECK((kind='dedicated' AND nonce IS NOT NULL AND ciphertext IS NOT NULL) OR
+                  (kind='public_only' AND nonce IS NULL AND ciphertext IS NULL)),
+            FOREIGN KEY(target_id,binding_id,workspace_id,user_id) REFERENCES approved_bindings(target_id,id,workspace_id,user_id),
+            FOREIGN KEY(workspace_id,target_id,user_id) REFERENCES target_grants(workspace_id,target_id,user_id)
         )""",
     ),
 }
