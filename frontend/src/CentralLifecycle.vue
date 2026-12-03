@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError, opaqueId, request } from './api'
+import { copyText } from './markdown'
+import { terminalResumeCommand } from './terminalResume'
 import type { components } from './generated-central-api'
 
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
@@ -23,6 +25,7 @@ const emit = defineEmits<{
   fail: [error: unknown]
   pin: []
   hide: []
+  copied: []
 }>()
 const targetId = ref(props.row?.target ?? props.initialTarget ?? '')
 if (!targetId.value && props.targets.length === 1) targetId.value = props.targets[0].id
@@ -86,6 +89,44 @@ const recordPath = computed(
 function failure(e: unknown) {
   if (e instanceof ApiError && e.status === 401) emit('fail', e)
   error.value = e instanceof Error ? e.message : '操作失败，请稍后核对。'
+}
+const copying = ref(false)
+let copyRequest: AbortController | undefined
+async function copyResume() {
+  const row = props.row
+  if (!row || copying.value || busy.value || stale.value) return
+  const scope = (copyRequest = new AbortController()),
+    identity = selectedScope.value
+  copying.value = true
+  try {
+    const status = await request<Schema<'ConnectionStatus'>>(
+      base.value + '/status',
+      undefined,
+      'GET',
+      scope.signal,
+    )
+    if (scope.signal.aborted) return
+    if (
+      selectedScope.value !== identity ||
+      stale.value ||
+      status.targetId !== row.target ||
+      status.binding?.targetId !== row.target ||
+      !status.binding.socketPath
+    )
+      throw new Error('运行环境已变化或 Socket 路径不可用，请重新打开。')
+    const command = terminalResumeCommand(row.thread.id, status.binding.socketPath)
+    const ok = await copyText(command)
+    if (scope.signal.aborted || selectedScope.value !== identity || stale.value) return
+    if (ok) {
+      emit('copied')
+      emit('close')
+    } else window.prompt('请在该运行环境的终端使用此命令，手动复制：', command)
+  } catch (e) {
+    if (!scope.signal.aborted) failure(e)
+  } finally {
+    copying.value = false
+    if (copyRequest === scope) copyRequest = undefined
+  }
 }
 async function readDirectories(signal: AbortSignal, next?: string) {
   const epoch = target.value?.epoch,
@@ -262,7 +303,10 @@ onMounted(async () => {
   await nextTick()
   dialog.value?.focus()
 })
-onBeforeUnmount(() => ctl?.abort())
+onBeforeUnmount(() => {
+  ctl?.abort()
+  copyRequest?.abort()
+})
 </script>
 
 <template>
@@ -323,6 +367,16 @@ onBeforeUnmount(() => ctl?.abort())
           <strong>{{ row.thread.title }}</strong>
           <p class="small muted">{{ target?.label }} · {{ row.thread.cwd }}</p>
           <div class="lifecycle-actions">
+            <button
+              class="outline"
+              v-if="!archived"
+              aria-label="复制终端恢复命令"
+              title="复制对应运行环境的 Socket 和会话 ID，在该环境终端手动执行"
+              :disabled="copying || busy || stale"
+              @click="copyResume"
+            >
+              {{ copying ? '正在复制…' : '复制恢复命令' }}
+            </button>
             <button class="outline" :disabled="busy || preferenceBusy || stale" @click="emit('pin')">
               {{ pinned ? '取消置顶' : '置顶' }}
             </button>

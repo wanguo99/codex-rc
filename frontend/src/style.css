@@ -469,19 +469,7 @@ pre {
   text-align: center;
   margin: 35px 10px;
 }
-.list-footer {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 15px 16px;
-  font-size: 11px;
-  color: #788ba1;
-  border-top: 1px solid var(--border);
-  min-height: 50px;
-}
-.list-footer .badge {
-  margin-left: auto;
-}
+
 .chat {
   min-width: 0;
   min-height: 0;
@@ -1240,21 +1228,6 @@ pre {
   background: #ffdfe3;
   border-color: #eaa6ad;
 }
-.row-more {
-  width: 29px;
-  min-height: 24px;
-  border-radius: 6px;
-  display: grid;
-  place-items: center;
-  font-size: 16px;
-  letter-spacing: 1px;
-  color: #879ab3;
-  line-height: 1;
-}
-.row-more:hover {
-  background: #dbe6fa;
-  color: #4265b0;
-}
 .row-menu {
   grid-column: 1/-1;
   display: grid;
@@ -1321,9 +1294,7 @@ pre {
   padding: 0;
   color: inherit;
 }
-.list-footer {
-  white-space: nowrap;
-}
+
 .chat {
   background: #f4f7fb;
 }
@@ -1794,8 +1765,7 @@ pre {
   .row-tools {
     padding-right: 3px;
   }
-  .quick-key,
-  .row-more {
+  .quick-key {
     width: 27px;
   }
   .chat-header {
@@ -1854,9 +1824,6 @@ pre {
   }
   .toast {
     bottom: 16px;
-  }
-  .list-footer .badge {
-    font-size: 9px;
   }
 }
 .header-copy-id {
@@ -1994,19 +1961,23 @@ pre {
 }
 /* One floating session action panel for desktop list, mobile list and chat header. */
 .row-more {
-  width: 31px;
-  min-height: 29px;
-  border: 1px solid #dce5f1;
-  background: #fff;
-  border-radius: 7px;
-  color: #6683b2;
-  font-size: 18px;
-  letter-spacing: 0.4px;
-  font-weight: 750;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: 6px;
+  color: var(--muted);
 }
 .row-more:hover {
-  background: #e8f0ff;
-  border-color: #c7d7f1;
+  background: var(--accent-bg);
+  border-color: var(--chat-user-border);
+  color: var(--chat-link);
 }
 .header-more {
   display: grid;
@@ -2101,9 +2072,10 @@ pre {
     font-size: 22px;
   }
   .row-more {
-    width: 29px;
-    min-height: 29px;
-    font-size: 18px;
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
   }
   .session-menu-scrim {
     padding: 0;

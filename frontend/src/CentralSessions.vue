@@ -6,6 +6,7 @@ import CentralControls from './CentralControls.vue'
 import { recentInputs, extendInputs } from './composerHistory'
 import CentralInteractions from './CentralInteractions.vue'
 import CentralLifecycle from './CentralLifecycle.vue'
+import MoreDots from './MoreDots.vue'
 import {
   useCentralDrafts,
   useCentralUsage,
@@ -53,7 +54,24 @@ const viewMode = ref<ViewMode>('flat'),
 const mobileToolbarOpen = ref(false)
 const folded = ref<string[]>([]),
   listPane = ref<HTMLElement | null>(null),
-  searchOpen = ref(false)
+  searchOpen = ref(false),
+  searchToggle = ref<HTMLButtonElement | null>(null),
+  searchInput = ref<HTMLInputElement | null>(null)
+const searchVisible = computed(() => searchOpen.value || !!search.value || !!query.value)
+function closeSearch() {
+  const applied = !!query.value
+  search.value = ''
+  searchOpen.value = false
+  if (applied) find()
+  void nextTick(() => searchToggle.value?.focus({ preventScroll: true }))
+}
+function toggleSearch() {
+  if (searchVisible.value) closeSearch()
+  else {
+    searchOpen.value = true
+    void nextTick(() => searchInput.value?.focus({ preventScroll: true }))
+  }
+}
 function topList() {
   void nextTick(() => {
     if (listPane.value) listPane.value.scrollTop = 0
@@ -102,6 +120,14 @@ const lifecycleOpen = ref(false)
 const auxPanel = ref<'batch' | 'history' | 'notifications' | null>(null)
 const historyTarget = ref('')
 const notificationNotice = ref('')
+const copyNotice = ref('')
+let copyTimer: number | undefined
+function resumeCopied() {
+  copyNotice.value = '已复制终端恢复命令，请在对应运行环境的终端执行。'
+  clearTimeout(copyTimer)
+  copyTimer = window.setTimeout(() => (copyNotice.value = ''), 2400)
+}
+
 function openHistory(target = selectedTarget.value) {
   historyTarget.value = target
   auxPanel.value = 'history'
@@ -144,6 +170,20 @@ const lifecycleTargets = computed(() =>
     .filter((g) => g.available && g.page)
     .map((g) => ({ id: g.targetId, label: g.label, epoch: g.page!.epoch })),
 )
+const canCreateSession = computed(() =>
+  Boolean(
+    lifecycleTargets.value.length &&
+    !reconnecting.value &&
+    !lifecycleOpen.value &&
+    !interactionRow.value &&
+    !auxPanel.value &&
+    !historySearchOpen.value,
+  ),
+)
+function openCreateSession(event: MouseEvent) {
+  if (canCreateSession.value) openLifecycle(null, event)
+}
+defineExpose({ canCreateSession, openCreateSession })
 let lifecycleFocus: HTMLElement | null = null
 function openLifecycle(row: Row | null, event: MouseEvent) {
   if (interactionRow.value || reconnecting.value || auxPanel.value) return
@@ -1096,6 +1136,7 @@ onMounted(() => {
   }, 30000)
 })
 onBeforeUnmount(() => {
+  clearTimeout(copyTimer)
   active = false
   clearTimeout(retry)
   clearInterval(timer)
@@ -1112,16 +1153,37 @@ onBeforeUnmount(() => {
     :class="{ 'central-reading': !!selected, 'central-toolbar-open': mobileToolbarOpen }"
   >
     <div class="central-session-toolbar">
-      <h2>会话</h2>
-      <button
-        class="primary"
-        :disabled="
-          !lifecycleTargets.length || reconnecting || lifecycleOpen || !!interactionRow || !!auxPanel
-        "
-        @click="openLifecycle(null, $event)"
-      >
-        ＋ 新建会话
-      </button>
+      <div class="central-catalog-heading" :inert="!!interactionRow || lifecycleOpen || !!auxPanel">
+        <h2>会话</h2>
+        <button
+          ref="searchToggle"
+          type="button"
+          class="outline central-search-toggle"
+          :class="{ active: searchVisible }"
+          :aria-label="searchVisible ? '关闭会话搜索' : '搜索会话'"
+          :title="searchVisible ? '关闭会话搜索' : '搜索会话'"
+          :aria-expanded="searchVisible"
+          @click="toggleSearch"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <template v-if="!searchVisible">
+              <circle cx="10.5" cy="10.5" r="6.5" />
+              <path d="m15.5 15.5 4.5 4.5" stroke-linecap="round" />
+            </template>
+            <path v-else d="m6 6 12 12M18 6 6 18" stroke-linecap="round" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="outline central-scan-toggle"
+          :disabled="scanning || reconnecting || !lifecycleTargets.length"
+          :aria-label="scanning ? '正在扫描…' : '扫描会话'"
+          :title="scanning ? '正在扫描…' : '扫描会话'"
+          @click="scanTargets"
+        >
+          <span aria-hidden="true">↻</span>
+        </button>
+      </div>
       <div class="central-aux-tools" :inert="!!interactionRow || lifecycleOpen || !!auxPanel">
         <button
           class="outline"
@@ -1129,13 +1191,6 @@ onBeforeUnmount(() => {
           @click="auxPanel = 'batch'"
         >
           批量管理
-        </button>
-        <button
-          class="outline"
-          :disabled="scanning || reconnecting || !lifecycleTargets.length"
-          @click="scanTargets"
-        >
-          {{ scanning ? '正在扫描…' : '扫描会话' }}
         </button>
         <button class="outline" @click="openHistory()">操作查询</button>
         <button class="outline" @click="auxPanel = 'notifications'">通知设置</button>
@@ -1177,18 +1232,18 @@ onBeforeUnmount(() => {
           </select></label
         >
         <button class="outline" type="button" @click="resetOrder">恢复自动排序</button>
-        <button
-          type="button"
-          class="outline central-search-toggle"
-          aria-label="搜索会话"
-          :aria-expanded="searchOpen"
-          @click="searchOpen = !searchOpen"
-        >
-          ⌕
-        </button>
-        <label class="central-search" :class="{ opened: searchOpen }"
-          >搜索会话<input v-model="search" type="search" maxlength="160" /></label
-        ><button class="outline central-search-submit" :class="{ opened: searchOpen }">查询</button>
+        <div v-if="searchVisible" class="central-search-row">
+          <input
+            ref="searchInput"
+            v-model="search"
+            type="search"
+            maxlength="160"
+            aria-label="搜索会话"
+            placeholder="搜索会话标题或 ID"
+            @keydown.esc.stop.prevent="closeSearch"
+          />
+          <button class="outline" type="submit">查询</button>
+        </div>
       </form>
       <details class="central-interaction-setting" :inert="!!interactionRow || lifecycleOpen || !!auxPanel">
         <summary>交互设置</summary>
@@ -1278,11 +1333,13 @@ onBeforeUnmount(() => {
             </button>
             <button
               type="button"
-              class="outline central-quick-key"
+              class="outline central-row-more"
+              title="会话管理"
+              aria-haspopup="dialog"
               :aria-label="'管理 ' + r.label + ' · ' + r.thread.title"
               @click="openLifecycle(r, $event)"
             >
-              ···
+              <MoreDots />
             </button>
           </div>
         </template>
@@ -1306,15 +1363,6 @@ onBeforeUnmount(() => {
             @click="mobileToolbarOpen = !mobileToolbarOpen"
           >
             ···
-          </button>
-          <button
-            v-if="!mobileToolbarOpen"
-            class="outline mobile-chat-options"
-            aria-label="新建会话"
-            :disabled="!lifecycleTargets.length || reconnecting"
-            @click="openLifecycle(null, $event)"
-          >
-            ＋
           </button>
           <small class="central-chat-identity"
             >{{ selected.label }} · {{ selected.thread.cwd || '未知目录' }}
@@ -1483,6 +1531,7 @@ onBeforeUnmount(() => {
     @close="auxPanel = null"
   />
   <CentralNotificationPanel v-if="auxPanel === 'notifications'" :rows="rows" @close="auxPanel = null" />
+  <div v-if="copyNotice" class="toast" role="status">{{ copyNotice }}</div>
   <CentralLifecycle
     v-if="lifecycleOpen"
     :targets="lifecycleTargets"
@@ -1492,6 +1541,7 @@ onBeforeUnmount(() => {
     :pinned="!!lifecycleRow && isPinned(lifecycleRow)"
     :hidden="!!lifecycleRow && isHidden(lifecycleRow)"
     :preference-busy="!!lifecycleRow && !!prefs.busy.value[prefs.key(lifecycleRow)]"
+    @copied="resumeCopied"
     @pin="togglePreference('pins')"
     @hide="togglePreference('hidden')"
     @close="closeLifecycle"
@@ -1618,6 +1668,25 @@ onBeforeUnmount(() => {
   width: 38px;
   min-height: 38px;
   padding: 4px;
+}
+.central-row-more {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  min-width: 26px;
+  padding: 0;
+  border-radius: 6px;
+}
+@media (max-width: 760px) {
+  .central-row-more {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    min-height: 28px;
+  }
 }
 .central-quick-key .red-dot {
   position: absolute;
@@ -1772,10 +1841,48 @@ onBeforeUnmount(() => {
 .central-status-footer summary {
   cursor: pointer;
 }
-.mobile-chat-options,
-.central-search-toggle {
+.mobile-chat-options {
   display: none;
 }
+.central-catalog-heading {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.central-catalog-heading h2 {
+  margin-right: 4px;
+}
+.central-catalog-heading > button {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  flex: none;
+}
+.central-search-toggle svg {
+  width: 20px;
+  height: 20px;
+}
+.central-search-toggle.active {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.central-scan-toggle span {
+  font-size: 23px;
+}
+.central-search-row {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 6px;
+}
+.central-search-row input {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+}
+
 @media (max-width: 760px) {
   .central-session-toolbar {
     gap: 4px;
@@ -1797,20 +1904,12 @@ onBeforeUnmount(() => {
     width: 100%;
     min-width: 0;
   }
-  .catalog-tools > label:not(.central-search) {
+  .catalog-tools > label {
     flex: 1;
     min-width: 65px;
   }
-  .mobile-chat-options,
-  .central-search-toggle {
+  .mobile-chat-options {
     display: inline-flex;
-  }
-  .central-search:not(.opened),
-  .central-search-submit:not(.opened) {
-    display: none;
-  }
-  .central-search {
-    flex-basis: 70%;
   }
   .catalog-layout {
     display: flex;

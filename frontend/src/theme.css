@@ -61,7 +61,6 @@
     color: var(--text);
     font-size: 13px;
   }
-  .row-more,
   .quick-key {
     min-width: 36px;
     min-height: 36px;
@@ -131,7 +130,6 @@
 [data-theme='dark'] .saved-entry,
 [data-theme='dark'] .session-statusbar,
 [data-theme='dark'] .search,
-[data-theme='dark'] .list-footer,
 [data-theme='dark'] .interaction-panel {
   background: var(--panel);
   color: var(--text);
@@ -385,8 +383,6 @@
 .thread-project,
 .thread-preview,
 .row-end .time,
-.list-footer,
-.list-footer .outline,
 .badge,
 .chat-sub,
 .chat-sub .path,
@@ -741,21 +737,6 @@
 .group-toolbar .reset-order {
   color: var(--muted);
 }
-.new-session-action {
-  flex: none;
-  min-height: 38px;
-  margin: 0 var(--session-control-gutter) 8px;
-  padding: 8px 12px;
-  border: 1px solid var(--chat-user-border);
-  border-radius: 9px;
-  background: var(--accent-bg);
-  color: var(--chat-link);
-  font-size: 13px;
-  font-weight: 650;
-}
-.new-session-action:hover:not(:disabled) {
-  background: var(--chat-inset-bg);
-}
 .folder-section {
   margin-bottom: 5px;
 }
@@ -812,6 +793,67 @@
 .rail-scrim {
   display: none;
 }
+/* One compact list header on both desktop and mobile. The tool rail
+   owns creation, devices and connection status. */
+.list-header {
+  flex: none;
+  gap: 6px;
+  padding: 8px var(--session-control-gutter) 7px;
+}
+.list-heading {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+.list-heading h2 {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  font-size: 19px;
+  letter-spacing: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.list-search-toggle svg {
+  width: 20px;
+  height: 20px;
+}
+.list-search-toggle,
+.list-header .scan-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-color: var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  border-radius: 8px;
+}
+.list-search-toggle.active {
+  background: var(--accent-bg);
+  color: var(--chat-link);
+}
+.list-header .scan-button:hover:not(:disabled),
+.list-search-toggle:hover:not(:disabled) {
+  background: var(--chat-inset-bg);
+  border-color: var(--border);
+  color: var(--text);
+}
+.list-header .scan-button span {
+  font-size: 23px;
+}
+.list-scope-notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 var(--session-control-gutter) 6px;
+  overflow-wrap: anywhere;
+}
 @media (max-width: 760px) {
   .mobile-rail-trigger {
     display: grid;
@@ -822,31 +864,12 @@
     padding: 6px;
   }
   .mobile-rail-trigger svg,
-  .mobile-list-search svg {
+  .list-search-toggle svg {
     width: 20px;
     height: 20px;
   }
   .list-header {
-    flex: none;
-    gap: 6px;
     padding: 7px var(--session-control-gutter) 6px;
-  }
-  .list-heading {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex: 1;
-    min-width: 0;
-  }
-  .list-heading h2 {
-    display: block;
-    min-width: 0;
-    margin: 0;
-    font-size: 19px;
-    letter-spacing: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .mobile-list-status {
     display: inline-flex;
@@ -860,30 +883,10 @@
   .mobile-list-status .status-light.waiting {
     background: #b78123;
   }
-  .mobile-list-search,
+  .list-search-toggle,
   .list-header .scan-button {
-    display: grid;
-    place-items: center;
-    flex: none;
     width: 44px;
     height: 44px;
-    padding: 0;
-    border-color: var(--border);
-    background: var(--panel);
-    color: var(--muted);
-    border-radius: 8px;
-  }
-  .mobile-list-search.active {
-    background: var(--accent-bg);
-    color: var(--chat-link);
-  }
-  .list-header .scan-button:hover:not(:disabled) {
-    background: var(--chat-inset-bg);
-    border-color: var(--border);
-    color: var(--text);
-  }
-  .list-header .scan-button span {
-    font-size: 23px;
   }
   .sessions .scan-notice.failed {
     margin: 0 var(--session-control-gutter) 5px;

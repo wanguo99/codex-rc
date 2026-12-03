@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ThreadSummary } from './types'
 import SessionClock from './SessionClock.vue'
+import MoreDots from './MoreDots.vue'
 defineProps<{
   thread: ThreadSummary
   selected: boolean
@@ -113,7 +114,7 @@ const emit = defineEmits<{
         :aria-label="'管理 ' + thread.title"
         @click="emit('menu', $event)"
       >
-        ···
+        <MoreDots />
       </button>
     </div>
   </div>

@@ -4,6 +4,7 @@ export type RailAction =
 const props = defineProps<{
   expanded: boolean
   drawer: boolean
+  mobile: boolean
   attentionCount: number
   connected: boolean
   recovering: boolean
@@ -57,17 +58,18 @@ const bottom = [
     </div>
     <nav class="rail-primary" aria-label="会话导航">
       <button
-        v-if="drawer && canCreate"
+        v-if="canCreate && (drawer || !mobile)"
         type="button"
         class="rail-tool rail-create"
         aria-label="新建会话"
+        title="新建会话"
         :disabled="!connected"
         @click="emit('action', 'create')"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <path d="M12 5v14M5 12h14" stroke-linecap="round" />
         </svg>
-        <span class="rail-label">新建会话</span>
+        <span v-if="expanded" class="rail-label">新建会话</span>
       </button>
       <button
         v-for="item in top"
@@ -113,10 +115,11 @@ const bottom = [
     <div class="rail-spacer"></div>
     <nav class="rail-secondary" aria-label="工作台操作">
       <button
-        v-if="drawer && canDevices"
+        v-if="canDevices && (drawer || !mobile)"
         type="button"
         class="rail-tool"
         aria-label="设备"
+        title="设备"
         @click="emit('action', 'devices')"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
@@ -124,7 +127,7 @@ const bottom = [
           <path d="M9 15v4M5 19h8" stroke-linecap="round" />
           <rect x="18" y="10" width="4" height="10" rx="1" />
         </svg>
-        <span class="rail-label">设备</span>
+        <span v-if="expanded" class="rail-label">设备</span>
       </button>
       <button
         v-for="item in bottom"
@@ -190,6 +193,8 @@ const bottom = [
     </nav>
     <div
       class="rail-connection"
+      role="status"
+      :aria-label="recovering ? '后台自动重连中' : connected ? '后台已连接' : '后台断开'"
       :title="recovering ? '后台自动重连中' : connected ? '后台已连接' : '后台断开'"
     >
       <span class="rail-dot" :class="{ connected, recovering }"></span
@@ -319,13 +324,13 @@ const bottom = [
   padding: 10px;
   color: #c3d1e2;
 }
-.is-expanded .rail-create {
+.tool-rail .rail-create {
   background: #ffffff16;
   border: 1px solid #ffffff22;
   margin-bottom: 4px;
   color: #ecf2fa;
 }
-.is-expanded .rail-create:hover:not(:disabled) {
+.tool-rail .rail-create:hover:not(:disabled) {
   background: #ffffff28;
 }
 .is-expanded .rail-tool.active,

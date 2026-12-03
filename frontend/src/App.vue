@@ -57,6 +57,7 @@ import MessageSearchPanel from './MessageSearchPanel.vue'
 import HistorySearchPanel from './HistorySearchPanel.vue'
 import { findMessages, messageKey } from './messageSearch'
 import { copyText } from './markdown'
+import { terminalResumeCommand } from './terminalResume'
 import { loadPreferences, savePreferences } from './preferences'
 import {
   mergeLive,
@@ -141,10 +142,10 @@ const appearance = ref(loadAppearance()),
   showAppearance = ref(false)
 const mobileRailOpen = ref(false),
   mobileRailTrigger = ref<HTMLButtonElement | null>(null)
-const mobileSearchOpen = ref(false),
-  mobileListSearchTrigger = ref<HTMLButtonElement | null>(null),
+const listSearchOpen = ref(false),
+  listSearchTrigger = ref<HTMLButtonElement | null>(null),
   listSearchInput = ref<HTMLInputElement | null>(null)
-const listSearchVisible = computed(() => !isMobile.value || mobileSearchOpen.value || !!search.value)
+const listSearchVisible = computed(() => listSearchOpen.value || !!search.value)
 const connectionText = computed(() =>
   linkRecovering.value ? '后台自动重连中' : state.value.connected ? 'Codex 后台已连接' : 'Codex 后台未连接',
 )
@@ -1018,7 +1019,7 @@ function setLoggedOut() {
   resetReadConnection()
   showAppearance.value = false
   mobileRailOpen.value = false
-  mobileSearchOpen.value = false
+  listSearchOpen.value = false
   search.value = ''
   state.value = { connected: false, revision: 0, restricted: false, threads: [] }
   detail.value = null
@@ -1632,8 +1633,8 @@ async function scan() {
     await refresh()
     await catalog.reload()
     if (catalogError.value) throw new Error('活动会话已扫描，历史目录读取失败：' + catalogError.value)
-    scanNotice.value = `扫描完成：${allThreads.value.length} 个已显示会话，${result.total} 个后台已加载${catalogMore.value ? '（还有更多历史）' : ''}${result.unreadable ? `，${result.unreadable} 个暂不可读` : ''}`
-    if (isMobile.value) showToast(result.unreadable ? '扫描完成，部分会话暂不可读' : '扫描完成')
+    scanNotice.value = ''
+    showToast(result.unreadable ? '扫描完成，部分会话暂不可读' : '扫描完成')
   } catch (e) {
     scanFailed.value = true
     scanTransportInterrupted = e instanceof ApiError && !e.operationId && (e.status === 0 || e.status >= 500)
@@ -2159,9 +2160,15 @@ async function lifecycleDone() {
   await reconcileLifecycle()
 }
 async function copyResume(id: string) {
-  const ok = await copyText(`codex resume --remote unix:// ${id}`)
-  closeMenu()
-  showToast(ok ? '已复制恢复命令' : '复制失败')
+  try {
+    const command = terminalResumeCommand(id)
+    const ok = await copyText(command)
+    closeMenu()
+    if (ok) showToast('已复制终端恢复命令')
+    else window.prompt('浏览器限制剪贴板，请手动复制恢复命令：', command)
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : '复制失败')
+  }
 }
 function openRowMenu(id: string, event: MouseEvent, source: 'list' | 'chat' = 'list') {
   if (rowMenu.value === id && menuSource.value === source) {
@@ -2247,8 +2254,12 @@ function escapeKey(event: KeyboardEvent) {
   } else if (rowMenu.value) {
     closeMenu()
     event.preventDefault()
-  } else if (isMobile.value && !mobileChat.value && listSearchVisible.value) {
-    closeMobileSearch()
+  } else if (
+    listSearchVisible.value &&
+    (!isMobile.value || !mobileChat.value) &&
+    document.activeElement?.closest('.sessions')
+  ) {
+    closeListSearch()
     event.preventDefault()
   }
 }
@@ -2302,7 +2313,6 @@ function settleComposerViewport(event?: FocusEvent) {
 watch([authenticated, authLoading, isMobile], updateViewport, { flush: 'post' })
 function resize() {
   const mobile = window.innerWidth <= 760
-  if (mobile && !isMobile.value && search.value) mobileSearchOpen.value = true
   isMobile.value = mobile
   if (!isMobile.value) mobileRailOpen.value = false
   updateViewport()
@@ -2477,15 +2487,15 @@ function toggleRail() {
   if (isMobile.value) closeMobileRail()
   else appearance.value.railExpanded = !appearance.value.railExpanded
 }
-function closeMobileSearch() {
+function closeListSearch() {
   search.value = ''
-  mobileSearchOpen.value = false
-  void nextTick(() => mobileListSearchTrigger.value?.focus({ preventScroll: true }))
+  listSearchOpen.value = false
+  void nextTick(() => listSearchTrigger.value?.focus({ preventScroll: true }))
 }
-function toggleMobileSearch() {
-  if (listSearchVisible.value) closeMobileSearch()
+function toggleListSearch() {
+  if (listSearchVisible.value) closeListSearch()
   else {
-    mobileSearchOpen.value = true
+    listSearchOpen.value = true
     void nextTick(() => listSearchInput.value?.focus({ preventScroll: true }))
   }
 }
@@ -2528,7 +2538,7 @@ function selectFilter(value: typeof filter.value, resetScope = false) {
   if (resetScope) {
     directoryFilter.value = ''
     search.value = ''
-    mobileSearchOpen.value = false
+    listSearchOpen.value = false
   }
   filter.value = value
   rowMenu.value = null
@@ -2650,6 +2660,7 @@ function queuedDone(text: string) {
       :inert="quickAutomatic && !!quickThread"
       :expanded="isMobile ? mobileRailOpen : appearance.railExpanded"
       :drawer="isMobile && mobileRailOpen"
+      :mobile="isMobile"
       :attention-count="attentionCount"
       :connected="state.connected && !linkRecovering"
       :recovering="linkRecovering"
@@ -2677,7 +2688,6 @@ function queuedDone(text: string) {
           </svg>
         </button>
         <div class="list-heading">
-          <p v-if="!isMobile" class="eyebrow">CODEX RC · WORKSPACE</p>
           <h2>
             {{
               filter === 'attention'
@@ -2687,9 +2697,7 @@ function queuedDone(text: string) {
                   : filter === 'history'
                     ? '未加载会话'
                     : '会话'
-            }}<span v-if="!isMobile" class="count">{{
-              isSavedFilter ? savedVisible.length : filtered.length
-            }}</span>
+            }}
           </h2>
           <span v-if="isMobile" class="mobile-list-status" role="status" :title="connectionText">
             <span
@@ -2700,15 +2708,14 @@ function queuedDone(text: string) {
           </span>
         </div>
         <button
-          v-if="isMobile"
-          ref="mobileListSearchTrigger"
+          ref="listSearchTrigger"
           type="button"
-          class="outline mobile-list-search"
+          class="outline list-search-toggle"
           :class="{ active: listSearchVisible }"
           :aria-expanded="listSearchVisible"
           :aria-label="listSearchVisible ? '关闭会话搜索' : '搜索会话'"
           :title="listSearchVisible ? '关闭会话搜索' : '搜索会话'"
-          @click="toggleMobileSearch"
+          @click="toggleListSearch"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <template v-if="!listSearchVisible">
@@ -2728,19 +2735,16 @@ function queuedDone(text: string) {
           @click="scan"
         >
           <span :class="{ spinning: scanBusy || savedLoading }" aria-hidden="true">↻</span>
-          <template v-if="!isMobile">
-            {{ isSavedFilter ? (savedLoading ? '加载中' : '刷新历史') : scanBusy ? '扫描中' : '扫描会话' }}
-          </template>
         </button>
       </header>
-      <button
-        v-if="!isMobile && permitted('manage') && !state.restricted"
-        class="new-session-action"
-        :disabled="!state.connected"
-        @click="showWorkspace = true"
+      <p
+        v-if="!isMobile && (state.restricted || preferenceSync.notice.value)"
+        class="list-scope-notice muted small"
+        role="status"
       >
-        ＋ 新会话
-      </button>
+        <span v-if="state.restricted">测试范围</span>
+        <span v-if="preferenceSync.notice.value">{{ preferenceSync.notice.value }}</span>
+      </p>
       <div v-if="listSearchVisible" class="search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="10" cy="10" r="6" />
@@ -2753,7 +2757,7 @@ function queuedDone(text: string) {
         /><button v-if="search" title="清空搜索" @click="search = ''">×</button>
       </div>
       <p
-        v-if="scanNotice && !isSavedFilter && (!isMobile || scanFailed)"
+        v-if="scanNotice && !isSavedFilter && scanFailed"
         class="scan-notice"
         :class="{ failed: scanFailed }"
         role="status"
@@ -2989,17 +2993,6 @@ function queuedDone(text: string) {
           待处理{{ attentionCount ? ` (${attentionCount})` : '' }}</button
         ><button :aria-pressed="filter === 'history'" @click="selectFilter('history', true)">历史</button>
       </nav>
-      <footer v-if="!isMobile" class="list-footer">
-        <button v-if="permitted('devices')" class="outline" title="管理设备" @click="showDevices = true">
-          设备</button
-        ><span class="status-light" :class="{ online: state.connected && !linkRecovering }"></span
-        >{{ connectionText
-        }}<span v-if="preferenceSync.notice.value" class="badge" :title="preferenceSync.notice.value">{{
-          preferenceSync.notice.value
-        }}</span
-        ><span v-if="state.restricted" class="badge">测试范围</span
-        ><span v-else class="badge">{{ allThreads.length }} 个会话</span>
-      </footer>
     </aside>
     <main
       class="chat"
@@ -3115,14 +3108,6 @@ function queuedDone(text: string) {
         <div class="empty-symbol">&gt;_</div>
         <h2>{{ selected ? '正在同步会话…' : '你的远程工作台' }}</h2>
         <p class="muted">原终端继续运行；在这里随时查看进度。</p>
-        <button
-          v-if="!selected && permitted('manage') && !state.restricted"
-          class="primary"
-          :disabled="!state.connected"
-          @click="showWorkspace = true"
-        >
-          新建空白会话
-        </button>
         <button v-if="!selected" class="outline" :disabled="scanBusy || !state.connected" @click="scan">
           扫描活动会话
         </button>
@@ -3405,6 +3390,23 @@ function queuedDone(text: string) {
               </svg>
               <span>复制会话 ID</span>
             </button>
+            <button
+              class="menu-action"
+              aria-label="复制终端恢复命令"
+              title="复制命令，在对应终端手动执行"
+              @click="copyResume(menuSummary.id)"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                aria-hidden="true"
+              >
+                <rect x="3" y="5" width="18" height="14" rx="3" />
+                <path d="m7 9 3 3-3 3m5 0h5" stroke-linecap="round" stroke-linejoin="round" /></svg
+              ><span>复制恢复命令</span>
+            </button>
             <button class="menu-action" @click="togglePin(menuSummary.id)">
               <svg
                 viewBox="0 0 24 24"
@@ -3472,9 +3474,6 @@ function queuedDone(text: string) {
             <div class="menu-action-list menu-section">
               <button class="menu-action" @click="showMenuDetails">查看会话详情</button>
               <button class="menu-action" @click="shortcutsFromMenu">快捷动作</button>
-              <button class="menu-action menu-full-row" @click="copyResume(menuSummary.id)">
-                复制终端恢复命令
-              </button>
             </div>
             <label class="menu-reading"
               >本会话阅读模式<select

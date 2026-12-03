@@ -18,6 +18,7 @@ import type { components } from './generated-central-api'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 type Session = Schema<'SessionView'>
 const railExpanded = ref(false)
+const sessionsPane = ref<InstanceType<typeof CentralSessions> | null>(null)
 function updateViewport() {
   const vp = window.visualViewport
   const root = document.documentElement
@@ -436,6 +437,19 @@ onBeforeUnmount(() => {
         ☰
       </button>
       <button
+        v-if="tab === 'threads'"
+        type="button"
+        class="outline central-create-action"
+        aria-label="新建会话"
+        title="新建会话"
+        :disabled="!sessionsPane?.canCreateSession || busy || session.needsConfirmation"
+        @click="sessionsPane?.openCreateSession($event)"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" stroke-linecap="round" /></svg
+        ><span class="rail-label">新建会话</span>
+      </button>
+      <button
         class="outline"
         aria-label="运行环境"
         title="运行环境"
@@ -499,6 +513,7 @@ onBeforeUnmount(() => {
         <p v-if="!targets.length" class="central-empty muted">暂未登记任何已授权运行环境。</p>
       </template>
       <CentralSessions
+        ref="sessionsPane"
         :device-id="session.deviceId ?? ''"
         :open-ref="notificationRef"
         @opened="notificationRef = null"
@@ -680,6 +695,16 @@ onBeforeUnmount(() => {
 .central-nav button > span:first-child {
   font-size: 20px;
 }
+.central-nav .central-create-action {
+  color: var(--accent);
+  background: var(--accent-bg);
+}
+.central-create-action svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
 .central-nav .rail-label {
   display: none;
 }
@@ -756,6 +781,12 @@ onBeforeUnmount(() => {
   .central-nav .rail-label {
     display: inline;
     font-size: 12px;
+  }
+  .central-nav .central-create-action {
+    flex: 0 0 36px;
+  }
+  .central-nav .central-create-action .rail-label {
+    display: none;
   }
   .central-nav .central-rail-toggle {
     display: none;

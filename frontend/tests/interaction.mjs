@@ -974,20 +974,75 @@ try {
     })
     assert.deepEqual(metrics, { count: 2, captions: 0, uniformHeight: true, aligned: true, sideBySide: true })
   }
-  async function assertCreateAboveSearch() {
-    const metrics = await page.locator('.sessions').evaluate((panel) => {
-      const create = panel.querySelector('.new-session-action')
-      const search = panel.querySelector('.search')
-      const a = create.getBoundingClientRect()
-      const b = search.getBoundingClientRect()
+  async function assertCompactMore(locator) {
+    const metrics = await locator.evaluate((button) => {
+      const bounds = button.getBoundingClientRect()
+      const dots = button.querySelector('svg')
+      const icon = dots.getBoundingClientRect()
       return {
-        count: panel.querySelectorAll('.new-session-action').length,
-        above: a.bottom <= b.top,
-        aligned: Math.abs(a.left - b.left) < 1 && Math.abs(a.width - b.width) < 1,
-        outsideToolbar: !create.closest('.group-toolbar'),
+        width: bounds.width,
+        height: bounds.height,
+        dx: Math.abs(bounds.left + bounds.width / 2 - icon.left - icon.width / 2),
+        dy: Math.abs(bounds.top + bounds.height / 2 - icon.top - icon.height / 2),
+        circles: dots.querySelectorAll('circle').length,
+        iconWidth: icon.width,
       }
     })
-    assert.deepEqual(metrics, { count: 1, above: true, aligned: true, outsideToolbar: true })
+    assert.ok(
+      metrics.width >= 24 &&
+        metrics.width <= 28 &&
+        metrics.height >= 24 &&
+        metrics.height <= 28 &&
+        metrics.dx < 1 &&
+        metrics.dy < 1 &&
+        metrics.circles === 3 &&
+        metrics.iconWidth <= 18,
+      JSON.stringify(metrics),
+    )
+  }
+  async function openListSearch() {
+    const input = page.getByRole('textbox', { name: '搜索会话' })
+    if (!(await input.isVisible())) await page.getByRole('button', { name: '搜索会话', exact: true }).click()
+    await input.waitFor()
+    return input
+  }
+  async function assertCompactDesktop() {
+    const tools = page.getByRole('complementary', { name: '工作台工具' })
+    const create = tools.getByRole('button', { name: '新建会话', exact: true })
+    await create.waitFor()
+    assert.equal(await page.getByRole('button', { name: '新建会话', exact: true }).count(), 1)
+    assert.equal(await tools.getByRole('button', { name: '设备', exact: true }).count(), 1)
+    assert.equal(
+      await page
+        .locator('.list-header .count, .list-footer, .list-header .eyebrow, .new-session-action')
+        .count(),
+      0,
+    )
+    const opening = tools.getByRole('button', { name: '展开侧栏', exact: true })
+    if (await opening.count()) {
+      await opening.click()
+      await create.getByText('新建会话', { exact: true }).waitFor()
+      await tools.getByRole('button', { name: '收起侧栏', exact: true }).click()
+    }
+    const close = page.getByRole('button', { name: '关闭会话搜索', exact: true })
+    if (await close.count()) await close.click()
+    assert.equal(await page.getByRole('textbox', { name: '搜索会话' }).count(), 0)
+    const list = page.locator('.thread-list')
+    const compactHeight = (await list.boundingBox()).height
+    assert.ok((await page.locator('.list-header').boundingBox()).height <= 64)
+    const input = await openListSearch()
+    assert.equal(await input.evaluate((el) => document.activeElement === el), true)
+    assert.ok((await list.boundingBox()).height < compactHeight - 30)
+    await assertFilterLayout()
+    await page.keyboard.press('Escape')
+    await input.waitFor({ state: 'detached' })
+    assert.equal(
+      await page
+        .getByRole('button', { name: '搜索会话', exact: true })
+        .evaluate((el) => document.activeElement === el),
+      true,
+    )
+    assert.ok(Math.abs((await list.boundingBox()).height - compactHeight) <= 1)
   }
 
   const statusIds = {
@@ -1093,16 +1148,10 @@ try {
   assert.equal(await row('Saved session alpha').count(), 1)
   await assertManagementToolbar()
   await assertFilterLayout()
-  assert.equal(
-    await page.locator('.new-session-action').count(),
-    0,
-    'Restricted scope must not show creation',
-  )
+  assert.equal(await page.locator('.rail-create').count(), 0, 'Restricted scope must not show creation')
   await page.getByRole('button', { name: '扫描会话' }).click()
-  await page
-    .locator('.scan-notice')
-    .getByText('扫描完成：4 个已显示会话，3 个后台已加载（还有更多历史）')
-    .waitFor()
+  await page.getByRole('status').filter({ hasText: '扫描完成' }).waitFor()
+  assert.equal(await page.locator('.scan-notice').count(), 0)
   await row('Session three').waitFor()
   const idsInOrder = () =>
     page
@@ -1557,7 +1606,7 @@ try {
   const sessionMenu = page.locator('.session-menu-dialog')
   await sessionMenu.waitFor()
   const assertListMenu = async (mobile = false, cold = false, pinned = false) => {
-    const labels = ['复制会话 ID', pinned ? '取消置顶' : '置顶会话', '隐藏会话', '重命名会话']
+    const labels = ['复制会话 ID', '复制恢复命令', pinned ? '取消置顶' : '置顶会话', '隐藏会话', '重命名会话']
     if (cold) labels.push('恢复会话')
     labels.push('归档会话', '永久删除会话')
     assert.deepEqual(
@@ -1577,11 +1626,12 @@ try {
       }
     })
     assert.ok(
-      layout.sameRow && layout.fits && layout.width <= 324 && layout.height < (mobile || cold ? 285 : 240),
+      layout.sameRow && layout.fits && layout.width <= 324 && layout.height < (mobile || cold ? 320 : 285),
       JSON.stringify(layout),
     )
   }
   await assertListMenu()
+  await assertCompactMore(page.locator('.row-more').first())
   assert.equal(await sessionMenu.getByRole('button', { name: '归档会话' }).isEnabled(), false)
   assert.equal(await sessionMenu.getByRole('button', { name: '永久删除会话' }).isEnabled(), false)
   assert.equal(await page.locator('.thread-entry .row-menu').count(), 0)
@@ -1590,6 +1640,10 @@ try {
   await page.getByRole('button', { name: '复制会话 ID', exact: true }).click()
   await page.locator('.session-menu-dialog').waitFor({ state: 'detached' })
   await assertClipboard('two')
+  await entry('Session two').getByRole('button', { name: '管理 Session two' }).click()
+  await sessionMenu.getByRole('button', { name: '复制终端恢复命令', exact: true }).click()
+  await sessionMenu.waitFor({ state: 'detached' })
+  await assertClipboard('codex resume --remote unix:// two')
   assert.equal(await page.locator('.markdown-body strong').innerText(), 'Important text')
   assert.equal(await page.locator('.markdown-body img').count(), 0)
   assert.equal(await page.locator('.markdown-body a[href^="javascript:"]').count(), 0)
@@ -1730,10 +1784,11 @@ try {
   await row('Session two').waitFor()
   await rail.getByRole('button', { name: '会话', exact: true }).click()
   await waitingFolder.waitFor()
-  await page.getByLabel('搜索会话').fill(longGroup)
+  const folderSearch = await openListSearch()
+  await folderSearch.fill(longGroup)
   await row('Session two').waitFor()
   await row('Session one').waitFor({ state: 'detached' })
-  await page.getByLabel('搜索会话').fill('')
+  await folderSearch.fill('')
   await row('Session one').waitFor()
   await auditAccessibility('folder hierarchy')
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
@@ -1776,6 +1831,7 @@ try {
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-groups-mobile.png' })
   await entry('Session one').getByRole('button', { name: '管理 Session one' }).click()
   await assertListMenu(true)
+  await assertCompactMore(page.locator('.row-more').first())
   await auditAccessibility('compact mobile list menu')
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-list-menu-mobile.png' })
@@ -2031,7 +2087,7 @@ try {
   await page.locator('.transcript').evaluate((el) => (el.scrollTop = 0))
   await page.getByText('Saved earlier 0', { exact: true }).waitFor()
   assert.equal(resumeCount, 0)
-  const searchBox = page.getByRole('textbox', { name: '搜索会话' })
+  const searchBox = await openListSearch()
   await searchBox.fill('beta')
   await row('Saved session beta').waitFor()
   assert.ok(catalogCalls.some((call) => call.search === 'beta'))
@@ -2054,6 +2110,7 @@ try {
   assert.equal(await row('Saved session beta').count(), 1)
   assert.equal(resumeCount, 0)
   await tab('历史').click()
+  await openListSearch()
   await searchBox.fill('alpha')
   await row('Saved session beta').waitFor({ state: 'detached' })
   await coldRow.click()
@@ -2212,9 +2269,9 @@ try {
 
   fixtureRestricted = false
   invalidate()
-  const createSession = page.getByRole('button', { name: '＋ 新会话' })
+  const createSession = page.getByRole('button', { name: '新建会话', exact: true })
   await createSession.waitFor()
-  await assertCreateAboveSearch()
+  await assertCompactDesktop()
   await assertManagementToolbar()
   await assertFilterLayout()
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
@@ -2224,7 +2281,7 @@ try {
   await createSession.waitFor({ state: 'detached' })
   const compactList = page.locator('.thread-list')
   const compactSearch = page.getByRole('textbox', { name: '搜索会话' })
-  const searchToggle = page.locator('.mobile-list-search')
+  const searchToggle = page.locator('.list-search-toggle')
   const mobileStatus = page.locator('.mobile-list-status')
   await mobileStatus.getByText('已连接', { exact: true }).waitFor()
   assert.equal(await page.locator('.list-header .count, .list-footer, .list-header .eyebrow').count(), 0)
@@ -2936,7 +2993,7 @@ try {
   }
   await page.setViewportSize({ width: 1280, height: 800 })
   await tab('全部').click()
-  const catalogSearch = page.getByRole('textbox', { name: '搜索会话' })
+  const catalogSearch = await openListSearch()
   await catalogSearch.fill('Saved session beta')
   await row('Saved session beta').waitFor()
   const oldCatalogCalls = catalogCalls.length
@@ -3274,7 +3331,25 @@ try {
       const name = path.split('/')[4]
       const older = new URL(req.url()).searchParams.has('cursor')
       const thread = path.split('/')[6]
-      if (path.endsWith('/preferences')) {
+      if (path.endsWith('/status')) {
+        data = {
+          targetId: name,
+          state: 'online',
+          operationId: null,
+          lastVerifiedAt: 1,
+          errorCode: null,
+          binding: {
+            id: 'binding-' + name,
+            label: name,
+            targetId: name,
+            address: '192.0.2.10',
+            linuxUser: 'fixture',
+            port: 22,
+            hostFingerprint: 'SHA256:fixture',
+            socketPath: '/fixture/' + name + ' socket.sock',
+          },
+        }
+      } else if (path.endsWith('/preferences')) {
         if (req.method() === 'PATCH') {
           const body = req.postDataJSON()
           assert.equal(body.connectionEpoch, name)
@@ -3793,6 +3868,7 @@ try {
   await centralPage.getByRole('button', { name: '会话', exact: true }).click()
   await centralPage.getByRole('button', { name: /共享 ID 会话.*west/ }).waitFor()
   await auditAccessibility('central mobile catalog', centralPage)
+  await assertCompactMore(centralPage.locator('.central-row-more').first())
   assert.equal(await centralPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   await centralPage.getByLabel('显示方式', { exact: true }).selectOption('directory')
   const centralDirectories = centralPage.locator('.central-directory')
@@ -3806,6 +3882,64 @@ try {
   await centralPage.getByLabel('排序', { exact: true }).selectOption('recent')
   await centralPage.getByLabel('显示方式', { exact: true }).selectOption('flat')
   await centralPage.setViewportSize({ width: 1024, height: 768 })
+  const centralCreate = centralPage
+    .getByRole('navigation', { name: '中心工作台' })
+    .getByRole('button', { name: '新建会话', exact: true })
+  await centralCreate.waitFor()
+  assert.equal(await centralPage.getByRole('button', { name: '新建会话', exact: true }).count(), 1)
+  assert.equal(await centralCreate.isEnabled(), true)
+  await centralCreate.click()
+  const centralCreateDialog = centralPage.getByRole('dialog', { name: '新建会话', exact: true })
+  await centralCreateDialog.waitFor()
+  await centralCreateDialog.getByRole('button', { name: '关闭会话管理', exact: true }).click()
+  await centralCreateDialog.waitFor({ state: 'detached' })
+  assert.equal(centralLifecycleWrites.length, 0)
+  await assertCompactMore(centralPage.locator('.central-row-more').first())
+  await centralPage.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (text) => {
+          window.fixtureCopiedCommand = text
+        },
+      },
+    })
+  })
+  await centralPage.getByRole('button', { name: '管理 west · 共享 ID 会话', exact: true }).click()
+  const centralManage = centralPage.getByRole('dialog', { name: '会话管理', exact: true })
+  await centralManage.getByRole('button', { name: '复制终端恢复命令', exact: true }).click()
+  await centralManage.waitFor({ state: 'detached' })
+  assert.equal(
+    await centralPage.evaluate(() => window.fixtureCopiedCommand),
+    "codex resume --remote 'unix:///fixture/west socket.sock' shared",
+  )
+  assert.equal(centralLifecycleWrites.length, 0)
+  await centralPage.evaluate(() => delete navigator.clipboard)
+
+  const centralSearch = centralPage.getByRole('searchbox', { name: '搜索会话' })
+  assert.equal(await centralSearch.count(), 0)
+  await centralPage.getByRole('button', { name: '搜索会话', exact: true }).click()
+  await centralSearch.waitFor()
+  assert.equal(await centralSearch.evaluate((el) => document.activeElement === el), true)
+  await centralSearch.fill('共享')
+  await Promise.all([
+    centralPage.waitForRequest(
+      (req) =>
+        new URL(req.url()).pathname === '/api/v2/threads' &&
+        new URL(req.url()).searchParams.get('search') === '共享',
+    ),
+    centralSearch.press('Enter'),
+  ])
+  await centralPage.getByRole('button', { name: /共享 ID 会话.*west/ }).waitFor()
+  await Promise.all([
+    centralPage.waitForRequest(
+      (req) =>
+        new URL(req.url()).pathname === '/api/v2/threads' &&
+        new URL(req.url()).searchParams.get('search') === '',
+    ),
+    centralSearch.press('Escape'),
+  ])
+  await centralSearch.waitFor({ state: 'detached' })
   await centralPage.getByRole('button', { name: '加载更多 · west' }).click()
   await centralPage.getByRole('button', { name: /较早会话.*west/ }).waitFor()
   const reads = centralPageReads
