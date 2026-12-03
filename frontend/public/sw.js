@@ -1,5 +1,5 @@
 // Public application shell and immutable static assets only. Never cache API requests or responses.
-const CACHE = 'codex-rc-static-v1.0.0-rc.4'
+const CACHE = 'codex-rc-static-shell-v2'
 self.addEventListener('install', (event) =>
   event.waitUntil(
     caches
@@ -32,9 +32,28 @@ self.addEventListener('fetch', (event) => {
     return
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request).catch(() =>
-        caches.match('/').then((r) => r || new Response('Codex RC is offline', { status: 503 })),
-      ),
+      (async () => {
+        try {
+          const response = await fetch(event.request)
+          if (
+            url.pathname === '/' &&
+            response.ok &&
+            response.headers.get('content-type')?.includes('text/html')
+          ) {
+            const copy = response.clone()
+            event.waitUntil(
+              caches
+                .open(CACHE)
+                .then((cache) => cache.put('/', copy))
+                .catch(() => {}),
+            )
+          }
+          if (response.status < 500 || url.pathname !== '/') return response
+          return (await caches.match('/')) ?? response
+        } catch {
+          return (await caches.match('/')) ?? new Response('Codex RC is offline', { status: 503 })
+        }
+      })(),
     )
     return
   }

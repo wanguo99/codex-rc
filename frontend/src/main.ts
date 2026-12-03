@@ -1,51 +1,34 @@
-import { createApp } from 'vue'
-import LocalApp from './App.vue'
-import CentralApp from './CentralApp.vue'
-import './style.css'
-import './theme.css'
-
-function reconnecting() {
-  const root = document.querySelector('#app')
-  if (!root || root.querySelector('.bootstrap-reconnecting')) return
-  const shell = document.createElement('div')
-  shell.className = 'login-shell bootstrap-reconnecting'
-  const text = document.createElement('p')
-  text.setAttribute('role', 'status')
-  text.textContent = '暂时无法连接 Codex RC，正在自动重连…'
-  shell.append(text)
-  root.replaceChildren(shell)
-}
-async function start() {
-  let delay = 500
-  let mode: 'local' | 'central' = 'local'
-  // Do not fall back to local mode for a gateway failure. Wait for the
-  // deployment marker, without requiring a page reload or credentials.
-  for (;;) {
-    const controller = new AbortController()
-    const timeout = window.setTimeout(() => controller.abort(), 12000)
+// Keep the HTML recovery link usable even when the application bundle is unavailable.
+const retryKey = 'codex-rc.startup-retry'
+async function boot() {
+  try {
+    const { start } = await import('./startApp')
+    await start()
+  } catch {
+    let retry = false
     try {
-      const response = await fetch('/api/deployment', {
-        credentials: 'same-origin',
-        cache: 'no-store',
-        signal: controller.signal,
-      })
-      if (response.status !== 404) {
-        if (!response.ok) throw new Error('运行模式不可用')
-        const value = await response.json()
-        if (!['local', 'central'].includes(value.mode)) throw new Error('运行模式不兼容')
-        mode = value.mode
-      }
-      break
+      retry = sessionStorage.getItem(retryKey) !== '1'
+      sessionStorage.setItem(retryKey, '1')
     } catch {
-      reconnecting()
-    } finally {
-      clearTimeout(timeout)
+      // With storage disabled the recovery link is still available.
     }
-    await new Promise<void>((resolve) => setTimeout(resolve, delay))
-    delay = Math.min(5000, delay * 2)
+    const root = document.getElementById('app')
+    if (root) {
+      const message = document.createElement('p')
+      message.setAttribute('role', 'status')
+      message.textContent = retry ? '工作台资源未加载，正在重试…' : '工作台资源未加载。'
+      const link = document.createElement('a')
+      link.href = location.href
+      link.textContent = '重新加载'
+      root.replaceChildren(message, link)
+    }
+    if (retry) window.setTimeout(() => location.reload(), 1500)
+    return
   }
-  createApp(mode === 'central' ? CentralApp : LocalApp).mount('#app')
-  if ('serviceWorker' in navigator && window.isSecureContext)
-    void navigator.serviceWorker.register('/sw.js').catch(() => {})
+  try {
+    sessionStorage.removeItem(retryKey)
+  } catch {
+    // Login persistence uses an HttpOnly cookie, independently of this flag.
+  }
 }
-void start()
+void boot()
