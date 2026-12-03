@@ -285,6 +285,7 @@ try {
     batchRejectedOperations = new Set(),
     modelUpdates = 0
   const catalogCalls = []
+  const templateSends = []
   const findThread = (id) => threads.find((t) => t.id === id) ?? [savedOne, savedTwo].find((t) => t.id === id)
   const transcriptCalls = []
   const activityCalls = []
@@ -469,6 +470,32 @@ try {
         historyCursor: null,
       })
       data = { accepted: true, resourceId: 'created-fixture' }
+      invalidate()
+    } else if (
+      path.endsWith('/messages') &&
+      req.method() === 'POST' &&
+      ['Fixture reusable prompt', 'Mobile reusable prompt', 'Rejected reusable prompt'].includes(
+        req.postDataJSON()?.text,
+      )
+    ) {
+      const body = req.postDataJSON()
+      assert.ok(body.operationId)
+      assert.equal(body.images, undefined, 'Template sends only the selected text')
+      templateSends.push({ path, text: body.text })
+      if (body.text === 'Rejected reusable prompt') {
+        await route.fulfill({ status: 422, json: { detail: '模拟常用提示词发送失败' } })
+        return
+      }
+      const thread = findThread(path.split('/').at(-2))
+      const turn = thread.turns.at(-1)
+      turn.items.push({
+        id: 'template-' + body.operationId,
+        clientId: body.operationId,
+        type: 'userMessage',
+        text: body.text,
+        startedAtMs: Date.now(),
+      })
+      data = { accepted: true }
       invalidate()
     } else if (path === '/api/v1/threads/created-fixture/messages' && req.method() === 'POST') {
       const body = req.postDataJSON()
@@ -1153,15 +1180,32 @@ try {
   await promptToggle.click()
   await promptChoice.click()
   await picker.waitFor({ state: 'detached' })
-  assert.equal(await templateInput.inputValue(), 'Fixture reusable prompt')
-  // A picker selection inserts at the captured caret rather than replacing
-  // unrelated draft text or sending a message.
+  await page.waitForFunction(() => document.querySelectorAll('.outgoing-message').length === 0)
+  assert.equal(await templateInput.inputValue(), '')
+  assert.deepEqual(templateSends, [{ path: '/api/v1/threads/one/messages', text: 'Fixture reusable prompt' }])
+  // Selecting a template sends a separate message without changing the current draft.
   await templateInput.fill('前后')
   await templateInput.evaluate((el) => el.setSelectionRange(1, 1))
   await promptToggle.click()
   await promptChoice.click()
-  assert.equal(await templateInput.inputValue(), '前Fixture reusable prompt后')
+  await page.waitForFunction(() => document.querySelectorAll('.outgoing-message').length === 0)
+  assert.equal(await templateInput.inputValue(), '前后')
+  assert.equal(templateSends.length, 2)
+  assert.equal(templateSends[1].text, 'Fixture reusable prompt')
+  await promptToggle.click()
+  await addPrompt.click()
+  await promptEditor.fill('Rejected reusable prompt')
+  await picker.getByRole('button', { name: '添加', exact: true }).click()
+  await picker.getByRole('button', { name: 'Rejected reusable prompt', exact: true }).click()
+  await page.locator('.outgoing-error').getByText('模拟常用提示词发送失败', { exact: true }).waitFor()
+  assert.equal(await templateInput.inputValue(), '前后')
   await templateInput.fill('')
+  await page.locator('.outgoing-error').getByRole('button', { name: '恢复草稿' }).click()
+  assert.equal(await templateInput.inputValue(), 'Rejected reusable prompt')
+  await templateInput.fill('')
+  // Keep the fixture's original message history for later pagination tests.
+  live.items = live.items.filter((i) => !i.id.startsWith('template-'))
+  invalidate()
   await promptToggle.click()
   await addPrompt.click()
   await promptEditor.fill('Another reusable prompt')
@@ -1656,13 +1700,12 @@ try {
   await card.waitFor()
   await auditAccessibility('quick approval')
   const options = card.locator('.option-list')
-  await options.focus()
-  await options.press('Enter')
-  assert.equal(answerCount, 0, 'No default approval')
-  await options.press('ArrowUp')
-  await options.press('Enter')
+  assert.equal(await options.locator('.chosen').getByText('允许本次', { exact: true }).count(), 1)
+  assert.equal(answerCount, 0, 'Opening an approval must never send a response')
+  await page.waitForFunction(() => document.activeElement?.matches('.quick-dialog .option-list'))
+  await page.keyboard.press('Enter')
   await dialog.getByText('已提交，等待确认').waitFor()
-  assert.deepEqual(submitted[0], { choice: 'cancel' })
+  assert.deepEqual(submitted[0], { choice: 'accept' })
   assert.equal(await row('Session two').locator('.red-dot').count(), 1)
   resolvePending()
   await dialog.waitFor({ state: 'detached' })
@@ -1686,7 +1729,7 @@ try {
       title: '命令执行审批',
       reason: 'fixture',
       command: 'printf first',
-      options: ['cancel'],
+      options: ['accept', 'cancel'],
       submitted: false,
     },
     {
@@ -1702,9 +1745,11 @@ try {
   invalidate()
   await entry('Session two').locator('.quick-key').click()
   await dialog.locator('.request-card').first().getByRole('button', { name: '折叠请求' }).click()
-  assert.equal(await dialog.locator('.request-card').first().locator('.option').isVisible(), false)
+  assert.equal(await dialog.locator('.request-card').first().locator('.option-list').isVisible(), false)
   await dialog.locator('.request-card').first().getByRole('button', { name: '展开请求' }).click()
-  await dialog.locator('.request-card').first().locator('.option').click()
+  const firstOptions = dialog.locator('.request-card').first().locator('.option-list')
+  await firstOptions.press('ArrowUp')
+  await firstOptions.press('Enter')
   await dialog.getByText('已提交，等待确认').waitFor()
   assert.deepEqual(submitted[1], { choice: 'cancel' })
   second.pending.shift()
@@ -1726,6 +1771,38 @@ try {
   await row('Session two').waitFor({ state: 'detached' })
   await tab('全部').click()
   assert.equal(await row('Session two').locator('.unread-dot').count(), 0)
+  // Entering a waiting conversation focuses the single-use approval.
+  second.status = 'active'
+  second.activeTurnId = 'enter-turn'
+  second.flags = ['waitingOnApproval']
+  second.pendingCount = 1
+  second.needsAttention = true
+  second.pending = [
+    {
+      key: 'enter-approval',
+      method: 'item/commandExecution/requestApproval',
+      title: '命令执行审批',
+      reason: 'fixture',
+      command: 'fixture',
+      options: ['acceptForSession', 'accept', 'cancel'],
+      submitted: false,
+    },
+  ]
+  await row('Session one').click()
+  invalidate()
+  await row('Session two').locator('.red-dot').waitFor()
+  await row('Session two').click()
+  await page.waitForFunction(() => document.activeElement?.matches('.interaction-panel .option-list'))
+  assert.equal(
+    await page.locator('.interaction-panel .chosen').getByText('允许本次', { exact: true }).count(),
+    1,
+  )
+  assert.equal(answerCount, 3)
+  await page.keyboard.press('Enter')
+  await page.locator('.interaction-panel').getByText('已提交，等待确认').waitFor()
+  assert.deepEqual(submitted[3], { choice: 'accept' })
+  resolvePending()
+  await page.locator('.interaction-panel').waitFor({ state: 'detached' })
   // Structured question and keyboard selection in conversation view.
   second.status = 'active'
   second.activeTurnId = 'turn2'
@@ -1760,7 +1837,7 @@ try {
   await question.press('ArrowUp')
   await question.press('Enter')
   await page.locator('.interaction-panel .request-card').getByText('已提交，等待确认').waitFor()
-  assert.deepEqual(submitted[3], { answers: { q: ['B'] } })
+  assert.deepEqual(submitted[4], { answers: { q: ['B'] } })
   resolvePending()
   await page.locator('.interaction-panel').waitFor({ state: 'detached' })
   // Pin, reload and mobile navigation retain only organization preferences.
@@ -1805,7 +1882,7 @@ try {
   assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
   await page.locator('.back').click()
   await row('Session two').waitFor()
-  assert.equal(answerCount, 4)
+  assert.equal(answerCount, 5)
   // The default directory includes cold history. Filtering, grouping, preview and
   // pagination are read-only; recovery is an explicit action on the original ID.
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -2490,7 +2567,9 @@ try {
   await picker.getByRole('button', { name: '添加', exact: true }).click()
   await picker.getByRole('button', { name: 'Mobile reusable prompt', exact: true }).click()
   await picker.waitFor({ state: 'detached' })
-  assert.equal(await mobileInput.inputValue(), 'Mobile reusable prompt')
+  await page.waitForFunction(() => document.querySelectorAll('.outgoing-message').length === 0)
+  assert.equal(await mobileInput.inputValue(), '')
+  assert.equal(templateSends.at(-1).text, 'Mobile reusable prompt')
   await mobileInput.fill('')
   await mobileInput.blur()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)

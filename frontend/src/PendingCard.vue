@@ -1,10 +1,25 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Answer, Pending, Question } from './types'
 const props = defineProps<{ request: Pending; disabled: boolean; index?: number; total?: number }>()
 const emit = defineEmits<{ answer: [Answer] }>()
 const collapsed = ref(false)
-const choice = ref(-1)
+function defaultChoice() {
+  return !props.request.contextIncomplete && props.request.options.includes('accept') ? 'accept' : ''
+}
+const selectedOption = ref(defaultChoice())
+const choice = computed(() => props.request.options.indexOf(selectedOption.value))
+watch(
+  () => [props.request.options.join(','), props.request.contextIncomplete],
+  () => {
+    if (
+      !props.request.options.includes(selectedOption.value) ||
+      (props.request.contextIncomplete && selectedOption.value === 'accept')
+    ) {
+      selectedOption.value = defaultChoice()
+    }
+  },
+)
 const values = ref<Record<string, string>>({})
 const selections = ref<Record<string, number>>({})
 const labels: Record<string, string> = {
@@ -18,25 +33,26 @@ const allAnswered = computed(() =>
   (props.request.questions ?? []).every((q) => Boolean(values.value[q.id]?.trim())),
 )
 function optionsKey(e: KeyboardEvent) {
-  if (!ready.value || !props.request.options.length) return
+  if (!ready.value || !props.request.options.length || e.isComposing) return
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault()
     e.stopPropagation()
-    choice.value =
+    const index =
       choice.value < 0
         ? e.key === 'ArrowDown'
           ? 0
           : props.request.options.length - 1
         : (choice.value + (e.key === 'ArrowDown' ? 1 : -1) + props.request.options.length) %
           props.request.options.length
+    selectedOption.value = props.request.options[index]
   } else if (e.key === 'Enter') {
     e.preventDefault()
     e.stopPropagation()
-    if (choice.value >= 0) choose(props.request.options[choice.value])
+    if (!e.repeat && choice.value >= 0) choose(selectedOption.value)
   }
 }
 function choose(v: string) {
-  if (ready.value) emit('answer', { choice: v })
+  if (ready.value && props.request.options.includes(v)) emit('answer', { choice: v })
 }
 function select(q: Question, i: number) {
   selections.value[q.id] = i
@@ -117,7 +133,7 @@ function submitQuestions() {
           class="option"
           :class="{ chosen: choice === i }"
           :disabled="!ready"
-          @focus="choice = i"
+          @focus="selectedOption = option"
           @click="choose(option)"
         >
           <span class="option-indicator">{{ choice === i ? '›' : '' }}</span><span>{{
@@ -125,7 +141,7 @@ function submitQuestions() {
           }}</span
           ><span v-if="choice === i" class="keycap">↵</span>
         </button>
-        <small class="muted">↑ ↓ 选择 · Enter 确认（需聚焦选项）</small>
+        <small class="muted">↑ ↓ 选择 · Enter 确认</small>
       </div>
       <div v-if="request.questions?.length" class="question-list">
         <div

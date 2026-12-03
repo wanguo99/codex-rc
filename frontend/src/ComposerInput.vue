@@ -3,8 +3,8 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { copyText } from './markdown'
 const draft = defineModel<string>({ required: true })
 const templates = defineModel<string[]>('templates', { required: true })
-const props = defineProps<{ disabled: boolean; placeholder: string }>()
-const emit = defineEmits<{ keydown: [KeyboardEvent] }>()
+const props = defineProps<{ disabled: boolean; placeholder: string; canSendTemplate: boolean }>()
+const emit = defineEmits<{ keydown: [KeyboardEvent]; sendTemplate: [text: string] }>()
 const area = ref<HTMLTextAreaElement | null>(null)
 const showTemplates = ref(false)
 const addingTemplate = ref(false),
@@ -13,7 +13,6 @@ const addingTemplate = ref(false),
 const templateTrigger = ref<HTMLButtonElement | null>(null)
 const templateDialog = ref<HTMLElement | null>(null)
 const templateEditor = ref<HTMLTextAreaElement | null>(null)
-let insertion: { draft: string; start: number; end: number } | null = null
 const pasteBusy = ref(false),
   cutBusy = ref(false),
   pasteNote = ref('')
@@ -114,12 +113,6 @@ async function cutAll() {
 }
 function openTemplates() {
   if (props.disabled) return
-  const input = area.value
-  insertion = {
-    draft: draft.value,
-    start: input?.selectionStart ?? draft.value.length,
-    end: input?.selectionEnd ?? draft.value.length,
-  }
   note.value = ''
   addingTemplate.value = false
   showTemplates.value = true
@@ -134,7 +127,6 @@ function closeTemplates(restoreFocus = true) {
   addingTemplate.value = false
   templateDraft.value = ''
   note.value = ''
-  insertion = null
   if (restoreFocus && mounted && !props.disabled)
     void nextTick(() => templateTrigger.value?.focus({ preventScroll: true }))
 }
@@ -184,25 +176,9 @@ function clearTemplates() {
   void nextTick(focusAdd)
 }
 function apply(text: string) {
-  const input = area.value
-  if (props.disabled || !input) return
-  const before = draft.value
-  // Insert at the selection captured when the chooser opened; preserve all
-  // unrelated draft text. If the draft changed meanwhile, append safely.
-  const start = insertion?.draft === before ? insertion.start : before.length
-  const end = insertion?.draft === before ? insertion.end : before.length
-  const next = before.slice(0, start) + text + before.slice(end)
-  if (next.length > 16000) {
-    note.value = '插入后超过单条消息 16000 字限制，请分段输入。'
-    return
-  }
-  draft.value = next
-  closeTemplates(false)
-  // Focus in the original click gesture (important on mobile keyboards).
-  input.focus({ preventScroll: true })
-  void nextTick(() => {
-    if (mounted && area.value === input) input.setSelectionRange(start + text.length, start + text.length)
-  })
+  if (props.disabled || !props.canSendTemplate) return
+  closeTemplates()
+  emit('sendTemplate', text)
 }
 </script>
 <template>
@@ -249,7 +225,7 @@ function apply(text: string) {
         aria-haspopup="dialog"
         :aria-expanded="showTemplates"
         aria-label="常用提示词"
-        title="选择常用提示词"
+        title="选择并直接发送常用提示词"
         :disabled="disabled"
         @click="openTemplates"
       >
@@ -297,13 +273,16 @@ function apply(text: string) {
           </div>
         </header>
         <div class="dialog-body template-list">
+          <p v-if="templates.length && !canSendTemplate" class="muted small" role="status">
+            当前会话暂不可发送。
+          </p>
           <p v-if="!templates.length" class="muted template-empty">暂无常用提示词，点击下方添加。</p>
           <div v-for="(text, i) in templates" :key="text" class="template-option">
             <button
               type="button"
               class="template-choice"
-              :title="text"
-              :disabled="disabled"
+              :title="canSendTemplate ? '直接发送：' + text : '当前会话暂不可发送'"
+              :disabled="disabled || !canSendTemplate"
               @click="apply(text)"
             >
               {{ text }}

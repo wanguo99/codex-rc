@@ -1784,11 +1784,11 @@ function exportVisible() {
   a.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
-async function send() {
+async function send(template?: string) {
   const t = current.value,
-    text = draft.value.trim()
-  const priorDraft = draft.value,
-    images = draftImages.value,
+    text = (template ?? draft.value).trim()
+  const priorDraft = template ?? draft.value,
+    images = template === undefined ? draftImages.value : [],
     epoch = draftGeneration
   if (!t || !canSend.value || !text || sending.value) return
   if (Object.values(outgoing.value).reduce((count, items) => count + items.length, 0) >= 100) {
@@ -1819,8 +1819,10 @@ async function send() {
   }
   outgoing.value[id] = [...(outgoing.value[id] ?? []), row]
   sendingThreads.value.add(id)
-  drafts.value[id] = ''
-  delete imageDrafts.value[id]
+  if (template === undefined) {
+    drafts.value[id] = ''
+    delete imageDrafts.value[id]
+  }
   error.value = ''
   goBottom()
   try {
@@ -1852,7 +1854,7 @@ async function send() {
       outgoing.value[id].some((item) => item.id === localId && item.clientId) &&
       outstandingOperations().some((item) => item.path === path)
     // Restore only into an untouched composer; never overwrite a new draft.
-    const canRestore = !drafts.value[id] && !imageDrafts.value[id]?.length
+    const canRestore = template === undefined && !drafts.value[id] && !imageDrafts.value[id]?.length
     if (canRestore) {
       drafts.value[id] = priorDraft
       if (images.length) imageDrafts.value[id] = images
@@ -1937,9 +1939,9 @@ async function openQuick(id: string, event: MouseEvent) {
   if (quickThread.value !== id) return
   quickLoading.value = false
   await nextTick()
-  const target = document.querySelector<HTMLElement>(
-    '.quick-dialog .option-list,.quick-dialog .question,.quick-dialog .dialog-close',
-  )
+  const target =
+    document.querySelector<HTMLElement>('.quick-dialog .option-list, .quick-dialog .question') ??
+    document.querySelector<HTMLElement>('.quick-dialog .dialog-close')
   target?.focus({ preventScroll: true })
 }
 let quickReadSeq = 0
@@ -3063,6 +3065,8 @@ function queuedDone(text: string) {
             v-model="draft"
             v-model:templates="templates"
             :disabled="!canDraft"
+            :can-send-template="canSend"
+            @send-template="send"
             :placeholder="
               current.needsAttention ? '等待交互后发送 · Shift+Enter 换行' : 'Enter 发送 · Shift+Enter 换行'
             "
@@ -3099,7 +3103,7 @@ function queuedDone(text: string) {
                 :disabled="!canSend || !draft.trim() || sending"
                 :aria-label="current.status === 'active' ? '补充指令' : '发送'"
                 :title="current.status === 'active' ? '补充指令' : '发送消息'"
-                @click="send"
+                @click="send()"
               >
                 {{ current.status === 'active' ? '补充' : '发送' }}
               </button>
