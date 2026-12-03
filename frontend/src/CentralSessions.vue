@@ -4,6 +4,7 @@ import { ApiError, request } from './api'
 import ChatItem from './ChatItem.vue'
 import CentralControls from './CentralControls.vue'
 import CentralInteractions from './CentralInteractions.vue'
+import CentralLifecycle from './CentralLifecycle.vue'
 import { loadAppearance, saveAppearance } from './appearance'
 import { copyText } from './markdown'
 import TurnActivity from './TurnActivity.vue'
@@ -43,6 +44,48 @@ const modelCatalog = ref<Schema<'ModelsResponse'> | null>(null),
 const controlRevision = ref(0)
 const autoInteractionPopup = ref(loadAppearance().autoInteractionPopup)
 const interactionRow = ref<Row | null>(null)
+const lifecycleOpen = ref(false)
+const lifecycleRow = ref<Row | null>(null)
+const lifecycleTargets = computed(() =>
+  groups.value
+    .filter((g) => g.available && g.page)
+    .map((g) => ({ id: g.targetId, label: g.label, epoch: g.page!.epoch })),
+)
+let lifecycleFocus: HTMLElement | null = null
+function openLifecycle(row: Row | null, event: MouseEvent) {
+  if (interactionRow.value || reconnecting.value) return
+  lifecycleFocus = event.currentTarget as HTMLElement
+  lifecycleRow.value = row
+  lifecycleOpen.value = true
+}
+function closeLifecycle() {
+  lifecycleOpen.value = false
+  lifecycleRow.value = null
+  const focus = lifecycleFocus
+  lifecycleFocus = null
+  void nextTick(() => focus?.isConnected && focus.focus({ preventScroll: true }))
+}
+async function lifecycleCompleted(operation: Schema<'OperationView'>) {
+  closeLifecycle()
+  if (operation.action === 'create' && operation.threadId) {
+    selectedTarget.value = operation.targetId
+    filter.value = 'all'
+    search.value = ''
+    await nextTick()
+    find()
+    resumePoint = { target: operation.targetId, thread: operation.threadId, depth: 1 }
+    scheduleCatalog()
+  } else {
+    if (
+      operation.action !== 'rename' &&
+      selected.value?.target === operation.targetId &&
+      selected.value.thread.id === operation.threadId
+    )
+      closeChat()
+    controlRevision.value++
+    scheduleCatalog()
+  }
+}
 const interactionAutomatic = ref(false)
 let interactionFocus: HTMLElement | null = null
 const presentedInteractions = new Set<string>()
@@ -57,7 +100,7 @@ function markPresented(row: Row, keys: string[]) {
   }
 }
 function openInteraction(row: Row, event?: MouseEvent, automatic = false) {
-  if (archived.value || reconnecting.value || interactionRow.value) return
+  if (archived.value || reconnecting.value || interactionRow.value || lifecycleOpen.value) return
   if (lastTargets && lastTargets[row.target]?.epoch !== row.epoch) return
   interactionFocus =
     (event?.currentTarget as HTMLElement | null) ??
@@ -154,9 +197,10 @@ const pendingRows = computed(() =>
   ),
 )
 watch(
-  [pendingRows, autoInteractionPopup, interactionRow, reconnecting, archived],
+  [pendingRows, autoInteractionPopup, interactionRow, reconnecting, archived, lifecycleOpen],
   () => {
     if (
+      lifecycleOpen.value ||
       !autoInteractionPopup.value ||
       interactionRow.value ||
       reconnecting.value ||
@@ -767,7 +811,14 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <h2>会话</h2>
-  <form class="catalog-tools" :inert="!!interactionRow" @submit.prevent="find">
+  <button
+    class="primary"
+    :disabled="!lifecycleTargets.length || reconnecting || lifecycleOpen || !!interactionRow"
+    @click="openLifecycle(null, $event)"
+  >
+    ＋ 新建会话
+  </button>
+  <form class="catalog-tools" :inert="!!interactionRow || lifecycleOpen" @submit.prevent="find">
     <label
       >运行环境<select v-model="selectedTarget">
         <option value="">全部已连接环境</option>
@@ -784,7 +835,7 @@ onBeforeUnmount(() => {
     <label>搜索会话<input v-model="search" type="search" maxlength="160" /></label
     ><button class="outline">查询</button>
   </form>
-  <details class="central-interaction-setting" :inert="!!interactionRow">
+  <details class="central-interaction-setting" :inert="!!interactionRow || lifecycleOpen">
     <summary>交互设置</summary>
     <label>
       待处理交互
@@ -799,7 +850,12 @@ onBeforeUnmount(() => {
   <p v-if="!groups.length && !catalogError" class="muted">
     {{ loading ? '正在读取会话…' : '请先在运行环境中验证并连接设备。' }}
   </p>
-  <div v-if="groups.length" class="catalog-layout" :class="{ reading: selected }" :inert="!!interactionRow">
+  <div
+    v-if="groups.length"
+    class="catalog-layout"
+    :class="{ reading: selected }"
+    :inert="!!interactionRow || lifecycleOpen"
+  >
     <aside aria-label="环境会话列表">
       <div v-for="r in rows" :key="rowKey(r.target, r.epoch, r.thread.id)" class="central-catalog-entry">
         <button
@@ -831,6 +887,14 @@ onBeforeUnmount(() => {
           @click="openInteraction(r, $event)"
         >
           ↵<span class="red-dot" aria-hidden="true"></span>
+        </button>
+        <button
+          type="button"
+          class="outline central-quick-key"
+          :aria-label="'管理 ' + r.label + ' · ' + r.thread.title"
+          @click="openLifecycle(r, $event)"
+        >
+          ···
         </button>
       </div>
       <p v-if="!rows.length" class="muted">暂无匹配会话</p>
@@ -940,6 +1004,16 @@ onBeforeUnmount(() => {
     </section>
   </div>
   <p v-if="messageError" role="alert">{{ messageError }}</p>
+  <CentralLifecycle
+    v-if="lifecycleOpen"
+    :targets="lifecycleTargets"
+    :initial-target="selectedTarget"
+    :row="lifecycleRow"
+    :archived="archived"
+    @close="closeLifecycle"
+    @completed="lifecycleCompleted"
+    @fail="report($event)"
+  />
   <CentralInteractions
     v-if="interactionRow"
     :key="'modal-' + rowKey(interactionRow.target, interactionRow.epoch, interactionRow.thread.id)"

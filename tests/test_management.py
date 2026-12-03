@@ -77,7 +77,9 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
         self.m.states["fixture"] = ThreadState("fixture", metadata(), attached=True)
         self.calls = []
 
-        async def call(method, params):
+        async def call(method, params, *, before_send=None):
+            if before_send:
+                before_send()
             self.calls.append((method, params))
             if method == "permissionProfile/list":
                 self.assertEqual(params["cwd"], "/fixture")
@@ -94,7 +96,7 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
                     ]
                 }
             if method == "thread/read":
-                return {"thread": metadata()}
+                return {"thread": dict(self.m.states["fixture"].metadata)}
             if method == "account/rateLimits/read":
                 return {
                     "rateLimitsByLimitId": {
@@ -118,7 +120,7 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
             await self.service.change("fixture", {"approvalPolicy": "never"})
         self.assertEqual(sum(x[0] == "thread/settings/update" for x in self.calls), 1)
 
-    async def test_profile_requires_named_allowed_choice_and_idle_thread(self):
+    async def test_profile_requires_named_allowed_choice_and_no_pending_interaction(self):
         await self.service.change_profile("fixture", "allowed")
         self.assertEqual(
             self.calls[-1], ("thread/settings/update", {"threadId": "fixture", "permissions": "allowed"})
@@ -127,6 +129,20 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(Conflict):
                 await self.service.change_profile("fixture", invalid)
         self.m.states["fixture"].pending_uncertain = True
+        with self.assertRaises(Conflict):
+            await self.service.change_profile("fixture", "allowed")
+        self.assertEqual(sum(method == "thread/settings/update" for method, _ in self.calls), 1)
+
+    async def test_profile_applies_to_subsequent_turns_while_active(self):
+        state = self.m.states["fixture"]
+        state.active_turn = "running"
+        state.metadata["status"] = {"type": "active", "activeFlags": []}
+        await self.service.change_profile("fixture", "allowed")
+        self.assertEqual(state.active_turn, "running")
+        self.assertEqual(
+            self.calls[-1], ("thread/settings/update", {"threadId": "fixture", "permissions": "allowed"})
+        )
+        state.metadata["status"]["activeFlags"] = ["waitingOnApproval"]
         with self.assertRaises(Conflict):
             await self.service.change_profile("fixture", "allowed")
         self.assertEqual(sum(method == "thread/settings/update" for method, _ in self.calls), 1)

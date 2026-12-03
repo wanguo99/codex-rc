@@ -6,7 +6,7 @@ import type { components } from './generated-central-api'
 
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 type Operation = Schema<'OperationView'>
-type ThreadAction = Exclude<Operation['action'], 'interaction'>
+type ThreadAction = 'resume' | 'message' | 'interrupt'
 const props = defineProps<{
   targetId: string
   threadId: string
@@ -306,9 +306,17 @@ onBeforeUnmount(() => {
       <div v-for="op in operations" :key="op.operationId" class="central-operation-row">
         <div>
           {{
-            { resume: '接入/恢复', message: '发送消息', interrupt: '中断任务', interaction: '人工交互' }[
-              op.action
-            ]
+            {
+              resume: '接入/恢复',
+              message: '发送消息',
+              interrupt: '中断任务',
+              interaction: '人工交互',
+              create: '新建会话',
+              rename: '重命名',
+              archive: '归档',
+              unarchive: '恢复归档',
+              delete: '永久删除',
+            }[op.action]
           }}
           ·
           {{

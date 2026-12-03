@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import hashlib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from collections.abc import Callable
 
 from .sessions import SessionManager, ThreadState, Conflict, UncertainOperation
 from .lifecycle import DESCENDANT_SOURCES
@@ -83,30 +84,116 @@ class Workspaces:
             )
             if not selected:
                 raise Conflict("请选择已授权、可用的工作目录。")
+            return await self._start_blank(selected["cwd"])
+
+    async def start_remote(
+        self, cwd: str, *, before_send: Callable[[], None], authorize: Callable[[], None]
+    ) -> str:
+        """Create only in a current-account directory, verified on that runtime."""
+        m = self.manager
+        path = PurePosixPath(cwd)
+        if (
+            m.allowlist
+            or not m.synchronized
+            or not path.is_absolute()
+            or path == path.parent
+            or path.as_posix() != cwd
+            or ".." in path.parts
+            or "\x00" in cwd
+        ):
+            raise Conflict("请选择已授权、可用的工作目录。")
+        async with m.scan_lock:
             rpc, epoch = m.ensure_connected(), m.epoch
-            result = await rpc.call("thread/start", {"cwd": selected["cwd"]})
-            if epoch != m.epoch:
-                raise UncertainOperation("创建会话结果未知，请刷新列表。")
-            meta = result.get("thread") or {}
-            ident = meta.get("id")
-            if (
-                not ident
-                or not m.eligible(meta)
-                or meta.get("ephemeral")
-                or meta.get("cwd") != selected["cwd"]
-            ):
-                raise UncertainOperation("创建结果尚不能核对，请刷新列表。")
-            s = ThreadState(ident, meta, attached=True)
-            s.settings.update(
-                {k: result[k] for k in ("model", "modelProvider", "serviceTier") if k in result}
+            params = m.saved_params()
+            params.update(cwd=cwd, useStateDbOnly=True, limit=100)
+            result = await rpc.call("thread/list", params)
+            in_catalog = any(
+                m.eligible(meta) and not meta.get("ephemeral") and meta.get("cwd") == cwd
+                for meta in result.get("data", [])
             )
-            if "reasoningEffort" in result:
-                s.settings["effort"] = result["reasoningEffort"]
-            m.states[ident] = s
-            m.verified.add(ident)
-            m.created_here.add(ident)
-            m.catalog_changed()
-            return ident
+            if not in_catalog:
+                # A verified blank thread can exist before its first saved turn.
+                fresh = next(
+                    (
+                        ident
+                        for ident in m.created_here
+                        if m.current_created(ident) and m.states[ident].metadata.get("cwd") == cwd
+                    ),
+                    None,
+                )
+                if fresh:
+                    authorize()
+                    meta = (await rpc.call("thread/read", {"threadId": fresh, "includeTurns": False})).get(
+                        "thread", {}
+                    )
+                    in_catalog = (
+                        m.current_created(fresh)
+                        and meta.get("id") == fresh
+                        and m.eligible(meta)
+                        and not meta.get("ephemeral")
+                        and meta.get("cwd") == cwd
+                        and meta.get("status", {}).get("type") in {"idle", "active"}
+                    )
+            if not in_catalog:
+                raise Conflict("工作目录不在当前账号的会话目录中。")
+            if m.epoch != epoch or not m.synchronized:
+                raise Conflict("账户或连接已变化，请重新选择工作目录。")
+            # Never probe an arbitrary client-supplied path. Refuse symlinks and
+            # unavailable metadata rather than falling back to local filesystem access.
+            authorize()
+            info = await rpc.call("fs/getMetadata", {"path": cwd})
+            if (
+                info.get("isDirectory") is not True
+                or info.get("isFile") is not False
+                or info.get("isSymlink") is not False
+            ):
+                raise Conflict("远端工作目录不可用或无法核验。")
+            if m.epoch != epoch or not m.synchronized:
+                raise Conflict("账户或连接已变化，请重新选择工作目录。")
+            return await self._start_blank(cwd, before_send=before_send)
+
+    async def _start_blank(self, cwd: str, *, before_send: Callable[[], None] | None = None) -> str:
+        m = self.manager
+        rpc, epoch = m.ensure_connected(), m.epoch
+
+        def claim():
+            if m.epoch != epoch or m.rpc is not rpc or not m.synchronized:
+                raise Conflict("账户或连接已变化。")
+            if before_send:
+                before_send()
+
+        result = await rpc.call(
+            "thread/start", {"cwd": cwd}, **({"before_send": claim} if before_send else {})
+        )
+        if epoch != m.epoch:
+            raise UncertainOperation("创建会话结果未知，请刷新列表。")
+        meta = result.get("thread") or {}
+        ident = meta.get("id")
+        if (
+            not isinstance(ident, str)
+            or not ident
+            or ident in m.states
+            or ident in m.verified
+            or not m.eligible(meta)
+            or meta.get("ephemeral")
+            or meta.get("cwd") != cwd
+        ):
+            raise UncertainOperation("创建结果尚不能核对，请刷新列表。")
+        s = ThreadState(ident, meta, attached=True)
+        s.settings.update(
+            {
+                k: result[k]
+                for k in ("model", "modelProvider", "serviceTier", "activePermissionProfile")
+                if k in result
+            }
+        )
+        if "reasoningEffort" in result:
+            s.settings["effort"] = result["reasoningEffort"]
+        m.states[ident] = s
+        m.verified.add(ident)
+        m.created_here.add(ident)
+        m.catalog_changed()
+        return ident
 
     async def children(self, ident: str):
         m = self.manager

@@ -34,6 +34,7 @@ METHODS = {
     "thread/queue/reorder",
     "thread/queue/start",
     "thread/start",
+    "fs/getMetadata",
     "thread/goal/get",
 }
 NOTIFICATIONS = {
@@ -54,7 +55,9 @@ FIELDS = {
     "ThreadSettingsUpdateParams": {"threadId", "model", "effort", "serviceTier", "permissions"},
     "PermissionProfileListParams": {"cwd", "limit", "cursor"},
     "ThreadDeleteParams": {"threadId"},
-    "ThreadListParams": {"currentAccountOnly", "includedThreadIds", "archived", "ancestorThreadId"},
+    "ThreadListParams": {"currentAccountOnly", "includedThreadIds", "archived", "ancestorThreadId", "cwd"},
+    "FsGetMetadataParams": {"path"},
+    "FsGetMetadataResponse": {"isDirectory", "isFile", "isSymlink"},
     "ThreadItemsReadParams": {"threadId", "turnId", "itemIds"},
     "ThreadItemsListParams": {"threadId", "turnId", "deferOutput", "cursor", "limit", "sortDirection"},
     "ThreadQueueAddParams": {"threadId", "clientUserMessageId", "input"},

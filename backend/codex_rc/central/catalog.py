@@ -44,6 +44,8 @@ class CatalogGroup(BaseModel):
 
 
 class DirectoryCandidates(BaseModel):
+    targetId: str
+    epoch: str
     paths: list[str]
     nextCursor: str | None
 
@@ -123,10 +125,24 @@ def install_catalog_routes(app, connections, require, key):
                 key, (owner.workspace_id, owner.user_id, target, m.epoch, "threads", search, archived)
             )
             data = await m.saved_threads(scoped.unpack(cursor), search, archived=archived, catalog=True)
+            created = set()
+            if not archived and cursor is None:
+                existing = {row["id"] for row in data["threads"]}
+                needle = search.casefold()
+                fresh = sorted(
+                    (m.states[ident].summary() for ident in m.created_here if m.current_created(ident)),
+                    key=lambda row: (-row["updatedAt"], row["id"]),
+                )
+                for row in fresh[:100]:
+                    if needle and needle not in row["title"].casefold() and needle != row["id"].casefold():
+                        continue
+                    if row["id"] not in existing:
+                        data["threads"].insert(0, row)
+                        created.add(row["id"])
             # Status in the indexed historical catalog alone cannot establish
             # liveness. Intersect the loaded IDs with this owner's returned page.
             eligible = {row["id"] for row in data["threads"]}
-            loaded = set()
+            loaded = set(created)
             anchor = None
             seen = set()
             for _ in range(16):
@@ -310,7 +326,18 @@ def install_catalog_routes(app, connections, require, key):
                 for row in result["threads"]
                 if row.get("cwd") and PurePosixPath(row["cwd"]).is_absolute()
             }
-            return {"paths": sorted(paths), "nextCursor": scoped.pack(result["nextCursor"])}
+            if cursor is None:
+                paths.update(
+                    m.states[ident].metadata["cwd"]
+                    for ident in m.created_here
+                    if m.current_created(ident) and m.states[ident].metadata.get("cwd")
+                )
+            return {
+                "targetId": target_id,
+                "epoch": m.epoch,
+                "paths": sorted(paths),
+                "nextCursor": scoped.pack(result["nextCursor"]),
+            }
 
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/models", response_model=ModelsResponse)
     async def models(target_id: str, thread_id: str, request: Request, archived: bool = False):

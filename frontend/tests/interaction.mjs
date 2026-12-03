@@ -1012,13 +1012,19 @@ try {
     throw error
   }
   await row('Saved session alpha').waitFor()
-  // Automatic interaction popups are enabled by default, deduplicated by
-  // request identity, and never turn a stray Enter into an approval.
+  // Automatic popups focus the selected decision, but opening or a held Enter never submits.
   const automaticPopup = page.getByRole('dialog', { name: '待处理交互', exact: true })
   await automaticPopup.getByText('命令执行审批', { exact: true }).waitFor()
-  await page.waitForFunction(() => document.activeElement?.matches('.quick-dialog'))
-  await page.keyboard.press('Enter')
-  assert.equal(answerCount, 0, 'An automatic popup must not submit when Enter was pressed elsewhere')
+  await page.waitForFunction(() =>
+    document.activeElement?.matches('.quick-dialog .option-list button.chosen'),
+  )
+  assert.equal(answerCount, 0, 'Focusing the default action never submits')
+  await page.evaluate(() =>
+    document.activeElement.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }),
+    ),
+  )
+  assert.equal(answerCount, 0, 'A previously held Enter must not approve a new popup')
   await automaticPopup.getByTitle('关闭快捷处理').click()
   await automaticPopup.waitFor({ state: 'detached' })
   assert.equal(await row('Session two').locator('.red-dot').count(), 1)
@@ -1754,7 +1760,9 @@ try {
   const options = card.locator('.option-list')
   assert.equal(await options.locator('.chosen').getByText('允许本次', { exact: true }).count(), 1)
   assert.equal(answerCount, 0, 'Opening an approval must never send a response')
-  await page.waitForFunction(() => document.activeElement?.matches('.quick-dialog .option-list'))
+  await page.waitForFunction(() =>
+    document.activeElement?.matches('.quick-dialog .option-list button.chosen'),
+  )
   await page.keyboard.press('Enter')
   await dialog.getByText('已提交，等待确认').waitFor()
   assert.deepEqual(submitted[0], { choice: 'accept' })
@@ -2019,14 +2027,25 @@ try {
   await page.getByRole('button', { name: '复制当前会话 ID' }).click()
   await assertClipboard('saved-one')
 
-  // Model configuration, account quota and explicit destructive action in a fully synthetic fixture.
+  // Permission selection during an active turn applies only to subsequent turns.
+  const restoredFixture = threads.find((t) => t.id === 'saved-one')
+  restoredFixture.status = 'active'
+  restoredFixture.activeTurnId = 'active-fixture'
+  invalidate()
+  await page.locator('.chat-header .stop').waitFor()
   await page.getByRole('button', { name: '选择权限模式' }).click()
   const profilePanel = page.getByRole('dialog', { name: '选择权限模式' })
   assert.ok(await profilePanel.getByRole('option', { name: /fixture-disabled/ }).isDisabled())
   await profilePanel.getByLabel('后续轮次权限模式').selectOption('fixture-restricted')
+  await profilePanel.getByText('当前任务保持原来的权限模式；本次设置仅用于后续轮次。').waitFor()
+  assert.ok(await profilePanel.getByRole('button', { name: '应用权限模式' }).isEnabled())
   await profilePanel.getByRole('button', { name: '应用权限模式' }).click()
   await profilePanel.waitFor({ state: 'detached' })
   await page.getByRole('button', { name: '选择权限模式' }).filter({ hasText: 'fixture-restricted' }).waitFor()
+  restoredFixture.status = 'idle'
+  restoredFixture.activeTurnId = null
+  invalidate()
+  await page.locator('.chat-header .stop').waitFor({ state: 'detached' })
   await page.locator('.session-statusbar .model-control').click()
   await page.getByRole('dialog', { name: '模型与推理' }).waitFor()
   await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '关闭状态详情')
@@ -3031,6 +3050,9 @@ try {
   const peerPending = { west: [], east: [] }
   const interactionOperations = new Map()
   const centralWrites = []
+  const centralLifecycleWrites = []
+  const peerCreated = { west: null, east: null }
+  const peerArchived = { west: false, east: false }
 
   let centralSocket
   let centralVersion = 1,
@@ -3149,8 +3171,19 @@ try {
             epoch: name,
             targetId: name,
             loadedComplete: true,
-            loadedIds: ['shared'],
-            threads: [{ ...summary(name), updatedAt: name === 'west' ? 10 + centralVersion * 100 : 10 }],
+            loadedIds: [
+              'shared',
+              ...(peerCreated[name] && !peerArchived[name] ? [peerCreated[name].id] : []),
+            ],
+            threads: [
+              ...(new URL(req.url()).searchParams.get('archived') === 'true'
+                ? []
+                : [{ ...summary(name), updatedAt: name === 'west' ? 10 + centralVersion * 100 : 10 }]),
+              ...(peerCreated[name] &&
+              peerArchived[name] === (new URL(req.url()).searchParams.get('archived') === 'true')
+                ? [peerCreated[name]]
+                : []),
+            ],
             nextCursor: name === 'west' ? 'older-catalog' : null,
           },
         })),
@@ -3158,7 +3191,75 @@ try {
     } else if (peers.some((name) => path.startsWith('/api/v2/targets/' + name + '/')) && centralUser) {
       const name = path.split('/')[4]
       const older = new URL(req.url()).searchParams.has('cursor')
-      if (path.endsWith('/control')) {
+      const thread = path.split('/')[6]
+      if (path.endsWith('/directories')) {
+        data = {
+          targetId: name,
+          epoch: name,
+          paths: older ? ['/fixture/project'] : ['/fixture'],
+          nextCursor: older ? null : 'more-dirs',
+        }
+      } else if (path.endsWith('/threads') && req.method() === 'POST') {
+        const body = req.postDataJSON()
+        assert.equal(body.connectionEpoch, name)
+        assert.equal(body.cwd, '/fixture/project')
+        assert.ok(body.operationId)
+        centralLifecycleWrites.push({ ...body, target: name, action: 'create' })
+        peerCreated[name] = {
+          ...summary(name),
+          id: 'created-central',
+          title: 'Central new fixture',
+          cwd: body.cwd,
+          status: 'idle',
+          attached: true,
+          canSend: true,
+          updatedAt: Date.now() / 1000,
+          recencyAt: Date.now() / 1000,
+          needsAttention: false,
+          pendingKeys: [],
+        }
+        data = {
+          targetId: name,
+          threadId: peerCreated[name].id,
+          action: 'create',
+          operationId: body.operationId,
+          state: 'confirmed',
+          updatedAt: Date.now() / 1000,
+          reviewed: false,
+        }
+        peerOperations[name].unshift(data)
+        invalidateCentral()
+      } else if (
+        thread === 'created-central' &&
+        (['rename', 'archive', 'unarchive'].includes(path.split('/').at(-1)) || req.method() === 'DELETE')
+      ) {
+        const body = req.postDataJSON(),
+          action = req.method() === 'DELETE' ? 'delete' : path.split('/').at(-1)
+        assert.equal(body.connectionEpoch, name)
+        centralLifecycleWrites.push({ ...body, target: name, action })
+        if (action === 'rename') peerCreated[name].title = body.name
+        else if (action === 'archive') peerArchived[name] = true
+        else if (action === 'unarchive') peerArchived[name] = false
+        else {
+          assert.equal(body.confirmId, thread)
+          peerCreated[name] = null
+        }
+        data = {
+          targetId: name,
+          threadId: thread,
+          action,
+          operationId: body.operationId,
+          state: 'confirmed',
+          updatedAt: Date.now() / 1000,
+          reviewed: false,
+        }
+        peerOperations[name].unshift(data)
+        invalidateCentral()
+      } else if (path.endsWith('/control') && thread === 'created-central') {
+        data = { targetId: name, epoch: name, thread: peerCreated[name] }
+      } else if (path.endsWith('/transcript') && thread === 'created-central') {
+        data = { targetId: name, epoch: name, threadId: thread, turns: [], nextCursor: null }
+      } else if (path.endsWith('/control')) {
         data = {
           targetId: name,
           epoch: name,
@@ -3202,7 +3303,13 @@ try {
         interactionOperations.set(JSON.stringify([name, key]), data)
         invalidateCentral()
       } else if (path.endsWith('/operations')) {
-        data = { items: peerOperations[name] }
+        data = {
+          items: peerOperations[name].filter((op) =>
+            new URL(req.url()).searchParams.get('threadId')
+              ? op.threadId === new URL(req.url()).searchParams.get('threadId')
+              : op.action === 'create',
+          ),
+        }
       } else if (path.endsWith('/review')) {
         const op = peerOperations[name].find((o) => o.operationId === path.split('/').at(-2))
         assert.equal(op.state, 'unknown')
@@ -3554,15 +3661,20 @@ try {
   resolveCentral('west', 'west-approval')
   await centralPopup.waitFor({ state: 'detached' })
   await westQuick.waitFor({ state: 'detached' })
-  // A newly arriving request from an already attached thread produces a
-  // popup on mobile. It starts with neutral focus, never a default approval.
+  // An arriving mobile popup focuses the selected button but never sends on focus.
   await centralPage.setViewportSize({ width: 320, height: 700 })
   peerPending.east = [approvalFixture('east-popup')]
   invalidateCentral()
   await centralPopup.getByText('命令执行审批', { exact: true }).waitFor()
-  await centralPage.waitForFunction(() => document.activeElement?.matches('.central-interaction-dialog'))
+  await centralPage.waitForFunction(() =>
+    document.activeElement?.matches('.central-interaction-dialog .option-list button.chosen'),
+  )
   const beforePopup = centralWrites.length
-  await centralPage.keyboard.press('Enter')
+  await centralPage.evaluate(() =>
+    document.activeElement.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }),
+    ),
+  )
   assert.equal(centralWrites.length, beforePopup)
   await centralPopup.getByRole('button', { name: '关闭待处理交互' }).click()
   await centralPopup.waitFor({ state: 'detached' })
@@ -3572,8 +3684,12 @@ try {
   peerPending.east = [approvalFixture('east-popup-replaced')]
   invalidateCentral()
   await centralPopup.getByText('命令执行审批', { exact: true }).waitFor()
-  await centralPopup.getByRole('button', { name: '拒绝', exact: true }).click()
+  await centralPage.waitForFunction(() =>
+    document.activeElement?.matches('.central-interaction-dialog .option-list button.chosen'),
+  )
+  await centralPage.keyboard.press('Enter')
   await centralPopup.getByText('已提交，等待确认', { exact: true }).waitFor()
+  assert.equal(centralWrites.at(-1).choice, 'accept')
   resolveCentral('east', 'east-popup-replaced')
   await centralPopup.waitFor({ state: 'detached' })
   await centralPage.getByText('交互设置', { exact: true }).click()
@@ -3608,6 +3724,50 @@ try {
   assert.deepEqual(centralWrites.at(-1).answers, { q: ['Fixture option'] })
   resolveCentral('east', 'east-question')
   await inlineInteraction.waitFor({ state: 'detached' })
+  // Explicit target-scoped creation and lifecycle on a synthetic remote environment.
+  await centralPage.getByRole('button', { name: /新建会话/ }).click()
+  const newCentral = centralPage.getByRole('dialog', { name: '新建会话', exact: true })
+  await newCentral.getByLabel('运行环境').selectOption('east')
+  await newCentral.getByRole('button', { name: '加载更多目录' }).click()
+  await newCentral.getByLabel('工作目录').selectOption('/fixture/project')
+  assert.equal(centralLifecycleWrites.length, 0)
+  assert.equal(await centralPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await newCentral.getByRole('button', { name: '创建会话', exact: true }).click()
+  await newCentral.waitFor({ state: 'detached' })
+  await centralPage.getByRole('heading', { name: 'Central new fixture', exact: true }).waitFor()
+  await centralPage.getByRole('button', { name: '返回列表', exact: true }).click()
+  await centralPage.getByRole('button', { name: '管理 east · Central new fixture', exact: true }).click()
+  const manageCentral = centralPage.getByRole('dialog', { name: '会话管理', exact: true })
+  await manageCentral.getByRole('button', { name: '重命名', exact: true }).click()
+  await manageCentral.getByLabel('新名称').fill('Central renamed fixture')
+  await manageCentral.getByRole('button', { name: '确认重命名', exact: true }).click()
+  await manageCentral.waitFor({ state: 'detached' })
+  await centralPage.getByRole('button', { name: '管理 east · Central renamed fixture', exact: true }).click()
+  await manageCentral.getByRole('button', { name: '归档', exact: true }).click()
+  assert.equal(centralLifecycleWrites.length, 2)
+  await manageCentral.getByRole('button', { name: '确认归档', exact: true }).click()
+  await manageCentral.waitFor({ state: 'detached' })
+  await centralPage.getByLabel('会话状态').selectOption('archived')
+  await centralPage.getByRole('button', { name: '管理 east · Central renamed fixture', exact: true }).click()
+  await manageCentral.getByRole('button', { name: '恢复归档', exact: true }).click()
+  await manageCentral.getByRole('button', { name: '确认恢复归档', exact: true }).click()
+  await manageCentral.waitFor({ state: 'detached' })
+  await centralPage.getByLabel('会话状态').selectOption('all')
+  await centralPage.getByRole('button', { name: '管理 east · Central renamed fixture', exact: true }).click()
+  await manageCentral.getByRole('button', { name: '永久删除', exact: true }).click()
+  assert.equal(centralLifecycleWrites.length, 4)
+  await manageCentral.getByRole('button', { name: '确认永久删除', exact: true }).click()
+  await manageCentral.waitFor({ state: 'detached' })
+  assert.deepEqual(
+    centralLifecycleWrites.map((op) => [op.target, op.action]),
+    [
+      ['east', 'create'],
+      ['east', 'rename'],
+      ['east', 'archive'],
+      ['east', 'unarchive'],
+      ['east', 'delete'],
+    ],
+  )
   await centralPage.getByRole('button', { name: '可信设备' }).click()
   await centralPage.getByRole('button', { name: '撤销' }).waitFor()
   centralFailure = true

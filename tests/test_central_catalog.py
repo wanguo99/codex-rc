@@ -30,6 +30,11 @@ class FakeWire:
         self.active_turn = None
         self.fail_write = False
         self.pause_catalog = None
+        self.created = {}
+        self.archived = set()
+        self.deleted = set()
+        self.fail_create = False
+        self.directory_info = {"isDirectory": True, "isFile": False, "isSymlink": False}
 
     async def connect(self):
         return self
@@ -62,14 +67,57 @@ class FakeWire:
                 await self.pause_catalog.wait()
             assert params["currentAccountOnly"] is True
             ids = params.get("includedThreadIds", [T])
-            rows = [dict(metadata(T), name=self.name)] if T in ids else []
-            data = {"data": rows, "nextCursor": None if params.get("cursor") else "upstream-cursor"}
-        elif method == "thread/read":
+            rows = [dict(metadata(T), name=self.name)] if T in ids and T not in self.deleted else []
+            if params.get("ancestorThreadId"):
+                rows = []
+            if bool(params.get("archived")) != (T in self.archived):
+                rows = []
+            if params.get("cwd"):
+                rows = [row for row in rows if row["cwd"] == params["cwd"]]
             data = {
-                "thread": dict(
-                    metadata(T, {"type": "active"} if self.active_turn else {"type": "idle"}), name=self.name
-                )
+                "data": rows,
+                "nextCursor": None
+                if params.get("cursor") or params.get("ancestorThreadId")
+                else "upstream-cursor",
             }
+        elif method == "thread/read":
+            ident = params["threadId"]
+            if ident in self.created:
+                meta = self.created[ident]
+            else:
+                assert ident == T and T not in self.deleted
+                meta = dict(
+                    metadata(
+                        T,
+                        {"type": "active"}
+                        if self.active_turn
+                        else {"type": "notLoaded"}
+                        if T in self.archived
+                        else {"type": "idle"},
+                    ),
+                    name=self.name,
+                )
+            data = {"thread": meta}
+        elif method == "fs/getMetadata":
+            assert params == {"path": "/workspace/test"}
+            data = self.directory_info
+        elif method == "thread/start":
+            if self.fail_create:
+                await self.q.put(json.dumps({"id": msg["id"], "error": {"code": -1, "message": "fixture"}}))
+                return
+            assert params == {"cwd": "/workspace/test"}
+            ident = str(uuid4())
+            self.created[ident] = dict(metadata(ident), name="New fixture")
+            data = {"thread": self.created[ident]}
+        elif method == "thread/name/set":
+            assert params["threadId"] == T
+            self.name = params["name"]
+        elif method == "thread/archive":
+            self.archived.add(params["threadId"])
+        elif method == "thread/unarchive":
+            self.archived.remove(params["threadId"])
+        elif method == "thread/delete":
+            self.deleted.add(params["threadId"])
         elif method == "thread/resume":
             data = {"thread": dict(metadata(T), name=self.name), "initialTurnsPage": {"data": []}}
         elif method in ("turn/start", "turn/steer", "turn/interrupt"):
@@ -86,7 +134,13 @@ class FakeWire:
                 assert params["turnId"] == self.active_turn
                 self.active_turn = None
         elif method == "thread/loaded/list":
-            data = {"data": [T]}
+            data = {
+                "data": [
+                    ident
+                    for ident in [T, *self.created]
+                    if ident not in self.archived and ident not in self.deleted
+                ]
+            }
         elif method == "thread/items/list":
             if self.pause:
                 await self.pause.wait()
@@ -339,6 +393,106 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         result = (await self.a.post(base + "/resume", json=body)).json()
         self.assertEqual(result["state"], "unknown")
         self.assertEqual(sum(m == "thread/resume" for m, _ in self.wires["alpha"].calls), 1)
+
+    async def test_target_create_checks_directory_and_never_replays(self):
+        target = self.ids[0]
+        base = f"/api/v2/targets/{target}"
+        wire = self.wires["alpha"]
+        epoch = self.runtime.active[target].manager.epoch
+
+        def body(cwd="/workspace/test", **extra):
+            return {"cwd": cwd, "operationId": str(uuid4()), "connectionEpoch": epoch, **extra}
+
+        self.assertEqual((await self.b.post(base + "/threads", json=body())).status_code, 404)
+        self.assertEqual(
+            (await self.a.post(base + "/threads", json=body(connectionEpoch="stale"))).status_code, 409
+        )
+        bad = await self.a.post(base + "/threads", json=body("/workspace/unknown"))
+        self.assertEqual(bad.json()["state"], "rejected")
+        self.assertFalse(any(method == "fs/getMetadata" for method, _ in wire.calls))
+        wire.directory_info = {"isDirectory": True, "isFile": False, "isSymlink": True}
+        self.assertEqual((await self.a.post(base + "/threads", json=body())).json()["state"], "rejected")
+        self.assertFalse(any(method == "thread/start" for method, _ in wire.calls))
+        wire.directory_info["isSymlink"] = False
+        payload = body()
+        created = (await self.a.post(base + "/threads", json=payload)).json()
+        self.assertEqual(created["state"], "confirmed")
+        ident = created["threadId"]
+        self.assertNotEqual(ident, T)
+        self.assertEqual((await self.a.post(base + "/threads", json=payload)).json(), created)
+        self.assertEqual(
+            [params for method, params in wire.calls if method == "thread/start"],
+            [{"cwd": "/workspace/test"}],
+        )
+        self.assertFalse(any(method == "turn/start" for method, _ in wire.calls))
+        self.assertFalse(any(method == "thread/start" for method, _ in self.wires["beta"].calls))
+        self.assertEqual(
+            (await self.a.get(base + "/threads/" + ident + "/control")).json()["thread"]["id"], ident
+        )
+        catalog = (await self.a.get(base + "/threads")).json()
+        self.assertIn(ident, {row["id"] for row in catalog["threads"]})
+        self.assertIn(ident, catalog["loadedIds"])
+        self.assertEqual((await self.a.get(base + "/operations")).json()["items"][0], created)
+        self.assertEqual(
+            (await self.a.get(base + "/operations", params={"threadId": ident})).json()["items"], [created]
+        )
+        wire.fail_create = True
+        fail_body = body()
+        unknown = (await self.a.post(base + "/threads", json=fail_body)).json()
+        self.assertEqual(unknown["state"], "unknown")
+        self.assertIsNone(unknown["threadId"])
+        count = sum(method == "thread/start" for method, _ in wire.calls)
+        self.assertEqual((await self.a.post(base + "/threads", json=fail_body)).json(), unknown)
+        self.assertEqual((await self.a.post(base + "/threads", json=body())).status_code, 409)
+        self.assertEqual(sum(method == "thread/start" for method, _ in wire.calls), count)
+        self.assertEqual(
+            (
+                await self.b.post(base + "/operations/" + unknown["operationId"] + "/review", json={})
+            ).status_code,
+            404,
+        )
+        reviewed = (
+            await self.a.post(base + "/operations/" + unknown["operationId"] + "/review", json={})
+        ).json()
+        self.assertTrue(reviewed["reviewed"])
+
+    async def test_target_lifecycle_simulated_only_and_confirmed_scope(self):
+        target = self.ids[0]
+        base = f"/api/v2/targets/{target}/threads/{T}"
+        wire = self.wires["alpha"]
+        epoch = self.runtime.active[target].manager.epoch
+
+        def body(**extra):
+            return {"operationId": str(uuid4()), "connectionEpoch": epoch, **extra}
+
+        self.assertEqual((await self.b.post(base + "/rename", json=body(name="Renamed"))).status_code, 404)
+        renamed = (await self.a.post(base + "/rename", json=body(name="Renamed"))).json()
+        self.assertEqual(renamed["state"], "confirmed")
+        self.assertEqual(wire.name, "Renamed")
+        wire.active_turn = "fixture-active"
+        self.assertEqual((await self.a.post(base + "/archive", json=body())).json()["state"], "rejected")
+        self.assertEqual(
+            (await self.a.request("DELETE", base, json=body(confirmId=T))).json()["state"], "rejected"
+        )
+        self.assertFalse(any(method in {"thread/archive", "thread/delete"} for method, _ in wire.calls))
+        wire.active_turn = None
+        archived = (await self.a.post(base + "/archive", json=body())).json()
+        self.assertEqual(archived["state"], "confirmed")
+        self.assertIn(T, wire.archived)
+        restored = (await self.a.post(base + "/unarchive", json=body())).json()
+        self.assertEqual(restored["state"], "confirmed")
+        self.assertNotIn(T, wire.archived)
+        self.assertEqual(
+            (await self.a.request("DELETE", base, json=body(confirmId="wrong"))).status_code, 422
+        )
+        payload = body(confirmId=T)
+        deleted = (await self.a.request("DELETE", base, json=payload)).json()
+        self.assertEqual(deleted["state"], "confirmed")
+        self.assertEqual((await self.a.request("DELETE", base, json=payload)).json(), deleted)
+        self.assertEqual(
+            [params for method, params in wire.calls if method == "thread/delete"], [{"threadId": T}]
+        )
+        self.assertFalse(any(method == "thread/delete" for method, _ in self.wires["beta"].calls))
 
     async def test_scoped_interactions_are_manual_and_confirmed_by_native_event(self):
         alpha, beta = self.ids

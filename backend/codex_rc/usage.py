@@ -76,7 +76,7 @@ class Usage:
 
         return await self.cached("models:" + str(provider), fetch, ttl=120)
 
-    async def permission_profiles(self, ident: str, *, require_idle=False):
+    async def permission_profiles(self, ident: str, *, require_ready=False):
         m = self.manager
         state = m.require(ident)
         rpc, epoch = m.ensure_connected(), m.epoch
@@ -84,8 +84,9 @@ class Usage:
         cwd = meta.get("cwd")
         if meta.get("id") != ident or not m.eligible(meta) or not isinstance(cwd, str) or not cwd:
             raise Conflict("无法确认此会话的工作目录。")
-        if require_idle and (meta.get("status") or {}).get("type") != "idle":
-            raise Conflict("请等待会话空闲后再切换权限模式。")
+        status = meta.get("status") or {}
+        if require_ready and (status.get("type") not in {"idle", "active"} or status.get("activeFlags")):
+            raise Conflict("请先完成待处理交互并核对会话连接。")
         params = {"cwd": cwd, "limit": 100}
         items, seen = [], set()
         for _ in range(5):
@@ -122,19 +123,41 @@ class Usage:
         state = m.require(ident)
         async with state.lock:
             rpc, epoch = m.ensure_connected(), m.epoch
-            catalog = await self.permission_profiles(ident, require_idle=True)
+
+            def claim():
+                if (
+                    not state.attached
+                    or state.pending
+                    or state.pending_uncertain
+                    or (state.metadata.get("status") or {}).get("activeFlags")
+                    or (state.metadata.get("status") or {}).get("type") not in {"idle", "active"}
+                    or m.states.get(ident) is not state
+                    or m.epoch != epoch
+                    or m.rpc is not rpc
+                    or not m.connected
+                ):
+                    raise Conflict("请先完成待处理交互并核对会话连接。")
+
+            claim()
+            catalog = await self.permission_profiles(ident, require_ready=True)
             if not any(item["id"] == profile and item["allowed"] for item in catalog["items"]):
                 raise Conflict("该权限模式不可用。")
+            latest = (await rpc.call("thread/read", {"threadId": ident, "includeTurns": False})).get(
+                "thread", {}
+            )
+            status = latest.get("status") or {}
             if (
-                not state.attached
-                or state.pending
-                or state.pending_uncertain
-                or state.active_turn
-                or m.states.get(ident) is not state
-                or m.epoch != epoch
+                latest.get("id") != ident
+                or not m.eligible(latest)
+                or status.get("type") not in {"idle", "active"}
+                or status.get("activeFlags")
             ):
-                raise Conflict("请等待会话空闲并完成待处理交互。")
-            await rpc.call("thread/settings/update", {"threadId": ident, "permissions": profile})
+                raise Conflict("会话状态已变化，请先完成待处理交互。")
+            # The 0.173.0 protocol defines a named profile for subsequent turns.
+            # Do not touch the current turn, pending approvals or runtime policy.
+            await rpc.call(
+                "thread/settings/update", {"threadId": ident, "permissions": profile}, before_send=claim
+            )
             if m.epoch != epoch:
                 raise UncertainOperation("权限设置结果未知。")
             m.changed()

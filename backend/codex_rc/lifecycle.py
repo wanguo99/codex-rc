@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from collections.abc import Callable
 
 from .sessions import SessionManager, Conflict, UncertainOperation, SAVED_SOURCES
 
@@ -41,6 +42,19 @@ class Lifecycle:
         for item in result.get("data", []):
             if item.get("id") == ident and m.eligible(item) and not item.get("ephemeral"):
                 return item
+        if not archived and m.current_created(ident):
+            meta = (await rpc.call("thread/read", {"threadId": ident, "includeTurns": False})).get(
+                "thread", {}
+            )
+            if (
+                epoch == m.epoch
+                and m.current_created(ident)
+                and meta.get("id") == ident
+                and m.eligible(meta)
+                and not meta.get("ephemeral")
+                and meta.get("status", {}).get("type") in {"idle", "active"}
+            ):
+                return meta
         raise KeyError(ident)
 
     async def safe_to_remove(self, ident: str, archived: bool, rpc) -> None:
@@ -129,7 +143,13 @@ class Lifecycle:
                 parent = (loaded.get(parent) or {}).get("parentThreadId")
 
     async def change(
-        self, ident: str, action: str, *, archived: bool = False, name: str | None = None
+        self,
+        ident: str,
+        action: str,
+        *,
+        archived: bool = False,
+        name: str | None = None,
+        before_send: Callable[[], None] | None = None,
     ) -> None:
         m = self.manager
         async with m.scan_lock:
@@ -169,7 +189,31 @@ class Lifecycle:
                 if action == "rename":
                     params["name"] = name
                 event_seq = state.event_seq if state else None
-                await rpc.call(methods[action], params)
+
+                def claim():
+                    if (
+                        m.epoch != epoch
+                        or m.rpc is not rpc
+                        or (state is not None and m.states.get(ident) is not state)
+                    ):
+                        raise Conflict("会话或账户状态已变化。")
+                    if action in {"archive", "delete"} and (
+                        (
+                            state is not None
+                            and (
+                                state.pending
+                                or state.pending_uncertain
+                                or state.active_turn
+                                or state.event_seq != event_seq
+                            )
+                        )
+                        or (state is None and m.states.get(ident) is not None)
+                    ):
+                        raise Conflict("会话状态已变化，无法移除。")
+                    if before_send:
+                        before_send()
+
+                await rpc.call(methods[action], params, **({"before_send": claim} if before_send else {}))
                 if epoch != m.epoch:
                     raise UncertainOperation("账户或连接已变化，请核对结果。")
                 if action in {"archive", "delete"}:

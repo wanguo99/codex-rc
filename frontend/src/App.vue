@@ -2,6 +2,7 @@
 import RememberLogin from './RememberLogin.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import PendingCard from './PendingCard.vue'
+import { focusPendingAction } from './interactionFocus'
 import ToolRail, { type RailAction } from './ToolRail.vue'
 import DevicesPanel from './DevicesPanel.vue'
 import LifecycleDialog from './LifecycleDialog.vue'
@@ -2027,15 +2028,9 @@ async function openQuick(id: string, event?: MouseEvent, automatic = false) {
   if (quickThread.value !== id) return
   quickLoading.value = false
   await nextTick()
-  if (automatic) {
-    const dialog = quickDialogElement.value
-    if (dialog && !dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true })
-    return
-  }
-  const target =
-    document.querySelector<HTMLElement>('.quick-dialog .option-list, .quick-dialog .question') ??
-    document.querySelector<HTMLElement>('.quick-dialog .dialog-close')
-  target?.focus({ preventScroll: true })
+  const dialog = quickDialogElement.value
+  if (dialog && (dialog === document.activeElement || !dialog.contains(document.activeElement)))
+    focusPendingAction(dialog)
 }
 let quickReadSeq = 0
 async function refreshQuick() {
@@ -2051,6 +2046,17 @@ async function refreshQuick() {
     for (const pending of result.pending) markInteractionPresented(id, pending.key)
     quickNeedsAttention.value = result.needsAttention
     quickError.value = ''
+    if (!quickLoading.value && result.pending.length) {
+      await nextTick()
+      const dialog = quickDialogElement.value
+      if (
+        quickThread.value === id &&
+        seq === quickReadSeq &&
+        dialog &&
+        (dialog === document.activeElement || !dialog.contains(document.activeElement))
+      )
+        focusPendingAction(dialog)
+    }
     if (state.value.connected && !result.needsAttention && !result.pending.length) {
       closeQuick()
       showToast('交互已处理')

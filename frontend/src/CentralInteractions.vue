@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError, opaqueId, request } from './api'
 import PendingCard from './PendingCard.vue'
+import { focusPendingAction } from './interactionFocus'
 import type { Answer, Pending } from './types'
 import type { components } from './generated-central-api'
 
@@ -59,7 +60,6 @@ const unresolved = computed(() =>
 let timer: number | undefined,
   reading = false,
   again = false
-let firstFocus = true
 let readGeneration = 0
 
 function fail(e: unknown, reading = false) {
@@ -116,19 +116,14 @@ async function load() {
       emit('close')
       return
     }
-    if (firstFocus && props.modal && !props.automatic && next.attached && pending.value.length) {
-      firstFocus = false
+    if (props.modal && next.attached && pending.value.length) {
       await nextTick()
       if (
         !scope.signal.aborted &&
         dialog.value &&
         (dialog.value === document.activeElement || !dialog.value.contains(document.activeElement))
       )
-        dialog.value?.querySelector<HTMLElement>('.option-list, .question')?.focus({ preventScroll: true })
-    } else if (props.modal && props.automatic) {
-      await nextTick()
-      if (!scope.signal.aborted && dialog.value && !dialog.value.contains(document.activeElement))
-        dialog.value.focus({ preventScroll: true })
+        focusPendingAction(dialog.value)
     }
   } catch (e) {
     if (generation === readGeneration) fail(e, true)

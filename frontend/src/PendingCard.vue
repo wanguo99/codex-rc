@@ -45,6 +45,8 @@ function optionsKey(e: KeyboardEvent) {
         : (choice.value + (e.key === 'ArrowDown' ? 1 : -1) + props.request.options.length) %
           props.request.options.length
     selectedOption.value = props.request.options[index]
+    const group = e.currentTarget as HTMLElement
+    group.querySelectorAll<HTMLElement>('button.option')[index]?.focus({ preventScroll: true })
   } else if (e.key === 'Enter') {
     e.preventDefault()
     e.stopPropagation()

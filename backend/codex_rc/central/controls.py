@@ -16,6 +16,8 @@ from typing import Annotated
 
 from ..domain import Conflict, ThreadState
 from ..rpc import RpcError
+from ..lifecycle import Lifecycle
+from ..workspaces import Workspaces
 from ..schemas import ThreadSummary
 from .schemas import StrictBody
 from .catalog import TargetReadUnavailable
@@ -49,11 +51,27 @@ class InteractionBody(OperationBody):
     ) = Field(default=None, max_length=32)
 
 
+class CreateBody(OperationBody):
+    cwd: str = Field(min_length=1, max_length=4096)
+
+
+class RenameBody(OperationBody):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    archived: bool = False
+
+
+class DeleteBody(OperationBody):
+    confirmId: str = Field(min_length=1, max_length=128)
+    archived: bool = False
+
+
 class OperationView(BaseModel):
     targetId: str
-    threadId: str
+    threadId: str | None
     operationId: str
-    action: Literal["resume", "message", "interrupt", "interaction"]
+    action: Literal[
+        "resume", "message", "interrupt", "interaction", "create", "rename", "archive", "unarchive", "delete"
+    ]
     state: Literal["submitting", "awaiting_confirmation", "confirmed", "rejected", "unknown"]
     updatedAt: float
     reviewed: bool
@@ -96,7 +114,7 @@ class CentralOperations:
     def view(row):
         return {
             "targetId": row["target_id"],
-            "threadId": row["thread_id"],
+            "threadId": row["thread_id"] or None,
             "operationId": row["operation_id"],
             "action": row["action"],
             "state": row["state"],
@@ -179,12 +197,19 @@ class CentralOperations:
             )
             return None
 
-    def finish(self, target, operation, state):
+    def finish(self, target, operation, state, created_thread=None):
         with self.repo.db(write=True) as db:
-            db.execute(
-                "UPDATE central_operations SET state=?,updated_at=? WHERE target_id=? AND operation_id=? AND state='submitting'",
-                (state, time(), target, operation),
-            )
+            if created_thread and state == "confirmed":
+                db.execute(
+                    """UPDATE central_operations SET state=?,updated_at=?,thread_id=?
+                    WHERE target_id=? AND operation_id=? AND action='create' AND thread_id='' AND state='submitting'""",
+                    (state, time(), created_thread, target, operation),
+                )
+            else:
+                db.execute(
+                    "UPDATE central_operations SET state=?,updated_at=? WHERE target_id=? AND operation_id=? AND state='submitting'",
+                    (state, time(), target, operation),
+                )
 
     def confirmed_interaction(self, target, operation):
         with self.repo.db(write=True) as db:
@@ -232,12 +257,15 @@ class CentralOperations:
         with self.repo.db() as db:
             self.registry.require_active(db, owner)
             self.registry.owned(db, owner, target)
+            where = "action='create'" if thread is None else "thread_id=?"
+            params = (target, owner.workspace_id, owner.user_id) + (() if thread is None else (thread,))
             return [
                 self.view(row)
                 for row in db.execute(
-                    """SELECT * FROM central_operations
-                WHERE target_id=? AND workspace_id=? AND user_id=? AND thread_id=? ORDER BY updated_at DESC LIMIT 30""",
-                    (target, owner.workspace_id, owner.user_id, thread),
+                    "SELECT * FROM central_operations WHERE target_id=? AND workspace_id=? AND user_id=? AND "
+                    + where
+                    + " ORDER BY updated_at DESC LIMIT 30",
+                    params,
                 )
             ]
 
@@ -249,7 +277,7 @@ def install_control_routes(app, connections, require, key):
     control_reads: dict[str, int] = {}
 
     async def execute(owner, target, thread, action, body, request_key=None):
-        if not 1 <= len(thread) <= 128:
+        if (action == "create" and thread != "") or (action != "create" and not 1 <= len(thread) <= 128):
             raise HTTPException(422, "会话 ID 无效。")
         entry = None
 
@@ -275,22 +303,30 @@ def install_control_routes(app, connections, require, key):
             sent = True
 
         state = "rejected"
+        created_thread = None
         try:
             authorize()
             manager = entry.manager
             async with asyncio.timeout(35):
                 if action == "resume":
                     await manager.resume_saved(thread, before_send=before_send)
+                elif action == "create":
+                    created_thread = await Workspaces(manager).start_remote(
+                        body.cwd, before_send=before_send, authorize=authorize
+                    )
+                elif action in {"rename", "archive", "unarchive", "delete"}:
+                    await Lifecycle(manager).change(
+                        thread,
+                        action,
+                        archived=action == "unarchive" or getattr(body, "archived", False),
+                        name=getattr(body, "name", None),
+                        before_send=before_send,
+                    )
                 else:
-                    # Verify membership immediately before any write, independently
-                    # of cached live state and the user's other environments.
-                    result = await entry.rpc.call("thread/list", manager.saved_params(ident=thread))
+                    # Verify this current-account thread before a write. A just-created,
+                    # unmaterialized thread can be verified via native read instead.
+                    await Lifecycle(manager).find(thread, False)
                     authorize()
-                    if not any(
-                        t.get("id") == thread and manager.eligible(t) and not t.get("ephemeral")
-                        for t in result.get("data", [])
-                    ):
-                        raise KeyError(thread)
                     if action == "message":
                         await manager.send_message(
                             thread, body.text, body.expectedTurnId, operation, before_send=before_send
@@ -318,7 +354,7 @@ def install_control_routes(app, connections, require, key):
             # A malformed or lost response after transmission has unknown outcome.
             state = "unknown" if sent else "rejected"
         finally:
-            journal.finish(target, operation, state)
+            journal.finish(target, operation, state, created_thread)
             journal.repo.audit(owner, "thread." + action, state, target)
         return journal.record(owner, target, operation)
 
@@ -361,6 +397,29 @@ def install_control_routes(app, connections, require, key):
     async def interrupt(target_id: str, thread_id: str, body: InterruptBody, request: Request):
         return await execute(require(request), target_id, thread_id, "interrupt", body)
 
+    @app.post("/api/v2/targets/{target_id}/threads", response_model=OperationView)
+    async def create_thread(target_id: str, body: CreateBody, request: Request):
+        return await execute(require(request), target_id, "", "create", body)
+
+    @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/rename", response_model=OperationView)
+    async def rename(target_id: str, thread_id: str, body: RenameBody, request: Request):
+        return await execute(require(request), target_id, thread_id, "rename", body)
+
+    @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/archive", response_model=OperationView)
+    async def archive(target_id: str, thread_id: str, body: OperationBody, request: Request):
+        return await execute(require(request), target_id, thread_id, "archive", body)
+
+    @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/unarchive", response_model=OperationView)
+    async def unarchive(target_id: str, thread_id: str, body: OperationBody, request: Request):
+        return await execute(require(request), target_id, thread_id, "unarchive", body)
+
+    @app.delete("/api/v2/targets/{target_id}/threads/{thread_id}", response_model=OperationView)
+    async def delete_thread(target_id: str, thread_id: str, body: DeleteBody, request: Request):
+        owner = require(request)
+        if body.confirmId != thread_id:
+            raise HTTPException(422, "删除确认与会话 ID 不一致。")
+        return await execute(owner, target_id, thread_id, "delete", body)
+
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/interactions", response_model=InteractionView)
     async def interactions(target_id: str, thread_id: str, request: Request):
         owner = require(request)
@@ -377,12 +436,7 @@ def install_control_routes(app, connections, require, key):
             manager = entry.manager
             epoch = manager.epoch
             async with asyncio.timeout(25):
-                page = await entry.rpc.call("thread/list", manager.saved_params(ident=thread_id))
-                if not any(
-                    item.get("id") == thread_id and manager.eligible(item) and not item.get("ephemeral")
-                    for item in page.get("data", [])
-                ):
-                    raise KeyError(thread_id)
+                await Lifecycle(manager).find(thread_id, False)
                 if connections.reader(owner, target_id) is not entry or manager.epoch != epoch:
                     raise Conflict("运行环境连接已变化。")
                 state = manager.states.get(thread_id)
@@ -445,6 +499,8 @@ def install_control_routes(app, connections, require, key):
 
     @app.get("/api/v2/targets/{target_id}/operations", response_model=OperationList)
     async def operations(
-        target_id: str, request: Request, threadId: str = Query(min_length=1, max_length=128)
+        target_id: str,
+        request: Request,
+        threadId: str | None = Query(default=None, min_length=1, max_length=128),
     ):
         return {"items": journal.recent(require(request), target_id, threadId)}

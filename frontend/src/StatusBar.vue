@@ -168,16 +168,25 @@ async function open(which: Panel) {
     if (before === generation) loading.value = false
   }
 }
+const profileBlockReason = computed(() => {
+  if (!props.connected) return '后台尚未连接，请等待自动恢复。'
+  if (props.readOnly || !props.canChange) return '当前会话为只读或此设备没有设置权限。'
+  if (!props.thread.attached || !['idle', 'active'].includes(props.thread.status ?? ''))
+    return '请先接入会话并等待状态同步。'
+  if (props.thread.needsAttention || props.thread.pendingUncertain)
+    return '请先完成待处理交互，切换权限模式不能跳过当前审批。'
+  if (!loading.value && !profiles.value.some((p) => p.allowed)) return '当前环境没有可选择的权限模式。'
+  if (!loading.value && selectedProfile.value === currentProfile.value)
+    return '已是当前模式，请选择其他模式。'
+  if (!loading.value && !profiles.value.some((p) => p.allowed && p.id === selectedProfile.value))
+    return '请选择可用权限模式。'
+  return ''
+})
 const canApplyProfile = computed(
   () =>
-    props.connected &&
-    props.canChange &&
-    !props.readOnly &&
-    !props.thread.needsAttention &&
-    !props.thread.activeTurnId &&
+    !profileBlockReason.value &&
     !loading.value &&
     !saving.value &&
-    selectedProfile.value !== currentProfile.value &&
     profiles.value.some((p) => p.allowed && p.id === selectedProfile.value),
 )
 
@@ -360,6 +369,12 @@ onBeforeUnmount(() => clearInterval(timer))
             {{ profiles.find((p) => p.id === selectedProfile)?.description }}
           </p>
           <p v-if="!loading && !error && !profiles.length" class="muted">当前环境未提供权限模式。</p>
+          <p v-if="thread.status === 'active'" class="small muted">
+            当前任务保持原来的权限模式；本次设置仅用于后续轮次。
+          </p>
+          <p v-if="profileBlockReason && !loading" class="small muted" role="status">
+            {{ profileBlockReason }}
+          </p>
           <button class="primary" :disabled="!canApplyProfile" @click="applyProfile">应用权限模式</button>
         </template>
         <template v-else-if="panel === 'model'"

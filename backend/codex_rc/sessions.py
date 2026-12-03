@@ -141,6 +141,20 @@ class SessionManager:
             ),
         }
 
+    def current_created(self, ident: str) -> bool:
+        """An unmaterialized thread created on this account/connection is not a historical guess."""
+        state = self.states.get(ident)
+        return bool(
+            ident in self.created_here
+            and ident in self.verified
+            and self.synchronized
+            and state
+            and state.attached
+            and self.eligible(state.metadata)
+            and not state.metadata.get("ephemeral")
+            and state.metadata.get("status", {}).get("type") != "notLoaded"
+        )
+
     def require(self, ident: str) -> ThreadState:
         s = self.states.get(ident)
         if (
