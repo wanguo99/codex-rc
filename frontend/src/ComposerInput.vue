@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { copyText } from './markdown'
 import { INPUT_HISTORY_LIMIT, mergeInputHistory } from './composerHistory'
 const draft = defineModel<string>({ required: true })
@@ -32,7 +32,17 @@ const historyLoading = ref(false)
 let historyAbort: AbortController | undefined
 let originalDraft: { text: string; start: number; end: number } | null = null
 let recalledText = ''
-let olderChecked = false
+const olderChecked = ref(false)
+const canReadOlder = computed(() => !!props.hasOlderInputs && !!props.loadInputHistory)
+const canPrevious = computed(() => {
+  if (props.disabled || historyLoading.value) return false
+  if (historyPosition.value < 0) return props.inputHistory.length > 0 || canReadOlder.value
+  return (
+    historyPosition.value + 1 < historySnapshot.value.length ||
+    (historySnapshot.value.length < INPUT_HISTORY_LIMIT && canReadOlder.value && !olderChecked.value)
+  )
+})
+const canNext = computed(() => !props.disabled && (historyPosition.value >= 0 || historyLoading.value))
 
 function resetRecall() {
   historyAbort?.abort()
@@ -43,7 +53,7 @@ function resetRecall() {
   historyNote.value = ''
   originalDraft = null
   recalledText = ''
-  olderChecked = false
+  olderChecked.value = false
 }
 function placeCaret(text: string, start = text.length, end = start) {
   void nextTick(() => {
@@ -68,8 +78,8 @@ function restoreDraft() {
   placeCaret(saved.text, saved.start, saved.end)
 }
 async function olderInputs() {
-  if (!props.loadInputHistory || !props.hasOlderInputs || olderChecked || historyLoading.value) return
-  olderChecked = true
+  if (!props.loadInputHistory || !props.hasOlderInputs || olderChecked.value || historyLoading.value) return
+  olderChecked.value = true
   const ctl = (historyAbort = new AbortController())
   historyLoading.value = true
   const prior = draft.value
@@ -82,7 +92,7 @@ async function olderInputs() {
   } catch {
     if (!ctl.signal.aborted && draft.value === prior) {
       historyNote.value = '历史输入读取失败，可再次尝试'
-      olderChecked = false
+      olderChecked.value = false
     }
   } finally {
     if (historyAbort === ctl) {
@@ -91,6 +101,34 @@ async function olderInputs() {
       if (historyPosition.value < 0 && !historySnapshot.value.length) originalDraft = null
     }
   }
+}
+// Physical keys and the touch buttons share one cursor, paging budget,
+// saved draft and cancellation lifecycle.
+function previousInput() {
+  const input = area.value
+  if (!input || props.disabled) return false
+  if (historyLoading.value) return true
+  if (historyPosition.value < 0) {
+    historySnapshot.value = props.inputHistory.slice(0, INPUT_HISTORY_LIMIT)
+    olderChecked.value = false
+    if (!historySnapshot.value.length && !canReadOlder.value) return false
+    originalDraft = { text: draft.value, start: input.selectionStart, end: input.selectionEnd }
+  }
+  if (historyPosition.value + 1 < historySnapshot.value.length) showHistory(historyPosition.value + 1)
+  else if (historySnapshot.value.length < INPUT_HISTORY_LIMIT) void olderInputs()
+  return true
+}
+function nextInput() {
+  if (!canNext.value) return false
+  if (historyLoading.value) {
+    historyAbort?.abort()
+    historyAbort = undefined
+    historyLoading.value = false
+    olderChecked.value = false
+  }
+  if (historyPosition.value <= 0) restoreDraft()
+  else showHistory(historyPosition.value - 1)
+  return true
 }
 function composerKey(event: KeyboardEvent) {
   const input = area.value
@@ -106,40 +144,19 @@ function composerKey(event: KeyboardEvent) {
     !event.metaKey &&
     input.selectionStart === input.selectionEnd
   ) {
+    let handled = false
     if (event.key === 'Escape' && (browsing || historyLoading.value)) {
-      event.preventDefault()
-      event.stopPropagation()
       restoreDraft()
-      return
-    }
-    if (event.key === 'ArrowDown' && (browsing || historyLoading.value)) {
+      handled = true
+    } else if (event.key === 'ArrowDown') handled = nextInput()
+    else if (
+      event.key === 'ArrowUp' &&
+      (browsing || !draft.value.slice(0, input.selectionStart).includes('\n'))
+    )
+      handled = previousInput()
+    if (handled) {
       event.preventDefault()
       event.stopPropagation()
-      if (historyLoading.value) {
-        historyAbort?.abort()
-        historyAbort = undefined
-        historyLoading.value = false
-        olderChecked = false
-      }
-      if (historyPosition.value <= 0) restoreDraft()
-      else showHistory(historyPosition.value - 1)
-      return
-    }
-    if (event.key === 'ArrowUp' && (browsing || !draft.value.slice(0, input.selectionStart).includes('\n'))) {
-      if (!browsing && !historyLoading.value) {
-        historySnapshot.value = props.inputHistory.slice(0, INPUT_HISTORY_LIMIT)
-        olderChecked = false
-        if (!historySnapshot.value.length && !props.hasOlderInputs) {
-          emit('keydown', event)
-          return
-        }
-        originalDraft = { text: draft.value, start: input.selectionStart, end: input.selectionEnd }
-      }
-      event.preventDefault()
-      event.stopPropagation()
-      if (historyLoading.value) return
-      if (historyPosition.value + 1 < historySnapshot.value.length) showHistory(historyPosition.value + 1)
-      else if (historySnapshot.value.length < INPUT_HISTORY_LIMIT) void olderInputs()
       return
     }
   }
@@ -322,17 +339,47 @@ function apply(text: string) {
 </script>
 <template>
   <div class="composer-input">
-    <textarea
-      ref="area"
-      v-model="draft"
-      aria-label="会话消息输入"
-      rows="1"
-      :disabled="disabled"
-      :placeholder="placeholder"
-      title="↑/↓ 翻阅最近 10 条历史输入，↓ 返回草稿；多行输入从首行开始翻阅"
-      @input="resetRecall"
-      @keydown="composerKey"
-    />
+    <div class="composer-editor">
+      <textarea
+        ref="area"
+        v-model="draft"
+        aria-label="会话消息输入"
+        rows="1"
+        :disabled="disabled"
+        :placeholder="placeholder"
+        title="↑/↓ 翻阅最近 10 条历史输入，↓ 返回草稿；多行输入从首行开始翻阅"
+        @input="resetRecall"
+        @keydown="composerKey"
+      />
+      <div class="input-history-buttons" role="group" aria-label="输入历史">
+        <button
+          type="button"
+          class="outline input-history-button"
+          aria-label="上一条历史输入"
+          title="上一条历史输入"
+          :disabled="!canPrevious"
+          @pointerdown.prevent
+          @click="previousInput"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M12 19V5m-6 6 6-6 6 6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="outline input-history-button"
+          aria-label="下一条历史输入"
+          title="下一条历史输入，返回最新位置恢复草稿"
+          :disabled="!canNext"
+          @pointerdown.prevent
+          @click="nextInput"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M12 5v14m-6-6 6 6 6-6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+      </div>
+    </div>
     <p v-if="pasteNote" class="muted small paste-note" role="status">{{ pasteNote }}</p>
     <p v-if="historyLoading || historyNote" class="muted small paste-note" role="status">
       {{ historyLoading ? '正在读取历史输入…' : historyNote }}
@@ -486,3 +533,47 @@ function apply(text: string) {
     </div>
   </Teleport>
 </template>
+
+<style scoped>
+.input-history-buttons {
+  display: none;
+}
+@media (max-width: 760px), (pointer: coarse) and (hover: none) {
+  .composer-editor {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .composer-editor textarea {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+  }
+  .input-history-buttons {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .input-history-button {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0;
+    border-radius: 6px;
+    color: var(--muted);
+    touch-action: manipulation;
+  }
+  .input-history-button:not(:disabled) {
+    color: var(--chat-link);
+  }
+  .input-history-button svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+</style>

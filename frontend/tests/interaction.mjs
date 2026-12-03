@@ -1292,6 +1292,36 @@ try {
   for (let i = 0; i < 10; i++) await templateInput.press('ArrowDown')
   assert.equal(await templateInput.inputValue(), 'unsent history draft')
   assert.equal(templateSends.length, 0)
+  // The same bounded cursor is available through touch-sized controls
+  // without hiding the keyboard or adding buttons to the bottom toolbar.
+  const historyPrevious = page.getByRole('button', { name: '上一条历史输入', exact: true })
+  const historyNext = page.getByRole('button', { name: '下一条历史输入', exact: true })
+  assert.equal(await historyPrevious.isVisible(), false)
+  const beforeTouchViewport = page.viewportSize()
+  await page.setViewportSize({ width: 320, height: 700 })
+  await historyPrevious.waitFor()
+  assert.equal(await historyNext.isDisabled(), true)
+  await templateInput.fill('mobile history draft')
+  await historyPrevious.click()
+  assert.equal(await templateInput.inputValue(), '测试提示词')
+  assert.equal(await templateInput.evaluate((el) => document.activeElement === el), true)
+  await historyPrevious.click()
+  await page.waitForFunction(
+    () => document.querySelector('[aria-label="会话消息输入"]')?.value === 'Earlier input 11',
+  )
+  for (let i = 0; i < 8; i++) await historyPrevious.click()
+  assert.equal(await templateInput.inputValue(), 'Earlier input 3')
+  assert.equal(await historyPrevious.isDisabled(), true)
+  assert.equal(await page.getByText('Earlier fixture message', { exact: true }).count(), 0)
+  for (let i = 0; i < 10; i++) await historyNext.click()
+  assert.equal(await templateInput.inputValue(), 'mobile history draft')
+  assert.equal(await historyNext.isDisabled(), true)
+  assert.equal(templateSends.length, 0)
+  await assertComposerToolbar()
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await page.setViewportSize(beforeTouchViewport)
+  assert.equal(await historyPrevious.isVisible(), false)
+
   await templateInput.fill('first line\nsecond line')
   await templateInput.evaluate((el) => el.setSelectionRange(el.value.length, el.value.length))
   await templateInput.press('ArrowUp')
@@ -2809,10 +2839,15 @@ try {
       const workspace = document.querySelector('.workspace')?.getBoundingClientRect()
       const input = document.querySelector('.composer textarea')?.getBoundingClientRect()
       const tools = document.querySelector('.composer-bottom')?.getBoundingClientRect()
+      const history = document.querySelector('.input-history-buttons')?.getBoundingClientRect()
       return (
         workspace &&
         input &&
         tools &&
+        history &&
+        history.top >= top - 2 &&
+        history.bottom <= bottom + 2 &&
+        history.left >= input.right - 1 &&
         Math.abs(workspace.top - top) <= 2 &&
         Math.abs(workspace.bottom - bottom) <= 2 &&
         input.top >= top - 2 &&
@@ -4035,6 +4070,26 @@ try {
   await centralComposer.press('ArrowDown')
   assert.equal(await centralComposer.inputValue(), 'central history draft')
   assert.equal(centralWrites.length, writesBeforeRecall)
+  const centralDesktopViewport = centralPage.viewportSize()
+  await centralPage.setViewportSize({ width: 320, height: 700 })
+  const centralPrevious = centralPage.getByRole('button', { name: '上一条历史输入', exact: true })
+  const centralNext = centralPage.getByRole('button', { name: '下一条历史输入', exact: true })
+  await centralPrevious.waitFor()
+  assert.equal(await centralNext.isDisabled(), true)
+  await centralPrevious.click()
+  assert.equal(await centralComposer.inputValue(), 'central manual fixture')
+  await centralPrevious.click()
+  assert.equal(await centralComposer.inputValue(), 'central reusable prompt')
+  await centralNext.click()
+  assert.equal(await centralComposer.inputValue(), 'central manual fixture')
+  await centralNext.click()
+  assert.equal(await centralComposer.inputValue(), 'central history draft')
+  assert.equal(await centralNext.isDisabled(), true)
+  assert.equal(centralWrites.length, writesBeforeRecall)
+  assert.equal(await centralPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await centralPage.setViewportSize(centralDesktopViewport)
+  assert.equal(await centralPrevious.isVisible(), false)
+
   await centralComposer.fill('central unknown fixture')
   await controls.getByRole('button', { name: '补充', exact: true }).click()
   await controls.getByText('操作结果尚未确认，请核对原终端。', { exact: true }).waitFor()
