@@ -23,7 +23,12 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ changed: [] }>()
 const activity = ref<ApiSchema<'UsageResponse'> | null>(null)
-const panel = ref<'model' | 'limits' | 'context' | null>(null),
+type Panel = 'model' | 'limits' | 'context' | 'permissions'
+const titles = { model: '模型与推理', limits: '账户额度', context: '会话上下文', permissions: '选择权限模式' }
+const profiles = ref<ApiSchema<'PermissionProfileView'>[]>([])
+const selectedProfile = ref('')
+const currentProfile = ref<string | null>(null)
+const panel = ref<Panel | null>(null),
   models = ref<Model[]>([]),
   account = ref<ApiSchema<'AccountResponse'> | null>(null),
   error = ref(''),
@@ -106,12 +111,12 @@ let generation = 0
 async function loadLimits(refresh = false) {
   await refreshQuota(props.epoch, props.connected, refresh)
 }
-async function open(which: 'model' | 'limits' | 'context') {
+async function open(which: Panel) {
   returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
   panel.value = which
   error.value = ''
   loading.value = true
-  const before = generation
+  const before = ++generation
   try {
     if (which === 'model') {
       model.value = props.thread.model ?? ''
@@ -121,6 +126,18 @@ async function open(which: 'model' | 'limits' | 'context') {
         `/api/v1/threads/${encodeURIComponent(props.thread.id)}/models`,
       )
       if (before === generation) models.value = r.items ?? []
+    } else if (which === 'permissions') {
+      profiles.value = []
+      selectedProfile.value = ''
+      currentProfile.value = null
+      const catalog = await request<ApiSchema<'PermissionProfilesResponse'>>(
+        `/api/v1/threads/${encodeURIComponent(props.thread.id)}/permission-profiles`,
+      )
+      if (before === generation) {
+        profiles.value = catalog.items
+        currentProfile.value = catalog.current
+        selectedProfile.value = catalog.current ?? ''
+      }
     } else if (which === 'limits') {
       await loadLimits()
       const r = await request<ApiSchema<'AccountResponse'>>('/api/v1/account')
@@ -136,6 +153,40 @@ async function open(which: 'model' | 'limits' | 'context') {
     if (before === generation) error.value = (e as Error).message
   } finally {
     if (before === generation) loading.value = false
+  }
+}
+const canApplyProfile = computed(
+  () =>
+    props.connected &&
+    props.canChange &&
+    !props.readOnly &&
+    !props.thread.needsAttention &&
+    !props.thread.activeTurnId &&
+    !loading.value &&
+    !saving.value &&
+    selectedProfile.value !== currentProfile.value &&
+    profiles.value.some((p) => p.allowed && p.id === selectedProfile.value),
+)
+
+async function applyProfile() {
+  if (!canApplyProfile.value) return
+  const before = generation
+  saving.value = true
+  error.value = ''
+  try {
+    await request(
+      `/api/v1/threads/${encodeURIComponent(props.thread.id)}/settings`,
+      { permissions: selectedProfile.value },
+      'PATCH',
+    )
+    if (before === generation) {
+      panel.value = null
+      emit('changed')
+    }
+  } catch (e) {
+    if (before === generation) error.value = (e as Error).message
+  } finally {
+    saving.value = false
   }
 }
 function chooseModel() {
@@ -193,14 +244,23 @@ onBeforeUnmount(() => clearInterval(timer))
 <template>
   <div class="session-statusbar" aria-label="会话状态栏">
     <template v-for="field in fields ?? STATUS_FIELDS" :key="field"
-      ><button
-        v-if="field === 'model'"
-        class="status-control model-control"
-        :disabled="!connected || readOnly"
-        @click="open('model')"
-      >
-        {{ thread.model ?? '模型未知' }}
-        <span v-if="thread.reasoningEffort">· {{ thread.reasoningEffort }}</span> ▾</button
+      ><template v-if="field === 'model'"
+        ><button
+          class="status-control model-control"
+          :disabled="!connected || readOnly"
+          @click="open('model')"
+        >
+          {{ thread.model ?? '模型未知' }}
+          <span v-if="thread.reasoningEffort">· {{ thread.reasoningEffort }}</span> ▾
+        </button>
+        <button
+          class="status-control"
+          aria-label="选择权限模式"
+          :disabled="!connected || readOnly || !canChange"
+          @click="open('permissions')"
+        >
+          权限 {{ thread.permissionProfile ?? '模式' }} ▾
+        </button> </template
       ><span
         v-else-if="field === 'git' && thread.gitBranch"
         class="status-branch"
@@ -227,12 +287,12 @@ onBeforeUnmount(() => clearInterval(timer))
       role="dialog"
       aria-modal="true"
       @keydown.esc="panel = null"
-      :aria-label="panel === 'model' ? '模型与推理' : panel === 'limits' ? '账户额度' : '会话上下文'"
+      :aria-label="titles[panel]"
     >
       <header class="dialog-header">
         <div>
           <p class="eyebrow">SESSION STATUS</p>
-          <h2>{{ panel === 'model' ? '模型与推理' : panel === 'limits' ? '账户额度' : '会话上下文' }}</h2>
+          <h2>{{ titles[panel] }}</h2>
         </div>
         <button
           class="dialog-close icon-btn"
@@ -246,7 +306,26 @@ onBeforeUnmount(() => clearInterval(timer))
       <div class="dialog-body status-details">
         <p v-if="error" class="error">{{ error }}</p>
         <p v-if="loading" class="muted">正在读取后台数据…</p>
-        <template v-if="panel === 'model'"
+        <template v-if="panel === 'permissions'">
+          <p>当前权限模式 · {{ currentProfile ?? thread.permissionProfile ?? '未知' }}</p>
+          <label
+            >后续轮次权限模式<select
+              v-model="selectedProfile"
+              :disabled="loading || saving || !profiles.length"
+            >
+              <option value="" disabled>请选择模式</option>
+              <option v-for="p in profiles" :key="p.id" :value="p.id" :disabled="!p.allowed">
+                {{ p.id }}{{ p.allowed ? '' : '（策略限制）' }}
+              </option>
+            </select></label
+          >
+          <p v-if="profiles.find((p) => p.id === selectedProfile)?.description" class="muted">
+            {{ profiles.find((p) => p.id === selectedProfile)?.description }}
+          </p>
+          <p v-if="!loading && !error && !profiles.length" class="muted">当前环境未提供权限模式。</p>
+          <button class="primary" :disabled="!canApplyProfile" @click="applyProfile">应用权限模式</button>
+        </template>
+        <template v-else-if="panel === 'model'"
           ><p class="muted small">
             后续轮次配置：{{ thread.model ?? '未知' }} ·
             {{ thread.reasoningEffort ?? '默认' }}。修改影响后续轮次，不中断当前任务。

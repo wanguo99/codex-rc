@@ -284,7 +284,11 @@ class SessionManager:
                 raise Conflict("Codex 返回的会话 ID 不匹配，请刷新核对。")
             s.update_metadata(result["thread"])
             s.settings.update(
-                {k: result[k] for k in ("model", "modelProvider", "serviceTier") if k in result}
+                {
+                    k: result[k]
+                    for k in ("model", "modelProvider", "serviceTier", "activePermissionProfile")
+                    if k in result
+                }
             )
             if "reasoningEffort" in result:
                 s.settings["effort"] = result["reasoningEffort"]

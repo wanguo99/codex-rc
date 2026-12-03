@@ -17,6 +17,7 @@ class ThreadSummary(BaseModel):
     model: str | None = None
     reasoningEffort: str | None = None
     modelProvider: str | None = None
+    permissionProfile: str | None = None
     serviceTier: str | None = None
     gitBranch: str | None = None
     actualModel: str | None = None
@@ -267,6 +268,17 @@ class QueueResponse(BaseModel):
 class InteractionsResponse(BaseModel):
     pending: list[dict[str, Any]]
     needsAttention: bool
+
+
+class PermissionProfileView(BaseModel):
+    id: str
+    description: str | None = None
+    allowed: bool
+
+
+class PermissionProfilesResponse(BaseModel):
+    current: str | None
+    items: list[PermissionProfileView]
 
 
 class SettingsResponse(BaseModel):

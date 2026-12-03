@@ -11,6 +11,7 @@ def metadata(status="idle", ident="fixture"):
         "id": ident,
         "status": {"type": status},
         "source": "cli",
+        "cwd": "/fixture",
         "model": "model-a",
         "modelProvider": "fixture",
         "reasoningEffort": "medium",
@@ -78,6 +79,9 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
 
         async def call(method, params):
             self.calls.append((method, params))
+            if method == "permissionProfile/list":
+                self.assertEqual(params["cwd"], "/fixture")
+                return {"data": [{"id": "allowed", "allowed": True}, {"id": "denied", "allowed": False}]}
             if method == "model/list":
                 return {
                     "data": [
@@ -113,6 +117,19 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Conflict):
             await self.service.change("fixture", {"approvalPolicy": "never"})
         self.assertEqual(sum(x[0] == "thread/settings/update" for x in self.calls), 1)
+
+    async def test_profile_requires_named_allowed_choice_and_idle_thread(self):
+        await self.service.change_profile("fixture", "allowed")
+        self.assertEqual(
+            self.calls[-1], ("thread/settings/update", {"threadId": "fixture", "permissions": "allowed"})
+        )
+        for invalid in ("denied", "missing"):
+            with self.assertRaises(Conflict):
+                await self.service.change_profile("fixture", invalid)
+        self.m.states["fixture"].pending_uncertain = True
+        with self.assertRaises(Conflict):
+            await self.service.change_profile("fixture", "allowed")
+        self.assertEqual(sum(method == "thread/settings/update" for method, _ in self.calls), 1)
 
     async def test_quota_dynamic_window_and_epoch_invalidation(self):
         a = await self.service.limits()

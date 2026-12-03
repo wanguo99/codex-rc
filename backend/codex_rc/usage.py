@@ -73,6 +73,69 @@ class Usage:
 
         return await self.cached("models:" + str(provider), fetch, ttl=120)
 
+    async def permission_profiles(self, ident: str, *, require_idle=False):
+        m = self.manager
+        state = m.require(ident)
+        rpc, epoch = m.ensure_connected(), m.epoch
+        meta = (await rpc.call("thread/read", {"threadId": ident, "includeTurns": False})).get("thread") or {}
+        cwd = meta.get("cwd")
+        if meta.get("id") != ident or not m.eligible(meta) or not isinstance(cwd, str) or not cwd:
+            raise Conflict("无法确认此会话的工作目录。")
+        if require_idle and (meta.get("status") or {}).get("type") != "idle":
+            raise Conflict("请等待会话空闲后再切换权限模式。")
+        params = {"cwd": cwd, "limit": 100}
+        items, seen = [], set()
+        for _ in range(5):
+            try:
+                page = await rpc.call("permissionProfile/list", params)
+            except RpcError as exc:
+                if exc.code == -32601:
+                    raise Conflict("当前 Codex 版本不支持选择权限模式。") from None
+                raise
+            for item in page.get("data", []):
+                if isinstance(item.get("id"), str):
+                    items.append(
+                        {
+                            "id": item["id"],
+                            "description": item.get("description"),
+                            "allowed": item.get("allowed") is True,
+                        }
+                    )
+            cursor = page.get("nextCursor")
+            if not cursor:
+                break
+            if cursor in seen:
+                raise Conflict("权限模式目录分页异常。")
+            seen.add(cursor)
+            params["cursor"] = cursor
+        else:
+            raise Conflict("权限模式目录超过上限。")
+        if m.epoch != epoch or m.states.get(ident) is not state or not m.connected:
+            raise Conflict("会话连接已变化。")
+        return {"items": items, "current": state.summary()["permissionProfile"]}
+
+    async def change_profile(self, ident: str, profile: str):
+        m = self.manager
+        state = m.require(ident)
+        async with state.lock:
+            rpc, epoch = m.ensure_connected(), m.epoch
+            catalog = await self.permission_profiles(ident, require_idle=True)
+            if not any(item["id"] == profile and item["allowed"] for item in catalog["items"]):
+                raise Conflict("该权限模式不可用。")
+            if (
+                not state.attached
+                or state.pending
+                or state.pending_uncertain
+                or state.active_turn
+                or m.states.get(ident) is not state
+                or m.epoch != epoch
+            ):
+                raise Conflict("请等待会话空闲并完成待处理交互。")
+            await rpc.call("thread/settings/update", {"threadId": ident, "permissions": profile})
+            if m.epoch != epoch:
+                raise UncertainOperation("权限设置结果未知。")
+            m.changed()
+
     async def change(self, ident: str, fields: dict):
         m = self.manager
         state = m.require(ident)

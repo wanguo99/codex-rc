@@ -23,6 +23,7 @@ METHODS = {
     "thread/delete",
     "thread/settings/update",
     "model/list",
+    "permissionProfile/list",
     "account/read",
     "account/rateLimits/read",
     "account/usage/read",
@@ -50,7 +51,8 @@ NOTIFICATIONS = {
     "item/completed",
 }
 FIELDS = {
-    "ThreadSettingsUpdateParams": {"threadId", "model", "effort", "serviceTier"},
+    "ThreadSettingsUpdateParams": {"threadId", "model", "effort", "serviceTier", "permissions"},
+    "PermissionProfileListParams": {"cwd", "limit", "cursor"},
     "ThreadDeleteParams": {"threadId"},
     "ThreadListParams": {"currentAccountOnly", "includedThreadIds", "archived", "ancestorThreadId"},
     "ThreadItemsReadParams": {"threadId", "turnId", "itemIds"},

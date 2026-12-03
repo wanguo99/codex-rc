@@ -357,6 +357,7 @@ class ThreadState:
             "reasoningEffort": self.settings.get("effort", m.get("reasoningEffort")),
             "modelProvider": self.settings.get("modelProvider", m.get("modelProvider")),
             "serviceTier": self.settings.get("serviceTier"),
+            "permissionProfile": (self.settings.get("activePermissionProfile") or {}).get("id"),
             "gitBranch": (m.get("gitInfo") or {}).get("branch"),
             "actualModel": self.rerouted_model if self.active_turn else None,
             "tokenUsage": self.token_usage,
@@ -606,7 +607,11 @@ class ThreadState:
         elif method == "thread/settings/updated":
             settings = p.get("threadSettings") or {}
             self.settings.update(
-                {k: settings[k] for k in ("model", "modelProvider", "effort", "serviceTier") if k in settings}
+                {
+                    k: settings[k]
+                    for k in ("model", "modelProvider", "effort", "serviceTier", "activePermissionProfile")
+                    if k in settings
+                }
             )
         elif method == "thread/tokenUsage/updated":
             usage = p.get("tokenUsage") or {}

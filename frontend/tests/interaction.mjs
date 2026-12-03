@@ -616,7 +616,26 @@ try {
           },
         ],
       }
-    else if (path === '/api/v1/threads/saved-one/settings' && req.method() === 'PATCH') {
+    else if (path === '/api/v1/threads/saved-one/permission-profiles') {
+      data = {
+        current: null,
+        items: [
+          { id: 'fixture-restricted', allowed: true },
+          { id: 'fixture-disabled', allowed: false },
+        ],
+      }
+    } else if (
+      path === '/api/v1/threads/saved-one/settings' &&
+      req.method() === 'PATCH' &&
+      req.postDataJSON().permissions
+    ) {
+      const body = req.postDataJSON()
+      assert.deepEqual(Object.keys(body).sort(), ['operationId', 'permissions'])
+      assert.equal(body.permissions, 'fixture-restricted')
+      threads.find((t) => t.id === 'saved-one').permissionProfile = body.permissions
+      invalidate()
+      data = { accepted: true }
+    } else if (path === '/api/v1/threads/saved-one/settings' && req.method() === 'PATCH') {
       const body = req.postDataJSON()
       assert.ok(body.operationId)
       assert.equal(body.model, 'fixture-other')
@@ -1841,6 +1860,13 @@ try {
   await assertClipboard('saved-one')
 
   // Model configuration, account quota and explicit destructive action in a fully synthetic fixture.
+  await page.getByRole('button', { name: '选择权限模式' }).click()
+  const profilePanel = page.getByRole('dialog', { name: '选择权限模式' })
+  assert.ok(await profilePanel.getByRole('option', { name: /fixture-disabled/ }).isDisabled())
+  await profilePanel.getByLabel('后续轮次权限模式').selectOption('fixture-restricted')
+  await profilePanel.getByRole('button', { name: '应用权限模式' }).click()
+  await profilePanel.waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: '选择权限模式' }).filter({ hasText: 'fixture-restricted' }).waitFor()
   await page.locator('.session-statusbar .model-control').click()
   await page.getByRole('dialog', { name: '模型与推理' }).waitFor()
   await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '关闭状态详情')

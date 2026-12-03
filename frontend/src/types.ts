@@ -11,6 +11,7 @@ export interface ThreadSummary {
   recencyAt?: number | null
   reasoningEffort?: string | null
   modelProvider?: string | null
+  permissionProfile?: string | null
   serviceTier?: string | null
   gitBranch?: string | null
   actualModel?: string | null

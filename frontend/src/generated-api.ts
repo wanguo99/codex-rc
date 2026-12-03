@@ -622,6 +622,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/threads/{ident}/permission-profiles': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Permission Profiles */
+    get: operations['permission_profiles_api_v1_threads__ident__permission_profiles_get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/threads/{ident}/queue': {
     parameters: {
       query?: never
@@ -1216,6 +1233,22 @@ export interface components {
       /** Expiresin */
       expiresIn: number
     }
+    /** PermissionProfileView */
+    PermissionProfileView: {
+      /** Allowed */
+      allowed: boolean
+      /** Description */
+      description?: string | null
+      /** Id */
+      id: string
+    }
+    /** PermissionProfilesResponse */
+    PermissionProfilesResponse: {
+      /** Current */
+      current: string | null
+      /** Items */
+      items: components['schemas']['PermissionProfileView'][]
+    }
     /** PreferenceData */
     PreferenceData: {
       /** Assignments */
@@ -1430,6 +1463,8 @@ export interface components {
       model?: string | null
       /** Operationid */
       operationId?: string | null
+      /** Permissions */
+      permissions?: string | null
       /** Servicetier */
       serviceTier?: string | null
     }
@@ -1542,6 +1577,8 @@ export interface components {
        * @default false
        */
       pendingUncertain: boolean
+      /** Permissionprofile */
+      permissionProfile?: string | null
       /** Reasoningeffort */
       reasoningEffort?: string | null
       /** Recencyat */
@@ -1605,6 +1642,8 @@ export interface components {
        * @default false
        */
       pendingUncertain: boolean
+      /** Permissionprofile */
+      permissionProfile?: string | null
       /** Reasoningeffort */
       reasoningEffort?: string | null
       /** Recencyat */
@@ -6326,6 +6365,118 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ModelsResponse']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  permission_profiles_api_v1_threads__ident__permission_profiles_get: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        ident: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PermissionProfilesResponse']
         }
       }
       /** @description Bad Request */

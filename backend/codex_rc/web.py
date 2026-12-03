@@ -53,6 +53,7 @@ from .schemas import (
     ItemContentResponse,
     LimitsResponse,
     ModelsResponse,
+    PermissionProfilesResponse,
     OperationStatus,
     PairingResponse,
     PushStatusResponse,
@@ -101,6 +102,7 @@ class LifecycleBody(OperationBody):
 
 
 class SettingsBody(OperationBody):
+    permissions: str | None = Field(default=None, min_length=1, max_length=150)
     model: str | None = Field(default=None, min_length=1, max_length=150)
     effort: str | None = Field(default=None, min_length=1, max_length=80)
     serviceTier: str | None = Field(default=None, max_length=80)
@@ -755,6 +757,12 @@ def create_app(
         thread(ident)
         return await usage.models(ident)
 
+    @app.get("/api/v1/threads/{ident}/permission-profiles", response_model=PermissionProfilesResponse)
+    async def permission_profiles(ident: str, request: Request):
+        require_auth(request, "model")
+        thread(ident)
+        return await usage.permission_profiles(ident)
+
     @app.get("/api/v1/threads/{ident}/settings", response_model=SettingsResponse)
     async def read_settings(ident: str, request: Request):
         require_auth(request)
@@ -769,6 +777,16 @@ def create_app(
         require_auth(request, "model")
         thread(ident)
         fields = body.model_dump(exclude_unset=True, exclude={"operationId"})
+        if "permissions" in fields:
+            if len(fields) != 1 or not body.permissions:
+                raise HTTPException(422, "请单独选择有效的权限模式。")
+            return await execute(
+                request,
+                body,
+                "permissions:" + ident,
+                "model",
+                lambda op: usage.change_profile(ident, body.permissions),
+            )
         if "model" in fields and fields["model"] is None or "effort" in fields and fields["effort"] is None:
             raise HTTPException(422, "模型与推理强度不能设为空。")
         return await execute(
