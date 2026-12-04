@@ -1,0 +1,112 @@
+import { bindCentralDevice, request } from '../api'
+import { normalizeThread, normalizeHistoryPage } from '../types'
+import type { components } from '../generated-central-api'
+import { parseVersions, subscribeEvents } from './events'
+import type { WorkspaceReader, AuthState, LoginInput, WorkspaceEvent } from './ports'
+import type { CatalogQuery, EnvironmentCatalogResult } from '../domain/environment'
+import type { EnvironmentScope, SessionRef, IdentityContext } from '../domain/scope'
+import type { HistoryPage } from '../domain/session'
+type Schema<T extends keyof components['schemas']> = components['schemas'][T]
+const get = <T>(path: string, signal: AbortSignal) => request<T>('/api/v2' + path, undefined, 'GET', signal)
+const targetPath = (target: string) => '/targets/' + encodeURIComponent(target)
+export class CentralAdapter implements WorkspaceReader {
+  readonly environmentLabels = true
+  readonly passwordEndpoint = '/api/v2/auth/password'
+  private generation = 0
+  async identity(signal: AbortSignal): Promise<AuthState> {
+    const value = await get<Schema<'SessionView'>>('/auth/session', signal)
+    const identity =
+      value.authenticated && value.user && value.workspace && value.deviceId
+        ? {
+            mode: 'central' as const,
+            principalId: value.user.id,
+            workspaceId: value.workspace.id,
+            deviceId: value.deviceId,
+            generation: this.generation,
+          }
+        : null
+    bindCentralDevice(value.deviceId ?? null)
+    return {
+      authenticated: value.authenticated,
+      method: 'password',
+      mustChangePassword: !!value.mustChangePassword,
+      identity,
+    }
+  }
+  async login(input: LoginInput) {
+    this.generation++
+    await request('/api/v2/auth/login', input)
+  }
+  async logout() {
+    this.generation++
+    try {
+      await request('/api/v2/auth/logout', {})
+    } finally {
+      bindCentralDevice(null)
+    }
+  }
+  async listEnvironments(signal: AbortSignal) {
+    const result = await get<Schema<'TargetList'>>('/targets', signal)
+    return result.items.map((target) => ({
+      target: target.id,
+      label: target.label,
+      manageable: target.manageable ?? false,
+      connection: target.connectionState ?? ('unknown' as const),
+    }))
+  }
+  async loadCatalog(query: CatalogQuery, signal: AbortSignal): Promise<EnvironmentCatalogResult[]> {
+    const params = new URLSearchParams({ search: query.search, archived: String(query.archived) })
+    const result = await get<Schema<'CatalogView'>>('/threads?' + params, signal)
+    return result.items.map((group) => {
+      const page = group.page
+      if (!group.available || !page || page.targetId !== group.targetId || !page.epoch)
+        return { kind: 'unavailable', target: group.targetId }
+      return {
+        kind: 'ready',
+        page: {
+          target: group.targetId,
+          epoch: page.epoch,
+          rows: page.threads.map(normalizeThread),
+          nextCursor: page.nextCursor ?? null,
+          loadedIds: page.loadedIds,
+          loadedComplete: page.loadedComplete,
+        },
+      }
+    })
+  }
+  async readTranscript(
+    ref: SessionRef,
+    query: { archived: boolean },
+    signal: AbortSignal,
+  ): Promise<HistoryPage> {
+    const page = await get<Schema<'TargetTranscript'>>(
+      targetPath(ref.target) +
+        '/threads/' +
+        encodeURIComponent(ref.threadId) +
+        '/transcript?archived=' +
+        query.archived,
+      signal,
+    )
+    if (page.targetId !== ref.target || page.epoch !== ref.epoch || page.threadId !== ref.threadId)
+      throw new Error('会话连接已变化。')
+    return normalizeHistoryPage(page)
+  }
+  async readPendingIndex(scope: EnvironmentScope, signal: AbortSignal) {
+    const response = await get<Schema<'PendingIndex'>>(targetPath(scope.target) + '/pending', signal)
+    if (response.targetId !== scope.target || response.epoch !== scope.epoch)
+      throw new Error('会话连接已变化。')
+    return { ...scope, revision: response.revision, complete: response.complete, items: response.items }
+  }
+  subscribe(identity: IdentityContext, listener: (event: WorkspaceEvent) => void) {
+    return subscribeEvents(
+      '/api/v2/events',
+      ['codex-rc-v2', 'device.' + identity.deviceId],
+      (value) => {
+        if (!value || typeof value !== 'object') return null
+        const event = value as Record<string, unknown>
+        return event.type === 'targets.changed' ? parseVersions(event.targets) : null
+      },
+      listener,
+    )
+  }
+}

@@ -1,0 +1,242 @@
+// The preview is exercised entirely against synthetic wire fixtures.
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { resolve } from 'node:path'
+import { chromium } from 'playwright'
+
+const root = fileURLToPath(new URL('../dist/', import.meta.url))
+const server = createServer(async (req, res) => {
+  const path = new URL(req.url, 'http://localhost').pathname
+  const file = resolve(root, path === '/' ? 'index.html' : path.slice(1))
+  if (!file.startsWith(root)) return res.writeHead(404).end()
+  try {
+    const bytes = await readFile(file)
+    res.setHeader(
+      'Content-Type',
+      file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html',
+    )
+    res.end(bytes)
+  } catch {
+    res.writeHead(404).end()
+  }
+})
+await new Promise((r) => server.listen(0, '127.0.0.1', r))
+const origin = 'http://127.0.0.1:' + server.address().port
+const browser = await chromium.launch({ headless: true })
+try {
+  for (const mode of ['local', 'central']) {
+    const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 1280, height: 800 } })
+    let authenticated = false
+    let omitWestPage = false
+    const api = mode === 'local' ? '/api/v1' : '/api/v2'
+    const writes = []
+    const reads = []
+    const row = (id, title, needsAttention = false) => ({
+      id,
+      title,
+      cwd: '/fixture/project',
+      source: 'cli',
+      model: null,
+      updatedAt: 10,
+      status: 'idle',
+      flags: [],
+      pendingCount: needsAttention ? 1 : 0,
+      pendingKeys: needsAttention ? ['same-request'] : [],
+      needsAttention,
+      blockingAttention: needsAttention,
+      pendingUncertain: false,
+      attached: true,
+      attachNote: '',
+      canSend: true,
+      activeTurnId: null,
+    })
+    const a = row(mode === 'local' ? 'a' : 'shared', '项目 A')
+    const b = row(mode === 'local' ? 'b' : 'shared', '项目 B', true)
+    const state = { connected: true, revision: 1, epoch: 'local-epoch', restricted: false, threads: [a, b] }
+    const targets = ['east', 'west'].map((id) => ({
+      id,
+      label: id,
+      kind: 'ssh',
+      status: 'unconfigured',
+      role: 'owner',
+      manageable: true,
+      connectionState: 'online',
+    }))
+    const versions = {
+      east: { epoch: 'east-epoch', revision: 1 },
+      west: { epoch: 'west-epoch', revision: 1 },
+    }
+    await page.routeWebSocket('**' + api + '/events', (socket) =>
+      socket.send(
+        JSON.stringify(
+          mode === 'local'
+            ? { type: 'state.snapshot', schemaVersion: 1, epoch: state.epoch, revision: 1, data: state }
+            : { type: 'targets.changed', targets: versions },
+        ),
+      ),
+    )
+    await page.route('**/api/**', async (route) => {
+      const req = route.request(),
+        url = new URL(req.url()),
+        path = url.pathname
+      if (req.method() !== 'GET') writes.push(path)
+      else reads.push(path)
+      let json
+      if (path === '/api/deployment') json = { mode, apiVersion: mode === 'local' ? 1 : 2, stage: 'fixture' }
+      else if (path === api + '/auth/session') {
+        if (mode === 'local')
+          json = {
+            authenticated,
+            authMode: 'password',
+            ...(authenticated
+              ? {
+                  deviceId: 'fixture-device',
+                  username: 'fixture',
+                  permissions: ['read', 'message', 'manage'],
+                }
+              : {}),
+          }
+        else
+          json = {
+            authenticated,
+            ...(authenticated
+              ? {
+                  deviceId: 'fixture-device',
+                  user: { id: 'fixture-user', username: 'fixture', platformRole: 'user' },
+                  workspace: { id: 'fixture-workspace', label: 'Fixture' },
+                }
+              : {}),
+          }
+      } else if (path === api + '/auth/login' && req.method() === 'POST') {
+        assert.deepEqual(req.postDataJSON(), {
+          username: 'fixture',
+          password: 'synthetic-fixture',
+          remember: true,
+        })
+        authenticated = true
+        json = { authenticated: true }
+      } else if (path === api + '/auth/logout' && req.method() === 'POST') {
+        authenticated = false
+        json = { authenticated: false }
+      } else if (!authenticated) {
+        await route.fulfill({ status: 401, json: { detail: 'Not authenticated' } })
+        return
+      } else if (mode === 'local' && path === api + '/state') json = state
+      else if (mode === 'local' && path === api + '/threads')
+        json = {
+          threads: [a, b].filter(
+            (r) => !url.searchParams.get('search') || r.title.includes(url.searchParams.get('search')),
+          ),
+          nextCursor: null,
+        }
+      else if (mode === 'central' && path === api + '/targets') json = { items: targets }
+      else if (mode === 'central' && path === api + '/threads') {
+        json = {
+          items: targets.map((t) => ({
+            targetId: t.id,
+            label: t.label,
+            available: true,
+            page: {
+              targetId: t.id,
+              epoch: versions[t.id].epoch,
+              loadedIds: ['shared'],
+              loadedComplete: true,
+              nextCursor: t.id === 'west' ? 'older' : null,
+              threads: (t.id === 'west' && omitWestPage ? [] : [t.id === 'east' ? a : b]).filter(
+                (r) => !url.searchParams.get('search') || r.title.includes(url.searchParams.get('search')),
+              ),
+            },
+          })),
+        }
+      } else if (mode === 'central' && /\/pending$/.test(path)) {
+        const target = path.split('/')[4]
+        json = {
+          targetId: target,
+          epoch: versions[target].epoch,
+          revision: 1,
+          complete: true,
+          items:
+            target === 'west'
+              ? [
+                  {
+                    threadId: 'shared',
+                    title: b.title,
+                    pendingKeys: b.pendingKeys,
+                    pendingCount: 1,
+                    pendingUncertain: false,
+                    attached: true,
+                    blockingAttention: true,
+                  },
+                ]
+              : [],
+        }
+      } else if (path.endsWith('/transcript')) {
+        const target = mode === 'local' ? null : path.split('/')[4]
+        const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
+        const name = mode === 'local' ? (id === 'a' ? 'A' : 'B') : target === 'east' ? 'A' : 'B'
+        json = {
+          turns: [
+            {
+              id: 'turn',
+              status: 'completed',
+              items: [{ id: 'reply', type: 'agentMessage', text: '项目 ' + name + ' 最近消息' }],
+            },
+          ],
+          nextCursor: null,
+          ...(target ? { targetId: target, epoch: versions[target].epoch, threadId: id } : {}),
+        }
+      } else {
+        await route.fulfill({ status: 404, json: { detail: 'Fixture endpoint unavailable' } })
+        return
+      }
+      await route.fulfill({ json })
+    })
+    await page.goto(origin)
+    await page.getByLabel('用户名', { exact: true }).fill('fixture')
+    await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture')
+    await page.getByRole('button', { name: '登录', exact: true }).click()
+    await page.getByRole('button', { name: /项目 A/ }).click()
+    await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    await page.getByRole('button', { name: /项目 B/ }).click()
+    await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
+    await page.getByRole('button', { name: /项目 A/ }).click()
+    await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    await page.getByLabel('搜索会话').fill('项目 A')
+    await page.getByRole('button', { name: '搜索', exact: true }).click()
+    await page.getByRole('button', { name: /项目 B/ }).waitFor({ state: 'detached' })
+    await page
+      .getByRole('region', { name: '待处理交互' })
+      .getByText(/项目 B/)
+      .waitFor()
+    assert.deepEqual(writes, [api + '/auth/login'])
+    if (mode === 'local') assert.ok(!reads.some((path) => path.includes('/targets/')))
+    else {
+      assert.ok(reads.includes('/api/v2/targets/east/threads/shared/transcript'))
+      assert.ok(reads.includes('/api/v2/targets/west/threads/shared/transcript'))
+      assert.ok(reads.includes('/api/v2/targets/west/pending'))
+      omitWestPage = true
+      await page.getByLabel('搜索会话').fill('')
+      const reloaded = page.waitForResponse((response) => {
+        const url = new URL(response.url())
+        return url.pathname === '/api/v2/threads' && url.searchParams.get('search') === ''
+      })
+      await page.getByRole('button', { name: '搜索', exact: true }).click()
+      await reloaded
+      await page
+        .getByRole('region', { name: '待处理交互' })
+        .getByText(/项目 B/)
+        .waitFor()
+      assert.equal(await page.getByRole('button', { name: /项目 B/ }).count(), 0)
+    }
+    await page.getByRole('button', { name: '退出登录' }).click()
+    await page.getByRole('heading', { name: '登录工作台' }).waitFor()
+    assert.deepEqual(writes, [api + '/auth/login', api + '/auth/logout'])
+    await page.close()
+    console.log('PASS shared reader: ' + mode)
+  }
+} finally {
+  await browser.close()
+  server.close()
+}

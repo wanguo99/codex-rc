@@ -1,11 +1,31 @@
 import type { components } from './generated-api'
 
-import type { ThreadSummary, State, ThreadDetail, Turn, Pending } from './domain/session'
+import type { ThreadSummary, State, ThreadDetail, Turn, Pending, HistoryPage } from './domain/session'
 export * from './domain/session'
 
 export type WireState = components['schemas']['StateResponse']
 export type WireThread = components['schemas']['ThreadSummary']
 export type WireDetail = components['schemas']['ThreadDetail']
+export function normalizeHistoryPage(wire: components['schemas']['TranscriptPage']): HistoryPage {
+  if (
+    !Array.isArray(wire?.turns) ||
+    wire.turns.some(
+      (turn) =>
+        typeof turn.id !== 'string' ||
+        !Array.isArray(turn.items) ||
+        turn.items.some((item) => typeof item.id !== 'string' || typeof item.type !== 'string'),
+    ) ||
+    (wire.nextCursor != null && typeof wire.nextCursor !== 'string')
+  )
+    throw new Error('会话消息格式不兼容。')
+  return {
+    turns: wire.turns.map((turn) => ({
+      ...turn,
+      status: typeof turn.status === 'string' ? turn.status : 'unknown',
+    })) as Turn[],
+    nextCursor: wire.nextCursor ?? null,
+  }
+}
 export function normalizeThread(wire: WireThread): ThreadSummary {
   if (
     !wire ||

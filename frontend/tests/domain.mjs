@@ -51,3 +51,43 @@ test('unknown and unconfirmed operations continue blocking until explicitly reso
   assert.equal(operationBlocked([{ state: 'confirmed' }], null), false)
   assert.equal(operationBlocked([], 'lost-operation'), true)
 })
+
+test('deployment discovery validates versions and legacy Local only from confirmed markers', async (t) => {
+  const { discoverDeployment, DeploymentIncompatible } = await import('../src/adapters/deployment.ts')
+  const calls = []
+  let replies = {}
+  const mock = t.mock.method(globalThis, 'fetch', async (path, options) => {
+    calls.push([path, options.credentials])
+    const value = replies[path]
+    return value === undefined
+      ? new Response(null, { status: 404 })
+      : value instanceof Response
+        ? value
+        : Response.json(value)
+  })
+  const signal = new AbortController().signal
+  replies = { '/api/deployment': { mode: 'central', apiVersion: 2 } }
+  assert.equal(await discoverDeployment(signal), 'central')
+  replies = { '/api/deployment': { mode: 'central', apiVersion: 1 } }
+  await assert.rejects(discoverDeployment(signal), DeploymentIncompatible)
+  replies = { '/api/v2/deployment': { mode: 'central', apiVersion: 2 } }
+  assert.equal(await discoverDeployment(signal), 'central')
+  replies = {
+    '/api/health': { service: 'codex-rc', status: 'ok' },
+    '/api/v1/auth/session': { authenticated: false, authMode: 'token' },
+  }
+  calls.length = 0
+  assert.equal(await discoverDeployment(signal), 'local')
+  assert.deepEqual(
+    calls.slice(1).map(([, credentials]) => credentials),
+    ['omit', 'omit', 'omit'],
+  )
+  replies = {
+    '/api/health': { service: 'codex-rc', status: 'ok' },
+    '/api/v1/auth/session': { authenticated: false, authMode: 'password' },
+  }
+  await assert.rejects(discoverDeployment(signal), DeploymentIncompatible)
+  replies = { '/api/deployment': new Response('Gateway', { status: 502 }) }
+  await assert.rejects(discoverDeployment(signal), (e) => !(e instanceof DeploymentIncompatible))
+  mock.mock.restore()
+})

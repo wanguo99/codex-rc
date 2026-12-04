@@ -66,6 +66,24 @@ class CatalogView(BaseModel):
     items: list[CatalogGroup]
 
 
+class PendingThreadSummary(BaseModel):
+    threadId: str
+    title: str
+    pendingKeys: list[str]
+    pendingCount: int
+    pendingUncertain: bool
+    attached: bool
+    blockingAttention: bool | None
+
+
+class PendingIndex(BaseModel):
+    targetId: str
+    epoch: str
+    revision: int
+    complete: bool
+    items: list[PendingThreadSummary]
+
+
 class TargetTranscript(TranscriptPage):
     targetId: str
     threadId: str
@@ -252,6 +270,45 @@ def install_catalog_routes(app, connections, require, key):
         archived: bool = False,
     ):
         return await page(require(request), target_id, cursor, search.strip(), archived)
+
+    @app.get("/api/v2/targets/{target_id}/pending", response_model=PendingIndex)
+    async def pending_index(target_id: str, request: Request):
+        """Read the synchronized activity index independently of catalog queries."""
+        async with read(require(request), target_id) as entry:
+            manager = entry.manager
+            snapshot = manager.state()
+            items = []
+            for summary in snapshot["threads"]:
+                ident = summary["id"]
+                state = manager.states.get(ident)
+                if (
+                    state is None
+                    or ident not in manager.verified
+                    or not manager.eligible(state.metadata)
+                    or state.metadata.get("ephemeral")
+                    or not (
+                        summary["needsAttention"] or summary["pendingCount"] or summary["pendingUncertain"]
+                    )
+                ):
+                    continue
+                items.append(
+                    {
+                        "threadId": ident,
+                        "title": summary["title"],
+                        "pendingKeys": summary["pendingKeys"],
+                        "pendingCount": summary["pendingCount"],
+                        "pendingUncertain": summary["pendingUncertain"],
+                        "attached": summary["attached"],
+                        "blockingAttention": summary["blockingAttention"],
+                    }
+                )
+            return {
+                "targetId": target_id,
+                "epoch": manager.epoch,
+                "revision": manager.last_seq,
+                "complete": bool(snapshot["connected"]),
+                "items": items,
+            }
 
     @app.get("/api/v2/threads", response_model=CatalogView)
     async def all_threads(request: Request, search: str = Query("", max_length=160), archived: bool = False):

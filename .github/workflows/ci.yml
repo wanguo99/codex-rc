@@ -42,3 +42,7 @@ jobs:
       - run: npm --prefix frontend run test:browser
         env:
           PLAYWRIGHT_BROWSER: webkit
+      - run: npm --prefix frontend run build
+        env:
+          VITE_UNIFIED_PREVIEW: '1'
+      - run: npm --prefix frontend run test:workspace

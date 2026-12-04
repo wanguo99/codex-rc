@@ -649,6 +649,19 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         catalog = (await self.a.get("/api/v2/targets/" + alpha + "/threads")).json()
         self.assertTrue(catalog["threads"][0]["needsAttention"])
         self.assertEqual(catalog["threads"][0]["pendingKeys"], [key])
+        # An unrelated search cannot hide requests from the independent index.
+        for target, expected_key, epoch in zip(self.ids, (key, other_key), epochs):
+            base = "/api/v2/targets/" + target
+            response = await self.a.get(base + "/pending")
+            self.assertEqual(response.status_code, 200)
+            index = response.json()
+            self.assertTrue(index["complete"])
+            self.assertEqual(index["targetId"], target)
+            self.assertEqual(index["epoch"], epoch)
+            self.assertEqual(index["items"][0]["threadId"], T)
+            self.assertEqual(index["items"][0]["pendingKeys"], [expected_key])
+            self.assertNotIn("command", index["items"][0])
+            self.assertEqual((await self.b.get(base + "/pending")).status_code, 404)
         url = bases[0] + "/interactions/" + key + "/responses"
         body = {"connectionEpoch": epochs[0], "operationId": str(uuid4()), "choice": "decline"}
         self.assertEqual((await self.b.post(url, json=body)).status_code, 404)
