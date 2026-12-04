@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import type { Item } from './types'
+import { computed, ref, onBeforeUnmount } from 'vue'
+import type { Item, ItemContentPage } from './types'
 import MessageContent from './MessageContent.vue'
 import MessageTimestamp from './MessageTimestamp.vue'
 import { copyText } from './markdown'
@@ -15,6 +15,7 @@ const props = defineProps<{
   actualModel?: string | null
   match?: boolean
   messageAnchor?: string
+  loadContent?: (field: 'text' | 'output', offset: number, signal: AbortSignal) => Promise<ItemContentPage>
 }>()
 const copied = ref(false)
 const labels: Record<string, string> = {
@@ -38,19 +39,28 @@ const extra = ref<Record<string, { text: string; nextOffset: number | null }>>({
 const shownText = computed(() => extra.value.text?.text ?? props.item.text ?? '')
 const shownOutput = computed(() => extra.value.output?.text ?? props.item.output ?? '')
 const diffLines = computed(() => shownOutput.value.split('\n'))
+let contentRequest: AbortController | undefined
+onBeforeUnmount(() => contentRequest?.abort())
 async function more(field: 'text' | 'output') {
-  if (!props.threadId || !props.turnId || loading.value) return
+  if ((!props.loadContent && (!props.threadId || !props.turnId)) || loading.value) return
   loading.value = true
+  const ctl = (contentRequest = new AbortController())
   contentError.value = ''
   try {
     const prior = extra.value[field]
     const offset = prior?.nextOffset ?? 0
-    const r = await request<{ text: string; nextOffset: number | null }>(
-      `${props.threadApiBase ?? `/api/v1/threads/${encodeURIComponent(props.threadId)}`}/items/${encodeURIComponent(props.item.id)}?turnId=${encodeURIComponent(props.turnId)}&field=${field}&offset=${offset}${props.archived ? '&archived=true' : ''}`,
-    )
+    const r = props.loadContent
+      ? await props.loadContent(field, offset, ctl.signal)
+      : await request<{ text: string; nextOffset: number | null }>(
+          `${props.threadApiBase ?? `/api/v1/threads/${encodeURIComponent(props.threadId!)}`}/items/${encodeURIComponent(props.item.id)}?turnId=${encodeURIComponent(props.turnId!)}&field=${field}&offset=${offset}${props.archived ? '&archived=true' : ''}`,
+          undefined,
+          'GET',
+          ctl.signal,
+        )
+    if (ctl.signal.aborted) return
     extra.value[field] = { text: (prior?.text ?? '') + r.text, nextOffset: r.nextOffset }
   } catch (e) {
-    contentError.value = (e as Error).message
+    if (!ctl.signal.aborted) contentError.value = (e as Error).message
   } finally {
     loading.value = false
   }
@@ -58,6 +68,7 @@ async function more(field: 'text' | 'output') {
 function canMore(field: 'text' | 'output') {
   return (
     props.item.status !== 'inProgress' &&
+    (!!props.loadContent || (!!props.threadId && !!props.turnId)) &&
     Boolean(field === 'text' ? props.item.truncatedText : props.item.truncatedOutput) &&
     (!extra.value[field] || extra.value[field].nextOffset !== null)
   )

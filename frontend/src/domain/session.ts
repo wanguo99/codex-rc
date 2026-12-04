@@ -116,6 +116,14 @@ export interface HistoryPage {
   nextCursor: string | null
 }
 
+export interface ActivityPage {
+  items: Item[]
+  nextCursor: string | null
+}
+export interface ItemContentPage {
+  text: string
+  nextOffset: number | null
+}
 export interface TokenBreakdown {
   totalTokens?: number
   inputTokens?: number

@@ -241,19 +241,52 @@ try {
                 ]
               : [],
         }
+      } else if (path.endsWith('/activity')) {
+        json = {
+          items: [
+            {
+              id: 'command',
+              type: 'commandExecution',
+              text: '合成执行记录',
+              output: 'fixture output',
+              status: 'completed',
+              truncatedOutput: true,
+            },
+          ],
+          nextCursor: null,
+        }
+      } else if (path.endsWith('/items/command')) {
+        assert.equal(url.searchParams.get('turnId'), 'turn')
+        assert.equal(url.searchParams.get('field'), 'output')
+        json = { text: '完整合成输出', nextOffset: null }
       } else if (path.endsWith('/transcript')) {
         const target = mode === 'local' ? null : path.split('/')[4]
         const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
         const name = mode === 'local' ? (id === 'a' ? 'A' : 'B') : target === 'east' ? 'A' : 'B'
+        const earlier = url.searchParams.get('cursor') === 'older-messages'
         json = {
           turns: [
             {
-              id: 'turn',
+              id: earlier ? 'earlier-turn' : 'turn',
               status: 'completed',
-              items: [{ id: 'reply', type: 'agentMessage', text: '项目 ' + name + ' 最近消息' }],
+              hasActivity: !earlier,
+              items: earlier
+                ? Array.from({ length: 10 }, (_, i) => ({
+                    id: 'old-' + i,
+                    type: 'agentMessage',
+                    text: '历史消息 ' + name + ' ' + i,
+                  }))
+                : [
+                    ...Array.from({ length: 10 }, (_, i) => ({
+                      id: 'recent-' + i,
+                      type: 'agentMessage',
+                      text: '最新片段 ' + name + ' ' + i + '。'.repeat(100),
+                    })),
+                    { id: 'reply', type: 'agentMessage', text: '项目 ' + name + ' 最近消息' },
+                  ],
             },
           ],
-          nextCursor: null,
+          nextCursor: earlier ? null : 'older-messages',
           ...(target ? { targetId: target, epoch: versions[target].epoch, threadId: id } : {}),
         }
       } else {
@@ -298,10 +331,38 @@ try {
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.locator('.reader-row').filter({ hasText: '项目 A' }).click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    assert.equal(await page.getByText('历史消息 A 0', { exact: true }).count(), 0)
+    assert.ok(!reads.some((path) => path.endsWith('/activity')))
+    await page.getByRole('button', { name: /查看本轮执行记录/ }).click()
+    await page.getByText('合成执行记录', { exact: true }).first().waitFor()
+    await page.getByRole('button', { name: '加载更多输出', exact: true }).click()
+    await page.locator('.tool-item summary').click()
+    await page.getByText('完整合成输出', { exact: true }).waitFor()
+    await page.getByRole('button', { name: /收起执行记录/ }).click()
+    await page.locator('.reader-transcript').evaluate((element) => {
+      element.scrollTop = element.scrollHeight
+    })
+    const latest = page.locator('.reader-transcript .bubble').filter({ hasText: '项目 A 最近消息' })
+    const anchorBefore = (await latest.boundingBox()).y
+    await page
+      .getByRole('button', { name: '加载更早消息', exact: true })
+      .evaluate((element) => element.click())
+    await page.getByText('历史消息 A 0', { exact: true }).waitFor()
+    await page.waitForFunction(
+      (y) =>
+        Math.abs(
+          [...document.querySelectorAll('.reader-transcript .bubble')]
+            .find((node) => node.textContent.trim() === '项目 A 最近消息')
+            ?.getBoundingClientRect().y - y,
+        ) < 8,
+      anchorBefore,
+    )
+    assert.equal(await latest.count(), 1)
     await page.locator('.reader-row').filter({ hasText: '项目 B' }).click()
     await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
     await page.locator('.reader-row').filter({ hasText: '项目 A' }).click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    assert.equal(await page.getByText('历史消息 A 0', { exact: true }).count(), 0)
     await page.getByLabel('搜索会话').fill('项目 A')
     await page.getByRole('button', { name: '搜索', exact: true }).click()
     await page.locator('.reader-row').filter({ hasText: '项目 B' }).waitFor({ state: 'detached' })

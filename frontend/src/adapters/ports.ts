@@ -6,7 +6,7 @@ import type {
 } from '../domain/environment'
 import type { IdentityContext, SessionRef, EnvironmentScope, EnvironmentVersions } from '../domain/scope'
 import type { PreferencePort } from '../domain/preferences'
-import type { HistoryPage } from '../domain/session'
+import type { HistoryPage, ActivityPage, ItemContentPage } from '../domain/session'
 
 export type AuthState = {
   authenticated: boolean
@@ -46,7 +46,24 @@ export interface WorkspaceReader extends PreferencePort {
     cursor: string,
     signal: AbortSignal,
   ): Promise<CatalogPage>
-  readTranscript(ref: SessionRef, query: { archived: boolean }, signal: AbortSignal): Promise<HistoryPage>
+  readTranscript(
+    ref: SessionRef,
+    query: { archived: boolean; cursor?: string },
+    signal: AbortSignal,
+  ): Promise<HistoryPage>
+  readActivity(
+    ref: SessionRef,
+    turnId: string,
+    query: { archived: boolean; cursor?: string },
+    signal: AbortSignal,
+  ): Promise<ActivityPage>
+  readItemContent(
+    ref: SessionRef,
+    turnId: string,
+    itemId: string,
+    query: { archived: boolean; field: 'text' | 'output'; offset: number },
+    signal: AbortSignal,
+  ): Promise<ItemContentPage>
   readPendingIndex(scope: EnvironmentScope, signal: AbortSignal): Promise<PendingIndexSnapshot>
   subscribe(identity: IdentityContext, listener: (event: WorkspaceEvent) => void): () => void
 }

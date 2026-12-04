@@ -6453,6 +6453,7 @@ export interface operations {
         turnId: string
         field?: string
         offset?: number
+        archived?: boolean
       }
       header?: never
       path: {
@@ -8062,6 +8063,7 @@ export interface operations {
         cursor?: string | null
         limit?: number
         view?: 'all' | 'messages'
+        archived?: boolean
       }
       header?: never
       path: {
@@ -8291,6 +8293,7 @@ export interface operations {
       query?: {
         cursor?: string | null
         limit?: number
+        archived?: boolean
       }
       header?: never
       path: {

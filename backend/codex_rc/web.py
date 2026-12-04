@@ -789,10 +789,11 @@ def create_app(
         turnId: str = Query(min_length=1, max_length=128),
         field: str = Query(default="text", pattern="^(text|output)$"),
         offset: int = Query(default=0, ge=0, le=10000000),
+        archived: bool = False,
     ):
         identity = require_auth(request)
         async with read_slot(identity, ident):
-            return await manager.item_content(ident, turnId, item_id, field, offset)
+            return await manager.item_content(ident, turnId, item_id, field, offset, archived=archived)
 
     @app.get("/api/v1/threads/{ident}/queue", response_model=QueueResponse, response_model_exclude_unset=True)
     async def list_queue(ident: str, request: Request):
@@ -957,10 +958,11 @@ def create_app(
         cursor: str | None = Query(default=None, max_length=8192),
         limit: int = Query(default=TRANSCRIPT_PAGE_SIZE, ge=1, le=TRANSCRIPT_MAX_PAGE_SIZE),
         view: Literal["all", "messages"] = "all",
+        archived: bool = False,
     ):
         identity = require_auth(request)
         async with read_slot(identity, ident):
-            return await manager.transcript(ident, cursor, limit, view)
+            return await manager.transcript(ident, cursor, limit, view, archived=archived)
 
     @app.get("/api/v1/threads/{ident}/turns/{turn_id}/activity", response_model=ActivityPage)
     async def turn_activity(
@@ -969,10 +971,11 @@ def create_app(
         request: Request,
         cursor: str | None = Query(default=None, max_length=8192),
         limit: int = Query(default=TRANSCRIPT_PAGE_SIZE, ge=1, le=TRANSCRIPT_MAX_PAGE_SIZE),
+        archived: bool = False,
     ):
         identity = require_auth(request)
         async with read_slot(identity, ident):
-            return await manager.turn_activity(ident, turn_id, cursor, limit)
+            return await manager.turn_activity(ident, turn_id, cursor, limit, archived=archived)
 
     @app.get("/api/v1/threads/{ident}/interactions", response_model=InteractionsResponse)
     @app.get("/api/threads/{ident}/requests")

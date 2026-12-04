@@ -1,0 +1,128 @@
+import { nextTick, onBeforeUnmount, ref, type Ref } from 'vue'
+import type { WorkspaceReader } from '../adapters/ports'
+import type { SessionRef } from '../domain/scope'
+import { sessionKey } from '../domain/scope'
+import type { HistoryPage } from '../domain/session'
+import { mergeLive, mergePages } from '../transcript'
+import { ApiError } from '../api'
+
+const key = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.threadId)
+
+/** One reader owns the scroll position, cursor and cancellation for its selected session. */
+export function useTranscriptReader(
+  adapter: WorkspaceReader,
+  archived: Ref<boolean>,
+  verified: (signal: AbortSignal) => Promise<boolean>,
+  expired: () => void,
+  onSeen: (ref: SessionRef) => void,
+) {
+  const selected = ref<SessionRef | null>(null)
+  const transcript = ref<HistoryPage | null>(null)
+  const chat = ref<HTMLElement | null>(null)
+  const error = ref('')
+  const busy = ref(false)
+  const following = ref(true)
+  let request: AbortController | undefined
+  let lifetime = new AbortController()
+  let previousTop = 0
+  let adjusting = false
+
+  function reset() {
+    request?.abort()
+    request = undefined
+    lifetime.abort()
+    lifetime = new AbortController()
+    selected.value = null
+    transcript.value = null
+    busy.value = false
+    following.value = true
+    error.value = ''
+    previousTop = 0
+  }
+  const atLatest = () =>
+    !chat.value || chat.value.scrollHeight - chat.value.clientHeight - chat.value.scrollTop < 40
+  function current(ref: SessionRef, signal: AbortSignal) {
+    return !signal.aborted && !!selected.value && key(selected.value) === key(ref)
+  }
+  async function load(ref: SessionRef, kind: 'open' | 'latest' | 'older') {
+    if (kind === 'open') {
+      reset()
+      selected.value = { target: ref.target, epoch: ref.epoch, threadId: ref.threadId }
+    } else if (busy.value || !selected.value || key(selected.value) !== key(ref)) return
+    if (kind === 'latest' && transcript.value && (!following.value || !atLatest())) return
+    const cursor = kind === 'older' ? transcript.value?.nextCursor : undefined
+    if (kind === 'older' && !cursor) return
+    const ctl = (request = new AbortController())
+    const signal = AbortSignal.any([ctl.signal, lifetime.signal])
+    const archivedView = archived.value
+    busy.value = true
+    error.value = ''
+    if (kind === 'older') following.value = false
+    try {
+      const page = await adapter.readTranscript(
+        ref,
+        { archived: archivedView, ...(cursor ? { cursor } : {}) },
+        signal,
+      )
+      if (!current(ref, signal) || !(await verified(signal)) || !current(ref, signal)) return
+      if (cursor && page.nextCursor === cursor) throw new Error('历史分页游标未推进。')
+      if (kind === 'latest' && transcript.value && (!following.value || !atLatest())) return
+      const element = chat.value
+      const height = element?.scrollHeight ?? 0
+      const top = element?.scrollTop ?? 0
+      const priorAnchor = element?.style.overflowAnchor ?? ''
+      adjusting = true
+      if (element) element.style.overflowAnchor = 'none'
+      try {
+        if (kind === 'older' && transcript.value)
+          transcript.value = { ...page, turns: mergePages(page.turns, transcript.value.turns) }
+        else if (kind === 'latest' && transcript.value) {
+          const merged = page.turns.length ? mergeLive(transcript.value.turns, page.turns) : null
+          transcript.value = merged ? { ...transcript.value, turns: merged } : page
+        } else transcript.value = page
+        await nextTick()
+        if (current(ref, signal) && element && chat.value === element) {
+          element.scrollTop = kind === 'older' ? top + element.scrollHeight - height : element.scrollHeight
+          previousTop = element.scrollTop
+        }
+      } finally {
+        if (element) element.style.overflowAnchor = priorAnchor
+        adjusting = false
+      }
+      if (kind !== 'older' && current(ref, signal) && atLatest()) onSeen(ref)
+    } catch (e) {
+      if (!current(ref, signal)) return
+      if (e instanceof ApiError && [401, 403].includes(e.status)) expired()
+      else error.value = (e as Error).message
+    } finally {
+      if (request === ctl) {
+        request = undefined
+        busy.value = false
+      }
+    }
+  }
+  function older() {
+    if (selected.value) void load(selected.value, 'older')
+  }
+  function scroll() {
+    if (!chat.value || adjusting) return
+    const top = chat.value.scrollTop
+    following.value = atLatest()
+    if (!following.value && top < previousTop && top < 40) older()
+    previousTop = top
+  }
+  async function scopedRead<T>(
+    ref: SessionRef,
+    signal: AbortSignal,
+    read: (signal: AbortSignal) => Promise<T>,
+  ) {
+    const scopedSignal = AbortSignal.any([signal, lifetime.signal])
+    if (!current(ref, scopedSignal)) throw new Error('会话已切换。')
+    const result = await read(scopedSignal)
+    if (!current(ref, scopedSignal) || !(await verified(scopedSignal)) || !current(ref, scopedSignal))
+      throw new Error('会话连接已变化。')
+    return result
+  }
+  onBeforeUnmount(reset)
+  return { selected, transcript, chat, error, busy, following, load, reset, older, scroll, scopedRead }
+}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { WorkspaceReader, PendingIndexSnapshot, WorkspaceEvent } from '../adapters/ports'
 import type { CatalogPage, EnvironmentCatalogResult, EnvironmentSummary } from '../domain/environment'
 import {
@@ -10,8 +10,11 @@ import {
   type EnvironmentVersions,
   type SessionRef,
 } from '../domain/scope'
-import type { HistoryPage } from '../domain/session'
 import ChatItem from '../ChatItem.vue'
+import TurnActivity from '../TurnActivity.vue'
+import TranscriptBlock from '../TranscriptBlock.vue'
+import { transcriptBlocks, recordCount, VIRTUALIZE_AFTER } from '../transcript'
+import { useTranscriptReader } from './transcriptStore'
 import { ApiError } from '../api'
 import { filterAndSortRows, sections, type Filter } from '../domain/catalog'
 import { SORT_OPTIONS, type SortMode } from '../sessionSorting'
@@ -30,8 +33,6 @@ const environments = ref<EnvironmentSummary[]>([])
 const catalog = ref<EnvironmentCatalogResult[]>([])
 const pending = ref<PendingIndexSnapshot[]>([])
 const versions = ref<EnvironmentVersions | null>(null)
-const selected = ref<SessionRef | null>(null)
-const transcript = ref<HistoryPage | null>(null)
 const search = ref('')
 const query = ref('')
 const filter = ref<Filter>('all')
@@ -70,11 +71,12 @@ const loading = ref(true)
 const refreshing = ref(false)
 const environmentLoaded = ref(false)
 const error = ref('')
-const transcriptError = ref('')
-const chat = ref<HTMLElement | null>(null)
+const reader = useTranscriptReader(props.adapter, archived, verified, expire, markSeen)
+const { selected, transcript, chat, error: transcriptError, busy: transcriptBusy } = reader
+const blocks = computed(() => transcriptBlocks(transcript.value?.turns ?? []))
+const virtualize = computed(() => recordCount(transcript.value?.turns ?? []) > VIRTUALIZE_AFTER)
 let active = true
 let refreshScope: AbortController | undefined
-let chatScope: AbortController | undefined
 let refreshTimer: number | undefined
 let interval: number | undefined
 let unsubscribe: (() => void) | undefined
@@ -305,9 +307,7 @@ watch(
 watch(
   archived,
   () => {
-    chatScope?.abort()
-    selected.value = null
-    transcript.value = null
+    reader.reset()
   },
   { flush: 'sync' },
 )
@@ -349,7 +349,7 @@ function expire() {
   if (!active) return
   active = false
   refreshScope?.abort()
-  chatScope?.abort()
+  reader.reset()
   unsubscribe?.()
   prefs.prune([])
   emit('expired')
@@ -371,45 +371,47 @@ function report(e: unknown) {
   if (e instanceof ApiError && [401, 403].includes(e.status)) expire()
   else error.value = (e as Error).message
 }
-async function open(ref: SessionRef, keep = false) {
-  chatScope?.abort()
-  const ctl = (chatScope = new AbortController())
-  selected.value = { target: ref.target, epoch: ref.epoch, threadId: ref.threadId }
-  if (!keep) transcript.value = null
-  transcriptError.value = ''
-  try {
-    const page = await props.adapter.readTranscript(ref, { archived: archived.value }, ctl.signal)
-    if (!active || ctl.signal.aborted || !(await verified(ctl.signal))) return
-    transcript.value = page
-    if (!keep) {
-      await nextTick()
-      chat.value?.scrollTo(0, chat.value.scrollHeight)
-    }
-    const row = currentRow(ref)
-    if (
-      active &&
-      !ctl.signal.aborted &&
-      row &&
-      selected.value &&
-      rowKey(selected.value) === rowKey(row) &&
-      document.visibilityState === 'visible' &&
-      prefs.loaded(row) &&
-      row.thread.lastAgentVersion &&
-      prefs.data(row).seen[row.threadId] !== row.thread.lastAgentVersion &&
-      chat.value &&
-      chat.value.scrollHeight - chat.value.clientHeight - chat.value.scrollTop < 40
-    ) {
-      const version = row.thread.lastAgentVersion
-      void changePreference(row, (data) => {
-        data.seen[row.threadId] = version
-      })
-    }
-  } catch (e) {
-    if (active && !ctl.signal.aborted) {
-      if (e instanceof ApiError && [401, 403].includes(e.status)) expire()
-      else transcriptError.value = (e as Error).message
-    }
+function open(ref: SessionRef, keep = false) {
+  return reader.load(ref, keep ? 'latest' : 'open')
+}
+function markSeen(ref: SessionRef) {
+  const row = currentRow(ref)
+  if (
+    active &&
+    row &&
+    document.visibilityState === 'visible' &&
+    prefs.loaded(row) &&
+    row.thread.lastAgentVersion &&
+    prefs.data(row).seen[row.threadId] !== row.thread.lastAgentVersion
+  ) {
+    const version = row.thread.lastAgentVersion
+    void changePreference(row, (data) => {
+      data.seen[row.threadId] = version
+    })
   }
+}
+function activityLoader(ref: SessionRef, turn: string) {
+  const archivedView = archived.value
+  return (cursor: string | null, signal: AbortSignal) =>
+    reader.scopedRead(ref, signal, (scoped) =>
+      props.adapter.readActivity(
+        ref,
+        turn,
+        { archived: archivedView, ...(cursor ? { cursor } : {}) },
+        scoped,
+      ),
+    )
+}
+function contentLoader(ref: SessionRef, turn: string) {
+  const archivedView = archived.value
+  return (item: string, field: 'text' | 'output', offset: number, signal: AbortSignal) =>
+    reader.scopedRead(ref, signal, (scoped) =>
+      props.adapter.readItemContent(ref, turn, item, { archived: archivedView, field, offset }, scoped),
+    )
+}
+function itemLoader(ref: SessionRef, turn: string, item: string) {
+  const load = contentLoader(ref, turn)
+  return (field: 'text' | 'output', offset: number, signal: AbortSignal) => load(item, field, offset, signal)
 }
 async function refresh() {
   if (!active) return
@@ -542,9 +544,7 @@ async function refresh() {
     const chosen = selected.value
     if (chosen) {
       if (!allowed.has(chosen.target) || scopes.get(chosen.target)?.epoch !== chosen.epoch) {
-        chatScope?.abort()
-        selected.value = null
-        transcript.value = null
+        reader.reset()
       } else if (current.value) void open(chosen, true)
     }
   } catch (e) {
@@ -573,9 +573,7 @@ function event(event: WorkspaceEvent) {
     versions.value = event.versions
     const chosen = selected.value
     if (chosen && event.versions[chosen.target]?.epoch !== chosen.epoch) {
-      chatScope?.abort()
-      selected.value = null
-      transcript.value = null
+      reader.reset()
     }
     pending.value = pending.value.filter((index) => event.versions[index.target]?.epoch === index.epoch)
     catalog.value = catalog.value.filter(
@@ -601,7 +599,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   active = false
   refreshScope?.abort()
-  chatScope?.abort()
+  reader.reset()
   unsubscribe?.()
   clearTimeout(refreshTimer)
   clearInterval(interval)
@@ -819,11 +817,43 @@ onBeforeUnmount(() => {
       </aside>
       <section class="reader-chat" aria-label="对话">
         <h2 v-if="current">{{ current.thread.title }}</h2>
-        <div ref="chat" class="reader-transcript">
+        <div ref="chat" class="reader-transcript" @scroll.passive="reader.scroll">
           <p v-if="!selected" class="muted">选择会话查看最近消息</p>
           <p v-if="transcriptError" class="error" role="alert">{{ transcriptError }}</p>
-          <template v-for="turn in transcript?.turns ?? []" :key="turn.id">
-            <ChatItem v-for="item in turn.items" :key="item.id" :item="item" />
+          <button
+            v-if="transcript?.nextCursor"
+            class="outline"
+            :disabled="transcriptBusy"
+            @click="reader.older"
+          >
+            加载更早消息
+          </button>
+          <p v-if="transcriptBusy && !transcript" class="muted" role="status">正在读取消息…</p>
+          <template v-if="selected">
+            <TranscriptBlock
+              v-for="block in blocks"
+              :key="rowKey(selected) + block.key"
+              :root="chat"
+              :enabled="virtualize"
+              :signature="block.signature"
+            >
+              <ChatItem
+                v-for="item in block.items"
+                :key="item.id"
+                :item="item"
+                :actual-model="block.turn.actualModel"
+                :load-content="itemLoader(selected, block.turn.id, item.id)"
+              />
+              <TurnActivity
+                v-if="block.last && block.turn.hasActivity"
+                :thread-id="selected.threadId"
+                :turn-id="block.turn.id"
+                :connected="currentRowScope(selected)"
+                :archived="archived"
+                :load-page="activityLoader(selected, block.turn.id)"
+                :load-content="contentLoader(selected, block.turn.id)"
+              />
+            </TranscriptBlock>
           </template>
         </div>
         <section v-if="visiblePending.length" aria-label="待处理交互" class="reader-attention">

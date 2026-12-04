@@ -2,7 +2,7 @@
 import { onBeforeUnmount, ref } from 'vue'
 import ChatItem from './ChatItem.vue'
 import { request } from './api'
-import type { Item } from './types'
+import type { Item, ActivityPage, ItemContentPage } from './types'
 
 const props = defineProps<{
   archived?: boolean
@@ -13,6 +13,13 @@ const props = defineProps<{
   connected: boolean
   summary?: boolean
   cachedCount?: number | null
+  loadPage?: (cursor: string | null, signal: AbortSignal) => Promise<ActivityPage>
+  loadContent?: (
+    itemId: string,
+    field: 'text' | 'output',
+    offset: number,
+    signal: AbortSignal,
+  ) => Promise<ItemContentPage>
 }>()
 const open = ref(false),
   loaded = ref(false),
@@ -34,12 +41,14 @@ async function load(earlier = false) {
     if (props.archived) params.set('archived', 'true')
     const previous = earlier ? cursor.value : null
     if (previous) params.set('cursor', previous)
-    const page = await request<{ items: Item[]; nextCursor: string | null }>(
-      `${props.threadApiBase ?? `/api/v1/threads/${encodeURIComponent(props.threadId)}`}/turns/${encodeURIComponent(props.turnId)}/activity?${params}`,
-      undefined,
-      'GET',
-      current.signal,
-    )
+    const page = props.loadPage
+      ? await props.loadPage(previous, current.signal)
+      : await request<{ items: Item[]; nextCursor: string | null }>(
+          `${props.threadApiBase ?? `/api/v1/threads/${encodeURIComponent(props.threadId)}`}/turns/${encodeURIComponent(props.turnId)}/activity?${params}`,
+          undefined,
+          'GET',
+          current.signal,
+        )
     if (current.signal.aborted) return
     if (previous && page.nextCursor === previous) throw new Error('执行记录分页游标未推进。')
     const merged = new Map<string, Item>()
@@ -90,6 +99,9 @@ function toggle() {
           :archived="archived"
           :turn-id="turnId"
           :time="time"
+          :load-content="
+            loadContent ? (field, offset, signal) => loadContent!(item.id, field, offset, signal) : undefined
+          "
         />
       </template>
       <button class="outline activity-toggle" :aria-expanded="open" @click="toggle">

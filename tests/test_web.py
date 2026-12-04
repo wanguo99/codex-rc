@@ -434,7 +434,9 @@ class WebTests(unittest.TestCase):
         self.assertEqual(
             self.client.get(path + "?cursor=fixture&limit=30").json(), {"turns": [], "nextCursor": "next"}
         )
-        self.manager.transcript.assert_awaited_once_with("test", "fixture", 30, "all")
+        self.manager.transcript.assert_awaited_once_with("test", "fixture", 30, "all", archived=False)
+        self.assertEqual(self.client.get(path + "?view=messages&archived=true").status_code, 200)
+        self.manager.transcript.assert_awaited_with("test", None, 30, "messages", archived=True)
 
     def test_blank_thread_history_and_read_error_contract(self):
         from codex_rc.rpc import RpcError
@@ -465,10 +467,20 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.client.get(path + "?limit=51").status_code, 422)
         self.assertEqual(self.client.get("/api/v1/threads/test/transcript?view=unknown").status_code, 422)
         self.assertEqual(self.client.get("/api/v1/threads/test/transcript?view=messages").status_code, 200)
-        self.manager.transcript.assert_awaited_once_with("test", None, 30, "messages")
+        self.manager.transcript.assert_awaited_once_with("test", None, 30, "messages", archived=False)
         self.manager.turn_activity.assert_not_awaited()
         self.assertEqual(self.client.get(path).status_code, 200)
-        self.manager.turn_activity.assert_awaited_once_with("test", "fixture", None, 30)
+        self.manager.turn_activity.assert_awaited_once_with("test", "fixture", None, 30, archived=False)
+        self.assertEqual(self.client.get(path + "?archived=true").status_code, 200)
+        self.manager.turn_activity.assert_awaited_with("test", "fixture", None, 30, archived=True)
+        self.manager.item_content = AsyncMock(
+            return_value={"text": "fixture", "nextOffset": None, "totalLength": 7}
+        )
+        item_path = "/api/v1/threads/test/items/fixture?turnId=turn&archived=true"
+        self.assertEqual(self.client.get(item_path).status_code, 200)
+        self.manager.item_content.assert_awaited_once_with(
+            "test", "turn", "fixture", "text", 0, archived=True
+        )
 
     def test_saved_list_and_resume_are_authenticated(self):
         self.manager.saved_threads = AsyncMock(return_value={"threads": [], "nextCursor": None})

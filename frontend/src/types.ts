@@ -26,6 +26,27 @@ export function normalizeHistoryPage(wire: components['schemas']['TranscriptPage
     nextCursor: wire.nextCursor ?? null,
   }
 }
+export function normalizeActivityPage(
+  wire: components['schemas']['ActivityPage'],
+): import('./domain/session').ActivityPage {
+  if (
+    !Array.isArray(wire?.items) ||
+    wire.items.some((item) => typeof item.id !== 'string' || typeof item.type !== 'string') ||
+    (wire.nextCursor != null && typeof wire.nextCursor !== 'string')
+  )
+    throw new Error('执行记录格式不兼容。')
+  return { items: wire.items, nextCursor: wire.nextCursor ?? null }
+}
+export function normalizeItemContent(
+  wire: components['schemas']['ItemContentResponse'],
+): import('./domain/session').ItemContentPage {
+  if (
+    typeof wire?.text !== 'string' ||
+    (wire.nextOffset != null && (!Number.isInteger(wire.nextOffset) || wire.nextOffset < 0))
+  )
+    throw new Error('执行记录内容格式不兼容。')
+  return { text: wire.text, nextOffset: wire.nextOffset ?? null }
+}
 export function normalizeThread(wire: WireThread): ThreadSummary {
   if (
     !wire ||

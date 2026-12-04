@@ -184,7 +184,7 @@ class HistoryLimitTests(unittest.IsolatedAsyncioTestCase):
         full = asyncio.Event()
         calls = 0
 
-        async def blocked(*_):
+        async def blocked(*_, archived=False):
             nonlocal calls
             calls += 1
             if calls == 2:

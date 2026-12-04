@@ -1,5 +1,11 @@
 import { ApiError, request, setOperationScope } from '../api'
-import { normalizeState, normalizeThread, normalizeHistoryPage } from '../types'
+import {
+  normalizeState,
+  normalizeThread,
+  normalizeHistoryPage,
+  normalizeActivityPage,
+  normalizeItemContent,
+} from '../types'
 import type { components } from '../generated-api'
 import { parseVersions, subscribeEvents } from './events'
 import type { WorkspaceReader, AuthState, LoginInput, PendingSummary, WorkspaceEvent } from './ports'
@@ -175,20 +181,65 @@ export class LocalAdapter implements WorkspaceReader {
   }
   async readTranscript(
     ref: SessionRef,
-    query: { archived: boolean },
+    query: { archived: boolean; cursor?: string },
     signal: AbortSignal,
   ): Promise<HistoryPage> {
     check(ref)
-    const page = await get<Schema<'TranscriptPage'>>(
-      '/threads/' +
-        encodeURIComponent(ref.threadId) +
-        '/transcript?view=messages&limit=30&archived=' +
-        query.archived,
+    const path = '/threads/' + encodeURIComponent(ref.threadId)
+    const params = new URLSearchParams({
+      view: 'messages',
+      limit: '30',
+      archived: String(query.archived),
+      ...(query.cursor ? { cursor: query.cursor } : {}),
+    })
+    const page = await get<Schema<'TranscriptPage'>>(path + '/transcript?' + params, signal)
+    const state = await this.state(signal)
+    if (!state.connected || state.epoch !== ref.epoch) throw new Error('会话连接已变化。')
+    return normalizeHistoryPage(page)
+  }
+  async readActivity(
+    ref: SessionRef,
+    turnId: string,
+    query: { archived: boolean; cursor?: string },
+    signal: AbortSignal,
+  ) {
+    check(ref)
+    const path = '/threads/' + encodeURIComponent(ref.threadId)
+    const params = new URLSearchParams({
+      limit: '30',
+      archived: String(query.archived),
+      ...(query.cursor ? { cursor: query.cursor } : {}),
+    })
+    const page = await get<Schema<'ActivityPage'>>(
+      path + '/turns/' + encodeURIComponent(turnId) + '/activity?' + params,
       signal,
     )
     const state = await this.state(signal)
     if (!state.connected || state.epoch !== ref.epoch) throw new Error('会话连接已变化。')
-    return normalizeHistoryPage(page)
+    return normalizeActivityPage(page)
+  }
+  async readItemContent(
+    ref: SessionRef,
+    turnId: string,
+    itemId: string,
+    query: { archived: boolean; field: 'text' | 'output'; offset: number },
+    signal: AbortSignal,
+  ) {
+    check(ref)
+    const path = '/threads/' + encodeURIComponent(ref.threadId)
+    const params = new URLSearchParams({
+      turnId,
+      archived: String(query.archived),
+      field: query.field,
+      offset: String(query.offset),
+    })
+    const page = await get<Schema<'ItemContentResponse'>>(
+      path + '/items/' + encodeURIComponent(itemId) + '?' + params,
+      signal,
+    )
+    const state = await this.state(signal)
+    if (!state.connected || state.epoch !== ref.epoch) throw new Error('会话连接已变化。')
+    return normalizeItemContent(page)
   }
   async readPendingIndex(scope: EnvironmentScope, signal: AbortSignal) {
     check(scope)

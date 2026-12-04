@@ -1,5 +1,5 @@
 import { bindCentralDevice, request } from '../api'
-import { normalizeThread, normalizeHistoryPage } from '../types'
+import { normalizeThread, normalizeHistoryPage, normalizeActivityPage, normalizeItemContent } from '../types'
 import type { components } from '../generated-central-api'
 import { parseVersions, subscribeEvents } from './events'
 import type { WorkspaceReader, AuthState, LoginInput, WorkspaceEvent } from './ports'
@@ -130,20 +130,58 @@ export class CentralAdapter implements WorkspaceReader {
   }
   async readTranscript(
     ref: SessionRef,
-    query: { archived: boolean },
+    query: { archived: boolean; cursor?: string },
     signal: AbortSignal,
   ): Promise<HistoryPage> {
-    const page = await get<Schema<'TargetTranscript'>>(
-      targetPath(ref.target) +
-        '/threads/' +
-        encodeURIComponent(ref.threadId) +
-        '/transcript?archived=' +
-        query.archived,
-      signal,
-    )
+    const path = targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
+    const params = new URLSearchParams({
+      archived: String(query.archived),
+      ...(query.cursor ? { cursor: query.cursor } : {}),
+    })
+    const page = await get<Schema<'TargetTranscript'>>(path + '/transcript?' + params, signal)
     if (page.targetId !== ref.target || page.epoch !== ref.epoch || page.threadId !== ref.threadId)
       throw new Error('会话连接已变化。')
     return normalizeHistoryPage(page)
+  }
+  async readActivity(
+    ref: SessionRef,
+    turnId: string,
+    query: { archived: boolean; cursor?: string },
+    signal: AbortSignal,
+  ) {
+    const path = targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
+    const params = new URLSearchParams({
+      limit: '30',
+      archived: String(query.archived),
+      ...(query.cursor ? { cursor: query.cursor } : {}),
+    })
+    const page = await get<Schema<'ActivityPage'>>(
+      path + '/turns/' + encodeURIComponent(turnId) + '/activity?' + params,
+      signal,
+    )
+    await this.readPendingIndex(ref, signal)
+    return normalizeActivityPage(page)
+  }
+  async readItemContent(
+    ref: SessionRef,
+    turnId: string,
+    itemId: string,
+    query: { archived: boolean; field: 'text' | 'output'; offset: number },
+    signal: AbortSignal,
+  ) {
+    const path = targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
+    const params = new URLSearchParams({
+      turnId,
+      archived: String(query.archived),
+      field: query.field,
+      offset: String(query.offset),
+    })
+    const page = await get<Schema<'ItemContentResponse'>>(
+      path + '/items/' + encodeURIComponent(itemId) + '?' + params,
+      signal,
+    )
+    await this.readPendingIndex(ref, signal)
+    return normalizeItemContent(page)
   }
   async readPendingIndex(scope: EnvironmentScope, signal: AbortSignal) {
     const response = await get<Schema<'PendingIndex'>>(targetPath(scope.target) + '/pending', signal)
