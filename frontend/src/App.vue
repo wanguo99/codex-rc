@@ -3518,7 +3518,6 @@ function queuedDone(text: string) {
                   current.activeTurnStartedAt ??
                   visibleTurns.find((turn) => turn.id === current?.activeTurnId)?.startedAt
                 "
-                :can-interrupt="canInterrupt"
               />
               <div v-for="item in currentOutgoing" :key="item.id" class="outgoing-message">
                 <ChatItem

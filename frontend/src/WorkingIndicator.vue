@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
-const props = defineProps<{ startedAt?: number | null; canInterrupt?: boolean }>()
+const props = defineProps<{ startedAt?: number | null }>()
 const now = ref(Date.now())
 let timer: number | undefined
 const elapsed = computed(() => {
@@ -28,7 +28,6 @@ onBeforeUnmount(() => clearInterval(timer))
     <span class="processing-dot" aria-hidden="true"></span>
     <span>Codex 正在处理<span v-if="!elapsed">…</span></span>
     <span v-if="elapsed" class="working-elapsed" aria-label="已运行时长">{{ elapsed }}</span>
-    <small v-if="canInterrupt" class="working-shortcut">· Esc 停止</small>
   </div>
 </template>
 <style scoped>
@@ -39,11 +38,6 @@ onBeforeUnmount(() => clearInterval(timer))
 }
 .working-elapsed {
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.working-shortcut {
-  font-size: 11px;
-  color: var(--muted);
   white-space: nowrap;
 }
 </style>

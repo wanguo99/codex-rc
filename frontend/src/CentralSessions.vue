@@ -1730,7 +1730,6 @@ onBeforeUnmount(() => {
                 selected.thread.activeTurnStartedAt ??
                 history?.turns.find((turn) => turn.id === selected?.thread.activeTurnId)?.startedAt
               "
-              :can-interrupt="selected.thread.attached && !selected.thread.pendingUncertain"
             />
             <div v-for="item in optimistic" :key="item.id" class="outgoing-message">
               <ChatItem

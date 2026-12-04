@@ -2768,6 +2768,7 @@ try {
   const timerLabel = page.locator('.working-elapsed')
   await timerLabel.waitFor()
   assert.match(await timerLabel.innerText(), /^\d+m \d+s$/)
+  assert.doesNotMatch(await page.locator('.working').innerText(), /Esc 停止/)
   const initialElapsed = await timerLabel.innerText()
   await page.waitForFunction(
     (previous) => document.querySelector('.working-elapsed')?.textContent !== previous,
@@ -3196,19 +3197,18 @@ try {
   await page.setViewportSize({ width: 1280, height: 800 })
   await assertDockAbove(page, '.local-interaction-dock', '.composer .composer-input')
   await page.setViewportSize({ width: 320, height: 700 })
+  await assertDockAbove(page, '.local-interaction-dock', '.composer .composer-input')
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-mobile-dock.png' })
 
   await page.setViewportSize({ width: 320, height: 430 })
   assert.equal(await dockEditor.evaluate((el) => el === document.activeElement), true)
-  assert.ok(
-    await page.evaluate(() => {
-      const dock = document.querySelector('.local-interaction-dock').getBoundingClientRect()
-      const input = document.querySelector('.composer textarea').getBoundingClientRect()
-      return input.top >= dock.bottom - 1 && input.bottom <= innerHeight + 1
-    }),
-    'Dock must leave input visible with a reduced keyboard viewport',
-  )
+  await page.waitForFunction(() => {
+    const dock = document.querySelector('.local-interaction-dock').getBoundingClientRect()
+    const input = document.querySelector('.composer textarea').getBoundingClientRect()
+    return input.top >= dock.bottom - 1 && input.bottom <= innerHeight + 1
+  })
+  await assertDockAbove(page, '.local-interaction-dock', '.composer .composer-input')
   await page.setViewportSize({ width: 320, height: 700 })
   await dockEditor.press('Escape')
   assert.equal(await automaticPopup.count(), 1, 'Esc in the editor must not close the independent dock')
@@ -4773,6 +4773,7 @@ try {
   const centralTimer = centralPage.locator('.working-elapsed')
   await centralTimer.waitFor()
   assert.match(await centralTimer.innerText(), /^\d+m \d+s$/)
+  assert.doesNotMatch(await centralPage.locator('.working').innerText(), /Esc 停止/)
 
   await centralPage.locator('.catalog-messages .outgoing-message').waitFor({ state: 'detached' })
   assert.equal(await centralComposer.inputValue(), '')
