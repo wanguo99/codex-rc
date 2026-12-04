@@ -1,12 +1,14 @@
 import argparse
 import logging
 import socket
+import ssl
+from pathlib import Path
 from contextlib import ExitStack, contextmanager
 
 import uvicorn
 
 from .config import Config
-from .mode import resolve_mode
+from .config_file import configuration_environment
 from .web import create_app
 from .ssh_transport import private_web_listener, SameUserHTTPProtocol
 
@@ -34,11 +36,17 @@ def main(argv=None):
     parser.add_argument(
         "--mode", choices=("local", "central"), help="Select local or central deployment explicitly."
     )
+    parser.add_argument("-c", "--config", type=Path, help="Read startup settings from a TOML file.")
+    parser.add_argument("--check", action="store_true", help="Validate settings and TLS without starting.")
     args = parser.parse_args(argv)
     try:
-        mode = resolve_mode(args.mode)
-    except ValueError as exc:
+        with configuration_environment(args.config, args.mode) as mode:
+            serve(mode, check=args.check)
+    except (ValueError, OSError) as exc:
         parser.error(str(exc))
+
+
+def serve(mode, *, check=False):
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     if mode == "central":
         from .central.config import CentralConfig
@@ -47,6 +55,11 @@ def main(argv=None):
         config = CentralConfig.from_env()
     else:
         config = Config.from_env()
+    if check:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(config.tls_cert, config.tls_key)
+        print(f"Codex RC {mode} configuration is valid.")
+        return
     options = dict(
         ssl_certfile=str(config.tls_cert),
         ssl_keyfile=str(config.tls_key),

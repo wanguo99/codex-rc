@@ -1,0 +1,45 @@
+# Codex RC — Central 启动配置模板
+# 复制到私有目录后，取消需要的配置项前面的 #，修改并保存。
+# mode 必须明确指定，其余选项留注释即可使用默认值。
+# 启动：codex-rc -c central.toml
+# 校验：codex-rc -c central.toml --check
+# 环境变量优先于普通 TOML 配置；模式冲突时拒绝启动。
+# 路径支持 ~；相对路径以本文件所在目录为基准。
+
+# ==================== 部署与监听 ====================
+# 部署模式：central（独立 Web 用户与授权 SSH 运行环境）。必填。
+# 不隐式连接中心机的 Codex Daemon。
+# mode = "central"
+
+# HTTPS 服务端口，默认 6202。仅监听回环 127.0.0.1。
+# port = 6202
+
+# 可选的额外局域网监听地址，仅接受 RFC1918 私有 IPv4。
+# 默认不启用；证书必须包含该 IP 的 SAN。
+# lan_host = "192.168.1.10"
+
+# 允许访问本服务的精确 HTTPS Origin，默认回环和 localhost（对应 port）。
+# 公网 FRP 访问时，将实际 HTTPS 来源加入数组；不要使用通配来源。
+# 配置了 lan_host 时，该 LAN 来源自动加入。
+# origins = ["https://127.0.0.1:6202", "https://localhost:6202"]
+
+# ==================== 私有目录与认证 ====================
+# 中心模式独立的账号数据库、会话密钥及其他私有数据目录。
+# 默认 ~/.config/codex-rc/central，目录必须是当前用户所有且权限 0700。
+# 需要提前通过 init-central 初始化；Web 账号与目标 SSH 认证分离。
+# config_dir = "~/.config/codex-rc/central"
+
+# ==================== HTTPS ====================
+# TLS 证书文件，默认 config_dir/tls.crt。
+# tls_cert = "~/.config/codex-rc/central/tls.crt"
+
+# TLS 私钥文件，默认 config_dir/tls.key，权限 0600。
+# tls_key = "~/.config/codex-rc/central/tls.key"
+
+# HSTS 有效期（秒），默认 0；范围 0–63072000。
+# 仅在正式可信 HTTPS 部署并确认信任链后启用，例如 31536000。
+# hsts_seconds = 0
+
+# ==================== 通知 ====================
+# Web Push 联系方式，默认不配置；需要通知时填写有效联系 URI。
+# push_contact = "mailto:rc@example.org"

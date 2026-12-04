@@ -121,7 +121,7 @@ remotePort = 6202
 
 个人工作区、手动添加 SSH 环境、连接验证与会话隔离的目标规格见[账户与运行环境设计](docs/central-account-environments.md)。
 
-中心模式必须显式指定 `--mode central`；无参数旧入口仍是 local。`CODEX_RC_MODE` 与命令行模式冲突时拒绝启动。中心模式使用当前非 root 服务账户的独立私有目录（默认 `~/.config/codex-rc/central`，可通过 `CODEX_RC_CENTRAL_DIR` 指定），从本机以交互方式初始化首个管理员：
+中心模式必须显式指定 `--mode central` 或使用包含 `mode = "central"` 的 TOML 配置文件；无参数旧入口仍是 local。配置文件、`CODEX_RC_MODE` 与命令行模式冲突时拒绝启动。中心模式使用当前非 root 服务账户的独立私有目录（默认 `~/.config/codex-rc/central`，可通过 `CODEX_RC_CENTRAL_DIR` 指定），从本机以交互方式初始化首个管理员：
 
 ```bash
 scripts/codex-rc init-central
@@ -216,6 +216,38 @@ codex resume --remote unix:// <会话ID>
 | `CODEX_RC_PORT` | 服务监听端口，local 默认 6201，central 默认 6202 |
 | `CODEX_RC_LAN_HOST` | local 受认证 TCP 模式额外监听的本机私有 IPv4，默认不启用；保留 FRP 本机回环端口 |
 | `CODEX_RC_HSTS_SECONDS` | 默认为 0（开发证书不强制 HSTS）；正式可信 HTTPS 域名部署并确认信任链后按需设置，例如 `31536000` |
+
+## TOML 启动配置
+
+可像 FRP 一样通过 `-c`（`--config`）指定一份 TOML 配置文件。Local 和 Central 各自使用独立配置；文件中的 `mode` 必填，不再需要额外传入 `--mode`：
+
+```bash
+# 复制模板到用户私有配置目录，然后取消 mode 注释，并按需启用其他配置项
+cp examples/local.toml ~/.config/codex-rc/local.toml
+cp examples/central.toml ~/.config/codex-rc/central.toml
+# 校验配置及证书/私钥是否能正常加载和匹配，不启动服务
+scripts/codex-rc -c ~/.config/codex-rc/local.toml --check
+scripts/codex-rc -c ~/.config/codex-rc/central.toml --check
+# 前台启动（已安装时可直接使用 codex-rc）
+scripts/codex-rc -c ~/.config/codex-rc/local.toml
+scripts/codex-rc -c ~/.config/codex-rc/central.toml
+```
+
+完整模板：[local.toml](examples/local.toml)、[central.toml](examples/central.toml)。模板按用途分段，所有字段均默认注释，并提供默认值及中文说明；复制后首先取消必填的 `mode` 注释，其余字段按需启用。最小配置如下（使用现有私有配置与证书）：
+
+```toml
+mode = "local" # 或 "central"，默认端口随模式改变
+port = 6201
+origins = ["https://127.0.0.1:6201", "https://localhost:6201"]
+# config_dir = "~/.config/codex-rc"
+```
+
+- 通用字段：`mode`、`port`、`config_dir`（对应各自的私有目录）、`origins`（字符串数组）、`lan_host`、`tls_cert`、`tls_key`、`hsts_seconds`、`push_contact`。
+- Local 专属：`codex_home`、`socket`、`token_file`、`account_file`、`auth_mode`、`ssh_web_socket`、`thread_allowlist`、`workspaces`（后两项为字符串数组）。
+- 普通配置的优先级为**显式环境变量 > TOML > 内置默认值**；模式必须一致，不采用覆盖规则。未知字段、模式不适用字段、格式错误及无效类型均拒绝启动。路径支持 `~`，文件中的相对路径以 TOML 文件所在目录为基准，不展开 shell 变量。
+- TOML 仅接受凭据文件路径，不接受密码、令牌或私钥内容。继续使用现有独立私有账号及会话密钥；不改变 HTTPS、会话授权及认证约束。模板不能代替首次初始化。自定义私有目录时，初始化账户仍需使用相应的 `CODEX_RC_CONFIG_DIR` 或 `CODEX_RC_CENTRAL_DIR`。
+- `python -m codex_rc -c 文件`、`codex-rc serve -c 文件` 与 `codex-rc -c 文件` 等价。`--check` 验证启动配置与 TLS 文件，不连接 Codex、初始化数据库或监听端口。已有启动参数及环境变量方式保持兼容。
+- 自定义 systemd 用户服务可在 `ExecStart` 中直接使用绝对路径 `/path/to/codex-rc -c /path/to/local.toml`；修改配置后重启对应 RC 服务即可生效。现有安装/更新/备份等管理命令仍使用原环境变量配置体系，不将 `-c` 悄悄应用到不相关的已注册服务。已有服务不会被自动迁移，避免变更端口、凭据和数据目录。
 
 ## 验证
 

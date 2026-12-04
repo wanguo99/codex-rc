@@ -71,6 +71,8 @@ class Config:
         if len(token) < 24:
             raise ValueError("Use a random access token of at least 24 characters.")
         port = int(os.environ.get("CODEX_RC_PORT", "6201"))
+        if not 1024 <= port <= 65535:
+            raise ValueError("Local service requires a valid unprivileged port.")
         account_path = local_account_file(private)
         auth_mode = os.environ.get("CODEX_RC_AUTH_MODE") or (
             "password" if account_path.exists() or account_path.is_symlink() else "token"
@@ -85,8 +87,6 @@ class Config:
                     "LAN TCP access requires Web account authentication; SSH-only stays private."
                 )
             lan_host = parse_lan_host(value)
-            if not 1024 <= port <= 65535:
-                raise ValueError("The LAN listener requires a valid unprivileged service port.")
         hsts_seconds = int(os.environ.get("CODEX_RC_HSTS_SECONDS", "0"))
         if not 0 <= hsts_seconds <= 63072000:
             raise ValueError("CODEX_RC_HSTS_SECONDS must be between 0 and 63072000.")

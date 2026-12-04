@@ -1,0 +1,75 @@
+# Codex RC — Local 启动配置模板
+# 复制到私有目录后，取消需要的配置项前面的 #，修改并保存。
+# mode 必须明确指定，其余选项留注释即可使用默认值。
+# 启动：codex-rc -c local.toml
+# 校验：codex-rc -c local.toml --check
+# 环境变量优先于普通 TOML 配置；模式冲突时拒绝启动。
+# 路径支持 ~；相对路径以本文件所在目录为基准。
+
+# ==================== 部署与监听 ====================
+# 部署模式：local（当前 Linux 用户的 Codex 会话）。必填。
+# mode = "local"
+
+# HTTPS 服务端口，默认 6201。仅监听回环 127.0.0.1。
+# port = 6201
+
+# 可选的额外局域网监听地址，仅接受 RFC1918 私有 IPv4。
+# 默认不启用；证书必须包含该 IP 的 SAN。SSH-only 模式不能启用。
+# lan_host = "192.168.1.10"
+
+# 允许访问本服务的精确 HTTPS Origin，默认回环和 localhost（对应 port）。
+# 公网 FRP 访问时，将实际 HTTPS 来源加入数组；不要使用通配来源。
+# 配置了 lan_host 时，该 LAN 来源自动加入。
+# origins = ["https://127.0.0.1:6201", "https://localhost:6201"]
+
+# ==================== 私有目录与认证 ====================
+# 账号、内部签名密钥、应用状态数据库等所在目录。
+# 默认 ~/.config/codex-rc；不会自动创建或初始化账号。
+# config_dir = "~/.config/codex-rc"
+
+# Web 认证模式：password（账号密码）、ssh（私有 Unix 通道）、
+# token（旧版兼容）。默认存在账号文件时使用 password，否则为 token。
+# auth_mode = "password"
+
+# Local 账号与密码哈希文件，默认 config_dir/local-account.json。
+# 需要提前初始化；文件必须是当前用户的私有文件（0600）。
+# account_file = "~/.config/codex-rc/local-account.json"
+
+# 内部会话摘要密钥文件，默认 config_dir/access-token，权限 0600。
+# 只填写文件路径，不要写入口令或令牌内容。
+# token_file = "~/.config/codex-rc/access-token"
+
+# SSH-only 私有 Web Unix Socket，默认 config_dir/web-<port>.sock。
+# 仅 auth_mode = "ssh" 使用。
+# ssh_web_socket = "~/.config/codex-rc/web-6201.sock"
+
+# ==================== HTTPS ====================
+# TLS 证书文件，默认 config_dir/tls.crt。
+# tls_cert = "~/.config/codex-rc/tls.crt"
+
+# TLS 私钥文件，默认 config_dir/tls.key，权限 0600。
+# tls_key = "~/.config/codex-rc/tls.key"
+
+# HSTS 有效期（秒），默认 0；范围 0–63072000。
+# 仅在正式可信 HTTPS 部署并确认信任链后启用，例如 31536000。
+# hsts_seconds = 0
+
+# ==================== Codex 连接与范围 ====================
+# Codex 数据目录，默认 ~/.codex；已有 CODEX_HOME 优先。
+# codex_home = "~/.codex"
+
+# 现有共享 App Server 控制 Socket，默认为
+# codex_home/app-server-control/app-server-control.sock。
+# 不创建替代 Codex 后台，不接管其他 Linux 用户的会话。
+# socket = "~/.codex/app-server-control/app-server-control.sock"
+
+# 可访问的会话 ID 白名单（数组），默认 []，即当前用户范围内不额外限制。
+# 测试或限定会话时填入明确授权的真实会话 ID。
+# thread_allowlist = []
+
+# 额外授权的新会话工作目录（数组），默认 []（无额外目录）。
+# workspaces = []
+
+# ==================== 通知 ====================
+# Web Push 联系方式，默认不配置；需要通知时填写有效联系 URI。
+# push_contact = "mailto:rc@example.org"

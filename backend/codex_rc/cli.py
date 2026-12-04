@@ -415,6 +415,13 @@ def init_central() -> int:
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    # The foreground runner has a separate parser to avoid mixing service
+    # management flags with startup configuration. Keep existing verbs intact.
+    if argv and argv[0] == "serve":
+        from .__main__ import main as serve_main
+
+        serve_main(argv[1:])
+        return 0
     provisioning = ("approve-target", "revoke-target", "init-vault")
     if argv and argv[0] in provisioning:
         from .central.provision import provision
@@ -424,9 +431,14 @@ def main(argv=None):
         except (OSError, ValueError, sqlite3.Error) as exc:
             print(str(exc) if isinstance(exc, ValueError) else type(exc).__name__, file=sys.stderr)
             return 1
-    parser = argparse.ArgumentParser(prog="codex-rc", description="Manage only the Codex RC user service.")
+    parser = argparse.ArgumentParser(
+        prog="codex-rc",
+        description="Manage only the Codex RC user service.",
+        epilog="Foreground: codex-rc -c config.toml / codex-rc serve -c config.toml --check.",
+    )
     parser.add_argument(
         "action",
+        nargs="?",
         choices=[
             "install",
             "update",
@@ -446,7 +458,9 @@ def main(argv=None):
             *provisioning,
         ],
     )
-    parser.add_argument("--mode", choices=("local", "central"), default="local")
+    parser.add_argument("--mode", choices=("local", "central"), default=None)
+    parser.add_argument("-c", "--config", type=Path, help="TOML file for foreground startup.")
+    parser.add_argument("--check", action="store_true", help="Validate foreground configuration.")
     parser.add_argument("--backup-dir", type=Path)
     parser.add_argument("--recovery-key", type=Path)
     parser.add_argument("--restore-dir", type=Path)
@@ -457,8 +471,17 @@ def main(argv=None):
     )
     parser.add_argument("--yes", action="store_true")
     args = parser.parse_args(argv)
+    if args.action is None:
+        if args.config is None and not args.check:
+            parser.error("Specify a management action or a configuration file (-c).")
+        from .__main__ import main as serve_main
+
+        serve_main(argv)
+        return 0
+    if args.config is not None or args.check:
+        parser.error("Use -c/--check for foreground startup (codex-rc serve), not management actions.")
     try:
-        mode = args.mode
+        mode = args.mode or "local"
         unit_id = unit_name(mode)
         if os.environ.get("CODEX_RC_MODE", mode) != mode and args.action not in {
             "version",
