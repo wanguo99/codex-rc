@@ -12,9 +12,10 @@ from time import time
 from uuid import uuid4
 
 from .config import private_file, validate_private_dir
+from ..prompt_library import PROMPT_TABLE
 
 APPLICATION_ID = 0x43524332
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -194,6 +195,7 @@ MIGRATIONS = {
             DELETE FROM target_passwords WHERE target_id=NEW.id;
         END""",
     ),
+    11: (PROMPT_TABLE,),
 }
 
 

@@ -6,6 +6,7 @@ import CentralControls from './CentralControls.vue'
 import WorkingIndicator from './WorkingIndicator.vue'
 import CentralStatusBar from './CentralStatusBar.vue'
 import { recentInputs, extendInputs } from './composerHistory'
+import type { PromptLibrary } from './promptLibrary'
 import CentralInteractions from './CentralInteractions.vue'
 import CentralLifecycle from './CentralLifecycle.vue'
 import MoreDots from './MoreDots.vue'
@@ -47,7 +48,11 @@ type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 type Row = CentralRow
 type Transcript = Omit<Schema<'TargetTranscript'>, 'turns'> & { turns: Turn[] }
 type ResumePoint = { target: string; epoch: string; thread: string; anchor?: string; depth: number }
-const props = defineProps<{ deviceId: string; openRef?: { target: string; thread: string | null } | null }>()
+const props = defineProps<{
+  deviceId: string
+  templateLibrary: PromptLibrary
+  openRef?: { target: string; thread: string | null } | null
+}>()
 const emit = defineEmits<{ fail: [error: unknown]; opened: [] }>()
 const prefs = useCentralPreferences()
 const groups = ref<Schema<'CatalogGroup'>[]>([]),
@@ -315,7 +320,7 @@ watch(autoInteractionPopup, (value) => {
   }
 })
 const draftStore = useCentralDrafts()
-const templates = ref<string[]>([])
+const templates = props.templateLibrary.items
 const controlImages = computed(() => draftStore.attachments(selected.value))
 const controlDraft = computed(() => draftStore.draft(selected.value))
 function updateImages(target: string, epoch: string, thread: string, value: string[]) {
@@ -1774,6 +1779,7 @@ onBeforeUnmount(() => {
             @update-images="updateImages"
             @update-draft="updateDraft"
             v-model:templates="templates"
+            :template-library="templateLibrary"
             @changed="controlChanged"
             @fail="report($event, true)"
             @outgoing="preview"

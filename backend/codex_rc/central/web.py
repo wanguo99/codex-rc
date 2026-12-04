@@ -21,6 +21,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .. import __version__
 from ..domain import Conflict
 from ..schemas import ErrorResponse, AuthResponse, AcceptedResponse, PasswordChangeBody
+from ..prompt_library import PromptLibraryView, read_prompts, write_prompts
 from ..passwords import trusted_bootstrap_listener
 from ..static_assets import PublicAssets
 from .budget import ReadBudget
@@ -107,7 +108,9 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
 
     @app.middleware("http")
     async def protect(request: Request, call_next):
-        if request.method not in {"GET", "HEAD", "POST", "PATCH", "DELETE"}:
+        if request.method not in {"GET", "HEAD", "POST", "PATCH", "DELETE"} and not (
+            request.method == "PUT" and request.url.path == "/api/v2/prompts"
+        ):
             response = error(405, "Method not allowed")
         elif request.method not in {"GET", "HEAD"} and request.headers.get("origin") not in config.origins:
             response = error(403, "Access from an untrusted origin is not allowed.")
@@ -249,6 +252,20 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
             "inFlightReads": app.state.read_budget.owners.get(owner.user_id, 0),
             "eventStreams": app.state.central_user_watchers.get(owner.user_id, 0),
         }
+
+    @app.get("/api/v2/prompts", response_model=PromptLibraryView)
+    async def get_prompts(request: Request):
+        identity = require(request)
+        with repo.db() as conn:
+            registry.require_active(conn, identity)
+            return read_prompts(conn, identity.workspace_id + ":" + identity.user_id)
+
+    @app.put("/api/v2/prompts", response_model=PromptLibraryView)
+    async def put_prompts(body: PromptLibraryView, request: Request):
+        identity = require(request)
+        with repo.db(write=True) as conn:
+            registry.require_active(conn, identity)
+            return write_prompts(conn, identity.workspace_id + ":" + identity.user_id, body)
 
     @app.get("/api/v2/auth/session", response_model=SessionView, response_model_exclude_unset=True)
     async def session(request: Request):

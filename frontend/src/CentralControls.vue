@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { PromptLibrary } from './promptLibrary'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ComposerInput from './ComposerInput.vue'
 import { interruptShortcut } from './interruptShortcut'
@@ -13,6 +14,7 @@ type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 type Operation = Schema<'OperationView'>
 type ThreadAction = 'resume' | 'message' | 'interrupt'
 const props = defineProps<{
+  templateLibrary: PromptLibrary
   targetId: string
   threadId: string
   epoch: string
@@ -416,6 +418,7 @@ onBeforeUnmount(() => {
         <ComposerInput
           v-model="draft"
           v-model:templates="templates"
+          :template-library="templateLibrary"
           :disabled="false"
           :can-send-template="canSend"
           :input-history="inputHistory"

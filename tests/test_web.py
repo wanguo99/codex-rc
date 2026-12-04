@@ -18,6 +18,43 @@ PASSWORD = "test-config-only-password-not-real"
 
 
 class WebTests(unittest.TestCase):
+    def test_prompt_library_owner_persistence_and_conflict(self):
+        self.assertEqual(self.client.get("/api/v1/prompts").status_code, 401)
+        self.login()
+        path = "/api/v1/prompts"
+        self.assertEqual(self.client.get(path).json(), {"revision": 0, "items": []})
+        saved = self.client.put(
+            path, json={"revision": 0, "items": ["  Synthetic prompt  "]}, headers={"Origin": ORIGIN}
+        )
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.json(), {"revision": 1, "items": ["Synthetic prompt"]})
+        stale = self.client.put(path, json={"revision": 0, "items": []}, headers={"Origin": ORIGIN})
+        self.assertEqual(stale.status_code, 409)
+        self.assertEqual(self.client.get(path).json(), saved.json())
+        self.client.post("/api/v1/auth/logout", json={}, headers={"Origin": ORIGIN})
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.assertEqual(self.login().status_code, 200)
+        self.assertEqual(self.client.get(path).json(), saved.json())
+        pairing = self.client.post(
+            "/api/v1/devices/pairings",
+            json={"role": "message", "label": "fixture"},
+            headers={"Origin": ORIGIN},
+        ).json()
+        paired = TestClient(self.client.app, base_url=ORIGIN)
+        self.addCleanup(paired.close)
+        self.assertEqual(
+            paired.post(
+                "/api/v1/auth/pair",
+                json={"code": pairing["code"], "remember": False},
+                headers={"Origin": ORIGIN},
+            ).status_code,
+            200,
+        )
+        self.assertEqual(paired.get(path).status_code, 403)
+        self.assertEqual(
+            paired.put(path, json={"revision": 1, "items": []}, headers={"Origin": ORIGIN}).status_code, 403
+        )
+
     def test_all_v1_success_and_error_responses_are_documented(self):
         config = Config(
             Path("/unused"), PASSWORD, frozenset({ORIGIN}), Path("/unused"), Path("/unused"), Path("/unused")

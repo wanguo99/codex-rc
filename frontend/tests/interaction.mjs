@@ -339,11 +339,20 @@ try {
     socket = ws
     ws.send(JSON.stringify({ type: 'changed', revision }))
   })
+  const localPrompts = new Map()
   await page.route('**/api/**', async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname
     let data = {}
-    if (path === '/api/deployment' && initialDeploymentFailures > 0) {
+    if (path === '/api/v1/prompts' && fixtureAuthenticated) {
+      const prior = localPrompts.get(fixtureAuthMode) ?? { revision: 0, items: [] }
+      if (req.method() === 'PUT') {
+        const body = req.postDataJSON()
+        assert.equal(body.revision, prior.revision)
+        data = { revision: prior.revision + 1, items: body.items }
+        localPrompts.set(fixtureAuthMode, data)
+      } else data = prior
+    } else if (path === '/api/deployment' && initialDeploymentFailures > 0) {
       initialDeploymentFailures--
       await route.fulfill({ status: 502, body: 'fixture boot temporarily unavailable' })
       return
@@ -2313,6 +2322,9 @@ try {
   await sortFromScrolledList(timeSort, 'recent')
   await row('Session one').click()
   await page.locator('.composer textarea').waitFor()
+  await promptToggle.click()
+  await promptChoice.waitFor()
+  await picker.getByRole('button', { name: '关闭常用提示词' }).click()
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-mobile.png' })
   await page.getByRole('button', { name: '当前会话更多操作' }).click()
@@ -3842,6 +3854,7 @@ try {
     { id: 'admin-fixture', username: 'fixture-admin', platformRole: 'admin', enabled: true, createdAt: 1 },
     { id: 'member-fixture', username: 'fixture-member', platformRole: 'user', enabled: true, createdAt: 1 },
   ]
+  const centralPrompts = new Map()
   await centralPage.route('**/api/**', async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname
@@ -3851,7 +3864,15 @@ try {
       await route.abort('failed')
       return
     }
-    if (path === '/api/deployment') data = { mode: 'central', apiVersion: 2, stage: 'M4' }
+    if (path === '/api/v2/prompts' && centralUser) {
+      const prior = centralPrompts.get(centralUser.id) ?? { revision: 0, items: [] }
+      if (req.method() === 'PUT') {
+        const body = req.postDataJSON()
+        assert.equal(body.revision, prior.revision)
+        data = { revision: prior.revision + 1, items: body.items }
+        centralPrompts.set(centralUser.id, data)
+      } else data = prior
+    } else if (path === '/api/deployment') data = { mode: 'central', apiVersion: 2, stage: 'M4' }
     else if (path === '/api/v2/auth/session')
       data = centralUser
         ? {

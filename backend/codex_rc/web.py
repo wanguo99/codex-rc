@@ -21,6 +21,7 @@ from .operations import Operations
 from .lifecycle import Lifecycle
 from .usage import Usage
 from .preferences import Preferences, PreferenceWrite, PreferencesResponse
+from .prompt_library import PromptLibraryView, read_prompts, write_prompts
 from .events import state_event
 from .queue import NativeQueue
 from .history_search import HistorySearch
@@ -268,7 +269,9 @@ def create_app(
     async def headers(request: Request, call_next):
         if config.auth_mode == "ssh" and (ssh_listener is None or not ssh_listener.matches(request.scope)):
             return reject(403, "SSH-only mode requires the private SSH transport.")
-        if request.method not in ("GET", "HEAD", "POST", "PATCH", "DELETE"):
+        if request.method not in ("GET", "HEAD", "POST", "PATCH", "DELETE") and not (
+            request.method == "PUT" and request.url.path == "/api/v1/prompts"
+        ):
             return reject(405, "Method not allowed")
         if request.method not in ("GET", "HEAD") and request.headers.get("origin") not in config.origins:
             return reject(403, "Access from an untrusted origin is not allowed.")
@@ -596,6 +599,29 @@ def create_app(
     async def push_unsubscribe(request: Request):
         push.revoke(require_auth(request).device_id)
         return {"accepted": True}
+
+    def prompt_scope(request: Request) -> str:
+        identity = require_auth(request, "manage")
+        if auth.mode == "password" and auth.account:
+            return "password:" + auth.account.username
+        if auth.mode == "ssh":
+            if identity.unix_uid is None:
+                raise HTTPException(403, "本机身份无法核验。")
+            return "ssh:" + str(identity.unix_uid)
+        return "token:owner"
+
+    @app.get("/api/v1/prompts", response_model=PromptLibraryView)
+    async def get_prompts(request: Request):
+        scope = prompt_scope(request)
+        with auth.db() as conn:
+            return read_prompts(conn, scope)
+
+    @app.put("/api/v1/prompts", response_model=PromptLibraryView)
+    async def put_prompts(body: PromptLibraryView, request: Request):
+        scope = prompt_scope(request)
+        with auth.db() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            return write_prompts(conn, scope, body)
 
     @app.get("/api/v1/preferences", response_model=PreferencesResponse)
     async def read_preferences(request: Request):

@@ -20,6 +20,7 @@ from typing import Callable
 from fastapi import HTTPException
 
 from .local_account import LocalAccount, store_local_account
+from .prompt_library import PROMPT_TABLE
 from .passwords import normalize_username, verify_password, replacement_password_hash
 
 SESSION_SECONDS = 8 * 3600
@@ -105,6 +106,8 @@ class Auth:
             conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)")
             conn.execute("INSERT OR IGNORE INTO schema_migrations VALUES (1)")
             conn.execute("INSERT OR IGNORE INTO schema_migrations VALUES (2)")
+            conn.execute(PROMPT_TABLE)
+            conn.execute("INSERT OR IGNORE INTO schema_migrations VALUES (3)")
             # Never replay in-flight operations after a service restart.
             conn.execute(
                 "UPDATE operations SET state='unknown' WHERE state IN ('submitting','awaiting_confirmation')"

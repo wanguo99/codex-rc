@@ -46,6 +46,7 @@ import {
 import ChatItem from './ChatItem.vue'
 import ComposerInput from './ComposerInput.vue'
 import { recentInputs, extendInputs } from './composerHistory'
+import { usePromptLibrary } from './promptLibrary'
 import PasswordChangeForm from './PasswordChangeForm.vue'
 import AccountMenu from './AccountMenu.vue'
 import AccountProfile from './AccountProfile.vue'
@@ -134,7 +135,13 @@ function isTransportReadError(e: unknown) {
   return isTransientReadError(e)
 }
 let draftGeneration = 0
-const templates = ref<string[]>([])
+const promptScope = computed(() =>
+  authenticated.value && accountIdentity.value?.role === 'owner' && accountIdentity.value.deviceId
+    ? accountIdentity.value.deviceId
+    : null,
+)
+const promptLibrary = usePromptLibrary('/api/v1/prompts', promptScope)
+const templates = promptLibrary.items
 const drafts = ref<Record<string, string>>({}),
   answering = ref(false),
   mobileChat = ref(false)
@@ -1644,7 +1651,7 @@ async function refresh(skipState = false) {
       fallbackClaims.clear()
       sendingThreads.value.clear()
       drafts.value = {}
-      templates.value = []
+      if (!promptScope.value) templates.value = []
       readingOverrides.value = {}
       imageDrafts.value = {}
       if (isSavedFilter.value) void loadSaved(true)
@@ -3601,6 +3608,7 @@ function queuedDone(text: string) {
             :key="JSON.stringify([state.epoch, current.id])"
             v-model="draft"
             v-model:templates="templates"
+            :template-library="promptScope ? promptLibrary : undefined"
             :disabled="!canDraft"
             :can-send-template="canSend"
             :input-history="inputHistory"

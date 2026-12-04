@@ -156,6 +156,25 @@ class CentralWebTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         return response
 
+    def test_prompt_library_account_scope_without_target_connection(self):
+        a, b, second = self.client(), self.client(), self.client()
+        path = "/api/v2/prompts"
+        self.assertEqual(a.get(path).status_code, 401)
+        self.login(a, "fixture-alice")
+        self.login(b, "fixture-bob")
+        self.login(second, "fixture-alice")
+        initial = {"revision": 0, "items": []}
+        self.assertEqual(a.get(path).json(), initial)
+        saved = a.put(path, json={"revision": 0, "items": ["Synthetic prompt"]}, headers=HEADERS)
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(second.get(path).json(), saved.json())
+        self.assertEqual(b.get(path).json(), initial)
+        self.assertEqual(second.put(path, json=initial, headers=HEADERS).status_code, 409)
+        self.assertEqual(
+            a.put(path, json={"revision": 1, "items": ["same", "same"]}, headers=HEADERS).status_code, 422
+        )
+        self.assertEqual(a.get(path).json(), saved.json())
+
     def test_private_registration_approval_and_repeat_claim(self):
         import asyncssh
         from codex_rc.central.registry import TargetRegistry

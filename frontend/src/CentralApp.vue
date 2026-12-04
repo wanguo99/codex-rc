@@ -2,6 +2,7 @@
 import CentralSessions from './CentralSessions.vue'
 import CentralIdentityDialog from './CentralIdentityDialog.vue'
 import { useCentralIdentity } from './centralScope'
+import { usePromptLibrary } from './promptLibrary'
 import EnvironmentConnection from './EnvironmentConnection.vue'
 import EnvironmentEnrollment from './EnvironmentEnrollment.vue'
 import RememberLogin from './RememberLogin.vue'
@@ -53,6 +54,12 @@ function updateViewport() {
 }
 const identity = useCentralIdentity()
 const { session, generation, workspaceKey } = identity
+const promptLibrary = usePromptLibrary(
+  '/api/v2/prompts',
+  computed(() =>
+    session.value?.authenticated && !session.value.mustChangePassword ? workspaceKey.value : null,
+  ),
+)
 const loading = ref(true),
   busy = ref(false),
   error = ref('')
@@ -639,6 +646,7 @@ onBeforeUnmount(() => {
       <CentralSessions
         ref="sessionsPane"
         :key="workspaceKey ?? generation"
+        :template-library="promptLibrary"
         :device-id="session.deviceId ?? ''"
         :open-ref="notificationRef"
         @opened="notificationRef = null"

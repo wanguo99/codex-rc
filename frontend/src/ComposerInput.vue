@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { copyText } from './markdown'
 import { INPUT_HISTORY_LIMIT, mergeInputHistory } from './composerHistory'
+import type { PromptLibrary } from './promptLibrary'
 const draft = defineModel<string>({ required: true })
 const templates = defineModel<string[]>('templates', { required: true })
 const props = defineProps<{
@@ -11,7 +12,11 @@ const props = defineProps<{
   inputHistory: string[]
   loadInputHistory?: (initial: readonly string[], signal: AbortSignal) => Promise<string[]>
   hasOlderInputs?: boolean
+  templateLibrary?: PromptLibrary
 }>()
+const templateUnavailable = computed(
+  () => !!props.templateLibrary && (!props.templateLibrary.ready.value || props.templateLibrary.busy.value),
+)
 const emit = defineEmits<{ keydown: [KeyboardEvent]; sendTemplate: [text: string] }>()
 const area = ref<HTMLTextAreaElement | null>(null)
 const composing = ref(false)
@@ -291,6 +296,7 @@ async function cutAll() {
   }
 }
 function openTemplates() {
+  void props.templateLibrary?.refresh()
   if (props.disabled) return
   note.value = ''
   addingTemplate.value = false
@@ -310,7 +316,7 @@ function closeTemplates(restoreFocus = true) {
     void nextTick(() => templateTrigger.value?.focus({ preventScroll: true }))
 }
 function beginAdd() {
-  if (props.disabled || templates.value.length >= 20) return
+  if (props.disabled || templateUnavailable.value || templates.value.length >= 20) return
   const text = draft.value.trim()
   templateDraft.value = text.length <= 2000 ? text : ''
   note.value = text.length > 2000 ? '当前草稿超过 2000 字，请编辑常用提示词。' : ''
@@ -331,27 +337,39 @@ function cancelAdd() {
   note.value = ''
   void nextTick(focusAdd)
 }
-function save() {
+async function commitTemplates(next: string[]) {
+  if (props.templateLibrary) return props.templateLibrary.save(next)
+  templates.value = next
+  return true
+}
+async function save() {
   const text = templateDraft.value.trim()
-  if (props.disabled || !text || text.length > 2000 || templates.value.length >= 20) {
+  if (
+    templateUnavailable.value ||
+    props.disabled ||
+    !text ||
+    text.length > 2000 ||
+    templates.value.length >= 20
+  ) {
     note.value = '常用提示词最多 20 条，每条 1–2000 字。'
     return
   }
   if (templates.value.includes(text)) note.value = '该提示词已存在。'
   else {
-    templates.value = [...templates.value, text]
+    if (!(await commitTemplates([...templates.value, text]))) return
     note.value = '已添加。'
   }
   addingTemplate.value = false
   templateDraft.value = ''
   void nextTick(focusAdd)
 }
-function removeTemplate(index: number) {
-  templates.value = templates.value.filter((_, i) => i !== index)
+async function removeTemplate(index: number) {
+  if (templateUnavailable.value || !(await commitTemplates(templates.value.filter((_, i) => i !== index))))
+    return
   void nextTick(focusAdd)
 }
-function clearTemplates() {
-  templates.value = []
+async function clearTemplates() {
+  if (templateUnavailable.value || !(await commitTemplates([]))) return
   void nextTick(focusAdd)
 }
 function apply(text: string) {
@@ -472,13 +490,14 @@ function apply(text: string) {
         <header class="dialog-header">
           <div>
             <h2>常用提示词</h2>
-            <small class="muted">点击直接填入草稿 · 仅本次登录保留</small>
+            <small class="muted">点击直接发送 · {{ templateLibrary ? '账号同步' : '仅本次登录保留' }}</small>
           </div>
           <div class="template-header-actions">
             <button
               v-if="templates.length"
               type="button"
               class="outline"
+              :disabled="templateUnavailable"
               aria-label="清空常用提示词"
               @click="clearTemplates"
             >
@@ -495,10 +514,22 @@ function apply(text: string) {
           </div>
         </header>
         <div class="dialog-body template-list">
+          <p v-if="templateLibrary?.error.value" class="error" role="alert">
+            {{ templateLibrary.error.value }}
+            <button type="button" class="outline" @click="templateLibrary.refresh()">重新读取</button>
+          </p>
+          <p v-else-if="templateLibrary && !templateLibrary.ready.value" class="muted small" role="status">
+            正在读取提示词…
+          </p>
           <p v-if="templates.length && !canSendTemplate" class="muted small" role="status">
             当前会话暂不可发送。
           </p>
-          <p v-if="!templates.length" class="muted template-empty">暂无常用提示词，点击下方添加。</p>
+          <p
+            v-if="!templates.length && (!templateLibrary || templateLibrary.ready.value)"
+            class="muted template-empty"
+          >
+            暂无常用提示词，点击下方添加。
+          </p>
           <div v-for="(text, i) in templates" :key="text" class="template-option">
             <button
               type="button"
@@ -512,6 +543,7 @@ function apply(text: string) {
             <button
               type="button"
               class="outline template-remove"
+              :disabled="templateUnavailable"
               aria-label="移除常用提示词"
               :title="'移除：' + text"
               @click="removeTemplate(i)"
@@ -540,7 +572,11 @@ function apply(text: string) {
                 type="submit"
                 class="primary"
                 :disabled="
-                  disabled || !templateDraft.trim() || templateDraft.length > 2000 || templates.length >= 20
+                  disabled ||
+                  templateUnavailable ||
+                  !templateDraft.trim() ||
+                  templateDraft.length > 2000 ||
+                  templates.length >= 20
                 "
               >
                 添加
@@ -551,7 +587,7 @@ function apply(text: string) {
             v-else
             type="button"
             class="outline template-add"
-            :disabled="disabled || templates.length >= 20"
+            :disabled="disabled || templateUnavailable || templates.length >= 20"
             @click="beginAdd"
           >
             ＋ 添加常用提示词
