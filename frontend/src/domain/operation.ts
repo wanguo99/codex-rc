@@ -16,6 +16,7 @@ export function operationBlocked(
 
 export type SessionCommand =
   | import('./queue').QueueCommand
+  | import('./usage').SettingsCommand
   | { kind: 'message'; text: string; expectedTurnId: string | null; images?: string[] }
   | { kind: 'interrupt'; expectedTurnId: string }
 
@@ -24,6 +25,7 @@ export type CommandControl = {
   thread: import('./session').ThreadSummary
   permitted: boolean
   approvalPermitted: boolean
+  settingsPermitted: boolean
   operations: CommandRecord[]
 }
 export function parseOperationState(value: unknown): OperationState {

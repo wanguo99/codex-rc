@@ -20,6 +20,8 @@ import AttachmentPreview from '../AttachmentPreview.vue'
 import QueuePanel from '../QueuePanel.vue'
 import InteractionCenter from './InteractionCenter.vue'
 import CentralStatusBar from '../CentralStatusBar.vue'
+import CentralSettings from '../CentralSettings.vue'
+import type { SettingsCommand } from '../domain/usage'
 import WorkingIndicator from '../WorkingIndicator.vue'
 import { useUsage } from './usageStore'
 import type { QueueCommand } from '../domain/queue'
@@ -233,7 +235,24 @@ async function addImages(event: Event) {
     imageReading.value = false
   }
 }
+const settingsRef = ref<SessionRef | null>(null)
+function readModels(signal: AbortSignal) {
+  const scope = settingsRef.value
+  if (!scope || !sameSelection(scope)) throw new Error('会话已切换。')
+  return reader.scopedRead(scope, signal, (scoped) => props.adapter.readModels(scope, scoped))
+}
+function readProfiles(signal: AbortSignal) {
+  const scope = settingsRef.value
+  if (!scope || !sameSelection(scope)) throw new Error('会话已切换。')
+  return reader.scopedRead(scope, signal, (scoped) => props.adapter.readProfiles(scope, scoped))
+}
+async function applySettings(command: SettingsCommand) {
+  const scope = settingsRef.value
+  if (!scope || !sameSelection(scope) || !(await commands.submit(command)))
+    throw new Error(commandError.value || '设置操作未确认，请核对。')
+}
 watch([selected, archived], () => {
+  settingsRef.value = null
   queueRef.value = null
   recordsOpen.value = false
   picking.value = null
@@ -1356,6 +1375,8 @@ onBeforeUnmount(() => {
           :thread="statusThread"
           :limits="quota.limits"
           :quota-stale="quota.stale"
+          :can-open-settings="!!commands.control.value?.settingsPermitted"
+          @settings="settingsRef = selected"
         />
         <section v-if="visiblePending.length" aria-label="待处理交互列表" class="reader-attention">
           <strong>待处理交互</strong>
@@ -1437,6 +1458,16 @@ onBeforeUnmount(() => {
         </div>
       </section>
     </div>
+    <CentralSettings
+      v-if="settingsRef && statusThread"
+      :key="rowKey(settingsRef)"
+      :thread="statusThread"
+      :can-change="commands.canSettings.value"
+      :read-models="readModels"
+      :read-profiles="readProfiles"
+      :apply-settings="applySettings"
+      @close="settingsRef = null"
+    />
     <QueuePanel
       v-if="queueRef"
       :key="rowKey(queueRef)"

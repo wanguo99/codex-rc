@@ -6,7 +6,7 @@ import type {
 } from '../domain/environment'
 import type { IdentityContext, SessionRef, EnvironmentScope, EnvironmentVersions } from '../domain/scope'
 import type { CommandControl, CommandRecord, SessionCommand } from '../domain/operation'
-import type { Limits } from '../domain/usage'
+import type { Limits, ModelCatalog, PermissionCatalog } from '../domain/usage'
 import type { QueueSnapshot } from '../domain/queue'
 import type { PreferencePort } from '../domain/preferences'
 import type { HistoryPage, ActivityPage, ItemContentPage, Pending, Answer } from '../domain/session'
@@ -90,6 +90,8 @@ export interface WorkspaceReader extends PreferencePort {
   reviewCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord>
   readCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord>
   submitCommand(ref: SessionRef, command: SessionCommand, onId: (id: string) => void): Promise<CommandRecord>
+  readModels(ref: SessionRef, signal: AbortSignal): Promise<ModelCatalog>
+  readProfiles(ref: SessionRef, signal: AbortSignal): Promise<PermissionCatalog>
   readLimits(scope: EnvironmentScope, signal: AbortSignal): Promise<Limits>
   readPendingIndex(scope: EnvironmentScope, signal: AbortSignal): Promise<PendingIndexSnapshot>
   subscribe(identity: IdentityContext, listener: (event: WorkspaceEvent) => void): () => void

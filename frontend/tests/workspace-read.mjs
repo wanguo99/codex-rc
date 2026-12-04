@@ -46,6 +46,7 @@ try {
     const echoed = []
     const commandWrites = []
     const interactionWrites = []
+    const settingsWrites = []
     let questionMode = false
     const queueWrites = []
     let queueVersion = 1
@@ -162,7 +163,7 @@ try {
               ? {
                   deviceId: secondAccount ? 'other-device' : 'fixture-device',
                   username: 'fixture',
-                  permissions: ['read', 'message', 'manage', 'approve'],
+                  permissions: ['read', 'message', 'manage', 'approve', 'model'],
                   role: 'owner',
                 }
               : {}),
@@ -199,6 +200,61 @@ try {
       } else if (!authenticated) {
         await route.fulfill({ status: 401, json: { detail: 'Not authenticated' } })
         return
+      } else if (path.endsWith('/models')) {
+        json = {
+          available: true,
+          provider: 'fixture',
+          items: [
+            {
+              model: 'fixture-model',
+              displayName: '合成模型',
+              supportedReasoningEfforts: [{ reasoningEffort: 'medium' }],
+            },
+            {
+              model: 'fixture-next',
+              displayName: '第二模型',
+              defaultReasoningEffort: 'high',
+              supportedReasoningEfforts: [{ reasoningEffort: 'high' }],
+              serviceTiers: [{ id: 'fast', name: 'Fast' }],
+            },
+          ],
+        }
+      } else if (path.endsWith('/permission-profiles')) {
+        json = {
+          current: a.permissionProfile,
+          items: [
+            { id: 'fixture-profile', allowed: true },
+            { id: 'fixture-narrow', allowed: true },
+            { id: 'restricted-fixture', allowed: false },
+          ],
+        }
+      } else if (path.endsWith('/settings') && req.method() === 'PATCH') {
+        const target = mode === 'local' ? 'local' : path.split('/')[4]
+        const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
+        const body = req.postDataJSON()
+        assert.equal(target, mode === 'local' ? 'local' : 'east')
+        assert.equal(id, a.id)
+        assert.equal(body.connectionEpoch, mode === 'local' ? state.epoch : versions.east.epoch)
+        const action = 'permissions' in body ? 'permissions' : 'settings'
+        const op = {
+          targetId: target,
+          threadId: id,
+          operationId: body.operationId,
+          action,
+          state: 'confirmed',
+          reviewed: false,
+          updatedAt: 1,
+          accepted: true,
+        }
+        assert.ok(body.operationId)
+        if (action === 'settings') {
+          a.model = body.model
+          a.reasoningEffort = body.effort
+          a.serviceTier = body.serviceTier
+        } else a.permissionProfile = body.permissions
+        commandRecords.push(op)
+        settingsWrites.push(body)
+        json = op
       } else if (path.endsWith('/limits')) {
         json = {
           available: true,
@@ -968,6 +1024,30 @@ try {
     await banner.waitFor({ state: 'detached' })
     assert.deepEqual(interactionWrites.at(-1).body.answers, { q1: ['继续测试'] })
     assert.equal(await activeEditor.inputValue(), '跨会话草稿')
+    await status.getByRole('button', { name: '模型与权限', exact: true }).click()
+    const settings = page.getByRole('dialog', { name: '模型与权限设置', exact: true })
+    await settings.waitFor()
+    await settings.locator('select').first().selectOption('fixture-next')
+    await settings.getByRole('switch', { name: 'Fast', exact: true }).click()
+    assert.equal(settingsWrites.length, 0)
+    await settings.getByRole('button', { name: '应用模型', exact: true }).click()
+    await settings.waitFor({ state: 'detached' })
+    assert.equal(settingsWrites.length, 1)
+    assert.equal(settingsWrites[0].model, 'fixture-next')
+    assert.equal(settingsWrites[0].effort, 'high')
+    assert.equal(settingsWrites[0].serviceTier, 'fast')
+    await status.getByText('fixture-next', { exact: false }).waitFor()
+    await status.getByRole('button', { name: '模型与权限', exact: true }).click()
+    const permissions = settings.getByLabel('后续轮次权限模式')
+    await permissions.locator('option[value="restricted-fixture"]').waitFor({ state: 'attached' })
+    assert.ok(await permissions.locator('option[value="restricted-fixture"]').isDisabled())
+    await permissions.selectOption('fixture-narrow')
+    assert.equal(settingsWrites.length, 1)
+    await settings.getByRole('button', { name: '应用权限模式', exact: true }).click()
+    await settings.waitFor({ state: 'detached' })
+    assert.equal(settingsWrites.length, 2)
+    assert.equal(settingsWrites[1].permissions, 'fixture-narrow')
+    assert.equal(await activeEditor.inputValue(), '跨会话草稿')
     await page.getByRole('button', { name: '退出登录' }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
     assert.deepEqual(
@@ -975,7 +1055,7 @@ try {
         (path) =>
           !path.endsWith('/preferences') &&
           path !== api + '/prompts' &&
-          !/\/(messages|interrupt)$/.test(path) &&
+          !/\/(messages|interrupt|settings)$/.test(path) &&
           !/\/queue(?:\/[^/]+)?$/.test(path) &&
           !/\/operations\/[^/]+\/review$/.test(path) &&
           !/\/interactions\/[^/]+\/responses$/.test(path),

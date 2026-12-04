@@ -319,6 +319,7 @@ export class LocalAdapter implements WorkspaceReader {
       outstandingOperations()
         .filter(
           (item) =>
+            item.path === base + '/settings' ||
             item.path === base + '/messages' ||
             item.path === base + '/interrupt' ||
             item.path === base + '/queue' ||
@@ -339,6 +340,8 @@ export class LocalAdapter implements WorkspaceReader {
     return {
       thread,
       permitted: auth.authenticated && !auth.mustChangePassword && !!auth.permissions?.includes('message'),
+      settingsPermitted:
+        auth.authenticated && !auth.mustChangePassword && !!auth.permissions?.includes('model'),
       approvalPermitted:
         auth.authenticated && !auth.mustChangePassword && !!auth.permissions?.includes('approve'),
       operations,
@@ -350,7 +353,8 @@ export class LocalAdapter implements WorkspaceReader {
     const entry = outstandingOperations().find(
       (item) =>
         item.id === id &&
-        (item.path === base + '/messages' ||
+        (item.path === base + '/settings' ||
+          item.path === base + '/messages' ||
           item.path === base + '/interrupt' ||
           item.path === base + '/queue' ||
           item.path.startsWith(base + '/queue/') ||
@@ -391,7 +395,13 @@ export class LocalAdapter implements WorkspaceReader {
             method: 'POST',
             body: Object.fromEntries(Object.entries(command).filter(([key]) => key !== 'kind')),
           }
-        : queueRequest(base + '/queue', command)
+        : command.kind === 'settings' || command.kind === 'permissions'
+          ? {
+              path: base + '/settings',
+              method: 'PATCH',
+              body: Object.fromEntries(Object.entries(command).filter(([key]) => key !== 'kind')),
+            }
+          : queueRequest(base + '/queue', command)
     if (outstandingOperations().some((item) => item.path === wire.path)) throw new Error('请先核对原操作。')
     const result = await request<Schema<'OperationResponse'>>(
       wire.path,
@@ -401,6 +411,26 @@ export class LocalAdapter implements WorkspaceReader {
       onId,
     )
     return { id: result.operationId, state: parseOperationState(result.state) }
+  }
+  async readModels(ref: SessionRef, signal: AbortSignal) {
+    check(ref)
+    const result = await get<Schema<'ModelsResponse'>>(
+      '/threads/' + encodeURIComponent(ref.threadId) + '/models',
+      signal,
+    )
+    const state = await this.state(signal)
+    if (!state.connected || state.epoch !== ref.epoch) throw new Error('会话连接已变化。')
+    return result
+  }
+  async readProfiles(ref: SessionRef, signal: AbortSignal) {
+    check(ref)
+    const result = await get<Schema<'PermissionProfilesResponse'>>(
+      '/threads/' + encodeURIComponent(ref.threadId) + '/permission-profiles',
+      signal,
+    )
+    const state = await this.state(signal)
+    if (!state.connected || state.epoch !== ref.epoch) throw new Error('会话连接已变化。')
+    return result
   }
   async readLimits(scope: EnvironmentScope, signal: AbortSignal) {
     check(scope)

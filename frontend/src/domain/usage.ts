@@ -15,3 +15,22 @@ export interface Limits {
     windows: QuotaWindow[]
   }[]
 }
+
+export interface ModelOption {
+  model: string
+  displayName?: string | null
+  defaultReasoningEffort?: string | null
+  supportedReasoningEfforts?: { reasoningEffort: string }[] | null
+  serviceTiers?: { id: string; name?: string | null }[] | null
+}
+export interface ModelCatalog {
+  available: boolean
+  items: ModelOption[]
+}
+export interface PermissionCatalog {
+  current: string | null
+  items: { id: string; description?: string | null; allowed: boolean }[]
+}
+export type SettingsCommand =
+  | { kind: 'settings'; model: string; effort?: string; serviceTier?: string | null }
+  | { kind: 'permissions'; permissions: string }

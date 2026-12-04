@@ -1562,6 +1562,8 @@ export interface components {
     }
     /** SettingsBody */
     SettingsBody: {
+      /** Connectionepoch */
+      connectionEpoch?: string | null
       /** Effort */
       effort?: string | null
       /** Model */

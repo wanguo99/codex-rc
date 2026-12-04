@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from contextlib import ExitStack
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 from httpx import AsyncClient, ASGITransport
@@ -12,6 +12,7 @@ from codex_rc.config import Config
 from codex_rc.sessions import SessionManager, ThreadState, Pending, Conflict
 from codex_rc.web import create_app
 from codex_rc.operations import Operations
+from codex_rc.usage import Usage
 
 ORIGIN = "https://localhost:6201"
 SECRET = "synthetic-password-only-not-real"
@@ -138,6 +139,36 @@ class SecurityTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 409)
         self.assertEqual(self.owner.get("/api/v1/operations/guard-fixture").json()["state"], "rejected")
+
+    def test_settings_epoch_guard_rejects_stale_and_rechecks_at_send(self):
+        path = "/api/v1/threads/fixture/settings"
+        for method, fields in (
+            ("change", {"model": "fixture-model"}),
+            ("change_profile", {"permissions": "fixture-profile"}),
+        ):
+            with patch.object(Usage, method, new_callable=AsyncMock) as mutate:
+                stale = self.owner.patch(
+                    path, json=fields | {"connectionEpoch": "stale-epoch"}, headers=HEADERS
+                )
+                self.assertEqual(stale.status_code, 409)
+                mutate.assert_not_awaited()
+
+                async def changed(*args, before_send, **kwargs):
+                    self.manager.epoch = "next-fixture-epoch-" + method
+                    before_send()
+
+                mutate.side_effect = changed
+                operation_id = "fixture-guard-" + method
+                result = self.owner.patch(
+                    path,
+                    json=fields | {"connectionEpoch": self.manager.epoch, "operationId": operation_id},
+                    headers=HEADERS,
+                )
+                self.assertEqual(result.status_code, 409)
+                mutate.assert_awaited_once()
+                self.assertEqual(
+                    self.owner.get("/api/v1/operations/" + operation_id).json()["state"], "rejected"
+                )
 
     def test_unknown_operation_never_replayed(self):
         self.manager.send_message = AsyncMock(side_effect=TimeoutError())

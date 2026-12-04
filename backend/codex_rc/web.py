@@ -106,6 +106,7 @@ class LifecycleBody(OperationBody):
 
 
 class SettingsBody(OperationBody):
+    connectionEpoch: str | None = Field(default=None, min_length=1, max_length=128)
     permissions: str | None = Field(default=None, min_length=1, max_length=150)
     model: str | None = Field(default=None, min_length=1, max_length=150)
     effort: str | None = Field(default=None, min_length=1, max_length=80)
@@ -885,24 +886,37 @@ def create_app(
 
     @app.patch("/api/v1/threads/{ident}/settings", response_model=OperationResponse)
     async def settings(ident: str, body: SettingsBody, request: Request):
-        require_auth(request, "model")
+        identity = require_auth(request, "model")
         thread(ident)
-        fields = body.model_dump(exclude_unset=True, exclude={"operationId"})
+        fields = body.model_dump(exclude_unset=True, exclude={"operationId", "connectionEpoch"})
+
+        def claim():
+            current = auth.identity(request.cookies.get(COOKIE))
+            if (
+                manager.epoch != body.connectionEpoch
+                or current is None
+                or current.device_id != identity.device_id
+                or not current.permits("model")
+                or auth.must_change_password
+            ):
+                raise Conflict("会话连接或身份已变化，请刷新。")
+
+        async def change(op):
+            guard = {"before_send": claim} if body.connectionEpoch is not None else {}
+            if guard:
+                claim()
+            if "permissions" in fields:
+                await usage.change_profile(ident, body.permissions, **guard)
+            else:
+                await usage.change(ident, fields, **guard)
+
         if "permissions" in fields:
             if len(fields) != 1 or not body.permissions:
                 raise HTTPException(422, "请单独选择有效的权限模式。")
-            return await execute(
-                request,
-                body,
-                "permissions:" + ident,
-                "model",
-                lambda op: usage.change_profile(ident, body.permissions),
-            )
+            return await execute(request, body, "permissions:" + ident, "model", change)
         if "model" in fields and fields["model"] is None or "effort" in fields and fields["effort"] is None:
             raise HTTPException(422, "模型与推理强度不能设为空。")
-        return await execute(
-            request, body, "settings:" + ident, "model", lambda op: usage.change(ident, fields)
-        )
+        return await execute(request, body, "settings:" + ident, "model", change)
 
     @app.get("/api/v1/account", response_model=AccountResponse)
     async def account(request: Request):

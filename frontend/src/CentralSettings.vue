@@ -3,20 +3,29 @@ import { useDialogFocus } from './dialogFocus'
 const { dialog, trap } = useDialogFocus()
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { request } from './api'
-import type { components } from './generated-central-api'
-type Schema<T extends keyof components['schemas']> = components['schemas'][T]
+import type { ModelOption, ModelCatalog, PermissionCatalog, SettingsCommand } from './domain/usage'
+import type { ThreadSummary } from './domain/session'
 const props = defineProps<{
-  base: string
-  thread: Schema<'ThreadSummary'>
+  base?: string
+  thread: Pick<ThreadSummary, 'id' | 'needsAttention'> &
+    Partial<
+      Pick<
+        ThreadSummary,
+        'model' | 'reasoningEffort' | 'serviceTier' | 'permissionProfile' | 'pendingUncertain'
+      >
+    >
   canChange: boolean
-  mutate: (path: string, fields: Record<string, unknown>, method?: string) => Promise<void>
+  mutate?: (path: string, fields: Record<string, unknown>, method?: string) => Promise<void>
+  readModels?: (signal: AbortSignal) => Promise<ModelCatalog>
+  readProfiles?: (signal: AbortSignal) => Promise<PermissionCatalog>
+  applySettings?: (command: SettingsCommand) => Promise<void>
 }>()
 const emit = defineEmits<{ close: [] }>()
 const model = ref(props.thread.model ?? ''),
   effort = ref(props.thread.reasoningEffort ?? ''),
   tier = ref(props.thread.serviceTier ?? '')
-const options = ref<Schema<'ModelView'>[]>([]),
-  profiles = ref<Schema<'PermissionProfileView'>[]>([])
+const options = ref<ModelOption[]>([]),
+  profiles = ref<PermissionCatalog['items']>([])
 const currentProfile = ref<string | null>(null),
   selectedProfile = ref('')
 const loading = ref(true),
@@ -59,13 +68,12 @@ async function load() {
   error.value = ''
   profileError.value = ''
   const [models, catalog] = await Promise.allSettled([
-    request<Schema<'ModelsResponse'>>(props.base + '/models', undefined, 'GET', scope.signal),
-    request<Schema<'PermissionProfilesResponse'>>(
-      props.base + '/permission-profiles',
-      undefined,
-      'GET',
-      scope.signal,
-    ),
+    props.readModels
+      ? props.readModels(scope.signal)
+      : request<ModelCatalog>(props.base + '/models', undefined, 'GET', scope.signal),
+    props.readProfiles
+      ? props.readProfiles(scope.signal)
+      : request<PermissionCatalog>(props.base + '/permission-profiles', undefined, 'GET', scope.signal),
   ])
   if (scope.signal.aborted) return
   if (models.status === 'fulfilled') options.value = models.value.items
@@ -82,10 +90,11 @@ async function save(kind: 'model' | 'profile') {
   saving.value = true
   error.value = ''
   const selectedTier = fast.value && fastTier.value ? fastTier.value.id : tier.value
-  const fields =
+  const command: SettingsCommand =
     kind === 'profile'
-      ? { permissions: selectedProfile.value }
+      ? { kind: 'permissions', permissions: selectedProfile.value }
       : {
+          kind: 'settings',
           model: model.value,
           ...(effort.value ? { effort: effort.value } : {}),
           ...(!selectedTier || activeModel.value?.serviceTiers?.some((t) => t.id === selectedTier)
@@ -93,7 +102,11 @@ async function save(kind: 'model' | 'profile') {
             : {}),
         }
   try {
-    await props.mutate(props.base + '/settings', fields, 'PATCH')
+    if (props.applySettings) await props.applySettings(command)
+    else if (props.mutate && props.base) {
+      const { kind: _, ...fields } = command
+      await props.mutate(props.base + '/settings', fields, 'PATCH')
+    } else throw new Error('设置接口不可用。')
     emit('close')
   } catch (e) {
     error.value = e instanceof Error ? e.message : '设置未确认。'

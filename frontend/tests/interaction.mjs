@@ -3227,6 +3227,10 @@ try {
   })
   await assertDockAbove(page, '.local-interaction-dock', '.composer .composer-input')
   await page.setViewportSize({ width: 320, height: 700 })
+  await page.waitForFunction(() => {
+    const chat = document.querySelector('.chat')?.getBoundingClientRect()
+    return chat && Math.abs(chat.height - 700) <= 1
+  })
   await dockEditor.press('Escape')
   assert.equal(await automaticPopup.count(), 1, 'Esc in the editor must not close the independent dock')
   const beforeMobileAnswer = answerCount

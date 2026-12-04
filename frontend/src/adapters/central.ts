@@ -266,6 +266,9 @@ export class CentralAdapter implements WorkspaceReader {
     const environments = await this.listEnvironments(signal)
     return {
       thread: normalizeThread(value.thread),
+      settingsPermitted: environments.some(
+        (env) => env.target === ref.target && env.manageable && env.connection === 'online',
+      ),
       approvalPermitted: environments.some(
         (env) => env.target === ref.target && env.manageable && env.connection === 'online',
       ),
@@ -329,7 +332,13 @@ export class CentralAdapter implements WorkspaceReader {
             method: 'POST',
             body: Object.fromEntries(Object.entries(command).filter(([key]) => key !== 'kind')),
           }
-        : queueRequest(base + '/queue', command)
+        : command.kind === 'settings' || command.kind === 'permissions'
+          ? {
+              path: base + '/settings',
+              method: 'PATCH',
+              body: Object.fromEntries(Object.entries(command).filter(([key]) => key !== 'kind')),
+            }
+          : queueRequest(base + '/queue', command)
     const result = await request<Schema<'OperationView'>>(
       wire.path,
       { ...wire.body, operationId: id, connectionEpoch: ref.epoch },
@@ -343,6 +352,22 @@ export class CentralAdapter implements WorkspaceReader {
     )
       throw new Error('操作确认范围不匹配。')
     return { id, state: parseOperationState(result.state), reviewed: result.reviewed }
+  }
+  async readModels(ref: SessionRef, signal: AbortSignal) {
+    const result = await get<Schema<'ModelsResponse'>>(
+      targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/models',
+      signal,
+    )
+    await this.readPendingIndex(ref, signal)
+    return result
+  }
+  async readProfiles(ref: SessionRef, signal: AbortSignal) {
+    const result = await get<Schema<'PermissionProfilesResponse'>>(
+      targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/permission-profiles',
+      signal,
+    )
+    await this.readPendingIndex(ref, signal)
+    return result
   }
   async readLimits(scope: EnvironmentScope, signal: AbortSignal) {
     const result = await get<Schema<'LimitsResponse'>>(targetPath(scope.target) + '/limits', signal)

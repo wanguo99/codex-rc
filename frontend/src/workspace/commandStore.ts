@@ -131,12 +131,25 @@ export function useCommands(
   const canQueue = computed(
     () => available.value && !!thread.value?.attached && !thread.value.pendingUncertain,
   )
+  const canSettings = computed(
+    () =>
+      !!control.value?.settingsPermitted &&
+      !archived.value &&
+      !busy.value &&
+      !blocked.value &&
+      !!thread.value?.attached &&
+      !thread.value.pendingUncertain &&
+      !thread.value.needsAttention &&
+      ['idle', 'active'].includes(thread.value.status),
+  )
   function allowed(command: SessionCommand) {
     return command.kind === 'message'
       ? canSend.value
       : command.kind === 'interrupt'
         ? canInterrupt.value
-        : canQueue.value
+        : command.kind === 'settings' || command.kind === 'permissions'
+          ? canSettings.value
+          : canQueue.value
   }
   function same(scope: SessionRef) {
     return active && !!selected.value && key(selected.value) === key(scope) && !archived.value
@@ -197,8 +210,12 @@ export function useCommands(
       const fresh = await adapter.readCommandControl(scope, signal)
       if (!same(scope) || !(await verified(signal)) || !same(scope)) return
       const t = fresh.thread
+      const settings = command.kind === 'settings' || command.kind === 'permissions'
       const common =
-        fresh.permitted && t.attached && !t.pendingUncertain && !operationBlocked(fresh.operations, null)
+        (settings ? fresh.settingsPermitted : fresh.permitted) &&
+        t.attached &&
+        !t.pendingUncertain &&
+        !operationBlocked(fresh.operations, null)
       const valid =
         common &&
         (command.kind === 'message'
@@ -210,7 +227,9 @@ export function useCommands(
             ? t.activeTurnId === command.expectedTurnId && t.status === 'active'
             : command.kind === 'queue_start'
               ? t.status === 'idle' && !t.needsAttention
-              : true)
+              : settings
+                ? !t.needsAttention && ['idle', 'active'].includes(t.status)
+                : true)
       if (!valid) throw new Error('会话状态已变化，请刷新后重新操作。')
       const result = await adapter.submitCommand(scope, command, (operationId) => {
         id = operationId
@@ -378,6 +397,7 @@ export function useCommands(
     canSend,
     canInterrupt,
     canQueue,
+    canSettings,
     refresh,
     submit,
     review,
