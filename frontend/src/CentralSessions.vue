@@ -132,7 +132,9 @@ const controlRevision = ref(0)
 const autoInteractionPopup = ref(loadAppearance().autoInteractionPopup)
 const interactionRow = ref<Row | null>(null)
 const lifecycleOpen = ref(false)
-const auxPanel = ref<'batch' | 'history' | 'notifications' | null>(null)
+const auxPanel = ref<'history' | 'notifications' | null>(null)
+const showBatch = ref(false)
+const batchPanel = ref<InstanceType<typeof CentralBatch> | null>(null)
 const historyTarget = ref('')
 const notificationNotice = ref('')
 const copyNotice = ref('')
@@ -179,6 +181,22 @@ function batchChanged() {
   controlRevision.value++
   scheduleCatalog()
 }
+function toggleBatch() {
+  if (batchPanel.value?.busy) return
+  showBatch.value = !showBatch.value
+  if (showBatch.value && innerWidth <= 760 && selected.value) closeChat()
+}
+function selectCatalogRow(row: Row) {
+  if (showBatch.value) {
+    if (batchPanel.value && !batchPanel.value.rowDisabled(row))
+      batchPanel.value.toggleRow(row, !batchPanel.value.rowChecked(row))
+  } else void readMessages(row)
+}
+function batchHistory(target: string) {
+  showBatch.value = false
+  openHistory(target)
+}
+
 const lifecycleRow = ref<Row | null>(null)
 const lifecycleTargets = computed(() =>
   groups.value
@@ -420,6 +438,15 @@ const rows = computed(() => {
   )
 })
 const rowSections = computed(() => sections(rows.value, viewMode.value, sortMode.value, orderTime))
+const batchRows = computed(() =>
+  rowSections.value.flatMap((section) =>
+    viewMode.value === 'directory' && folded.value.includes(sectionKey(section.id)) ? [] : section.rows,
+  ),
+)
+watch(archived, () => {
+  if (!batchPanel.value?.busy) showBatch.value = false
+})
+
 function messageTimeLabel(row: Row) {
   return row.thread.lastMessageAt == null
     ? '—'
@@ -834,6 +861,7 @@ function cancelCatalog() {
   moreFor.value = ''
 }
 function find() {
+  if (batchPanel.value?.busy) return
   cancelCatalog()
   pageDepth.clear()
   query.value = search.value.trim()
@@ -1354,15 +1382,22 @@ onBeforeUnmount(() => {
       <div class="central-aux-tools" :inert="lifecycleOpen || !!auxPanel || !!tagEditor">
         <button
           class="outline"
-          :disabled="!lifecycleTargets.length || reconnecting"
-          @click="auxPanel = 'batch'"
+          :disabled="!!batchPanel?.busy || (!showBatch && (!lifecycleTargets.length || reconnecting))"
+          :class="{ 'batch-mode-active': showBatch }"
+          :aria-pressed="showBatch"
+          :aria-label="showBatch ? '关闭批量管理' : '批量管理'"
+          @click="toggleBatch"
         >
-          批量管理
+          {{ showBatch ? '退出批量' : '批量管理' }}
         </button>
         <button class="outline" @click="openHistory()">操作查询</button>
         <button class="outline" @click="auxPanel = 'notifications'">通知设置</button>
       </div>
-      <form class="catalog-tools" :inert="lifecycleOpen || !!auxPanel || !!tagEditor" @submit.prevent="find">
+      <form
+        class="catalog-tools"
+        :inert="lifecycleOpen || !!auxPanel || !!tagEditor || !!batchPanel?.busy"
+        @submit.prevent="find"
+      >
         <label
           >运行环境<select v-model="selectedTarget">
             <option value="">全部已连接环境</option>
@@ -1447,14 +1482,27 @@ onBeforeUnmount(() => {
     <p v-if="!groups.length && !catalogError" class="muted">
       {{ loading ? '正在读取会话…' : '请先在运行环境中验证并连接设备。' }}
     </p>
-    <div v-if="groups.length || interactionRow" class="central-dock-layout">
+    <div v-if="groups.length || interactionRow || showBatch" class="central-dock-layout">
       <div
-        v-if="groups.length"
+        v-if="groups.length || showBatch"
         class="catalog-layout"
         :class="{ reading: selected }"
         :inert="lifecycleOpen || !!auxPanel || !!tagEditor"
       >
         <aside ref="listPane">
+          <CentralBatch
+            v-if="showBatch"
+            ref="batchPanel"
+            :targets="lifecycleTargets"
+            :rows="batchRows"
+            :apply-preference="batchPreference"
+            :tags-for="(target) => prefs.data({ target: target.id, epoch: target.epoch }).tags"
+            :initial-target="selectedTarget"
+            :archived="archived"
+            :connected="!reconnecting"
+            @changed="batchChanged"
+            @history="batchHistory"
+          />
           <template v-for="section in rowSections" :key="section.id">
             <button
               v-if="viewMode === 'directory'"
@@ -1474,16 +1522,31 @@ onBeforeUnmount(() => {
               v-for="r in viewMode === 'flat' || !folded.includes(sectionKey(section.id)) ? section.rows : []"
               :key="rowKey(r.target, r.epoch, r.thread.id)"
               class="central-catalog-entry"
-              :draggable="!!selectedTarget && !archived && !reconnecting"
+              :class="{
+                'batch-selecting': showBatch,
+                'batch-selected': showBatch && batchPanel?.rowChecked(r),
+              }"
+              :draggable="!showBatch && !!selectedTarget && !archived && !reconnecting"
               @dragstart="dragged = r"
               @dragend="dragged = null"
               @dragover.prevent
               @drop.prevent="dropOrder(r)"
             >
+              <label v-if="showBatch" class="batch-row-check">
+                <input
+                  type="checkbox"
+                  :aria-label="'选择会话 ' + r.label + ' · ' + r.thread.title"
+                  :checked="batchPanel?.rowChecked(r)"
+                  :disabled="!batchPanel || batchPanel.rowDisabled(r)"
+                  @change="batchPanel?.toggleRow(r, ($event.target as HTMLInputElement).checked)"
+                />
+              </label>
               <button
                 class="catalog-row"
                 :aria-current="selected?.target === r.target && selected?.thread.id === r.thread.id"
-                @click="readMessages(r)"
+                :aria-pressed="showBatch ? !!batchPanel?.rowChecked(r) : undefined"
+                :aria-disabled="showBatch && (!batchPanel || batchPanel.rowDisabled(r)) ? true : undefined"
+                @click="selectCatalogRow(r)"
               >
                 <strong
                   ><span v-if="isPinned(r)" class="muted" aria-label="已置顶">◆ </span>{{ r.thread.title }}
@@ -1520,6 +1583,7 @@ onBeforeUnmount(() => {
               </button>
               <button
                 type="button"
+                v-if="!showBatch"
                 class="outline central-row-more"
                 title="会话管理"
                 aria-haspopup="dialog"
@@ -1751,18 +1815,7 @@ onBeforeUnmount(() => {
     @close="!tagEditorBusy && (tagEditor = null)"
     @save="saveTagEditor"
   />
-  <CentralBatch
-    v-if="auxPanel === 'batch'"
-    :targets="lifecycleTargets"
-    :rows="rows"
-    :apply-preference="batchPreference"
-    :tags-for="(target) => prefs.data({ target: target.id, epoch: target.epoch }).tags"
-    :initial-target="selectedTarget"
-    :archived="archived"
-    @close="auxPanel = null"
-    @changed="batchChanged"
-    @history="openHistory"
-  />
+
   <CentralOperationHistory
     v-if="auxPanel === 'history'"
     :initial-target="historyTarget"

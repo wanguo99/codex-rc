@@ -400,3 +400,131 @@ select:focus-visible,
     transition-duration: 0s !important;
   }
 }
+
+/* Batch mode is part of the existing list, not a second session catalog. */
+.inline-batch-toolbar {
+  display: grid;
+  gap: 5px;
+  flex: none;
+  min-width: 0;
+  padding: 7px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--panel);
+  font-size: 12px;
+}
+.sessions .inline-batch-toolbar {
+  margin: 0 var(--session-control-gutter) 6px;
+}
+.central-batch.inline-batch-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin-bottom: 6px;
+}
+.inline-batch-toolbar > select {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 4px 7px;
+  color: var(--text);
+  background: var(--surface-soft);
+  font-size: 14px;
+}
+.batch-selection-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.batch-selection-row .outline {
+  min-height: 26px;
+  font-size: 12px;
+  padding: 3px 7px;
+}
+.batch-selection-row > span {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+.batch-warning {
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.batch-result-list {
+  max-height: 114px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.batch-result {
+  display: grid;
+  gap: 3px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.central-batch .batch-result {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.central-batch .batch-result strong {
+  flex: none;
+}
+.group-toolbar .batch-mode-active,
+.central-aux-tools .batch-mode-active,
+[data-theme='dark'] .central-aux-tools .batch-mode-active {
+  background: var(--accent-bg);
+  color: var(--chat-link);
+  font-weight: 650;
+}
+.thread-entry.batch-selecting {
+  grid-template-columns: 29px minmax(0, 1fr) auto;
+}
+.batch-row-check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 29px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.batch-row-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--action-bg);
+  cursor: pointer;
+}
+.batch-row-check input:disabled {
+  cursor: not-allowed;
+}
+.thread-entry.batch-selecting .thread-row,
+.central-catalog-entry.batch-selecting .catalog-row {
+  padding-inline-start: 3px;
+}
+.thread-entry.batch-selected,
+[data-theme='dark'] .thread-entry.batch-selected,
+.central-catalog-entry.batch-selected,
+.saved-heading.batch-selected {
+  background: var(--accent-bg);
+  border-color: var(--chat-user-border);
+}
+@media (max-width: 760px) {
+  .inline-batch-toolbar {
+    padding: 5px;
+    gap: 4px;
+  }
+  .inline-batch-toolbar > select,
+  .inline-batch-toolbar .batch-action-row select {
+    font-size: 16px;
+  }
+  .batch-row-check {
+    width: 30px;
+    min-height: 36px;
+  }
+}

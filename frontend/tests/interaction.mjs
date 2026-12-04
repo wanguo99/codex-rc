@@ -2334,44 +2334,65 @@ try {
   assert.equal('assignments' in remotePrefs, false)
   const priorPreferenceWrites = prefWrites
   await page.getByRole('button', { name: '批量管理', exact: true }).click()
-  const library = page.getByRole('dialog', { name: '批量管理会话' })
+  const library = page.getByRole('region', { name: '批量管理会话' })
   assert.equal(await library.locator('option[value=group]').count(), 0)
   assert.equal(await library.getByLabel('批量操作').inputValue(), 'delete')
   assert.equal(
     await library.getByRole('button', { name: '确认删除 0 个会话', exact: true }).isEnabled(),
     false,
   )
-  assert.equal(await library.locator('input[type=checkbox]:checked').count(), 0)
+  assert.equal(await page.locator('.batch-row-check input:checked').count(), 0)
+  assert.equal(await page.locator('.modal-scrim').count(), 0)
+  assert.equal(await page.locator('.chat[inert]').count(), 0)
   await library.getByLabel('批量操作').selectOption('pin')
-  await library.getByLabel('筛选管理会话').fill('Session two')
+  const listTagFilter = page.getByLabel('按标签筛选')
+  await listTagFilter.selectOption('tag:legacy-hidden')
   await library.getByRole('button', { name: '选择当前可操作会话（最多 100）' }).click()
+  assert.equal(await page.getByLabel('选择会话 Session two', { exact: true }).isChecked(), true)
+  // An invisible row must not stay selected when the ordinary list filters change.
+  await listTagFilter.selectOption('untagged')
+  assert.equal(await page.locator('.batch-row-check input:checked').count(), 0)
+  await listTagFilter.selectOption('tag:legacy-hidden')
+  await page.getByLabel('选择会话 Session two', { exact: true }).check()
   const confirmLibrary = library.getByRole('button', { name: '确认置顶 1 个会话' })
   assert.equal(await confirmLibrary.innerText(), '确认')
-  const libraryLayout = await library.evaluate((dialog) => {
-    const filter = dialog.querySelector('input[aria-label="筛选管理会话"]').getBoundingClientRect()
-    const select = dialog.querySelector('select[aria-label="批量操作"]').getBoundingClientRect()
-    const confirm = dialog.querySelector('.batch-action-row button').getBoundingClientRect()
+  const libraryLayout = await library.evaluate((panel) => {
+    const toolbar = document.querySelector('.group-toolbar').getBoundingClientRect()
+    const bounds = panel.getBoundingClientRect()
+    const select = panel.querySelector('select[aria-label="批量操作"]').getBoundingClientRect()
+    const confirm = panel.querySelector('.batch-action-row button').getBoundingClientRect()
+    const check = document.querySelector('[data-thread-id="two"] .batch-row-check').getBoundingClientRect()
+    const row = document.querySelector('[data-thread-id="two"] .thread-row').getBoundingClientRect()
     return {
-      left: filter.left - select.left,
-      right: filter.right - confirm.right,
-      below: select.top - filter.bottom,
+      below: bounds.top - toolbar.bottom,
       width: confirm.width,
       vertical: select.y - confirm.y,
+      leftOfRow: check.right <= row.left + 1,
+      contained: bounds.left >= toolbar.left - 1 && bounds.right <= toolbar.right + 1,
     }
   })
   assert.ok(
-    Math.abs(libraryLayout.left) <= 2 &&
-      Math.abs(libraryLayout.right) <= 2 &&
-      libraryLayout.below > 0 &&
+    libraryLayout.below >= 0 &&
       libraryLayout.width < 100 &&
-      Math.abs(libraryLayout.vertical) <= 3,
-    'Batch action selector and compact confirmation must be in aligned bottom footer: ' +
-      JSON.stringify(libraryLayout),
+      Math.abs(libraryLayout.vertical) <= 3 &&
+      libraryLayout.leftOfRow &&
+      libraryLayout.contained,
+    'Batch selection belongs to the list with a compact aligned action row: ' + JSON.stringify(libraryLayout),
   )
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-batch.png' })
+  const beforeBatchViewport = page.viewportSize()
+  await page.setViewportSize({ width: 320, height: 700 })
+  if (await page.locator('.back').isVisible()) await page.locator('.back').click()
+  await library.waitFor()
+  assert.equal(await page.getByLabel('选择会话 Session two', { exact: true }).isChecked(), true)
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-batch-mobile.png' })
+  await page.setViewportSize(beforeBatchViewport)
   await confirmLibrary.click()
   await library.waitFor({ state: 'detached' })
+  await listTagFilter.selectOption('')
   await page.waitForFunction(() => Boolean(document.querySelector('[data-thread-id="two"] .pin-mark')))
   await new Promise((r) => setTimeout(r, 800))
   assert.equal(prefWrites, priorPreferenceWrites + 1)
@@ -2381,8 +2402,7 @@ try {
   await page.getByRole('button', { name: '批量管理', exact: true }).click()
   await library.getByLabel('批量操作').selectOption('tag-add')
   await library.getByLabel('批量标签').selectOption('legacy-hidden')
-  await library.getByLabel('筛选管理会话').fill('Session one')
-  await library.getByRole('button', { name: '选择当前可操作会话（最多 100）' }).click()
+  await page.getByLabel('选择会话 Session one', { exact: true }).check()
   await library.getByRole('button', { name: '确认添加标签 1 个会话' }).click()
   await library.waitFor({ state: 'detached' })
   await page.waitForFunction(
@@ -3248,35 +3268,31 @@ try {
   catalogRevision++
   invalidate()
   await row('Batch fixture alpha').waitFor()
+  if (await layoutToggle.getByRole('button', { name: '不分组' }).isVisible())
+    await layoutToggle.getByRole('button', { name: '不分组' }).click()
+
   await page.getByRole('button', { name: '批量管理', exact: true }).click()
   const batch = page.locator('.session-library')
   await batch.getByLabel('批量操作').selectOption('archive')
-  await batch.getByLabel('筛选管理会话').fill('Batch fixture')
-  assert.equal(
-    await batch
-      .locator('.library-row')
-      .filter({ hasText: 'Batch fixture active' })
-      .getByRole('checkbox')
-      .isEnabled(),
-    false,
-  )
-  await batch.getByRole('button', { name: '选择当前可操作会话（最多 100）' }).click()
+  assert.equal(await page.getByLabel('选择会话 Batch fixture active', { exact: true }).isEnabled(), false)
+  for (const name of ['Batch fixture alpha', 'Batch fixture beta', 'Batch fixture reject'])
+    await page.getByLabel('选择会话 ' + name, { exact: true }).check()
   await batch.getByRole('button', { name: '确认归档 3 个会话', exact: true }).click()
   await batch.getByText('已确认 2 / 3 项', { exact: true }).waitFor()
   await batch.getByText('Batch fixture reject · 未执行', { exact: true }).waitFor()
   assert.equal(batchCalls.filter((c) => c.action === 'archive').length, 3)
   assert.ok(!batchCalls.some((c) => c.id === 'batch-active'))
-  await batch.getByRole('button', { name: '关闭批量管理' }).click()
+  await page.getByRole('button', { name: '关闭批量管理' }).click()
   await row('Batch fixture alpha').waitFor({ state: 'detached' })
   await row('Batch fixture beta').waitFor({ state: 'detached' })
   await tab('归档').click()
   await page.locator('.saved-entry').filter({ hasText: 'Batch fixture alpha' }).waitFor()
   await page.getByRole('button', { name: '批量管理', exact: true }).click()
   assert.equal(await batch.getByLabel('批量操作').inputValue(), 'delete')
-  assert.equal(await batch.locator('input[type=checkbox]:checked').count(), 0)
-  await batch.getByLabel('筛选管理会话').fill('Batch fixture')
+  assert.equal(await page.locator('.batch-row-check input:checked').count(), 0)
   assert.equal(await batch.getByRole('button', { name: '确认删除 0 个会话', exact: true }).isEnabled(), false)
-  await batch.getByRole('button', { name: '选择当前可操作会话（最多 100）' }).click()
+  await page.getByLabel('选择会话 Batch fixture alpha', { exact: true }).check()
+  await page.getByLabel('选择会话 Batch fixture beta', { exact: true }).check()
   const batchDelete = batch.getByRole('button', { name: '确认删除 2 个会话', exact: true })
   assert.equal(await batch.getByPlaceholder('删除').count(), 0)
   assert.equal(batchCalls.filter((c) => c.action === 'delete').length, 0)
@@ -3284,7 +3300,7 @@ try {
   await batchDelete.click()
   await batch.getByText('已确认 2 / 2 项', { exact: true }).waitFor()
   assert.equal(batchCalls.filter((c) => c.action === 'delete').length, 2)
-  await batch.getByRole('button', { name: '关闭批量管理' }).click()
+  await page.getByRole('button', { name: '关闭批量管理' }).click()
   await page.locator('.saved-entry').filter({ hasText: 'Batch fixture alpha' }).waitFor({ state: 'detached' })
   // Unknown outcome stops remaining writes, even though each uses a separate operation ID.
   archived.push(
@@ -3298,13 +3314,13 @@ try {
   await timeSort.selectOption('title-asc')
   await page.getByRole('button', { name: '批量管理', exact: true }).click()
   await batch.getByLabel('批量操作').selectOption('delete')
-  await batch.getByLabel('筛选管理会话').fill('Batch uncertain')
-  await batch.getByRole('button', { name: '选择当前可操作会话（最多 100）' }).click()
+  await page.getByLabel('选择会话 Batch uncertain A', { exact: true }).check()
+  await page.getByLabel('选择会话 Batch uncertain B', { exact: true }).check()
   await batch.getByRole('button', { name: '确认删除 2 个会话', exact: true }).click()
   await batch.getByText('Batch uncertain A · 结果未知', { exact: true }).waitFor()
   await batch.getByText('Batch uncertain B · 已跳过', { exact: true }).waitFor()
   assert.ok(!batchCalls.some((c) => c.id === 'batch-skipped'))
-  await batch.getByRole('button', { name: '关闭批量管理' }).click()
+  await page.getByRole('button', { name: '关闭批量管理' }).click()
   await timeSort.selectOption('recent')
   await tab('全部').click()
   await tab('全部').click()
@@ -4577,21 +4593,31 @@ try {
     ],
   )
   // Target-scoped batch selection and explicit confirmation; all deletes are fixture-only.
+  await centralPage.locator('.catalog-tools select').first().selectOption('')
+  await centralPage.getByRole('button', { name: /共享 ID 会话.*west/ }).waitFor()
   await centralPage.getByRole('button', { name: '批量管理', exact: true }).click()
-  const batchPanel = centralPage.getByRole('dialog', { name: '批量管理', exact: true })
+  const batchPanel = centralPage.getByRole('region', { name: '批量管理', exact: true })
   assert.equal(await batchPanel.getByLabel('批量操作', { exact: true }).inputValue(), 'delete')
   assert.equal(await batchPanel.getByRole('button', { name: '确认永久删除 0 项' }).isEnabled(), false)
-  await batchPanel.getByLabel('运行环境').selectOption('east')
-  assert.equal(await batchPanel.locator('input[type=checkbox]:checked').count(), 0)
+  await batchPanel.getByLabel('批量运行环境').selectOption('east')
+  assert.equal(
+    await centralPage.getByLabel('选择会话 west · 共享 ID 会话', { exact: true }).isEnabled(),
+    false,
+  )
+
+  assert.equal(await centralPage.locator('.batch-row-check input:checked').count(), 0)
   // Selecting another action and switching back must preserve eligible selections.
   await batchPanel.getByLabel('批量操作', { exact: true }).selectOption('archive')
-  await batchPanel.getByLabel('共享 ID 会话').check()
+  await centralPage.getByLabel('选择会话 east · 共享 ID 会话', { exact: true }).check()
   await batchPanel.getByLabel('批量操作', { exact: true }).selectOption('delete')
-  assert.equal(await batchPanel.getByLabel('共享 ID 会话').isChecked(), true)
+  assert.equal(
+    await centralPage.getByLabel('选择会话 east · 共享 ID 会话', { exact: true }).isChecked(),
+    true,
+  )
   assert.equal(await batchPanel.locator('.batch-action-row button').innerText(), '确认')
   assert.ok(
     await batchPanel.evaluate((panel) => {
-      const env = panel.querySelector('.dialog-body select').getBoundingClientRect()
+      const env = panel.querySelector('select[aria-label="批量运行环境"]').getBoundingClientRect()
       const op = panel.querySelector('.batch-action-row select').getBoundingClientRect()
       const confirm = panel.querySelector('.batch-action-row button').getBoundingClientRect()
       return (
@@ -4627,10 +4653,14 @@ try {
   await centralTags.getByRole('button', { name: '保存', exact: true }).click()
   await centralTags.waitFor({ state: 'detached' })
   await centralPage.getByRole('button', { name: '批量管理', exact: true }).click()
-  await batchPanel.getByLabel('运行环境').selectOption('west')
   await batchPanel.getByLabel('批量操作', { exact: true }).selectOption('tag-add')
+  await centralPage.getByLabel('选择会话 west · 共享 ID 会话', { exact: true }).check()
+  assert.equal(await batchPanel.getByLabel('批量运行环境').inputValue(), 'west')
+  assert.equal(
+    await centralPage.getByLabel('选择会话 west · 共享 ID 会话', { exact: true }).isChecked(),
+    true,
+  )
   await batchPanel.getByLabel('批量标签').selectOption({ label: 'West project' })
-  await batchPanel.getByLabel('共享 ID 会话').check()
   await batchPanel.getByRole('button', { name: '确认添加标签 1 项' }).click()
   try {
     await batchPanel.getByText('已确认', { exact: true }).waitFor()
@@ -4640,7 +4670,7 @@ try {
   }
   assert.equal(centralBatchWrites.length, 1, 'Preference change never invokes native batch')
   assert.deepEqual(peerPrefs.west.data.tagAssignments.shared, [peerPrefs.west.data.tags[0].id])
-  await batchPanel.getByRole('button', { name: '关闭', exact: true }).click()
+  await centralPage.getByRole('button', { name: '关闭批量管理', exact: true }).click()
   await centralPage.getByRole('button', { name: '通知设置', exact: true }).click()
   const notificationPanel = centralPage.getByRole('dialog', { name: '中心通知设置' })
   await notificationPanel.waitFor()
@@ -4719,7 +4749,7 @@ try {
   }
   await pwa.close()
   console.log(
-    'PASS: scanning, safe Markdown/code, history, saved thread paging/search/restore with same ID, copy thread ID and floating menu on desktop/mobile, directory groups, tags/migration/batch, nonmodal interaction dock, quick keyboard approval without switching and automatic close, unread/read, question controls, pin persistence, mobile, model, quota, archive, explicit deletion, shared preferences, appearance, queue, workspace, attachments, child/goal, theme contrast, latest-message position, PWA shell',
+    'PASS: scanning, safe Markdown/code, history, saved thread paging/search/restore with same ID, copy thread ID and floating menu on desktop/mobile, directory groups, tags/migration/inline batch selection, nonmodal interaction dock, quick keyboard approval without switching and automatic close, unread/read, question controls, pin persistence, mobile, model, quota, archive, explicit deletion, shared preferences, appearance, queue, workspace, attachments, child/goal, theme contrast, latest-message position, PWA shell',
   )
 } finally {
   await browser?.close()

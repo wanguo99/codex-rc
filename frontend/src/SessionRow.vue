@@ -7,6 +7,7 @@ import type { SessionTag } from './sessionTags'
 defineProps<{
   thread: ThreadSummary
   selected: boolean
+  batch?: { checked: boolean; disabled: boolean }
   pinned: boolean
   tags: SessionTag[]
   unread: boolean
@@ -23,6 +24,7 @@ defineProps<{
 }>()
 const emit = defineEmits<{
   select: []
+  batchToggle: [checked: boolean]
   quick: [MouseEvent]
   menu: [MouseEvent]
   dragStart: [PointerEvent]
@@ -38,16 +40,29 @@ const emit = defineEmits<{
     :data-thread-id="thread.id"
     :class="{
       selected,
+      'batch-selecting': !!batch,
+      'batch-selected': batch?.checked,
       'session-dragging': dragging,
       'drop-before': dropPosition === 'before',
       'drop-after': dropPosition === 'after',
     }"
   >
+    <label v-if="batch" class="batch-row-check">
+      <input
+        type="checkbox"
+        :aria-label="'选择会话 ' + thread.title"
+        :checked="batch.checked"
+        :disabled="batch.disabled"
+        @change="emit('batchToggle', ($event.target as HTMLInputElement).checked)"
+      />
+    </label>
     <button
       class="thread-row"
       :class="{ selected }"
       :aria-current="selected ? 'true' : undefined"
-      @click="emit('select')"
+      :aria-pressed="batch?.checked"
+      :aria-disabled="batch?.disabled || undefined"
+      @click="batch ? !batch.disabled && emit('batchToggle', !batch.checked) : emit('select')"
     >
       <span class="avatar" :class="{ 'avatar-attention': thread.needsAttention }"
         >{{ initials
@@ -83,7 +98,7 @@ const emit = defineEmits<{
     </button>
     <div class="row-tools">
       <button
-        v-if="reorderable"
+        v-if="reorderable && !batch"
         type="button"
         class="session-drag-handle"
         :aria-label="'拖动排序 ' + thread.title"
@@ -110,6 +125,7 @@ const emit = defineEmits<{
       >
         ↵</button
       ><button
+        v-if="!batch"
         class="row-more"
         title="会话管理"
         aria-haspopup="dialog"

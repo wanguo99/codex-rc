@@ -1146,11 +1146,12 @@
   }
 }
 
-/* Local and Central batch dialogs share a compact, aligned action footer. */
-.dialog-footer.batch-action-row {
-  padding-block: 8px;
-  gap: 8px;
-  flex: none;
+/* Shared inline selection operation bar, independent of the chat editor. */
+.batch-action-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 .batch-action-row select {
   flex: 1;

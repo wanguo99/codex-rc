@@ -890,12 +890,37 @@ function showToast(message: string) {
     toast.value = ''
   }, 2400)
 }
-const libraryThreads = computed(() => (isSavedFilter.value ? savedVisible.value : filtered.value))
+const libraryPanel = ref<InstanceType<typeof SessionLibrary> | null>(null)
+const libraryThreads = computed(() =>
+  isSavedFilter.value
+    ? savedVisible.value
+    : sections.value.flatMap((group) =>
+        group.kind === 'folder' && isCollapsed(group.id) ? [] : group.threads,
+      ),
+)
+function libraryRow(id: string) {
+  return showLibrary.value
+    ? {
+        checked: libraryPanel.value?.rowChecked(id) ?? false,
+        disabled: libraryPanel.value?.rowDisabled(id) ?? true,
+      }
+    : undefined
+}
+function toggleLibraryRow(id: string, checked: boolean) {
+  libraryPanel.value?.toggleRow(id, checked)
+}
+
 const libraryBusy = ref(false),
   libraryResults = ref<BatchResult[]>([]),
   libraryError = ref('')
 let libraryGeneration = 0
 function openLibrary() {
+  if (libraryBusy.value) return
+  if (showLibrary.value) {
+    resetLibrary()
+    return
+  }
+  rowMenu.value = null
   libraryResults.value = []
   libraryError.value = ''
   showLibrary.value = true
@@ -907,6 +932,9 @@ function resetLibrary() {
   libraryError.value = ''
   showLibrary.value = false
 }
+watch(isSavedFilter, () => {
+  if (showLibrary.value && !libraryBusy.value) resetLibrary()
+})
 async function applyLibrary(ids: string[], action: BatchAction, tagId: string) {
   if (libraryBusy.value || !permitted('manage')) return
   libraryError.value = ''
@@ -2340,8 +2368,8 @@ function escapeKey(event: KeyboardEvent) {
   } else if (showHistorySearch.value) {
     showHistorySearch.value = false
     event.preventDefault()
-  } else if (showLibrary.value) {
-    if (!libraryBusy.value) showLibrary.value = false
+  } else if (showLibrary.value && document.activeElement?.closest('.sessions')) {
+    if (!libraryBusy.value) resetLibrary()
     event.preventDefault()
   } else if (showOperations.value) {
     showOperations.value = false
@@ -2648,6 +2676,7 @@ function showAttention() {
   backToList()
 }
 function selectFilter(value: typeof filter.value, resetScope = false) {
+  if (libraryBusy.value) return
   if (resetScope) {
     directoryFilter.value = ''
     tagFilter.value = ''
@@ -2881,6 +2910,7 @@ function queuedDone(text: string) {
       <div class="session-filters" role="group" aria-label="会话筛选">
         <select
           aria-label="按状态筛选"
+          :disabled="libraryBusy"
           :value="filter"
           :class="{ 'filter-selected': filter !== 'all' }"
           @change="changeStatusFilter"
@@ -2917,7 +2947,17 @@ function queuedDone(text: string) {
           filter === 'archived' ? '已归档' : '已保存 · 未加载'
         }}</span>
         <div class="list-actions" role="group" aria-label="会话整理操作">
-          <button v-if="permitted('manage')" class="group-add" @click="openLibrary">批量管理</button>
+          <button
+            v-if="permitted('manage')"
+            class="group-add"
+            :class="{ 'batch-mode-active': showLibrary }"
+            :aria-pressed="showLibrary"
+            :aria-label="showLibrary ? '关闭批量管理' : '批量管理'"
+            :disabled="libraryBusy"
+            @click="openLibrary"
+          >
+            {{ showLibrary ? '退出批量' : '批量管理' }}
+          </button>
           <div v-if="layoutChoiceVisible" class="session-view-toggle" role="group" aria-label="会话显示方式">
             <button
               type="button"
@@ -2964,6 +3004,19 @@ function queuedDone(text: string) {
           </button>
         </div>
       </div>
+      <SessionLibrary
+        v-if="showLibrary"
+        ref="libraryPanel"
+        :threads="libraryThreads"
+        :tags="prefs.tags"
+        :archived="isSavedFilter"
+        :connected="state.connected"
+        :can-delete="permitted('delete')"
+        :busy="libraryBusy"
+        :results="libraryResults"
+        :error="libraryError"
+        @apply="applyLibrary"
+      />
       <div v-if="isSavedFilter" class="thread-list saved-list">
         <p class="saved-intro">已归档的会话可以取消归档或永久删除。取消归档不会自动开始任务。</p>
         <p v-if="directoryFilter && savedCursor" class="muted small saved-group-notice">
@@ -2971,7 +3024,16 @@ function queuedDone(text: string) {
         </p>
         <p v-if="savedError" class="saved-error" role="alert">{{ savedError }}</p>
         <div v-for="t in savedVisible" :key="t.id" class="saved-entry" :data-saved-thread-id="t.id">
-          <div class="saved-heading">
+          <div class="saved-heading" :class="{ 'batch-selected': libraryRow(t.id)?.checked }">
+            <label v-if="showLibrary" class="batch-row-check">
+              <input
+                type="checkbox"
+                :aria-label="'选择会话 ' + t.title"
+                :checked="libraryRow(t.id)?.checked"
+                :disabled="libraryRow(t.id)?.disabled"
+                @change="toggleLibraryRow(t.id, ($event.target as HTMLInputElement).checked)"
+              />
+            </label>
             <span class="avatar saved-avatar">{{ initials(t) }}</span>
             <div class="saved-text">
               <strong class="session-title-line" :title="t.title"
@@ -2988,7 +3050,7 @@ function queuedDone(text: string) {
               ><span class="saved-state">已归档</span>
             </div>
           </div>
-          <div class="saved-actions">
+          <div v-if="!showLibrary" class="saved-actions">
             <button class="outline saved-copy" @click="copyThreadId(t.id)">复制 ID</button>
             <button v-if="permitted('manage')" class="outline" @click="openTagEditor(t)">标签</button
             ><button
@@ -3043,6 +3105,8 @@ function queuedDone(text: string) {
               :key="t.id"
               :thread="t"
               :selected="t.id === selected"
+              :batch="libraryRow(t.id)"
+              @batch-toggle="toggleLibraryRow(t.id, $event)"
               :pinned="isPinned(t.id)"
               :tags="threadTags(t.id)"
               :unread="isUnread(t)"
@@ -3715,21 +3779,7 @@ function queuedDone(text: string) {
       @close="tagEditor = null"
       @save="saveTagEditor"
     />
-    <SessionLibrary
-      v-if="showLibrary"
-      :threads="libraryThreads"
-      :tags="prefs.tags"
-      :scope="isSavedFilter ? '当前归档页' : '当前会话筛选'"
-      :restricted="state.restricted"
-      :archived="isSavedFilter"
-      :connected="state.connected"
-      :can-delete="permitted('delete')"
-      :busy="libraryBusy"
-      :results="libraryResults"
-      :error="libraryError"
-      @close="!libraryBusy && (showLibrary = false)"
-      @apply="applyLibrary"
-    />
+
     <OperationsPanel v-if="showOperations" @close="showOperations = false" />
     <WorkspaceDialog
       v-if="showWorkspace"

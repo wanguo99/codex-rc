@@ -7,8 +7,6 @@ import { lifecycleEligible, type BatchResult } from './threadLifecycle'
 const props = defineProps<{
   threads: ThreadSummary[]
   tags: SessionTag[]
-  scope: string
-  restricted: boolean
   archived: boolean
   connected: boolean
   canDelete: boolean
@@ -16,9 +14,8 @@ const props = defineProps<{
   results: BatchResult[]
   error: string
 }>()
-const emit = defineEmits<{ close: []; apply: [ids: string[], action: BatchAction, tagId: string] }>()
+const emit = defineEmits<{ apply: [ids: string[], action: BatchAction, tagId: string] }>()
 const chosen = ref<string[]>([]),
-  query = ref(''),
   action = ref<BatchAction>(props.canDelete ? 'delete' : 'pin'),
   tagId = ref('')
 const tagging = computed(() => action.value === 'tag-add' || action.value === 'tag-remove')
@@ -38,15 +35,30 @@ const labels = computed(() => [
   props.archived ? { id: 'unarchive', label: '取消归档' } : { id: 'archive', label: '归档' },
   ...(props.canDelete ? [{ id: 'delete', label: '永久删除' }] : []),
 ])
-const filtered = computed(() =>
-  props.threads.filter((t) =>
-    (t.title + ' ' + t.cwd + ' ' + t.id).toLocaleLowerCase().includes(query.value.trim().toLocaleLowerCase()),
-  ),
-)
 function eligible(thread: ThreadSummary) {
   return !isLifecycleBatch(action.value) || lifecycleEligible(thread, action.value, props.archived)
 }
-const selectable = computed(() => filtered.value.filter(eligible))
+const selectable = computed(() => props.threads.filter(eligible))
+const completed = computed(() => !props.busy && props.results.length > 0)
+const selectedIds = computed(() => new Set(chosen.value))
+const eligibleIds = computed(() => new Set(selectable.value.map((thread) => thread.id)))
+function rowChecked(id: string) {
+  return selectedIds.value.has(id)
+}
+function rowDisabled(id: string) {
+  return (
+    props.busy ||
+    completed.value ||
+    !eligibleIds.value.has(id) ||
+    (!rowChecked(id) && chosen.value.length >= MAX_BATCH)
+  )
+}
+function toggleRow(id: string, checked: boolean) {
+  if (rowDisabled(id)) return
+  chosen.value = checked ? [...new Set([...chosen.value, id])] : chosen.value.filter((value) => value !== id)
+}
+defineExpose({ rowChecked, rowDisabled, toggleRow })
+
 watch(selectable, (list) => {
   if (props.busy) return
   const ids = new Set(list.map((t) => t.id))
@@ -65,6 +77,7 @@ watch(
 const canApply = computed(
   () =>
     !props.busy &&
+    !completed.value &&
     chosen.value.length > 0 &&
     (!destructive.value || props.connected) &&
     (!tagging.value || props.tags.some((tag) => tag.id === tagId.value)) &&
@@ -77,161 +90,66 @@ function apply() {
 }
 </script>
 <template>
-  <div class="modal-scrim" @click.self="!busy && emit('close')">
-    <section class="dialog session-library" role="dialog" aria-modal="true" aria-label="批量管理会话">
-      <header class="dialog-header">
-        <div>
-          <h2>批量管理会话</h2>
-          <p class="muted small">{{ scope }}{{ restricted ? ' · 受限范围' : '' }}</p>
+  <section class="inline-batch-toolbar session-library" role="region" aria-label="批量管理会话">
+    <div class="batch-action-row">
+      <select v-model="action" aria-label="批量操作" :disabled="busy || completed">
+        <option v-for="item in labels" :key="item.id" :value="item.id">{{ item.label }}</option>
+      </select>
+      <button
+        type="button"
+        :class="action === 'delete' ? 'batch-delete-button' : 'primary'"
+        :aria-label="
+          busy
+            ? '处理中'
+            : action === 'delete'
+              ? '确认删除 ' + chosen.length + ' 个会话'
+              : '确认' + labels.find((a) => a.id === action)?.label + ' ' + chosen.length + ' 个会话'
+        "
+        :disabled="!canApply"
+        @click="apply"
+      >
+        {{ busy ? '处理中…' : '确认' }}
+      </button>
+    </div>
+    <select v-if="tagging" v-model="tagId" aria-label="批量标签" :disabled="busy || completed">
+      <option value="">选择标签</option>
+      <option v-for="tag in tags" :key="tag.id" :value="tag.id">{{ tag.label }}</option>
+    </select>
+    <div class="batch-selection-row">
+      <button
+        class="outline"
+        aria-label="选择当前可操作会话（最多 100）"
+        :disabled="busy || completed || !selectable.length"
+        @click="chosen = selectable.slice(0, MAX_BATCH).map((t) => t.id)"
+      >
+        全选
+      </button>
+      <button
+        class="outline"
+        aria-label="清空选择"
+        :disabled="busy || completed || !chosen.length"
+        @click="chosen = []"
+      >
+        清空
+      </button>
+      <span class="muted small" role="status">已选 {{ chosen.length }} / {{ selectable.length }}</span>
+    </div>
+    <p v-if="action === 'delete'" class="danger-text batch-warning">
+      永久删除会话及派生历史，不可撤销、不回滚项目文件。后台逐项校验，结果未知时停止。
+    </p>
+    <p v-else-if="destructive" class="muted batch-warning">仅处理符合条件的会话，不中断正在执行的任务。</p>
+    <p v-else-if="tagging && !tags.length" class="muted batch-warning">请先创建标签。</p>
+    <p v-if="error" class="error small" role="alert">{{ error }}</p>
+    <section v-if="results.length" class="batch-results" aria-label="批量操作结果">
+      <strong role="status"
+        >已确认 {{ results.filter((r) => r.state === 'confirmed').length }} / {{ results.length }} 项</strong
+      >
+      <div class="batch-result-list">
+        <div v-for="result in results" :key="result.id" class="batch-result">
+          <b>{{ result.title }} · {{ stateLabel[result.state] }}</b>
+          <small v-if="result.message" class="muted">{{ result.message }}</small>
         </div>
-        <button
-          class="dialog-close icon-btn"
-          aria-label="关闭批量管理"
-          :disabled="busy"
-          @click="emit('close')"
-        >
-          ×
-        </button>
-      </header>
-      <div class="dialog-body">
-        <div class="library-controls">
-          <input
-            v-model="query"
-            aria-label="筛选管理会话"
-            placeholder="标题、工作目录、ID"
-            :disabled="busy"
-          />
-        </div>
-        <div class="library-controls">
-          <button
-            class="outline"
-            :disabled="busy || !selectable.length"
-            @click="chosen = selectable.slice(0, MAX_BATCH).map((t) => t.id)"
-          >
-            选择当前可操作会话（最多 100）
-          </button>
-          <button class="outline" :disabled="busy" @click="chosen = []">清空选择</button>
-          <span class="muted small" role="status">已选 {{ chosen.length }} / {{ selectable.length }}</span>
-        </div>
-        <div class="library-rows">
-          <label v-for="t in filtered" :key="t.id" class="library-row" :class="{ unavailable: !eligible(t) }">
-            <input
-              type="checkbox"
-              v-model="chosen"
-              :value="t.id"
-              :disabled="busy || !eligible(t) || (chosen.length >= MAX_BATCH && !chosen.includes(t.id))"
-            />
-            <span
-              ><b>{{ t.title }}</b
-              ><small>{{ t.cwd }} · {{ t.status }}{{ !eligible(t) ? ' · 当前不可操作' : '' }}</small></span
-            >
-            <span v-if="t.needsAttention" class="red-dot" aria-label="等待交互"></span>
-          </label>
-          <p v-if="!filtered.length" class="muted">当前视图无会话。</p>
-        </div>
-        <template v-if="action === 'delete'">
-          <p class="error small">
-            永久删除所选会话及其派生会话历史，不可撤销，不回滚项目文件。后台逐个检查状态、权限和派生会话；可能部分成功，结果未知时停止。
-          </p>
-        </template>
-        <p v-else-if="destructive" class="muted small">
-          归档可恢复，不会中断正在执行的任务。每个会话独立检查和确认。
-        </p>
-        <p v-else class="muted small">仅调整列表偏好，不改变任务状态；待处理红点不受影响。</p>
-        <div v-if="tagging" class="library-controls">
-          <select v-model="tagId" aria-label="批量标签" :disabled="busy">
-            <option value="">选择标签</option>
-            <option v-for="tag in tags" :key="tag.id" :value="tag.id">{{ tag.label }}</option>
-          </select>
-          <small v-if="!tags.length" class="muted">请先创建标签。</small>
-        </div>
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <section v-if="results.length" class="batch-results" aria-label="批量操作结果">
-          <strong role="status"
-            >已确认 {{ results.filter((r) => r.state === 'confirmed').length }} /
-            {{ results.length }} 项</strong
-          >
-          <div v-for="result in results" :key="result.id" class="batch-result">
-            <b>{{ result.title }} · {{ stateLabel[result.state] }}</b>
-            <small v-if="result.message" class="muted">{{ result.message }}</small>
-          </div>
-        </section>
       </div>
-      <footer class="dialog-footer batch-action-row">
-        <select v-model="action" aria-label="批量操作" :disabled="busy">
-          <option v-for="item in labels" :key="item.id" :value="item.id">{{ item.label }}</option>
-        </select>
-        <button
-          type="button"
-          :class="action === 'delete' ? 'batch-delete-button' : 'primary'"
-          :aria-label="
-            busy
-              ? '处理中'
-              : action === 'delete'
-                ? '确认删除 ' + chosen.length + ' 个会话'
-                : '确认' + labels.find((a) => a.id === action)?.label + ' ' + chosen.length + ' 个会话'
-          "
-          :disabled="!canApply"
-          @click="apply"
-        >
-          {{ busy ? '处理中…' : '确认' }}
-        </button>
-      </footer>
     </section>
-  </div>
+  </section>
 </template>
-<style scoped>
-.library-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin: 8px 0;
-}
-.library-controls input {
-  flex: 1;
-  width: 100%;
-  min-width: 0;
-  min-height: 32px;
-  margin: 0;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  padding: 4px 9px;
-}
-.library-rows,
-.batch-results {
-  max-height: 32vh;
-  overflow: auto;
-}
-.library-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border-bottom: 1px solid var(--border);
-  padding: 9px 3px;
-  overflow-wrap: anywhere;
-}
-.library-row.unavailable {
-  color: var(--muted);
-}
-.library-row span:not(.red-dot) {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-}
-.library-row small {
-  color: var(--muted);
-}
-.batch-results {
-  margin-top: 12px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-}
-.batch-result {
-  display: grid;
-  gap: 4px;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-  padding: 5px 0;
-}
-</style>
