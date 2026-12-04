@@ -357,6 +357,9 @@ class TargetRegistry:
             row = conn.execute("SELECT * FROM approved_bindings WHERE id=?", (approval_id,)).fetchone()
             if not row:
                 raise KeyError("Approval unavailable")
+            if not row["enabled"]:
+                return
             conn.execute("UPDATE approved_bindings SET enabled=0 WHERE id=?", (approval_id,))
+            self.repo.audit_event(conn, None, "binding.revoke", "success", approval_id)
             if row["target_id"]:
                 conn.execute("UPDATE targets SET status='disabled' WHERE id=?", (row["target_id"],))

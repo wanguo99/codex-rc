@@ -355,11 +355,12 @@ class CentralOperations:
             row = self.lookup(db, owner, target, operation, scope)
             if row["state"] != "unknown":
                 raise HTTPException(409, "操作记录已变化，请刷新核对。")
-            db.execute(
-                "UPDATE central_operations SET reviewed_at=COALESCE(reviewed_at,?) WHERE target_id=? AND operation_id=?",
-                (time(), target, operation),
-            )
-        self.repo.audit(owner, "operation.review", "success", target)
+            if row["reviewed_at"] is None:
+                db.execute(
+                    "UPDATE central_operations SET reviewed_at=? WHERE target_id=? AND operation_id=?",
+                    (time(), target, operation),
+                )
+                self.repo.audit_event(db, owner, "operation.review", "success", target, operation=operation)
         return self.record(owner, target, operation, scope)
 
     def recent(self, owner, target, thread, scope):
@@ -488,6 +489,12 @@ def install_control_routes(app, connections, require, key):
         def before_send():
             nonlocal sent
             authorize()
+            if action == "interaction" and connections.interaction_claims:
+                state = entry.manager.require(thread)
+                req = state.pending.get(request_key) or state.async_pending.get(request_key)
+                if req is None:
+                    raise Conflict("交互请求已变化。")
+                connections.interaction_claims.claim(target, thread, req, operation)
             sent = True
 
         state = "rejected"
@@ -594,7 +601,6 @@ def install_control_routes(app, connections, require, key):
             state = "unknown" if sent else "rejected"
         finally:
             journal.finish(target, operation, state, created_thread)
-            journal.repo.audit(owner, "thread." + action, state, target)
         return journal.record(owner, target, operation, await operation_scope(owner, target))
 
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/control", response_model=ControlView)

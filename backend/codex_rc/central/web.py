@@ -403,14 +403,13 @@ def create_central_app(
             raise HTTPException(409, "用户名已存在。") from None
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
-        repo.audit(identity, "user.create", "success", result["id"])
         return result
 
     @app.patch("/api/v2/admin/users/{user_id}", response_model=UserView)
     async def set_user(user_id: str, body: SetUserBody, request: Request):
         identity = require(request, admin=True, recent=True)
         try:
-            result = repo.set_enabled(user_id, body.enabled)
+            result = repo.set_enabled(user_id, body.enabled, identity)
         except KeyError:
             raise HTTPException(404, "用户不可用。") from None
         except ValueError as exc:
@@ -419,7 +418,6 @@ def create_central_app(
             for entry in tuple(connections.active.values()):
                 if entry.owner.user_id == user_id:
                     await connections.stop(entry.target)
-        repo.audit(identity, "user.enabled", "success", user_id)
         return result
 
     @app.get("/api/v2/workspaces", response_model=WorkspaceList)

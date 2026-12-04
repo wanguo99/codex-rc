@@ -101,6 +101,65 @@ class ModeAndStorageTests(unittest.TestCase):
                         )
                         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
 
+    def test_user_and_binding_changes_roll_back_on_failed_audit(self):
+        from codex_rc.central.registry import TargetRegistry
+        from codex_rc.central.ssh_connector import ApprovedSSHBinding
+        import asyncssh
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = CentralRepository(Path(tmp) / "db")
+            admin = repo.bootstrap_admin("fixture-admin", "hash")
+            repo.issue(admin["id"], "hash", "fixture-token", time() + 600)
+            actor = repo.identity("fixture-token")
+            member = repo.create_user("fixture-member", "hash", actor)
+            repo.issue(member["id"], "hash", "fixture-member-token", time() + 600)
+            registry = TargetRegistry(repo)
+            key = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
+            binding = registry.approve(
+                member["id"], "fixture", ApprovedSSHBinding("192.0.2.1", 22, "fixture", "/fixture/sock", key)
+            )
+            with repo.db(write=True) as db:
+                db.execute("""CREATE TRIGGER fixture_fail BEFORE INSERT ON audit
+                              BEGIN SELECT RAISE(ABORT,'fixture'); END""")
+            for action in (
+                lambda: repo.create_user("fixture-new", "hash", actor),
+                lambda: repo.set_enabled(member["id"], False, actor),
+                lambda: registry.revoke(binding),
+            ):
+                with self.assertRaises(sqlite3.IntegrityError):
+                    action()
+            self.assertIsNone(repo.login_record("fixture-new"))
+            self.assertIsNotNone(repo.identity("fixture-member-token"))
+            with repo.db(write=True) as db:
+                self.assertEqual(
+                    db.execute("SELECT enabled FROM approved_bindings WHERE id=?", (binding,)).fetchone()[0],
+                    1,
+                )
+                db.execute("DROP TRIGGER fixture_fail")
+            for _ in range(2):
+                registry.revoke(binding)
+                repo.set_enabled(member["id"], False, actor)
+            with repo.db() as db:
+                self.assertEqual(
+                    [
+                        tuple(r)
+                        for r in db.execute(
+                            "SELECT action,user_id,device_id FROM audit WHERE object_id=? ORDER BY id",
+                            (member["id"],),
+                        )
+                    ],
+                    [
+                        ("user.create", actor.user_id, actor.device_id),
+                        ("user.disabled", actor.user_id, actor.device_id),
+                    ],
+                )
+                self.assertEqual(
+                    db.execute(
+                        "SELECT COUNT(*) FROM audit WHERE action='binding.revoke' AND object_id=?", (binding,)
+                    ).fetchone()[0],
+                    1,
+                )
+
     def test_explicit_modes(self):
         with patch.dict(os.environ, {}, clear=True):
             self.assertEqual(resolve_mode(None), "local")

@@ -13,6 +13,9 @@ from uuid import UUID
 from fastapi import FastAPI
 
 from .auth import Identity
+from functools import partial
+
+from .central.interaction_claims import SharedInteractionClaims
 from .central.auth import CentralAuth
 from .central.config import CentralConfig, private_file
 from .central.web import COOKIE as CENTRAL_COOKIE, create_central_app
@@ -110,6 +113,7 @@ def check_local_reservation(local, central, user_id):
         raise ValueError(
             "Strict combined deployment requires the matching Local socket, Linux user and Web owner reservation."
         )
+    return owner
 
 
 def load_profiles(local_path, central_path):
@@ -127,7 +131,7 @@ def load_profiles(local_path, central_path):
 
 def create_combined_app(local_config, central_config, *, local_owner_id=None):
     check_local_owner(central_config, local_owner_id)
-    check_local_reservation(local_config, central_config, local_owner_id)
+    reservation = check_local_reservation(local_config, central_config, local_owner_id)
     central = create_central_app(
         central_config,
         require_bootstrap=True,
@@ -136,6 +140,10 @@ def create_combined_app(local_config, central_config, *, local_owner_id=None):
     )
     shared_login = SharedLogin(central.state.auth, local_owner_id) if local_owner_id else None
     local = create_app(local_config, combined=True, shared_login=shared_login)
+    if reservation:
+        claims = SharedInteractionClaims(central.state.repository, central_config.session_key, reservation)
+        local.state.manager.claim_interaction = partial(claims.claim, None)
+        central.state.connections.interaction_claims = claims
 
     @asynccontextmanager
     async def lifespan(_app):

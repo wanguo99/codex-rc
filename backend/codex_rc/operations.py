@@ -38,23 +38,25 @@ class Operations:
             if conn.execute("SELECT COUNT(*) FROM operations").fetchone()[0] >= 20000:
                 raise HTTPException(503, "操作记录容量已满，请管理员核对。")
             conn.execute(
-                "INSERT INTO operations(id,device,fingerprint,state,updated) VALUES (?,?,?,?,?)",
-                (ident, identity.device_id, fingerprint, "submitting", time()),
+                "INSERT INTO operations(id,device,fingerprint,state,updated,action) VALUES (?,?,?,?,?,?)",
+                (ident, identity.device_id, fingerprint, "submitting", time(), action.split(":", 1)[0]),
             )
         return ident, None
 
     def update(self, ident: str, state: str, resource_id: str | None = None) -> None:
         with self.auth.db() as conn:
-            if state == "awaiting_confirmation":
-                conn.execute(
-                    "UPDATE operations SET state=?,updated=?,resource_id=COALESCE(?,resource_id) WHERE id=? AND state='submitting'",
-                    (state, time(), resource_id, ident),
-                )
-            else:
-                conn.execute(
-                    "UPDATE operations SET state=?,updated=?,resource_id=COALESCE(?,resource_id) WHERE id=? AND state IN ('submitting','awaiting_confirmation','unknown')",
-                    (state, time(), resource_id, ident),
-                )
+            conn.execute(
+                "UPDATE operations SET state=?,updated=?,resource_id=COALESCE(?,resource_id) WHERE id=? AND state='submitting'",
+                (state, time(), resource_id, ident),
+            )
+
+    def confirmed_interaction(self, ident):
+        with self.auth.db() as conn:
+            conn.execute(
+                """UPDATE operations SET state='confirmed',updated=? WHERE id=? AND action='answer'
+                         AND state IN ('submitting','awaiting_confirmation','unknown')""",
+                (time(), ident),
+            )
 
     def get(self, identity: Identity, ident: str) -> dict:
         with self.auth.db() as conn:

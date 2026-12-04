@@ -56,6 +56,7 @@ class TargetConnections:
         self.key_workers = asyncio.Semaphore(2)
         self.on_interaction_resolved = lambda target, operation: None
         self.on_connection_lost = lambda target: None
+        self.interaction_claims = None
         self.on_thread_deleted = lambda target, ident: None
 
     async def supplied_credential(self, owner, body):

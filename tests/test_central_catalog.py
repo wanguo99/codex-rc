@@ -632,6 +632,92 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
             (reviewed["state"], reviewed["reviewed"], reviewed["threadId"]), ("unknown", True, None)
         )
 
+    async def test_audit_failure_after_upstream_delivery_blocks_replay_and_recovers_unknown(self):
+        from codex_rc.central.controls import CentralOperations
+
+        target = self.ids[0]
+        base = "/api/v2/targets/" + target
+        repo = self.runtime.registry.repo
+        body = {"operationId": str(uuid4()), "connectionEpoch": self.runtime.active[target].manager.epoch}
+        with repo.db(write=True) as db:
+            db.execute("""CREATE TRIGGER fixture_audit_fail BEFORE INSERT ON audit WHEN NEW.outcome='confirmed'
+                          BEGIN SELECT RAISE(ABORT,'fixture'); END""")
+        url = base + f"/threads/{T}/resume"
+        self.assertEqual((await self.a.post(url, json=body)).status_code, 503)
+        self.assertEqual((await self.a.post(url, json=body)).json()["state"], "submitting")
+        with repo.db(write=True) as db:
+            db.execute("DROP TRIGGER fixture_audit_fail")
+        CentralOperations(self.runtime.registry, b"d" * 32)
+        self.assertEqual((await self.a.post(url, json=body)).json()["state"], "unknown")
+        self.assertEqual(sum(m == "thread/resume" for m, _ in self.wires["alpha"].calls), 1)
+        review = base + "/operations/" + body["operationId"] + "/review"
+        for _ in range(2):
+            self.assertTrue((await self.a.post(review)).json()["reviewed"])
+        with repo.db() as db:
+            rows = db.execute(
+                "SELECT action,outcome,user_id,device_id FROM audit WHERE operation_id=? ORDER BY id",
+                (body["operationId"],),
+            ).fetchall()
+        self.assertEqual(
+            [(r["action"], r["outcome"]) for r in rows],
+            [("thread.resume", "submitting"), ("thread.resume", "unknown"), ("operation.review", "success")],
+        )
+        self.assertTrue(
+            all(
+                (r["user_id"], r["device_id"]) == (self.identity.user_id, self.identity.device_id)
+                for r in rows
+            )
+        )
+
+    async def test_fast_native_confirmation_wins_over_http_and_disconnect(self):
+        from codex_rc.central.controls import CentralOperations
+
+        repo = self.runtime.registry.repo
+        target = self.ids[0]
+        base = f"/api/v2/targets/{target}/threads/{T}"
+        epoch = self.runtime.active[target].manager.epoch
+        await self.a.post(base + "/resume", json={"operationId": str(uuid4()), "connectionEpoch": epoch})
+        mgr = self.runtime.active[target].manager
+        mgr.event(
+            {
+                "id": 7,
+                "method": "item/commandExecution/requestApproval",
+                "params": {"threadId": T, "availableDecisions": ["decline"], "command": "fixture"},
+            },
+            mgr.last_seq + 1,
+        )
+        key = next(iter(mgr.states[T].pending))
+        wire = self.wires["alpha"]
+        send = wire.send
+
+        async def immediate(raw):
+            await send(raw)
+            packet = json.loads(raw)
+            if "result" in packet and "method" not in packet:
+                mgr.event(
+                    {"method": "serverRequest/resolved", "params": {"threadId": T, "requestId": 7}},
+                    mgr.last_seq + 1,
+                )
+
+        wire.send = immediate
+        op = str(uuid4())
+        result = await self.a.post(
+            base + f"/interactions/{key}/responses",
+            json={"operationId": op, "connectionEpoch": epoch, "choice": "decline"},
+        )
+        self.assertEqual(result.json()["state"], "confirmed")
+        journal = CentralOperations(self.runtime.registry, b"d" * 32)
+        journal.confirmed_interaction(target, op)
+        journal.connection_lost(target)
+        with repo.db() as db:
+            self.assertEqual(
+                [
+                    r[0]
+                    for r in db.execute("SELECT outcome FROM audit WHERE operation_id=? ORDER BY id", (op,))
+                ],
+                ["submitting", "confirmed"],
+            )
+
     async def test_unfinished_journal_becomes_unknown_on_restart(self):
         from codex_rc.central.controls import CentralOperations
 

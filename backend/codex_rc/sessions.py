@@ -95,6 +95,7 @@ class SessionManager:
         self.removed_at: dict[str, int] = {}
         self.verified: set[str] = set()
         self.created_here: set[str] = set()
+        self.claim_interaction = None
         self.on_resolved = lambda operation_id: None
         self.on_thread_deleted = lambda ident: None
         self.on_disconnect = lambda: None
@@ -1182,6 +1183,8 @@ class SessionManager:
             check()
             if before_send:
                 before_send()
+            if self.claim_interaction:
+                self.claim_interaction(ident, req, operation_id)
             req.submitted = True
             req.operation_id = operation_id
             claimed = True
@@ -1271,6 +1274,8 @@ class SessionManager:
                     raise Conflict("审批内容不完整或选项不可用，请在原终端处理。")
                 if before_send:
                     before_send()
+                if self.claim_interaction:
+                    self.claim_interaction(ident, req, operation_id)
                 req.operation_id = operation_id
                 req.submitted = True
                 committed = True

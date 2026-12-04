@@ -109,9 +109,19 @@ class Auth:
             conn.execute("INSERT OR IGNORE INTO schema_migrations VALUES (2)")
             conn.execute(PROMPT_TABLE)
             conn.execute("INSERT OR IGNORE INTO schema_migrations VALUES (3)")
+            if "action" not in {r[1] for r in conn.execute("PRAGMA table_info(operations)")}:
+                conn.execute("ALTER TABLE operations ADD COLUMN action TEXT NOT NULL DEFAULT 'operation'")
+            for event, condition in (("INSERT", ""), ("UPDATE OF state", "WHEN OLD.state != NEW.state")):
+                conn.execute(f"""CREATE TRIGGER IF NOT EXISTS audit_operation_{event.split()[0].lower()}
+                    AFTER {event} ON operations {condition} BEGIN
+                    INSERT INTO audit(at,device,action,object,outcome)
+                    VALUES(NEW.updated,NEW.device,NEW.action,NEW.id,NEW.state);
+                END""")
+            conn.execute("INSERT OR IGNORE INTO schema_migrations VALUES (4)")
             # Never replay in-flight operations after a service restart.
             conn.execute(
-                "UPDATE operations SET state='unknown' WHERE state IN ('submitting','awaiting_confirmation')"
+                "UPDATE operations SET state='unknown',updated=? WHERE state IN ('submitting','awaiting_confirmation')",
+                (time(),),
             )
 
     @property

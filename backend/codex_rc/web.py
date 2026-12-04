@@ -195,7 +195,7 @@ def create_app(
         linked_device_active=shared_login.device_active if shared_login else None,
     )
     manager.on_thread_deleted = preferences.remove_thread
-    manager.on_resolved = lambda ident: operations.update(ident, "confirmed")
+    manager.on_resolved = operations.confirmed_interaction
     manager.on_disconnect = operations.disconnected
     history_requests: dict[str, int] = {}
     device_watchers: dict[str, int] = {}
@@ -368,11 +368,9 @@ def create_app(
             resource = await perform(ident)
         except (ConnectionError, TimeoutError, UncertainOperation, asyncio.CancelledError):
             operations.update(ident, "unknown")
-            auth.audit(identity.device_id, action.split(":", 1)[0], "unknown")
             raise
         except (Conflict, RpcError, HTTPException, KeyError):
             operations.update(ident, "rejected")
-            auth.audit(identity.device_id, action.split(":", 1)[0], "rejected")
             raise
         except Exception:
             operations.update(ident, "unknown")
@@ -383,7 +381,6 @@ def create_app(
             resource if isinstance(resource, str) else None,
         )
         result = operations.get(identity, ident)
-        auth.audit(identity.device_id, action.split(":", 1)[0], result["state"])
         if result["state"] == "unknown":
             raise UncertainOperation("操作结果未知。")
         return {"accepted": True, **result}
@@ -1192,6 +1189,7 @@ def create_app(
     @app.post("/api/threads/{ident}/requests/{key}/answer", response_model=OperationResponse)
     async def answer(ident: str, key: str, body: Answer, request: Request):
         identity = require_auth(request, "approve")
+        epoch = body.connectionEpoch or manager.epoch
         target = thread(ident)
         asynchronous = key in target.async_pending
         if asynchronous:
@@ -1200,7 +1198,7 @@ def create_app(
         def claim():
             current = request_identity(request)
             if (
-                manager.epoch != body.connectionEpoch
+                manager.epoch != epoch
                 or current is None
                 or current.device_id != identity.device_id
                 or not current.permits("approve")
@@ -1210,10 +1208,8 @@ def create_app(
                 raise Conflict("会话连接或身份已变化，请重新核对请求。")
 
         async def respond(op):
-            guard = {"before_send": claim} if body.connectionEpoch is not None else {}
-            if guard:
-                claim()
-            await manager.answer(ident, key, body.choice, body.answers, op, **guard)
+            claim()
+            await manager.answer(ident, key, body.choice, body.answers, op, before_send=claim)
 
         return await execute(request, body, f"answer:{ident}:{key}", "approve", respond, pending=True)
 

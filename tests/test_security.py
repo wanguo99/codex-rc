@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 from httpx import AsyncClient, ASGITransport
-from codex_rc.auth import Auth
+from codex_rc.auth import Auth, Identity
 from codex_rc.config import Config
 from codex_rc.lifecycle import Lifecycle
 from codex_rc.sessions import SessionManager, ThreadState, Pending, Conflict
@@ -271,6 +271,39 @@ class SafetyStateTests(unittest.TestCase):
             store.begin(identity, "fixture-op", "message", {"text": "fixture"})
             again = Operations(Auth(SECRET, path))
             self.assertEqual(again.get(identity, "fixture-op")["state"], "unknown")
+
+    def test_local_operation_state_and_audit_commit_together(self):
+        import sqlite3
+
+        identity = Identity("fixture-device", "owner")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "auth.db"
+            auth = Auth(SECRET, path)
+            operations = Operations(auth)
+            op, _ = operations.begin(identity, "fixture-request", "answer:thread:opaque", {})
+            with auth.db() as db:
+                db.execute("""CREATE TRIGGER fixture_failure BEFORE INSERT ON audit WHEN NEW.outcome='confirmed'
+                           BEGIN SELECT RAISE(ABORT,'fixture'); END""")
+            with self.assertRaises(sqlite3.IntegrityError):
+                operations.confirmed_interaction(op)
+            self.assertEqual(operations.get(identity, op)["state"], "submitting")
+            with auth.db() as db:
+                db.execute("DROP TRIGGER fixture_failure")
+            operations.confirmed_interaction(op)
+            operations.update(op, "awaiting_confirmation")
+            operations.disconnected()
+            operations.confirmed_interaction(op)
+            with auth.db() as db:
+                self.assertEqual(
+                    db.execute(
+                        "SELECT device,action,outcome FROM audit WHERE object=? ORDER BY id", (op,)
+                    ).fetchall(),
+                    [
+                        (identity.device_id, "answer", "submitting"),
+                        (identity.device_id, "answer", "confirmed"),
+                    ],
+                )
+            auth.close()
 
 
 class HistoryLimitTests(unittest.IsolatedAsyncioTestCase):

@@ -16,8 +16,8 @@ from ..prompt_library import PROMPT_TABLE
 from .ownership import has_policy
 
 APPLICATION_ID = 0x43524332
-BASE_SCHEMA_VERSION = 13
-SCHEMA_VERSION = 13
+BASE_SCHEMA_VERSION = 14
+SCHEMA_VERSION = 14
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -217,6 +217,22 @@ MIGRATIONS = {
         """CREATE INDEX operation_epoch_time ON central_operations
            (workspace_id,user_id,target_id,origin_epoch,updated_at,operation_id) WHERE account_scope IS NULL""",
     ),
+    14: (
+        "ALTER TABLE audit ADD COLUMN operation_id TEXT",
+        """CREATE INDEX audit_operation ON audit(operation_id) WHERE operation_id IS NOT NULL""",
+        """CREATE TABLE native_interaction_claims (
+            fingerprint TEXT PRIMARY KEY, origin TEXT NOT NULL CHECK(origin IN ('local','central')),
+            operation_id TEXT NOT NULL, created_at REAL NOT NULL
+        )""",
+        *(
+            f"""CREATE TRIGGER audit_operation_{event.split()[0].lower()} AFTER {event} ON central_operations
+                {condition} BEGIN
+                INSERT INTO audit(user_id,device_id,action,object_id,outcome,created_at,operation_id)
+                VALUES(NEW.user_id,NEW.actor_device,'thread.'||NEW.action,NEW.target_id,NEW.state,NEW.updated_at,NEW.operation_id);
+            END"""
+            for event, condition in (("INSERT", ""), ("UPDATE OF state", "WHEN OLD.state != NEW.state"))
+        ),
+    ),
 }
 
 
@@ -339,6 +355,18 @@ class CentralRepository:
                 conn.execute("SELECT 1 FROM users WHERE platform_role='admin' AND enabled=1").fetchone()
             )
 
+    @staticmethod
+    def require_admin(conn, actor):
+        active = conn.execute(
+            """SELECT 1 FROM users u JOIN devices d ON d.user_id=u.id
+            JOIN web_sessions s ON s.device_id=d.id
+            WHERE u.id=? AND u.enabled=1 AND u.platform_role='admin' AND u.must_change_password=0
+            AND d.id=? AND d.revoked_at IS NULL AND s.expires_at>? AND s.issued_at=? AND s.issued_at>?""",
+            (actor.user_id, actor.device_id, time(), actor.issued_at, time() - 900),
+        ).fetchone()
+        if not active:
+            raise PermissionError("Administrator authorization changed.")
+
     def create_user(
         self,
         username: str,
@@ -349,22 +377,14 @@ class CentralRepository:
     ):
         with self.db(write=True) as conn:
             if actor is not None:
-                active = conn.execute(
-                    """SELECT 1 FROM users u JOIN devices d ON d.user_id=u.id
-                    JOIN web_sessions s ON s.device_id=d.id
-                    WHERE u.id=? AND u.enabled=1 AND u.platform_role='admin' AND u.must_change_password=0
-                    AND d.id=? AND d.revoked_at IS NULL AND s.expires_at>? AND s.issued_at>?""",
-                    (actor.user_id, actor.device_id, time(), time() - 900),
-                ).fetchone()
-                if not active:
-                    raise PermissionError("Administrator authorization changed.")
+                self.require_admin(conn, actor)
             if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] >= 1000:
                 raise ValueError("Central user capacity reached.")
-            return self.user_view(
-                self.insert_user(
-                    conn, username, password_hash, "user", must_change_password=must_change_password
-                )
+            user = self.insert_user(
+                conn, username, password_hash, "user", must_change_password=must_change_password
             )
+            self.audit_event(conn, actor, "user.create", "success", user["id"])
+            return self.user_view(user)
 
     def login_record(self, username: str):
         with self.db() as conn:
@@ -400,14 +420,19 @@ class CentralRepository:
                 for row in conn.execute("SELECT * FROM users ORDER BY username LIMIT 1000")
             ]
 
-    def set_enabled(self, ident: str, enabled: bool):
+    def set_enabled(self, ident: str, enabled: bool, actor: CentralIdentity | None = None):
         with self.db(write=True) as conn:
+            if actor is not None:
+                self.require_admin(conn, actor)
             row = conn.execute("SELECT * FROM users WHERE id=?", (ident,)).fetchone()
             if not row:
                 raise KeyError(ident)
             if row["platform_role"] == "admin":
                 raise ValueError("Platform administrator cannot be disabled through this endpoint.")
+            if bool(row["enabled"]) == enabled:
+                return self.user_view(row)
             conn.execute("UPDATE users SET enabled=? WHERE id=?", (int(enabled), ident))
+            self.audit_event(conn, actor, "user.enabled" if enabled else "user.disabled", "success", ident)
             if not enabled:
                 conn.execute(
                     "UPDATE devices SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL", (time(), ident)
@@ -544,18 +569,24 @@ class CentralRepository:
 
     def audit(self, identity: CentralIdentity | None, action: str, outcome: str, object_id=None):
         with self.db(write=True) as conn:
-            conn.execute(
-                "INSERT INTO audit(user_id,device_id,action,object_id,outcome,created_at) VALUES (?,?,?,?,?,?)",
-                (
-                    identity.user_id if identity else None,
-                    identity.device_id if identity else None,
-                    action,
-                    object_id,
-                    outcome,
-                    time(),
-                ),
-            )
-            conn.execute(
-                "DELETE FROM audit WHERE created_at<? OR id < (SELECT COALESCE(MAX(id),0)-10000 FROM audit)",
-                (time() - 30 * 86400,),
-            )
+            self.audit_event(conn, identity, action, outcome, object_id)
+
+    @staticmethod
+    def audit_event(conn, identity, action, outcome, object_id=None, *, operation=None):
+        conn.execute(
+            "INSERT INTO audit(user_id,device_id,action,object_id,outcome,created_at) VALUES (?,?,?,?,?,?)",
+            (
+                identity.user_id if identity else None,
+                identity.device_id if identity else None,
+                action,
+                object_id,
+                outcome,
+                time(),
+            ),
+        )
+        if operation is not None:
+            conn.execute("UPDATE audit SET operation_id=? WHERE id=last_insert_rowid()", (operation,))
+        conn.execute(
+            "DELETE FROM audit WHERE created_at<? OR id < (SELECT COALESCE(MAX(id),0)-10000 FROM audit)",
+            (time() - 30 * 86400,),
+        )
