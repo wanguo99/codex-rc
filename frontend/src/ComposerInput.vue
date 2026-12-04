@@ -201,28 +201,136 @@ watch(
     if (disabled) resetRecall()
   },
 )
+// Measure outside the chat flex layout. Resetting the visible textarea to
+// height:auto before reading scrollHeight temporarily expands the transcript,
+// clamps its scroll position and wakes the scroll/virtualization observers.
+let ruler: HTMLTextAreaElement | undefined
+let resizeObserver: ResizeObserver | undefined
+let resizeFrame = 0
+let measuredWidth = 0
+const textMetrics = [
+  'font-family',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'font-stretch',
+  'font-variant',
+  'font-kerning',
+  'font-feature-settings',
+  'font-variation-settings',
+  'line-height',
+  'letter-spacing',
+  'word-spacing',
+  'white-space',
+  'overflow-wrap',
+  'word-break',
+  'tab-size',
+  'text-indent',
+  'text-transform',
+  'direction',
+  'writing-mode',
+  'padding',
+  'border-width',
+  'border-style',
+  '-webkit-text-size-adjust',
+  'text-size-adjust',
+]
+function measurementArea() {
+  if (!ruler) {
+    ruler = document.createElement('textarea')
+    ruler.rows = 1
+    ruler.tabIndex = -1
+    ruler.readOnly = true
+    ruler.setAttribute('aria-hidden', 'true')
+    Object.assign(ruler.style, {
+      position: 'fixed',
+      top: '0',
+      left: '0',
+      visibility: 'hidden',
+      pointerEvents: 'none',
+      display: 'block',
+      boxSizing: 'border-box',
+      margin: '0',
+      height: '0px',
+      minHeight: '0',
+      maxHeight: 'none',
+      minWidth: '0',
+      maxWidth: 'none',
+      overflow: 'hidden',
+      resize: 'none',
+    })
+    document.body.append(ruler)
+  }
+  return ruler
+}
 function resize() {
   const el = area.value
-  if (!el) return
-  el.style.height = 'auto'
-  el.style.height = Math.min(160, Math.max(34, el.scrollHeight)) + 'px'
+  if (!el || !el.isConnected) return
+  const width = el.getBoundingClientRect().width
+  if (width <= 0) return
+  const style = getComputedStyle(el)
+  const probe = measurementArea()
+  measuredWidth = width
+  probe.style.width = width + 'px'
+  for (const property of textMetrics) probe.style.setProperty(property, style.getPropertyValue(property))
+  probe.wrap = el.wrap
+  probe.value = el.value
+  const height = probe.scrollHeight + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth)
+  probe.value = ''
+  const next = Math.min(160, Math.max(34, Math.ceil(height))) + 'px'
+  // CSS continues to apply narrower mode-specific / visual viewport caps.
+  // Once saturated, typing changes only the input's internal scroll position.
+  if (el.style.height !== next) el.style.height = next
+}
+function scheduleResize() {
+  if (!mounted || resizeFrame) return
+  resizeFrame = window.requestAnimationFrame(() => {
+    resizeFrame = 0
+    resize()
+  })
+}
+function inputChanged() {
+  resetRecall()
+  // During IME composition the native value changes before v-model commits.
+  scheduleResize()
 }
 watch(
   draft,
   () => {
     pasteNote.value = ''
-    void nextTick(resize)
+    scheduleResize()
+  },
+  { flush: 'post' },
+)
+watch(
+  area,
+  (el) => {
+    resizeObserver?.disconnect()
+    measuredWidth = 0
+    if (!el) return
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        if (Math.abs(el.getBoundingClientRect().width - measuredWidth) > 0.5) scheduleResize()
+      })
+      resizeObserver.observe(el)
+    }
+    scheduleResize()
   },
   { flush: 'post' },
 )
 onMounted(() => {
   resize()
-  window.addEventListener('resize', resize)
+  window.addEventListener('resize', scheduleResize)
+  document.fonts?.addEventListener('loadingdone', scheduleResize)
 })
 onBeforeUnmount(() => {
   mounted = false
   historyAbort?.abort()
-  window.removeEventListener('resize', resize)
+  window.removeEventListener('resize', scheduleResize)
+  document.fonts?.removeEventListener('loadingdone', scheduleResize)
+  resizeObserver?.disconnect()
+  window.cancelAnimationFrame(resizeFrame)
+  ruler?.remove()
 })
 async function pasteText() {
   // The clipboard is read only in direct response to this button. It is never sent automatically.
@@ -390,7 +498,7 @@ function apply(text: string) {
         :disabled="disabled"
         :placeholder="placeholder"
         title="↑/↓ 翻阅最近 10 条历史输入，↓ 返回草稿；多行输入从首行开始翻阅"
-        @input="resetRecall"
+        @input="inputChanged"
         @compositionstart="composing = true"
         @compositionend="composing = false"
         @keydown="composerKey"
