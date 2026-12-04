@@ -2,27 +2,14 @@ import { ApiError, outstandingOperations, request } from './api'
 import type { components } from './generated-api'
 import type { ThreadSummary } from './types'
 
-export type LifecycleAction = 'rename' | 'archive' | 'unarchive' | 'delete'
-export type BatchLifecycleAction = Exclude<LifecycleAction, 'rename'>
+import type { LifecycleAction } from './domain/lifecycle'
+export { lifecycleEligible } from './domain/lifecycle'
+export type { LifecycleAction, BatchLifecycleAction } from './domain/lifecycle'
 export type BatchResult = {
   id: string
   title: string
   state: 'confirmed' | 'rejected' | 'unknown' | 'skipped'
   message: string
-}
-
-export function lifecycleEligible(thread: ThreadSummary, action: LifecycleAction, archived: boolean) {
-  if (action === 'rename') return true
-  if (action === 'unarchive') return archived
-  if (action === 'archive' && archived) return false
-  return (
-    ['idle', 'notLoaded'].includes(thread.status) &&
-    !thread.activeTurnId &&
-    !thread.needsAttention &&
-    !thread.pendingUncertain &&
-    !thread.pendingCount &&
-    !thread.flags.length
-  )
 }
 
 export async function changeThread(

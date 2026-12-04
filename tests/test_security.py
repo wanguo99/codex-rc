@@ -9,10 +9,12 @@ from starlette.websockets import WebSocketDisconnect
 from httpx import AsyncClient, ASGITransport
 from codex_rc.auth import Auth
 from codex_rc.config import Config
+from codex_rc.lifecycle import Lifecycle
 from codex_rc.sessions import SessionManager, ThreadState, Pending, Conflict
 from codex_rc.web import create_app
 from codex_rc.operations import Operations
 from codex_rc.usage import Usage
+from codex_rc.workspaces import Workspaces
 
 ORIGIN = "https://localhost:6201"
 SECRET = "synthetic-password-only-not-real"
@@ -162,6 +164,45 @@ class SecurityTests(unittest.TestCase):
                 result = self.owner.patch(
                     path,
                     json=fields | {"connectionEpoch": self.manager.epoch, "operationId": operation_id},
+                    headers=HEADERS,
+                )
+                self.assertEqual(result.status_code, 409)
+                mutate.assert_awaited_once()
+                self.assertEqual(
+                    self.owner.get("/api/v1/operations/" + operation_id).json()["state"], "rejected"
+                )
+
+    def test_lifecycle_epoch_guard_rejects_stale_and_rechecks_at_send(self):
+        self.manager.connected = self.manager.synchronized = True
+        path = "/api/v1/threads/fixture"
+        for method, url, fields, domain, action in (
+            ("POST", "/api/v1/threads", {"workspaceId": "fixture-project"}, Workspaces, "start"),
+            ("POST", path + "/resume", {}, SessionManager, "resume_saved"),
+            ("PATCH", path, {"name": "fixture"}, Lifecycle, "change"),
+            ("POST", path + "/archive", {}, Lifecycle, "change"),
+            ("POST", path + "/unarchive", {"archived": True}, Lifecycle, "change"),
+            ("DELETE", path, {"confirmId": "fixture"}, Lifecycle, "change"),
+        ):
+            with (
+                self.subTest(method=method, url=url),
+                patch.object(domain, action, new_callable=AsyncMock) as mutate,
+            ):
+                stale = self.owner.request(
+                    method, url, json=fields | {"connectionEpoch": "stale-epoch"}, headers=HEADERS
+                )
+                self.assertEqual(stale.status_code, 409)
+                mutate.assert_not_awaited()
+
+                async def changed(*args, before_send, **kwargs):
+                    self.manager.epoch += "-next"
+                    before_send()
+
+                mutate.side_effect = changed
+                operation_id = "fixture-guard-" + method + "-" + url.rsplit("/", 1)[1]
+                result = self.owner.request(
+                    method,
+                    url,
+                    json=fields | {"operationId": operation_id, "connectionEpoch": self.manager.epoch},
                     headers=HEADERS,
                 )
                 self.assertEqual(result.status_code, 409)

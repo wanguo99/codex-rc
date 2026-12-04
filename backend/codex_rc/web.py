@@ -99,7 +99,11 @@ class OperationBody(StrictBody):
     operationId: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
 
 
-class LifecycleBody(OperationBody):
+class LifecycleOperationBody(OperationBody):
+    connectionEpoch: str | None = Field(default=None, min_length=1, max_length=128)
+
+
+class LifecycleBody(LifecycleOperationBody):
     archived: bool = False
     name: str | None = Field(default=None, min_length=1, max_length=120)
     confirmId: str | None = Field(default=None, max_length=128)
@@ -130,7 +134,7 @@ class ForkBody(OperationBody):
     turnId: str = Field(min_length=1, max_length=128)
 
 
-class CreateThread(OperationBody):
+class CreateThread(LifecycleOperationBody):
     workspaceId: str = Field(min_length=1, max_length=128)
 
 
@@ -303,6 +307,27 @@ def create_app(
         if not identity.permits(permission):
             raise HTTPException(403, "当前设备没有此操作权限。")
         return identity
+
+    def lifecycle_guard(request: Request, body: LifecycleOperationBody, permission: str):
+        identity = require_auth(request, permission)
+        if body.connectionEpoch is None:
+            return {}
+
+        def claim():
+            current = auth.identity(request.cookies.get(COOKIE))
+            if (
+                not manager.connected
+                or not manager.synchronized
+                or manager.epoch != body.connectionEpoch
+                or current is None
+                or current.device_id != identity.device_id
+                or not current.permits(permission)
+                or auth.must_change_password
+            ):
+                raise Conflict("会话连接或身份已变化，请刷新。")
+
+        claim()
+        return {"before_send": claim}
 
     async def execute(
         request: Request, body: OperationBody, action: str, permission: str, perform, *, pending: bool = False
@@ -671,8 +696,9 @@ def create_app(
 
     @app.post("/api/v1/threads", response_model=OperationResponse)
     async def create_thread(body: CreateThread, request: Request):
+        guard = lifecycle_guard(request, body, "manage")
         return await execute(
-            request, body, "thread.create", "manage", lambda op: workspaces.start(body.workspaceId)
+            request, body, "thread.create", "manage", lambda op: workspaces.start(body.workspaceId, **guard)
         )
 
     @app.get("/api/v1/threads/{ident}/children", response_model=ChildrenResponse)
@@ -720,13 +746,13 @@ def create_app(
 
     @app.post("/api/v1/threads/{ident}/resume", response_model=ResumeResponse)
     @app.post("/api/saved-threads/{ident}/resume")
-    async def resume_saved(ident: str, body: OperationBody, request: Request):
-        require_auth(request, "manage")
+    async def resume_saved(ident: str, body: LifecycleOperationBody, request: Request):
+        guard = lifecycle_guard(request, body, "manage")
         restored = {}
 
         async def perform(op):
             try:
-                restored.update(await manager.resume_saved(ident))
+                restored.update(await manager.resume_saved(ident, **guard))
                 return ident
             except KeyError:
                 raise HTTPException(404, "历史会话不可用、不属于当前账户或不在授权范围内。") from None
@@ -738,7 +764,7 @@ def create_app(
 
     async def lifecycle_operation(ident: str, action: str, body: LifecycleBody, request: Request):
         permission = "delete" if action == "delete" else "manage"
-        require_auth(request, permission)
+        guard = lifecycle_guard(request, body, permission)
         if action == "delete" and body.confirmId != ident:
             raise HTTPException(422, "永久删除需要确认原会话 ID。")
         if action == "rename" and not (body.name or "").strip():
@@ -747,7 +773,11 @@ def create_app(
         async def perform(op):
             try:
                 await lifecycle.change(
-                    ident, action, archived=body.archived, name=body.name.strip() if body.name else None
+                    ident,
+                    action,
+                    archived=body.archived,
+                    name=body.name.strip() if body.name else None,
+                    **guard,
                 )
             except KeyError:
                 raise HTTPException(404, "会话不可用。") from None

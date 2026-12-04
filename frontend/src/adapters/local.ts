@@ -29,11 +29,21 @@ import {
 } from '../domain/operation'
 import { queueRequest, type QueueSnapshot } from '../domain/queue'
 import type { HistoryPage, Answer } from '../domain/session'
+import { lifecycleSubject, type LifecycleCommand, type LifecycleSubject } from '../domain/lifecycle'
 
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const get = <T>(path: string, signal: AbortSignal) => request<T>('/api/v1' + path, undefined, 'GET', signal)
 const check = (scope: EnvironmentScope) => {
   if (scope.target !== 'local' || !scope.epoch) throw new Error('本地运行环境已变化。')
+}
+const lifecyclePath = (threadId: string | null) =>
+  '/api/v1/threads' + (threadId === null ? '' : '/' + encodeURIComponent(threadId))
+function localLifecycleOperations(subject: LifecycleSubject) {
+  if (subject.target !== 'local') throw new Error('本地运行环境已变化。')
+  const base = lifecyclePath(subject.threadId)
+  const paths =
+    subject.threadId === null ? [base] : [base, base + '/resume', base + '/archive', base + '/unarchive']
+  return outstandingOperations().filter((item) => paths.includes(item.path))
 }
 export class LocalAdapter implements WorkspaceReader {
   readonly environmentLabels = false
@@ -94,6 +104,92 @@ export class LocalAdapter implements WorkspaceReader {
         connection: state.connected ? ('online' as const) : ('offline' as const),
       },
     ]
+  }
+  async readLifecyclePermissions(scope: EnvironmentScope, signal: AbortSignal) {
+    check(scope)
+    const [auth, state] = await Promise.all([
+      get<Schema<'SessionResponse'>>('/auth/session', signal),
+      this.state(signal),
+    ])
+    if (!state.connected || state.epoch !== scope.epoch) throw new Error('会话连接已变化。')
+    const permissions = auth.authenticated && !auth.mustChangePassword ? (auth.permissions ?? []) : []
+    const manage = permissions.includes('manage')
+    return { manage, delete: permissions.includes('delete'), create: manage && !state.restricted }
+  }
+  async readDirectories(scope: EnvironmentScope, cursor: string | null, signal: AbortSignal) {
+    check(scope)
+    if (cursor !== null) throw new Error('本地工作目录没有分页。')
+    const page = await get<Schema<'WorkspaceCatalog'>>('/workspaces', signal)
+    const state = await this.state(signal)
+    if (!state.connected || state.epoch !== scope.epoch) throw new Error('会话连接已变化。')
+    return {
+      ...scope,
+      items: page.items.map(({ id, cwd }) => ({ id, cwd })),
+      nextCursor: null,
+      complete: page.complete,
+    }
+  }
+  async readLifecycleOperations(subject: LifecycleSubject, signal: AbortSignal) {
+    return Promise.all(
+      localLifecycleOperations(subject).map(async ({ id }) => {
+        try {
+          return await this.readLifecycleOperation(subject, id, signal)
+        } catch (error) {
+          signal.throwIfAborted()
+          if (error instanceof ApiError && [401, 403].includes(error.status)) throw error
+          return { id, state: 'unknown' as const }
+        }
+      }),
+    )
+  }
+  async readLifecycleOperation(subject: LifecycleSubject, id: string, signal: AbortSignal) {
+    const entry = localLifecycleOperations(subject).find((item) => item.id === id)
+    if (!entry) throw new Error('该设备没有对应的待核对操作。')
+    const result = await get<Schema<'OperationStatus'>>('/operations/' + encodeURIComponent(id), signal)
+    if (
+      result.operationId !== id ||
+      (subject.threadId !== null && result.resourceId && result.resourceId !== subject.threadId)
+    )
+      throw new Error('操作记录范围不匹配。')
+    const state = parseOperationState(result.state)
+    if (state === 'confirmed' || state === 'rejected') releaseOperation(entry.path, id)
+    return { id, state, resourceId: result.resourceId ?? undefined }
+  }
+  async submitLifecycle(command: LifecycleCommand, onId: (id: string) => void) {
+    const { scope, kind } = command
+    check(scope)
+    const subject = lifecycleSubject(command)
+    if (localLifecycleOperations(subject).length) throw new Error('请先核对原操作。')
+    let path = lifecyclePath(subject.threadId)
+    if (kind !== 'create' && kind !== 'rename' && kind !== 'delete') path += '/' + kind
+    const fields =
+      kind === 'create'
+        ? { workspaceId: command.directoryId }
+        : kind === 'rename'
+          ? { name: command.name.trim(), archived: command.archived }
+          : kind === 'delete'
+            ? { confirmId: command.confirmId, archived: command.archived }
+            : kind === 'unarchive'
+              ? { archived: true }
+              : {}
+    const result = await request<Schema<'OperationResponse'>>(
+      path,
+      { ...fields, connectionEpoch: scope.epoch },
+      kind === 'delete' ? 'DELETE' : kind === 'rename' ? 'PATCH' : 'POST',
+      undefined,
+      onId,
+    )
+    if (
+      result.state === 'confirmed' &&
+      ((kind === 'create' && !result.resourceId) ||
+        (kind === 'resume' && result.resourceId !== scope.threadId))
+    )
+      throw new Error('操作结果范围不匹配。')
+    return {
+      id: result.operationId,
+      state: parseOperationState(result.state),
+      resourceId: result.resourceId ?? undefined,
+    }
   }
   async loadCatalog(query: CatalogQuery, signal: AbortSignal) {
     const state = await this.state(signal)

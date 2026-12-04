@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { opaqueId, request } from './api'
+import { lifecycleEligible, type BatchLifecycleAction } from './domain/lifecycle'
+import { normalizeThread } from './types'
 import type { SessionTag } from './sessionTags'
 import type { components } from './generated-central-api'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 type Row = { target: string; label: string; epoch: string; thread: Schema<'ThreadSummary'> }
 type Target = { id: string; label: string; epoch: string }
 type PreferenceAction = 'tag-add' | 'tag-remove' | 'pin' | 'unpin' | 'read'
-type LifecycleAction = 'archive' | 'unarchive' | 'delete'
 const props = defineProps<{
   targets: Target[]
   rows: Row[]
@@ -29,7 +30,7 @@ const target = computed(() => props.targets.find((t) => t.id === targetId.value)
 const rows = computed(() =>
   props.rows.filter((r) => r.target === targetId.value && r.epoch === target.value?.epoch),
 )
-const action = ref<LifecycleAction | PreferenceAction>('delete')
+const action = ref<BatchLifecycleAction | PreferenceAction>('delete')
 const chosen = ref<string[]>([])
 const tagId = ref('')
 const tagging = computed(() => action.value === 'tag-add' || action.value === 'tag-remove')
@@ -51,14 +52,13 @@ const labels = {
   unpin: '取消置顶',
   read: '标记已读',
 }
-function preferenceAction(value: LifecycleAction | PreferenceAction): value is PreferenceAction {
+function preferenceAction(value: BatchLifecycleAction | PreferenceAction): value is PreferenceAction {
   return !['archive', 'unarchive', 'delete'].includes(value)
 }
 const allowed = (row: Row) =>
-  (preferenceAction(action.value) ? action.value !== 'read' || !!row.thread.lastAgentVersion : false) ||
-  action.value === 'unarchive' ||
-  (!preferenceAction(action.value) &&
-    !(row.thread.needsAttention || row.thread.pendingUncertain || row.thread.status === 'active'))
+  preferenceAction(action.value)
+    ? action.value !== 'read' || !!row.thread.lastAgentVersion
+    : lifecycleEligible(normalizeThread(row.thread), action.value, props.archived)
 const eligible = computed(() => rows.value.filter(allowed))
 function rowChecked(row: Row) {
   return (

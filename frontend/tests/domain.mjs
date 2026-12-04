@@ -3,6 +3,7 @@ import test from 'node:test'
 import { scopeKey, sessionKey, interactionKey, identityKey, currentScope } from '../src/domain/scope.ts'
 import { availability } from '../src/domain/capabilities.ts'
 import { operationBlocked } from '../src/domain/operation.ts'
+import { lifecycleEligible, lifecyclePermission, lifecycleSubject } from '../src/domain/lifecycle.ts'
 
 test('same thread and request IDs stay distinct across environments and epochs', () => {
   const east = { target: 'east', epoch: 'first', threadId: 'shared' }
@@ -50,6 +51,46 @@ test('unknown and unconfirmed operations continue blocking until explicitly reso
   assert.equal(operationBlocked([{ state: 'awaiting_confirmation' }], null), true)
   assert.equal(operationBlocked([{ state: 'confirmed' }], null), false)
   assert.equal(operationBlocked([], 'lost-operation'), true)
+})
+
+test('lifecycle actions preserve visibility and refuse removal in unsafe session states', () => {
+  const idle = { status: 'idle', activeTurnId: null, needsAttention: false, pendingCount: 0, flags: [] }
+  for (const action of ['archive', 'delete']) {
+    assert.equal(lifecycleEligible(idle, action, false), true)
+    for (const unsafe of [
+      { status: 'active' },
+      { status: 'unknown' },
+      { activeTurnId: 'turn' },
+      { needsAttention: true },
+      { pendingCount: 1 },
+      { pendingUncertain: true },
+      { flags: ['waitingOnApproval'] },
+    ])
+      assert.equal(lifecycleEligible({ ...idle, ...unsafe }, action, false), false)
+  }
+  assert.equal(lifecycleEligible(idle, 'archive', true), false)
+  assert.equal(lifecycleEligible(idle, 'unarchive', true), true)
+  assert.equal(lifecycleEligible(idle, 'unarchive', false), false)
+  assert.equal(lifecycleEligible(idle, 'resume', false), false)
+  assert.equal(lifecycleEligible({ ...idle, status: 'notLoaded' }, 'resume', false), true)
+  assert.equal(lifecycleEligible({ ...idle, status: 'notLoaded' }, 'resume', true), false)
+  assert.equal(lifecycleEligible({ ...idle, status: 'active' }, 'rename', false), true)
+})
+
+test('lifecycle subjects retain the target of a duplicate native ID and creation starts without a thread ID', () => {
+  const east = { target: 'east', epoch: 'shared', threadId: 'thread' }
+  assert.deepEqual(lifecycleSubject({ kind: 'resume', scope: east }), { target: 'east', threadId: 'thread' })
+  assert.deepEqual(lifecycleSubject({ kind: 'resume', scope: { ...east, target: 'west' } }), {
+    target: 'west',
+    threadId: 'thread',
+  })
+  assert.deepEqual(lifecycleSubject({ kind: 'create', scope: east, directoryId: 'project' }), {
+    target: 'east',
+    threadId: null,
+  })
+  assert.equal(lifecyclePermission('resume'), 'manage')
+  assert.equal(lifecyclePermission('create'), 'create')
+  assert.equal(lifecyclePermission('delete'), 'delete')
 })
 
 test('deployment discovery validates versions and legacy Local only from confirmed markers', async (t) => {

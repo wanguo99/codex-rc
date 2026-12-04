@@ -3,13 +3,16 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError, opaqueId, request } from './api'
 import { copyText } from './markdown'
 import { terminalResumeCommand } from './terminalResume'
+import { lifecycleEligible, type LifecycleAction } from './domain/lifecycle'
+import { operationBlocked } from './domain/operation'
+import { normalizeThread } from './types'
 import type { components } from './generated-central-api'
 
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 type Operation = Schema<'OperationView'>
 type Target = { id: string; label: string; epoch: string }
 type ManagedRow = { target: string; epoch: string; thread: Schema<'ThreadSummary'> }
-type Action = 'create' | 'rename' | 'archive' | 'unarchive' | 'delete'
+type Action = 'create' | LifecycleAction
 const props = defineProps<{
   targets: Target[]
   initialTarget: string
@@ -48,19 +51,10 @@ const dialog = ref<HTMLElement | null>(null)
 let ctl: AbortController | undefined
 const originalEpoch = props.row?.epoch
 const stale = computed(() => !target.value || (!!originalEpoch && target.value.epoch !== originalEpoch))
-const blocked = computed(
-  () =>
-    !!lost.value ||
-    records.value.some(
-      (op) =>
-        op.state === 'submitting' ||
-        op.state === 'awaiting_confirmation' ||
-        (op.state === 'unknown' && !op.reviewed),
-    ),
-)
+const blocked = computed(() => operationBlocked(records.value, lost.value))
 const unsafeRemove = computed(() => {
   const thread = props.row?.thread
-  return !thread || thread.status === 'active' || thread.needsAttention || thread.pendingUncertain
+  return !thread || !lifecycleEligible(normalizeThread(thread), 'delete', props.archived)
 })
 const ready = computed(
   () =>

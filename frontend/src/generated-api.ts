@@ -961,6 +961,8 @@ export interface components {
     }
     /** CreateThread */
     CreateThread: {
+      /** Connectionepoch */
+      connectionEpoch?: string | null
       /** Operationid */
       operationId?: string | null
       /** Workspaceid */
@@ -1149,8 +1151,17 @@ export interface components {
       archived: boolean
       /** Confirmid */
       confirmId?: string | null
+      /** Connectionepoch */
+      connectionEpoch?: string | null
       /** Name */
       name?: string | null
+      /** Operationid */
+      operationId?: string | null
+    }
+    /** LifecycleOperationBody */
+    LifecycleOperationBody: {
+      /** Connectionepoch */
+      connectionEpoch?: string | null
       /** Operationid */
       operationId?: string | null
     }
@@ -7734,7 +7745,7 @@ export interface operations {
     }
     requestBody: {
       content: {
-        'application/json': components['schemas']['OperationBody']
+        'application/json': components['schemas']['LifecycleOperationBody']
       }
     }
     responses: {

@@ -267,6 +267,19 @@
       "CreateThread": {
         "additionalProperties": false,
         "properties": {
+          "connectionEpoch": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connectionepoch"
+          },
           "operationId": {
             "anyOf": [
               {
@@ -884,6 +897,19 @@
             ],
             "title": "Confirmid"
           },
+          "connectionEpoch": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connectionepoch"
+          },
           "name": {
             "anyOf": [
               {
@@ -913,6 +939,40 @@
           }
         },
         "title": "LifecycleBody",
+        "type": "object"
+      },
+      "LifecycleOperationBody": {
+        "additionalProperties": false,
+        "properties": {
+          "connectionEpoch": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connectionepoch"
+          },
+          "operationId": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operationid"
+          }
+        },
+        "title": "LifecycleOperationBody",
         "type": "object"
       },
       "LimitsResponse": {
@@ -10135,7 +10195,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OperationBody"
+                "$ref": "#/components/schemas/LifecycleOperationBody"
               }
             }
           },

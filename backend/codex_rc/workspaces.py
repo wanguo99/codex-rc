@@ -76,7 +76,7 @@ class Workspaces:
         items = sorted(result.values(), key=lambda item: (item["name"].casefold(), item["cwd"]))
         return {"items": items[:500], "complete": complete and len(items) <= 500}
 
-    async def start(self, workspace_id: str) -> str:
+    async def start(self, workspace_id: str, *, before_send: Callable[[], None] | None = None) -> str:
         m = self.manager
         async with m.scan_lock:
             selected = next(
@@ -84,7 +84,7 @@ class Workspaces:
             )
             if not selected:
                 raise Conflict("请选择已授权、可用的工作目录。")
-            return await self._start_blank(selected["cwd"])
+            return await self._start_blank(selected["cwd"], before_send=before_send)
 
     async def start_remote(
         self, cwd: str, *, before_send: Callable[[], None], authorize: Callable[[], None]

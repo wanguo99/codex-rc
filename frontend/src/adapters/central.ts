@@ -21,9 +21,35 @@ import {
 } from '../domain/operation'
 import { queueRequest, type QueueSnapshot } from '../domain/queue'
 import type { HistoryPage, Answer } from '../domain/session'
+import {
+  lifecycleSubject,
+  type LifecycleCommand,
+  type LifecycleRecord,
+  type LifecycleSubject,
+} from '../domain/lifecycle'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const get = <T>(path: string, signal: AbortSignal) => request<T>('/api/v2' + path, undefined, 'GET', signal)
 const targetPath = (target: string) => '/targets/' + encodeURIComponent(target)
+function lifecycleRecord(
+  value: Schema<'OperationView'>,
+  id: string,
+  subject: LifecycleSubject,
+): LifecycleRecord {
+  if (
+    value.targetId !== subject.target ||
+    value.operationId.replaceAll('-', '') !== id.replaceAll('-', '') ||
+    (subject.threadId === null
+      ? value.action !== 'create' || (value.state === 'confirmed' ? !value.threadId : value.threadId !== null)
+      : value.threadId !== subject.threadId)
+  )
+    throw new Error('操作记录范围不匹配。')
+  return {
+    id,
+    state: parseOperationState(value.state),
+    reviewed: value.reviewed,
+    resourceId: value.threadId ?? undefined,
+  }
+}
 function preferenceSnapshot(value: Schema<'PreferenceView'>): PreferenceSnapshot {
   return {
     target: value.targetId,
@@ -142,6 +168,71 @@ export class CentralAdapter implements WorkspaceReader {
       loadedIds: page.loadedIds,
       loadedComplete: page.loadedComplete,
     }
+  }
+  async readLifecyclePermissions(scope: EnvironmentScope, signal: AbortSignal) {
+    const environments = await this.listEnvironments(signal)
+    const permitted = environments.some(
+      (env) => env.target === scope.target && env.manageable && env.connection === 'online',
+    )
+    if (permitted) await this.readPendingIndex(scope, signal)
+    return { manage: permitted, create: permitted, delete: permitted }
+  }
+  async readDirectories(scope: EnvironmentScope, cursor: string | null, signal: AbortSignal) {
+    const query = cursor ? '?' + new URLSearchParams({ cursor }) : ''
+    const result = await get<Schema<'DirectoryCandidates'>>(
+      targetPath(scope.target) + '/directories' + query,
+      signal,
+    )
+    if (result.targetId !== scope.target || result.epoch !== scope.epoch)
+      throw new Error('运行环境连接已变化。')
+    if (cursor && result.nextCursor === cursor) throw new Error('目录分页未推进。')
+    return {
+      ...scope,
+      items: result.paths.map((cwd) => ({ id: cwd, cwd })),
+      nextCursor: result.nextCursor,
+      complete: !result.nextCursor,
+    }
+  }
+  async readLifecycleOperations(subject: LifecycleSubject, signal: AbortSignal) {
+    const query = subject.threadId === null ? '' : '?' + new URLSearchParams({ threadId: subject.threadId })
+    const result = await get<Schema<'OperationList'>>(
+      targetPath(subject.target) + '/operations' + query,
+      signal,
+    )
+    return result.items
+      .filter((item) => item.threadId === subject.threadId)
+      .map((item) => lifecycleRecord(item, item.operationId, subject))
+  }
+  async readLifecycleOperation(subject: LifecycleSubject, id: string, signal: AbortSignal) {
+    const value = await get<Schema<'OperationView'>>(
+      targetPath(subject.target) + '/operations/' + encodeURIComponent(id),
+      signal,
+    )
+    return lifecycleRecord(value, id, subject)
+  }
+  async submitLifecycle(command: LifecycleCommand, onId: (id: string) => void) {
+    const { scope, kind } = command
+    const subject = lifecycleSubject(command)
+    const id = opaqueId()
+    let path = '/api/v2' + targetPath(scope.target) + '/threads'
+    if (subject.threadId !== null) path += '/' + encodeURIComponent(subject.threadId)
+    if (kind !== 'create' && kind !== 'delete') path += '/' + kind
+    const fields =
+      kind === 'create'
+        ? { cwd: command.directoryId }
+        : kind === 'rename'
+          ? { name: command.name.trim(), archived: command.archived }
+          : kind === 'delete'
+            ? { confirmId: command.confirmId, archived: command.archived }
+            : {}
+    onId(id)
+    const result = await request<Schema<'OperationView'>>(
+      path,
+      { ...fields, operationId: id, connectionEpoch: scope.epoch },
+      kind === 'delete' ? 'DELETE' : 'POST',
+    )
+    if (result.action !== kind) throw new Error('操作类型不匹配。')
+    return lifecycleRecord(result, id, subject)
   }
   async readTranscript(
     ref: SessionRef,
