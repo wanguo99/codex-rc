@@ -1,6 +1,6 @@
 # Codex RC 前端统一架构重构设计与实施计划
 
-- 文档版本：v1.0（设计评审稿）
+- 文档版本：v1.1（根据双模式源码评审修订，待实施）
 - 基线：`b297f79`，1.0.0-rc.5 双模式候选验证版
 - 适用范围：Local 及 Central 的 Web 前端；Linux Codex CLI、既有共享 App Server、后端部署与权限边界保持不变。
 - 本文是后续开发的实施依据，不表示统一架构已经实现。实施时逐阶段测试、提交、推送，未通过阶段验收不得删除旧实现。
@@ -79,13 +79,13 @@ flowchart TD
 | --- | --- | --- | --- |
 | 登录身份 | `auth/session` 返回 Linux/Web 身份、认证模式、设备、permissions/role | `auth/session` 返回 Web 用户、workspace、deviceId、needsConfirmation | 适配为登录身份及功能权限，原始身份不可混淆 |
 | 运行环境 | 固定本机，无 SSH 环境目录 | `targets`、SSH 登记/连接/凭据、用户授权 | Local 内部合成一个只用于前端路由的本机环境；Central 使用真实 targetId |
-| 目录与搜索 | `state` 活动快照 + `saved-threads` 历史目录；`threads?kind=archived` 归档 | `threads` 聚合、目标 `threads` 目录页 | 公共目录 Store 合并、去重、分页、筛选与排序 |
+| 目录与搜索 | 主列表合并 `state` 活动快照和 `threads?kind=catalog` 元数据页，显式归档视图使用 `threads?kind=archived` | `targets` 返回已登记环境，`threads` 聚合可管理在线目标的目录首页，后续页按目标读取 | 设备清单、查询结果和每个目标的读取状态分别建模 |
 | 实时事件 | `/api/v1/events`，schemaVersion=1 的状态/事件，必要时重新读快照 | `/api/v2/events`，targets.changed 及目标 epoch/revision 等版本 | 对应订阅适配器，统一输出作用域化通知/失效信号 |
 | 会话详情 | `threads/{id}` 详情、`transcript` | 目标 `threads/{id}/control`、`details`、`transcript` | 统一详情模型；历史只读与原生执行状态分开 |
 | 历史/分页 | 带游标的 transcript/turn/items/activity | 目标、thread、epoch 绑定的 transcript/activity/items | 游标不解析、不跨目标或查询使用 |
 | 消息和中断 | messages/interrupt/resume，公共 api.ts 管理 v1 操作 ID/结果 | 目标 messages/interrupt/resume，显式 operationId、epoch/Turn 校验及操作日志 | 统一发送/停止 UI；各适配器保留原生安全请求体与确认语义 |
 | 人工交互 | interactions、responses，按 thread 和原生请求定位 | 目标 interactions、responses，附目标和连接代次 | 一个独立 Pending Store，人工确认、事件完成、并发/过期检测一致 |
-| 新建和生命周期 | threads POST、PATCH/DELETE、archive/unarchive | 目标 threads POST、rename/archive/unarchive/DELETE | 公共对话框与资格规则；目标目录选择仅在 Central 显示 |
+| 新建和生命周期 | threads POST、PATCH/DELETE、archive/unarchive | 目标 threads POST、rename/archive/unarchive/DELETE | 两种模式均选择已授权工作目录，Central 另选运行环境 |
 | 模型、额度、权限 | account/limits、thread settings/models/permission-profiles、workspaces | 目标 `account`、`limits`、settings/models/permission-profiles、directories | 公共状态栏按目标缓存，能力缺失不显示 |
 | 标签偏好、批量、排序 | preferences CAS；客户端批量逐项执行 | 目标 preferences CAS、batch（单目标/最多 20） | 共用批量面板与结果分类，保留各自服务端规则 |
 | 操作核对 | v1 operations/{operation_id} 及浏览器持有未决 ID | 目标 operations、operation-history、review | 统一结果展示；仅在支持范围内显示历史或人工核对入口 |
@@ -124,7 +124,7 @@ flowchart TD
 
 - **以 Central 的多目标作用域模型为基础**：公共 SessionRef、连接代次、用户/设备隔离必须天然支持多环境，避免把多目标功能重新塞进裸 threadId 的状态。
 - **以 Local 和 Central 已有最佳交互为共同验收基线**：不简单复制某一个页面覆盖另一个。把现有公共组件和较好的 UI 抽取后，合并业务逻辑。
-- **先适配、再迁移页面、最后删除旧实现**：读接口、写操作和安全关键生命周期分别迁移。完成双模式验收前保留旧入口用于回退。
+- **U2 先跑通两种部署的同一个只读页面**。在独立开发入口完成登录、列出会话、打开最近消息。之后按用户操作迁移，逐项验收。每次加载只挂载一个工作台，旧入口保留到回退演练通过。
 - 继续使用 Vue 3 Composition API 和现有响应式机制，优先 `provide/inject` 的类型化服务、局部 composable 和明确生命周期；不为此扩大第三方依赖。
 - 不要求马上统一服务端 HTTP 版本；适配器解决 API 差异。如果迁移发现真实的数据契约缺口，再评审向后兼容的窄 API 补充，不建立通用 JSON-RPC 透传。
 
@@ -187,10 +187,8 @@ frontend/src/
 ```ts
 // 设计示意，实施阶段根据生成的协议类型细化。
 type DeploymentMode = 'local' | 'central'
-type EnvironmentScope = {
-  environmentId: string
-  connectionEpoch: string
-}
+type EnvironmentRef = { environmentId: string }
+type EnvironmentScope = EnvironmentRef & { connectionEpoch: string }
 type SessionRef = EnvironmentScope & {
   threadId: string
 }
@@ -204,10 +202,16 @@ type IdentityContext = {
 
 LocalAdapter 将本机标识规范化为固定的内部环境 ID，例如 `local`，以已验证的 v1 状态 epoch 标识连接代次。这个合成 ID **仅用于前端归一化**，不传入 v1 接口，不创建虚假 SSH 环境。CentralAdapter 使用服务端真实 targetId 和 epoch；后端 targetId、原生 Thread ID、原生请求 ID 始终原样传递。
 
-- 所有会话、草稿、选中、图片、交互请求、分页、订阅和未决操作至少以身份代次 + 环境 + 连接代次 + Thread ID 定位；操作再包含相应 operationId / requestKey / expectedTurnId。
-- 不能以裸 Thread ID、会话标题、工作目录、显示名称作为跨环境的唯一键。
-- 区分持久环境引用与在线会话引用。离线操作历史、环境管理等不需要在线 epoch 的合法接口使用身份/环境或已有操作记录的专门引用，不能为离线目标伪造连接代次；要求活动会话的端口只能收到真实已核验的 SessionRef。
-- 同一目标重新连接后按已验证的新 epoch 重建读状态；浏览器临时断线但目标 epoch 不变时恢复原阅读位置、已加载页和内存草稿。不同用户、不同目标、不同账号、不同 epoch 不复用旧缓存。
+每个工作台实例绑定已验证的身份、设备和身份代次。身份失效时卸载订阅、取消读取、清空该实例的可见数据并丢弃迟到响应。不同数据在重连时有不同的恢复规则。
+
+| 数据 | 归属与有效期 | 重连后的处理 |
+| --- | --- | --- |
+| 运行环境清单 | 当前 Web 用户和工作区内的 `EnvironmentRef`，设备可以离线 | 从授权设备清单重新核实。撤权或退出立即移除对应数据和入口 |
+| 标签、置顶、手动排序、已读 | 使用后端返回的不透明偏好 `scope` 和 `revision`。Local 保留当前 Codex 账号及允许列表投影，Central 另按用户、工作区、目标隔离 | 新 epoch 重新读取同一账号的已保存设置。账号无法核验时停用共享写入，Central 使用连接内偏好，Local 保留已有本机降级，跨身份复用前核实归属。写入沿用各版本 CAS，Central 还校验当前 epoch |
+| 当前选择、草稿、图片、消息页、审批与待发送动作 | 在线 `SessionRef` 归属当前身份实例。读游标另绑定查询，审批另绑定请求键，发送或停止按接口绑定预期 turn | 浏览器短暂掉线、身份和目标 epoch 核实相同时可恢复内存草稿和阅读位置。目标换代即取消旧读取、使旧审批和发送动作失效，重新取快照。其他目标的输入与滚动位置保留 |
+| 已提交且结果未知的操作 | 保留原 operationId 与原操作归属。Local 沿用设备限定的未决 ID，Central 通过已授权用户、工作区及目标查询操作日志 | 换代或恢复网络后按原 ID 只读核对。目标离线时可使用后端支持的日志查询。显示“结果待核对”，不以换代、刷新或用户查看作为执行成功的依据，不重发 |
+
+- 在线会话键包含环境、epoch 和原始 Thread ID。设备管理和操作日志使用对应的持久引用。不同设备出现相同工作目录或会话名称时仍各自归属于原环境。
 - 目标不可用、目录尚未物化、只读历史和已加载活动会话不能被混为一种连接状态。加载历史不能自动执行恢复。
 - 可显示的原生 Thread ID 与复制到终端的命令保持原义，不显示内部复合键。
 
@@ -217,14 +221,14 @@ LocalAdapter 将本机标识规范化为固定的内部环境 ID，例如 `local
 
 ```ts
 interface SessionCatalogPort {
-  listEnvironments(): Promise<EnvironmentSummary[]>
-  loadCatalog(query: CatalogQuery): Promise<CatalogPage[]>
+  listEnvironments(signal: AbortSignal): Promise<EnvironmentSummary[]>
+  loadCatalog(query: CatalogQuery, signal: AbortSignal): Promise<EnvironmentCatalogResult[]>
   scan(environment: EnvironmentScope): Promise<ScanResult>
   subscribe(listener: (event: WorkspaceEvent) => void): () => void
 }
 interface TranscriptPort {
-  read(ref: SessionRef, query: TranscriptQuery): Promise<TranscriptPage>
-  readActivity(ref: SessionRef, turnId: string, query: PageQuery): Promise<ActivityPage>
+  read(ref: SessionRef, query: TranscriptQuery, signal: AbortSignal): Promise<TranscriptPage>
+  readActivity(ref: SessionRef, turnId: string, query: PageQuery, signal: AbortSignal): Promise<ActivityPage>
 }
 interface SessionCommandPort {
   send(ref: SessionRef, input: MessageInput, context: OperationContext): Promise<OperationResult>
@@ -232,10 +236,13 @@ interface SessionCommandPort {
   resume(ref: SessionRef, context: OperationContext): Promise<OperationResult>
 }
 interface InteractionPort {
-  pending(ref: SessionRef): Promise<PendingSnapshot>
-  respond(ref: SessionRef, request: InteractionRef, answer: UserAnswer): Promise<OperationResult>
+  readPendingIndex(scope: EnvironmentScope, signal: AbortSignal): Promise<PendingIndexSnapshot>
+  pending(ref: SessionRef, signal: AbortSignal): Promise<PendingSnapshot>
+  respond(ref: SessionRef, request: InteractionRef, answer: UserAnswer, context: OperationContext): Promise<OperationResult>
 }
 ```
+
+`EnvironmentCatalogResult` 为每个目标保留环境引用和读取结果。成功页含已核实的 epoch、会话与分页游标；不可用结果只含目标和故障状态。整次请求失败单独上报。Store 将结果与已授权设备清单合并，按第 6.1 节显示设备状态。
 
 其他独立 Ports：Auth、EnvironmentManagement、SessionLifecycle、Queue、ModelSettings、Usage、Preferences、Operations、Notifications。每个接口拥有请求/响应 DTO、可取消读取、能力检查和明确错误语义。现有两个生成类型文件仍是各自 Wire DTO 的事实来源；`domain/` 不直接导入任意一套生成文件，只有本模式的适配器导入、检查并转换对应 Wire DTO。
 
@@ -277,6 +284,15 @@ sequenceDiagram
 ```
 
 v1 的精确增量事件不强行降级为全量轮询；v2 的版本失效不假装是完整数据增量。公共 Store 接受不同事件族，决定哪一小部分读取失效。事件高频时合并刷新，保持排序稳定和默认最新消息定位。
+
+### 4.5 跨会话待处理通知
+
+当前 Central 横幅从 `CentralSessions.vue` 的 `pendingRows` 取得候选项。其来源是当前搜索、归档视图及已加载页里的目录行，`targets.changed` 仅提供目标版本。浏览器在 A 输入时，即使当前列表排除了 B，也需要收到 B 的待办。
+
+1. 在已登录工作台维护一个与列表查询无关的待处理索引，按当前身份、目标、epoch、threadId 和原生请求键去重。索引只带定位、来源展示和状态所需的元数据，详情仍走原会话交互接口。关闭横幅仅改变显示状态，红点随权威请求状态更新。
+2. Local 从已授权的活动快照及连续事件生成索引。Central 在 U0 用“被搜索排除”和“位于未加载页”的会话证明发现范围。若现有契约无法覆盖，在 U2 补充受认证、按目标授权的只读摘要，采用现有 WS 目标版本失效通知刷新。摘要基于已同步的活动状态，尊重账号、允许列表和目标权限；不遍历历史页，不为获取摘要唤醒会话。
+3. 快照标明各目标的 epoch、版本和完整性。若有分页，按同一版本读完才可用“缺席”确认请求结束。读取失败、版本缺口或断线时标记待核对，禁用旧决定并按目标重读；撤权则立即清除该目标可见数据。浏览器 Web Push 的送达或缺失不作为请求状态的依据。
+4. 横幅不移动焦点，不切换会话。默认收起时即可手动使用原生允许的一次性同意或拒绝。显示快捷按钮前按需核实该请求的可用选项和上下文；展开可读详情。用户提交时校验当前身份、目标、epoch 和请求键，终端先处理则更新状态。编辑器中的 Enter 及输入法确认键仅由编辑器处理。
 
 ## 5. 按功能能力显示，而不是复制两套 UI
 
@@ -323,20 +339,50 @@ type FeatureAvailability =
 | fork/compact | v1 已明确门控的情况 | 当前不支持时隐藏 | 不新增未验收端点，不以其他能力绕过 |
 | PWA/通知/静音 | 按部署有效配置和身份 | 按部署有效配置、身份及环境 | 一套通知展示，保持各自授权范围 |
 
+实施时按**具体动作**登记权限来源、隐藏条件、临时禁用原因、请求和回归断言。以下是首批契约，U0 用同样的列补齐上述其余功能。路径省略版本前缀，表中的“目标下”指 Central 当前已授权的 `/targets/{target_id}`。
+
+| 动作 | Local 数据或请求 | Central 数据或请求 | 显示与禁用 | 验收断言 |
+| --- | --- | --- | --- | --- |
+| 查找会话 | `GET /state` 与 `GET /threads?kind=catalog` | `GET /threads`，后续页读取目标下的 `GET /threads` | 有读取权限可搜索，结果绑定查询和目标 | 搜索空结果只清空搜索结果，待办仍可见；打开历史仅发生读取 |
+| 选择运行环境 | 工作台使用本机内部引用 | `GET /targets` | 仅 Central 显示目标选择；不可管理的设备不提供管理动作 | Local 零设备目录请求；Central 切换设备清空旧目录选项 |
+| 选择工作目录并创建 | `GET /workspaces` → `POST /threads`，使用所选 `workspaceId` | 目标下 `GET /directories` → `POST /threads`，使用候选 `cwd`、当前 epoch 与 operationId | Local 需 manage，Central 需可管理目标。两者都显示目录选择，候选未加载、过期或未选时禁用创建 | 弹出时取当前目录；切换目标后的迟到响应不能启用旧选择；一次确认只创建一次 |
+| 发送、停止 | 会话下 `POST messages`、`POST interrupt`，需 message | 目标会话下同名动作，带 epoch 和预期 turn | 无写权限隐藏。停止限当前活动 turn，断线或结果待核对时禁用相应动作 | B 重连不影响 A 的草稿；一次 Enter 只有一个发送请求 |
+| 审批、回答问题 | 会话下 `GET interactions` 和 `POST interactions/{key}/responses`，回答需 approve，异步回答还需 message | 目标会话下读取原请求并向对应 responses 提交 | 只读用户可按权限查看。快捷按钮依据可核实的原生选项生成，旧请求失效 | 用户在 A 打字仍可看见 B 的横幅；终端已答或 epoch 变化后，旧按钮不能提交 |
+| 修改标签与手动排序 | `GET/PATCH /preferences` | 目标下 `GET/PATCH /preferences` | 按返回的 scope、writable 和 revision 区分可写、只读与本机偏好；换目标重新核实 | 两页同时修改时处理版本冲突，重连不会用空偏好覆盖服务端记录 |
+| 切换模型或权限模式 | 会话下 `GET models`、`GET permission-profiles`、`PATCH settings`，修改需 model | 目标会话下同名接口 | 仅展示原生支持的候选，提交前核验当前会话和可用状态 | 切换会话后旧表单失效，选择权限与选择模型分别按后端契约提交 |
+| 永久删除与批量管理 | `DELETE /threads/{ident}` 需 delete；批量生命周期操作逐项执行 | 目标下 `DELETE /threads/{thread_id}`，或经 `POST /batch` 处理同一目标最多 20 项 | 有权且会话状态可核实时才可确认永久删除，运行中或待交互时禁用 | 仅模拟验收。混合资格、部分成功和结果未知逐项展示；不自动再次提交 |
+| 核对操作结果 | `GET /operations/{operation_id}` | 目标下 `GET /operations/{operation_id}` 或 `GET /operation-history` | 按原身份和归属查询；目标离线时仍可打开已授权的 Central 日志 | 查询失败仍显示待核对；网络恢复不触发重复写入 |
+
 ### 5.3 启动和能力获取
 
-保留 `/api/deployment` 的模式发现及重连行为，尤其网关故障不能默默回退至 Local。启动时初始化唯一 Adapter 实例，得到登录界面能力。登录后读取各自会话身份、运行环境和后端已有能力（v1 `capabilities`、v2 已知授权字段与相应目标接口）。对 v2 无法可靠获知的动态功能默认不显示，优先使用真实接口和已验证的能力契约。
+当前 `startApp.ts` 只检查 mode，遇到 404 会使用默认 Local。统一入口先读取同源 `GET /api/deployment`，完成下表的识别后才挂载对应适配器和登录表单。
 
-初期实现不必增加新 HTTP endpoint。如果两种模式需要统一能力描述，后续采用向后兼容、最小必要、已认证的 capability schema 扩展，不能根据浏览器提交字段提升能力。登录前只提供必要的部署元数据。
+| 发现结果 | 启动行为与验收 |
+| --- | --- |
+| JSON 为 `local` + 数字 `1` 或 `central` + 数字 `2` | 选择对应适配器。组件以认证后的权限、目标 grant 和功能契约决定入口；`stage` 仅供诊断 |
+| 超时、网络中断或 502/503/504 | 保持启动重连提示，退避重读同一发现地址。取得有效响应后清除提示，再进入对应登录流程 |
+| 404 | 先以同源、无凭据的 `GET /api/v2/deployment` 核实 Central；有效的 central/2 可继续启动。只有该路径也为 404 且页面未识别为 Central 时，才进入下述旧版 Local 检查。探测遇到网关故障沿用退避重试 |
+| 旧版 Local 检查 | 以引入双模式前的 `3184900^` 为夹具。同源、无凭据 GET 探测须同时满足以下条件。`/api/health` 返回 `service=codex-rc, status=ok`，`/api/v1/auth/session` 返回 `authenticated=false` 且 authMode 为 token 或 ssh。两个响应均须为 200 JSON |
+| 未知组合、缺字段、HTML 代替 JSON 或旧版特征不匹配 | 提示“无法识别部署或 API 版本不兼容”，提供重新检测。验证过程中不提交登录凭据或业务写请求 |
+
+认证后，v1 使用身份 permissions 与 `capabilities`，v2 使用当前用户、目标授权字段及已核实的接口能力。无法核实的动态能力隐藏。若第 4.5 节确认摘要契约有缺口，仅在对应已认证读取边界补充，并更新该版本 OpenAPI、生成类型及测试。
 
 ## 6. 公共页面与交互设计
 
 ### 6.1 统一应用壳
 
 - 同一套标题栏、侧边栏、用户头像菜单、主题、视口处理、错误/重连通知、移动端导航。
-- Local：首页直接进入会话列表，唯一内部环境自动选择；Central：有已连接目标时默认允许进入会话列表，无目标时提供添加环境引导，环境管理仍可随时进入。
+- Local 登录后直接进入本机会话列表。Central 首页分别读取授权设备清单和各在线目标的会话目录，按下表决定主操作。
 - Central 的运行环境页、用户管理页只在相应能力下出现。用户头像内统一资料、退出、按支持能力的密码/设备管理，不重复摆放按钮。
 - 身份确认使用独立对话框，不遮挡正常聊天、不改变页面高度；账号权限变化关闭不再有权限的页面、清理对应状态。
+
+| Central 已核实的状态 | 页面反馈与操作 |
+| --- | --- |
+| 设备清单尚在读取或读取失败 | 显示加载或“设备列表暂不可用”，允许重试。此时不显示首次登记引导 |
+| 设备清单成功且为空 | 显示“添加设备”，由用户登记并验证自己的 SSH 环境 |
+| 设备已登记但离线、连接中、失败或无管理授权 | 展示真实设备和状态。可管理的离线设备提供“连接设备”，连接中显示进度，失败可重试，受限设备只显示获准信息 |
+| 在线目标的目录读取成功且无会话 | 默认视图显示“暂无会话”，可创建时提供创建入口。有搜索或筛选时显示“没有匹配的会话”，可清除条件 |
+| 同时有成功与失败的目标，或整次目录读取失败 | 按目标保留有权读取的成功结果，失败目标显示“会话暂不可用”和重试。全失败时显示读取错误。设备存在与否始终以授权设备清单为准 |
 
 ### 6.2 会话目录、聊天和工具栏
 
@@ -361,13 +407,14 @@ type FeatureAvailability =
 
 | 阶段 | 开发内容 | 进入下一阶段的验收条件 |
 | --- | --- | --- |
-| U0：基线冻结与功能审计 | 核对实际源码和 v1/v2 OpenAPI；完善功能×模式×角色清单；记录 Local/Central 当前桌面/手机界面截图、基准性能、目标作用域及关键交互；建立共用验收场景编号。 | 两套原工作台的现有测试通过；列出真实差异及未验收功能；建立基线版本和回退入口。 |
-| U1：公共领域模型与能力接口 | 建立 domain 和 Ports、SessionRef、IdentityContext、FeatureAvailability；抽取基础错误类型、scope key 和纯函数；定义统一事件、状态生命周期，保留原 UI。 | 类型检查、纯函数/作用域测试通过；同 Thread ID 跨目标不会碰撞；能力矩阵和后端授权对应，未授权组件不挂载。 |
-| U2：Local/Central 适配器 | 先实现身份、目标、目录、消息只读适配器与 WS 事件映射；接入真实 v1/v2 DTO 校验；随后明确操作端口的幂等、错误和结果策略。保留原接口和原工作台作为对照。 | 同一契约测试分别运行两个 Adapter；相同合成 DOM 语义结果，真实差异正常归一；无多目标混淆、无错误自动重放、无新增任意路径/端点。 |
-| U3：统一目录、选择与偏好 | 抽取统一 Catalog Store、列表投影、会话行、分组、筛选、稳定排序、分页、批量选择与偏好适配。以多目标模型覆盖 Local 单目标。 | 桌面/手机目录对齐；跨目标同 ID/同目录、跨组选时、排序、分页、手动排序、标签 CAS、待交互红点均通过双模式验收。 |
-| U4：统一聊天和输入 | 合并 Transcript Store、ChatView、消息回显、时间戳、执行记录懒加载、阅读定位、滚动锚点；迁移 Composer、发送/补充、停止、图片、提示词、队列和输入历史。 | 最近消息和分页正确；输入法、手机视口、双发去重、队列快照和未知操作测试通过；用户消息和 Native Echo 不重复；原生写操作范围正确。 |
-| U5：统一状态栏、交互和生命周期 | 合并模型/权限/额度状态栏、Interaction Store 与横幅、结构化问答、原生审批、恢复/创建/重命名/归档/删除、批量和操作核对 UI。 | 人工审批、取消/过期、终端先答、并发重复、断线恢复、完整上下文/权限限制和模拟删除全通过；保留原有高级功能门控。无功能退化。 |
-| U6：统一应用壳和差异功能 | 迁移根 AppShell、认证/账号入口、响应式导航、主题、重连；挂载现有环境及平台用户功能页；由统一能力注册表控制展示。双模式开发环境切换新根入口。 | Local 仅显示适用入口；Central 展示合法功能且 Web 身份确认、SSH 登记、密码记忆仍可用；登录、退出、切换身份、权限变化、新旧设备及网络异常均通过。 |
+| U0：基线与夹具 | 核对源码与 OpenAPI，补齐动作矩阵，记录旧入口、桌面/手机截图与基准性能。准备同 ID 双目标、分页之外的待办及旧版 Local 夹具。 | 既有套件通过；记录哪些数据源能独立发现待办、哪些需要扩展；旧版本可回退，新增场景标明待验项。 |
+| U1：身份与数据契约 | 定义身份实例、持久环境引用、在线会话键、操作核对引用，以及设备和目录各自的状态。为 U2 实际用到的接口定义领域类型。 | 纯函数与类型测试区分同 ID、同设备换账号、同账号换 epoch；失效事件只影响相应目标；区分能力隐藏与临时禁用。 |
+| U2：首个双模式共用页面 | 在隔离开发入口挂载最小 RcApp。通过两个适配器跑通“登录 → 会话列表 → 最近消息”；接入一个 WS 所有者及待办索引的只读契约。 | 使用两套 wire 夹具驱动同一页面。部署兼容分支与设备空态通过；能发现列表外的已授权待办；浏览历史零恢复、零会话写入。 |
+| U3：目录、选择与偏好 | 在共用页面接入分组、筛选、稳定排序、分页、批量选择及 CAS 偏好同步。 | 两种模式桌面/手机列表通过；重连同一账号可读回标签与排序，换账号隔离；单目标失败不清空其他目标，搜索不清除待办。 |
+| U4：消息输入与发送 | 扩展现有只读聊天，接入分页、执行记录、滚动锚点、输入法、图片、提示词、队列以及发送、停止与结果核对。 | 最近消息、分页定位、手机输入和队列快照通过；一次发送只有一次写入和一条最终回显；模拟响应丢失后按原 ID 查证。 |
+| U5a：审批与状态栏 | 接入索引驱动的横幅、原生请求详情、快捷操作、问答及模型、权限、额度。 | 通过第 8.2 节跨会话场景，覆盖在别处打字、终端先答、重复点击、旧 epoch；权限及用量按目标更新。 |
+| U5b：会话管理与批量 | 接入已授权目录选择、新建、恢复、重命名、归档、删除、批量结果与操作历史；逐动作核对资格。 | 两模式都能选择工作目录；Central 只对指定设备提交。覆盖部分成功、结果未知、受限操作和原有高级功能；永久删除只模拟。 |
+| U6：默认入口切换 | 完成 U2 应用壳的账号、导航、主题及模式专属功能。挂载 Central 环境和平台用户页，并将双模式开发默认入口切到共用页面。 | 账号切换、撤权、重连、Web 身份确认、SSH 登记及凭据记忆通过；Local 无专属模块请求；同一入口切换和回退均无重复监听或操作。 |
 | U7：收口、清理与候选发布 | 删除已被公共模块替代的旧根页面、重复同步和代码；清理死 CSS/过期文档，复核 API 契约和选择方式；完整回归、真实授权只读验证、独立安装/构建。 | 只有一个会话工作台根入口，不存在两套页面业务实现；两个模式使用同一公共组件和 Store；全量测试、构建和回退验证通过后提交候选。 |
 
 ### 7.1 现有模块迁移去向
@@ -375,15 +422,15 @@ type FeatureAvailability =
 | 原模块 | 迁移去向 / 保留策略 | 阶段 |
 | --- | --- | --- |
 | `types.ts`、`centralScope.ts` 中的领域类型和作用域 | 拆分为 `domain/` 与对应 Adapter 的 Wire mapping；优先复用现有 Central 多目标设计 | U1–U2 |
-| `api.ts`、两个 generated API 文件 | 保留 typed HTTP 基础设施和协议契约；模式特定请求、操作 ID 和 HTTP/WS 事件迁入各自 Adapter | U2 |
+| `api.ts`、两个 generated API 文件 | U2 接入部署识别和读取，U4–U5b 随实际操作迁移写请求与结果核对；生成文件继续作为各自 wire 契约 | U2–U5b |
 | `sessionCatalog.ts`、`centralCatalog.ts`、`sessionGroups.ts`、`SessionRow.vue` | 收口到公共 Catalog Store、统一会话行与分组；`sessionSorting.ts` 作为共同纯函数基线 | U3 |
 | `preferencesSync.ts`、`centralPreferences.ts`、`preferences.ts` | 公共偏好模型、CAS 同步及作用域缓存；保留 v1/v2 各自数据读写格式 | U3 |
-| `App.vue` 的聊天逻辑、`CentralSessions.vue` 的聊天逻辑、`CentralControls.vue` | 公共 ChatView、Transcript Store、Composer 和 Operation Store；`ChatItem.vue`、`ComposerInput.vue` 保留稳定公共接口 | U4 |
-| `InteractionPanel.vue`、`CentralInteractions.vue`、`PendingCard.vue` | 公共 InteractionCenter 与独立 Pending Store；复用 `InteractionOptions.vue` 等已测试控件 | U5 |
-| `StatusBar.vue`、`CentralStatusBar.vue`、`CentralSettings.vue`、额度详情 | 公共状态栏和目标作用域 Usage Store，按模型/用量接口能力渲染 | U5 |
-| `LifecycleDialog.vue`、`CentralLifecycle.vue`、`CentralBatch.vue`、`threadLifecycle.ts` | 一套生命周期对话框、资格纯函数、批量与结果核对；本模式执行由 Adapter 负责 | U5 |
-| `OperationsPanel.vue`、`CentralOperationHistory.vue`、两模式通知面板 | 公共面板 + 差异化支持能力，不伪造 v1 离线全量操作查询 | U5 |
-| `App.vue`、`CentralApp.vue`、`ToolRail.vue`、`startApp.ts` | 统一根组件、认证与导航；完成旧入口回退验证后移除被替代的根及页面组合 | U6–U7 |
+| `App.vue` 的聊天逻辑、`CentralSessions.vue` 的聊天逻辑、`CentralControls.vue` | U2 接入最近消息，U4 完成公共 ChatView、Transcript Store、Composer 和写操作；保留稳定组件接口 | U2、U4 |
+| `InteractionPanel.vue`、`CentralInteractions.vue`、`PendingCard.vue` | U2 接入独立待办索引，U5a 接入人工决定与公共 InteractionCenter，复用 `InteractionOptions.vue` | U2、U5a |
+| `StatusBar.vue`、`CentralStatusBar.vue`、`CentralSettings.vue`、额度详情 | 公共状态栏和目标作用域 Usage Store，按模型/用量接口能力渲染 | U5a |
+| `LifecycleDialog.vue`、`CentralLifecycle.vue`、`CentralBatch.vue`、`threadLifecycle.ts` | 一套生命周期对话框、资格纯函数、批量与结果核对；本模式执行由 Adapter 负责 | U5b |
+| `OperationsPanel.vue`、`CentralOperationHistory.vue`、两模式通知面板 | 通知按 U5a 合并，操作历史按 U5b 合并；v1 按实际可查询范围展示 | U5a–U5b |
+| `App.vue`、`CentralApp.vue`、`ToolRail.vue`、`startApp.ts` | U2 提供最小共用入口，U6 切换默认入口，U7 在回退验证通过后清理旧根页面 | U2、U6–U7 |
 | `EnvironmentEnrollment.vue`、`EnvironmentConnection.vue`、`CentralIdentityDialog.vue` | 保留为能力驱动的专属工作流，接入统一 Environment/Auth Port；不在 Local 挂载 | U6 |
 | `AccountMenu.vue`、`AccountProfile.vue`、`RememberLogin.vue`、`PasswordChangeForm.vue` | 公共账号基础控件；根据真实认证能力显示差异字段 | U6 |
 | `style.css`、`theme.css`、`workspace-ui.css` | 保持现有主题与公共样式；按迁移顺序清理不可达规则，而非先重写全部 CSS | U7 |
@@ -394,6 +441,7 @@ type FeatureAvailability =
 
 - 先新增或调整对应回归测试，确认至少一项测试可覆盖本阶段实际差异。
 - 优先迁移可独立验证的读取和公共纯逻辑；只有现有写操作安全约束能一一对应时才迁移执行入口。
+- 每个浏览器工作台实例仅由当前入口持有 WS、重连定时器及全局快捷键。各功能分别持有可取消的读取；切换入口先卸载并解除监听，已提交的写操作交给原 ID 核对。在夹具中计数活跃订阅和请求，重复挂载后仍是一个订阅、一次按键最多一个动作。
 - Review 新模块不直接 import 另一部署的生成 API 类型；所有原生 ID 和作用域参数不被错误转换。
 - 以合成测试验证不支持/无权能力不显示且不发请求，包括隐藏控件的快捷键。拒绝未知模式或未知能力时安全降级。
 - 运行 Ruff/Python 综合测试（如后端有变化）、TS 类型检查、Prettier、生产构建、适用的浏览器回归；API 变化必须重新生成契约并检查 CI。
@@ -413,7 +461,18 @@ type FeatureAvailability =
 - 加密 SSH 密码、私钥及 Web 密码不出现在前端持久状态、网络读取响应、缓存或日志；仅明确用户操作可以使用授权凭据。
 - 原生危险操作测试继续采用纯合成/模拟夹具，端口冲突明确报错，不停止共享后台。
 
-### 8.2 浏览器场景矩阵
+### 8.2 贯穿迁移的跨会话验收
+
+使用合成 Central 用户及其已授权设备 A、B。两设备返回相同 threadId、turnId 和请求键，以不同内容标识归属。Local 对应场景使用同一环境内的两个不同会话，另测唯一内部环境 ID 不进入 v1 请求。以下均为实施期验收项。
+
+| 阶段 | 用户操作与故障注入 | 可观察结果 |
+| --- | --- | --- |
+| U2–U3 | 选中 A，搜索只命中 A；令 B 的待办分别落在搜索范围外及目录下一页。另以无权访问的目标作对照 | 索引发现 B，当前查询和页码不变，无权目标零摘要、零详情请求。断开 B 只改变 B 的设备或目录状态 |
+| U4 | 在 A 输入尚未发送的文字；另一次已发送操作模拟后端已接收、浏览器丢失响应 | 当前草稿、选区和阅读位置保留；结果未知的操作使用原 ID 核对；记录每个会话写请求的目标、次数与最终回显 |
+| U5a | A 的编辑器仍有焦点时让 B 弹出审批。分支一点击横幅同意，分支二由终端先回答，分支三保留旧横幅并让 B 换 epoch 后重用相同请求键 | 横幅标出 B 和会话名，出现时输入焦点仍在 A。分支一只有一次指向 B 原请求的写入；分支二同步清除待办；分支三旧决定失效，只能对重新核验的新请求手动决定。A 的草稿一直保留 |
+| U5b–U7 | 同一用户重连 B，分别模拟更换目标 Codex 账号、切换 Web 用户和撤销 B 的授权，最后演练默认入口回退 | 原 Codex 账号按 scope 恢复偏好，更换 Codex 账号则重读其偏好。换代后旧游标及未提交的页面动作失效。换 Web 用户或撤权后清除原身份或目标的可见数据。回退不重放未决操作；永久删除只模拟 |
+
+### 8.3 浏览器场景矩阵
 
 | 维度 | 必须覆盖 |
 | --- | --- |
@@ -429,7 +488,7 @@ type FeatureAvailability =
 
 已有 `frontend/tests/interaction.mjs` 是全量合成回归基础。重构时将其整理成独立的共用场景、模式相关 fixture 和少量模式专用测试，保持所有旧用例的覆盖意图；不以删除原断言换取测试通过。
 
-### 8.3 性能、维护质量与发布门槛
+### 8.4 性能、维护质量与发布门槛
 
 | 指标 | 验收目标 |
 | --- | --- |
@@ -466,4 +525,4 @@ type FeatureAvailability =
 5. 清理被替代的组件、重复操作逻辑、过期样式和重复测试，保留确有必要的模式专属功能。
 6. 保留 Local 6201、Central 6202 和现有 FRP/LAN 访问方式，确保真实活动会话不受开发验收影响。
 
-**建议执行顺序为 U0 → U1 → U2 → U3 → U4 → U5 → U6 → U7。** 这是一次架构整合，而不是仅统一颜色或者把 Local/Central 两个页面机械合并；最终只有一套会话工作台，用户看不到其不适用的功能。
+**实施顺序为 U0 → U1 → U2 → U3 → U4 → U5a → U5b → U6 → U7。** U2 交付双模式共用的只读验证入口，U6 切换开发默认入口，U7 完成回退验证和候选发布。
