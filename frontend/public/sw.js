@@ -1,5 +1,7 @@
 // Public application shell and immutable static assets only. Never cache API requests or responses.
-const CACHE = 'codex-rc-static-shell-v3'
+const CACHE = 'codex-rc-static-shell-v4'
+const shellPath = new URL(self.registration.scope).pathname
+const centralScope = shellPath === '/central/'
 async function isShell(response) {
   if (!response?.ok || !response.headers.get('content-type')?.includes('text/html')) return false
   // Only the small public login shell is suitable for offline navigation.
@@ -24,10 +26,10 @@ self.addEventListener('install', (event) =>
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE)
-      const shell = await fetch('/', { cache: 'no-store' })
+      const shell = await fetch(shellPath, { cache: 'no-store' })
       if (!(await isShell(shell))) throw new Error('Public application shell unavailable')
-      await cache.put('/', shell)
-      await cache.addAll(['/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'])
+      await cache.put(shellPath, shell)
+      await cache.addAll([shellPath + 'manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'])
       await self.skipWaiting()
     })(),
   ),
@@ -52,25 +54,24 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/api/')
   )
     return
-  if (event.request.mode === 'navigate') {
+  if (event.request.mode === 'navigate' && url.pathname === shellPath) {
     event.respondWith(
       (async () => {
         try {
           const response = await fetch(event.request)
-          if (url.pathname !== '/') return response
           if (await isShell(response)) {
             const copy = response.clone()
             event.waitUntil(
               caches
                 .open(CACHE)
-                .then((cache) => cache.put('/', copy))
+                .then((cache) => cache.put(shellPath, copy))
                 .catch(() => {}),
             )
             return response
           }
           if (!response.ok && response.status < 500) return response
           return (
-            (await (await caches.open(CACHE)).match('/')) ??
+            (await (await caches.open(CACHE)).match(shellPath)) ??
             new Response('工作台入口暂时不可用，请刷新重试。', {
               status: 503,
               headers: { 'Content-Type': 'text/plain; charset=utf-8' },
@@ -78,7 +79,7 @@ self.addEventListener('fetch', (event) => {
           )
         } catch {
           return (
-            (await (await caches.open(CACHE)).match('/')) ??
+            (await (await caches.open(CACHE)).match(shellPath)) ??
             new Response('Codex RC is offline', { status: 503 })
           )
         }
@@ -124,7 +125,7 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification('Codex RC', {
       body: messages[kind],
       icon: '/icons/icon-192.png',
-      tag: 'codex-rc-' + kind + (target ? '-' + target : ''),
+      tag: (centralScope ? 'codex-rc-central-' : 'codex-rc-') + kind + (target ? '-' + target : ''),
       data: { threadId: id, targetId: target },
     }),
   )
@@ -136,12 +137,13 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     (async () => {
       const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-      if (clients.length) {
-        clients[0].postMessage({ type: 'open-thread', threadId: id, targetId: target })
-        await clients[0].focus()
+      const client = clients.find((item) => new URL(item.url).pathname === shellPath)
+      if (client) {
+        client.postMessage({ type: 'open-thread', threadId: id, targetId: target })
+        await client.focus()
       } else
         await self.clients.openWindow(
-          '/' +
+          (centralScope || target ? shellPath : '/?mode=local') +
             (target
               ? '#target=' + encodeURIComponent(target) + (id ? '&thread=' + encodeURIComponent(id) : '')
               : id

@@ -6,6 +6,8 @@ export class DeploymentIncompatible extends Error {
   }
 }
 
+type Deployment = { mode: DeploymentMode; combined?: boolean }
+
 async function readMarker(path: string, signal: AbortSignal, credentials: RequestCredentials = 'omit') {
   const response = await fetch(path, { credentials, cache: 'no-store', signal })
   if (response.status === 404) return null
@@ -20,16 +22,19 @@ async function readMarker(path: string, signal: AbortSignal, credentials: Reques
     throw new DeploymentIncompatible()
   }
 }
-export async function discoverDeployment(signal: AbortSignal): Promise<DeploymentMode> {
+export async function discoverDeployment(signal: AbortSignal): Promise<Deployment> {
   const marker = await readMarker('/api/deployment', signal, 'same-origin')
   if (marker) {
-    if (marker.mode === 'local' && marker.apiVersion === 1) return 'local'
-    if (marker.mode === 'central' && marker.apiVersion === 2) return 'central'
+    if (marker.mode === 'local' && marker.apiVersion === 1) {
+      const combined = Array.isArray(marker.modes) && marker.modes.includes('central')
+      return { mode: combined ? 'central' : 'local', combined }
+    }
+    if (marker.mode === 'central' && marker.apiVersion === 2) return { mode: 'central' }
     throw new DeploymentIncompatible()
   }
   const central = await readMarker('/api/v2/deployment', signal)
   if (central) {
-    if (central.mode === 'central' && central.apiVersion === 2) return 'central'
+    if (central.mode === 'central' && central.apiVersion === 2) return { mode: 'central' }
     throw new DeploymentIncompatible()
   }
   const health = await readMarker('/api/health', signal)
@@ -40,6 +45,6 @@ export async function discoverDeployment(signal: AbortSignal): Promise<Deploymen
     session?.authenticated === false &&
     (session.authMode === 'token' || session.authMode === 'ssh')
   )
-    return 'local'
+    return { mode: 'local' }
   throw new DeploymentIncompatible()
 }

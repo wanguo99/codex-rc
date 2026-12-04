@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from contextlib import asynccontextmanager
 from typing import Literal
 from uuid import uuid4
@@ -162,6 +163,7 @@ def create_app(
     *,
     autostart: bool = True,
     ssh_listener: PrivateWebListener | None = None,
+    combined: bool = False,
 ) -> FastAPI:
     if config.auth_mode not in {"token", "password", "ssh"}:
         raise ValueError("Unknown authentication mode.")
@@ -421,7 +423,10 @@ def create_app(
 
     @app.get("/api/deployment", include_in_schema=False)
     async def deployment():
-        return {"mode": "local", "apiVersion": 1, "stage": "stable-local"}
+        marker = {"mode": "local", "apiVersion": 1, "stage": "stable-local"}
+        if combined:
+            return {**marker, "modes": ["local", "central"]}
+        return marker
 
     @app.get("/api/health")
     async def health():
@@ -1224,12 +1229,18 @@ def create_app(
         app.mount("/assets", PublicAssets(directory=config.frontend / "assets"), name="assets")
 
     @app.get("/manifest.webmanifest")
-    async def manifest():
-        return (
-            FileResponse(config.frontend / "manifest.webmanifest", media_type="application/manifest+json")
-            if (config.frontend / "manifest.webmanifest").is_file()
-            else JSONResponse({}, status_code=404)
-        )
+    async def manifest(request: Request):
+        path = config.frontend / "manifest.webmanifest"
+        if not path.is_file():
+            return JSONResponse({}, status_code=404)
+        if not combined:
+            return FileResponse(path, media_type="application/manifest+json")
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if request.url.path == "/central/manifest.webmanifest":
+            data.update(id="/central/", scope="/central/", start_url="/central/", name="Codex RC Central")
+        else:
+            data.update(start_url="/?mode=local", name="Codex RC Local")
+        return JSONResponse(data, media_type="application/manifest+json")
 
     @app.get("/sw.js")
     async def service_worker():
@@ -1255,5 +1266,10 @@ def create_app(
                 {"detail": "Build the frontend first: npm --prefix frontend run build"}, status_code=503
             )
         return FileResponse(config.frontend / "index.html")
+
+    if combined:
+        app.add_api_route("/central/", index, include_in_schema=False)
+        app.add_api_route("/central/sw.js", service_worker, include_in_schema=False)
+        app.add_api_route("/central/manifest.webmanifest", manifest, include_in_schema=False)
 
     return app

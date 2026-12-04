@@ -7,6 +7,7 @@ const props = defineProps<{
   variant: 'rail' | 'header'
   expanded?: boolean
   disabled?: boolean
+  switchMode?: 'local' | 'central'
 }>()
 const emit = defineEmits<{ profile: []; logout: [] }>()
 const trigger = ref<HTMLButtonElement | null>(null)
@@ -16,7 +17,7 @@ const position = ref({ left: 0, top: 0, width: 260, maxHeight: 300 })
 const id = useId()
 const avatar = computed(() => Array.from(props.name.trim())[0]?.toLocaleUpperCase() || '·')
 const menuItems = () =>
-  Array.from(popup.value?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [])
+  Array.from(popup.value?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])
 
 function place() {
   if (!open.value || !trigger.value) return
@@ -83,7 +84,7 @@ function menuKey(event: KeyboardEvent) {
   }
   const items = menuItems()
   if (!items.length) return
-  const index = items.indexOf(document.activeElement as HTMLButtonElement)
+  const index = items.findIndex((item) => item === document.activeElement)
   if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
     event.preventDefault()
     const next =
@@ -160,6 +161,14 @@ onBeforeUnmount(() => {
         </svg>
         用户资料
       </button>
+      <a
+        v-if="switchMode"
+        :href="switchMode === 'local' ? '/?mode=local' : '/central/'"
+        role="menuitem"
+        class="account-menu-item"
+      >
+        切换到 {{ switchMode === 'local' ? 'Local' : 'Central' }}
+      </a>
       <button type="button" role="menuitem" class="account-menu-item danger-text" @click="logout">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
           <path d="M10 4H5v16h5m5-4 4-4-4-4M9 12h10" stroke-linecap="round" stroke-linejoin="round" />
@@ -275,6 +284,7 @@ onBeforeUnmount(() => {
   border-radius: 7px;
   font-size: 13px;
   color: var(--text);
+  text-decoration: none;
 }
 .account-menu-item:hover,
 .account-menu-item:focus-visible {

@@ -55,6 +55,7 @@ import { recentInputs, extendInputs } from './composerHistory'
 import { usePromptLibrary } from './promptLibrary'
 import PasswordChangeForm from './PasswordChangeForm.vue'
 import AccountMenu from './AccountMenu.vue'
+import ModeLinks from './ModeLinks.vue'
 import AccountProfile from './AccountProfile.vue'
 import AttachmentPreview from './AttachmentPreview.vue'
 import QuickActions from './QuickActions.vue'
@@ -94,6 +95,8 @@ import {
   type WireState,
   type WireDetail,
 } from './types'
+
+defineProps<{ combined?: boolean }>()
 
 const authLoading = ref(true),
   authenticated = ref(false),
@@ -2696,6 +2699,7 @@ function queuedDone(text: string) {
   <div v-else-if="mustChangePassword" class="login-shell">
     <section class="login-card">
       <h1>设置新密码</h1>
+      <ModeLinks v-if="combined" mode="local" />
       <PasswordChangeForm
         endpoint="/api/v1/auth/password"
         :initial="true"
@@ -2714,6 +2718,7 @@ function queuedDone(text: string) {
       <p class="eyebrow">PRIVATE WORKSPACE</p>
       <h1>随时接续你的工作</h1>
       <p class="muted">登录后查看进度、管理会话，或快速处理等待你的交互。</p>
+      <ModeLinks v-if="combined" mode="local" />
       <p v-if="linkRecovering" class="muted" role="status">连接异常，正在自动重连…</p>
       <div v-if="authMode === 'ssh'" class="ssh-reconnect">
         <p class="muted">
@@ -2791,6 +2796,7 @@ function queuedDone(text: string) {
             :role-label="accountRole"
             variant="rail"
             :expanded="isMobile ? mobileRailOpen : appearance.railExpanded"
+            :switch-mode="combined ? 'central' : undefined"
             @profile="openAccountProfile"
             @logout="logout"
           />
@@ -2830,6 +2836,7 @@ function queuedDone(text: string) {
             :name="accountName"
             :role-label="accountRole"
             variant="header"
+            :switch-mode="combined ? 'central' : undefined"
             @profile="openAccountProfile"
             @logout="logout"
           />

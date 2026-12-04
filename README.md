@@ -26,7 +26,7 @@ Local 和 Central 的工作台沿用已验收的 Local 界面。两种模式共�
 
 设计、逐阶段验收及回退记录见 [前端统一架构实施计划](docs/frontend-unification-plan.md) 和 [阶段验证](docs/frontend-unification-progress.md)。正式发布按最终候选单独验收。
 
-两种部署均以 `--mode local` 或 `--mode central` 显式启动，使用独立的私有配置、认证和运行数据。启用 Central 的运行环境前，须核验目标主机及用户，连接时使用已核准的固定 Codex 控制 Socket。阶段设计与历史记录见[中心服务化开发方案](docs/centralized-server-development-plan.md)和[阶段验证](docs/central-development-validation.md)。
+独立部署以 `--mode local` 或 `--mode central` 启动。共享 HTTPS 入口以 `--mode combined` 启动两套应用。两种模式各自使用独立的私有配置、认证和运行数据。启用 Central 的运行环境前，须核验目标主机及用户，连接时使用已核准的固定 Codex 控制 Socket。阶段设计与历史记录见[中心服务化开发方案](docs/centralized-server-development-plan.md)和[阶段验证](docs/central-development-validation.md)。
 
 ## 架构
 
@@ -125,7 +125,18 @@ remotePort = 6202
 
 使用独立配置文件时，可在项目检出目录之外保存 `.frpc.toml`，由 `auth.tokenSource.file.path` 引用私有 token 文件。使用支持文件 token 的 FRPC（v0.64.0 或更新版本），先运行 `frpc verify -c <私有配置路径>`，再通过现有用户服务加载。确认两种应用通过新端口提供受认证的 HTTPS 后验证 FRP 映射。 [FRP 文件认证说明](https://gofrp.org/en/docs/features/common/authentication/)
 
-本轮独立验证部署使用 Local `7002`、Central `7003`。两服务在同一部署账号下各自维护私有配置、数据目录和 systemd 用户单元。该账号的 `codex-rc-frpc.service` 通过独立的 `.frpc.toml` 管理这两条映射。用部署专用 CA 分别核对回环、LAN 和 FRP 的 HTTPS、readiness 和首页构建。当前发布、回退点及隔离候选构建见[阶段验证](docs/frontend-unification-progress.md)。
+### 同一端口使用 Local 与 Central
+
+本轮独立验证部署的 LAN 和 FRP 使用同一个 `7002` HTTPS 入口。打开首页默认进入 Central，登录页可选 Local。登录后可从用户账户菜单切换。某个模式已有有效登录时，切换后直接进入该工作台。
+
+以两个独立的私有 TOML 启动共享入口。两个配置使用相同的端口、可信 LAN 监听、HTTPS Origin、TLS 证书和密钥以及 HSTS 设置。各自的配置目录沿用各模式的账号和数据。共享端口上的 Local 使用 Web 账号或访问口令。SSH 私有通道仍可独立运行。
+
+```sh
+codex-rc serve --mode combined --config local.toml --central-config central.toml --check
+codex-rc serve --mode combined --config local.toml --central-config central.toml
+```
+
+systemd 用户服务可将第二条命令用作启动入口。将同一份配置和数据库用于共享部署之前，先停止使用它的旧单模式 RC 服务。FRPC 将一条 TCP 映射指向共享 HTTPS 入口的回环端口。Central 的工作台和浏览器通知使用 `/central/`，Local 链接为 `/?mode=local`。从旧 Central 端口迁移后，如需浏览器推送，在新入口重新开启。当前发布、回退点及隔离候选构建见[阶段验证](docs/frontend-unification-progress.md)。
 
 ## 中心模式（开发预览）
 

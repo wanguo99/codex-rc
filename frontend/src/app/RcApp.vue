@@ -8,6 +8,7 @@ import type { AuthState, WorkspaceReader } from '../adapters/ports'
 import RememberLogin from '../RememberLogin.vue'
 import PasswordChangeForm from '../PasswordChangeForm.vue'
 import AccountMenu from '../AccountMenu.vue'
+import ModeLinks from '../ModeLinks.vue'
 import AccountProfile from '../AccountProfile.vue'
 import DevicesPanel from '../DevicesPanel.vue'
 import SessionWorkspace from '../workspace/SessionWorkspace.vue'
@@ -16,7 +17,7 @@ import { useDialogFocus } from '../dialogFocus'
 import type { CentralPanel } from './CentralTools.vue'
 import { AUTH_EXPIRED, resetReadConnection } from '../api'
 
-const props = defineProps<{ mode: DeploymentMode }>()
+const props = defineProps<{ mode: DeploymentMode; combined?: boolean }>()
 const adapter: WorkspaceReader = props.mode === 'local' ? new LocalAdapter() : new CentralAdapter()
 const auth = ref<AuthState | null>(null)
 const busy = ref(false)
@@ -213,6 +214,7 @@ onBeforeUnmount(() => {
         :variant="variant"
         :expanded="expanded"
         :disabled="busy"
+        :switch-mode="combined ? (mode === 'central' ? 'local' : 'central') : undefined"
         @profile="accountPanel = 'profile'"
         @logout="logout"
       />
@@ -225,6 +227,7 @@ onBeforeUnmount(() => {
         <strong>Codex RC</strong>
       </div>
       <h1>{{ auth?.mustChangePassword ? '设置新密码' : '登录工作台' }}</h1>
+      <ModeLinks v-if="combined" :mode="mode" />
       <PasswordChangeForm
         v-if="auth?.mustChangePassword"
         :endpoint="adapter.passwordEndpoint"

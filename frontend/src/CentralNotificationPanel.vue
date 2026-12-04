@@ -31,18 +31,19 @@ function decode(value: string) {
   const raw = atob(value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (value.length % 4)) % 4))
   return Uint8Array.from(raw, (c) => c.charCodeAt(0))
 }
+async function notificationRegistration() {
+  const scope = location.pathname === '/central/' ? '/central/' : '/'
+  const registration = await navigator.serviceWorker.getRegistration(scope)
+  if (registration?.scope === location.origin + scope && registration.active) return registration
+  throw new Error('通知服务尚未就绪。')
+}
 async function enable() {
   if (!supported || !status.value?.publicKey || busy.value) return
   busy.value = true
   error.value = ''
   try {
     if ((await Notification.requestPermission()) !== 'granted') throw new Error('未授予通知权限。')
-    const registration = await Promise.race([
-      navigator.serviceWorker.ready,
-      new Promise<never>((_, reject) =>
-        window.setTimeout(() => reject(new Error('通知服务尚未就绪。')), 8000),
-      ),
-    ])
+    const registration = await notificationRegistration()
     const subscription =
       (await registration.pushManager.getSubscription()) ??
       (await registration.pushManager.subscribe({
@@ -74,8 +75,8 @@ async function disable() {
   try {
     await request('/api/v2/push', undefined, 'DELETE')
     if (supported) {
-      const registration = await navigator.serviceWorker.getRegistration()
-      await (await registration?.pushManager.getSubscription())?.unsubscribe()
+      const registration = await notificationRegistration()
+      await (await registration.pushManager.getSubscription())?.unsubscribe()
     }
     await refresh()
   } catch (e) {

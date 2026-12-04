@@ -365,3 +365,9 @@ Central 统一预览通过独立加载的管理面板承载运行环境、可信
 - 合成测试覆盖同一会话多个请求、Local 跨会话以及 Central 跨环境重复 ID、逐条提交、终端侧确认、重新打开后的草稿、待办恢复、键盘确认和 320px/390px 布局。Chromium、Firefox、WebKit 的双模式完整浏览器回归通过，207 项 Python 测试、7 项前端领域测试、TypeScript、格式检查及生产构建均通过。永久删除继续仅使用合成会话验收。
 - 前端 `a8fb0ab83c9b` 已推送并静态发布到 Local `7002` 和 Central `7003`。两套服务的回环、LAN、FRP 均通过可信 HTTPS、readiness、首页构建和认证保护验证。RC 与 FRPC 用户服务进程全程持续运行。
 - 发布前已在临时目录演练原子切换和回退。两个活跃发布树的 `frontend/dist-before-a8fb0ab83c9b` 保存原静态构建，分别对应 Local `6fdc465` 和 Central `45f8a2f`。切换保留旧的指纹资源，回退交换目录后复核同一组 HTTPS 检查。正式发布验收仍按计划第 11.5 节执行。
+
+## Local 和 Central 共用 7002 入口
+
+- 新增两份私有配置共用一个 HTTPS 监听的启动方式。Local v1 和 Central v2 保留各自的 API、WebSocket、账号、设备会话和数据。首页默认进入 Central，登录页与登录后的账户菜单可切换。工作台继续使用用户已确认的布局和组件。
+- 同一来源下保留两个浏览器通知作用域。Central 使用 `/central/`，Local 使用 `/?mode=local`。已安装的独立部署仍可使用原入口和 API。
+- 209 项后端测试、7 项前端领域测试、TypeScript、格式检查及生产构建通过。v1/v2 OpenAPI 无变更。Chromium 完成两种单模式工作台完整回归。使用私有合成账号和模拟 Codex Socket 启动共享 HTTPS 服务，Chromium、Firefox、WebKit 均通过默认模式、登录页切换、两套独立登录、账户菜单切换、退出影响范围和通知服务作用域验证。首次回归发现发现接口超时会延迟离线页面注册，恢复独立注册后复测通过。

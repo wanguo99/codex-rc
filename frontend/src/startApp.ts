@@ -22,18 +22,24 @@ function reconnecting(message = '暂时无法连接 Codex RC，正在自动重�
   root.replaceChildren(shell)
 }
 export async function start() {
-  // The public offline shell is independent of authenticated deployment reads.
-  if ('serviceWorker' in navigator && window.isSecureContext)
-    void navigator.serviceWorker.register('/sw.js').catch(() => {})
+  // The public offline shell can install before the deployment API responds.
+  // The Central page has its own PushManager subscription on a shared origin.
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    const worker = location.pathname === '/central/' ? '/central/sw.js' : '/sw.js'
+    void navigator.serviceWorker.register(worker).catch(() => {})
+  }
   let delay = 500
   let mode: DeploymentMode
+  let combined = false
   // Do not fall back to local mode for a gateway failure. Wait for the
   // deployment marker, without requiring a page reload or credentials.
   for (;;) {
     const controller = new AbortController()
     const timeout = window.setTimeout(() => controller.abort(), 12000)
     try {
-      mode = await discoverDeployment(controller.signal)
+      const deployment = await discoverDeployment(controller.signal)
+      mode = deployment.mode
+      combined = !!deployment.combined
       break
     } catch (error) {
       reconnecting(error instanceof DeploymentIncompatible ? error.message : undefined)
@@ -43,11 +49,23 @@ export async function start() {
     await new Promise<void>((resolve) => setTimeout(resolve, delay))
     delay = Math.min(5000, delay * 2)
   }
+  if (combined && location.pathname === '/') {
+    const query = new URLSearchParams(location.search)
+    const hash = new URLSearchParams(location.hash.slice(1))
+    if (query.get('mode') === 'local') mode = 'local'
+    else if (hash.has('thread') && !hash.has('target')) {
+      mode = 'local'
+      history.replaceState(history.state, '', '/?mode=local' + location.hash)
+    } else {
+      location.replace('/central/' + location.hash)
+      return
+    }
+  }
   if (mode === 'local') {
     const { default: LocalWorkspace } = await import('./LocalWorkspace.vue')
-    createApp(LocalWorkspace).mount('#app')
+    createApp(LocalWorkspace, { combined }).mount('#app')
   } else {
     const { default: RcApp } = await import('./app/RcApp.vue')
-    createApp(RcApp, { mode }).mount('#app')
+    createApp(RcApp, { mode, combined }).mount('#app')
   }
 }

@@ -108,17 +108,21 @@ test('deployment discovery validates versions and legacy Local only from confirm
   })
   const signal = new AbortController().signal
   replies = { '/api/deployment': { mode: 'central', apiVersion: 2 } }
-  assert.equal(await discoverDeployment(signal), 'central')
+  assert.deepEqual(await discoverDeployment(signal), { mode: 'central' })
+  replies = { '/api/deployment': { mode: 'local', apiVersion: 1, modes: ['local', 'central'] } }
+  assert.deepEqual(await discoverDeployment(signal), { mode: 'central', combined: true })
+  replies = { '/api/deployment': { mode: 'local', apiVersion: 1 } }
+  assert.deepEqual(await discoverDeployment(signal), { mode: 'local', combined: false })
   replies = { '/api/deployment': { mode: 'central', apiVersion: 1 } }
   await assert.rejects(discoverDeployment(signal), DeploymentIncompatible)
   replies = { '/api/v2/deployment': { mode: 'central', apiVersion: 2 } }
-  assert.equal(await discoverDeployment(signal), 'central')
+  assert.deepEqual(await discoverDeployment(signal), { mode: 'central' })
   replies = {
     '/api/health': { service: 'codex-rc', status: 'ok' },
     '/api/v1/auth/session': { authenticated: false, authMode: 'token' },
   }
   calls.length = 0
-  assert.equal(await discoverDeployment(signal), 'local')
+  assert.deepEqual(await discoverDeployment(signal), { mode: 'local' })
   assert.deepEqual(
     calls.slice(1).map(([, credentials]) => credentials),
     ['omit', 'omit', 'omit'],
