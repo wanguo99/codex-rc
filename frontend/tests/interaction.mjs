@@ -846,14 +846,18 @@ try {
         holdOlder = null
         await waiting
       }
-    } else if (path === '/api/v1/threads/two/interactions')
-      data = { pending: second.pending, needsAttention: second.needsAttention }
-    else if (path.includes('/interactions/') && path.endsWith('/responses')) {
+    } else if (/^\/api\/v1\/threads\/(one|two)\/interactions$/.test(path)) {
+      const thread = path.split('/')[4] === 'one' ? first : second
+      data = { pending: thread.pending, needsAttention: thread.needsAttention }
+    } else if (path.includes('/interactions/') && path.endsWith('/responses')) {
       answerCount++
-      const { operationId, ...answer } = req.postDataJSON()
+      const { operationId, connectionEpoch, ...answer } = req.postDataJSON()
+      if (connectionEpoch !== undefined) assert.equal(connectionEpoch, fixtureEpoch)
+      const request = second.pending.find((item) => item.key === decodeURIComponent(path.split('/').at(-2)))
+      assert.ok(request && !request.submitted)
       assert.ok(operationId)
       submitted.push(answer)
-      second.pending[0].submitted = true
+      request.submitted = true
       invalidate()
       data = { accepted: true }
     } else if (path.startsWith('/api/threads/') || path.startsWith('/api/v1/threads/')) {
@@ -2091,36 +2095,107 @@ try {
   ]
   invalidate()
   await entry('Session two').locator('.quick-key').click()
-  await dialog.locator('.request-card').first().getByRole('button', { name: '折叠请求' }).click()
-  assert.equal(await dialog.locator('.request-card').first().locator('.option-list').isVisible(), false)
-  await dialog.locator('.request-card').first().getByRole('button', { name: '展开请求' }).click()
-  assert.ok(
-    (await dialog.locator('.request-card').first().locator('.request-code').innerText()).endsWith(
-      '# context-end',
-    ),
-  )
-  assert.ok((await dialog.getByText('网络访问审批', { exact: true }).count()) === 1)
-  assert.ok(
-    (await dialog.locator('.request-card').last().locator('.request-code').innerText()).includes(
-      'example.invalid',
-    ),
-  )
-  assert.equal(await dialog.locator('.request-card .error').count(), 0)
-  const firstOptions = dialog.locator('.request-card').first().locator('.option-list')
-  await firstOptions.press('ArrowUp')
-  await firstOptions.press('Enter')
-  await dialog.getByText('已提交，等待确认').waitFor()
-  assert.deepEqual(submitted[1], { choice: 'cancel' })
-  second.pending.shift()
-  second.pendingCount = 1
-  invalidate()
-  await dialog.locator('.request-card').filter({ hasText: 'printf first' }).waitFor({ state: 'detached' })
-  await dialog.locator('.request-card').filter({ hasText: 'printf second' }).locator('.option').click()
-  await dialog.getByText('已提交，等待确认').waitFor()
-  assert.deepEqual(submitted[2], { choice: 'cancel' })
-  resolvePending()
-  await dialog.waitFor({ state: 'detached' })
-  assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
+  if (!process.env.CODEX_RC_LEGACY_DIST) {
+    const approval = page.getByRole('region', { name: '命令执行审批 · Session two', exact: true })
+    const network = page.getByRole('region', { name: '网络访问审批 · Session two', exact: true })
+    await approval.waitFor()
+    await network.waitFor()
+    assert.equal(await dialog.count(), 2)
+    assert.ok((await approval.locator('.request-code').innerText()).endsWith('# context-end'))
+    assert.ok((await network.locator('.request-code').innerText()).includes('example.invalid'))
+    assert.equal(await dialog.locator('.request-card .error').count(), 0)
+    await page.getByRole('button', { name: '界面设置' }).click()
+    await interactionSettings
+      .getByLabel('待处理交互', { exact: true })
+      .selectOption({ label: '独立交互区（默认）' })
+    await interactionSettings.getByRole('button', { name: '保存设置' }).click()
+    first.pending = [
+      {
+        key: 'first-quick',
+        method: 'item/tool/requestUserInput',
+        title: '其他会话问答',
+        reason: '',
+        options: [],
+        submitted: false,
+        questions: [{ id: 'q', header: '备注', question: '填写备注', isOther: true }],
+      },
+    ]
+    first.needsAttention = true
+    first.pendingCount = 1
+    const chatDraft = page.getByLabel('会话消息输入')
+    await chatDraft.focus()
+    invalidate()
+    const other = page.getByRole('region', { name: '其他会话问答 · Session one', exact: true })
+    await other.getByRole('textbox', { name: '备注：其他操作或答案' }).waitFor()
+    assert.equal(await chatDraft.evaluate((el) => document.activeElement === el), true)
+    assert.equal(await dialog.count(), 3)
+    first.pending = []
+    first.needsAttention = false
+    first.pendingCount = 0
+    invalidate()
+    await other.waitFor({ state: 'detached' })
+    await approval.waitFor()
+    await network.waitFor()
+    const networkBox = await network.boundingBox()
+    const approvalBox = await approval.boundingBox()
+    assert.ok(approvalBox.y < networkBox.y && approvalBox.y + approvalBox.height <= networkBox.y)
+    const expandApproval = approval.getByRole('button', { name: '展开待处理交互', exact: true })
+    if (await expandApproval.isVisible()) await expandApproval.click()
+    await approval.locator('.option-list').press('ArrowUp')
+    await approval.locator('.option-list').press('Enter')
+    await approval.getByText('已提交，等待确认').waitFor()
+    assert.deepEqual(submitted[1], { choice: 'cancel' })
+    assert.equal(second.pending[1].submitted, false)
+    second.pending.shift()
+    second.pendingCount = 1
+    invalidate()
+    await dialog.locator('.request-card').filter({ hasText: 'printf first' }).waitFor({ state: 'detached' })
+    await dialog.getByRole('button', { name: '拒绝并中断', exact: true }).click()
+    await dialog
+      .locator('.request-card.submitted')
+      .filter({ hasText: 'printf second' })
+      .waitFor({ state: 'attached' })
+    assert.deepEqual(submitted[2], { choice: 'cancel' })
+    resolvePending()
+    await dialog.waitFor({ state: 'detached' })
+    assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
+    await page.getByRole('button', { name: '界面设置' }).click()
+    await interactionSettings
+      .getByLabel('待处理交互', { exact: true })
+      .selectOption({ label: '在会话内处理' })
+    await interactionSettings.getByRole('button', { name: '保存设置' }).click()
+  } else {
+    await dialog.locator('.request-card').first().getByRole('button', { name: '折叠请求' }).click()
+    assert.equal(await dialog.locator('.request-card').first().locator('.option-list').isVisible(), false)
+    await dialog.locator('.request-card').first().getByRole('button', { name: '展开请求' }).click()
+    assert.ok(
+      (await dialog.locator('.request-card').first().locator('.request-code').innerText()).endsWith(
+        '# context-end',
+      ),
+    )
+    assert.ok((await dialog.getByText('网络访问审批', { exact: true }).count()) === 1)
+    assert.ok(
+      (await dialog.locator('.request-card').last().locator('.request-code').innerText()).includes(
+        'example.invalid',
+      ),
+    )
+    assert.equal(await dialog.locator('.request-card .error').count(), 0)
+    const firstOptions = dialog.locator('.request-card').first().locator('.option-list')
+    await firstOptions.press('ArrowUp')
+    await firstOptions.press('Enter')
+    await dialog.getByText('已提交，等待确认').waitFor()
+    assert.deepEqual(submitted[1], { choice: 'cancel' })
+    second.pending.shift()
+    second.pendingCount = 1
+    invalidate()
+    await dialog.locator('.request-card').filter({ hasText: 'printf first' }).waitFor({ state: 'detached' })
+    await dialog.locator('.request-card').filter({ hasText: 'printf second' }).locator('.option').click()
+    await dialog.getByText('已提交，等待确认').waitFor()
+    assert.deepEqual(submitted[2], { choice: 'cancel' })
+    resolvePending()
+    await dialog.waitFor({ state: 'detached' })
+    assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
+  }
   // A new background reply is distinct from a pending request.
   second.lastAgentVersion = 'c'.repeat(24)
   invalidate()

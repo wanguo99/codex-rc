@@ -1221,14 +1221,14 @@
 
 /* Non-modal notification banner / expanded overlay: never participates in
    the workspace grid or reserves space beside the conversation. */
-.interaction-dock-host {
-  --interaction-accent: #216746;
-  --interaction-tint: color-mix(in srgb, var(--panel) 94%, var(--interaction-accent) 6%);
+.interaction-window-stack {
   position: fixed;
   z-index: 25;
   bottom: var(--interaction-bottom, max(8px, env(safe-area-inset-bottom)));
   left: var(--interaction-left, 8px);
   display: flex;
+  flex-direction: column;
+  gap: 6px;
   width: var(--interaction-width, min(560px, calc(100vw - 16px)));
   max-height: var(
     --interaction-max-height,
@@ -1238,6 +1238,14 @@
   min-height: 0;
   pointer-events: auto;
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.interaction-dock-host {
+  --interaction-accent: #216746;
+  --interaction-tint: color-mix(in srgb, var(--panel) 94%, var(--interaction-accent) 6%);
+  display: flex;
+  flex: none;
+  min-width: 0;
 }
 [data-theme='dark'] .interaction-dock-host {
   --interaction-accent: #6bc89a;
@@ -1267,6 +1275,9 @@
   min-width: 0;
   min-height: 0;
   background: var(--panel);
+}
+.multiple-interactions .interaction-dock {
+  max-height: min(360px, max(112px, calc(var(--interaction-max-height, 400px) - 52px)));
 }
 .interaction-dock .dialog-header,
 .interaction-banner {

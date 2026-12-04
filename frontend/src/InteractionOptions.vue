@@ -6,7 +6,7 @@ const props = defineProps<{
   disabled: boolean
   answered?: string
 }>()
-const active = defineModel<string>('active', { required: true })
+const active = defineModel<string | undefined>('active', { required: true })
 const emit = defineEmits<{ confirm: [value: string] }>()
 const index = computed(() => props.options.findIndex((option) => option.value === active.value))
 function confirm(value: string) {
@@ -33,7 +33,8 @@ function keyboard(event: KeyboardEvent) {
   } else if (event.key === 'Enter') {
     event.preventDefault()
     event.stopPropagation()
-    if (!event.repeat && index.value >= 0) confirm(active.value)
+    const value = active.value
+    if (!event.repeat && value !== undefined && index.value >= 0) confirm(value)
   }
 }
 </script>

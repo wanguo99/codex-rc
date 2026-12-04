@@ -94,6 +94,9 @@ try {
     const interactionWrites = []
     const settingsWrites = []
     let questionMode = false
+    let windowFixtures = null
+    let incompletePending = false
+    const windowWrites = []
     const queueWrites = []
     let queueVersion = 1
     let queueItems = [{ id: 'queue-first', text: '合成原生队列', editable: true, truncated: false }]
@@ -640,8 +643,9 @@ try {
         const target = mode === 'local' ? 'local' : path.split('/')[4]
         const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
         const isB = mode === 'local' ? id === b.id : target === 'west'
-        const requests =
-          isB && b.needsAttention
+        const requests = windowFixtures
+          ? windowFixtures[target]
+          : isB && b.needsAttention
             ? [
                 {
                   key: b.pendingKeys[0],
@@ -685,14 +689,26 @@ try {
         const target = mode === 'local' ? 'local' : path.split('/')[4]
         const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
         const body = req.postDataJSON()
-        assert.equal(target, mode === 'local' ? 'local' : 'west')
-        assert.equal(id, b.id)
-        assert.equal(body.connectionEpoch, mode === 'local' ? state.epoch : versions.west.epoch)
-        assert.equal(path.split('/').at(-2), b.pendingKeys[0])
-        if (questionMode) assert.deepEqual(body.answers, { q1: ['继续测试'] })
-        else assert.equal(body.choice, 'accept')
+        if (windowFixtures) {
+          const key = path.split('/').at(-2)
+          assert.ok(windowFixtures[target].some((request) => request.key === key))
+          assert.equal(body.connectionEpoch, versions[target].epoch)
+          assert.equal(id, 'shared')
+          windowWrites.push({ target, key, body })
+          windowFixtures[target] = windowFixtures[target].filter((request) => request.key !== key)
+          versions[target].revision++
+          publish()
+        } else {
+          assert.equal(target, mode === 'local' ? 'local' : 'west')
+          assert.equal(id, b.id)
+          assert.equal(body.connectionEpoch, mode === 'local' ? state.epoch : versions.west.epoch)
+          assert.equal(path.split('/').at(-2), b.pendingKeys[0])
+          if (questionMode) assert.deepEqual(body.answers, { q1: ['继续测试'] })
+          else assert.equal(body.choice, 'accept')
+          interactionWrites.push({ target, id, body })
+          updateAttention(false)
+        }
         assert.ok(body.operationId)
-        interactionWrites.push({ target, id, body })
         const op = {
           targetId: target,
           threadId: id,
@@ -704,7 +720,6 @@ try {
           accepted: true,
         }
         commandRecords.push(op)
-        updateAttention(false)
         json = op
       } else if (path.endsWith('/control')) {
         const target = path.split('/')[4]
@@ -936,25 +951,30 @@ try {
         }
       } else if (mode === 'central' && /\/pending$/.test(path)) {
         const target = path.split('/')[4]
+        const requests = windowFixtures?.[target]
+        const pendingKeys = requests
+          ? requests.map((request) => request.key)
+          : target === 'west' && b.needsAttention
+            ? b.pendingKeys
+            : []
         json = {
           targetId: target,
           epoch: versions[target].epoch,
           revision: versions[target].revision,
-          complete: true,
-          items:
-            target === 'west' && b.needsAttention
-              ? [
-                  {
-                    threadId: 'shared',
-                    title: b.title,
-                    pendingKeys: b.pendingKeys,
-                    pendingCount: 1,
-                    pendingUncertain: false,
-                    attached: true,
-                    blockingAttention: true,
-                  },
-                ]
-              : [],
+          complete: !incompletePending,
+          items: pendingKeys.length
+            ? [
+                {
+                  threadId: 'shared',
+                  title: target === 'east' ? a.title : b.title,
+                  pendingKeys,
+                  pendingCount: pendingKeys.length,
+                  pendingUncertain: false,
+                  attached: true,
+                  blockingAttention: true,
+                },
+              ]
+            : [],
         }
       } else if (path.endsWith('/threads/older-id/history-search') && req.method() === 'POST') {
         assert.equal(req.postDataJSON().query, '最近消息')
@@ -1627,6 +1647,96 @@ try {
     await banner.waitFor({ state: 'detached' })
     assert.deepEqual(interactionWrites.at(-1).body.answers, { q1: ['继续测试'] })
     assert.equal(await activeEditor.inputValue(), '跨会话草稿')
+    const requestKey = 'shared-window-key'
+    windowFixtures = {
+      east: [
+        {
+          key: requestKey,
+          method: 'item/tool/requestUserInput',
+          title: '东区独立问答',
+          reason: '',
+          submitted: false,
+          options: [],
+          questions: [{ id: 'shared-q', header: '说明', question: '填写东区说明', isOther: true }],
+        },
+      ],
+      west: [
+        {
+          key: requestKey,
+          method: 'item/commandExecution/requestApproval',
+          title: '西区独立审批',
+          reason: '',
+          submitted: false,
+          options: ['accept', 'decline'],
+        },
+      ],
+    }
+    a.needsAttention = b.needsAttention = true
+    a.pendingKeys = b.pendingKeys = [requestKey]
+    a.pendingCount = b.pendingCount = 1
+    await activeEditor.focus()
+    versions.east.revision++
+    versions.west.revision++
+    publish()
+    const eastWindow = page.getByRole('region', { name: '东区独立问答 · 项目 A · east', exact: true })
+    const westWindow = page.getByRole('region', { name: '西区独立审批 · 项目 B · west', exact: true })
+    const draft = eastWindow.getByRole('textbox', { name: '说明：其他操作或答案' })
+    await draft.waitFor({ state: 'visible' })
+    await westWindow.getByRole('button', { name: '允许本次', exact: true }).waitFor()
+    assert.equal(await activeEditor.evaluate((node) => node === document.activeElement), true)
+    assert.equal(windowWrites.length, 0)
+    await draft.fill('东区待处理草稿')
+    await eastWindow.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
+    await eastWindow.waitFor({ state: 'detached' })
+    await sessionRow('项目 A').locator('.red-dot.big').waitFor()
+    await page.getByRole('button', { name: '快捷处理 项目 A', exact: true }).click()
+    assert.equal(await draft.inputValue(), '东区待处理草稿')
+
+    incompletePending = true
+    versions.east.revision++
+    versions.west.revision++
+    publish()
+    await eastWindow.getByText('连接恢复后将重新核对请求。').waitFor()
+    assert.ok(await draft.isDisabled())
+    assert.equal(await draft.inputValue(), '东区待处理草稿')
+    incompletePending = false
+    versions.east.revision++
+    versions.west.revision++
+    publish()
+    await eastWindow.getByRole('button', { name: '提交答案', exact: true }).waitFor()
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 690 })
+      await page.waitForFunction((expectedWidth) => {
+        const stack = document.querySelector('.interaction-window-stack')?.getBoundingClientRect()
+        const input = document.querySelector('.composer textarea')?.getBoundingClientRect()
+        return (
+          stack &&
+          input &&
+          stack.left >= 0 &&
+          stack.right <= expectedWidth + 1 &&
+          stack.bottom <= input.top + 1
+        )
+      }, width)
+    }
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await westWindow.getByRole('button', { name: '允许本次', exact: true }).click()
+    await page.getByText('西区独立审批', { exact: true }).waitFor({ state: 'detached' })
+    assert.equal(windowWrites.length, 1)
+    assert.equal(windowWrites[0].target, 'west')
+    assert.equal(windowWrites[0].key, requestKey)
+    const remaining = page.locator('.interaction-window-stack .request-card')
+    await remaining.getByText('东区独立问答').waitFor()
+    assert.equal(await remaining.getByLabel('说明：其他操作或答案').inputValue(), '东区待处理草稿')
+    windowFixtures.east = []
+    a.needsAttention = b.needsAttention = false
+    a.pendingKeys = b.pendingKeys = []
+    a.pendingCount = b.pendingCount = 0
+    versions.east.revision++
+    versions.west.revision++
+    publish()
+    await remaining.waitFor({ state: 'detached' })
+    assert.equal(windowWrites.length, 1)
+    windowFixtures = null
     await status.getByRole('button', { name: '模型与权限', exact: true }).click()
     const settings = page.getByRole('dialog', { name: '模型与权限设置', exact: true })
     await settings.waitFor()

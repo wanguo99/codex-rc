@@ -10,8 +10,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import PendingCard from './PendingCard.vue'
 import WorkingIndicator from './WorkingIndicator.vue'
 import { interruptShortcut } from './interruptShortcut'
-import InteractionPanel from './InteractionPanel.vue'
-import { focusPendingAction } from './interactionFocus'
+import InteractionDock from './InteractionDock.vue'
+import type { SessionRef } from './domain/scope'
+import type { RequestScopeStatus, RequestSource, RequestWindowSnapshot } from './interactionWindows'
 import ToolRail, { type RailAction } from './ToolRail.vue'
 import DevicesPanel from './DevicesPanel.vue'
 import LifecycleDialog from './LifecycleDialog.vue'
@@ -85,7 +86,14 @@ import {
   VIRTUALIZE_AFTER,
 } from './transcript'
 import type { Answer, HistoryPage, Pending, State, ThreadDetail, ThreadSummary, Turn } from './types'
-import { normalizeState, normalizeDetail, normalizeThread, type WireState, type WireDetail } from './types'
+import {
+  normalizeState,
+  normalizeDetail,
+  normalizeThread,
+  normalizePendingRequests,
+  type WireState,
+  type WireDetail,
+} from './types'
 
 const authLoading = ref(true),
   authenticated = ref(false),
@@ -291,31 +299,53 @@ const allThreads = computed(() => {
 const selectedCold = computed(() => !!selected.value && !liveIds.value.has(selected.value))
 const rowMenu = ref<string | null>(null)
 const menuSource = ref<'list' | 'chat'>('list')
-const quickThread = ref<string | null>(null),
-  quickPending = ref<Pending[]>([]),
-  quickNeedsAttention = ref(false),
-  quickError = ref(''),
-  quickLoading = ref(false),
-  quickAutomatic = ref(false)
-const quickPanel = ref<InstanceType<typeof InteractionPanel> | null>(null)
-const quickDialogElement = computed(() => quickPanel.value?.element ?? null)
-let quickFocusRequest: { id: string; origin: HTMLElement | null; previous: Element | null } | null = null
-let quickFocusFrame = 0
-const presentedInteractions = new Set<string>()
-const interactionKey = (threadId: string, key: string) => JSON.stringify([threadId, key])
-function markInteractionPresented(threadId: string, key: string) {
-  presentedInteractions.add(interactionKey(threadId, key))
-  // Keys are unique per upstream request. Keep the recent history bounded,
-  // including during reconnects where an older snapshot may arrive.
-  if (presentedInteractions.size > 8192) {
-    const oldest = presentedInteractions.values().next().value
-    if (oldest !== undefined) presentedInteractions.delete(oldest)
+const interactionDock = ref<InstanceType<typeof InteractionDock> | null>(null)
+const menuSummary = computed(() => allThreads.value.find((t) => t.id === rowMenu.value) ?? null)
+
+function pendingSource(thread: ThreadSummary): RequestSource {
+  return {
+    scope: { target: 'local', epoch: state.value.epoch ?? '', threadId: thread.id },
+    title: thread.title,
+    keys: thread.pendingKeys ?? [],
+    revision: state.value.revision,
   }
 }
-const menuSummary = computed(() => allThreads.value.find((t) => t.id === rowMenu.value) ?? null)
-const quickTitle = computed(
-  () => allThreads.value.find((t) => t.id === quickThread.value)?.title ?? quickThread.value ?? '待处理会话',
+const pendingSources = computed(() =>
+  state.value.threads
+    .filter((thread) => thread.needsAttention || thread.pendingCount || thread.pendingUncertain)
+    .map(pendingSource),
 )
+function interactionStatus(scope: SessionRef): RequestScopeStatus {
+  if (!authenticated.value || scope.epoch !== (state.value.epoch ?? '') || !permitted('approve'))
+    return 'gone'
+  if (!state.value.connected || linkRecovering.value) return 'waiting'
+  const thread = state.value.threads.find(({ id }) => id === scope.threadId)
+  if (!thread) return 'gone'
+  return thread.needsAttention || thread.pendingCount || thread.pendingUncertain ? 'ready' : 'done'
+}
+async function readInteraction(scope: SessionRef, signal: AbortSignal): Promise<RequestWindowSnapshot> {
+  const result = await api<{ pending: Pending[]; needsAttention: boolean }>(
+    `/api/v1/threads/${encodeURIComponent(scope.threadId)}/interactions`,
+    undefined,
+    signal,
+  )
+  const thread = state.value.threads.find(({ id }) => id === scope.threadId)
+  const complete = !thread?.pendingUncertain
+  return {
+    pending: normalizePendingRequests(result.pending),
+    needsAttention: result.needsAttention,
+    permitted: permitted('approve') && !!thread?.attached,
+    messagePermitted: permitted('message'),
+    complete,
+    blocked: !complete,
+  }
+}
+function openQuick(id: string, event?: MouseEvent) {
+  const thread = state.value.threads.find((item) => item.id === id)
+  if (!thread) return
+  rowMenu.value = null
+  interactionDock.value?.open(pendingSource(thread), event?.currentTarget as HTMLElement | null)
+}
 let scrollGeneration = 0,
   bottomFrame: number | undefined,
   transcriptObserver: ResizeObserver | undefined
@@ -466,7 +496,6 @@ let refreshing = false,
   rerun = false,
   destroyed = false,
   loadedOnce = false,
-  quickFocus: HTMLElement | null = null,
   menuFocus: HTMLElement | null = null
 
 const chatVisible = computed(() => !isMobile.value || mobileChat.value)
@@ -1215,10 +1244,9 @@ function setLoggedOut() {
   resumeBusy.value = null
   scanNotice.value = ''
   scanTransportInterrupted = false
-  closeQuick()
+  interactionDock.value?.clear()
   tagEditor.value = null
   tagFilter.value = ''
-  presentedInteractions.clear()
   rowMenu.value = null
   socket?.close()
   socket = undefined
@@ -1616,7 +1644,7 @@ async function refresh(skipState = false) {
       resetLibrary()
       showWorkspace.value = false
       lifecycleDialog.value = null
-      closeQuick()
+      interactionDock.value?.clear()
       tagEditor.value = null
       tagFilter.value = ''
       closeMenu()
@@ -1703,7 +1731,6 @@ async function refresh(skipState = false) {
       selected.value = initialLive.id
       goBottom()
     }
-    if (quickThread.value) void refreshQuick()
     const id = selected.value
     if (id && chatVisible.value) {
       const cold = !liveIds.value.has(id)
@@ -2129,23 +2156,50 @@ function restoreOutgoing(item: OutgoingMessage) {
     delete item.recovery
   } else outgoing.value[id] = (outgoing.value[id] ?? []).filter((row) => row.id !== item.id)
 }
-async function answerFor(id: string, key: string, response: Answer) {
-  if (answering.value || !permitted('approve') || !state.value.connected) return
+async function submitInteraction(scope: SessionRef, key: string, response: Answer) {
+  if (answering.value || interactionStatus(scope) !== 'ready')
+    throw new Error('交互请求或连接已变化，请重新核对。')
+  const path = `/api/v1/threads/${encodeURIComponent(scope.threadId)}/interactions/${encodeURIComponent(key)}/responses`
+  if (outstandingOperations().some((item) => item.path === path))
+    throw new Error('请在操作记录中核对上次响应。')
   answering.value = true
-  error.value = ''
-  quickError.value = ''
   try {
-    await api(
-      `/api/v1/threads/${encodeURIComponent(id)}/interactions/${encodeURIComponent(key)}/responses`,
-      response,
-    )
-    scheduleRefresh()
-    if (quickThread.value === id) await refreshQuick()
-  } catch (e) {
-    if (quickThread.value === id) quickError.value = (e as Error).message
-    else error.value = (e as Error).message
+    await api(path, scope.epoch ? { ...response, connectionEpoch: scope.epoch } : response)
   } finally {
     answering.value = false
+    scheduleRefresh()
+  }
+}
+async function respondInteraction(
+  scope: SessionRef,
+  request: Pending,
+  response: Answer,
+  current: () => boolean,
+) {
+  const fresh = await readInteraction(scope, AbortSignal.timeout(12000))
+  const item = fresh.pending.find(({ key }) => key === request.key)
+  if (
+    !current() ||
+    !fresh.permitted ||
+    fresh.blocked ||
+    !item ||
+    item.submitted ||
+    item.responseDisabled ||
+    JSON.stringify(item) !== JSON.stringify(request) ||
+    (response.choice !== undefined &&
+      (!item.options.includes(response.choice) ||
+        (item.contextIncomplete && ['accept', 'acceptForSession'].includes(response.choice)))) ||
+    (item.method === 'agentMessage/asyncQuestion' && !fresh.messagePermitted)
+  )
+    throw new Error('请求已处理或内容已变化，请重新核对。')
+  await submitInteraction(scope, item.key, response)
+}
+async function answerFor(id: string, key: string, response: Answer) {
+  error.value = ''
+  try {
+    await submitInteraction({ target: 'local', epoch: state.value.epoch ?? '', threadId: id }, key, response)
+  } catch (e) {
+    error.value = (e as Error).message
   }
 }
 async function interrupt() {
@@ -2176,154 +2230,6 @@ async function copyThreadId(id: string) {
 }
 async function copyId() {
   if (current.value) await copyThreadId(current.value.id)
-}
-function maybeOpenInteractionPopup() {
-  if (!appearance.value.autoInteractionPopup) {
-    presentedInteractions.clear()
-    if (quickAutomatic.value) closeQuick()
-    return
-  }
-  if (!authenticated.value || !state.value.connected || linkRecovering.value || !permitted('approve')) return
-  // Do not replace another dialog, open a second approval, or act in a background tab.
-  if (quickThread.value || answering.value || document.visibilityState !== 'visible') return
-  if (
-    Array.from(document.querySelectorAll<HTMLElement>('.modal-scrim, .rail-drawer')).some(
-      (element) => element.getClientRects().length,
-    )
-  )
-    return
-  const candidates = state.value.threads.filter(
-    (thread) =>
-      thread.needsAttention &&
-      thread.pendingKeys?.some((key) => !presentedInteractions.has(interactionKey(thread.id, key))),
-  )
-  const candidate =
-    candidates.find((t) => t.blockingAttention !== false) ??
-    candidates.find((t) => t.id === selected.value) ??
-    candidates[0]
-  if (!candidate) return
-  for (const key of candidate.pendingKeys ?? []) markInteractionPresented(candidate.id, key)
-  void openQuick(candidate.id, undefined, true)
-}
-function rememberQuickFocus(event: FocusEvent) {
-  const previous = event.relatedTarget
-  if (previous instanceof HTMLElement && !quickDialogElement.value?.contains(previous)) quickFocus = previous
-}
-// Let native click focus settle before moving focus into a manually opened
-// panel. A refresh or automatic notification never initiates this request.
-function scheduleQuickFocus(id: string) {
-  const request = quickFocusRequest
-  if (!request || request.id !== id) return
-  cancelAnimationFrame(quickFocusFrame)
-  quickFocusFrame = requestAnimationFrame(() => {
-    if (quickFocusRequest !== request || quickThread.value !== id || quickAutomatic.value) return
-    const dialog = quickDialogElement.value
-    if (!dialog) return
-    const active = document.activeElement
-    if (
-      active &&
-      active !== document.body &&
-      active !== request.origin &&
-      active !== request.previous &&
-      !dialog.contains(active)
-    ) {
-      quickFocusRequest = null
-      return
-    }
-    if (quickLoading.value || !quickPending.value.length) dialog.focus({ preventScroll: true })
-    else {
-      focusPendingAction(dialog)
-      quickFocusRequest = null
-    }
-  })
-}
-async function openQuick(id: string, event?: MouseEvent, automatic = false) {
-  if (answering.value && quickThread.value !== id) return
-  if (!automatic) {
-    const previous = document.activeElement
-    quickFocus =
-      (event?.currentTarget as HTMLElement | null) ?? (previous instanceof HTMLElement ? previous : null)
-    quickFocusRequest = { id, origin: quickFocus, previous }
-    rowMenu.value = null
-    if (quickThread.value === id) {
-      quickAutomatic.value = false
-      await nextTick()
-      await quickPanel.value?.expand(false)
-      scheduleQuickFocus(id)
-      return
-    }
-  } else {
-    quickFocus = null
-    quickFocusRequest = null
-  }
-  quickAutomatic.value = automatic
-  quickThread.value = id
-  quickPending.value = []
-  quickNeedsAttention.value = true
-  quickError.value = ''
-  quickLoading.value = true
-  if (!automatic) {
-    await nextTick()
-    if (quickThread.value !== id) return
-    scheduleQuickFocus(id)
-  }
-  await refreshQuick()
-  if (quickThread.value !== id) return
-  quickLoading.value = false
-  await nextTick()
-  scheduleQuickFocus(id)
-}
-let quickReadSeq = 0
-async function refreshQuick() {
-  const seq = ++quickReadSeq
-  const id = quickThread.value
-  if (!id) return
-  try {
-    const result = await api<{ pending: Pending[]; needsAttention: boolean }>(
-      `/api/v1/threads/${encodeURIComponent(id)}/interactions`,
-    )
-    if (quickThread.value !== id || seq !== quickReadSeq) return
-    quickPending.value = result.pending
-    for (const pending of result.pending) markInteractionPresented(id, pending.key)
-    quickNeedsAttention.value = result.needsAttention
-    quickError.value = ''
-    if (!quickLoading.value && result.pending.length) {
-      await nextTick()
-      const dialog = quickDialogElement.value
-      if (quickThread.value === id && seq === quickReadSeq) {
-        if (quickFocusRequest) scheduleQuickFocus(id)
-        else if (dialog && dialog === document.activeElement) focusPendingAction(dialog)
-      }
-    }
-    if (state.value.connected && !result.needsAttention && !result.pending.length) {
-      closeQuick()
-      showToast('交互已处理')
-    }
-  } catch (e) {
-    if (quickThread.value === id && seq === quickReadSeq) quickError.value = (e as Error).message
-  }
-}
-function closeQuick() {
-  quickReadSeq++
-  quickFocusRequest = null
-  cancelAnimationFrame(quickFocusFrame)
-  const target = quickFocus
-  const restore = !!quickDialogElement.value?.contains(document.activeElement)
-  quickThread.value = null
-  quickPending.value = []
-  quickError.value = ''
-  quickLoading.value = false
-  quickAutomatic.value = false
-  quickFocus = null
-  if (restore)
-    void nextTick(() => {
-      if (
-        !quickThread.value &&
-        target?.isConnected &&
-        (document.activeElement === document.body || document.activeElement === target)
-      )
-        target.focus({ preventScroll: true })
-    })
 }
 function closeMenu() {
   if (!rowMenu.value) return
@@ -2473,9 +2379,6 @@ function escapeKey(event: KeyboardEvent) {
   } else if (showDevices.value) {
     showDevices.value = false
     event.preventDefault()
-  } else if (quickThread.value && quickDialogElement.value?.contains(document.activeElement)) {
-    closeQuick()
-    event.preventDefault()
   } else if (rowMenu.value) {
     closeMenu()
     event.preventDefault()
@@ -2599,22 +2502,8 @@ watch([catalogLoading, catalogError, () => state.value.connected], ([loading, fa
 watch(selectedCold, (cold) => {
   if (cold) showQueue.value = false
 })
-watch(
-  [
-    state,
-    authenticated,
-    linkRecovering,
-    quickThread,
-    answering,
-    showAppearance,
-    mobileRailOpen,
-    () => appearance.value.autoInteractionPopup,
-  ],
-  maybeOpenInteractionPopup,
-  { flush: 'post' },
-)
 watch([() => current.value?.pending[0]?.key, mobileChat], async ([key]) => {
-  if (!key || quickThread.value || appearance.value.autoInteractionPopup) return
+  if (!key || interactionDock.value?.visible || appearance.value.autoInteractionPopup) return
   await nextTick()
   const el = document.activeElement
   if (el?.matches('input,textarea:not(:disabled),.request-card button')) return
@@ -2685,7 +2574,6 @@ onBeforeUnmount(() => {
   clearTimeout(savedSearchTimer)
   if (bottomFrame !== undefined) window.cancelAnimationFrame(bottomFrame)
   transcriptObserver?.disconnect()
-  cancelAnimationFrame(quickFocusFrame)
   window.removeEventListener('resize', resize)
   window.visualViewport?.removeEventListener('resize', updateViewport)
   window.visualViewport?.removeEventListener('scroll', updateViewport)
@@ -3623,45 +3511,19 @@ function queuedDone(text: string) {
         </button>
       </div>
     </SessionMenuFrame>
-    <InteractionPanel
-      v-if="quickThread"
-      :key="quickThread"
-      ref="quickPanel"
-      :automatic="quickAutomatic"
-      :notification-title="quickPending[0]?.submitted ? '已提交，等待确认' : quickPending[0]?.title"
-      :notification-source="quickTitle"
-      :notification-count="quickPending.length"
-      :quick-request="quickPending.length === 1 ? quickPending[0] : undefined"
-      :requests="quickPending"
-      :quick-answer-disabled="answering || !state.connected || !permitted('approve')"
-      @quick-answer="(key, answer) => quickThread && answerFor(quickThread, key, answer)"
+    <InteractionDock
+      ref="interactionDock"
+      :sources="pendingSources"
+      :status="interactionStatus"
+      :read="readInteraction"
+      :respond="respondInteraction"
+      :automatic="appearance.autoInteractionPopup"
+      :busy="answering"
       host-class="local-interaction-dock"
-      panel-class="quick-dialog"
-      :title="quickAutomatic ? '待处理交互' : '快捷处理'"
-      :subtitle="quickTitle + ' · 不切换当前聊天'"
+      manual-title="快捷处理"
       close-label="关闭快捷处理"
-      @close="closeQuick"
-      @focusin="rememberQuickFocus"
-    >
-      <p v-if="quickError" class="error">{{ quickError }}</p>
-      <p v-if="quickLoading" class="muted">正在获取实际交互请求…</p>
-      <PendingCard
-        v-for="(p, index) in quickPending"
-        :key="p.key"
-        :request="p"
-        :index="index"
-        :total="quickPending.length"
-        :source-session="quickTitle"
-        :source-thread-id="quickThread ?? undefined"
-        :disabled="answering || !state.connected || !permitted('approve')"
-        @answer="answerFor(quickThread!, p.key, $event)"
-      />
-      <p v-if="!quickLoading && !quickPending.length" class="dialog-empty">
-        {{
-          quickNeedsAttention ? '后台尚未提供可响应请求，请稍候或在原终端处理。' : '✓ 该会话已无待处理请求'
-        }}
-      </p>
-    </InteractionPanel>
+      @resolved="showToast('交互已处理')"
+    />
     <QuickActions
       v-if="showShortcuts && current"
       :allowed="shortcutIds"

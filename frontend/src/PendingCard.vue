@@ -2,9 +2,11 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import InteractionOptions from './InteractionOptions.vue'
 import type { Answer, Pending, Question } from './types'
+import type { PendingDraft } from './interactionWindows'
 const props = defineProps<{
   request: Pending
   disabled: boolean
+  draft?: PendingDraft
   index?: number
   total?: number
   sourceSession?: string
@@ -16,7 +18,14 @@ const collapsed = ref(false)
 function defaultChoice() {
   return !props.request.contextIncomplete && props.request.options.includes('accept') ? 'accept' : ''
 }
-const selectedOption = ref(defaultChoice())
+const selectedOption = ref(props.draft?.choice ?? defaultChoice())
+watch(
+  selectedOption,
+  (choice) => {
+    if (props.draft) props.draft.choice = choice
+  },
+  { flush: 'sync' },
+)
 watch(
   () => [props.request.options.join(','), props.request.contextIncomplete],
   () => {
@@ -28,11 +37,9 @@ watch(
     }
   },
 )
-const values = ref<Record<string, string>>({})
+const values = ref<Record<string, string>>(props.draft?.values ?? Object.create(null))
 const customComposing = ref<Record<string, boolean>>({})
-const candidates = ref<Record<string, string>>(
-  Object.fromEntries((props.request.questions ?? []).map((q) => [q.id, ''])),
-)
+const candidates = ref<Record<string, string>>(props.draft?.candidates ?? Object.create(null))
 const questionList = ref<HTMLElement | null>(null)
 const submitButton = ref<HTMLButtonElement | null>(null)
 const labels: Record<string, string> = {

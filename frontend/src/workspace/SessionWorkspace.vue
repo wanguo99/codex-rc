@@ -20,6 +20,8 @@ import ComposerInput from '../ComposerInput.vue'
 import AttachmentPreview from '../AttachmentPreview.vue'
 import QueuePanel from '../QueuePanel.vue'
 import InteractionCenter from './InteractionCenter.vue'
+import InteractionDock from '../InteractionDock.vue'
+import type { RequestScopeStatus, RequestSource, RequestWindowSnapshot } from '../interactionWindows'
 import CentralStatusBar from '../CentralStatusBar.vue'
 import CentralSettings from '../CentralSettings.vue'
 import type { SettingsCommand } from '../domain/usage'
@@ -1229,9 +1231,9 @@ async function lookupRowTime(thread: ThreadSummary) {
 function rowIsUnread(row: Row) {
   return !!row.thread.lastAgentVersion && prefs.data(row).seen[row.threadId] !== row.thread.lastAgentVersion
 }
-function openRowInteraction(row: Row) {
+function openRowInteraction(row: Row, event: MouseEvent) {
   const item = visiblePending.value.find((item) => rowKey(item) === rowKey(row))
-  if (item) chooseInteraction(item)
+  if (item) chooseInteraction(item, event)
 }
 function inputTime(row: (typeof refs.value)[number]) {
   return (
@@ -1496,6 +1498,7 @@ const visiblePending = computed(() =>
       ...item,
       target: index.target,
       epoch: index.epoch,
+      revision: index.revision,
       complete: index.complete,
     })),
   ),
@@ -1504,43 +1507,44 @@ const pendingOutsideList = computed(() => {
   const visible = new Set(visibleRows.value.map(rowKey))
   return visiblePending.value.filter((item) => !visible.has(rowKey(item)))
 })
-const interactionSelection = ref<{ scope: SessionRef; automatic: boolean } | null>(null)
-const presented = reactive(new Set<string>())
+const interactionDock = ref<InstanceType<typeof InteractionDock> | null>(null)
+const pendingDeniedTargets = ref(new Set<string>())
+const inlinePresented = reactive(new Set<string>())
 const inlineTarget = ref<HTMLElement | null>(null)
 type PendingRow = (typeof visiblePending.value)[number]
 const pendingIdentity = (row: PendingRow, request: string) =>
   JSON.stringify([row.target, row.epoch, row.threadId, request])
-const currentInteraction = computed(() =>
-  interactionSelection.value
-    ? visiblePending.value.find((item) => rowKey(item) === rowKey(interactionSelection.value!.scope))
-    : undefined,
-)
 const dockInteractions = computed(() => appearance.value.autoInteractionPopup)
-watch(dockInteractions, () => presented.clear())
+watch(dockInteractions, () => inlinePresented.clear())
 const activeInteraction = computed(() => {
-  if (dockInteractions.value) return currentInteraction.value
-  if (archived.value || !selected.value) return undefined
+  if (dockInteractions.value || archived.value || !selected.value) return undefined
   return visiblePending.value.find(
     (row) =>
       rowKey(row) === rowKey(selected.value!) &&
-      row.pendingKeys.some((key) => !presented.has(pendingIdentity(row, key))),
+      row.pendingKeys.some((key) => !inlinePresented.has(pendingIdentity(row, key))),
   )
 })
-function chooseInteraction(row: PendingRow, automatic = false) {
-  if (!dockInteractions.value) {
-    for (const request of row.pendingKeys) presented.delete(pendingIdentity(row, request))
-    void open(row)
-    return
-  }
-  interactionSelection.value = {
+function pendingSource(row: PendingRow): RequestSource {
+  return {
     scope: { target: row.target, epoch: row.epoch, threadId: row.threadId },
-    automatic,
+    title: row.title,
+    environment: props.adapter.environmentLabels ? label(row.target) : undefined,
+    keys: row.pendingKeys,
+    revision: row.revision,
   }
 }
-function closeInteraction() {
+const pendingSources = computed(() => visiblePending.value.map(pendingSource))
+function chooseInteraction(row: PendingRow, event?: MouseEvent) {
+  if (dockInteractions.value)
+    interactionDock.value?.open(pendingSource(row), event?.currentTarget as HTMLElement | null)
+  else {
+    for (const key of row.pendingKeys) inlinePresented.delete(pendingIdentity(row, key))
+    void open(row)
+  }
+}
+function closeInlineInteraction() {
   const row = activeInteraction.value
-  if (row) for (const request of row.pendingKeys) presented.add(pendingIdentity(row, request))
-  interactionSelection.value = null
+  if (row) for (const key of row.pendingKeys) inlinePresented.add(pendingIdentity(row, key))
   schedule()
 }
 function interactionConnected(row: SessionRef) {
@@ -1551,17 +1555,41 @@ function interactionConnected(row: SessionRef) {
     (!versions.value || versions.value[row.target]?.epoch === row.epoch)
   )
 }
-watch([visiblePending, dockInteractions], ([rows, dock]) => {
-  const live = new Set(rows.flatMap((row) => row.pendingKeys.map((request) => pendingIdentity(row, request))))
-  for (const key of presented) if (!live.has(key)) presented.delete(key)
-  if (!dock || (interactionSelection.value && !currentInteraction.value)) interactionSelection.value = null
-  if (dock && !interactionSelection.value) {
-    const next = rows.find(
-      (row) =>
-        row.complete && row.pendingKeys.some((request) => !presented.has(pendingIdentity(row, request))),
-    )
-    if (next) chooseInteraction(next, true)
+function interactionStatus(scope: SessionRef): RequestScopeStatus {
+  const env = environments.value.find(({ target }) => target === scope.target)
+  const version = versions.value?.[scope.target]
+  if (
+    !active ||
+    (environmentLoaded.value && !env?.manageable) ||
+    pendingDeniedTargets.value.has(scope.target) ||
+    (version && version.epoch !== scope.epoch)
+  )
+    return 'gone'
+  const index = pending.value.find(({ target, epoch }) => target === scope.target && epoch === scope.epoch)
+  if (!interactionConnected(scope) || recovering.value || !index?.complete) return 'waiting'
+  return index.items.some(({ threadId }) => threadId === scope.threadId) ? 'ready' : 'done'
+}
+async function readInteraction(
+  scope: SessionRef,
+  signal: AbortSignal,
+  current: () => boolean,
+): Promise<RequestWindowSnapshot> {
+  const view = await props.adapter.readInteractions(scope, signal)
+  const unsettled = await commands.inspectInteractions(scope, view.operations, signal, current)
+  return {
+    ...view,
+    permitted: view.attached && view.permitted,
+    complete: !view.pendingUncertain,
+    blocked: unsettled || view.pendingUncertain,
   }
+}
+function interactionDenied(scope: SessionRef, error: ApiError) {
+  if (error.status === 401) expire()
+  else forgetForbidden(scope)
+}
+watch(visiblePending, (rows) => {
+  const live = new Set(rows.flatMap((row) => row.pendingKeys.map((key) => pendingIdentity(row, key))))
+  for (const key of inlinePresented) if (!live.has(key)) inlinePresented.delete(key)
 })
 function label(target: string) {
   return environments.value.find((env) => env.target === target)?.label ?? target
@@ -1576,8 +1604,8 @@ function expire() {
   usage.prune([])
   drafts.clear()
   outgoing.value = []
-  interactionSelection.value = null
-  presented.clear()
+  interactionDock.value?.clear()
+  inlinePresented.clear()
   emit('expired')
 }
 async function verified(signal: AbortSignal) {
@@ -1764,6 +1792,7 @@ async function refresh() {
       allowed.delete(target)
       scopes.delete(target)
     }
+    pendingDeniedTargets.value = deniedTargets
     environments.value = env
     environmentLoaded.value = true
     catalog.value = pages
@@ -2185,7 +2214,7 @@ onBeforeUnmount(() => {
             class="outline reader-pending"
             v-for="item in pendingOutsideList"
             :key="sessionKey(item.target, item.epoch, item.threadId)"
-            @click="chooseInteraction(item)"
+            @click="chooseInteraction(item, $event)"
           >
             {{ item.title }}<span v-if="adapter.environmentLabels"> · {{ label(item.target) }}</span> ·
             {{ item.pendingCount }} 条待处理<span v-if="!item.complete">（待核对）</span>
@@ -2244,7 +2273,7 @@ onBeforeUnmount(() => {
               "
               @select="open(row)"
               @batch-toggle="toggleBatch(row)"
-              @quick="openRowInteraction(row)"
+              @quick="openRowInteraction(row, $event)"
               @menu="openManagement(row, $event)"
               @drag-start="startDrag(row, $event)"
               @drag-move="moveDrag"
@@ -2285,7 +2314,7 @@ onBeforeUnmount(() => {
         :info-open="!!detailRef"
         :menu-open="!!management"
         @back="mobileChat = false"
-        @quick="selectedPending && chooseInteraction(selectedPending)"
+        @quick="selectedPending && chooseInteraction(selectedPending, $event)"
         @copy="copyCurrentId"
         @search="messageSearchOpen ? closeMessageSearch() : (messageSearchOpen = true)"
         @info="detailRef = detailRef ? null : selected"
@@ -2641,18 +2670,25 @@ onBeforeUnmount(() => {
       @close="editor = null"
       @save="saveTags"
     />
-    <Teleport
-      v-if="activeInteraction && (dockInteractions || inlineTarget)"
-      :to="inlineTarget ?? 'body'"
-      :disabled="dockInteractions"
-    >
+    <InteractionDock
+      ref="interactionDock"
+      :sources="pendingSources"
+      :status="interactionStatus"
+      :read="readInteraction"
+      :respond="commands.respond"
+      :automatic="dockInteractions"
+      :busy="commandBusy"
+      host-class="central-interaction-dock"
+      manual-title="待处理交互"
+      close-label="关闭待处理交互"
+      @denied="interactionDenied"
+    />
+    <Teleport v-if="activeInteraction && inlineTarget" :to="inlineTarget">
       <InteractionCenter
-        :key="rowKey(activeInteraction) + ':' + dockInteractions + ':' + interactionSelection?.automatic"
+        :key="rowKey(activeInteraction)"
         :scope="activeInteraction"
         :title="activeInteraction.title"
         :environment="adapter.environmentLabels ? label(activeInteraction.target) : ''"
-        :automatic="dockInteractions && !!interactionSelection?.automatic"
-        :inline="!dockInteractions"
         :revision="versions?.[activeInteraction.target]?.revision ?? 0"
         :complete="activeInteraction.complete"
         :connected="interactionConnected(activeInteraction)"
@@ -2660,7 +2696,7 @@ onBeforeUnmount(() => {
         :adapter="adapter"
         :inspect="commands.inspectInteractions"
         :respond="commands.respond"
-        @close="closeInteraction"
+        @close="closeInlineInteraction"
       />
     </Teleport>
     <AppearancePanel

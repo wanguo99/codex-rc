@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { focusPendingAction } from './interactionFocus'
 import { interactionTone } from './interactionTone'
 import type { Pending, Answer } from './types'
@@ -14,25 +14,20 @@ const props = withDefaults(
     disabled?: boolean
     dock?: boolean
     automatic?: boolean
+    stacked?: boolean
+    accessibleLabel?: string
     notificationTitle?: string
     notificationSource?: string
-    notificationCount?: number
     quickRequest?: Pending
-    requests?: Pending[]
     quickAnswerDisabled?: boolean
   }>(),
   { dock: true, automatic: false },
 )
 const emit = defineEmits<{ close: []; quickAnswer: [key: string, answer: Answer] }>()
 const element = ref<HTMLElement | null>(null)
-const host = ref<HTMLElement | null>(null)
 const banner = ref<HTMLButtonElement | null>(null)
-const expanded = ref(!props.automatic)
+const expanded = ref(!props.automatic || !!props.stacked)
 const contentId = useId()
-const maxHeight = ref<number | null>(null)
-const dockBottom = ref(8)
-const dockLeft = ref<number | null>(null)
-const dockWidth = ref<number | null>(null)
 const approval = computed(() => {
   const r = props.quickRequest
   if (
@@ -55,10 +50,7 @@ const rejection = computed(() =>
 )
 const hasAccept = computed(() => !!approval.value?.options.includes('accept'))
 const canQuickAccept = computed(() => hasAccept.value && !approval.value?.contextIncomplete)
-const tone = computed(() => {
-  const tones = (props.requests ?? (props.quickRequest ? [props.quickRequest] : [])).map(interactionTone)
-  return tones.includes('danger') ? 'danger' : tones.includes('permission') ? 'permission' : 'ordinary'
-})
+const tone = computed(() => interactionTone(props.quickRequest))
 const toneLabel = computed(() =>
   tone.value === 'danger' ? '高风险' : tone.value === 'permission' ? '权限' : '常规',
 )
@@ -133,20 +125,7 @@ function quickQuestionAnswer(value: string) {
   emit('quickAnswer', r.key, { answers: { [question.id]: [value] } })
 }
 
-const overlayStyle = computed(() =>
-  props.dock && maxHeight.value !== null
-    ? {
-        '--interaction-max-height': maxHeight.value + 'px',
-        '--interaction-bottom': dockBottom.value + 'px',
-        '--interaction-left': dockLeft.value + 'px',
-        '--interaction-width': dockWidth.value + 'px',
-      }
-    : undefined,
-)
 let previousOutside: HTMLElement | null = null
-let observedEditor: HTMLElement | null = null
-let observer: ResizeObserver | undefined
-let frame = 0
 
 function rememberFocus(event: FocusEvent) {
   const previous = event.relatedTarget
@@ -158,53 +137,9 @@ function rememberFocus(event: FocusEvent) {
   )
     previousOutside = previous
 }
-function editor() {
-  return (
-    [
-      ...document.querySelectorAll<HTMLElement>('.composer .composer-input, .catalog-chat .composer-input'),
-    ].find((el) => {
-      const r = el.getBoundingClientRect()
-      return r.width > 0 && r.height > 0
-    }) ?? null
-  )
-}
-function updateBounds() {
-  if (!props.dock || !host.value) return
-  const current = editor()
-  if (observedEditor !== current) {
-    if (observedEditor) observer?.unobserve(observedEditor)
-    observedEditor = current
-    if (current) observer?.observe(current)
-  }
-  const vp = window.visualViewport
-  const visual = vp && Math.abs(vp.scale - 1) < 0.01 ? vp : null
-  const visualTop = visual?.offsetTop ?? 0
-  const visualLeft = visual?.offsetLeft ?? 0
-  const visualBottom = visualTop + (visual?.height ?? innerHeight)
-  const visualRight = visualLeft + (visual?.width ?? innerWidth)
-  const rect = current?.getBoundingClientRect()
-  const bottomEdge = Math.min(visualBottom, rect?.top ?? visualBottom) - 8
-  const leftEdge = Math.max(visualLeft + 8, rect?.left ?? visualLeft + 8)
-  const rightEdge = Math.min(visualRight - 8, rect?.right ?? visualRight - 8)
-  const width = Math.max(0, Math.min(560, rightEdge - leftEdge))
-  // Anchor above the visible composer. Growing or expanding the panel uses
-  // space above this edge without moving the transcript or the input.
-  dockBottom.value = Math.ceil(innerHeight - bottomEdge)
-  dockLeft.value = Math.round(leftEdge + (rightEdge - leftEdge - width) / 2)
-  dockWidth.value = Math.floor(width)
-  maxHeight.value = Math.max(0, Math.min(500, Math.floor(bottomEdge - visualTop - 8)))
-}
-function scheduleBounds() {
-  if (!props.dock || frame) return
-  frame = requestAnimationFrame(() => {
-    frame = 0
-    updateBounds()
-  })
-}
 async function expand(focus = true) {
   expanded.value = true
   await nextTick()
-  updateBounds()
   if (focus && element.value) {
     element.value.focus({ preventScroll: true })
     focusPendingAction(element.value, false)
@@ -223,7 +158,6 @@ async function collapse(restore = true) {
   else banner.value?.focus({ preventScroll: true })
 }
 function focusOutside(event: FocusEvent) {
-  scheduleBounds()
   if (!props.dock || !expanded.value || !(event.target instanceof HTMLElement)) return
   if (
     event.target.closest('.composer .composer-input, .catalog-chat .composer-input') &&
@@ -237,46 +171,33 @@ watch(
     if (before && !value) void expand(false)
   },
 )
+watch(
+  () => props.stacked,
+  (value) => {
+    if (value) void expand(false)
+  },
+)
 onMounted(() => {
-  if (!props.dock) return
-  observer = new ResizeObserver(scheduleBounds)
-  observer.observe(document.documentElement)
-  document.addEventListener('focusin', focusOutside)
-  window.addEventListener('resize', scheduleBounds)
-  window.addEventListener('scroll', scheduleBounds, true)
-  window.visualViewport?.addEventListener('resize', scheduleBounds)
-  window.visualViewport?.addEventListener('scroll', scheduleBounds)
-  scheduleBounds()
+  if (props.dock) document.addEventListener('focusin', focusOutside)
 })
-onUpdated(scheduleBounds)
-onBeforeUnmount(() => {
-  observer?.disconnect()
-  cancelAnimationFrame(frame)
-  document.removeEventListener('focusin', focusOutside)
-  window.removeEventListener('resize', scheduleBounds)
-  window.removeEventListener('scroll', scheduleBounds, true)
-  window.visualViewport?.removeEventListener('resize', scheduleBounds)
-  window.visualViewport?.removeEventListener('scroll', scheduleBounds)
-})
+onBeforeUnmount(() => document.removeEventListener('focusin', focusOutside))
 defineExpose({ element, expand })
 </script>
 <template>
   <component
     :is="dock ? 'aside' : 'div'"
-    ref="host"
     :class="[
       dock ? 'interaction-dock-host' : 'central-inline-interaction',
       hostClass,
       { 'interaction-expanded': dock && expanded },
     ]"
-    :style="overlayStyle"
     :data-tone="dock ? tone : undefined"
   >
     <section
       ref="element"
       :class="[dock ? 'dialog interaction-dock' : 'central-interaction-inline', panelClass]"
       :role="dock ? 'region' : 'group'"
-      :aria-label="title"
+      :aria-label="accessibleLabel ?? title"
       :tabindex="dock ? -1 : undefined"
       @focusin="rememberFocus"
     >
@@ -296,10 +217,7 @@ defineExpose({ element, expand })
             <strong class="interaction-banner-title" aria-live="polite">{{
               notificationTitle || title
             }}</strong>
-            <small :title="notificationSource || subtitle"
-              >{{ notificationSource || subtitle
-              }}<template v-if="(notificationCount ?? 0) > 1"> · {{ notificationCount }} 项</template></small
-            >
+            <small :title="notificationSource || subtitle">{{ notificationSource || subtitle }}</small>
           </span>
           <span class="interaction-tone-label">{{ toneLabel }}</span>
           <svg

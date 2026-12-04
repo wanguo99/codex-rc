@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import InteractionPanel from '../InteractionPanel.vue'
 import PendingCard from '../PendingCard.vue'
-import { focusPendingAction } from '../interactionFocus'
 import type { Answer, Pending } from '../domain/session'
 import type { SessionRef } from '../domain/scope'
 import type { InteractionSnapshot, WorkspaceReader } from '../adapters/ports'
@@ -11,8 +10,6 @@ const props = defineProps<{
   scope: SessionRef
   title: string
   environment: string
-  automatic: boolean
-  inline?: boolean
   revision: number
   complete: boolean
   connected: boolean
@@ -32,7 +29,6 @@ const error = ref('')
 const loading = ref(false)
 const blocked = ref(false)
 const answering = ref(false)
-const panel = ref<InstanceType<typeof InteractionPanel> | null>(null)
 let active = true
 let request: AbortController | undefined
 let timer: number | undefined
@@ -53,7 +49,6 @@ const canAnswer = computed(
 function allowed(item: Pending) {
   return canAnswer.value && (item.method !== 'agentMessage/asyncQuestion' || !!view.value?.messagePermitted)
 }
-const quick = computed(() => (pending.value.length === 1 ? pending.value[0] : undefined))
 async function load() {
   if (!active || !props.connected || request || answering.value) return
   const ctl = (request = new AbortController())
@@ -74,10 +69,6 @@ async function load() {
     if (props.complete && !next.needsAttention && !next.pending.length) {
       emit('close')
       return
-    }
-    if (!props.automatic && !props.inline && document.activeElement === panel.value?.element) {
-      await nextTick()
-      if (active) focusPendingAction(panel.value?.element ?? null)
     }
   } catch (e) {
     if (active && !ctl.signal.aborted) {
@@ -121,11 +112,7 @@ watch(
     void load()
   },
 )
-onMounted(async () => {
-  if (!props.automatic && !props.inline) {
-    await nextTick()
-    panel.value?.element?.focus({ preventScroll: true })
-  }
+onMounted(() => {
   void load()
   timer = window.setInterval(() => void load(), 3000)
 })
@@ -137,22 +124,12 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <InteractionPanel
-    ref="panel"
-    :automatic="automatic"
-    :dock="!inline"
+    :dock="false"
     title="待处理交互"
     :subtitle="[environment, title].filter(Boolean).join(' · ')"
     close-label="关闭待处理交互"
-    :notification-title="pending[0]?.title || '待处理交互'"
-    :notification-source="[title, environment].filter(Boolean).join(' · ')"
-    :notification-count="pending.length"
-    :quick-request="quick"
-    :requests="pending"
-    :quick-answer-disabled="!quick || !allowed(quick)"
-    :disabled="answering"
     @close="emit('close')"
     @keydown.esc.stop.prevent="emit('close')"
-    @quick-answer="answer"
   >
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="loading && !view" class="muted">正在核对请求…</p>
