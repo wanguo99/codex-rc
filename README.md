@@ -236,9 +236,8 @@ scripts/codex-rc -c ~/.config/codex-rc/central.toml
 完整模板：[local.toml](examples/local.toml)、[central.toml](examples/central.toml)。模板按用途分段，所有字段均默认注释，并提供默认值及中文说明；复制后首先取消必填的 `mode` 注释，其余字段按需启用。最小配置如下（使用现有私有配置与证书）：
 
 ```toml
-mode = "local" # 或 "central"，默认端口随模式改变
-port = 6201
-origins = ["https://127.0.0.1:6201", "https://localhost:6201"]
+mode = "local" # 或 "central"
+# 省略 port 和 origins 时使用相应模式的默认端口及 HTTPS Origin。
 # config_dir = "~/.config/codex-rc"
 ```
 
