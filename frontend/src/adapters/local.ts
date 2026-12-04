@@ -71,6 +71,7 @@ export class LocalAdapter implements WorkspaceReader {
       mustChangePassword: !!value.mustChangePassword,
       promptLibraryAccess: value.role === 'owner' && !!identity,
       manageThreads: !!identity && !value.mustChangePassword && !!value.permissions?.includes('manage'),
+      deleteThreads: !!identity && !value.mustChangePassword && !!value.permissions?.includes('delete'),
       identity,
     }
   }
@@ -117,6 +118,12 @@ export class LocalAdapter implements WorkspaceReader {
     const permissions = auth.authenticated && !auth.mustChangePassword ? (auth.permissions ?? []) : []
     const manage = permissions.includes('manage')
     return { manage, delete: permissions.includes('delete'), create: manage && !state.restricted }
+  }
+  async readResumeSocket(scope: EnvironmentScope, signal: AbortSignal) {
+    check(scope)
+    const state = await this.state(signal)
+    if (!state.connected || state.epoch !== scope.epoch) throw new Error('会话连接已变化。')
+    return ''
   }
   async readDirectories(scope: EnvironmentScope, cursor: string | null, signal: AbortSignal) {
     check(scope)

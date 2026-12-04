@@ -40,14 +40,25 @@ import { useScopedPreferences } from './preferencesStore'
 import { applyBatch, type PreferenceBatchAction, MAX_BATCH } from '../sessionSelection'
 import type { EnvironmentScope } from '../domain/scope'
 import type { Organization } from '../domain/preferences'
-import { lifecycleEligible, type LifecycleRecord } from '../domain/lifecycle'
+import {
+  lifecycleEligible,
+  type LifecycleAction,
+  type LifecycleCommand,
+  type LifecycleRecord,
+} from '../domain/lifecycle'
 import { useLifecycle } from './lifecycleStore'
 import WorkspaceDialog from '../WorkspaceDialog.vue'
+import LifecycleDialog from '../LifecycleDialog.vue'
+import SessionManagement from './SessionManagement.vue'
+import { terminalResumeCommand } from '../terminalResume'
+import { copyText } from '../markdown'
+import MoreDots from '../MoreDots.vue'
 
 const props = defineProps<{
   adapter: WorkspaceReader
   identity: IdentityContext
   manageThreads: boolean
+  deleteThreads: boolean
   promptLibrary?: PromptLibrary
 }>()
 const emit = defineEmits<{ expired: []; logout: [] }>()
@@ -429,6 +440,13 @@ const creationOpen = ref(false)
 const lifecycle = useLifecycle(props.adapter, props.identity, verified)
 const { busy: lifecycleBusy } = lifecycle
 const lifecycleError = ref('')
+const management = ref<{ scope: SessionRef; archived: boolean } | null>(null)
+const managementAction = ref<LifecycleAction | null>(null)
+const managementNotice = ref('')
+const managementError = ref('')
+const managementCopying = ref(false)
+const lifecycleModal = computed(() => creationOpen.value || !!management.value)
+let managementFocus: HTMLElement | null = null
 const createTargets = computed(() =>
   catalog.value.flatMap((item) => {
     if (!props.manageThreads || item.kind !== 'ready') return []
@@ -439,16 +457,145 @@ const createTargets = computed(() =>
       : []
   }),
 )
-function lifecycleCurrent(scope: EnvironmentScope) {
+function lifecycleScopeAvailable(scope: EnvironmentScope) {
   return (
     active &&
-    props.manageThreads &&
     currentRowScope(scope) &&
     (!versions.value || versions.value[scope.target]?.epoch === scope.epoch) &&
     environments.value.some(
       (env) => env.target === scope.target && env.manageable && env.connection === 'online',
     )
   )
+}
+const lifecycleCurrent = (scope: EnvironmentScope) => props.manageThreads && lifecycleScopeAvailable(scope)
+const managedRow = computed(() =>
+  management.value && archived.value === management.value.archived
+    ? currentRow(management.value.scope)
+    : undefined,
+)
+const managementActions = computed(() => {
+  const row = managedRow.value
+  if (!row) return []
+  const actions: LifecycleAction[] = []
+  if (props.manageThreads) actions.push('rename', archived.value ? 'unarchive' : 'archive')
+  if (props.deleteThreads) actions.push('delete')
+  return actions.map((kind) => ({
+    kind,
+    enabled: lifecycleScopeAvailable(row) && lifecycleEligible(row.thread, kind, archived.value),
+  }))
+})
+const managementPending = computed(() =>
+  managedRow.value ? lifecycle.pendingFor(managedRow.value).map((entry) => entry.id) : [],
+)
+function openManagement(row: Row, event: MouseEvent) {
+  if (!lifecycleScopeAvailable(row)) return
+  managementFocus = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+  management.value = { scope: row, archived: archived.value }
+  managementAction.value = null
+  managementError.value = ''
+  managementNotice.value = ''
+}
+function closeManagement() {
+  management.value = null
+  managementAction.value = null
+  managementError.value = ''
+  managementNotice.value = ''
+  const focus = managementFocus
+  managementFocus = null
+  void nextTick(() => focus?.isConnected && focus.focus({ preventScroll: true }))
+}
+watch(managedRow, (row) => {
+  if (!row && management.value) closeManagement()
+})
+async function copyManaged(resume: boolean) {
+  const entry = management.value
+  if (!entry || managementCopying.value) return
+  const scope = entry.scope
+  const signal = AbortSignal.timeout(12000)
+  const current = () => management.value === entry && lifecycleScopeAvailable(scope)
+  managementCopying.value = true
+  managementError.value = ''
+  managementNotice.value = ''
+  try {
+    if (!current() || !(await verified(signal))) return
+    const value = resume
+      ? terminalResumeCommand(scope.threadId, await props.adapter.readResumeSocket(scope, signal))
+      : scope.threadId
+    if (!current() || !(await verified(signal)) || !current()) return
+    const copied = await copyText(value)
+    if (!current()) return
+    const label = resume ? '终端恢复命令' : '会话 ID'
+    if (copied) managementNotice.value = '已复制' + label
+    else window.prompt('请手动复制' + label, value)
+  } catch (error) {
+    if (current()) managementError.value = (error as Error).message
+  } finally {
+    managementCopying.value = false
+  }
+}
+async function manageSession(name: string) {
+  const entry = management.value
+  const kind = managementAction.value
+  if (!entry || !kind) return false
+  const scope = entry.scope
+  const current = () => management.value === entry && lifecycleScopeAvailable(scope)
+  const eligible = () => managementActions.value.some((item) => item.kind === kind && item.enabled)
+  const command: LifecycleCommand =
+    kind === 'rename'
+      ? { kind, scope, name, archived: entry.archived }
+      : kind === 'delete'
+        ? { kind, scope, archived: entry.archived, confirmId: scope.threadId }
+        : { kind, scope }
+  try {
+    const result = await lifecycle.submit(command, current, eligible)
+    if (!result) {
+      schedule()
+      return false
+    }
+    if (kind !== 'rename') {
+      if (selected.value && rowKey(selected.value) === rowKey(scope)) reader.reset()
+      catalog.value = catalog.value.map((item) =>
+        item.kind === 'ready' && scopeKey(item.page) === scopeKey(scope)
+          ? {
+              ...item,
+              page: { ...item.page, rows: item.page.rows.filter((thread) => thread.id !== scope.threadId) },
+            }
+          : item,
+      )
+    }
+    if (kind === 'delete') {
+      drafts.updateDraft(scope.target, scope.epoch, scope.threadId, '')
+      drafts.updateImages(scope.target, scope.epoch, scope.threadId, [])
+      outgoing.value = outgoing.value.filter((item) => rowKey(item.scope) !== rowKey(scope))
+      // Persisted preferences are pruned by the service in the confirmed deletion path.
+      void prefs.pull(scope, 0, true)
+    }
+    schedule()
+    return true
+  } catch (error) {
+    if (management.value === entry && lifecycle.pendingFor(scope).length) {
+      managementAction.value = null
+      managementError.value = '操作结果待核对，请勿重复提交。'
+      return false
+    }
+    throw error
+  }
+}
+async function checkManagement() {
+  const entry = management.value
+  if (!entry) return
+  const current = () => management.value === entry && lifecycleScopeAvailable(entry.scope)
+  managementError.value = ''
+  managementNotice.value = ''
+  try {
+    const records = await lifecycle.inspect(entry.scope, current)
+    if (!current()) return
+    if (records.some((item) => item.state === 'confirmed')) managementNotice.value = '后台已确认操作。'
+    if (records.some((item) => item.state === 'rejected')) managementError.value = '后台未执行该操作。'
+    schedule()
+  } catch (error) {
+    if (current()) managementError.value = (error as Error).message
+  }
 }
 const directorySource = computed(() => ({
   targets: createTargets.value,
@@ -1128,7 +1275,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <main class="unified-reader">
-    <header :inert="creationOpen">
+    <header :inert="lifecycleModal">
       <strong>Codex RC</strong>
       <button
         v-if="createTargets.length"
@@ -1140,7 +1287,7 @@ onBeforeUnmount(() => {
       </button>
       <button class="outline" @click="emit('logout')">退出登录</button>
     </header>
-    <div class="reader-columns" :inert="creationOpen">
+    <div class="reader-columns" :inert="lifecycleModal">
       <aside ref="list" class="reader-list">
         <form @submit.prevent="submitSearch">
           <input v-model="search" aria-label="搜索会话" placeholder="搜索会话" /><button class="outline">
@@ -1281,6 +1428,17 @@ onBeforeUnmount(() => {
                 <span>{{ row.thread.title }} <TagDots :tags="tagsFor(prefs.data(row), row.threadId)" /></span>
                 <small v-if="adapter.environmentLabels">{{ label(row.target) }}</small>
               </button>
+              <button
+                v-if="!batchMode"
+                class="outline reader-manage"
+                :aria-label="
+                  '管理 ' + (adapter.environmentLabels ? row.label + ' · ' : '') + row.thread.title
+                "
+                :disabled="!lifecycleScopeAvailable(row)"
+                @click="openManagement(row, $event)"
+              >
+                <MoreDots />
+              </button>
               <div v-if="prefs.loaded(row) && !batchMode" class="reader-row-actions">
                 <button
                   class="outline"
@@ -1346,7 +1504,17 @@ onBeforeUnmount(() => {
         </button>
       </aside>
       <section class="reader-chat" aria-label="对话">
-        <h2 v-if="statusThread">{{ statusThread.title }}</h2>
+        <div v-if="statusThread" class="reader-chat-heading">
+          <h2>{{ statusThread.title }}</h2>
+          <button
+            v-if="current"
+            class="outline"
+            aria-label="管理当前会话"
+            @click="openManagement(current, $event)"
+          >
+            <MoreDots />
+          </button>
+        </div>
         <div ref="chat" class="reader-transcript" @scroll.passive="reader.scroll">
           <p v-if="!selected" class="muted">选择会话查看最近消息</p>
           <p v-if="transcriptError" class="error" role="alert">{{ transcriptError }}</p>
@@ -1535,6 +1703,36 @@ onBeforeUnmount(() => {
       :revision="''"
       @close="creationOpen = false"
     />
+    <LifecycleDialog
+      v-if="managedRow && managementAction"
+      :thread="managedRow.thread"
+      :action="managementAction"
+      :archived="archived"
+      :environment="adapter.environmentLabels ? managedRow.label : undefined"
+      :blocked="
+        !!managementPending.length ||
+        !managementActions.some((action) => action.kind === managementAction && action.enabled)
+      "
+      :perform="manageSession"
+      @close="managementAction = null"
+      @done="closeManagement"
+    />
+    <SessionManagement
+      v-else-if="managedRow"
+      :thread="managedRow.thread"
+      :environment="adapter.environmentLabels ? managedRow.label : undefined"
+      :archived="archived"
+      :actions="managementActions"
+      :busy="lifecycleBusy || managementCopying"
+      :notice="managementNotice"
+      :error="managementError"
+      :pending="managementPending"
+      @action="managementAction = $event"
+      @copy-id="copyManaged(false)"
+      @copy-resume="copyManaged(true)"
+      @check="checkManagement"
+      @close="closeManagement"
+    />
     <TagEditor
       v-if="editor"
       :title="'编辑标签'"
@@ -1710,6 +1908,17 @@ header {
   min-width: 0;
   min-height: 0;
   padding: 12px;
+}
+.reader-chat-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.reader-manage {
+  flex: none;
+  padding: 5px;
 }
 .reader-composer {
   flex: none;

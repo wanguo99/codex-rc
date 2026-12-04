@@ -24,6 +24,7 @@ export type AuthState = {
   mustChangePassword: boolean
   promptLibraryAccess: boolean
   manageThreads: boolean
+  deleteThreads: boolean
   identity: IdentityContext | null
 }
 export type LoginInput = { username: string; password: string; remember: boolean }
@@ -59,6 +60,7 @@ export interface LifecyclePort {
   readLifecycleOperations(subject: LifecycleSubject, signal: AbortSignal): Promise<LifecycleRecord[]>
   readLifecycleOperation(subject: LifecycleSubject, id: string, signal: AbortSignal): Promise<LifecycleRecord>
   submitLifecycle(command: LifecycleCommand, onId: (id: string) => void): Promise<LifecycleRecord>
+  readResumeSocket(scope: EnvironmentScope, signal: AbortSignal): Promise<string>
 }
 
 export interface WorkspaceReader extends PreferencePort, LifecyclePort {

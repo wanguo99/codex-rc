@@ -109,6 +109,7 @@ export class CentralAdapter implements WorkspaceReader {
       mustChangePassword: !!value.mustChangePassword,
       promptLibraryAccess: !!identity,
       manageThreads: !!identity && !value.mustChangePassword,
+      deleteThreads: !!identity && !value.mustChangePassword,
       identity,
     }
   }
@@ -177,6 +178,17 @@ export class CentralAdapter implements WorkspaceReader {
     )
     if (permitted) await this.readPendingIndex(scope, signal)
     return { manage: permitted, create: permitted, delete: permitted }
+  }
+  async readResumeSocket(scope: EnvironmentScope, signal: AbortSignal) {
+    const status = await get<Schema<'ConnectionStatus'>>(targetPath(scope.target) + '/status', signal)
+    if (
+      status.targetId !== scope.target ||
+      status.binding?.targetId !== scope.target ||
+      !status.binding.socketPath
+    )
+      throw new Error('运行环境连接已变化或 Socket 不可用。')
+    await this.readPendingIndex(scope, signal)
+    return status.binding.socketPath
   }
   async readDirectories(scope: EnvironmentScope, cursor: string | null, signal: AbortSignal) {
     const query = cursor ? '?' + new URLSearchParams({ cursor }) : ''

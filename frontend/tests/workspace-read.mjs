@@ -27,7 +27,11 @@ const origin = 'http://127.0.0.1:' + server.address().port
 const browser = await chromium.launch({ headless: true })
 try {
   for (const mode of ['central', 'local']) {
-    const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 1280, height: 800 } })
+    const page = await browser.newPage({
+      serviceWorkers: 'block',
+      permissions: ['clipboard-read', 'clipboard-write'],
+      viewport: { width: 1280, height: 800 },
+    })
     let authenticated = false
     let omitWestPage = false
     let westUnavailable = false
@@ -122,8 +126,10 @@ try {
       west: { epoch: 'west-epoch', revision: 1 },
     }
     const epochOf = (target) => (target === 'local' ? state.epoch : versions[target].epoch)
-    const generatedRows = (target) =>
-      created.filter((item) => item.target === target).map((item) => item.thread)
+    const generatedRows = (target, archived = false) =>
+      created
+        .filter((item) => item.target === target && !!item.archived === archived)
+        .map((item) => item.thread)
     const surfaceCreated = ({ target, thread, record }) => {
       record.state = 'confirmed'
       record.threadId = record.resourceId = thread.id
@@ -177,7 +183,7 @@ try {
               ? {
                   deviceId: secondAccount ? 'other-device' : 'fixture-device',
                   username: 'fixture',
-                  permissions: ['read', 'message', 'manage', 'approve', 'model'],
+                  permissions: ['read', 'message', 'manage', 'delete', 'approve', 'model'],
                   role: 'owner',
                 }
               : {}),
@@ -229,6 +235,51 @@ try {
           paths: [cursor ? '/fixture/' + target + '-page-two' : '/fixture/' + target + '-project'],
           nextCursor: cursor ? null : target + '-next',
         }
+      } else if (mode === 'central' && path.endsWith('/status')) {
+        const target = path.split('/')[4]
+        json = {
+          targetId: target,
+          binding: { targetId: target, socketPath: '/fixture/runtime/remote socket.sock' },
+        }
+      } else if (
+        /\/threads\/created-\d+(?:\/(rename|archive|unarchive))?$/.test(path) &&
+        req.method() !== 'GET'
+      ) {
+        const target = mode === 'local' ? 'local' : path.split('/')[4]
+        const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
+        const item = created.find((entry) => entry.target === target && entry.thread.id === id)
+        assert.ok(item)
+        const action =
+          req.method() === 'DELETE' ? 'delete' : req.method() === 'PATCH' ? 'rename' : path.split('/').at(-1)
+        const body = req.postDataJSON()
+        assert.equal(body.connectionEpoch, epochOf(target))
+        assert.ok(body.operationId)
+        lifecycleWrites.push({ path, body, action, target })
+        if (action === 'rename') {
+          assert.equal(body.archived, false)
+          item.thread.title = body.name
+        } else if (action === 'delete') {
+          assert.equal(body.confirmId, id)
+          assert.equal(body.archived, false)
+          created.splice(created.indexOf(item), 1)
+          preferences[target].data.pins = preferences[target].data.pins.filter((pin) => pin !== id)
+          preferences[target].revision++
+        } else item.archived = action === 'archive'
+        if (mode === 'local') {
+          state.threads = state.threads.filter((thread) => thread.id !== id)
+          if (action === 'rename') state.threads.push(item.thread)
+          state.revision++
+        } else versions[target].revision++
+        json = {
+          accepted: true,
+          targetId: target,
+          threadId: id,
+          operationId: body.operationId,
+          action,
+          state: 'confirmed',
+          reviewed: false,
+        }
+        commandRecords.push(json)
       } else if (path.endsWith('/threads') && req.method() === 'POST') {
         const target = mode === 'local' ? 'local' : path.split('/')[4]
         assert.equal(target, mode === 'local' ? 'local' : 'west')
@@ -583,9 +634,11 @@ try {
       } else if (mode === 'local' && path === api + '/state') json = state
       else if (mode === 'local' && path === api + '/threads')
         json = {
-          threads: (url.searchParams.get('cursor') === 'older'
-            ? [older]
-            : [a, b, a2, ...generatedRows('local')]
+          threads: (url.searchParams.get('kind') === 'archived'
+            ? generatedRows('local', true)
+            : url.searchParams.get('cursor') === 'older'
+              ? [older]
+              : [a, b, a2, ...generatedRows('local')]
           ).filter(
             (r) => !url.searchParams.get('search') || r.title.includes(url.searchParams.get('search')),
           ),
@@ -611,11 +664,13 @@ try {
                     ],
               loadedComplete: true,
               nextCursor: t.id === 'west' ? 'older' : null,
-              threads: (t.id === 'west' && omitWestPage
-                ? []
-                : t.id === 'east'
-                  ? [a, a2]
-                  : [b, ...generatedRows(t.id)]
+              threads: (url.searchParams.get('archived') === 'true'
+                ? generatedRows(t.id, true)
+                : t.id === 'west' && omitWestPage
+                  ? []
+                  : t.id === 'east'
+                    ? [a, a2]
+                    : [b, ...generatedRows(t.id)]
               ).filter(
                 (r) => !url.searchParams.get('search') || r.title.includes(url.searchParams.get('search')),
               ),
@@ -1241,6 +1296,70 @@ try {
     await page.getByRole('heading', { name: '历史项目', exact: true }).waitFor()
     assert.equal(lifecycleWrites.length, 3)
     assert.ok(lifecycleWrites[2].path.endsWith('/older-id/resume'))
+
+    const menu = page.getByRole('dialog', { name: '会话管理', exact: true })
+    const managementButton = (title) =>
+      page.getByRole('button', {
+        name: '管理 ' + (mode === 'central' ? 'west · ' : '') + title,
+        exact: true,
+      })
+    await page.getByRole('button', { name: '置顶 空白会话 1', exact: true }).click()
+    await page.getByRole('button', { name: '取消置顶 空白会话 1', exact: true }).waitFor()
+    await managementButton('空白会话 1').click()
+    await page.setViewportSize({ width: 390, height: 760 })
+    const bounds = await menu.boundingBox()
+    assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390)
+    await menu.getByRole('button', { name: '复制会话 ID', exact: true }).click()
+    await menu.getByText('已复制会话 ID', { exact: true }).waitFor()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'created-1')
+    await menu.getByRole('button', { name: '复制终端恢复命令', exact: true }).click()
+    await menu.getByText('已复制终端恢复命令', { exact: true }).waitFor()
+    assert.equal(
+      await page.evaluate(() => navigator.clipboard.readText()),
+      mode === 'local'
+        ? 'codex resume --remote unix:// created-1'
+        : "codex resume --remote 'unix:///fixture/runtime/remote socket.sock' created-1",
+    )
+    assert.equal(lifecycleWrites.length, 3)
+    await menu.getByRole('button', { name: '重命名', exact: true }).click()
+    const rename = page.getByRole('dialog', { name: '重命名会话', exact: true })
+    await rename.getByLabel('新名称').fill('合成重命名')
+    await rename.getByRole('button', { name: '重命名会话', exact: true }).click()
+    await managementButton('合成重命名').click()
+    await menu.getByRole('button', { name: '归档', exact: true }).click()
+    const archive = page.getByRole('dialog', { name: '归档会话', exact: true })
+    await archive.getByRole('button', { name: '归档会话', exact: true }).click()
+    await managementButton('合成重命名').waitFor({ state: 'detached' })
+    await page.getByRole('heading', { name: '历史项目', exact: true }).waitFor()
+    await page.getByLabel('会话状态', { exact: true }).selectOption('archived')
+    await managementButton('合成重命名').click()
+    assert.equal(await menu.getByRole('button', { name: '复制终端恢复命令', exact: true }).count(), 0)
+    await menu.getByRole('button', { name: '恢复归档', exact: true }).click()
+    const unarchive = page.getByRole('dialog', { name: '恢复归档', exact: true })
+    await unarchive.getByRole('button', { name: '恢复归档', exact: true }).click()
+    await managementButton('合成重命名').waitFor({ state: 'detached' })
+    await page.getByLabel('会话状态', { exact: true }).selectOption('all')
+    await page.getByRole('button', { name: '取消置顶 合成重命名', exact: true }).waitFor()
+    await page.locator('.reader-entry .reader-row').filter({ hasText: '合成重命名' }).click()
+    await managementButton('合成重命名').click()
+    await menu.getByRole('button', { name: '永久删除', exact: true }).click()
+    const remove = page.getByRole('dialog', { name: '永久删除会话', exact: true })
+    await remove.getByRole('button', { name: '确认删除', exact: true }).waitFor()
+    assert.deepEqual(
+      lifecycleWrites.slice(3).map((item) => item.action),
+      ['rename', 'archive', 'unarchive'],
+    )
+    await remove.getByRole('button', { name: '取消', exact: true }).click()
+    await menu.getByRole('button', { name: '永久删除', exact: true }).click()
+    await remove.getByRole('button', { name: '确认删除', exact: true }).click()
+    await managementButton('合成重命名').waitFor({ state: 'detached' })
+    await page.getByText('选择会话查看最近消息', { exact: true }).waitFor()
+    assert.deepEqual(
+      lifecycleWrites.slice(3).map((item) => item.action),
+      ['rename', 'archive', 'unarchive', 'delete'],
+    )
+    assert.ok(!preferences[mode === 'local' ? 'local' : 'west'].data.pins.includes('created-1'))
+    await page.setViewportSize({ width: 1280, height: 800 })
     await page.getByRole('button', { name: '退出登录' }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
     assert.deepEqual(

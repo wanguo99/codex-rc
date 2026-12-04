@@ -2,12 +2,17 @@
 import { onMounted, ref } from 'vue'
 import type { ThreadSummary } from './types'
 import { changeThread } from './threadLifecycle'
+import { useDialogFocus } from './dialogFocus'
 const props = defineProps<{
   thread: ThreadSummary
   action: 'rename' | 'archive' | 'unarchive' | 'delete'
   archived: boolean
+  environment?: string
+  blocked?: boolean
+  perform?: (name: string) => Promise<boolean>
 }>()
 const emit = defineEmits<{ close: []; done: [] }>()
+const { dialog, trap } = useDialogFocus()
 const labels = { rename: '重命名会话', archive: '归档会话', unarchive: '恢复归档', delete: '永久删除会话' }
 const name = ref(props.thread.title),
   busy = ref(false),
@@ -17,11 +22,13 @@ onMounted(() => {
   if (props.action === 'delete') cancelButton.value?.focus({ preventScroll: true })
 })
 async function submit() {
-  if (busy.value) return
+  if (busy.value || props.blocked) return
   busy.value = true
   error.value = ''
   try {
-    await changeThread(props.thread, props.action, props.archived, name.value)
+    if (props.perform) {
+      if (!(await props.perform(name.value))) return
+    } else await changeThread(props.thread, props.action, props.archived, name.value)
     emit('done')
   } catch (e) {
     error.value = (e as Error).message
@@ -32,10 +39,17 @@ async function submit() {
 </script>
 <template>
   <div class="modal-scrim" @click.self="!busy && emit('close')">
-    <section class="dialog" role="dialog" aria-modal="true" :aria-label="labels[action]">
+    <section
+      ref="dialog"
+      class="dialog"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="labels[action]"
+      @keydown="trap"
+      @keydown.esc.stop="!busy && emit('close')"
+    >
       <header class="dialog-header">
         <div>
-          <p class="eyebrow">SESSION LIFECYCLE</p>
           <h2>{{ labels[action] }}</h2>
         </div>
         <button class="icon-btn dialog-close" :disabled="busy" title="关闭" @click="emit('close')">×</button>
@@ -43,6 +57,7 @@ async function submit() {
       <form class="dialog-body lifecycle-form" @submit.prevent="action !== 'delete' && submit()">
         <p>
           <strong>{{ thread.title }}</strong>
+          <span v-if="environment" class="muted"> · {{ environment }}</span>
         </p>
         <code class="mono">{{ thread.id }}</code><label v-if="action === 'rename'"
           >新名称<input v-model="name" maxlength="120" required
@@ -62,7 +77,7 @@ async function submit() {
           ><button
             :type="action === 'delete' ? 'button' : 'submit'"
             :class="action === 'delete' ? 'danger-button' : 'primary'"
-            :disabled="busy || (action === 'rename' && !name.trim())"
+            :disabled="busy || blocked || (action === 'rename' && !name.trim())"
             @click="action === 'delete' && submit()"
           >
             {{ busy ? '处理中…' : action === 'delete' ? '确认删除' : labels[action] }}

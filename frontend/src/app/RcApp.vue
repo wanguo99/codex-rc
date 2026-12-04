@@ -78,6 +78,7 @@ onBeforeUnmount(() => lifetime.abort())
     :identity="auth.identity"
     :adapter="adapter"
     :manage-threads="auth.manageThreads"
+    :delete-threads="auth.deleteThreads"
     :prompt-library="auth.promptLibraryAccess ? promptLibrary : undefined"
     @expired="expired"
     @logout="logout"
