@@ -43,7 +43,9 @@ function lifecycleRecord(
     value.targetId !== subject.target ||
     value.operationId.replaceAll('-', '') !== id.replaceAll('-', '') ||
     (subject.threadId === null
-      ? value.action !== 'create' || (value.state === 'confirmed' ? !value.threadId : value.threadId !== null)
+      ? !(value.state === 'unknown' && value.threadId === null) &&
+        (value.action !== 'create' ||
+          (value.state === 'confirmed' ? !value.threadId : value.threadId !== null))
       : value.threadId !== subject.threadId)
   )
     throw new Error('操作记录范围不匹配。')
@@ -277,14 +279,26 @@ export class CentralAdapter implements WorkspaceReader {
     return lifecycleRecord(value, id, subject)
   }
   async readOperationHistory(target: string, query: OperationHistoryQuery, signal: AbortSignal) {
-    const params = new URLSearchParams(Object.entries(query).filter(([, value]) => !!value))
-    const page = await get<Schema<'OperationHistory'>>(
-      targetPath(target) + '/operation-history?' + params,
-      signal,
-    )
+    const { operationId, ...filters } = query
+    const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => !!value))
+    const page = operationId
+      ? {
+          items: [
+            await get<Schema<'OperationView'>>(
+              targetPath(target) + '/operations/' + encodeURIComponent(operationId),
+              signal,
+            ),
+          ],
+          nextCursor: null,
+        }
+      : await get<Schema<'OperationHistory'>>(targetPath(target) + '/operation-history?' + params, signal)
     if (
       page.items.some(
-        (item) => item.targetId !== target || (query.threadId && item.threadId !== query.threadId),
+        (item) =>
+          item.targetId !== target ||
+          (query.threadId && item.threadId !== query.threadId) ||
+          (operationId &&
+            item.operationId.replaceAll('-', '') !== operationId.toLowerCase().replaceAll('-', '')),
       )
     )
       throw new Error('操作记录范围不匹配。')

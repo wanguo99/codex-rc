@@ -740,6 +740,7 @@ try {
           items: commandRecords.filter(
             (item) =>
               item.targetId === target &&
+              !item.lookupOnly &&
               (!filterThread || filterThread === item.threadId) &&
               (!filterState || filterState === item.state),
           ),
@@ -1240,7 +1241,9 @@ try {
     assert.ok(!reads.some((path) => path.endsWith('/activity')))
     await page.getByRole('button', { name: /查看本轮执行记录/ }).click()
     await page.getByText('合成执行记录', { exact: true }).first().waitFor()
-    await page.getByRole('button', { name: '加载更多输出', exact: true }).click()
+    const moreOutput = page.getByRole('button', { name: '加载更多输出', exact: true })
+    await moreOutput.evaluate((button) => button.scrollIntoView({ block: 'center' }))
+    await moreOutput.click()
     await page.locator('.tool-item summary').click()
     await page.getByText('完整合成输出', { exact: true }).waitFor()
     await page.getByRole('button', { name: /收起执行记录/ }).click()
@@ -2005,6 +2008,29 @@ try {
     await pendingRecord.getByRole('button', { name: '已在原终端核对', exact: true }).click()
     await pendingRecord.getByText('结果未知 · 已人工核对', { exact: true }).waitFor()
     assert.equal(lifecycleWrites.length, mode === 'central' ? 10 : 12)
+    if (mode === 'central') {
+      const legacy = {
+        targetId: 'west',
+        threadId: null,
+        operationId: 'b6a53df7-f935-44c8-a2d6-944da03201cd',
+        action: 'interaction',
+        state: 'unknown',
+        reviewed: false,
+        updatedAt: 123,
+        lookupOnly: true,
+      }
+      commandRecords.push(legacy)
+      const row = globalOperations.locator('.operation-history-item').filter({ hasText: legacy.operationId })
+      assert.equal(await row.count(), 0)
+      await globalOperations.getByLabel('操作 ID', { exact: true }).fill(legacy.operationId)
+      await globalOperations.getByRole('button', { name: '按 ID 查询', exact: true }).click()
+      await row.getByText('结果未知', { exact: true }).waitFor()
+      page.once('dialog', (dialog) => dialog.accept())
+      await row.getByRole('button', { name: '已在原终端核对', exact: true }).click()
+      await row.getByText('结果未知 · 已人工核对', { exact: true }).waitFor()
+      await globalOperations.getByRole('button', { name: '返回列表', exact: true }).click()
+      await row.waitFor({ state: 'detached' })
+    }
     await globalOperations.getByRole('button', { name: '关闭操作记录', exact: true }).click()
     interruptRead = true
     state.revision++

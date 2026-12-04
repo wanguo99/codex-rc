@@ -19,6 +19,7 @@ from typing import Callable
 
 from fastapi import HTTPException
 
+from . import audit as audit_log
 from .local_account import LocalAccount, store_local_account
 from .prompt_library import PROMPT_TABLE
 from .passwords import normalize_username, verify_password, replacement_password_hash
@@ -54,6 +55,7 @@ class Auth:
         *,
         mode: str = "token",
         account: LocalAccount | None = None,
+        audit_policy: audit_log.AuditPolicy | None = None,
     ):
         self.password = password
         self.mode = mode
@@ -118,6 +120,12 @@ class Auth:
                     VALUES(NEW.updated,NEW.device,NEW.action,NEW.id,NEW.state);
                 END""")
             conn.execute("INSERT OR IGNORE INTO schema_migrations VALUES (4)")
+            if not conn.execute("SELECT 1 FROM schema_migrations WHERE version=5").fetchone():
+                for sql in audit_log.migration("at"):
+                    conn.execute(sql)
+                conn.execute("INSERT INTO schema_migrations VALUES (5)")
+            if audit_policy is not None:
+                audit_log.configure(conn, "at", audit_policy)
             # Never replay in-flight operations after a service restart.
             conn.execute(
                 "UPDATE operations SET state='unknown',updated=? WHERE state IN ('submitting','awaiting_confirmation')",
@@ -177,10 +185,6 @@ class Auth:
             conn.execute(
                 "INSERT INTO audit(at,device,action,object,outcome) VALUES (?,?,?,?,?)",
                 (time(), device, action, object_id, outcome),
-            )
-            conn.execute(
-                "DELETE FROM audit WHERE at < ? OR id < (SELECT COALESCE(MAX(id),0)-10000 FROM audit)",
-                (time() - 30 * 86400,),
             )
 
     def _device(

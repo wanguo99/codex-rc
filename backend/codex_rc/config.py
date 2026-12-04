@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .audit import AuditPolicy
 from .local_account import LocalAccount, local_account_file, local_config_directory, read_local_account
 
 
@@ -57,6 +58,8 @@ class Config:
     lan_host: str | None = None
     local_account: LocalAccount | None = None
     local_account_path: Path | None = None
+
+    audit_policy: AuditPolicy = AuditPolicy()
 
     @classmethod
     def from_env(cls) -> Config:
@@ -137,6 +140,7 @@ class Config:
             ),
             port=port,
             session_db=private / "remember-sessions.sqlite3",
+            audit_policy=AuditPolicy.from_env(),
             push_contact=os.environ.get("CODEX_RC_PUSH_CONTACT") or None,
             hsts_seconds=hsts_seconds,
             auth_mode=auth_mode,

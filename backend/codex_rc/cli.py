@@ -497,6 +497,17 @@ def main(argv=None):
 
         serve_main(argv[1:])
         return 0
+    if argv and argv[0] == "export-audit":
+        from .audit import audit_cli
+
+        try:
+            return audit_cli(argv[1:])
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            print(
+                str(exc) if isinstance(exc, ValueError) else "Private audit store unavailable.",
+                file=sys.stderr,
+            )
+            return 1
     provisioning = (
         "approve-target",
         "revoke-target",
@@ -531,6 +542,7 @@ def main(argv=None):
             "doctor",
             "backup",
             "verify-backup",
+            "export-audit",
             "stage-restore",
             "version",
             "uninstall",

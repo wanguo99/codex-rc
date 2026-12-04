@@ -49,3 +49,7 @@
 # ==================== 通知 ====================
 # Web Push 联系方式，默认不配置；需要通知时填写有效联系 URI。
 # push_contact = "mailto:rc@example.org"
+
+# 审计保留天数与最大事件数。
+# audit_retention_days = 30
+# audit_capacity = 10000

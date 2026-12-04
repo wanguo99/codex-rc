@@ -12,6 +12,8 @@ from .mode import resolve_mode
 # Only the supported settings are mapped into the existing configuration
 # loader. Passwords, tokens and private keys themselves are never accepted.
 COMMON = {
+    "audit_retention_days": ("CODEX_RC_AUDIT_DAYS", "days"),
+    "audit_capacity": ("CODEX_RC_AUDIT_CAPACITY", "capacity"),
     "port": ("CODEX_RC_PORT", "port"),
     "lan_host": ("CODEX_RC_LAN_HOST", "string"),
     "origins": ("CODEX_RC_ORIGINS", "list"),
@@ -52,8 +54,9 @@ def _string(value) -> bool:
 
 
 def _encode(key: str, value, kind: str, directory: Path) -> str:
-    if kind in {"port", "hsts"}:
-        low, high = (1024, 65535) if kind == "port" else (0, 63072000)
+    bounds = {"port": (1024, 65535), "hsts": (0, 63072000), "days": (1, 3650), "capacity": (100, 1000000)}
+    if kind in bounds:
+        low, high = bounds[kind]
         if type(value) is not int or not low <= value <= high:
             raise ValueError(f"Configuration field {key} must be an integer between {low} and {high}.")
         return str(value)

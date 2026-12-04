@@ -176,7 +176,13 @@ def create_app(
     if config.auth_mode == "ssh" and (ssh_listener is None or ssh_listener.path != config.ssh_web_socket):
         raise ValueError("SSH-only mode requires its private Unix Web listener; TCP is not allowed.")
     manager = manager or SessionManager(config.socket, config.allowlist)
-    auth = Auth(config.token, config.session_db, mode=config.auth_mode, account=config.local_account)
+    auth = Auth(
+        config.token,
+        config.session_db,
+        mode=config.auth_mode,
+        account=config.local_account,
+        audit_policy=config.audit_policy,
+    )
     login_slots = asyncio.Semaphore(2)
     if config.auth_mode == "ssh" and ssh_listener:
         auth.ssh_principal = lambda: ssh_listener.principal(config.socket)

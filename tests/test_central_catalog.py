@@ -606,6 +606,10 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.a.post(resume, json=body)).json()["state"], "confirmed")
         record = base + "/operations/" + op
         self.assertEqual((await self.a.get(record)).json()["threadId"], T)
+        self.wires["alpha"].account_id = "identified-without-reconnect"
+        entry.usage.cache.clear()
+        self.assertEqual((await self.a.get(record)).status_code, 404)
+        self.assertEqual((await self.a.get(base + "/operation-history")).json()["items"], [])
         repo = self.runtime.registry.repo
         with repo.db(write=True) as db:
             row = db.execute(

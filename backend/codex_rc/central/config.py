@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from ..audit import AuditPolicy
 from ..config import parse_lan_host, require_lan_certificate
 from .trusted_hosts import load_trusted_hosts
 
@@ -75,6 +76,8 @@ class CentralConfig:
     push_contact: str | None = None
     ssh_hosts: dict[tuple[str, int], str] = field(default_factory=dict, repr=False)
 
+    audit_policy: AuditPolicy = AuditPolicy()
+
     @classmethod
     def from_env(cls) -> CentralConfig:
         if os.geteuid() == 0:
@@ -133,6 +136,7 @@ class CentralConfig:
             port=port,
             hsts_seconds=hsts,
             lan_host=lan_host,
+            audit_policy=AuditPolicy.from_env(),
             push_contact=os.environ.get("CODEX_RC_CENTRAL_PUSH_CONTACT") or None,
             ssh_hosts=(
                 load_trusted_hosts(Path(hosts).expanduser())

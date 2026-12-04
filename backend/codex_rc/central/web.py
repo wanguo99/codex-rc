@@ -60,7 +60,11 @@ COOKIE = "codex_rc_central_session"
 def create_central_app(
     config: CentralConfig, *, require_bootstrap=False, local_owner_id=None, local_cookie=None
 ):
+    from ..audit import configure as configure_audit
+
     repo = CentralRepository(config.database)
+    with repo.db(write=True) as db:
+        configure_audit(db, "created_at", config.audit_policy)
     if require_bootstrap and not repo.has_admin():
         raise ValueError("Initialize the central administrator using codex-rc init-central first.")
     auth = CentralAuth(repo, config.session_key)

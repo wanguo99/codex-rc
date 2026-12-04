@@ -21,7 +21,12 @@ export type SessionCommand =
   | { kind: 'interrupt'; expectedTurnId: string }
 
 export type CommandRecord = { id: string; state: OperationState; reviewed?: boolean }
-export type OperationHistoryQuery = { threadId?: string; state?: OperationState; cursor?: string }
+export type OperationHistoryQuery = {
+  operationId?: string
+  threadId?: string
+  state?: OperationState
+  cursor?: string
+}
 export type OperationHistoryItem = CommandRecord & {
   target: string
   threadId: string | null

@@ -178,11 +178,15 @@ class OperationScope:
     def includes(self, row):
         if row["account_scope"] is not None:
             return row["account_scope"] == self.account
-        return self.epoch is not None and row["origin_epoch"] == self.epoch
+        return self.account is None and self.epoch is not None and row["origin_epoch"] == self.epoch
 
     @property
     def query(self):
         return "(account_scope=? OR (account_scope IS NULL AND origin_epoch=?))"
+
+    @property
+    def parameters(self):
+        return self.account, self.epoch if self.account is None else None
 
     def allow_lookup(self, row):
         # Explicit ID reconciliation can expose only status for legacy and offline unknowns.
@@ -368,7 +372,7 @@ class CentralOperations:
             self.registry.require_active(db, owner)
             self.registry.owned(db, owner, target)
             where = "action='create'" if thread is None else "thread_id=?"
-            params = (target, owner.workspace_id, owner.user_id, scope.account, scope.epoch) + (
+            params = (target, owner.workspace_id, owner.user_id, *scope.parameters) + (
                 () if thread is None else (thread,)
             )
             return [
@@ -398,7 +402,7 @@ class CentralOperations:
             ),
         )
         anchor = scoped.unpack(cursor)
-        params = [target, owner.workspace_id, owner.user_id, scope.account, scope.epoch]
+        params = [target, owner.workspace_id, owner.user_id, *scope.parameters]
         where = "target_id=? AND workspace_id=? AND user_id=? AND " + scope.query
         if thread is not None:
             where += " AND thread_id=?"

@@ -30,6 +30,8 @@ const threadId = computed(() =>
   target.value === props.initialTarget && threadOnly.value ? props.initialThread : undefined,
 )
 const state = ref<OperationState | ''>('')
+const enteredId = ref('')
+const lookupId = ref('')
 const cursor = ref<string | null>(null)
 const rows = ref<OperationHistoryItem[]>([])
 const loading = ref(false)
@@ -67,12 +69,13 @@ const key = (item: OperationHistoryItem) =>
   JSON.stringify([item.target, item.threadId, props.showTarget ? item.id.replaceAll('-', '') : item.id])
 const history = computed(() => {
   if (!allowed.value) return []
-  const items = new Map(props.known(target.value, threadId.value).map((item) => [key(item), item]))
+  const knownItems = new Map(props.known(target.value, threadId.value).map((item) => [key(item), item]))
+  const items = props.showTarget ? new Map<string, OperationHistoryItem>() : new Map(knownItems)
   for (const item of rows.value) {
-    const known = items.get(key(item))
+    const known = knownItems.get(key(item))
     items.set(key(item), { ...known, ...item, id: known?.id ?? item.id })
   }
-  return [...items.values()].filter((item) => !state.value || state.value === item.state)
+  return [...items.values()].filter((item) => lookupId.value || !state.value || state.value === item.state)
 })
 async function refresh(more = false) {
   if (more && (!cursor.value || loading.value)) return
@@ -86,11 +89,13 @@ async function refresh(more = false) {
   if (!allowed.value) return
   const controller = (read = new AbortController())
   const signal = AbortSignal.any([controller.signal, lifetime.signal, AbortSignal.timeout(15000)])
-  const requested = {
-    threadId: threadId.value,
-    state: state.value || undefined,
-    cursor: more ? (cursor.value ?? undefined) : undefined,
-  }
+  const requested: OperationHistoryQuery = lookupId.value
+    ? { operationId: lookupId.value }
+    : {
+        threadId: threadId.value,
+        state: state.value || undefined,
+        cursor: more ? (cursor.value ?? undefined) : undefined,
+      }
   const requestedTarget = target.value
   loading.value = true
   try {
@@ -137,7 +142,12 @@ watch(
       target.value = targets.length === 1 ? targets[0].target : ''
   },
 )
-watch([target, threadId, state, allowed], () => void refresh(), { immediate: true })
+function clearLookup() {
+  enteredId.value = ''
+  lookupId.value = ''
+}
+watch(target, clearLookup)
+watch([target, threadId, state, allowed, lookupId], () => void refresh(), { immediate: true })
 onBeforeUnmount(() => {
   lifetime.abort()
   read?.abort()
@@ -183,6 +193,24 @@ onBeforeUnmount(() => {
             刷新操作记录
           </button>
         </div>
+        <form
+          v-if="showTarget && allowed"
+          class="history-controls"
+          @submit.prevent="lookupId = enteredId.trim()"
+        >
+          <input
+            v-model="enteredId"
+            aria-label="操作 ID"
+            placeholder="操作 ID"
+            maxlength="36"
+            pattern="([a-fA-F0-9]{32}|[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12})"
+            :disabled="busy"
+          />
+          <button class="outline" :disabled="busy || !enteredId.trim()" type="submit">按 ID 查询</button>
+          <button v-if="lookupId" class="outline" type="button" :disabled="busy" @click="clearLookup">
+            返回列表
+          </button>
+        </form>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="allowed && !loading && !history.length" class="muted">暂无操作记录。</p>
         <article v-for="item in history" :key="key(item)" class="operation-history-item">

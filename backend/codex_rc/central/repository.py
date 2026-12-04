@@ -15,9 +15,12 @@ from .config import private_file, validate_private_dir
 from ..prompt_library import PROMPT_TABLE
 from .ownership import has_policy
 
+from .. import audit as audit_log
+
 APPLICATION_ID = 0x43524332
-BASE_SCHEMA_VERSION = 14
-SCHEMA_VERSION = 14
+
+BASE_SCHEMA_VERSION = 15
+SCHEMA_VERSION = 15
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -233,6 +236,7 @@ MIGRATIONS = {
             for event, condition in (("INSERT", ""), ("UPDATE OF state", "WHEN OLD.state != NEW.state"))
         ),
     ),
+    15: audit_log.migration("created_at"),
 }
 
 
@@ -586,7 +590,3 @@ class CentralRepository:
         )
         if operation is not None:
             conn.execute("UPDATE audit SET operation_id=? WHERE id=last_insert_rowid()", (operation,))
-        conn.execute(
-            "DELETE FROM audit WHERE created_at<? OR id < (SELECT COALESCE(MAX(id),0)-10000 FROM audit)",
-            (time() - 30 * 86400,),
-        )
