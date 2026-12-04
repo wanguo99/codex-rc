@@ -533,6 +533,19 @@ try {
               ? older
               : (generatedRows(target).find((thread) => thread.id === id) ?? (target === 'east' ? a : b)),
         }
+      } else if (mode === 'central' && path.endsWith('/operation-history')) {
+        const target = path.split('/')[4]
+        const filterThread = url.searchParams.get('threadId')
+        const filterState = url.searchParams.get('state')
+        json = {
+          items: commandRecords.filter(
+            (item) =>
+              item.targetId === target &&
+              (!filterThread || filterThread === item.threadId) &&
+              (!filterState || filterState === item.state),
+          ),
+          nextCursor: null,
+        }
       } else if (path.endsWith('/operations')) {
         json = {
           items: commandRecords.filter(
@@ -758,6 +771,43 @@ try {
                 ]
               : [],
         }
+      } else if (path.endsWith('/threads/older-id/history-search') && req.method() === 'POST') {
+        assert.equal(req.postDataJSON().query, '最近消息')
+        assert.equal(req.postDataJSON().archived, mode === 'central' ? false : undefined)
+        assert.equal(req.postDataJSON().cursor, null)
+        json = {
+          matches: [{ turnId: 'turn', itemId: 'reply', role: 'assistant', excerpt: '合成历史匹配' }],
+          scanned: 12,
+          partialCount: 0,
+          nextCursor: null,
+          limitReached: false,
+        }
+      } else if (path.endsWith('/threads/older-id/items/reply')) {
+        assert.equal(url.searchParams.get('offset'), '0')
+        assert.equal(url.searchParams.get('turnId'), 'turn')
+        assert.equal(url.searchParams.get('field'), 'text')
+        json = { text: '合成历史原文', nextOffset: null }
+      } else if (path.endsWith('/threads/older-id/details')) {
+        const target = path.split('/')[4]
+        assert.equal(target, 'west')
+        json = {
+          targetId: target,
+          epoch: epochOf(target),
+          threadId: older.id,
+          thread: older,
+          children: {
+            items: [{ id: 'fixture-child', title: '合成子会话', role: 'worker', status: 'idle' }],
+            more: false,
+          },
+          goal: { goal: { objective: '合成任务目标', status: 'active' } },
+        }
+      } else if (path.endsWith('/threads/older-id/children')) {
+        json = {
+          items: [{ id: 'fixture-child', title: '合成子会话', role: 'worker', status: 'idle' }],
+          more: false,
+        }
+      } else if (path.endsWith('/threads/older-id/goal')) {
+        json = { goal: { objective: '合成任务目标', status: 'active' } }
       } else if (path.endsWith('/activity')) {
         json = {
           items: [
@@ -1170,7 +1220,7 @@ try {
     const sentCount = commandWrites.length
     await page.getByRole('button', { name: '操作记录', exact: true }).click()
     const records = page.getByRole('dialog', { name: '会话操作记录' })
-    const unknownRecord = records.locator('.operation-row').filter({ hasText: unknown.operationId })
+    const unknownRecord = records.locator('.operation-history-item').filter({ hasText: unknown.operationId })
     await unknownRecord.getByText('结果未知', { exact: true }).waitFor()
     page.once('dialog', (dialog) => dialog.accept())
     await unknownRecord.getByRole('button', { name: '已在原终端核对', exact: true }).click()
@@ -1346,6 +1396,35 @@ try {
     assert.equal(lifecycleWrites.length, 3)
     assert.ok(lifecycleWrites[2].path.endsWith('/older-id/resume'))
 
+    await page.getByRole('button', { name: '会话详情', exact: true }).click()
+    const details = page.getByRole('dialog', { name: '会话详情', exact: true })
+    await details.getByText('合成任务目标', { exact: true }).waitFor()
+    await details.getByText(/合成子会话/).waitFor()
+    const exportEvent = page.waitForEvent('download')
+    page.once('dialog', (dialog) => dialog.accept())
+    await details.getByRole('button', { name: '导出已加载消息', exact: true }).click()
+    const file = await exportEvent
+    assert.equal(file.suggestedFilename(), 'codex-rc-older-id.json')
+    const exportData = JSON.parse(await readFile(await file.path(), 'utf8'))
+    assert.equal(exportData.threadId, 'older-id')
+    assert.equal(exportData.scope, 'loaded-view')
+    await details.getByRole('button', { name: '关闭会话详情', exact: true }).click()
+    await page.getByRole('button', { name: '查找消息', exact: true }).click()
+    await page.getByLabel('查找已加载消息', { exact: true }).fill('最近消息')
+    await page
+      .getByRole('region', { name: '会话内查找', exact: true })
+      .getByText('1 / 1', { exact: true })
+      .waitFor()
+    await page.getByRole('button', { name: '搜索更早历史', exact: true }).click()
+    const historyDialog = page.getByRole('dialog', { name: '搜索会话历史', exact: true })
+    await historyDialog.getByRole('button', { name: '开始搜索', exact: true }).click()
+    await historyDialog.getByText('合成历史匹配', { exact: true }).waitFor()
+    await historyDialog.getByRole('button', { name: '查看原消息', exact: true }).click()
+    await historyDialog.getByText('合成历史原文', { exact: true }).waitFor()
+    await historyDialog.getByRole('button', { name: '定位已加载消息', exact: true }).click()
+    await historyDialog.waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: '关闭消息查找', exact: true }).click()
+
     const menu = page.getByRole('dialog', { name: '会话管理', exact: true })
     const managementButton = (title) =>
       page.getByRole('button', {
@@ -1455,6 +1534,20 @@ try {
     await batchDelete.click()
     await resultRegion.getByText(/批量成功 · 已确认/).waitFor()
     assert.equal(lifecycleWrites.length, mode === 'central' ? 10 : 12)
+    await page.getByRole('button', { name: '近期操作', exact: true }).click()
+    const globalOperations = page.getByRole('dialog', { name: '操作记录', exact: true })
+    if (mode === 'central')
+      await globalOperations.getByLabel('操作记录运行环境', { exact: true }).selectOption('west')
+    const batchUnknown = commandRecords.find((item) => item.threadId === 'batch-unknown')
+    const pendingRecord = globalOperations
+      .locator('.operation-history-item')
+      .filter({ hasText: batchUnknown.operationId })
+    await pendingRecord.getByText('结果未知', { exact: true }).waitFor()
+    page.once('dialog', (dialog) => dialog.accept())
+    await pendingRecord.getByRole('button', { name: '已在原终端核对', exact: true }).click()
+    await pendingRecord.getByText('结果未知 · 已人工核对', { exact: true }).waitFor()
+    assert.equal(lifecycleWrites.length, mode === 'central' ? 10 : 12)
+    await globalOperations.getByRole('button', { name: '关闭操作记录', exact: true }).click()
     await page.getByRole('button', { name: '退出登录' }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
     assert.deepEqual(
@@ -1462,6 +1555,7 @@ try {
         (path) =>
           !path.endsWith('/preferences') &&
           path !== api + '/prompts' &&
+          !path.endsWith('/history-search') &&
           !/\/(messages|interrupt|settings)$/.test(path) &&
           !/\/queue(?:\/[^/]+)?$/.test(path) &&
           !/\/operations\/[^/]+\/review$/.test(path) &&

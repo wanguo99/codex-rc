@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 const query = defineModel<string>({ required: true })
-defineProps<{ count: number; index: number }>()
+withDefaults(defineProps<{ count: number; index: number; historyAvailable?: boolean }>(), {
+  historyAvailable: true,
+})
 const emit = defineEmits<{ step: [number]; close: []; history: [] }>()
 const input = ref<HTMLInputElement | null>(null)
 onMounted(() => input.value?.focus())
@@ -25,6 +27,8 @@ onMounted(() => input.value?.focus())
       <button class="outline" aria-label="关闭消息查找" @click="emit('close')">×</button>
     </div>
     <small class="muted">只匹配已加载文字；可手动加载更早消息。</small>
-    <button class="outline small" :disabled="!query.trim()" @click="emit('history')">搜索更早历史</button>
+    <button v-if="historyAvailable" class="outline small" :disabled="!query.trim()" @click="emit('history')">
+      搜索更早历史
+    </button>
   </section>
 </template>

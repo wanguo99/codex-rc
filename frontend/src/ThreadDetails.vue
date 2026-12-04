@@ -3,11 +3,17 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import TurnActivity from './TurnActivity.vue'
 import { request, type ApiSchema } from './api'
 import type { ThreadSummary, Turn } from './types'
-const props = defineProps<{ thread: ThreadSummary; connected: boolean; readOnly?: boolean; turns?: Turn[] }>()
-type Child = ApiSchema<'ChildView'>
-type Goal = ApiSchema<'GoalView'>
-const children = ref<Child[]>([]),
-  goal = ref<Goal | null>(null),
+import type { ActivityPage, SessionDetails } from './domain/session'
+const props = defineProps<{
+  thread: ThreadSummary
+  connected: boolean
+  readOnly?: boolean
+  turns?: Turn[]
+  loadDetails?: (signal: AbortSignal) => Promise<SessionDetails>
+  activityPage?: (turnId: string, cursor: string | null, signal: AbortSignal) => Promise<ActivityPage>
+}>()
+const children = ref<SessionDetails['children']>([]),
+  goal = ref<SessionDetails['goal']>(null),
   error = ref(''),
   loading = ref(false)
 const tab = ref<'goal' | 'overview' | 'usage' | 'activity'>('goal')
@@ -21,6 +27,20 @@ async function load() {
   const id = props.thread.id
   loading.value = true
   error.value = ''
+  if (props.loadDetails) {
+    try {
+      const result = await props.loadDetails(active.signal)
+      if (active.signal.aborted) return
+      children.value = result.children
+      goal.value = result.goal
+      if (result.unavailable) error.value = '部分详情在当前后台不可用。'
+    } catch (e) {
+      if (!active.signal.aborted) error.value = (e as Error).message
+    } finally {
+      if (!active.signal.aborted) loading.value = false
+    }
+    return
+  }
   const prefix = `/api/v1/threads/${encodeURIComponent(id)}`
   const [childResult, goalResult] = await Promise.allSettled([
     request<ApiSchema<'ChildrenResponse'>>(prefix + '/children', undefined, 'GET', active.signal),
@@ -76,6 +96,7 @@ watch(
         :turn-id="turn.id"
         :connected="connected"
         :summary="true"
+        :load-page="activityPage ? (cursor, signal) => activityPage!(turn.id, cursor, signal) : undefined"
         :cached-count="turn.cachedActivityCount"
       />
       <p v-if="!(turns ?? []).some((t) => t.hasActivity)" class="muted small">当前加载范围没有执行记录。</p>

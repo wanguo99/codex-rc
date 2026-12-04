@@ -124,6 +124,30 @@ export interface ItemContentPage {
   text: string
   nextOffset: number | null
 }
+export type HistorySearchPage = {
+  matches: {
+    turnId: string
+    itemId: string
+    role: string
+    excerpt: string
+    startedAtMs?: number | null
+    completedAtMs?: number | null
+  }[]
+  scanned: number
+  partialCount: number
+  limitReached?: boolean
+  nextCursor?: string | null
+}
+export type SessionDetails = {
+  children: { id: string; title: string; role?: string | null; status?: string | null }[]
+  goal: {
+    objective: string
+    status?: string | null
+    tokensUsed?: number | null
+    tokenBudget?: number | null
+  } | null
+  unavailable: boolean
+}
 export interface TokenBreakdown {
   totalTokens?: number
   inputTokens?: number

@@ -1,7 +1,7 @@
 import { onBeforeUnmount, ref } from 'vue'
 import type { LifecyclePort } from '../adapters/ports'
 import { ApiError, opaqueId } from '../api'
-import { operationBlocked } from '../domain/operation'
+import { operationBlocked, type OperationHistoryItem } from '../domain/operation'
 import {
   lifecyclePermission,
   lifecycleSubject,
@@ -29,6 +29,7 @@ export function useLifecycle(
     'codex-rc.lifecycle.' +
     JSON.stringify([identity.mode, identity.principalId, identity.workspaceId, identity.deviceId])
   const waiting = ref<Unresolved[]>([])
+  const recent = ref<OperationHistoryItem[]>([])
   const busy = ref(false)
   const lifetime = new AbortController()
   const pendingFor = (subject: LifecycleSubject) =>
@@ -59,6 +60,43 @@ export function useLifecycle(
     waiting.value = waiting.value.filter((entry) => !(sameSubject(entry, subject) && entry.id === id))
     persist()
   }
+  function record(subject: LifecycleSubject, result: LifecycleRecord, action?: string) {
+    const existing = recent.value.find((item) => item.id === result.id && sameSubject(item, subject))
+    recent.value = [
+      {
+        ...existing,
+        target: subject.target,
+        threadId: subject.threadId,
+        ...result,
+        action: action ?? existing?.action,
+      },
+      ...recent.value.filter((item) => item.id !== result.id || !sameSubject(item, subject)),
+    ].slice(0, 100)
+    if (terminal(result)) forget(subject, result.id)
+  }
+  function operationHistory(target: string, threadId?: string): OperationHistoryItem[] {
+    const entries = recent.value.filter(
+      (item) => item.target === target && (!threadId || item.threadId === threadId),
+    )
+    return [
+      ...entries,
+      ...waiting.value
+        .filter(
+          (item) =>
+            item.target === target &&
+            (!threadId || item.threadId === threadId) &&
+            !entries.some((entry) => entry.id === item.id && sameSubject(entry, item)),
+        )
+        .map((item) => ({ ...item, state: 'unknown' as const })),
+    ]
+  }
+  function reviewKnown(subject: LifecycleSubject, result: LifecycleRecord) {
+    if (
+      pendingFor(subject).some((item) => item.id === result.id) ||
+      recent.value.some((item) => item.id === result.id && sameSubject(item, subject))
+    )
+      record(subject, result)
+  }
   async function reconcile(subject: LifecycleSubject, signal: AbortSignal) {
     const records = await adapter.readLifecycleOperations(subject, signal)
     const known = new Map(records.map((record) => [record.id.replaceAll('-', ''), record]))
@@ -75,7 +113,7 @@ export function useLifecycle(
       }),
     )
     signal.throwIfAborted()
-    for (const result of pending) if (terminal(result)) forget(subject, result.id)
+    for (const result of pending) record(subject, result)
     return { records, pending }
   }
   async function inspect(subject: LifecycleSubject, current: () => boolean) {
@@ -111,15 +149,18 @@ export function useLifecycle(
         id = operationId
         waiting.value.push({ ...subject, id })
         persist()
+        record(subject, { id, state: 'submitting' }, command.kind)
       })
-      if (id && terminal(result)) forget(subject, id)
+      record(subject, result, command.kind)
       if (result.state === 'rejected') throw new Error('后台未执行此操作，请刷新会话状态。')
       if (result.state !== 'confirmed') throw new Error('操作结果待核对，请勿重复提交。')
       if (lifetime.signal.aborted || !current()) return null
       return result
     } catch (error) {
       if (id && error instanceof ApiError && [400, 401, 403, 404, 405, 413, 422, 429].includes(error.status))
-        forget(subject, id)
+        record(subject, { id, state: 'rejected' }, command.kind)
+      else if (id && pendingFor(subject).some((entry) => entry.id === id))
+        record(subject, { id, state: 'unknown' }, command.kind)
       throw error
     } finally {
       busy.value = false
@@ -161,6 +202,7 @@ export function useLifecycle(
         const pending = rows.map(({ target, threadId }) => ({ target, threadId, id: opaqueId() }))
         waiting.value.push(...pending)
         persist()
+        for (const entry of pending) record(entry, { id: entry.id, state: 'submitting' }, action)
         try {
           const results = await adapter.submitLifecycleBatch(
             first,
@@ -168,11 +210,18 @@ export function useLifecycle(
             pending.map(({ threadId, id }) => ({ threadId, operationId: id, archived })),
           )
           for (const result of results) {
-            if (result.id && ['confirmed', 'rejected', 'skipped'].includes(result.state))
-              forget({ target: first.target, threadId: result.threadId }, result.id)
+            if (!result.id) continue
+            const subject = { target: first.target, threadId: result.threadId }
+            if (result.state === 'skipped') {
+              recent.value = recent.value.filter(
+                (item) => !sameSubject(item, subject) || item.id !== result.id,
+              )
+              forget(subject, result.id)
+            } else record(subject, { id: result.id, state: result.state }, action)
           }
           return results
         } catch {
+          for (const entry of pending) record(entry, { id: entry.id, state: 'unknown' }, action)
           return pending.map(({ threadId, id }) => ({
             threadId,
             id,
@@ -204,7 +253,7 @@ export function useLifecycle(
         const outcome = lifecycleFailure(error)
         const pending = pendingFor(row)
         const id = error instanceof ApiError ? error.operationId : pending[0]?.id
-        if (outcome.state === 'rejected' && id) forget(row, id)
+        if (outcome.state === 'rejected' && id) record(row, { id, state: 'rejected' }, action)
         const state = outcome.state === 'unknown' && pending.length ? 'unknown' : 'rejected'
         results.push({ threadId: row.threadId, id, state, message: outcome.message })
         stop = state === 'unknown' || outcome.stop || !current()
@@ -213,5 +262,5 @@ export function useLifecycle(
     return results
   }
   onBeforeUnmount(() => lifetime.abort())
-  return { submit, submitBatch, inspect, pendingFor, busy }
+  return { submit, submitBatch, inspect, pendingFor, operationHistory, reviewKnown, busy }
 }

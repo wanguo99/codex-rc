@@ -5,11 +5,25 @@ import type {
   CatalogPage,
 } from '../domain/environment'
 import type { IdentityContext, SessionRef, EnvironmentScope, EnvironmentVersions } from '../domain/scope'
-import type { CommandControl, CommandRecord, SessionCommand } from '../domain/operation'
+import type {
+  CommandControl,
+  CommandRecord,
+  SessionCommand,
+  OperationHistoryQuery,
+  OperationHistoryPage,
+} from '../domain/operation'
 import type { Limits, ModelCatalog, PermissionCatalog } from '../domain/usage'
 import type { QueueSnapshot } from '../domain/queue'
 import type { PreferencePort } from '../domain/preferences'
-import type { HistoryPage, ActivityPage, ItemContentPage, Pending, Answer } from '../domain/session'
+import type {
+  HistoryPage,
+  ActivityPage,
+  ItemContentPage,
+  Pending,
+  Answer,
+  HistorySearchPage,
+  SessionDetails,
+} from '../domain/session'
 import type {
   DirectoryPage,
   BatchLifecycleAction,
@@ -74,6 +88,7 @@ export interface LifecyclePort {
 
 export interface WorkspaceReader extends PreferencePort, LifecyclePort {
   readonly environmentLabels: boolean
+  readonly archivedHistorySearch: boolean
   readonly passwordEndpoint: string
   readonly promptEndpoint: '/api/v1/prompts' | '/api/v2/prompts'
   identity(signal: AbortSignal): Promise<AuthState>
@@ -92,6 +107,12 @@ export interface WorkspaceReader extends PreferencePort, LifecyclePort {
     query: { archived: boolean; cursor?: string },
     signal: AbortSignal,
   ): Promise<HistoryPage>
+  searchHistory(
+    ref: SessionRef,
+    query: { text: string; cursor: string | null; archived: boolean },
+    signal: AbortSignal,
+  ): Promise<HistorySearchPage>
+  readSessionDetails(ref: SessionRef, signal: AbortSignal): Promise<SessionDetails>
   readActivity(
     ref: SessionRef,
     turnId: string,
@@ -114,7 +135,12 @@ export interface WorkspaceReader extends PreferencePort, LifecyclePort {
   ): Promise<CommandRecord>
   readQueue(ref: SessionRef, signal: AbortSignal): Promise<QueueSnapshot>
   readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl>
-  reviewCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord>
+  readOperationHistory(
+    target: string,
+    query: OperationHistoryQuery,
+    signal: AbortSignal,
+  ): Promise<OperationHistoryPage>
+  reviewOperation(subject: LifecycleSubject, id: string, signal: AbortSignal): Promise<CommandRecord>
   readCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord>
   submitCommand(ref: SessionRef, command: SessionCommand, onId: (id: string) => void): Promise<CommandRecord>
   readModels(ref: SessionRef, signal: AbortSignal): Promise<ModelCatalog>

@@ -13,7 +13,7 @@ import {
 import ChatItem from '../ChatItem.vue'
 import TurnActivity from '../TurnActivity.vue'
 import TranscriptBlock from '../TranscriptBlock.vue'
-import { transcriptBlocks, recordCount, VIRTUALIZE_AFTER } from '../transcript'
+import { transcriptBlocks, recordCount, VIRTUALIZE_AFTER, exportLoadedTranscript } from '../transcript'
 import { useTranscriptReader } from './transcriptStore'
 import ComposerInput from '../ComposerInput.vue'
 import AttachmentPreview from '../AttachmentPreview.vue'
@@ -54,6 +54,12 @@ import SessionManagement from './SessionManagement.vue'
 import { terminalResumeCommand } from '../terminalResume'
 import { copyText } from '../markdown'
 import MoreDots from '../MoreDots.vue'
+import ThreadDetails from '../ThreadDetails.vue'
+import MessageSearchPanel from '../MessageSearchPanel.vue'
+import HistorySearchPanel from '../HistorySearchPanel.vue'
+import { findMessages, messageKey } from '../messageSearch'
+import OperationHistoryPanel from './OperationHistoryPanel.vue'
+import type { OperationHistoryItem, OperationHistoryQuery } from '../domain/operation'
 
 const props = defineProps<{
   adapter: WorkspaceReader
@@ -112,6 +118,76 @@ const environmentLoaded = ref(false)
 const error = ref('')
 const reader = useTranscriptReader(props.adapter, archived, verified, expire, markSeen)
 const { selected, transcript, chat, error: transcriptError, busy: transcriptBusy } = reader
+const detailRef = ref<SessionRef | null>(null)
+const historySearchRef = ref<SessionRef | null>(null)
+const messageSearchOpen = ref(false)
+const messageQuery = ref('')
+const messageMatch = ref('')
+const messageMatches = computed(() => findMessages(transcript.value?.turns ?? [], messageQuery.value))
+const messageIndex = computed(() =>
+  messageMatches.value.findIndex((match) => match.key === messageMatch.value),
+)
+const canSearchHistory = computed(() => !archived.value || props.adapter.archivedHistorySearch)
+watch([selected, archived], () => {
+  detailRef.value = historySearchRef.value = null
+  closeMessageSearch()
+})
+function closeMessageSearch() {
+  messageSearchOpen.value = false
+  messageMatch.value = messageQuery.value = ''
+}
+watch(messageQuery, () => {
+  messageMatch.value = ''
+  if (messageMatches.value.length) void jumpToMessage(messageMatches.value.at(-1)!.key)
+})
+async function jumpToMessage(key: string) {
+  const scope = selected.value
+  reader.following.value = false
+  messageMatch.value = key
+  await nextTick()
+  if (!scope || selected.value !== scope || messageMatch.value !== key) return
+  const node = [...(chat.value?.querySelectorAll<HTMLElement>('[data-message-key]') ?? [])].find(
+    (el) => el.dataset.messageKey === key,
+  )
+  node?.scrollIntoView({ block: 'center', inline: 'nearest' })
+}
+function stepMessage(direction: number) {
+  const matches = messageMatches.value
+  if (matches.length)
+    void jumpToMessage(matches[(messageIndex.value + direction + matches.length) % matches.length].key)
+}
+function canLocateMessage(turnId: string, itemId: string) {
+  return !!transcript.value?.turns.some(
+    (turn) => turn.id === turnId && turn.items.some((item) => item.id === itemId),
+  )
+}
+function locateHistoryMessage(turnId: string, itemId: string) {
+  if (!canLocateMessage(turnId, itemId)) return
+  historySearchRef.value = null
+  void jumpToMessage(messageKey(turnId, itemId))
+}
+function searchHistoryPage(text: string, cursor: string | null, signal: AbortSignal) {
+  const scope = historySearchRef.value
+  if (!scope) throw new Error('会话已切换。')
+  return reader.scopedRead(scope, signal, (current) =>
+    props.adapter.searchHistory(scope, { text, cursor, archived: archived.value }, current),
+  )
+}
+function historyItem(turnId: string, itemId: string, offset: number, signal: AbortSignal) {
+  const scope = historySearchRef.value
+  if (!scope) throw new Error('会话已切换。')
+  return itemLoader(scope, turnId, itemId)('text', offset, signal)
+}
+function loadDetails(signal: AbortSignal) {
+  const scope = detailRef.value
+  if (!scope) throw new Error('会话已切换。')
+  return reader.scopedRead(scope, signal, (current) => props.adapter.readSessionDetails(scope, current))
+}
+function detailActivity(turnId: string, cursor: string | null, signal: AbortSignal) {
+  const scope = detailRef.value
+  if (!scope) throw new Error('会话已切换。')
+  return activityLoader(scope, turnId)(cursor, signal)
+}
 const drafts = useSessionDrafts()
 const commands = useCommands(
   props.adapter,
@@ -120,19 +196,23 @@ const commands = useCommands(
   archived,
   verified,
   schedule,
-  (record) => {
+  (record, subject) => {
+    const matches = (item: Outgoing) =>
+      item.id === record.id &&
+      item.scope.target === subject.target &&
+      item.scope.threadId === subject.threadId
     if (record.state === 'rejected') {
-      const item = outgoing.value.find((item) => item.id === record.id)
+      const item = outgoing.value.find(matches)
       if (item && currentRowScope(item.scope)) {
         if (item.originalDraft && !drafts.draft(item.scope))
           drafts.updateDraft(item.scope.target, item.scope.epoch, item.scope.threadId, item.originalDraft)
         if (item.originalImages?.length && !drafts.attachments(item.scope).length)
           drafts.updateImages(item.scope.target, item.scope.epoch, item.scope.threadId, item.originalImages)
       }
-      outgoing.value = outgoing.value.filter((item) => item.id !== record.id)
+      outgoing.value = outgoing.value.filter((item) => !matches(item))
     }
     if (record.state === 'confirmed') {
-      const item = outgoing.value.find((item) => item.id === record.id)
+      const item = outgoing.value.find(matches)
       if (item && !item.confirmedAt) item.confirmedAt = Date.now()
     }
   },
@@ -193,7 +273,7 @@ const picker = ref<HTMLInputElement | null>(null)
 const picking = ref<{ scope: SessionRef; replace: number | null } | null>(null)
 const imageReading = ref(false)
 const queueRef = ref<SessionRef | null>(null)
-const recordsOpen = ref(false)
+const recordContext = ref<{ target: string; threadId?: string } | null>(null)
 const imageError = ref('')
 function chooseImage(replace: number | null = null) {
   if (!selected.value || imageReading.value || !canSend.value) return
@@ -275,7 +355,7 @@ async function applySettings(command: SettingsCommand) {
 watch([selected, archived], () => {
   settingsRef.value = null
   queueRef.value = null
-  recordsOpen.value = false
+  recordContext.value = null
   picking.value = null
   imageError.value = ''
 })
@@ -290,19 +370,55 @@ async function applyQueue(command: QueueCommand) {
     throw new Error(commandError.value || '队列操作未确认，请核对。')
 }
 function openCommandRecords() {
-  recordsOpen.value = true
+  const scope = selected.value
+  if (!scope) return
+  recordContext.value = { target: scope.target, threadId: scope.threadId }
   void commands.refresh(true)
+}
+function openOperationHistory() {
+  recordContext.value = { target: selectedEnvironment.value || selected.value?.target || '' }
+}
+function knownOperations(target: string, threadId?: string): OperationHistoryItem[] {
+  const items = [
+    ...commands.operationHistory(target, threadId),
+    ...lifecycle.operationHistory(target, threadId),
+  ]
+  const scope = selected.value
+  if (scope?.target === target && (!threadId || threadId === scope.threadId))
+    items.push(...commandRecords.value.map((record) => ({ ...record, target, threadId: scope.threadId })))
+  return items
+}
+const operationTargets = computed(() => environments.value.filter((env) => env.manageable))
+const authorizedOperationTarget = (id: string) =>
+  active && operationTargets.value.some((env) => env.target === id)
+async function loadOperationHistory(target: string, query: OperationHistoryQuery, signal: AbortSignal) {
+  if (!authorizedOperationTarget(target) || !(await verified(signal)))
+    throw new Error('运行环境或登录身份已变化。')
+  const page = await props.adapter.readOperationHistory(target, query, signal)
+  if (!(await verified(signal)) || !authorizedOperationTarget(target))
+    throw new Error('运行环境或登录身份已变化。')
+  for (const item of page.items) {
+    if (item.state !== 'confirmed' && item.state !== 'rejected' && !item.reviewed) continue
+    lifecycle.reviewKnown(item, item)
+    if (item.threadId !== null) commands.reviewKnown({ target: item.target, threadId: item.threadId }, item)
+  }
+  return page
+}
+async function reviewHistoryOperation(item: OperationHistoryItem, signal: AbortSignal) {
+  if (!authorizedOperationTarget(item.target) || !(await verified(signal)))
+    throw new Error('运行环境或登录身份已变化。')
+  const result = await props.adapter.reviewOperation(item, item.id, signal)
+  if (!(await verified(signal)) || !authorizedOperationTarget(item.target))
+    throw new Error('运行环境或登录身份已变化。')
+  lifecycle.reviewKnown(item, result)
+  if (item.threadId !== null) commands.reviewKnown({ target: item.target, threadId: item.threadId }, result)
+  void commands.refresh(true)
+  schedule()
+  return result
 }
 function checkQueueOperations() {
   queueRef.value = null
   openCommandRecords()
-}
-const operationLabels = {
-  submitting: '正在提交',
-  awaiting_confirmation: '等待确认',
-  confirmed: '已确认',
-  rejected: '已拒绝',
-  unknown: '结果未知',
 }
 function queued(text: string) {
   if (queueRef.value && sameSelection(queueRef.value) && draft.value === text) draft.value = ''
@@ -451,7 +567,14 @@ const managementAction = ref<LifecycleAction | null>(null)
 const managementNotice = ref('')
 const managementError = ref('')
 const managementCopying = ref(false)
-const lifecycleModal = computed(() => creationOpen.value || !!management.value)
+const lifecycleModal = computed(
+  () =>
+    creationOpen.value ||
+    !!management.value ||
+    !!detailRef.value ||
+    !!historySearchRef.value ||
+    !!recordContext.value,
+)
 let managementFocus: HTMLElement | null = null
 const createTargets = computed(() =>
   catalog.value.flatMap((item) => {
@@ -1405,6 +1528,7 @@ onBeforeUnmount(() => {
         新建会话
       </button>
       <button class="outline" @click="emit('logout')">退出登录</button>
+      <button v-if="operationTargets.length" class="outline" @click="openOperationHistory">近期操作</button>
     </header>
     <div class="reader-columns" :inert="lifecycleModal">
       <aside ref="list" class="reader-list">
@@ -1657,6 +1781,13 @@ onBeforeUnmount(() => {
       <section class="reader-chat" aria-label="对话">
         <div v-if="statusThread" class="reader-chat-heading">
           <h2>{{ statusThread.title }}</h2>
+          <div v-if="current" class="reader-chat-tools">
+            <button class="outline" @click="detailRef = selected">会话详情</button>
+            <button class="outline" @click="messageSearchOpen = !messageSearchOpen">查找消息</button>
+            <button v-if="canSearchHistory" class="outline" @click="historySearchRef = selected">
+              历史搜索
+            </button>
+          </div>
           <button
             v-if="current"
             class="outline"
@@ -1667,6 +1798,16 @@ onBeforeUnmount(() => {
             <MoreDots />
           </button>
         </div>
+        <MessageSearchPanel
+          v-if="messageSearchOpen"
+          v-model="messageQuery"
+          :count="messageMatches.length"
+          :index="messageIndex"
+          :history-available="canSearchHistory"
+          @step="stepMessage"
+          @close="closeMessageSearch"
+          @history="historySearchRef = selected"
+        />
         <div ref="chat" class="reader-transcript" @scroll.passive="reader.scroll">
           <p v-if="!selected" class="muted">选择会话查看最近消息</p>
           <p v-if="transcriptError" class="error" role="alert">{{ transcriptError }}</p>
@@ -1691,6 +1832,7 @@ onBeforeUnmount(() => {
                 v-for="item in block.items"
                 :key="item.id"
                 :item="item"
+                :data-message-key="messageKey(block.turn.id, item.id)"
                 :actual-model="block.turn.actualModel"
                 :load-content="itemLoader(selected, block.turn.id, item.id)"
               />
@@ -1799,7 +1941,16 @@ onBeforeUnmount(() => {
               </button></template
             >
           </ComposerInput>
-          <button v-if="commandRecords.length" class="outline" @click="openCommandRecords">操作记录</button>
+          <button
+            v-if="
+              commandRecords.length ||
+              (selected && lifecycle.operationHistory(selected.target, selected.threadId).length)
+            "
+            class="outline"
+            @click="openCommandRecords"
+          >
+            操作记录
+          </button>
           <p v-if="commandError" class="error" role="alert">{{ commandError }}</p>
           <div v-if="commandBlocked" class="muted small" role="status">
             操作结果待核对
@@ -1846,6 +1997,52 @@ onBeforeUnmount(() => {
             {{ item.pendingCount }} 条待处理<span v-if="!item.complete">（待核对）</span>
           </button>
         </section>
+      </section>
+    </div>
+    <HistorySearchPanel
+      v-if="historySearchRef"
+      :thread-id="historySearchRef.threadId"
+      :initial-query="messageQuery"
+      :connected="currentRowScope(historySearchRef)"
+      :can-locate="canLocateMessage"
+      :search-page="searchHistoryPage"
+      :read-item="historyItem"
+      @close="historySearchRef = null"
+      @locate="locateHistoryMessage"
+    />
+    <div v-if="detailRef && statusThread" class="modal-scrim" @click.self="detailRef = null">
+      <section
+        class="dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="会话详情"
+        @keydown.esc.stop="detailRef = null"
+      >
+        <header class="dialog-header">
+          <h2>会话详情</h2>
+          <button class="dialog-close icon-btn" aria-label="关闭会话详情" @click="detailRef = null">×</button>
+        </header>
+        <div class="dialog-body">
+          <strong>{{ statusThread.title }}</strong>
+          <p class="muted small">
+            {{ adapter.environmentLabels ? label(detailRef.target) + ' · ' : '' }}{{ statusThread.cwd }}
+          </p>
+          <ThreadDetails
+            :thread="statusThread"
+            :connected="currentRowScope(detailRef)"
+            :read-only="archived || !statusThread.attached"
+            :turns="transcript?.turns"
+            :load-details="loadDetails"
+            :activity-page="detailActivity"
+          />
+          <button
+            class="outline"
+            :disabled="!transcript"
+            @click="exportLoadedTranscript(statusThread, transcript?.turns ?? [])"
+          >
+            导出已加载消息
+          </button>
+        </div>
       </section>
     </div>
     <WorkspaceDialog
@@ -1911,46 +2108,17 @@ onBeforeUnmount(() => {
       :respond="commands.respond"
       @close="closeInteraction"
     />
-    <div v-if="recordsOpen && selected" class="modal-scrim" @click.self="recordsOpen = false">
-      <section
-        class="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="会话操作记录"
-        @keydown.esc.stop="recordsOpen = false"
-      >
-        <header class="dialog-header">
-          <h2>操作记录</h2>
-          <button class="dialog-close icon-btn" aria-label="关闭操作记录" @click="recordsOpen = false">
-            ×
-          </button>
-        </header>
-        <div class="dialog-body">
-          <button
-            class="outline"
-            :disabled="commandBusy || commands.checking.value"
-            @click="commands.refresh(true)"
-          >
-            刷新操作记录
-          </button>
-          <p v-if="commandError" class="error" role="alert">{{ commandError }}</p>
-          <p v-if="!commandRecords.length" class="muted">暂无操作记录。</p>
-          <article v-for="item in commandRecords" :key="item.id" class="operation-row">
-            <code>{{ item.id }}</code><span
-              >{{ operationLabels[item.state] }}{{ item.reviewed ? ' · 已人工核对' : '' }}</span
-            >
-            <button
-              v-if="item.state === 'unknown' && !item.reviewed"
-              class="outline"
-              :disabled="commandBusy"
-              @click="commands.review(item.id)"
-            >
-              已在原终端核对
-            </button>
-          </article>
-        </div>
-      </section>
-    </div>
+    <OperationHistoryPanel
+      v-if="recordContext"
+      :targets="operationTargets"
+      :show-target="adapter.environmentLabels"
+      :initial-target="recordContext.target"
+      :initial-thread="recordContext.threadId"
+      :load-page="loadOperationHistory"
+      :known="knownOperations"
+      :review="reviewHistoryOperation"
+      @close="recordContext = null"
+    />
     <CentralSettings
       v-if="settingsRef && statusThread"
       :key="rowKey(settingsRef)"
@@ -1990,6 +2158,8 @@ onBeforeUnmount(() => {
 }
 header {
   display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   justify-content: space-between;
   align-items: center;
   padding: 12px;
@@ -2067,6 +2237,11 @@ header {
   justify-content: space-between;
   gap: 8px;
   overflow-wrap: anywhere;
+}
+.reader-chat-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 .reader-manage {
   flex: none;

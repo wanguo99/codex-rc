@@ -18,6 +18,7 @@ import {
   type CommandControl,
   type CommandRecord,
   type SessionCommand,
+  type OperationHistoryQuery,
 } from '../domain/operation'
 import { queueRequest, type QueueSnapshot } from '../domain/queue'
 import type { HistoryPage, Answer } from '../domain/session'
@@ -88,6 +89,7 @@ export const centralPreferences = {
 }
 export class CentralAdapter implements WorkspaceReader {
   readonly environmentLabels = true
+  readonly archivedHistorySearch = true
   readonly lifecycleBatchLimit = 20
   readonly passwordEndpoint = '/api/v2/auth/password'
   readonly promptEndpoint = '/api/v2/prompts' as const
@@ -194,6 +196,38 @@ export class CentralAdapter implements WorkspaceReader {
     await this.readPendingIndex(scope, signal)
     return status.binding.socketPath
   }
+  async searchHistory(
+    ref: SessionRef,
+    query: { text: string; cursor: string | null; archived: boolean },
+    signal: AbortSignal,
+  ) {
+    const result = await request<Schema<'HistorySearchPage'>>(
+      '/api/v2' + targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/history-search',
+      { query: query.text, cursor: query.cursor, archived: query.archived },
+      'POST',
+      signal,
+    )
+    await this.readPendingIndex(ref, signal)
+    return result
+  }
+  async readSessionDetails(ref: SessionRef, signal: AbortSignal) {
+    const result = await get<Schema<'TargetDetails'>>(
+      targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/details',
+      signal,
+    )
+    if (
+      result.targetId !== ref.target ||
+      result.epoch !== ref.epoch ||
+      result.threadId !== ref.threadId ||
+      result.thread.id !== ref.threadId
+    )
+      throw new Error('会话连接已变化。')
+    return {
+      children: result.children?.items ?? [],
+      goal: result.goal?.goal ?? null,
+      unavailable: !result.children || !result.goal,
+    }
+  }
   async readDirectories(scope: EnvironmentScope, cursor: string | null, signal: AbortSignal) {
     const query = cursor ? '?' + new URLSearchParams({ cursor }) : ''
     const result = await get<Schema<'DirectoryCandidates'>>(
@@ -226,6 +260,29 @@ export class CentralAdapter implements WorkspaceReader {
       signal,
     )
     return lifecycleRecord(value, id, subject)
+  }
+  async readOperationHistory(target: string, query: OperationHistoryQuery, signal: AbortSignal) {
+    const params = new URLSearchParams(Object.entries(query).filter(([, value]) => !!value))
+    const page = await get<Schema<'OperationHistory'>>(
+      targetPath(target) + '/operation-history?' + params,
+      signal,
+    )
+    if (
+      page.items.some(
+        (item) => item.targetId !== target || (query.threadId && item.threadId !== query.threadId),
+      )
+    )
+      throw new Error('操作记录范围不匹配。')
+    return {
+      nextCursor: page.nextCursor ?? null,
+      items: page.items.map((item) => ({
+        ...lifecycleRecord(item, item.operationId, { target, threadId: item.threadId }),
+        target,
+        threadId: item.threadId,
+        action: item.action,
+        updatedAt: item.updatedAt,
+      })),
+    }
   }
   async submitLifecycle(command: LifecycleCommand, onId: (id: string) => void) {
     const { scope, kind } = command
@@ -416,8 +473,8 @@ export class CentralAdapter implements WorkspaceReader {
         })),
     }
   }
-  async reviewCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord> {
-    const current = await this.readCommand(ref, id, signal)
+  async reviewOperation(ref: LifecycleSubject, id: string, signal: AbortSignal): Promise<CommandRecord> {
+    const current = await this.readLifecycleOperation(ref, id, signal)
     if (signal.aborted) throw new Error('操作核对已取消。')
     if (current.state === 'confirmed' || current.state === 'rejected' || current.reviewed) return current
     if (current.state !== 'unknown') throw new Error('操作仍在提交或等待确认。')
@@ -425,15 +482,9 @@ export class CentralAdapter implements WorkspaceReader {
       '/api/v2' + targetPath(ref.target) + '/operations/' + encodeURIComponent(id) + '/review',
       {},
     )
-    if (
-      result.targetId !== ref.target ||
-      result.threadId !== ref.threadId ||
-      result.operationId.replaceAll('-', '') !== id.replaceAll('-', '') ||
-      result.state !== 'unknown' ||
-      !result.reviewed
-    )
-      throw new Error('操作核对响应不匹配。')
-    return { id, state: 'unknown', reviewed: true }
+    const reviewed = lifecycleRecord(result, id, ref)
+    if (reviewed.state !== 'unknown' || !reviewed.reviewed) throw new Error('操作核对响应不匹配。')
+    return reviewed
   }
   async readCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord> {
     const result = await get<Schema<'OperationView'>>(

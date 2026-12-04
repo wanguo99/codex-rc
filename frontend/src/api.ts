@@ -171,7 +171,8 @@ export async function request<T>(
     body = { ...(body as object), operationId: id }
   }
   const readOnly =
-    method === 'GET' || (method === 'POST' && /^\/api\/v1\/threads\/[^/]+\/history-search$/.test(path))
+    method === 'GET' ||
+    (method === 'POST' && /^\/api\/(?:v1|v2\/targets\/[^/]+)\/threads\/[^/]+\/history-search$/.test(path))
   // Safe reads may be retried; every mutation still makes exactly one attempt.
   // An individual read without a cancellation owner has a bounded retry window.
   const began = Date.now()

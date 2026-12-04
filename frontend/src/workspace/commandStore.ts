@@ -6,6 +6,7 @@ import {
   operationBlocked,
   type CommandControl,
   type CommandRecord,
+  type OperationHistoryItem,
   type SessionCommand,
 } from '../domain/operation'
 import { sessionKey, type IdentityContext, type SessionRef } from '../domain/scope'
@@ -13,6 +14,7 @@ import { sessionKey, type IdentityContext, type SessionRef } from '../domain/sco
 const key = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.threadId)
 const recordKey = (scope: Pick<SessionRef, 'target' | 'threadId'>) =>
   JSON.stringify([scope.target, scope.threadId])
+type CommandSubject = Pick<SessionRef, 'target' | 'threadId'>
 type Unresolved = { target: string; threadId: string; id: string }
 
 export function useCommands(
@@ -22,7 +24,7 @@ export function useCommands(
   archived: Ref<boolean>,
   verified: (signal: AbortSignal) => Promise<boolean>,
   changed: () => void,
-  resolved: (record: CommandRecord) => void,
+  resolved: (record: CommandRecord, subject: CommandSubject) => void,
 ) {
   const control = ref<CommandControl | null>(null)
   const error = ref('')
@@ -33,9 +35,9 @@ export function useCommands(
     JSON.stringify([identity.mode, identity.principalId, identity.workspaceId, identity.deviceId])
   const unresolved = ref<Unresolved[]>([])
   const history = ref<(CommandRecord & { target: string; threadId: string })[]>([])
-  function record(scope: SessionRef, item: CommandRecord) {
+  function record(scope: Pick<SessionRef, 'target' | 'threadId'>, item: CommandRecord) {
     history.value = [
-      ...history.value.filter((old) => old.id !== item.id),
+      ...history.value.filter((old) => old.id !== item.id || recordKey(old) !== recordKey(scope)),
       { ...item, target: scope.target, threadId: scope.threadId },
     ].slice(-100)
   }
@@ -70,7 +72,7 @@ export function useCommands(
       persist()
     }
   }
-  function resolve(scope: SessionRef, result: CommandRecord) {
+  function resolve(scope: Pick<SessionRef, 'target' | 'threadId'>, result: CommandRecord) {
     record(scope, result)
     if (
       result.state !== 'confirmed' &&
@@ -82,7 +84,7 @@ export function useCommands(
       (item) => !(item.id === result.id && item.target === scope.target && item.threadId === scope.threadId),
     )
     persist()
-    resolved(result)
+    resolved(result, scope)
   }
   const pending = computed(() =>
     selected.value
@@ -104,6 +106,26 @@ export function useCommands(
       if (!rows.has(item.id)) rows.set(item.id, { id: item.id, state: 'unknown' })
     return [...rows.values()].reverse()
   })
+  function operationHistory(target: string, threadId?: string): OperationHistoryItem[] {
+    const items = new Map<string, OperationHistoryItem>()
+    for (const item of history.value) {
+      if (item.target === target && (!threadId || item.threadId === threadId))
+        items.set(JSON.stringify([item.threadId, item.id]), item)
+    }
+    for (const entry of unresolved.value) {
+      const key = JSON.stringify([entry.threadId, entry.id])
+      if (entry.target === target && (!threadId || entry.threadId === threadId) && !items.has(key))
+        items.set(key, { ...entry, state: 'unknown' })
+    }
+    return [...items.values()]
+  }
+  function reviewKnown(scope: Pick<SessionRef, 'target' | 'threadId'>, result: CommandRecord) {
+    if (
+      history.value.some((item) => item.id === result.id && recordKey(item) === recordKey(scope)) ||
+      unresolved.value.some((item) => item.id === result.id && recordKey(item) === recordKey(scope))
+    )
+      resolve(scope, result)
+  }
   const blocked = computed(
     () => pending.value.length > 0 || operationBlocked(control.value?.operations ?? [], null),
   )
@@ -343,37 +365,6 @@ export function useCommands(
       }
     }
   }
-  async function review(id: string) {
-    const scope = selected.value
-    if (
-      !scope ||
-      archived.value ||
-      busy.value ||
-      !records.value.some((item) => item.id === id && item.state === 'unknown' && !item.reviewed)
-    )
-      return
-    if (!window.confirm('确认已在原终端核对该操作的实际结果？核对不会重发操作，也不会把未知结果标记为成功。'))
-      return
-    read?.abort()
-    read = undefined
-    checking.value = false
-    busy.value = true
-    try {
-      const signal = AbortSignal.timeout(15000)
-      if (!(await verified(signal)) || !same(scope)) return
-      const result = await adapter.reviewCommand(scope, id, signal)
-      if (!active) return
-      resolve(scope, result)
-    } catch (e) {
-      if (same(scope)) error.value = (e as Error).message
-    } finally {
-      if (active) {
-        busy.value = false
-        control.value = null
-        void refresh()
-      }
-    }
-  }
   watch([selected, archived], () => {
     read?.abort()
     read = undefined
@@ -399,8 +390,9 @@ export function useCommands(
     canQueue,
     canSettings,
     refresh,
+    operationHistory,
+    reviewKnown,
     submit,
-    review,
     inspectInteractions,
     respond,
   }

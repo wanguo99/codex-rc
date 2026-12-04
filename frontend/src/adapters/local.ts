@@ -26,6 +26,7 @@ import {
   type CommandControl,
   type CommandRecord,
   type SessionCommand,
+  type OperationHistoryQuery,
 } from '../domain/operation'
 import { queueRequest, type QueueSnapshot } from '../domain/queue'
 import type { HistoryPage, Answer } from '../domain/session'
@@ -39,6 +40,16 @@ const check = (scope: EnvironmentScope) => {
 }
 const lifecyclePath = (threadId: string | null) =>
   '/api/v1/threads' + (threadId === null ? '' : '/' + encodeURIComponent(threadId))
+function operationThread(path: string) {
+  if (path === lifecyclePath(null)) return null
+  const match = /^\/api\/v1\/threads\/([^/]+)(?:\/|$)/.exec(path)
+  if (!match) return undefined
+  try {
+    return decodeURIComponent(match[1])
+  } catch {
+    return undefined
+  }
+}
 function localLifecycleOperations(subject: LifecycleSubject) {
   if (subject.target !== 'local') throw new Error('本地运行环境已变化。')
   const base = lifecyclePath(subject.threadId)
@@ -48,6 +59,7 @@ function localLifecycleOperations(subject: LifecycleSubject) {
 }
 export class LocalAdapter implements WorkspaceReader {
   readonly environmentLabels = false
+  readonly archivedHistorySearch = false
   readonly lifecycleBatchLimit = MAX_BATCH
   readonly passwordEndpoint = '/api/v1/auth/password'
   readonly promptEndpoint = '/api/v1/prompts' as const
@@ -127,6 +139,38 @@ export class LocalAdapter implements WorkspaceReader {
     if (!state.connected || state.epoch !== scope.epoch) throw new Error('会话连接已变化。')
     return ''
   }
+  async searchHistory(
+    ref: SessionRef,
+    query: { text: string; cursor: string | null; archived: boolean },
+    signal: AbortSignal,
+  ) {
+    check(ref)
+    if (query.archived) throw new Error('本地归档会话暂不支持历史搜索。')
+    const result = await request<Schema<'HistorySearchPage'>>(
+      lifecyclePath(ref.threadId) + '/history-search',
+      { query: query.text, cursor: query.cursor },
+      'POST',
+      signal,
+    )
+    const state = await this.state(signal)
+    if (!state.connected || state.epoch !== ref.epoch) throw new Error('会话连接已变化。')
+    return result
+  }
+  async readSessionDetails(ref: SessionRef, signal: AbortSignal) {
+    check(ref)
+    const path = '/threads/' + encodeURIComponent(ref.threadId)
+    const [children, goal] = await Promise.allSettled([
+      get<Schema<'ChildrenResponse'>>(path + '/children', signal),
+      get<Schema<'GoalResponse'>>(path + '/goal', signal),
+    ])
+    const state = await this.state(signal)
+    if (!state.connected || state.epoch !== ref.epoch) throw new Error('会话连接已变化。')
+    return {
+      children: children.status === 'fulfilled' ? children.value.items : [],
+      goal: goal.status === 'fulfilled' ? goal.value.goal : null,
+      unavailable: children.status === 'rejected' || goal.status === 'rejected',
+    }
+  }
   async readDirectories(scope: EnvironmentScope, cursor: string | null, signal: AbortSignal) {
     check(scope)
     if (cursor !== null) throw new Error('本地工作目录没有分页。')
@@ -165,6 +209,32 @@ export class LocalAdapter implements WorkspaceReader {
     const state = parseOperationState(result.state)
     if (state === 'confirmed' || state === 'rejected') releaseOperation(entry.path, id)
     return { id, state, resourceId: result.resourceId ?? undefined }
+  }
+  async readOperationHistory(target: string, query: OperationHistoryQuery, signal: AbortSignal) {
+    if (target !== 'local' || query.cursor) throw new Error('本地操作记录范围无效。')
+    const items = await Promise.all(
+      outstandingOperations().flatMap(({ id, path }) => {
+        const threadId = operationThread(path)
+        if (threadId === undefined || (query.threadId && threadId !== query.threadId)) return []
+        return [
+          this.readOperationForDevice(id, signal)
+            .then((record) => ({ ...record, target, threadId }))
+            .catch((error) => {
+              signal.throwIfAborted()
+              if (error instanceof ApiError && [401, 403].includes(error.status)) throw error
+              return { id, target, threadId, state: 'unknown' as const }
+            }),
+        ]
+      }),
+    )
+    return { items: items.filter((item) => !query.state || item.state === query.state), nextCursor: null }
+  }
+  async reviewOperation(subject: LifecycleSubject, id: string, signal: AbortSignal): Promise<CommandRecord> {
+    const entry = outstandingOperations().find(
+      (item) => item.id === id && operationThread(item.path) === subject.threadId,
+    )
+    if (subject.target !== 'local' || !entry) throw new Error('该设备没有对应的待核对操作。')
+    return this.reviewOperationForDevice(entry.path, id, signal)
   }
   async submitLifecycle(command: LifecycleCommand, onId: (id: string) => void) {
     const { scope, kind } = command
@@ -454,39 +524,33 @@ export class LocalAdapter implements WorkspaceReader {
       operations,
     }
   }
-  async reviewCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord> {
-    check(ref)
-    const base = '/api/v1/threads/' + encodeURIComponent(ref.threadId)
-    const entry = outstandingOperations().find(
-      (item) =>
-        item.id === id &&
-        (item.path === base + '/settings' ||
-          item.path === base + '/messages' ||
-          item.path === base + '/interrupt' ||
-          item.path === base + '/queue' ||
-          item.path.startsWith(base + '/queue/') ||
-          item.path.startsWith(base + '/interactions/')),
-    )
-    if (!entry) throw new Error('该设备没有对应的待核对操作。')
+  private async reviewOperationForDevice(
+    path: string,
+    id: string,
+    signal: AbortSignal,
+  ): Promise<CommandRecord> {
     let result: CommandRecord
     try {
-      result = await this.readCommand(ref, id, signal)
+      result = await this.readOperationForDevice(id, signal)
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 404)) throw e
       result = { id, state: 'unknown' }
     }
     if (signal.aborted) throw new Error('操作核对已取消。')
     if (result.state === 'confirmed' || result.state === 'rejected' || result.state === 'unknown') {
-      releaseOperation(entry.path, id)
+      releaseOperation(path, id)
       return { ...result, reviewed: result.state === 'unknown' }
     }
     throw new Error('操作仍在提交或等待确认，请稍后核对。')
   }
   async readCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord> {
     check(ref)
+    return this.readOperationForDevice(id, signal)
+  }
+  private async readOperationForDevice(id: string, signal: AbortSignal) {
     const value = await get<Schema<'OperationStatus'>>('/operations/' + encodeURIComponent(id), signal)
     if (value.operationId !== id) throw new Error('操作记录不匹配。')
-    return { id, state: parseOperationState(value.state) }
+    return { id, state: parseOperationState(value.state), updatedAt: value.updatedAt }
   }
   async submitCommand(
     ref: SessionRef,

@@ -1,0 +1,224 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useDialogFocus } from '../dialogFocus'
+import type {
+  CommandRecord,
+  OperationHistoryItem,
+  OperationHistoryPage,
+  OperationHistoryQuery,
+  OperationState,
+} from '../domain/operation'
+
+const props = defineProps<{
+  targets: { target: string; label: string }[]
+  showTarget: boolean
+  initialTarget: string
+  initialThread?: string
+  loadPage: (
+    target: string,
+    query: OperationHistoryQuery,
+    signal: AbortSignal,
+  ) => Promise<OperationHistoryPage>
+  known: (target: string, threadId?: string) => OperationHistoryItem[]
+  review: (item: OperationHistoryItem, signal: AbortSignal) => Promise<CommandRecord>
+}>()
+const emit = defineEmits<{ close: [] }>()
+const { dialog, trap } = useDialogFocus()
+const target = ref(props.initialTarget || (props.targets.length === 1 ? props.targets[0].target : ''))
+const threadOnly = ref(!!props.initialThread)
+const threadId = computed(() =>
+  target.value === props.initialTarget && threadOnly.value ? props.initialThread : undefined,
+)
+const state = ref<OperationState | ''>('')
+const cursor = ref<string | null>(null)
+const rows = ref<OperationHistoryItem[]>([])
+const loading = ref(false)
+const busy = ref(false)
+const error = ref('')
+const lifetime = new AbortController()
+let read: AbortController | undefined
+const labels: Record<OperationState, string> = {
+  submitting: '提交中',
+  awaiting_confirmation: '等待确认',
+  confirmed: '已确认',
+  rejected: '已拒绝',
+  unknown: '结果未知',
+}
+const actions: Record<string, string> = {
+  create: '新建会话',
+  resume: '恢复会话',
+  rename: '重命名',
+  archive: '归档',
+  unarchive: '恢复归档',
+  delete: '永久删除',
+  message: '发送消息',
+  interrupt: '停止任务',
+  interaction: '人工交互',
+  settings: '模型设置',
+  permissions: '权限模式',
+  queue_add: '加入队列',
+  queue_update: '编辑队列',
+  queue_delete: '移除队列消息',
+  queue_reorder: '调整队列顺序',
+  queue_start: '启动队列',
+}
+const allowed = computed(() => props.targets.some((item) => item.target === target.value))
+const key = (item: OperationHistoryItem) =>
+  JSON.stringify([item.target, item.threadId, props.showTarget ? item.id.replaceAll('-', '') : item.id])
+const history = computed(() => {
+  if (!allowed.value) return []
+  const items = new Map(props.known(target.value, threadId.value).map((item) => [key(item), item]))
+  for (const item of rows.value) {
+    const known = items.get(key(item))
+    items.set(key(item), { ...known, ...item, id: known?.id ?? item.id })
+  }
+  return [...items.values()].filter((item) => !state.value || state.value === item.state)
+})
+async function refresh(more = false) {
+  if (more && (!cursor.value || loading.value)) return
+  read?.abort()
+  if (!more) {
+    rows.value = []
+    cursor.value = null
+  }
+  loading.value = false
+  error.value = ''
+  if (!allowed.value) return
+  const controller = (read = new AbortController())
+  const signal = AbortSignal.any([controller.signal, lifetime.signal, AbortSignal.timeout(15000)])
+  const requested = {
+    threadId: threadId.value,
+    state: state.value || undefined,
+    cursor: more ? (cursor.value ?? undefined) : undefined,
+  }
+  const requestedTarget = target.value
+  loading.value = true
+  try {
+    const page = await props.loadPage(requestedTarget, requested, signal)
+    if (controller.signal.aborted || !allowed.value || requestedTarget !== target.value) return
+    if (requested.cursor && requested.cursor === page.nextCursor) throw new Error('操作记录分页未推进。')
+    rows.value = more
+      ? [...new Map([...rows.value, ...page.items].map((item) => [key(item), item])).values()]
+      : page.items
+    cursor.value = page.nextCursor
+  } catch (e) {
+    if (!controller.signal.aborted && !lifetime.signal.aborted) error.value = (e as Error).message
+  } finally {
+    if (read === controller) loading.value = false
+  }
+}
+async function reconcile(item: OperationHistoryItem) {
+  if (
+    busy.value ||
+    !allowed.value ||
+    item.target !== target.value ||
+    item.state !== 'unknown' ||
+    item.reviewed
+  )
+    return
+  if (!window.confirm('确认已在原终端核对该操作的实际结果？核对不会再次提交操作。')) return
+  busy.value = true
+  error.value = ''
+  try {
+    const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
+    const result = await props.review(item, signal)
+    if (lifetime.signal.aborted || !allowed.value || item.target !== target.value) return
+    rows.value = rows.value.map((entry) => (key(entry) === key(item) ? { ...entry, ...result } : entry))
+  } catch (e) {
+    if (!lifetime.signal.aborted) error.value = (e as Error).message
+  } finally {
+    busy.value = false
+  }
+}
+watch(
+  () => props.targets,
+  (targets) => {
+    if (!targets.some((item) => item.target === target.value))
+      target.value = targets.length === 1 ? targets[0].target : ''
+  },
+)
+watch([target, threadId, state, allowed], () => void refresh(), { immediate: true })
+onBeforeUnmount(() => {
+  lifetime.abort()
+  read?.abort()
+})
+</script>
+
+<template>
+  <div class="modal-scrim" @click.self="!busy && emit('close')">
+    <section
+      ref="dialog"
+      class="dialog"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="initialThread ? '会话操作记录' : '操作记录'"
+      @keydown="trap"
+      @keydown.esc.stop="!busy && emit('close')"
+    >
+      <header class="dialog-header">
+        <h2>操作记录</h2>
+        <button
+          class="dialog-close icon-btn"
+          aria-label="关闭操作记录"
+          :disabled="busy"
+          @click="emit('close')"
+        >
+          ×
+        </button>
+      </header>
+      <div class="dialog-body">
+        <div class="history-controls">
+          <select v-if="showTarget" v-model="target" aria-label="操作记录运行环境" :disabled="busy">
+            <option value="">选择运行环境</option>
+            <option v-for="item in targets" :key="item.target" :value="item.target">{{ item.label }}</option>
+          </select>
+          <select v-model="state" aria-label="操作状态" :disabled="busy">
+            <option value="">全部状态</option>
+            <option v-for="(label, id) in labels" :key="id" :value="id">{{ label }}</option>
+          </select>
+          <label v-if="initialThread && target === initialTarget"
+            ><input v-model="threadOnly" type="checkbox" :disabled="busy" />仅当前会话</label
+          >
+          <button class="outline" :disabled="!allowed || loading || busy" @click="refresh()">
+            刷新操作记录
+          </button>
+        </div>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-if="allowed && !loading && !history.length" class="muted">暂无操作记录。</p>
+        <article v-for="item in history" :key="key(item)" class="operation-history-item">
+          <code>{{ item.id }}</code>
+          <span>{{ labels[item.state] }}{{ item.reviewed ? ' · 已人工核对' : '' }}</span>
+          <small v-if="item.action" class="muted">{{ actions[item.action] ?? item.action }}</small>
+          <small v-if="!threadId && item.threadId" class="muted">{{ item.threadId }}</small>
+          <button
+            v-if="item.state === 'unknown' && !item.reviewed"
+            class="outline"
+            :disabled="busy"
+            @click="reconcile(item)"
+          >
+            已在原终端核对
+          </button>
+        </article>
+        <button v-if="cursor" class="outline" :disabled="loading || busy" @click="refresh(true)">
+          加载更多操作
+        </button>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.history-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.operation-history-item {
+  display: grid;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+</style>

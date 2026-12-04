@@ -70,6 +70,7 @@ import { copyText } from './markdown'
 import { terminalResumeCommand } from './terminalResume'
 import { loadPreferences, savePreferences } from './preferences'
 import {
+  exportLoadedTranscript,
   mergeLive,
   mergePages,
   recordCount,
@@ -2040,23 +2041,7 @@ async function createdThread(id: string) {
   showToast('会话已创建，请输入消息')
 }
 function exportVisible() {
-  if (
-    !current.value ||
-    !window.confirm('导出当前已加载的会话内容？文件可能含敏感信息，将仅保存在此浏览器的下载目录。')
-  )
-    return
-  const payload = {
-    threadId: current.value.id,
-    title: current.value.title,
-    scope: 'loaded-view',
-    turns: visibleTurns.value,
-  }
-  const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = 'codex-rc-' + current.value.id + '.json'
-  a.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  if (current.value) exportLoadedTranscript(current.value, visibleTurns.value)
 }
 async function send(template?: string) {
   const t = current.value,
