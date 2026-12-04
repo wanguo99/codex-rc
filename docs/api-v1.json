@@ -729,6 +729,19 @@
       "Interrupt": {
         "additionalProperties": false,
         "properties": {
+          "connectionEpoch": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connectionepoch"
+          },
           "expectedTurnId": {
             "maxLength": 128,
             "minLength": 1,
@@ -960,6 +973,19 @@
       "Message": {
         "additionalProperties": false,
         "properties": {
+          "connectionEpoch": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connectionepoch"
+          },
           "expectedTurnId": {
             "anyOf": [
               {

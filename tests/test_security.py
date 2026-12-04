@@ -103,6 +103,36 @@ class SecurityTests(unittest.TestCase):
         self.manager.send_message.assert_awaited_once()
         self.assertEqual(self.owner.get("/api/v1/operations/operation-fixture").json()["state"], "confirmed")
 
+    def test_command_epoch_guard_rejects_stale_and_rechecks_at_send(self):
+        self.manager.send_message = AsyncMock(return_value={"accepted": True})
+        self.manager.interrupt = AsyncMock()
+        path = "/api/v1/threads/fixture"
+        for suffix, fields in (
+            ("/messages", {"text": "fixture"}),
+            ("/interrupt", {"expectedTurnId": "fixture-turn"}),
+        ):
+            response = self.owner.post(
+                path + suffix,
+                json=fields | {"connectionEpoch": "stale-epoch"},
+                headers=HEADERS,
+            )
+            self.assertEqual(response.status_code, 409)
+        self.manager.send_message.assert_not_awaited()
+        self.manager.interrupt.assert_not_awaited()
+
+        async def change_epoch(*args, before_send, **kwargs):
+            self.manager.epoch = "new-fixture-epoch"
+            before_send()
+
+        self.manager.send_message.side_effect = change_epoch
+        response = self.owner.post(
+            path + "/messages",
+            json={"text": "fixture", "connectionEpoch": self.manager.epoch, "operationId": "guard-fixture"},
+            headers=HEADERS,
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(self.owner.get("/api/v1/operations/guard-fixture").json()["state"], "rejected")
+
     def test_unknown_operation_never_replayed(self):
         self.manager.send_message = AsyncMock(side_effect=TimeoutError())
         body = {"text": "fixture", "operationId": "uncertain-fixture"}

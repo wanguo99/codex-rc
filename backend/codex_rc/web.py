@@ -133,12 +133,14 @@ class CreateThread(OperationBody):
 
 
 class Message(OperationBody):
+    connectionEpoch: str | None = Field(default=None, min_length=1, max_length=128)
     text: str = Field(min_length=1, max_length=16000)
     expectedTurnId: str | None = None
     images: list[str] = Field(default_factory=list, max_length=2)
 
 
 class Interrupt(OperationBody):
+    connectionEpoch: str | None = Field(default=None, min_length=1, max_length=128)
     expectedTurnId: str = Field(min_length=1, max_length=128)
 
 
@@ -999,14 +1001,24 @@ def create_app(
     @app.post("/api/v1/threads/{ident}/messages", response_model=OperationResponse)
     @app.post("/api/threads/{ident}/message", response_model=OperationResponse)
     async def message(ident: str, body: Message, request: Request):
-        require_auth(request, "message")
+        identity = require_auth(request, "message")
         thread(ident)
         if not body.text.strip():
             raise HTTPException(400, "请输入消息。")
 
+        def claim():
+            if (
+                manager.epoch != body.connectionEpoch
+                or require_auth(request, "message").device_id != identity.device_id
+            ):
+                raise Conflict("会话连接或身份已变化，请刷新。")
+
         async def send(op):
+            guard = {"before_send": claim} if body.connectionEpoch is not None else {}
+            if guard:
+                claim()
             if not body.images:
-                return await manager.send_message(ident, body.text, body.expectedTurnId, op)
+                return await manager.send_message(ident, body.text, body.expectedTurnId, op, **guard)
             catalog = await usage.models(ident)
             model = thread(ident).summary()["model"]
             available = next((item for item in catalog["items"] if item["model"] == model), None)
@@ -1016,21 +1028,35 @@ def create_app(
                 images = await asyncio.to_thread(image_inputs, body.images)
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from None
-            return await manager.send_message(ident, body.text, body.expectedTurnId, op, images)
+            return await manager.send_message(ident, body.text, body.expectedTurnId, op, images, **guard)
 
         return await execute(request, body, f"message:{ident}", "message", send)
 
     @app.post("/api/v1/threads/{ident}/interrupt", response_model=OperationResponse)
     @app.post("/api/threads/{ident}/interrupt", response_model=OperationResponse)
     async def interrupt(ident: str, body: Interrupt, request: Request):
-        require_auth(request, "message")
+        identity = require_auth(request, "message")
         thread(ident)
+
+        def claim():
+            if (
+                manager.epoch != body.connectionEpoch
+                or require_auth(request, "message").device_id != identity.device_id
+            ):
+                raise Conflict("会话连接或身份已变化，请刷新。")
+
+        async def stop(_op):
+            guard = {"before_send": claim} if body.connectionEpoch is not None else {}
+            if guard:
+                claim()
+            await manager.interrupt(ident, body.expectedTurnId, **guard)
+
         return await execute(
             request,
             body,
             f"interrupt:{ident}",
             "message",
-            lambda op: manager.interrupt(ident, body.expectedTurnId),
+            stop,
         )
 
     @app.post("/api/v1/threads/{ident}/interactions/{key}/responses", response_model=OperationResponse)

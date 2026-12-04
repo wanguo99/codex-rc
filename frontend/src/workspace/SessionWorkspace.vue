@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { WorkspaceReader, PendingIndexSnapshot, WorkspaceEvent } from '../adapters/ports'
 import type { CatalogPage, EnvironmentCatalogResult, EnvironmentSummary } from '../domain/environment'
 import {
@@ -17,6 +17,7 @@ import { transcriptBlocks, recordCount, VIRTUALIZE_AFTER } from '../transcript'
 import { useTranscriptReader } from './transcriptStore'
 import ComposerInput from '../ComposerInput.vue'
 import type { PromptLibrary } from '../promptLibrary'
+import { useCommands } from './commandStore'
 import { useSessionDrafts } from './draftsStore'
 import { recentInputs, extendInputs } from '../composerHistory'
 import { ApiError } from '../api'
@@ -82,6 +83,130 @@ const error = ref('')
 const reader = useTranscriptReader(props.adapter, archived, verified, expire, markSeen)
 const { selected, transcript, chat, error: transcriptError, busy: transcriptBusy } = reader
 const drafts = useSessionDrafts()
+const commands = useCommands(
+  props.adapter,
+  props.identity,
+  selected,
+  archived,
+  verified,
+  schedule,
+  (record) => {
+    if (record.state === 'rejected') {
+      const item = outgoing.value.find((item) => item.id === record.id)
+      if (item?.originalDraft && currentRowScope(item.scope) && !drafts.draft(item.scope))
+        drafts.updateDraft(item.scope.target, item.scope.epoch, item.scope.threadId, item.originalDraft)
+      outgoing.value = outgoing.value.filter((item) => item.id !== record.id)
+    }
+    if (record.state === 'confirmed') {
+      const item = outgoing.value.find((item) => item.id === record.id)
+      if (item && !item.confirmedAt) item.confirmedAt = Date.now()
+    }
+  },
+)
+const {
+  canSend,
+  canInterrupt,
+  blocked: commandBlocked,
+  error: commandError,
+  pending: commandPending,
+  busy: commandBusy,
+} = commands
+type Outgoing = {
+  id: string
+  text: string
+  startedAtMs: number
+  baseline: string[]
+  scope: SessionRef
+  confirmedAt?: number
+  originalDraft?: string
+}
+const outgoing = ref<Outgoing[]>([])
+const messageKeys = () =>
+  (transcript.value?.turns ?? []).flatMap((turn) =>
+    turn.items.map((item) => ({ key: JSON.stringify([turn.id, item.id]), item })),
+  )
+const visibleOutgoing = computed(() =>
+  selected.value && !archived.value
+    ? outgoing.value.filter((item) => rowKey(item.scope) === rowKey(selected.value!))
+    : [],
+)
+watch(transcript, () => {
+  const items = messageKeys()
+  const scope = selected.value
+  if (!scope) return
+  const claimed = new Set<string>()
+  outgoing.value = outgoing.value.filter((preview) => {
+    if (rowKey(preview.scope) !== rowKey(scope)) return true
+    const match = items.find(
+      ({ key, item }) =>
+        !claimed.has(key) &&
+        item.type === 'userMessage' &&
+        (item.clientId?.replaceAll('-', '') === preview.id.replaceAll('-', '') ||
+          (!item.clientId && item.text === preview.text && !preview.baseline.includes(key))),
+    )
+    if (match) claimed.add(match.key)
+    if (!match && preview.confirmedAt && Date.now() - preview.confirmedAt > 30000) {
+      commandError.value = '消息已提交，历史尚未同步，请刷新会话核对。'
+      return false
+    }
+    return !match
+  })
+})
+function send(template?: string) {
+  const scope = selected.value
+  const thread = commands.control.value?.thread
+  const original = draft.value
+  const text = (template ?? original).trim()
+  if (!scope || !thread || !canSend.value || !text || text.length > 16000) return
+  let outgoingId: string | undefined
+  const baseline = messageKeys().map((item) => item.key)
+  const clear = (id: string) => {
+    outgoingId = id
+    outgoing.value = [
+      ...outgoing.value,
+      {
+        id,
+        text,
+        startedAtMs: Date.now(),
+        baseline,
+        scope,
+        ...(template === undefined ? { originalDraft: original } : {}),
+      },
+    ].slice(-100)
+    void nextTick(() => {
+      if (selected.value && rowKey(selected.value) === rowKey(scope) && chat.value)
+        chat.value.scrollTop = chat.value.scrollHeight
+    })
+    if (template === undefined && drafts.draft(scope) === original)
+      drafts.updateDraft(scope.target, scope.epoch, scope.threadId, '')
+  }
+  const restore = () => {
+    outgoing.value = outgoing.value.filter((item) => item.id !== outgoingId)
+    if (!currentRowScope(scope)) return
+    if (template === undefined && !drafts.draft(scope))
+      drafts.updateDraft(scope.target, scope.epoch, scope.threadId, original)
+  }
+  void commands.submit({ kind: 'message', text, expectedTurnId: thread.activeTurnId }, clear, restore)
+}
+function composerKey(event: KeyboardEvent) {
+  if (
+    event.key === 'Enter' &&
+    !event.shiftKey &&
+    !event.isComposing &&
+    !event.repeat &&
+    canSend.value &&
+    draft.value.trim()
+  ) {
+    event.preventDefault()
+    send()
+  }
+}
+function stop() {
+  const turn = commands.control.value?.thread.activeTurnId
+  if (turn && canInterrupt.value && window.confirm('确认停止当前任务？'))
+    void commands.submit({ kind: 'interrupt', expectedTurnId: turn })
+}
+
 const temporaryTemplates = ref<string[]>([])
 const templates = computed({
   get: () => props.promptLibrary?.items.value ?? temporaryTemplates.value,
@@ -391,6 +516,7 @@ function expire() {
   unsubscribe?.()
   prefs.prune([])
   drafts.clear()
+  outgoing.value = []
   emit('expired')
 }
 async function verified(signal: AbortSignal) {
@@ -549,6 +675,12 @@ async function refresh() {
     )
     for (const scope of preferenceScopes)
       authorizedVersions[scope.target] = { epoch: scope.epoch, revision: 0 }
+    outgoing.value = outgoing.value.filter(
+      (item) =>
+        allowed.has(item.scope.target) &&
+        (!authorizedVersions[item.scope.target] ||
+          authorizedVersions[item.scope.target].epoch === item.scope.epoch),
+    )
     drafts.prune(
       authorizedVersions,
       new Set(env.filter((item) => item.manageable).map((item) => item.target)),
@@ -593,7 +725,10 @@ async function refresh() {
     if (chosen) {
       if (!allowed.has(chosen.target) || scopes.get(chosen.target)?.epoch !== chosen.epoch) {
         reader.reset()
-      } else if (current.value) void open(chosen, true)
+      } else if (current.value) {
+        void open(chosen, true)
+        void commands.refresh()
+      }
     }
   } catch (e) {
     if (active && !ctl.signal.aborted) report(e)
@@ -619,6 +754,10 @@ function schedule() {
 function event(event: WorkspaceEvent) {
   if (event.kind === 'versions') {
     versions.value = event.versions
+    outgoing.value = outgoing.value.filter(
+      (item) =>
+        !event.versions[item.scope.target] || event.versions[item.scope.target].epoch === item.scope.epoch,
+    )
     const chosen = selected.value
     if (chosen && event.versions[chosen.target]?.epoch !== chosen.epoch) {
       reader.reset()
@@ -907,6 +1046,11 @@ onBeforeUnmount(() => {
               />
             </TranscriptBlock>
           </template>
+          <ChatItem
+            v-for="item in visibleOutgoing"
+            :key="item.id"
+            :item="{ id: item.id, type: 'userMessage', text: item.text, startedAtMs: item.startedAtMs }"
+          />
         </div>
         <div v-if="selected && !archived" class="reader-composer composer">
           <ComposerInput
@@ -915,12 +1059,42 @@ onBeforeUnmount(() => {
             v-model:templates="templates"
             :template-library="promptLibrary"
             :disabled="false"
-            placeholder="编辑会话草稿"
-            :can-send-template="false"
+            placeholder="输入消息"
+            :can-send-template="canSend"
             :input-history="inputHistory"
             :has-older-inputs="!!transcript?.nextCursor"
             :load-input-history="loadInputHistory"
-          />
+            @keydown="composerKey"
+            @send-template="send"
+          >
+            <template #stop
+              ><button
+                v-if="commands.control.value?.thread.activeTurnId"
+                class="outline"
+                :disabled="!canInterrupt"
+                @click="stop"
+              >
+                停止
+              </button></template
+            >
+            <template #send
+              ><button class="primary send" :disabled="!canSend || !draft.trim()" @click="send()">
+                发送
+              </button></template
+            >
+          </ComposerInput>
+          <p v-if="commandError" class="error" role="alert">{{ commandError }}</p>
+          <div v-if="commandBlocked" class="muted small" role="status">
+            操作结果待核对
+            <button
+              class="outline"
+              :disabled="commandBusy || commands.checking.value"
+              @click="commands.refresh(true)"
+            >
+              核对操作
+            </button>
+            <p v-for="entry in commandPending" :key="entry.id">{{ entry.id }}</p>
+          </div>
         </div>
         <ComposerInput
           v-else-if="promptLibrary"

@@ -1,4 +1,4 @@
-import { bindCentralDevice, request } from '../api'
+import { bindCentralDevice, request, opaqueId } from '../api'
 import { normalizeThread, normalizeHistoryPage, normalizeActivityPage, normalizeItemContent } from '../types'
 import type { components } from '../generated-central-api'
 import { parseVersions, subscribeEvents } from './events'
@@ -7,6 +7,12 @@ import type { CatalogQuery, CatalogPage, EnvironmentCatalogResult } from '../dom
 import type { EnvironmentScope, SessionRef, IdentityContext } from '../domain/scope'
 import type { Organization, PreferenceSnapshot } from '../domain/preferences'
 import { normalizeTagPreferences } from '../sessionTags'
+import {
+  parseOperationState,
+  type CommandControl,
+  type CommandRecord,
+  type SessionCommand,
+} from '../domain/operation'
 import type { HistoryPage } from '../domain/session'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const get = <T>(path: string, signal: AbortSignal) => request<T>('/api/v2' + path, undefined, 'GET', signal)
@@ -184,6 +190,71 @@ export class CentralAdapter implements WorkspaceReader {
     )
     await this.readPendingIndex(ref, signal)
     return normalizeItemContent(page)
+  }
+  async readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl> {
+    const base = targetPath(ref.target)
+    const value = await get<Schema<'ControlView'>>(
+      base + '/threads/' + encodeURIComponent(ref.threadId) + '/control',
+      signal,
+    )
+    if (value.targetId !== ref.target || value.epoch !== ref.epoch || value.thread.id !== ref.threadId)
+      throw new Error('会话连接已变化。')
+    const records = await get<Schema<'OperationList'>>(
+      base + '/operations?' + new URLSearchParams({ threadId: ref.threadId }),
+      signal,
+    )
+    const environments = await this.listEnvironments(signal)
+    return {
+      thread: normalizeThread(value.thread),
+      permitted: environments.some(
+        (env) => env.target === ref.target && env.manageable && env.connection === 'online',
+      ),
+      operations: records.items
+        .filter((item) => item.targetId === ref.target && item.threadId === ref.threadId)
+        .map((item) => ({
+          id: item.operationId,
+          state: parseOperationState(item.state),
+          reviewed: item.reviewed,
+        })),
+    }
+  }
+  async readCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord> {
+    const result = await get<Schema<'OperationView'>>(
+      targetPath(ref.target) + '/operations/' + encodeURIComponent(id),
+      signal,
+    )
+    if (
+      result.targetId !== ref.target ||
+      result.threadId !== ref.threadId ||
+      result.operationId.replaceAll('-', '') !== id.replaceAll('-', '')
+    )
+      throw new Error('操作记录不匹配。')
+    return { id, state: parseOperationState(result.state), reviewed: result.reviewed }
+  }
+  async submitCommand(
+    ref: SessionRef,
+    command: SessionCommand,
+    onId: (id: string) => void,
+  ): Promise<CommandRecord> {
+    const id = opaqueId()
+    onId(id)
+    const { kind, ...fields } = command
+    const result = await request<Schema<'OperationView'>>(
+      '/api/v2' +
+        targetPath(ref.target) +
+        '/threads/' +
+        encodeURIComponent(ref.threadId) +
+        (kind === 'message' ? '/messages' : '/interrupt'),
+      { ...fields, operationId: id, connectionEpoch: ref.epoch },
+    )
+    if (
+      result.targetId !== ref.target ||
+      result.threadId !== ref.threadId ||
+      result.operationId.replaceAll('-', '') !== id.replaceAll('-', '') ||
+      result.action !== kind
+    )
+      throw new Error('操作确认范围不匹配。')
+    return { id, state: parseOperationState(result.state), reviewed: result.reviewed }
   }
   async readPendingIndex(scope: EnvironmentScope, signal: AbortSignal) {
     const response = await get<Schema<'PendingIndex'>>(targetPath(scope.target) + '/pending', signal)

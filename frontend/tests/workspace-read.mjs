@@ -40,6 +40,11 @@ try {
     const writes = []
     const preferenceWrites = []
     let conflict = false
+    const commandRecords = []
+    let loseNext = false
+    let rejectNext = false
+    const echoed = []
+    const commandWrites = []
     const preferences = Object.fromEntries(
       (mode === 'local' ? ['local'] : ['east', 'west']).map((target) => [
         target,
@@ -165,6 +170,70 @@ try {
       } else if (!authenticated) {
         await route.fulfill({ status: 401, json: { detail: 'Not authenticated' } })
         return
+      } else if (path.endsWith('/control')) {
+        const target = path.split('/')[4]
+        json = { targetId: target, epoch: versions[target].epoch, thread: target === 'east' ? a : b }
+      } else if (path.endsWith('/operations')) {
+        json = {
+          items: commandRecords.filter(
+            (op) => op.targetId === path.split('/')[4] && op.threadId === url.searchParams.get('threadId'),
+          ),
+        }
+      } else if (/\/operations\/[^/]+$/.test(path)) {
+        const id = path.split('/').at(-1)
+        const op = commandRecords.find((item) => item.operationId === id)
+        if (!op) {
+          await route.fulfill({ status: 404, json: { detail: 'Fixture unknown' } })
+          return
+        }
+        json = op
+      } else if (req.method() === 'POST' && /\/(messages|interrupt)$/.test(path)) {
+        const target = mode === 'local' ? 'local' : path.split('/')[4]
+        const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
+        const action = path.endsWith('/messages') ? 'message' : 'interrupt'
+        const body = req.postDataJSON()
+        assert.equal(target, mode === 'local' ? 'local' : 'east')
+        assert.equal(id, a.id)
+        assert.equal(body.connectionEpoch, mode === 'local' ? state.epoch : versions.east.epoch)
+        assert.equal(body.expectedTurnId, a.activeTurnId)
+        assert.ok(body.operationId)
+        const op = {
+          targetId: target,
+          threadId: id,
+          operationId: body.operationId,
+          action,
+          state: loseNext ? 'unknown' : rejectNext ? 'rejected' : 'confirmed',
+          reviewed: false,
+          updatedAt: 1,
+          accepted: true,
+        }
+        commandRecords.push(op)
+        commandWrites.push({ action, body })
+        if (rejectNext) {
+          rejectNext = false
+          await route.fulfill({ status: 409, json: { detail: 'Fixture rejected' } })
+          return
+        }
+        if (loseNext) {
+          loseNext = false
+          await route.fulfill({ status: 503, json: { detail: 'Fixture response lost' } })
+          return
+        }
+        if (action === 'message') {
+          echoed.push({
+            id: 'sent-' + body.operationId,
+            type: 'userMessage',
+            text: body.text,
+            clientId: body.operationId,
+            startedAtMs: Date.now(),
+          })
+          a.status = 'active'
+          a.activeTurnId = 'fixture-active'
+        } else {
+          a.status = 'idle'
+          a.activeTurnId = null
+        }
+        json = op
       } else if (path === api + '/prompts') {
         const current = promptLibraries[secondAccount ? 1 : 0]
         if (req.method() === 'PUT') {
@@ -298,6 +367,7 @@ try {
                       text: '最新片段 ' + name + ' ' + i + '。'.repeat(100),
                     })),
                     { id: 'reply', type: 'agentMessage', text: '项目 ' + name + ' 最近消息' },
+                    ...(name === 'A' ? echoed : []),
                   ],
             },
           ],
@@ -529,10 +599,54 @@ try {
         (path) => path === api + '/auth/login' || path.endsWith('/preferences') || path === api + '/prompts',
       ),
     )
+    await page.getByLabel('会话状态').selectOption('all')
+    await page.locator('.reader-row').filter({ hasText: '项目 A' }).click()
+    const sendButton = page.getByRole('button', { name: '发送', exact: true })
+    await page.getByLabel('会话消息输入').fill('合成发送测试')
+    await sendButton.click()
+    await page.getByText('合成发送测试', { exact: true }).waitFor()
+    assert.equal(commandWrites.length, 1)
+    assert.equal(commandWrites[0].body.expectedTurnId, null)
+    await page.getByRole('button', { name: '停止', exact: true }).waitFor()
+    page.once('dialog', (dialog) => dialog.accept())
+    await page.getByRole('button', { name: '停止', exact: true }).click()
+    await page.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'detached' })
+    assert.equal(commandWrites.length, 2)
+    assert.equal(commandWrites[1].body.expectedTurnId, 'fixture-active')
+    loseNext = true
+    await page.getByLabel('会话消息输入').fill('合成未知结果')
+    await sendButton.click()
+    await page.getByRole('button', { name: '核对操作', exact: true }).waitFor()
+    assert.equal(commandWrites.length, 3)
+    assert.ok(await sendButton.isDisabled())
+    await page.getByRole('button', { name: '核对操作', exact: true }).click()
+    assert.equal(commandWrites.length, 3)
+    commandRecords.at(-1).state = 'confirmed'
+    await page.getByRole('button', { name: '核对操作', exact: true }).waitFor({ state: 'detached' })
+    assert.equal(commandWrites.length, 3)
+    assert.equal(await page.getByText('合成发送测试', { exact: true }).count(), 1)
+    rejectNext = true
+    await page.getByLabel('会话消息输入').fill('合成拒绝恢复草稿')
+    const denied = page.waitForResponse(
+      (response) => new URL(response.url()).pathname.endsWith('/messages') && response.status() === 409,
+    )
+    await sendButton.click()
+    await denied
+    await page.waitForFunction(
+      () => document.querySelector('textarea[aria-label="会话消息输入"]').value === '合成拒绝恢复草稿',
+    )
+    assert.equal(commandWrites.length, 4)
+    assert.equal(await page.getByText('合成拒绝恢复草稿', { exact: true }).count(), 0)
+
     await page.getByRole('button', { name: '退出登录' }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
     assert.deepEqual(
-      writes.filter((path) => !path.endsWith('/preferences') && path !== api + '/prompts'),
+      writes.filter(
+        (path) =>
+          !path.endsWith('/preferences') &&
+          path !== api + '/prompts' &&
+          !/\/(messages|interrupt)$/.test(path),
+      ),
       [api + '/auth/login', api + '/auth/logout'],
     )
     secondAccount = true

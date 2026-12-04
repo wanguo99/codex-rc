@@ -1107,6 +1107,8 @@ export interface components {
     }
     /** Interrupt */
     Interrupt: {
+      /** Connectionepoch */
+      connectionEpoch?: string | null
       /** Expectedturnid */
       expectedTurnId: string
       /** Operationid */
@@ -1181,6 +1183,8 @@ export interface components {
     }
     /** Message */
     Message: {
+      /** Connectionepoch */
+      connectionEpoch?: string | null
       /** Expectedturnid */
       expectedTurnId?: string | null
       /** Images */

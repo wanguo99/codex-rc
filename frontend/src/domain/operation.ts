@@ -13,3 +13,24 @@ export function operationBlocked(
     )
   )
 }
+
+export type SessionCommand =
+  | { kind: 'message'; text: string; expectedTurnId: string | null }
+  | { kind: 'interrupt'; expectedTurnId: string }
+
+export type CommandRecord = { id: string; state: OperationState; reviewed?: boolean }
+export type CommandControl = {
+  thread: import('./session').ThreadSummary
+  permitted: boolean
+  operations: CommandRecord[]
+}
+export function parseOperationState(value: unknown): OperationState {
+  if (
+    value === 'confirmed' ||
+    value === 'rejected' ||
+    value === 'submitting' ||
+    value === 'awaiting_confirmation'
+  )
+    return value
+  return 'unknown'
+}

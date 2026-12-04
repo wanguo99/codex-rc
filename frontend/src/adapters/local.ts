@@ -1,4 +1,4 @@
-import { ApiError, request, setOperationScope } from '../api'
+import { ApiError, request, setOperationScope, outstandingOperations, releaseOperation } from '../api'
 import {
   normalizeState,
   normalizeThread,
@@ -13,6 +13,12 @@ import type { CatalogQuery, CatalogPage } from '../domain/environment'
 import type { EnvironmentScope, SessionRef, IdentityContext } from '../domain/scope'
 import { emptyOrganization, type Organization, type PreferenceSnapshot } from '../domain/preferences'
 import { normalizeTagPreferences } from '../sessionTags'
+import {
+  parseOperationState,
+  type CommandControl,
+  type CommandRecord,
+  type SessionCommand,
+} from '../domain/operation'
 import type { HistoryPage } from '../domain/session'
 
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
@@ -242,6 +248,60 @@ export class LocalAdapter implements WorkspaceReader {
     const state = await this.state(signal)
     if (!state.connected || state.epoch !== ref.epoch) throw new Error('会话连接已变化。')
     return normalizeItemContent(page)
+  }
+  async readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl> {
+    check(ref)
+    const auth = await get<Schema<'SessionResponse'>>('/auth/session', signal)
+    const state = await this.state(signal)
+    const thread = state.threads.find((item) => item.id === ref.threadId)
+    if (!state.connected || state.epoch !== ref.epoch || !thread) throw new Error('会话连接已变化。')
+    const base = '/api/v1/threads/' + encodeURIComponent(ref.threadId)
+    const operations = await Promise.all(
+      outstandingOperations()
+        .filter((item) => item.path === base + '/messages' || item.path === base + '/interrupt')
+        .map(async (item) => {
+          try {
+            const result = await this.readCommand(ref, item.id, signal)
+            if (result.state === 'confirmed' || result.state === 'rejected')
+              releaseOperation(item.path, item.id)
+            return result
+          } catch {
+            return { id: item.id, state: 'unknown' as const }
+          }
+        }),
+    )
+    return {
+      thread,
+      permitted: auth.authenticated && !auth.mustChangePassword && !!auth.permissions?.includes('message'),
+      operations,
+    }
+  }
+  async readCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord> {
+    check(ref)
+    const value = await get<Schema<'OperationStatus'>>('/operations/' + encodeURIComponent(id), signal)
+    if (value.operationId !== id) throw new Error('操作记录不匹配。')
+    return { id, state: parseOperationState(value.state) }
+  }
+  async submitCommand(
+    ref: SessionRef,
+    command: SessionCommand,
+    onId: (id: string) => void,
+  ): Promise<CommandRecord> {
+    check(ref)
+    const path =
+      '/api/v1/threads/' +
+      encodeURIComponent(ref.threadId) +
+      (command.kind === 'message' ? '/messages' : '/interrupt')
+    if (outstandingOperations().some((item) => item.path === path)) throw new Error('请先核对原操作。')
+    const { kind: _, ...fields } = command
+    const result = await request<Schema<'OperationResponse'>>(
+      path,
+      { ...fields, connectionEpoch: ref.epoch },
+      'POST',
+      undefined,
+      onId,
+    )
+    return { id: result.operationId, state: parseOperationState(result.state) }
   }
   async readPendingIndex(scope: EnvironmentScope, signal: AbortSignal) {
     check(scope)
