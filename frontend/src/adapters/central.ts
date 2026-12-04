@@ -1,4 +1,4 @@
-import { bindCentralDevice, request, opaqueId } from '../api'
+import { ApiError, bindCentralDevice, request, opaqueId } from '../api'
 import {
   normalizeThread,
   normalizeHistoryPage,
@@ -181,22 +181,55 @@ export class CentralAdapter implements WorkspaceAdapter {
       }
     })
   }
+  private async targetPage(target: string, query: CatalogQuery, cursor: string | null, signal: AbortSignal) {
+    const params = new URLSearchParams({ search: query.search, archived: String(query.archived) })
+    if (cursor !== null) params.set('cursor', cursor)
+    const page = await get<Schema<'TargetPage'>>(targetPath(target) + '/threads?' + params, signal)
+    if (page.targetId !== target || !page.epoch) throw new Error('会话连接已变化。')
+    return {
+      target,
+      epoch: page.epoch,
+      rows: page.threads.map(normalizeThread),
+      nextCursor: page.nextCursor ?? null,
+      loadedIds: page.loadedIds,
+      loadedComplete: page.loadedComplete,
+    }
+  }
+  async loadInitialCatalog(
+    targets: string[],
+    query: CatalogQuery,
+    signal: AbortSignal,
+    ready: (page: CatalogPage) => Promise<void>,
+  ): Promise<EnvironmentCatalogResult[]> {
+    const queue = targets.values()
+    const results: EnvironmentCatalogResult[] = []
+    const read = async () => {
+      for (const target of queue) {
+        signal.throwIfAborted()
+        let page: CatalogPage
+        try {
+          page = await this.targetPage(target, query, null, signal)
+        } catch (error) {
+          if (signal.aborted || (error instanceof ApiError && error.status === 401)) throw error
+          results.push({ target, kind: 'unavailable' })
+          continue
+        }
+        await ready(page)
+        results.push({ kind: 'ready', page })
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(3, targets.length) }, read))
+    return results
+  }
   async readCatalogPage(
     scope: EnvironmentScope,
     query: CatalogQuery,
     cursor: string,
     signal: AbortSignal,
   ): Promise<CatalogPage> {
-    const params = new URLSearchParams({ search: query.search, archived: String(query.archived), cursor })
-    const page = await get<Schema<'TargetPage'>>(targetPath(scope.target) + '/threads?' + params, signal)
-    if (page.targetId !== scope.target || page.epoch !== scope.epoch) throw new Error('会话连接已变化。')
-    return {
-      ...scope,
-      rows: page.threads.map(normalizeThread),
-      nextCursor: page.nextCursor ?? null,
-      loadedIds: page.loadedIds,
-      loadedComplete: page.loadedComplete,
-    }
+    const page = await this.targetPage(scope.target, query, cursor, signal)
+    if (page.epoch !== scope.epoch) throw new Error('会话连接已变化。')
+    return page
   }
   async readLifecyclePermissions(scope: EnvironmentScope, signal: AbortSignal) {
     const environments = await this.listEnvironments(signal)

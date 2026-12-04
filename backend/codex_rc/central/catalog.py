@@ -172,96 +172,127 @@ def install_catalog_routes(app, connections, require, key):
         finally:
             budget.release(owner.user_id, target)
 
+    in_flight = {}
+    readers = {}
+
     async def page(owner, target, cursor, search, archived):
         async with read(owner, target) as entry:
-            m = entry.manager
-            scoped = ScopedCursor(
-                key, (owner.workspace_id, owner.user_id, target, m.epoch, "threads", search, archived)
+            manager = entry.manager
+            scope = (
+                owner.workspace_id,
+                owner.user_id,
+                target,
+                manager.epoch,
+                manager.revision,
+                cursor,
+                search,
+                archived,
             )
-            data = await m.saved_threads(scoped.unpack(cursor), search, archived=archived, catalog=True)
-            created = set()
-            if not archived and cursor is None:
-                existing = {row["id"] for row in data["threads"]}
-                needle = search.casefold()
-                fresh = sorted(
-                    (m.states[ident].summary() for ident in m.created_here if m.current_created(ident)),
-                    key=lambda row: (-row["updatedAt"], row["id"]),
-                )
-                for row in fresh[:100]:
-                    if needle and needle not in row["title"].casefold() and needle != row["id"].casefold():
-                        continue
-                    if row["id"] not in existing:
-                        data["threads"].insert(0, row)
-                        created.add(row["id"])
-            # Status in the indexed historical catalog alone cannot establish
-            # liveness. Intersect the loaded IDs with this owner's returned page.
-            eligible = {row["id"] for row in data["threads"]}
-            loaded = set(created)
-            anchor = None
-            seen = set()
-            for _ in range(16):
-                if archived or not eligible - loaded:
-                    break
-                live = await entry.rpc.call("thread/loaded/list", {"cursor": anchor, "limit": 100})
-                ids = live.get("data")
-                if not isinstance(ids, list) or any(not isinstance(i, str) for i in ids):
-                    raise Conflict("活动会话目录异常。")
-                loaded.update(eligible.intersection(ids))
-                anchor = live.get("nextCursor")
-                if not anchor:
-                    break
-                if anchor in seen:
-                    raise Conflict("活动会话分页异常。")
-                seen.add(anchor)
-            for row in data["threads"]:
-                if row["id"] not in loaded:
+            task = in_flight.get(scope)
+            if task is None:
+                task = asyncio.create_task(project(entry, owner, target, cursor, search, archived))
+                in_flight[scope] = task
+            # Each reader retains its own authorization, read budget and deadline.
+            # When the last reader leaves, stop any remaining native reads.
+            readers[task] = readers.get(task, 0) + 1
+            try:
+                return await asyncio.shield(task)
+            finally:
+                readers[task] -= 1
+                if not readers[task]:
+                    del readers[task]
+                    in_flight.pop(scope, None)
+                    if not task.done():
+                        task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+
+    async def project(entry, owner, target, cursor, search, archived):
+        m = entry.manager
+        scoped = ScopedCursor(
+            key, (owner.workspace_id, owner.user_id, target, m.epoch, "threads", search, archived)
+        )
+        data = await m.saved_threads(scoped.unpack(cursor), search, archived=archived, catalog=True)
+        created = set()
+        if not archived and cursor is None:
+            existing = {row["id"] for row in data["threads"]}
+            needle = search.casefold()
+            fresh = sorted(
+                (m.states[ident].summary() for ident in m.created_here if m.current_created(ident)),
+                key=lambda row: (-row["updatedAt"], row["id"]),
+            )
+            for row in fresh[:100]:
+                if needle and needle not in row["title"].casefold() and needle != row["id"].casefold():
                     continue
-                try:
-                    result = await entry.rpc.call(
-                        "thread/read", {"threadId": row["id"], "includeTurns": False}
-                    )
-                except RpcError:
-                    continue
-                meta = result.get("thread", {})
-                if meta.get("id") == row["id"] and m.eligible(meta):
-                    snapshot = ThreadState(row["id"], meta).summary()
-                    for field in ("status", "flags", "needsAttention", "model", "modelProvider"):
-                        row[field] = snapshot[field]
-                    attached = m.states.get(row["id"])
-                    if attached and attached.attached and snapshot["status"] != "notLoaded":
-                        # The verified live request lifecycle overrides the
-                        # passive catalog; native status flags can lag a reply.
-                        live = attached.summary()
-                        for field in (
-                            "pendingCount",
-                            "pendingKeys",
-                            "pendingUncertain",
-                            "attached",
-                            "model",
-                            "modelProvider",
-                            "reasoningEffort",
-                            "serviceTier",
-                            "permissionProfile",
-                            "actualModel",
-                            "tokenUsage",
-                            "contextRemainingPercent",
-                            "lastMessageAt",
-                            "lastInputAt",
-                            "lastMessage",
-                            "lastAgentVersion",
-                        ):
-                            row[field] = live[field]
-                        row["needsAttention"] = snapshot["needsAttention"] or live["needsAttention"]
-                    if snapshot["status"] == "notLoaded":
-                        loaded.discard(row["id"])
-            return {
-                **data,
-                "targetId": target,
-                "epoch": m.epoch,
-                "nextCursor": scoped.pack(data["nextCursor"]),
-                "loadedIds": sorted(loaded),
-                "loadedComplete": not anchor or eligible.issubset(loaded),
-            }
+                if row["id"] not in existing:
+                    data["threads"].insert(0, row)
+                    created.add(row["id"])
+        # Status in the indexed historical catalog alone cannot establish
+        # liveness. Intersect the loaded IDs with this owner's returned page.
+        eligible = {row["id"] for row in data["threads"]}
+        loaded = set(created)
+        anchor = None
+        seen = set()
+        for _ in range(16):
+            if archived or not eligible - loaded:
+                break
+            live = await entry.rpc.call("thread/loaded/list", {"cursor": anchor, "limit": 100})
+            ids = live.get("data")
+            if not isinstance(ids, list) or any(not isinstance(i, str) for i in ids):
+                raise Conflict("活动会话目录异常。")
+            loaded.update(eligible.intersection(ids))
+            anchor = live.get("nextCursor")
+            if not anchor:
+                break
+            if anchor in seen:
+                raise Conflict("活动会话分页异常。")
+            seen.add(anchor)
+        for row in data["threads"]:
+            if row["id"] not in loaded:
+                continue
+            try:
+                result = await entry.rpc.call("thread/read", {"threadId": row["id"], "includeTurns": False})
+            except RpcError:
+                continue
+            meta = result.get("thread", {})
+            if meta.get("id") == row["id"] and m.eligible(meta):
+                snapshot = ThreadState(row["id"], meta).summary()
+                for field in ("status", "flags", "needsAttention", "model", "modelProvider"):
+                    row[field] = snapshot[field]
+                attached = m.states.get(row["id"])
+                if attached and attached.attached and snapshot["status"] != "notLoaded":
+                    # The verified live request lifecycle overrides the
+                    # passive catalog; native status flags can lag a reply.
+                    live = attached.summary()
+                    for field in (
+                        "pendingCount",
+                        "pendingKeys",
+                        "pendingUncertain",
+                        "attached",
+                        "model",
+                        "modelProvider",
+                        "reasoningEffort",
+                        "serviceTier",
+                        "permissionProfile",
+                        "actualModel",
+                        "tokenUsage",
+                        "contextRemainingPercent",
+                        "lastMessageAt",
+                        "lastInputAt",
+                        "lastMessage",
+                        "lastAgentVersion",
+                    ):
+                        row[field] = live[field]
+                    row["needsAttention"] = snapshot["needsAttention"] or live["needsAttention"]
+                if snapshot["status"] == "notLoaded":
+                    loaded.discard(row["id"])
+        return {
+            **data,
+            "targetId": target,
+            "epoch": m.epoch,
+            "nextCursor": scoped.pack(data["nextCursor"]),
+            "loadedIds": sorted(loaded),
+            "loadedComplete": not anchor or eligible.issubset(loaded),
+        }
 
     @app.get("/api/v2/targets/{target_id}/threads", response_model=TargetPage)
     async def threads(
@@ -557,8 +588,62 @@ def install_catalog_routes(app, connections, require, key):
             return await entry.usage.limits()
 
 
+class OwnerEvents:
+    """Coalesce native version changes once per active owner and workspace."""
+
+    def __init__(self, connections, owner):
+        self.connections = connections
+        self.owner = (owner.user_id, owner.workspace_id)
+        self.listeners = set()
+        self.ready = asyncio.Event()
+        self.changed = asyncio.Queue(maxsize=1)
+        self.versions = {}
+        self.task = asyncio.create_task(self.run())
+
+    async def run(self):
+        subscribed = set()
+        try:
+            while True:
+                entries = [
+                    entry
+                    for entry in self.connections.active.values()
+                    if (entry.owner.user_id, entry.owner.workspace_id) == self.owner
+                    and entry.online
+                    and entry.manager.synchronized
+                    and not entry.rpc.closed.is_set()
+                ]
+                managers = {entry.manager for entry in entries}
+                for m in subscribed - managers:
+                    m.watchers.discard(self.changed)
+                for m in managers - subscribed:
+                    m.watchers.add(self.changed)
+                subscribed = managers
+                self.versions = {
+                    entry.target: {
+                        "epoch": entry.manager.epoch,
+                        "revision": entry.manager.last_seq,
+                        "catalogRevision": entry.manager.catalog_revision,
+                        "preferencesRevision": entry.manager.preferences_revision,
+                    }
+                    for entry in entries
+                }
+                self.ready.set()
+                for listener in self.listeners:
+                    listener.set()
+                try:
+                    async with asyncio.timeout(2):
+                        await self.changed.get()
+                    await asyncio.sleep(0.05)
+                except TimeoutError:
+                    pass
+        finally:
+            for m in subscribed:
+                m.watchers.discard(self.changed)
+
+
 def install_catalog_events(app, connections, auth, cookie, origins):
     """Coalesced target invalidations. Browser reads each private HTTP view afresh."""
+    feeds = {}
     watchers = {}
     user_watchers = {}
     app.state.central_user_watchers = user_watchers
@@ -585,35 +670,44 @@ def install_catalog_events(app, connections, auth, cookie, origins):
             return
         watchers[device] = watchers.get(device, 0) + 1
         user_watchers[user_id] = user_watchers.get(user_id, 0) + 1
-        incoming = None
+        group = (user_id, owner.workspace_id)
+        feed = feeds.get(group)
+        if feed is None:
+            feed = feeds[group] = OwnerEvents(connections, owner)
+        wake = asyncio.Event()
+        feed.listeners.add(wake)
+        incoming = waiting = None
         try:
             await ws.accept(subprotocol="codex-rc-v2" if protocols else None)
             incoming = asyncio.create_task(ws.receive())
             previous = None
+            await feed.ready.wait()
             while True:
                 current_identity = auth.identity(token)
                 if not current_identity or auth.requires_password_change(current_identity):
                     await ws.close(code=1008)
                     break
                 current = {}
-                for entry in tuple(connections.active.values()):
-                    if entry.owner.user_id != owner.user_id or not entry.online:
-                        continue
-                    try:
-                        with connections.registry.repo.db() as db:
-                            connections.registry.require_active(db, owner)
-                            connections.registry.owned(db, owner, entry.target)
-                        connections.permitted(entry)
-                    except (PermissionError, KeyError):
-                        continue
-                    if entry.rpc.closed.is_set() or not entry.manager.synchronized:
-                        continue
-                    current[entry.target] = {
-                        "epoch": entry.manager.epoch,
-                        "revision": entry.manager.last_seq,
-                        "catalogRevision": entry.manager.catalog_revision,
-                        "preferencesRevision": entry.manager.preferences_revision,
-                    }
+                # Shared versions contain no private transcript. Recheck object and device
+                # authorization on this stream immediately before each delivery.
+                with connections.registry.repo.db() as db:
+                    connections.registry.require_active(db, current_identity)
+                    for target, version in feed.versions.items():
+                        entry = connections.active.get(target)
+                        if (
+                            not entry
+                            or not entry.online
+                            or entry.manager.epoch != version["epoch"]
+                            or not entry.manager.synchronized
+                            or entry.rpc.closed.is_set()
+                        ):
+                            continue
+                        try:
+                            connections.registry.owned(db, current_identity, target)
+                            connections.permitted(entry)
+                        except (PermissionError, KeyError):
+                            continue
+                        current[target] = version
                 if current != previous:
                     async with asyncio.timeout(5):
                         await ws.send_json(
@@ -624,16 +718,29 @@ def install_catalog_events(app, connections, auth, cookie, origins):
                             }
                         )
                     previous = current
-                if (await asyncio.wait({incoming}, timeout=2))[0]:
+                waiting = asyncio.create_task(wake.wait())
+                done, _ = await asyncio.wait(
+                    {incoming, waiting}, timeout=2, return_when=asyncio.FIRST_COMPLETED
+                )
+                waiting.cancel()
+                await asyncio.gather(waiting, return_exceptions=True)
+                waiting = None
+                wake.clear()
+                if incoming in done:
                     break
-                # A renewed identity keeps the same device but a new recent-auth time.
-                owner = auth.identity(token)
-                if owner is None:
-                    await ws.close(code=1008)
-                    break
+        except PermissionError:
+            await ws.close(code=1008)
         except (WebSocketDisconnect, TimeoutError, OSError):
             pass
         finally:
+            if waiting:
+                waiting.cancel()
+                await asyncio.gather(waiting, return_exceptions=True)
+            feed.listeners.discard(wake)
+            if not feed.listeners:
+                feeds.pop(group, None)
+                feed.task.cancel()
+                await asyncio.gather(feed.task, return_exceptions=True)
             if incoming:
                 incoming.cancel()
                 await asyncio.gather(incoming, return_exceptions=True)

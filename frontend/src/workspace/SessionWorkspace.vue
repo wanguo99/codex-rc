@@ -1563,7 +1563,7 @@ function closeInlineInteraction() {
   if (row) for (const key of row.pendingKeys) inlinePresented.add(pendingIdentity(row, key))
   schedule()
 }
-function interactionConnected(row: SessionRef) {
+function interactionConnected(row: EnvironmentScope) {
   return (
     environments.value.some(
       (env) => env.target === row.target && env.manageable && env.connection === 'online',
@@ -1613,6 +1613,7 @@ function label(target: string) {
 function expire() {
   if (!active) return
   active = false
+  for (const ctl of pendingReads.values()) ctl.abort()
   refreshScope?.abort()
   reader.reset()
   unsubscribe?.()
@@ -1725,17 +1726,32 @@ async function refresh() {
     requested.search === catalogQuery.value.search && requested.archived === catalogQuery.value.archived
   try {
     if (!(await verified(ctl.signal))) return
-    const env = await props.adapter.listEnvironments(ctl.signal)
+    let env = await props.adapter.listEnvironments(ctl.signal)
     if (!active || ctl.signal.aborted) return
     const allowed = new Set(env.filter((e) => e.manageable && e.connection === 'online').map((e) => e.target))
     const deniedTargets = new Set<string>()
     let catalogError = ''
     let data: EnvironmentCatalogResult[]
+    const progressive = !environmentLoaded.value && allowed.size > 1 && props.adapter.loadInitialCatalog
+    const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)])
     try {
-      data = await props.adapter.loadCatalog(
-        requested,
-        AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)]),
-      )
+      if (progressive) {
+        data = await progressive.call(props.adapter, [...allowed], requested, signal, async (page) => {
+          if (!active || !queryStillCurrent() || !(await verified(signal)) || !queryStillCurrent()) return
+          if (versions.value && versions.value[page.target]?.epoch !== page.epoch) return
+          environments.value = env
+          catalog.value = [
+            ...catalog.value.filter((r) => r.kind !== 'ready' || r.page.target !== page.target),
+            { kind: 'ready', page: { ...page, nextCursor: null } },
+          ]
+          loading.value = false
+        })
+        env = await props.adapter.listEnvironments(signal)
+        const live = new Set(
+          env.filter((e) => e.manageable && e.connection === 'online').map((e) => e.target),
+        )
+        for (const target of allowed) if (!live.has(target)) allowed.delete(target)
+      } else data = await props.adapter.loadCatalog(requested, signal)
     } catch (e) {
       if (ctl.signal.aborted) return
       if (e instanceof ApiError && [401, 403].includes(e.status)) throw e
@@ -1801,7 +1817,10 @@ async function refresh() {
     if (!active || ctl.signal.aborted || !queryStillCurrent() || !(await verified(ctl.signal))) return
     if (!active || ctl.signal.aborted || !queryStillCurrent()) return
     indexes.forEach((result, index) => {
-      if (result.status === 'rejected' && result.reason instanceof ApiError && result.reason.status === 403)
+      if (
+        result.status === 'rejected' &&
+        (progressive || (result.reason instanceof ApiError && [403, 404].includes(result.reason.status)))
+      )
         deniedTargets.add(indexedScopes[index].target)
     })
     for (const target of deniedTargets) {
@@ -1866,15 +1885,23 @@ async function refresh() {
       const version = versions.value?.[scope.target]
       if (versions.value && version?.epoch !== scope.epoch) return []
       const result = indexes[index]
+      const previous = pending.value.find(
+        (item) => item.target === scope.target && item.epoch === scope.epoch,
+      )
+      if (
+        result.status === 'fulfilled' &&
+        result.value.complete &&
+        previous?.complete &&
+        previous.revision > result.value.revision &&
+        (!version || previous.revision >= version.revision)
+      )
+        return [previous]
       if (
         result.status === 'fulfilled' &&
         result.value.complete &&
         (!version || result.value.revision >= version.revision)
       )
         return [result.value]
-      const previous = pending.value.find(
-        (item) => item.target === scope.target && item.epoch === scope.epoch,
-      )
       return previous ? [{ ...previous, complete: false }] : []
     })
     error.value = [
@@ -1933,8 +1960,40 @@ function schedule() {
     void refresh()
   }, 250)
 }
+const pendingReads = new Map<string, AbortController>()
+async function refreshChangedPending(scope: EnvironmentScope) {
+  if (pendingReads.has(scope.target) || pendingReads.size >= 3) return
+  const ctl = new AbortController()
+  pendingReads.set(scope.target, ctl)
+  const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)])
+  try {
+    const index = await props.adapter.readPendingIndex(scope, signal)
+    if (!(await verified(signal))) return
+    const version = versions.value?.[scope.target]
+    if (!version || version.epoch !== scope.epoch || version.revision > index.revision || !index.complete)
+      return
+    if (pendingDeniedTargets.value.has(scope.target) || !interactionConnected(scope)) return
+    const existing = pending.value.find((item) => item.target === scope.target)
+    if (existing && existing.epoch === scope.epoch && existing.revision > index.revision) return
+    pending.value = [...pending.value.filter((item) => item.target !== scope.target), index]
+  } catch (error) {
+    if (!active || signal.aborted) return
+    if (error instanceof ApiError && error.status === 401) expire()
+    else if (
+      error instanceof ApiError &&
+      [403, 404].includes(error.status) &&
+      versions.value?.[scope.target]?.epoch === scope.epoch
+    ) {
+      pendingDeniedTargets.value.add(scope.target)
+      pending.value = pending.value.filter((item) => item.target !== scope.target)
+    }
+  } finally {
+    pendingReads.delete(scope.target)
+  }
+}
 function event(event: WorkspaceEvent) {
   if (event.kind === 'versions') {
+    const previous = versions.value
     versions.value = event.versions
     outgoing.value = outgoing.value.filter(
       (item) =>
@@ -1958,7 +2017,17 @@ function event(event: WorkspaceEvent) {
     }))
     prefs.prune(scopes)
     usage.prune(scopes)
+    for (const scope of scopes) {
+      const before = previous?.[scope.target]
+      if (
+        before?.epoch === scope.epoch &&
+        before.revision < event.versions[scope.target].revision &&
+        interactionConnected(scope)
+      )
+        void refreshChangedPending(scope)
+    }
   } else {
+    for (const ctl of pendingReads.values()) ctl.abort()
     versions.value = null
     usage.disconnected()
     pending.value = pending.value.map((index) => ({ ...index, complete: false }))
@@ -1993,6 +2062,7 @@ onBeforeUnmount(() => {
   window.visualViewport?.removeEventListener('scroll', updateViewport)
   cancelAnimationFrame(viewportFrame)
   active = false
+  for (const ctl of pendingReads.values()) ctl.abort()
   refreshScope?.abort()
   usage.prune([])
   reader.reset()

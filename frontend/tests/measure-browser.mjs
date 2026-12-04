@@ -25,6 +25,20 @@ try {
       ])
       const page = await context.newPage()
       await page.goto(config.origin, { waitUntil: 'commit' })
+      const slowReady = config.slowTargetMs
+        ? page.waitForFunction(
+            () => {
+              if (
+                [...document.querySelectorAll('.thread-row')].some((el) =>
+                  el.textContent.includes('synthetic-target-0-1'),
+                )
+              )
+                return performance.now()
+            },
+            null,
+            { timeout: 20000 },
+          )
+        : null
       const catalog = await page.waitForFunction(
         () => {
           const row = [...document.querySelectorAll('.thread-row')].find(
@@ -52,7 +66,12 @@ try {
       const approvalMs = (await banner.jsonValue()) - injectedAt
       assert.ok(approvalMs >= 0)
       process.stdout.write(
-        JSON.stringify({ catalogMs: await catalog.jsonValue(), approvalMs, engine }) + '\n',
+        JSON.stringify({
+          catalogMs: await catalog.jsonValue(),
+          slowReadyMs: slowReady ? await (await slowReady).jsonValue() : null,
+          approvalMs,
+          engine,
+        }) + '\n',
       )
       await read()
     } finally {

@@ -114,6 +114,12 @@ export interface WorkspaceReadPort {
   listEnvironments(signal: AbortSignal): Promise<EnvironmentSummary[]>
   scanCatalog(scope: EnvironmentScope): Promise<void>
   loadCatalog(query: CatalogQuery, signal: AbortSignal): Promise<EnvironmentCatalogResult[]>
+  loadInitialCatalog?(
+    targets: string[],
+    query: CatalogQuery,
+    signal: AbortSignal,
+    ready: (page: CatalogPage) => Promise<void>,
+  ): Promise<EnvironmentCatalogResult[]>
   readCatalogPage(
     scope: EnvironmentScope,
     query: CatalogQuery,

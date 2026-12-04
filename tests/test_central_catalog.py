@@ -354,6 +354,80 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("hostname", owner.text)
         self.assertNotIn("socketPath", owner.text)
 
+    async def test_concurrent_devices_share_only_the_inflight_catalog_and_cancel_independently(self):
+        target = self.ids[0]
+        path = f"/api/v2/targets/{target}/threads"
+        token = "second-fixture-device"
+        self.app.state.repository.issue(
+            self.identity.user_id, "hash", self.app.state.auth.digest(token), time() + 600
+        )
+        wire = self.wires["alpha"]
+        wire.calls.clear()
+        wire.pause_catalog = asyncio.Event()
+        async with httpx.AsyncClient(
+            base_url=self.origin,
+            transport=httpx.ASGITransport(app=self.app),
+            headers={"origin": self.origin},
+            cookies={COOKIE: token},
+        ) as other_device:
+            first = asyncio.create_task(self.a.get(path))
+            second = asyncio.create_task(other_device.get(path))
+            try:
+                async with asyncio.timeout(2):
+                    while self.app.state.read_budget.targets.get(target) != 2 or not wire.calls:
+                        await asyncio.sleep(0)
+                self.assertEqual((await self.b.get(path)).status_code, 404)
+                first.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await first
+                self.assertEqual(self.app.state.read_budget.targets[target], 1)
+            finally:
+                wire.pause_catalog.set()
+                await asyncio.gather(first, second, return_exceptions=True)
+            self.assertEqual(second.result().json()["threads"][0]["title"], "alpha")
+            self.assertEqual(sum(method == "thread/list" for method, _ in wire.calls), 1)
+            self.assertEqual((await self.a.get(path)).status_code, 200)
+            self.assertEqual(sum(method == "thread/list" for method, _ in wire.calls), 2)
+            self.assertFalse(self.app.state.read_budget.targets)
+            wire.pause_catalog.clear()
+            first = asyncio.create_task(self.a.get(path))
+            second = asyncio.create_task(other_device.get(path))
+            try:
+                async with asyncio.timeout(2):
+                    while self.app.state.read_budget.targets.get(target) != 2:
+                        await asyncio.sleep(0)
+                device = self.app.state.auth.identity(token)
+                self.app.state.repository.revoke(device.user_id, device.device_id)
+            finally:
+                wire.pause_catalog.set()
+                await asyncio.gather(first, second, return_exceptions=True)
+            self.assertEqual(first.result().status_code, 200)
+            self.assertEqual(second.result().status_code, 403)
+            self.assertNotIn("alpha", second.result().text)
+            self.assertEqual(sum(method == "thread/list" for method, _ in wire.calls), 3)
+            self.assertFalse(self.app.state.read_budget.targets)
+
+    async def test_owner_feed_delivers_native_changes_to_each_listener(self):
+        from codex_rc.central.catalog import OwnerEvents
+
+        target = self.ids[0]
+        manager = self.runtime.active[target].manager
+        feed = OwnerEvents(self.runtime, self.identity)
+        listeners = [asyncio.Event(), asyncio.Event()]
+        feed.listeners.update(listeners)
+        try:
+            await asyncio.wait_for(feed.ready.wait(), 1)
+            for event in listeners:
+                event.clear()
+            self.assertIn(feed.changed, manager.watchers)
+            manager.catalog_changed()
+            await asyncio.wait_for(asyncio.gather(*(event.wait() for event in listeners)), 1)
+            self.assertEqual(feed.versions[target]["catalogRevision"], manager.catalog_revision)
+        finally:
+            feed.task.cancel()
+            await asyncio.gather(feed.task, return_exceptions=True)
+        self.assertNotIn(feed.changed, manager.watchers)
+
     async def test_aggregate_same_thread_ids_scoped_cursors_and_history(self):
         paths = ["/api/v2/targets/" + t for t in self.ids]
         result = await self.a.get("/api/v2/threads")

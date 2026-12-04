@@ -956,7 +956,12 @@ try {
         }
       else if (mode === 'central' && path === api + '/targets')
         json = { items: secondAccount ? (enrolledTarget ? [enrolledTarget] : []) : targets }
-      else if (mode === 'central' && path === api + '/threads') {
+      else if (
+        mode === 'central' &&
+        (path === api + '/threads' ||
+          (!url.searchParams.has('cursor') &&
+            (path === api + '/targets/west/threads' || path === api + '/targets/east/threads')))
+      ) {
         json = {
           items: (secondAccount ? [] : targets).map((t) => ({
             targetId: t.id,
@@ -987,6 +992,17 @@ try {
               ),
             },
           })),
+        }
+        if (path !== api + '/threads') {
+          const group = json.items.find((item) => item.targetId === path.split('/')[4])
+          if (!group?.available) {
+            await route.fulfill({
+              status: 503,
+              json: { code: 'TARGET_READ_UNAVAILABLE', detail: 'Fixture target offline' },
+            })
+            return
+          }
+          json = group.page
         }
       } else if (mode === 'central' && path === api + '/targets/west/threads') {
         assert.equal(url.searchParams.get('cursor'), 'older')
@@ -1672,9 +1688,10 @@ try {
     assert.equal(await activeEditor.inputValue(), '跨会话草稿')
     updateAttention(true, 'terminal-first-request')
     await accept.waitFor()
+    const terminalFirstButton = await accept.elementHandle()
     // Upstream resolves before the old visible option is clicked. No write may follow.
     updateAttention(false, 'terminal-first-request', false)
-    await accept.click()
+    await terminalFirstButton.evaluate((node) => node.click())
     await banner.waitFor({ state: 'detached' })
     assert.equal(interactionWrites.length, 1)
     assert.equal(await activeEditor.inputValue(), '跨会话草稿')

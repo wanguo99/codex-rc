@@ -9,6 +9,8 @@ import socket
 import tempfile
 import time
 from contextlib import AsyncExitStack, closing
+from contextvars import ContextVar
+from fastapi import HTTPException
 from pathlib import Path
 from uuid import uuid4
 
@@ -27,6 +29,12 @@ from soak_metrics import ROOT, build_context, distribution
 async def run(args):
     started = time.monotonic()
     samples = {"catalogFirstVisible": [], "approvalVisible": []}
+    if args.slow_target_ms:
+        samples["slowTargetInDirectory"] = []
+    concurrent_responses = 0
+    active_clients = 0
+    budget_denials = 0
+    catalog_failures = 0
     async with AsyncExitStack() as stack:
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         listener = stack.enter_context(closing(socket.socket()))
@@ -73,6 +81,56 @@ async def run(args):
             manager.connected = manager.synchronized = True
             cookie_name, cookie = LOCAL_COOKIE, app.state.auth.login(config.token)
             stack.callback(app.state.auth.close)
+        if args.concurrent_load:
+            stop = asyncio.Event()
+            requests_denied = ContextVar("fixture_denied", default=None)
+            budget = app.state.read_budget
+            acquire = budget.acquire
+
+            def observed_acquire(owner, target):
+                nonlocal budget_denials
+                try:
+                    acquire(owner, target)
+                except HTTPException as ex:
+                    if ex.status_code == 429:
+                        budget_denials += 1
+                        rejected = requests_denied.get()
+                        if rejected is not None:
+                            rejected.add(target)
+                    raise
+
+            budget.acquire = observed_acquire
+
+            async def exercise(client, targets, index):
+                nonlocal concurrent_responses, active_clients, catalog_failures
+                await asyncio.sleep(0.12 * index)
+                active_clients += 1
+                while not stop.is_set():
+                    rejected = set()
+                    token = requests_denied.set(rejected)
+                    try:
+                        response = await client.get("/api/v2/threads")
+                    finally:
+                        requests_denied.reset(token)
+                    response.raise_for_status()
+                    items = response.json()["items"]
+                    assert {item["targetId"] for item in items} == set(targets)
+                    unavailable = {item["targetId"] for item in items if not item["available"]}
+                    catalog_failures += len(unavailable.symmetric_difference(rejected))
+                    concurrent_responses += 1
+                    await asyncio.sleep(1.5)
+
+            tasks = [
+                asyncio.create_task(exercise(client, ids, 2 * i + j))
+                for i, (devices, ids) in enumerate(owners)
+                for j, (client, _, _) in enumerate(devices)
+            ]
+
+            async def drain():
+                stop.set()
+                await asyncio.gather(*tasks)
+
+            stack.push_async_callback(drain)
         row = wire.rows[0]
         manager.verified.add(row["id"])
         manager.states[row["id"]] = ThreadState(row["id"], row, attached=True)
@@ -130,7 +188,15 @@ async def run(args):
             return json.loads(line)
 
         try:
-            reply({"origin": origin, "cookieName": cookie_name, "cookie": cookie, "samples": args.samples})
+            reply(
+                {
+                    "origin": origin,
+                    "cookieName": cookie_name,
+                    "cookie": cookie,
+                    "samples": args.samples,
+                    "slowTargetMs": args.slow_target_ms,
+                }
+            )
             for i in range(args.samples):
                 assert await read() == {"inject": i}
                 tick = time.time_ns() / 1e6
@@ -149,6 +215,8 @@ async def run(args):
                 )
                 reply({"injectedAt": tick})
                 result = await read()
+                if args.slow_target_ms:
+                    samples["slowTargetInDirectory"].append(result["slowReadyMs"])
                 samples["approvalVisible"].append(result["approvalMs"])
                 samples["catalogFirstVisible"].append(result["catalogMs"])
                 await wire.queue.put(
@@ -174,6 +242,10 @@ async def run(args):
         "targets": 2 * args.users if args.mode == "central" else 1,
         "threadsPerTarget": args.threads,
         "browserClients": 1,
+        "concurrentAsgiClients": active_clients,
+        "concurrentCatalogResponses": concurrent_responses,
+        "readAdmission429": budget_denials,
+        "unexpectedCatalogFailures": catalog_failures,
         "http429": limited,
         "httpResponses": http_total,
         "slowTargetMs": args.slow_target_ms,
@@ -182,6 +254,8 @@ async def run(args):
         "samplesMs": samples,
     }
     args.output.write_text(json.dumps(report, indent=2) + "\n")
+    if catalog_failures:
+        raise RuntimeError("Unexpected partial catalogs recorded in benchmark result")
 
 
 if __name__ == "__main__":
@@ -191,8 +265,13 @@ if __name__ == "__main__":
     parser.add_argument("--users", type=int, default=1)
     parser.add_argument("--threads", type=int, default=10)
     parser.add_argument("--slow-target-ms", type=int, default=0)
+    parser.add_argument(
+        "--concurrent-load", action="store_true", help="Ramp two catalog clients per synthetic owner"
+    )
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    if args.mode != "central" and (args.concurrent_load or args.slow_target_ms):
+        parser.error("Concurrent environments require Central mode.")
     if not (
         1 <= args.samples <= 100
         and 1 <= args.users <= 5

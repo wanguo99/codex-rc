@@ -360,6 +360,7 @@ class TargetConnections:
 
     async def _serve(self, entry, *, already_verified=False):
         verification = None if already_verified else asyncio.create_task(self._verify(entry))
+        closed = None
         error = None
         try:
             if verification:
@@ -368,16 +369,15 @@ class TargetConnections:
                     self.permitted(entry)
                 await verification
             self.registry.repo.audit(entry.owner, "target.connect", "success", entry.target)
+            closed = asyncio.create_task(entry.rpc.closed.wait())
             while (
                 not entry.rpc.closed.is_set()
                 and entry.manager.synchronized
                 and monotonic() - entry.touched < 900
             ):
                 self.permitted(entry)
-                try:
-                    await asyncio.wait_for(entry.rpc.closed.wait(), 1)
-                except TimeoutError:
-                    pass
+                # Keep heartbeat timeouts distinct from an explicit stop of entry.task.
+                await asyncio.wait({closed}, timeout=1)
         except asyncio.CancelledError:
             raise
         except (KeyError, PermissionError):
@@ -387,6 +387,9 @@ class TargetConnections:
         except Exception:
             error = "codex_verification"
         finally:
+            if closed:
+                closed.cancel()
+                await asyncio.gather(closed, return_exceptions=True)
             if verification:
                 verification.cancel()
                 await asyncio.gather(verification, return_exceptions=True)
