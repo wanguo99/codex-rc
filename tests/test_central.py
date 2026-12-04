@@ -12,7 +12,7 @@ from contextlib import closing
 from fastapi.testclient import TestClient
 from codex_rc.central.auth import hash_password, verify_password
 from codex_rc.central.config import CentralConfig
-from codex_rc.central.repository import CentralRepository, APPLICATION_ID, MIGRATIONS, SCHEMA_VERSION
+from codex_rc.central.repository import CentralRepository, APPLICATION_ID, MIGRATIONS, BASE_SCHEMA_VERSION
 from codex_rc.central.web import create_central_app, COOKIE
 from codex_rc.mode import resolve_mode
 from codex_rc.cli import unit_text
@@ -52,7 +52,7 @@ class ModeAndStorageTests(unittest.TestCase):
                     db.execute("INSERT INTO central_operations VALUES (?,?,?,?,?,?,?,?,?,?,?)", row)
             upgraded = CentralRepository(database)
             with upgraded.db(write=True) as db:
-                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], BASE_SCHEMA_VERSION)
                 self.assertEqual(tuple(db.execute("SELECT * FROM central_operations").fetchone()), row)
                 db.execute(
                     "UPDATE central_operations SET state='awaiting_confirmation' WHERE operation_id='fixture-op'"
@@ -108,7 +108,7 @@ class ModeAndStorageTests(unittest.TestCase):
                 conn.execute("PRAGMA user_version=1")
             upgraded = CentralRepository(upgrade)
             with upgraded.db() as conn:
-                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+                self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], BASE_SCHEMA_VERSION)
             broken = root / "broken.db"
             with patch.dict(MIGRATIONS, {2: ("CREATE TABLE broken(id TEXT)", "invalid sql statement")}):
                 with self.assertRaises(sqlite3.Error):

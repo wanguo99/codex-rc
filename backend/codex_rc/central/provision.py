@@ -27,7 +27,7 @@ def provision(argv):
         parser.add_argument(
             "--host-key-file", required=True, type=Path, help="Independently verified Ed25519 public host key"
         )
-    elif action == "check-socket-owners":
+    elif action in {"check-socket-owners", "activate-socket-owners"}:
         parser.add_argument("--inventory", type=Path, help="Deployment-owned socket inventory TOML.")
         parser.add_argument(
             "--known-hosts", type=Path, help="Verified SSH host pins for inventory endpoints."
@@ -38,8 +38,8 @@ def provision(argv):
     directory = central_directory()
     database = directory / "central.sqlite3"
     private_file(database)
-    if action == "check-socket-owners":
-        from .ownership import SocketInventory, assess_existing
+    if action in {"check-socket-owners", "activate-socket-owners"}:
+        from .ownership import SocketInventory, activate_inventory, active_inventory, assess_existing
         from .trusted_hosts import load_trusted_hosts
 
         if bool(args.inventory) != bool(args.known_hosts):
@@ -49,8 +49,17 @@ def provision(argv):
             if args.inventory
             else None
         )
+        if action == "activate-socket-owners":
+            from ..instance import instance_locks
+
+            if inventory is None:
+                raise ValueError("Activation requires the verified inventory and host pins.")
+            with instance_locks(database):
+                activate_inventory(CentralRepository(database), inventory)
+            print("Socket ownership policy activated.")
+            return 0
         with CentralRepository.inspect(database) as db:
-            report = assess_existing(db, inventory)
+            report = assess_existing(db, inventory or active_inventory(db))
         print(json.dumps({"items": report}, separators=(",", ":")))
         return 0
     registry = TargetRegistry(CentralRepository(database))

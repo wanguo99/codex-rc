@@ -17,7 +17,7 @@ from codex_rc.central.budget import ReadBudget
 from codex_rc.central.backup import backup_central, inspect_database, stage_restore, verify_backup
 from codex_rc.central.config import initialize_private_directory
 from codex_rc.central.registry import TargetRegistry
-from codex_rc.central.repository import CentralIdentity, CentralRepository, SCHEMA_VERSION
+from codex_rc.central.repository import CentralIdentity, CentralRepository, BASE_SCHEMA_VERSION
 from codex_rc.central.vault import CredentialVault, initialize_vault_key
 
 
@@ -37,8 +37,8 @@ class PrivateBackupTests(unittest.TestCase):
         with self.repo.db() as before:
             count = before.execute("SELECT COUNT(*) FROM targets").fetchone()[0]
         snapshot = backup_central(self.root)
-        self.assertEqual(verify_backup(snapshot, self.root / "backup-key"), SCHEMA_VERSION)
-        self.assertEqual(inspect_database(snapshot / "central.sqlite3"), (SCHEMA_VERSION, True))
+        self.assertEqual(verify_backup(snapshot, self.root / "backup-key"), BASE_SCHEMA_VERSION)
+        self.assertEqual(inspect_database(snapshot / "central.sqlite3"), (BASE_SCHEMA_VERSION, True))
         self.assertEqual(snapshot.stat().st_mode & 0o777, 0o700)
         self.assertTrue(all(p.stat().st_mode & 0o077 == 0 for p in snapshot.iterdir()))
         self.assertEqual(

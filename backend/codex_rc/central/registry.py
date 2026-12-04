@@ -8,6 +8,7 @@ from uuid import uuid4
 import asyncssh
 
 from .trusted_hosts import canonical_host_key
+from .ownership import active_inventory, has_policy
 
 from .repository import CentralIdentity, CentralRepository
 from .ssh_connector import ApprovedSSHBinding, SSHEndpoint
@@ -58,6 +59,33 @@ class TargetRegistry:
         }
 
     @staticmethod
+    def policy_socket(conn, binding, user, workspace):
+        inventory = active_inventory(conn)
+        if not inventory:
+            return None
+        status, _, owner = inventory.assess(binding, user, workspace)
+        if status != "confirmed":
+            raise ValueError("Socket ownership has not been verified for this workspace.")
+        return owner.socket_id
+
+    @staticmethod
+    def canonical_claim(conn, socket_id):
+        if socket_id:
+            return conn.execute(
+                """SELECT b.* FROM socket_claims c JOIN approved_bindings b ON c.binding_id=b.id
+                   WHERE c.socket_id=? AND b.enabled=1""",
+                (socket_id,),
+            ).fetchone()
+
+    @staticmethod
+    def verified_claim(conn, binding_id):
+        return (
+            not has_policy(conn)
+            or conn.execute("SELECT 1 FROM socket_claims WHERE binding_id=?", (binding_id,)).fetchone()
+            is not None
+        )
+
+    @staticmethod
     def label(value: str) -> str:
         value = value.strip()
         if not 1 <= len(value) <= 120 or any(ord(c) < 32 for c in value):
@@ -68,6 +96,12 @@ class TargetRegistry:
         label = self.label(label)
         with self.repo.db(write=True) as conn:
             self.require_active(conn, identity, recent=True)
+            inventory = active_inventory(conn)
+            if (
+                inventory
+                and inventory.assess(endpoint, identity.user_id, identity.workspace_id)[0] == "conflict"
+            ):
+                raise ValueError("Socket ownership conflicts with this workspace.")
             fields = (
                 identity.workspace_id,
                 identity.user_id,
@@ -130,7 +164,16 @@ class TargetRegistry:
     def canonical_key(binding):
         return canonical_host_key(binding.host_public_key)
 
-    def existing_binding(self, conn, identity, binding):
+    def existing_binding(self, conn, identity, binding, socket_id):
+        claimed = self.canonical_claim(conn, socket_id)
+        if claimed is not None:
+            if (
+                claimed["target_id"] is not None
+                or claimed["user_id"] != identity.user_id
+                or claimed["workspace_id"] != identity.workspace_id
+            ):
+                raise ValueError("此环境已登记或不可用，请在环境列表核对。")
+            return claimed
         key = self.canonical_key(binding)
         row = conn.execute(
             """SELECT * FROM approved_bindings WHERE enabled=1 AND socket_path=?
@@ -152,13 +195,16 @@ class TargetRegistry:
     def check_enrollment(self, identity, binding):
         with self.repo.db() as conn:
             self.require_active(conn, identity, recent=True)
-            self.existing_binding(conn, identity, binding)
+            socket_id = self.policy_socket(conn, binding, identity.user_id, identity.workspace_id)
+            self.existing_binding(conn, identity, binding, socket_id)
+            return socket_id
 
     def enroll_verified(self, identity, label, binding, operation, remember=None):
         """Atomically publish a verified connection in its owner's workspace."""
         with self.repo.db(write=True) as conn:
             self.require_active(conn, identity, recent=True)
-            self.existing_binding(conn, identity, binding)
+            socket_id = self.policy_socket(conn, binding, identity.user_id, identity.workspace_id)
+            self.existing_binding(conn, identity, binding, socket_id)
             approval = self._approve(conn, identity.user_id, label, binding)
             target = self._claim(conn, identity, approval)
             if remember:
@@ -180,6 +226,12 @@ class TargetRegistry:
         ).fetchone()
         if not workspace:
             raise KeyError("User unavailable")
+        socket_id = self.policy_socket(conn, binding, user_id, workspace["id"])
+        claimed = self.canonical_claim(conn, socket_id)
+        if claimed is not None:
+            if claimed["user_id"] != user_id or claimed["workspace_id"] != workspace["id"]:
+                raise ValueError("Socket ownership conflicts with this workspace.")
+            return claimed["id"]
         existing = conn.execute(
             """SELECT * FROM approved_bindings WHERE enabled=1 AND socket_path=?
             AND ((address=? AND port=?) OR substr(host_key,1,80)=?)""",
@@ -192,7 +244,7 @@ class TargetRegistry:
                 and existing["port"] == binding.port
                 and existing["linux_user"] == binding.username
                 and existing["host_key"][:80] == key
-            ):
+            ) and self.verified_claim(conn, existing["id"]):
                 return existing["id"]
             raise ValueError("Destination already has an active binding")
         if (
@@ -218,6 +270,8 @@ class TargetRegistry:
                 time(),
             ),
         )
+        if socket_id:
+            conn.execute("INSERT INTO socket_claims VALUES (?,?)", (socket_id, ident))
         conn.execute(
             """DELETE FROM environment_requests WHERE workspace_id=? AND user_id=? AND
             address=? AND port=? AND linux_user=? AND socket_path=?""",
@@ -241,6 +295,7 @@ class TargetRegistry:
                     "SELECT * FROM approved_bindings WHERE workspace_id=? AND user_id=? AND enabled=1 ORDER BY label,id",
                     (identity.workspace_id, identity.user_id),
                 )
+                if self.verified_claim(conn, row["id"])
             ]
 
     def claim(self, identity: CentralIdentity, approval_id: str) -> str:
@@ -254,7 +309,7 @@ class TargetRegistry:
             "SELECT * FROM approved_bindings WHERE id=? AND workspace_id=? AND user_id=? AND enabled=1",
             (approval_id, identity.workspace_id, identity.user_id),
         ).fetchone()
-        if not row:
+        if not row or not self.verified_claim(conn, row["id"]):
             raise KeyError("Approval unavailable")
         if row["target_id"]:
             self.owned(conn, identity, row["target_id"])
@@ -287,7 +342,7 @@ class TargetRegistry:
             WHERE t.id=? AND b.workspace_id=? AND b.user_id=? AND b.enabled=1 AND t.status!='disabled' AND g.role='owner'""",
             (target_id, identity.workspace_id, identity.user_id),
         ).fetchone()
-        if not row:
+        if not row or not TargetRegistry.verified_claim(conn, row["id"]):
             raise KeyError("Target unavailable")
         return row
 

@@ -197,9 +197,9 @@ class TargetConnections:
 
     async def enroll(self, owner, binding, label, credential, operation, *, remember=None):
         """Verify a deployment-pinned, fixed socket, before persisting its owner binding."""
-        self.registry.check_enrollment(owner, binding)
+        socket_id = self.registry.check_enrollment(owner, binding)
         host = self.registry.canonical_key(binding)
-        reservation = (host, binding.socket_path)
+        reservation = ("inventory", socket_id) if socket_id else (host, binding.socket_path)
         now = monotonic()
         self.enrollment_attempts = [x for x in self.enrollment_attempts if x[0] > now - 300]
         if (

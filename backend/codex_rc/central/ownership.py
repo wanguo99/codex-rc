@@ -3,9 +3,10 @@
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
+import json
 import re
 import tomllib
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from .config import private_file
 from .ssh_connector import ApprovedSSHBinding, SSHEndpoint
@@ -51,6 +52,7 @@ class SocketInventory:
         fields(data, {"hosts", "sockets"})
         if not all(isinstance(data[k], list) for k in ("hosts", "sockets")):
             raise ValueError("Invalid ownership inventory.")
+        self.data = data
         self.hosts = {}
         self.owners = {}
         self.paths = {}
@@ -65,7 +67,7 @@ class SocketInventory:
             host_ids.add(ident)
             for alias in strings(host["endpoints"]):
                 endpoint = parse_endpoint(alias)
-                pin = pins.get(endpoint)
+                pin = canonical_host_key(pins[endpoint]) if endpoint in pins else None
                 if not pin or endpoint in self.hosts or keys.get(pin, ident) != ident:
                     raise ValueError("Unpinned, duplicate or ambiguous inventory host alias.")
                 self.hosts[endpoint] = ident, pin
@@ -156,3 +158,59 @@ def assess_existing(db, inventory):
             status, reason = "conflict", "multiple_bindings"
         report.append({"type": kind, "id": ident, "status": status, "reason": reason})
     return report
+
+
+def has_policy(db):
+    return (
+        db.execute("PRAGMA user_version").fetchone()[0] >= 12
+        and db.execute("SELECT 1 FROM socket_policy WHERE id=1").fetchone() is not None
+    )
+
+
+def active_inventory(db):
+    if not has_policy(db):
+        return None
+    row = db.execute("SELECT inventory,pins FROM socket_policy WHERE id=1").fetchone()
+    pins = {(address, port): key for address, port, key in json.loads(row["pins"])}
+    return SocketInventory(json.loads(row["inventory"]), pins)
+
+
+def activate_inventory(repo, inventory):
+    """Replace policy and classify legacy grants in one offline write transaction."""
+    with repo.db(write=True) as db:
+        for owner in inventory.owners.values():
+            if not db.execute(
+                "SELECT 1 FROM workspaces WHERE id=? AND owner_id=?", (owner.workspace, owner.user)
+            ).fetchone():
+                raise ValueError("Inventory references an unknown owner or workspace.")
+        report = assess_existing(db, inventory)
+        repo.upgrade(db, 12)
+        previous = {r["binding_id"]: r["socket_id"] for r in db.execute("SELECT * FROM socket_claims")}
+        db.execute("DELETE FROM socket_claims")
+        pins = [[addr, port, pin] for (addr, port), (_, pin) in inventory.hosts.items()]
+        db.execute(
+            """INSERT INTO socket_policy VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET
+                      revision=excluded.revision, inventory=excluded.inventory, pins=excluded.pins""",
+            (str(uuid4()), json.dumps(inventory.data), json.dumps(pins)),
+        )
+        for item in report:
+            if item["type"] != "binding":
+                continue
+            bid = item["id"]
+            row = db.execute("SELECT * FROM approved_bindings WHERE id=?", (bid,)).fetchone()
+            if item["status"] == "confirmed":
+                host, _ = inventory.hosts[row["address"], row["port"]]
+                socket_id = inventory.paths[host, row["socket_path"]].socket_id
+                if previous.get(bid, socket_id) == socket_id:
+                    db.execute("INSERT INTO socket_claims VALUES (?,?)", (socket_id, bid))
+                    continue
+            if item["status"] == "conflict" or bid in previous:
+                db.execute("UPDATE approved_bindings SET enabled=0 WHERE id=?", (bid,))
+                db.execute("UPDATE targets SET status='disabled' WHERE id=?", (row["target_id"],))
+                db.execute(
+                    "INSERT INTO audit (action,object_id,outcome,created_at) VALUES ('binding.revoke',?,'ownership_changed',unixepoch())",
+                    (bid,),
+                )
+        db.execute(
+            "INSERT INTO audit (action,outcome,created_at) VALUES ('socket_policy.activate','success',unixepoch())"
+        )

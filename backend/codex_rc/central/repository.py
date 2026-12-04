@@ -15,7 +15,8 @@ from .config import private_file, validate_private_dir
 from ..prompt_library import PROMPT_TABLE
 
 APPLICATION_ID = 0x43524332
-SCHEMA_VERSION = 11
+BASE_SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -196,6 +197,16 @@ MIGRATIONS = {
         END""",
     ),
     11: (PROMPT_TABLE,),
+    12: (
+        """CREATE TABLE socket_policy (
+            id INTEGER PRIMARY KEY CHECK(id=1), revision TEXT NOT NULL, inventory TEXT NOT NULL, pins TEXT NOT NULL
+        )""",
+        """CREATE TABLE socket_claims (
+            socket_id TEXT PRIMARY KEY, binding_id TEXT NOT NULL UNIQUE REFERENCES approved_bindings(id)
+        )""",
+        """CREATE TRIGGER release_socket_claim AFTER UPDATE OF enabled ON approved_bindings WHEN NEW.enabled=0
+           BEGIN DELETE FROM socket_claims WHERE binding_id=NEW.id; END""",
+    ),
 }
 
 
@@ -254,23 +265,27 @@ class CentralRepository:
 
     def migrate(self):
         with self.db(write=True) as conn:
-            app_id = conn.execute("PRAGMA application_id").fetchone()[0]
-            version = conn.execute("PRAGMA user_version").fetchone()[0]
-            tables = conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
-            if app_id != APPLICATION_ID and (app_id or version or tables):
-                raise ValueError(
-                    "Central storage requires its own database; legacy storage is not imported automatically."
-                )
-            if not 0 <= version <= SCHEMA_VERSION:
-                raise ValueError("Unsupported central database schema.")
-            if app_id == 0:
-                conn.execute(f"PRAGMA application_id={APPLICATION_ID}")
-            for revision in range(version + 1, SCHEMA_VERSION + 1):
-                for statement in MIGRATIONS[revision]:
-                    conn.execute(statement)
-                conn.execute(f"PRAGMA user_version={revision}")
-            if conn.execute("PRAGMA foreign_key_check").fetchone():
-                raise ValueError("Central database relation check failed.")
+            self.upgrade(conn, min(BASE_SCHEMA_VERSION, SCHEMA_VERSION))
+
+    @staticmethod
+    def upgrade(conn, target):
+        app_id = conn.execute("PRAGMA application_id").fetchone()[0]
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        tables = conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        if app_id != APPLICATION_ID and (app_id or version or tables):
+            raise ValueError(
+                "Central storage requires its own database; legacy storage is not imported automatically."
+            )
+        if not 0 <= version <= SCHEMA_VERSION:
+            raise ValueError("Unsupported central database schema.")
+        if app_id == 0:
+            conn.execute(f"PRAGMA application_id={APPLICATION_ID}")
+        for revision in range(version + 1, target + 1):
+            for statement in MIGRATIONS[revision]:
+                conn.execute(statement)
+            conn.execute(f"PRAGMA user_version={revision}")
+        if conn.execute("PRAGMA foreign_key_check").fetchone():
+            raise ValueError("Central database relation check failed.")
 
     @staticmethod
     def user_view(row):

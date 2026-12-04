@@ -18,7 +18,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from .config import central_directory, private_file, read_key, validate_private_dir
 from .registry import TargetRegistry
-from .repository import APPLICATION_ID, SCHEMA_VERSION, CentralRepository
+from .repository import APPLICATION_ID, BASE_SCHEMA_VERSION, SCHEMA_VERSION, CentralRepository
 from .vault import CredentialVault, read_vault_key
 
 
@@ -157,7 +157,7 @@ def _restore_private(directory, root, keys):
     if "vault-key" in keys:
         CredentialVault(TargetRegistry(repo), read_vault_key(root))
     version, _ = inspect_database(root / "central.sqlite3")
-    if version != SCHEMA_VERSION or not repo.has_admin():
+    if not BASE_SCHEMA_VERSION <= version <= SCHEMA_VERSION or not repo.has_admin():
         raise ValueError("Backup cannot restore a usable administrator database.")
     return repo
 

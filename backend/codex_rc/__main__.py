@@ -49,7 +49,13 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.mode == "combined":
-            from .combined import load_profiles, create_combined_app, check_local_owner, CombinedProfile
+            from .combined import (
+                load_profiles,
+                create_combined_app,
+                check_local_owner,
+                check_local_reservation,
+                CombinedProfile,
+            )
 
             if args.config is None:
                 raise ValueError("Combined deployment requires --config.")
@@ -63,6 +69,7 @@ def main(argv=None):
             owner_id = str(profile.owner) if profile.owner else None
             if args.check:
                 check_local_owner(central, owner_id)
+                check_local_reservation(local, central, owner_id)
                 check_tls(local, "combined")
             else:
                 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")

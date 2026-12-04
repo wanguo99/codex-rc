@@ -12,6 +12,7 @@ import asyncssh
 import httpx
 
 from codex_rc.central.config import CentralConfig
+from codex_rc.central.ownership import SocketInventory, activate_inventory
 from codex_rc.central.ssh_connector import KeyAuth, PasswordAuth
 from codex_rc.central.schemas import PrivateKeyConnect
 from codex_rc.central.ssh_credentials import temporary_credential
@@ -63,6 +64,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.origin = "https://localhost:6202"
         key = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
         second = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
+        self.pins = {("192.0.2.10", 22): key, ("192.0.2.11", 2222): second}
         self.app = create_central_app(
             CentralConfig(
                 self.root / "central.db",
@@ -71,7 +73,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
                 self.root,
                 self.root,
                 self.root,
-                ssh_hosts={("192.0.2.10", 22): key, ("192.0.2.11", 2222): second},
+                ssh_hosts=self.pins,
             )
         )
         self.repo = self.app.state.repository
@@ -289,6 +291,41 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.json()["code"], "RECENT_AUTH_REQUIRED")
         self.assertEqual(self.wires, [])
         self.assertEqual(self.repo.targets(self.ida), [])
+
+    async def test_reserved_socket_is_checked_before_enrollment_and_on_connect(self):
+        def entry(name, user):
+            return {
+                "id": name,
+                "host": "host",
+                "linux_user": name,
+                "user_id": user.user_id,
+                "workspace_id": user.workspace_id,
+                "paths": [f"/home/{name}/.codex/app-server-control/app-server-control.sock"],
+            }
+
+        config = {
+            "hosts": [{"id": "host", "endpoints": ["192.0.2.10", "[192.0.2.11]:2222"]}],
+            "sockets": [
+                {**entry("alpha", self.ida), "local_socket": "/fixture/local.sock"},
+                entry("beta", self.idb),
+            ],
+        }
+        activate_inventory(self.repo, SocketInventory(config, self.pins))
+        alias = self.body("192.0.2.11", 2222)
+        self.assertEqual((await self.b.post("/api/v2/enroll-ssh", json=alias)).status_code, 409)
+        self.assertEqual(self.wires, [])
+        accepted = await self.a.post("/api/v2/enroll-ssh", json=alias)
+        self.assertEqual(accepted.status_code, 201, accepted.text)
+        target = accepted.json()["targetId"]
+        result = await self.b.post("/api/v2/enroll-ssh", json=self.body(user="beta"))
+        self.assertEqual(result.status_code, 201, result.text)
+        self.assertEqual(len(self.wires), 2)
+        refused = await self.b.post(
+            f"/api/v2/targets/{target}/connect",
+            json={"method": "password", "password": "fixture", "operationId": str(uuid4())},
+        )
+        self.assertEqual(refused.status_code, 404)
+        self.assertEqual(len(self.wires), 2)
 
     async def test_multiple_devices_and_users(self):
         self.assertTrue((await self.a.get("/api/v2/enrollment-policy")).json()["selfService"])

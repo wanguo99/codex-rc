@@ -4,6 +4,8 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
+import os
+import pwd
 import sqlite3
 import tomllib
 from uuid import UUID
@@ -88,6 +90,28 @@ def check_local_owner(config: CentralConfig, user_id: str | None):
             raise ValueError("The configured Local owner ID does not exist in Central.")
 
 
+def check_local_reservation(local, central, user_id):
+    from .central.ownership import active_inventory
+    from .central.repository import CentralRepository
+
+    if not central.database.exists():
+        return
+    with CentralRepository.inspect(central.database) as db:
+        inventory = active_inventory(db)
+    if inventory is None:
+        return
+    owner = inventory.local
+    if (
+        owner is None
+        or owner.user != user_id
+        or owner.linux_user != pwd.getpwuid(os.geteuid()).pw_name
+        or Path(owner.local_socket).resolve() != local.socket.resolve()
+    ):
+        raise ValueError(
+            "Strict combined deployment requires the matching Local socket, Linux user and Web owner reservation."
+        )
+
+
 def load_profiles(local_path, central_path):
     with configuration_environment(local_path, "local", combined=True):
         local = Config.from_env()
@@ -103,6 +127,7 @@ def load_profiles(local_path, central_path):
 
 def create_combined_app(local_config, central_config, *, local_owner_id=None):
     check_local_owner(central_config, local_owner_id)
+    check_local_reservation(local_config, central_config, local_owner_id)
     central = create_central_app(
         central_config,
         require_bootstrap=True,

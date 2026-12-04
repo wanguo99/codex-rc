@@ -40,11 +40,13 @@ def combined_profile_path() -> Path:
 
 
 def combined_configs():
-    from .combined import CombinedProfile, check_local_owner, load_profiles
+    from .combined import CombinedProfile, check_local_owner, check_local_reservation, load_profiles
 
     profile = CombinedProfile.read(combined_profile_path())
     local, central = load_profiles(profile.local, profile.central)
-    check_local_owner(central, str(profile.owner) if profile.owner else None)
+    owner = str(profile.owner) if profile.owner else None
+    check_local_owner(central, owner)
+    check_local_reservation(local, central, owner)
     return local, central
 
 
@@ -495,7 +497,13 @@ def main(argv=None):
 
         serve_main(argv[1:])
         return 0
-    provisioning = ("approve-target", "revoke-target", "init-vault", "check-socket-owners")
+    provisioning = (
+        "approve-target",
+        "revoke-target",
+        "init-vault",
+        "check-socket-owners",
+        "activate-socket-owners",
+    )
     if argv and argv[0] in provisioning:
         from .central.provision import provision
 
