@@ -449,14 +449,6 @@ onBeforeUnmount(() => {
       >
         中断任务
       </button>
-      <button
-        v-if="thread?.attached"
-        class="outline"
-        :disabled="busy || blocked"
-        @click="showSettings = true"
-      >
-        模型与权限
-      </button>
       <button class="outline" :aria-expanded="showRecords" @click="showRecords = !showRecords">
         操作记录
       </button>
@@ -515,6 +507,16 @@ onBeforeUnmount(() => {
       <p v-if="!operations.length && !lostOperation" class="muted small">暂无操作记录</p>
     </div>
   </section>
+  <slot
+    name="status"
+    :thread="thread"
+    :can-open-settings="!!thread?.attached && !busy && !blocked"
+    :open-settings="
+      () => {
+        if (thread?.attached && !busy && !blocked) showSettings = true
+      }
+    "
+  />
   <CentralSettings
     v-if="showSettings && thread"
     :base="threadPath"

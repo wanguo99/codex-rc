@@ -1,6 +1,6 @@
 <script setup lang="ts">
 export type RailAction =
-  'sessions' | 'attention' | 'create' | 'devices' | 'operations' | 'notifications' | 'appearance' | 'logout'
+  'sessions' | 'attention' | 'create' | 'devices' | 'operations' | 'notifications' | 'appearance'
 const props = defineProps<{
   expanded: boolean
   drawer: boolean
@@ -23,7 +23,6 @@ const bottom = [
   { id: 'operations', label: '操作记录' },
   { id: 'notifications', label: '通知设置' },
   { id: 'appearance', label: '界面设置' },
-  { id: 'logout', label: '退出登录' },
 ] as const
 </script>
 <template>
@@ -37,24 +36,6 @@ const bottom = [
     <div class="rail-head">
       <div class="brandmark" aria-hidden="true">&gt;_</div>
       <strong v-if="expanded" class="rail-brand-name">Codex RC</strong>
-      <button
-        class="rail-toggle"
-        type="button"
-        :aria-expanded="expanded"
-        :aria-label="expanded ? '收起侧栏' : '展开侧栏'"
-        :title="expanded ? '收起侧栏' : '展开侧栏'"
-        @click="emit('toggle')"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-          <rect x="3" y="4" width="18" height="16" rx="3" />
-          <path d="M9 4v16" />
-          <path
-            :d="expanded ? 'm16 9-3 3 3 3' : 'm13 9 3 3-3 3'"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </button>
     </div>
     <nav class="rail-primary" aria-label="会话导航">
       <button
@@ -178,16 +159,6 @@ const bottom = [
             transform="translate(2 2) scale(.83)"
           />
         </svg>
-        <svg
-          v-else
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          aria-hidden="true"
-        >
-          <path d="M10 4H5v16h5M13 8l4 4-4 4M9 12h12" />
-        </svg>
         <span v-if="expanded" class="rail-label">{{ item.label }}</span>
       </button>
     </nav>
@@ -204,6 +175,28 @@ const bottom = [
     </div>
     <p v-if="drawer && restricted" class="rail-notice">测试范围</p>
     <p v-if="drawer && preferenceNotice" class="rail-notice">{{ preferenceNotice }}</p>
+    <div class="rail-footer">
+      <slot name="account" />
+      <button
+        class="rail-toggle"
+        type="button"
+        :aria-expanded="expanded"
+        :aria-label="expanded ? '收起侧栏' : '展开侧栏'"
+        :title="expanded ? '收起侧栏' : '展开侧栏'"
+        @click="emit('toggle')"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="3" />
+          <path d="M9 4v16" />
+          <path
+            :d="expanded ? 'm16 9-3 3 3 3' : 'm13 9 3 3-3 3'"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span v-if="expanded" class="rail-label">{{ expanded ? '收起侧栏' : '展开侧栏' }}</span>
+      </button>
+    </div>
   </aside>
 </template>
 <style scoped>
@@ -311,9 +304,22 @@ const bottom = [
   height: 32px;
   font-size: 18px;
 }
+.rail-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: auto;
+  flex: none;
+}
 .is-expanded .rail-toggle {
-  margin-left: auto;
-  width: 28px;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 8px;
 }
 .is-expanded .rail-tool {
   width: 100%;

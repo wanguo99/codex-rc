@@ -1502,6 +1502,8 @@ export interface components {
       permissions?: string[] | null
       /** Role */
       role?: string | null
+      /** Username */
+      username?: string | null
     }
     /** SessionTag */
     SessionTag: {

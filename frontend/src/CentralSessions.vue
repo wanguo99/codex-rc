@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError, request } from './api'
 import ChatItem from './ChatItem.vue'
 import CentralControls from './CentralControls.vue'
+import CentralStatusBar from './CentralStatusBar.vue'
 import { recentInputs, extendInputs } from './composerHistory'
 import CentralInteractions from './CentralInteractions.vue'
 import CentralLifecycle from './CentralLifecycle.vue'
@@ -1738,37 +1739,24 @@ onBeforeUnmount(() => {
             @result="operationResult"
             @reviewed="reviewed"
             @interaction="selected && openInteraction(selected, $event)"
+          >
+            <template #status="{ thread, canOpenSettings, openSettings }">
+              <CentralStatusBar
+                :thread="thread ?? selected.thread"
+                :limits="limits"
+                :quota-stale="quotaStale"
+                :can-open-settings="canOpenSettings"
+                @settings="openSettings"
+              />
+            </template>
+          </CentralControls>
+          <CentralStatusBar
+            v-else
+            :key="rowKey(selected.target, selected.epoch, selected.thread.id)"
+            :thread="selected.thread"
+            :limits="limits"
+            :quota-stale="quotaStale"
           />
-          <details class="central-status-footer">
-            <summary>
-              上下文与额度
-              <span class="central-status-permission"
-                >· 权限 {{ selected.thread.permissionProfile ?? '未知' }}</span
-              >
-            </summary>
-            <div class="central-status-secondary">
-              <span
-                >上下文
-                {{
-                  selected.thread.contextRemainingPercent == null
-                    ? '—'
-                    : selected.thread.contextRemainingPercent + '%'
-                }}</span
-              >
-              <span
-                >额度剩余 <span v-if="quotaStale">（上次读取）</span>
-                <template v-if="limits?.available">
-                  <span v-for="limit in limits.items" :key="limit.id"
-                    >{{ limit.label }}
-                    <span v-for="w in limit.windows" :key="w.kind"
-                      >{{ Math.max(0, 100 - w.usedPercent) }}%
-                    </span>
-                  </span>
-                </template>
-                <template v-else>—</template>
-              </span>
-            </div>
-          </details>
         </section>
       </div>
       <CentralInteractions
@@ -2127,30 +2115,6 @@ onBeforeUnmount(() => {
 .central-directory small {
   font-size: 11px;
   color: var(--muted);
-}
-.central-status-footer {
-  display: block;
-  font-size: 12px;
-  color: var(--muted);
-  padding: 2px 0;
-  flex: none;
-}
-.central-status-footer summary {
-  cursor: pointer;
-}
-.central-status-secondary {
-  display: flex;
-  gap: 10px;
-  padding: 2px 0;
-  align-items: baseline;
-}
-.central-status-secondary > span:first-child {
-  white-space: nowrap;
-  flex: none;
-}
-.central-status-secondary > span:last-child {
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 .mobile-chat-options {
   display: none;

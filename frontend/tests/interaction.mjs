@@ -341,11 +341,14 @@ try {
         ...(fixtureAuthenticated
           ? {
               deviceId: 'fixture-device',
+              role: 'owner',
               mustChangePassword: fixtureMustChange,
               permissions: ['read', 'message', 'approve', 'manage', 'model', 'delete', 'devices'],
               ...(fixtureAuthMode === 'ssh'
                 ? { authMethod: 'ssh', linuxUid: 1000, linuxUser: 'fixture' }
-                : {}),
+                : fixtureAuthMode === 'password'
+                  ? { authMethod: 'password', username: 'fixture-admin' }
+                  : {}),
             }
           : {}),
       }
@@ -1416,6 +1419,22 @@ try {
   const rail = page.getByRole('complementary', { name: '工作台工具' })
   await rail.getByRole('button', { name: '展开侧栏' }).click()
   await rail.getByText('操作记录', { exact: true }).waitFor()
+  assert.ok(
+    await rail.evaluate((el) => {
+      const avatar = el.querySelector('.account-trigger').getBoundingClientRect()
+      const toggle = el.querySelector('.rail-toggle').getBoundingClientRect()
+      return avatar.bottom <= toggle.top + 1 && toggle.bottom > el.getBoundingClientRect().bottom - 40
+    }),
+  )
+  const accountTrigger = rail.getByRole('button', { name: '用户账户菜单' })
+  await accountTrigger.click()
+  const avatarMenu = page.getByRole('menu', { name: '用户账户菜单' })
+  await avatarMenu.getByRole('menuitem', { name: '用户资料' }).waitFor()
+  await avatarMenu.getByRole('menuitem', { name: '退出登录' }).waitFor()
+  await auditAccessibility('desktop account menu')
+  await page.keyboard.press('Escape')
+  await avatarMenu.waitFor({ state: 'detached' })
+  assert.ok(await accountTrigger.evaluate((el) => el === document.activeElement))
   await auditAccessibility('desktop expanded rail')
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-rail-expanded.png' })
@@ -2876,35 +2895,38 @@ try {
   await waitRows(30)
   await assertLatest()
   const mobileStatusbar = page.getByRole('group', { name: '会话状态栏' })
-  const collapsedStatusHeight = (await mobileStatusbar.boundingBox()).height
-  const expandedStatus = mobileStatusbar.getByRole('button', { name: '展开会话状态' })
-  await expandedStatus.waitFor()
-  assert.ok(collapsedStatusHeight <= 38, 'The folded status bar is a single compact row')
-  assert.equal(await mobileStatusbar.getByRole('button', { name: /^额度/ }).count(), 0)
-  assert.equal(await mobileStatusbar.getByRole('button', { name: /^上下文/ }).count(), 0)
-  assert.equal(await mobileStatusbar.locator('.model-control').count(), 1)
-  const collapsedTranscriptHeight = (await transcript.boundingBox()).height
-  await expandedStatus.click()
   await mobileStatusbar.getByRole('button', { name: /^额度/ }).waitFor()
   await mobileStatusbar.getByRole('button', { name: /^上下文/ }).waitFor()
-  assert.ok(
-    await mobileStatusbar.evaluate((bar) => {
-      const model = bar.querySelector('.status-row-primary').getBoundingClientRect()
-      const context = bar.querySelector('.context-control').getBoundingClientRect()
-      const quota = bar.querySelector('.quota-control').getBoundingClientRect()
-      return (
-        context.top >= model.bottom - 1 &&
-        Math.abs(context.y - quota.y) <= 1 &&
-        quota.right <= bar.getBoundingClientRect().right
-      )
-    }),
-    'Context and quota occupy the same second row, below model and permissions',
-  )
-  assert.ok((await transcript.boundingBox()).height < collapsedTranscriptHeight)
+  async function inspectStatusLayout(bar, expectedWrap) {
+    assert.ok(
+      await bar.evaluate((el, wrap) => {
+        const [model, quota, context, permission] = [
+          '.model-control',
+          '.quota-control',
+          '.context-control',
+          '.permission-control',
+        ].map((selector) => el.querySelector(selector).getBoundingClientRect())
+        const bounds = el.getBoundingClientRect()
+        return (
+          Math.abs(model.top - quota.top) <= 2 &&
+          Math.abs(context.top - permission.top) <= 2 &&
+          (wrap === null ||
+            (wrap ? context.top >= model.bottom - 1 : Math.abs(context.top - model.top) <= 2)) &&
+          [model, quota, context, permission].every(
+            (cell) => cell.right <= bounds.right + 1 && cell.left >= bounds.left - 1,
+          )
+        )
+      }, expectedWrap),
+      'Status groups remain intact and wrap as required by available width',
+    )
+  }
+  await inspectStatusLayout(mobileStatusbar, true)
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
-    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-status-expanded.png' })
-  await mobileStatusbar.getByRole('button', { name: '收起会话状态' }).click()
-  assert.ok(Math.abs((await transcript.boundingBox()).height - collapsedTranscriptHeight) <= 1)
+    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-status-responsive.png' })
+  await page.setViewportSize({ width: 1600, height: 800 })
+  await inspectStatusLayout(mobileStatusbar, false)
+  await page.setViewportSize({ width: 320, height: 700 })
+  await inspectStatusLayout(mobileStatusbar, true)
   assert.ok(
     await transcript.evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft) <= 8),
     'Mobile conversation edges should leave most of the width to messages',
@@ -3193,6 +3215,19 @@ try {
   await railTrigger.click()
   await mobileRail.getByRole('button', { name: '会话', exact: true }).click()
   await mobileRail.waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: '用户账户菜单' }).click()
+  const mobileAccountMenu = page.getByRole('menu', { name: '用户账户菜单' })
+  assert.ok(
+    await mobileAccountMenu.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight
+    }),
+  )
+  await mobileAccountMenu.getByRole('menuitem', { name: '用户资料' }).click()
+  const mobileProfile = page.getByRole('dialog', { name: '用户资料' })
+  await mobileProfile.waitFor()
+  assert.equal(await mobileProfile.getByRole('button', { name: '修改密码' }).count(), 0)
+  await mobileProfile.getByRole('button', { name: '关闭用户资料' }).click()
 
   if (engine === 'chromium' && process.env.CODEX_RC_PERF === '1') {
     while (threads.length < 50) {
@@ -3347,6 +3382,13 @@ try {
   await page.getByLabel('确认新密码', { exact: true }).fill('synthetic-fixture-replacement')
   await page.getByRole('button', { name: '修改密码', exact: true }).click()
   await page.locator('.workspace').waitFor()
+  await page.getByRole('button', { name: '用户账户菜单' }).click()
+  await page.getByRole('menuitem', { name: '用户资料' }).click()
+  const localProfile = page.getByRole('dialog', { name: '用户资料' })
+  await localProfile.locator('dd').filter({ hasText: 'fixture-admin' }).waitFor()
+  await localProfile.locator('dd').filter({ hasText: '所有者' }).waitFor()
+  await localProfile.getByRole('button', { name: '修改密码' }).click()
+  await page.getByRole('dialog', { name: '修改密码' }).getByRole('button', { name: '取消' }).click()
   await page.getByRole('button', { name: '设备', exact: true }).click()
   await page.getByRole('dialog', { name: '设备授权' }).waitFor()
   assert.equal(await page.getByRole('button', { name: '生成一次性配对码' }).count(), 0)
@@ -3367,7 +3409,8 @@ try {
   await sshDevices.getByText('SSH · Linux fixture (UID 1000)', { exact: true }).waitFor()
   assert.equal(await sshDevices.getByRole('button', { name: '生成一次性配对码' }).count(), 0)
   await sshDevices.getByTitle('关闭').click()
-  await page.getByRole('button', { name: '退出登录' }).click()
+  await page.getByRole('button', { name: '用户账户菜单' }).click()
+  await page.getByRole('menuitem', { name: '退出登录' }).click()
   await page.getByRole('button', { name: '重新连接工作台' }).waitFor()
   assert.equal(await page.locator('.login-card input[type=password]').count(), 0)
   assert.equal(await page.getByRole('button', { name: '使用设备配对码' }).count(), 0)
@@ -3682,6 +3725,23 @@ try {
         }
         peerOperations[name].unshift(data)
         invalidateCentral()
+      } else if (path.endsWith('/limits')) {
+        data = {
+          available: true,
+          items: [
+            {
+              id: 'quota-main',
+              label: 'Codex fixture',
+              windows: [{ kind: 'primary', usedPercent: 25, durationMinutes: 90 }],
+            },
+            {
+              id: 'quota-extra',
+              label: 'Additional fixture',
+              windows: [{ kind: 'primary', usedPercent: 40, durationMinutes: 1440 }],
+            },
+          ],
+          updatedAt: 2000000000,
+        }
       } else if (path.endsWith('/models')) {
         data = {
           items: [
@@ -4052,7 +4112,23 @@ try {
   await centralPage.getByLabel('确认新密码', { exact: true }).fill('synthetic-central-replacement')
   await centralPage.getByRole('button', { name: '修改密码', exact: true }).click()
   await centralPage.getByRole('button', { name: '用户管理' }).waitFor()
-  await centralPage.getByRole('button', { name: '修改密码', exact: true }).click()
+  const centralNav = centralPage.getByRole('navigation', { name: '中心工作台' })
+  const centralFold = centralNav.locator('.central-rail-toggle')
+  assert.ok(
+    await centralFold.evaluate(
+      (el) => el.getBoundingClientRect().bottom >= el.parentElement.getBoundingClientRect().bottom - 20,
+    ),
+  )
+  const centralExpanded = await centralFold.getAttribute('aria-expanded')
+  await centralFold.click()
+  assert.notEqual(await centralFold.getAttribute('aria-expanded'), centralExpanded)
+  await centralFold.click()
+  await centralPage.getByRole('button', { name: '用户账户菜单' }).click()
+  await centralPage.getByRole('menuitem', { name: '用户资料' }).click()
+  const centralProfile = centralPage.getByRole('dialog', { name: '用户资料' })
+  await centralProfile.locator('dd').filter({ hasText: 'fixture-admin' }).waitFor()
+  await centralProfile.locator('dd').filter({ hasText: '平台管理员' }).waitFor()
+  await centralProfile.getByRole('button', { name: '修改密码' }).click()
   await centralPage.getByRole('dialog', { name: '修改密码' }).getByRole('button', { name: '取消' }).click()
   assert.equal(await centralPage.getByRole('dialog', { name: '修改密码' }).count(), 0)
   await centralPage.getByRole('button', { name: '用户管理' }).click()
@@ -4060,7 +4136,8 @@ try {
   await centralPage.getByLabel('初始密码').fill('synthetic-new-fixture')
   await centralPage.getByRole('button', { name: '创建用户' }).click()
   await centralPage.getByText('fixture-created', { exact: true }).waitFor()
-  await centralPage.getByRole('button', { name: '退出登录' }).click()
+  await centralPage.getByRole('button', { name: '用户账户菜单' }).click()
+  await centralPage.getByRole('menuitem', { name: '退出登录' }).click()
   await centralPage.getByLabel('用户名', { exact: true }).fill('fixture-member')
   await centralPage.getByLabel('密码', { exact: true }).fill('synthetic-central-fixture')
   await centralPage.getByRole('button', { name: '进入工作台' }).click()
@@ -4221,20 +4298,19 @@ try {
   await centralPage.getByRole('button', { name: /较早会话.*west/ }).waitFor()
   await centralPage.getByRole('button', { name: /共享 ID 会话.*west/ }).click()
   const centralStatusFooter = centralPage.locator('.central-status-footer')
-  await centralStatusFooter.locator('summary').click()
-  assert.ok(
-    await centralStatusFooter.evaluate((footer) => {
-      const summary = footer.querySelector('summary').getBoundingClientRect()
-      const cells = [...footer.querySelector('.central-status-secondary').children].map((el) =>
-        el.getBoundingClientRect(),
-      )
-      return (
-        cells.length === 2 && cells[0].top >= summary.bottom && Math.abs(cells[0].top - cells[1].top) <= 2
-      )
-    }),
-    'Central context and quota appear together on the second status row',
-  )
-  await centralStatusFooter.locator('summary').click()
+  await centralStatusFooter.waitFor()
+  await centralStatusFooter.getByRole('button', { name: /额度.*75%/ }).click()
+  const centralQuota = centralPage.getByRole('dialog', { name: '账户额度' })
+  await centralQuota.getByText('Additional fixture', { exact: true }).waitFor()
+  await centralQuota.getByText('1 天 · 剩余 60%', { exact: true }).waitFor()
+  await centralQuota.getByRole('button', { name: '关闭额度详情' }).click()
+
+  await centralPage.setViewportSize({ width: 1600, height: 800 })
+  await inspectStatusLayout(centralStatusFooter, false)
+  await centralStatusFooter.evaluate((el) => (el.style.width = '200px'))
+  await inspectStatusLayout(centralStatusFooter, true)
+  await centralStatusFooter.evaluate((el) => el.style.removeProperty('width'))
+  await centralPage.setViewportSize({ width: 1024, height: 768 })
 
   await centralPage.getByText('west latest fixture', { exact: true }).waitFor()
   await auditAccessibility('central desktop chat', centralPage)

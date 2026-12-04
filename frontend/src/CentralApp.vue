@@ -5,6 +5,8 @@ import EnvironmentConnection from './EnvironmentConnection.vue'
 import EnvironmentEnrollment from './EnvironmentEnrollment.vue'
 import RememberLogin from './RememberLogin.vue'
 import PasswordChangeForm from './PasswordChangeForm.vue'
+import AccountMenu from './AccountMenu.vue'
+import AccountProfile from './AccountProfile.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { loadAppearance, saveAppearance, type Appearance } from './appearance'
 import {
@@ -32,7 +34,8 @@ function changeTheme() {
 watch(themeMode, applyTheme, { immediate: true })
 systemTheme.addEventListener('change', applyTheme)
 onBeforeUnmount(() => systemTheme.removeEventListener('change', applyTheme))
-const railExpanded = ref(false)
+const railExpanded = ref(loadAppearance().railExpanded)
+watch(railExpanded, (value) => saveAppearance({ ...loadAppearance(), railExpanded: value }))
 const sessionsPane = ref<InstanceType<typeof CentralSessions> | null>(null)
 function updateViewport() {
   const vp = window.visualViewport
@@ -53,6 +56,7 @@ const loading = ref(true),
 const confirmation = ref('')
 const connectionNotice = ref('')
 const showPasswordChange = ref(false)
+const showAccountProfile = ref(false)
 let identityRetry = false
 let checking = false
 function readLost() {
@@ -100,10 +104,21 @@ function readNotificationLink() {
 }
 
 const admin = computed(() => session.value?.user?.platformRole === 'admin')
+const accountName = computed(() => session.value?.user?.username ?? '当前账户')
+const accountRole = computed(() => (admin.value ? '平台管理员' : '普通用户'))
+function openProfilePassword() {
+  showAccountProfile.value = false
+  showPasswordChange.value = true
+}
+function openProfileDevices() {
+  showAccountProfile.value = false
+  void select('devices')
+}
 
 function clearSession() {
   identity.clear()
   showPasswordChange.value = false
+  showAccountProfile.value = false
   targets.value = []
   devices.value = []
   users.value = []
@@ -407,7 +422,7 @@ onBeforeUnmount(() => {
         <strong>Codex RC</strong>
         <p class="muted small">中心服务 · {{ session.workspace?.label }}</p>
       </div>
-      <span class="central-account">{{ session.user?.username }}</span>
+      <span class="central-header-spacer" aria-hidden="true"></span>
       <button
         class="outline central-theme-toggle"
         type="button"
@@ -421,8 +436,14 @@ onBeforeUnmount(() => {
         </svg>
         <span>主题</span>
       </button>
-      <button class="outline" :disabled="busy" @click="showPasswordChange = true">修改密码</button>
-      <button class="outline" :disabled="busy" @click="logout">退出登录</button>
+      <AccountMenu
+        :name="accountName"
+        :role-label="accountRole"
+        variant="header"
+        :disabled="busy"
+        @profile="showAccountProfile = true"
+        @logout="logout"
+      />
     </header>
     <form
       v-if="session.needsConfirmation"
@@ -438,6 +459,20 @@ onBeforeUnmount(() => {
       /></label>
       <button class="outline" :disabled="busy || !confirmation">确认账号身份</button>
     </form>
+    <AccountProfile
+      v-if="showAccountProfile"
+      :name="accountName"
+      :role-label="accountRole"
+      auth-label="Web 密码认证"
+      mode-label="中心服务"
+      :workspace="session.workspace?.label"
+      :can-change-password="true"
+      :can-devices="true"
+      devices-label="可信设备"
+      @close="showAccountProfile = false"
+      @password="openProfilePassword"
+      @devices="openProfileDevices"
+    />
     <div v-if="showPasswordChange" class="modal-scrim" @click.self="showPasswordChange = false">
       <section class="dialog" role="dialog" aria-modal="true" aria-label="修改密码">
         <header class="dialog-header">
@@ -456,14 +491,6 @@ onBeforeUnmount(() => {
       </section>
     </div>
     <nav class="central-nav" aria-label="中心工作台">
-      <button
-        class="outline central-rail-toggle"
-        :aria-expanded="railExpanded"
-        aria-label="展开侧栏"
-        @click="railExpanded = !railExpanded"
-      >
-        ☰
-      </button>
       <button
         v-if="tab === 'threads'"
         type="button"
@@ -514,6 +541,24 @@ onBeforeUnmount(() => {
         @click="select('users')"
       >
         <span aria-hidden="true">♙</span><span class="rail-label">用户管理</span>
+      </button>
+      <button
+        class="outline central-rail-toggle"
+        :aria-expanded="railExpanded"
+        :aria-label="railExpanded ? '收起侧栏' : '展开侧栏'"
+        :title="railExpanded ? '收起侧栏' : '展开侧栏'"
+        @click="railExpanded = !railExpanded"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="3" />
+          <path d="M9 4v16" />
+          <path
+            :d="railExpanded ? 'm16 9-3 3 3 3' : 'm13 9 3 3-3 3'"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span class="rail-label">{{ railExpanded ? '收起侧栏' : '展开侧栏' }}</span>
       </button>
     </nav>
     <section class="central-content" :class="{ 'central-thread-content': tab === 'threads' }">
@@ -624,9 +669,8 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border);
   border-radius: 12px;
 }
-.central-account {
-  margin-left: auto;
-  overflow-wrap: anywhere;
+.central-header-spacer {
+  flex: 1;
 }
 .central-nav {
   display: flex;
@@ -764,6 +808,35 @@ onBeforeUnmount(() => {
 .central-thread-content > p {
   margin: 0;
 }
+@media (min-width: 761px) {
+  .central-shell {
+    min-height: 100dvh;
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: stretch;
+  }
+  .central-shell:not(.central-chat-workspace) .central-content {
+    align-self: start;
+  }
+  .central-nav {
+    align-self: stretch;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .central-shell:not(.central-chat-workspace) .central-nav {
+    position: sticky;
+    top: 10px;
+    max-height: calc(100dvh - 100px);
+  }
+  .central-nav .central-rail-toggle {
+    margin-top: auto;
+    flex: none;
+  }
+}
+.central-rail-toggle svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
 @media (max-width: 760px) {
   .central-shell,
   .central-shell.central-rail-expanded {
@@ -792,9 +865,6 @@ onBeforeUnmount(() => {
   }
   .central-header p {
     display: none;
-  }
-  .central-account {
-    font-size: 12px;
   }
   .central-nav {
     flex-direction: row;

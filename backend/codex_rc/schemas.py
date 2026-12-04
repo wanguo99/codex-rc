@@ -157,6 +157,7 @@ class PasswordChangeBody(BaseModel):
 
 
 class SessionResponse(AuthResponse):
+    username: str | None = None
     authMode: Literal["token", "password", "ssh"] = "token"
     mustChangePassword: bool = False
     authMethod: str | None = None

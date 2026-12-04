@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch, onBeforeUnmount } from 'vue'
 import { request, type ApiSchema } from './api'
 import type { ThreadSummary } from './types'
 import { STATUS_FIELDS, type StatusField } from './appearance'
+import StatusStrip from './StatusStrip.vue'
 import {
   quotaSnapshot as limits,
   quotaStale,
@@ -20,27 +21,12 @@ const props = defineProps<{
   epoch?: string
   usageRevision?: number
   fields?: StatusField[]
-  compact?: boolean
 }>()
 const emit = defineEmits<{ changed: [] }>()
-const expandedChoice = ref<boolean | null>(null)
-const detailsExpanded = computed(() => expandedChoice.value ?? !props.compact)
 const availableFields = computed(() =>
   (props.fields ?? STATUS_FIELDS).filter((field) => field !== 'git' || !!props.thread.gitBranch),
 )
-const hasDetails = computed(() => availableFields.value.some((field) => field !== 'model'))
-const visibleFields = computed(() =>
-  detailsExpanded.value ? availableFields.value : availableFields.value.filter((field) => field === 'model'),
-)
-const primaryFields = computed(() =>
-  visibleFields.value.filter((field) => field !== 'context' && field !== 'quota'),
-)
-const secondaryFields = computed(() =>
-  visibleFields.value.filter((field) => field === 'context' || field === 'quota'),
-)
-function toggleDetails() {
-  expandedChoice.value = !detailsExpanded.value
-}
+const shows = (field: StatusField) => availableFields.value.includes(field)
 const activity = ref<ApiSchema<'UsageResponse'> | null>(null)
 type Panel = 'model' | 'limits' | 'context' | 'permissions'
 const titles = { model: '模型与推理', limits: '账户额度', context: '会话上下文', permissions: '选择权限模式' }
@@ -270,76 +256,52 @@ const timer = window.setInterval(() => void loadLimits(), QUOTA_REFRESH_MS)
 onBeforeUnmount(() => clearInterval(timer))
 </script>
 <template>
-  <div
-    v-if="availableFields.length"
-    class="session-statusbar"
-    :class="{ 'details-expanded': detailsExpanded }"
-    role="group"
-    aria-label="会话状态栏"
-  >
-    <div class="status-row status-row-primary">
-      <template v-for="field in primaryFields" :key="field"
-        ><template v-if="field === 'model'"
-          ><button
-            class="status-control model-control"
-            :disabled="!connected || readOnly"
-            @click="open('model')"
-          >
-            {{ thread.model ?? '模型未知' }}
-            <span v-if="thread.reasoningEffort">· {{ thread.reasoningEffort }}</span> ▾
-          </button>
-          <button
-            class="status-control permission-control"
-            aria-label="选择权限模式"
-            :disabled="!connected || readOnly || !canChange"
-            @click="open('permissions')"
-          >
-            权限 {{ thread.permissionProfile ?? '模式' }} ▾
-          </button> </template
-        ><span
-          v-else-if="field === 'git' && thread.gitBranch"
-          class="status-branch"
-          :title="'记录的 Git 分支：' + thread.gitBranch"
-          >⑂ {{ thread.gitBranch }}</span
-        ><span v-else-if="field === 'connection'" class="status-link" :class="{ offline: !connected }">{{
-          connected ? '● 已连接' : '○ 离线'
-        }}</span></template
-      >
+  <StatusStrip v-if="availableFields.length" class="session-statusbar">
+    <template #primary>
       <button
-        v-if="hasDetails"
-        type="button"
-        class="status-control status-toggle"
-        :aria-expanded="detailsExpanded"
-        :aria-label="detailsExpanded ? '收起会话状态' : '展开会话状态'"
-        :title="detailsExpanded ? '收起上下文、额度等信息' : '展开上下文、额度等信息'"
-        @click="toggleDetails"
+        v-if="shows('model')"
+        class="status-control model-control"
+        :title="thread.model ?? '模型未知'"
+        :disabled="!connected || readOnly"
+        @click="open('model')"
       >
-        {{ detailsExpanded ? '收起' : '状态' }}
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-          <path
-            :d="detailsExpanded ? 'm5 7 5 5 5-5' : 'm5 12 5-5 5 5'"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
+        {{ thread.model ?? '模型未知' }}
+        <span v-if="thread.reasoningEffort">· {{ thread.reasoningEffort }}</span> ▾
       </button>
-    </div>
-    <div v-if="secondaryFields.length" class="status-row status-row-secondary">
-      <template v-for="field in secondaryFields" :key="field">
-        <button v-if="field === 'context'" class="status-control context-control" @click="open('context')">
-          上下文 {{ estimate === null ? '—' : `剩余 ${estimate}%` }}
-        </button>
-        <button
-          v-else-if="field === 'quota'"
-          class="status-control quota-control"
-          :title="quotaStale ? '上次有效额度，等待更新' : '额度每30秒刷新'"
-          @click="open('limits')"
-        >
-          额度 {{ quotaText }} ▾
-        </button>
-      </template>
-    </div>
-  </div>
+      <button
+        v-if="shows('quota')"
+        class="status-control quota-control"
+        :title="'额度 ' + quotaText + (quotaStale ? ' · 上次有效额度，等待更新' : ' · 额度每30秒刷新')"
+        @click="open('limits')"
+      >
+        额度 {{ quotaText }} ▾
+      </button>
+    </template>
+    <template #secondary>
+      <button v-if="shows('context')" class="status-control context-control" @click="open('context')">
+        上下文 {{ estimate === null ? '—' : `剩余 ${estimate}%` }}
+      </button>
+      <button
+        v-if="shows('model')"
+        class="status-control permission-control"
+        aria-label="选择权限模式"
+        :title="'权限 ' + (thread.permissionProfile ?? '模式')"
+        :disabled="!connected || readOnly || !canChange"
+        @click="open('permissions')"
+      >
+        权限 {{ thread.permissionProfile ?? '模式' }} ▾
+      </button>
+      <span
+        v-if="shows('git') && thread.gitBranch"
+        class="status-control status-branch"
+        :title="'记录的 Git 分支：' + thread.gitBranch"
+        >⑂ {{ thread.gitBranch }}</span
+      >
+      <span v-if="shows('connection')" class="status-control status-link" :class="{ offline: !connected }">
+        {{ connected ? '● 已连接' : '○ 离线' }}
+      </span>
+    </template>
+  </StatusStrip>
   <div v-if="panel" class="modal-scrim" @click.self="panel = null">
     <section
       ref="dialogElement"
@@ -524,73 +486,8 @@ onBeforeUnmount(() => clearInterval(timer))
   </div>
 </template>
 <style scoped>
-.session-statusbar {
-  display: grid;
-  gap: 1px;
-  padding: 2px 12px;
-  background: var(--surface-soft);
-  border-top: 1px solid var(--border);
-  font-size: 12px;
-  color: var(--muted);
-  min-height: 34px;
-  flex-shrink: 0;
-}
-.status-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.status-row-secondary {
-  gap: 12px;
-}
-.context-control {
-  flex: none;
-}
-.quota-control {
-  min-width: 0;
-  flex-shrink: 1;
-}
-.status-control {
-  border: 0;
-  background: transparent;
-  font-size: inherit;
-  color: inherit;
-  padding: 4px 6px;
-  cursor: pointer;
-  border-radius: 4px;
-  max-width: 100%;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.status-control:hover {
-  background: var(--accent-bg);
-}
-.status-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  margin-inline-start: auto;
-  flex: none;
-}
-.status-toggle svg {
-  width: 15px;
-  height: 15px;
-  flex: none;
-}
-.status-branch {
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .status-link {
-  margin-left: auto;
   color: #28684e;
-  white-space: nowrap;
 }
 .status-link.offline {
   color: #9b4c43;
@@ -663,29 +560,5 @@ onBeforeUnmount(() => clearInterval(timer))
   width: 100%;
   height: 10px;
   accent-color: #4282d0;
-}
-@media (max-width: 760px) {
-  .session-statusbar {
-    gap: 0;
-    padding: 1px max(5px, env(safe-area-inset-right)) max(2px, env(safe-area-inset-bottom))
-      max(5px, env(safe-area-inset-left));
-    font-size: 11px;
-  }
-  .status-row {
-    gap: 4px;
-  }
-  .status-row .status-control {
-    padding: 3px 4px;
-    min-height: 26px;
-  }
-  .model-control {
-    max-width: 50%;
-  }
-  .permission-control {
-    max-width: 44%;
-  }
-  .status-link {
-    margin-inline-start: 0;
-  }
 }
 </style>

@@ -44,6 +44,8 @@ import ChatItem from './ChatItem.vue'
 import ComposerInput from './ComposerInput.vue'
 import { recentInputs, extendInputs } from './composerHistory'
 import PasswordChangeForm from './PasswordChangeForm.vue'
+import AccountMenu from './AccountMenu.vue'
+import AccountProfile from './AccountProfile.vue'
 import AttachmentPreview from './AttachmentPreview.vue'
 import QuickActions from './QuickActions.vue'
 import type { QuickActionId } from './quickActions'
@@ -87,6 +89,29 @@ const permissions = ref<string[]>([]),
   showDevices = ref(false)
 const mustChangePassword = ref(false),
   showPasswordChange = ref(false)
+const showAccountProfile = ref(false)
+const accountIdentity = ref<import('./api').ApiSchema<'SessionResponse'> | null>(null)
+const accountName = computed(
+  () =>
+    accountIdentity.value?.username ||
+    accountIdentity.value?.linuxUser ||
+    (authMode.value === 'token' ? '受信设备' : '当前账户'),
+)
+const accountRoles: Record<string, string> = {
+  owner: '所有者',
+  read: '只读设备',
+  message: '消息操作设备',
+  interactive: '交互操作设备',
+}
+const accountRole = computed(() => accountRoles[accountIdentity.value?.role ?? ''] ?? '已认证用户')
+const accountAuth = computed(() =>
+  authMode.value === 'password'
+    ? '用户名 / 密码'
+    : authMode.value === 'ssh'
+      ? 'SSH 私有通道'
+      : '访问口令 / 设备认证',
+)
+
 const permitted = (permission: string) => permissions.value.includes(permission)
 let authEpoch = 0
 const state = ref<State>({ connected: false, revision: 0, restricted: false, threads: [] })
@@ -1092,6 +1117,7 @@ async function loadIdentity() {
     await api('/api/v1/auth/ssh', {})
     identity = await api<import('./api').ApiSchema<'SessionResponse'>>('/api/v1/auth/session')
   }
+  accountIdentity.value = identity.authenticated ? identity : null
   mustChangePassword.value = identity.authenticated && !!identity.mustChangePassword
   authenticated.value = identity.authenticated && !mustChangePassword.value
   permissions.value = mustChangePassword.value ? [] : (identity.permissions ?? [])
@@ -1118,6 +1144,8 @@ function authExpired() {
 function setLoggedOut() {
   mustChangePassword.value = false
   showPasswordChange.value = false
+  showAccountProfile.value = false
+  accountIdentity.value = null
   resetQuota()
   notificationTarget = null
   authEpoch++
@@ -1206,7 +1234,17 @@ async function login() {
     loginBusy.value = false
   }
 }
+function openAccountProfile() {
+  if (!authenticated.value) return
+  if (mobileRailOpen.value) closeMobileRail(false)
+  showAccountProfile.value = true
+}
+function openAccountDevices() {
+  showAccountProfile.value = false
+  if (permitted('devices')) showDevices.value = true
+}
 function openPasswordChange() {
+  showAccountProfile.value = false
   showDevices.value = false
   showPasswordChange.value = true
 }
@@ -2383,6 +2421,9 @@ function escapeKey(event: KeyboardEvent) {
   } else if (showQueue.value) {
     showQueue.value = false
     event.preventDefault()
+  } else if (showAccountProfile.value) {
+    showAccountProfile.value = false
+    event.preventDefault()
   } else if (showAppearance.value) {
     showAppearance.value = false
     event.preventDefault()
@@ -2666,9 +2707,6 @@ function railAction(action: RailAction) {
     case 'appearance':
       showAppearance.value = true
       break
-    case 'logout':
-      void logout()
-      break
   }
 }
 function showAttention() {
@@ -2814,7 +2852,18 @@ function queuedDone(text: string) {
       :attention-active="filter === 'attention'"
       @toggle="toggleRail"
       @action="railAction"
-    />
+    >
+      <template #account>
+        <AccountMenu
+          :name="accountName"
+          :role-label="accountRole"
+          variant="rail"
+          :expanded="isMobile ? mobileRailOpen : appearance.railExpanded"
+          @profile="openAccountProfile"
+          @logout="logout"
+        />
+      </template>
+    </ToolRail>
     <aside class="sessions" aria-label="会话列表">
       <header class="list-header">
         <button
@@ -2879,6 +2928,14 @@ function queuedDone(text: string) {
         >
           <span :class="{ spinning: scanBusy || savedLoading }" aria-hidden="true">↻</span>
         </button>
+        <AccountMenu
+          v-if="isMobile && !mobileRailOpen"
+          :name="accountName"
+          :role-label="accountRole"
+          variant="header"
+          @profile="openAccountProfile"
+          @logout="logout"
+        />
       </header>
       <p
         v-if="!isMobile && (state.restricted || preferenceSync.notice.value)"
@@ -3531,7 +3588,6 @@ function queuedDone(text: string) {
           :epoch="state.epoch"
           :usage-revision="state.usageRevision"
           :fields="appearance.statusFields"
-          :compact="isMobile"
           @changed="scheduleRefresh"
         />
       </template>
@@ -3815,6 +3871,18 @@ function queuedDone(text: string) {
       v-bind="lifecycleDialog"
       @close="lifecycleDialog = null"
       @done="lifecycleDone"
+    />
+    <AccountProfile
+      v-if="showAccountProfile"
+      :name="accountName"
+      :role-label="accountRole"
+      :auth-label="accountAuth"
+      mode-label="本机直连"
+      :can-change-password="authMode === 'password' && permitted('devices')"
+      :can-devices="permitted('devices')"
+      @close="showAccountProfile = false"
+      @password="openPasswordChange"
+      @devices="openAccountDevices"
     />
     <div v-if="showPasswordChange" class="modal-scrim" @click.self="showPasswordChange = false">
       <section class="dialog" role="dialog" aria-modal="true" aria-label="修改密码">

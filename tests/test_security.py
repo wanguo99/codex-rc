@@ -236,7 +236,9 @@ class LocalAccountTests(unittest.TestCase):
             )
             app = create_app(config, autostart=False)
             with TestClient(app, base_url=ORIGIN) as web:
-                self.assertEqual(web.get("/api/v1/auth/session").json()["authMode"], "password")
+                unauthenticated = web.get("/api/v1/auth/session").json()
+                self.assertEqual(unauthenticated["authMode"], "password")
+                self.assertNotIn("username", unauthenticated)
                 # Existing token and missing/wrong usernames cannot enter account mode.
                 for body in (
                     {"password": SECRET},
@@ -248,6 +250,7 @@ class LocalAccountTests(unittest.TestCase):
                     self.assertEqual(response.status_code, 401)
                 body = {"username": username, "password": password, "remember": True}
                 reply = web.post("/api/v1/auth/login", headers=HEADERS, json=body)
+                self.assertEqual(web.get("/api/v1/auth/session").json()["username"], username)
                 self.assertEqual(reply.status_code, 200)
                 cookie = reply.cookies.get("codex_rc_session")
                 self.assertIsNotNone(cookie)

@@ -429,6 +429,11 @@ def create_app(
             **(
                 {
                     "deviceId": identity.device_id,
+                    "username": (
+                        auth.account.username
+                        if config.auth_mode == "password" and auth.account
+                        else identity.unix_user
+                    ),
                     "role": identity.role,
                     "authMethod": identity.auth_method,
                     "linuxUid": identity.unix_uid,
