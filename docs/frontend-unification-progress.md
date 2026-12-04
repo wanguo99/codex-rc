@@ -343,3 +343,9 @@ Central 统一预览通过独立加载的管理面板承载运行环境、可信
 - Central 开始跟随最新消息后，从桌面缩放至手机宽度时，浏览器先产生一次重排滚动事件。实测在宽度从 829 缩到 375 像素时，该事件错误退出了跟随状态。修复后区分会话 viewport 重排和用户滚动，跟随模式继续定位最新消息，翻页时保留原阅读位置。Local 和 Central 使用同一个长草稿几何断言核对选区输入和历史位置。
 - Chromium 的 Local 完整交互与 Central 完整合成测试通过。Central 核对跨宽度的最新消息位置、分页锚点及长草稿输入，既有 Local 长历史分页和虚拟化用例仍通过。生产构建、TypeScript、格式和领域测试通过。
 - `45f8a2f` 已推送并发布到 Central `7003`。独立安装通过 207 项 Python 测试。部署构建与候选逐文件一致，回环、LAN、FRP 均通过可信 HTTPS、readiness、首页及认证验证。回退点为 `5dbf817`。Local `7002` 继续使用 `6fdc465`。下一任务 U7.4。
+
+## U7.4 安全与完整回归
+
+- Chromium、Firefox、WebKit 均通过 Local 和 Central 的完整合成浏览器测试。初次 Chromium 和 WebKit 批量测试把打开聊天产生的已读同步计入批量写入次数。调整夹具等待已读同步完成后，仍要求批量置顶恰好写入一次，重跑通过。两个浏览器夹具复用同一引擎启动和回环网络配置。Chromium 核对原生剪贴板，Firefox/WebKit 用合成剪贴板核对复制输出。
+- 17 项 HTTP/WSS 安全测试、5 项 SSH 传输测试通过。重新生成 v1/v2 OpenAPI 和 TypeScript 无差异，Ruff 和 Prettier 通过，锁定 Python 与生产 npm 依赖扫描均报告零已知漏洞。权限、凭据及固定 Socket 边界记录在[安全复核](security-review.md)。
+- 本阶段变更为测试与记录，线上继续使用已验收的 Local `6fdc465` 和 Central `45f8a2f` 构建。下一任务 U7.5 独立候选安装、备份恢复及升级回退演练。

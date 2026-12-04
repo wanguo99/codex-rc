@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { resolve, sep } from 'node:path'
-import { chromium, firefox, webkit } from 'playwright'
+import { engine, launchFixtureBrowser } from './fixture-browser.mjs'
 import axe from 'axe-core'
 import { assertStableLongDraft } from './composer-geometry.mjs'
 const localOnly = process.argv.includes('--local')
@@ -65,24 +65,7 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const origin = `http://127.0.0.1:${server.address().port}`
 let browser
 try {
-  const engine = process.env.PLAYWRIGHT_BROWSER || 'chromium'
-  const browserType = { chromium, firefox, webkit }[engine]
-  assert.ok(browserType, 'Unknown Playwright browser engine')
-  const executablePath =
-    process.env.PLAYWRIGHT_BROWSER_EXECUTABLE ||
-    (engine === 'chromium' ? process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE : undefined)
-  // This fixture is strictly loopback. Firefox/WebKit may otherwise inherit a
-  // development HTTP proxy that cannot reach the dynamically allocated port.
-  const env = { ...process.env }
-  for (const key of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy'])
-    delete env[key]
-  env.NO_PROXY = env.no_proxy = '127.0.0.1,localhost,::1'
-  browser = await browserType.launch({
-    headless: true,
-    env,
-    ...(engine === 'firefox' ? { firefoxUserPrefs: { 'network.proxy.type': 0 } } : {}),
-    ...(executablePath ? { executablePath } : {}),
-  })
+  browser = await launchFixtureBrowser()
   const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 1280, height: 800 } })
   const formulaRequests = []
   page.on('request', (req) => {
@@ -2531,8 +2514,20 @@ try {
   assert.equal(await page.getByText('Legacy manual group', { exact: true }).count(), 0)
   assert.equal('groups' in remotePrefs, false)
   assert.equal('assignments' in remotePrefs, false)
-  await row('Session one').click()
-  await page.getByRole('heading', { name: 'Session one', exact: true }).waitFor()
+  if (!remotePrefs.seen.one || remotePrefs.seen.one !== first.lastAgentVersion) {
+    const seenSaved = page.waitForResponse((response) => {
+      const request = response.request()
+      return (
+        new URL(request.url()).pathname === '/api/v1/preferences' &&
+        request.method() === 'PATCH' &&
+        request.postDataJSON().data.seen.one === first.lastAgentVersion
+      )
+    })
+    await row('Session one').click()
+    await seenSaved
+  } else if (process.env.CODEX_RC_SCREENSHOT_DIR) {
+    await row('Session one').click()
+  }
   const priorPreferenceWrites = prefWrites
   await page.getByRole('button', { name: '批量管理', exact: true }).click()
   const library = page.getByRole('region', { name: '批量管理会话' })

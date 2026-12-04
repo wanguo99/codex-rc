@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
-import { chromium } from 'playwright'
+import { engine, launchFixtureBrowser } from './fixture-browser.mjs'
 import { assertStableLongDraft } from './composer-geometry.mjs'
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
@@ -25,13 +25,13 @@ const server = createServer(async (req, res) => {
 })
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const origin = 'http://127.0.0.1:' + server.address().port
-const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
-const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) })
+let browser
 try {
+  browser = await launchFixtureBrowser()
   for (const mode of ['central']) {
     const page = await browser.newPage({
       serviceWorkers: 'block',
-      permissions: ['clipboard-read', 'clipboard-write'],
+      ...(engine === 'chromium' ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}),
       viewport: { width: 1280, height: 800 },
       colorScheme: 'light',
     })
@@ -1769,6 +1769,18 @@ try {
     await managementButton('空白会话 1').click()
     const bounds = await menu.boundingBox()
     assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390)
+    if (engine !== 'chromium') {
+      await page.evaluate(() => {
+        let text = ''
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: {
+            writeText: async (value) => (text = value),
+            readText: async () => text,
+          },
+        })
+      })
+    }
     await menu.getByRole('button', { name: '复制会话 ID', exact: true }).click()
     await menu.getByText('已复制会话 ID', { exact: true }).waitFor()
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'created-1')
@@ -1780,6 +1792,7 @@ try {
         ? 'codex resume --remote unix:// created-1'
         : "codex resume --remote 'unix:///fixture/runtime/remote socket.sock' created-1",
     )
+    if (engine !== 'chromium') await page.evaluate(() => delete navigator.clipboard)
     assert.equal(lifecycleWrites.length, 3)
     await menu.getByRole('button', { name: '重命名', exact: true }).click()
     const rename = page.getByRole('dialog', { name: '重命名会话', exact: true })
@@ -1986,9 +1999,9 @@ try {
     assert.equal(expireOnRead, '')
     assert.equal(mostSockets, 1, 'Only one event subscription is held by the active workspace')
     await page.close()
-    console.log('PASS shared reader: ' + mode)
+    console.log('PASS shared reader: ' + mode + ' (' + engine + ')')
   }
 } finally {
-  await browser.close()
+  await browser?.close()
   server.close()
 }
