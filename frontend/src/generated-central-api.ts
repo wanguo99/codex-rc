@@ -1753,6 +1753,8 @@ export interface components {
       code: string
       /** Detail */
       detail: string
+      /** Operationid */
+      operationId?: string | null
       /** Requestid */
       requestId: string
     }
@@ -2858,7 +2860,10 @@ export interface operations {
   tickets_api_v2_admin_account_tickets_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -2968,7 +2973,12 @@ export interface operations {
   issue_api_v2_admin_account_tickets_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -3082,7 +3092,12 @@ export interface operations {
   revoke_api_v2_admin_account_tickets__ticket_id__delete: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         ticket_id: string
       }
@@ -3194,7 +3209,10 @@ export interface operations {
   users_api_v2_admin_users_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -3304,7 +3322,12 @@ export interface operations {
   create_user_api_v2_admin_users_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -3418,7 +3441,12 @@ export interface operations {
   generated_api_v2_admin_users_generated_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -3532,7 +3560,12 @@ export interface operations {
   set_user_api_v2_admin_users__user_id__patch: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         user_id: string
       }
@@ -3648,7 +3681,12 @@ export interface operations {
   offboard_user_api_v2_admin_users__user_id__offboard_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         user_id: string
       }
@@ -3760,7 +3798,10 @@ export interface operations {
   approvals_api_v2_approved_bindings_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -3870,7 +3911,10 @@ export interface operations {
   consume_api_v2_auth_account_tickets_consume_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+      }
       path?: never
       cookie?: never
     }
@@ -3984,7 +4028,12 @@ export interface operations {
   confirm_identity_api_v2_auth_confirm_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -4098,7 +4147,10 @@ export interface operations {
   login_api_v2_auth_login_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+      }
       path?: never
       cookie?: never
     }
@@ -4212,9 +4264,11 @@ export interface operations {
   logout_api_v2_auth_logout_post: {
     parameters: {
       query?: never
-      header?: {
+      header: {
         /** @description Expected browser device ID for a scoped logout. A scoped response does not replace browser cookies. */
         'X-RC-Device'?: string | null
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
       }
       path?: never
       cookie?: never
@@ -4325,7 +4379,12 @@ export interface operations {
   change_password_api_v2_auth_password_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -4659,7 +4718,10 @@ export interface operations {
   devices_api_v2_devices_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -4769,7 +4831,12 @@ export interface operations {
   revoke_device_api_v2_devices__device_id__delete: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         device_id: string
       }
@@ -4881,7 +4948,12 @@ export interface operations {
   rename_device_api_v2_devices__device_id__patch: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         device_id: string
       }
@@ -4997,7 +5069,10 @@ export interface operations {
   diagnostics_api_v2_diagnostics_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -5107,7 +5182,12 @@ export interface operations {
   enroll_api_v2_enroll_ssh_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -5221,7 +5301,10 @@ export interface operations {
   policy_api_v2_enrollment_policy_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -5331,7 +5414,10 @@ export interface operations {
   proposals_api_v2_environment_requests_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -5441,7 +5527,12 @@ export interface operations {
   propose_api_v2_environment_requests_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -5555,7 +5646,12 @@ export interface operations {
   cancel_api_v2_environment_requests__request_id__delete: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         request_id: string
       }
@@ -5887,7 +5983,10 @@ export interface operations {
   get_prompts_api_v2_prompts_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -5997,7 +6096,12 @@ export interface operations {
   put_prompts_api_v2_prompts_put: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -6111,7 +6215,10 @@ export interface operations {
   status_api_v2_push_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -6221,7 +6328,12 @@ export interface operations {
   subscribe_api_v2_push_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -6335,7 +6447,12 @@ export interface operations {
   unsubscribe_api_v2_push_delete: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -6445,7 +6562,10 @@ export interface operations {
   targets_api_v2_targets_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -6555,7 +6675,12 @@ export interface operations {
   claim_api_v2_targets_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -6669,7 +6794,10 @@ export interface operations {
   target_api_v2_targets__target_id__get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -6781,7 +6909,12 @@ export interface operations {
   remove_api_v2_targets__target_id__delete: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -6893,7 +7026,12 @@ export interface operations {
   rename_api_v2_targets__target_id__patch: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -7009,7 +7147,10 @@ export interface operations {
   account_api_v2_targets__target_id__account_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -7121,7 +7262,10 @@ export interface operations {
   account_usage_api_v2_targets__target_id__account_usage_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -7233,7 +7377,12 @@ export interface operations {
   batch_api_v2_targets__target_id__batch_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -7349,7 +7498,12 @@ export interface operations {
   connect_api_v2_targets__target_id__connect_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -7470,7 +7624,10 @@ export interface operations {
   credential_api_v2_targets__target_id__credentials_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -7582,7 +7739,12 @@ export interface operations {
   generate_key_api_v2_targets__target_id__credentials_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -7698,7 +7860,12 @@ export interface operations {
   cancel_rotation_api_v2_targets__target_id__credentials_candidates__candidate_id__delete: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         candidate_id: string
@@ -7811,7 +7978,12 @@ export interface operations {
   prepare_rotation_api_v2_targets__target_id__credentials_rotate_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -7929,7 +8101,10 @@ export interface operations {
       query?: {
         cursor?: string | null
       }
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -8041,7 +8216,12 @@ export interface operations {
   disconnect_api_v2_targets__target_id__disconnect_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -8153,7 +8333,10 @@ export interface operations {
   limits_api_v2_targets__target_id__limits_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -8270,7 +8453,10 @@ export interface operations {
         cursor?: string | null
         limit?: number
       }
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -8384,7 +8570,10 @@ export interface operations {
       query?: {
         threadId?: string | null
       }
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -8496,7 +8685,10 @@ export interface operations {
   operation_api_v2_targets__target_id__operations__operation_id__get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         operation_id: string
@@ -8609,7 +8801,12 @@ export interface operations {
   review_api_v2_targets__target_id__operations__operation_id__review_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         operation_id: string
@@ -8722,7 +8919,10 @@ export interface operations {
   pending_index_api_v2_targets__target_id__pending_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -8834,7 +9034,10 @@ export interface operations {
   read_api_v2_targets__target_id__preferences_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -8946,7 +9149,12 @@ export interface operations {
   write_api_v2_targets__target_id__preferences_patch: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -9064,7 +9272,12 @@ export interface operations {
       query: {
         revision: string
       }
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -9176,7 +9389,12 @@ export interface operations {
   scan_api_v2_targets__target_id__scan_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -9288,7 +9506,10 @@ export interface operations {
   status_api_v2_targets__target_id__status_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -9404,7 +9625,10 @@ export interface operations {
         search?: string
         archived?: boolean
       }
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -9516,7 +9740,12 @@ export interface operations {
   create_thread_api_v2_targets__target_id__threads_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
       }
@@ -9632,7 +9861,12 @@ export interface operations {
   delete_thread_api_v2_targets__target_id__threads__thread_id__delete: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -9749,7 +9983,12 @@ export interface operations {
   archive_api_v2_targets__target_id__threads__thread_id__archive_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -9866,7 +10105,10 @@ export interface operations {
   control_api_v2_targets__target_id__threads__thread_id__control_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -9981,7 +10223,10 @@ export interface operations {
       query?: {
         archived?: boolean
       }
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -10094,7 +10339,12 @@ export interface operations {
   history_search_api_v2_targets__target_id__threads__thread_id__history_search_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -10211,7 +10461,10 @@ export interface operations {
   interactions_api_v2_targets__target_id__threads__thread_id__interactions_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -10324,7 +10577,12 @@ export interface operations {
   answer_api_v2_targets__target_id__threads__thread_id__interactions__request_key__responses_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -10442,7 +10700,12 @@ export interface operations {
   interrupt_api_v2_targets__target_id__threads__thread_id__interrupt_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -10564,7 +10827,10 @@ export interface operations {
         field?: string
         offset?: number
       }
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -10678,7 +10944,12 @@ export interface operations {
   message_api_v2_targets__target_id__threads__thread_id__messages_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -10797,7 +11068,10 @@ export interface operations {
       query?: {
         archived?: boolean
       }
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -10910,7 +11184,10 @@ export interface operations {
   profiles_api_v2_targets__target_id__threads__thread_id__permission_profiles_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -11023,7 +11300,10 @@ export interface operations {
   native_queue_api_v2_targets__target_id__threads__thread_id__queue_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -11136,7 +11416,12 @@ export interface operations {
   queue_add_api_v2_targets__target_id__threads__thread_id__queue_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -11253,7 +11538,12 @@ export interface operations {
   queue_reorder_api_v2_targets__target_id__threads__thread_id__queue_reorder_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -11370,7 +11660,12 @@ export interface operations {
   queue_start_api_v2_targets__target_id__threads__thread_id__queue_start_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -11487,7 +11782,12 @@ export interface operations {
   queue_delete_api_v2_targets__target_id__threads__thread_id__queue__item_id__delete: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -11605,7 +11905,12 @@ export interface operations {
   queue_update_api_v2_targets__target_id__threads__thread_id__queue__item_id__patch: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -11723,7 +12028,12 @@ export interface operations {
   rename_api_v2_targets__target_id__threads__thread_id__rename_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -11840,7 +12150,12 @@ export interface operations {
   resume_api_v2_targets__target_id__threads__thread_id__resume_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -11959,7 +12274,10 @@ export interface operations {
       query?: {
         archived?: boolean
       }
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -12072,7 +12390,12 @@ export interface operations {
   settings_api_v2_targets__target_id__threads__thread_id__settings_patch: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -12192,7 +12515,10 @@ export interface operations {
         archived?: boolean
         cursor?: string | null
       }
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -12309,7 +12635,10 @@ export interface operations {
         cursor?: string | null
         limit?: number
       }
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -12423,7 +12752,12 @@ export interface operations {
   unarchive_api_v2_targets__target_id__threads__thread_id__unarchive_post: {
     parameters: {
       query?: never
-      header?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         target_id: string
         thread_id: string
@@ -12543,7 +12877,10 @@ export interface operations {
         search?: string
         archived?: boolean
       }
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -12653,7 +12990,10 @@ export interface operations {
   workspaces_api_v2_workspaces_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path?: never
       cookie?: never
     }
@@ -12763,7 +13103,10 @@ export interface operations {
   members_api_v2_workspaces__workspace_id__members_get: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
       path: {
         workspace_id: string
       }

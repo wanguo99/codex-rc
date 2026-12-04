@@ -5,6 +5,7 @@ import json
 import tempfile
 from pathlib import Path
 from codex_rc.config import Config
+from codex_rc.events import event_contract
 from codex_rc.sessions import SessionManager
 from codex_rc.web import create_app
 from codex_rc.central.config import CentralConfig
@@ -19,6 +20,9 @@ def export(app, version):
     schema["paths"] = {
         path: value for path, value in schema["paths"].items() if path.startswith(f"/api/{version}/")
     }
+    (ROOT / "docs" / f"events-{version}.json").write_text(
+        json.dumps(event_contract(version), ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    )
     (ROOT / "docs" / f"api-{version}.json").write_text(
         json.dumps(schema, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     )

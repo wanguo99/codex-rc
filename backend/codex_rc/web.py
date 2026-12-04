@@ -8,6 +8,7 @@ from typing import Literal, TYPE_CHECKING
 from uuid import uuid4
 from urllib.parse import urlsplit
 
+from .http_contract import declare_contract, SessionRequired, UnknownReplay
 from fastapi import FastAPI, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
@@ -332,8 +333,8 @@ def create_app(
 
     def require_auth(request: Request, permission: str = "read") -> Identity:
         identity = request_identity(request)
-        if identity is None:
-            raise HTTPException(401, "请先登录。")
+        if identity is None or request.headers.get("x-rc-device", identity.device_id) != identity.device_id:
+            raise SessionRequired()
         auth.limit(identity)
         if password_change_required(identity):
             raise HTTPException(403, "请先修改初始密码。")
@@ -369,9 +370,12 @@ def create_app(
         ident, previous = operations.begin(
             identity, body.operationId, action, body.model_dump(exclude_unset=True, exclude={"operationId"})
         )
+        request.state.operation_id = ident
         if previous:
             if previous in ("confirmed", "awaiting_confirmation"):
                 return {"accepted": True, **operations.get(identity, ident)}
+            if previous == "unknown":
+                raise UnknownReplay()
             raise HTTPException(409, "操作已提交或结果未知，请查询操作状态，不要重复提交。")
         try:
             resource = await perform(ident)
@@ -405,7 +409,12 @@ def create_app(
         return JSONResponse(
             {
                 "detail": exc.detail if isinstance(exc.detail, str) else "请求失败。",
-                "code": f"HTTP_{exc.status_code}",
+                "code": getattr(exc, "code", f"HTTP_{exc.status_code}"),
+                **(
+                    {"operationId": request.state.operation_id}
+                    if hasattr(request.state, "operation_id")
+                    else {}
+                ),
                 "requestId": str(uuid4()),
             },
             status_code=exc.status_code,
@@ -444,6 +453,11 @@ def create_app(
             {
                 "detail": "后台连接异常，操作结果可能未知；请刷新核对，不要重复提交。",
                 "code": "RESULT_UNKNOWN",
+                **(
+                    {"operationId": request.state.operation_id}
+                    if hasattr(request.state, "operation_id")
+                    else {}
+                ),
                 "requestId": str(uuid4()),
             },
             status_code=503,
@@ -575,7 +589,7 @@ def create_app(
     async def change_password(body: PasswordChangeBody, request: Request):
         identity = request_identity(request)
         if not identity:
-            raise HTTPException(401, "请先登录。")
+            raise SessionRequired()
         if identity.auth_method == "central":
             raise HTTPException(403, "请通过 Central 账号修改密码。")
         auth.limit(identity)
@@ -673,7 +687,7 @@ def create_app(
     ):
         identity = request_identity(request)
         if expected is not None and (identity is None or identity.device_id != expected):
-            raise HTTPException(401, "登录身份已变化，请核对。")
+            raise SessionRequired("登录身份已变化，请核对。")
         res = JSONResponse({"authenticated": False})
         linked = identity and shared_login and identity.auth_method == "central"
         if identity:
@@ -1344,4 +1358,5 @@ def create_app(
         app.add_api_route("/central/sw.js", service_worker, include_in_schema=False)
         app.add_api_route("/central/manifest.webmanifest", manifest, include_in_schema=False)
 
+    declare_contract(app, "v1")
     return app

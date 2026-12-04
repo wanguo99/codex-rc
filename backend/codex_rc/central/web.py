@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 from time import time
 
+from ..http_contract import declare_contract, SessionRequired
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
@@ -179,12 +180,15 @@ def create_central_app(
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request, exc):
         return error(
-            exc.status_code, exc.detail if isinstance(exc.detail, str) else "请求失败。", headers=exc.headers
+            exc.status_code,
+            exc.detail if isinstance(exc.detail, str) else "请求失败。",
+            code=getattr(exc, "code", None),
+            headers=exc.headers,
         )
 
     @app.exception_handler(Conflict)
     async def state_conflict(request, exc):
-        return error(409, str(exc))
+        return error(409, str(exc), getattr(exc, "code", None))
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request, exc):
@@ -207,10 +211,10 @@ def create_central_app(
     ) -> CentralIdentity:
         identity = auth.identity(request.cookies.get(COOKIE))
         if not identity:
-            raise HTTPException(401, "请先登录。")
+            raise SessionRequired()
         expected_device = request.headers.get("x-rc-device")
         if expected_device is not None and expected_device != identity.device_id:
-            raise HTTPException(401, "登录身份已变化，请刷新。")
+            raise SessionRequired("登录身份已变化，请刷新。")
         auth.limit(identity)
         if not allow_password_change and auth.requires_password_change(identity):
             raise HTTPException(403, "请先修改初始密码。")
@@ -379,7 +383,7 @@ def create_central_app(
         identity = auth.identity(request.cookies.get(COOKIE))
         if identity:
             if expected is not None and expected != identity.device_id:
-                raise HTTPException(401, "登录身份已变化，请刷新。")
+                raise SessionRequired("登录身份已变化，请刷新。")
             auth.logout(identity)
         res = JSONResponse({"authenticated": False})
         # A delayed scoped response must not replace another tab's newer cookie.
@@ -516,4 +520,5 @@ def create_central_app(
             raise HTTPException(503, "Build the frontend first.")
         return FileResponse(path)
 
+    declare_contract(app, "v2")
     return app

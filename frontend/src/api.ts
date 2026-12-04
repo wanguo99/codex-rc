@@ -7,11 +7,15 @@ export class ApiError extends Error {
     public readonly status: number,
     public readonly operationId?: string,
     public readonly transientRead = false,
+    public readonly code?: string,
+    public readonly requestId?: string,
   ) {
     super(
-      operationId && ([0, 409].includes(status) || status >= 500)
-        ? `${message}（操作 ID：${operationId}）`
-        : message,
+      [
+        message,
+        operationId && ([0, 409].includes(status) || status >= 500) ? `（操作 ID：${operationId}）` : '',
+        requestId ? `（请求 ID：${requestId}）` : '',
+      ].join(''),
     )
   }
 }
@@ -285,7 +289,18 @@ export async function request<T>(
         /* never assume a failed query proves non-delivery */
       }
     }
-    throw new ApiError(typeof result.detail === 'string' ? result.detail : '请求失败', response.status, id)
+    const sentId = body && typeof body === 'object' && 'operationId' in body ? body.operationId : undefined
+    const reportedId = id ?? (typeof sentId === 'string' ? sentId : undefined)
+    throw new ApiError(
+      typeof result.detail === 'string' ? result.detail : '请求失败',
+      response.status,
+      reportedId,
+      false,
+      typeof result.code === 'string' ? result.code : undefined,
+      typeof result.requestId === 'string' && /^[a-f0-9-]{36}$/i.test(result.requestId)
+        ? result.requestId
+        : undefined,
+    )
   }
   if (id) {
     if (

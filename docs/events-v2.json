@@ -1,0 +1,70 @@
+{
+  "$defs": {
+    "TargetVersion": {
+      "properties": {
+        "catalogRevision": {
+          "title": "Catalogrevision",
+          "type": "integer"
+        },
+        "epoch": {
+          "title": "Epoch",
+          "type": "string"
+        },
+        "preferencesRevision": {
+          "title": "Preferencesrevision",
+          "type": "integer"
+        },
+        "revision": {
+          "title": "Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "epoch",
+        "revision",
+        "catalogRevision",
+        "preferencesRevision"
+      ],
+      "title": "TargetVersion",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "schemaVersion": {
+      "const": 2,
+      "default": 2,
+      "title": "Schemaversion",
+      "type": "integer"
+    },
+    "targets": {
+      "additionalProperties": {
+        "$ref": "#/$defs/TargetVersion"
+      },
+      "title": "Targets",
+      "type": "object"
+    },
+    "type": {
+      "const": "targets.changed",
+      "title": "Type",
+      "type": "string"
+    }
+  },
+  "required": [
+    "type",
+    "targets"
+  ],
+  "title": "Codex RC v2 server events",
+  "type": "object",
+  "x-authentication": "HTTPS Origin and active session cookie. Rechecked before delivery.",
+  "x-close": {
+    "1008": "Authentication or origin rejected",
+    "1013": "Capacity or request rate limit reached"
+  },
+  "x-path": "/api/v2/events",
+  "x-reconnect": "On every connection receive the complete map of accessible online targets. Replace the previous map, drop missing targets, and reload an authorized target snapshot on epoch change. Clients without a subprotocol receive the original unversioned envelope.",
+  "x-subprotocol": [
+    "codex-rc-v2",
+    "device.<authenticated-device-id>"
+  ]
+}

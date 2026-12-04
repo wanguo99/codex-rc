@@ -37,6 +37,12 @@ class Conflict(Exception):
     pass
 
 
+class StaleScope(Conflict):
+    """The captured target connection or account no longer matches."""
+
+    code = "STALE_SCOPE"
+
+
 class UncertainOperation(ConnectionError):
     pass
 

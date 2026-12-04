@@ -11,7 +11,7 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated
 
-from ..domain import Conflict
+from ..domain import StaleScope, Conflict
 from ..rpc import RpcError
 from ..session_tags import TagData
 from .catalog import TargetReadUnavailable
@@ -76,7 +76,7 @@ class CentralPreferences:
 
     def check(self, owner, target, entry, epoch):
         if self.connections.reader(owner, target) is not entry or entry.manager.epoch != epoch:
-            raise Conflict("环境或账户已变化。")
+            raise StaleScope("环境或账户已变化。")
 
     def stored(self, db, owner, target, scope):
         row = db.execute(
@@ -110,10 +110,10 @@ class CentralPreferences:
 
     async def write(self, owner, target, entry, epoch, body):
         if body.connectionEpoch != epoch:
-            raise Conflict("环境连接已变化。")
+            raise StaleScope("环境连接已变化。")
         scope = await self.scope(owner, target, entry, epoch)
         if not scope or not hmac.compare_digest(scope, body.scope):
-            raise Conflict("账户作用域已变化。")
+            raise StaleScope("账户作用域已变化。")
         with self.repo.db() as db:
             self.registry.require_active(db, owner)
             self.registry.owned(db, owner, target)

@@ -106,6 +106,7 @@ class ActivityPage(BaseModel):
 
 
 class ErrorResponse(BaseModel):
+    operationId: str | None = None
     detail: str
     code: str
     requestId: str

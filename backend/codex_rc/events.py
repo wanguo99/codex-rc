@@ -28,3 +28,68 @@ def state_event(previous: dict | None, current: dict) -> dict:
             "order": list(after),
         },
     }
+
+
+def event_contract(version):
+    from typing import Literal
+    from pydantic import BaseModel, TypeAdapter
+    from .schemas import StateResponse, ThreadSummary
+
+    class Snapshot(BaseModel):
+        type: Literal["state.snapshot"]
+        schemaVersion: Literal[1]
+        epoch: str
+        revision: int
+        data: StateResponse
+
+    class DeltaData(BaseModel):
+        threads: list[ThreadSummary]
+        removed: list[str]
+        order: list[str]
+        connected: bool
+        restricted: bool
+        usageRevision: int
+        preferencesRevision: int
+        catalogRevision: int
+
+    class Delta(BaseModel):
+        type: Literal["state.delta"]
+        schemaVersion: Literal[1]
+        epoch: str
+        revision: int
+        baseRevision: int
+        data: DeltaData
+
+    class TargetVersion(BaseModel):
+        epoch: str
+        revision: int
+        catalogRevision: int
+        preferencesRevision: int
+
+    class TargetChange(BaseModel):
+        type: Literal["targets.changed"]
+        schemaVersion: Literal[2] = 2
+        targets: dict[str, TargetVersion]
+
+    central = version == "v2"
+    model = TypeAdapter(TargetChange if central else Snapshot | Delta)
+    result = model.json_schema()
+    result.update(
+        {
+            "title": "Codex RC " + version + " server events",
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "x-path": f"/api/{version}/events",
+            "x-authentication": "HTTPS Origin and active session cookie. Rechecked before delivery.",
+            "x-subprotocol": (["codex-rc-v2", "device.<authenticated-device-id>"] if central else []),
+            "x-reconnect": (
+                "On every connection receive the complete map of accessible online targets. Replace the previous map, drop missing targets, and reload an authorized target snapshot on epoch change. Clients without a subprotocol receive the original unversioned envelope."
+                if central
+                else "First message and changes of epoch carry a complete snapshot. Apply a delta only to the same epoch and its exact baseRevision. On a gap fetch /api/v1/state or reconnect for a fresh snapshot."
+            ),
+            "x-close": {
+                "1008": "Authentication or origin rejected",
+                "1013": "Capacity or request rate limit reached",
+            },
+        }
+    )
+    return result

@@ -603,7 +603,10 @@ export class CentralAdapter implements WorkspaceReader {
       (value) => {
         if (!value || typeof value !== 'object') return null
         const event = value as Record<string, unknown>
-        return event.type === 'targets.changed' ? parseVersions(event.targets) : null
+        return event.type === 'targets.changed' &&
+          (event.schemaVersion === undefined || event.schemaVersion === 2)
+          ? parseVersions(event.targets)
+          : null
       },
       listener,
     )

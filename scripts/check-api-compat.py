@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Compare current HTTP contracts with the last deployed compatible API."""
+
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+BASELINE = "8fda4201ac56313d821bae4da742197e82d7c8ce"
+METHODS = {"get", "post", "patch", "put", "delete", "head", "options"}
+
+
+def resolve(doc, item):
+    if "$ref" not in item:
+        return item
+    obj = doc
+    for part in item["$ref"].removeprefix("#/").split("/"):
+        obj = obj[part.replace("~1", "/").replace("~0", "~")]
+    return obj
+
+
+def compatible(before, after):
+    problems = []
+
+    def check(a, b, side, path, visited):
+        a, b = resolve(before, a), resolve(after, b)
+        key = id(a), id(b), side
+        if key in visited:
+            return
+        visited = visited | {key}
+        if a.get("type") != b.get("type") or a.get("const") != b.get("const"):
+            problems.append(path + " type/const changed")
+            return
+        for field in (
+            "enum",
+            "format",
+            "pattern",
+            "minimum",
+            "maximum",
+            "minLength",
+            "maxLength",
+            "minItems",
+            "maxItems",
+            "additionalProperties",
+        ):
+            x, y = a.get(field), b.get(field)
+            if isinstance(x, dict) and isinstance(y, dict):
+                check(x, y, side, path + "." + field, visited)
+            elif x != y:
+                if (
+                    field == "enum"
+                    and x
+                    and y
+                    and (set(x) <= set(y) if side == "input" else set(y) <= set(x))
+                ):
+                    continue
+                problems.append(path + " " + field + " changed")
+        for union in ("oneOf", "anyOf", "allOf"):
+            left, right = a.get(union, []), b.get(union, [])
+            if len(left) != len(right):
+                problems.append(path + " " + union + " changed")
+            else:
+                for i, (x, y) in enumerate(zip(left, right)):
+                    check(x, y, side, f"{path}.{union}[{i}]", visited)
+        old, new = set(a.get("required", [])), set(b.get("required", []))
+        if new - old if side == "input" else old - new:
+            problems.append(path + " required fields changed")
+        for prop, value in a.get("properties", {}).items():
+            if prop not in b.get("properties", {}):
+                problems.append(path + " missing " + prop)
+            else:
+                check(value, b["properties"][prop], side, path + "." + prop, visited)
+        if "items" in a:
+            check(a["items"], b.get("items", {}), side, path + "[]", visited)
+
+    def content(old, new, side, path):
+        for mime, entry in old.get("content", {}).items():
+            current = new.get("content", {}).get(mime)
+            if current is None:
+                problems.append(path + " missing " + mime)
+            else:
+                check(entry.get("schema", {}), current.get("schema", {}), side, path, set())
+
+    for path, methods in before["paths"].items():
+        for method, old in methods.items():
+            if method not in METHODS:
+                continue
+            label = method.upper() + " " + path
+            new = after["paths"].get(path, {}).get(method)
+            if new is None:
+                problems.append(label + " missing route")
+                continue
+
+            def params(op):
+                return {(p["in"], p["name"]): p for p in op.get("parameters", [])}
+
+            original, current = params(old), params(new)
+            for k, p in original.items():
+                if k not in current:
+                    problems.append(label + " missing parameter " + str(k))
+                    continue
+                if current[k].get("required") and not p.get("required"):
+                    problems.append(label + " parameter now required " + str(k))
+                check(p.get("schema", {}), current[k].get("schema", {}), "input", label + " " + k[1], set())
+            for k, p in current.items():
+                # Origin was already mandatory for mutations at the deployed baseline.
+                implicit_origin = k == ("header", "Origin") and method not in {"get", "head"}
+                if k not in original and p.get("required") and not implicit_origin:
+                    problems.append(label + " new required parameter " + str(k))
+            body = old.get("requestBody", {})
+            incoming = new.get("requestBody", {})
+            if incoming.get("required") and not body.get("required"):
+                problems.append(label + " body now required")
+            content(body, incoming, "input", label + " request")
+            for code, reply in old["responses"].items():
+                if code not in new["responses"]:
+                    problems.append(label + " missing response " + code)
+                else:
+                    content(reply, new["responses"][code], "output", label + " " + code)
+    return sorted(set(problems))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--baseline", default=BASELINE)
+    args = parser.parse_args()
+    findings = []
+    for version in ("v1", "v2"):
+        path = f"docs/api-{version}.json"
+        old = subprocess.check_output(["git", "show", f"{args.baseline}:{path}"], cwd=ROOT)
+        findings += compatible(json.loads(old), json.loads((ROOT / path).read_bytes()))
+    for message in findings:
+        print(message, file=sys.stderr)
+    if not findings:
+        print("Both HTTP contracts retain the baseline request and response shapes.")
+    return int(bool(findings))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

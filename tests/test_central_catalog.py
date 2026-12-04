@@ -488,9 +488,10 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
 
         body = op()
         self.assertEqual((await self.b.post(base + "/resume", json=body)).status_code, 404)
-        self.assertEqual(
-            (await self.a.post(base + "/resume", json={**body, "connectionEpoch": "stale"})).status_code, 409
-        )
+        outdated = await self.a.post(base + "/resume", json={**body, "connectionEpoch": "stale"})
+        self.assertEqual(outdated.status_code, 409)
+        self.assertEqual(outdated.json()["code"], "STALE_SCOPE")
+        self.assertTrue(outdated.json()["requestId"])
         response = await self.a.post(base + "/resume", json=body)
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["state"], "confirmed", response.text)

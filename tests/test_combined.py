@@ -79,7 +79,8 @@ class CombinedTests(CombinedFixture):
     def test_same_origin_authentication_and_websockets_are_independent(self):
         client = self.client()
         self.assertEqual(client.get("/api/state").status_code, 401)
-        self.assertEqual(client.get("/api/v2/targets").status_code, 401)
+        denied = client.get("/api/v2/targets")
+        self.assertEqual((denied.status_code, denied.json()["code"]), (401, "AUTH_REQUIRED"))
         for version, password in (("v1", CENTRAL), ("v2", LOCAL)):
             reply = client.post(
                 f"/api/{version}/auth/login",
@@ -107,7 +108,15 @@ class CombinedTests(CombinedFixture):
             pass
         with client.websocket_connect(central_ws, headers=HEADERS) as ws:
             self.assertEqual(ws.receive_json(), {"type": "targets.changed", "targets": {}})
+        device = client.get("/api/v2/auth/session").json()["deviceId"]
+        with client.websocket_connect(
+            central_ws, headers=dict(HEADERS), subprotocols=["codex-rc-v2", "device." + device]
+        ) as stream:
+            self.assertEqual(
+                stream.receive_json(), {"schemaVersion": 2, "type": "targets.changed", "targets": {}}
+            )
         login("v1", LOCAL)
+        self.assertEqual(client.get("/api/state", headers={"X-RC-Device": "wrong"}).status_code, 401)
         self.assertEqual(client.get("/api/state").status_code, 200)
         with client.websocket_connect(local_ws, headers=HEADERS) as ws:
             self.assertEqual(ws.receive_json()["type"], "state.snapshot")

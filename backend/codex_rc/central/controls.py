@@ -16,7 +16,7 @@ from fastapi import HTTPException, Query, Request
 from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated
 
-from ..domain import Conflict, ThreadState
+from ..domain import StaleScope, Conflict, ThreadState
 from ..attachments import image_inputs
 from ..rpc import RpcError
 from ..lifecycle import Lifecycle
@@ -454,7 +454,7 @@ def install_control_routes(app, connections, require, key):
         except (RpcError, ConnectionError, TimeoutError):
             account = None
         if connections.reader(owner, target) is not entry or epoch != entry.manager.epoch:
-            raise Conflict("环境或账户已变化。")
+            raise StaleScope("环境或账户已变化。")
         stable = None
         if account:
             data = json.dumps(
@@ -477,12 +477,14 @@ def install_control_routes(app, connections, require, key):
                 or scope.epoch != body.connectionEpoch
                 or (entry is not None and current is not entry)
             ):
-                raise Conflict("运行环境连接已变化。")
+                raise StaleScope("运行环境连接已变化。")
             entry = current
 
         try:
             scope = await operation_scope(owner, target)
             previous = journal.begin(owner, target, thread, action, body, authorize, scope, request_key)
+        except StaleScope:
+            raise
         except Conflict as exc:
             raise HTTPException(409, str(exc)) from None
         if previous:
@@ -621,8 +623,10 @@ def install_control_routes(app, connections, require, key):
                 scope = await entry.manager.read_scope(thread_id)
             entry.manager.validate_read(scope)
             if connections.reader(owner, target_id) is not entry or epoch != entry.manager.epoch:
-                raise Conflict("运行环境连接已变化。")
+                raise StaleScope("运行环境连接已变化。")
             return {"targetId": target_id, "epoch": epoch, "thread": scope.state.summary()}
+        except StaleScope:
+            raise
         except Conflict as exc:
             raise HTTPException(409, str(exc)) from None
         except (ConnectionError, TimeoutError, RpcError):
@@ -725,7 +729,7 @@ def install_control_routes(app, connections, require, key):
             async with asyncio.timeout(25):
                 await Lifecycle(manager).find(thread_id, False)
                 if connections.reader(owner, target_id) is not entry or manager.epoch != epoch:
-                    raise Conflict("运行环境连接已变化。")
+                    raise StaleScope("运行环境连接已变化。")
                 state = manager.states.get(thread_id)
                 attached = bool(
                     state and state.attached and state.metadata.get("status", {}).get("type") != "notLoaded"
@@ -740,11 +744,11 @@ def install_control_routes(app, connections, require, key):
                         raise KeyError(thread_id)
                     state = ThreadState(thread_id, meta)
                 if connections.reader(owner, target_id) is not entry or manager.epoch != epoch:
-                    raise Conflict("运行环境连接已变化。")
+                    raise StaleScope("运行环境连接已变化。")
                 if attached and state.pending:
                     await manager.recover_approval_contexts(state)
                     if connections.reader(owner, target_id) is not entry or manager.epoch != epoch:
-                        raise Conflict("运行环境连接已变化。")
+                        raise StaleScope("运行环境连接已变化。")
                 summary = state.summary()
                 return {
                     "targetId": target_id,
@@ -755,6 +759,8 @@ def install_control_routes(app, connections, require, key):
                     "needsAttention": summary["needsAttention"],
                     "pending": state.public_pending() if attached else [],
                 }
+        except StaleScope:
+            raise
         except Conflict as exc:
             raise HTTPException(409, str(exc)) from None
         except (ConnectionError, TimeoutError, RpcError):
@@ -779,7 +785,7 @@ def install_control_routes(app, connections, require, key):
         owner = require(request)
         entry = connections.reader(owner, target_id)
         if entry.manager.epoch != body.connectionEpoch:
-            raise Conflict("环境连接已变化。")
+            raise StaleScope("环境连接已变化。")
         if len({item.threadId for item in body.items}) != len(body.items) or len(
             {item.operationId for item in body.items}
         ) != len(body.items):
@@ -800,7 +806,7 @@ def install_control_routes(app, connections, require, key):
                         connections.reader(owner, target_id) is not entry
                         or entry.manager.epoch != body.connectionEpoch
                     ):
-                        raise Conflict("环境连接已变化。")
+                        raise StaleScope("环境连接已变化。")
                     fields = {"operationId": item.operationId, "connectionEpoch": body.connectionEpoch}
                     op_body = (
                         DeleteBody(**fields, confirmId=item.threadId, archived=item.archived)
@@ -821,7 +827,7 @@ def install_control_routes(app, connections, require, key):
                     state, stop = "rejected", True
             results.append({"threadId": item.threadId, "operationId": str(item.operationId), "state": state})
         if connections.reader(owner, target_id) is not entry or entry.manager.epoch != body.connectionEpoch:
-            raise Conflict("环境或账户已变化，请按原操作 ID 核对结果。")
+            raise StaleScope("环境或账户已变化，请按原操作 ID 核对结果。")
         return {"targetId": target_id, "epoch": body.connectionEpoch, "items": results}
 
     @app.get("/api/v2/targets/{target_id}/operation-history", response_model=OperationHistory)

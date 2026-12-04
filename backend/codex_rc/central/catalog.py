@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager
 from fastapi import HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 from .schemas import StrictBody
-from ..domain import Conflict, ThreadState
+from ..domain import StaleScope, Conflict, ThreadState
 from ..rpc import RpcError
 from ..workspaces import Workspaces
 from ..schemas import (
@@ -162,7 +162,9 @@ def install_catalog_routes(app, connections, require, key):
             async with asyncio.timeout(25):
                 yield entry
             if connections.reader(owner, target) is not entry or entry.manager.epoch != epoch:
-                raise Conflict("连接已变化，请刷新。")
+                raise StaleScope("连接已变化，请刷新。")
+        except StaleScope:
+            raise
         except Conflict as exc:
             raise HTTPException(409, str(exc)) from None
         except (ConnectionError, TimeoutError, RpcError):
@@ -614,7 +616,13 @@ def install_catalog_events(app, connections, auth, cookie, origins):
                     }
                 if current != previous:
                     async with asyncio.timeout(5):
-                        await ws.send_json({"type": "targets.changed", "targets": current})
+                        await ws.send_json(
+                            {
+                                "type": "targets.changed",
+                                "targets": current,
+                                **({"schemaVersion": 2} if protocols else {}),
+                            }
+                        )
                     previous = current
                 if (await asyncio.wait({incoming}, timeout=2))[0]:
                     break

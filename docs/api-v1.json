@@ -480,6 +480,17 @@
             "title": "Detail",
             "type": "string"
           },
+          "operationId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operationid"
+          },
           "requestId": {
             "title": "Requestid",
             "type": "string"
@@ -3341,6 +3352,20 @@
         "title": "WorkspaceView",
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "SharedOwner": {
+        "description": "Combined deployment only. Requires the explicitly configured Local owner.",
+        "in": "cookie",
+        "name": "codex_rc_central_session",
+        "type": "apiKey"
+      },
+      "WebSession": {
+        "description": "Secure, HttpOnly, SameSite=Strict browser session.",
+        "in": "cookie",
+        "name": "codex_rc_session",
+        "type": "apiKey"
+      }
     }
   },
   "info": {
@@ -3352,6 +3377,17 @@
     "/api/v1/account": {
       "get": {
         "operationId": "account_api_v1_account_get",
+        "parameters": [
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -3464,7 +3500,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Account"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Account",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/account/limits": {
@@ -3479,6 +3524,15 @@
               "default": false,
               "title": "Refresh",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -3594,12 +3648,32 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Limits"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Limits",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/account/usage": {
       "get": {
         "operationId": "usage_activity_api_v1_account_usage_get",
+        "parameters": [
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -3712,12 +3786,32 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Usage Activity"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Usage Activity",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/auth/login": {
       "post": {
         "operationId": "login_api_v1_auth_login_post",
+        "parameters": [
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -3840,7 +3934,9 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Login"
+        "security": [],
+        "summary": "Login",
+        "x-authorization-scope": "public"
       }
     },
     "/api/v1/auth/logout": {
@@ -3863,6 +3959,15 @@
               ],
               "description": "Expected browser device ID for a scoped logout. A scoped response does not replace browser cookies.",
               "title": "X-Rc-Device"
+            }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -3978,12 +4083,33 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Logout"
+        "security": [
+          {},
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Logout",
+        "x-authorization-scope": "optional-session"
       }
     },
     "/api/v1/auth/pair": {
       "post": {
         "operationId": "redeem_api_v1_auth_pair_post",
+        "parameters": [
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -4106,12 +4232,34 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Redeem"
+        "security": [],
+        "summary": "Redeem",
+        "x-authorization-scope": "public"
       }
     },
     "/api/v1/auth/password": {
       "post": {
         "operationId": "change_password_api_v1_auth_password_post",
+        "parameters": [
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -4234,7 +4382,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Change Password"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Change Password",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/auth/session": {
@@ -4352,12 +4509,33 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Session"
+        "security": [
+          {},
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Session",
+        "x-authorization-scope": "optional-session"
       }
     },
     "/api/v1/auth/ssh": {
       "post": {
         "operationId": "ssh_session_api_v1_auth_ssh_post",
+        "parameters": [
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -4480,12 +4658,25 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Ssh Session"
+        "security": [],
+        "summary": "Ssh Session",
+        "x-authorization-scope": "public"
       }
     },
     "/api/v1/capabilities": {
       "get": {
         "operationId": "capabilities_api_v1_capabilities_get",
+        "parameters": [
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -4598,12 +4789,32 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Capabilities"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Capabilities",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/devices": {
       "get": {
         "operationId": "devices_api_v1_devices_get",
+        "parameters": [
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -4716,12 +4927,41 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Devices"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Devices",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/devices/pairings": {
       "post": {
         "operationId": "pair_api_v1_devices_pairings_post",
+        "parameters": [
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -4844,7 +5084,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Pair"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Pair",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/devices/{device}": {
@@ -4857,6 +5106,24 @@
             "required": true,
             "schema": {
               "title": "Device",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -4973,12 +5240,32 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Revoke"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Revoke",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/diagnostics": {
       "get": {
         "operationId": "diagnostics_api_v1_diagnostics_get",
+        "parameters": [
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -5091,7 +5378,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Diagnostics"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Diagnostics",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/health/live": {
@@ -5209,7 +5505,9 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Live"
+        "security": [],
+        "summary": "Live",
+        "x-authorization-scope": "public"
       }
     },
     "/api/v1/health/ready": {
@@ -5327,7 +5625,9 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Ready"
+        "security": [],
+        "summary": "Ready",
+        "x-authorization-scope": "public"
       }
     },
     "/api/v1/operations/{operation_id}": {
@@ -5340,6 +5640,15 @@
             "required": true,
             "schema": {
               "title": "Operation Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -5456,12 +5765,32 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Operation"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Operation",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/preferences": {
       "get": {
         "operationId": "read_preferences_api_v1_preferences_get",
+        "parameters": [
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -5574,10 +5903,39 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Read Preferences"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Read Preferences",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       },
       "patch": {
         "operationId": "write_preferences_api_v1_preferences_patch",
+        "parameters": [
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -5700,12 +6058,32 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Write Preferences"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Write Preferences",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/prompts": {
       "get": {
         "operationId": "get_prompts_api_v1_prompts_get",
+        "parameters": [
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -5818,10 +6196,39 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Get Prompts"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Get Prompts",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       },
       "put": {
         "operationId": "put_prompts_api_v1_prompts_put",
+        "parameters": [
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -5944,12 +6351,41 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Put Prompts"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Put Prompts",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/push": {
       "delete": {
         "operationId": "push_unsubscribe_api_v1_push_delete",
+        "parameters": [
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -6062,10 +6498,30 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Push Unsubscribe"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Push Unsubscribe",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       },
       "get": {
         "operationId": "push_status_api_v1_push_get",
+        "parameters": [
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -6178,10 +6634,39 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Push Status"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Push Status",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       },
       "post": {
         "operationId": "push_subscribe_api_v1_push_post",
+        "parameters": [
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -6304,7 +6789,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Push Subscribe"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Push Subscribe",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/saved-threads": {
@@ -6336,6 +6830,15 @@
               "default": "",
               "maxLength": 200,
               "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -6452,12 +6955,32 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Saved Threads"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Saved Threads",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/state": {
       "get": {
         "operationId": "state_api_v1_state_get",
+        "parameters": [
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -6570,7 +7093,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "State"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "State",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads": {
@@ -6613,6 +7145,15 @@
               "default": "",
               "maxLength": 200,
               "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -6729,10 +7270,39 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Catalog"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Catalog",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       },
       "post": {
         "operationId": "create_thread_api_v1_threads_post",
+        "parameters": [
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -6855,12 +7425,41 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Create Thread"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Create Thread",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/scan": {
       "post": {
         "operationId": "scan_api_v1_threads_scan_post",
+        "parameters": [
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -6973,7 +7572,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Scan"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Scan",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}": {
@@ -6986,6 +7594,24 @@
             "required": true,
             "schema": {
               "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -7112,7 +7738,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Delete"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Delete",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       },
       "get": {
         "operationId": "detail_api_v1_threads__ident__get",
@@ -7155,6 +7790,15 @@
                 "messages"
               ],
               "title": "View",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -7271,7 +7915,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Detail"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Detail",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       },
       "patch": {
         "operationId": "rename_api_v1_threads__ident__patch",
@@ -7282,6 +7935,24 @@
             "required": true,
             "schema": {
               "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -7408,7 +8079,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Rename"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Rename",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/archive": {
@@ -7423,6 +8103,24 @@
               "title": "Ident",
               "type": "string"
             }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -7547,7 +8245,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Archive"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Archive",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/children": {
@@ -7560,6 +8267,15 @@
             "required": true,
             "schema": {
               "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -7676,7 +8392,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Children"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Children",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/compact": {
@@ -7689,6 +8414,24 @@
             "required": true,
             "schema": {
               "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -7815,7 +8558,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Compact Thread"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Compact Thread",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/fork": {
@@ -7828,6 +8580,24 @@
             "required": true,
             "schema": {
               "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -7954,7 +8724,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Fork Thread"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Fork Thread",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/goal": {
@@ -7967,6 +8746,15 @@
             "required": true,
             "schema": {
               "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -8083,7 +8871,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Goal"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Goal",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/history-search": {
@@ -8096,6 +8893,24 @@
             "required": true,
             "schema": {
               "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -8222,7 +9037,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Search History"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Search History",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/interactions": {
@@ -8235,6 +9059,15 @@
             "required": true,
             "schema": {
               "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -8351,7 +9184,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Requests"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Requests",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/interactions/{key}/responses": {
@@ -8373,6 +9215,24 @@
             "required": true,
             "schema": {
               "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -8499,7 +9359,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Answer"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Answer",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/interrupt": {
@@ -8512,6 +9381,24 @@
             "required": true,
             "schema": {
               "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -8638,7 +9525,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Interrupt"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Interrupt",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/items/{item_id}": {
@@ -8705,6 +9601,15 @@
               "default": false,
               "title": "Archived",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -8820,7 +9725,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Item Content"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Item Content",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/message-time": {
@@ -8844,6 +9758,15 @@
               "default": false,
               "title": "Archived",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -8959,7 +9882,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Thread Message Time"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Thread Message Time",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/messages": {
@@ -8972,6 +9904,24 @@
             "required": true,
             "schema": {
               "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -9098,7 +10048,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Message"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Message",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/models": {
@@ -9111,6 +10070,15 @@
             "required": true,
             "schema": {
               "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -9227,7 +10195,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Models"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Models",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/permission-profiles": {
@@ -9240,6 +10217,15 @@
             "required": true,
             "schema": {
               "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -9356,7 +10342,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Permission Profiles"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Permission Profiles",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/queue": {
@@ -9369,6 +10364,15 @@
             "required": true,
             "schema": {
               "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -9485,7 +10489,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "List Queue"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "List Queue",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       },
       "post": {
         "operationId": "queue_add_api_v1_threads__ident__queue_post",
@@ -9496,6 +10509,24 @@
             "required": true,
             "schema": {
               "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -9622,7 +10653,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Queue Add"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Queue Add",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/queue/reorder": {
@@ -9637,143 +10677,22 @@
               "title": "Ident",
               "type": "string"
             }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/QueueBody"
-              }
-            }
           },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OperationResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Bad Request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "405": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Method Not Allowed"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Content Too Large"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unprocessable Content"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Too Many Requests"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "summary": "Queue Reorder"
-      }
-    },
-    "/api/v1/threads/{ident}/queue/start": {
-      "post": {
-        "operationId": "queue_start_api_v1_threads__ident__queue_start_post",
-        "parameters": [
           {
-            "in": "path",
-            "name": "ident",
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
             "required": true,
             "schema": {
-              "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -9900,7 +10819,182 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Queue Start"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Queue Reorder",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
+      }
+    },
+    "/api/v1/threads/{ident}/queue/start": {
+      "post": {
+        "operationId": "queue_start_api_v1_threads__ident__queue_start_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ident",
+            "required": true,
+            "schema": {
+              "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueueBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Queue Start",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/queue/{item_id}": {
@@ -9924,6 +11018,24 @@
               "title": "Item Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -10048,7 +11160,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Queue Delete"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Queue Delete",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       },
       "patch": {
         "operationId": "queue_update_api_v1_threads__ident__queue__item_id__patch",
@@ -10070,6 +11191,24 @@
               "title": "Item Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -10194,7 +11333,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Queue Update"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Queue Update",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/resume": {
@@ -10207,6 +11355,24 @@
             "required": true,
             "schema": {
               "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -10333,7 +11499,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Resume Saved"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Resume Saved",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/settings": {
@@ -10346,6 +11521,15 @@
             "required": true,
             "schema": {
               "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -10462,7 +11646,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Read Settings"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Read Settings",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       },
       "patch": {
         "operationId": "settings_api_v1_threads__ident__settings_patch",
@@ -10473,6 +11666,24 @@
             "required": true,
             "schema": {
               "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -10599,7 +11810,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Settings"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Settings",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/transcript": {
@@ -10667,6 +11887,15 @@
               "title": "Archived",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -10781,7 +12010,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Transcript"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Transcript",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/turns": {
@@ -10813,6 +12051,15 @@
               ],
               "title": "Cursor"
             }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -10927,7 +12174,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "History"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "History",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/turns/{turn_id}/activity": {
@@ -10990,6 +12246,15 @@
               "title": "Archived",
               "type": "boolean"
             }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -11104,7 +12369,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Turn Activity"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Turn Activity",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/turns/{turn_id}/items": {
@@ -11162,6 +12436,15 @@
               ],
               "title": "Cursor"
             }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -11276,7 +12559,16 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Earlier Items"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Earlier Items",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/threads/{ident}/unarchive": {
@@ -11289,6 +12581,24 @@
             "required": true,
             "schema": {
               "title": "Ident",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -11415,12 +12725,32 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Unarchive"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Unarchive",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     },
     "/api/v1/workspaces": {
       "get": {
         "operationId": "workspace_list_api_v1_workspaces_get",
+        "parameters": [
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -11533,8 +12863,26 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Workspace List"
+        "security": [
+          {
+            "WebSession": []
+          },
+          {
+            "SharedOwner": []
+          }
+        ],
+        "summary": "Workspace List",
+        "x-authorization-scope": "local-device/permission/allowed-thread"
       }
     }
+  },
+  "x-codex-rc-events": {
+    "contract": "events-v1.json",
+    "path": "/api/v1/events"
+  },
+  "x-error-codes": {
+    "AUTH_REQUIRED": "Refresh the authenticated device or sign in.",
+    "INVALID_REQUEST": "Correct the request parameters.",
+    "RESULT_UNKNOWN": "Reconcile the same operationId before another mutation."
   }
 }
