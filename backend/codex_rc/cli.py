@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import argparse
 import getpass
 import stat
@@ -231,13 +232,23 @@ def activate_release(root, release, mode, running):
         ) from None
 
 
-def backup_database(mode="local"):
+def backup_database(mode="local", *, output=None, recovery_key=None):
     if mode == "combined":
-        from .central.backup import backup_central
+        from .combined import CombinedProfile
+        from .combined_backup import make_archive
 
+        profile = CombinedProfile.read(combined_profile_path())
         local, central = combined_configs()
-        backup_central(central.database.parent)
-        return backup_local(local.session_db)
+        ready = root_path(mode) / "current/.ready"
+        build = ready.read_text().strip() if ready.is_file() else "uninstalled"
+        return make_archive(
+            local,
+            central,
+            profile,
+            build,
+            output or central.database.parent / "combined-backups",
+            recovery_key or central.database.parent / "combined-recovery.key",
+        )
     if mode == "central":
         from .central.backup import backup_central
 
@@ -584,6 +595,11 @@ def main(argv=None):
     parser.add_argument("--check", action="store_true", help="Validate foreground configuration.")
     parser.add_argument("--backup-dir", type=Path)
     parser.add_argument("--recovery-key", type=Path)
+    parser.add_argument(
+        "--compare-current",
+        action="store_true",
+        help="Compare a combined archive with the currently configured authorization and unknown-operation checkpoints.",
+    )
     parser.add_argument("--restore-dir", type=Path)
     parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--dry-run", action="store_true")
@@ -611,6 +627,35 @@ def main(argv=None):
         }:
             raise ValueError("CODEX_RC_MODE conflicts with --mode.")
         if args.action in ("backup", "verify-backup", "stage-restore"):
+            if mode == "combined":
+                from .combined_backup import restore_archive
+
+                if args.action == "backup":
+                    if args.dry_run:
+                        print("Would snapshot both stores and publish an authenticated encrypted archive.")
+                    else:
+                        print(
+                            "Private combined archive verified:",
+                            backup_database(
+                                mode, output=args.backup_dir, recovery_key=args.recovery_key
+                            ).name,
+                        )
+                else:
+                    if not args.backup_dir:
+                        raise ValueError("--backup-dir must identify the encrypted combined archive.")
+                    recovery_key = args.recovery_key
+                    compare = None
+                    if recovery_key is None or args.compare_current:
+                        local, central = combined_configs()
+                        recovery_key = recovery_key or central.database.parent / "combined-recovery.key"
+                        if args.compare_current:
+                            compare = (local.session_db, central.database)
+                    if args.action == "stage-restore" and not args.dry_run and args.restore_dir is None:
+                        raise ValueError("--restore-dir must identify a new private directory.")
+                    dest = args.restore_dir if args.action == "stage-restore" and not args.dry_run else None
+                    result = restore_archive(args.backup_dir, recovery_key, destination=dest, compare=compare)
+                    print(json.dumps(result, sort_keys=True))
+                return 0
             if mode != "central":
                 raise ValueError("Explicit --mode central is required for central backup commands.")
             from .central.backup import backup_central, stage_restore, verify_backup

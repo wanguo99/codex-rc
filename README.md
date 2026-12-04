@@ -196,6 +196,17 @@ Central 的操作历史按 Web 所有者、环境和 Codex 账户展示。同一
 
 在已核验 Local 与 Central 指向同一 Socket 的组合部署中，两个入口在发送审批或问题答案之前共同认领原生项目。首次提交和断线后的未知结果均可按原操作 ID 核对。历史终端请求缺少可跨连接识别的项目 ID 时，需在原终端处理。独立运行的 Local 仍只使用本机数据库。
 
+**组合部署备份与恢复。** 已配置 combined 服务可运行 `scripts/codex-rc backup --mode combined`。程序短暂同时保留两个 RC 库的写锁，检查在途操作后取得同一时间点的双库快照，释放写锁后整包加密、校验并发布一个 `.rcb` 文件。在途提交或等待原生确认时备份会停止，可在核对后重试。归档含两库、运行所需的私有凭据材料、TLS 和配置引用。实际 Codex 历史及会话文件由原运行环境管理。用 `--backup-dir` 指定私有归档目录，`--recovery-key` 指定存放在该目录以外的独立恢复密钥。默认恢复密钥为 Central 私有目录下的 `combined-recovery.key`，异地保存时应与归档分别保管。
+
+在部署账号的私有目录中执行下列操作。离机核验及暂存只需要归档和对应密钥。传入 `--compare-current` 时另会只读比对当前部署的撤权、未知操作及双入口提交记录。发现差异后须先对账，暂存不会覆盖它们。新目录保留原目标、所有者、提示词及未知操作，对原设备和浏览器会话执行撤销。配置引用保存在 `references/`，恢复后须核对目标归属、主机公钥、TLS、地址和恢复点以来的变更，再由部署者启用。已有 Central 私有目录快照仍用原 `--mode central` 命令恢复。
+
+```bash
+scripts/codex-rc verify-backup --mode combined --backup-dir "$ARCHIVE" --recovery-key "$RECOVERY_KEY"
+scripts/codex-rc stage-restore --mode combined --backup-dir "$ARCHIVE" --recovery-key "$RECOVERY_KEY" --restore-dir "$NEW_PRIVATE_DIR"
+```
+
+报告给出快照时间、快照距今秒数、校验或暂存秒数。停机恢复时间还包括部署者对账和启用时间。可恢复的数据截至快照时刻，备份间隔与异地复制延迟需按业务可接受丢失窗口确定。
+
 **密钥轮换。** 部署账号运行 `scripts/codex-rc key-status --database /private/central/central.sqlite3` 可只读查看主密钥版本、待迁移条数、旧密钥解密期限和 Web 会话密钥版本。以下操作只应针对已备份的目标实例，在授权维护窗口停止使用该库的 RC 服务后执行。
 
 | 用途 | 操作与影响 |

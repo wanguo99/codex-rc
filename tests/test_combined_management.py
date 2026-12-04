@@ -3,8 +3,6 @@
 import os
 from pathlib import Path
 import subprocess
-import sqlite3
-from contextlib import closing
 from types import SimpleNamespace
 from tempfile import TemporaryDirectory
 import unittest
@@ -12,6 +10,7 @@ from unittest.mock import patch
 from uuid import UUID
 
 from codex_rc import cli
+from codex_rc.auth import Auth
 from codex_rc.combined import CombinedProfile
 from codex_rc.central.config import initialize_private_directory
 from codex_rc.central.repository import CentralRepository
@@ -107,14 +106,34 @@ class CombinedManagementTests(unittest.TestCase):
         central_db = private / "central.sqlite3"
         CentralRepository(central_db).bootstrap_admin("fixture-admin", "fixture-hash")
         local_db = self.root / "local.sqlite3"
-        with closing(sqlite3.connect(local_db)) as db:
-            db.execute("CREATE TABLE fixture (id INTEGER)")
-        local_db.chmod(0o600)
+        token = "fixture-backup-token-for-tests"
+        Auth(token, local_db).close()
+        profile_path = cli.combined_profile_path()
+        profile_path.parent.mkdir(mode=0o700, parents=True)
+        profile_path.write_text('local="local.toml"\ncentral="central.toml"\n')
+        profile_path.chmod(0o600)
+        for name in ("local", "central"):
+            (profile_path.parent / (name + ".toml")).write_text('mode="' + name + '"\n')
+        cert = self.root / "tls.crt"
+        key = self.root / "tls.key"
+        cert.write_text("fixture-certificate")
+        key.write_text("fixture-key")
+        key.chmod(0o600)
         self.enterContext(
             patch.object(
                 cli,
                 "combined_configs",
-                return_value=(SimpleNamespace(session_db=local_db), SimpleNamespace(database=central_db)),
+                return_value=(
+                    SimpleNamespace(
+                        session_db=local_db,
+                        token=token,
+                        auth_mode="token",
+                        local_account=None,
+                        tls_cert=cert,
+                        tls_key=key,
+                    ),
+                    SimpleNamespace(database=central_db, ssh_hosts={}),
+                ),
             )
         )
         ctl = self.enterContext(patch.object(cli, "systemctl"))
@@ -148,5 +167,5 @@ class CombinedManagementTests(unittest.TestCase):
         self.assertEqual(cli.main(["rollback", *mode]), 0)
         self.assertEqual((root / "current").resolve(), one)
         self.assertEqual((root / "previous").resolve(), two)
-        self.assertEqual(len(list((private / "backups").glob("central-*/manifest.json"))), 4)
-        self.assertEqual(len(list((local_db.parent / "backups").glob("state-*.sqlite3"))), 4)
+        self.assertEqual(len(list((private / "combined-backups").glob("combined-*.rcb"))), 4)
+        self.assertTrue((private / "combined-recovery.key").is_file())
