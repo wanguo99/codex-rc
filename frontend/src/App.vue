@@ -300,7 +300,7 @@ function markInteractionPresented(threadId: string, key: string) {
 }
 const menuSummary = computed(() => allThreads.value.find((t) => t.id === rowMenu.value) ?? null)
 const quickTitle = computed(
-  () => state.value.threads.find((t) => t.id === quickThread.value)?.title ?? '待处理会话',
+  () => allThreads.value.find((t) => t.id === quickThread.value)?.title ?? quickThread.value ?? '待处理会话',
 )
 let scrollGeneration = 0,
   bottomFrame: number | undefined,
@@ -3828,6 +3828,8 @@ function queuedDone(text: string) {
         :request="p"
         :index="index"
         :total="quickPending.length"
+        :source-session="quickTitle"
+        :source-thread-id="quickThread ?? undefined"
         :disabled="answering || !state.connected || !permitted('approve')"
         @answer="answerFor(quickThread!, p.key, $event)"
       />

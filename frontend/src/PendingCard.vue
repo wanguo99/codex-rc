@@ -2,7 +2,15 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import InteractionOptions from './InteractionOptions.vue'
 import type { Answer, Pending, Question } from './types'
-const props = defineProps<{ request: Pending; disabled: boolean; index?: number; total?: number }>()
+const props = defineProps<{
+  request: Pending
+  disabled: boolean
+  index?: number
+  total?: number
+  sourceSession?: string
+  sourceEnvironment?: string
+  sourceThreadId?: string
+}>()
 const emit = defineEmits<{ answer: [Answer] }>()
 const collapsed = ref(false)
 function defaultChoice() {
@@ -129,6 +137,19 @@ function submitQuestions() {
         {{ collapsed ? '展开请求' : '折叠请求' }}
       </button>
     </div>
+    <div
+      v-if="sourceSession"
+      class="request-origin"
+      :title="
+        '来源会话：' +
+        sourceSession +
+        (sourceEnvironment ? ' · ' + sourceEnvironment : '') +
+        (sourceThreadId ? ' · ID: ' + sourceThreadId : '')
+      "
+    >
+      <span class="request-origin-label">来源会话：</span><span>{{ sourceSession }}</span>
+      <span v-if="sourceEnvironment" class="request-origin-environment"> · {{ sourceEnvironment }}</span>
+    </div>
     <div v-show="!collapsed">
       <p
         v-if="request.blocking === false && request.method === 'agentMessage/asyncQuestion'"
@@ -218,3 +239,20 @@ function submitQuestions() {
     </div>
   </section>
 </template>
+
+<style scoped>
+.request-origin {
+  margin-top: 5px;
+  padding-left: 17px;
+  color: var(--chat-heading);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.request-origin-label,
+.request-origin-environment {
+  color: var(--muted);
+  font-weight: 400;
+}
+</style>

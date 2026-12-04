@@ -255,6 +255,9 @@ onBeforeUnmount(() => {
           :request="item"
           :index="index"
           :total="pending.length"
+          :source-session="dock ? title : undefined"
+          :source-environment="dock ? targetLabel : undefined"
+          :source-thread-id="dock ? threadId : undefined"
           :disabled="!canAnswer"
           @answer="perform('interaction', item.key, $event)"
         />

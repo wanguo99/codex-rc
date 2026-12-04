@@ -1974,6 +1974,15 @@ try {
   assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
   const card = dialog.locator('.request-card')
   await card.waitFor()
+  const localOrigin = card.locator('.request-origin')
+  assert.equal((await localOrigin.innerText()).trim(), '来源会话：Session two')
+  assert.ok(
+    await card.evaluate(
+      (el) =>
+        el.querySelector('.request-origin').getBoundingClientRect().top >=
+        el.querySelector('.request-heading').getBoundingClientRect().bottom - 1,
+    ),
+  )
   await auditAccessibility('quick approval')
   const options = card.locator('.option-list')
   assert.equal(await options.locator('.chosen').getByText('允许本次', { exact: true }).count(), 1)
@@ -4699,6 +4708,17 @@ try {
   ]
   invalidateCentral()
   await centralPopup.getByText('Codex 提问（异步）', { exact: true }).waitFor()
+  const centralOrigin = centralPopup.locator('.request-origin')
+  assert.match(await centralOrigin.innerText(), /来源会话：共享 ID 会话\s*· east/)
+  assert.ok(
+    await centralPopup
+      .locator('.request-card')
+      .evaluate(
+        (el) =>
+          el.querySelector('.request-origin').getBoundingClientRect().top >=
+          el.querySelector('.request-heading').getBoundingClientRect().bottom - 1,
+      ),
+  )
   assert.equal(await centralComposer.evaluate((el) => el === document.activeElement), true)
   assert.equal(centralWrites.length, beforeCustomQuestion)
   await centralPopup.getByRole('textbox', { name: '操作：其他操作或答案' }).fill('Central custom fixture')
