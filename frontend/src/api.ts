@@ -21,6 +21,15 @@ const operations = new Map<string, Operation>()
 let scope: string | null = null
 let scopeGeneration = 0
 let centralDevice: string | null = null
+let confirmRecent: ((path: string, method: string) => Promise<boolean>) | null = null
+export function bindRecentConfirmation(handler: typeof confirmRecent) {
+  confirmRecent = handler
+}
+export class IdentityConfirmationCancelled extends Error {
+  constructor() {
+    super('已取消身份确认，本次操作未执行。')
+  }
+}
 export function bindCentralDevice(id: string | null) {
   if (centralDevice !== id) scopeGeneration++
   centralDevice = id
@@ -246,6 +255,23 @@ export async function request<T>(
       await delay(retryDelay, signal)
       retryDelay = Math.min(5000, retryDelay * 2)
     }
+  }
+  // Only this machine-readable, pre-operation rejection proves the mutation
+  // did not execute. Never retry an unknown result, a generic 403 or a failed
+  // confirmation; the user must explicitly choose "验证并继续".
+  if (
+    response.status === 403 &&
+    result.code === 'RECENT_AUTH_REQUIRED' &&
+    path.startsWith('/api/v2/') &&
+    path !== '/api/v2/auth/confirm' &&
+    !readOnly &&
+    confirmRecent &&
+    expectedDevice &&
+    started === scopeGeneration
+  ) {
+    if (!(await confirmRecent(path, method))) throw new IdentityConfirmationCancelled()
+    if (started !== scopeGeneration) throw new IdentityConfirmationCancelled()
+    ;({ response, result } = await attempt())
   }
   if (!response.ok) {
     if (id && [400, 401, 403, 404, 405, 413, 422, 429].includes(response.status)) releaseOperation(path, id)

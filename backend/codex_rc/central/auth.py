@@ -19,6 +19,13 @@ REMEMBER_SECONDS = 30 * 86400
 RECENT_SECONDS = 15 * 60
 
 
+class RecentAuthRequired(HTTPException):
+    """Only raised by the pre-operation recent Web identity gate."""
+
+    def __init__(self):
+        super().__init__(403, "此操作需要重新验证当前 Web 账号身份。")
+
+
 class CentralAuth:
     def __init__(self, repo: CentralRepository, key: bytes):
         if len(key) != 32:
@@ -185,5 +192,5 @@ class CentralAuth:
 
     @staticmethod
     def require_recent(identity: CentralIdentity):
-        if time() - identity.issued_at > RECENT_SECONDS:
-            raise HTTPException(403, "请在工作台确认账号身份后重试。")
+        if time() - identity.issued_at >= RECENT_SECONDS:
+            raise RecentAuthRequired()

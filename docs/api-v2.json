@@ -815,10 +815,25 @@
               }
             ]
           },
+          "canRememberPassword": {
+            "default": false,
+            "title": "Canrememberpassword",
+            "type": "boolean"
+          },
           "candidate": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/CandidateView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "savedPassword": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedPasswordView"
               },
               {
                 "type": "null"
@@ -1095,6 +1110,11 @@
       },
       "EnrollmentPolicy": {
         "properties": {
+          "canRememberPassword": {
+            "default": false,
+            "title": "Canrememberpassword",
+            "type": "boolean"
+          },
           "selfService": {
             "title": "Selfservice",
             "type": "boolean"
@@ -2245,6 +2265,11 @@
             "title": "Password",
             "type": "string",
             "writeOnly": true
+          },
+          "remember": {
+            "default": false,
+            "title": "Remember",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2849,6 +2874,52 @@
           "expectedRevision"
         ],
         "title": "RotateBody",
+        "type": "object"
+      },
+      "SavedPasswordConnect": {
+        "additionalProperties": false,
+        "properties": {
+          "method": {
+            "const": "saved_password",
+            "title": "Method",
+            "type": "string"
+          },
+          "operationId": {
+            "format": "uuid",
+            "title": "Operationid",
+            "type": "string"
+          },
+          "revision": {
+            "format": "uuid",
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "revision",
+          "operationId"
+        ],
+        "title": "SavedPasswordConnect",
+        "type": "object"
+      },
+      "SavedPasswordView": {
+        "properties": {
+          "revision": {
+            "format": "uuid",
+            "title": "Revision",
+            "type": "string"
+          },
+          "updatedAt": {
+            "title": "Updatedat",
+            "type": "number"
+          }
+        },
+        "required": [
+          "revision",
+          "updatedAt"
+        ],
+        "title": "SavedPasswordView",
         "type": "object"
       },
       "SelfEnrollment": {
@@ -3567,6 +3638,17 @@
             "title": "Configrevision",
             "type": "integer"
           },
+          "connectionState": {
+            "default": "offline",
+            "enum": [
+              "offline",
+              "connecting",
+              "online",
+              "failed"
+            ],
+            "title": "Connectionstate",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -3582,6 +3664,17 @@
           "label": {
             "title": "Label",
             "type": "string"
+          },
+          "lastVerifiedAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastverifiedat"
           },
           "manageable": {
             "default": false,
@@ -7954,7 +8047,8 @@
                     "candidate": "#/components/schemas/CandidateConnect",
                     "dedicated": "#/components/schemas/DedicatedConnect",
                     "password": "#/components/schemas/PasswordConnect",
-                    "private_key": "#/components/schemas/PrivateKeyConnect"
+                    "private_key": "#/components/schemas/PrivateKeyConnect",
+                    "saved_password": "#/components/schemas/SavedPasswordConnect"
                   },
                   "propertyName": "method"
                 },
@@ -7964,6 +8058,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/PrivateKeyConnect"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SavedPasswordConnect"
                   },
                   {
                     "$ref": "#/components/schemas/DedicatedConnect"
@@ -9935,6 +10032,145 @@
           }
         },
         "summary": "Write"
+      }
+    },
+    "/api/v2/targets/{target_id}/saved-password": {
+      "delete": {
+        "operationId": "forget_password_api_v2_targets__target_id__saved_password_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "target_id",
+            "required": true,
+            "schema": {
+              "title": "Target Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Revision",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Forget Password"
       }
     },
     "/api/v2/targets/{target_id}/scan": {

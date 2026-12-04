@@ -1,5 +1,7 @@
 """Authenticated environment registration. Proposals never initiate SSH discovery."""
 
+import logging
+
 from fastapi import HTTPException, Request
 
 from ..schemas import AcceptedResponse
@@ -18,15 +20,19 @@ from .schemas import (
     EnrollmentPolicy,
     SelfEnrollment,
     ConnectionStatus,
+    PasswordConnect,
 )
 from .ssh_connector import ApprovedSSHBinding, SSHEndpoint
+from .vault import CredentialVault, VaultUnavailable, read_vault_key, vault_available
+
+log = logging.getLogger(__name__)
 
 
-def install_environment_routes(app, registry: TargetRegistry, require, connections, trusted_hosts):
+def install_environment_routes(app, registry: TargetRegistry, require, connections, trusted_hosts, directory):
     @app.get("/api/v2/enrollment-policy", response_model=EnrollmentPolicy)
     async def policy(request: Request):
         require(request)
-        return {"selfService": bool(trusted_hosts)}
+        return {"selfService": bool(trusted_hosts), "canRememberPassword": vault_available(directory)}
 
     @app.post("/api/v2/enroll-ssh", response_model=ConnectionStatus, status_code=201)
     async def enroll(body: SelfEnrollment, request: Request):
@@ -48,9 +54,20 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
             raise HTTPException(429, "私钥验证次数达到上限，请稍后再试。") from None
         except ValueError:
             raise HTTPException(422, "请检查 SSH 用户、OpenSSH Ed25519 私钥及解密口令。") from None
+        remember = None
+        if isinstance(body.credential, PasswordConnect) and body.credential.remember:
+            try:
+                vault = CredentialVault(registry, read_vault_key(directory))
+            except VaultUnavailable:
+                raise HTTPException(503, "加密凭据库不可用，无法记住 SSH 密码。") from None
+
+            def remember(db, target):
+                prepared = vault.prepare_password(db, identity, target, credential.secret)
+                vault.commit_password(db, identity, target, prepared)
+
         try:
             target = await connections.enroll(
-                identity, binding, label, credential, str(body.credential.operationId)
+                identity, binding, label, credential, str(body.credential.operationId), remember=remember
             )
         except ConnectionLimit:
             raise HTTPException(429, "验证次数或并发连接达到上限，请稍后重试。") from None
@@ -59,15 +76,24 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
         except ValueError:
             raise HTTPException(409, "此环境已登记或不可用，请在环境列表核对。") from None
         except TransportFailure as exc:
+            log.info("SSH enrollment verification failed (%s)", exc.code)
             messages = {
                 "ssh_host_identity": "SSH 主机指纹不匹配，请核对可信主机配置。",
                 "ssh_authentication": "SSH 认证失败，请核对密码或私钥。",
                 "ssh_socket_unavailable": "SSH 认证成功，但无法访问 Codex 控制 Socket，请检查后台和路径权限。",
-                "ssh_connection": "无法连接 SSH 服务。",
+                "ssh_connection": "无法连接 SSH 服务，请核对主机、端口和网络。",
+                "codex_handshake": "SSH 已认证，但 Codex Socket 握手失败。",
+                "codex_initialize_timeout": "Codex 初始化超时，请确认目标后台正常。",
+                "codex_initialize_failed": "SSH 已连接，但 Codex 初始化失败。",
+                "codex_catalog_timeout": "Codex 已初始化，但读取会话目录超时。",
+                "codex_catalog_rejected": "目标 Codex 未接受会话目录查询，请检查 CLI 版本。",
+                "codex_account_changed": "Codex 账号状态持续变化，请稍后再连接。",
+                "codex_connection_lost": "Codex 连接在验证期间断开，请检查目标后台。",
             }
             raise HTTPException(409, messages.get(exc.code, "Codex 连接验证失败。")) from None
         except (Conflict, RpcError, TimeoutError, OSError):
-            raise HTTPException(409, "Codex 连接验证失败或超时。") from None
+            log.info("SSH enrollment verification failed (overall_timeout_or_conflict)")
+            raise HTTPException(409, "连接验证未完成，请检查目标 SSH 和 Codex 后台后重试。") from None
         registry.repo.audit(identity, "target.self_enroll", "success", target)
         return connections.status(identity, target)
 
@@ -83,7 +109,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
         except ValueError:
             raise HTTPException(409, "已达到环境数量上限。") from None
         registry.repo.audit(identity, "target.claim", "success", target)
-        return registry.repo.targets(identity, target)[0]
+        return connections.target_views(identity, target)[0]
 
     @app.get("/api/v2/environment-requests", response_model=EnvironmentRequestList)
     async def proposals(request: Request):

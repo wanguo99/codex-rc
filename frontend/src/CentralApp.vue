@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import CentralSessions from './CentralSessions.vue'
+import CentralIdentityDialog from './CentralIdentityDialog.vue'
 import { useCentralIdentity } from './centralScope'
 import EnvironmentConnection from './EnvironmentConnection.vue'
 import EnvironmentEnrollment from './EnvironmentEnrollment.vue'
@@ -11,6 +12,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { loadAppearance, saveAppearance, type Appearance } from './appearance'
 import {
   ApiError,
+  bindRecentConfirmation,
+  IdentityConfirmationCancelled,
   request,
   READ_CONNECTION_LOST,
   confirmReadConnection,
@@ -53,7 +56,32 @@ const { session, generation } = identity
 const loading = ref(true),
   busy = ref(false),
   error = ref('')
-const confirmation = ref('')
+const identityPrompt = ref<{ action: string; resolve: (ok: boolean) => void } | null>(null)
+function settleIdentity(ok: boolean) {
+  const pending = identityPrompt.value
+  identityPrompt.value = null
+  if (ok && session.value) session.value.needsConfirmation = false
+  pending?.resolve(ok)
+}
+function askIdentity(path: string, method: string) {
+  if (!session.value?.authenticated || identityPrompt.value) return Promise.resolve(false)
+  const action =
+    path === '/api/v2/enroll-ssh' || path === '/api/v2/environment-requests'
+      ? '添加运行环境'
+      : path.endsWith('/connect')
+        ? '连接运行环境'
+        : path.startsWith('/api/v2/admin/')
+          ? '管理 Web 用户'
+          : path.startsWith('/api/v2/devices/')
+            ? '管理登录设备'
+            : method === 'DELETE'
+              ? '移除授权'
+              : '更新运行环境配置'
+  return new Promise<boolean>((resolve) => {
+    identityPrompt.value = { action, resolve }
+  })
+}
+bindRecentConfirmation(askIdentity)
 const connectionNotice = ref('')
 const showPasswordChange = ref(false)
 const showAccountProfile = ref(false)
@@ -123,7 +151,7 @@ function clearSession() {
   devices.value = []
   users.value = []
   password.value = ''
-  confirmation.value = ''
+  settleIdentity(false)
   newPassword.value = ''
   newUsername.value = ''
   tab.value = 'targets'
@@ -132,7 +160,7 @@ function clearSession() {
   resetReadConnection()
 }
 function failure(e: unknown, started: number) {
-  if (started !== generation.value) return
+  if (started !== generation.value || e instanceof IdentityConfirmationCancelled) return
   if (e instanceof ApiError && e.status === 401) clearSession()
   error.value = e instanceof Error ? e.message : '请求失败'
 }
@@ -208,22 +236,6 @@ async function login() {
       remember: remember.value,
     })
     await loadSession()
-  } catch (e) {
-    failure(e, started)
-  } finally {
-    busy.value = false
-  }
-}
-async function confirmIdentity() {
-  if (busy.value || !confirmation.value) return
-  const started = generation.value
-  const secret = confirmation.value
-  confirmation.value = ''
-  error.value = ''
-  busy.value = true
-  try {
-    await request('/api/v2/auth/confirm', { password: secret })
-    if (started === generation.value && session.value) session.value.needsConfirmation = false
   } catch (e) {
     failure(e, started)
   } finally {
@@ -329,7 +341,12 @@ async function checkIdentity() {
     } else {
       session.value.needsConfirmation = next.needsConfirmation
       session.value.mustChangePassword = next.mustChangePassword
-      if (connectionNotice.value && (await loadTab()) && started === generation.value) readRestored()
+      if (
+        (connectionNotice.value || tab.value === 'targets') &&
+        (await loadTab()) &&
+        started === generation.value
+      )
+        readRestored()
     }
   } catch (e) {
     if (started === generation.value && isTransientReadError(e)) readLost()
@@ -360,6 +377,8 @@ onBeforeUnmount(() => {
   document.documentElement.style.removeProperty('--central-height')
   document.documentElement.style.removeProperty('--central-top')
   navigator.serviceWorker?.removeEventListener('message', notificationMessage)
+  settleIdentity(false)
+  bindRecentConfirmation(null)
   identity.invalidate()
   clearInterval(sessionTimer)
   window.removeEventListener(READ_CONNECTION_LOST, readLost)
@@ -413,7 +432,7 @@ onBeforeUnmount(() => {
     class="central-shell"
     :class="{
       'central-rail-expanded': railExpanded,
-      'central-chat-workspace': tab === 'threads' && !session.needsConfirmation,
+      'central-chat-workspace': tab === 'threads',
     }"
   >
     <header class="central-header">
@@ -445,20 +464,14 @@ onBeforeUnmount(() => {
         @logout="logout"
       />
     </header>
-    <form
-      v-if="session.needsConfirmation"
-      class="central-content central-form"
-      @submit.prevent="confirmIdentity"
-    >
-      <label
-        >管理运行环境前请确认账号密码<input
-          type="password"
-          v-model="confirmation"
-          autocomplete="current-password"
-          required
-      /></label>
-      <button class="outline" :disabled="busy || !confirmation">确认账号身份</button>
-    </form>
+    <CentralIdentityDialog
+      v-if="identityPrompt"
+      :username="accountName"
+      :action="identityPrompt.action"
+      @confirmed="settleIdentity(true)"
+      @cancel="settleIdentity(false)"
+      @expired="clearSession"
+    />
     <AccountProfile
       v-if="showAccountProfile"
       :name="accountName"
@@ -497,7 +510,7 @@ onBeforeUnmount(() => {
         class="outline central-create-action"
         aria-label="新建会话"
         title="新建会话"
-        :disabled="!sessionsPane?.canCreateSession || busy || session.needsConfirmation"
+        :disabled="!sessionsPane?.canCreateSession || busy"
         @click="sessionsPane?.openCreateSession($event)"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -565,27 +578,63 @@ onBeforeUnmount(() => {
       <p v-if="connectionNotice" class="muted" role="status">{{ connectionNotice }}</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <template v-if="tab === 'targets'">
-        <h2>运行环境</h2>
+        <div class="environment-page-head">
+          <div>
+            <h2>运行环境</h2>
+            <p class="muted small">通过 SSH 连接 Linux 服务器，管理该用户的 Codex 会话。</p>
+          </div>
+          <span class="environment-count"
+            >{{ targets.filter((t) => t.connectionState === 'online').length }} 台已连接 /
+            {{ targets.length }} 台环境</span
+          >
+        </div>
         <EnvironmentEnrollment
           :key="session.deviceId ?? ''"
           @changed="loadTab"
           @fail="failure($event, generation)"
         />
-        <div v-for="target in targets" :key="target.id" class="central-row central-target-row">
-          <strong>{{ target.label }}</strong><span class="muted small"
-            >{{ target.kind === 'ssh' ? '远程环境' : '本机环境' }} ·
-            {{ target.status === 'disabled' ? '已停用' : target.manageable ? '已登记' : '待配置' }}</span
-          >
-          <EnvironmentConnection
-            v-if="target.manageable"
-            :target="target"
-            @changed="loadTab"
-            @fail="failure($event, generation)"
-          />
+        <section v-if="targets.length" class="environment-list" aria-label="已登记环境">
+          <h3>我的运行环境</h3>
+          <article v-for="target in targets" :key="target.id" class="environment-card">
+            <div class="environment-card-title">
+              <div class="environment-icon" aria-hidden="true">&gt;_</div>
+              <div class="environment-card-name">
+                <strong>{{ target.label }}</strong>
+                <p class="muted small">{{ target.kind === 'ssh' ? 'SSH 远程环境' : '本机环境' }}</p>
+              </div>
+              <span
+                class="environment-badge"
+                :data-state="target.status === 'disabled' ? 'disabled' : target.connectionState || 'offline'"
+              >
+                {{
+                  target.status === 'disabled'
+                    ? '已停用'
+                    : !target.manageable
+                      ? '待配置'
+                      : { online: '已连接', connecting: '验证中', failed: '连接失败', offline: '未连接' }[
+                          target.connectionState || 'offline'
+                        ]
+                }}
+              </span>
+            </div>
+            <div class="environment-card-actions">
+              <button v-if="target.connectionState === 'online'" class="primary" @click="select('threads')">
+                查看会话
+              </button>
+              <EnvironmentConnection
+                v-if="target.manageable"
+                :target="target"
+                @changed="loadTab"
+                @fail="failure($event, generation)"
+              />
+            </div>
+          </article>
+        </section>
+        <div v-else class="central-empty environment-empty">
+          <div aria-hidden="true" class="environment-empty-icon">&gt;_</div>
+          <strong>还没有运行环境</strong>
+          <p class="muted small">添加服务器并通过 SSH 验证后，即可在会话页统一管理 Codex。</p>
         </div>
-        <p v-if="!targets.length" class="central-empty muted">
-          尚无已连接并登记的运行环境，请添加运行环境并验证 SSH。
-        </p>
       </template>
       <CentralSessions
         ref="sessionsPane"
@@ -898,7 +947,121 @@ onBeforeUnmount(() => {
 </style>
 
 <style scoped>
-.central-target-row {
+.environment-page-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
+}
+.environment-page-head h2,
+.environment-page-head p,
+.environment-list h3 {
+  margin: 0;
+}
+.environment-page-head p {
+  margin-top: 5px;
+}
+.environment-count {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 6px 9px;
+  background: var(--surface-soft);
+  border-radius: 8px;
+}
+.environment-list {
+  display: grid;
+  gap: 10px;
+}
+.environment-list h3 {
+  font-size: 15px;
+}
+.environment-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.environment-card-title {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-width: 0;
+}
+.environment-icon,
+.environment-empty-icon {
+  display: grid;
+  place-items: center;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--accent);
+  flex: 0 0 38px;
+  height: 38px;
+  font: 700 16px monospace;
+}
+.environment-card-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.environment-card-name p {
+  margin: 3px 0 0;
+}
+.environment-badge {
+  font-size: 12px;
+  white-space: nowrap;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  padding: 4px 8px;
+  color: var(--muted);
+}
+.environment-badge::before {
+  content: '';
+  display: inline-block;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  margin-right: 5px;
+}
+.environment-badge[data-state='online'] {
+  color: var(--chat-diff-add-text);
+}
+.environment-badge[data-state='connecting'] {
+  color: var(--accent);
+}
+.environment-badge[data-state='failed'] {
+  color: var(--chat-diff-del-text);
+}
+.environment-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+}
+.environment-empty {
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  padding: 26px 12px;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.environment-empty-icon {
+  width: 42px;
+}
+.environment-empty p {
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .environment-card {
+    padding: 9px;
+  }
+  .environment-card-title {
+    gap: 7px;
+  }
 }
 </style>

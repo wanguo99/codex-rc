@@ -1,6 +1,7 @@
 """Owner-only operations on an immutable, separately approved SSH destination."""
 
 from fastapi import HTTPException, Request, Body
+from uuid import UUID
 from ..schemas import AcceptedResponse
 from ..domain import Conflict
 from .runtime import TargetConnections, ConnectionLimit
@@ -18,8 +19,9 @@ from .schemas import (
     CredentialState,
     PasswordConnect,
     PrivateKeyConnect,
+    SavedPasswordConnect,
 )
-from .vault import CredentialVault, VaultUnavailable, read_vault_key
+from .vault import CredentialVault, VaultUnavailable, read_vault_key, vault_available
 
 
 def install_connection_routes(app, connections: TargetConnections, require, directory):
@@ -41,7 +43,22 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
             return {
                 "active": CredentialVault.view(row) if row else None,
                 "candidate": CredentialVault.pending_info(db, target_id),
+                "savedPassword": CredentialVault.password_info(db, target_id),
+                "canRememberPassword": vault_available(directory),
             }
+
+    @app.delete("/api/v2/targets/{target_id}/saved-password", response_model=AcceptedResponse)
+    async def forget_password(target_id: str, revision: UUID, request: Request):
+        identity = require(request, recent=True)
+        with repo.db(write=True) as db:
+            registry.require_active(db, identity, recent=True)
+            registry.owned(db, identity, target_id)
+            if not db.execute(
+                "DELETE FROM target_passwords WHERE target_id=? AND revision=?", (target_id, str(revision))
+            ).rowcount:
+                raise HTTPException(409, "已保存密码已变化，请刷新。")
+        repo.audit(identity, "password.forget", "success", target_id)
+        return {"accepted": True}
 
     @app.post("/api/v2/targets/{target_id}/credentials", response_model=CredentialView, status_code=201)
     async def generate_key(
@@ -117,6 +134,8 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
         if snapshot["operationId"] == operation:
             return snapshot
         revision = None
+        password_save = None
+        password_revision = None
         candidate_id = str(body.candidateId) if isinstance(body, CandidateConnect) else None
         if isinstance(body, (PasswordConnect, PrivateKeyConnect)):
             try:
@@ -125,6 +144,19 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
                 raise HTTPException(429, "私钥验证次数达到上限，请稍后再试。") from None
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from None
+            if isinstance(body, PasswordConnect) and body.remember:
+                try:
+                    store = vault()
+                    with repo.db() as db:
+                        password_save = store.prepare_password(db, identity, target_id, credential.secret)
+                except VaultUnavailable:
+                    raise HTTPException(503, "加密凭据库不可用，无法记住 SSH 密码。") from None
+        elif isinstance(body, SavedPasswordConnect):
+            password_revision = str(body.revision)
+            try:
+                credential = vault().load_password(identity, target_id, password_revision)
+            except VaultUnavailable:
+                raise HTTPException(409, "已保存 SSH 密码不可用或已变化，请重新输入。") from None
         else:
             revision = body.revision
             try:
@@ -132,7 +164,16 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
             except VaultUnavailable:
                 raise HTTPException(409, "专用密钥不可用或已变化，请刷新。") from None
         try:
-            connections.start(identity, target_id, operation, credential, revision, candidate_id)
+            connections.start(
+                identity,
+                target_id,
+                operation,
+                credential,
+                revision,
+                candidate_id,
+                password_save=password_save,
+                password_revision=password_revision,
+            )
         except Conflict as exc:
             raise HTTPException(409, str(exc)) from None
         except ConnectionLimit:
@@ -163,7 +204,7 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
             ).rowcount:
                 raise HTTPException(409, "环境名称已变化，请刷新后重试。")
         repo.audit(identity, "target.rename", "success", target_id)
-        return repo.targets(identity, target_id)[0]
+        return connections.target_views(identity, target_id)[0]
 
     @app.delete("/api/v2/targets/{target_id}", response_model=AcceptedResponse)
     async def remove(target_id: str, request: Request):

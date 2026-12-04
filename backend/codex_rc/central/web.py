@@ -24,7 +24,7 @@ from ..schemas import ErrorResponse, AuthResponse, AcceptedResponse, PasswordCha
 from ..passwords import trusted_bootstrap_listener
 from ..static_assets import PublicAssets
 from .budget import ReadBudget
-from .auth import CentralAuth, REMEMBER_SECONDS, RECENT_SECONDS
+from .auth import CentralAuth, RecentAuthRequired, REMEMBER_SECONDS, RECENT_SECONDS
 from .config import CentralConfig
 from .environments import install_environment_routes
 from .registry import TargetRegistry
@@ -157,6 +157,10 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
     @app.exception_handler(TargetReadUnavailable)
     async def target_read_error(request, exc):
         return error(503, exc.detail, "TARGET_READ_UNAVAILABLE")
+
+    @app.exception_handler(RecentAuthRequired)
+    async def recent_identity(request, exc):
+        return error(403, exc.detail, "RECENT_AUTH_REQUIRED")
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request, exc):
@@ -402,17 +406,17 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
 
     @app.get("/api/v2/targets", response_model=TargetList)
     async def targets(request: Request):
-        return {"items": repo.targets(require(request))}
+        return {"items": connections.target_views(require(request))}
 
     @app.get("/api/v2/targets/{target_id}", response_model=TargetView)
     async def target(target_id: str, request: Request):
         identity = require(request)
         try:
-            return repo.targets(identity, target_id)[0]
+            return connections.target_views(identity, target_id)[0]
         except KeyError:
             raise HTTPException(404, "运行环境不可用。") from None
 
-    install_environment_routes(app, registry, require, connections, config.ssh_hosts)
+    install_environment_routes(app, registry, require, connections, config.ssh_hosts, config.database.parent)
     install_connection_routes(app, connections, require, config.database.parent)
     install_catalog_routes(app, connections, require, config.session_key)
     install_catalog_events(app, connections, auth, COOKIE, config.origins)

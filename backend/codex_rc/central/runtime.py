@@ -8,14 +8,14 @@ from pathlib import Path
 from time import monotonic, time
 
 from ..domain import Conflict
-from ..rpc import AppServer
+from ..rpc import AppServer, RpcError
 from ..sessions import SessionManager
 from ..usage import Usage
 from ..queue import NativeQueue
 from ..history_search import HistorySearch
 from ..transport import TransportFailure
 from .registry import TargetRegistry
-from .vault import CredentialVault
+from .vault import CredentialVault, PreparedPassword
 from .repository import CentralIdentity
 from .ssh_connector import SSHStreamLocalTransport
 from .ssh_credentials import temporary_credential
@@ -41,6 +41,8 @@ class ActiveConnection:
     touched: float
     online: bool = False
     task: asyncio.Task | None = None
+    password_save: PreparedPassword | None = None
+    password_revision: str | None = None
 
 
 class TargetConnections:
@@ -81,13 +83,7 @@ class TargetConnections:
             verified = db.execute(
                 "SELECT MAX(verified_at) FROM connection_attempts WHERE target_id=?", (target,)
             ).fetchone()[0]
-        entry = self.active.get(target)
-        state = "failed" if row and row["error_code"] else "offline"
-        if entry and entry.owner.user_id == owner.user_id and entry.task and not entry.task.cancelling():
-            if entry.online and not entry.rpc.closed.is_set() and entry.manager.synchronized:
-                state = "online"
-            elif not entry.online:
-                state = "connecting"
+        state = self.connection_state(owner, target, row["error_code"] if row else None)
         return dict(
             binding=binding,
             targetId=target,
@@ -97,11 +93,47 @@ class TargetConnections:
             errorCode=row["error_code"] if row else None,
         )
 
-    def start(self, owner, target, operation, credential, key_revision=None, candidate_id=None):
+    def connection_state(self, owner, target, error):
+        entry = self.active.get(target)
+        state = "failed" if error else "offline"
+        if entry and entry.owner.user_id == owner.user_id and entry.task and not entry.task.cancelling():
+            if entry.online and not entry.rpc.closed.is_set() and entry.manager.synchronized:
+                state = "online"
+            elif not entry.online:
+                state = "connecting"
+        return state
+
+    def target_views(self, owner, target=None):
+        rows = self.registry.repo.targets(owner, target)
+        for row in rows:
+            error = row.pop("lastErrorCode", None)
+            row["connectionState"] = (
+                self.connection_state(owner, row["id"], error) if row["manageable"] else "offline"
+            )
+            if not row["manageable"]:
+                row["lastVerifiedAt"] = None
+        return rows
+
+    def start(
+        self,
+        owner,
+        target,
+        operation,
+        credential,
+        key_revision=None,
+        candidate_id=None,
+        *,
+        password_save=None,
+        password_revision=None,
+    ):
         binding = self.registry.resolve(owner, target)
         with self.registry.repo.db(write=True) as db:
             self.registry.require_active(db, owner, recent=True)
             self.registry.owned(db, owner, target)
+            if password_revision:
+                saved = CredentialVault.password_info(db, target)
+                if not saved or saved["revision"] != password_revision:
+                    raise Conflict("已保存 SSH 密码已变化，请刷新。")
             attempts = db.execute(
                 """SELECT operation_id,created_at FROM connection_attempts
                 WHERE target_id=? ORDER BY created_at DESC LIMIT 4""",
@@ -157,11 +189,13 @@ class TargetConnections:
             key_revision,
             candidate_id,
             monotonic(),
+            password_save=password_save,
+            password_revision=password_revision,
         )
         self.active[target] = entry
         entry.task = asyncio.create_task(self._serve(entry))
 
-    async def enroll(self, owner, binding, label, credential, operation):
+    async def enroll(self, owner, binding, label, credential, operation, *, remember=None):
         """Verify a deployment-pinned, fixed socket, before persisting its owner binding."""
         self.registry.check_enrollment(owner, binding)
         host = self.registry.canonical_key(binding)
@@ -197,7 +231,7 @@ class TargetConnections:
                 )
             if rpc.closed.is_set():
                 raise TransportFailure("codex_verification", retryable=False)
-            target = self.registry.enroll_verified(owner, label, binding, operation)
+            target = self.registry.enroll_verified(owner, label, binding, operation, remember=remember)
             manager.on_resolved = lambda operation_id: self.on_interaction_resolved(target, operation_id)
             manager.on_disconnect = lambda: self.on_connection_lost(target)
             manager.on_thread_deleted = lambda ident: self.on_thread_deleted(target, ident)
@@ -227,20 +261,48 @@ class TargetConnections:
 
     @staticmethod
     async def verify_catalog(rpc, manager, check):
-        await rpc.connect()
-        check()
-        epoch = manager.epoch
-        params = manager.saved_params()
-        params.update(limit=1, useStateDbOnly=True)
-        page = await rpc.call("thread/list", params)
-        if not isinstance(page.get("data"), list) or epoch != manager.epoch:
-            raise Conflict("Invalid initial catalog")
+        try:
+            async with asyncio.timeout(20):
+                await rpc.connect()
+        except TransportFailure:
+            raise
+        except TimeoutError:
+            raise TransportFailure("codex_initialize_timeout", retryable=False) from None
+        except (RpcError, OSError):
+            raise TransportFailure("codex_initialize_failed", retryable=False) from None
+        # The shared daemon may announce its current account just after initialize.
+        # Never publish a catalog from an invalidated epoch, but allow bounded
+        # read-only verification of the new epoch on the same authenticated socket.
+        for _ in range(3):
+            check()
+            epoch = manager.epoch
+            params = manager.saved_params()
+            params.update(limit=1, useStateDbOnly=True)
+            try:
+                page = await rpc.call("thread/list", params, timeout=7)
+            except TimeoutError:
+                raise TransportFailure("codex_catalog_timeout", retryable=False) from None
+            except RpcError:
+                raise TransportFailure("codex_catalog_rejected", retryable=False) from None
+            except OSError:
+                raise TransportFailure("codex_connection_lost", retryable=False) from None
+            if not isinstance(page.get("data"), list):
+                raise TransportFailure("codex_catalog_rejected", retryable=False)
+            if rpc.closed.is_set():
+                raise TransportFailure("codex_connection_lost", retryable=False)
+            if epoch == manager.epoch:
+                return
+        raise TransportFailure("codex_account_changed", retryable=False)
 
     def permitted(self, entry):
         with self.registry.repo.db() as db:
             self.registry.owned(db, entry.owner, entry.target)
             if not entry.online:
                 self.registry.require_active(db, entry.owner)
+                if entry.password_revision:
+                    saved = CredentialVault.password_info(db, entry.target)
+                    if not saved or saved["revision"] != entry.password_revision:
+                        raise PermissionError("Saved SSH password changed")
             else:
                 # Another device belonging to this owner can keep using the environment.
                 if not db.execute(
@@ -278,10 +340,14 @@ class TargetConnections:
             self.registry.owned(db, entry.owner, entry.target)
             if entry.candidate_id:
                 CredentialVault.promote(db, entry.target, entry.candidate_id, entry.key_revision)
+            if entry.password_save:
+                CredentialVault.commit_password(db, entry.owner, entry.target, entry.password_save)
             db.execute(
                 "UPDATE connection_attempts SET verified_at=? WHERE target_id=? AND operation_id=?",
                 (time(), entry.target, entry.operation),
             )
+        entry.password_save = None
+        entry.password_revision = None
         if entry.candidate_id:
             entry.candidate_id = None
             self.registry.repo.audit(entry.owner, "credential.rotate", "success", entry.target)

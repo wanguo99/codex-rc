@@ -1,5 +1,7 @@
 """Self-service uses only deployment-pinned SSH and mock Codex servers."""
 
+import asyncio
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,6 +15,9 @@ from codex_rc.central.config import CentralConfig
 from codex_rc.central.ssh_connector import KeyAuth, PasswordAuth
 from codex_rc.central.schemas import PrivateKeyConnect
 from codex_rc.central.ssh_credentials import temporary_credential
+from codex_rc.central.vault import initialize_vault_key, CredentialVault, VaultUnavailable
+from codex_rc.central.repository import CentralRepository
+from codex_rc.central.registry import TargetRegistry
 from codex_rc.central.trusted_hosts import load_trusted_hosts
 from codex_rc.central.web import COOKIE, create_central_app
 from codex_rc.transport import TransportFailure
@@ -112,6 +117,178 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
                 "operationId": str(uuid4()),
             },
         }
+
+    async def wait_online(self, target):
+        async with asyncio.timeout(3):
+            while not (self.runtime.active.get(target) and self.runtime.active[target].online):
+                await asyncio.sleep(0.01)
+
+    async def test_remember_password_encrypted_reconnect_forget_and_owner_scope(self):
+        key = initialize_vault_key(self.runtime.registry, self.root)
+        self.assertTrue((await self.a.get("/api/v2/enrollment-policy")).json()["canRememberPassword"])
+        body = self.body()
+        body["credential"]["remember"] = True
+        result = await self.a.post("/api/v2/enroll-ssh", json=body)
+        self.assertEqual(result.status_code, 201, result.text)
+        target = result.json()["targetId"]
+        root = f"/api/v2/targets/{target}"
+        state = await self.a.get(root + "/credentials")
+        saved = state.json()["savedPassword"]
+        self.assertNotIn("synthetic-password", state.text)
+        self.assertIsNotNone(saved["revision"])
+        with self.repo.db() as db:
+            row = db.execute("SELECT * FROM target_passwords").fetchone()
+            self.assertNotIn(b"synthetic-password", row["ciphertext"])
+        self.assertNotIn(b"synthetic-password", self.repo.path.read_bytes())
+        # New repository/vault instances represent a service restart, without
+        # retaining the original supplied credential in process memory.
+        reopened = CredentialVault(TargetRegistry(CentralRepository(self.repo.path)), key)
+        self.assertEqual(
+            reopened.load_password(self.ida, target, saved["revision"]).secret, "synthetic-password"
+        )
+        self.assertEqual((await self.b.get(root + "/credentials")).status_code, 404)
+        self.assertEqual(
+            (
+                await self.b.delete(root + "/saved-password", params={"revision": saved["revision"]})
+            ).status_code,
+            404,
+        )
+        self.assertEqual((await self.a.post(root + "/disconnect", json={})).status_code, 200)
+        result = await self.a.post(
+            root + "/connect",
+            json={
+                "method": "saved_password",
+                "revision": saved["revision"],
+                "operationId": str(uuid4()),
+            },
+        )
+        self.assertEqual(result.status_code, 202, result.text)
+        await self.wait_online(target)
+        self.assertIs(self.credentials[-1], PasswordAuth)
+        with self.assertRaises(VaultUnavailable):
+            CredentialVault(self.runtime.registry, b"z" * 32)
+        self.assertEqual(
+            (
+                await self.a.delete(root + "/saved-password", params={"revision": saved["revision"]})
+            ).status_code,
+            200,
+        )
+        self.assertIsNone((await self.a.get(root + "/credentials")).json()["savedPassword"])
+        self.assertEqual((await self.a.get(root + "/status")).json()["state"], "online")
+        await self.a.post(root + "/disconnect", json={})
+        before = len(self.wires)
+        result = await self.a.post(
+            root + "/connect",
+            json={
+                "method": "saved_password",
+                "revision": saved["revision"],
+                "operationId": str(uuid4()),
+            },
+        )
+        self.assertEqual(result.status_code, 409)
+        self.assertEqual(len(self.wires), before)
+        self.assertEqual(len(key), 32)
+
+    async def test_remember_requires_vault_and_failed_verification_never_stores(self):
+        body = self.body()
+        body["credential"]["remember"] = True
+        result = await self.a.post("/api/v2/enroll-ssh", json=body)
+        self.assertEqual(result.status_code, 503)
+        self.assertEqual(self.wires, [])
+        initialize_vault_key(self.runtime.registry, self.root)
+        self.fail = True
+        result = await self.a.post("/api/v2/enroll-ssh", json=body)
+        self.assertEqual(result.status_code, 409)
+        with self.repo.db() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM target_passwords").fetchone()[0], 0)
+
+    async def test_existing_target_password_saved_only_after_verified_and_revoked(self):
+        initialize_vault_key(self.runtime.registry, self.root)
+        response = await self.a.post("/api/v2/enroll-ssh", json=self.body())
+        target = response.json()["targetId"]
+        root = f"/api/v2/targets/{target}"
+        await self.a.post(root + "/disconnect", json={})
+        self.fail = True
+        result = await self.a.post(
+            root + "/connect",
+            json={
+                "method": "password",
+                "password": "synthetic-failed",
+                "remember": True,
+                "operationId": str(uuid4()),
+            },
+        )
+        self.assertEqual(result.status_code, 202)
+        async with asyncio.timeout(3):
+            while target in self.runtime.active:
+                await asyncio.sleep(0.01)
+        self.assertIsNone((await self.a.get(root + "/credentials")).json()["savedPassword"])
+        self.fail = False
+        result = await self.a.post(
+            root + "/connect",
+            json={
+                "method": "password",
+                "password": "synthetic-success",
+                "remember": True,
+                "operationId": str(uuid4()),
+            },
+        )
+        self.assertEqual(result.status_code, 202, result.text)
+        await self.wait_online(target)
+        saved = (await self.a.get(root + "/credentials")).json()["savedPassword"]
+        self.assertIsNotNone(saved)
+        self.assertEqual((await self.a.delete(root)).status_code, 200)
+        with self.repo.db() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM target_passwords").fetchone()[0], 0)
+
+    async def test_initial_account_notification_rechecks_same_connection(self):
+        class AnnouncingWire(FakeWire):
+            async def send(self, raw):
+                msg = json.loads(raw)
+                if msg.get("method") == "thread/list" and not any(
+                    method == "thread/list" for method, _ in self.calls
+                ):
+                    await self.q.put(json.dumps({"method": "account/updated", "params": {}}))
+                await super().send(raw)
+
+        wire = AnnouncingWire("fixture")
+        self.runtime.transport_factory = lambda *_: wire
+        response = await self.a.post("/api/v2/enroll-ssh", json=self.body())
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual(response.json()["state"], "online")
+        self.assertEqual([method for method, _ in wire.calls], ["initialize", "thread/list", "thread/list"])
+        target = response.json()["targetId"]
+        item = (await self.a.get("/api/v2/targets")).json()["items"][0]
+        self.assertEqual(item["id"], target)
+        self.assertEqual(item["connectionState"], "online")
+        self.assertIsNotNone(item["lastVerifiedAt"])
+        self.assertEqual((await self.b.get("/api/v2/targets")).json()["items"], [])
+
+    async def test_continuous_account_changes_fail_closed(self):
+        class ChangingWire(FakeWire):
+            async def send(self, raw):
+                if json.loads(raw).get("method") == "thread/list":
+                    await self.q.put(json.dumps({"method": "account/updated", "params": {}}))
+                await super().send(raw)
+
+        wire = ChangingWire("fixture")
+        self.runtime.transport_factory = lambda *_: wire
+        result = await self.a.post("/api/v2/enroll-ssh", json=self.body())
+        self.assertEqual(result.status_code, 409)
+        self.assertIn("账号状态持续变化", result.text)
+        self.assertEqual([method for method, _ in wire.calls].count("thread/list"), 3)
+        self.assertEqual(self.repo.targets(self.ida), [])
+
+    async def test_recent_auth_rejects_before_any_connection_and_has_specific_code(self):
+        with self.repo.db(write=True) as db:
+            db.execute(
+                "UPDATE web_sessions SET issued_at=? WHERE user_id=?", (time() - 1000, self.ida.user_id)
+            )
+        response = await self.a.post("/api/v2/enroll-ssh", json=self.body())
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["code"], "RECENT_AUTH_REQUIRED")
+        self.assertEqual(self.wires, [])
+        self.assertEqual(self.repo.targets(self.ida), [])
 
     async def test_multiple_devices_and_users(self):
         self.assertTrue((await self.a.get("/api/v2/enrollment-policy")).json()["selfService"])

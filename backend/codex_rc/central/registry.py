@@ -154,13 +154,15 @@ class TargetRegistry:
             self.require_active(conn, identity, recent=True)
             self.existing_binding(conn, identity, binding)
 
-    def enroll_verified(self, identity, label, binding, operation):
+    def enroll_verified(self, identity, label, binding, operation, remember=None):
         """Atomically publish a verified connection in its owner's workspace."""
         with self.repo.db(write=True) as conn:
             self.require_active(conn, identity, recent=True)
             self.existing_binding(conn, identity, binding)
             approval = self._approve(conn, identity.user_id, label, binding)
             target = self._claim(conn, identity, approval)
+            if remember:
+                remember(conn, target)
             now = time()
             conn.execute(
                 "INSERT INTO connection_attempts(target_id,operation_id,created_at,verified_at) VALUES (?,?,?,?)",

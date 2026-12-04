@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onBeforeUnmount } from 'vue'
-import { ApiError, request, opaqueId } from './api'
+import { ApiError, IdentityConfirmationCancelled, request, opaqueId } from './api'
 import type { components } from './generated-central-api'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const props = defineProps<{ target: Schema<'TargetView'> }>()
@@ -10,7 +10,10 @@ const open = ref(false),
   error = ref(''),
   readError = ref(''),
   password = ref('')
-const method = ref<'password' | 'dedicated' | 'private_key'>('password')
+const method = ref<'password' | 'dedicated' | 'private_key' | 'saved_password'>('password')
+const savedPassword = ref<Schema<'SavedPasswordView'> | null>(null)
+const canRememberPassword = ref(false)
+const rememberPassword = ref(false)
 const privateKey = ref(''),
   passphrase = ref('')
 function clearSecrets() {
@@ -45,11 +48,18 @@ const errors: Record<string, string> = {
   ssh_socket_unavailable: 'SSH 已连接，无法打开 Codex Socket。请检查后台和路径权限。',
   codex_handshake: 'Codex Socket 握手失败。',
   codex_verification: '无法读取目标 Codex 会话目录。',
+  codex_initialize_timeout: 'Codex 初始化超时。',
+  codex_initialize_failed: 'SSH 已连接，但 Codex 初始化失败。',
+  codex_catalog_timeout: 'Codex 已初始化，但读取目录超时。',
+  codex_catalog_rejected: '目标 Codex 未接受会话目录查询。',
+  codex_account_changed: '目标 Codex 账号状态持续变化，请稍后重试。',
+  codex_connection_lost: '验证期间 Codex 连接断开。',
   authorization_changed: '环境授权已变化，请刷新。',
 }
 let version = 0
 let timer: ReturnType<typeof setTimeout> | undefined
 function failure(e: unknown, reading = false) {
+  if (e instanceof IdentityConfirmationCancelled) return
   if (e instanceof ApiError && (e.status === 401 || e.status === 404)) emit('fail', e)
   const notice = reading ? readError : error
   notice.value = e instanceof Error ? e.message : '读取运行环境失败。'
@@ -67,6 +77,9 @@ function close() {
   publicInput.value = null
   candidate.value = null
   method.value = 'password'
+  savedPassword.value = null
+  rememberPassword.value = false
+  canRememberPassword.value = false
   busy.value = false
 }
 onBeforeUnmount(close)
@@ -80,7 +93,9 @@ function schedule(v: number) {
         if (v !== version) return
         if (status.value?.state !== 'connecting' || value.state !== 'connecting') await refreshKeys(v)
         if (v !== version) return
+        const changed = status.value?.state !== value.state
         status.value = value
+        if (changed) emit('changed')
         readError.value = ''
       } catch (e) {
         if (v === version) failure(e, true)
@@ -95,6 +110,8 @@ async function refreshKeys(v: number) {
   if (v === version) {
     key.value = state.active
     candidate.value = state.candidate
+    savedPassword.value = state.savedPassword ?? null
+    canRememberPassword.value = state.canRememberPassword ?? false
   }
 }
 async function show() {
@@ -113,7 +130,10 @@ async function show() {
     status.value = value
     candidate.value = credential.candidate
     key.value = credential.active
-    if (credential.active?.hasPrivateKey) method.value = 'dedicated'
+    savedPassword.value = credential.savedPassword ?? null
+    canRememberPassword.value = credential.canRememberPassword ?? false
+    if (savedPassword.value && canRememberPassword.value) method.value = 'saved_password'
+    else if (credential.active?.hasPrivateKey) method.value = 'dedicated'
   } catch (e) {
     if (v === version) failure(e, true)
   }
@@ -139,7 +159,12 @@ async function operate(work: () => Promise<void>) {
 function connect() {
   const body =
     method.value === 'password'
-      ? { method: 'password', password: password.value, operationId: opaqueId() }
+      ? {
+          method: 'password',
+          password: password.value,
+          remember: canRememberPassword.value && rememberPassword.value,
+          operationId: opaqueId(),
+        }
       : method.value === 'private_key'
         ? {
             method: 'private_key',
@@ -147,19 +172,40 @@ function connect() {
             passphrase: passphrase.value || null,
             operationId: opaqueId(),
           }
-        : { method: 'dedicated', revision: key.value?.revision, operationId: opaqueId() }
+        : method.value === 'saved_password'
+          ? { method: 'saved_password', revision: savedPassword.value?.revision, operationId: opaqueId() }
+          : { method: 'dedicated', revision: key.value?.revision, operationId: opaqueId() }
   clearSecrets()
   return operate(async () => {
     const v = version
     const value = await request<Schema<'ConnectionStatus'>>(root + '/connect', body)
-    if (v === version) status.value = value
+    if (v === version) {
+      status.value = value
+      emit('changed')
+    }
   })
 }
 function disconnect() {
   return operate(async () => {
     const v = version
     const value = await request<Schema<'ConnectionStatus'>>(root + '/disconnect', {})
-    if (v === version) status.value = value
+    if (v === version) {
+      if (savedPassword.value && canRememberPassword.value) method.value = 'saved_password'
+      status.value = value
+      emit('changed')
+    }
+  })
+}
+function forgetPassword() {
+  const revision = savedPassword.value?.revision
+  if (!revision || !window.confirm('删除此环境已加密保存的 SSH 密码？当前连接不受影响。')) return
+  return operate(async () => {
+    const v = version
+    await request(root + '/saved-password?revision=' + encodeURIComponent(revision), undefined, 'DELETE')
+    if (v === version) {
+      savedPassword.value = null
+      if (method.value === 'saved_password') method.value = 'password'
+    }
   })
 }
 function generate(register = false) {
@@ -253,9 +299,13 @@ function remove() {
         {{ status.state === 'online' ? '断开连接' : '取消验证' }}
       </button>
       <form v-else @submit.prevent="connect">
+        <p class="muted small">使用目标服务器 Linux 用户的 SSH 凭据。Web 账号确认需要单独验证。</p>
         <label
           >SSH 认证方式<select v-model="method" @change="clearSecrets()">
-            <option value="password">临时密码</option>
+            <option v-if="savedPassword && canRememberPassword" value="saved_password">
+              已保存的 SSH 密码
+            </option>
+            <option value="password">输入 SSH 密码</option>
             <option value="private_key">临时私钥</option>
             <option value="dedicated">专用密钥</option>
           </select></label
@@ -263,6 +313,9 @@ function remove() {
         <label v-if="method === 'password'"
           >SSH 密码<input type="password" v-model="password" required maxlength="1024" autocomplete="off"
         /></label>
+        <p v-else-if="method === 'saved_password'" class="muted small">
+          使用服务端已加密保存的密码，无需重新输入。
+        </p>
         <template v-else-if="method === 'private_key'">
           <label
             >OpenSSH Ed25519 私钥<textarea
@@ -304,11 +357,23 @@ function remove() {
             }}<textarea :value="key.publicKey" rows="2" readonly />
           </label>
         </template>
+        <label v-if="method === 'password' && canRememberPassword" class="remember-ssh"
+          ><input type="checkbox" v-model="rememberPassword" />记住 SSH 密码（加密保存）</label
+        >
+        <p v-if="method === 'password' && !canRememberPassword" class="muted small">
+          服务未初始化加密凭据库，密码不会保存。
+        </p>
         <button
           class="primary"
           :disabled="
             busy ||
-            (method === 'password' ? !password : method === 'private_key' ? !privateKey : !key?.hasPrivateKey)
+            (method === 'password'
+              ? !password
+              : method === 'private_key'
+                ? !privateKey
+                : method === 'saved_password'
+                  ? !savedPassword || !canRememberPassword
+                  : !key?.hasPrivateKey)
           "
         >
           验证并连接
@@ -324,6 +389,12 @@ function remove() {
         </template>
         <button v-else class="outline" :disabled="busy" @click="prepare">更换专用密钥</button>
       </template>
+      <div v-if="savedPassword" class="saved-password-info">
+        <span class="muted small"
+          >已加密保存 SSH 密码{{ canRememberPassword ? '' : '（凭据库当前不可用）' }}</span
+        >
+        <button class="outline" :disabled="busy" @click="forgetPassword">忘记密码</button>
+      </div>
       <form v-if="newLabel !== null" @submit.prevent="rename">
         <label>环境显示名<input v-model.trim="newLabel" maxlength="120" required /></label>
         <button class="outline" :disabled="busy || !newLabel">保存名称</button>
@@ -356,6 +427,23 @@ function remove() {
   min-width: 0;
   font-size: 1rem;
   width: 100%;
+}
+.environment-controls .remember-ssh {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.environment-controls .remember-ssh input {
+  width: auto;
+  flex: none;
+}
+.saved-password-info {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--border);
+  padding-top: 7px;
 }
 .environment-controls button {
   margin: 0.25rem 0.5rem 0.25rem 0;

@@ -3795,6 +3795,8 @@ try {
   })
   let proposal = null
   let targetConnection = 'offline'
+  let savedSshPassword = null
+  const savedSshRevision = '12345678-1234-4321-9876-123456789abc'
   let remoteAttempts = 0
   let needsConfirmation = false
   const centralUsers = [
@@ -3863,6 +3865,7 @@ try {
                 {
                   id: 'fixture-target',
                   label: 'Member environment',
+                  connectionState: targetConnection,
                   kind: 'ssh',
                   status: 'unconfigured',
                   role: 'owner',
@@ -4336,15 +4339,26 @@ try {
     } else if (path.startsWith('/api/v2/targets/fixture-target/') && centralUser?.platformRole === 'user') {
       if (path.endsWith('/connect')) {
         const body = req.postDataJSON()
-        assert.equal(body.password, 'synthetic-ssh-password')
-        assert.equal(body.method, 'password')
+        if (body.method === 'saved_password') {
+          assert.equal(body.revision, savedSshRevision)
+          assert.ok(!('password' in body))
+        } else {
+          assert.equal(body.password, 'synthetic-ssh-password')
+          assert.equal(body.method, 'password')
+        }
         assert.ok(body.operationId)
         remoteAttempts++
         targetConnection = 'online'
       }
       if (path.endsWith('/disconnect')) targetConnection = 'offline'
+      if (path.endsWith('/saved-password') && req.method() === 'DELETE') {
+        assert.equal(new URL(req.url()).searchParams.get('revision'), savedSshRevision)
+        savedSshPassword = null
+        await route.fulfill({ json: { accepted: true } })
+        return
+      }
       data = path.endsWith('/credentials')
-        ? { active: null, candidate: null }
+        ? { active: null, candidate: null, savedPassword: savedSshPassword, canRememberPassword: true }
         : {
             binding: {
               address: '192.0.2.20',
@@ -4358,14 +4372,24 @@ try {
             lastVerifiedAt: null,
             errorCode: null,
           }
-    } else if (path === '/api/v2/enrollment-policy' && centralUser) data = { selfService: centralSelfService }
+    } else if (path === '/api/v2/enrollment-policy' && centralUser)
+      data = { selfService: centralSelfService, canRememberPassword: true }
     else if (path === '/api/v2/enroll-ssh' && centralUser) {
+      if (needsConfirmation) {
+        await route.fulfill({
+          status: 403,
+          json: { code: 'RECENT_AUTH_REQUIRED', detail: '请确认 Web 账号身份' },
+        })
+        return
+      }
       const body = req.postDataJSON()
       assert.equal(body.address, '192.0.2.20')
       assert.equal(body.port, 22)
       assert.equal(body.linuxUser, 'fixture')
       assert.equal(body.credential.method, 'password')
       assert.equal(body.credential.password, 'synthetic-enrollment-password')
+      assert.equal(body.credential.remember, true)
+      savedSshPassword = { revision: savedSshRevision, updatedAt: 1 }
       assert.ok(body.credential.operationId)
       assert.ok(!('socketPath' in body))
       targetConnection = 'online'
@@ -4483,25 +4507,41 @@ try {
   await centralPage.getByText('fixture@192.0.2.20', { exact: true }).waitFor({ state: 'detached' })
   assert.ok(!centralCalls.some((path) => path.endsWith('/connect')), 'Enrollment never starts SSH')
   centralSelfService = true
+  needsConfirmation = true
   await centralPage.getByRole('button', { name: '添加运行环境' }).click()
   await centralPage.getByRole('button', { name: '刷新登记状态' }).click()
-  await centralPage.getByLabel('SSH 密码').fill('synthetic-enrollment-password')
+  await centralPage.getByLabel('SSH 密码', { exact: true }).fill('synthetic-enrollment-password')
+  await centralPage.getByLabel('记住 SSH 密码（加密保存）').check()
   assert.equal(await centralPage.getByLabel('Codex Socket 绝对路径').getAttribute('readonly'), '')
   await centralPage.getByRole('button', { name: '验证并连接' }).click()
+  const identityDialog = centralPage.getByRole('dialog', { name: '确认 Web 账号身份' })
+  await identityDialog.waitFor()
+  await identityDialog.getByRole('button', { name: '取消', exact: true }).click()
+  await identityDialog.waitFor({ state: 'detached' })
+  assert.equal(targetConnection, 'offline')
+  await centralPage.getByLabel('SSH 密码', { exact: true }).fill('synthetic-enrollment-password')
+  await centralPage.getByRole('button', { name: '验证并连接' }).click()
+  await identityDialog.getByLabel('Web 账号密码').fill('synthetic-central-fixture')
+  await identityDialog.getByRole('button', { name: '验证并继续' }).click()
+  await identityDialog.waitFor({ state: 'detached' })
   await centralPage.getByText('SSH 验证成功，环境已连接。').waitFor()
   assert.ok(centralCalls.includes('/api/v2/enroll-ssh'))
   targetConnection = 'offline'
   await centralPage.getByRole('button', { name: '管理连接' }).click()
-  await centralPage.getByLabel('SSH 密码').fill('synthetic-ssh-password')
+  await centralPage.getByLabel('SSH 认证方式').waitFor()
+  assert.equal(await centralPage.getByLabel('SSH 认证方式').inputValue(), 'saved_password')
+  assert.equal(await centralPage.getByLabel('SSH 密码', { exact: true }).count(), 0)
   await centralPage.getByRole('button', { name: '验证并连接' }).click()
   await centralPage.getByRole('button', { name: '断开连接' }).click()
   await centralPage.getByRole('button', { name: '验证并连接' }).waitFor()
-  assert.equal(await centralPage.getByLabel('SSH 密码').inputValue(), '')
+  assert.equal(await centralPage.getByLabel('SSH 认证方式').inputValue(), 'saved_password')
+  centralPage.once('dialog', (dialog) => dialog.accept())
+  await centralPage.getByRole('button', { name: '忘记密码' }).click()
+  await centralPage.getByLabel('SSH 密码', { exact: true }).waitFor()
+  assert.equal(await centralPage.getByLabel('SSH 密码', { exact: true }).inputValue(), '')
   assert.equal(remoteAttempts, 1)
   needsConfirmation = true
-  await centralPage.getByLabel('管理运行环境前请确认账号密码').fill('synthetic-central-fixture')
-  await centralPage.getByRole('button', { name: '确认账号身份' }).click()
-  await centralPage.getByLabel('管理运行环境前请确认账号密码').waitFor({ state: 'detached' })
+  assert.equal(await identityDialog.count(), 0)
   await centralPage.getByRole('button', { name: '会话', exact: true }).click()
   await centralPage.getByRole('button', { name: /共享 ID 会话.*west/ }).waitFor()
   await auditAccessibility('central mobile catalog', centralPage)

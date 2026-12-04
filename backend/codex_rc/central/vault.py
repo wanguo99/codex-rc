@@ -1,4 +1,4 @@
-"""M3 internal per-target credential encryption. No SSH passwords are persisted."""
+"""Per-target credential encryption. Credentials are never persisted in plaintext."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import json
 import os
 import secrets
 from pathlib import Path
+from dataclasses import dataclass
 from time import time
 from uuid import uuid4
 
@@ -16,7 +17,24 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from .config import private_file, validate_private_dir
 from .registry import TargetRegistry
 from .repository import CentralIdentity
-from .ssh_connector import KeyAuth
+from .ssh_connector import KeyAuth, PasswordAuth
+
+
+@dataclass(frozen=True)
+class PreparedPassword:
+    binding_id: str
+    expected: str | None
+    revision: str
+    nonce: bytes
+    ciphertext: bytes
+
+
+def vault_available(directory: Path) -> bool:
+    try:
+        read_vault_key(directory)
+        return True
+    except VaultUnavailable:
+        return False
 
 
 class VaultUnavailable(ValueError):
@@ -36,6 +54,7 @@ def initialize_vault_key(registry: TargetRegistry, directory: Path) -> bytes:
                 or conn.execute(
                     "SELECT 1 FROM target_credentials WHERE ciphertext IS NOT NULL LIMIT 1"
                 ).fetchone()
+                or conn.execute("SELECT 1 FROM target_passwords LIMIT 1").fetchone()
             ):
                 raise VaultUnavailable("Existing credential data requires its original vault key")
             fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
@@ -70,9 +89,12 @@ class CredentialVault:
             marker = b"codex-rc:vault-key:v1"
             context = b"codex-rc:vault-check"
             if row is None:
-                if conn.execute(
-                    "SELECT 1 FROM target_credentials WHERE ciphertext IS NOT NULL LIMIT 1"
-                ).fetchone():
+                if (
+                    conn.execute(
+                        "SELECT 1 FROM target_credentials WHERE ciphertext IS NOT NULL LIMIT 1"
+                    ).fetchone()
+                    or conn.execute("SELECT 1 FROM target_passwords LIMIT 1").fetchone()
+                ):
                     raise VaultUnavailable("Existing credential data requires its original vault key")
                 nonce = secrets.token_bytes(12)
                 conn.execute(
@@ -105,6 +127,66 @@ class CredentialVault:
             ],
             separators=(",", ":"),
         ).encode()
+
+    @staticmethod
+    def password_info(db, target):
+        row = db.execute(
+            "SELECT revision,updated_at FROM target_passwords WHERE target_id=?", (target,)
+        ).fetchone()
+        return {"revision": row["revision"], "updatedAt": row["updated_at"]} if row else None
+
+    @staticmethod
+    def password_aad(binding, target, revision):
+        return b"codex-rc:ssh-password:v1:" + CredentialVault.aad(binding, target, revision, "")
+
+    def prepare_password(self, db, owner, target, secret):
+        self.registry.require_active(db, owner, recent=True)
+        binding = self.registry.owned(db, owner, target)
+        old = self.password_info(db, target)
+        revision = str(uuid4())
+        nonce = secrets.token_bytes(12)
+        cipher = self.cipher.encrypt(nonce, secret.encode(), self.password_aad(binding, target, revision))
+        return PreparedPassword(binding["id"], old["revision"] if old else None, revision, nonce, cipher)
+
+    @staticmethod
+    def commit_password(db, owner, target, prepared):
+        binding = TargetRegistry.owned(db, owner, target)
+        old = CredentialVault.password_info(db, target)
+        if binding["id"] != prepared.binding_id or (old["revision"] if old else None) != prepared.expected:
+            raise PermissionError("Saved SSH credential changed")
+        db.execute(
+            """INSERT INTO target_passwords VALUES (?,?,?,?,?,?,?,?)
+            ON CONFLICT(target_id) DO UPDATE SET revision=excluded.revision,nonce=excluded.nonce,
+            ciphertext=excluded.ciphertext,updated_at=excluded.updated_at""",
+            (
+                target,
+                binding["id"],
+                owner.workspace_id,
+                owner.user_id,
+                prepared.revision,
+                prepared.nonce,
+                prepared.ciphertext,
+                time(),
+            ),
+        )
+
+    def load_password(self, owner, target, revision):
+        with self.registry.repo.db() as db:
+            self.registry.require_active(db, owner, recent=True)
+            binding = self.registry.owned(db, owner, target)
+            row = db.execute(
+                "SELECT * FROM target_passwords WHERE target_id=? AND revision=?", (target, revision)
+            ).fetchone()
+            if not row:
+                raise VaultUnavailable("Saved SSH password unavailable or changed")
+            try:
+                return PasswordAuth(
+                    self.cipher.decrypt(
+                        row["nonce"], row["ciphertext"], self.password_aad(binding, target, revision)
+                    ).decode()
+                )
+            except (InvalidTag, ValueError, TypeError):
+                raise VaultUnavailable("Saved SSH password cannot be authenticated") from None
 
     @staticmethod
     def view(row):

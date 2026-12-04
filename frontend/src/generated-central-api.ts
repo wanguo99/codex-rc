@@ -625,6 +625,23 @@ export interface paths {
     patch: operations['write_api_v2_targets__target_id__preferences_patch']
     trace?: never
   }
+  '/api/v2/targets/{target_id}/saved-password': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /** Forget Password */
+    delete: operations['forget_password_api_v2_targets__target_id__saved_password_delete']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v2/targets/{target_id}/scan': {
     parameters: {
       query?: never
@@ -1411,7 +1428,13 @@ export interface components {
     /** CredentialState */
     CredentialState: {
       active: components['schemas']['CredentialView'] | null
+      /**
+       * Canrememberpassword
+       * @default false
+       */
+      canRememberPassword: boolean
       candidate: components['schemas']['CandidateView'] | null
+      savedPassword?: components['schemas']['SavedPasswordView'] | null
     }
     /** CredentialView */
     CredentialView: {
@@ -1519,6 +1542,11 @@ export interface components {
     }
     /** EnrollmentPolicy */
     EnrollmentPolicy: {
+      /**
+       * Canrememberpassword
+       * @default false
+       */
+      canRememberPassword: boolean
       /** Selfservice */
       selfService: boolean
     }
@@ -1913,6 +1941,11 @@ export interface components {
        * Format: password
        */
       password: string
+      /**
+       * Remember
+       * @default false
+       */
+      remember: boolean
     }
     /** PermissionProfileView */
     PermissionProfileView: {
@@ -2124,6 +2157,34 @@ export interface components {
     RotateBody: {
       /** Expectedrevision */
       expectedRevision: number
+    }
+    /** SavedPasswordConnect */
+    SavedPasswordConnect: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      method: 'saved_password'
+      /**
+       * Operationid
+       * Format: uuid
+       */
+      operationId: string
+      /**
+       * Revision
+       * Format: uuid
+       */
+      revision: string
+    }
+    /** SavedPasswordView */
+    SavedPasswordView: {
+      /**
+       * Revision
+       * Format: uuid
+       */
+      revision: string
+      /** Updatedat */
+      updatedAt: number
     }
     /** SelfEnrollment */
     SelfEnrollment: {
@@ -2343,6 +2404,12 @@ export interface components {
        * @default 1
        */
       configRevision: number
+      /**
+       * Connectionstate
+       * @default offline
+       * @enum {string}
+       */
+      connectionState: 'offline' | 'connecting' | 'online' | 'failed'
       /** Id */
       id: string
       /**
@@ -2352,6 +2419,8 @@ export interface components {
       kind: 'local' | 'ssh'
       /** Label */
       label: string
+      /** Lastverifiedat */
+      lastVerifiedAt?: number | null
       /**
        * Manageable
        * @default false
@@ -5994,6 +6063,7 @@ export interface operations {
         'application/json':
           | components['schemas']['PasswordConnect']
           | components['schemas']['PrivateKeyConnect']
+          | components['schemas']['SavedPasswordConnect']
           | components['schemas']['DedicatedConnect']
           | components['schemas']['CandidateConnect']
       }
@@ -7486,6 +7556,120 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['PreferenceView']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  forget_password_api_v2_targets__target_id__saved_password_delete: {
+    parameters: {
+      query: {
+        revision: string
+      }
+      header?: never
+      path: {
+        target_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AcceptedResponse']
         }
       }
       /** @description Bad Request */

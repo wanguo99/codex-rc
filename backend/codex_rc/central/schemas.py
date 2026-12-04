@@ -88,6 +88,8 @@ class DevicesView(BaseModel):
 
 
 class TargetView(BaseModel):
+    connectionState: Literal["offline", "connecting", "online", "failed"] = "offline"
+    lastVerifiedAt: float | None = None
     manageable: bool = False
     configRevision: int = 1
     id: str
@@ -148,6 +150,7 @@ class ClaimBody(StrictBody):
 
 class PasswordConnect(StrictBody):
     method: Literal["password"]
+    remember: bool = False
     password: SecretStr = Field(min_length=1, max_length=1024)
     operationId: UUID
 
@@ -169,6 +172,13 @@ class SelfEnrollment(StrictBody):
 
 class EnrollmentPolicy(BaseModel):
     selfService: bool
+    canRememberPassword: bool = False
+
+
+class SavedPasswordConnect(StrictBody):
+    method: Literal["saved_password"]
+    revision: UUID
+    operationId: UUID
 
 
 class DedicatedConnect(StrictBody):
@@ -185,7 +195,8 @@ class CandidateConnect(StrictBody):
 
 
 ConnectBody = Annotated[
-    PasswordConnect | PrivateKeyConnect | DedicatedConnect | CandidateConnect, Field(discriminator="method")
+    PasswordConnect | PrivateKeyConnect | SavedPasswordConnect | DedicatedConnect | CandidateConnect,
+    Field(discriminator="method"),
 ]
 
 
@@ -214,7 +225,14 @@ class CandidateView(CredentialView):
     id: str
 
 
+class SavedPasswordView(BaseModel):
+    revision: UUID
+    updatedAt: float
+
+
 class CredentialState(BaseModel):
+    canRememberPassword: bool = False
+    savedPassword: SavedPasswordView | None = None
     candidate: CandidateView | None
     active: CredentialView | None
 

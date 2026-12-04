@@ -14,7 +14,7 @@ from uuid import uuid4
 from .config import private_file, validate_private_dir
 
 APPLICATION_ID = 0x43524332
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -181,6 +181,17 @@ MIGRATIONS = {
         END""",
         """CREATE TRIGGER central_push_device_revoked AFTER UPDATE OF revoked_at ON devices WHEN NEW.revoked_at IS NOT NULL BEGIN
             DELETE FROM central_push_subscriptions WHERE device_id=NEW.id;
+        END""",
+    ),
+    10: (
+        """CREATE TABLE target_passwords (
+            target_id TEXT PRIMARY KEY, binding_id TEXT NOT NULL, workspace_id TEXT NOT NULL, user_id TEXT NOT NULL,
+            revision TEXT NOT NULL, nonce BLOB NOT NULL, ciphertext BLOB NOT NULL, updated_at REAL NOT NULL,
+            FOREIGN KEY(target_id,binding_id,workspace_id,user_id) REFERENCES approved_bindings(target_id,id,workspace_id,user_id),
+            FOREIGN KEY(workspace_id,target_id,user_id) REFERENCES target_grants(workspace_id,target_id,user_id) ON DELETE CASCADE
+        )""",
+        """CREATE TRIGGER target_password_revoked AFTER UPDATE OF status ON targets WHEN NEW.status='disabled' BEGIN
+            DELETE FROM target_passwords WHERE target_id=NEW.id;
         END""",
     ),
 }
@@ -435,6 +446,9 @@ class CentralRepository:
         # and membership must both match the server-authenticated identity.
         with self.db() as conn:
             sql = """SELECT t.id,t.label,t.kind,t.status,t.config_revision AS configRevision,g.role,
+                     (SELECT error_code FROM connection_attempts a WHERE a.target_id=t.id
+                      ORDER BY a.created_at DESC LIMIT 1) AS lastErrorCode,
+                     (SELECT MAX(verified_at) FROM connection_attempts a WHERE a.target_id=t.id) AS lastVerifiedAt,
                      EXISTS(SELECT 1 FROM approved_bindings b WHERE b.target_id=t.id AND b.user_id=g.user_id
                      AND b.workspace_id=t.workspace_id AND b.enabled=1 AND t.status!='disabled' AND g.role='owner') AS manageable
                      FROM targets t
