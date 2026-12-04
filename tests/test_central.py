@@ -375,7 +375,9 @@ class CentralWebTests(unittest.TestCase):
         self.assertEqual(saved.status_code, 200)
         self.assertEqual(second.get(path).json(), saved.json())
         self.assertEqual(b.get(path).json(), initial)
-        self.assertEqual(second.put(path, json=initial, headers=HEADERS).status_code, 409)
+        stale = second.put(path, json=initial, headers=HEADERS)
+        self.assertEqual(stale.status_code, 409)
+        self.assertEqual(stale.json()["code"], "HTTP_409")
         self.assertEqual(
             a.put(path, json={"revision": 1, "items": ["same", "same"]}, headers=HEADERS).status_code, 422
         )

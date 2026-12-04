@@ -145,6 +145,8 @@ try {
     uncertainAttempts = 0,
     stateFailure = null,
     fixtureEpoch = 'fixture-epoch',
+    fixtureDevice = 'fixture-device',
+    preferenceScope = 'fixture-scope',
     initialDeploymentFailures = 1,
     initialIdentityFailures = 1,
     activityFailure = false,
@@ -357,7 +359,7 @@ try {
         authMode: fixtureAuthMode,
         ...(fixtureAuthenticated
           ? {
-              deviceId: 'fixture-device',
+              deviceId: fixtureDevice,
               role: 'owner',
               mustChangePassword: fixtureMustChange,
               permissions: ['read', 'message', 'approve', 'manage', 'model', 'delete', 'devices'],
@@ -675,6 +677,14 @@ try {
       queueWrites++
       data = { accepted: true }
     } else if (path === '/api/v1/preferences' && sharedEnabled) {
+      if (!process.env.CODEX_RC_LEGACY_DIST) {
+        const device = req.headers()['x-rc-device']
+        assert.ok(device)
+        if (device !== fixtureDevice) {
+          await route.fulfill({ status: 401, json: { detail: 'Fixture device changed' } })
+          return
+        }
+      }
       if (req.method() === 'PATCH') {
         const body = req.postDataJSON()
         assert.equal(body.revision, prefRevision)
@@ -683,7 +693,7 @@ try {
         prefWrites++
         invalidate()
       }
-      data = { scope: 'fixture-scope', revision: prefRevision, data: remotePrefs, writable: true }
+      data = { scope: preferenceScope, revision: prefRevision, data: remotePrefs, writable: true }
     } else if (path === '/api/v1/account/limits') {
       quotaRequests++
       data = {
@@ -1306,8 +1316,12 @@ try {
         .filter((id) => ['one', 'two', 'three'].includes(id))
         .join(',') === 'two,three,one',
   )
+  const orderKey = process.env.CODEX_RC_LEGACY_DIST
+    ? 'codex-rc.ui.v1'
+    : 'codex-rc.ui.v2:' + JSON.stringify(fixtureDevice) + ':' + JSON.stringify(['epoch', fixtureEpoch])
   const persistedOrder = await page.evaluate(
-    () => JSON.parse(localStorage.getItem('codex-rc.ui.v1')).manualOrder,
+    (key) => JSON.parse(localStorage.getItem(key)).manualOrder,
+    orderKey,
   )
   assert.ok(persistedOrder.indexOf('three') < persistedOrder.indexOf('one'))
   await page.getByRole('button', { name: '拖动排序 Session three' }).focus()
@@ -3852,6 +3866,43 @@ try {
   await page.getByRole('button', { name: '重新连接工作台' }).click()
   await page.locator('.workspace').waitFor()
   assert.equal(sshInitializations, 2)
+  if (!process.env.CODEX_RC_LEGACY_DIST) {
+    // The same browser and native thread IDs are reused by a different verified identity.
+    fixtureDevice = 'fixture-device-b'
+    preferenceScope = 'fixture-account-b'
+    prefRevision = 0
+    remotePrefs = { pins: [], tags: [], tagAssignments: {}, manualOrder: [], seen: {} }
+    await page.evaluate(() => {
+      localStorage.setItem('codex-rc.ui.v1', JSON.stringify({ pins: ['two'], seen: { privateThread: null } }))
+      localStorage.setItem('codex-rc.pref-scope.v1', 'fixture-account-a')
+    })
+    await page.reload()
+    await page.locator('.workspace').waitFor()
+    const nextKey = 'codex-rc.ui.v2:"fixture-device-b":' + JSON.stringify(['account', preferenceScope])
+    await page.waitForFunction((key) => localStorage.getItem(key), nextKey)
+    assert.equal(
+      await page.evaluate((key) => JSON.parse(localStorage.getItem(key)).seen.privateThread, nextKey),
+      undefined,
+    )
+    assert.deepEqual(remotePrefs.pins, [])
+    assert.deepEqual(remotePrefs.tags, [])
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem('codex-rc.pref-scope.v1')),
+      'fixture-account-a',
+    )
+    await page.getByRole('button', { name: '用户账户菜单' }).click()
+    await page.getByRole('menuitem', { name: '用户资料' }).click()
+    page.once('dialog', (d) => d.accept())
+    await localProfile.getByRole('button', { name: '清除本设备界面数据' }).click()
+    await localProfile.getByRole('status').waitFor()
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), nextKey), null)
+    assert.equal(
+      await page.evaluate(() =>
+        Object.keys(localStorage).some((key) => key.startsWith('codex-rc.ui.v2:"fixture-device":')),
+      ),
+      true,
+    )
+  }
   if (!localOnly)
     await archivedCentral(auditAccessibility, assertCompactMore, inspectStatusLayout, verifyFold)
   await publicShell()

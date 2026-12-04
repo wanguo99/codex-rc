@@ -35,7 +35,7 @@ import ThreadDetails from './ThreadDetails.vue'
 import OperationsPanel from './OperationsPanel.vue'
 import TurnActivity from './TurnActivity.vue'
 import TranscriptBlock from './TranscriptBlock.vue'
-import { loadAppearance, saveAppearance, type Appearance, type ReadingMode } from './appearance'
+import { defaults, loadAppearance, saveAppearance, type Appearance, type ReadingMode } from './appearance'
 import { usePreferencesSync } from './preferencesSync'
 import { useSessionCatalog } from './sessionCatalog'
 import {
@@ -78,7 +78,10 @@ import HistorySearchPanel from './HistorySearchPanel.vue'
 import { findMessages, messageKey } from './messageSearch'
 import { copyText } from './markdown'
 import { terminalResumeCommand } from './terminalResume'
-import { loadPreferences, savePreferences } from './preferences'
+import { emptyPreferences } from './preferences'
+import { useSessionDrafts } from './workspace/draftsStore'
+import { requireCurrentInteraction } from './workspace/commandStore'
+import { LocalAdapter, readLocalInteractions } from './adapters/local'
 import {
   exportLoadedTranscript,
   mergeLive,
@@ -90,14 +93,7 @@ import {
   VIRTUALIZE_AFTER,
 } from './transcript'
 import type { Answer, HistoryPage, Pending, State, ThreadDetail, ThreadSummary, Turn } from './types'
-import {
-  normalizeState,
-  normalizeDetail,
-  normalizeThread,
-  normalizePendingRequests,
-  type WireState,
-  type WireDetail,
-} from './types'
+import { normalizeState, normalizeDetail, normalizeThread, type WireState, type WireDetail } from './types'
 
 const props = defineProps<{ combined?: boolean; sharedLogin?: boolean }>()
 
@@ -165,8 +161,16 @@ const promptScope = computed(() =>
 )
 const promptLibrary = usePromptLibrary('/api/v1/prompts', promptScope)
 const templates = promptLibrary.items
-const drafts = ref<Record<string, string>>({}),
-  answering = ref(false),
+const sessionDrafts = useSessionDrafts()
+const localAdapter = new LocalAdapter()
+const localRef = (threadId: string) => ({ target: 'local', epoch: state.value.epoch ?? '', threadId })
+const getDraft = (id: string) => sessionDrafts.draft(localRef(id))
+const getImages = (id: string) => sessionDrafts.attachments(localRef(id))
+const setDraft = (id: string, value: string) =>
+  sessionDrafts.updateDraft('local', state.value.epoch ?? '', id, value)
+const setImages = (id: string, value: string[]) =>
+  sessionDrafts.updateImages('local', state.value.epoch ?? '', id, value)
+const answering = ref(false),
   mobileChat = ref(false)
 type OutgoingMessage = {
   id: string
@@ -197,8 +201,12 @@ const scanBusy = ref(false),
   toast = ref(''),
   showInfo = ref(false)
 const isMobile = ref(window.innerWidth <= 760),
-  prefs = ref(loadPreferences())
-const preferenceSync = usePreferencesSync(prefs)
+  prefs = ref(emptyPreferences())
+const preferenceSync = usePreferencesSync(
+  prefs,
+  () => accountIdentity.value?.deviceId ?? null,
+  clearDraftData,
+)
 const readingOverrides = ref<Record<string, ReadingMode>>({})
 const appearance = ref(loadAppearance(prefs.value.manualOrder.length > 0)),
   showAppearance = ref(false)
@@ -246,8 +254,7 @@ const showOperations = ref(false),
 const showQueue = ref(false),
   showNotifications = ref(false),
   showWorkspace = ref(false)
-const imageDrafts = ref<Record<string, string[]>>({}),
-  filePicker = ref<HTMLInputElement | null>(null)
+const filePicker = ref<HTMLInputElement | null>(null)
 const replaceImageIndex = ref<number | null>(null)
 let notificationTarget: string | null = null
 function notificationMessage(event: MessageEvent) {
@@ -333,15 +340,11 @@ function interactionStatus(scope: SessionRef): RequestScopeStatus {
   return thread.needsAttention || thread.pendingCount || thread.pendingUncertain ? 'ready' : 'done'
 }
 async function readInteraction(scope: SessionRef, signal: AbortSignal): Promise<RequestWindowSnapshot> {
-  const result = await api<{ pending: Pending[]; needsAttention: boolean }>(
-    `/api/v1/threads/${encodeURIComponent(scope.threadId)}/interactions`,
-    undefined,
-    signal,
-  )
+  const result = await readLocalInteractions(scope, signal)
   const thread = state.value.threads.find(({ id }) => id === scope.threadId)
   const complete = !thread?.pendingUncertain
   return {
-    pending: normalizePendingRequests(result.pending),
+    pending: result.pending,
     needsAttention: result.needsAttention,
     permitted: permitted('approve') && !!thread?.attached,
     messagePermitted: permitted('message'),
@@ -873,12 +876,12 @@ function toggleAllGroups() {
   else prefs.value.collapsed = [...new Set([...prefs.value.collapsed, ...ids])]
 }
 const draft = computed({
-  get: () => (selected.value ? (drafts.value[selected.value] ?? '') : ''),
+  get: () => (selected.value ? getDraft(selected.value) : ''),
   set: (v) => {
-    if (selected.value) drafts.value[selected.value] = v
+    if (selected.value) setDraft(selected.value, v)
   },
 })
-const draftImages = computed(() => (selected.value ? (imageDrafts.value[selected.value] ?? []) : []))
+const draftImages = computed(() => (selected.value ? getImages(selected.value) : []))
 const canSend = computed(() =>
   Boolean(
     permitted('message') &&
@@ -1162,6 +1165,22 @@ async function api<T>(
     throw e
   }
 }
+function clearDraftData() {
+  draftGeneration++
+  sessionDrafts.clear()
+  outgoing.value = {}
+  fallbackClaims.clear()
+  sendingThreads.value.clear()
+  tagFilter.value = ''
+  tagEditor.value = null
+  loadedOnce = false
+}
+function clearDeviceData() {
+  clearDraftData()
+  appearance.value = defaults()
+  preferenceSync.clearDevice()
+  scheduleRefresh()
+}
 async function loadIdentity(autoSSH = true) {
   const epoch = authEpoch
   let identity = await api<import('./api').ApiSchema<'SessionResponse'>>('/api/v1/auth/session')
@@ -1175,6 +1194,7 @@ async function loadIdentity(autoSSH = true) {
     identity = await api<import('./api').ApiSchema<'SessionResponse'>>('/api/v1/auth/session')
   }
   if (logoutPending.value || epoch !== authEpoch) return
+  if (accountIdentity.value && accountIdentity.value.deviceId !== identity.deviceId) setLoggedOut(false)
   accountIdentity.value = identity.authenticated ? identity : null
   if (props.sharedLogin) {
     bindLinkedLocalDevice(linkedAccount.value ? (identity.deviceId ?? null) : null)
@@ -1243,10 +1263,9 @@ function setLoggedOut(redirect = true) {
   outgoing.value = {}
   fallbackClaims.clear()
   sendingThreads.value.clear()
-  drafts.value = {}
+  sessionDrafts.clear()
   templates.value = []
   readingOverrides.value = {}
-  imageDrafts.value = {}
   resetTranscript()
   scrollGeneration++
   followingLatest.value = true
@@ -1703,13 +1722,12 @@ async function refresh(skipState = false) {
       outgoing.value = {}
       fallbackClaims.clear()
       sendingThreads.value.clear()
-      drafts.value = {}
+      sessionDrafts.clear()
       if (!promptScope.value) templates.value = []
       readingOverrides.value = {}
-      imageDrafts.value = {}
       if (isSavedFilter.value) void loadSaved(true)
     }
-    if (next.connected) await preferenceSync.pull(next.preferencesRevision ?? 0)
+    if (next.connected) await preferenceSync.pull(next.preferencesRevision ?? 0, next.epoch ?? '')
     if (authEpoch !== epoch || generationAtStart !== snapshotGeneration) return
     if (next.epoch === state.value.epoch && next.revision < state.value.revision) next = state.value
     seedUnread(next.threads)
@@ -2043,7 +2061,7 @@ async function addImages(event: Event) {
     id = selected.value
   if (!id) return
   const epoch = draftGeneration
-  const existing = imageDrafts.value[id] ?? []
+  const existing = getImages(id)
   const replace = replaceImageIndex.value
   replaceImageIndex.value = null
   const files = Array.from(input.files ?? [])
@@ -2061,12 +2079,15 @@ async function addImages(event: Event) {
       reader.readAsDataURL(file)
     }).catch(() => null)
     if (data && authenticated.value && epoch === draftGeneration && permitted('message')) {
-      const list = imageDrafts.value[id] ?? []
+      const list = getImages(id)
       if (replace !== null) {
         if (list[replace] === existing[replace])
-          imageDrafts.value[id] = list.map((img, i) => (i === replace ? data : img))
+          setImages(
+            id,
+            list.map((img, i) => (i === replace ? data : img)),
+          )
         else error.value = '附件已变化，请重新选择。'
-      } else if (list.length < 2) imageDrafts.value[id] = [...list, data]
+      } else if (list.length < 2) setImages(id, [...list, data])
     } else if (!data && epoch === draftGeneration) error.value = '图片读取失败，请重新选择。'
   }
 }
@@ -2076,8 +2097,9 @@ function chooseImage(index: number | null = null) {
 }
 function removeImage(index: number) {
   if (selected.value)
-    imageDrafts.value[selected.value] = (imageDrafts.value[selected.value] ?? []).filter(
-      (_, i) => i !== index,
+    setImages(
+      selected.value,
+      getImages(selected.value).filter((_, i) => i !== index),
     )
 }
 async function createdThread(id: string) {
@@ -2130,8 +2152,8 @@ async function send(template?: string) {
   outgoing.value[id] = [...(outgoing.value[id] ?? []), row]
   sendingThreads.value.add(id)
   if (template === undefined) {
-    drafts.value[id] = ''
-    delete imageDrafts.value[id]
+    setDraft(id, '')
+    setImages(id, [])
   }
   error.value = ''
   goBottom()
@@ -2164,10 +2186,10 @@ async function send(template?: string) {
       outgoing.value[id].some((item) => item.id === localId && item.clientId) &&
       outstandingOperations().some((item) => item.path === path)
     // Restore only into an untouched composer; never overwrite a new draft.
-    const canRestore = template === undefined && !drafts.value[id] && !imageDrafts.value[id]?.length
+    const canRestore = template === undefined && !getDraft(id) && !getImages(id).length
     if (canRestore) {
-      drafts.value[id] = priorDraft
-      if (images.length) imageDrafts.value[id] = images
+      setDraft(id, priorDraft)
+      if (images.length) setImages(id, images)
     }
     if (!uncertain && canRestore) {
       outgoing.value[id] = outgoing.value[id].filter((item) => item.id !== localId)
@@ -2186,8 +2208,8 @@ async function send(template?: string) {
 function restoreOutgoing(item: OutgoingMessage) {
   const id = selected.value
   if (!id || !item.recovery || draft.value || draftImages.value.length) return
-  drafts.value[id] = item.recovery.text
-  if (item.recovery.images.length) imageDrafts.value[id] = item.recovery.images
+  setDraft(id, item.recovery.text)
+  if (item.recovery.images.length) setImages(id, item.recovery.images)
   if (item.recovery.uncertain) {
     delete item.recovery
   } else outgoing.value[id] = (outgoing.value[id] ?? []).filter((row) => row.id !== item.id)
@@ -2195,12 +2217,9 @@ function restoreOutgoing(item: OutgoingMessage) {
 async function submitInteraction(scope: SessionRef, key: string, response: Answer) {
   if (answering.value || interactionStatus(scope) !== 'ready')
     throw new Error('交互请求或连接已变化，请重新核对。')
-  const path = `/api/v1/threads/${encodeURIComponent(scope.threadId)}/interactions/${encodeURIComponent(key)}/responses`
-  if (outstandingOperations().some((item) => item.path === path))
-    throw new Error('请在操作记录中核对上次响应。')
   answering.value = true
   try {
-    await api(path, scope.epoch ? { ...response, connectionEpoch: scope.epoch } : response)
+    await localAdapter.submitInteraction(scope, key, response, () => {})
   } finally {
     answering.value = false
     scheduleRefresh()
@@ -2213,22 +2232,14 @@ async function respondInteraction(
   current: () => boolean,
 ) {
   const fresh = await readInteraction(scope, AbortSignal.timeout(12000))
-  const item = fresh.pending.find(({ key }) => key === request.key)
-  if (
-    !current() ||
-    !fresh.permitted ||
-    fresh.blocked ||
-    !item ||
-    item.submitted ||
-    item.responseDisabled ||
-    JSON.stringify(item) !== JSON.stringify(request) ||
-    (response.choice !== undefined &&
-      (!item.options.includes(response.choice) ||
-        (item.contextIncomplete && ['accept', 'acceptForSession'].includes(response.choice)))) ||
-    (item.method === 'agentMessage/asyncQuestion' && !fresh.messagePermitted)
+  requireCurrentInteraction(
+    request,
+    response,
+    fresh.pending,
+    fresh.messagePermitted,
+    current() && fresh.permitted && !fresh.blocked,
   )
-    throw new Error('请求已处理或内容已变化，请重新核对。')
-  await submitInteraction(scope, item.key, response)
+  await submitInteraction(scope, request.key, response)
 }
 async function answerFor(id: string, key: string, response: Answer) {
   error.value = ''
@@ -2304,8 +2315,8 @@ function applyLifecycleResult(id: string, action: LifecycleAction) {
     prefs.value.manualOrder = prefs.value.manualOrder.filter((x) => x !== id)
     delete prefs.value.tagAssignments[id]
     prefs.value.hidden = prefs.value.hidden.filter((x) => x !== id)
-    delete drafts.value[id]
-    delete imageDrafts.value[id]
+    setDraft(id, '')
+    setImages(id, [])
     delete readingOverrides.value[id]
     delete outgoing.value[id]
     fallbackClaims.delete(id)
@@ -3652,6 +3663,7 @@ function queuedDone(text: string) {
       @close="showAccountProfile = false"
       @password="openPasswordChange"
       @devices="openAccountDevices"
+      @clear-device="clearDeviceData"
     />
     <div v-if="showPasswordChange" class="modal-scrim" @click.self="showPasswordChange = false">
       <section class="dialog" role="dialog" aria-modal="true" aria-label="修改密码">

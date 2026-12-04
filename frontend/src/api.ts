@@ -149,7 +149,7 @@ export async function request<T>(
     path.startsWith('/api/v2/') && !['/api/v2/auth/session', '/api/v2/auth/login'].includes(path)
       ? centralDevice
       : path.startsWith('/api/v1/') && path !== '/api/v1/auth/session'
-        ? linkedLocalDevice
+        ? (linkedLocalDevice ?? scope)
         : null
   const isOperation =
     body !== undefined &&
@@ -283,8 +283,9 @@ export async function request<T>(
       try {
         const status = await fetch(`/api/v1/operations/${encodeURIComponent(id)}`, {
           credentials: 'same-origin',
+          ...(expectedDevice ? { headers: { 'X-RC-Device': expectedDevice } } : {}),
         }).then((r) => r.json())
-        if (status.state === 'rejected') releaseOperation(path, id)
+        if (started === scopeGeneration && status.state === 'rejected') releaseOperation(path, id)
       } catch {
         /* never assume a failed query proves non-delivery */
       }

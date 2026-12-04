@@ -1,7 +1,6 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { defaults, loadAppearance, saveAppearance } from '../appearance'
 import type { IdentityContext } from '../domain/scope'
-import { loadPreferences } from '../preferences'
 import { isSortMode } from '../sessionSorting'
 
 function readFolded(value: unknown): string[] {
@@ -26,16 +25,11 @@ export function useWorkspaceAppearance(identity: IdentityContext) {
       initial = loadAppearance(false, key)
       folds = readFolded(JSON.parse(localStorage.getItem(foldedKey) || '[]'))
     } else if (!localStorage.getItem(claimedKey)) {
-      if (identity.mode === 'local') {
-        const previous = loadPreferences()
-        initial = loadAppearance(previous.manualOrder.length > 0)
-        folds = previous.collapsed
-      } else {
-        initial = loadAppearance()
+      initial = loadAppearance()
+      if (identity.mode === 'central') {
         const layout = JSON.parse(localStorage.getItem('codex-rc-central-layout-v1') || '{}')
         if (layout.view === 'flat' || layout.view === 'directory') initial.sessionLayout = layout.view
         if (isSortMode(layout.sort)) initial.sessionSort = layout.sort
-        folds = readFolded(layout.folded)
       }
       localStorage.setItem(claimedKey, '1')
     }
@@ -54,7 +48,7 @@ export function useWorkspaceAppearance(identity: IdentityContext) {
   }
   system.addEventListener('change', systemChanged)
   watch(theme, (value) => (document.documentElement.dataset.theme = value), { immediate: true })
-  watch(appearance, (value) => saveAppearance(value, key), { deep: true, immediate: true })
+  watch(appearance, (value) => saveAppearance(value, key), { deep: true, immediate: true, flush: 'sync' })
   watch(
     () => [...collapsed.value],
     (values) => {
@@ -64,8 +58,18 @@ export function useWorkspaceAppearance(identity: IdentityContext) {
         // Persistence is optional for device-only preferences.
       }
     },
-    { immediate: true },
+    { immediate: true, flush: 'sync' },
   )
   onBeforeUnmount(() => system.removeEventListener('change', systemChanged))
-  return { appearance, collapsed }
+  function clearDevice() {
+    appearance.value = defaults()
+    collapsed.value = new Set()
+    try {
+      localStorage.removeItem(key)
+      localStorage.removeItem(foldedKey)
+    } catch {
+      // The in-memory layout has already been cleared.
+    }
+  }
+  return { appearance, collapsed, clearDevice }
 }

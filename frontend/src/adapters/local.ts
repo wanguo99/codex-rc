@@ -11,7 +11,7 @@ import type { components } from '../generated-api'
 import { parseVersions, subscribeEvents } from './events'
 import type {
   InteractionSnapshot,
-  WorkspaceReader,
+  WorkspaceAdapter,
   AuthState,
   LoginInput,
   PendingSummary,
@@ -63,7 +63,15 @@ function localLifecycleOperations(subject: LifecycleSubject) {
     subject.threadId === null ? [base] : [base, base + '/resume', base + '/archive', base + '/unarchive']
   return outstandingOperations().filter((item) => paths.includes(item.path))
 }
-export class LocalAdapter implements WorkspaceReader {
+export async function readLocalInteractions(ref: SessionRef, signal: AbortSignal) {
+  check(ref)
+  const result = await get<Schema<'InteractionsResponse'>>(
+    '/threads/' + encodeURIComponent(ref.threadId) + '/interactions',
+    signal,
+  )
+  return { needsAttention: result.needsAttention, pending: normalizePendingRequests(result.pending) }
+}
+export class LocalAdapter implements WorkspaceAdapter {
   readonly environmentLabels = false
   readonly archivedHistorySearch = false
   readonly lifecycleBatchLimit = MAX_BATCH
@@ -459,10 +467,7 @@ export class LocalAdapter implements WorkspaceReader {
   }
   async readInteractions(ref: SessionRef, signal: AbortSignal): Promise<InteractionSnapshot> {
     check(ref)
-    const result = await get<Schema<'InteractionsResponse'>>(
-      '/threads/' + encodeURIComponent(ref.threadId) + '/interactions',
-      signal,
-    )
+    const result = await readLocalInteractions(ref, signal)
     const control = await this.readCommandControl(ref, signal)
     return {
       attached: control.thread.attached,
@@ -470,7 +475,7 @@ export class LocalAdapter implements WorkspaceReader {
       needsAttention: result.needsAttention,
       permitted: control.approvalPermitted,
       messagePermitted: control.permitted,
-      pending: normalizePendingRequests(result.pending),
+      pending: result.pending,
       operations: control.operations,
     }
   }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import type { WorkspaceReader, PendingIndexSnapshot, WorkspaceEvent } from '../adapters/ports'
+import type { WorkspaceAdapter, PendingIndexSnapshot, WorkspaceEvent } from '../adapters/ports'
 import type { CatalogPage, EnvironmentCatalogResult, EnvironmentSummary } from '../domain/environment'
 import {
   identityKey,
@@ -81,7 +81,7 @@ import WorkspaceChatHeader from './WorkspaceChatHeader.vue'
 import ModeSwitchLink from '../ModeSwitchLink.vue'
 
 const props = defineProps<{
-  adapter: WorkspaceReader
+  adapter: WorkspaceAdapter
   identity: IdentityContext
   manageThreads: boolean
   deleteThreads: boolean
@@ -92,7 +92,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ expired: []; devices: [] }>()
 defineSlots<{ account(props: { variant: 'rail' | 'header'; expanded: boolean }): unknown }>()
-const { appearance, collapsed } = useWorkspaceAppearance(props.identity)
+const { appearance, collapsed, clearDevice: clearAppearance } = useWorkspaceAppearance(props.identity)
 const appearanceOpen = ref(false)
 const notificationsOpen = ref(false)
 const toolsOpen = computed(() => appearanceOpen.value || notificationsOpen.value)
@@ -160,7 +160,7 @@ function openNotification(link: SessionLink) {
   tagFilter.value = directoryFilter.value = ''
   void refresh()
 }
-defineExpose({ refresh, showEnvironment, openNotification })
+defineExpose({ refresh, showEnvironment, openNotification, clearDeviceData })
 function navigate(action: RailAction) {
   closeRail()
   switch (action) {
@@ -429,6 +429,16 @@ watch(transcript, () => {
     return !match
   })
 })
+let draftGeneration = 0
+function clearDeviceData() {
+  draftGeneration++
+  drafts.clear()
+  outgoing.value = []
+  picking.value = null
+  clearAppearance()
+  prefs.prune([])
+  void refresh()
+}
 const images = computed(() => drafts.attachments(selected.value))
 const picker = ref<HTMLInputElement | null>(null)
 const picking = ref<{ scope: SessionRef; replace: number | null } | null>(null)
@@ -461,6 +471,7 @@ async function addImages(event: Event) {
   const input = event.target as HTMLInputElement
   const files = [...(input.files ?? [])]
   input.value = ''
+  const generation = draftGeneration
   const choice = picking.value
   picking.value = null
   if (!choice || !sameSelection(choice.scope) || imageReading.value || commandBusy.value) return
@@ -481,6 +492,7 @@ async function addImages(event: Event) {
         reader.readAsDataURL(file)
       })
       if (
+        generation !== draftGeneration ||
         !sameSelection(choice.scope) ||
         commandBusy.value ||
         JSON.stringify(original) !== JSON.stringify(drafts.attachments(choice.scope))
@@ -591,9 +603,11 @@ function send(template?: string) {
   const text = (template ?? original).trim()
   const attachments = template === undefined ? [...images.value] : []
   if (!scope || !thread || !canSend.value || imageReading.value || !text || text.length > 16000) return
+  const generation = draftGeneration
   let outgoingId: string | undefined
   const baseline = messageKeys().map((item) => item.key)
   const clear = (id: string) => {
+    if (generation !== draftGeneration) return
     outgoingId = id
     outgoing.value = [
       ...outgoing.value,
@@ -617,7 +631,7 @@ function send(template?: string) {
   }
   const restore = () => {
     outgoing.value = outgoing.value.filter((item) => item.id !== outgoingId)
-    if (!currentRowScope(scope)) return
+    if (generation !== draftGeneration || !currentRowScope(scope)) return
     if (template === undefined && !drafts.draft(scope))
       drafts.updateDraft(scope.target, scope.epoch, scope.threadId, original)
     if (template === undefined && !drafts.attachments(scope).length)

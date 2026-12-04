@@ -1,5 +1,5 @@
 import { nextTick, onBeforeUnmount, ref, watch, type Ref } from 'vue'
-import type { WorkspaceReader } from '../adapters/ports'
+import type { WorkspaceReadPort } from '../adapters/ports'
 import type { SessionRef } from '../domain/scope'
 import { sessionKey } from '../domain/scope'
 import type { HistoryPage } from '../domain/session'
@@ -10,7 +10,7 @@ const key = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.t
 
 /** One reader owns the scroll position, cursor and cancellation for its selected session. */
 export function useTranscriptReader(
-  adapter: WorkspaceReader,
+  adapter: Pick<WorkspaceReadPort, 'readTranscript'>,
   archived: Ref<boolean>,
   verified: (signal: AbortSignal) => Promise<boolean>,
   expired: () => void,

@@ -1,5 +1,30 @@
 import { normalizeTagPreferences, type TagData } from './sessionTags'
-const KEY = 'codex-rc.ui.v1'
+const legacyKey = 'codex-rc.ui.v1'
+const legacyScope = 'codex-rc.pref-scope.v1'
+const devicePrefix = (device: string) => 'codex-rc.ui.v2:' + JSON.stringify(device) + ':'
+export const preferencesKey = (device: string, account: string, verified: boolean) =>
+  devicePrefix(device) + JSON.stringify([verified ? 'account' : 'epoch', account])
+
+export function migratePreferences(key: string, scope: string) {
+  try {
+    if (localStorage.getItem(legacyScope) !== scope) return
+    const previous = localStorage.getItem(legacyKey)
+    if (previous && !localStorage.getItem(key)) savePreferences(loadPreferences(legacyKey), key)
+    localStorage.removeItem(legacyKey)
+    localStorage.removeItem(legacyScope)
+  } catch {
+    // Browser storage is optional.
+  }
+}
+
+export function clearDevicePreferences(device: string) {
+  try {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith(devicePrefix(device))) localStorage.removeItem(key)
+  } catch {
+    // In-memory data is cleared separately.
+  }
+}
 export interface Preferences extends TagData {
   pins: string[]
   manualOrder: string[]
@@ -11,7 +36,7 @@ const stringList = (value: unknown, max: number): string[] =>
   Array.isArray(value)
     ? [...new Set(value.filter((x): x is string => typeof x === 'string' && x.length <= 128))].slice(0, max)
     : []
-function empty(): Preferences {
+export function emptyPreferences(): Preferences {
   return {
     pins: [],
     manualOrder: [],
@@ -23,10 +48,10 @@ function empty(): Preferences {
   }
 }
 
-export function loadPreferences(): Preferences {
+export function loadPreferences(key: string): Preferences {
   try {
-    const data = JSON.parse(localStorage.getItem(KEY) || '{}')
-    const prefs = empty()
+    const data = JSON.parse(localStorage.getItem(key) || '{}')
+    const prefs = emptyPreferences()
     prefs.pins = stringList(data.pins, 100)
     prefs.manualOrder = stringList(data.manualOrder, 2000)
     Object.assign(prefs, normalizeTagPreferences(data))
@@ -42,15 +67,15 @@ export function loadPreferences(): Preferences {
     }
     return prefs
   } catch {
-    return empty()
+    return emptyPreferences()
   }
 }
 
-export function savePreferences(prefs: Preferences): void {
+export function savePreferences(prefs: Preferences, key: string): void {
   // Store only UI organization, opaque thread identifiers and message digests — never the access key, transcript, or drafts.
   try {
     localStorage.setItem(
-      KEY,
+      key,
       JSON.stringify({
         pins: prefs.pins.slice(0, 100),
         manualOrder: prefs.manualOrder.slice(0, 2000),

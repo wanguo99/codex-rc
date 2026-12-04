@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useDialogFocus } from './dialogFocus'
 const props = defineProps<{
   name: string
@@ -11,7 +11,14 @@ const props = defineProps<{
   canDevices: boolean
   devicesLabel?: string
 }>()
-const emit = defineEmits<{ close: []; password: []; devices: [] }>()
+const emit = defineEmits<{ close: []; password: []; devices: []; clearDevice: [] }>()
+const cleared = ref(false)
+function clearDevice() {
+  if (!window.confirm('清除当前工作区在本浏览器保存的界面缓存和未发送草稿？账号已同步的设置仍可重新读取。'))
+    return
+  emit('clearDevice')
+  cleared.value = true
+}
 const { dialog, trap } = useDialogFocus()
 const avatar = computed(() => Array.from(props.name.trim())[0]?.toLocaleUpperCase() || '·')
 </script>
@@ -60,12 +67,14 @@ const avatar = computed(() => Array.from(props.name.trim())[0]?.toLocaleUpperCas
             <dd>{{ workspace }}</dd>
           </div>
         </dl>
-        <div v-if="canChangePassword || canDevices" class="profile-actions">
+        <div class="profile-actions">
           <button v-if="canChangePassword" class="outline" @click="emit('password')">修改密码</button>
           <button v-if="canDevices" class="outline" @click="emit('devices')">
             {{ devicesLabel || '设备管理' }}
           </button>
+          <button class="outline" @click="clearDevice">清除本设备界面数据</button>
         </div>
+        <p v-if="cleared" role="status">已清除本设备的工作区缓存和草稿。</p>
         <p class="muted small">登录身份由当前服务验证。退出登录不会中断正在运行的 Codex 会话。</p>
       </div>
     </section>

@@ -5,8 +5,14 @@ from __future__ import annotations
 import json
 from sqlite3 import Connection
 
-from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+from .domain import Conflict
+
+
+class PromptRevisionConflict(Conflict):
+    """A concurrent save changed the prompt library."""
 
 
 class PromptLibraryView(BaseModel):
@@ -41,7 +47,7 @@ def write_prompts(conn: Connection, scope: str, value: PromptLibraryView) -> Pro
     """Caller holds the account database's write transaction."""
     current = read_prompts(conn, scope)
     if current.revision != value.revision:
-        raise HTTPException(409, "常用提示词已在其他设备更新，请刷新后重新保存。")
+        raise PromptRevisionConflict("常用提示词已在其他设备更新，请刷新后重新保存。")
     if current.items == value.items:
         return current
     saved = PromptLibraryView(revision=current.revision + 1, items=value.items)

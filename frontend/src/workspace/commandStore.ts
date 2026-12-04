@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { ApiError } from '../api'
 import type { Answer, Pending } from '../domain/session'
-import type { WorkspaceReader } from '../adapters/ports'
+import type { CommandPort } from '../adapters/ports'
 import {
   operationBlocked,
   type CommandControl,
@@ -17,8 +17,30 @@ const recordKey = (scope: Pick<SessionRef, 'target' | 'threadId'>) =>
 type CommandSubject = Pick<SessionRef, 'target' | 'threadId'>
 type Unresolved = { target: string; threadId: string; id: string }
 
+export function requireCurrentInteraction(
+  displayed: Pending,
+  answer: Answer,
+  pending: Pending[],
+  messagePermitted: boolean,
+  ready: boolean,
+) {
+  const request = pending.find((item) => item.key === displayed.key)
+  if (
+    !ready ||
+    !request ||
+    request.submitted ||
+    request.responseDisabled ||
+    JSON.stringify(request) !== JSON.stringify(displayed) ||
+    (request.method === 'agentMessage/asyncQuestion' && !messagePermitted) ||
+    (answer.choice !== undefined &&
+      (!request.options.includes(answer.choice) ||
+        (request.contextIncomplete && ['accept', 'acceptForSession'].includes(answer.choice))))
+  )
+    throw new Error('请求已处理或内容已变化，请重新核对。')
+}
+
 export function useCommands(
-  adapter: WorkspaceReader,
+  adapter: CommandPort,
   identity: IdentityContext,
   selected: Ref<SessionRef | null>,
   archived: Ref<boolean>,
@@ -325,23 +347,14 @@ export function useCommands(
       const fresh = await adapter.readInteractions(scope, signal)
       if (await inspectInteractions(scope, fresh.operations, signal, stillCurrent))
         throw new Error('存在待核对操作。')
-      const request = fresh.pending.find((item) => item.key === displayed.key)
-      if (
-        !stillCurrent() ||
-        !fresh.permitted ||
-        !fresh.attached ||
-        fresh.pendingUncertain ||
-        !request ||
-        request.submitted ||
-        request.responseDisabled ||
-        JSON.stringify(request) !== JSON.stringify(displayed) ||
-        (request.method === 'agentMessage/asyncQuestion' && !fresh.messagePermitted) ||
-        (answer.choice !== undefined &&
-          (!request.options.includes(answer.choice) ||
-            (request.contextIncomplete && ['accept', 'acceptForSession'].includes(answer.choice))))
+      requireCurrentInteraction(
+        displayed,
+        answer,
+        fresh.pending,
+        fresh.messagePermitted,
+        stillCurrent() && fresh.permitted && fresh.attached && !fresh.pendingUncertain,
       )
-        throw new Error('请求已处理或内容已变化，请重新核对。')
-      const result = await adapter.submitInteraction(scope, request.key, answer, (operationId) => {
+      const result = await adapter.submitInteraction(scope, displayed.key, answer, (operationId) => {
         id = operationId
         remember(scope, operationId)
       })

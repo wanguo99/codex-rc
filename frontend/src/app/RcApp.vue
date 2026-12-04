@@ -4,7 +4,7 @@ import type { DeploymentMode, SessionLink } from '../domain/scope'
 import { identityKey } from '../domain/scope'
 import { LocalAdapter } from '../adapters/local'
 import { CentralAdapter } from '../adapters/central'
-import type { AuthState, WorkspaceReader } from '../adapters/ports'
+import type { AuthState, WorkspaceAdapter } from '../adapters/ports'
 import AccountTicketForm from './AccountTicketForm.vue'
 import RememberLogin from '../RememberLogin.vue'
 import LogoutPending from '../LogoutPending.vue'
@@ -20,7 +20,7 @@ import type { CentralPanel } from './CentralTools.vue'
 import { AUTH_EXPIRED, resetReadConnection } from '../api'
 
 const props = defineProps<{ mode: DeploymentMode; combined?: boolean; sharedLogin?: boolean }>()
-const adapter: WorkspaceReader = props.mode === 'local' ? new LocalAdapter() : new CentralAdapter()
+const adapter: WorkspaceAdapter = props.mode === 'local' ? new LocalAdapter() : new CentralAdapter()
 const auth = ref<AuthState | null>(null)
 const switchMode = computed<DeploymentMode | undefined>(() => {
   if (!props.combined) return
@@ -334,6 +334,7 @@ onBeforeUnmount(() => {
     @close="closeAccount"
     @password="accountPanel = 'password'"
     @devices="openDevices"
+    @clear-device="workspace?.clearDeviceData()"
   />
   <div v-if="accountPanel === 'password' && canChangePassword" class="modal-scrim" @click.self="closeAccount">
     <section

@@ -30,6 +30,7 @@ class WebTests(unittest.TestCase):
         self.assertEqual(saved.json(), {"revision": 1, "items": ["Synthetic prompt"]})
         stale = self.client.put(path, json={"revision": 0, "items": []}, headers={"Origin": ORIGIN})
         self.assertEqual(stale.status_code, 409)
+        self.assertEqual(stale.json()["code"], "HTTP_409")
         self.assertEqual(self.client.get(path).json(), saved.json())
         self.client.post("/api/v1/auth/logout", json={}, headers={"Origin": ORIGIN})
         self.assertEqual(self.client.get(path).status_code, 401)

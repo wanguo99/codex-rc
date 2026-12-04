@@ -8,7 +8,7 @@ import {
 } from '../types'
 import type { components } from '../generated-central-api'
 import { parseVersions, subscribeEvents } from './events'
-import type { InteractionSnapshot, WorkspaceReader, AuthState, LoginInput, WorkspaceEvent } from './ports'
+import type { InteractionSnapshot, WorkspaceAdapter, AuthState, LoginInput, WorkspaceEvent } from './ports'
 import type { CatalogQuery, CatalogPage, EnvironmentCatalogResult } from '../domain/environment'
 import type { EnvironmentScope, SessionRef, IdentityContext } from '../domain/scope'
 import type { Organization, PreferenceSnapshot } from '../domain/preferences'
@@ -89,7 +89,7 @@ const centralPreferences = {
     )
   },
 }
-export class CentralAdapter implements WorkspaceReader {
+export class CentralAdapter implements WorkspaceAdapter {
   readonly environmentLabels = true
   readonly archivedHistorySearch = true
   readonly lifecycleBatchLimit = 20

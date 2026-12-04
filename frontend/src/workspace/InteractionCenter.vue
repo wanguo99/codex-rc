@@ -4,7 +4,7 @@ import InteractionPanel from '../InteractionPanel.vue'
 import PendingCard from '../PendingCard.vue'
 import type { Answer, Pending } from '../domain/session'
 import type { SessionRef } from '../domain/scope'
-import type { InteractionSnapshot, WorkspaceReader } from '../adapters/ports'
+import type { InteractionSnapshot, WorkspaceReadPort } from '../adapters/ports'
 
 const props = defineProps<{
   scope: SessionRef
@@ -14,7 +14,7 @@ const props = defineProps<{
   complete: boolean
   connected: boolean
   busy: boolean
-  adapter: WorkspaceReader
+  adapter: Pick<WorkspaceReadPort, 'readInteractions'>
   inspect: (
     scope: SessionRef,
     records: InteractionSnapshot['operations'],

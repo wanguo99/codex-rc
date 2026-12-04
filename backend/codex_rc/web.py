@@ -28,7 +28,7 @@ from .operations import Operations
 from .lifecycle import Lifecycle
 from .usage import Usage
 from .preferences import Preferences, PreferenceWrite, PreferencesResponse
-from .prompt_library import PromptLibraryView, read_prompts, write_prompts
+from .prompt_library import PromptLibraryView, PromptRevisionConflict, read_prompts, write_prompts
 from .events import state_event
 from .queue import NativeQueue
 from .history_search import HistorySearch
@@ -427,6 +427,10 @@ def create_app(
             {"detail": "请求格式不正确。", "code": "INVALID_REQUEST", "requestId": str(uuid4())},
             status_code=422,
         )
+
+    @app.exception_handler(PromptRevisionConflict)
+    async def prompt_conflict(request, exc):
+        return await http_error(request, HTTPException(409, str(exc)))
 
     @app.exception_handler(Conflict)
     async def conflict(request, exc):

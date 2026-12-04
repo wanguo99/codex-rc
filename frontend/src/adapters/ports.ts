@@ -99,15 +99,18 @@ export interface LifecyclePort {
   readResumeSocket(scope: EnvironmentScope, signal: AbortSignal): Promise<string>
 }
 
-export interface WorkspaceReader extends PreferencePort, LifecyclePort {
-  readonly environmentLabels: boolean
-  readonly archivedHistorySearch: boolean
+export interface IdentityPort {
   readonly passwordEndpoint: string
   readonly promptEndpoint: '/api/v1/prompts' | '/api/v2/prompts'
   identity(signal: AbortSignal): Promise<AuthState>
   login(input: LoginInput): Promise<void>
   pair?(code: string, remember: boolean): Promise<void>
   clearIdentity(): void
+}
+
+export interface WorkspaceReadPort {
+  readonly environmentLabels: boolean
+  readonly archivedHistorySearch: boolean
   listEnvironments(signal: AbortSignal): Promise<EnvironmentSummary[]>
   scanCatalog(scope: EnvironmentScope): Promise<void>
   loadCatalog(query: CatalogQuery, signal: AbortSignal): Promise<EnvironmentCatalogResult[]>
@@ -142,25 +145,30 @@ export interface WorkspaceReader extends PreferencePort, LifecyclePort {
     signal: AbortSignal,
   ): Promise<ItemContentPage>
   readInteractions(ref: SessionRef, signal: AbortSignal): Promise<InteractionSnapshot>
-  submitInteraction(
-    ref: SessionRef,
-    key: string,
-    answer: Answer,
-    onId: (id: string) => void,
-  ): Promise<CommandRecord>
   readQueue(ref: SessionRef, signal: AbortSignal): Promise<QueueSnapshot>
-  readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl>
   readOperationHistory(
     target: string,
     query: OperationHistoryQuery,
     signal: AbortSignal,
   ): Promise<OperationHistoryPage>
   reviewOperation(subject: LifecycleSubject, id: string, signal: AbortSignal): Promise<CommandRecord>
-  readCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord>
-  submitCommand(ref: SessionRef, command: SessionCommand, onId: (id: string) => void): Promise<CommandRecord>
   readModels(ref: SessionRef, signal: AbortSignal): Promise<ModelCatalog>
   readProfiles(ref: SessionRef, signal: AbortSignal): Promise<PermissionCatalog>
   readLimits(scope: EnvironmentScope, signal: AbortSignal): Promise<Limits>
   readPendingIndex(scope: EnvironmentScope, signal: AbortSignal): Promise<PendingIndexSnapshot>
   subscribe(identity: IdentityContext, listener: (event: WorkspaceEvent) => void): () => void
 }
+
+export interface CommandPort extends Pick<WorkspaceReadPort, 'readInteractions'> {
+  submitInteraction(
+    ref: SessionRef,
+    key: string,
+    answer: Answer,
+    onId: (id: string) => void,
+  ): Promise<CommandRecord>
+  readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl>
+  readCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord>
+  submitCommand(ref: SessionRef, command: SessionCommand, onId: (id: string) => void): Promise<CommandRecord>
+}
+
+export type WorkspaceAdapter = IdentityPort & WorkspaceReadPort & CommandPort & PreferencePort & LifecyclePort

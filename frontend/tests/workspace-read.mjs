@@ -1345,6 +1345,8 @@ try {
     await page.waitForFunction(
       () => Math.abs(document.querySelector('.unified-reader').clientHeight - 460) < 2,
     )
+    if (process.env.CODEX_RC_SCREENSHOT_DIR)
+      await page.screenshot({ path: resolve(process.env.CODEX_RC_SCREENSHOT_DIR, mode + '-320.png') })
     const editorBounds = await composer.boundingBox()
     assert.ok(
       editorBounds &&
@@ -2181,6 +2183,15 @@ try {
       await platform.getByRole('button', { name: '关闭管理面板', exact: true }).click()
       await accountMenu.click()
       await page.getByRole('menuitem', { name: '用户资料', exact: true }).click()
+      page.once('dialog', (d) => d.accept())
+      await profile.getByRole('button', { name: '清除本设备界面数据' }).click()
+      await profile.getByRole('status').waitFor()
+      const folds = await page.evaluate(() =>
+        Object.keys(localStorage).filter((key) => key.startsWith('codex-rc.workspace.folded.v1:')),
+      )
+      assert.deepEqual(folds, [
+        'codex-rc.workspace.folded.v1:' + JSON.stringify(['central', 'fixture-user', 'fixture-workspace']),
+      ])
       await profile.getByRole('button', { name: '设备管理', exact: true }).click()
       const devices = page.getByRole('dialog', { name: '可信设备', exact: true })
       await devices.getByText(/当前设备 ·/).waitFor()
