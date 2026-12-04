@@ -103,6 +103,7 @@ export interface WorkspaceReader extends PreferencePort, LifecyclePort {
   pair?(code: string, remember: boolean): Promise<void>
   logout(): Promise<void>
   listEnvironments(signal: AbortSignal): Promise<EnvironmentSummary[]>
+  scanCatalog(scope: EnvironmentScope): Promise<void>
   loadCatalog(query: CatalogQuery, signal: AbortSignal): Promise<EnvironmentCatalogResult[]>
   readCatalogPage(
     scope: EnvironmentScope,

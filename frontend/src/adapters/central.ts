@@ -150,6 +150,11 @@ export class CentralAdapter implements WorkspaceReader {
       connection: target.connectionState ?? ('unknown' as const),
     }))
   }
+  async scanCatalog(scope: EnvironmentScope) {
+    const result = await request<Schema<'TargetScan'>>('/api/v2' + targetPath(scope.target) + '/scan', {})
+    if (result.targetId !== scope.target || result.epoch !== scope.epoch)
+      throw new Error('扫描期间运行环境连接已变化。')
+  }
   async loadCatalog(query: CatalogQuery, signal: AbortSignal): Promise<EnvironmentCatalogResult[]> {
     const params = new URLSearchParams({ search: query.search, archived: String(query.archived) })
     const result = await get<Schema<'CatalogView'>>('/threads?' + params, signal)

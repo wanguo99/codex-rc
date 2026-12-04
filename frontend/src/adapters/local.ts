@@ -140,6 +140,10 @@ export class LocalAdapter implements WorkspaceReader {
       },
     ]
   }
+  async scanCatalog(scope: EnvironmentScope) {
+    check(scope)
+    await request<Schema<'ScanResponse'>>('/api/v1/threads/scan', {})
+  }
   async readLifecyclePermissions(scope: EnvironmentScope, signal: AbortSignal) {
     check(scope)
     const [auth, state] = await Promise.all([

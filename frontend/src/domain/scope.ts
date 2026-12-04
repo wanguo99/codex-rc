@@ -4,6 +4,7 @@ export type DeploymentMode = 'local' | 'central'
 export type EnvironmentRef = { target: string }
 export type EnvironmentScope = EnvironmentRef & { epoch: string }
 export type SessionRef = EnvironmentScope & { threadId: string }
+export type SessionLink = EnvironmentRef & { threadId: string | null }
 export type IdentityContext = {
   mode: DeploymentMode
   principalId: string

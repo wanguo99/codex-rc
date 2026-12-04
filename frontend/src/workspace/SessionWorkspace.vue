@@ -8,6 +8,7 @@ import {
   sessionKey,
   type IdentityContext,
   type EnvironmentVersions,
+  type SessionLink,
   type SessionRef,
 } from '../domain/scope'
 import ChatItem from '../ChatItem.vue'
@@ -31,7 +32,7 @@ import { useSessionDrafts } from './draftsStore'
 import { recentInputs, extendInputs } from '../composerHistory'
 import { ApiError } from '../api'
 import { filterAndSortRows, sections, sectionKey, type Filter, type Section } from '../domain/catalog'
-import { SORT_OPTIONS, type SortMode } from '../sessionSorting'
+import { compareDirectories, SORT_OPTIONS, type SortMode } from '../sessionSorting'
 import GroupHeader from '../GroupHeader.vue'
 import TagDots from '../TagDots.vue'
 import TagEditor from '../TagEditor.vue'
@@ -64,9 +65,12 @@ import ToolRail, { type RailAction } from '../ToolRail.vue'
 import AppearancePanel from '../AppearancePanel.vue'
 import NotificationPanel from '../NotificationPanel.vue'
 import CentralNotificationPanel from '../CentralNotificationPanel.vue'
-import { collapseKey, directoryId } from '../sessionGroups'
+import { collapseKey, directoryId, directoryPath } from '../sessionGroups'
 import { useWorkspaceAppearance } from './appearanceStore'
 import type { Appearance } from '../appearance'
+import QuickActions from '../QuickActions.vue'
+import type { QuickActionId } from '../quickActions'
+import { interruptShortcut } from '../interruptShortcut'
 
 const props = defineProps<{
   adapter: WorkspaceReader
@@ -92,6 +96,7 @@ const mobile = ref(narrow.matches)
 const mobileChat = ref(false)
 const usableHeight = ref(0)
 const usableTop = ref(0)
+let requestedNotification: SessionLink | null = null
 let viewportFrame = 0
 function updateViewport() {
   mobile.value = narrow.matches
@@ -110,7 +115,14 @@ function showEnvironment(target: string) {
   mobileChat.value = false
   void refresh()
 }
-defineExpose({ refresh, showEnvironment })
+function openNotification(link: SessionLink) {
+  requestedNotification = link
+  filter.value = 'all'
+  search.value = query.value = ''
+  tagFilter.value = directoryFilter.value = ''
+  void refresh()
+}
+defineExpose({ refresh, showEnvironment, openNotification })
 function navigate(action: RailAction) {
   switch (action) {
     case 'sessions':
@@ -146,6 +158,9 @@ const search = ref('')
 const query = ref('')
 const filter = ref<Filter>('all')
 const targetFilter = ref('')
+const directoryFilter = ref('')
+const scanning = ref(false)
+const scanNotice = ref('')
 const sort = computed<SortMode>({
   get: () =>
     appearance.value.sessionSort === 'manual' && !selectedEnvironment.value
@@ -216,6 +231,8 @@ const { selected, transcript, chat, error: transcriptError, busy: transcriptBusy
 const detailRef = ref<SessionRef | null>(null)
 const historySearchRef = ref<SessionRef | null>(null)
 const messageSearchOpen = ref(false)
+const shortcutsOpen = ref(false)
+const shortcutTrigger = ref<HTMLButtonElement | null>(null)
 const messageQuery = ref('')
 const messageMatch = ref('')
 const messageMatches = computed(() => findMessages(transcript.value?.turns ?? [], messageQuery.value))
@@ -225,6 +242,7 @@ const messageIndex = computed(() =>
 const canSearchHistory = computed(() => !archived.value || props.adapter.archivedHistorySearch)
 watch([selected, archived], () => {
   detailRef.value = historySearchRef.value = null
+  shortcutsOpen.value = false
   closeMessageSearch()
 })
 function closeMessageSearch() {
@@ -569,17 +587,16 @@ function send(template?: string) {
   )
 }
 function composerKey(event: KeyboardEvent) {
-  if (
-    event.key === 'Enter' &&
-    !event.shiftKey &&
-    !event.isComposing &&
-    !event.repeat &&
-    canSend.value &&
-    draft.value.trim()
-  ) {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return
+  if (event.key === 'Enter' && !event.shiftKey && canSend.value && draft.value.trim()) {
     event.preventDefault()
     send()
   }
+}
+function stopShortcut(event: KeyboardEvent) {
+  if (messageSearchOpen.value || !canInterrupt.value || !interruptShortcut(event, '.reader-chat')) return
+  event.preventDefault()
+  stop()
 }
 function stop() {
   const turn = commands.control.value?.thread.activeTurnId
@@ -713,9 +730,10 @@ const managementActions = computed(() => {
 const managementPending = computed(() =>
   managedRow.value ? lifecycle.pendingFor(managedRow.value).map((entry) => entry.id) : [],
 )
-function openManagement(row: Row, event: MouseEvent) {
+function openManagement(row: Row, event: MouseEvent | HTMLElement | null) {
   if (!lifecycleScopeAvailable(row)) return
-  managementFocus = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+  const anchor = event instanceof MouseEvent ? event.currentTarget : event
+  managementFocus = anchor instanceof HTMLElement ? anchor : null
   management.value = { scope: row, archived: archived.value }
   managementAction.value = null
   managementError.value = ''
@@ -1120,7 +1138,11 @@ function inputTime(row: (typeof refs.value)[number]) {
 }
 const visibleRows = computed(() =>
   filterAndSortRows(
-    refs.value.filter(tagMatches),
+    refs.value.filter(
+      (row) =>
+        tagMatches(row) &&
+        (!directoryFilter.value || directoryPath(row.thread.cwd) === directoryFilter.value),
+    ),
     filter.value,
     selectedEnvironment.value,
     prefs.data,
@@ -1129,6 +1151,59 @@ const visibleRows = computed(() =>
   ),
 )
 const groups = computed(() => sections(visibleRows.value, view.value, sort.value, inputTime))
+const directories = computed(() =>
+  [
+    ...new Set(
+      refs.value
+        .filter((row) => !selectedEnvironment.value || row.target === selectedEnvironment.value)
+        .map((row) => directoryPath(row.thread.cwd))
+        .filter(Boolean),
+    ),
+  ].sort(compareDirectories),
+)
+const allFolded = computed(() => groups.value.length > 0 && groups.value.every(isCollapsed))
+function toggleAllSections() {
+  const fold = !allFolded.value
+  for (const group of groups.value) {
+    if (isCollapsed(group) !== fold) toggleSection(group)
+  }
+}
+const scanScopes = computed(() =>
+  catalog.value.flatMap((result) =>
+    result.kind === 'ready' &&
+    (!selectedEnvironment.value || result.page.target === selectedEnvironment.value) &&
+    currentRowScope(result.page)
+      ? [result.page]
+      : [],
+  ),
+)
+async function scan() {
+  if (scanning.value) return
+  if (archived.value) {
+    await refresh()
+    return
+  }
+  const scopes = scanScopes.value
+  if (!scopes.length) return
+  scanning.value = true
+  scanNotice.value = ''
+  try {
+    const results = await Promise.allSettled(
+      scopes.map(async (scope) => {
+        if (!(await verified(AbortSignal.timeout(12000))) || !currentRowScope(scope))
+          throw new Error('当前登录或运行环境已变化。')
+        await props.adapter.scanCatalog(scope)
+      }),
+    )
+    if (!active) return
+    scanNotice.value = results.some((result) => result.status === 'rejected')
+      ? '部分环境扫描未确认，正在同步会话目录。'
+      : '扫描完成'
+    await refresh()
+  } finally {
+    scanning.value = false
+  }
+}
 watch([batchCandidates, batchLimit], ([candidates, limit]) => {
   if (batchBusy.value) return
   const visible = new Set(candidates.map(rowKey))
@@ -1169,12 +1244,12 @@ watch(
   },
   { flush: 'sync' },
 )
-watch([view, sort, filter, targetFilter], () => list.value?.scrollTo(0, 0))
-watch([filter, targetFilter, query, tagFilter], () => {
+watch([view, sort, filter, targetFilter, directoryFilter], () => list.value?.scrollTo(0, 0))
+watch([filter, targetFilter, query, tagFilter, directoryFilter], () => {
   batch.value.clear()
   batchOutcome.value = null
 })
-watch([filter, targetFilter, query, tagFilter, view, batchMode], () => {
+watch([filter, targetFilter, query, tagFilter, directoryFilter, view, batchMode], () => {
   dragged.value = null
 })
 watch(batchMode, () => {
@@ -1186,6 +1261,10 @@ watch(batchAction, () => {
 })
 watch(targetFilter, () => {
   tagFilter.value = ''
+  directoryFilter.value = ''
+})
+watch(directories, (items) => {
+  if (directoryFilter.value && !items.includes(directoryFilter.value)) directoryFilter.value = ''
 })
 const current = computed(() =>
   refs.value.find(
@@ -1195,6 +1274,55 @@ const current = computed(() =>
         sessionKey(selected.value.target, selected.value.epoch, selected.value.threadId),
   ),
 )
+const selectedPending = computed(() =>
+  visiblePending.value.find((row) => selected.value && rowKey(row) === rowKey(selected.value)),
+)
+const shortcutIds = computed<QuickActionId[]>(() => {
+  const row = current.value
+  if (!row) return []
+  const ids: QuickActionId[] = ['search', 'details', 'latest', 'operations']
+  if (lifecycleScopeAvailable(row)) ids.push('copyId', 'resume', 'manageSession')
+  if (prefs.editable(row) && !archived.value) ids.push('pin')
+  if (selectedPending.value && !archived.value) ids.push('pending')
+  if (!archived.value && commands.control.value?.thread.attached && !images.value.length) ids.push('queue')
+  return ids
+})
+function executeShortcut(id: QuickActionId) {
+  const row = current.value
+  if (!row || !shortcutIds.value.includes(id)) return
+  shortcutsOpen.value = false
+  switch (id) {
+    case 'search':
+      messageSearchOpen.value = true
+      break
+    case 'details':
+      detailRef.value = row
+      break
+    case 'operations':
+      openCommandRecords()
+      break
+    case 'pin':
+      void togglePin(row)
+      break
+    case 'pending':
+      if (selectedPending.value) chooseInteraction(selectedPending.value)
+      break
+    case 'queue':
+      queueRef.value = row
+      break
+    case 'latest':
+      reader.following.value = true
+      if (chat.value) chat.value.scrollTop = chat.value.scrollHeight
+      void open(row, true)
+      break
+    case 'manageSession':
+    case 'copyId':
+    case 'resume':
+      openManagement(row, shortcutTrigger.value)
+      if (id !== 'manageSession') void copyManaged(id === 'resume')
+      break
+  }
+}
 const statusThread = computed(() => commands.control.value?.thread ?? current.value?.thread)
 const resumeCandidate = computed(() => {
   const row = current.value
@@ -1547,6 +1675,23 @@ async function refresh() {
       .filter(Boolean)
       .join(' · ')
     const chosen = selected.value
+    const notification = requestedNotification
+    if (notification && !catalogError && !requested.archived && !requested.search && queryStillCurrent()) {
+      requestedNotification = null
+      if (env.some((item) => item.target === notification.target)) {
+        if (props.adapter.environmentLabels) targetFilter.value = notification.target
+        const row = refs.value.find(
+          (entry) =>
+            entry.target === notification.target &&
+            entry.threadId === notification.threadId &&
+            entry.loaded === true,
+        )
+        if (row && currentRowScope(row)) {
+          void open(row)
+          return
+        }
+      }
+    }
     if (chosen) {
       if (!allowed.has(chosen.target) || scopes.get(chosen.target)?.epoch !== chosen.epoch) {
         reader.reset()
@@ -1611,6 +1756,7 @@ function event(event: WorkspaceEvent) {
 }
 onMounted(() => {
   narrow.addEventListener('change', updateViewport)
+  window.addEventListener('keydown', stopShortcut)
   window.addEventListener('resize', updateViewport)
   window.visualViewport?.addEventListener('resize', updateViewport)
   window.visualViewport?.addEventListener('scroll', updateViewport)
@@ -1626,6 +1772,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   narrow.removeEventListener('change', updateViewport)
+  window.removeEventListener('keydown', stopShortcut)
   window.removeEventListener('resize', updateViewport)
   window.visualViewport?.removeEventListener('resize', updateViewport)
   window.visualViewport?.removeEventListener('scroll', updateViewport)
@@ -1694,7 +1841,16 @@ onBeforeUnmount(() => {
           <input v-model="search" aria-label="搜索会话" placeholder="搜索会话" /><button class="outline">
             搜索
           </button>
+          <button
+            type="button"
+            class="outline"
+            :disabled="scanning || (archived ? refreshing : !scanScopes.length)"
+            @click="scan"
+          >
+            {{ archived ? '刷新历史' : '扫描会话' }}
+          </button>
         </form>
+        <p v-if="scanNotice && !archived" class="muted" role="status">{{ scanNotice }}</p>
         <div class="reader-filters">
           <select v-model="filter" aria-label="会话状态">
             <option value="all">全部会话</option>
@@ -1727,6 +1883,12 @@ onBeforeUnmount(() => {
             <option value="">全部环境</option>
             <option v-for="env in environments" :key="env.target" :value="env.target">{{ env.label }}</option>
           </select>
+          <select v-model="directoryFilter" aria-label="工作目录">
+            <option value="">全部目录</option>
+            <option v-for="directory in directories" :key="directory" :value="directory">
+              {{ directory }}
+            </option>
+          </select>
           <select v-model="tagFilter" aria-label="标签筛选">
             <option value="">全部标签</option>
             <option value="untagged">无标签</option>
@@ -1741,6 +1903,14 @@ onBeforeUnmount(() => {
             {{ batchMode ? '结束整理' : '批量整理' }}
           </button>
         </div>
+        <button
+          v-if="view === 'directory' && groups.length"
+          type="button"
+          class="outline"
+          @click="toggleAllSections"
+        >
+          {{ allFolded ? '展开所有目录' : '折叠所有目录' }}
+        </button>
         <div v-if="batchMode" class="reader-filters">
           <select v-model="batchAction" aria-label="批量操作" :disabled="batchBusy">
             <option v-if="manageThreads && !archived" value="archive">归档</option>
@@ -1942,6 +2112,14 @@ onBeforeUnmount(() => {
           <div v-if="current" class="reader-chat-tools">
             <button class="outline" @click="detailRef = selected">会话详情</button>
             <button class="outline" @click="messageSearchOpen = !messageSearchOpen">查找消息</button>
+            <button
+              v-if="shortcutIds.length"
+              ref="shortcutTrigger"
+              class="outline"
+              @click="shortcutsOpen = true"
+            >
+              快捷动作
+            </button>
             <button v-if="canSearchHistory" class="outline" @click="historySearchRef = selected">
               历史搜索
             </button>
@@ -2165,6 +2343,13 @@ onBeforeUnmount(() => {
         </section>
       </section>
     </div>
+    <QuickActions
+      v-if="shortcutsOpen && current"
+      :allowed="shortcutIds"
+      :title="current.thread.title"
+      @close="shortcutsOpen = false"
+      @invoke="executeShortcut"
+    />
     <HistorySearchPanel
       v-if="historySearchRef"
       :thread-id="historySearchRef.threadId"

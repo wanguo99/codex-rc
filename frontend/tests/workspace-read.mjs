@@ -33,9 +33,18 @@ try {
       viewport: { width: 1280, height: 800 },
       colorScheme: 'light',
     })
-    await page.addInitScript(() => {
-      localStorage.setItem('codex-rc.appearance.v1', JSON.stringify({ theme: 'light', width: 372 }))
-    })
+    const legacyOperation = '00000000-0000-4000-8000-000000000078'
+    await page.addInitScript(
+      ({ mode, legacyOperation }) => {
+        localStorage.setItem('codex-rc.appearance.v1', JSON.stringify({ theme: 'light', width: 372 }))
+        if (mode === 'local' && !sessionStorage.getItem('codex-rc.operations.v1.fixture-device'))
+          sessionStorage.setItem(
+            'codex-rc.operations.v1.fixture-device',
+            JSON.stringify([['/api/threads/legacy-only/message', { id: legacyOperation }]]),
+          )
+      },
+      { mode, legacyOperation },
+    )
     let authenticated = false
     let mustChangePassword = true
     let omitWestPage = false
@@ -54,9 +63,21 @@ try {
     ]
     const api = mode === 'local' ? '/api/v1' : '/api/v2'
     const writes = []
+    const scanWrites = []
+    const liveSockets = new Set()
+    let mostSockets = 0
     const preferenceWrites = []
     let conflict = false
-    const commandRecords = []
+    const commandRecords = [
+      {
+        threadId: 'legacy-only',
+        operationId: legacyOperation,
+        state: 'unknown',
+        targetId: mode === 'central' ? 'east' : 'local',
+        action: 'message',
+        reviewed: false,
+      },
+    ]
     const lifecycleWrites = []
     const created = []
     let loseCreation = false
@@ -176,13 +197,16 @@ try {
     }
     await page.routeWebSocket('**' + api + '/events', (socket) => {
       eventSocket = socket
+      liveSockets.add(socket)
+      mostSockets = Math.max(mostSockets, liveSockets.size)
+      socket.onClose(() => liveSockets.delete(socket))
       publish()
     })
     await page.route('**/api/**', async (route) => {
       const req = route.request(),
         url = new URL(req.url()),
         path = url.pathname
-      if (req.method() !== 'GET') writes.push(path)
+      if (req.method() !== 'GET' && !path.endsWith('/scan')) writes.push(path)
       else reads.push(path)
       let json
       if (path === '/api/deployment') json = { mode, apiVersion: mode === 'local' ? 1 : 2, stage: 'fixture' }
@@ -248,6 +272,17 @@ try {
         return
       } else if (mode === 'local' && path === api + '/devices') {
         json = { currentDeviceId: 'fixture-device', items: [] }
+      } else if (path.endsWith('/scan') && req.method() === 'POST') {
+        assert.deepEqual(req.postDataJSON(), {})
+        scanWrites.push(path)
+        const target = path.split('/')[4]
+        json = {
+          total: 2,
+          added: 0,
+          removed: 0,
+          unreadable: 0,
+          ...(mode === 'central' ? { targetId: target, epoch: versions[target].epoch } : {}),
+        }
       } else if (mode === 'central' && secondAccount && path === api + '/auth/confirm') {
         assert.deepEqual(req.postDataJSON(), { password: 'synthetic-fixture' })
         recentCentralIdentity = true
@@ -1025,6 +1060,16 @@ try {
       await page.getByRole('dialog', { name: '设备授权', exact: true }).getByTitle('关闭').click()
     }
     await rail.getByRole('button', { name: '收起侧栏', exact: true }).click()
+    await rail.getByRole('button', { name: '操作记录', exact: true }).click()
+    const legacyHistory = page.getByRole('dialog', { name: '操作记录', exact: true })
+    if (mode === 'central')
+      await legacyHistory.getByLabel('操作记录运行环境', { exact: true }).selectOption('east')
+    await legacyHistory
+      .locator('.operation-history-item')
+      .filter({ hasText: legacyOperation })
+      .getByText('结果未知', { exact: true })
+      .waitFor()
+    await legacyHistory.getByRole('button', { name: '关闭操作记录', exact: true }).click()
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'light')
     assert.equal(await page.locator('.reader-list').evaluate((node) => node.offsetWidth), 372)
     const appearance = page.getByRole('dialog', { name: '界面设置', exact: true })
@@ -1051,6 +1096,29 @@ try {
     await notifications.getByText(/尚未配置/).waitFor()
     assert.equal(await notifications.getByRole('button', { name: '启用后台通知' }).count(), 0)
     await notifications.getByRole('button', { name: '关闭通知设置', exact: true }).click()
+    await page.getByRole('button', { name: '扫描会话', exact: true }).click()
+    await page.getByText('扫描完成', { exact: true }).waitFor()
+    assert.deepEqual(
+      scanWrites.sort(),
+      mode === 'central' ? [api + '/targets/east/scan', api + '/targets/west/scan'] : [api + '/threads/scan'],
+    )
+    await page.locator('.reader-row').filter({ hasText: '项目 A' }).click()
+    await page.getByRole('heading', { name: '项目 A', exact: true }).waitFor()
+    await page.evaluate(
+      (link) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: link })),
+      {
+        type: 'open-thread',
+        threadId: b.id,
+        targetId: mode === 'central' ? 'west' : null,
+      },
+    )
+    await page.getByRole('heading', { name: '项目 B', exact: true }).waitFor()
+    if (mode === 'central') {
+      await page.waitForFunction(
+        () => document.querySelector('select[aria-label="运行环境"]').value === 'west',
+      )
+      await page.getByLabel('运行环境', { exact: true }).selectOption('')
+    }
 
     assert.equal(
       await page
@@ -1069,9 +1137,15 @@ try {
     await page.locator('.folder-header button').first().click()
     await page.locator('.reader-row').filter({ hasText: '项目 B' }).waitFor({ state: 'detached' })
     await page.locator('.folder-header button').first().click()
+    await page.getByRole('button', { name: '折叠所有目录', exact: true }).click()
+    await page.locator('.reader-entry .reader-row').first().waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: '展开所有目录', exact: true }).click()
     await page.getByLabel('会话分组').selectOption('flat')
     await page.getByRole('button', { name: /加载更多会话/ }).click()
     await page.locator('.reader-row').filter({ hasText: '历史项目' }).waitFor()
+    await page.getByLabel('工作目录', { exact: true }).selectOption('/fixture/archive')
+    await page.locator('.reader-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
+    await page.getByLabel('工作目录', { exact: true }).selectOption('')
     await page.getByLabel('会话状态', { exact: true }).selectOption('unloaded')
     await page.locator('.reader-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
     await page.locator('.reader-row').filter({ hasText: '历史项目' }).waitFor()
@@ -1087,6 +1161,11 @@ try {
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.locator('.reader-row').filter({ hasText: '项目 A' }).click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    await page.getByRole('button', { name: '快捷动作', exact: true }).click()
+    const shortcuts = page.getByRole('dialog', { name: '会话快捷动作', exact: true })
+    await shortcuts.getByLabel('筛选快捷动作').fill('最新消息')
+    await shortcuts.getByRole('button', { name: /回到最新消息/ }).click()
+    await shortcuts.waitFor({ state: 'detached' })
     const status = page.getByRole('group', { name: '会话状态栏', exact: true })
     await status.getByText('fixture-model', { exact: false }).waitFor()
     await status.getByRole('button', { name: /额度 5h 75%/ }).waitFor()
@@ -1851,6 +1930,7 @@ try {
       assert.equal(await page.getByRole('button', { name: '管理运行环境', exact: true }).count(), 0)
       assert.ok([...reads, ...writes].every((path) => !path.startsWith('/api/v2/')))
     }
+    assert.equal(mostSockets, 1, 'Only one event subscription is held by the active workspace')
     await page.close()
     console.log('PASS shared reader: ' + mode)
   }

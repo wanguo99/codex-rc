@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { DeploymentMode } from '../domain/scope'
+import type { DeploymentMode, SessionLink } from '../domain/scope'
 import { identityKey } from '../domain/scope'
 import { LocalAdapter } from '../adapters/local'
 import { CentralAdapter } from '../adapters/central'
@@ -28,6 +28,7 @@ const accountPanel = ref<'profile' | 'password' | 'devices' | null>(null)
 const centralPanel = ref<CentralPanel | null>(null)
 const CentralTools = defineAsyncComponent(() => import('./CentralTools.vue'))
 const workspace = ref<InstanceType<typeof SessionWorkspace> | null>(null)
+const notification = ref<SessionLink | null>(null)
 const { dialog: passwordDialog, trap: trapPassword } = useDialogFocus()
 watch(passwordDialog, (dialog) => dialog?.querySelector('input')?.focus({ preventScroll: true }))
 const lifetime = new AbortController()
@@ -97,6 +98,21 @@ function viewEnvironment(target: string) {
   centralPanel.value = null
   workspace.value?.showEnvironment(target)
 }
+function notificationLink(target: unknown, thread: unknown): SessionLink | null {
+  const threadId = typeof thread === 'string' && thread.length > 0 && thread.length <= 128 ? thread : null
+  if (props.mode === 'local') return target == null && threadId ? { target: 'local', threadId } : null
+  return typeof target === 'string' && target.length > 0 && target.length <= 128 ? { target, threadId } : null
+}
+function notificationMessage(event: MessageEvent) {
+  if (event.data?.type !== 'open-thread') return
+  const link = notificationLink(event.data.targetId, event.data.threadId)
+  if (link) notification.value = link
+}
+watch([workspace, notification], ([pane, link]) => {
+  if (!pane || !link) return
+  notification.value = null
+  pane.openNotification(link)
+})
 async function verifyCentral(signal: AbortSignal) {
   const expected = workspaceKey.value
   if (props.mode !== 'central' || !expected) return false
@@ -114,6 +130,7 @@ async function logout() {
   if (busy.value) return
   closeAccount()
   centralPanel.value = null
+  notification.value = null
   await runAuth(async () => {
     const previous = auth.value
     auth.value = previous
@@ -135,14 +152,25 @@ async function passwordChanged() {
 function expired() {
   closeAccount()
   centralPanel.value = null
+  notification.value = null
   auth.value = null
   void loadIdentity()
 }
 onMounted(async () => {
+  const hash = new URLSearchParams(location.hash.slice(1))
+  const link = notificationLink(hash.get('target'), hash.get('thread'))
+  if (link) {
+    history.replaceState(history.state, '', location.pathname + location.search)
+    notification.value = link
+  }
+  navigator.serviceWorker?.addEventListener('message', notificationMessage)
   await loadIdentity()
   if (auth.value?.method === 'ssh' && !auth.value.authenticated) await login()
 })
-onBeforeUnmount(() => lifetime.abort())
+onBeforeUnmount(() => {
+  lifetime.abort()
+  navigator.serviceWorker?.removeEventListener('message', notificationMessage)
+})
 </script>
 
 <template>

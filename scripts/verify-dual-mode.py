@@ -174,7 +174,12 @@ async def check(args):
                 await asyncio.gather(ready(lc, 1, lp), ready(cc, 2, cp))
                 assert (await lc.get("/api/deployment")).json()["mode"] == "local"
                 assert (await cc.get("/api/deployment")).json()["mode"] == "central"
-                assert (await lc.get("/")).status_code == (await cc.get("/")).status_code == 200
+                assert (await lc.get("/")).content == (
+                    args.local_release / "frontend/dist/index.html"
+                ).read_bytes()
+                assert (await cc.get("/")).content == (
+                    args.central_release / "frontend/dist/index.html"
+                ).read_bytes()
                 assert (
                     await lc.post(
                         "/api/v1/auth/login",
@@ -236,6 +241,12 @@ async def check(args):
                     assert (await cc.get("/api/v2/auth/session")).json()["authenticated"]
                     assert (await lc.get("/api/deployment")).json()["mode"] == "local"
                     assert (await cc.get("/api/deployment")).json()["mode"] == "central"
+                    assert (await lc.get("/")).content == (
+                        args.previous_local_release / "frontend/dist/index.html"
+                    ).read_bytes()
+                    assert (await cc.get("/")).content == (
+                        args.previous_central_release / "frontend/dist/index.html"
+                    ).read_bytes()
                     assert set(calls) <= {"initialize", "thread/list", "thread/loaded/list"}
                     print(
                         "PASS: previous release rollback with the same isolated private data and daemon fixture"
