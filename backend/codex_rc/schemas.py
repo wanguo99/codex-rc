@@ -39,6 +39,7 @@ class ThreadSummary(BaseModel):
     attached: bool
     attachNote: str
     activeTurnId: str | None = None
+    activeTurnStartedAt: float | None = None
     canSend: bool
 
 

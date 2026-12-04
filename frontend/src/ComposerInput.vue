@@ -135,7 +135,10 @@ function composerKey(event: KeyboardEvent) {
   const input = area.value
   // Some mobile IMEs report 229 or only composition events when confirming a
   // candidate. Never treat that confirmation as a send or a history shortcut.
-  if (composing.value || event.isComposing || event.keyCode === 229) return
+  if (composing.value || event.isComposing || event.keyCode === 229) {
+    if (event.key === 'Escape') event.stopPropagation()
+    return
+  }
   const browsing = historyPosition.value >= 0
   if (
     input &&
@@ -449,7 +452,10 @@ function apply(text: string) {
           >历史 {{ historyPosition + 1 }}/{{ historySnapshot.length }}</span
         >
         <span v-else-if="draft.length" class="muted small draft-count">{{ draft.length }} 字</span>
-        <slot name="send" />
+        <div class="composer-send-stack">
+          <slot name="send" />
+          <slot name="stop" />
+        </div>
       </div>
     </div>
   </div>

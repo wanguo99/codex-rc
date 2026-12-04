@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ComposerInput from './ComposerInput.vue'
+import { interruptShortcut } from './interruptShortcut'
 import AttachmentPreview from './AttachmentPreview.vue'
 import CentralSettings from './CentralSettings.vue'
 import QueuePanel from './QueuePanel.vue'
@@ -113,6 +114,15 @@ const canSend = computed(
     !imageReading.value &&
     !busy.value &&
     (thread.value.status === 'idle' || (thread.value.status === 'active' && !!thread.value.activeTurnId)),
+)
+const canInterrupt = computed(
+  () =>
+    !!thread.value?.attached &&
+    thread.value.status === 'active' &&
+    !!thread.value.activeTurnId &&
+    !thread.value.pendingUncertain &&
+    !busy.value &&
+    !blocked.value,
 )
 function failure(e: unknown) {
   if (scope.signal.aborted) return
@@ -315,9 +325,16 @@ function composerKey(e: KeyboardEvent) {
   }
 }
 function interrupt() {
-  if (!thread.value?.activeTurnId || !window.confirm('确认中断这个环境中的当前任务？')) return
+  if (!canInterrupt.value || !thread.value?.activeTurnId || !window.confirm('确认中断这个环境中的当前任务？'))
+    return
   void perform('interrupt', { expectedTurnId: thread.value.activeTurnId })
 }
+function escapeInterrupt(event: KeyboardEvent) {
+  if (!canInterrupt.value || !interruptShortcut(event, '.catalog-chat')) return
+  event.preventDefault()
+  interrupt()
+}
+
 async function review(op: Operation) {
   if (busy.value || !window.confirm('确认已在原终端核对这次操作的实际结果？')) return
   busy.value = true
@@ -356,12 +373,14 @@ watch(
   },
 )
 onMounted(() => {
+  document.addEventListener('keydown', escapeInterrupt)
   void load()
   timer = window.setInterval(() => {
     if (!busy.value) void load()
   }, 5000)
 })
 onBeforeUnmount(() => {
+  document.removeEventListener('keydown', escapeInterrupt)
   scope.abort()
   clearInterval(timer)
 })
@@ -431,19 +450,24 @@ onBeforeUnmount(() => {
               {{ thread.status === 'active' ? '补充' : '发送' }}
             </button>
           </template>
+          <template #stop>
+            <button
+              v-if="thread.status === 'active' && thread.activeTurnId"
+              type="button"
+              class="outline composer-stop"
+              :disabled="!canInterrupt"
+              aria-label="停止当前任务"
+              title="停止当前任务（Esc）"
+              @click="interrupt"
+            >
+              ■ 停止
+            </button>
+          </template>
         </ComposerInput>
       </template>
     </template>
     <p v-else class="muted small" role="status">正在核对会话操作状态…</p>
     <div class="central-control-actions">
-      <button
-        v-if="thread?.attached && thread.activeTurnId"
-        class="outline"
-        :disabled="busy || blocked"
-        @click="interrupt"
-      >
-        中断任务
-      </button>
       <button class="outline" :aria-expanded="showRecords" @click="showRecords = !showRecords">
         操作记录
       </button>

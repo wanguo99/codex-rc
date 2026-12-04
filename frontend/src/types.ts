@@ -33,6 +33,7 @@ export interface ThreadSummary {
   attached: boolean
   attachNote: string
   activeTurnId: string | null
+  activeTurnStartedAt?: number | null
   canSend: boolean
   lastMessage?: { role: 'user' | 'agent'; preview: string } | null
   lastAgentVersion?: string | null

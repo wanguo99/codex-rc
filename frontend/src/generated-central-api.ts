@@ -2300,6 +2300,8 @@ export interface components {
     ThreadSummary: {
       /** Activeturnid */
       activeTurnId?: string | null
+      /** Activeturnstartedat */
+      activeTurnStartedAt?: number | null
       /** Actualmodel */
       actualModel?: string | null
       /** Attachnote */

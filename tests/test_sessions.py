@@ -30,6 +30,39 @@ def metadata(ident=T, status=None):
 
 
 class StateTests(unittest.TestCase):
+    def test_active_turn_start_timestamp_is_native_and_clears_on_completion(self):
+        state = ThreadState(T, metadata(status={"type": "active", "activeFlags": []}))
+        state.apply(
+            {
+                "method": "turn/started",
+                "params": {
+                    "threadId": T,
+                    "turn": {
+                        "id": "fixture-active",
+                        "status": "inProgress",
+                        "startedAt": 12345,
+                        "items": [],
+                    },
+                },
+            }
+        )
+        self.assertEqual(state.summary()["activeTurnStartedAt"], 12345)
+        state.apply(
+            {
+                "method": "turn/completed",
+                "params": {
+                    "threadId": T,
+                    "turn": {
+                        "id": "fixture-active",
+                        "status": "completed",
+                        "startedAt": 12345,
+                        "items": [],
+                    },
+                },
+            }
+        )
+        self.assertIsNone(state.summary()["activeTurnStartedAt"])
+
     def test_rpc_error_projection_recognizes_only_known_blank_history_errors(self):
         ident = "00000000-0000-4000-8000-000000000000"
         error = RpcError.from_wire(

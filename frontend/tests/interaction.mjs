@@ -293,6 +293,7 @@ try {
   let nativePageLag = 0
   let holdOlder = null
   let steerBody, releaseSteer, releaseReject
+  const localInterrupts = []
   const rejection = new Promise((resolve) => {
     releaseReject = resolve
   })
@@ -582,6 +583,7 @@ try {
         {
           id: 'created-turn',
           status: 'inProgress',
+          startedAt: Math.floor(Date.now() / 1000) - 195,
           items: [
             {
               id: 'image-prompt',
@@ -595,7 +597,20 @@ try {
       ]
       created.status = 'active'
       created.activeTurnId = 'created-turn'
+      created.activeTurnStartedAt = created.turns[0].startedAt
       data = { accepted: true }
+      invalidate()
+    } else if (path === '/api/v1/threads/created-fixture/interrupt' && req.method() === 'POST') {
+      const body = req.postDataJSON()
+      const created = threads.find((t) => t.id === 'created-fixture')
+      assert.equal(body.expectedTurnId, created.activeTurnId)
+      assert.ok(body.operationId)
+      localInterrupts.push(body)
+      created.turns[0].status = 'interrupted'
+      created.status = 'idle'
+      created.activeTurnId = null
+      created.activeTurnStartedAt = null
+      data = { accepted: true, operationId: body.operationId, state: 'confirmed' }
       invalidate()
     } else if (path.startsWith('/api/v1/operations/'))
       data = { state: batchRejectedOperations.has(path.split('/').pop()) ? 'rejected' : 'unknown' }
@@ -903,7 +918,7 @@ try {
         labels: buttons.map((button) => button.textContent.replace(/\s+/g, '')),
         ordered: rects.every((rect, index) => index === 0 || rect.left >= rects[index - 1].right - 1),
         compact: rects.every((rect) => rect.height >= 28 && rect.height <= 34),
-        allAligned: rects.every(
+        allAligned: (toolbar.querySelector('.composer-stop') ? rects.slice(0, -1) : rects).every(
           (rect) => Math.abs(rect.top - rects[0].top) < 1 && Math.abs(rect.height - rects[0].height) < 1,
         ),
         draftCountFits:
@@ -2359,7 +2374,7 @@ try {
   restoredFixture.status = 'active'
   restoredFixture.activeTurnId = 'active-fixture'
   invalidate()
-  await page.locator('.chat-header .stop').waitFor()
+  await page.locator('.composer .composer-stop').waitFor()
   await page.getByRole('button', { name: '选择权限模式' }).click()
   const profilePanel = page.getByRole('dialog', { name: '选择权限模式' })
   assert.ok(await profilePanel.getByRole('option', { name: /fixture-disabled/ }).isDisabled())
@@ -2372,7 +2387,7 @@ try {
   restoredFixture.status = 'idle'
   restoredFixture.activeTurnId = null
   invalidate()
-  await page.locator('.chat-header .stop').waitFor({ state: 'detached' })
+  await page.locator('.composer .composer-stop').waitFor({ state: 'detached' })
   await page.locator('.session-statusbar .model-control').click()
   await page.getByRole('dialog', { name: '模型与推理' }).waitFor()
   await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '关闭状态详情')
@@ -2707,7 +2722,24 @@ try {
   )
   await assertComposerToolbar()
   // The new transcript can arrive ahead of the summary carrying the active turn.
-  await page.getByRole('button', { name: '中断', exact: true }).waitFor()
+  const localStop = page.getByRole('button', { name: '停止当前任务', exact: true })
+  await localStop.waitFor()
+  assert.ok(
+    await localStop.evaluate(
+      (el) =>
+        el.getBoundingClientRect().top >=
+        el.parentElement.querySelector('.send').getBoundingClientRect().bottom - 1,
+    ),
+  )
+  const timerLabel = page.locator('.working-elapsed')
+  await timerLabel.waitFor()
+  assert.match(await timerLabel.innerText(), /^\d+m \d+s$/)
+  const initialElapsed = await timerLabel.innerText()
+  await page.waitForFunction(
+    (previous) => document.querySelector('.working-elapsed')?.textContent !== previous,
+    initialElapsed,
+  )
+
   await page.locator('.composer textarea').fill('Steer fixture')
   await page.locator('.composer .send').click()
   await page.locator('.outgoing-message .bubble').getByText('Steer fixture', { exact: true }).waitFor()
@@ -2742,9 +2774,21 @@ try {
   )
   releaseSteer()
   await page.waitForFunction(() => !document.querySelector('.composer textarea')?.disabled)
-  created.status = 'idle'
-  created.activeTurnId = null
-  invalidate()
+  let escapeCancelled = false
+  page.once('dialog', async (dialog) => {
+    escapeCancelled = true
+    await dialog.dismiss()
+  })
+  await page.locator('.composer textarea').press('Escape')
+  assert.equal(escapeCancelled, true)
+  assert.equal(localInterrupts.length, 0)
+  assert.equal(await localStop.isVisible(), true)
+  page.once('dialog', async (dialog) => await dialog.accept())
+  await page.locator('.composer textarea').press('Escape')
+  await localStop.waitFor({ state: 'detached' })
+  await timerLabel.waitFor({ state: 'detached' })
+  assert.equal(localInterrupts.length, 1)
+  assert.equal(localInterrupts[0].expectedTurnId, 'created-turn')
   await page.locator('.composer .send').getByText('发送', { exact: false }).waitFor()
   await page.locator('.composer textarea').fill('Legacy echo fixture')
   await page.locator('.composer .send').click()
@@ -3214,10 +3258,7 @@ try {
     .locator('.interaction-banner')
     .getByText('Codex 提问（异步）', { exact: true })
     .waitFor()
-  await automaticPopup
-    .locator('.interaction-banner-context')
-    .filter({ hasText: '是否继续测试？' })
-    .waitFor()
+  await automaticPopup.locator('.interaction-banner-context').filter({ hasText: '是否继续测试？' }).waitFor()
   assert.match(await automaticPopup.getByRole('button', { name: '同意', exact: true }).innerText(), /✅/)
   assert.match(await automaticPopup.getByRole('button', { name: '拒绝', exact: true }).innerText(), /❌/)
   assert.equal(await automaticPopup.locator('.request-card').isVisible(), false)
@@ -3673,6 +3714,7 @@ try {
     peerOperations = { west: [], east: [] },
     peerMessages = { west: [], east: [] }
   const peerTurns = { west: null, east: null }
+  const peerStarted = { west: null, east: null }
   const peerPending = { west: [], east: [] }
   const interactionOperations = new Map()
   const centralWrites = []
@@ -3730,7 +3772,9 @@ try {
     recencyAt: name === 'west' ? 5 : 10,
     flags: [],
     cwd: '/fixture',
-    status: 'notLoaded',
+    status: peerAttached.has(name) ? (peerTurns[name] ? 'active' : 'idle') : 'notLoaded',
+    activeTurnId: peerTurns[name],
+    activeTurnStartedAt: peerStarted[name],
     source: 'cli',
     attached: peerAttached.has(name),
     canSend: peerAttached.has(name),
@@ -4203,9 +4247,11 @@ try {
         if (action === 'interrupt') {
           assert.equal(body.expectedTurnId, peerTurns[name])
           peerTurns[name] = null
+          peerStarted[name] = null
         }
         const state = body.text === 'central unknown fixture' ? 'unknown' : 'confirmed'
         if (action === 'message' && state === 'confirmed') {
+          peerStarted[name] ??= Math.floor(Date.now() / 1000) - 195
           peerTurns[name] = 'fixture-turn'
           peerMessages[name].push({
             id: 'echo-' + body.operationId,
@@ -4622,6 +4668,10 @@ try {
   await centralComposer.fill('central manual fixture')
   await controls.getByRole('button', { name: '补充', exact: true }).click()
   await centralPage.getByText('central manual fixture', { exact: true }).waitFor()
+  const centralTimer = centralPage.locator('.working-elapsed')
+  await centralTimer.waitFor()
+  assert.match(await centralTimer.innerText(), /^\d+m \d+s$/)
+
   await centralPage.locator('.catalog-messages .outgoing-message').waitFor({ state: 'detached' })
   assert.equal(await centralComposer.inputValue(), '')
   const writesBeforeRecall = centralWrites.length
@@ -4673,7 +4723,16 @@ try {
   await controls.getByRole('button', { name: '已核对', exact: true }).click()
   await controls.getByText('已人工核对', { exact: true }).waitFor()
   centralPage.once('dialog', (dialog) => dialog.accept())
-  await controls.getByRole('button', { name: '中断任务' }).click()
+  const centralStop = controls.getByRole('button', { name: '停止当前任务', exact: true })
+  await centralStop.waitFor()
+  assert.ok(
+    await centralStop.evaluate(
+      (el) =>
+        el.getBoundingClientRect().top >=
+        el.parentElement.querySelector('.send').getBoundingClientRect().bottom - 1,
+    ),
+  )
+  await centralStop.click()
   await controls.getByRole('button', { name: '发送', exact: true }).waitFor()
   assert.deepEqual(
     centralWrites.map((w) => [w.name, w.action]),

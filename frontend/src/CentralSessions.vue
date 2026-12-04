@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError, request } from './api'
 import ChatItem from './ChatItem.vue'
 import CentralControls from './CentralControls.vue'
+import WorkingIndicator from './WorkingIndicator.vue'
 import CentralStatusBar from './CentralStatusBar.vue'
 import { recentInputs, extendInputs } from './composerHistory'
 import CentralInteractions from './CentralInteractions.vue'
@@ -1722,6 +1723,15 @@ onBeforeUnmount(() => {
                 :cached-count="turn.cachedActivityCount"
               />
             </template>
+            <WorkingIndicator
+              v-if="!archived && selected.thread.status === 'active' && selected.thread.activeTurnId"
+              :key="selected.thread.activeTurnId"
+              :started-at="
+                selected.thread.activeTurnStartedAt ??
+                history?.turns.find((turn) => turn.id === selected?.thread.activeTurnId)?.startedAt
+              "
+              :can-interrupt="selected.thread.attached && !selected.thread.pendingUncertain"
+            />
             <div v-for="item in optimistic" :key="item.id" class="outgoing-message">
               <ChatItem
                 :item="{ id: item.id, text: item.text, startedAtMs: item.startedAtMs, type: 'userMessage' }"

@@ -2430,6 +2430,17 @@
             ],
             "title": "Activeturnid"
           },
+          "activeTurnStartedAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activeturnstartedat"
+          },
           "actualModel": {
             "anyOf": [
               {
@@ -2734,6 +2745,17 @@
               }
             ],
             "title": "Activeturnid"
+          },
+          "activeTurnStartedAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activeturnstartedat"
           },
           "actualModel": {
             "anyOf": [

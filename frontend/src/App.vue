@@ -2,6 +2,8 @@
 import RememberLogin from './RememberLogin.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import PendingCard from './PendingCard.vue'
+import WorkingIndicator from './WorkingIndicator.vue'
+import { interruptShortcut } from './interruptShortcut'
 import InteractionPanel from './InteractionPanel.vue'
 import { focusPendingAction } from './interactionFocus'
 import ToolRail, { type RailAction } from './ToolRail.vue'
@@ -853,6 +855,19 @@ const canSend = computed(() =>
     !selectedCold.value &&
     !sending.value &&
     (current.value.status === 'idle' || (current.value.status === 'active' && current.value.activeTurnId)),
+  ),
+)
+const interrupting = ref(false)
+const canInterrupt = computed(() =>
+  Boolean(
+    !selectedCold.value &&
+    current.value?.status === 'active' &&
+    current.value.activeTurnId &&
+    !current.value.pendingUncertain &&
+    permitted('message') &&
+    state.value.connected &&
+    !linkRecovering.value &&
+    !interrupting.value,
   ),
 )
 const canDraft = computed(() =>
@@ -2155,13 +2170,16 @@ async function answerFor(id: string, key: string, response: Answer) {
 }
 async function interrupt() {
   const t = current.value
-  if (!permitted('message') || !t?.activeTurnId || !window.confirm('确认中断当前正在执行的任务？')) return
+  if (!canInterrupt.value || !t?.activeTurnId || !window.confirm('确认中断当前正在执行的任务？')) return
+  interrupting.value = true
   error.value = ''
   try {
     await api(`/api/v1/threads/${encodeURIComponent(t.id)}/interrupt`, { expectedTurnId: t.activeTurnId })
     scheduleRefresh()
   } catch (e) {
     error.value = (e as Error).message
+  } finally {
+    interrupting.value = false
   }
 }
 function composerKey(e: KeyboardEvent) {
@@ -2488,6 +2506,14 @@ function escapeKey(event: KeyboardEvent) {
   ) {
     closeListSearch()
     event.preventDefault()
+  } else if (
+    chatVisible.value &&
+    !messageSearchOpen.value &&
+    canInterrupt.value &&
+    interruptShortcut(event, '.chat')
+  ) {
+    event.preventDefault()
+    void interrupt()
   }
 }
 // On mobile the on-screen keyboard can shrink AND pan the visual viewport
@@ -3329,8 +3355,6 @@ function queuedDone(text: string) {
             @click="showInfo = !showInfo"
           >
             详情</button
-          ><button v-if="!selectedCold && current?.activeTurnId" class="outline stop" @click="interrupt">
-            中断</button
           ><button
             v-if="current"
             class="header-more"
@@ -3480,18 +3504,22 @@ function queuedDone(text: string) {
                   :summary="readingMode === 'summary'"
                   :cached-count="block.turn.cachedActivityCount"
                 />
-                <div v-if="block.last && block.turn.status === 'inProgress'" class="working">
-                  <span class="processing-dot" aria-hidden="true"></span> Codex 正在处理…
-                </div>
                 <div
-                  v-else-if="
-                    block.last && (block.turn.status === 'interrupted' || block.turn.status === 'failed')
-                  "
+                  v-if="block.last && (block.turn.status === 'interrupted' || block.turn.status === 'failed')"
                   class="turn-ended"
                 >
                   {{ block.turn.status === 'interrupted' ? '本轮任务已中断' : '本轮任务失败' }}
                 </div>
               </TranscriptBlock>
+              <WorkingIndicator
+                v-if="!selectedCold && current.status === 'active' && current.activeTurnId"
+                :key="current.activeTurnId"
+                :started-at="
+                  current.activeTurnStartedAt ??
+                  visibleTurns.find((turn) => turn.id === current?.activeTurnId)?.startedAt
+                "
+                :can-interrupt="canInterrupt"
+              />
               <div v-for="item in currentOutgoing" :key="item.id" class="outgoing-message">
                 <ChatItem
                   :item="{ id: item.id, text: item.text, startedAtMs: item.startedAtMs, type: 'userMessage' }"
@@ -3621,6 +3649,19 @@ function queuedDone(text: string) {
                 @click="send()"
               >
                 {{ current.status === 'active' ? '补充' : '发送' }}
+              </button>
+            </template>
+            <template #stop>
+              <button
+                v-if="current.status === 'active' && current.activeTurnId && permitted('message')"
+                type="button"
+                class="outline composer-stop"
+                :disabled="!canInterrupt"
+                aria-label="停止当前任务"
+                title="停止当前任务（Esc）"
+                @click="interrupt"
+              >
+                ■ 停止
               </button>
             </template>
           </ComposerInput>

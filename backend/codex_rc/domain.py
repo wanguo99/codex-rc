@@ -461,6 +461,17 @@ class ThreadState:
         status = m.get("status") or {"type": "notLoaded"}
         flags = status.get("activeFlags", [])
         blocking_attention = bool(self.pending or flags or self.pending_uncertain)
+        active_started_at = (
+            self.turns.get(self.active_turn, {}).get("startedAt") if self.active_turn else None
+        )
+        if (
+            status.get("type") != "active"
+            or type(active_started_at) not in (int, float)
+            or not math.isfinite(active_started_at)
+            or active_started_at <= 0
+        ):
+            active_started_at = None
+
         last_message = None
         last_message_at = None
         last_agent_version = None
@@ -520,6 +531,7 @@ class ThreadState:
             "attached": self.attached,
             "attachNote": self.attach_note,
             "activeTurnId": self.active_turn,
+            "activeTurnStartedAt": active_started_at,
             "canSend": m.get("canAcceptDirectInput") is True,
         }
 
