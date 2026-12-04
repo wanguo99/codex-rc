@@ -12,6 +12,7 @@ const props = defineProps<{
   title: string
   environment: string
   automatic: boolean
+  inline?: boolean
   revision: number
   complete: boolean
   connected: boolean
@@ -74,7 +75,7 @@ async function load() {
       emit('close')
       return
     }
-    if (!props.automatic && document.activeElement === panel.value?.element) {
+    if (!props.automatic && !props.inline && document.activeElement === panel.value?.element) {
       await nextTick()
       if (active) focusPendingAction(panel.value?.element ?? null)
     }
@@ -121,7 +122,7 @@ watch(
   },
 )
 onMounted(async () => {
-  if (!props.automatic) {
+  if (!props.automatic && !props.inline) {
     await nextTick()
     panel.value?.element?.focus({ preventScroll: true })
   }
@@ -138,6 +139,7 @@ onBeforeUnmount(() => {
   <InteractionPanel
     ref="panel"
     :automatic="automatic"
+    :dock="!inline"
     title="待处理交互"
     :subtitle="[environment, title].filter(Boolean).join(' · ')"
     close-label="关闭待处理交互"

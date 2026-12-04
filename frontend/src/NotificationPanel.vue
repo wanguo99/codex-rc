@@ -2,8 +2,10 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { request, type ApiSchema } from './api'
 import type { ThreadSummary } from './types'
-const props = defineProps<{ threads: ThreadSummary[] }>()
+import { useDialogFocus } from './dialogFocus'
+const props = defineProps<{ threads: Pick<ThreadSummary, 'id' | 'title'>[] }>()
 const emit = defineEmits<{ close: [] }>()
+const { dialog, trap } = useDialogFocus()
 type PushStatus = ApiSchema<'PushStatusResponse'>
 const status = ref<PushStatus | null>(null),
   paused = ref(false),
@@ -90,7 +92,15 @@ onMounted(refresh)
 </script>
 <template>
   <div class="modal-scrim" @click.self="emit('close')">
-    <section class="dialog" role="dialog" aria-modal="true" aria-label="通知设置">
+    <section
+      ref="dialog"
+      class="dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-label="通知设置"
+      @keydown="trap"
+      @keydown.esc.stop="!busy && emit('close')"
+    >
       <header class="dialog-header">
         <div>
           <p class="eyebrow">NOTIFICATIONS</p>

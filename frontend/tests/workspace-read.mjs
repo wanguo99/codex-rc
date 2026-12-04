@@ -31,6 +31,10 @@ try {
       serviceWorkers: 'block',
       permissions: ['clipboard-read', 'clipboard-write'],
       viewport: { width: 1280, height: 800 },
+      colorScheme: 'light',
+    })
+    await page.addInitScript(() => {
+      localStorage.setItem('codex-rc.appearance.v1', JSON.stringify({ theme: 'light', width: 372 }))
     })
     let authenticated = false
     let mustChangePassword = true
@@ -237,6 +241,15 @@ try {
         return
       } else if (mode === 'local' && path === api + '/devices') {
         json = { currentDeviceId: 'fixture-device', items: [] }
+      } else if (path === api + '/push') {
+        assert.equal(req.method(), 'GET')
+        json = {
+          available: false,
+          publicKey: null,
+          mutedThreads: [],
+          paused: false,
+          subscribed: false,
+        }
       } else if (path === api + '/workspaces') {
         json = {
           items: [{ id: 'allowed-dir', name: 'local-project', cwd: '/fixture/local-project' }],
@@ -916,6 +929,32 @@ try {
       await page.getByRole('dialog', { name: '设备授权', exact: true }).getByTitle('关闭').click()
     }
     await rail.getByRole('button', { name: '收起侧栏', exact: true }).click()
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'light')
+    assert.equal(await page.locator('.reader-list').evaluate((node) => node.offsetWidth), 372)
+    const appearance = page.getByRole('dialog', { name: '界面设置', exact: true })
+    const editAppearance = () => rail.getByRole('button', { name: '界面设置', exact: true }).click()
+    const saveAppearance = () => appearance.getByRole('button', { name: '保存设置', exact: true }).click()
+    await editAppearance()
+    await appearance.getByLabel('主题', { exact: true }).selectOption('dark')
+    await appearance.getByLabel('默认阅读模式', { exact: true }).selectOption('summary')
+    await appearance.getByLabel('待处理交互', { exact: true }).selectOption('false')
+    await saveAppearance()
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
+    assert.equal(await initialBanner.count(), 0)
+    await page.locator('.reader-row').filter({ hasText: '项目 B' }).click()
+    const inlineRequest = page.getByRole('group', { name: '待处理交互', exact: true })
+    await inlineRequest.getByText('合成审批', { exact: true }).waitFor()
+    assert.equal(interactionWrites.length, 0)
+    await editAppearance()
+    await appearance.getByLabel('待处理交互', { exact: true }).selectOption('true')
+    await saveAppearance()
+    await inlineRequest.waitFor({ state: 'detached' })
+    await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
+    await rail.getByRole('button', { name: '通知设置', exact: true }).click()
+    const notifications = page.getByRole('dialog', { name: mode === 'local' ? '通知设置' : '中心通知设置' })
+    await notifications.getByText(/尚未配置/).waitFor()
+    assert.equal(await notifications.getByRole('button', { name: '启用后台通知' }).count(), 0)
+    await notifications.getByRole('button', { name: '关闭通知设置', exact: true }).click()
 
     assert.equal(
       await page
@@ -942,6 +981,7 @@ try {
     await page.locator('.reader-row').filter({ hasText: '历史项目' }).waitFor()
     await page.getByLabel('会话状态', { exact: true }).selectOption('all')
     await page.setViewportSize({ width: 390, height: 800 })
+    await page.getByRole('button', { name: '会话列表', exact: true }).click()
     await accountMenu.click()
     await page.getByRole('menuitem', { name: '用户资料', exact: true }).click()
     await profile.getByRole('button', { name: '关闭用户资料', exact: true }).click()
@@ -969,6 +1009,10 @@ try {
     await page.locator('.tool-item summary').click()
     await page.getByText('完整合成输出', { exact: true }).waitFor()
     await page.getByRole('button', { name: /收起执行记录/ }).click()
+    await page
+      .getByText(/缓存执行项|有执行活动，详情按需读取/)
+      .first()
+      .waitFor()
     await page.locator('.reader-transcript').evaluate((element) => {
       element.scrollTop = element.scrollHeight
     })
@@ -1000,6 +1044,33 @@ try {
     assert.equal(await composer.inputValue(), '历史输入 A')
     await page.getByRole('button', { name: '下一条历史输入', exact: true }).click()
     assert.equal(await composer.inputValue(), '测试草稿 A')
+    await page.setViewportSize({ width: 320, height: 460 })
+    await page.waitForFunction(
+      () => Math.abs(document.querySelector('.unified-reader').clientHeight - 460) < 2,
+    )
+    const editorBounds = await composer.boundingBox()
+    assert.ok(
+      editorBounds &&
+        editorBounds.x >= 0 &&
+        editorBounds.x + editorBounds.width <= 320 &&
+        editorBounds.y + editorBounds.height <= 460,
+    )
+    const chatGeometry = () =>
+      page
+        .locator('.reader-transcript')
+        .evaluate(({ clientHeight, scrollTop }) => ({ clientHeight, scrollTop }))
+    const settleLayout = () =>
+      page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      )
+    await composer.fill('合成长草稿，检查窄屏滚动稳定性。\n'.repeat(80))
+    await composer.press('End')
+    await settleLayout()
+    const stable = await chatGeometry()
+    await composer.press('x')
+    await settleLayout()
+    assert.deepEqual(await chatGeometry(), stable)
+    await composer.fill('测试草稿 A')
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.locator('.reader-row').filter({ hasText: '项目 B' }).click()
     await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
@@ -1062,6 +1133,7 @@ try {
     await page.getByRole('dialog').waitFor({ state: 'detached' })
     assert.equal(preferences[target].data.tags[0].label, '测试标签')
     await page.reload()
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
     await page.getByRole('button', { name: '取消置顶 项目 A', exact: true }).waitFor()
     await page.getByRole('button', { name: '常用提示词', exact: true }).click()
     await promptDialog.getByRole('button', { name: '新账号收藏', exact: true }).waitFor()
@@ -1477,8 +1549,9 @@ try {
       })
     await page.getByRole('button', { name: '置顶 空白会话 1', exact: true }).click()
     await page.getByRole('button', { name: '取消置顶 空白会话 1', exact: true }).waitFor()
-    await managementButton('空白会话 1').click()
     await page.setViewportSize({ width: 390, height: 760 })
+    await page.getByRole('button', { name: '会话列表', exact: true }).click()
+    await managementButton('空白会话 1').click()
     const bounds = await menu.boundingBox()
     assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390)
     await menu.getByRole('button', { name: '复制会话 ID', exact: true }).click()
@@ -1502,7 +1575,9 @@ try {
     const archive = page.getByRole('dialog', { name: '归档会话', exact: true })
     await archive.getByRole('button', { name: '归档会话', exact: true }).click()
     await managementButton('合成重命名').waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: '对话', exact: true }).click()
     await page.getByRole('heading', { name: '历史项目', exact: true }).waitFor()
+    await page.getByRole('button', { name: '会话列表', exact: true }).click()
     await page.getByLabel('会话状态', { exact: true }).selectOption('archived')
     await managementButton('合成重命名').click()
     assert.equal(await menu.getByRole('button', { name: '复制终端恢复命令', exact: true }).count(), 0)
@@ -1513,7 +1588,7 @@ try {
     await page.getByLabel('会话状态', { exact: true }).selectOption('all')
     await page.getByRole('button', { name: '取消置顶 合成重命名', exact: true }).waitFor()
     await page.locator('.reader-entry .reader-row').filter({ hasText: '合成重命名' }).click()
-    await managementButton('合成重命名').click()
+    await page.getByRole('button', { name: '管理当前会话', exact: true }).click()
     await menu.getByRole('button', { name: '永久删除', exact: true }).click()
     const remove = page.getByRole('dialog', { name: '永久删除会话', exact: true })
     await remove.getByRole('button', { name: '确认删除', exact: true }).waitFor()
@@ -1525,6 +1600,7 @@ try {
     await menu.getByRole('button', { name: '永久删除', exact: true }).click()
     await remove.getByRole('button', { name: '确认删除', exact: true }).click()
     await managementButton('合成重命名').waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: '对话', exact: true }).click()
     await page.getByText('选择会话查看最近消息', { exact: true }).waitFor()
     assert.deepEqual(
       lifecycleWrites.slice(3).map((item) => item.action),
@@ -1622,6 +1698,7 @@ try {
     await page.getByLabel('用户名', { exact: true }).fill('fixture')
     await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture')
     await page.getByRole('button', { name: '登录', exact: true }).click()
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
     if (mode === 'central') {
       await page.getByText('尚未登记运行环境', { exact: true }).waitFor()
       assert.equal(await page.locator('.reader-entry').count(), 0)

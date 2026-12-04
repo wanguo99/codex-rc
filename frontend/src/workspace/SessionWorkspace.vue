@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import type { WorkspaceReader, PendingIndexSnapshot, WorkspaceEvent } from '../adapters/ports'
 import type { CatalogPage, EnvironmentCatalogResult, EnvironmentSummary } from '../domain/environment'
 import {
@@ -30,7 +30,7 @@ import { useCommands } from './commandStore'
 import { useSessionDrafts } from './draftsStore'
 import { recentInputs, extendInputs } from '../composerHistory'
 import { ApiError } from '../api'
-import { filterAndSortRows, sections, type Filter } from '../domain/catalog'
+import { filterAndSortRows, sections, sectionKey, type Filter, type Section } from '../domain/catalog'
 import { SORT_OPTIONS, type SortMode } from '../sessionSorting'
 import GroupHeader from '../GroupHeader.vue'
 import TagDots from '../TagDots.vue'
@@ -61,6 +61,12 @@ import { findMessages, messageKey } from '../messageSearch'
 import OperationHistoryPanel from './OperationHistoryPanel.vue'
 import type { OperationHistoryItem, OperationHistoryQuery } from '../domain/operation'
 import ToolRail, { type RailAction } from '../ToolRail.vue'
+import AppearancePanel from '../AppearancePanel.vue'
+import NotificationPanel from '../NotificationPanel.vue'
+import CentralNotificationPanel from '../CentralNotificationPanel.vue'
+import { collapseKey, directoryId } from '../sessionGroups'
+import { useWorkspaceAppearance } from './appearanceStore'
+import type { Appearance } from '../appearance'
 
 const props = defineProps<{
   adapter: WorkspaceReader
@@ -72,19 +78,40 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ expired: []; devices: [] }>()
 defineSlots<{ account(props: { variant: 'rail' | 'header'; expanded: boolean }): unknown }>()
+const { appearance, collapsed } = useWorkspaceAppearance(props.identity)
+const appearanceOpen = ref(false)
+const notificationsOpen = ref(false)
+const toolsOpen = computed(() => appearanceOpen.value || notificationsOpen.value)
+function saveWorkspaceAppearance(value: Appearance) {
+  appearance.value = value
+  appearanceOpen.value = false
+}
 const narrow = window.matchMedia('(max-width: 640px)')
 const mobile = ref(narrow.matches)
-const railExpanded = ref(false)
+const mobileChat = ref(false)
+const usableHeight = ref(0)
+const usableTop = ref(0)
+let viewportFrame = 0
 function updateViewport() {
   mobile.value = narrow.matches
+  if (viewportFrame) return
+  viewportFrame = requestAnimationFrame(() => {
+    viewportFrame = 0
+    const viewport = window.visualViewport
+    const fit = viewport && Math.abs(viewport.scale - 1) < 0.01
+    usableHeight.value = mobile.value && fit ? Math.round(viewport.height) : 0
+    usableTop.value = mobile.value && fit ? Math.max(0, Math.round(viewport.offsetTop)) : 0
+  })
 }
 function navigate(action: RailAction) {
   switch (action) {
     case 'sessions':
       filter.value = 'all'
+      mobileChat.value = false
       break
     case 'attention':
       filter.value = 'attention'
+      mobileChat.value = false
       break
     case 'create':
       if (!lifecycleBusy.value && !batchBusy.value) creationOpen.value = true
@@ -94,6 +121,12 @@ function navigate(action: RailAction) {
       break
     case 'operations':
       openOperationHistory()
+      break
+    case 'appearance':
+      appearanceOpen.value = true
+      break
+    case 'notifications':
+      notificationsOpen.value = true
       break
   }
 }
@@ -105,9 +138,35 @@ const search = ref('')
 const query = ref('')
 const filter = ref<Filter>('all')
 const targetFilter = ref('')
-const view = ref<'flat' | 'directory'>('flat')
-const sort = ref<SortMode>('recent')
-const collapsed = ref(new Set<string>())
+const sort = computed<SortMode>({
+  get: () =>
+    appearance.value.sessionSort === 'manual' && !selectedEnvironment.value
+      ? appearance.value.sessionLayout === 'directory'
+        ? 'directory'
+        : 'recent'
+      : appearance.value.sessionSort,
+  set: (value) => (appearance.value.sessionSort = value),
+})
+const view = computed<Appearance['sessionLayout']>({
+  get: () => appearance.value.sessionLayout,
+  set: (value) => {
+    appearance.value.sessionLayout = value
+    if (appearance.value.sessionSort === 'recent' || appearance.value.sessionSort === 'directory')
+      sort.value = value === 'directory' ? 'directory' : 'recent'
+  },
+})
+function sectionFoldKeys(group: Section<unknown>) {
+  const key = sectionKey(group.id)
+  return props.identity.mode === 'local' ? [key, collapseKey(directoryId(group.cwd))] : [key]
+}
+function isCollapsed(group: Section<unknown>) {
+  return sectionFoldKeys(group).some((key) => collapsed.value.has(key))
+}
+function toggleSection(group: Section<unknown>) {
+  const keys = sectionFoldKeys(group)
+  if (keys.some((key) => collapsed.value.has(key))) for (const key of keys) collapsed.value.delete(key)
+  else collapsed.value.add(keys[0])
+}
 const list = ref<HTMLElement | null>(null)
 const pageCounts = new Map<string, number>()
 const inputTimes = new Map<string, number>()
@@ -550,7 +609,9 @@ function loadInputHistory(initial: readonly string[], signal: AbortSignal) {
   )
 }
 const blocks = computed(() => transcriptBlocks(transcript.value?.turns ?? []))
-const virtualize = computed(() => recordCount(transcript.value?.turns ?? []) > VIRTUALIZE_AFTER)
+const virtualize = computed(
+  () => !appearance.value.renderAllMessages && recordCount(transcript.value?.turns ?? []) > VIRTUALIZE_AFTER,
+)
 let active = true
 let refreshScope: AbortController | undefined
 let refreshTimer: number | undefined
@@ -890,7 +951,7 @@ function batchDisabled(row: Row) {
 }
 const batchCandidates = computed(() =>
   groups.value
-    .flatMap((group) => (view.value === 'directory' && collapsed.value.has(group.id) ? [] : group.rows))
+    .flatMap((group) => (view.value === 'directory' && isCollapsed(group) ? [] : group.rows))
     .filter((row) => eligibleForBatch(row, batchAction.value)),
 )
 const batchTarget = computed(
@@ -1117,10 +1178,6 @@ watch(batchAction, () => {
 })
 watch(targetFilter, () => {
   tagFilter.value = ''
-  if (!selectedEnvironment.value && sort.value === 'manual') sort.value = 'recent'
-})
-watch(view, (mode) => {
-  sort.value = mode === 'directory' ? 'directory' : 'recent'
 })
 const current = computed(() =>
   refs.value.find(
@@ -1195,7 +1252,8 @@ const visiblePending = computed(() =>
   ),
 )
 const interactionSelection = ref<{ scope: SessionRef; automatic: boolean } | null>(null)
-const presented = new Set<string>()
+const presented = reactive(new Set<string>())
+const inlineTarget = ref<HTMLElement | null>(null)
 type PendingRow = (typeof visiblePending.value)[number]
 const pendingIdentity = (row: PendingRow, request: string) =>
   JSON.stringify([row.target, row.epoch, row.threadId, request])
@@ -1204,14 +1262,30 @@ const currentInteraction = computed(() =>
     ? visiblePending.value.find((item) => rowKey(item) === rowKey(interactionSelection.value!.scope))
     : undefined,
 )
+const dockInteractions = computed(() => appearance.value.autoInteractionPopup)
+watch(dockInteractions, () => presented.clear())
+const activeInteraction = computed(() => {
+  if (dockInteractions.value) return currentInteraction.value
+  if (archived.value || !selected.value) return undefined
+  return visiblePending.value.find(
+    (row) =>
+      rowKey(row) === rowKey(selected.value!) &&
+      row.pendingKeys.some((key) => !presented.has(pendingIdentity(row, key))),
+  )
+})
 function chooseInteraction(row: PendingRow, automatic = false) {
+  if (!dockInteractions.value) {
+    for (const request of row.pendingKeys) presented.delete(pendingIdentity(row, request))
+    void open(row)
+    return
+  }
   interactionSelection.value = {
     scope: { target: row.target, epoch: row.epoch, threadId: row.threadId },
     automatic,
   }
 }
 function closeInteraction() {
-  const row = currentInteraction.value
+  const row = activeInteraction.value
   if (row) for (const request of row.pendingKeys) presented.add(pendingIdentity(row, request))
   interactionSelection.value = null
   schedule()
@@ -1224,11 +1298,11 @@ function interactionConnected(row: SessionRef) {
     (!versions.value || versions.value[row.target]?.epoch === row.epoch)
   )
 }
-watch(visiblePending, (rows) => {
+watch([visiblePending, dockInteractions], ([rows, dock]) => {
   const live = new Set(rows.flatMap((row) => row.pendingKeys.map((request) => pendingIdentity(row, request))))
   for (const key of presented) if (!live.has(key)) presented.delete(key)
-  if (interactionSelection.value && !currentInteraction.value) interactionSelection.value = null
-  if (!interactionSelection.value) {
+  if (!dock || (interactionSelection.value && !currentInteraction.value)) interactionSelection.value = null
+  if (dock && !interactionSelection.value) {
     const next = rows.find(
       (row) =>
         row.complete && row.pendingKeys.some((request) => !presented.has(pendingIdentity(row, request))),
@@ -1271,8 +1345,12 @@ function report(e: unknown) {
   else error.value = (e as Error).message
 }
 function open(ref: SessionRef, keep = false) {
+  if (!keep) mobileChat.value = true
   return reader.load(ref, keep ? 'latest' : 'open')
 }
+watch(selected, (scope) => {
+  if (!scope) mobileChat.value = false
+})
 function markSeen(ref: SessionRef) {
   const row = currentRow(ref)
   if (
@@ -1525,6 +1603,10 @@ function event(event: WorkspaceEvent) {
 }
 onMounted(() => {
   narrow.addEventListener('change', updateViewport)
+  window.addEventListener('resize', updateViewport)
+  window.visualViewport?.addEventListener('resize', updateViewport)
+  window.visualViewport?.addEventListener('scroll', updateViewport)
+  updateViewport()
   unsubscribe = props.adapter.subscribe(props.identity, event)
   void refresh()
   interval = window.setInterval(() => {
@@ -1536,6 +1618,10 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   narrow.removeEventListener('change', updateViewport)
+  window.removeEventListener('resize', updateViewport)
+  window.visualViewport?.removeEventListener('resize', updateViewport)
+  window.visualViewport?.removeEventListener('scroll', updateViewport)
+  cancelAnimationFrame(viewportFrame)
   active = false
   refreshScope?.abort()
   usage.prune([])
@@ -1546,9 +1632,20 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <main class="unified-reader">
-    <header v-if="mobile" class="reader-app-header" :inert="lifecycleModal">
+  <main
+    class="unified-reader"
+    :style="{
+      '--reader-list-width': appearance.width + 'px',
+      '--reader-height': usableHeight ? usableHeight + 'px' : '100dvh',
+      '--reader-top': usableTop + 'px',
+    }"
+  >
+    <header v-if="mobile" class="reader-app-header" :inert="lifecycleModal || toolsOpen">
       <strong>Codex RC</strong>
+      <slot name="account" variant="header" :expanded="false" />
+      <button class="outline" @click="mobileChat = !mobileChat">
+        {{ mobileChat ? '会话列表' : '对话' }}
+      </button>
       <button
         v-if="createTargets.length"
         class="outline"
@@ -1558,12 +1655,13 @@ onBeforeUnmount(() => {
         新建会话
       </button>
       <button v-if="operationTargets.length" class="outline" @click="openOperationHistory">近期操作</button>
-      <slot name="account" variant="header" :expanded="false" />
+      <button class="outline" aria-label="通知设置" @click="navigate('notifications')">通知</button>
+      <button class="outline" aria-label="界面设置" @click="navigate('appearance')">设置</button>
     </header>
-    <div class="reader-columns" :class="{ 'reader-has-rail': !mobile }" :inert="lifecycleModal">
+    <div class="reader-columns" :class="{ 'reader-has-rail': !mobile }" :inert="lifecycleModal || toolsOpen">
       <ToolRail
         v-if="!mobile"
-        :expanded="railExpanded"
+        :expanded="appearance.railExpanded"
         :drawer="false"
         :mobile="false"
         :attention-count="visiblePending.length"
@@ -1575,14 +1673,14 @@ onBeforeUnmount(() => {
         :preference-notice="''"
         :attention-active="filter === 'attention'"
         :show-operations="!!operationTargets.length"
-        :show-notifications="false"
-        :show-appearance="false"
-        @toggle="railExpanded = !railExpanded"
+        @toggle="appearance.railExpanded = !appearance.railExpanded"
         @action="navigate"
       >
-        <template #account><slot name="account" variant="rail" :expanded="railExpanded" /></template>
+        <template #account
+          ><slot name="account" variant="rail" :expanded="appearance.railExpanded"
+        /></template>
       </ToolRail>
-      <aside ref="list" class="reader-list">
+      <aside v-show="!mobile || !mobileChat" ref="list" class="reader-list">
         <form @submit.prevent="submitSearch">
           <input v-model="search" aria-label="搜索会话" placeholder="搜索会话" /><button class="outline">
             搜索
@@ -1724,12 +1822,12 @@ onBeforeUnmount(() => {
             :path="group.cwd"
             :count="group.rows.length"
             :pending="group.rows.filter((r) => r.thread.needsAttention).length"
-            :collapsed="collapsed.has(group.id)"
+            :collapsed="isCollapsed(group)"
             :selected="group.rows.some((r) => current === r)"
             :foldable="true"
-            @toggle="collapsed.has(group.id) ? collapsed.delete(group.id) : collapsed.add(group.id)"
+            @toggle="toggleSection(group)"
           />
-          <template v-if="view === 'flat' || !collapsed.has(group.id)">
+          <template v-if="view === 'flat' || !isCollapsed(group)">
             <div
               v-for="row in group.rows"
               :key="sessionKey(row.target, row.epoch, row.threadId)"
@@ -1829,7 +1927,7 @@ onBeforeUnmount(() => {
           加载更多会话<span v-if="adapter.environmentLabels"> · {{ label(page.target) }}</span>
         </button>
       </aside>
-      <section class="reader-chat" aria-label="对话">
+      <section v-show="!mobile || mobileChat" class="reader-chat" aria-label="对话">
         <div v-if="statusThread" class="reader-chat-heading">
           <h2>{{ statusThread.title }}</h2>
           <div v-if="current" class="reader-chat-tools">
@@ -1892,6 +1990,7 @@ onBeforeUnmount(() => {
                 :thread-id="selected.threadId"
                 :turn-id="block.turn.id"
                 :connected="currentRowScope(selected)"
+                :summary="appearance.readingMode === 'summary'"
                 :archived="archived"
                 :load-page="activityLoader(selected, block.turn.id)"
                 :load-content="contentLoader(selected, block.turn.id)"
@@ -2027,12 +2126,19 @@ onBeforeUnmount(() => {
             :input-history="[]"
           />
         </div>
+        <div
+          v-if="!dockInteractions && activeInteraction"
+          ref="inlineTarget"
+          class="reader-inline-interaction"
+        />
         <CentralStatusBar
           v-if="selected && !archived && statusThread"
           :key="rowKey(selected)"
           :thread="statusThread"
           :limits="quota.limits"
           :quota-stale="quota.stale"
+          :fields="appearance.statusFields"
+          :connected="currentRowScope(selected)"
           :can-open-settings="!!commands.control.value?.settingsPermitted"
           @settings="settingsRef = selected"
         />
@@ -2143,22 +2249,42 @@ onBeforeUnmount(() => {
       @close="editor = null"
       @save="saveTags"
     />
-    <InteractionCenter
-      v-if="interactionSelection && currentInteraction"
-      :key="rowKey(interactionSelection.scope) + ':' + interactionSelection.automatic"
-      :scope="interactionSelection.scope"
-      :title="currentInteraction.title"
-      :environment="adapter.environmentLabels ? label(currentInteraction.target) : ''"
-      :automatic="interactionSelection.automatic"
-      :revision="versions?.[currentInteraction.target]?.revision ?? 0"
-      :complete="currentInteraction.complete"
-      :connected="interactionConnected(currentInteraction)"
-      :busy="commandBusy"
-      :adapter="adapter"
-      :inspect="commands.inspectInteractions"
-      :respond="commands.respond"
-      @close="closeInteraction"
+    <Teleport
+      v-if="activeInteraction && (dockInteractions || inlineTarget)"
+      :to="inlineTarget ?? 'body'"
+      :disabled="dockInteractions"
+    >
+      <InteractionCenter
+        :key="rowKey(activeInteraction) + ':' + dockInteractions + ':' + interactionSelection?.automatic"
+        :scope="activeInteraction"
+        :title="activeInteraction.title"
+        :environment="adapter.environmentLabels ? label(activeInteraction.target) : ''"
+        :automatic="dockInteractions && !!interactionSelection?.automatic"
+        :inline="!dockInteractions"
+        :revision="versions?.[activeInteraction.target]?.revision ?? 0"
+        :complete="activeInteraction.complete"
+        :connected="interactionConnected(activeInteraction)"
+        :busy="commandBusy"
+        :adapter="adapter"
+        :inspect="commands.inspectInteractions"
+        :respond="commands.respond"
+        @close="closeInteraction"
+      />
+    </Teleport>
+    <AppearancePanel
+      v-if="appearanceOpen"
+      :appearance="appearance"
+      @save="saveWorkspaceAppearance"
+      @close="appearanceOpen = false"
     />
+    <template v-if="notificationsOpen">
+      <CentralNotificationPanel
+        v-if="adapter.environmentLabels"
+        :rows="refs"
+        @close="notificationsOpen = false"
+      />
+      <NotificationPanel v-else :threads="refs.map((row) => row.thread)" @close="notificationsOpen = false" />
+    </template>
     <OperationHistoryPanel
       v-if="recordContext"
       :targets="operationTargets"
@@ -2202,7 +2328,7 @@ onBeforeUnmount(() => {
 </template>
 <style scoped>
 .unified-reader {
-  height: 100dvh;
+  height: var(--reader-height, 100dvh);
   display: flex;
   flex-direction: column;
   background: var(--surface);
@@ -2223,7 +2349,7 @@ onBeforeUnmount(() => {
   grid-template-columns: minmax(220px, 30%) minmax(0, 1fr);
 }
 .reader-has-rail {
-  grid-template-columns: auto minmax(220px, 30%) minmax(0, 1fr);
+  grid-template-columns: auto minmax(220px, min(var(--reader-list-width), 42vw)) minmax(0, 1fr);
 }
 .reader-list {
   padding: 10px;
@@ -2326,9 +2452,24 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border);
   border-radius: 8px;
 }
+.reader-inline-interaction {
+  max-height: 33%;
+  overflow: auto;
+}
 @media (max-width: 640px) {
+  .unified-reader {
+    position: fixed;
+    inset: var(--reader-top, 0px) 0 auto;
+  }
+  .reader-app-header {
+    padding: 6px 8px;
+    justify-content: start;
+  }
+  .reader-app-header strong {
+    margin-right: auto;
+  }
   .reader-columns {
-    grid-template-columns: minmax(100px, 40%) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
   .reader-list,
   .reader-chat {

@@ -28,9 +28,9 @@ export function defaults(): Appearance {
     autoInteractionPopup: true,
   }
 }
-export function loadAppearance(hasManualOrder = false): Appearance {
+export function loadAppearance(hasManualOrder = false, key = KEY): Appearance {
   try {
-    const data = JSON.parse(localStorage.getItem(KEY) || '{}')
+    const data = JSON.parse(localStorage.getItem(key) || '{}')
     return {
       theme: ['system', 'light', 'dark'].includes(data.theme) ? data.theme : 'system',
       width: typeof data.width === 'number' ? Math.max(276, Math.min(480, data.width)) : 348,
@@ -58,10 +58,10 @@ export function loadAppearance(hasManualOrder = false): Appearance {
     return defaults()
   }
 }
-export function saveAppearance(value: Appearance) {
+export function saveAppearance(value: Appearance, key = KEY) {
   try {
     localStorage.setItem(
-      KEY,
+      key,
       JSON.stringify({ ...value, sessionLayoutVersion: LAYOUT_VERSION, sessionSortVersion: 2 }),
     )
   } catch {

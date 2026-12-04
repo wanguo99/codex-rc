@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { defaults, STATUS_FIELDS, type Appearance, type StatusField } from './appearance'
+import { useDialogFocus } from './dialogFocus'
 const props = defineProps<{ appearance: Appearance }>()
 const emit = defineEmits<{ close: []; save: [Appearance] }>()
+const { dialog, trap } = useDialogFocus()
 const value = ref<Appearance>({ ...props.appearance, statusFields: [...props.appearance.statusFields] })
 const labels: Record<StatusField, string> = {
   model: '模型与推理强度',
@@ -27,7 +29,15 @@ function move(key: StatusField, delta: number) {
 </script>
 <template>
   <div class="modal-scrim" @click.self="emit('close')">
-    <section class="dialog" role="dialog" aria-modal="true" aria-label="界面设置">
+    <section
+      ref="dialog"
+      class="dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-label="界面设置"
+      @keydown="trap"
+      @keydown.esc.stop="emit('close')"
+    >
       <header class="dialog-header">
         <div>
           <p class="eyebrow">APPEARANCE</p>
@@ -37,7 +47,7 @@ function move(key: StatusField, delta: number) {
       </header>
       <div class="dialog-body appearance-form">
         <label
-          >主题<select v-model="value.theme">
+          >主题<select v-model="value.theme" aria-label="主题">
             <option value="system">跟随系统</option>
             <option value="light">浅色</option>
             <option value="dark">深色</option>
@@ -64,7 +74,7 @@ function move(key: StatusField, delta: number) {
           待处理请求自动在独立区域显示，不抢焦点、不切换会话；关闭后仍可在会话列表直接处理。
         </p>
         <label
-          >默认阅读模式<select v-model="value.readingMode">
+          >默认阅读模式<select v-model="value.readingMode" aria-label="默认阅读模式">
             <option value="text">文字优先（默认）</option>
             <option value="summary">文字和执行摘要</option>
             <option value="manual">手动查看执行详情</option>
