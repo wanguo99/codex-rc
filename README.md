@@ -286,7 +286,7 @@ npm --prefix frontend run test:browser
 
 浏览器回归使用独立的静态页面服务和模拟 API，不访问真实会话。可以通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定已安装的 Chromium。
 
-过渡期间，另在隔离检出中使用 `VITE_LEGACY_WORKSPACE=1 npm --prefix frontend run build` 构建原入口。`npm --prefix frontend run test:legacy` 运行旧入口回归，可用 `PLAYWRIGHT_BROWSER` 选择 Chromium、Firefox 或 WebKit。
+原入口的回退构建以已验收发布记录为准。验证归档产物时，向 `npm --prefix frontend run test:legacy` 提供 `CODEX_RC_LEGACY_DIST`，指向该产物的 `frontend/dist`。可通过 `PLAYWRIGHT_BROWSER` 选择 Chromium、Firefox 或 WebKit。
 
 2026-12-02 验证记录：
 

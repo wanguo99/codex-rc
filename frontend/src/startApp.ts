@@ -1,8 +1,6 @@
 import { createApp } from 'vue'
 import { DeploymentIncompatible, discoverDeployment } from './adapters/deployment'
 import type { DeploymentMode } from './domain/scope'
-import LocalApp from './App.vue'
-import CentralApp from './CentralApp.vue'
 import './style.css'
 import './theme.css'
 import './workspace-ui.css'
@@ -45,10 +43,6 @@ export async function start() {
     await new Promise<void>((resolve) => setTimeout(resolve, delay))
     delay = Math.min(5000, delay * 2)
   }
-  if (import.meta.env.VITE_LEGACY_WORKSPACE === '1') {
-    createApp(mode === 'central' ? CentralApp : LocalApp).mount('#app')
-  } else {
-    const { default: RcApp } = await import('./app/RcApp.vue')
-    createApp(RcApp, { mode }).mount('#app')
-  }
+  const { default: RcApp } = await import('./app/RcApp.vue')
+  createApp(RcApp, { mode }).mount('#app')
 }

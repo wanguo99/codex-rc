@@ -34,15 +34,5 @@ jobs:
       - run: npm --prefix frontend run format:check
       - run: npm --prefix frontend run test:domain
       - run: npm --prefix frontend run build
-      - run: cd frontend && npx playwright install --with-deps chromium firefox webkit
+      - run: cd frontend && npx playwright install --with-deps chromium
       - run: npm --prefix frontend run test:browser
-      - run: npm --prefix frontend run build
-        env:
-          VITE_LEGACY_WORKSPACE: '1'
-      - run: npm --prefix frontend run test:legacy
-      - run: npm --prefix frontend run test:legacy
-        env:
-          PLAYWRIGHT_BROWSER: firefox
-      - run: npm --prefix frontend run test:legacy
-        env:
-          PLAYWRIGHT_BROWSER: webkit

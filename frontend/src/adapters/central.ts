@@ -70,7 +70,7 @@ function preferenceSnapshot(value: Schema<'PreferenceView'>): PreferenceSnapshot
     },
   }
 }
-export const centralPreferences = {
+const centralPreferences = {
   async readPreferences(scope: EnvironmentScope, signal: AbortSignal) {
     return preferenceSnapshot(
       await get<Schema<'PreferenceView'>>(targetPath(scope.target) + '/preferences', signal),

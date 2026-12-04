@@ -46,18 +46,7 @@
 .mobile-nav {
   display: none;
 }
-@media (min-width: 761px) {
-  .workspace {
-    grid-template-columns: 64px minmax(276px, var(--list-width, 348px)) minmax(0, 1fr);
-  }
-}
 @media (max-width: 760px) {
-  .workspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .workspace:not(.mobile-chat) .rail {
-    display: none;
-  }
   .mobile-nav {
     display: flex;
     justify-content: space-around;
@@ -128,8 +117,6 @@
   background: var(--surface);
   color: var(--text);
 }
-[data-theme='dark'] .workspace,
-[data-theme='dark'] .sessions,
 [data-theme='dark'] .chat,
 [data-theme='dark'] .login-shell {
   background: var(--surface);
@@ -663,10 +650,6 @@
 }
 
 /* Session folders: shared column gutters and compact, distinct control areas. */
-.sessions {
-  --session-control-gutter: 16px;
-  --session-control-height: 36px;
-}
 .fold-all {
   flex: none;
   width: 32px;
@@ -759,10 +742,6 @@
   margin-bottom: 2px;
 }
 @media (max-width: 760px) {
-  .sessions {
-    --session-control-gutter: 12px;
-    --session-control-height: 36px;
-  }
   .group-toolbar {
     margin-bottom: 2px;
     padding: 4px 0 3px;
@@ -780,22 +759,6 @@
 }
 
 /* Responsive, expandable navigation; the conversation and list remain usable. */
-.workspace {
-  --rail-width: 64px;
-}
-.workspace.rail-expanded {
-  --rail-width: 180px;
-}
-@media (min-width: 761px) {
-  .workspace {
-    grid-template-columns:
-      var(--rail-width) minmax(
-        0,
-        clamp(240px, calc(100vw - var(--rail-width) - 310px), var(--list-width, 348px))
-      )
-      minmax(0, 1fr);
-  }
-}
 .mobile-rail-trigger {
   display: none;
 }
@@ -896,26 +859,6 @@
   .list-header .scan-button {
     width: 44px;
     height: 44px;
-  }
-  .sessions .scan-notice.failed {
-    margin: 0 var(--session-control-gutter) 5px;
-  }
-  .workspace.rail-open-mobile .rail-scrim {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 28;
-    background: #10203580;
-  }
-  .workspace.rail-open-mobile .rail.rail-drawer {
-    display: flex;
-    position: fixed;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    z-index: 29;
-    width: min(230px, 83vw);
-    box-shadow: 12px 0 32px #0003;
   }
 }
 
@@ -1018,12 +961,6 @@
 }
 
 /* Search and filters share a height and gutter; labels live inside the selects. */
-.sessions .search {
-  flex: none;
-  height: var(--session-control-height);
-  margin: 0 var(--session-control-gutter) 8px;
-  padding: 0 10px;
-}
 .session-filters {
   display: grid;
   flex: none;
@@ -1155,11 +1092,6 @@
     height: 100%;
     overflow: hidden;
     overscroll-behavior: none;
-  }
-  .rc-mobile-viewport .workspace {
-    position: fixed;
-    inset: var(--app-top, 0px) 0 auto;
-    height: var(--app-height, 100dvh);
   }
   .rc-mobile-viewport .composer .composer-input textarea {
     max-height: min(160px, max(34px, calc(var(--app-height, 100dvh) * 0.3)));

@@ -3,10 +3,14 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { resolve } from 'node:path'
+import { resolve, sep } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
 import axe from 'axe-core'
-const root = fileURLToPath(new URL('../dist/', import.meta.url))
+assert.ok(
+  process.env.CODEX_RC_LEGACY_DIST,
+  'Set CODEX_RC_LEGACY_DIST to the archived original workspace build',
+)
+const root = resolve(process.env.CODEX_RC_LEGACY_DIST) + sep
 let invalidShell = false
 let assetProbes = 0
 const server = createServer(async (req, res) => {

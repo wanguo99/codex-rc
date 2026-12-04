@@ -8,9 +8,10 @@ import CentralIdentityDialog from '../CentralIdentityDialog.vue'
 import EnvironmentEnrollment from '../EnvironmentEnrollment.vue'
 import EnvironmentConnection from '../EnvironmentConnection.vue'
 import { ApiError, bindRecentConfirmation, IdentityConfirmationCancelled, request } from '../api'
-import type { CentralSchema as Schema } from '../centralScope'
+import type { components } from '../generated-central-api'
 import { useDialogFocus } from '../dialogFocus'
 
+type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const props = defineProps<{
   panel: CentralPanel | null
   deviceId: string

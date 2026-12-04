@@ -110,16 +110,6 @@ export function setOperationScope(deviceId?: string) {
     /* malformed storage is ignored */
   }
 }
-export function clearOperations() {
-  const storageKey = key()
-  if (storageKey)
-    try {
-      sessionStorage.removeItem(storageKey)
-    } catch {}
-  operations.clear()
-  scope = null
-  scopeGeneration++
-}
 export function outstandingOperations() {
   return [...operations].map(([path, record]) => ({ path, id: record.id }))
 }

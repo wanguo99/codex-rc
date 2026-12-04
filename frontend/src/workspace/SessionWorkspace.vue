@@ -30,7 +30,7 @@ import type { PromptLibrary } from '../promptLibrary'
 import { useCommands } from './commandStore'
 import { useSessionDrafts } from './draftsStore'
 import { recentInputs, extendInputs } from '../composerHistory'
-import { ApiError } from '../api'
+import { ApiError, confirmReadConnection, READ_CONNECTION_LOST, READ_CONNECTION_RESTORED } from '../api'
 import { filterAndSortRows, sections, sectionKey, type Filter, type Section } from '../domain/catalog'
 import { compareDirectories, SORT_OPTIONS, type SortMode } from '../sessionSorting'
 import GroupHeader from '../GroupHeader.vue'
@@ -224,6 +224,13 @@ const archived = computed(() => filter.value === 'archived')
 const catalogQuery = computed(() => ({ search: query.value, archived: archived.value }))
 const loading = ref(true)
 const refreshing = ref(false)
+const recovering = ref(false)
+function connectionLost() {
+  recovering.value = true
+}
+function connectionRestored() {
+  recovering.value = false
+}
 const environmentLoaded = ref(false)
 const error = ref('')
 const reader = useTranscriptReader(props.adapter, archived, verified, expire, markSeen)
@@ -1674,6 +1681,7 @@ async function refresh() {
     ]
       .filter(Boolean)
       .join(' · ')
+    if (!catalogError && !pageFailures.length) confirmReadConnection()
     const chosen = selected.value
     const notification = requestedNotification
     if (notification && !catalogError && !requested.archived && !requested.search && queryStillCurrent()) {
@@ -1757,6 +1765,8 @@ function event(event: WorkspaceEvent) {
 onMounted(() => {
   narrow.addEventListener('change', updateViewport)
   window.addEventListener('keydown', stopShortcut)
+  window.addEventListener(READ_CONNECTION_LOST, connectionLost)
+  window.addEventListener(READ_CONNECTION_RESTORED, connectionRestored)
   window.addEventListener('resize', updateViewport)
   window.visualViewport?.addEventListener('resize', updateViewport)
   window.visualViewport?.addEventListener('scroll', updateViewport)
@@ -1773,6 +1783,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   narrow.removeEventListener('change', updateViewport)
   window.removeEventListener('keydown', stopShortcut)
+  window.removeEventListener(READ_CONNECTION_LOST, connectionLost)
+  window.removeEventListener(READ_CONNECTION_RESTORED, connectionRestored)
   window.removeEventListener('resize', updateViewport)
   window.visualViewport?.removeEventListener('resize', updateViewport)
   window.visualViewport?.removeEventListener('scroll', updateViewport)
@@ -1822,7 +1834,7 @@ onBeforeUnmount(() => {
         :mobile="false"
         :attention-count="visiblePending.length"
         :connected="environments.some((env) => env.connection === 'online')"
-        :recovering="refreshing && !environmentLoaded"
+        :recovering="recovering || (refreshing && !environmentLoaded)"
         :can-create="!!createTargets.length"
         :can-devices="canDevices"
         :restricted="false"
@@ -1851,6 +1863,7 @@ onBeforeUnmount(() => {
           </button>
         </form>
         <p v-if="scanNotice && !archived" class="muted" role="status">{{ scanNotice }}</p>
+        <p v-if="recovering" class="muted" role="status">连接异常，正在自动重连…</p>
         <div class="reader-filters">
           <select v-model="filter" aria-label="会话状态">
             <option value="all">全部会话</option>

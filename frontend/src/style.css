@@ -218,15 +218,6 @@ pre {
   margin-top: 12px;
   overflow-wrap: anywhere;
 }
-.workspace {
-  height: 100vh;
-  height: 100dvh;
-  height: var(--app-height, 100dvh);
-  display: grid;
-  grid-template-columns: 64px minmax(240px, 310px) minmax(0, 1fr);
-  overflow: hidden;
-  background: var(--panel);
-}
 .rail {
   background: var(--rail);
   display: flex;
@@ -273,14 +264,6 @@ pre {
 .rail-dot {
   box-shadow: 0 0 0 4px #ffffff10;
   margin-bottom: 4px;
-}
-.sessions {
-  display: flex;
-  flex-direction: column;
-  border-right: 1px solid var(--border);
-  min-height: 0;
-  min-width: 0;
-  background: #f8fafc;
 }
 .list-header {
   display: flex;
@@ -919,9 +902,6 @@ pre {
   border-radius: 6px;
 }
 @media (max-width: 760px) {
-  .workspace {
-    grid-template-columns: 52px minmax(0, 1fr);
-  }
   .rail {
     padding-top: 16px;
     gap: 19px;
@@ -937,19 +917,6 @@ pre {
   }
   .chat {
     display: none;
-  }
-  .sessions {
-    border: 0;
-  }
-  .workspace.mobile-chat {
-    grid-template-columns: 1fr;
-  }
-  .workspace.mobile-chat .rail,
-  .workspace.mobile-chat .sessions {
-    display: none;
-  }
-  .workspace.mobile-chat .chat {
-    display: flex;
   }
   .back {
     display: grid;
@@ -1076,12 +1043,6 @@ pre {
   color: #b73348;
 }
 /* Workspace refinement: managed groups, request shortcuts, readable conversation cards. */
-.workspace {
-  grid-template-columns: 64px minmax(276px, 348px) minmax(0, 1fr);
-}
-.sessions {
-  background: #f7f9fc;
-}
 .list-header {
   padding-bottom: 13px;
 }
@@ -1712,12 +1673,6 @@ pre {
   text-overflow: ellipsis;
 }
 @media (max-width: 760px) {
-  .workspace {
-    grid-template-columns: 52px minmax(0, 1fr);
-  }
-  .workspace.mobile-chat {
-    grid-template-columns: 1fr;
-  }
   .list-header {
     padding: 16px 13px 12px;
   }

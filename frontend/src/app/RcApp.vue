@@ -14,6 +14,7 @@ import SessionWorkspace from '../workspace/SessionWorkspace.vue'
 import { usePromptLibrary } from '../promptLibrary'
 import { useDialogFocus } from '../dialogFocus'
 import type { CentralPanel } from './CentralTools.vue'
+import { resetReadConnection } from '../api'
 
 const props = defineProps<{ mode: DeploymentMode }>()
 const adapter: WorkspaceReader = props.mode === 'local' ? new LocalAdapter() : new CentralAdapter()
@@ -131,6 +132,7 @@ async function logout() {
   closeAccount()
   centralPanel.value = null
   notification.value = null
+  resetReadConnection()
   await runAuth(async () => {
     const previous = auth.value
     auth.value = previous
@@ -153,6 +155,7 @@ function expired() {
   closeAccount()
   centralPanel.value = null
   notification.value = null
+  resetReadConnection()
   auth.value = null
   void loadIdentity()
 }

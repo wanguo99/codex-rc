@@ -1,20 +1,8 @@
 /* Shared workspace presentation for Local and Central.
    Geometry and behavior stay with the existing components. */
 
-.workspace,
-.central-shell {
-  background: var(--surface);
-  color: var(--text);
-}
-
 .rail {
   background: var(--rail);
-}
-
-.sessions,
-[data-theme='dark'] .sessions {
-  background: var(--panel);
-  border-inline-end-color: var(--border);
 }
 
 .list-header h2 {
@@ -328,12 +316,6 @@
   color: var(--text);
 }
 
-.catalog-chat {
-  background: var(--surface);
-  border-radius: 9px;
-  padding: 8px;
-}
-
 .catalog-messages {
   padding-inline: max(4px, calc((100% - 820px) / 2));
 }
@@ -383,21 +365,11 @@ select:focus-visible,
     justify-content: center;
     min-width: 30px;
   }
-  .catalog-chat {
-    padding: 3px;
-  }
   .catalog-messages {
     padding-inline: 2px;
   }
   .central-session-workspace .catalog-tools select {
     font-size: 16px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .workspace *,
-  .central-shell * {
-    transition-duration: 0s !important;
   }
 }
 
@@ -412,9 +384,6 @@ select:focus-visible,
   border-radius: 9px;
   background: var(--panel);
   font-size: 12px;
-}
-.sessions .inline-batch-toolbar {
-  margin: 0 var(--session-control-gutter) 6px;
 }
 .central-batch.inline-batch-toolbar {
   position: sticky;

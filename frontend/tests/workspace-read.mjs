@@ -47,6 +47,7 @@ try {
       { mode, legacyOperation },
     )
     let authenticated = false
+    let interruptRead = false
     let mustChangePassword = true
     let omitWestPage = false
     let westUnavailable = false
@@ -209,6 +210,10 @@ try {
         path = url.pathname
       if (req.method() !== 'GET' && !path.endsWith('/scan')) writes.push(path)
       else reads.push(path)
+      if (interruptRead && path === api + '/auth/session') {
+        await route.fulfill({ status: 502, body: 'Synthetic gateway interruption' })
+        return
+      }
       let json
       if (path === '/api/deployment') json = { mode, apiVersion: mode === 'local' ? 1 : 2, stage: 'fixture' }
       else if (path === api + '/auth/session') {
@@ -1844,6 +1849,14 @@ try {
     await pendingRecord.getByText('结果未知 · 已人工核对', { exact: true }).waitFor()
     assert.equal(lifecycleWrites.length, mode === 'central' ? 10 : 12)
     await globalOperations.getByRole('button', { name: '关闭操作记录', exact: true }).click()
+    interruptRead = true
+    state.revision++
+    versions.west.revision++
+    publish()
+    const recovery = page.getByText('连接异常，正在自动重连…', { exact: true })
+    await recovery.waitFor()
+    interruptRead = false
+    await recovery.waitFor({ state: 'detached' })
     await accountMenu.click()
     await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
