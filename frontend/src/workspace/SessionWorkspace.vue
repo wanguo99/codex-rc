@@ -60,6 +60,8 @@ const tagFilter = ref('')
 const batchMode = ref(false)
 const batch = ref(new Set<string>())
 const batchAction = ref<PreferenceBatchAction>('pin')
+const batchTag = ref('')
+const dragged = ref<SessionRef | null>(null)
 const editor = ref<{ row: SessionRef; version: string } | null>(null)
 const preferenceError = ref('')
 const archived = computed(() => filter.value === 'archived')
@@ -171,6 +173,11 @@ function toggleBatch(row: Row) {
   else batch.value.add(rowKey(row))
 }
 const batchRows = computed(() => refs.value.filter((row) => batch.value.has(rowKey(row))))
+const availableBatchTags = computed(() => (batchRows.value.length ? prefs.data(batchRows.value[0]).tags : []))
+const needsBatchTag = computed(() => batchAction.value === 'tag-add' || batchAction.value === 'tag-remove')
+watch(availableBatchTags, (tags) => {
+  if (!tags.some((tag) => tag.id === batchTag.value)) batchTag.value = ''
+})
 async function commitBatch() {
   const rows = batchRows.value
   if (!rows.length || rows.some((row) => scopeKey(row) !== scopeKey(rows[0]))) return
@@ -180,6 +187,7 @@ async function commitBatch() {
         { ...data, collapsed: [] },
         rows.map((row) => row.thread),
         batchAction.value,
+        batchTag.value,
       )
       const { collapsed: _, ...updated } = result
       Object.assign(data, updated)
@@ -187,11 +195,21 @@ async function commitBatch() {
   )
     batch.value.clear()
 }
-function move(row: Row, offset: number) {
+function reorderable(row: Row) {
+  return (
+    !!selectedEnvironment.value &&
+    !batchMode.value &&
+    !archived.value &&
+    !row.thread.needsAttention &&
+    prefs.editable(row) &&
+    !prefs.busy.value[scopeKey(row)]
+  )
+}
+function siblingsOf(row: Row) {
   const group = groups.value.find((section) =>
     section.rows.some((candidate) => rowKey(candidate) === rowKey(row)),
   )
-  const siblings =
+  return (
     group?.rows.filter(
       (candidate) =>
         scopeKey(candidate) === scopeKey(row) &&
@@ -199,13 +217,45 @@ function move(row: Row, offset: number) {
         prefs.data(candidate).pins.includes(candidate.threadId) ===
           prefs.data(row).pins.includes(row.threadId),
     ) ?? []
+  )
+}
+async function reorder(row: Row, target: Row) {
+  if (!reorderable(row) || scopeKey(row) !== scopeKey(target)) return
+  const siblings = siblingsOf(row)
+  const from = siblings.findIndex((candidate) => rowKey(candidate) === rowKey(row))
+  const to = siblings.findIndex((candidate) => rowKey(candidate) === rowKey(target))
+  if (from < 0 || to < 0 || from === to) return
+  const order = siblings.map((candidate) => candidate.threadId)
+  order.splice(from, 1)
+  order.splice(to, 0, row.threadId)
+  if (
+    await changePreference(row, (data) => {
+      data.manualOrder = [...order, ...data.manualOrder.filter((id) => !order.includes(id))]
+    })
+  )
+    sort.value = 'manual'
+}
+function move(row: Row, offset: number) {
+  const siblings = siblingsOf(row)
   const index = siblings.findIndex((candidate) => rowKey(candidate) === rowKey(row))
   if (index < 0 || !siblings[index + offset]) return
-  const order = siblings.map((candidate) => candidate.threadId)
-  ;[order[index], order[index + offset]] = [order[index + offset], order[index]]
-  void changePreference(row, (data) => {
-    data.manualOrder = [...order, ...data.manualOrder.filter((id) => !order.includes(id))]
-  })
+  void reorder(row, siblings[index + offset])
+}
+function dragStart(row: Row, event: DragEvent) {
+  if (!reorderable(row)) {
+    event.preventDefault()
+    return
+  }
+  dragged.value = row
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', 'Codex RC session')
+  }
+}
+function dropOrder(target: Row) {
+  const source = dragged.value && currentRow(dragged.value)
+  dragged.value = null
+  if (source) void reorder(source, target)
 }
 function inputTime(row: (typeof refs.value)[number]) {
   return (
@@ -263,6 +313,9 @@ watch(
 )
 watch([view, sort, filter, targetFilter], () => list.value?.scrollTo(0, 0))
 watch([filter, targetFilter, query, tagFilter], () => batch.value.clear())
+watch([filter, targetFilter, query, tagFilter, view, batchMode], () => {
+  dragged.value = null
+})
 watch(batchMode, () => batch.value.clear())
 watch(targetFilter, () => {
   tagFilter.value = ''
@@ -331,6 +384,25 @@ async function open(ref: SessionRef, keep = false) {
     if (!keep) {
       await nextTick()
       chat.value?.scrollTo(0, chat.value.scrollHeight)
+    }
+    const row = currentRow(ref)
+    if (
+      active &&
+      !ctl.signal.aborted &&
+      row &&
+      selected.value &&
+      rowKey(selected.value) === rowKey(row) &&
+      document.visibilityState === 'visible' &&
+      prefs.loaded(row) &&
+      row.thread.lastAgentVersion &&
+      prefs.data(row).seen[row.threadId] !== row.thread.lastAgentVersion &&
+      chat.value &&
+      chat.value.scrollHeight - chat.value.clientHeight - chat.value.scrollTop < 40
+    ) {
+      const version = row.thread.lastAgentVersion
+      void changePreference(row, (data) => {
+        data.seen[row.threadId] = version
+      })
     }
   } catch (e) {
     if (active && !ctl.signal.aborted) {
@@ -593,11 +665,20 @@ onBeforeUnmount(() => {
             <option value="pin">置顶</option>
             <option value="unpin">取消置顶</option>
             <option value="seen">标记已读</option>
+            <option value="tag-add">添加标签</option>
+            <option value="tag-remove">移除标签</option>
+          </select>
+          <select v-if="needsBatchTag" v-model="batchTag" aria-label="批量标签">
+            <option value="">选择标签</option>
+            <option v-for="tag in availableBatchTags" :key="tag.id" :value="tag.id">{{ tag.label }}</option>
           </select>
           <button
             class="outline"
             :disabled="
-              !batchRows.length || !prefs.editable(batchRows[0]) || prefs.busy.value[scopeKey(batchRows[0])]
+              !batchRows.length ||
+              (needsBatchTag && !batchTag) ||
+              !prefs.editable(batchRows[0]) ||
+              prefs.busy.value[scopeKey(batchRows[0])]
             "
             @click="commitBatch"
           >
@@ -648,6 +729,9 @@ onBeforeUnmount(() => {
               v-for="row in group.rows"
               :key="sessionKey(row.target, row.epoch, row.threadId)"
               class="reader-entry"
+              :class="{ 'reader-dragging': dragged && rowKey(dragged) === rowKey(row) }"
+              @dragover.prevent
+              @drop.prevent="dropOrder(row)"
             >
               <input
                 v-if="batchMode"
@@ -688,8 +772,20 @@ onBeforeUnmount(() => {
                 >
                   标签
                 </button>
-                <template v-if="sort === 'manual' && !row.thread.needsAttention">
+                <template v-if="reorderable(row)">
                   <button
+                    class="outline"
+                    draggable="true"
+                    :aria-label="'拖动排序 ' + row.thread.title"
+                    @dragstart="dragStart(row, $event)"
+                    @dragend="dragged = null"
+                    @keydown.up.prevent="move(row, -1)"
+                    @keydown.down.prevent="move(row, 1)"
+                  >
+                    ⠿
+                  </button>
+                  <button
+                    v-if="sort === 'manual'"
                     class="outline"
                     :aria-label="'上移 ' + row.thread.title"
                     :disabled="!prefs.editable(row) || prefs.busy.value[scopeKey(row)]"
@@ -698,6 +794,7 @@ onBeforeUnmount(() => {
                     ↑
                   </button>
                   <button
+                    v-if="sort === 'manual'"
                     class="outline"
                     :aria-label="'下移 ' + row.thread.title"
                     :disabled="!prefs.editable(row) || prefs.busy.value[scopeKey(row)]"
@@ -796,6 +893,9 @@ header {
   display: flex;
   gap: 4px;
   align-items: center;
+}
+.reader-dragging {
+  opacity: 0.6;
 }
 .reader-entry .reader-row {
   min-width: 0;

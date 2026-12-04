@@ -30,6 +30,8 @@ try {
     const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 1280, height: 800 } })
     let authenticated = false
     let omitWestPage = false
+    let westUnavailable = false
+    let secondAccount = false
     const api = mode === 'local' ? '/api/v1' : '/api/v2'
     const writes = []
     const preferenceWrites = []
@@ -67,6 +69,8 @@ try {
       activeTurnId: null,
     })
     const a = row(mode === 'local' ? 'a' : 'shared', '项目 A')
+    a.lastInputAt = 30
+    const a2 = { ...row('auxiliary-id', '辅助项目'), lastInputAt: 10 }
     const b = row(mode === 'local' ? 'b' : 'shared', '项目 B', true)
     const older = {
       ...row('older-id', '历史项目'),
@@ -74,7 +78,13 @@ try {
       status: 'notLoaded',
       attached: false,
     }
-    const state = { connected: true, revision: 1, epoch: 'local-epoch', restricted: false, threads: [a, b] }
+    const state = {
+      connected: true,
+      revision: 1,
+      epoch: 'local-epoch',
+      restricted: false,
+      threads: [a, b, a2],
+    }
     const targets = ['east', 'west'].map((id) => ({
       id,
       label: id,
@@ -112,7 +122,7 @@ try {
             authMode: 'password',
             ...(authenticated
               ? {
-                  deviceId: 'fixture-device',
+                  deviceId: secondAccount ? 'other-device' : 'fixture-device',
                   username: 'fixture',
                   permissions: ['read', 'message', 'manage'],
                 }
@@ -123,9 +133,16 @@ try {
             authenticated,
             ...(authenticated
               ? {
-                  deviceId: 'fixture-device',
-                  user: { id: 'fixture-user', username: 'fixture', platformRole: 'user' },
-                  workspace: { id: 'fixture-workspace', label: 'Fixture' },
+                  deviceId: secondAccount ? 'other-device' : 'fixture-device',
+                  user: {
+                    id: secondAccount ? 'other-user' : 'fixture-user',
+                    username: 'fixture',
+                    platformRole: 'user',
+                  },
+                  workspace: {
+                    id: secondAccount ? 'other-workspace' : 'fixture-workspace',
+                    label: 'Fixture',
+                  },
                 }
               : {}),
           }
@@ -168,25 +185,25 @@ try {
       } else if (mode === 'local' && path === api + '/state') json = state
       else if (mode === 'local' && path === api + '/threads')
         json = {
-          threads: (url.searchParams.get('cursor') === 'older' ? [older] : [a, b]).filter(
+          threads: (url.searchParams.get('cursor') === 'older' ? [older] : [a, b, a2]).filter(
             (r) => !url.searchParams.get('search') || r.title.includes(url.searchParams.get('search')),
           ),
           nextCursor: !url.searchParams.get('cursor') && !url.searchParams.get('search') ? 'older' : null,
         }
-      else if (mode === 'central' && path === api + '/targets') json = { items: targets }
+      else if (mode === 'central' && path === api + '/targets') json = { items: secondAccount ? [] : targets }
       else if (mode === 'central' && path === api + '/threads') {
         json = {
-          items: targets.map((t) => ({
+          items: (secondAccount ? [] : targets).map((t) => ({
             targetId: t.id,
             label: t.label,
-            available: true,
+            available: !(westUnavailable && t.id === 'west'),
             page: {
               targetId: t.id,
               epoch: versions[t.id].epoch,
-              loadedIds: ['shared'],
+              loadedIds: t.id === 'east' ? ['shared', a2.id] : ['shared'],
               loadedComplete: true,
               nextCursor: t.id === 'west' ? 'older' : null,
-              threads: (t.id === 'west' && omitWestPage ? [] : [t.id === 'east' ? a : b]).filter(
+              threads: (t.id === 'west' && omitWestPage ? [] : t.id === 'east' ? [a, a2] : [b]).filter(
                 (r) => !url.searchParams.get('search') || r.title.includes(url.searchParams.get('search')),
               ),
             },
@@ -344,7 +361,64 @@ try {
     await page.getByRole('button', { name: '确认（1）' }).click()
     await page.getByRole('button', { name: '确认（0）' }).waitFor()
     assert.deepEqual(preferences[target].data.pins, [])
+    await page.getByLabel('选择会话 辅助项目', { exact: true }).check()
+    await page.getByLabel('批量操作').selectOption('tag-add')
+    const tag = preferences[target].data.tags[0]
+    await page.getByLabel('批量标签').selectOption(tag.id)
+    await page.getByRole('button', { name: '确认（1）' }).click()
+    await page.getByRole('button', { name: '确认（0）' }).waitFor()
+    assert.deepEqual(preferences[target].data.tagAssignments[a2.id], [tag.id])
+    await page.getByLabel('选择会话 辅助项目', { exact: true }).check()
+    await page.getByLabel('批量操作').selectOption('tag-remove')
+    await page.getByLabel('批量标签').selectOption(tag.id)
+    await page.getByRole('button', { name: '确认（1）' }).click()
+    await page.getByRole('button', { name: '确认（0）' }).waitFor()
+    assert.equal(preferences[target].data.tagAssignments[a2.id], undefined)
     await page.getByRole('button', { name: '结束整理', exact: true }).click()
+    if (mode === 'central') await page.getByLabel('运行环境', { exact: true }).selectOption('east')
+    await page
+      .getByRole('button', { name: '拖动排序 项目 A', exact: true })
+      .dragTo(page.locator('.reader-entry').filter({ hasText: '辅助项目' }))
+    await page.getByLabel('排序方式').waitFor()
+    await page.waitForFunction(
+      () => document.querySelector('select[aria-label="排序方式"]').value === 'manual',
+    )
+    assert.ok(
+      preferences[target].data.manualOrder.indexOf(a2.id) <
+        preferences[target].data.manualOrder.indexOf(a.id),
+    )
+    await page.getByRole('button', { name: '上移 项目 A', exact: true }).click()
+    await page.waitForFunction(() => {
+      const rows = [...document.querySelectorAll('.reader-entry')].map((item) => item.textContent)
+      return (
+        rows.findIndex((text) => text.includes('项目 A')) <
+        rows.findIndex((text) => text.includes('辅助项目'))
+      )
+    })
+    a.lastAgentVersion = 'f'.repeat(24)
+    await page.reload()
+    await page.getByRole('button', { name: '置顶 项目 A', exact: true }).waitFor()
+    await page.getByLabel('会话状态').selectOption('unread')
+    const unreadA = page.locator('.reader-row').filter({ hasText: '项目 A' })
+    await unreadA.click()
+    await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    await unreadA.waitFor({ state: 'detached' })
+    assert.equal(preferences[target].data.seen[a.id], a.lastAgentVersion)
+    await page
+      .getByRole('region', { name: '待处理交互' })
+      .getByText(/项目 B/)
+      .waitFor()
+    if (mode === 'central') {
+      westUnavailable = true
+      await page.getByLabel('会话状态').selectOption('all')
+      const refresh = page.waitForResponse(
+        (response) => new URL(response.url()).pathname === '/api/v2/threads',
+      )
+      await page.getByRole('button', { name: '搜索', exact: true }).click()
+      await refresh
+      await page.getByText('会话暂不可用', { exact: true }).waitFor()
+      await page.locator('.reader-row').filter({ hasText: '项目 A' }).waitFor()
+    }
     assert.ok(writes.every((path) => path === api + '/auth/login' || path.endsWith('/preferences')))
     await page.getByRole('button', { name: '退出登录' }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
@@ -352,6 +426,27 @@ try {
       writes.filter((path) => !path.endsWith('/preferences')),
       [api + '/auth/login', api + '/auth/logout'],
     )
+    secondAccount = true
+    if (mode === 'local') {
+      state.epoch = 'other-local-epoch'
+      preferences.local = {
+        scope: 'c'.repeat(64),
+        revision: 0,
+        writable: true,
+        data: { pins: [], hidden: [], manualOrder: [], seen: {}, tags: [], tagAssignments: {} },
+      }
+    }
+    await page.getByLabel('用户名', { exact: true }).fill('fixture')
+    await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture')
+    await page.getByRole('button', { name: '登录', exact: true }).click()
+    if (mode === 'central') {
+      await page.getByText('尚未登记运行环境', { exact: true }).waitFor()
+      assert.equal(await page.locator('.reader-entry').count(), 0)
+    } else {
+      await page.getByRole('button', { name: '编辑标签 项目 A', exact: true }).waitFor()
+      assert.equal(await page.getByRole('img', { name: '测试标签' }).count(), 0)
+      assert.equal(await page.getByRole('button', { name: '取消置顶 项目 A', exact: true }).count(), 0)
+    }
     await page.close()
     console.log('PASS shared reader: ' + mode)
   }
