@@ -64,6 +64,9 @@ def create_central_app(
 ):
     from ..audit import configure as configure_audit
 
+    from ..recovery import require_released
+
+    require_released(config.database)
     repo = CentralRepository(config.database)
     with repo.db(write=True) as db:
         configure_audit(db, "created_at", config.audit_policy)

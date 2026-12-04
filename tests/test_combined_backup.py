@@ -6,6 +6,7 @@ import sqlite3
 from time import time
 from unittest.mock import patch
 from uuid import UUID
+from dataclasses import replace
 
 import asyncssh
 
@@ -16,7 +17,7 @@ from codex_rc.central.repository import CentralRepository
 from codex_rc.central.ssh_connector import ApprovedSSHBinding
 from codex_rc.combined import CombinedProfile
 from codex_rc.operations import Operations
-from test_combined import CombinedFixture
+from test_combined import CombinedFixture, LOCAL as LOCAL_PASSWORD, USERNAME
 
 
 class CombinedBackupTests(CombinedFixture):
@@ -51,8 +52,13 @@ class CombinedBackupTests(CombinedFixture):
         )
         self.binding = registry.approve(self.owner, "fixture", binding)
         self.target = registry.claim(self.identity, self.binding)
-        self.auth = Auth(self.local.token, self.local.session_db)
-        self.device = self.auth.identity(self.auth.login(self.local.token, True))
+        self.auth = Auth(
+            self.local.token,
+            self.local.session_db,
+            mode=self.local.auth_mode,
+            account=self.local.local_account,
+        )
+        self.device = self.auth.identity(self.auth.login(LOCAL_PASSWORD, True, username=USERNAME))
         self.ops = Operations(self.auth)
         self.ops.begin(self.device, "fixture-uncertain", "answer:fixture", {})
         self.ops.update("fixture-uncertain", "unknown")
@@ -144,6 +150,85 @@ class CombinedBackupTests(CombinedFixture):
         with self.assertRaises(ValueError):
             archive.restore_archive(output, self.key, destination=self.root / "obsolete", compare=compare)
         self.assertFalse((self.root / "obsolete").exists())
+
+    def test_quarantined_recovery_reconciles_departure_devices_and_targets(self):
+        from codex_rc.central.offboarding import depart
+        from codex_rc.central.web import create_central_app
+        from codex_rc.web import create_app
+        from codex_rc.recovery import inspect_restore, reconcile
+        from codex_rc.instance import instance_locks
+
+        repo = self.repo
+        member = repo.create_user("fixture-departed", "fixture-hash")
+        repo.issue(member["id"], "fixture-hash", "fixture-departing", time() + 600)
+        identity = repo.identity("fixture-departing")
+        target = repo.add_placeholder(identity.user_id, "fixture leaver data")
+        output = self.create()
+        destination = self.root / "staged"
+        archive.restore_archive(output, self.key, destination=destination)
+        self.assertEqual(inspect_restore(destination)["authorization"], "isolated")
+        for factory, config in (
+            (create_central_app, replace(self.central, database=destination / archive.CENTRAL)),
+            (create_app, replace(self.local, session_db=destination / archive.LOCAL)),
+        ):
+            with self.assertRaisesRegex(ValueError, "isolated"):
+                factory(config)
+        depart(repo, identity.user_id, self.identity)
+        repo.revoke(self.owner, self.identity.device_id)
+        TargetRegistry(repo).revoke(self.binding)
+        options = dict(
+            current_local=self.local.session_db,
+            current_owner=self.owner,
+            local_token=self.local.token,
+            local_account=self.local.local_account_path,
+        )
+        before = reconcile(destination, self.central.database, **options)
+        self.assertFalse(before["conflicts"])
+        self.assertEqual(before["changes"]["departedUsers"], 1)
+        with instance_locks(self.central.database), self.assertRaises(ValueError):
+            reconcile(destination, self.central.database, **options, apply=True)
+        with self.assertRaisesRegex(ValueError, "isolated"):
+            create_central_app(replace(self.central, database=destination / archive.CENTRAL))
+        applied = reconcile(destination, self.central.database, **options, apply=True)
+        self.assertEqual(applied["authorization"], "released", applied)
+        self.assertFalse(applied["conflicts"])
+        self.assertEqual(applied["changes"]["revokedBindings"], 1)
+        self.assertEqual(applied["changes"]["disabledTargets"], 2)
+        restored = CentralRepository(destination / archive.CENTRAL)
+        with restored.db() as db:
+            self.assertIsNotNone(
+                db.execute("SELECT departed_at FROM users WHERE id=?", (identity.user_id,)).fetchone()[0]
+            )
+            self.assertEqual(
+                db.execute("SELECT status FROM targets WHERE id=?", (target,)).fetchone()[0], "disabled"
+            )
+            self.assertFalse(db.execute("SELECT 1 FROM devices WHERE revoked_at IS NULL").fetchone())
+            self.assertFalse(db.execute("SELECT 1 FROM target_grants").fetchone())
+        repeat = reconcile(destination, self.central.database, **options, apply=True)
+        self.assertFalse(any(repeat["changes"].values()), repeat)
+        create_central_app(replace(self.central, database=destination / archive.CENTRAL))
+
+    def test_restore_conflict_keeps_both_stores_isolated(self):
+        from codex_rc.recovery import reconcile, require_released
+
+        output = self.create()
+        destination = self.root / "conflict"
+        archive.restore_archive(output, self.key, destination=destination)
+        with self.repo.db(write=True) as db:
+            db.execute("UPDATE central_operations SET reviewed_at=123")
+        result = reconcile(
+            destination,
+            self.central.database,
+            current_local=self.local.session_db,
+            current_owner=self.owner,
+            local_token=self.local.token,
+            local_account=self.local.local_account_path,
+            apply=True,
+        )
+        self.assertEqual(result["conflicts"], ["central_operations"])
+        for file in (archive.LOCAL, archive.CENTRAL):
+            with self.assertRaisesRegex(ValueError, "isolated"):
+                require_released(destination / file)
 
     def test_offsite_cli_restore_without_live_configuration(self):
         output = self.create()

@@ -10,6 +10,8 @@ import secrets
 import shutil
 import sqlite3
 import tarfile
+from uuid import uuid4
+from .recovery import quarantine
 from tempfile import TemporaryDirectory
 from time import monotonic, time, time_ns
 
@@ -343,12 +345,14 @@ def restore_archive(archive, keyfile, *, destination=None, compare=None):
             raise ValueError(
                 "Authorization or unknown operations changed after the checkpoint. Reconcile before staging."
             )
+        checkpoint = str(uuid4())
         repo = CentralRepository(stage / CENTRAL)
         with repo.db(write=True) as db:
             db.execute("UPDATE devices SET revoked_at=? WHERE revoked_at IS NULL", (time(),))
             db.execute("DELETE FROM web_sessions")
             db.execute("DELETE FROM candidate_credentials")
             db.execute("DELETE FROM account_tickets")
+            quarantine(db, checkpoint)
             db.execute(
                 "UPDATE central_operations SET state='unknown',updated_at=? WHERE state IN ('submitting','awaiting_confirmation')",
                 (time(),),
@@ -365,6 +369,7 @@ def restore_archive(archive, keyfile, *, destination=None, compare=None):
             account=account,
         )
         with auth.db() as db:
+            quarantine(db, checkpoint)
             db.execute("UPDATE devices SET revoked=1")
             db.execute("DELETE FROM remembered")
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='push_subscriptions'").fetchone():
@@ -379,5 +384,6 @@ def restore_archive(archive, keyfile, *, destination=None, compare=None):
             error = ctypes.get_errno()
             raise OSError(error, os.strerror(error))
         _fsync_dir(parent)
+        result["authorization"] = "isolated"
         result["stagingSeconds"] = round(monotonic() - started, 3)
         return result

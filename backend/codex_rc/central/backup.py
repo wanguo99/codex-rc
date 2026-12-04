@@ -197,6 +197,10 @@ def stage_restore(directory: Path, destination: Path, recovery_key: Path | None 
             db.execute("DELETE FROM web_sessions")
             db.execute("DELETE FROM candidate_credentials")
             db.execute("DELETE FROM account_tickets")
+            from ..recovery import quarantine
+            from uuid import uuid4
+
+            quarantine(db, str(uuid4()))
             db.execute(
                 "UPDATE central_operations SET state='unknown',updated_at=? WHERE state IN ('submitting','awaiting_confirmation')",
                 (time(),),

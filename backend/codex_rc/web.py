@@ -175,6 +175,9 @@ def create_app(
         raise ValueError("Unknown authentication mode.")
     if config.auth_mode == "ssh" and (ssh_listener is None or ssh_listener.path != config.ssh_web_socket):
         raise ValueError("SSH-only mode requires its private Unix Web listener; TCP is not allowed.")
+    from .recovery import require_released
+
+    require_released(config.session_db)
     manager = manager or SessionManager(config.socket, config.allowlist)
     auth = Auth(
         config.token,

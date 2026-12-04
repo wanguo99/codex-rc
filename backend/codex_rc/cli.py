@@ -544,6 +544,14 @@ def main(argv=None):
                 file=sys.stderr,
             )
             return 1
+    if argv and argv[0] == "reconcile-restore":
+        from .recovery import recovery_cli
+
+        try:
+            return recovery_cli(argv[1:])
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            print(str(exc) if isinstance(exc, ValueError) else "Recovery state unavailable.", file=sys.stderr)
+            return 1
     if argv and argv[0] == "export-audit":
         from .audit import audit_cli
 
@@ -591,6 +599,7 @@ def main(argv=None):
             "doctor",
             "backup",
             "verify-backup",
+            "reconcile-restore",
             "export-audit",
             "migrate-local-push",
             "key-status",

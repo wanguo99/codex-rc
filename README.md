@@ -213,6 +213,16 @@ scripts/codex-rc verify-backup --mode combined --backup-dir "$ARCHIVE" --recover
 scripts/codex-rc stage-restore --mode combined --backup-dir "$ARCHIVE" --recovery-key "$RECOVERY_KEY" --restore-dir "$NEW_PRIVATE_DIR"
 ```
 
+Central 和 combined 新暂存副本均处于隔离状态。先核对原授权来源，combined 使用部署者受信的最新组合配置；独立 Central 使用 `CODEX_RC_CENTRAL_DIR` 指定最新权威库（v18 或更高）。缺少该来源时，仅可查看副本的隔离状态。使用以下命令预览并逐项处理冲突。
+
+```sh
+scripts/codex-rc reconcile-restore --restore-dir "$NEW_PRIVATE_DIR" --inspect
+scripts/codex-rc reconcile-restore --restore-dir "$NEW_PRIVATE_DIR" --current-profile "$TRUSTED_COMBINED_TOML"
+```
+
+在已授权的切换窗口内停止原 RC 和使用暂存库的 RC，保持权威库静止，复核配置后为第二条命令加上 `--apply`。独立 Central 省略 `--current-profile`。工具收回快照后撤销的目标和授权，保留账号离职状态及旧设备撤销。账号角色或密码、Socket 所有权策略、关键密钥版本或操作结果存在未解差异时，会返回脱敏的冲突类别并保持隔离。应从受信来源补齐最新备份或解决冲突后重试。成功对账只解除该副本的启动限制，服务切换仍由部署者执行。切换前若原服务重新开放过写入，须再次对账。
+
+
 报告给出快照时间、快照距今秒数、校验或暂存秒数。停机恢复时间还包括部署者对账和启用时间。可恢复的数据截至快照时刻，备份间隔与异地复制延迟需按业务可接受丢失窗口确定。
 
 **密钥轮换。** 部署账号运行 `scripts/codex-rc key-status --database /private/central/central.sqlite3` 可只读查看主密钥版本、待迁移条数、旧密钥解密期限和 Web 会话密钥版本。以下操作只应针对已备份的目标实例，在授权维护窗口停止使用该库的 RC 服务后执行。
