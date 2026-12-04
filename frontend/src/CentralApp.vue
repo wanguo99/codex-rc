@@ -5,7 +5,8 @@ import EnvironmentConnection from './EnvironmentConnection.vue'
 import EnvironmentEnrollment from './EnvironmentEnrollment.vue'
 import RememberLogin from './RememberLogin.vue'
 import PasswordChangeForm from './PasswordChangeForm.vue'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { loadAppearance, saveAppearance, type Appearance } from './appearance'
 import {
   ApiError,
   request,
@@ -17,6 +18,20 @@ import {
 import type { components } from './generated-central-api'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 type Session = Schema<'SessionView'>
+const themeMode = ref<Appearance['theme']>(loadAppearance().theme)
+const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
+const themeNames = { system: '跟随系统', light: '浅色', dark: '深色' }
+function applyTheme() {
+  document.documentElement.dataset.theme =
+    themeMode.value === 'system' ? (systemTheme.matches ? 'dark' : 'light') : themeMode.value
+  saveAppearance({ ...loadAppearance(), theme: themeMode.value })
+}
+function changeTheme() {
+  themeMode.value = themeMode.value === 'system' ? 'light' : themeMode.value === 'light' ? 'dark' : 'system'
+}
+watch(themeMode, applyTheme, { immediate: true })
+systemTheme.addEventListener('change', applyTheme)
+onBeforeUnmount(() => systemTheme.removeEventListener('change', applyTheme))
 const railExpanded = ref(false)
 const sessionsPane = ref<InstanceType<typeof CentralSessions> | null>(null)
 function updateViewport() {
@@ -393,6 +408,19 @@ onBeforeUnmount(() => {
         <p class="muted small">中心服务 · {{ session.workspace?.label }}</p>
       </div>
       <span class="central-account">{{ session.user?.username }}</span>
+      <button
+        class="outline central-theme-toggle"
+        type="button"
+        aria-label="切换界面主题"
+        :title="'当前主题：' + themeNames[themeMode]"
+        @click="changeTheme"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <circle cx="12" cy="12" r="8" />
+          <path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor" />
+        </svg>
+        <span>主题</span>
+      </button>
       <button class="outline" :disabled="busy" @click="showPasswordChange = true">修改密码</button>
       <button class="outline" :disabled="busy" @click="logout">退出登录</button>
     </header>

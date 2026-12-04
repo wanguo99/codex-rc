@@ -437,16 +437,30 @@ onBeforeUnmount(() => {
             </button>
           </template>
         </ComposerInput>
-        <button v-if="thread.activeTurnId" class="outline" :disabled="busy || blocked" @click="interrupt">
-          中断任务
-        </button>
       </template>
     </template>
     <p v-else class="muted small" role="status">正在核对会话操作状态…</p>
-    <button v-if="thread?.attached" class="outline" :disabled="busy || blocked" @click="showSettings = true">
-      模型与权限
-    </button>
-    <button class="outline" :aria-expanded="showRecords" @click="showRecords = !showRecords">操作记录</button>
+    <div class="central-control-actions">
+      <button
+        v-if="thread?.attached && thread.activeTurnId"
+        class="outline"
+        :disabled="busy || blocked"
+        @click="interrupt"
+      >
+        中断任务
+      </button>
+      <button
+        v-if="thread?.attached"
+        class="outline"
+        :disabled="busy || blocked"
+        @click="showSettings = true"
+      >
+        模型与权限
+      </button>
+      <button class="outline" :aria-expanded="showRecords" @click="showRecords = !showRecords">
+        操作记录
+      </button>
+    </div>
     <div v-if="showRecords" class="central-operation-records">
       <button type="button" class="outline" @click="load">刷新记录</button>
       <p v-if="lostOperation" role="status" class="small">
@@ -538,11 +552,22 @@ onBeforeUnmount(() => {
 </template>
 <style scoped>
 .central-control {
-  margin-top: 0.65rem;
+  margin-top: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: start;
-  gap: 0.4rem;
+  gap: 4px;
+}
+.central-control-actions {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.central-control-actions .outline {
+  padding: 4px 8px;
+  min-height: 27px;
+  font-size: 12px;
 }
 .central-control :deep(.composer-input),
 .central-control p,
@@ -557,13 +582,13 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   min-height: 36px;
   max-height: 160px;
-  padding: 6px;
+  padding: 3px 0;
   font-size: 1rem;
   resize: none;
   color: var(--text);
   background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border: 0;
+  border-radius: 0;
 }
 .central-operation-records {
   border: 1px solid var(--border);

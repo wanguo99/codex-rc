@@ -3,6 +3,7 @@ import LocalApp from './App.vue'
 import CentralApp from './CentralApp.vue'
 import './style.css'
 import './theme.css'
+import './workspace-ui.css'
 
 function reconnecting() {
   const root = document.querySelector('#app')

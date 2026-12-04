@@ -13,6 +13,7 @@ from typing import Annotated
 
 from ..domain import Conflict
 from ..rpc import RpcError
+from ..session_tags import TagData
 from .catalog import TargetReadUnavailable
 from .schemas import StrictBody
 
@@ -20,14 +21,20 @@ ThreadId = Annotated[str, StringConstraints(min_length=1, max_length=128)]
 SeenVersion = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{24}$")]
 
 
-class TargetPreferences(StrictBody):
+class TargetPreferences(TagData):
     pins: list[ThreadId] = Field(default_factory=list, max_length=100)
     hidden: list[ThreadId] = Field(default_factory=list, max_length=1000)
     manualOrder: list[ThreadId] = Field(default_factory=list, max_length=2000)
     seen: dict[ThreadId, SeenVersion | None] = Field(default_factory=dict, max_length=2000)
 
     def refs(self):
-        return set(self.pins) | set(self.hidden) | set(self.manualOrder) | set(self.seen)
+        return (
+            set(self.pins)
+            | set(self.hidden)
+            | set(self.manualOrder)
+            | set(self.seen)
+            | set(self.tagAssignments)
+        )
 
 
 class PreferenceWrite(StrictBody):
@@ -113,6 +120,7 @@ class CentralPreferences:
             revision, old = self.stored(db, owner, target, scope)
         if body.revision != revision:
             raise Conflict("其他设备已更新偏好，请刷新后重试。")
+        body.data.validate_tags(old)
         m = entry.manager
         verified = {
             ident
@@ -139,11 +147,12 @@ class CentralPreferences:
                 )
         if body.data.refs() - valid:
             raise Conflict("部分会话不在当前账户的授权目录中。")
-        data = TargetPreferences(
-            pins=list(dict.fromkeys(body.data.pins)),
-            hidden=list(dict.fromkeys(body.data.hidden)),
-            manualOrder=list(dict.fromkeys(body.data.manualOrder)),
-            seen=body.data.seen,
+        data = body.data.model_copy(
+            update={
+                "pins": list(dict.fromkeys(body.data.pins)),
+                "hidden": list(dict.fromkeys(body.data.hidden)),
+                "manualOrder": list(dict.fromkeys(body.data.manualOrder)),
+            }
         )
         # Recheck the actual account/connection and CAS inside the transaction, not just before upstream reads.
         self.check(owner, target, entry, epoch)
@@ -174,6 +183,7 @@ class CentralPreferences:
                 data.hidden = [i for i in data.hidden if i != ident]
                 data.manualOrder = [i for i in data.manualOrder if i != ident]
                 data.seen.pop(ident, None)
+                data.tagAssignments.pop(ident, None)
                 db.execute(
                     """UPDATE central_preferences SET revision=revision+1,data=?
                             WHERE target_id=? AND workspace_id=? AND user_id=? AND account_scope=?""",

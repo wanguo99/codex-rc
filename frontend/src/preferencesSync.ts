@@ -1,5 +1,6 @@
 import { ref, watch, type Ref } from 'vue'
 import { ApiError, request, type ApiSchema } from './api'
+import { normalizeTagPreferences } from './sessionTags'
 import { loadPreferences, savePreferences, type Preferences } from './preferences'
 
 type Shared = Omit<Preferences, 'collapsed'>
@@ -9,6 +10,8 @@ const shared = (p: Preferences): Shared => ({
   pins: p.pins,
   manualOrder: p.manualOrder,
   hidden: p.hidden,
+  tags: p.tags,
+  tagAssignments: p.tagAssignments,
   seen: p.seen,
 })
 export function usePreferencesSync(prefs: Ref<Preferences>) {
@@ -26,7 +29,7 @@ export function usePreferencesSync(prefs: Ref<Preferences>) {
     try {
       prefs.value = {
         pins: r.data.pins ?? [],
-        hidden: r.data.hidden ?? [],
+        ...normalizeTagPreferences(r.data),
         seen: r.data.seen ?? {},
         manualOrder: r.data.manualOrder ?? [],
         collapsed: prefs.value.collapsed,

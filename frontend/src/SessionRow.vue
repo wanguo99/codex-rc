@@ -2,11 +2,13 @@
 import type { ThreadSummary } from './types'
 import SessionClock from './SessionClock.vue'
 import MoreDots from './MoreDots.vue'
+import TagDots from './TagDots.vue'
+import type { SessionTag } from './sessionTags'
 defineProps<{
   thread: ThreadSummary
   selected: boolean
   pinned: boolean
-  hidden: boolean
+  tags: SessionTag[]
   unread: boolean
   initials: string
   project: string
@@ -63,10 +65,11 @@ const emit = defineEmits<{
         ></span
       ></span>
       <span class="thread-text"
-        ><span class="thread-title"
-          ><span v-if="pinned" class="pin-mark" title="已置顶">◆</span>{{ thread.title }}</span
-        ><span class="thread-project" :title="thread.cwd || project"
-          >{{ project }} · {{ statusText }}<span v-if="hidden"> · 已隐藏</span></span
+        ><span class="thread-title session-title-line"
+          ><span v-if="pinned" class="pin-mark" title="已置顶">◆</span
+          ><span class="session-title-text" :title="thread.title">{{ thread.title }}</span>
+          <TagDots :tags="tags" /></span
+        ><span class="thread-project" :title="thread.cwd || project">{{ project }} · {{ statusText }}</span
         ><span v-if="thread.lastMessage?.preview" class="thread-preview"
           >{{ thread.lastMessage.role === 'user' ? '你：' : '' }}{{ thread.lastMessage.preview }}</span
         ></span

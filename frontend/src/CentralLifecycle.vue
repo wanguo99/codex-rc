@@ -16,7 +16,6 @@ const props = defineProps<{
   row: ManagedRow | null
   archived: boolean
   pinned?: boolean
-  hidden?: boolean
   preferenceBusy?: boolean
 }>()
 const emit = defineEmits<{
@@ -24,7 +23,7 @@ const emit = defineEmits<{
   completed: [operation: Operation]
   fail: [error: unknown]
   pin: []
-  hide: []
+  tags: []
   copied: []
 }>()
 const targetId = ref(props.row?.target ?? props.initialTarget ?? '')
@@ -380,8 +379,8 @@ onBeforeUnmount(() => {
             <button class="outline" :disabled="busy || preferenceBusy || stale" @click="emit('pin')">
               {{ pinned ? '取消置顶' : '置顶' }}
             </button>
-            <button class="outline" :disabled="busy || preferenceBusy || stale" @click="emit('hide')">
-              {{ hidden ? '恢复显示' : '隐藏会话' }}
+            <button class="outline" :disabled="busy || preferenceBusy || stale" @click="emit('tags')">
+              编辑标签
             </button>
             <button class="outline" :disabled="!ready" @click="action = 'rename'">重命名</button>
             <button

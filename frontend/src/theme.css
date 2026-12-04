@@ -1,35 +1,47 @@
 /* Theme and responsive navigation tokens; component-specific layout stays in style.css. */
 :root {
-  --muted: #596b80;
-  --surface: #f4f7fb;
-  --surface-soft: #f7f9fc;
+  /* Codex RC's own graphite/slate palette: calm surfaces, reserved blue
+     actions, and semantically distinct status colors in both themes. */
+  color-scheme: light;
+  --panel: #fafbfc;
+  --surface: #f3f5f7;
+  --surface-soft: #e9edf1;
+  --text: #26313e;
+  --muted: #596675;
+  --border: #d9e0e6;
+  --rail: #202936;
+  --accent: #355d98;
+  --accent-bg: #e1e9f4;
+  --action-bg: #355d98;
+  --action-hover: #294c82;
   --radius: 12px;
-  --focus: #608aff;
+  --focus: #527fc2;
   --touch: 44px;
-  /* Calm, non-white transcript surfaces with independently matched text. */
-  --chat-agent-bg: #edf2f7;
-  --chat-agent-text: #27384b;
-  --chat-agent-border: #d8e1eb;
-  --chat-user-bg: #dce8f8;
-  --chat-user-text: #234267;
-  --chat-user-border: #c8d8ec;
-  --chat-heading: #203449;
-  --chat-muted: #596e83;
-  --chat-inset-bg: #e2eaf3;
-  --chat-inset-text: #36516d;
-  --chat-link: #2755ae;
-  --chat-table-bg: #e3eaf2;
-  --chat-tool-bg: #edf2f7;
-  --chat-tool-text: #394d65;
+  --chat-agent-bg: #f3f5f7;
+  --chat-agent-text: #293746;
+  --chat-agent-border: #d9e0e6;
+  --chat-user-bg: #e0e9f5;
+  --chat-user-text: #254263;
+  --chat-user-border: #cad7e7;
+  --chat-heading: #273443;
+  --chat-muted: #586a7c;
+  --chat-inset-bg: #e3e9ef;
+  --chat-inset-text: #344b61;
+  --chat-link: #315c98;
+  --chat-table-bg: #e2e7ed;
+  --chat-tool-bg: #e9edf1;
+  --chat-tool-text: #394b5d;
   --chat-diff-add-bg: #dceee2;
   --chat-diff-add-text: #145c38;
   --chat-diff-del-bg: #f5e3e3;
   --chat-diff-del-text: #922f37;
-  --chat-code-bg: #202e40;
-  --chat-code-header: #2b3b50;
+  --chat-code-bg: #222b35;
+  --chat-code-header: #303b48;
   --chat-code-text: #d5e1ef;
-  --chat-code-muted: #b4c4da;
-  --chat-code-border: #40526a;
+  --chat-code-muted: #bac7d5;
+  --chat-code-border: #465362;
+  background: var(--surface);
+  color: var(--text);
 }
 .mobile-nav {
   display: none;
@@ -78,38 +90,41 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --panel: #17202e;
-  --surface: #111a27;
-  --surface-soft: #182332;
-  --text: #e5ecf5;
-  --muted: #a8b6c9;
-  --border: #334357;
-  --rail: #0d1420;
-  --accent: #86a7ff;
-  --accent-bg: #233b62;
-  --chat-agent-bg: #202c3d;
-  --chat-agent-text: #d2deeb;
-  --chat-agent-border: #35465b;
-  --chat-user-bg: #263e5b;
+  --panel: #202833;
+  --surface: #171e27;
+  --surface-soft: #27313d;
+  --text: #e1e7ef;
+  --muted: #b1becb;
+  --border: #394655;
+  --rail: #141b24;
+  --accent: #99b7e5;
+  --accent-bg: #2c3e55;
+  --action-bg: #416b9d;
+  --action-hover: #365c8c;
+  --focus: #8eade1;
+  --chat-agent-bg: #171e27;
+  --chat-agent-text: #d7e0e9;
+  --chat-agent-border: #394655;
+  --chat-user-bg: #2b3e54;
   --chat-user-text: #dbe7f6;
-  --chat-user-border: #40597a;
+  --chat-user-border: #40566e;
   --chat-heading: #e0e8f3;
-  --chat-muted: #a6b7c9;
-  --chat-inset-bg: #2b394d;
+  --chat-muted: #a9b8c8;
+  --chat-inset-bg: #2b3745;
   --chat-inset-text: #d0ddec;
-  --chat-link: #9dbdff;
-  --chat-table-bg: #2b3a4d;
-  --chat-tool-bg: #1c2838;
+  --chat-link: #a2bfee;
+  --chat-table-bg: #2b3745;
+  --chat-tool-bg: #242e3a;
   --chat-tool-text: #c5d3e3;
   --chat-diff-add-bg: #203d31;
   --chat-diff-add-text: #9ddbb0;
   --chat-diff-del-bg: #452c34;
   --chat-diff-del-text: #f0a5ac;
-  --chat-code-bg: #141e2d;
-  --chat-code-header: #263447;
+  --chat-code-bg: #18212c;
+  --chat-code-header: #283442;
   --chat-code-text: #cbd8e8;
   --chat-code-muted: #aabbd0;
-  --chat-code-border: #35465c;
+  --chat-code-border: #3b495b;
   background: var(--surface);
   color: var(--text);
 }
@@ -145,11 +160,11 @@
   border-color: var(--border);
 }
 [data-theme='dark'] .thread-entry:hover {
-  background: #1d2a3b;
+  background: var(--surface-soft);
 }
 [data-theme='dark'] .thread-entry.selected {
-  background: #25364d;
-  border-color: #3b5271;
+  background: var(--accent-bg);
+  border-color: var(--chat-user-border);
 }
 [data-theme='dark'] .thread-entry .thread-row.selected,
 [data-theme='dark'] .thread-entry .thread-row:hover {
@@ -985,15 +1000,15 @@
 .session-filters {
   display: grid;
   flex: none;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
   padding: 0 var(--session-control-gutter) 8px;
 }
 .session-filters select {
   width: 100%;
   min-width: 0;
   height: var(--session-control-height);
-  padding: 0 9px;
+  padding: 0 6px;
   border: 1px solid var(--border);
   border-radius: 9px;
   background: var(--panel);
@@ -1181,7 +1196,12 @@
 /* Non-modal request dock. It occupies its own layout area, never covers the
    composer and does not impose a focus trap on the rest of the workspace. */
 :root {
-  --interaction-dock-height: min(32vh, calc(var(--app-height, 100dvh) * 0.32), 280px);
+  --interaction-dock-height: min(
+    32vh,
+    calc(var(--app-height, 100dvh) * 0.32),
+    max(64px, calc(var(--app-height, 100dvh) - 260px)),
+    280px
+  );
 }
 .interaction-dock-host {
   display: flex;

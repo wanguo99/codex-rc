@@ -966,13 +966,15 @@ try {
         captions: filters.querySelectorAll('label, span').length,
         uniformHeight: boxes.every((box) => Math.abs(box.height - (search?.height ?? boxes[0].height)) < 1),
         aligned: search
-          ? Math.abs(boxes[0].left - search.left) < 1 && Math.abs(boxes[1].right - search.right) < 1
+          ? Math.abs(boxes[0].left - search.left) < 1 && Math.abs(boxes.at(-1).right - search.right) < 1
           : Math.abs(boxes[0].left - panelBounds.left - gutter) < 2 &&
-            Math.abs(panelBounds.right - gutter - boxes[1].right) < 2,
-        sideBySide: boxes[0].right < boxes[1].left && Math.abs(boxes[0].top - boxes[1].top) < 1,
+            Math.abs(panelBounds.right - gutter - boxes.at(-1).right) < 2,
+        sideBySide: boxes
+          .slice(1)
+          .every((box, i) => boxes[i].right < box.left && Math.abs(boxes[i].top - box.top) < 1),
       }
     })
-    assert.deepEqual(metrics, { count: 2, captions: 0, uniformHeight: true, aligned: true, sideBySide: true })
+    assert.deepEqual(metrics, { count: 3, captions: 0, uniformHeight: true, aligned: true, sideBySide: true })
   }
   async function assertCompactMore(locator) {
     const metrics = await locator.evaluate((button) => {
@@ -1051,7 +1053,6 @@ try {
     运行中: 'running',
     未读: 'unread',
     空闲: 'idle',
-    隐藏: 'hidden',
     历史: 'history',
     归档: 'archived',
   }
@@ -1653,7 +1654,7 @@ try {
   const sessionMenu = page.locator('.session-menu-dialog')
   await sessionMenu.waitFor()
   const assertListMenu = async (mobile = false, cold = false, pinned = false) => {
-    const labels = ['复制会话 ID', '复制恢复命令', pinned ? '取消置顶' : '置顶会话', '隐藏会话', '重命名会话']
+    const labels = ['复制会话 ID', '复制恢复命令', pinned ? '取消置顶' : '置顶会话', '编辑标签', '重命名会话']
     if (cold) labels.push('恢复会话')
     labels.push('归档会话', '永久删除会话')
     assert.deepEqual(
@@ -1817,8 +1818,8 @@ try {
   await row('Session two').waitFor()
   assert.equal(
     await page.locator('.sessions select').count(),
-    3,
-    'Exactly one status, directory and sort dropdown',
+    4,
+    'Exactly one status, directory, tag and sort dropdown',
   )
   assert.equal(await page.locator('.sessions .filter-chip,.sessions .list-view-switch').count(), 0)
   const groupFilterSelect = page.getByLabel('按工作目录筛选')
@@ -1892,11 +1893,55 @@ try {
   await page.keyboard.press('Escape')
   await sessionMenu.waitFor({ state: 'detached' })
   await page.setViewportSize({ width: 1280, height: 800 })
-  // Hide a waiting thread, ensure its pending alert is still discoverable, then use quick entry without changing the selected chat.
+  // Labels organize visible sessions without suppressing pending attention.
   await entry('Session two').getByRole('button', { name: '管理 Session two' }).click()
-  await page.getByRole('button', { name: '隐藏会话', exact: true }).click()
-  await row('Session two').waitFor({ state: 'detached' })
-  await page.locator('.hidden-alert').waitFor()
+  await page.getByRole('button', { name: '编辑标签', exact: true }).click()
+  const tagDialog = page.getByRole('dialog', { name: '管理会话标签' })
+  await tagDialog.getByLabel('标签名称').fill('项目测试')
+  await tagDialog.getByLabel('标签颜色').selectOption('green')
+  await tagDialog.getByLabel('标签符号').fill('★')
+  await tagDialog.getByRole('button', { name: '添加标签', exact: true }).click()
+  assert.equal(await tagDialog.getByLabel('选择标签 项目测试').isChecked(), true)
+  await tagDialog.getByLabel('标签名称').fill('临时标签')
+  await tagDialog.getByLabel('标签颜色').selectOption('orange')
+  await tagDialog.getByRole('button', { name: '添加标签', exact: true }).click()
+  await tagDialog.getByRole('button', { name: '编辑标签 临时标签' }).click()
+  await tagDialog.getByLabel('标签名称').fill('第二项目')
+  await tagDialog.getByLabel('标签颜色').selectOption('red')
+  await tagDialog.getByRole('button', { name: '更新标签', exact: true }).click()
+  assert.equal(await tagDialog.getByLabel('选择标签 第二项目').isChecked(), true)
+  await auditAccessibility('tag editor')
+
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-tag-editor.png' })
+
+  await tagDialog.getByRole('button', { name: '保存', exact: true }).click()
+  await tagDialog.waitFor({ state: 'detached' })
+  await row('Session two').locator('.tag-dot-item[title="项目测试"]').waitFor()
+  assert.equal(await row('Session two').locator('.tag-symbol').innerText(), '★')
+  assert.equal(await row('Session two').locator('.tag-dot-item[title="第二项目"] .tag-color-dot').count(), 1)
+  const previousTitle = second.title
+  second.title = 'Session two ' + 'Long project session title '.repeat(8)
+  invalidate()
+  await page.waitForFunction(() =>
+    document
+      .querySelector('[data-thread-id="two"] .session-title-text')
+      ?.textContent?.includes('Long project'),
+  )
+  assert.ok(
+    await entry('Session two').evaluate((el) => {
+      const title = el.querySelector('.session-title-line').getBoundingClientRect()
+      const dot = el.querySelector('.tag-dot-item').getBoundingClientRect()
+      return dot.left >= title.left && dot.right <= title.right + 1
+    }),
+    'Long session names must retain the tag markers',
+  )
+  second.title = previousTitle
+  invalidate()
+
+  assert.equal(await row('Session two').locator('.red-dot').count(), 1)
+  await page.getByLabel('按标签筛选').selectOption({ label: '项目测试' })
+  await row('Session one').waitFor({ state: 'detached' })
   await tab('待处理').click()
   await row('Session two').waitFor()
   await entry('Session two').getByRole('button', { name: '快捷处理 Session two' }).click()
@@ -1922,11 +1967,16 @@ try {
   await dialog.waitFor({ state: 'detached' })
   await page.locator('.toast').getByText('交互已处理', { exact: true }).waitFor()
   assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
-  await tab('隐藏').click()
-  await entry('Session two').getByRole('button', { name: '管理 Session two' }).click()
-  await page.getByRole('button', { name: '恢复显示', exact: true }).click()
   await tab('全部').click()
+  await page.getByLabel('按标签筛选').selectOption('')
   await row('Session two').waitFor()
+  await entry('Session two').getByRole('button', { name: '管理 Session two' }).click()
+  await page.getByRole('button', { name: '编辑标签', exact: true }).click()
+  await tagDialog.getByLabel('选择标签 项目测试').uncheck()
+  await tagDialog.getByLabel('选择标签 第二项目').uncheck()
+  await tagDialog.getByRole('button', { name: '保存', exact: true }).click()
+  await tagDialog.waitFor({ state: 'detached' })
+  assert.equal(await row('Session two').locator('.tag-dot-item').count(), 0)
   // A click on the actual operation button needs no additional confirmation, and another outstanding request keeps the popup open.
   second.status = 'active'
   second.activeTurnId = 'quick2'
@@ -2261,7 +2311,7 @@ try {
   prefRevision = 1
   remotePrefs = {
     pins: ['two'],
-    hidden: [],
+    hidden: ['two'],
     groups: [{ id: 'legacy', label: 'Legacy manual group' }],
     assignments: { two: 'legacy' },
     seen: {},
@@ -2275,6 +2325,10 @@ try {
   await new Promise((r) => setTimeout(r, 800))
   assert.ok(prefWrites > 0)
   assert.ok(!remotePrefs.pins.includes('two'))
+  assert.deepEqual(remotePrefs.hidden, [])
+  assert.deepEqual(remotePrefs.tagAssignments.two, ['legacy-hidden'])
+  await row('Session two').locator('.tag-dot-item[title="原隐藏"]').waitFor()
+
   assert.equal(await page.getByText('Legacy manual group', { exact: true }).count(), 0)
   assert.equal('groups' in remotePrefs, false)
   assert.equal('assignments' in remotePrefs, false)
@@ -2323,6 +2377,18 @@ try {
   assert.equal(prefWrites, priorPreferenceWrites + 1)
   assert.ok(remotePrefs.pins.includes('two'))
   assert.ok(!remotePrefs.pins.includes('one'))
+  // Batch assignment uses the same shared definitions and never invokes deletion.
+  await page.getByRole('button', { name: '批量管理', exact: true }).click()
+  await library.getByLabel('批量操作').selectOption('tag-add')
+  await library.getByLabel('批量标签').selectOption('legacy-hidden')
+  await library.getByLabel('筛选管理会话').fill('Session one')
+  await library.getByRole('button', { name: '选择当前可操作会话（最多 100）' }).click()
+  await library.getByRole('button', { name: '确认添加标签 1 个会话' }).click()
+  await library.waitFor({ state: 'detached' })
+  await page.waitForFunction(
+    () => !!document.querySelector('[data-thread-id="one"] .tag-dot-item[title="原隐藏"]'),
+  )
+
   await page.getByRole('button', { name: '界面设置' }).click()
   const appearance = page.getByRole('dialog', { name: '界面设置' })
   await appearance.locator('select').first().selectOption('dark')
@@ -2334,7 +2400,14 @@ try {
   await page.getByRole('heading', { name: 'Fixture heading' }).waitFor()
   await assertReadableTranscript()
   const selectedBg = await entry('Session one').evaluate((node) => getComputedStyle(node).backgroundColor)
-  assert.equal(selectedBg, 'rgb(37, 54, 77)', 'Dark selected row must not use a light background')
+  assert.ok(
+    selectedBg
+      .match(/\d+/g)
+      .slice(0, 3)
+      .map(Number)
+      .every((channel) => channel < 120),
+    'Dark selected row must not use a light background',
+  )
   await auditAccessibility('desktop dark')
   await page.getByRole('button', { name: '队列', exact: true }).click()
   const queue = page.getByRole('dialog', { name: '原生消息队列' })
@@ -2867,6 +2940,20 @@ try {
     return { below: input.top >= dock.bottom - 1, visible: input.bottom <= innerHeight + 1 }
   })
   assert.ok(dockGeometry.below && dockGeometry.visible, JSON.stringify(dockGeometry))
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-mobile-dock.png' })
+
+  await page.setViewportSize({ width: 320, height: 430 })
+  assert.equal(await dockEditor.evaluate((el) => el === document.activeElement), true)
+  assert.ok(
+    await page.evaluate(() => {
+      const dock = document.querySelector('.local-interaction-dock').getBoundingClientRect()
+      const input = document.querySelector('.composer textarea').getBoundingClientRect()
+      return input.top >= dock.bottom - 1 && input.bottom <= innerHeight + 1
+    }),
+    'Dock must leave input visible with a reduced keyboard viewport',
+  )
+  await page.setViewportSize({ width: 320, height: 700 })
   await dockEditor.press('Escape')
   assert.equal(await automaticPopup.count(), 1, 'Esc in the editor must not close the independent dock')
   const beforeMobileAnswer = answerCount
@@ -3962,6 +4049,14 @@ try {
   await centralPage.getByLabel('密码', { exact: true }).fill('synthetic-central-fixture')
   await centralPage.getByRole('button', { name: '进入工作台' }).click()
   await centralPage.getByText('Member environment', { exact: true }).waitFor()
+  const themeToggle = centralPage.getByRole('button', { name: '切换界面主题' })
+  await themeToggle.click()
+  await centralPage.waitForFunction(() => document.documentElement.dataset.theme === 'light')
+  await themeToggle.click()
+  await centralPage.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
+  await auditAccessibility('central dark environment', centralPage)
+  await themeToggle.click()
+
   assert.equal(await centralPage.getByRole('button', { name: '用户管理' }).count(), 0)
   await centralPage.setViewportSize({ width: 320, height: 700 })
   assert.equal(await centralPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
@@ -4436,16 +4531,20 @@ try {
   assert.deepEqual(peerPrefs.east.data.pins, ['created-central'])
   assert.deepEqual(peerPrefs.west.data.pins, [])
   await centralPage.getByRole('button', { name: '管理 east · Central new fixture', exact: true }).click()
-  await manageCentral.getByRole('button', { name: '隐藏会话', exact: true }).click()
-  await manageCentral.waitFor({ state: 'detached' })
-  await centralPage
-    .getByRole('button', { name: '管理 east · Central new fixture', exact: true })
-    .waitFor({ state: 'detached' })
-  await centralPage.getByLabel('会话状态').selectOption('hidden')
-  await centralPage.getByRole('button', { name: '管理 east · Central new fixture', exact: true }).click()
-  await manageCentral.getByRole('button', { name: '恢复显示', exact: true }).click()
-  await manageCentral.waitFor({ state: 'detached' })
-  await centralPage.getByLabel('会话状态').selectOption('all')
+  await manageCentral.getByRole('button', { name: '编辑标签', exact: true }).click()
+  const centralTags = centralPage.getByRole('dialog', { name: '管理会话标签' })
+  await centralTags.getByLabel('标签名称').fill('中心项目')
+  await centralTags.getByLabel('标签颜色').selectOption('purple')
+  await centralTags.getByRole('button', { name: '添加标签', exact: true }).click()
+  await centralTags.getByRole('button', { name: '保存', exact: true }).click()
+  await centralTags.waitFor({ state: 'detached' })
+  assert.equal(peerPrefs.east.data.tags[0].label, '中心项目')
+  assert.deepEqual(peerPrefs.east.data.tagAssignments['created-central'], [peerPrefs.east.data.tags[0].id])
+  assert.equal(peerPrefs.west.data.tags?.length ?? 0, 0)
+  const centralTagFilter = centralPage.getByLabel('按标签筛选')
+  await centralTagFilter.selectOption(JSON.stringify(['east', peerPrefs.east.data.tags[0].id]))
+  await centralPage.getByRole('button', { name: '管理 east · Central new fixture', exact: true }).waitFor()
+  await centralTagFilter.selectOption('')
   await centralPage.getByRole('button', { name: '管理 east · Central new fixture', exact: true }).click()
   await manageCentral.getByRole('button', { name: '重命名', exact: true }).click()
   await manageCentral.getByLabel('新名称').fill('Central renamed fixture')
@@ -4519,13 +4618,28 @@ try {
   await historyPanel.getByRole('button', { name: '关闭操作查询' }).click()
   await centralPage.locator('.catalog-tools select').first().selectOption('')
   await centralPage.getByRole('button', { name: /共享 ID 会话.*west/ }).waitFor()
+  await centralPage.getByRole('button', { name: '管理 west · 共享 ID 会话', exact: true }).click()
+  await manageCentral.getByRole('button', { name: '编辑标签', exact: true }).click()
+  await centralTags.getByLabel('标签名称').fill('West project')
+  await centralTags.getByRole('button', { name: '添加标签', exact: true }).click()
+  // Create the definition without assigning the row; batch below assigns it.
+  await centralTags.getByLabel('选择标签 West project').uncheck()
+  await centralTags.getByRole('button', { name: '保存', exact: true }).click()
+  await centralTags.waitFor({ state: 'detached' })
   await centralPage.getByRole('button', { name: '批量管理', exact: true }).click()
   await batchPanel.getByLabel('运行环境').selectOption('west')
-  await batchPanel.getByLabel('批量操作', { exact: true }).selectOption('hide')
+  await batchPanel.getByLabel('批量操作', { exact: true }).selectOption('tag-add')
+  await batchPanel.getByLabel('批量标签').selectOption({ label: 'West project' })
   await batchPanel.getByLabel('共享 ID 会话').check()
-  await batchPanel.getByRole('button', { name: '确认隐藏 1 项' }).click()
-  await batchPanel.getByText('已确认', { exact: true }).waitFor()
+  await batchPanel.getByRole('button', { name: '确认添加标签 1 项' }).click()
+  try {
+    await batchPanel.getByText('已确认', { exact: true }).waitFor()
+  } catch (error) {
+    console.error('Fixture central tag batch state:', (await batchPanel.innerText()).slice(0, 600))
+    throw error
+  }
   assert.equal(centralBatchWrites.length, 1, 'Preference change never invokes native batch')
+  assert.deepEqual(peerPrefs.west.data.tagAssignments.shared, [peerPrefs.west.data.tags[0].id])
   await batchPanel.getByRole('button', { name: '关闭', exact: true }).click()
   await centralPage.getByRole('button', { name: '通知设置', exact: true }).click()
   const notificationPanel = centralPage.getByRole('dialog', { name: '中心通知设置' })
@@ -4605,7 +4719,7 @@ try {
   }
   await pwa.close()
   console.log(
-    'PASS: scanning, safe Markdown/code, history, saved thread paging/search/restore with same ID, copy thread ID and floating menu on desktop/mobile, groups/fold/hide/restore, quick keyboard approval without switching and automatic close, unread/read, question controls, pin persistence, mobile, model, quota, archive, explicit deletion, shared preferences, appearance, queue, workspace, attachments, child/goal, theme contrast, latest-message position, PWA shell',
+    'PASS: scanning, safe Markdown/code, history, saved thread paging/search/restore with same ID, copy thread ID and floating menu on desktop/mobile, directory groups, tags/migration/batch, nonmodal interaction dock, quick keyboard approval without switching and automatic close, unread/read, question controls, pin persistence, mobile, model, quota, archive, explicit deletion, shared preferences, appearance, queue, workspace, attachments, child/goal, theme contrast, latest-message position, PWA shell',
   )
 } finally {
   await browser?.close()

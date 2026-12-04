@@ -528,10 +528,10 @@ onBeforeUnmount(() => clearInterval(timer))
   display: grid;
   gap: 1px;
   padding: 2px 12px;
-  background: #f3f6fb;
-  border-top: 1px solid #dce3ee;
+  background: var(--surface-soft);
+  border-top: 1px solid var(--border);
   font-size: 12px;
-  color: #46546c;
+  color: var(--muted);
   min-height: 34px;
   flex-shrink: 0;
 }
@@ -566,7 +566,7 @@ onBeforeUnmount(() => clearInterval(timer))
   white-space: nowrap;
 }
 .status-control:hover {
-  background: #e1e8f4;
+  background: var(--accent-bg);
 }
 .status-toggle {
   display: inline-flex;
@@ -589,7 +589,7 @@ onBeforeUnmount(() => clearInterval(timer))
 }
 .status-link {
   margin-left: auto;
-  color: #347b61;
+  color: #28684e;
   white-space: nowrap;
 }
 .status-link.offline {

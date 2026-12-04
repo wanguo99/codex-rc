@@ -1,10 +1,12 @@
 import { onBeforeUnmount, ref } from 'vue'
 import { ApiError, request } from './api'
+import { normalizeTagPreferences, type TagData } from './sessionTags'
 import type { components } from './generated-central-api'
 type View = components['schemas']['PreferenceView']
 type Data = components['schemas']['TargetPreferences']
 type Scope = { target: string; epoch: string }
-const empty = (): Data => ({ pins: [], hidden: [], manualOrder: [], seen: {} })
+type Organization = Required<Omit<Data, 'tags' | 'tagAssignments'>> & TagData
+const empty: Organization = { pins: [], hidden: [], manualOrder: [], seen: {}, tags: [], tagAssignments: {} }
 const key = (scope: Scope) => JSON.stringify([scope.target, scope.epoch])
 
 /** Per-mounted-user, per-target/epoch CAS. No browser storage of server session IDs. */
@@ -14,17 +16,25 @@ export function useCentralPreferences() {
   const busy = ref<Record<string, boolean>>({})
   const reads = new Map<string, AbortController>()
   const revisions = new Map<string, number>()
+  const normalized = new WeakMap<object, Organization>()
   let active = true
   const path = (scope: Scope) => '/api/v2/targets/' + encodeURIComponent(scope.target) + '/preferences'
-  function data(scope: Scope): Required<Data> {
+  function data(scope: Scope): Organization {
     const value = records.value[key(scope)]?.data
-    return {
-      pins: value?.pins ?? [],
-      hidden: value?.hidden ?? [],
-      manualOrder: value?.manualOrder ?? [],
-      seen: value?.seen ?? {},
+    if (!value) return empty
+    let result = normalized.get(value)
+    if (!result) {
+      result = {
+        pins: value.pins ?? [],
+        ...normalizeTagPreferences(value),
+        manualOrder: value.manualOrder ?? [],
+        seen: value.seen ?? {},
+      }
+      normalized.set(value, result)
     }
+    return result
   }
+  const loaded = (scope: Scope) => !!records.value[key(scope)]
   async function pull(scope: Scope, revision = 0, force = false) {
     const k = key(scope)
     if (!active || busy.value[k] || reads.has(k) || (!force && revisions.get(k) === revision)) return
@@ -32,7 +42,13 @@ export function useCentralPreferences() {
     reads.set(k, ctl)
     try {
       const result = await request<View>(path(scope), undefined, 'GET', ctl.signal)
-      if (!active || ctl.signal.aborted || result.targetId !== scope.target || result.epoch !== scope.epoch)
+      if (
+        !active ||
+        ctl.signal.aborted ||
+        busy.value[k] ||
+        result.targetId !== scope.target ||
+        result.epoch !== scope.epoch
+      )
         return
       // Unverified Codex account: no persisted IDs, keep only in-memory choices.
       const previous = records.value[k]
@@ -47,16 +63,20 @@ export function useCentralPreferences() {
       if (reads.get(k) === ctl) reads.delete(k)
     }
   }
-  async function change(scope: Scope, apply: (next: Required<Data>) => void) {
+  async function change(scope: Scope, apply: (next: Organization) => void) {
     const k = key(scope)
     if (!active || busy.value[k]) return false
     if (!records.value[k]) await pull(scope, 0, true)
     if (!active || busy.value[k] || !records.value[k]) return false
+    // A catalog refresh may already be reading the old revision. Cancel that
+    // read before a CAS write so it cannot replace the record mid-flight.
+    reads.get(k)?.abort()
+    reads.delete(k)
     const current = records.value[k]
     const previous = data(scope)
     const next = {
       pins: [...previous.pins],
-      hidden: [...previous.hidden],
+      ...normalizeTagPreferences(previous),
       manualOrder: [...previous.manualOrder],
       seen: { ...previous.seen },
     }
@@ -122,5 +142,5 @@ export function useCentralPreferences() {
     active = false
     prune([])
   })
-  return { data, notices, busy, pull, change, prune, key }
+  return { data, loaded, notices, busy, pull, change, prune, key }
 }

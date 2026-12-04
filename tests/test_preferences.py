@@ -43,6 +43,40 @@ class PreferenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(saved["scope"], other["scope"])
         self.assertEqual(other["data"]["pins"], [])
 
+    async def test_tags_scope_legacy_clients_and_prune(self):
+        tag = {"id": "project-a", "label": "Fixture project", "color": "green", "symbol": "★"}
+        saved = await self.prefs.write(
+            PreferenceWrite.model_validate(
+                {
+                    "revision": 0,
+                    "data": {
+                        "tags": [tag],
+                        "tagAssignments": {"own": ["project-a"], "unverified": ["project-a"]},
+                    },
+                }
+            )
+        )
+        self.assertEqual(saved["data"]["tagAssignments"], {"own": ["project-a"]})
+        self.assertEqual(saved["data"]["tags"], [tag])
+        old = await self.prefs.write(
+            PreferenceWrite.model_validate({"revision": 1, "data": {"pins": ["own"]}})
+        )
+        self.assertEqual(old["data"]["tags"], [tag])
+        self.assertEqual(old["data"]["tagAssignments"], {"own": ["project-a"]})
+        with self.assertRaises(Conflict):
+            await self.prefs.write(
+                PreferenceWrite.model_validate(
+                    {
+                        "revision": 2,
+                        "data": {"tags": [tag], "tagAssignments": {"own": ["missing"]}},
+                    }
+                )
+            )
+        self.prefs.remove_thread("own")
+        self.assertEqual((await self.prefs.read())["data"]["tagAssignments"], {})
+        self.usage.account_scope.return_value = "other-account"
+        self.assertEqual((await self.prefs.read())["data"]["tags"], [])
+
     async def test_manual_order_preserved_for_old_client_and_removed_on_delete(self):
         saved = await self.prefs.write(
             PreferenceWrite.model_validate({"revision": 0, "data": {"manualOrder": ["own"]}})

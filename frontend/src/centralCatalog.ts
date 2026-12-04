@@ -9,14 +9,13 @@ import {
   type SortMode,
 } from './sessionSorting'
 type Group = CentralSchema<'CatalogGroup'>
-type Pref = { pins: string[]; hidden: string[]; manualOrder: string[]; seen: Record<string, string | null> }
+type Pref = { pins: string[]; manualOrder: string[]; seen: Record<string, string | null> }
 export type { SortMode } from './sessionSorting'
 export type ViewMode = 'flat' | 'directory'
 export type Filter =
   | 'all'
   | 'attention'
   | 'archived'
-  | 'hidden'
   | 'active'
   | 'idle'
   | 'unloaded'
@@ -58,9 +57,6 @@ export function listRows(
     if (selectedTarget && r.target !== selectedTarget) return false
     if (filter === 'attention') return r.thread.needsAttention
     if (filter === 'archived') return true
-    const hidden = pref(r).hidden.includes(r.thread.id)
-    if (filter === 'hidden') return hidden
-    if (hidden) return false
     if (filter === 'active' || filter === 'idle') return r.thread.status === filter
     if (filter === 'unloaded') return r.loaded === false
     if (filter === 'pinned') return pref(r).pins.includes(r.thread.id)

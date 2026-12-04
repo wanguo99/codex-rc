@@ -29,6 +29,9 @@ import {
 import { SORT_OPTIONS, isSortMode } from './sessionSorting'
 import { useCentralPreferences } from './centralPreferences'
 import CentralBatch from './CentralBatch.vue'
+import TagEditor from './TagEditor.vue'
+import TagDots from './TagDots.vue'
+import { editTags, batchTags, tagsFor, tagFingerprint, matchesTag, type SessionTag } from './sessionTags'
 import CentralOperationHistory from './CentralOperationHistory.vue'
 import CentralNotificationPanel from './CentralNotificationPanel.vue'
 import HistorySearchPanel from './HistorySearchPanel.vue'
@@ -50,6 +53,16 @@ const groups = ref<Schema<'CatalogGroup'>[]>([]),
   search = ref(''),
   query = ref('')
 const filter = ref<Filter>('all')
+const tagFilter = ref('')
+const tagEditor = ref<{
+  target: string
+  epoch: string
+  thread?: string
+  title: string
+  baseline: string
+} | null>(null)
+const tagEditorBusy = ref(false),
+  tagEditorError = ref('')
 const viewMode = ref<ViewMode>('flat'),
   sortMode = ref<SortMode>('recent')
 const mobileToolbarOpen = ref(false)
@@ -138,7 +151,8 @@ async function batchPreference(
   target: string,
   epoch: string,
   ids: string[],
-  action: 'hide' | 'restore' | 'pin' | 'unpin' | 'read',
+  action: 'tag-add' | 'tag-remove' | 'pin' | 'unpin' | 'read',
+  tagId: string,
 ) {
   const scope = { target, epoch }
   if (reconnecting.value || lastTargets?.[target]?.epoch !== epoch || ids.length > 20) return false
@@ -153,12 +167,11 @@ async function batchPreference(
   return prefs.change(scope, (data) => {
     if (action === 'read') {
       for (const row of candidates) data.seen[row.thread.id] = row.thread.lastAgentVersion!
+    } else if (action === 'tag-add' || action === 'tag-remove') {
+      Object.assign(data, batchTags(data, ids, tagId, action === 'tag-add'))
     } else {
-      const key = action === 'hide' || action === 'restore' ? 'hidden' : 'pins'
-      data[key] =
-        action === 'hide' || action === 'pin'
-          ? [...new Set([...data[key], ...ids])]
-          : data[key].filter((id) => !ids.includes(id))
+      data.pins =
+        action === 'pin' ? [...new Set([...data.pins, ...ids])] : data.pins.filter((id) => !ids.includes(id))
     }
   })
 }
@@ -178,6 +191,7 @@ const canCreateSession = computed(() =>
     !reconnecting.value &&
     !lifecycleOpen.value &&
     !auxPanel.value &&
+    !tagEditor.value &&
     !historySearchOpen.value,
   ),
 )
@@ -187,7 +201,7 @@ function openCreateSession(event: MouseEvent) {
 defineExpose({ canCreateSession, openCreateSession })
 let lifecycleFocus: HTMLElement | null = null
 function openLifecycle(row: Row | null, event: MouseEvent) {
-  if (reconnecting.value || auxPanel.value) return
+  if (reconnecting.value || auxPanel.value || tagEditor.value) return
   lifecycleFocus = event.currentTarget as HTMLElement
   lifecycleRow.value = row
   lifecycleOpen.value = true
@@ -351,9 +365,60 @@ const orderTime = (r: Row) => orderTimes.value.get(rowKey(r.target, r.epoch, r.t
 const visible = computed(() =>
   groups.value.filter((g) => !selectedTarget.value || g.targetId === selectedTarget.value),
 )
-const rows = computed(() =>
-  listRows(groups.value, filter.value, selectedTarget.value, prefs.data, orderTime, sortMode.value),
+const tagOptions = computed(() =>
+  visible.value.flatMap((g) =>
+    g.page
+      ? prefs.data({ target: g.targetId, epoch: g.page.epoch }).tags.map((tag) => ({
+          key: JSON.stringify([g.targetId, tag.id]),
+          target: g.targetId,
+          id: tag.id,
+          label: selectedTarget.value ? tag.label : tag.label + ' · ' + g.label,
+        }))
+      : [],
+  ),
 )
+const tagTarget = computed(
+  () =>
+    lifecycleTargets.value.find((t) => t.id === selectedTarget.value) ??
+    (lifecycleTargets.value.length === 1 ? lifecycleTargets.value[0] : undefined),
+)
+watch([tagOptions, loading], ([options, busy]) => {
+  if (
+    !busy &&
+    groups.value.length &&
+    tagFilter.value &&
+    tagFilter.value !== 'untagged' &&
+    !options.some((t) => t.key === tagFilter.value)
+  )
+    tagFilter.value = ''
+})
+function changeTagFilter(event: Event) {
+  const select = event.target as HTMLSelectElement
+  if (select.value === 'manage') {
+    select.value = tagFilter.value
+    void openTagEditor()
+  } else tagFilter.value = select.value
+  topList()
+}
+const rows = computed(() => {
+  const choice = tagOptions.value.find((option) => option.key === tagFilter.value)
+  return listRows(
+    groups.value,
+    filter.value,
+    selectedTarget.value,
+    prefs.data,
+    orderTime,
+    sortMode.value,
+  ).filter(
+    (row) =>
+      !tagFilter.value ||
+      (tagFilter.value === 'untagged'
+        ? matchesTag(prefs.data(row), row.thread.id, 'untagged')
+        : !!choice &&
+          row.target === choice.target &&
+          matchesTag(prefs.data(row), row.thread.id, 'tag:' + choice.id)),
+  )
+})
 const rowSections = computed(() => sections(rows.value, viewMode.value, sortMode.value, orderTime))
 function messageTimeLabel(row: Row) {
   return row.thread.lastMessageAt == null
@@ -393,13 +458,58 @@ const dragged = ref<Row | null>(null)
 function isPinned(row: Row) {
   return prefs.data(row).pins.includes(row.thread.id)
 }
-function isHidden(row: Row) {
-  return prefs.data(row).hidden.includes(row.thread.id)
+const rowTags = (row: Row) => tagsFor(prefs.data(row), row.thread.id)
+async function openTagEditor(row?: Row) {
+  const target = row
+    ? lifecycleTargets.value.find((t) => t.id === row.target && t.epoch === row.epoch)
+    : tagTarget.value
+  if (!target || reconnecting.value) return
+  const scope = { target: target.id, epoch: target.epoch }
+  if (!prefs.loaded(scope)) await prefs.pull(scope, 0, true)
+  if (
+    !prefs.loaded(scope) ||
+    !lifecycleTargets.value.some((t) => t.id === target.id && t.epoch === target.epoch) ||
+    (lastTargets && lastTargets[target.id]?.epoch !== target.epoch)
+  )
+    return
+  if (row) closeLifecycle()
+  tagEditorError.value = ''
+  tagEditor.value = {
+    ...scope,
+    thread: row?.thread.id,
+    title: target.label + (row ? ' · ' + row.thread.title : ''),
+    baseline: tagFingerprint(prefs.data(scope)),
+  }
+}
+async function saveTagEditor(tags: SessionTag[], selected: string[]) {
+  const editor = tagEditor.value
+  if (!editor || tagEditorBusy.value || reconnecting.value) return
+  if (
+    !lifecycleTargets.value.some((t) => t.id === editor.target && t.epoch === editor.epoch) ||
+    (lastTargets && lastTargets[editor.target]?.epoch !== editor.epoch) ||
+    editor.baseline !== tagFingerprint(prefs.data(editor))
+  ) {
+    tagEditorError.value = '环境或标签已变化，请关闭后重新打开。'
+    return
+  }
+  tagEditorBusy.value = true
+  try {
+    const ok = await prefs.change(editor, (data) => {
+      Object.assign(data, editTags(data, tags, editor.thread, selected))
+    })
+    if (tagEditor.value !== editor) return
+    if (ok) tagEditor.value = null
+    else tagEditorError.value = prefs.notices.value[prefs.key(editor)] || '标签尚未保存，请重试。'
+  } catch (e) {
+    tagEditorError.value = (e as Error).message
+  } finally {
+    tagEditorBusy.value = false
+  }
 }
 function isUnread(row: Row) {
   return !!row.thread.lastAgentVersion && prefs.data(row).seen[row.thread.id] !== row.thread.lastAgentVersion
 }
-async function togglePreference(kind: 'pins' | 'hidden') {
+async function togglePreference(kind: 'pins') {
   const row = lifecycleRow.value
   if (!row) return
   if (
@@ -475,12 +585,14 @@ watch(
     reconnecting,
     archived,
     lifecycleOpen,
+    tagEditor,
     auxPanel,
     historySearchOpen,
   ],
   () => {
     if (
       lifecycleOpen.value ||
+      tagEditor.value ||
       auxPanel.value ||
       historySearchOpen.value ||
       !autoInteractionPopup.value ||
@@ -732,11 +844,20 @@ function find() {
   void refresh()
 }
 watch(selectedTarget, () => {
+  tagFilter.value = ''
+  tagEditor.value = null
   if (!selectedTarget.value && sortMode.value === 'manual') sortMode.value = 'recent'
   closeChat()
   closeInteraction(false)
 })
 watch(filter, find)
+watch(lifecycleTargets, (targets) => {
+  if (
+    tagEditor.value &&
+    !targets.some((t) => t.id === tagEditor.value!.target && t.epoch === tagEditor.value!.epoch)
+  )
+    tagEditor.value = null
+})
 async function more(g: Schema<'CatalogGroup'>) {
   if (!g.page?.nextCursor || moreFor.value || loading.value || !catalogRequest) return
   const ctl = catalogRequest
@@ -1199,7 +1320,7 @@ onBeforeUnmount(() => {
     :class="{ 'central-reading': !!selected, 'central-toolbar-open': mobileToolbarOpen }"
   >
     <div class="central-session-toolbar">
-      <div class="central-catalog-heading" :inert="lifecycleOpen || !!auxPanel">
+      <div class="central-catalog-heading" :inert="lifecycleOpen || !!auxPanel || !!tagEditor">
         <h2>会话</h2>
         <button
           ref="searchToggle"
@@ -1230,7 +1351,7 @@ onBeforeUnmount(() => {
           <span aria-hidden="true">↻</span>
         </button>
       </div>
-      <div class="central-aux-tools" :inert="lifecycleOpen || !!auxPanel">
+      <div class="central-aux-tools" :inert="lifecycleOpen || !!auxPanel || !!tagEditor">
         <button
           class="outline"
           :disabled="!lifecycleTargets.length || reconnecting"
@@ -1241,7 +1362,7 @@ onBeforeUnmount(() => {
         <button class="outline" @click="openHistory()">操作查询</button>
         <button class="outline" @click="auxPanel = 'notifications'">通知设置</button>
       </div>
-      <form class="catalog-tools" :inert="lifecycleOpen || !!auxPanel" @submit.prevent="find">
+      <form class="catalog-tools" :inert="lifecycleOpen || !!auxPanel || !!tagEditor" @submit.prevent="find">
         <label
           >运行环境<select v-model="selectedTarget">
             <option value="">全部已连接环境</option>
@@ -1253,7 +1374,6 @@ onBeforeUnmount(() => {
             <option value="all">全部</option>
             <option value="attention">待处理</option>
             <option value="archived">已归档</option>
-            <option value="hidden">隐藏</option>
             <option value="active">运行中</option>
             <option value="idle">空闲</option>
             <option value="unloaded">历史会话</option>
@@ -1263,6 +1383,18 @@ onBeforeUnmount(() => {
             <option value="error">异常 / 未知</option>
             <option value="source-cli">终端来源</option>
             <option value="source-other">其他来源</option>
+          </select></label
+        >
+        <label
+          >会话标签<select aria-label="按标签筛选" :value="tagFilter" @change="changeTagFilter">
+            <option value="">全部标签</option>
+            <option value="untagged">无标签</option>
+            <option v-for="option in tagOptions" :key="option.key" :value="option.key">
+              {{ option.label }}
+            </option>
+            <option value="manage" :disabled="!tagTarget">
+              管理标签…{{ tagTarget ? '' : '（先选环境）' }}
+            </option>
           </select></label
         >
         <label class="central-view"
@@ -1297,7 +1429,7 @@ onBeforeUnmount(() => {
           <button class="outline" type="submit">查询</button>
         </div>
       </form>
-      <details class="central-interaction-setting" :inert="lifecycleOpen || !!auxPanel">
+      <details class="central-interaction-setting" :inert="lifecycleOpen || !!auxPanel || !!tagEditor">
         <summary>交互设置</summary>
         <label>
           待处理交互
@@ -1320,7 +1452,7 @@ onBeforeUnmount(() => {
         v-if="groups.length"
         class="catalog-layout"
         :class="{ reading: selected }"
-        :inert="lifecycleOpen || !!auxPanel"
+        :inert="lifecycleOpen || !!auxPanel || !!tagEditor"
       >
         <aside ref="listPane">
           <template v-for="section in rowSections" :key="section.id">
@@ -1354,8 +1486,8 @@ onBeforeUnmount(() => {
                 @click="readMessages(r)"
               >
                 <strong
-                  ><span v-if="isPinned(r)" class="muted" aria-label="已置顶">◆ </span>{{ r.thread.title
-                  }}<span
+                  ><span v-if="isPinned(r)" class="muted" aria-label="已置顶">◆ </span>{{ r.thread.title }}
+                  <TagDots :tags="rowTags(r)" /><span
                     v-if="isUnread(r) && !r.thread.needsAttention"
                     class="central-unread"
                     aria-label="未读"
@@ -1578,7 +1710,7 @@ onBeforeUnmount(() => {
       <CentralInteractions
         v-if="interactionRow"
         ref="interactionPanel"
-        :inert="lifecycleOpen || !!auxPanel || historySearchOpen"
+        :inert="lifecycleOpen || !!auxPanel || !!tagEditor || historySearchOpen"
         @focusin="rememberInteractionFocus"
         :key="'dock-' + rowKey(interactionRow.target, interactionRow.epoch, interactionRow.thread.id)"
         :target-id="interactionRow.target"
@@ -1609,11 +1741,22 @@ onBeforeUnmount(() => {
     @close="historySearchOpen = false"
     @locate="locateHistory"
   />
+  <TagEditor
+    v-if="tagEditor"
+    :tags="prefs.data(tagEditor).tags"
+    :selected="tagEditor.thread ? (prefs.data(tagEditor).tagAssignments[tagEditor.thread] ?? []) : undefined"
+    :title="tagEditor.title"
+    :busy="tagEditorBusy"
+    :error="tagEditorError"
+    @close="!tagEditorBusy && (tagEditor = null)"
+    @save="saveTagEditor"
+  />
   <CentralBatch
     v-if="auxPanel === 'batch'"
     :targets="lifecycleTargets"
     :rows="rows"
     :apply-preference="batchPreference"
+    :tags-for="(target) => prefs.data({ target: target.id, epoch: target.epoch }).tags"
     :initial-target="selectedTarget"
     :archived="archived"
     @close="auxPanel = null"
@@ -1634,11 +1777,10 @@ onBeforeUnmount(() => {
     :row="lifecycleRow"
     :archived="archived"
     :pinned="!!lifecycleRow && isPinned(lifecycleRow)"
-    :hidden="!!lifecycleRow && isHidden(lifecycleRow)"
     :preference-busy="!!lifecycleRow && !!prefs.busy.value[prefs.key(lifecycleRow)]"
     @copied="resumeCopied"
     @pin="togglePreference('pins')"
-    @hide="togglePreference('hidden')"
+    @tags="lifecycleRow && openTagEditor(lifecycleRow)"
     @close="closeLifecycle"
     @completed="lifecycleCompleted"
     @fail="report($event)"
@@ -1796,6 +1938,12 @@ onBeforeUnmount(() => {
 }
 
 .central-session-workspace {
+  --interaction-dock-height: min(
+    32vh,
+    calc(var(--central-height, 100dvh) * 0.32),
+    max(64px, calc(var(--central-height, 100dvh) - 260px)),
+    280px
+  );
   flex: 1;
   min-height: 0;
   display: flex;

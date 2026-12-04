@@ -1,5 +1,6 @@
+import { normalizeTagPreferences, type TagData } from './sessionTags'
 const KEY = 'codex-rc.ui.v1'
-export interface Preferences {
+export interface Preferences extends TagData {
   pins: string[]
   manualOrder: string[]
   seen: Record<string, string | null>
@@ -16,6 +17,8 @@ function empty(): Preferences {
     manualOrder: [],
     seen: Object.create(null),
     hidden: [],
+    tags: [],
+    tagAssignments: Object.create(null),
     collapsed: [],
   }
 }
@@ -26,7 +29,7 @@ export function loadPreferences(): Preferences {
     const prefs = empty()
     prefs.pins = stringList(data.pins, 100)
     prefs.manualOrder = stringList(data.manualOrder, 2000)
-    prefs.hidden = stringList(data.hidden, 1000)
+    Object.assign(prefs, normalizeTagPreferences(data))
     prefs.collapsed = stringList(data.collapsed, 2000).filter((id) => /^cwd:[0-9a-f]{16}$/.test(id))
     if (data.seen && typeof data.seen === 'object') {
       for (const [key, value] of Object.entries(data.seen).slice(-2000)) {
@@ -52,7 +55,7 @@ export function savePreferences(prefs: Preferences): void {
         pins: prefs.pins.slice(0, 100),
         manualOrder: prefs.manualOrder.slice(0, 2000),
         seen: Object.fromEntries(Object.entries(prefs.seen).slice(-2000)),
-        hidden: prefs.hidden.slice(0, 1000),
+        ...normalizeTagPreferences(prefs),
         collapsed: prefs.collapsed.slice(0, 2000),
       }),
     )

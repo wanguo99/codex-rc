@@ -8,6 +8,9 @@ import DevicesPanel from './DevicesPanel.vue'
 import LifecycleDialog from './LifecycleDialog.vue'
 import StatusBar from './StatusBar.vue'
 import SessionRow from './SessionRow.vue'
+import TagEditor from './TagEditor.vue'
+import TagDots from './TagDots.vue'
+import { editTags, matchesTag, tagFingerprint, tagsFor, type SessionTag } from './sessionTags'
 import SessionClock from './SessionClock.vue'
 import GroupHeader from './GroupHeader.vue'
 import { SORT_OPTIONS, compareThreads, isSortMode, isAbnormal, isOtherSource } from './sessionSorting'
@@ -168,7 +171,6 @@ const filter = ref<
   | 'running'
   | 'idle'
   | 'unread'
-  | 'hidden'
   | 'history'
   | 'archived'
   | 'pinned'
@@ -178,6 +180,9 @@ const filter = ref<
   | 'source-other'
 >('all')
 const directoryFilter = ref('')
+const tagFilter = ref('')
+const tagEditor = ref<{ thread?: string; title: string; baseline: string } | null>(null)
+const tagError = ref('')
 const isSavedFilter = computed(() => filter.value === 'archived')
 const showOperations = ref(false),
   showLibrary = ref(false)
@@ -495,7 +500,18 @@ function setReadingMode(event: Event) {
   }
 }
 const isPinned = (id: string) => prefs.value.pins.includes(id)
-const isHidden = (id: string) => prefs.value.hidden.includes(id)
+const threadTags = (id: string) => tagsFor(prefs.value, id)
+watch(
+  () => prefs.value.tags,
+  (tags) => {
+    if (
+      tagFilter.value &&
+      tagFilter.value !== 'untagged' &&
+      !tags.some((tag) => 'tag:' + tag.id === tagFilter.value)
+    )
+      tagFilter.value = ''
+  },
+)
 const isUnread = (t: ThreadSummary) =>
   Boolean(t.lastAgentVersion && prefs.value.seen[t.id] !== t.lastAgentVersion)
 const project = (cwd: string) => cwd.split('/').filter(Boolean).pop() ?? 'Codex'
@@ -513,16 +529,12 @@ const statusText = (t: ThreadSummary) =>
             ? '异常'
             : '不可用'
 const attentionCount = computed(() => state.value.threads.filter((t) => t.needsAttention).length)
-const hiddenAttentionCount = computed(
-  () => state.value.threads.filter((t) => isHidden(t.id) && t.needsAttention).length,
-)
 const statusOptions = [
   { id: 'all', label: '全部状态' },
   { id: 'attention', label: '待处理' },
   { id: 'running', label: '运行中' },
   { id: 'unread', label: '未读' },
   { id: 'idle', label: '空闲' },
-  { id: 'hidden', label: '隐藏' },
   { id: 'history', label: '未加载' },
   { id: 'archived', label: '归档' },
   { id: 'pinned', label: '已置顶' },
@@ -549,7 +561,11 @@ watch(directoryEntries, (options) => {
 })
 const savedVisible = computed(() => {
   const loaded = new Set(state.value.threads.map((t) => t.id))
-  return savedThreads.value.filter((t) => !loaded.has(t.id) && matchesDirectory(t.cwd)).sort(compareSessions)
+  return savedThreads.value
+    .filter(
+      (t) => !loaded.has(t.id) && matchesDirectory(t.cwd) && matchesTag(prefs.value, t.id, tagFilter.value),
+    )
+    .sort(compareSessions)
 })
 const rankById = computed(() => new Map(prefs.value.manualOrder.map((id, index) => [id, index])))
 function sessionTime(t: ThreadSummary) {
@@ -631,10 +647,10 @@ function compareSessions(a: ThreadSummary, b: ThreadSummary) {
 const filtered = computed(() =>
   allThreads.value
     .filter((t) => {
-      const hidden = isHidden(t.id),
-        kind = filter.value
-      if (kind === 'archived' || !matchesDirectory(t.cwd)) return false
-      if (kind === 'hidden' ? !hidden : kind === 'attention' ? !t.needsAttention : hidden) return false
+      const kind = filter.value
+      if (kind === 'archived' || !matchesDirectory(t.cwd) || !matchesTag(prefs.value, t.id, tagFilter.value))
+        return false
+      if (kind === 'attention' && !t.needsAttention) return false
       if (
         (kind === 'history' && t.status !== 'notLoaded') ||
         (kind === 'running' && t.status !== 'active') ||
@@ -654,7 +670,7 @@ const filtered = computed(() =>
     .sort(compareSessions),
 )
 const layoutChoiceVisible = computed(
-  () => filter.value === 'all' && !search.value.trim() && !directoryFilter.value,
+  () => filter.value === 'all' && !search.value.trim() && !directoryFilter.value && !tagFilter.value,
 )
 const foldableGroups = computed(
   () => layoutChoiceVisible.value && appearance.value.sessionLayout === 'directory',
@@ -891,7 +907,7 @@ function resetLibrary() {
   libraryError.value = ''
   showLibrary.value = false
 }
-async function applyLibrary(ids: string[], action: BatchAction) {
+async function applyLibrary(ids: string[], action: BatchAction, tagId: string) {
   if (libraryBusy.value || !permitted('manage')) return
   libraryError.value = ''
   const currentIds = new Set(ids)
@@ -902,7 +918,7 @@ async function applyLibrary(ids: string[], action: BatchAction) {
   }
   if (!isLifecycleBatch(action)) {
     try {
-      prefs.value = applyBatch(prefs.value, chosen, action)
+      prefs.value = applyBatch(prefs.value, chosen, action, tagId)
       showLibrary.value = false
       showToast('已应用到 ' + chosen.length + ' 个会话')
     } catch (e) {
@@ -973,11 +989,42 @@ function togglePin(id: string) {
   closeMenu()
   showToast(pinned ? '已取消置顶' : '已置顶会话')
 }
-function toggleHide(id: string) {
-  const hidden = isHidden(id)
-  prefs.value.hidden = hidden ? prefs.value.hidden.filter((x) => x !== id) : [id, ...prefs.value.hidden]
+function openTagEditor(thread?: ThreadSummary) {
+  if (!permitted('manage')) return
   closeMenu()
-  showToast(hidden ? '已恢复会话' : '已隐藏，可在“隐藏”中恢复')
+  tagError.value = ''
+  tagEditor.value = {
+    thread: thread?.id,
+    title: thread?.title ?? '当前账户标签',
+    baseline: tagFingerprint(prefs.value),
+  }
+}
+function changeTagFilter(event: Event) {
+  const select = event.target as HTMLSelectElement
+  if (select.value === 'manage') {
+    select.value = tagFilter.value
+    openTagEditor()
+  } else tagFilter.value = select.value
+  void scrollSessionListToTop()
+}
+function saveTagEditor(tags: SessionTag[], selected: string[]) {
+  const editor = tagEditor.value
+  if (!editor || !permitted('manage')) return
+  if (editor.baseline !== tagFingerprint(prefs.value)) {
+    tagError.value = '标签已由其他设备更新，请关闭后重试。'
+    return
+  }
+  if (editor.thread && ![...allThreads.value, ...savedThreads.value].some((t) => t.id === editor.thread)) {
+    tagError.value = '会话范围已变化，请重新选择。'
+    return
+  }
+  try {
+    prefs.value = { ...prefs.value, ...editTags(prefs.value, tags, editor.thread, selected) }
+    tagEditor.value = null
+    showToast('标签已更新')
+  } catch (e) {
+    tagError.value = (e as Error).message
+  }
 }
 function toggleFold(id: string) {
   const key = collapseKey(id)
@@ -1096,6 +1143,8 @@ function setLoggedOut() {
   scanNotice.value = ''
   scanTransportInterrupted = false
   closeQuick()
+  tagEditor.value = null
+  tagFilter.value = ''
   presentedInteractions.clear()
   rowMenu.value = null
   socket?.close()
@@ -1485,6 +1534,8 @@ async function refresh(skipState = false) {
       showWorkspace.value = false
       lifecycleDialog.value = null
       closeQuick()
+      tagEditor.value = null
+      tagFilter.value = ''
       closeMenu()
       showQueue.value = false
       showInfo.value = false
@@ -1735,6 +1786,7 @@ async function resumeSaved(id: string) {
     if (!state.value.threads.some((t) => t.id === id))
       state.value.threads.push(normalizeThread(result.thread))
     savedThreads.value = savedThreads.value.filter((t) => t.id !== id)
+    delete prefs.value.tagAssignments[id]
     prefs.value.hidden = prefs.value.hidden.filter((x) => x !== id)
     prefs.value.collapsed = prefs.value.collapsed.filter(
       (x) => x !== collapseKey(directoryId(result.thread.cwd)),
@@ -2199,6 +2251,7 @@ function applyLifecycleResult(id: string, action: LifecycleAction) {
     delete prefs.value.seen[id]
     prefs.value.pins = prefs.value.pins.filter((x) => x !== id)
     prefs.value.manualOrder = prefs.value.manualOrder.filter((x) => x !== id)
+    delete prefs.value.tagAssignments[id]
     prefs.value.hidden = prefs.value.hidden.filter((x) => x !== id)
     delete drafts.value[id]
     delete imageDrafts.value[id]
@@ -2597,6 +2650,7 @@ function showAttention() {
 function selectFilter(value: typeof filter.value, resetScope = false) {
   if (resetScope) {
     directoryFilter.value = ''
+    tagFilter.value = ''
     search.value = ''
     listSearchOpen.value = false
   }
@@ -2846,6 +2900,17 @@ function queuedDone(text: string) {
             {{ group.label }}
           </option>
         </select>
+        <select
+          aria-label="按标签筛选"
+          :value="tagFilter"
+          :class="{ 'filter-selected': !!tagFilter }"
+          @change="changeTagFilter"
+        >
+          <option value="">全部标签</option>
+          <option value="untagged">无标签</option>
+          <option v-for="tag in prefs.tags" :key="tag.id" :value="'tag:' + tag.id">{{ tag.label }}</option>
+          <option v-if="permitted('manage')" value="manage">管理标签…</option>
+        </select>
       </div>
       <div class="list-meta group-toolbar">
         <span v-if="isSavedFilter && !isMobile">{{
@@ -2899,9 +2964,6 @@ function queuedDone(text: string) {
           </button>
         </div>
       </div>
-      <button v-if="hiddenAttentionCount && filter === 'all'" class="hidden-alert" @click="showAttention()">
-        <span class="red-dot"></span> {{ hiddenAttentionCount }} 个隐藏会话需要处理 <span>›</span>
-      </button>
       <div v-if="isSavedFilter" class="thread-list saved-list">
         <p class="saved-intro">已归档的会话可以取消归档或永久删除。取消归档不会自动开始任务。</p>
         <p v-if="directoryFilter && savedCursor" class="muted small saved-group-notice">
@@ -2912,7 +2974,10 @@ function queuedDone(text: string) {
           <div class="saved-heading">
             <span class="avatar saved-avatar">{{ initials(t) }}</span>
             <div class="saved-text">
-              <strong :title="t.title">{{ t.title }}</strong><small :title="t.cwd"
+              <strong class="session-title-line" :title="t.title"
+                ><span class="session-title-text">{{ t.title }}</span>
+                <TagDots :tags="threadTags(t.id)" /></strong
+              ><small :title="t.cwd"
                 >{{ project(t.cwd) }} ·
                 <SessionClock
                   :thread="t"
@@ -2924,7 +2989,8 @@ function queuedDone(text: string) {
             </div>
           </div>
           <div class="saved-actions">
-            <button class="outline saved-copy" @click="copyThreadId(t.id)">复制 ID</button
+            <button class="outline saved-copy" @click="copyThreadId(t.id)">复制 ID</button>
+            <button v-if="permitted('manage')" class="outline" @click="openTagEditor(t)">标签</button
             ><button
               v-if="permitted('manage')"
               class="outline"
@@ -2978,7 +3044,7 @@ function queuedDone(text: string) {
               :thread="t"
               :selected="t.id === selected"
               :pinned="isPinned(t.id)"
-              :hidden="isHidden(t.id)"
+              :tags="threadTags(t.id)"
               :unread="isUnread(t)"
               :initials="initials(t)"
               :project="directoryLabel(t.cwd)"
@@ -3023,7 +3089,7 @@ function queuedDone(text: string) {
             !catalogLoading &&
             !catalogSearching &&
             state.connected &&
-            ['all', 'history', 'hidden', 'unread'].includes(filter)
+            ['all', 'history', 'unread', 'pinned', 'source-cli', 'source-other'].includes(filter)
           "
           class="saved-more"
           @click="catalog.loadMore()"
@@ -3114,15 +3180,21 @@ function queuedDone(text: string) {
           <span>工作目录</span><strong>{{ current.cwd }}</strong>
         </div>
         <div>
-          <span>列表显示</span><strong>{{ isHidden(current.id) ? '隐藏' : '显示' }}</strong>
+          <span>会话标签</span
+          ><strong
+            ><TagDots :tags="threadTags(current.id)" full /><span v-if="!threadTags(current.id).length"
+              >无标签</span
+            ></strong
+          >
         </div>
         <div class="info-actions">
           <button class="outline" @click="togglePin(current.id)">
             {{ isPinned(current.id) ? '取消置顶' : '置顶会话' }}</button><button
             class="outline"
-            @click="toggleHide(current.id)"
+            v-if="permitted('manage')"
+            @click="openTagEditor(current)"
           >
-            {{ isHidden(current.id) ? '恢复显示' : '隐藏会话' }}
+            编辑标签
           </button>
         </div>
         <ThreadDetails
@@ -3462,7 +3534,7 @@ function queuedDone(text: string) {
               </svg>
               <span>{{ isPinned(menuSummary.id) ? '取消置顶' : '置顶会话' }}</span>
             </button>
-            <button class="menu-action" @click="toggleHide(menuSummary.id)">
+            <button v-if="permitted('manage')" class="menu-action" @click="openTagEditor(menuSummary)">
               <svg
                 viewBox="0 0 24 24"
                 fill="none"
@@ -3470,10 +3542,10 @@ function queuedDone(text: string) {
                 stroke-width="1.8"
                 aria-hidden="true"
               >
-                <path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6Z" />
-                <circle cx="12" cy="12" r="2.5" />
+                <path d="M3 4h9l9 9-8 8-10-10Z" />
+                <circle cx="8" cy="8" r="1.4" />
               </svg>
-              <span>{{ isHidden(menuSummary.id) ? '恢复显示' : '隐藏会话' }}</span>
+              <span>编辑标签</span>
             </button>
             <button
               v-if="permitted('manage')"
@@ -3634,9 +3706,19 @@ function queuedDone(text: string) {
       @close="showHistorySearch = false"
       @locate="locateHistory"
     />
+    <TagEditor
+      v-if="tagEditor"
+      :tags="prefs.tags"
+      :selected="tagEditor.thread ? (prefs.tagAssignments[tagEditor.thread] ?? []) : undefined"
+      :title="tagEditor.title"
+      :error="tagError"
+      @close="tagEditor = null"
+      @save="saveTagEditor"
+    />
     <SessionLibrary
       v-if="showLibrary"
       :threads="libraryThreads"
+      :tags="prefs.tags"
       :scope="isSavedFilter ? '当前归档页' : '当前会话筛选'"
       :restricted="state.restricted"
       :archived="isSavedFilter"

@@ -2075,6 +2075,24 @@ export interface components {
       /** Name */
       name?: string | null
     }
+    /** SessionTag */
+    SessionTag: {
+      /**
+       * Color
+       * @default gray
+       * @enum {string}
+       */
+      color: 'gray' | 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'pink'
+      /** Id */
+      id: string
+      /** Label */
+      label: string
+      /**
+       * Symbol
+       * @default
+       */
+      symbol: string
+    }
     /** SessionUser */
     SessionUser: {
       /** Id */
@@ -2190,6 +2208,12 @@ export interface components {
       seen?: {
         [key: string]: string | null
       }
+      /** Tagassignments */
+      tagAssignments?: {
+        [key: string]: string[]
+      }
+      /** Tags */
+      tags?: components['schemas']['SessionTag'][]
     }
     /** TargetScan */
     TargetScan: {

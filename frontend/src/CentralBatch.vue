@@ -3,22 +3,25 @@ import { useDialogFocus } from './dialogFocus'
 const { dialog, trap } = useDialogFocus()
 import { computed, ref, watch } from 'vue'
 import { opaqueId, request } from './api'
+import type { SessionTag } from './sessionTags'
 import type { components } from './generated-central-api'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 type Row = { target: string; label: string; epoch: string; thread: Schema<'ThreadSummary'> }
 type Target = { id: string; label: string; epoch: string }
-type PreferenceAction = 'hide' | 'restore' | 'pin' | 'unpin' | 'read'
+type PreferenceAction = 'tag-add' | 'tag-remove' | 'pin' | 'unpin' | 'read'
 type LifecycleAction = 'archive' | 'unarchive' | 'delete'
 const props = defineProps<{
   targets: Target[]
   rows: Row[]
   initialTarget: string
   archived: boolean
+  tagsFor: (target: Target) => SessionTag[]
   applyPreference: (
     target: string,
     epoch: string,
     ids: string[],
     action: PreferenceAction,
+    tagId: string,
   ) => Promise<boolean>
 }>()
 const emit = defineEmits<{ close: []; changed: []; history: [target: string] }>()
@@ -29,6 +32,12 @@ const rows = computed(() =>
 )
 const action = ref<LifecycleAction | PreferenceAction>('delete')
 const chosen = ref<string[]>([])
+const tagId = ref('')
+const tagging = computed(() => action.value === 'tag-add' || action.value === 'tag-remove')
+const tags = computed(() => (target.value ? props.tagsFor(target.value) : []))
+watch(tags, (list) => {
+  if (tagId.value && !list.some((t) => t.id === tagId.value)) tagId.value = ''
+})
 const busy = ref(false),
   submitted = ref(false),
   error = ref('')
@@ -37,8 +46,8 @@ const labels = {
   archive: '归档',
   unarchive: '恢复归档',
   delete: '永久删除',
-  hide: '隐藏',
-  restore: '取消隐藏',
+  'tag-add': '添加标签',
+  'tag-remove': '移除标签',
   pin: '置顶',
   unpin: '取消置顶',
   read: '标记已读',
@@ -62,6 +71,7 @@ function selectAll() {
   chosen.value = allSelected.value ? [] : eligible.value.slice(0, 20).map((r) => r.thread.id)
 }
 watch(targetId, () => {
+  tagId.value = ''
   chosen.value = []
   result.value = []
   error.value = ''
@@ -83,7 +93,15 @@ watch(
 )
 async function submit() {
   const selected = target.value
-  if (!selected || busy.value || submitted.value || !chosen.value.length || chosen.value.length > 20) return
+  if (
+    !selected ||
+    busy.value ||
+    submitted.value ||
+    !chosen.value.length ||
+    chosen.value.length > 20 ||
+    (tagging.value && !tags.value.some((t) => t.id === tagId.value))
+  )
+    return
   const ids = chosen.value.filter((id) => eligible.value.some((r) => r.thread.id === id))
   if (ids.length !== chosen.value.length) {
     error.value = '部分会话状态已变化，请重新选择。'
@@ -96,7 +114,7 @@ async function submit() {
   result.value = items.map((i) => ({ ...i, state: 'submitting' }))
   try {
     if (preferenceAction(action.value)) {
-      const ok = await props.applyPreference(selected.id, selected.epoch, ids, action.value)
+      const ok = await props.applyPreference(selected.id, selected.epoch, ids, action.value, tagId.value)
       result.value = items.map((i) => ({ ...i, state: ok ? 'confirmed' : 'unknown' }))
       if (!ok) error.value = '偏好未确认，请刷新列表核对。'
       else emit('changed')
@@ -174,6 +192,12 @@ async function submit() {
               }}<small v-if="!allowed(row)" class="muted"> · 活动/待交互，不可移除</small></span
             ></label
           >
+          <label v-if="tagging"
+            >标签<select v-model="tagId" aria-label="批量标签" :disabled="busy">
+              <option value="">选择标签</option>
+              <option v-for="tag in tags" :key="tag.id" :value="tag.id">{{ tag.label }}</option>
+            </select></label
+          >
           <p class="muted small">
             已选择 {{ chosen.length }} 个会话。<span v-if="action === 'delete'" class="danger-text"
               >永久删除后无法恢复。</span
@@ -211,8 +235,8 @@ async function submit() {
             <option v-if="!archived" value="archive">归档</option>
             <option v-else value="unarchive">恢复归档</option>
             <option value="delete">永久删除</option>
-            <option value="hide">隐藏</option>
-            <option value="restore">取消隐藏</option>
+            <option value="tag-add">添加标签</option>
+            <option value="tag-remove">移除标签</option>
             <option value="pin">置顶</option>
             <option value="unpin">取消置顶</option>
             <option value="read">标记已读</option>
@@ -221,7 +245,7 @@ async function submit() {
             type="button"
             :class="action === 'delete' ? 'batch-delete-button' : 'primary'"
             :aria-label="'确认' + labels[action] + ' ' + chosen.length + ' 项'"
-            :disabled="!target || !chosen.length || busy"
+            :disabled="!target || !chosen.length || busy || (tagging && !tags.some((t) => t.id === tagId))"
             @click="submit"
           >
             确认

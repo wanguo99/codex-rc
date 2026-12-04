@@ -856,12 +856,21 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
             "connectionEpoch": a["epoch"],
             "scope": a["scope"],
             "revision": 0,
-            "data": {"pins": [T], "hidden": [T], "manualOrder": [T], "seen": {T: "a" * 24}},
+            "data": {
+                "pins": [T],
+                "hidden": [T],
+                "manualOrder": [T],
+                "seen": {T: "a" * 24},
+                "tags": [{"id": "project", "label": "Fixture", "color": "blue", "symbol": "★"}],
+                "tagAssignments": {T: ["project"]},
+            },
         }
         self.assertEqual((await self.b.patch(paths[0], json=body)).status_code, 404)
         saved = (await self.a.patch(paths[0], json=body)).json()
         self.assertEqual(saved["revision"], 1)
         self.assertEqual(saved["data"]["pins"], [T])
+        self.assertEqual(saved["data"]["tagAssignments"], {T: ["project"]})
+        self.assertEqual((await self.a.get(paths[1])).json()["data"]["tagAssignments"], {})
         self.assertEqual((await self.a.get(paths[1])).json()["data"]["pins"], [])
         self.assertEqual((await self.a.patch(paths[0], json=body)).status_code, 409)
         self.assertEqual(
@@ -879,7 +888,9 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.wires["alpha"].account_id = "fixture-account"
         entry.usage.cache.clear()
         entry.manager.on_thread_deleted(T)
-        self.assertEqual((await self.a.get(paths[0])).json()["data"]["pins"], [])
+        cleaned = (await self.a.get(paths[0])).json()["data"]
+        self.assertEqual(cleaned["pins"], [])
+        self.assertEqual(cleaned["tagAssignments"], {})
         with self.runtime.registry.repo.db() as db:
             approval = db.execute("SELECT id FROM approved_bindings WHERE target_id=?", (alpha,)).fetchone()[
                 0

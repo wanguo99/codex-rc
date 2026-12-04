@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { ThreadSummary } from './types'
+import type { SessionTag } from './sessionTags'
 import { MAX_BATCH, isLifecycleBatch, type BatchAction } from './sessionSelection'
 import { lifecycleEligible, type BatchResult } from './threadLifecycle'
 const props = defineProps<{
   threads: ThreadSummary[]
+  tags: SessionTag[]
   scope: string
   restricted: boolean
   archived: boolean
@@ -14,14 +16,22 @@ const props = defineProps<{
   results: BatchResult[]
   error: string
 }>()
-const emit = defineEmits<{ close: []; apply: [ids: string[], action: BatchAction] }>()
+const emit = defineEmits<{ close: []; apply: [ids: string[], action: BatchAction, tagId: string] }>()
 const chosen = ref<string[]>([]),
   query = ref(''),
-  action = ref<BatchAction>(props.canDelete ? 'delete' : 'hide')
+  action = ref<BatchAction>(props.canDelete ? 'delete' : 'pin'),
+  tagId = ref('')
+const tagging = computed(() => action.value === 'tag-add' || action.value === 'tag-remove')
+watch(
+  () => props.tags,
+  (tags) => {
+    if (tagId.value && !tags.some((t) => t.id === tagId.value)) tagId.value = ''
+  },
+)
 const destructive = computed(() => isLifecycleBatch(action.value))
 const labels = computed(() => [
-  { id: 'hide', label: '隐藏' },
-  { id: 'show', label: '恢复显示' },
+  { id: 'tag-add', label: '添加标签' },
+  { id: 'tag-remove', label: '移除标签' },
   { id: 'pin', label: '置顶' },
   { id: 'unpin', label: '取消置顶' },
   { id: 'seen', label: '标记已读' },
@@ -57,12 +67,13 @@ const canApply = computed(
     !props.busy &&
     chosen.value.length > 0 &&
     (!destructive.value || props.connected) &&
+    (!tagging.value || props.tags.some((tag) => tag.id === tagId.value)) &&
     (action.value !== 'delete' || props.canDelete) &&
     chosen.value.every((id) => selectable.value.some((t) => t.id === id)),
 )
 const stateLabel = { confirmed: '已确认', rejected: '未执行', unknown: '结果未知', skipped: '已跳过' }
 function apply() {
-  if (canApply.value) emit('apply', [...chosen.value], action.value)
+  if (canApply.value) emit('apply', [...chosen.value], action.value, tagId.value)
 }
 </script>
 <template>
@@ -127,6 +138,13 @@ function apply() {
           归档可恢复，不会中断正在执行的任务。每个会话独立检查和确认。
         </p>
         <p v-else class="muted small">仅调整列表偏好，不改变任务状态；待处理红点不受影响。</p>
+        <div v-if="tagging" class="library-controls">
+          <select v-model="tagId" aria-label="批量标签" :disabled="busy">
+            <option value="">选择标签</option>
+            <option v-for="tag in tags" :key="tag.id" :value="tag.id">{{ tag.label }}</option>
+          </select>
+          <small v-if="!tags.length" class="muted">请先创建标签。</small>
+        </div>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <section v-if="results.length" class="batch-results" aria-label="批量操作结果">
           <strong role="status"
