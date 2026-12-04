@@ -918,9 +918,21 @@ try {
         labels: buttons.map((button) => button.textContent.replace(/\s+/g, '')),
         ordered: rects.every((rect, index) => index === 0 || rect.left >= rects[index - 1].right - 1),
         compact: rects.every((rect) => rect.height >= 28 && rect.height <= 34),
-        allAligned: (toolbar.querySelector('.composer-stop') ? rects.slice(0, -1) : rects).every(
+        allAligned: rects.every(
           (rect) => Math.abs(rect.top - rects[0].top) < 1 && Math.abs(rect.height - rects[0].height) < 1,
         ),
+        stopAligned:
+          !toolbar.querySelector('.composer-stop') ||
+          (() => {
+            const stop = toolbar.querySelector('.composer-stop').getBoundingClientRect()
+            const send = rects.at(-1)
+            return (
+              Math.abs(stop.top - send.top) < 1 &&
+              Math.abs(stop.height - send.height) < 1 &&
+              stop.right <= send.left + 1 &&
+              stop.left >= bounds.left
+            )
+          })(),
         draftCountFits:
           !toolbar.querySelector('.draft-count') ||
           bounds.width > 380 ||
@@ -931,13 +943,14 @@ try {
     })
     assert.equal(metrics.hint, 'Enter 发送 · Shift+Enter 换行')
     assert.deepEqual(metrics.labels.slice(0, 5), ['粘贴', '剪切', '+图片', '队列↑', '提示词↑'])
-    assert.ok(['发送', '补充'].includes(metrics.labels[5]))
+    assert.equal(metrics.labels[5], '发送')
     assert.ok(
       metrics.movedHint &&
         metrics.bottom &&
         !metrics.oldToolbar &&
         metrics.compact &&
         metrics.allAligned &&
+        metrics.stopAligned &&
         metrics.ordered &&
         metrics.sendRight &&
         metrics.fits &&
@@ -2725,11 +2738,15 @@ try {
   const localStop = page.getByRole('button', { name: '停止当前任务', exact: true })
   await localStop.waitFor()
   assert.ok(
-    await localStop.evaluate(
-      (el) =>
-        el.getBoundingClientRect().top >=
-        el.parentElement.querySelector('.send').getBoundingClientRect().bottom - 1,
-    ),
+    await localStop.evaluate((el) => {
+      const stop = el.getBoundingClientRect()
+      const send = el.parentElement.querySelector('.send').getBoundingClientRect()
+      return (
+        Math.abs(stop.top - send.top) < 1 &&
+        Math.abs(stop.height - send.height) < 1 &&
+        stop.right <= send.left + 1
+      )
+    }),
   )
   const timerLabel = page.locator('.working-elapsed')
   await timerLabel.waitFor()
@@ -4728,7 +4745,8 @@ try {
   assert.equal(await centralComposer.inputValue(), 'central saved draft')
   assert.equal(await centralPage.getByText('central reusable prompt', { exact: true }).count(), 1)
   await centralComposer.fill('central manual fixture')
-  await controls.getByRole('button', { name: '补充', exact: true }).click()
+  await controls.getByRole('button', { name: '停止当前任务', exact: true }).waitFor()
+  await controls.getByRole('button', { name: '发送', exact: true }).click()
   await centralPage.getByText('central manual fixture', { exact: true }).waitFor()
   const centralTimer = centralPage.locator('.working-elapsed')
   await centralTimer.waitFor()
@@ -4749,6 +4767,18 @@ try {
   assert.equal(centralWrites.length, writesBeforeRecall)
   const centralDesktopViewport = centralPage.viewportSize()
   await centralPage.setViewportSize({ width: 320, height: 700 })
+  assert.ok(
+    await controls.getByRole('button', { name: '停止当前任务', exact: true }).evaluate((el) => {
+      const stop = el.getBoundingClientRect()
+      const send = el.parentElement.querySelector('.send').getBoundingClientRect()
+      return (
+        Math.abs(stop.top - send.top) < 1 &&
+        stop.right <= send.left + 1 &&
+        send.right <= innerWidth &&
+        el.closest('.composer-bottom').scrollWidth <= el.closest('.composer-bottom').clientWidth + 1
+      )
+    }),
+  )
   const centralPrevious = centralPage.getByRole('button', { name: '上一条历史输入', exact: true })
   const centralNext = centralPage.getByRole('button', { name: '下一条历史输入', exact: true })
   await centralPrevious.waitFor()
@@ -4776,9 +4806,9 @@ try {
   await centralPage.setViewportSize(centralDesktopViewport)
   assert.equal(await centralPrevious.isVisible(), false)
 
-  await controls.getByRole('button', { name: '补充', exact: true }).waitFor()
+  await controls.getByRole('button', { name: '停止当前任务', exact: true }).waitFor()
   await centralComposer.fill('central unknown fixture')
-  await controls.getByRole('button', { name: '补充', exact: true }).click()
+  await controls.getByRole('button', { name: '发送', exact: true }).click()
   await controls.getByText('操作结果尚未确认，请核对原终端。', { exact: true }).waitFor()
   await controls.getByRole('button', { name: '已核对', exact: true }).waitFor()
   centralPage.once('dialog', (dialog) => dialog.accept())
@@ -4788,13 +4818,18 @@ try {
   const centralStop = controls.getByRole('button', { name: '停止当前任务', exact: true })
   await centralStop.waitFor()
   assert.ok(
-    await centralStop.evaluate(
-      (el) =>
-        el.getBoundingClientRect().top >=
-        el.parentElement.querySelector('.send').getBoundingClientRect().bottom - 1,
-    ),
+    await centralStop.evaluate((el) => {
+      const stop = el.getBoundingClientRect()
+      const send = el.parentElement.querySelector('.send').getBoundingClientRect()
+      return (
+        Math.abs(stop.top - send.top) < 1 &&
+        Math.abs(stop.height - send.height) < 1 &&
+        stop.right <= send.left + 1
+      )
+    }),
   )
   await centralStop.click()
+  await centralStop.waitFor({ state: 'detached' })
   await controls.getByRole('button', { name: '发送', exact: true }).waitFor()
   assert.deepEqual(
     centralWrites.map((w) => [w.name, w.action]),

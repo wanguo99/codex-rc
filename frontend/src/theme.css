@@ -958,10 +958,20 @@
     min-width: 48px;
     padding-inline: 6px;
   }
+  .composer-send-group {
+    gap: 3px;
+  }
+  .composer-send-group .composer-stop {
+    padding-inline: 4px;
+  }
 }
-@container (max-width: 280px) {
+@container (max-width: 330px) {
+  .composer-bottom {
+    gap: 2px;
+  }
   .composer-bottom > .outline {
-    padding-inline: 3px;
+    min-width: 28px;
+    padding-inline: 2px;
     font-size: 11px;
   }
   .composer-mark {
@@ -969,11 +979,28 @@
   }
   .composer-send-actions .send {
     min-width: 44px;
+    padding-inline: 5px;
+  }
+  .composer-send-group {
+    gap: 2px;
+  }
+  .composer-send-group .composer-stop {
+    font-size: 11px;
+    padding-inline: 2px;
+  }
+}
+@container (max-width: 280px) {
+  .composer-bottom {
+    flex-wrap: wrap;
+  }
+  .composer-bottom .composer-mark {
+    display: none;
   }
 }
 @media (max-width: 760px) {
   .composer-bottom > .outline,
-  .composer-send-actions .send {
+  .composer-send-actions .send,
+  .composer-send-group .composer-stop {
     min-height: 34px;
   }
 }

@@ -3644,11 +3644,11 @@ function queuedDone(text: string) {
                 type="button"
                 class="primary send"
                 :disabled="!canSend || !draft.trim() || sending"
-                :aria-label="current.status === 'active' ? '补充指令' : '发送'"
-                :title="current.status === 'active' ? '补充指令' : '发送消息'"
+                aria-label="发送"
+                title="发送消息"
                 @click="send()"
               >
-                {{ current.status === 'active' ? '补充' : '发送' }}
+                发送
               </button>
             </template>
             <template #stop>

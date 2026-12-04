@@ -452,9 +452,9 @@ function apply(text: string) {
           >历史 {{ historyPosition + 1 }}/{{ historySnapshot.length }}</span
         >
         <span v-else-if="draft.length" class="muted small draft-count">{{ draft.length }} 字</span>
-        <div class="composer-send-stack">
-          <slot name="send" />
+        <div class="composer-send-group">
           <slot name="stop" />
+          <slot name="send" />
         </div>
       </div>
     </div>

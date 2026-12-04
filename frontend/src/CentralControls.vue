@@ -447,7 +447,7 @@ onBeforeUnmount(() => {
           </template>
           <template #send>
             <button type="button" class="primary send" :disabled="!canSend || !draft.trim()" @click="send()">
-              {{ thread.status === 'active' ? '补充' : '发送' }}
+              发送
             </button>
           </template>
           <template #stop>

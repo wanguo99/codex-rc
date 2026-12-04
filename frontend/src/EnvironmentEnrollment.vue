@@ -45,6 +45,8 @@ async function readKey(event: Event) {
   }
 }
 function usePending(item: Schema<'EnvironmentRequestView'>) {
+  rememberPassword.value = false
+  formError.value = ''
   form.value = {
     label: item.label,
     address: item.address,

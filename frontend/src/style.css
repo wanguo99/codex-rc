@@ -893,15 +893,17 @@ pre {
   gap: 6px;
   margin-inline-start: auto;
 }
-.composer-send-stack {
-  display: grid;
-  gap: 3px;
+.composer-send-group {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  gap: 4px;
   min-width: 0;
 }
-.composer-send-stack .composer-stop {
+.composer-send-group .composer-stop {
   font-size: 12px;
-  min-height: 24px;
-  padding: 3px 6px;
+  min-height: 28px;
+  padding: 4px 7px;
   line-height: 1.25;
   color: var(--chat-diff-del-text, var(--muted));
   white-space: nowrap;
