@@ -41,7 +41,7 @@ import TagEditor from '../TagEditor.vue'
 import { editTags, tagsFor, matchesTag, type SessionTag } from '../sessionTags'
 import { useScopedPreferences } from './preferencesStore'
 import { applyBatch, isLifecycleBatch, type BatchAction, MAX_BATCH } from '../sessionSelection'
-import type { EnvironmentScope } from '../domain/scope'
+import type { DeploymentMode, EnvironmentScope } from '../domain/scope'
 import type { Organization } from '../domain/preferences'
 import {
   lifecycleEligible,
@@ -78,6 +78,7 @@ import WorkspaceFrame from './WorkspaceFrame.vue'
 import WorkspaceListActions from './WorkspaceListActions.vue'
 import WorkspaceListHeader from './WorkspaceListHeader.vue'
 import WorkspaceChatHeader from './WorkspaceChatHeader.vue'
+import ModeSwitchLink from '../ModeSwitchLink.vue'
 
 const props = defineProps<{
   adapter: WorkspaceReader
@@ -87,6 +88,7 @@ const props = defineProps<{
   promptLibrary?: PromptLibrary
   canDevices: boolean
   shellModal?: boolean
+  switchMode?: DeploymentMode
 }>()
 const emit = defineEmits<{ expired: []; devices: [] }>()
 defineSlots<{ account(props: { variant: 'rail' | 'header'; expanded: boolean }): unknown }>()
@@ -2056,6 +2058,7 @@ onBeforeUnmount(() => {
       >
         <template #account><slot name="account" variant="header" :expanded="false" /></template>
       </WorkspaceListHeader>
+      <ModeSwitchLink v-if="switchMode" :to="switchMode" />
       <form
         v-if="listSearchVisible"
         class="search"
@@ -2320,6 +2323,9 @@ onBeforeUnmount(() => {
         @info="detailRef = detailRef ? null : selected"
         @menu="current && openManagement(current, $event)"
       >
+        <template v-if="switchMode && mobile" #mode>
+          <ModeSwitchLink :to="switchMode" compact />
+        </template>
         <template v-if="current && adapter.environmentLabels" #source>
           <span class="divider">·</span><span class="path">{{ current.label }}</span>
         </template>

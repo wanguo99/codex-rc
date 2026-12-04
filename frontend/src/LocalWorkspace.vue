@@ -55,7 +55,7 @@ import { recentInputs, extendInputs } from './composerHistory'
 import { usePromptLibrary } from './promptLibrary'
 import PasswordChangeForm from './PasswordChangeForm.vue'
 import AccountMenu from './AccountMenu.vue'
-import ModeLinks from './ModeLinks.vue'
+import ModeSwitchLink from './ModeSwitchLink.vue'
 import AccountProfile from './AccountProfile.vue'
 import AttachmentPreview from './AttachmentPreview.vue'
 import QuickActions from './QuickActions.vue'
@@ -2699,7 +2699,6 @@ function queuedDone(text: string) {
   <div v-else-if="mustChangePassword" class="login-shell">
     <section class="login-card">
       <h1>设置新密码</h1>
-      <ModeLinks v-if="combined" mode="local" />
       <PasswordChangeForm
         endpoint="/api/v1/auth/password"
         :initial="true"
@@ -2707,6 +2706,7 @@ function queuedDone(text: string) {
         @logout="logout"
         @expired="setLoggedOut"
       />
+      <a v-if="combined" href="/central/">返回 Central</a>
     </section>
   </div>
   <div v-else-if="!authenticated" class="login-shell">
@@ -2718,7 +2718,6 @@ function queuedDone(text: string) {
       <p class="eyebrow">PRIVATE WORKSPACE</p>
       <h1>随时接续你的工作</h1>
       <p class="muted">登录后查看进度、管理会话，或快速处理等待你的交互。</p>
-      <ModeLinks v-if="combined" mode="local" />
       <p v-if="linkRecovering" class="muted" role="status">连接异常，正在自动重连…</p>
       <div v-if="authMode === 'ssh'" class="ssh-reconnect">
         <p class="muted">
@@ -2761,6 +2760,7 @@ function queuedDone(text: string) {
         {{ pairingLogin ? '使用访问口令' : '使用设备配对码' }}
       </button>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <a v-if="combined" href="/central/">返回 Central</a>
       <div class="login-footer"><span class="status-light online"></span> HTTPS 连接 · 人工审批保留</div>
     </section>
   </div>
@@ -2842,6 +2842,7 @@ function queuedDone(text: string) {
           />
         </template>
       </WorkspaceListHeader>
+      <ModeSwitchLink v-if="combined" to="central" />
       <p
         v-if="!isMobile && (state.restricted || preferenceSync.notice.value)"
         class="list-scope-notice muted small"
@@ -3105,7 +3106,11 @@ function queuedDone(text: string) {
         @search="messageSearchOpen ? closeMessageSearch() : (messageSearchOpen = true)"
         @info="showInfo = !showInfo"
         @menu="current && openRowMenu(current.id, $event, 'chat')"
-      />
+      >
+        <template v-if="combined && isMobile" #mode>
+          <ModeSwitchLink to="central" compact />
+        </template>
+      </WorkspaceChatHeader>
       <div v-if="current && showInfo" class="session-info">
         <div>
           <span>会话 ID</span><code>{{ current.id }}</code

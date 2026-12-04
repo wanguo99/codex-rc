@@ -57,6 +57,7 @@ defineExpose({
       <div v-else class="muted small">选择一个会话开始辅助管理</div>
     </div>
     <div class="header-actions">
+      <slot name="mode" />
       <span class="live-label">
         <span class="status-light" :class="{ online: live && !cold }"></span>
         {{ cold ? '历史' : live ? '实时' : '重连中' }}

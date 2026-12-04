@@ -8,7 +8,6 @@ import type { AuthState, WorkspaceReader } from '../adapters/ports'
 import RememberLogin from '../RememberLogin.vue'
 import PasswordChangeForm from '../PasswordChangeForm.vue'
 import AccountMenu from '../AccountMenu.vue'
-import ModeLinks from '../ModeLinks.vue'
 import AccountProfile from '../AccountProfile.vue'
 import DevicesPanel from '../DevicesPanel.vue'
 import SessionWorkspace from '../workspace/SessionWorkspace.vue'
@@ -193,6 +192,7 @@ onBeforeUnmount(() => {
     @expired="expired"
     :can-devices="mode === 'local' && canDevices"
     :shell-modal="!!accountPanel || !!centralPanel"
+    :switch-mode="combined ? (mode === 'central' ? 'local' : 'central') : undefined"
     @devices="openDevices"
   >
     <template #account="{ variant, expanded }">
@@ -227,7 +227,6 @@ onBeforeUnmount(() => {
         <strong>Codex RC</strong>
       </div>
       <h1>{{ auth?.mustChangePassword ? '设置新密码' : '登录工作台' }}</h1>
-      <ModeLinks v-if="combined" :mode="mode" />
       <PasswordChangeForm
         v-if="auth?.mustChangePassword"
         :endpoint="adapter.passwordEndpoint"

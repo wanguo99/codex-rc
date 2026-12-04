@@ -374,3 +374,8 @@ Central 统一预览通过独立加载的管理面板承载运行环境、可信
 - 当前部署账号的 `7002` 已发布后端 `85da695` 和前端 `111df64`。独立安装通过 209 项 Python 测试，静态文件与已验收前端一致。回环、LAN、FRP 均通过可信 TLS、两套 API 就绪、首页构建及未认证 HTTP/WSS 拒绝验证。LAN 和 FRP 的实际浏览器均默认进入 Central，并能从登录页切换至 Local。实际登录和会话写入由合成验证覆盖。
 - 旧 Central 用户服务与 `7003` FRP 映射已停用。回环、LAN、FRP 均已确认 `7003` 关闭。保留原用户单元、私有配置和加密 Central 备份。共享 Codex 控制 Socket 的监听进程在发布前后相同。
 - 两个原发布树及原 FRPC 私有配置已保留。回退顺序为撤下共享入口的 systemd 覆盖并恢复 Local `6fdc465`，再启动原 Central `45f8a2f`，最后恢复原 FRPC 映射。旧 Central 的浏览器推送可在 `7002` 的 Central 模式重新启用。正式发布其余验收继续按第 11.5 节记录。
+
+### 登录后切换模式
+
+- `7002` 首页直接显示 Central 登录。登录后的会话列表顶部、手机聊天页和账户菜单提供模式切换。进入尚未登录的 Local 时显示原 Local 登录，也可返回 Central。
+- 合成 HTTPS 验收覆盖首页无模式选项、默认 Central 工作台、Local 独立登录、桌面和 320px 手机双向切换、从 Local 聊天返回 Central，以及返回已登录模式时复用原登录。Chromium、Firefox、WebKit 均通过。两种单模式的 Chromium 完整回归、领域测试、TypeScript、Prettier 及生产构建通过。
