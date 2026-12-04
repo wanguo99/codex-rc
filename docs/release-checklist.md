@@ -60,3 +60,11 @@ PYTHONPATH=backend .venv/bin/python -B scripts/soak.py --seconds 259200 --thread
 ## 双模式 rc.5 候选增量
 
 中心模式的专门发布门槛见 [rc.5 双模式验收记录](central-m8-candidate.md)。 local 与 central 分别构建、隔离启动和开发 HTTPS 核验；不得削弱原 local 候选门槛。24 小时中心基准与 72 小时候选运行均以实际测试结果为准，未通过时不能发布稳定版本或擅自迁移。
+
+### 2026-12-05 双模式候选验收范围
+
+候选提交 `41b6cfc`。三个浏览器引擎均通过双模式合成回归，真机键盘及专项无障碍待验。Local `7002` 保留界面基准 `6fdc465`，Central `7003` 的 `45f8a2f` 已部署相同的候选前端。两端的回环、LAN 和 FRP 通过部署 CA 的 HTTPS、readiness、首页及认证保护核对。
+
+独立启动、升级和回退演练使用 `PYTHONPATH=backend .venv/bin/python -B scripts/verify-dual-mode.py`，传入两模式的候选和上一版发布树。备份及恢复用独立私有数据进行。记录见[前端阶段验证](frontend-unification-progress.md)。
+
+正式发布前需完成真实授权目标联调、真机、实际长度 24/72 小时长稳及正式安全与运维验收。真实写入专项和稳定版本发布按各自授权执行。永久删除保持合成验收。
