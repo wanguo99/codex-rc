@@ -267,6 +267,10 @@ class Pending:
         if self.method in APPROVALS:
             is_command = self.method == "item/commandExecution/requestApproval"
             kind = p.get("kind", "command")
+            if is_command:
+                data["approvalKind"] = (
+                    kind if kind in ("command", "writeStdin", "humanCommand") else "unknown"
+                )
             network = p.get("networkApprovalContext")
             data["title"] = (
                 "文件修改审批"

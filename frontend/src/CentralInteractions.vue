@@ -198,8 +198,9 @@ function keyboard(event: KeyboardEvent) {
     close()
   }
 }
-function focusForAction() {
+async function focusForAction() {
   if (!props.dock) return
+  await panel.value?.expand(false)
   if (view.value && !loading.value) focusPendingAction(dialog.value)
   else dialog.value?.focus({ preventScroll: true })
 }
@@ -230,6 +231,14 @@ onBeforeUnmount(() => {
   <InteractionPanel
     ref="panel"
     :dock="dock"
+    :automatic="automatic"
+    :notification-title="pending[0]?.submitted ? '已提交，等待确认' : pending[0]?.title"
+    :notification-source="title + ' · ' + targetLabel"
+    :notification-count="pending.length"
+    :quick-request="pending.length === 1 ? pending[0] : undefined"
+    :requests="pending"
+    :quick-answer-disabled="!canAnswer"
+    @quick-answer="(key, answer) => perform('interaction', key, answer)"
     :host-class="dock ? 'central-interaction-dock' : undefined"
     :panel-class="dock ? 'central-interaction-dialog' : undefined"
     title="待处理交互"

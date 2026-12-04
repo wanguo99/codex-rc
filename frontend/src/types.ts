@@ -87,6 +87,7 @@ export interface Pending {
   fileChanges?: string
   diff?: string
   contextIncomplete?: boolean
+  approvalKind?: string
   contextIssue?: 'missing' | 'oversize' | 'unsupported'
   environmentId?: string | null
   grantRoot?: string

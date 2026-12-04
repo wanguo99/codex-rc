@@ -2250,6 +2250,7 @@ async function openQuick(id: string, event?: MouseEvent, automatic = false) {
     if (quickThread.value === id) {
       quickAutomatic.value = false
       await nextTick()
+      await quickPanel.value?.expand(false)
       scheduleQuickFocus(id)
       return
     }
@@ -2872,7 +2873,6 @@ function queuedDone(text: string) {
       'mobile-chat': mobileChat,
       'rail-expanded': !isMobile && appearance.railExpanded,
       'rail-open-mobile': isMobile && mobileRailOpen,
-      'has-interaction-dock': !!quickThread,
     }"
   >
     <button
@@ -3281,7 +3281,17 @@ function queuedDone(text: string) {
               class="status-light"
               :class="{ online: current.status === 'active', waiting: current.needsAttention }"
             ></span
-            >{{ statusText(current) }}<span class="divider">·</span
+            ><button
+              v-if="appearance.autoInteractionPopup && !selectedCold && current.needsAttention"
+              type="button"
+              class="header-interaction-link"
+              title="查看待处理交互"
+              aria-label="查看待处理交互"
+              @click="openQuick(current.id, $event)"
+            >
+              {{ statusText(current) }}
+            </button>
+            <span v-else>{{ statusText(current) }}</span><span class="divider">·</span
             ><span class="path" :title="current.cwd">{{ current.cwd }}</span>
           </div>
           <div v-else class="muted small">选择一个会话开始辅助管理</div>
@@ -3509,20 +3519,8 @@ function queuedDone(text: string) {
             {{ historyGap ? '↓ 重新加载最新消息' : '↓ 最新消息' }}
           </button>
         </div>
-        <template v-if="!selectedCold && current.needsAttention">
-          <button
-            v-if="appearance.autoInteractionPopup"
-            type="button"
-            class="interaction-trigger"
-            :disabled="!state.connected || linkRecovering"
-            aria-label="查看待处理交互"
-            @click="openQuick(current.id, $event)"
-          >
-            <span class="red-dot"></span>
-            待处理交互 {{ current.pendingCount || '' }}
-            <span class="interaction-trigger-action">查看 ›</span>
-          </button>
-          <div v-else class="interaction-panel">
+        <template v-if="!selectedCold && current.needsAttention && !appearance.autoInteractionPopup">
+          <div class="interaction-panel">
             <div class="interaction-label">
               <span class="red-dot"></span> 待处理交互 <span>{{ current.pendingCount || '等待同步' }}</span>
             </div>
@@ -3811,7 +3809,16 @@ function queuedDone(text: string) {
     </div>
     <InteractionPanel
       v-if="quickThread"
+      :key="quickThread"
       ref="quickPanel"
+      :automatic="quickAutomatic"
+      :notification-title="quickPending[0]?.submitted ? '已提交，等待确认' : quickPending[0]?.title"
+      :notification-source="quickTitle"
+      :notification-count="quickPending.length"
+      :quick-request="quickPending.length === 1 ? quickPending[0] : undefined"
+      :requests="quickPending"
+      :quick-answer-disabled="answering || !state.connected || !permitted('approve')"
+      @quick-answer="(key, answer) => quickThread && answerFor(quickThread, key, answer)"
       host-class="local-interaction-dock"
       panel-class="quick-dialog"
       :title="quickAutomatic ? '待处理交互' : '快捷处理'"

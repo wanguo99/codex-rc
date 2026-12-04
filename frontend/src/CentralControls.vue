@@ -22,7 +22,6 @@ const props = defineProps<{
   hasOlderInputs: boolean
   loadInputHistory: (initial: readonly string[], signal: AbortSignal) => Promise<string[]>
   images: string[]
-  inlineInteractions?: boolean
 }>()
 const templates = defineModel<string[]>('templates', { required: true })
 const emit = defineEmits<{
@@ -33,7 +32,6 @@ const emit = defineEmits<{
   outgoing: [operation: { id: string; text: string; startedAtMs: number; expectedTurnId: string | null }]
   result: [id: string, state: Operation['state']]
   reviewed: [id: string]
-  interaction: [event: MouseEvent]
 }>()
 const draft = computed({
   get: () => props.draft,
@@ -382,13 +380,6 @@ onBeforeUnmount(() => {
         {{ loaded ? '接入会话' : '恢复原会话' }}
       </button>
       <template v-else>
-        <button
-          v-if="thread.needsAttention && !inlineInteractions"
-          class="outline"
-          @click="emit('interaction', $event)"
-        >
-          查看待处理交互
-        </button>
         <AttachmentPreview
           :images="images"
           :disabled="!thread.canSend || blocked || busy || imageReading"

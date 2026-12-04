@@ -1107,9 +1107,7 @@
   .chat .interaction-panel {
     padding: 6px max(6px, env(safe-area-inset-right)) 4px max(6px, env(safe-area-inset-left));
   }
-  .chat .interaction-trigger {
-    padding-inline: 8px;
-  }
+
   .chat .interaction-label {
     margin-bottom: 5px;
   }
@@ -1194,33 +1192,159 @@
   }
 }
 
-/* Non-modal request dock. It occupies its own layout area, never covers the
-   composer and does not impose a focus trap on the rest of the workspace. */
-:root {
-  --interaction-dock-height: min(
-    32vh,
-    calc(var(--app-height, 100dvh) * 0.32),
-    max(64px, calc(var(--app-height, 100dvh) - 260px)),
-    280px
-  );
-}
+/* Non-modal notification banner / expanded overlay: never participates in
+   the workspace grid or reserves space beside the conversation. */
 .interaction-dock-host {
+  --interaction-accent: #216746;
+  --interaction-tint: color-mix(in srgb, var(--panel) 94%, var(--interaction-accent) 6%);
+  position: fixed;
+  z-index: 25;
+  top: calc(var(--app-top, var(--central-top, 0px)) + max(8px, env(safe-area-inset-top)));
+  right: max(8px, env(safe-area-inset-right));
   display: flex;
+  width: min(380px, calc(100vw - 16px));
+  max-height: var(
+    --interaction-max-height,
+    min(500px, calc(var(--app-height, var(--central-height, 100dvh)) - 16px))
+  );
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
-  background: var(--panel);
-  border: 1px solid var(--border);
+  pointer-events: auto;
+}
+[data-theme='dark'] .interaction-dock-host {
+  --interaction-accent: #6bc89a;
+}
+.interaction-dock-host[data-tone='permission'] {
+  --interaction-accent: #865a09;
+}
+[data-theme='dark'] .interaction-dock-host[data-tone='permission'] {
+  --interaction-accent: #e4b35c;
+}
+.interaction-dock-host[data-tone='danger'] {
+  --interaction-accent: #ad303b;
+}
+[data-theme='dark'] .interaction-dock-host[data-tone='danger'] {
+  --interaction-accent: #f18a8e;
 }
 .interaction-dock-host .interaction-dock {
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
+  border: 1px solid var(--interaction-accent);
+  border-top: 3px solid var(--interaction-accent);
+  border-radius: 12px;
+  box-shadow: 0 5px 24px #0003;
   width: 100%;
-  max-height: 100%;
+  max-height: var(
+    --interaction-max-height,
+    min(500px, calc(var(--app-height, var(--central-height, 100dvh)) - 16px))
+  );
   min-width: 0;
   min-height: 0;
   background: var(--panel);
+}
+.interaction-dock .dialog-header,
+.interaction-banner {
+  background: var(--interaction-tint);
+}
+.interaction-banner-main .red-dot {
+  background: var(--interaction-accent);
+  box-shadow: none;
+}
+.interaction-tone-label {
+  flex: none;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--interaction-accent);
+}
+.interaction-banner {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.interaction-banner-main {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 9px;
+  min-width: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--chat-heading);
+  padding: 9px 10px;
+  text-align: left;
+}
+.interaction-banner-main:hover {
+  background: var(--accent-bg);
+}
+.interaction-banner-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.interaction-banner-copy strong,
+.interaction-banner-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.interaction-banner-copy strong {
+  font-size: 13px;
+}
+.interaction-banner-copy small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.interaction-banner-chevron,
+.interaction-header-actions svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.interaction-banner .dialog-close {
+  flex: none;
+  margin-right: 6px;
+}
+.interaction-banner-actions {
+  display: grid;
+  gap: 5px;
+  padding: 0 10px 8px;
+  min-height: 0;
+  overflow: auto;
+}
+.interaction-banner-context {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.interaction-banner-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.interaction-banner-buttons button {
+  min-height: 28px;
+  font-size: 12px;
+  padding: 3px 10px;
+}
+.header-interaction-link {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  padding: 0;
+  min-height: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.interaction-header-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
 }
 .interaction-dock .dialog-header {
   padding: 8px 10px;
@@ -1250,36 +1374,6 @@
 .interaction-dock .dialog-footer {
   flex: none;
   padding: 4px 10px;
-}
-@media (min-width: 1200px) {
-  .workspace.has-interaction-dock {
-    grid-template-columns: var(--rail-width) minmax(240px, var(--list-width, 348px)) minmax(0, 1fr) min(
-        28vw,
-        340px
-      );
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .local-interaction-dock {
-    grid-column: 4;
-    grid-row: 1;
-    border-block: 0;
-    border-inline-end: 0;
-  }
-}
-@media (max-width: 1199px) {
-  .workspace.has-interaction-dock {
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .workspace.has-interaction-dock > :is(.rail:not(.rail-drawer), .sessions, .chat) {
-    grid-row: 2;
-  }
-  .local-interaction-dock {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    max-height: var(--interaction-dock-height);
-    border-inline: 0;
-    border-block-start: 0;
-  }
 }
 @media (max-width: 760px) {
   .interaction-dock .dialog-header {

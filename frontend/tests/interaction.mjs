@@ -1083,8 +1083,14 @@ try {
   await row('Saved session alpha').waitFor()
   // The automatic dock never takes focus or submits a response.
   const automaticPopup = page.getByRole('region', { name: '待处理交互', exact: true })
-  await automaticPopup.getByText('命令执行审批', { exact: true }).waitFor()
+  await automaticPopup.locator('.interaction-banner').getByText('命令执行审批', { exact: true }).waitFor()
   assert.equal(await automaticPopup.evaluate((el) => el.contains(document.activeElement)), false)
+  assert.equal(await automaticPopup.locator('.request-card').isVisible(), false)
+  assert.equal(await page.locator('.local-interaction-dock').getAttribute('data-tone'), 'ordinary')
+  assert.equal(
+    await automaticPopup.getByRole('button', { name: '展开待处理交互' }).getAttribute('aria-expanded'),
+    'false',
+  )
   assert.equal(await page.locator('.workspace .chat[inert],.workspace .sessions[inert]').count(), 0)
   assert.equal(answerCount, 0, 'Opening the default action never submits')
   await page.evaluate(() =>
@@ -1101,7 +1107,7 @@ try {
   assert.equal(await automaticPopup.count(), 0, 'The same request must not reopen on refresh')
   second.pending[0].key = 'approval-replaced'
   invalidate()
-  await automaticPopup.getByText('命令执行审批', { exact: true }).waitFor()
+  await automaticPopup.locator('.interaction-banner').getByText('命令执行审批', { exact: true }).waitFor()
   await automaticPopup.getByTitle('关闭快捷处理').click()
   await automaticPopup.waitFor({ state: 'detached' })
   await page.getByRole('button', { name: '界面设置' }).click()
@@ -3083,9 +3089,18 @@ try {
   await dockEditor.fill('Draft before request')
   await dockEditor.focus()
   await dockEditor.press('End')
+  const mobileChatBounds = await page.locator('.chat').boundingBox()
+  const mobileInputBounds = await dockEditor.boundingBox()
   triggerMobilePending('mobile-popup')
-  await automaticPopup.getByText('命令执行审批', { exact: true }).waitFor()
+  await automaticPopup.locator('.interaction-banner').getByText('命令执行审批', { exact: true }).waitFor()
   assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
+  assert.deepEqual(
+    await page.locator('.chat').boundingBox(),
+    mobileChatBounds,
+    'Banner must not resize or reposition the chat',
+  )
+  assert.deepEqual(await dockEditor.boundingBox(), mobileInputBounds, 'Banner must not move the input')
+  assert.equal(await automaticPopup.locator('.request-card').isVisible(), false)
   assert.equal(
     await dockEditor.evaluate((el) => el === document.activeElement),
     true,
@@ -3116,8 +3131,17 @@ try {
   await dockEditor.press('Escape')
   assert.equal(await automaticPopup.count(), 1, 'Esc in the editor must not close the independent dock')
   const beforeMobileAnswer = answerCount
+  const beforeExpandedBounds = await page.locator('.chat').boundingBox()
+  await automaticPopup.getByRole('button', { name: '展开待处理交互' }).click()
+  await automaticPopup.locator('.request-card').waitFor()
+  assert.deepEqual(await page.locator('.chat').boundingBox(), beforeExpandedBounds)
+  await automaticPopup.getByRole('button', { name: '收起交互面板' }).click()
+  await automaticPopup.getByRole('button', { name: '展开待处理交互' }).waitFor()
+  assert.equal(await dockEditor.evaluate((el) => el === document.activeElement), true)
+  assert.equal(await automaticPopup.locator('.request-card').isVisible(), false)
+  assert.equal(await automaticPopup.getByRole('button', { name: '同意本次', exact: true }).isEnabled(), true)
   await automaticPopup.getByRole('button', { name: '拒绝', exact: true }).click()
-  await automaticPopup.getByText('已提交，等待确认').waitFor()
+  await automaticPopup.locator('.interaction-banner').getByText('已提交，等待确认', { exact: true }).waitFor()
   assert.equal(answerCount, beforeMobileAnswer + 1)
   await dockEditor.focus()
   await dockEditor.press('End')
@@ -3131,6 +3155,32 @@ try {
   await page.keyboard.type(' still editing')
   assert.equal(await dockEditor.inputValue(), 'Draft before request and after still editing')
   await dockEditor.fill('')
+  // Long file approvals also offer direct explicit acceptance without expanding.
+  triggerMobilePending('mobile-banner-accept')
+  Object.assign(second.pending[0], {
+    method: 'item/fileChange/requestApproval',
+    title: '文件修改审批',
+    reason: 'Synthetic long context',
+    cwd: '/fixture/project',
+    command: '',
+    fileChanges: 'fixture.txt',
+    diff: '+ synthetic diff line\n'.repeat(150),
+  })
+  invalidate()
+  await automaticPopup.locator('.interaction-banner').getByText('文件修改审批', { exact: true }).waitFor()
+  assert.equal(await page.locator('.local-interaction-dock').getAttribute('data-tone'), 'permission')
+  await automaticPopup
+    .locator('.interaction-banner-context')
+    .filter({ hasText: '文件：fixture.txt' })
+    .waitFor()
+  assert.equal(await automaticPopup.locator('.request-card').isVisible(), false)
+  const quickBefore = answerCount
+  await automaticPopup.getByRole('button', { name: '同意本次', exact: true }).click()
+  await automaticPopup.locator('.interaction-banner').getByText('已提交，等待确认', { exact: true }).waitFor()
+  assert.equal(answerCount, quickBefore + 1)
+  assert.equal(submitted.at(-1).choice, 'accept')
+  resolvePending()
+  await automaticPopup.waitFor({ state: 'detached' })
   await chooseMobileInteractionMode('在会话内处理')
   triggerMobilePending('mobile-inline')
   await row('Session two').click()
@@ -4597,6 +4647,7 @@ try {
     method: 'item/commandExecution/requestApproval',
     reason: 'Synthetic fixture',
     command: 'printf fixture',
+    cwd: '/fixture/project',
     options: ['accept', 'decline'],
     submitted: false,
   })
@@ -4650,9 +4701,14 @@ try {
   await centralComposer.focus()
   await centralComposer.press('End')
   const beforePopup = centralWrites.length
+  const beforeCentralChat = await centralPage.locator('.catalog-chat').boundingBox()
+  const beforeCentralInput = await centralComposer.boundingBox()
   peerPending.east = [approvalFixture('east-popup')]
   invalidateCentral()
-  await centralPopup.getByText('命令执行审批', { exact: true }).waitFor()
+  await centralPopup.locator('.interaction-banner').getByText('命令执行审批', { exact: true }).waitFor()
+  assert.deepEqual(await centralPage.locator('.catalog-chat').boundingBox(), beforeCentralChat)
+  assert.deepEqual(await centralComposer.boundingBox(), beforeCentralInput)
+  assert.equal(await centralPopup.locator('.request-card').isVisible(), false)
   assert.equal(await centralComposer.evaluate((el) => el === document.activeElement), true)
   await centralPage.keyboard.type(' continues')
   assert.equal(await centralComposer.inputValue(), 'Central draft continues')
@@ -4673,7 +4729,9 @@ try {
   assert.equal(await centralPopup.count(), 0)
   peerPending.east = [approvalFixture('east-popup-replaced')]
   invalidateCentral()
-  await centralPopup.getByText('命令执行审批', { exact: true }).waitFor()
+  await centralPopup.locator('.interaction-banner').getByText('命令执行审批', { exact: true }).waitFor()
+  await centralPopup.getByRole('button', { name: '展开待处理交互' }).click()
+  await centralPopup.locator('.request-card').getByText('命令执行审批', { exact: true }).waitFor()
   // Explicit focus inside the dock enables the existing keyboard confirmation.
   await centralPopup.locator('.option-list button.chosen').focus()
   await centralPage.keyboard.press('Enter')
@@ -4707,7 +4765,11 @@ try {
     },
   ]
   invalidateCentral()
-  await centralPopup.getByText('Codex 提问（异步）', { exact: true }).waitFor()
+  await centralPopup.locator('.interaction-banner').getByText('Codex 提问（异步）', { exact: true }).waitFor()
+  assert.equal(await centralPage.locator('.central-interaction-dock').getAttribute('data-tone'), 'ordinary')
+  assert.equal(await centralComposer.evaluate((el) => el === document.activeElement), true)
+  await centralPopup.getByRole('button', { name: '展开待处理交互' }).click()
+  await centralPopup.locator('.request-card').getByText('Codex 提问（异步）', { exact: true }).waitFor()
   const centralOrigin = centralPopup.locator('.request-origin')
   assert.match(await centralOrigin.innerText(), /来源会话：共享 ID 会话\s*· east/)
   assert.ok(
@@ -4719,7 +4781,6 @@ try {
           el.querySelector('.request-heading').getBoundingClientRect().bottom - 1,
       ),
   )
-  assert.equal(await centralComposer.evaluate((el) => el === document.activeElement), true)
   assert.equal(centralWrites.length, beforeCustomQuestion)
   await centralPopup.getByRole('textbox', { name: '操作：其他操作或答案' }).fill('Central custom fixture')
   await centralPopup.getByRole('button', { name: '提交答案' }).click()
@@ -4727,6 +4788,29 @@ try {
   assert.equal(centralWrites.length, beforeCustomQuestion + 1)
   assert.deepEqual(centralWrites.at(-1).answers, { 'q-other': ['Central custom fixture'] })
   resolveCentral('east', 'east-question-custom')
+  await centralPopup.waitFor({ state: 'detached' })
+  const beforeBannerApproval = centralWrites.length
+  peerPending.east = [
+    {
+      ...approvalFixture('east-banner-accept'),
+      method: 'item/permissions/requestApproval',
+      title: '权限申请',
+      command: '',
+      permissions: {
+        fileSystem: { entries: [{ access: 'write', path: { type: 'special', value: { kind: 'root' } } }] },
+      },
+    },
+  ]
+  invalidateCentral()
+  await centralPopup.locator('.interaction-banner').getByText('权限申请', { exact: true }).waitFor()
+  assert.equal(await centralPage.locator('.central-interaction-dock').getAttribute('data-tone'), 'danger')
+  await centralPopup.locator('.interaction-banner-context').filter({ hasText: '权限：' }).waitFor()
+  assert.equal(await centralPopup.locator('.request-card').isVisible(), false)
+  await centralPopup.getByRole('button', { name: '同意本次', exact: true }).click()
+  await centralPopup.locator('.interaction-banner').getByText('已提交，等待确认', { exact: true }).waitFor()
+  assert.equal(centralWrites.length, beforeBannerApproval + 1)
+  assert.equal(centralWrites.at(-1).choice, 'accept')
+  resolveCentral('east', 'east-banner-accept')
   await centralPopup.waitFor({ state: 'detached' })
   await centralPage.getByRole('button', { name: '会话设置', exact: true }).click()
   await centralPage.getByText('交互设置', { exact: true }).click()

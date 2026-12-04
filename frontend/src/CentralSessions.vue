@@ -1629,9 +1629,34 @@ onBeforeUnmount(() => {
             >
               ···
             </button>
-            <small class="central-chat-identity"
-              >{{ selected.label }} · {{ selected.thread.cwd || '未知目录' }}
-              <template v-if="selected.thread.model">· {{ selected.thread.model }}</template></small
+            <component
+              :is="autoInteractionPopup && selected.thread.needsAttention && !archived ? 'button' : 'small'"
+              class="central-chat-identity"
+              :class="{
+                'header-interaction-link':
+                  autoInteractionPopup && selected.thread.needsAttention && !archived,
+              }"
+              :type="
+                autoInteractionPopup && selected.thread.needsAttention && !archived ? 'button' : undefined
+              "
+              :title="
+                autoInteractionPopup && selected.thread.needsAttention && !archived
+                  ? '查看待处理交互'
+                  : undefined
+              "
+              :aria-label="
+                autoInteractionPopup && selected.thread.needsAttention && !archived
+                  ? '查看待处理交互'
+                  : undefined
+              "
+              @click="
+                autoInteractionPopup &&
+                selected.thread.needsAttention &&
+                !archived &&
+                openInteraction(selected, $event)
+              "
+              >{{ selected.label }} · {{ selected.thread.cwd || '未知目录'
+              }}<template v-if="selected.thread.model">· {{ selected.thread.model }}</template></component
             >
           </header>
           <div class="central-chat-tools">
@@ -1738,7 +1763,6 @@ onBeforeUnmount(() => {
             :load-input-history="loadInputHistory"
             :images="controlImages"
             @update-images="updateImages"
-            :inline-interactions="!autoInteractionPopup"
             @update-draft="updateDraft"
             v-model:templates="templates"
             @changed="controlChanged"
@@ -1746,7 +1770,6 @@ onBeforeUnmount(() => {
             @outgoing="preview"
             @result="operationResult"
             @reviewed="reviewed"
-            @interaction="selected && openInteraction(selected, $event)"
           >
             <template #status="{ thread, canOpenSettings, openSettings }">
               <CentralStatusBar
@@ -1987,12 +2010,6 @@ onBeforeUnmount(() => {
 }
 
 .central-session-workspace {
-  --interaction-dock-height: min(
-    32vh,
-    calc(var(--central-height, 100dvh) * 0.32),
-    max(64px, calc(var(--central-height, 100dvh) - 260px)),
-    280px
-  );
   flex: 1;
   min-height: 0;
   display: flex;
@@ -2033,18 +2050,10 @@ onBeforeUnmount(() => {
   min-height: 0;
   gap: 8px;
 }
-.central-dock-layout > .interaction-dock-host {
-  flex: 0 0 min(28vw, 340px);
-}
 @media (max-width: 1199px) {
   .central-dock-layout {
     flex-direction: column;
     gap: 4px;
-  }
-  .central-dock-layout > .interaction-dock-host {
-    flex: 0 1 auto;
-    order: -1;
-    max-height: var(--interaction-dock-height);
   }
 }
 .catalog-layout {

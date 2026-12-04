@@ -753,23 +753,6 @@ pre {
   padding-bottom: 6px;
   scroll-padding: 8px;
 }
-.interaction-trigger {
-  display: flex;
-  align-items: center;
-  flex: none;
-  gap: 6px;
-  min-height: 34px;
-  padding: 5px 12px;
-  border-top: 1px solid var(--border);
-  background: var(--chat-inset-bg);
-  color: var(--text);
-  font-size: 12px;
-  text-align: left;
-}
-.interaction-trigger-action {
-  margin-inline-start: auto;
-  color: var(--chat-link);
-}
 .interaction-label {
   display: flex;
   flex: none;
