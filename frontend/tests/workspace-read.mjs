@@ -26,7 +26,7 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const origin = 'http://127.0.0.1:' + server.address().port
 const browser = await chromium.launch({ headless: true })
 try {
-  for (const mode of ['local', 'central']) {
+  for (const mode of ['central', 'local']) {
     const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 1280, height: 800 } })
     let authenticated = false
     let omitWestPage = false
@@ -41,6 +41,10 @@ try {
     const preferenceWrites = []
     let conflict = false
     const commandRecords = []
+    const lifecycleWrites = []
+    const created = []
+    let loseCreation = false
+    let pendingCreation
     let loseNext = false
     let rejectNext = false
     const echoed = []
@@ -116,6 +120,16 @@ try {
     const versions = {
       east: { epoch: 'east-epoch', revision: 1 },
       west: { epoch: 'west-epoch', revision: 1 },
+    }
+    const epochOf = (target) => (target === 'local' ? state.epoch : versions[target].epoch)
+    const generatedRows = (target) =>
+      created.filter((item) => item.target === target).map((item) => item.thread)
+    const surfaceCreated = ({ target, thread, record }) => {
+      record.state = 'confirmed'
+      record.threadId = record.resourceId = thread.id
+      created.push({ target, thread })
+      if (mode === 'local') state.threads = [...state.threads, thread]
+      else versions[target].revision++
     }
     let eventSocket
     function publish() {
@@ -200,6 +214,75 @@ try {
       } else if (!authenticated) {
         await route.fulfill({ status: 401, json: { detail: 'Not authenticated' } })
         return
+      } else if (path === api + '/workspaces') {
+        json = {
+          items: [{ id: 'allowed-dir', name: 'local-project', cwd: '/fixture/local-project' }],
+          complete: true,
+        }
+      } else if (path.endsWith('/directories')) {
+        const target = path.split('/')[4]
+        const cursor = url.searchParams.get('cursor')
+        if (cursor) assert.equal(cursor, target + '-next')
+        json = {
+          targetId: target,
+          epoch: epochOf(target),
+          paths: [cursor ? '/fixture/' + target + '-page-two' : '/fixture/' + target + '-project'],
+          nextCursor: cursor ? null : target + '-next',
+        }
+      } else if (path.endsWith('/threads') && req.method() === 'POST') {
+        const target = mode === 'local' ? 'local' : path.split('/')[4]
+        assert.equal(target, mode === 'local' ? 'local' : 'west')
+        const body = req.postDataJSON()
+        const expectedDirectory =
+          mode === 'local' ? { workspaceId: 'allowed-dir' } : { cwd: '/fixture/west-page-two' }
+        assert.deepEqual(body, {
+          ...expectedDirectory,
+          connectionEpoch: epochOf(target),
+          operationId: body.operationId,
+        })
+        assert.ok(body.operationId)
+        const thread = row('created-' + (created.length + 1), '空白会话 ' + (created.length + 1))
+        const record = {
+          accepted: true,
+          targetId: target,
+          threadId: null,
+          operationId: body.operationId,
+          action: 'create',
+          state: 'unknown',
+          reviewed: false,
+          updatedAt: 1,
+        }
+        lifecycleWrites.push({ path, body })
+        commandRecords.push(record)
+        if (loseCreation) {
+          pendingCreation = { target, thread, record }
+          await route.fulfill({ status: 503, json: { detail: 'Fixture response lost' } })
+          return
+        }
+        surfaceCreated({ target, thread, record })
+        json = record
+      } else if (path.endsWith('/threads/older-id/resume') && req.method() === 'POST') {
+        const target = mode === 'local' ? 'local' : path.split('/')[4]
+        assert.equal(target, mode === 'local' ? 'local' : 'west')
+        const body = req.postDataJSON()
+        assert.deepEqual(body, { connectionEpoch: epochOf(target), operationId: body.operationId })
+        lifecycleWrites.push({ path, body })
+        older.status = 'idle'
+        older.attached = true
+        older.canSend = true
+        if (mode === 'local') state.threads = [...state.threads, older]
+        json = {
+          accepted: true,
+          targetId: target,
+          threadId: older.id,
+          resourceId: older.id,
+          operationId: body.operationId,
+          action: 'resume',
+          state: 'confirmed',
+          reviewed: false,
+          thread: older,
+        }
+        commandRecords.push(json)
       } else if (path.endsWith('/models')) {
         json = {
           available: true,
@@ -341,7 +424,15 @@ try {
         json = op
       } else if (path.endsWith('/control')) {
         const target = path.split('/')[4]
-        json = { targetId: target, epoch: versions[target].epoch, thread: target === 'east' ? a : b }
+        const id = path.split('/')[6]
+        json = {
+          targetId: target,
+          epoch: versions[target].epoch,
+          thread:
+            id === older.id
+              ? older
+              : (generatedRows(target).find((thread) => thread.id === id) ?? (target === 'east' ? a : b)),
+        }
       } else if (path.endsWith('/operations')) {
         json = {
           items: commandRecords.filter(
@@ -350,7 +441,9 @@ try {
         }
       } else if (/\/operations\/[^/]+\/review$/.test(path) && req.method() === 'POST') {
         const id = path.split('/').at(-2)
-        const op = commandRecords.find((item) => item.operationId === id)
+        const op = commandRecords.find(
+          (item) => item.operationId === id && (mode === 'local' || item.targetId === path.split('/')[4]),
+        )
         assert.equal(op.state, 'unknown')
         assert.equal(op.targetId, path.split('/')[4])
         op.reviewed = true
@@ -490,7 +583,10 @@ try {
       } else if (mode === 'local' && path === api + '/state') json = state
       else if (mode === 'local' && path === api + '/threads')
         json = {
-          threads: (url.searchParams.get('cursor') === 'older' ? [older] : [a, b, a2]).filter(
+          threads: (url.searchParams.get('cursor') === 'older'
+            ? [older]
+            : [a, b, a2, ...generatedRows('local')]
+          ).filter(
             (r) => !url.searchParams.get('search') || r.title.includes(url.searchParams.get('search')),
           ),
           nextCursor: !url.searchParams.get('cursor') && !url.searchParams.get('search') ? 'older' : null,
@@ -505,10 +601,22 @@ try {
             page: {
               targetId: t.id,
               epoch: versions[t.id].epoch,
-              loadedIds: t.id === 'east' ? ['shared', a2.id] : ['shared'],
+              loadedIds:
+                t.id === 'east'
+                  ? ['shared', a2.id]
+                  : [
+                      'shared',
+                      ...generatedRows(t.id).map((thread) => thread.id),
+                      ...(older.attached ? [older.id] : []),
+                    ],
               loadedComplete: true,
               nextCursor: t.id === 'west' ? 'older' : null,
-              threads: (t.id === 'west' && omitWestPage ? [] : t.id === 'east' ? [a, a2] : [b]).filter(
+              threads: (t.id === 'west' && omitWestPage
+                ? []
+                : t.id === 'east'
+                  ? [a, a2]
+                  : [b, ...generatedRows(t.id)]
+              ).filter(
                 (r) => !url.searchParams.get('search') || r.title.includes(url.searchParams.get('search')),
               ),
             },
@@ -567,6 +675,10 @@ try {
       } else if (path.endsWith('/transcript')) {
         const target = mode === 'local' ? null : path.split('/')[4]
         const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
+        if (id.startsWith('created-')) {
+          await route.fulfill({ json: { turns: [], nextCursor: null } })
+          return
+        }
         const name = mode === 'local' ? (id === 'a' ? 'A' : 'B') : target === 'east' ? 'A' : 'B'
         const earlier = url.searchParams.get('cursor') === 'older-messages'
         json = {
@@ -1048,6 +1160,87 @@ try {
     assert.equal(settingsWrites.length, 2)
     assert.equal(settingsWrites[1].permissions, 'fixture-narrow')
     assert.equal(await activeEditor.inputValue(), '跨会话草稿')
+
+    if (mode === 'central') {
+      westUnavailable = omitWestPage = false
+      versions.west.revision++
+      publish()
+      await page.locator('.reader-entry .reader-row').filter({ hasText: '项目 B' }).waitFor()
+    }
+    const createControl = page.getByRole('button', { name: '新建会话', exact: true })
+    const directoryDialog = page.getByRole('dialog', { name: '新建会话', exact: true })
+    const createBlank = directoryDialog.getByRole('button', { name: '创建空白会话', exact: true })
+    const directoryTarget = directoryDialog.getByLabel('新建会话运行环境')
+    const chosenDirectory = directoryDialog.getByRole('radio', {
+      name: mode === 'local' ? /local-project/ : /west-page-two/,
+    })
+    async function pickDirectory() {
+      await createControl.click()
+      if (mode === 'central') {
+        await directoryTarget.selectOption('west')
+        await directoryDialog.getByRole('button', { name: '加载更多目录', exact: true }).click()
+      }
+      await chosenDirectory.check()
+    }
+    await pickDirectory()
+    assert.equal(lifecycleWrites.length, 0)
+    if (mode === 'central') {
+      await directoryTarget.selectOption('east')
+      await directoryDialog.getByRole('radio', { name: /east-project/ }).waitFor()
+      assert.equal(await chosenDirectory.count(), 0)
+      assert.equal(await createBlank.isEnabled(), false)
+      await directoryTarget.selectOption('west')
+      await directoryDialog.getByRole('radio', { name: /west-project/ }).check()
+      versions.west = { ...versions.west, epoch: 'west-creation-epoch' }
+      publish()
+      await directoryDialog.getByRole('radio', { name: /west-project/ }).waitFor()
+      await page.waitForFunction(() => !document.querySelector('.workspace-picker input[type=radio]:checked'))
+      assert.equal(await createBlank.isEnabled(), false)
+      await directoryDialog.getByRole('button', { name: '加载更多目录', exact: true }).click()
+      await chosenDirectory.check()
+    }
+    await createBlank.click()
+    await directoryDialog.waitFor({ state: 'detached' })
+    await page.getByRole('heading', { name: '空白会话 1', exact: true }).waitFor()
+    assert.equal(lifecycleWrites.length, 1)
+
+    loseCreation = true
+    await pickDirectory()
+    await createBlank.click()
+    await directoryDialog.getByText('操作结果待核对', { exact: true }).waitFor()
+    assert.equal(await createBlank.isEnabled(), false)
+    assert.equal(lifecycleWrites.length, 2)
+    const unknownId = lifecycleWrites[1].body.operationId
+    await page.reload()
+    await createControl.click()
+    if (mode === 'central') await directoryTarget.selectOption('west')
+    await directoryDialog.getByText(unknownId, { exact: true }).waitFor()
+    assert.equal(await createBlank.isEnabled(), false)
+    const checkCreation = directoryDialog.getByRole('button', { name: '核对新建操作', exact: true })
+    await checkCreation.click()
+    await page.waitForFunction(() =>
+      Array.from(document.querySelectorAll('.workspace-picker button')).some(
+        (button) => button.textContent.trim() === '核对新建操作' && !button.disabled,
+      ),
+    )
+    assert.equal(lifecycleWrites.length, 2)
+    surfaceCreated(pendingCreation)
+    await checkCreation.click()
+    await page.getByRole('heading', { name: '空白会话 2', exact: true }).waitFor()
+    assert.equal(lifecycleWrites.length, 2)
+
+    await page
+      .getByRole('button', { name: mode === 'local' ? '加载更多会话' : '加载更多会话 · west', exact: true })
+      .click()
+    await page.locator('.reader-entry .reader-row').filter({ hasText: '历史项目' }).click()
+    const restore = page.getByRole('button', { name: '恢复会话', exact: true })
+    await restore.waitFor()
+    assert.equal(lifecycleWrites.length, 2)
+    await restore.click()
+    await restore.waitFor({ state: 'detached' })
+    await page.getByRole('heading', { name: '历史项目', exact: true }).waitFor()
+    assert.equal(lifecycleWrites.length, 3)
+    assert.ok(lifecycleWrites[2].path.endsWith('/older-id/resume'))
     await page.getByRole('button', { name: '退出登录' }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
     assert.deepEqual(
@@ -1058,6 +1251,7 @@ try {
           !/\/(messages|interrupt|settings)$/.test(path) &&
           !/\/queue(?:\/[^/]+)?$/.test(path) &&
           !/\/operations\/[^/]+\/review$/.test(path) &&
+          !lifecycleWrites.some((item) => item.path === path) &&
           !/\/interactions\/[^/]+\/responses$/.test(path),
       ),
       [api + '/auth/login', api + '/auth/logout'],

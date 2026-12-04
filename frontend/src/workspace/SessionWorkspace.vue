@@ -40,10 +40,14 @@ import { useScopedPreferences } from './preferencesStore'
 import { applyBatch, type PreferenceBatchAction, MAX_BATCH } from '../sessionSelection'
 import type { EnvironmentScope } from '../domain/scope'
 import type { Organization } from '../domain/preferences'
+import { lifecycleEligible, type LifecycleRecord } from '../domain/lifecycle'
+import { useLifecycle } from './lifecycleStore'
+import WorkspaceDialog from '../WorkspaceDialog.vue'
 
 const props = defineProps<{
   adapter: WorkspaceReader
   identity: IdentityContext
+  manageThreads: boolean
   promptLibrary?: PromptLibrary
 }>()
 const emit = defineEmits<{ expired: []; logout: [] }>()
@@ -421,6 +425,72 @@ function currentRow(ref: SessionRef) {
 const selectedEnvironment = computed(
   () => targetFilter.value || (!props.adapter.environmentLabels ? 'local' : ''),
 )
+const creationOpen = ref(false)
+const lifecycle = useLifecycle(props.adapter, props.identity, verified)
+const { busy: lifecycleBusy } = lifecycle
+const lifecycleError = ref('')
+const createTargets = computed(() =>
+  catalog.value.flatMap((item) => {
+    if (!props.manageThreads || item.kind !== 'ready') return []
+    const { target, epoch } = item.page
+    const env = environments.value.find((candidate) => candidate.target === target)
+    return env?.manageable && env.connection === 'online' && !env.creationRestricted
+      ? [{ target, epoch, label: env.label }]
+      : []
+  }),
+)
+function lifecycleCurrent(scope: EnvironmentScope) {
+  return (
+    active &&
+    props.manageThreads &&
+    currentRowScope(scope) &&
+    (!versions.value || versions.value[scope.target]?.epoch === scope.epoch) &&
+    environments.value.some(
+      (env) => env.target === scope.target && env.manageable && env.connection === 'online',
+    )
+  )
+}
+const directorySource = computed(() => ({
+  targets: createTargets.value,
+  initialTarget: selectedEnvironment.value || selected.value?.target || '',
+  showTarget: props.adapter.environmentLabels,
+  async read(scope: EnvironmentScope, cursor: string | null, signal: AbortSignal) {
+    const current = () => lifecycleCurrent(scope)
+    if (!current() || !(await verified(signal))) throw new Error('运行环境或登录身份已变化。')
+    const page = await props.adapter.readDirectories(scope, cursor, signal)
+    if (!(await verified(signal)) || !current()) throw new Error('运行环境或登录身份已变化。')
+    return page
+  },
+  async create(scope: EnvironmentScope, directoryId: string, current: () => boolean) {
+    const result = await lifecycle.submit(
+      { kind: 'create', scope, directoryId },
+      () => current() && lifecycleCurrent(scope),
+    )
+    if (result) openLifecycleResult(scope, result)
+  },
+  pending: (scope: EnvironmentScope) =>
+    lifecycle.pendingFor({ target: scope.target, threadId: null }).map((entry) => entry.id),
+  async check(scope: EnvironmentScope, current: () => boolean) {
+    const results = await lifecycle.inspect(
+      { target: scope.target, threadId: null },
+      () => current() && lifecycleCurrent(scope),
+    )
+    const confirmed = results.find((item) => item.state === 'confirmed')
+    if (confirmed) openLifecycleResult(scope, confirmed)
+  },
+}))
+function openLifecycleResult(scope: EnvironmentScope, result: LifecycleRecord, threadId = result.resourceId) {
+  if (!threadId || !lifecycleCurrent(scope)) return
+  creationOpen.value = false
+  filter.value = 'all'
+  tagFilter.value = ''
+  search.value = ''
+  query.value = ''
+  if (targetFilter.value && targetFilter.value !== scope.target) targetFilter.value = scope.target
+  // The blank thread may be usable before the saved catalog first includes it.
+  void open({ target: scope.target, epoch: scope.epoch, threadId })
+  schedule()
+}
 const tagOptions = computed(() => {
   const tags = new Map<string, string>()
   for (const row of refs.value) {
@@ -644,6 +714,47 @@ const current = computed(() =>
   ),
 )
 const statusThread = computed(() => commands.control.value?.thread ?? current.value?.thread)
+const resumeCandidate = computed(() => {
+  const row = current.value
+  return row &&
+    row.loaded === false &&
+    lifecycleCurrent(row) &&
+    lifecycleEligible(row.thread, 'resume', archived.value)
+    ? row
+    : null
+})
+const lifecyclePending = computed(() => (selected.value ? lifecycle.pendingFor(selected.value) : []))
+watch([selected, archived], () => {
+  lifecycleError.value = ''
+})
+async function resumeSession() {
+  const candidate = resumeCandidate.value
+  if (!candidate || lifecycleBusy.value || lifecyclePending.value.length) return
+  lifecycleError.value = ''
+  const current = () => !archived.value && sameSelection(candidate) && lifecycleCurrent(candidate)
+  const eligible = () => !!resumeCandidate.value && rowKey(resumeCandidate.value) === rowKey(candidate)
+  try {
+    const result = await lifecycle.submit({ kind: 'resume', scope: candidate }, current, eligible)
+    if (result) openLifecycleResult(candidate, result, candidate.threadId)
+  } catch (e) {
+    if (sameSelection(candidate)) lifecycleError.value = (e as Error).message
+  } finally {
+    schedule()
+  }
+}
+async function checkLifecycle() {
+  const scope = selected.value
+  if (!scope || lifecycleBusy.value) return
+  lifecycleError.value = ''
+  try {
+    const results = await lifecycle.inspect(scope, () => sameSelection(scope) && lifecycleCurrent(scope))
+    const confirmed = results.find((item) => item.state === 'confirmed')
+    if (confirmed) openLifecycleResult(scope, confirmed, scope.threadId)
+    else schedule()
+  } catch (e) {
+    if (sameSelection(scope)) lifecycleError.value = (e as Error).message
+  }
+}
 const usage = useUsage(async (scope, signal) => {
   if (!(await verified(signal))) throw new Error('身份已变化。')
   const result = await props.adapter.readLimits(scope, signal)
@@ -1017,10 +1128,19 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <main class="unified-reader">
-    <header>
-      <strong>Codex RC</strong><button class="outline" @click="emit('logout')">退出登录</button>
+    <header :inert="creationOpen">
+      <strong>Codex RC</strong>
+      <button
+        v-if="createTargets.length"
+        class="outline"
+        :disabled="lifecycleBusy"
+        @click="creationOpen = true"
+      >
+        新建会话
+      </button>
+      <button class="outline" @click="emit('logout')">退出登录</button>
     </header>
-    <div class="reader-columns">
+    <div class="reader-columns" :inert="creationOpen">
       <aside ref="list" class="reader-list">
         <form @submit.prevent="submitSearch">
           <input v-model="search" aria-label="搜索会话" placeholder="搜索会话" /><button class="outline">
@@ -1226,7 +1346,7 @@ onBeforeUnmount(() => {
         </button>
       </aside>
       <section class="reader-chat" aria-label="对话">
-        <h2 v-if="current">{{ current.thread.title }}</h2>
+        <h2 v-if="statusThread">{{ statusThread.title }}</h2>
         <div ref="chat" class="reader-transcript" @scroll.passive="reader.scroll">
           <p v-if="!selected" class="muted">选择会话查看最近消息</p>
           <p v-if="transcriptError" class="error" role="alert">{{ transcriptError }}</p>
@@ -1275,7 +1395,23 @@ onBeforeUnmount(() => {
           v-if="selected && !archived && statusThread?.activeTurnId"
           :started-at="statusThread.activeTurnStartedAt"
         />
-        <div v-if="selected && !archived" class="reader-composer composer">
+        <div v-if="resumeCandidate || lifecyclePending.length || lifecycleError" class="reader-lifecycle">
+          <button
+            v-if="resumeCandidate"
+            class="outline"
+            :disabled="lifecycleBusy || !!lifecyclePending.length"
+            @click="resumeSession"
+          >
+            恢复会话
+          </button>
+          <div v-if="lifecyclePending.length" role="status" class="muted small">
+            操作结果待核对
+            <button class="outline" :disabled="lifecycleBusy" @click="checkLifecycle">核对恢复操作</button>
+            <p v-for="entry in lifecyclePending" :key="entry.id">{{ entry.id }}</p>
+          </div>
+          <p v-if="lifecycleError" class="error" role="alert">{{ lifecycleError }}</p>
+        </div>
+        <div v-if="selected && !archived && current?.loaded !== false" class="reader-composer composer">
           <AttachmentPreview
             :images="images"
             :disabled="imageReading || commandBusy || commandBlocked"
@@ -1392,6 +1528,13 @@ onBeforeUnmount(() => {
         </section>
       </section>
     </div>
+    <WorkspaceDialog
+      v-if="creationOpen"
+      :scoped="directorySource"
+      :connected="!!createTargets.length"
+      :revision="''"
+      @close="creationOpen = false"
+    />
     <TagEditor
       v-if="editor"
       :title="'编辑标签'"

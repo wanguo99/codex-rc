@@ -70,6 +70,7 @@ export class LocalAdapter implements WorkspaceReader {
       method: this.method,
       mustChangePassword: !!value.mustChangePassword,
       promptLibraryAccess: value.role === 'owner' && !!identity,
+      manageThreads: !!identity && !value.mustChangePassword && !!value.permissions?.includes('manage'),
       identity,
     }
   }
@@ -101,6 +102,7 @@ export class LocalAdapter implements WorkspaceReader {
         target: 'local',
         label: '本机',
         manageable: true,
+        creationRestricted: state.restricted,
         connection: state.connected ? ('online' as const) : ('offline' as const),
       },
     ]

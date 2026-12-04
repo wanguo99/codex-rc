@@ -108,6 +108,7 @@ export class CentralAdapter implements WorkspaceReader {
       method: 'password',
       mustChangePassword: !!value.mustChangePassword,
       promptLibraryAccess: !!identity,
+      manageThreads: !!identity && !value.mustChangePassword,
       identity,
     }
   }

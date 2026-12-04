@@ -23,6 +23,7 @@ export type AuthState = {
   method: 'password' | 'token' | 'ssh'
   mustChangePassword: boolean
   promptLibraryAccess: boolean
+  manageThreads: boolean
   identity: IdentityContext | null
 }
 export type LoginInput = { username: string; password: string; remember: boolean }

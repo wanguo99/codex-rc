@@ -77,6 +77,7 @@ onBeforeUnmount(() => lifetime.abort())
     :key="workspaceKey"
     :identity="auth.identity"
     :adapter="adapter"
+    :manage-threads="auth.manageThreads"
     :prompt-library="auth.promptLibraryAccess ? promptLibrary : undefined"
     @expired="expired"
     @logout="logout"
