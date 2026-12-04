@@ -914,6 +914,8 @@ export interface components {
       } | null
       /** Choice */
       choice?: string | null
+      /** Connectionepoch */
+      connectionEpoch?: string | null
       /** Operationid */
       operationId?: string | null
     }

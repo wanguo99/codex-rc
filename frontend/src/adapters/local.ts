@@ -5,10 +5,18 @@ import {
   normalizeHistoryPage,
   normalizeActivityPage,
   normalizeItemContent,
+  normalizePendingRequests,
 } from '../types'
 import type { components } from '../generated-api'
 import { parseVersions, subscribeEvents } from './events'
-import type { WorkspaceReader, AuthState, LoginInput, PendingSummary, WorkspaceEvent } from './ports'
+import type {
+  InteractionSnapshot,
+  WorkspaceReader,
+  AuthState,
+  LoginInput,
+  PendingSummary,
+  WorkspaceEvent,
+} from './ports'
 import type { CatalogQuery, CatalogPage } from '../domain/environment'
 import type { EnvironmentScope, SessionRef, IdentityContext } from '../domain/scope'
 import { emptyOrganization, type Organization, type PreferenceSnapshot } from '../domain/preferences'
@@ -20,7 +28,7 @@ import {
   type SessionCommand,
 } from '../domain/operation'
 import { queueRequest, type QueueSnapshot } from '../domain/queue'
-import type { HistoryPage } from '../domain/session'
+import type { HistoryPage, Answer } from '../domain/session'
 
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const get = <T>(path: string, signal: AbortSignal) => request<T>('/api/v1' + path, undefined, 'GET', signal)
@@ -250,6 +258,46 @@ export class LocalAdapter implements WorkspaceReader {
     if (!state.connected || state.epoch !== ref.epoch) throw new Error('会话连接已变化。')
     return normalizeItemContent(page)
   }
+  async readInteractions(ref: SessionRef, signal: AbortSignal): Promise<InteractionSnapshot> {
+    check(ref)
+    const result = await get<Schema<'InteractionsResponse'>>(
+      '/threads/' + encodeURIComponent(ref.threadId) + '/interactions',
+      signal,
+    )
+    const control = await this.readCommandControl(ref, signal)
+    return {
+      attached: control.thread.attached,
+      pendingUncertain: !!control.thread.pendingUncertain,
+      needsAttention: result.needsAttention,
+      permitted: control.approvalPermitted,
+      messagePermitted: control.permitted,
+      pending: normalizePendingRequests(result.pending),
+      operations: control.operations,
+    }
+  }
+  async submitInteraction(
+    ref: SessionRef,
+    key: string,
+    answer: Answer,
+    onId: (id: string) => void,
+  ): Promise<CommandRecord> {
+    check(ref)
+    const path =
+      '/api/v1/threads/' +
+      encodeURIComponent(ref.threadId) +
+      '/interactions/' +
+      encodeURIComponent(key) +
+      '/responses'
+    if (outstandingOperations().some((item) => item.path === path)) throw new Error('请先核对原操作。')
+    const result = await request<Schema<'OperationResponse'>>(
+      path,
+      { ...answer, connectionEpoch: ref.epoch },
+      'POST',
+      undefined,
+      onId,
+    )
+    return { id: result.operationId, state: parseOperationState(result.state) }
+  }
   async readQueue(ref: SessionRef, signal: AbortSignal): Promise<QueueSnapshot> {
     check(ref)
     const page = await get<Schema<'QueueResponse'>>(
@@ -274,7 +322,8 @@ export class LocalAdapter implements WorkspaceReader {
             item.path === base + '/messages' ||
             item.path === base + '/interrupt' ||
             item.path === base + '/queue' ||
-            item.path.startsWith(base + '/queue/'),
+            item.path.startsWith(base + '/queue/') ||
+            item.path.startsWith(base + '/interactions/'),
         )
         .map(async (item) => {
           try {
@@ -290,6 +339,8 @@ export class LocalAdapter implements WorkspaceReader {
     return {
       thread,
       permitted: auth.authenticated && !auth.mustChangePassword && !!auth.permissions?.includes('message'),
+      approvalPermitted:
+        auth.authenticated && !auth.mustChangePassword && !!auth.permissions?.includes('approve'),
       operations,
     }
   }
@@ -302,7 +353,8 @@ export class LocalAdapter implements WorkspaceReader {
         (item.path === base + '/messages' ||
           item.path === base + '/interrupt' ||
           item.path === base + '/queue' ||
-          item.path.startsWith(base + '/queue/')),
+          item.path.startsWith(base + '/queue/') ||
+          item.path.startsWith(base + '/interactions/')),
     )
     if (!entry) throw new Error('该设备没有对应的待核对操作。')
     let result: CommandRecord

@@ -146,6 +146,7 @@ class Interrupt(OperationBody):
 
 
 class Answer(OperationBody):
+    connectionEpoch: str | None = Field(default=None, min_length=1, max_length=128)
     choice: str | None = None
     answers: dict[str, list[str]] | None = None
 
@@ -1076,18 +1077,31 @@ def create_app(
     @app.post("/api/v1/threads/{ident}/interactions/{key}/responses", response_model=OperationResponse)
     @app.post("/api/threads/{ident}/requests/{key}/answer", response_model=OperationResponse)
     async def answer(ident: str, key: str, body: Answer, request: Request):
-        require_auth(request, "approve")
+        identity = require_auth(request, "approve")
         target = thread(ident)
-        if key in target.async_pending:
+        asynchronous = key in target.async_pending
+        if asynchronous:
             require_auth(request, "message")
-        return await execute(
-            request,
-            body,
-            f"answer:{ident}:{key}",
-            "approve",
-            lambda op: manager.answer(ident, key, body.choice, body.answers, op),
-            pending=True,
-        )
+
+        def claim():
+            current = auth.identity(request.cookies.get(COOKIE))
+            if (
+                manager.epoch != body.connectionEpoch
+                or current is None
+                or current.device_id != identity.device_id
+                or not current.permits("approve")
+                or ((asynchronous or key in target.async_pending) and not current.permits("message"))
+                or auth.must_change_password
+            ):
+                raise Conflict("会话连接或身份已变化，请重新核对请求。")
+
+        async def respond(op):
+            guard = {"before_send": claim} if body.connectionEpoch is not None else {}
+            if guard:
+                claim()
+            await manager.answer(ident, key, body.choice, body.answers, op, **guard)
+
+        return await execute(request, body, f"answer:{ident}:{key}", "approve", respond, pending=True)
 
     @app.websocket("/api/v1/events")
     @app.websocket("/api/events")

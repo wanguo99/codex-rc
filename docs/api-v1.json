@@ -109,6 +109,19 @@
             ],
             "title": "Choice"
           },
+          "connectionEpoch": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connectionepoch"
+          },
           "operationId": {
             "anyOf": [
               {

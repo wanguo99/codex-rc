@@ -8,7 +8,7 @@ import type { IdentityContext, SessionRef, EnvironmentScope, EnvironmentVersions
 import type { CommandControl, CommandRecord, SessionCommand } from '../domain/operation'
 import type { QueueSnapshot } from '../domain/queue'
 import type { PreferencePort } from '../domain/preferences'
-import type { HistoryPage, ActivityPage, ItemContentPage } from '../domain/session'
+import type { HistoryPage, ActivityPage, ItemContentPage, Pending, Answer } from '../domain/session'
 
 export type AuthState = {
   authenticated: boolean
@@ -33,6 +33,15 @@ export type PendingIndexSnapshot = EnvironmentScope & {
   items: PendingSummary[]
 }
 
+export type InteractionSnapshot = {
+  attached: boolean
+  needsAttention: boolean
+  pendingUncertain: boolean
+  permitted: boolean
+  messagePermitted: boolean
+  pending: Pending[]
+  operations: CommandRecord[]
+}
 export type WorkspaceEvent = { kind: 'versions'; versions: EnvironmentVersions } | { kind: 'disconnected' }
 
 export interface WorkspaceReader extends PreferencePort {
@@ -68,6 +77,13 @@ export interface WorkspaceReader extends PreferencePort {
     query: { archived: boolean; field: 'text' | 'output'; offset: number },
     signal: AbortSignal,
   ): Promise<ItemContentPage>
+  readInteractions(ref: SessionRef, signal: AbortSignal): Promise<InteractionSnapshot>
+  submitInteraction(
+    ref: SessionRef,
+    key: string,
+    answer: Answer,
+    onId: (id: string) => void,
+  ): Promise<CommandRecord>
   readQueue(ref: SessionRef, signal: AbortSignal): Promise<QueueSnapshot>
   readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl>
   reviewCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord>

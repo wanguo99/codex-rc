@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { ApiError } from '../api'
+import type { Answer, Pending } from '../domain/session'
 import type { WorkspaceReader } from '../adapters/ports'
 import {
   operationBlocked,
@@ -244,6 +245,85 @@ export function useCommands(
     }
     return confirmed
   }
+  async function inspectInteractions(
+    scope: SessionRef,
+    operations: CommandRecord[],
+    signal: AbortSignal,
+    stillCurrent: () => boolean,
+  ) {
+    const entries = unresolved.value.filter(
+      (item) => item.target === scope.target && item.threadId === scope.threadId,
+    )
+    const records = await Promise.all(
+      entries.map(async (entry) => {
+        try {
+          return await adapter.readCommand(scope, entry.id, signal)
+        } catch {
+          return { id: entry.id, state: 'unknown' as const }
+        }
+      }),
+    )
+    if (!active || signal.aborted || !stillCurrent() || !(await verified(signal)) || !stillCurrent())
+      throw new Error('交互请求作用域已变化。')
+    for (const result of [...operations, ...records]) resolve(scope, result)
+    return (
+      operationBlocked([...operations, ...records], null) ||
+      unresolved.value.some((item) => item.target === scope.target && item.threadId === scope.threadId)
+    )
+  }
+  async function respond(scope: SessionRef, displayed: Pending, answer: Answer, stillCurrent: () => boolean) {
+    if (!active || busy.value || unresolved.value.length >= 100 || !stillCurrent())
+      throw new Error('请先核对当前操作。')
+    read?.abort()
+    read = undefined
+    checking.value = false
+    busy.value = true
+    let id: string | undefined
+    try {
+      const signal = AbortSignal.timeout(15000)
+      const fresh = await adapter.readInteractions(scope, signal)
+      if (await inspectInteractions(scope, fresh.operations, signal, stillCurrent))
+        throw new Error('存在待核对操作。')
+      const request = fresh.pending.find((item) => item.key === displayed.key)
+      if (
+        !stillCurrent() ||
+        !fresh.permitted ||
+        !fresh.attached ||
+        fresh.pendingUncertain ||
+        !request ||
+        request.submitted ||
+        request.responseDisabled ||
+        JSON.stringify(request) !== JSON.stringify(displayed) ||
+        (request.method === 'agentMessage/asyncQuestion' && !fresh.messagePermitted) ||
+        (answer.choice !== undefined &&
+          (!request.options.includes(answer.choice) ||
+            (request.contextIncomplete && ['accept', 'acceptForSession'].includes(answer.choice))))
+      )
+        throw new Error('请求已处理或内容已变化，请重新核对。')
+      const result = await adapter.submitInteraction(scope, request.key, answer, (operationId) => {
+        id = operationId
+        remember(scope, operationId)
+      })
+      if (active) resolve(scope, result)
+      if (result.state === 'rejected') throw new Error('交互请求未执行。')
+    } catch (e) {
+      if (
+        active &&
+        id &&
+        e instanceof ApiError &&
+        [400, 401, 403, 404, 405, 413, 422, 429].includes(e.status)
+      )
+        resolve(scope, { id, state: 'rejected' })
+      throw e
+    } finally {
+      if (active) {
+        busy.value = false
+        control.value = null
+        changed()
+        void refresh()
+      }
+    }
+  }
   async function review(id: string) {
     const scope = selected.value
     if (
@@ -301,5 +381,7 @@ export function useCommands(
     refresh,
     submit,
     review,
+    inspectInteractions,
+    respond,
   }
 }

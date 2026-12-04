@@ -106,12 +106,14 @@ class SecurityTests(unittest.TestCase):
     def test_command_epoch_guard_rejects_stale_and_rechecks_at_send(self):
         self.manager.send_message = AsyncMock(return_value={"accepted": True})
         self.manager.interrupt = AsyncMock()
+        self.manager.answer = AsyncMock()
         self.manager.rpc = AsyncMock()
         path = "/api/v1/threads/fixture"
         for suffix, fields in (
             ("/messages", {"text": "fixture"}),
             ("/interrupt", {"expectedTurnId": "fixture-turn"}),
             ("/queue", {"text": "fixture", "expectedSnapshot": "a" * 32}),
+            ("/interactions/fixture-request/responses", {"choice": "decline"}),
         ):
             response = self.owner.post(
                 path + suffix,
@@ -121,6 +123,7 @@ class SecurityTests(unittest.TestCase):
             self.assertEqual(response.status_code, 409)
         self.manager.send_message.assert_not_awaited()
         self.manager.interrupt.assert_not_awaited()
+        self.manager.answer.assert_not_awaited()
         self.manager.rpc.call.assert_not_awaited()
 
         async def change_epoch(*args, before_send, **kwargs):

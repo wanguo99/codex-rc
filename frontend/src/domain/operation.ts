@@ -23,6 +23,7 @@ export type CommandRecord = { id: string; state: OperationState; reviewed?: bool
 export type CommandControl = {
   thread: import('./session').ThreadSummary
   permitted: boolean
+  approvalPermitted: boolean
   operations: CommandRecord[]
 }
 export function parseOperationState(value: unknown): OperationState {

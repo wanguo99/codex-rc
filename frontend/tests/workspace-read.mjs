@@ -45,6 +45,8 @@ try {
     let rejectNext = false
     const echoed = []
     const commandWrites = []
+    const interactionWrites = []
+    let questionMode = false
     const queueWrites = []
     let queueVersion = 1
     let queueItems = [{ id: 'queue-first', text: '合成原生队列', editable: true, truncated: false }]
@@ -111,15 +113,35 @@ try {
       east: { epoch: 'east-epoch', revision: 1 },
       west: { epoch: 'west-epoch', revision: 1 },
     }
-    await page.routeWebSocket('**' + api + '/events', (socket) =>
-      socket.send(
+    let eventSocket
+    function publish() {
+      eventSocket?.send(
         JSON.stringify(
           mode === 'local'
-            ? { type: 'state.snapshot', schemaVersion: 1, epoch: state.epoch, revision: 1, data: state }
+            ? {
+                type: 'state.snapshot',
+                schemaVersion: 1,
+                epoch: state.epoch,
+                revision: state.revision,
+                data: state,
+              }
             : { type: 'targets.changed', targets: versions },
         ),
-      ),
-    )
+      )
+    }
+    function updateAttention(active, key = 'same-request', notify = true) {
+      b.needsAttention = active
+      b.blockingAttention = active
+      b.pendingCount = active ? 1 : 0
+      b.pendingKeys = active ? [key] : []
+      state.revision++
+      versions.west.revision++
+      if (notify) publish()
+    }
+    await page.routeWebSocket('**' + api + '/events', (socket) => {
+      eventSocket = socket
+      publish()
+    })
     await page.route('**/api/**', async (route) => {
       const req = route.request(),
         url = new URL(req.url()),
@@ -137,7 +159,7 @@ try {
               ? {
                   deviceId: secondAccount ? 'other-device' : 'fixture-device',
                   username: 'fixture',
-                  permissions: ['read', 'message', 'manage'],
+                  permissions: ['read', 'message', 'manage', 'approve'],
                   role: 'owner',
                 }
               : {}),
@@ -174,6 +196,76 @@ try {
       } else if (!authenticated) {
         await route.fulfill({ status: 401, json: { detail: 'Not authenticated' } })
         return
+      } else if (path.endsWith('/interactions')) {
+        const target = mode === 'local' ? 'local' : path.split('/')[4]
+        const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
+        const isB = mode === 'local' ? id === b.id : target === 'west'
+        const requests =
+          isB && b.needsAttention
+            ? [
+                {
+                  key: b.pendingKeys[0],
+                  method: questionMode
+                    ? 'item/tool/requestUserInput'
+                    : 'item/commandExecution/requestApproval',
+                  title: questionMode ? '合成问答' : '合成审批',
+                  reason: '模拟交互',
+                  submitted: false,
+                  options: questionMode ? [] : ['accept', 'decline'],
+                  ...(questionMode
+                    ? {
+                        questions: [
+                          {
+                            id: 'q1',
+                            header: '测试问题',
+                            question: '请选择合成选项',
+                            isOther: true,
+                            options: [
+                              { label: '继续测试', description: 'fixture' },
+                              { label: '结束测试', description: 'fixture' },
+                            ],
+                          },
+                        ],
+                      }
+                    : {}),
+                  command: 'echo fixture',
+                  cwd: '/fixture/project',
+                  contextIncomplete: false,
+                },
+              ]
+            : []
+        json = {
+          pending: requests,
+          needsAttention: requests.length > 0,
+          attached: true,
+          pendingUncertain: false,
+          ...(mode === 'central' ? { targetId: target, threadId: id, epoch: versions[target].epoch } : {}),
+        }
+      } else if (/\/interactions\/[^/]+\/responses$/.test(path)) {
+        const target = mode === 'local' ? 'local' : path.split('/')[4]
+        const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
+        const body = req.postDataJSON()
+        assert.equal(target, mode === 'local' ? 'local' : 'west')
+        assert.equal(id, b.id)
+        assert.equal(body.connectionEpoch, mode === 'local' ? state.epoch : versions.west.epoch)
+        assert.equal(path.split('/').at(-2), b.pendingKeys[0])
+        if (questionMode) assert.deepEqual(body.answers, { q1: ['继续测试'] })
+        else assert.equal(body.choice, 'accept')
+        assert.ok(body.operationId)
+        interactionWrites.push({ target, id, body })
+        const op = {
+          targetId: target,
+          threadId: id,
+          operationId: body.operationId,
+          action: 'interaction',
+          state: 'confirmed',
+          reviewed: false,
+          updatedAt: 1,
+          accepted: true,
+        }
+        commandRecords.push(op)
+        updateAttention(false)
+        json = op
       } else if (path.endsWith('/control')) {
         const target = path.split('/')[4]
         json = { targetId: target, epoch: versions[target].epoch, thread: target === 'east' ? a : b }
@@ -362,10 +454,10 @@ try {
         json = {
           targetId: target,
           epoch: versions[target].epoch,
-          revision: 1,
+          revision: versions[target].revision,
           complete: true,
           items:
-            target === 'west'
+            target === 'west' && b.needsAttention
               ? [
                   {
                     threadId: 'shared',
@@ -440,6 +532,11 @@ try {
     await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture')
     await page.getByRole('button', { name: '登录', exact: true }).click()
     await page.locator('.reader-row').filter({ hasText: '项目 A' }).waitFor()
+    const initialBanner = page.getByRole('region', { name: '待处理交互', exact: true })
+    await initialBanner.getByRole('button', { name: '同意本次', exact: true }).waitFor()
+    await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
+    await initialBanner.waitFor({ state: 'detached' })
+
     assert.equal(
       await page
         .locator('.reader-row')
@@ -523,7 +620,7 @@ try {
     await page.getByRole('button', { name: '搜索', exact: true }).click()
     await page.locator('.reader-row').filter({ hasText: '项目 B' }).waitFor({ state: 'detached' })
     await page
-      .getByRole('region', { name: '待处理交互' })
+      .getByRole('region', { name: '待处理交互列表' })
       .getByText(/项目 B/)
       .waitFor()
     assert.deepEqual(writes, [api + '/auth/login'])
@@ -541,7 +638,7 @@ try {
       await page.getByRole('button', { name: '搜索', exact: true }).click()
       await reloaded
       await page
-        .getByRole('region', { name: '待处理交互' })
+        .getByRole('region', { name: '待处理交互列表' })
         .getByText(/项目 B/)
         .waitFor()
       assert.equal(await page.locator('.reader-row').filter({ hasText: '项目 B' }).count(), 0)
@@ -573,6 +670,8 @@ try {
     await page.getByRole('button', { name: '常用提示词', exact: true }).click()
     await promptDialog.getByRole('button', { name: '新账号收藏', exact: true }).waitFor()
     await promptDialog.getByRole('button', { name: '关闭常用提示词' }).click()
+    await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
+    await initialBanner.waitFor({ state: 'detached' })
 
     await page
       .locator('.reader-entry')
@@ -627,6 +726,8 @@ try {
     })
     a.lastAgentVersion = 'f'.repeat(24)
     await page.reload()
+    await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
+    await initialBanner.waitFor({ state: 'detached' })
     await page.getByRole('button', { name: '置顶 项目 A', exact: true }).waitFor()
     await page.getByLabel('会话状态').selectOption('unread')
     const unreadA = page.locator('.reader-row').filter({ hasText: '项目 A' })
@@ -635,7 +736,7 @@ try {
     await unreadA.waitFor({ state: 'detached' })
     assert.equal(preferences[target].data.seen[a.id], a.lastAgentVersion)
     await page
-      .getByRole('region', { name: '待处理交互' })
+      .getByRole('region', { name: '待处理交互列表' })
       .getByText(/项目 B/)
       .waitFor()
     if (mode === 'central') {
@@ -783,6 +884,56 @@ try {
     assert.equal(commandWrites.at(-1).body.text, '账号收藏')
     assert.equal(await page.getByLabel('会话消息输入').inputValue(), '保留原草稿')
     assert.equal(commandWrites.at(-1).body.images, undefined)
+    // A's editor stays focused while the independently indexed B request arrives.
+    updateAttention(false)
+    const banner = page.getByRole('region', { name: '待处理交互', exact: true })
+    await banner.waitFor({ state: 'detached' })
+    const activeEditor = page.getByLabel('会话消息输入')
+    await activeEditor.fill('跨会话草稿')
+    await activeEditor.focus()
+    updateAttention(true, 'cross-session-request')
+    const accept = banner.getByRole('button', { name: '同意本次', exact: true })
+    await accept.waitFor()
+    assert.equal(await activeEditor.evaluate((node) => node === document.activeElement), true)
+    await banner
+      .locator('.interaction-banner-main')
+      .getByText(/项目 B/)
+      .waitFor()
+    await accept.click()
+    await banner.waitFor({ state: 'detached' })
+    assert.equal(interactionWrites.length, 1)
+    assert.equal(interactionWrites[0].id, b.id)
+    assert.equal(await activeEditor.inputValue(), '跨会话草稿')
+    updateAttention(true, 'terminal-first-request')
+    await accept.waitFor()
+    // Upstream resolves before the old visible option is clicked. No write may follow.
+    updateAttention(false, 'terminal-first-request', false)
+    await accept.click()
+    await banner.waitFor({ state: 'detached' })
+    assert.equal(interactionWrites.length, 1)
+    assert.equal(await activeEditor.inputValue(), '跨会话草稿')
+    if (mode === 'central') {
+      updateAttention(true, 'reused-request')
+      await accept.waitFor()
+      const oldButton = await accept.elementHandle()
+      versions.west.epoch = 'west-next-epoch'
+      updateAttention(true, 'reused-request')
+      await oldButton.waitForElementState('hidden')
+      await oldButton.evaluate((node) => node.click())
+      assert.equal(interactionWrites.length, 1)
+      await accept.waitFor()
+      await accept.click()
+      await banner.waitFor({ state: 'detached' })
+      assert.equal(interactionWrites.length, 2)
+      assert.equal(interactionWrites.at(-1).body.connectionEpoch, 'west-next-epoch')
+      assert.equal(await activeEditor.inputValue(), '跨会话草稿')
+    }
+    questionMode = true
+    updateAttention(true, 'question-fixture')
+    await banner.getByRole('button', { name: '继续测试', exact: true }).click()
+    await banner.waitFor({ state: 'detached' })
+    assert.deepEqual(interactionWrites.at(-1).body.answers, { q1: ['继续测试'] })
+    assert.equal(await activeEditor.inputValue(), '跨会话草稿')
     await page.getByRole('button', { name: '退出登录' }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
     assert.deepEqual(
@@ -792,7 +943,8 @@ try {
           path !== api + '/prompts' &&
           !/\/(messages|interrupt)$/.test(path) &&
           !/\/queue(?:\/[^/]+)?$/.test(path) &&
-          !/\/operations\/[^/]+\/review$/.test(path),
+          !/\/operations\/[^/]+\/review$/.test(path) &&
+          !/\/interactions\/[^/]+\/responses$/.test(path),
       ),
       [api + '/auth/login', api + '/auth/logout'],
     )

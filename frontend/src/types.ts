@@ -47,6 +47,38 @@ export function normalizeItemContent(
     throw new Error('执行记录内容格式不兼容。')
   return { text: wire.text, nextOffset: wire.nextOffset ?? null }
 }
+export function normalizePendingRequests(value: unknown): import('./domain/session').Pending[] {
+  const object = (item: unknown): item is Record<string, unknown> =>
+    !!item && typeof item === 'object' && !Array.isArray(item)
+  const validQuestion = (question: unknown) =>
+    object(question) &&
+    typeof question.id === 'string' &&
+    typeof question.question === 'string' &&
+    (question.options == null ||
+      (Array.isArray(question.options) &&
+        question.options.every((option: unknown) => object(option) && typeof option.label === 'string')))
+  if (
+    !Array.isArray(value) ||
+    !value.every(
+      (item: unknown) =>
+        object(item) &&
+        typeof item.key === 'string' &&
+        typeof item.method === 'string' &&
+        typeof item.title === 'string' &&
+        typeof item.submitted === 'boolean' &&
+        Array.isArray(item.options) &&
+        item.options.every((option: unknown) => typeof option === 'string') &&
+        (item.contextIncomplete === undefined || typeof item.contextIncomplete === 'boolean') &&
+        (item.responseDisabled === undefined || typeof item.responseDisabled === 'boolean') &&
+        (item.questions == null || (Array.isArray(item.questions) && item.questions.every(validQuestion))),
+    )
+  )
+    throw new Error('交互请求格式不兼容。')
+  const requests = value as import('./domain/session').Pending[]
+  if (new Set(requests.map((item) => item.key)).size !== requests.length)
+    throw new Error('交互请求标识重复。')
+  return requests
+}
 export function normalizeThread(wire: WireThread): ThreadSummary {
   if (
     !wire ||

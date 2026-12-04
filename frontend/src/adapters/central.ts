@@ -1,8 +1,14 @@
 import { bindCentralDevice, request, opaqueId } from '../api'
-import { normalizeThread, normalizeHistoryPage, normalizeActivityPage, normalizeItemContent } from '../types'
+import {
+  normalizeThread,
+  normalizeHistoryPage,
+  normalizeActivityPage,
+  normalizeItemContent,
+  normalizePendingRequests,
+} from '../types'
 import type { components } from '../generated-central-api'
 import { parseVersions, subscribeEvents } from './events'
-import type { WorkspaceReader, AuthState, LoginInput, WorkspaceEvent } from './ports'
+import type { InteractionSnapshot, WorkspaceReader, AuthState, LoginInput, WorkspaceEvent } from './ports'
 import type { CatalogQuery, CatalogPage, EnvironmentCatalogResult } from '../domain/environment'
 import type { EnvironmentScope, SessionRef, IdentityContext } from '../domain/scope'
 import type { Organization, PreferenceSnapshot } from '../domain/preferences'
@@ -14,7 +20,7 @@ import {
   type SessionCommand,
 } from '../domain/operation'
 import { queueRequest, type QueueSnapshot } from '../domain/queue'
-import type { HistoryPage } from '../domain/session'
+import type { HistoryPage, Answer } from '../domain/session'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const get = <T>(path: string, signal: AbortSignal) => request<T>('/api/v2' + path, undefined, 'GET', signal)
 const targetPath = (target: string) => '/targets/' + encodeURIComponent(target)
@@ -192,6 +198,51 @@ export class CentralAdapter implements WorkspaceReader {
     await this.readPendingIndex(ref, signal)
     return normalizeItemContent(page)
   }
+  async readInteractions(ref: SessionRef, signal: AbortSignal): Promise<InteractionSnapshot> {
+    const result = await get<Schema<'InteractionView'>>(
+      targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/interactions',
+      signal,
+    )
+    if (result.targetId !== ref.target || result.epoch !== ref.epoch || result.threadId !== ref.threadId)
+      throw new Error('交互请求归属已变化。')
+    const control = await this.readCommandControl(ref, signal)
+    return {
+      attached: result.attached,
+      pendingUncertain: result.pendingUncertain,
+      needsAttention: result.needsAttention,
+      permitted: control.approvalPermitted,
+      messagePermitted: control.permitted,
+      pending: normalizePendingRequests(result.pending),
+      operations: control.operations,
+    }
+  }
+  async submitInteraction(
+    ref: SessionRef,
+    key: string,
+    answer: Answer,
+    onId: (id: string) => void,
+  ): Promise<CommandRecord> {
+    const id = opaqueId()
+    onId(id)
+    const result = await request<Schema<'OperationView'>>(
+      '/api/v2' +
+        targetPath(ref.target) +
+        '/threads/' +
+        encodeURIComponent(ref.threadId) +
+        '/interactions/' +
+        encodeURIComponent(key) +
+        '/responses',
+      { ...answer, operationId: id, connectionEpoch: ref.epoch },
+    )
+    if (
+      result.targetId !== ref.target ||
+      result.threadId !== ref.threadId ||
+      result.operationId.replaceAll('-', '') !== id.replaceAll('-', '') ||
+      result.action !== 'interaction'
+    )
+      throw new Error('交互操作归属不匹配。')
+    return { id, state: parseOperationState(result.state), reviewed: result.reviewed }
+  }
   async readQueue(ref: SessionRef, signal: AbortSignal): Promise<QueueSnapshot> {
     const page = await get<Schema<'QueueResponse'>>(
       targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/queue',
@@ -215,6 +266,9 @@ export class CentralAdapter implements WorkspaceReader {
     const environments = await this.listEnvironments(signal)
     return {
       thread: normalizeThread(value.thread),
+      approvalPermitted: environments.some(
+        (env) => env.target === ref.target && env.manageable && env.connection === 'online',
+      ),
       permitted: environments.some(
         (env) => env.target === ref.target && env.manageable && env.connection === 'online',
       ),

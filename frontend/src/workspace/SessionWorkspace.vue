@@ -18,6 +18,7 @@ import { useTranscriptReader } from './transcriptStore'
 import ComposerInput from '../ComposerInput.vue'
 import AttachmentPreview from '../AttachmentPreview.vue'
 import QueuePanel from '../QueuePanel.vue'
+import InteractionCenter from './InteractionCenter.vue'
 import type { QueueCommand } from '../domain/queue'
 import type { PromptLibrary } from '../promptLibrary'
 import { useCommands } from './commandStore'
@@ -630,6 +631,48 @@ const visiblePending = computed(() =>
     })),
   ),
 )
+const interactionSelection = ref<{ scope: SessionRef; automatic: boolean } | null>(null)
+const presented = new Set<string>()
+type PendingRow = (typeof visiblePending.value)[number]
+const pendingIdentity = (row: PendingRow, request: string) =>
+  JSON.stringify([row.target, row.epoch, row.threadId, request])
+const currentInteraction = computed(() =>
+  interactionSelection.value
+    ? visiblePending.value.find((item) => rowKey(item) === rowKey(interactionSelection.value!.scope))
+    : undefined,
+)
+function chooseInteraction(row: PendingRow, automatic = false) {
+  interactionSelection.value = {
+    scope: { target: row.target, epoch: row.epoch, threadId: row.threadId },
+    automatic,
+  }
+}
+function closeInteraction() {
+  const row = currentInteraction.value
+  if (row) for (const request of row.pendingKeys) presented.add(pendingIdentity(row, request))
+  interactionSelection.value = null
+  schedule()
+}
+function interactionConnected(row: SessionRef) {
+  return (
+    environments.value.some(
+      (env) => env.target === row.target && env.manageable && env.connection === 'online',
+    ) &&
+    (!versions.value || versions.value[row.target]?.epoch === row.epoch)
+  )
+}
+watch(visiblePending, (rows) => {
+  const live = new Set(rows.flatMap((row) => row.pendingKeys.map((request) => pendingIdentity(row, request))))
+  for (const key of presented) if (!live.has(key)) presented.delete(key)
+  if (interactionSelection.value && !currentInteraction.value) interactionSelection.value = null
+  if (!interactionSelection.value) {
+    const next = rows.find(
+      (row) =>
+        row.complete && row.pendingKeys.some((request) => !presented.has(pendingIdentity(row, request))),
+    )
+    if (next) chooseInteraction(next, true)
+  }
+})
 function label(target: string) {
   return environments.value.find((env) => env.target === target)?.label ?? target
 }
@@ -642,6 +685,8 @@ function expire() {
   prefs.prune([])
   drafts.clear()
   outgoing.value = []
+  interactionSelection.value = null
+  presented.clear()
   emit('expired')
 }
 async function verified(signal: AbortSignal) {
@@ -1259,23 +1304,29 @@ onBeforeUnmount(() => {
             <p v-for="entry in commandPending" :key="entry.id">{{ entry.id }}</p>
           </div>
         </div>
-        <ComposerInput
-          v-else-if="promptLibrary"
-          v-model="draft"
-          v-model:templates="templates"
-          :template-library="promptLibrary"
-          library-only
-          :disabled="false"
-          placeholder=""
-          :can-send-template="false"
-          :input-history="[]"
-        />
-        <section v-if="visiblePending.length" aria-label="待处理交互" class="reader-attention">
+        <div v-else-if="promptLibrary" class="reader-composer composer">
+          <ComposerInput
+            v-model="draft"
+            v-model:templates="templates"
+            :template-library="promptLibrary"
+            library-only
+            :disabled="false"
+            placeholder=""
+            :can-send-template="false"
+            :input-history="[]"
+          />
+        </div>
+        <section v-if="visiblePending.length" aria-label="待处理交互列表" class="reader-attention">
           <strong>待处理交互</strong>
-          <p v-for="item in visiblePending" :key="sessionKey(item.target, item.epoch, item.threadId)">
+          <button
+            class="outline reader-pending"
+            v-for="item in visiblePending"
+            :key="sessionKey(item.target, item.epoch, item.threadId)"
+            @click="chooseInteraction(item)"
+          >
             {{ item.title }}<span v-if="adapter.environmentLabels"> · {{ label(item.target) }}</span> ·
             {{ item.pendingCount }} 条待处理<span v-if="!item.complete">（待核对）</span>
-          </p>
+          </button>
         </section>
       </section>
     </div>
@@ -1288,6 +1339,22 @@ onBeforeUnmount(() => {
       :error="preferenceError || prefs.notices.value[scopeKey(editor.row)]"
       @close="editor = null"
       @save="saveTags"
+    />
+    <InteractionCenter
+      v-if="interactionSelection && currentInteraction"
+      :key="rowKey(interactionSelection.scope) + ':' + interactionSelection.automatic"
+      :scope="interactionSelection.scope"
+      :title="currentInteraction.title"
+      :environment="adapter.environmentLabels ? label(currentInteraction.target) : ''"
+      :automatic="interactionSelection.automatic"
+      :revision="versions?.[currentInteraction.target]?.revision ?? 0"
+      :complete="currentInteraction.complete"
+      :connected="interactionConnected(currentInteraction)"
+      :busy="commandBusy"
+      :adapter="adapter"
+      :inspect="commands.inspectInteractions"
+      :respond="commands.respond"
+      @close="closeInteraction"
     />
     <div v-if="recordsOpen && selected" class="modal-scrim" @click.self="recordsOpen = false">
       <section
