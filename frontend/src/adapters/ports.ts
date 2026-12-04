@@ -36,6 +36,7 @@ import type {
 } from '../domain/lifecycle'
 
 export type AuthState = {
+  deviceId?: string
   authenticated: boolean
   method: 'password' | 'token' | 'ssh'
   mustChangePassword: boolean
@@ -102,7 +103,7 @@ export interface WorkspaceReader extends PreferencePort, LifecyclePort {
   identity(signal: AbortSignal): Promise<AuthState>
   login(input: LoginInput): Promise<void>
   pair?(code: string, remember: boolean): Promise<void>
-  logout(): Promise<void>
+  clearIdentity(): void
   listEnvironments(signal: AbortSignal): Promise<EnvironmentSummary[]>
   scanCatalog(scope: EnvironmentScope): Promise<void>
   loadCatalog(query: CatalogQuery, signal: AbortSignal): Promise<EnvironmentCatalogResult[]>

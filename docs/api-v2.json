@@ -5055,6 +5055,26 @@
     "/api/v2/auth/logout": {
       "post": {
         "operationId": "logout_api_v2_auth_logout_post",
+        "parameters": [
+          {
+            "description": "Expected browser device ID for a scoped logout. A scoped response does not replace browser cookies.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Expected browser device ID for a scoped logout. A scoped response does not replace browser cookies.",
+              "title": "X-Rc-Device"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

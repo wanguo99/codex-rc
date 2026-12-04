@@ -153,6 +153,39 @@ class CombinedTests(CombinedFixture):
         self.assertEqual(client.get("/api/v2/targets").status_code, 401)
         self.assertNotIn(CENTRAL_COOKIE, client.cookies)
 
+    def test_late_scoped_logout_preserves_replacement_device_and_cookie(self):
+        for linked, version, password in ((False, "v1", LOCAL), (True, "v1", CENTRAL), (True, "v2", CENTRAL)):
+            with self.subTest(linked=linked, version=version):
+                client = self.client(self.owner if linked else None)
+                prefix = f"/api/{version}/auth"
+                login = "/api/v2/auth/login" if linked else prefix + "/login"
+
+                def signin():
+                    reply = client.post(
+                        login, headers=HEADERS, json={"username": USERNAME, "password": password}
+                    )
+                    self.assertEqual(reply.status_code, 200)
+                    return client.get(prefix + "/session").json()["deviceId"]
+
+                first, replacement = signin(), signin()
+                self.assertNotEqual(first, replacement)
+                stale = client.post(prefix + "/logout", headers={**HEADERS, "X-RC-Device": first})
+                self.assertEqual(stale.status_code, 401)
+                self.assertNotIn("set-cookie", stale.headers)
+                self.assertEqual(client.get(prefix + "/session").json()["deviceId"], replacement)
+                ended = client.post(prefix + "/logout", headers={**HEADERS, "X-RC-Device": replacement})
+                self.assertEqual(ended.json(), {"authenticated": False})
+                self.assertNotIn("set-cookie", ended.headers)
+                self.assertFalse(client.get(prefix + "/session").json()["authenticated"])
+                if linked:
+                    self.assertFalse(client.get("/api/v1/auth/session").json()["authenticated"])
+                    self.assertFalse(client.get("/api/v2/auth/session").json()["authenticated"])
+                    explicit_local = client.post(
+                        "/api/v1/auth/login", headers=HEADERS, json={"username": USERNAME, "password": LOCAL}
+                    )
+                    self.assertEqual(explicit_local.status_code, 200)
+                    self.assertEqual(client.get("/api/v1/auth/session").json()["authMethod"], "password")
+
     def test_unlinked_central_admin_cannot_fall_back_to_a_legacy_cookie(self):
         with self.repository.db(write=True) as conn:
             self.repository.insert_user(conn, "other-admin", hash_password(CENTRAL), "admin")

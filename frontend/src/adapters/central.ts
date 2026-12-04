@@ -137,13 +137,9 @@ export class CentralAdapter implements WorkspaceReader {
     this.generation++
     await request('/api/v2/auth/login', input)
   }
-  async logout() {
+  clearIdentity() {
     this.generation++
-    try {
-      await request('/api/v2/auth/logout', {})
-    } finally {
-      bindCentralDevice(null)
-    }
+    bindCentralDevice(null)
   }
   async listEnvironments(signal: AbortSignal) {
     const result = await get<Schema<'TargetList'>>('/targets', signal)

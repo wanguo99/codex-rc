@@ -25,6 +25,8 @@ import SessionClock from './SessionClock.vue'
 import GroupHeader from './GroupHeader.vue'
 import { SORT_OPTIONS, compareThreads, isSortMode, isAbnormal, isOtherSource } from './sessionSorting'
 import { buildSessionSections, directoryGroups, directoryId, collapseKey } from './sessionGroups'
+import LogoutPending from './LogoutPending.vue'
+import { useLogout } from './useLogout'
 import AppearancePanel from './AppearancePanel.vue'
 import QueuePanel from './QueuePanel.vue'
 import NotificationPanel from './NotificationPanel.vue'
@@ -1160,16 +1162,19 @@ async function api<T>(
     throw e
   }
 }
-async function loadIdentity() {
+async function loadIdentity(autoSSH = true) {
+  const epoch = authEpoch
   let identity = await api<import('./api').ApiSchema<'SessionResponse'>>('/api/v1/auth/session')
+  if (logoutPending.value || epoch !== authEpoch) return
   authMode.value = identity.authMode ?? 'token'
   if (authMode.value !== 'token') pairingLogin.value = false
-  if (!identity.authenticated && authMode.value === 'ssh') {
+  if (autoSSH && !identity.authenticated && authMode.value === 'ssh') {
     // No password, key or challenge: the server accepts this only via its
     // same-user SSH-protected Unix transport.
     await api('/api/v1/auth/ssh', {})
     identity = await api<import('./api').ApiSchema<'SessionResponse'>>('/api/v1/auth/session')
   }
+  if (logoutPending.value || epoch !== authEpoch) return
   accountIdentity.value = identity.authenticated ? identity : null
   if (props.sharedLogin) {
     bindLinkedLocalDevice(linkedAccount.value ? (identity.deviceId ?? null) : null)
@@ -1324,12 +1329,27 @@ async function passwordChanged() {
     authLoading.value = false
   }
 }
-async function logout() {
-  try {
-    await api('/api/v1/auth/logout', {})
-  } finally {
-    setLoggedOut()
-  }
+const {
+  pending: logoutPending,
+  phase: logoutPhase,
+  busy: logoutBusy,
+  begin: beginLogout,
+  retry: retryLogout,
+  check: checkLogout,
+  acceptNewIdentity,
+} = useLogout(
+  'local',
+  !!props.sharedLogin,
+  () => setLoggedOut(false),
+  (replaced) => {
+    authLoading.value = false
+    if (props.sharedLogin) location.replace('/central/')
+    else void checkInitialIdentity(replaced)
+  },
+)
+function logout() {
+  const device = accountIdentity.value?.deviceId
+  if (device) beginLogout(device)
 }
 function onReadConnectionLost() {
   linkFailureRevision++
@@ -2528,11 +2548,11 @@ watch([() => current.value?.pending[0]?.key, mobileChat], async ([key]) => {
   )
   if (target && target.getClientRects().length) target.focus({ preventScroll: true })
 })
-async function checkInitialIdentity() {
-  if (identityChecking || loginBusy.value || destroyed) return
+async function checkInitialIdentity(autoSSH = true) {
+  if (identityChecking || loginBusy.value || destroyed || logoutPending.value) return
   identityChecking = true
   try {
-    await loadIdentity()
+    await loadIdentity(autoSSH)
     authRetryPending = false
     if (authenticated.value) {
       connect()
@@ -2705,7 +2725,15 @@ function queuedDone(text: string) {
 }
 </script>
 <template>
-  <div v-if="authLoading || (sharedLogin && !authenticated && !mustChangePassword)" class="login-shell">
+  <LogoutPending
+    v-if="logoutPending"
+    :phase="logoutPhase"
+    :busy="logoutBusy"
+    @retry="retryLogout"
+    @check="checkLogout"
+    @change="acceptNewIdentity"
+  />
+  <div v-else-if="authLoading || (sharedLogin && !authenticated && !mustChangePassword)" class="login-shell">
     <div class="brandmark">&gt;_</div>
     <p class="muted" role="status">
       {{ error || (linkRecovering ? '连接异常，正在自动重连…' : '正在连接 Codex RC…') }}

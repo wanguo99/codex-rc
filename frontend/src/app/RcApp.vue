@@ -6,6 +6,8 @@ import { LocalAdapter } from '../adapters/local'
 import { CentralAdapter } from '../adapters/central'
 import type { AuthState, WorkspaceReader } from '../adapters/ports'
 import RememberLogin from '../RememberLogin.vue'
+import LogoutPending from '../LogoutPending.vue'
+import { useLogout } from '../useLogout'
 import PasswordChangeForm from '../PasswordChangeForm.vue'
 import AccountMenu from '../AccountMenu.vue'
 import AccountProfile from '../AccountProfile.vue'
@@ -61,7 +63,7 @@ const workspaceKey = computed(() => (auth.value?.identity ? identityKey(auth.val
 async function readIdentity() {
   const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
   const state = await adapter.identity(signal)
-  if (!signal.aborted) auth.value = state
+  if (!signal.aborted && !logoutPending.value) auth.value = state
 }
 async function runAuth(action: () => Promise<void>) {
   if (busy.value) return
@@ -132,23 +134,33 @@ async function verifyCentral(signal: AbortSignal) {
   if (!state.account?.platformAdmin && centralPanel.value === 'users') centralPanel.value = null
   return true
 }
-async function logout() {
-  if (busy.value) return
-  closeAccount()
-  centralPanel.value = null
-  notification.value = null
-  resetReadConnection()
-  await runAuth(async () => {
-    const previous = auth.value
-    auth.value = previous
-      ? { ...previous, authenticated: false, identity: null, account: undefined, mustChangePassword: false }
-      : null
-    try {
-      await adapter.logout()
-    } catch {
-      throw new Error('退出结果未确认，请检查连接后重试。')
-    }
-  })
+const {
+  pending: logoutPending,
+  phase: logoutPhase,
+  busy: logoutBusy,
+  begin: beginLogout,
+  retry,
+  check,
+  acceptNewIdentity,
+} = useLogout(
+  props.mode,
+  !!props.sharedLogin,
+  () => {
+    closeAccount()
+    centralPanel.value = null
+    notification.value = null
+    resetReadConnection()
+    adapter.clearIdentity()
+    auth.value = null
+  },
+  () => {
+    void loadIdentity()
+  },
+)
+
+function logout() {
+  const device = auth.value?.identity?.deviceId ?? auth.value?.deviceId
+  if (device && !busy.value) beginLogout(device)
 }
 async function passwordChanged() {
   closeAccount()
@@ -174,6 +186,7 @@ onMounted(async () => {
     notification.value = link
   }
   navigator.serviceWorker?.addEventListener('message', notificationMessage)
+  if (logoutPending.value) return
   await loadIdentity()
   if (auth.value?.method === 'ssh' && !auth.value.authenticated) await login()
 })
@@ -185,8 +198,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <LogoutPending
+    v-if="logoutPending"
+    :phase="logoutPhase"
+    :busy="logoutBusy"
+    @retry="retry"
+    @check="check"
+    @change="acceptNewIdentity"
+  />
   <SessionWorkspace
-    v-if="auth?.identity && !auth.mustChangePassword"
+    v-else-if="auth?.identity && !auth.mustChangePassword"
     :key="workspaceKey"
     ref="workspace"
     :identity="auth.identity"

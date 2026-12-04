@@ -3335,7 +3335,10 @@ export interface operations {
   logout_api_v2_auth_logout_post: {
     parameters: {
       query?: never
-      header?: never
+      header?: {
+        /** @description Expected browser device ID for a scoped logout. A scoped response does not replace browser cookies. */
+        'X-RC-Device'?: string | null
+      }
       path?: never
       cookie?: never
     }

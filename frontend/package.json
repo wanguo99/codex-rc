@@ -9,7 +9,7 @@
     "typecheck": "vue-tsc --noEmit",
     "test:domain": "node --experimental-strip-types --test tests/domain.mjs",
     "test:workspace": "node tests/workspace-read.mjs",
-    "test:browser": "node tests/interaction.mjs --local && node tests/workspace-read.mjs",
+    "test:browser": "node tests/logout.mjs && node tests/interaction.mjs --local && node tests/workspace-read.mjs",
     "test:legacy": "node tests/interaction.mjs",
     "format:check": "prettier --check src tests scripts public/sw.js public/assets/boot.js index.html vite.config.ts",
     "format": "prettier --write src tests scripts public/sw.js public/assets/boot.js index.html vite.config.ts",

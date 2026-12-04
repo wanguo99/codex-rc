@@ -90,6 +90,7 @@ export class LocalAdapter implements WorkspaceReader {
     setOperationScope(value.deviceId ?? undefined)
     return {
       authenticated: value.authenticated,
+      deviceId: value.deviceId ?? undefined,
       method: this.method,
       mustChangePassword: !!value.mustChangePassword,
       promptLibraryAccess: value.role === 'owner' && !!identity,
@@ -115,13 +116,9 @@ export class LocalAdapter implements WorkspaceReader {
         remember: input.remember,
       })
   }
-  async logout() {
+  clearIdentity() {
     this.generation++
-    try {
-      await request('/api/v1/auth/logout', {})
-    } finally {
-      setOperationScope()
-    }
+    setOperationScope()
   }
   async pair(code: string, remember: boolean) {
     if (this.method !== 'token') throw new Error('当前服务不支持设备配对。')

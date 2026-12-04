@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 from time import time
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -350,13 +350,23 @@ def create_central_app(
         return {"accepted": True}
 
     @app.post("/api/v2/auth/logout", response_model=AuthResponse)
-    async def logout(request: Request):
+    async def logout(
+        request: Request,
+        expected: str | None = Header(
+            None,
+            alias="X-RC-Device",
+            description="Expected browser device ID for a scoped logout. A scoped response does not replace browser cookies.",
+        ),
+    ):
         identity = auth.identity(request.cookies.get(COOKIE))
         if identity:
-            if request.headers.get("x-rc-device", identity.device_id) != identity.device_id:
+            if expected is not None and expected != identity.device_id:
                 raise HTTPException(401, "登录身份已变化，请刷新。")
             auth.logout(identity)
         res = JSONResponse({"authenticated": False})
+        # A delayed scoped response must not replace another tab's newer cookie.
+        if expected is not None:
+            return res
         res.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict", path="/")
         if local_cookie:
             res.delete_cookie(local_cookie, secure=True, httponly=True, samesite="strict", path="/")

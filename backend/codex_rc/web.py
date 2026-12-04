@@ -8,7 +8,7 @@ from typing import Literal, TYPE_CHECKING
 from uuid import uuid4
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
@@ -558,6 +558,11 @@ def create_app(
             samesite="strict",
             path="/",
         )
+        # A scoped logout leaves the revoked HttpOnly cookie untouched so a delayed
+        # response cannot erase a newer login. An explicit Local login may retire it.
+        if shared_login and shared_login.cookie in request.cookies:
+            if shared_login.auth.identity(request.cookies[shared_login.cookie]) is None:
+                res.delete_cookie(shared_login.cookie, secure=True, httponly=True, samesite="strict")
         return res
 
     @app.post("/api/v1/auth/password", response_model=AuthResponse)
@@ -652,17 +657,30 @@ def create_app(
 
     @app.post("/api/v1/auth/logout", response_model=AuthResponse)
     @app.post("/api/logout")
-    async def logout(request: Request):
+    async def logout(
+        request: Request,
+        expected: str | None = Header(
+            None,
+            alias="X-RC-Device",
+            description="Expected browser device ID for a scoped logout. A scoped response does not replace browser cookies.",
+        ),
+    ):
         identity = request_identity(request)
+        if expected is not None and (identity is None or identity.device_id != expected):
+            raise HTTPException(401, "登录身份已变化，请核对。")
         res = JSONResponse({"authenticated": False})
+        linked = identity and shared_login and identity.auth_method == "central"
         if identity:
             push.revoke(identity.device_id)
-            if shared_login and identity.auth_method == "central":
-                shared_login.logout(request.cookies.get(shared_login.cookie), identity)
+        if linked:
+            shared_login.logout(request.cookies.get(shared_login.cookie), identity)
+            if expected is None:
                 res.delete_cookie(shared_login.cookie, secure=True, httponly=True, samesite="strict")
-        auth.logout(request.cookies.get(COOKIE))
+        if not linked or expected is None:
+            auth.logout(request.cookies.get(COOKIE))
         manager.changed()
-        res.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict")
+        if expected is None:
+            res.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict")
         return res
 
     @app.get("/api/v1/push", response_model=PushStatusResponse)
