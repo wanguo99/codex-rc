@@ -1,15 +1,18 @@
 import { onBeforeUnmount, ref } from 'vue'
 import type { LifecyclePort } from '../adapters/ports'
-import { ApiError } from '../api'
+import { ApiError, opaqueId } from '../api'
 import { operationBlocked } from '../domain/operation'
 import {
   lifecyclePermission,
   lifecycleSubject,
+  type BatchLifecycleAction,
+  type LifecycleBatchResult,
   type LifecycleCommand,
   type LifecycleRecord,
   type LifecycleSubject,
 } from '../domain/lifecycle'
-import type { IdentityContext } from '../domain/scope'
+import { scopeKey, type IdentityContext, type SessionRef } from '../domain/scope'
+import { lifecycleFailure } from '../threadLifecycle'
 
 type Unresolved = LifecycleSubject & { id: string }
 const sameSubject = (a: LifecycleSubject, b: LifecycleSubject) =>
@@ -122,6 +125,93 @@ export function useLifecycle(
       busy.value = false
     }
   }
+  async function submitBatch(
+    rows: SessionRef[],
+    action: BatchLifecycleAction,
+    archived: boolean,
+    current: () => boolean,
+    eligible: (row: SessionRef) => boolean,
+  ): Promise<LifecycleBatchResult[]> {
+    const first = rows[0]
+    if (
+      busy.value ||
+      !first ||
+      rows.length > adapter.lifecycleBatchLimit ||
+      rows.some((row) => scopeKey(row) !== scopeKey(first)) ||
+      new Set(rows.map((row) => row.threadId)).size !== rows.length
+    )
+      throw new Error('请选择同一已授权环境内的可用会话。')
+    if (!current() || rows.some((row) => !eligible(row) || pendingFor(row).length))
+      throw new Error('会话状态或操作记录已变化，请重新选择。')
+
+    if (adapter.submitLifecycleBatch) {
+      busy.value = true
+      const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
+      try {
+        if (waiting.value.length + rows.length > 100) throw new Error('待核对操作过多。')
+        if (!(await verified(signal)) || !current()) throw new Error('运行环境或登录身份已变化。')
+        const allowed = await adapter.readLifecyclePermissions(first, signal)
+        if (
+          !allowed[lifecyclePermission(action)] ||
+          !(await verified(signal)) ||
+          !current() ||
+          rows.some((row) => !eligible(row))
+        )
+          throw new Error('权限、会话或运行环境已变化。')
+        const pending = rows.map(({ target, threadId }) => ({ target, threadId, id: opaqueId() }))
+        waiting.value.push(...pending)
+        persist()
+        try {
+          const results = await adapter.submitLifecycleBatch(
+            first,
+            action,
+            pending.map(({ threadId, id }) => ({ threadId, operationId: id, archived })),
+          )
+          for (const result of results) {
+            if (result.id && ['confirmed', 'rejected', 'skipped'].includes(result.state))
+              forget({ target: first.target, threadId: result.threadId }, result.id)
+          }
+          return results
+        } catch {
+          return pending.map(({ threadId, id }) => ({
+            threadId,
+            id,
+            state: 'unknown',
+            message: '请核对原操作。',
+          }))
+        }
+      } finally {
+        busy.value = false
+      }
+    }
+
+    const results: LifecycleBatchResult[] = []
+    let stop = false
+    for (const row of rows) {
+      if (stop || !current() || !eligible(row)) {
+        results.push({ threadId: row.threadId, state: 'skipped', message: '状态已变化或此前操作需要核对。' })
+        continue
+      }
+      const command =
+        action === 'delete'
+          ? ({ kind: action, scope: row, archived, confirmId: row.threadId } as const)
+          : ({ kind: action, scope: row } as const)
+      try {
+        const result = await submit(command, current, () => eligible(row))
+        stop = !result
+        results.push({ threadId: row.threadId, state: result ? 'confirmed' : 'unknown', id: result?.id })
+      } catch (error) {
+        const outcome = lifecycleFailure(error)
+        const pending = pendingFor(row)
+        const id = error instanceof ApiError ? error.operationId : pending[0]?.id
+        if (outcome.state === 'rejected' && id) forget(row, id)
+        const state = outcome.state === 'unknown' && pending.length ? 'unknown' : 'rejected'
+        results.push({ threadId: row.threadId, id, state, message: outcome.message })
+        stop = state === 'unknown' || outcome.stop || !current()
+      }
+    }
+    return results
+  }
   onBeforeUnmount(() => lifetime.abort())
-  return { submit, inspect, pendingFor, busy }
+  return { submit, submitBatch, inspect, pendingFor, busy }
 }

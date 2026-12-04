@@ -241,8 +241,40 @@ try {
           targetId: target,
           binding: { targetId: target, socketPath: '/fixture/runtime/remote socket.sock' },
         }
+      } else if (mode === 'central' && path.endsWith('/batch') && req.method() === 'POST') {
+        const target = path.split('/')[4]
+        const body = req.postDataJSON()
+        assert.equal(target, 'west')
+        assert.equal(body.connectionEpoch, epochOf(target))
+        assert.equal(body.confirmed, true)
+        assert.equal(new Set(body.items.map((item) => item.operationId)).size, body.items.length)
+        lifecycleWrites.push({ path, body, action: body.action, target })
+        const items = body.items.map(({ threadId, operationId, archived }) => {
+          assert.ok(operationId)
+          assert.equal(archived, body.action === 'unarchive')
+          const item = created.find((entry) => entry.target === target && entry.thread.id === threadId)
+          assert.ok(item)
+          const operationState = threadId.split('-').at(-1)
+          const state = operationState === 'accepted' ? 'confirmed' : operationState
+          if (state === 'confirmed') {
+            if (body.action === 'delete') created.splice(created.indexOf(item), 1)
+            else item.archived = body.action === 'archive'
+          }
+          if (state !== 'skipped')
+            commandRecords.push({
+              threadId,
+              operationId,
+              state,
+              targetId: target,
+              action: body.action,
+              reviewed: false,
+            })
+          return { threadId, operationId, state }
+        })
+        versions.west.revision++
+        json = { targetId: target, epoch: epochOf(target), items }
       } else if (
-        /\/threads\/created-\d+(?:\/(rename|archive|unarchive))?$/.test(path) &&
+        /\/threads\/(?:created-\d+|batch-[a-z]+)(?:\/(rename|archive|unarchive))?$/.test(path) &&
         req.method() !== 'GET'
       ) {
         const target = mode === 'local' ? 'local' : path.split('/')[4]
@@ -255,6 +287,23 @@ try {
         assert.equal(body.connectionEpoch, epochOf(target))
         assert.ok(body.operationId)
         lifecycleWrites.push({ path, body, action, target })
+        if (id === 'batch-rejected') {
+          await route.fulfill({ status: 422, json: { detail: 'Fixture rejection' } })
+          return
+        }
+        if (id === 'batch-unknown') {
+          commandRecords.push({
+            threadId: id,
+            targetId: target,
+            operationId: body.operationId,
+            action,
+            state: 'unknown',
+            reviewed: false,
+          })
+          await route.fulfill({ status: 503, json: { detail: 'Fixture result lost' } })
+          return
+        }
+        assert.notEqual(id, 'batch-skipped')
         if (action === 'rename') {
           assert.equal(body.archived, false)
           item.thread.title = body.name
@@ -1360,6 +1409,52 @@ try {
     )
     assert.ok(!preferences[mode === 'local' ? 'local' : 'west'].data.pins.includes('created-1'))
     await page.setViewportSize({ width: 1280, height: 800 })
+
+    const fixtureTarget = mode === 'local' ? 'local' : 'west'
+    const fixtures = [
+      ['accepted', '批量成功'],
+      ['rejected', '批量拒绝'],
+      ['unknown', '批量未知'],
+      ['skipped', '批量跳过'],
+    ]
+    for (const [id, title] of fixtures) {
+      const thread = row('batch-' + id, title)
+      created.push({ target: fixtureTarget, thread })
+      if (mode === 'local') state.threads.push(thread)
+    }
+    state.revision++
+    versions.west.revision++
+    publish()
+    await page.locator('.reader-entry .reader-row').filter({ hasText: '批量成功' }).waitFor()
+    await page.getByRole('button', { name: '批量整理', exact: true }).click()
+    const batchAction = page.getByLabel('批量操作', { exact: true })
+    await batchAction.selectOption('archive')
+    const resultRegion = page.getByRole('region', { name: '批量操作结果', exact: true })
+    assert.equal(await page.locator('.reader-entry input:checked').count(), 0)
+    for (const [, title] of fixtures) await page.getByLabel('选择会话 ' + title, { exact: true }).check()
+    if (mode === 'central')
+      assert.equal(await page.getByLabel('选择会话 项目 A', { exact: true }).isEnabled(), false)
+    assert.equal(lifecycleWrites.length, 7)
+    await page.getByRole('button', { name: '确认归档 4 项', exact: true }).click()
+    await resultRegion.getByText(/批量成功 · 已确认/).waitFor()
+    await resultRegion.getByText(/批量拒绝 · 已拒绝/).waitFor()
+    await resultRegion.getByText(/批量未知 · 结果未知/).waitFor()
+    await resultRegion.getByText(/批量跳过 · 已跳过/).waitFor()
+    assert.equal(lifecycleWrites.length, mode === 'central' ? 8 : 10)
+    assert.equal(await page.getByLabel('选择会话 批量未知', { exact: true }).isEnabled(), false)
+    await page.getByLabel('会话状态', { exact: true }).selectOption('archived')
+    assert.equal(await batchAction.inputValue(), 'unarchive')
+    await page.getByLabel('选择会话 批量成功', { exact: true }).check()
+    await page.getByRole('button', { name: '确认恢复归档 1 项', exact: true }).click()
+    await resultRegion.getByText(/批量成功 · 已确认/).waitFor()
+    await page.getByLabel('会话状态', { exact: true }).selectOption('all')
+    await batchAction.selectOption('delete')
+    await page.getByLabel('选择会话 批量成功', { exact: true }).check()
+    const batchDelete = page.getByRole('button', { name: '确认永久删除 1 项', exact: true })
+    assert.equal(lifecycleWrites.length, mode === 'central' ? 9 : 11)
+    await batchDelete.click()
+    await resultRegion.getByText(/批量成功 · 已确认/).waitFor()
+    assert.equal(lifecycleWrites.length, mode === 'central' ? 10 : 12)
     await page.getByRole('button', { name: '退出登录' }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
     assert.deepEqual(

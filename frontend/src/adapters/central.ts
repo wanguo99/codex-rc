@@ -23,6 +23,9 @@ import { queueRequest, type QueueSnapshot } from '../domain/queue'
 import type { HistoryPage, Answer } from '../domain/session'
 import {
   lifecycleSubject,
+  type BatchLifecycleAction,
+  type LifecycleBatchItem,
+  type LifecycleBatchResult,
   type LifecycleCommand,
   type LifecycleRecord,
   type LifecycleSubject,
@@ -85,6 +88,7 @@ export const centralPreferences = {
 }
 export class CentralAdapter implements WorkspaceReader {
   readonly environmentLabels = true
+  readonly lifecycleBatchLimit = 20
   readonly passwordEndpoint = '/api/v2/auth/password'
   readonly promptEndpoint = '/api/v2/prompts' as const
   private generation = 0
@@ -246,6 +250,30 @@ export class CentralAdapter implements WorkspaceReader {
     )
     if (result.action !== kind) throw new Error('操作类型不匹配。')
     return lifecycleRecord(result, id, subject)
+  }
+  async submitLifecycleBatch(
+    scope: EnvironmentScope,
+    action: BatchLifecycleAction,
+    items: LifecycleBatchItem[],
+  ): Promise<LifecycleBatchResult[]> {
+    const body: Schema<'BatchBody'> = { connectionEpoch: scope.epoch, action, items, confirmed: true }
+    const result = await request<Schema<'BatchResult'>>('/api/v2' + targetPath(scope.target) + '/batch', body)
+    if (
+      result.targetId !== scope.target ||
+      result.epoch !== scope.epoch ||
+      result.items.length !== items.length ||
+      result.items.some(
+        (item, index) =>
+          item.threadId !== items[index].threadId ||
+          item.operationId.replaceAll('-', '') !== items[index].operationId.replaceAll('-', ''),
+      )
+    )
+      throw new Error('批量操作结果范围不匹配，请核对原操作。')
+    return result.items.map((item, index) => ({
+      threadId: item.threadId,
+      id: items[index].operationId,
+      state: item.state === 'skipped' ? item.state : parseOperationState(item.state),
+    }))
   }
   async readTranscript(
     ref: SessionRef,

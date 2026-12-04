@@ -12,6 +12,9 @@ import type { PreferencePort } from '../domain/preferences'
 import type { HistoryPage, ActivityPage, ItemContentPage, Pending, Answer } from '../domain/session'
 import type {
   DirectoryPage,
+  BatchLifecycleAction,
+  LifecycleBatchItem,
+  LifecycleBatchResult,
   LifecycleCommand,
   LifecyclePermissions,
   LifecycleRecord,
@@ -55,11 +58,17 @@ export type InteractionSnapshot = {
 export type WorkspaceEvent = { kind: 'versions'; versions: EnvironmentVersions } | { kind: 'disconnected' }
 
 export interface LifecyclePort {
+  readonly lifecycleBatchLimit: number
   readLifecyclePermissions(scope: EnvironmentScope, signal: AbortSignal): Promise<LifecyclePermissions>
   readDirectories(scope: EnvironmentScope, cursor: string | null, signal: AbortSignal): Promise<DirectoryPage>
   readLifecycleOperations(subject: LifecycleSubject, signal: AbortSignal): Promise<LifecycleRecord[]>
   readLifecycleOperation(subject: LifecycleSubject, id: string, signal: AbortSignal): Promise<LifecycleRecord>
   submitLifecycle(command: LifecycleCommand, onId: (id: string) => void): Promise<LifecycleRecord>
+  submitLifecycleBatch?(
+    scope: EnvironmentScope,
+    action: BatchLifecycleAction,
+    items: LifecycleBatchItem[],
+  ): Promise<LifecycleBatchResult[]>
   readResumeSocket(scope: EnvironmentScope, signal: AbortSignal): Promise<string>
 }
 

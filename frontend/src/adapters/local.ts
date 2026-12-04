@@ -30,6 +30,7 @@ import {
 import { queueRequest, type QueueSnapshot } from '../domain/queue'
 import type { HistoryPage, Answer } from '../domain/session'
 import { lifecycleSubject, type LifecycleCommand, type LifecycleSubject } from '../domain/lifecycle'
+import { MAX_BATCH } from '../sessionSelection'
 
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const get = <T>(path: string, signal: AbortSignal) => request<T>('/api/v1' + path, undefined, 'GET', signal)
@@ -47,6 +48,7 @@ function localLifecycleOperations(subject: LifecycleSubject) {
 }
 export class LocalAdapter implements WorkspaceReader {
   readonly environmentLabels = false
+  readonly lifecycleBatchLimit = MAX_BATCH
   readonly passwordEndpoint = '/api/v1/auth/password'
   readonly promptEndpoint = '/api/v1/prompts' as const
   private generation = 0

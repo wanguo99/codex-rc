@@ -37,12 +37,13 @@ import TagDots from '../TagDots.vue'
 import TagEditor from '../TagEditor.vue'
 import { editTags, tagsFor, matchesTag, type SessionTag } from '../sessionTags'
 import { useScopedPreferences } from './preferencesStore'
-import { applyBatch, type PreferenceBatchAction, MAX_BATCH } from '../sessionSelection'
+import { applyBatch, isLifecycleBatch, type BatchAction, MAX_BATCH } from '../sessionSelection'
 import type { EnvironmentScope } from '../domain/scope'
 import type { Organization } from '../domain/preferences'
 import {
   lifecycleEligible,
   type LifecycleAction,
+  type LifecycleBatchResult,
   type LifecycleCommand,
   type LifecycleRecord,
 } from '../domain/lifecycle'
@@ -93,8 +94,13 @@ const prefs = useScopedPreferences({
 const tagFilter = ref('')
 const batchMode = ref(false)
 const batch = ref(new Set<string>())
-const batchAction = ref<PreferenceBatchAction>('pin')
+const batchAction = ref<BatchAction>('pin')
 const batchTag = ref('')
+const batchBusy = ref(false)
+const batchOutcome = ref<{
+  scope: EnvironmentScope
+  items: (LifecycleBatchResult & { title: string })[]
+} | null>(null)
 const dragged = ref<SessionRef | null>(null)
 const editor = ref<{ row: SessionRef; version: string } | null>(null)
 const preferenceError = ref('')
@@ -552,24 +558,7 @@ async function manageSession(name: string) {
       schedule()
       return false
     }
-    if (kind !== 'rename') {
-      if (selected.value && rowKey(selected.value) === rowKey(scope)) reader.reset()
-      catalog.value = catalog.value.map((item) =>
-        item.kind === 'ready' && scopeKey(item.page) === scopeKey(scope)
-          ? {
-              ...item,
-              page: { ...item.page, rows: item.page.rows.filter((thread) => thread.id !== scope.threadId) },
-            }
-          : item,
-      )
-    }
-    if (kind === 'delete') {
-      drafts.updateDraft(scope.target, scope.epoch, scope.threadId, '')
-      drafts.updateImages(scope.target, scope.epoch, scope.threadId, [])
-      outgoing.value = outgoing.value.filter((item) => rowKey(item.scope) !== rowKey(scope))
-      // Persisted preferences are pruned by the service in the confirmed deletion path.
-      void prefs.pull(scope, 0, true)
-    }
+    applyLifecycleResult(scope, kind)
     schedule()
     return true
   } catch (error) {
@@ -579,6 +568,26 @@ async function manageSession(name: string) {
       return false
     }
     throw error
+  }
+}
+function applyLifecycleResult(scope: SessionRef, action: LifecycleAction) {
+  if (action !== 'rename') {
+    if (selected.value && rowKey(selected.value) === rowKey(scope)) reader.reset()
+    catalog.value = catalog.value.map((item) =>
+      item.kind === 'ready' && scopeKey(item.page) === scopeKey(scope)
+        ? {
+            ...item,
+            page: { ...item.page, rows: item.page.rows.filter((thread) => thread.id !== scope.threadId) },
+          }
+        : item,
+    )
+  }
+  if (action === 'delete') {
+    drafts.updateDraft(scope.target, scope.epoch, scope.threadId, '')
+    drafts.updateImages(scope.target, scope.epoch, scope.threadId, [])
+    outgoing.value = outgoing.value.filter((item) => rowKey(item.scope) !== rowKey(scope))
+    // Persisted preferences are pruned by the service in the confirmed deletion path.
+    void prefs.pull(scope, 0, true)
   }
 }
 async function checkManagement() {
@@ -692,31 +701,125 @@ async function saveTags(tags: SessionTag[], assigned: string[]) {
     editor.value = null
 }
 function toggleBatch(row: Row) {
-  if (!prefs.editable(row)) return
-  if (
-    !batch.value.has(rowKey(row)) &&
-    (batch.value.size >= MAX_BATCH ||
-      (batchRows.value.length && scopeKey(batchRows.value[0]) !== scopeKey(row)))
-  )
-    return
+  if (batchDisabled(row)) return
   if (batch.value.has(rowKey(row))) batch.value.delete(rowKey(row))
   else batch.value.add(rowKey(row))
 }
 const batchRows = computed(() => refs.value.filter((row) => batch.value.has(rowKey(row))))
+const batchLimit = computed(() =>
+  isLifecycleBatch(batchAction.value) ? props.adapter.lifecycleBatchLimit : MAX_BATCH,
+)
+const lifecycleBatchLabels = { archive: '归档', unarchive: '恢复归档', delete: '永久删除' } as const
+const batchResultLabels = {
+  confirmed: '已确认',
+  rejected: '已拒绝',
+  unknown: '结果未知',
+  skipped: '已跳过',
+  submitting: '提交中',
+  awaiting_confirmation: '等待确认',
+} as const
+function eligibleForBatch(row: Row, action: BatchAction) {
+  if (!isLifecycleBatch(action)) return prefs.editable(row)
+  const permitted = action === 'delete' ? props.deleteThreads : props.manageThreads
+  return (
+    permitted &&
+    lifecycleScopeAvailable(row) &&
+    !lifecycle.pendingFor(row).length &&
+    lifecycleEligible(row.thread, action, archived.value)
+  )
+}
+function batchDisabled(row: Row) {
+  return (
+    batchBusy.value ||
+    lifecycleBusy.value ||
+    !eligibleForBatch(row, batchAction.value) ||
+    (!!batchRows.value.length && scopeKey(batchRows.value[0]) !== scopeKey(row)) ||
+    (!batch.value.has(rowKey(row)) && batch.value.size >= batchLimit.value)
+  )
+}
+const batchCandidates = computed(() =>
+  groups.value
+    .flatMap((group) => (view.value === 'directory' && collapsed.value.has(group.id) ? [] : group.rows))
+    .filter((row) => eligibleForBatch(row, batchAction.value)),
+)
+const batchTarget = computed(
+  () => batchRows.value[0] ?? batchCandidates.value.find((row) => row.target === selectedEnvironment.value),
+)
+const selectableBatch = computed(() => {
+  const target = batchTarget.value
+  return target
+    ? batchCandidates.value.filter((row) => scopeKey(row) === scopeKey(target)).slice(0, batchLimit.value)
+    : []
+})
+function selectBatchRows() {
+  if (!batchBusy.value) batch.value = new Set(selectableBatch.value.map(rowKey))
+}
 const availableBatchTags = computed(() => (batchRows.value.length ? prefs.data(batchRows.value[0]).tags : []))
 const needsBatchTag = computed(() => batchAction.value === 'tag-add' || batchAction.value === 'tag-remove')
+const cannotCommitBatch = computed(() => {
+  const rows = batchRows.value
+  const action = batchAction.value
+  return (
+    batchBusy.value ||
+    lifecycleBusy.value ||
+    !rows.length ||
+    rows.some((row) => !eligibleForBatch(row, action)) ||
+    (!isLifecycleBatch(action) &&
+      ((needsBatchTag.value && !batchTag.value) || !!prefs.busy.value[scopeKey(rows[0])]))
+  )
+})
 watch(availableBatchTags, (tags) => {
   if (!tags.some((tag) => tag.id === batchTag.value)) batchTag.value = ''
 })
 async function commitBatch() {
   const rows = batchRows.value
+  const action = batchAction.value
   if (!rows.length || rows.some((row) => scopeKey(row) !== scopeKey(rows[0]))) return
+  if (isLifecycleBatch(action)) {
+    if (batchBusy.value || lifecycleBusy.value) return
+    const scope = rows[0]
+    const wasArchived = archived.value
+    const filters = [filter.value, query.value, targetFilter.value, tagFilter.value]
+    const current = () =>
+      batchMode.value &&
+      batchAction.value === action &&
+      lifecycleScopeAvailable(scope) &&
+      filter.value === filters[0] &&
+      query.value === filters[1] &&
+      targetFilter.value === filters[2] &&
+      tagFilter.value === filters[3]
+    batchBusy.value = true
+    batchOutcome.value = null
+    preferenceError.value = ''
+    try {
+      const results = await lifecycle.submitBatch(rows, action, wasArchived, current, (ref) =>
+        batchCandidates.value.some((candidate) => rowKey(candidate) === rowKey(ref)),
+      )
+      if (!current()) return
+      const subjects = new Map(rows.map((row) => [row.threadId, row]))
+      const items = results.map((result) => ({
+        ...result,
+        title: subjects.get(result.threadId)!.thread.title,
+      }))
+      for (const result of results) {
+        if (result.state === 'confirmed') applyLifecycleResult(subjects.get(result.threadId)!, action)
+      }
+      batchOutcome.value = { scope: { target: scope.target, epoch: scope.epoch }, items }
+    } catch (error) {
+      if (current()) preferenceError.value = (error as Error).message
+    } finally {
+      batchBusy.value = false
+      batch.value.clear()
+      schedule()
+    }
+    return
+  }
   if (
     await changePreference(rows[0], (data) => {
       const result = applyBatch(
         { ...data, collapsed: [] },
         rows.map((row) => row.thread),
-        batchAction.value,
+        action,
         batchTag.value,
       )
       const { collapsed: _, ...updated } = result
@@ -806,6 +909,11 @@ const visibleRows = computed(() =>
   ),
 )
 const groups = computed(() => sections(visibleRows.value, view.value, sort.value, inputTime))
+watch([batchCandidates, batchLimit], ([candidates, limit]) => {
+  if (batchBusy.value) return
+  const visible = new Set(candidates.map(rowKey))
+  batch.value = new Set([...batch.value].filter((key) => visible.has(key)).slice(0, limit))
+})
 const pageable = computed(() =>
   catalog.value.flatMap((r) =>
     r.kind === 'ready' && r.page.nextCursor && (!targetFilter.value || targetFilter.value === r.page.target)
@@ -834,17 +942,28 @@ watch(
 )
 watch(
   archived,
-  () => {
+  (isArchived) => {
     reader.reset()
+    if (batchAction.value === 'archive' && isArchived) batchAction.value = 'unarchive'
+    if (batchAction.value === 'unarchive' && !isArchived) batchAction.value = 'archive'
   },
   { flush: 'sync' },
 )
 watch([view, sort, filter, targetFilter], () => list.value?.scrollTo(0, 0))
-watch([filter, targetFilter, query, tagFilter], () => batch.value.clear())
+watch([filter, targetFilter, query, tagFilter], () => {
+  batch.value.clear()
+  batchOutcome.value = null
+})
 watch([filter, targetFilter, query, tagFilter, view, batchMode], () => {
   dragged.value = null
 })
-watch(batchMode, () => batch.value.clear())
+watch(batchMode, () => {
+  batch.value.clear()
+  batchOutcome.value = null
+})
+watch(batchAction, () => {
+  batchOutcome.value = null
+})
 watch(targetFilter, () => {
   tagFilter.value = ''
   if (!selectedEnvironment.value && sort.value === 'manual') sort.value = 'recent'
@@ -1280,7 +1399,7 @@ onBeforeUnmount(() => {
       <button
         v-if="createTargets.length"
         class="outline"
-        :disabled="lifecycleBusy"
+        :disabled="lifecycleBusy || batchBusy"
         @click="creationOpen = true"
       >
         新建会话
@@ -1331,12 +1450,20 @@ onBeforeUnmount(() => {
             <option value="untagged">无标签</option>
             <option v-for="tag in tagOptions" :key="tag.id" :value="tag.id">{{ tag.label }}</option>
           </select>
-          <button class="outline" :aria-pressed="batchMode" @click="batchMode = !batchMode">
+          <button
+            class="outline"
+            :aria-pressed="batchMode"
+            :disabled="batchBusy || lifecycleBusy"
+            @click="batchMode = !batchMode"
+          >
             {{ batchMode ? '结束整理' : '批量整理' }}
           </button>
         </div>
         <div v-if="batchMode" class="reader-filters">
-          <select v-model="batchAction" aria-label="批量操作">
+          <select v-model="batchAction" aria-label="批量操作" :disabled="batchBusy">
+            <option v-if="manageThreads && !archived" value="archive">归档</option>
+            <option v-if="manageThreads && archived" value="unarchive">恢复归档</option>
+            <option v-if="deleteThreads" value="delete">永久删除</option>
             <option value="pin">置顶</option>
             <option value="unpin">取消置顶</option>
             <option value="seen">标记已读</option>
@@ -1349,17 +1476,45 @@ onBeforeUnmount(() => {
           </select>
           <button
             class="outline"
-            :disabled="
-              !batchRows.length ||
-              (needsBatchTag && !batchTag) ||
-              !prefs.editable(batchRows[0]) ||
-              prefs.busy.value[scopeKey(batchRows[0])]
-            "
+            :class="{ 'danger-text': batchAction === 'delete' }"
+            :disabled="cannotCommitBatch"
             @click="commitBatch"
           >
-            确认（{{ batchRows.length }}）
+            {{
+              isLifecycleBatch(batchAction)
+                ? `确认${lifecycleBatchLabels[batchAction]} ${batchRows.length} 项`
+                : `确认（${batchRows.length}）`
+            }}
           </button>
+          <button class="outline" :disabled="batchBusy || !selectableBatch.length" @click="selectBatchRows">
+            全选
+          </button>
+          <button class="outline" :disabled="batchBusy || !batchRows.length" @click="batch.clear()">
+            清空
+          </button>
+          <p v-if="batchAction === 'delete'" class="muted small reader-batch-wide">
+            永久删除会话及其派生会话历史，操作不可撤销。
+          </p>
+          <p v-if="batchBusy" class="muted small reader-batch-wide" role="status">正在处理所选会话…</p>
         </div>
+        <section
+          v-if="batchOutcome && lifecycleScopeAvailable(batchOutcome.scope)"
+          role="region"
+          aria-label="批量操作结果"
+          class="reader-batch-results"
+        >
+          <strong>批量操作结果</strong>
+          <ul>
+            <li v-for="item in batchOutcome.items" :key="item.threadId">
+              {{ item.title }} · {{ batchResultLabels[item.state] }}
+              <code
+                v-if="item.id && ['unknown', 'submitting', 'awaiting_confirmation'].includes(item.state)"
+                >{{ item.id }}</code
+              >
+              <small v-if="item.message" class="muted">{{ item.message }}</small>
+            </li>
+          </ul>
+        </section>
         <p v-if="loading" role="status">正在加载会话…</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="preferenceError" class="error" role="alert">{{ preferenceError }}</p>
@@ -1413,11 +1568,7 @@ onBeforeUnmount(() => {
                 type="checkbox"
                 :aria-label="'选择会话 ' + row.thread.title"
                 :checked="batch.has(rowKey(row))"
-                :disabled="
-                  !prefs.editable(row) ||
-                  (!!batchRows.length && scopeKey(batchRows[0]) !== scopeKey(row)) ||
-                  (!batch.has(rowKey(row)) && batch.size >= MAX_BATCH)
-                "
+                :disabled="batchDisabled(row)"
                 @change="toggleBatch(row)"
               />
               <button
@@ -1510,6 +1661,7 @@ onBeforeUnmount(() => {
             v-if="current"
             class="outline"
             aria-label="管理当前会话"
+            :disabled="batchBusy || lifecycleBusy"
             @click="openManagement(current, $event)"
           >
             <MoreDots />
@@ -1567,7 +1719,7 @@ onBeforeUnmount(() => {
           <button
             v-if="resumeCandidate"
             class="outline"
-            :disabled="lifecycleBusy || !!lifecyclePending.length"
+            :disabled="lifecycleBusy || batchBusy || !!lifecyclePending.length"
             @click="resumeSession"
           >
             恢复会话
@@ -1919,6 +2071,17 @@ header {
 .reader-manage {
   flex: none;
   padding: 5px;
+}
+.reader-batch-wide {
+  grid-column: 1 / -1;
+}
+.reader-batch-results {
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+.reader-batch-results code,
+.reader-batch-results small {
+  display: block;
 }
 .reader-composer {
   flex: none;

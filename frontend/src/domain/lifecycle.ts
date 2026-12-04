@@ -20,6 +20,13 @@ export type LifecycleCommand =
 
 export type LifecycleSubject = { target: string; threadId: string | null }
 export type LifecycleRecord = CommandRecord & { resourceId?: string }
+export type LifecycleBatchItem = { threadId: string; operationId: string; archived: boolean }
+export type LifecycleBatchResult = {
+  threadId: string
+  id?: string
+  state: CommandRecord['state'] | 'skipped'
+  message?: string
+}
 
 export function lifecycleEligible(
   thread: Pick<
