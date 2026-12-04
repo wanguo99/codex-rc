@@ -152,6 +152,25 @@ class PasswordConnect(StrictBody):
     operationId: UUID
 
 
+class PrivateKeyConnect(StrictBody):
+    method: Literal["private_key"]
+    privateKey: SecretStr = Field(min_length=1, max_length=16384)
+    passphrase: SecretStr | None = Field(default=None, max_length=1024)
+    operationId: UUID
+
+
+class SelfEnrollment(StrictBody):
+    label: str = Field(min_length=1, max_length=120)
+    address: str = Field(min_length=1, max_length=45)
+    port: int = Field(ge=1, le=65535)
+    linuxUser: str = Field(min_length=1, max_length=64)
+    credential: Annotated[PasswordConnect | PrivateKeyConnect, Field(discriminator="method")]
+
+
+class EnrollmentPolicy(BaseModel):
+    selfService: bool
+
+
 class DedicatedConnect(StrictBody):
     method: Literal["dedicated"]
     revision: int = Field(ge=1)
@@ -165,7 +184,9 @@ class CandidateConnect(StrictBody):
     operationId: UUID
 
 
-ConnectBody = Annotated[PasswordConnect | DedicatedConnect | CandidateConnect, Field(discriminator="method")]
+ConnectBody = Annotated[
+    PasswordConnect | PrivateKeyConnect | DedicatedConnect | CandidateConnect, Field(discriminator="method")
+]
 
 
 class RotateBody(StrictBody):

@@ -29,6 +29,12 @@
 # 需要提前通过 init-central 初始化；Web 账号与目标 SSH 认证分离。
 # config_dir = "~/.config/codex-rc/central"
 
+# ==================== SSH 自助登记 ====================
+# 可直接登记的可信 SSH 主机公钥文件，默认不启用自助登记。
+# OpenSSH known_hosts 格式，仅接受精确数字 IP（非 22 端口用 [IP]:port）及
+# 经独立可信渠道核验的 Ed25519 主机公钥；不接受通配符或未核验的主机。
+# ssh_known_hosts = "~/.config/codex-rc/central/ssh-known-hosts"
+
 # ==================== HTTPS ====================
 # TLS 证书文件，默认 config_dir/tls.crt。
 # tls_cert = "~/.config/codex-rc/central/tls.crt"

@@ -10,7 +10,28 @@ const open = ref(false),
   error = ref(''),
   readError = ref(''),
   password = ref('')
-const method = ref<'password' | 'dedicated'>('password')
+const method = ref<'password' | 'dedicated' | 'private_key'>('password')
+const privateKey = ref(''),
+  passphrase = ref('')
+function clearSecrets() {
+  password.value = privateKey.value = passphrase.value = ''
+}
+async function readKey(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  try {
+    if (file.size > 16384) error.value = '私钥文件超过 16 KB。'
+    else {
+      const content = await file.text()
+      if (open.value && method.value === 'private_key' && input.isConnected) privateKey.value = content
+    }
+  } catch {
+    error.value = '无法读取私钥文件。'
+  } finally {
+    input.value = ''
+  }
+}
 const status = ref<Schema<'ConnectionStatus'> | null>(null),
   key = ref<Schema<'CredentialView'> | null>(null)
 const candidate = ref<Schema<'CandidateView'> | null>(null)
@@ -37,7 +58,7 @@ function close() {
   version++
   open.value = false
   clearTimeout(timer)
-  password.value = ''
+  clearSecrets()
   error.value = ''
   readError.value = ''
   status.value = null
@@ -119,8 +140,15 @@ function connect() {
   const body =
     method.value === 'password'
       ? { method: 'password', password: password.value, operationId: opaqueId() }
-      : { method: 'dedicated', revision: key.value?.revision, operationId: opaqueId() }
-  password.value = ''
+      : method.value === 'private_key'
+        ? {
+            method: 'private_key',
+            privateKey: privateKey.value,
+            passphrase: passphrase.value || null,
+            operationId: opaqueId(),
+          }
+        : { method: 'dedicated', revision: key.value?.revision, operationId: opaqueId() }
+  clearSecrets()
   return operate(async () => {
     const v = version
     const value = await request<Schema<'ConnectionStatus'>>(root + '/connect', body)
@@ -226,14 +254,35 @@ function remove() {
       </button>
       <form v-else @submit.prevent="connect">
         <label
-          >SSH 认证方式<select v-model="method" @change="password = ''">
+          >SSH 认证方式<select v-model="method" @change="clearSecrets()">
             <option value="password">临时密码</option>
+            <option value="private_key">临时私钥</option>
             <option value="dedicated">专用密钥</option>
           </select></label
         >
         <label v-if="method === 'password'"
           >SSH 密码<input type="password" v-model="password" required maxlength="1024" autocomplete="off"
         /></label>
+        <template v-else-if="method === 'private_key'">
+          <label
+            >OpenSSH Ed25519 私钥<textarea
+              v-model="privateKey"
+              rows="4"
+              required
+              maxlength="16384"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </label>
+          <label>上传私钥文件<input type="file" @change="readKey" /></label>
+          <label
+            >私钥解密口令（可选）<input
+              v-model="passphrase"
+              type="password"
+              maxlength="1024"
+              autocomplete="off"
+          /></label>
+        </template>
         <template v-else>
           <button v-if="!key" type="button" class="outline" :disabled="busy" @click="generate()">
             生成专用公钥
@@ -255,7 +304,13 @@ function remove() {
             }}<textarea :value="key.publicKey" rows="2" readonly />
           </label>
         </template>
-        <button class="primary" :disabled="busy || (method === 'password' ? !password : !key?.hasPrivateKey)">
+        <button
+          class="primary"
+          :disabled="
+            busy ||
+            (method === 'password' ? !password : method === 'private_key' ? !privateKey : !key?.hasPrivateKey)
+          "
+        >
           验证并连接
         </button>
       </form>

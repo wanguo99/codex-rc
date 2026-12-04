@@ -3708,6 +3708,7 @@ try {
   let centralUser = null
   let centralMustChange = true
   let centralFailure = false
+  let centralSelfService = false
   const centralCalls = []
   const peers = ['west', 'east']
   const peerAttached = new Set(),
@@ -4357,6 +4358,18 @@ try {
             lastVerifiedAt: null,
             errorCode: null,
           }
+    } else if (path === '/api/v2/enrollment-policy' && centralUser) data = { selfService: centralSelfService }
+    else if (path === '/api/v2/enroll-ssh' && centralUser) {
+      const body = req.postDataJSON()
+      assert.equal(body.address, '192.0.2.20')
+      assert.equal(body.port, 22)
+      assert.equal(body.linuxUser, 'fixture')
+      assert.equal(body.credential.method, 'password')
+      assert.equal(body.credential.password, 'synthetic-enrollment-password')
+      assert.ok(body.credential.operationId)
+      assert.ok(!('socketPath' in body))
+      targetConnection = 'online'
+      data = { targetId: 'fixture-target', state: 'online', operationId: body.credential.operationId }
     } else if (path === '/api/v2/approved-bindings' && centralUser) data = { items: [] }
     else if (path === '/api/v2/environment-requests' && centralUser) {
       if (req.method() === 'POST') {
@@ -4469,6 +4482,15 @@ try {
   await centralPage.getByRole('button', { name: '取消登记' }).click()
   await centralPage.getByText('fixture@192.0.2.20', { exact: true }).waitFor({ state: 'detached' })
   assert.ok(!centralCalls.some((path) => path.endsWith('/connect')), 'Enrollment never starts SSH')
+  centralSelfService = true
+  await centralPage.getByRole('button', { name: '添加运行环境' }).click()
+  await centralPage.getByRole('button', { name: '刷新登记状态' }).click()
+  await centralPage.getByLabel('SSH 密码').fill('synthetic-enrollment-password')
+  assert.equal(await centralPage.getByLabel('Codex Socket 绝对路径').getAttribute('readonly'), '')
+  await centralPage.getByRole('button', { name: '验证并连接' }).click()
+  await centralPage.getByText('SSH 验证成功，环境已连接。').waitFor()
+  assert.ok(centralCalls.includes('/api/v2/enroll-ssh'))
+  targetConnection = 'offline'
   await centralPage.getByRole('button', { name: '管理连接' }).click()
   await centralPage.getByLabel('SSH 密码').fill('synthetic-ssh-password')
   await centralPage.getByRole('button', { name: '验证并连接' }).click()

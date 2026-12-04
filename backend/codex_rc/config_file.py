@@ -34,6 +34,7 @@ LOCAL = {
 CENTRAL = {
     "config_dir": ("CODEX_RC_CENTRAL_DIR", "path"),
     "push_contact": ("CODEX_RC_CENTRAL_PUSH_CONTACT", "string"),
+    "ssh_known_hosts": ("CODEX_RC_SSH_KNOWN_HOSTS", "path"),
 }
 
 

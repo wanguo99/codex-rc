@@ -17,8 +17,8 @@ from .schemas import (
     CredentialView,
     CredentialState,
     PasswordConnect,
+    PrivateKeyConnect,
 )
-from .ssh_connector import PasswordAuth
 from .vault import CredentialVault, VaultUnavailable, read_vault_key
 
 
@@ -118,8 +118,13 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
             return snapshot
         revision = None
         candidate_id = str(body.candidateId) if isinstance(body, CandidateConnect) else None
-        if isinstance(body, PasswordConnect):
-            credential = PasswordAuth(body.password.get_secret_value())
+        if isinstance(body, (PasswordConnect, PrivateKeyConnect)):
+            try:
+                credential = await connections.supplied_credential(identity, body)
+            except ConnectionLimit:
+                raise HTTPException(429, "私钥验证次数达到上限，请稍后再试。") from None
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from None
         else:
             revision = body.revision
             try:

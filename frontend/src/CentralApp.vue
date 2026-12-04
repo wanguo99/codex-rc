@@ -583,7 +583,9 @@ onBeforeUnmount(() => {
             @fail="failure($event, generation)"
           />
         </div>
-        <p v-if="!targets.length" class="central-empty muted">暂未登记任何已授权运行环境。</p>
+        <p v-if="!targets.length" class="central-empty muted">
+          尚无已连接并登记的运行环境，请添加运行环境并验证 SSH。
+        </p>
       </template>
       <CentralSessions
         ref="sessionsPane"

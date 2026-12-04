@@ -412,7 +412,7 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
         except KeyError:
             raise HTTPException(404, "运行环境不可用。") from None
 
-    install_environment_routes(app, registry, require)
+    install_environment_routes(app, registry, require, connections, config.ssh_hosts)
     install_connection_routes(app, connections, require, config.database.parent)
     install_catalog_routes(app, connections, require, config.session_key)
     install_catalog_events(app, connections, auth, COOKIE, config.origins)

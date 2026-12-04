@@ -1093,6 +1093,19 @@
         "title": "EffortView",
         "type": "object"
       },
+      "EnrollmentPolicy": {
+        "properties": {
+          "selfService": {
+            "title": "Selfservice",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "selfService"
+        ],
+        "title": "EnrollmentPolicy",
+        "type": "object"
+      },
       "EnrollmentResult": {
         "properties": {
           "approvalId": {
@@ -2393,6 +2406,50 @@
         "title": "Preview",
         "type": "object"
       },
+      "PrivateKeyConnect": {
+        "additionalProperties": false,
+        "properties": {
+          "method": {
+            "const": "private_key",
+            "title": "Method",
+            "type": "string"
+          },
+          "operationId": {
+            "format": "uuid",
+            "title": "Operationid",
+            "type": "string"
+          },
+          "passphrase": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 1024,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passphrase"
+          },
+          "privateKey": {
+            "format": "password",
+            "maxLength": 16384,
+            "minLength": 1,
+            "title": "Privatekey",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "method",
+          "privateKey",
+          "operationId"
+        ],
+        "title": "PrivateKeyConnect",
+        "type": "object"
+      },
       "PushKeys": {
         "additionalProperties": false,
         "properties": {
@@ -2792,6 +2849,62 @@
           "expectedRevision"
         ],
         "title": "RotateBody",
+        "type": "object"
+      },
+      "SelfEnrollment": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "maxLength": 45,
+            "minLength": 1,
+            "title": "Address",
+            "type": "string"
+          },
+          "credential": {
+            "discriminator": {
+              "mapping": {
+                "password": "#/components/schemas/PasswordConnect",
+                "private_key": "#/components/schemas/PrivateKeyConnect"
+              },
+              "propertyName": "method"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PasswordConnect"
+              },
+              {
+                "$ref": "#/components/schemas/PrivateKeyConnect"
+              }
+            ],
+            "title": "Credential"
+          },
+          "label": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "linuxUser": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Linuxuser",
+            "type": "string"
+          },
+          "port": {
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Port",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label",
+          "address",
+          "port",
+          "linuxUser",
+          "credential"
+        ],
+        "title": "SelfEnrollment",
         "type": "object"
       },
       "ServiceTierView": {
@@ -5569,6 +5682,252 @@
         "summary": "Diagnostics"
       }
     },
+    "/api/v2/enroll-ssh": {
+      "post": {
+        "operationId": "enroll_api_v2_enroll_ssh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelfEnrollment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Enroll"
+      }
+    },
+    "/api/v2/enrollment-policy": {
+      "get": {
+        "operationId": "policy_api_v2_enrollment_policy_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollmentPolicy"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Policy"
+      }
+    },
     "/api/v2/environment-requests": {
       "get": {
         "operationId": "proposals_api_v2_environment_requests_get",
@@ -7594,13 +7953,17 @@
                   "mapping": {
                     "candidate": "#/components/schemas/CandidateConnect",
                     "dedicated": "#/components/schemas/DedicatedConnect",
-                    "password": "#/components/schemas/PasswordConnect"
+                    "password": "#/components/schemas/PasswordConnect",
+                    "private_key": "#/components/schemas/PrivateKeyConnect"
                   },
                   "propertyName": "method"
                 },
                 "oneOf": [
                   {
                     "$ref": "#/components/schemas/PasswordConnect"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PrivateKeyConnect"
                   },
                   {
                     "$ref": "#/components/schemas/DedicatedConnect"

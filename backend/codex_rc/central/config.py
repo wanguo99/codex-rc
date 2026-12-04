@@ -5,11 +5,12 @@ from __future__ import annotations
 import os
 import secrets
 import stat
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from ..config import parse_lan_host, require_lan_certificate
+from .trusted_hosts import load_trusted_hosts
 
 
 def central_directory() -> Path:
@@ -72,6 +73,7 @@ class CentralConfig:
     hsts_seconds: int = 0
     lan_host: str | None = None
     push_contact: str | None = None
+    ssh_hosts: dict[tuple[str, int], str] = field(default_factory=dict, repr=False)
 
     @classmethod
     def from_env(cls) -> CentralConfig:
@@ -132,4 +134,9 @@ class CentralConfig:
             hsts_seconds=hsts,
             lan_host=lan_host,
             push_contact=os.environ.get("CODEX_RC_CENTRAL_PUSH_CONTACT") or None,
+            ssh_hosts=(
+                load_trusted_hosts(Path(hosts).expanduser())
+                if (hosts := os.environ.get("CODEX_RC_SSH_KNOWN_HOSTS"))
+                else {}
+            ),
         )

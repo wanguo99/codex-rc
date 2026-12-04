@@ -120,70 +120,115 @@ class TargetRegistry:
                 raise KeyError("Request unavailable")
 
     def approve(self, user_id: str, label: str, binding: ApprovedSSHBinding) -> str:
-        """Only for a trusted local provisioning workflow. Never a Web request."""
-        label = self.label(label)
-        key = " ".join(
+        """Only for a trusted local provisioning workflow."""
+        with self.repo.db(write=True) as conn:
+            return self._approve(conn, user_id, label, binding)
+
+    @staticmethod
+    def canonical_key(binding):
+        return " ".join(
             asyncssh.import_public_key(binding.host_public_key).export_public_key().decode().split()[:2]
         )
+
+    def existing_binding(self, conn, identity, binding):
+        key = self.canonical_key(binding)
+        row = conn.execute(
+            """SELECT * FROM approved_bindings WHERE enabled=1 AND socket_path=?
+            AND ((address=? AND port=?) OR substr(host_key,1,80)=?)""",
+            (binding.socket_path, binding.address, binding.port, key),
+        ).fetchone()
+        if row and (
+            row["user_id"] != identity.user_id
+            or row["workspace_id"] != identity.workspace_id
+            or row["address"] != binding.address
+            or row["port"] != binding.port
+            or row["linux_user"] != binding.username
+            or row["host_key"][:80] != key
+            or row["target_id"] is not None
+        ):
+            raise ValueError("此环境已登记或不可用，请在环境列表核对。")
+        return row
+
+    def check_enrollment(self, identity, binding):
+        with self.repo.db() as conn:
+            self.require_active(conn, identity, recent=True)
+            self.existing_binding(conn, identity, binding)
+
+    def enroll_verified(self, identity, label, binding, operation):
+        """Atomically publish a verified connection in its owner's workspace."""
         with self.repo.db(write=True) as conn:
-            workspace = conn.execute(
-                """SELECT w.id FROM workspaces w JOIN users u ON u.id=w.owner_id
-                WHERE u.id=? AND u.enabled=1""",
-                (user_id,),
-            ).fetchone()
-            if not workspace:
-                raise KeyError("User unavailable")
-            existing = conn.execute(
-                """SELECT * FROM approved_bindings WHERE enabled=1 AND socket_path=?
-                AND ((address=? AND port=?) OR substr(host_key,1,80)=?)""",
-                (binding.socket_path, binding.address, binding.port, key),
-            ).fetchone()
-            if existing:
-                if (
-                    existing["user_id"] == user_id
-                    and existing["address"] == binding.address
-                    and existing["port"] == binding.port
-                    and existing["linux_user"] == binding.username
-                    and existing["host_key"][:80] == key
-                ):
-                    return existing["id"]
-                raise ValueError("Destination already has an active binding")
+            self.require_active(conn, identity, recent=True)
+            self.existing_binding(conn, identity, binding)
+            approval = self._approve(conn, identity.user_id, label, binding)
+            target = self._claim(conn, identity, approval)
+            now = time()
+            conn.execute(
+                "INSERT INTO connection_attempts(target_id,operation_id,created_at,verified_at) VALUES (?,?,?,?)",
+                (target, operation, now, now),
+            )
+            return target
+
+    def _approve(self, conn, user_id, label, binding):
+        label = self.label(label)
+        key = self.canonical_key(binding)
+        workspace = conn.execute(
+            """SELECT w.id FROM workspaces w JOIN users u ON u.id=w.owner_id
+            WHERE u.id=? AND u.enabled=1""",
+            (user_id,),
+        ).fetchone()
+        if not workspace:
+            raise KeyError("User unavailable")
+        existing = conn.execute(
+            """SELECT * FROM approved_bindings WHERE enabled=1 AND socket_path=?
+            AND ((address=? AND port=?) OR substr(host_key,1,80)=?)""",
+            (binding.socket_path, binding.address, binding.port, key),
+        ).fetchone()
+        if existing:
             if (
-                conn.execute(
-                    "SELECT COUNT(*) FROM approved_bindings WHERE user_id=? AND enabled=1", (user_id,)
-                ).fetchone()[0]
-                >= 100
+                existing["user_id"] == user_id
+                and existing["address"] == binding.address
+                and existing["port"] == binding.port
+                and existing["linux_user"] == binding.username
+                and existing["host_key"][:80] == key
             ):
-                raise ValueError("Approval capacity reached")
-            ident = str(uuid4())
+                return existing["id"]
+            raise ValueError("Destination already has an active binding")
+        if (
             conn.execute(
-                "INSERT INTO approved_bindings VALUES (?,?,?,?,?,?,?,?,?,1,NULL,?)",
-                (
-                    ident,
-                    workspace["id"],
-                    user_id,
-                    label,
-                    binding.address,
-                    binding.port,
-                    binding.username,
-                    binding.socket_path,
-                    key,
-                    time(),
-                ),
-            )
-            conn.execute(
-                """DELETE FROM environment_requests WHERE workspace_id=? AND user_id=? AND
-                address=? AND port=? AND linux_user=? AND socket_path=?""",
-                (
-                    workspace["id"],
-                    user_id,
-                    binding.address,
-                    binding.port,
-                    binding.username,
-                    binding.socket_path,
-                ),
-            )
-            return ident
+                "SELECT COUNT(*) FROM approved_bindings WHERE user_id=? AND enabled=1", (user_id,)
+            ).fetchone()[0]
+            >= 100
+        ):
+            raise ValueError("Approval capacity reached")
+        ident = str(uuid4())
+        conn.execute(
+            "INSERT INTO approved_bindings VALUES (?,?,?,?,?,?,?,?,?,1,NULL,?)",
+            (
+                ident,
+                workspace["id"],
+                user_id,
+                label,
+                binding.address,
+                binding.port,
+                binding.username,
+                binding.socket_path,
+                key,
+                time(),
+            ),
+        )
+        conn.execute(
+            """DELETE FROM environment_requests WHERE workspace_id=? AND user_id=? AND
+            address=? AND port=? AND linux_user=? AND socket_path=?""",
+            (
+                workspace["id"],
+                user_id,
+                binding.address,
+                binding.port,
+                binding.username,
+                binding.socket_path,
+            ),
+        )
+        return ident
 
     def available(self, identity: CentralIdentity):
         with self.repo.db() as conn:
@@ -200,34 +245,37 @@ class TargetRegistry:
         """Claim an immutable approved binding; no user-supplied endpoint fields."""
         with self.repo.db(write=True) as conn:
             self.require_active(conn, identity, recent=True)
-            row = conn.execute(
-                "SELECT * FROM approved_bindings WHERE id=? AND workspace_id=? AND user_id=? AND enabled=1",
-                (approval_id, identity.workspace_id, identity.user_id),
-            ).fetchone()
-            if not row:
-                raise KeyError("Approval unavailable")
-            if row["target_id"]:
-                self.owned(conn, identity, row["target_id"])
-                return row["target_id"]
-            if (
-                conn.execute(
-                    "SELECT COUNT(*) FROM target_grants WHERE workspace_id=? AND user_id=?",
-                    (identity.workspace_id, identity.user_id),
-                ).fetchone()[0]
-                >= 100
-            ):
-                raise ValueError("Target capacity reached")
-            target = str(uuid4())
+            return self._claim(conn, identity, approval_id)
+
+    def _claim(self, conn, identity, approval_id):
+        row = conn.execute(
+            "SELECT * FROM approved_bindings WHERE id=? AND workspace_id=? AND user_id=? AND enabled=1",
+            (approval_id, identity.workspace_id, identity.user_id),
+        ).fetchone()
+        if not row:
+            raise KeyError("Approval unavailable")
+        if row["target_id"]:
+            self.owned(conn, identity, row["target_id"])
+            return row["target_id"]
+        if (
             conn.execute(
-                "INSERT INTO targets(id,workspace_id,label,kind,status,created_at) VALUES (?,?,?,'ssh','unconfigured',?)",
-                (target, identity.workspace_id, row["label"], time()),
-            )
-            conn.execute(
-                "INSERT INTO target_grants VALUES (?,?,?,'owner')",
-                (identity.workspace_id, target, identity.user_id),
-            )
-            conn.execute("UPDATE approved_bindings SET target_id=? WHERE id=?", (target, approval_id))
-            return target
+                "SELECT COUNT(*) FROM target_grants WHERE workspace_id=? AND user_id=?",
+                (identity.workspace_id, identity.user_id),
+            ).fetchone()[0]
+            >= 100
+        ):
+            raise ValueError("Target capacity reached")
+        target = str(uuid4())
+        conn.execute(
+            "INSERT INTO targets(id,workspace_id,label,kind,status,created_at) VALUES (?,?,?,'ssh','unconfigured',?)",
+            (target, identity.workspace_id, row["label"], time()),
+        )
+        conn.execute(
+            "INSERT INTO target_grants VALUES (?,?,?,'owner')",
+            (identity.workspace_id, target, identity.user_id),
+        )
+        conn.execute("UPDATE approved_bindings SET target_id=? WHERE id=?", (target, approval_id))
+        return target
 
     @staticmethod
     def owned(conn, identity: CentralIdentity, target_id: str):

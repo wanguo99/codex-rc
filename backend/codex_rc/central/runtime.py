@@ -18,6 +18,8 @@ from .registry import TargetRegistry
 from .vault import CredentialVault
 from .repository import CentralIdentity
 from .ssh_connector import SSHStreamLocalTransport
+from .ssh_credentials import temporary_credential
+from .schemas import PrivateKeyConnect
 
 
 class ConnectionLimit(Exception):
@@ -46,9 +48,26 @@ class TargetConnections:
         self.registry = registry
         self.transport_factory = transport_factory
         self.active: dict[str, ActiveConnection] = {}
+        self.enrolling: dict[tuple[str, str], tuple[str, asyncio.Task]] = {}
+        self.enrollment_attempts: list[tuple[float, str, str]] = []
+        self.key_attempts: list[tuple[float, str]] = []
+        self.key_workers = asyncio.Semaphore(2)
         self.on_interaction_resolved = lambda target, operation: None
         self.on_connection_lost = lambda target: None
         self.on_thread_deleted = lambda target, ident: None
+
+    async def supplied_credential(self, owner, body):
+        if not isinstance(body, PrivateKeyConnect):
+            return temporary_credential(body)
+        now = monotonic()
+        self.key_attempts = [entry for entry in self.key_attempts if entry[0] > now - 300]
+        if len(self.key_attempts) >= 64 or sum(user == owner.user_id for _, user in self.key_attempts) >= 8:
+            raise ConnectionLimit()
+        self.key_attempts.append((now, owner.user_id))
+        async with self.key_workers:
+            with self.registry.repo.db() as db:
+                self.registry.require_active(db, owner, recent=True)
+            return await asyncio.to_thread(temporary_credential, body)
 
     def status(self, owner, target):
         with self.registry.repo.db() as db:
@@ -97,8 +116,10 @@ class TargetConnections:
                     raise Conflict("请先断开当前环境连接，再验证新密钥。")
                 return
             if (
-                len(self.active) >= 32
-                or sum(x.owner.user_id == owner.user_id for x in self.active.values()) >= 4
+                len(self.active) + len(self.enrolling) >= 32
+                or sum(x.owner.user_id == owner.user_id for x in self.active.values())
+                + sum(user == owner.user_id for user, _ in self.enrolling.values())
+                >= 4
             ):
                 raise ConnectionLimit()
             if len(attempts) >= 4 and attempts[-1]["created_at"] > time() - 300:
@@ -140,6 +161,81 @@ class TargetConnections:
         self.active[target] = entry
         entry.task = asyncio.create_task(self._serve(entry))
 
+    async def enroll(self, owner, binding, label, credential, operation):
+        """Verify a deployment-pinned, fixed socket, before persisting its owner binding."""
+        self.registry.check_enrollment(owner, binding)
+        host = self.registry.canonical_key(binding)
+        reservation = (host, binding.socket_path)
+        now = monotonic()
+        self.enrollment_attempts = [x for x in self.enrollment_attempts if x[0] > now - 300]
+        if (
+            reservation in self.enrolling
+            or len(self.active) + len(self.enrolling) >= 32
+            or sum(x.owner.user_id == owner.user_id for x in self.active.values())
+            + sum(user == owner.user_id for user, _ in self.enrolling.values())
+            >= 4
+            or sum(user == owner.user_id for _, user, _ in self.enrollment_attempts) >= 4
+            or sum(key == host for _, _, key in self.enrollment_attempts) >= 12
+            or len(self.enrollment_attempts) >= 120
+        ):
+            raise ConnectionLimit()
+        self.enrollment_attempts.append((now, owner.user_id, host))
+        task = asyncio.current_task()
+        self.enrolling[reservation] = (owner.user_id, task)
+        rpc = None
+        published = False
+        try:
+            transport = self.transport_factory(binding, credential)
+            manager = SessionManager(
+                Path(binding.socket_path), transport_factory=lambda: transport, reconnect=False
+            )
+            rpc = AppServer(transport, manager.event)
+            manager.rpc = rpc
+            async with asyncio.timeout(25):
+                await self.verify_catalog(
+                    rpc, manager, lambda: self.registry.check_enrollment(owner, binding)
+                )
+            if rpc.closed.is_set():
+                raise TransportFailure("codex_verification", retryable=False)
+            target = self.registry.enroll_verified(owner, label, binding, operation)
+            manager.on_resolved = lambda operation_id: self.on_interaction_resolved(target, operation_id)
+            manager.on_disconnect = lambda: self.on_connection_lost(target)
+            manager.on_thread_deleted = lambda ident: self.on_thread_deleted(target, ident)
+            manager.connected = manager.synchronized = True
+            entry = ActiveConnection(
+                owner,
+                target,
+                operation,
+                manager,
+                rpc,
+                Usage(manager),
+                NativeQueue(manager),
+                HistorySearch(manager),
+                None,
+                None,
+                monotonic(),
+                online=True,
+            )
+            self.active[target] = entry
+            entry.task = asyncio.create_task(self._serve(entry, already_verified=True))
+            published = True
+            return target
+        finally:
+            self.enrolling.pop(reservation, None)
+            if not published and rpc:
+                await rpc.close()
+
+    @staticmethod
+    async def verify_catalog(rpc, manager, check):
+        await rpc.connect()
+        check()
+        epoch = manager.epoch
+        params = manager.saved_params()
+        params.update(limit=1, useStateDbOnly=True)
+        page = await rpc.call("thread/list", params)
+        if not isinstance(page.get("data"), list) or epoch != manager.epoch:
+            raise Conflict("Invalid initial catalog")
+
     def permitted(self, entry):
         with self.registry.repo.db() as db:
             self.registry.owned(db, entry.owner, entry.target)
@@ -175,14 +271,7 @@ class TargetConnections:
     async def _verify(self, entry):
         self.permitted(entry)
         async with asyncio.timeout(25):
-            await entry.rpc.connect()
-            self.permitted(entry)
-            epoch = entry.manager.epoch
-            params = entry.manager.saved_params()
-            params.update(limit=1, useStateDbOnly=True)
-            page = await entry.rpc.call("thread/list", params)
-            if not isinstance(page.get("data"), list) or epoch != entry.manager.epoch:
-                raise Conflict("Invalid initial catalog")
+            await self.verify_catalog(entry.rpc, entry.manager, lambda: self.permitted(entry))
         self.permitted(entry)
         with self.registry.repo.db(write=True) as db:
             self.registry.require_active(db, entry.owner)
@@ -198,14 +287,15 @@ class TargetConnections:
             self.registry.repo.audit(entry.owner, "credential.rotate", "success", entry.target)
         entry.online = entry.manager.connected = entry.manager.synchronized = True
 
-    async def _serve(self, entry):
-        verification = asyncio.create_task(self._verify(entry))
+    async def _serve(self, entry, *, already_verified=False):
+        verification = None if already_verified else asyncio.create_task(self._verify(entry))
         error = None
         try:
-            while not verification.done():
-                await asyncio.wait({verification}, timeout=1)
-                self.permitted(entry)
-            await verification
+            if verification:
+                while not verification.done():
+                    await asyncio.wait({verification}, timeout=1)
+                    self.permitted(entry)
+                await verification
             self.registry.repo.audit(entry.owner, "target.connect", "success", entry.target)
             while (
                 not entry.rpc.closed.is_set()
@@ -226,8 +316,9 @@ class TargetConnections:
         except Exception:
             error = "codex_verification"
         finally:
-            verification.cancel()
-            await asyncio.gather(verification, return_exceptions=True)
+            if verification:
+                verification.cancel()
+                await asyncio.gather(verification, return_exceptions=True)
             try:
                 entry.online = entry.manager.connected = entry.manager.synchronized = False
                 try:
@@ -257,6 +348,10 @@ class TargetConnections:
                     self.active.pop(target, None)
 
     async def close(self):
+        tasks = [task for _, task in self.enrolling.values()]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         await asyncio.gather(*(self.stop(t) for t in tuple(self.active)))
 
     def reader(self, owner, target):
