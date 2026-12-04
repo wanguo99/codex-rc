@@ -1,4 +1,5 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
+import { useSessionDrafts } from './workspace/draftsStore'
 import { bindCentralDevice, request } from './api'
 import type { components } from './generated-central-api'
 export type CentralSchema<T extends keyof components['schemas']> = components['schemas'][T]
@@ -60,37 +61,14 @@ export function useCentralIdentity() {
   return { session, generation, workspaceKey, accept, clear, invalidate }
 }
 export function useCentralDrafts() {
-  const drafts = ref<Record<string, string>>({}),
-    images = ref<Record<string, string[]>>({})
-  function draft(row: CentralRow | null) {
-    return row ? (drafts.value[sessionKey(row.target, row.epoch, row.thread.id)] ?? '') : ''
+  const drafts = useSessionDrafts()
+  const refFor = (row: CentralRow | null) =>
+    row && { target: row.target, epoch: row.epoch, threadId: row.thread.id }
+  return {
+    ...drafts,
+    draft: (row: CentralRow | null) => drafts.draft(refFor(row)),
+    attachments: (row: CentralRow | null) => drafts.attachments(refFor(row)),
   }
-  function attachments(row: CentralRow | null) {
-    return row ? (images.value[sessionKey(row.target, row.epoch, row.thread.id)] ?? []) : []
-  }
-  function updateDraft(target: string, epoch: string, thread: string, value: string) {
-    const key = sessionKey(target, epoch, thread)
-    if (value) drafts.value[key] = value
-    else delete drafts.value[key]
-  }
-  function updateImages(target: string, epoch: string, thread: string, value: string[]) {
-    const key = sessionKey(target, epoch, thread)
-    if (value.length) images.value[key] = [...value]
-    else delete images.value[key]
-  }
-  function prune(versions: TargetVersions) {
-    for (const map of [drafts.value, images.value])
-      for (const key of Object.keys(map)) {
-        const [target, epoch] = JSON.parse(key) as [string, string, string]
-        if (!currentScope({ target, epoch }, versions)) delete map[key]
-      }
-  }
-  function clear() {
-    drafts.value = {}
-    images.value = {}
-  }
-  onBeforeUnmount(clear)
-  return { draft, attachments, updateDraft, updateImages, prune, clear }
 }
 export function createPresentedInteractions() {
   const presented = new Set<string>()

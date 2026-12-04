@@ -47,6 +47,7 @@ export const centralPreferences = {
 export class CentralAdapter implements WorkspaceReader {
   readonly environmentLabels = true
   readonly passwordEndpoint = '/api/v2/auth/password'
+  readonly promptEndpoint = '/api/v2/prompts' as const
   private generation = 0
   readPreferences = centralPreferences.readPreferences
   writePreferences = centralPreferences.writePreferences
@@ -67,6 +68,7 @@ export class CentralAdapter implements WorkspaceReader {
       authenticated: value.authenticated,
       method: 'password',
       mustChangePassword: !!value.mustChangePassword,
+      promptLibraryAccess: !!identity,
       identity,
     }
   }

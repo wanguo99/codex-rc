@@ -13,6 +13,7 @@ const props = defineProps<{
   loadInputHistory?: (initial: readonly string[], signal: AbortSignal) => Promise<string[]>
   hasOlderInputs?: boolean
   templateLibrary?: PromptLibrary
+  libraryOnly?: boolean
 }>()
 const templateUnavailable = computed(
   () => !!props.templateLibrary && (!props.templateLibrary.ready.value || props.templateLibrary.busy.value),
@@ -380,7 +381,7 @@ function apply(text: string) {
 </script>
 <template>
   <div class="composer-input">
-    <div class="composer-editor">
+    <div v-if="!libraryOnly" class="composer-editor">
       <textarea
         ref="area"
         v-model="draft"
@@ -423,13 +424,14 @@ function apply(text: string) {
         </button>
       </div>
     </div>
-    <p v-if="pasteNote" class="muted small paste-note" role="status">{{ pasteNote }}</p>
-    <p v-if="historyLoading || historyNote" class="muted small paste-note" role="status">
+    <p v-if="!libraryOnly && pasteNote" class="muted small paste-note" role="status">{{ pasteNote }}</p>
+    <p v-if="!libraryOnly && (historyLoading || historyNote)" class="muted small paste-note" role="status">
       {{ historyLoading ? '正在读取历史输入…' : historyNote }}
     </p>
     <div class="composer-bottom" role="group" aria-label="消息输入工具">
       <button
         type="button"
+        v-if="!libraryOnly"
         class="outline paste-button"
         :disabled="disabled || pasteBusy || cutBusy"
         title="将剪贴板文字插入草稿，不会发送"
@@ -441,6 +443,7 @@ function apply(text: string) {
       </button>
       <button
         type="button"
+        v-if="!libraryOnly"
         class="outline cut-button"
         :disabled="disabled || pasteBusy || cutBusy || !draft.length"
         title="将全部草稿文字剪切到剪贴板，不影响附件"
@@ -465,7 +468,7 @@ function apply(text: string) {
       >
         提示词 <span class="composer-mark" aria-hidden="true">↑</span>
       </button>
-      <div class="composer-send-actions">
+      <div v-if="!libraryOnly" class="composer-send-actions">
         <span v-if="historyPosition >= 0" class="muted small draft-count" aria-live="polite"
           >历史 {{ historyPosition + 1 }}/{{ historySnapshot.length }}</span
         >
@@ -490,7 +493,10 @@ function apply(text: string) {
         <header class="dialog-header">
           <div>
             <h2>常用提示词</h2>
-            <small class="muted">点击直接发送 · {{ templateLibrary ? '账号同步' : '仅本次登录保留' }}</small>
+            <small class="muted"
+              >{{ libraryOnly ? '管理常用提示词' : '点击直接发送' }} ·
+              {{ templateLibrary ? '账号同步' : '仅本次登录保留' }}</small
+            >
           </div>
           <div class="template-header-actions">
             <button
@@ -521,7 +527,7 @@ function apply(text: string) {
           <p v-else-if="templateLibrary && !templateLibrary.ready.value" class="muted small" role="status">
             正在读取提示词…
           </p>
-          <p v-if="templates.length && !canSendTemplate" class="muted small" role="status">
+          <p v-if="templates.length && !canSendTemplate && !libraryOnly" class="muted small" role="status">
             当前会话暂不可发送。
           </p>
           <p

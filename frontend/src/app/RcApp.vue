@@ -8,6 +8,7 @@ import type { AuthState, WorkspaceReader } from '../adapters/ports'
 import RememberLogin from '../RememberLogin.vue'
 import PasswordChangeForm from '../PasswordChangeForm.vue'
 import SessionWorkspace from '../workspace/SessionWorkspace.vue'
+import { usePromptLibrary } from '../promptLibrary'
 
 const props = defineProps<{ mode: DeploymentMode }>()
 const adapter: WorkspaceReader = props.mode === 'local' ? new LocalAdapter() : new CentralAdapter()
@@ -18,6 +19,12 @@ const username = ref('')
 const password = ref('')
 const remember = ref(true)
 const lifetime = new AbortController()
+const promptScope = computed(() =>
+  auth.value?.identity && auth.value.promptLibraryAccess && !auth.value.mustChangePassword
+    ? identityKey(auth.value.identity)
+    : null,
+)
+const promptLibrary = usePromptLibrary(adapter.promptEndpoint, promptScope)
 const workspaceKey = computed(() => (auth.value?.identity ? identityKey(auth.value.identity) : ''))
 async function loadIdentity() {
   busy.value = true
@@ -70,6 +77,7 @@ onBeforeUnmount(() => lifetime.abort())
     :key="workspaceKey"
     :identity="auth.identity"
     :adapter="adapter"
+    :prompt-library="auth.promptLibraryAccess ? promptLibrary : undefined"
     @expired="expired"
     @logout="logout"
   />

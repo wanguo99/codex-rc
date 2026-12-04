@@ -12,6 +12,7 @@ export type AuthState = {
   authenticated: boolean
   method: 'password' | 'token' | 'ssh'
   mustChangePassword: boolean
+  promptLibraryAccess: boolean
   identity: IdentityContext | null
 }
 export type LoginInput = { username: string; password: string; remember: boolean }
@@ -35,6 +36,7 @@ export type WorkspaceEvent = { kind: 'versions'; versions: EnvironmentVersions }
 export interface WorkspaceReader extends PreferencePort {
   readonly environmentLabels: boolean
   readonly passwordEndpoint: string
+  readonly promptEndpoint: '/api/v1/prompts' | '/api/v2/prompts'
   identity(signal: AbortSignal): Promise<AuthState>
   login(input: LoginInput): Promise<void>
   logout(): Promise<void>

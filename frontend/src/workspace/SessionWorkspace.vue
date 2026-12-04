@@ -15,6 +15,10 @@ import TurnActivity from '../TurnActivity.vue'
 import TranscriptBlock from '../TranscriptBlock.vue'
 import { transcriptBlocks, recordCount, VIRTUALIZE_AFTER } from '../transcript'
 import { useTranscriptReader } from './transcriptStore'
+import ComposerInput from '../ComposerInput.vue'
+import type { PromptLibrary } from '../promptLibrary'
+import { useSessionDrafts } from './draftsStore'
+import { recentInputs, extendInputs } from '../composerHistory'
 import { ApiError } from '../api'
 import { filterAndSortRows, sections, type Filter } from '../domain/catalog'
 import { SORT_OPTIONS, type SortMode } from '../sessionSorting'
@@ -27,7 +31,11 @@ import { applyBatch, type PreferenceBatchAction, MAX_BATCH } from '../sessionSel
 import type { EnvironmentScope } from '../domain/scope'
 import type { Organization } from '../domain/preferences'
 
-const props = defineProps<{ adapter: WorkspaceReader; identity: IdentityContext }>()
+const props = defineProps<{
+  adapter: WorkspaceReader
+  identity: IdentityContext
+  promptLibrary?: PromptLibrary
+}>()
 const emit = defineEmits<{ expired: []; logout: [] }>()
 const environments = ref<EnvironmentSummary[]>([])
 const catalog = ref<EnvironmentCatalogResult[]>([])
@@ -73,6 +81,36 @@ const environmentLoaded = ref(false)
 const error = ref('')
 const reader = useTranscriptReader(props.adapter, archived, verified, expire, markSeen)
 const { selected, transcript, chat, error: transcriptError, busy: transcriptBusy } = reader
+const drafts = useSessionDrafts()
+const temporaryTemplates = ref<string[]>([])
+const templates = computed({
+  get: () => props.promptLibrary?.items.value ?? temporaryTemplates.value,
+  set: (value) => {
+    if (!props.promptLibrary) temporaryTemplates.value = value
+  },
+})
+const draft = computed({
+  get: () => drafts.draft(selected.value),
+  set: (value: string) => {
+    const row = selected.value
+    if (row) drafts.updateDraft(row.target, row.epoch, row.threadId, value)
+  },
+})
+const inputHistory = computed(() => recentInputs(transcript.value?.turns ?? []))
+function loadInputHistory(initial: readonly string[], signal: AbortSignal) {
+  const row = selected.value
+  if (!row) return Promise.resolve([...initial])
+  const archivedView = archived.value
+  return reader.scopedRead(row, signal, (scoped) =>
+    extendInputs(
+      initial,
+      transcript.value?.nextCursor ?? null,
+      (cursor, pageSignal) =>
+        props.adapter.readTranscript(row, { archived: archivedView, cursor }, pageSignal),
+      scoped,
+    ),
+  )
+}
 const blocks = computed(() => transcriptBlocks(transcript.value?.turns ?? []))
 const virtualize = computed(() => recordCount(transcript.value?.turns ?? []) > VIRTUALIZE_AFTER)
 let active = true
@@ -352,6 +390,7 @@ function expire() {
   reader.reset()
   unsubscribe?.()
   prefs.prune([])
+  drafts.clear()
   emit('expired')
 }
 async function verified(signal: AbortSignal) {
@@ -505,6 +544,15 @@ async function refresh() {
     )
     const preferenceScopes = catalog.value.flatMap((result) => (result.kind === 'ready' ? [result.page] : []))
     prefs.prune(preferenceScopes)
+    const authorizedVersions: EnvironmentVersions = Object.fromEntries(
+      Object.entries(versions.value ?? {}).filter(([target]) => allowed.has(target)),
+    )
+    for (const scope of preferenceScopes)
+      authorizedVersions[scope.target] = { epoch: scope.epoch, revision: 0 }
+    drafts.prune(
+      authorizedVersions,
+      new Set(env.filter((item) => item.manageable).map((item) => item.target)),
+    )
     for (const scope of preferenceScopes)
       void prefs.pull(scope, versions.value?.[scope.target]?.preferencesRevision ?? 0)
     for (const key of batch.value) if (!refs.value.some((row) => rowKey(row) === key)) batch.value.delete(key)
@@ -578,6 +626,10 @@ function event(event: WorkspaceEvent) {
     pending.value = pending.value.filter((index) => event.versions[index.target]?.epoch === index.epoch)
     catalog.value = catalog.value.filter(
       (r) => r.kind !== 'ready' || event.versions[r.page.target]?.epoch === r.page.epoch,
+    )
+    drafts.prune(
+      event.versions,
+      new Set(environments.value.filter((item) => item.manageable).map((item) => item.target)),
     )
     prefs.prune(Object.entries(event.versions).map(([target, version]) => ({ target, epoch: version.epoch })))
   } else {
@@ -856,6 +908,31 @@ onBeforeUnmount(() => {
             </TranscriptBlock>
           </template>
         </div>
+        <div v-if="selected && !archived" class="reader-composer composer">
+          <ComposerInput
+            :key="rowKey(selected)"
+            v-model="draft"
+            v-model:templates="templates"
+            :template-library="promptLibrary"
+            :disabled="false"
+            placeholder="编辑会话草稿"
+            :can-send-template="false"
+            :input-history="inputHistory"
+            :has-older-inputs="!!transcript?.nextCursor"
+            :load-input-history="loadInputHistory"
+          />
+        </div>
+        <ComposerInput
+          v-else-if="promptLibrary"
+          v-model="draft"
+          v-model:templates="templates"
+          :template-library="promptLibrary"
+          library-only
+          :disabled="false"
+          placeholder=""
+          :can-send-template="false"
+          :input-history="[]"
+        />
         <section v-if="visiblePending.length" aria-label="待处理交互" class="reader-attention">
           <strong>待处理交互</strong>
           <p v-for="item in visiblePending" :key="sessionKey(item.target, item.epoch, item.threadId)">
@@ -956,6 +1033,10 @@ header {
   min-width: 0;
   min-height: 0;
   padding: 12px;
+}
+.reader-composer {
+  flex: none;
+  padding: 6px 0;
 }
 .reader-transcript {
   flex: 1;

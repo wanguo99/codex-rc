@@ -23,6 +23,7 @@ const check = (scope: EnvironmentScope) => {
 export class LocalAdapter implements WorkspaceReader {
   readonly environmentLabels = false
   readonly passwordEndpoint = '/api/v1/auth/password'
+  readonly promptEndpoint = '/api/v1/prompts' as const
   private generation = 0
   private method: AuthState['method'] = 'token'
   async identity(signal: AbortSignal): Promise<AuthState> {
@@ -43,6 +44,7 @@ export class LocalAdapter implements WorkspaceReader {
       authenticated: value.authenticated,
       method: this.method,
       mustChangePassword: !!value.mustChangePassword,
+      promptLibraryAccess: value.role === 'owner' && !!identity,
       identity,
     }
   }

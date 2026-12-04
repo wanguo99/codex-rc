@@ -32,6 +32,10 @@ try {
     let omitWestPage = false
     let westUnavailable = false
     let secondAccount = false
+    const promptLibraries = [
+      { revision: 0, items: ['账号收藏'] },
+      { revision: 0, items: ['另一账号收藏'] },
+    ]
     const api = mode === 'local' ? '/api/v1' : '/api/v2'
     const writes = []
     const preferenceWrites = []
@@ -125,6 +129,7 @@ try {
                   deviceId: secondAccount ? 'other-device' : 'fixture-device',
                   username: 'fixture',
                   permissions: ['read', 'message', 'manage'],
+                  role: 'owner',
                 }
               : {}),
           }
@@ -160,6 +165,15 @@ try {
       } else if (!authenticated) {
         await route.fulfill({ status: 401, json: { detail: 'Not authenticated' } })
         return
+      } else if (path === api + '/prompts') {
+        const current = promptLibraries[secondAccount ? 1 : 0]
+        if (req.method() === 'PUT') {
+          const body = req.postDataJSON()
+          assert.equal(body.revision, current.revision)
+          current.revision++
+          current.items = body.items
+        }
+        json = current
       } else if (path.endsWith('/preferences')) {
         const target = mode === 'local' ? 'local' : path.split('/')[4]
         const current = preferences[target]
@@ -277,6 +291,7 @@ try {
                     text: '历史消息 ' + name + ' ' + i,
                   }))
                 : [
+                    { id: 'input', type: 'userMessage', text: '历史输入 ' + name },
                     ...Array.from({ length: 10 }, (_, i) => ({
                       id: 'recent-' + i,
                       type: 'agentMessage',
@@ -358,10 +373,26 @@ try {
       anchorBefore,
     )
     assert.equal(await latest.count(), 1)
+    const composer = page.getByLabel('会话消息输入')
+    await composer.fill('测试草稿 A')
+    await composer.press('Home')
+    await composer.press('ArrowUp')
+    assert.equal(await composer.inputValue(), '历史输入 A')
+    await composer.press('ArrowDown')
+    assert.equal(await composer.inputValue(), '测试草稿 A')
+    await page.setViewportSize({ width: 390, height: 800 })
+    await page.getByRole('button', { name: '上一条历史输入', exact: true }).click()
+    assert.equal(await composer.inputValue(), '历史输入 A')
+    await page.getByRole('button', { name: '下一条历史输入', exact: true }).click()
+    assert.equal(await composer.inputValue(), '测试草稿 A')
+    await page.setViewportSize({ width: 1280, height: 800 })
     await page.locator('.reader-row').filter({ hasText: '项目 B' }).click()
     await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
+    assert.equal(await composer.inputValue(), '')
+    await composer.fill('测试草稿 B')
     await page.locator('.reader-row').filter({ hasText: '项目 A' }).click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    assert.equal(await composer.inputValue(), '测试草稿 A')
     assert.equal(await page.getByText('历史消息 A 0', { exact: true }).count(), 0)
     await page.getByLabel('搜索会话').fill('项目 A')
     await page.getByRole('button', { name: '搜索', exact: true }).click()
@@ -392,6 +423,15 @@ try {
     }
     await page.getByLabel('搜索会话').fill('')
     await page.getByRole('button', { name: '搜索', exact: true }).click()
+    await page.getByRole('button', { name: '常用提示词', exact: true }).click()
+    const promptDialog = page.getByRole('dialog', { name: '常用提示词', exact: true })
+    await promptDialog.getByRole('button', { name: '账号收藏', exact: true }).waitFor()
+    await promptDialog.getByRole('button', { name: /添加常用提示词/ }).click()
+    await promptDialog.getByLabel('新的常用提示词').fill('新账号收藏')
+    await promptDialog.getByRole('button', { name: '添加', exact: true }).click()
+    await promptDialog.getByRole('button', { name: '新账号收藏', exact: true }).waitFor()
+    assert.ok(promptLibraries[0].items.includes('新账号收藏'))
+    await promptDialog.getByRole('button', { name: '关闭常用提示词' }).click()
     const target = mode === 'local' ? 'local' : 'east'
     const pin = page.getByRole('button', { name: '置顶 项目 A', exact: true })
     await pin.click()
@@ -405,6 +445,10 @@ try {
     assert.equal(preferences[target].data.tags[0].label, '测试标签')
     await page.reload()
     await page.getByRole('button', { name: '取消置顶 项目 A', exact: true }).waitFor()
+    await page.getByRole('button', { name: '常用提示词', exact: true }).click()
+    await promptDialog.getByRole('button', { name: '新账号收藏', exact: true }).waitFor()
+    await promptDialog.getByRole('button', { name: '关闭常用提示词' }).click()
+
     await page
       .locator('.reader-entry')
       .filter({ hasText: '项目 A' })
@@ -480,11 +524,15 @@ try {
       await page.getByText('会话暂不可用', { exact: true }).waitFor()
       await page.locator('.reader-row').filter({ hasText: '项目 A' }).waitFor()
     }
-    assert.ok(writes.every((path) => path === api + '/auth/login' || path.endsWith('/preferences')))
+    assert.ok(
+      writes.every(
+        (path) => path === api + '/auth/login' || path.endsWith('/preferences') || path === api + '/prompts',
+      ),
+    )
     await page.getByRole('button', { name: '退出登录' }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
     assert.deepEqual(
-      writes.filter((path) => !path.endsWith('/preferences')),
+      writes.filter((path) => !path.endsWith('/preferences') && path !== api + '/prompts'),
       [api + '/auth/login', api + '/auth/logout'],
     )
     secondAccount = true
@@ -508,6 +556,9 @@ try {
       assert.equal(await page.getByRole('img', { name: '测试标签' }).count(), 0)
       assert.equal(await page.getByRole('button', { name: '取消置顶 项目 A', exact: true }).count(), 0)
     }
+    await page.getByRole('button', { name: '常用提示词', exact: true }).click()
+    await promptDialog.getByRole('button', { name: '另一账号收藏', exact: true }).waitFor()
+    assert.equal(await promptDialog.getByRole('button', { name: '新账号收藏', exact: true }).count(), 0)
     await page.close()
     console.log('PASS shared reader: ' + mode)
   }
