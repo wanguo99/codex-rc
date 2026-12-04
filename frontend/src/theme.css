@@ -1321,6 +1321,7 @@
 .interaction-banner-buttons {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .interaction-banner-buttons button {
@@ -1328,6 +1329,11 @@
   font-size: 12px;
   padding: 3px 10px;
 }
+.banner-choice-icon {
+  font-size: 13px;
+  margin-inline-end: 4px;
+}
+
 .header-interaction-link {
   border: 0;
   background: transparent;

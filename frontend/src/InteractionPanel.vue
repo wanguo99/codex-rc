@@ -78,14 +78,56 @@ const approvalPreview = computed(() => {
   const chars = Array.from(text)
   return chars.length > 110 || r.diff ? chars.slice(0, 110).join('') + '… · 展开查看详情' : text
 })
+// A single question may be answered directly with an actual upstream option.
+const quickQuestion = computed(() => {
+  const r = props.quickRequest
+  if (
+    !r ||
+    !['item/tool/requestUserInput', 'agentMessage/asyncQuestion'].includes(r.method) ||
+    r.questions?.length !== 1 ||
+    r.contextIncomplete
+  )
+    return null
+  const q = r.questions[0]
+  const options = q.options ?? []
+  // Keep the notification compact. Long or multiple questions still use
+  // the complete expanded form rather than inventing or dropping options.
+  return options.length > 0 && options.length <= 4 && options.every((o) => Array.from(o.label).length <= 24)
+    ? q
+    : null
+})
+const questionPreview = computed(() => {
+  const text = quickQuestion.value?.question ?? ''
+  const chars = Array.from(text)
+  return chars.length > 140 ? chars.slice(0, 140).join('') + '… · 展开查看详情' : text
+})
+function optionIcon(label: string) {
+  const normalized = label.trim().toLowerCase()
+  if (['同意', '允许', '是', '确认', 'accept', 'allow', 'yes', 'agree', 'ok'].includes(normalized))
+    return '✅'
+  if (
+    ['拒绝', '否', '不同意', '不允许', '取消', 'decline', 'reject', 'no', 'deny', 'cancel'].includes(
+      normalized,
+    )
+  )
+    return '❌'
+  return ''
+}
 const quickDisabled = computed(
-  () => !!props.quickAnswerDisabled || !!approval.value?.submitted || !!approval.value?.responseDisabled,
+  () =>
+    !!props.quickAnswerDisabled || !!props.quickRequest?.submitted || !!props.quickRequest?.responseDisabled,
 )
 function quickAnswer(choice: string) {
   const r = approval.value
   if (!r || quickDisabled.value || !r.options.includes(choice)) return
   if (choice === 'accept' ? !canQuickAccept.value : choice !== rejection.value) return
   emit('quickAnswer', r.key, { choice })
+}
+function quickQuestionAnswer(value: string) {
+  const r = props.quickRequest,
+    question = quickQuestion.value
+  if (!r || !question || quickDisabled.value || !question.options?.some((o) => o.label === value)) return
+  emit('quickAnswer', r.key, { answers: { [question.id]: [value] } })
 }
 
 const overlayStyle = computed(() =>
@@ -272,7 +314,8 @@ defineExpose({ element, expand })
             :disabled="quickDisabled"
             @click="quickAnswer(rejection)"
           >
-            {{ rejection === 'cancel' ? '拒绝并中断' : '拒绝' }}
+            <span class="banner-choice-icon" aria-hidden="true">❌</span
+            >{{ rejection === 'cancel' ? '拒绝并中断' : '拒绝' }}
           </button>
           <button
             v-if="hasAccept"
@@ -281,7 +324,26 @@ defineExpose({ element, expand })
             :disabled="quickDisabled || !canQuickAccept"
             @click="quickAnswer('accept')"
           >
-            同意本次
+            <span class="banner-choice-icon" aria-hidden="true">✅</span>同意本次
+          </button>
+        </div>
+      </div>
+      <div v-if="dock && !expanded && quickQuestion" class="interaction-banner-actions">
+        <p class="interaction-banner-context">{{ questionPreview }}</p>
+        <div class="interaction-banner-buttons">
+          <button
+            v-for="option in quickQuestion.options"
+            :key="option.label"
+            type="button"
+            :class="optionIcon(option.label) === '✅' ? 'primary' : 'outline'"
+            :aria-label="option.label"
+            :title="option.description || option.label"
+            :disabled="quickDisabled"
+            @click="quickQuestionAnswer(option.label)"
+          >
+            <span v-if="optionIcon(option.label)" class="banner-choice-icon" aria-hidden="true">{{
+              optionIcon(option.label)
+            }}</span>{{ option.label }}
           </button>
         </div>
       </div>

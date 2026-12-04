@@ -3140,6 +3140,8 @@ try {
   assert.equal(await dockEditor.evaluate((el) => el === document.activeElement), true)
   assert.equal(await automaticPopup.locator('.request-card').isVisible(), false)
   assert.equal(await automaticPopup.getByRole('button', { name: '同意本次', exact: true }).isEnabled(), true)
+  assert.match(await automaticPopup.getByRole('button', { name: '同意本次', exact: true }).innerText(), /✅/)
+  assert.match(await automaticPopup.getByRole('button', { name: '拒绝', exact: true }).innerText(), /❌/)
   await automaticPopup.getByRole('button', { name: '拒绝', exact: true }).click()
   await automaticPopup.locator('.interaction-banner').getByText('已提交，等待确认', { exact: true }).waitFor()
   assert.equal(answerCount, beforeMobileAnswer + 1)
@@ -3180,6 +3182,52 @@ try {
   assert.equal(answerCount, quickBefore + 1)
   assert.equal(submitted.at(-1).choice, 'accept')
   resolvePending()
+  await automaticPopup.waitFor({ state: 'detached' })
+  triggerMobilePending('mobile-banner-question')
+  second.flags = []
+  second.blockingAttention = false
+  second.pending = [
+    {
+      key: 'mobile-banner-question',
+      title: 'Codex 提问（异步）',
+      method: 'agentMessage/asyncQuestion',
+      reason: '',
+      options: [],
+      blocking: false,
+      submitted: false,
+      questions: [
+        {
+          id: 'banner-q',
+          header: '确认',
+          question: '是否继续测试？',
+          isOther: true,
+          options: [
+            { label: '同意', description: '' },
+            { label: '拒绝', description: '' },
+          ],
+        },
+      ],
+    },
+  ]
+  invalidate()
+  await automaticPopup
+    .locator('.interaction-banner')
+    .getByText('Codex 提问（异步）', { exact: true })
+    .waitFor()
+  await automaticPopup
+    .locator('.interaction-banner-context')
+    .filter({ hasText: '是否继续测试？' })
+    .waitFor()
+  assert.match(await automaticPopup.getByRole('button', { name: '同意', exact: true }).innerText(), /✅/)
+  assert.match(await automaticPopup.getByRole('button', { name: '拒绝', exact: true }).innerText(), /❌/)
+  assert.equal(await automaticPopup.locator('.request-card').isVisible(), false)
+  const beforeQuestionChoice = answerCount
+  await automaticPopup.getByRole('button', { name: '同意', exact: true }).click()
+  await automaticPopup.locator('.interaction-banner').getByText('已提交，等待确认', { exact: true }).waitFor()
+  assert.equal(answerCount, beforeQuestionChoice + 1)
+  assert.deepEqual(submitted.at(-1), { answers: { 'banner-q': ['同意'] } })
+  resolvePending()
+  delete second.blockingAttention
   await automaticPopup.waitFor({ state: 'detached' })
   await chooseMobileInteractionMode('在会话内处理')
   triggerMobilePending('mobile-inline')
@@ -4767,6 +4815,8 @@ try {
   invalidateCentral()
   await centralPopup.locator('.interaction-banner').getByText('Codex 提问（异步）', { exact: true }).waitFor()
   assert.equal(await centralPage.locator('.central-interaction-dock').getAttribute('data-tone'), 'ordinary')
+  await centralPopup.getByRole('button', { name: 'Continue fixture', exact: true }).waitFor()
+  assert.equal(await centralPopup.getByRole('button', { name: '同意本次', exact: true }).count(), 0)
   assert.equal(await centralComposer.evaluate((el) => el === document.activeElement), true)
   await centralPopup.getByRole('button', { name: '展开待处理交互' }).click()
   await centralPopup.locator('.request-card').getByText('Codex 提问（异步）', { exact: true }).waitFor()
@@ -4788,6 +4838,40 @@ try {
   assert.equal(centralWrites.length, beforeCustomQuestion + 1)
   assert.deepEqual(centralWrites.at(-1).answers, { 'q-other': ['Central custom fixture'] })
   resolveCentral('east', 'east-question-custom')
+  await centralPopup.waitFor({ state: 'detached' })
+  const beforeBinary = centralWrites.length
+  peerPending.east = [
+    {
+      key: 'east-question-binary',
+      title: 'Codex 提问（异步）',
+      method: 'agentMessage/asyncQuestion',
+      reason: '',
+      options: [],
+      blocking: false,
+      submitted: false,
+      questions: [
+        {
+          id: 'binary',
+          header: '确认',
+          question: '是否继续？',
+          isOther: true,
+          options: [
+            { label: '同意', description: '' },
+            { label: '拒绝', description: '' },
+          ],
+        },
+      ],
+    },
+  ]
+  invalidateCentral()
+  await centralPopup.locator('.interaction-banner').getByText('Codex 提问（异步）', { exact: true }).waitFor()
+  assert.match(await centralPopup.getByRole('button', { name: '同意', exact: true }).innerText(), /✅/)
+  assert.match(await centralPopup.getByRole('button', { name: '拒绝', exact: true }).innerText(), /❌/)
+  await centralPopup.getByRole('button', { name: '拒绝', exact: true }).click()
+  await centralPopup.locator('.interaction-banner').getByText('已提交，等待确认', { exact: true }).waitFor()
+  assert.equal(centralWrites.length, beforeBinary + 1)
+  assert.deepEqual(centralWrites.at(-1).answers, { binary: ['拒绝'] })
+  resolveCentral('east', 'east-question-binary')
   await centralPopup.waitFor({ state: 'detached' })
   const beforeBannerApproval = centralWrites.length
   peerPending.east = [
