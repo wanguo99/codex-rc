@@ -2,11 +2,14 @@
 import { computed, ref, watch } from 'vue'
 import StatusStrip from './StatusStrip.vue'
 import CentralQuotaDetails from './CentralQuotaDetails.vue'
-import type { components } from './generated-central-api'
-type Schema<T extends keyof components['schemas']> = components['schemas'][T]
+import type { Limits } from './domain/usage'
+import type { ThreadSummary } from './domain/session'
 const props = defineProps<{
-  thread: Schema<'ThreadSummary'>
-  limits: Schema<'LimitsResponse'> | null
+  thread: Pick<ThreadSummary, 'id'> &
+    Partial<
+      Pick<ThreadSummary, 'model' | 'reasoningEffort' | 'permissionProfile' | 'contextRemainingPercent'>
+    >
+  limits: Limits | null
   quotaStale: boolean
   canOpenSettings?: boolean
 }>()

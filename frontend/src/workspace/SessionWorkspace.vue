@@ -19,6 +19,9 @@ import ComposerInput from '../ComposerInput.vue'
 import AttachmentPreview from '../AttachmentPreview.vue'
 import QueuePanel from '../QueuePanel.vue'
 import InteractionCenter from './InteractionCenter.vue'
+import CentralStatusBar from '../CentralStatusBar.vue'
+import WorkingIndicator from '../WorkingIndicator.vue'
+import { useUsage } from './usageStore'
 import type { QueueCommand } from '../domain/queue'
 import type { PromptLibrary } from '../promptLibrary'
 import { useCommands } from './commandStore'
@@ -621,6 +624,19 @@ const current = computed(() =>
         sessionKey(selected.value.target, selected.value.epoch, selected.value.threadId),
   ),
 )
+const statusThread = computed(() => commands.control.value?.thread ?? current.value?.thread)
+const usage = useUsage(async (scope, signal) => {
+  if (!(await verified(signal))) throw new Error('身份已变化。')
+  const result = await props.adapter.readLimits(scope, signal)
+  if (!(await verified(signal)) || !currentRowScope(scope)) throw new Error('身份或运行环境已变化。')
+  return result
+})
+const quota = computed(() => usage.value(selected.value))
+function pullUsage() {
+  const scope = selected.value
+  if (scope && !archived.value && currentRowScope(scope)) void usage.pull(scope)
+}
+watch([selected, archived], pullUsage)
 const visiblePending = computed(() =>
   pending.value.flatMap((index) =>
     index.items.map((item) => ({
@@ -683,6 +699,7 @@ function expire() {
   reader.reset()
   unsubscribe?.()
   prefs.prune([])
+  usage.prune([])
   drafts.clear()
   outgoing.value = []
   interactionSelection.value = null
@@ -840,6 +857,11 @@ async function refresh() {
     )
     const preferenceScopes = catalog.value.flatMap((result) => (result.kind === 'ready' ? [result.page] : []))
     prefs.prune(preferenceScopes)
+    usage.prune(
+      [...scopes.values()].filter(
+        (scope) => !versions.value || versions.value[scope.target]?.epoch === scope.epoch,
+      ),
+    )
     const authorizedVersions: EnvironmentVersions = Object.fromEntries(
       Object.entries(versions.value ?? {}).filter(([target]) => allowed.has(target)),
     )
@@ -898,6 +920,7 @@ async function refresh() {
       } else if (current.value) {
         void open(chosen, true)
         void commands.refresh()
+        pullUsage()
       }
     }
   } catch (e) {
@@ -940,9 +963,15 @@ function event(event: WorkspaceEvent) {
       event.versions,
       new Set(environments.value.filter((item) => item.manageable).map((item) => item.target)),
     )
-    prefs.prune(Object.entries(event.versions).map(([target, version]) => ({ target, epoch: version.epoch })))
+    const scopes = Object.entries(event.versions).map(([target, version]) => ({
+      target,
+      epoch: version.epoch,
+    }))
+    prefs.prune(scopes)
+    usage.prune(scopes)
   } else {
     versions.value = null
+    usage.disconnected()
     pending.value = pending.value.map((index) => ({ ...index, complete: false }))
   }
   schedule()
@@ -960,6 +989,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   active = false
   refreshScope?.abort()
+  usage.prune([])
   reader.reset()
   unsubscribe?.()
   clearTimeout(refreshTimer)
@@ -1222,6 +1252,10 @@ onBeforeUnmount(() => {
             :item="{ id: item.id, type: 'userMessage', text: item.text, startedAtMs: item.startedAtMs }"
           />
         </div>
+        <WorkingIndicator
+          v-if="selected && !archived && statusThread?.activeTurnId"
+          :started-at="statusThread.activeTurnStartedAt"
+        />
         <div v-if="selected && !archived" class="reader-composer composer">
           <AttachmentPreview
             :images="images"
@@ -1316,6 +1350,13 @@ onBeforeUnmount(() => {
             :input-history="[]"
           />
         </div>
+        <CentralStatusBar
+          v-if="selected && !archived && statusThread"
+          :key="rowKey(selected)"
+          :thread="statusThread"
+          :limits="quota.limits"
+          :quota-stale="quota.stale"
+        />
         <section v-if="visiblePending.length" aria-label="待处理交互列表" class="reader-attention">
           <strong>待处理交互</strong>
           <button

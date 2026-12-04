@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { useDialogFocus } from './dialogFocus'
-import type { components } from './generated-central-api'
-type Schema<T extends keyof components['schemas']> = components['schemas'][T]
-defineProps<{ limits: Schema<'LimitsResponse'> | null; stale: boolean }>()
+import type { Limits, QuotaWindow } from './domain/usage'
+defineProps<{ limits: Limits | null; stale: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const { dialog, trap } = useDialogFocus()
-const remaining = (w: Schema<'QuotaWindow'>) => Math.max(0, Math.min(100, 100 - w.usedPercent))
-function duration(w: Schema<'QuotaWindow'>) {
+const remaining = (w: QuotaWindow) => Math.max(0, Math.min(100, 100 - w.usedPercent))
+function duration(w: QuotaWindow) {
   const d = w.durationMinutes
   return d
     ? d % 1440 === 0

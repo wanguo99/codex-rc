@@ -402,6 +402,13 @@ export class LocalAdapter implements WorkspaceReader {
     )
     return { id: result.operationId, state: parseOperationState(result.state) }
   }
+  async readLimits(scope: EnvironmentScope, signal: AbortSignal) {
+    check(scope)
+    const result = await get<Schema<'LimitsResponse'>>('/account/limits', signal)
+    const state = await this.state(signal)
+    if (!state.connected || state.epoch !== scope.epoch) throw new Error('运行环境已变化。')
+    return result
+  }
   async readPendingIndex(scope: EnvironmentScope, signal: AbortSignal) {
     check(scope)
     const state = await this.state(signal)

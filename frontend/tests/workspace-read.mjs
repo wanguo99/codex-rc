@@ -85,6 +85,9 @@ try {
     })
     const a = row(mode === 'local' ? 'a' : 'shared', '项目 A')
     a.lastInputAt = 30
+    a.model = 'fixture-model'
+    a.contextRemainingPercent = 64
+    a.permissionProfile = 'fixture-profile'
     const a2 = { ...row('auxiliary-id', '辅助项目'), lastInputAt: 10 }
     const b = row(mode === 'local' ? 'b' : 'shared', '项目 B', true)
     const older = {
@@ -196,6 +199,20 @@ try {
       } else if (!authenticated) {
         await route.fulfill({ status: 401, json: { detail: 'Not authenticated' } })
         return
+      } else if (path.endsWith('/limits')) {
+        json = {
+          available: true,
+          updatedAt: Math.floor(Date.now() / 1000),
+          items: [
+            {
+              id: 'fixture-quota',
+              label: '合成额度',
+              windows: [
+                { kind: 'primary', durationMinutes: 300, usedPercent: path.includes('/west/') ? 70 : 25 },
+              ],
+            },
+          ],
+        }
       } else if (path.endsWith('/interactions')) {
         const target = mode === 'local' ? 'local' : path.split('/')[4]
         const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
@@ -376,9 +393,11 @@ try {
           })
           a.status = 'active'
           a.activeTurnId = 'fixture-active'
+          a.activeTurnStartedAt = Math.floor(Date.now() / 1000) - 195
         } else {
           a.status = 'idle'
           a.activeTurnId = null
+          a.activeTurnStartedAt = null
         }
         json = op
       } else if (path === api + '/prompts') {
@@ -545,9 +564,9 @@ try {
         .then((v) => v.split('\n')[0]),
       '项目 B',
     )
-    await page.getByLabel('会话状态').selectOption('attention')
+    await page.getByLabel('会话状态', { exact: true }).selectOption('attention')
     await page.locator('.reader-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
-    await page.getByLabel('会话状态').selectOption('all')
+    await page.getByLabel('会话状态', { exact: true }).selectOption('all')
     await page.getByLabel('会话分组').selectOption('directory')
     await page.locator('.folder-header').first().waitFor()
     assert.equal(await page.locator('.folder-header').count(), mode === 'central' ? 2 : 1)
@@ -557,10 +576,10 @@ try {
     await page.getByLabel('会话分组').selectOption('flat')
     await page.getByRole('button', { name: /加载更多会话/ }).click()
     await page.locator('.reader-row').filter({ hasText: '历史项目' }).waitFor()
-    await page.getByLabel('会话状态').selectOption('unloaded')
+    await page.getByLabel('会话状态', { exact: true }).selectOption('unloaded')
     await page.locator('.reader-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
     await page.locator('.reader-row').filter({ hasText: '历史项目' }).waitFor()
-    await page.getByLabel('会话状态').selectOption('all')
+    await page.getByLabel('会话状态', { exact: true }).selectOption('all')
     await page.setViewportSize({ width: 390, height: 800 })
     await page.getByLabel('会话分组').selectOption('directory')
     await page.locator('.folder-header').first().waitFor()
@@ -568,6 +587,16 @@ try {
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.locator('.reader-row').filter({ hasText: '项目 A' }).click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    const status = page.getByRole('group', { name: '会话状态栏', exact: true })
+    await status.getByText('fixture-model', { exact: false }).waitFor()
+    await status.getByRole('button', { name: /额度 5h 75%/ }).waitFor()
+    await status.getByRole('button', { name: /额度 5h 75%/ }).click()
+    const quotaDetails = page.getByRole('dialog', { name: '账户额度', exact: true })
+    await quotaDetails.getByText('合成额度', { exact: true }).waitFor()
+    await quotaDetails.getByRole('button', { name: '关闭额度详情', exact: true }).click()
+    const aLimitPath = mode === 'local' ? api + '/account/limits' : api + '/targets/east/limits'
+    const initialLimitCount = reads.filter((path) => path === aLimitPath).length
+    assert.equal(initialLimitCount, 1)
     assert.equal(await page.getByText('历史消息 A 0', { exact: true }).count(), 0)
     assert.ok(!reads.some((path) => path.endsWith('/activity')))
     await page.getByRole('button', { name: /查看本轮执行记录/ }).click()
@@ -611,10 +640,13 @@ try {
     await page.locator('.reader-row').filter({ hasText: '项目 B' }).click()
     await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
     assert.equal(await composer.inputValue(), '')
+    await status.getByRole('button', { name: mode === 'central' ? /额度 5h 30%/ : /额度 5h 75%/ }).waitFor()
     await composer.fill('测试草稿 B')
     await page.locator('.reader-row').filter({ hasText: '项目 A' }).click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
     assert.equal(await composer.inputValue(), '测试草稿 A')
+    await status.getByRole('button', { name: /额度 5h 75%/ }).waitFor()
+    assert.equal(reads.filter((path) => path === aLimitPath).length, initialLimitCount)
     assert.equal(await page.getByText('历史消息 A 0', { exact: true }).count(), 0)
     await page.getByLabel('搜索会话').fill('项目 A')
     await page.getByRole('button', { name: '搜索', exact: true }).click()
@@ -729,7 +761,7 @@ try {
     await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
     await initialBanner.waitFor({ state: 'detached' })
     await page.getByRole('button', { name: '置顶 项目 A', exact: true }).waitFor()
-    await page.getByLabel('会话状态').selectOption('unread')
+    await page.getByLabel('会话状态', { exact: true }).selectOption('unread')
     const unreadA = page.locator('.reader-row').filter({ hasText: '项目 A' })
     await unreadA.click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
@@ -741,7 +773,7 @@ try {
       .waitFor()
     if (mode === 'central') {
       westUnavailable = true
-      await page.getByLabel('会话状态').selectOption('all')
+      await page.getByLabel('会话状态', { exact: true }).selectOption('all')
       const refresh = page.waitForResponse(
         (response) => new URL(response.url()).pathname === '/api/v2/threads',
       )
@@ -755,7 +787,7 @@ try {
         (path) => path === api + '/auth/login' || path.endsWith('/preferences') || path === api + '/prompts',
       ),
     )
-    await page.getByLabel('会话状态').selectOption('all')
+    await page.getByLabel('会话状态', { exact: true }).selectOption('all')
     await page.locator('.reader-row').filter({ hasText: '项目 A' }).click()
     const sendButton = page.getByRole('button', { name: '发送', exact: true })
     await page.getByLabel('会话消息输入').fill('合成发送测试')
@@ -764,6 +796,8 @@ try {
     assert.equal(commandWrites.length, 1)
     assert.equal(commandWrites[0].body.expectedTurnId, null)
     await page.getByRole('button', { name: '停止', exact: true }).waitFor()
+    await page.getByLabel('已运行时长', { exact: true }).waitFor()
+    assert.match(await page.getByLabel('已运行时长', { exact: true }).innerText(), /^3m \d+s$/)
     page.once('dialog', (dialog) => dialog.accept())
     await page.getByRole('button', { name: '停止', exact: true }).click()
     await page.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'detached' })

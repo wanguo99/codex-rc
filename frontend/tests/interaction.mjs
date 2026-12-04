@@ -2020,6 +2020,11 @@ try {
   )
   second.title = previousTitle
   invalidate()
+  await page.waitForFunction(
+    (title) =>
+      document.querySelector('[data-thread-id="two"] .session-title-text')?.textContent?.trim() === title,
+    previousTitle,
+  )
 
   assert.equal(await row('Session two').locator('.red-dot').count(), 1)
   await page.getByLabel('按标签筛选').selectOption({ label: '项目测试' })

@@ -344,6 +344,11 @@ export class CentralAdapter implements WorkspaceReader {
       throw new Error('操作确认范围不匹配。')
     return { id, state: parseOperationState(result.state), reviewed: result.reviewed }
   }
+  async readLimits(scope: EnvironmentScope, signal: AbortSignal) {
+    const result = await get<Schema<'LimitsResponse'>>(targetPath(scope.target) + '/limits', signal)
+    await this.readPendingIndex(scope, signal)
+    return result
+  }
   async readPendingIndex(scope: EnvironmentScope, signal: AbortSignal) {
     const response = await get<Schema<'PendingIndex'>>(targetPath(scope.target) + '/pending', signal)
     if (response.targetId !== scope.target || response.epoch !== scope.epoch)
