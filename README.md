@@ -124,6 +124,8 @@ remotePort = 6202
 
 使用独立配置文件时，可在项目检出目录之外保存 `.frpc.toml`，由 `auth.tokenSource.file.path` 引用私有 token 文件。使用支持文件 token 的 FRPC（v0.64.0 或更新版本），先运行 `frpc verify -c <私有配置路径>`，再通过现有用户服务加载。确认两种应用通过新端口提供受认证的 HTTPS 后验证 FRP 映射。 [FRP 文件认证说明](https://gofrp.org/en/docs/features/common/authentication/)
 
+本轮统一工作台的独立验证部署使用 Local `7002`、Central `7003`。两服务由同一部署账号下的独立配置、数据目录和用户单元运行，`codex-rc-frpc.service` 只管理这两条映射。浏览器通过部署专用 CA 验证 HTTPS。当前发布与验收记录见 [前端统一重构实施记录](docs/frontend-unification-progress.md)。
+
 ## 中心模式（开发预览）
 
 个人工作区、手动添加 SSH 环境、连接验证与会话隔离的目标规格见[账户与运行环境设计](docs/central-account-environments.md)。

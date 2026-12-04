@@ -656,6 +656,10 @@ type FeatureAvailability =
 
 上述为当前交接的开发服务，不是独立安装流程中的 `codex-rc.service` / `codex-rc-central.service`。生产构建先在隔离候选中通过验收，然后将候选的指纹静态资源和其他文件更新到共享发布目录，最后原子替换 `index.html`；保留旧指纹资源，避免正在使用旧页面的浏览器请求失败。仅静态更新不重启服务；若后端变更需要加载新代码，则只重启对应的 RC 用户服务（`systemctl --user restart codex-rc-dev.service` 或 `systemctl --user restart codex-rc-central-dev.service`），等待 readiness 后核对两种模式本机及现有授权入口。禁止重启共享 Codex Daemon、修改现有 FRP 配置或擅自迁移到其他部署账号。
 
+#### 本轮独立验证部署
+
+维护者已明确指定当前账号独立部署。后续阶段在该账号中按已提交源码更新 `codex-rc.service`（Local `7002`）及 `codex-rc-central.service`（Central `7003`），使用模式独立的发布指针、私有配置和备份。发布命令继承相应模式私有 `service.env` 中的应用端口，以便更新后健康探测命中正确服务。`codex-rc-frpc.service` 使用工作区上一级的独立 `.frpc.toml`，两条代理使用该账号的名称前缀，映射本机和公网相同的端口。每次发布后使用部署 CA 验证回环、LAN 和 FRP 的 HTTPS readiness 与首页构建。原开发部署继续由原账号维护。
+
 #### 子阶段执行清单
 
 - **开始前**：确认当前 HEAD、远端分支、未提交修改、候选/正式入口状态和目标子任务；不要覆盖他人的更改。
