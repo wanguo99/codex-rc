@@ -14,7 +14,7 @@ import SessionWorkspace from '../workspace/SessionWorkspace.vue'
 import { usePromptLibrary } from '../promptLibrary'
 import { useDialogFocus } from '../dialogFocus'
 import type { CentralPanel } from './CentralTools.vue'
-import { resetReadConnection } from '../api'
+import { AUTH_EXPIRED, resetReadConnection } from '../api'
 
 const props = defineProps<{ mode: DeploymentMode }>()
 const adapter: WorkspaceReader = props.mode === 'local' ? new LocalAdapter() : new CentralAdapter()
@@ -152,6 +152,7 @@ async function passwordChanged() {
   await loadIdentity()
 }
 function expired() {
+  if (!auth.value?.authenticated) return
   closeAccount()
   centralPanel.value = null
   notification.value = null
@@ -160,6 +161,7 @@ function expired() {
   void loadIdentity()
 }
 onMounted(async () => {
+  window.addEventListener(AUTH_EXPIRED, expired)
   const hash = new URLSearchParams(location.hash.slice(1))
   const link = notificationLink(hash.get('target'), hash.get('thread'))
   if (link) {
@@ -172,6 +174,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   lifetime.abort()
+  window.removeEventListener(AUTH_EXPIRED, expired)
   navigator.serviceWorker?.removeEventListener('message', notificationMessage)
 })
 </script>

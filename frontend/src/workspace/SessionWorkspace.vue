@@ -233,7 +233,7 @@ function connectionRestored() {
 }
 const environmentLoaded = ref(false)
 const error = ref('')
-const reader = useTranscriptReader(props.adapter, archived, verified, expire, markSeen)
+const reader = useTranscriptReader(props.adapter, archived, verified, expire, forgetForbidden, markSeen)
 const { selected, transcript, chat, error: transcriptError, busy: transcriptBusy } = reader
 const detailRef = ref<SessionRef | null>(null)
 const historySearchRef = ref<SessionRef | null>(null)
@@ -1484,8 +1484,33 @@ async function verified(signal: AbortSignal) {
   return true
 }
 function report(e: unknown) {
-  if (e instanceof ApiError && [401, 403].includes(e.status)) expire()
+  if (e instanceof ApiError && e.status === 401) expire()
   else error.value = (e as Error).message
+}
+function forgetForbidden(scope: SessionRef) {
+  const sameEnvironment = (ref: EnvironmentScope) => scope.target === ref.target && scope.epoch === ref.epoch
+  catalog.value = catalog.value.map((result) => {
+    if (result.kind !== 'ready' || !sameEnvironment(result.page)) return result
+    const page = result.page
+    return {
+      kind: 'ready',
+      page: {
+        ...page,
+        rows: page.rows.filter((row) => row.id !== scope.threadId),
+        loadedIds: page.loadedIds.filter((id) => id !== scope.threadId),
+      },
+    }
+  })
+  pending.value = pending.value.map((index) =>
+    sameEnvironment(index)
+      ? { ...index, items: index.items.filter((item) => item.threadId !== scope.threadId) }
+      : index,
+  )
+  outgoing.value = outgoing.value.filter((item) => rowKey(item.scope) !== rowKey(scope))
+  drafts.updateDraft(scope.target, scope.epoch, scope.threadId, '')
+  drafts.updateImages(scope.target, scope.epoch, scope.threadId, [])
+  error.value = '会话授权已变化，正在重新核对目录。'
+  schedule()
 }
 function open(ref: SessionRef, keep = false) {
   if (!keep) mobileChat.value = true
@@ -1549,6 +1574,7 @@ async function refresh() {
     const env = await props.adapter.listEnvironments(ctl.signal)
     if (!active || ctl.signal.aborted) return
     const allowed = new Set(env.filter((e) => e.manageable && e.connection === 'online').map((e) => e.target))
+    const deniedTargets = new Set<string>()
     let catalogError = ''
     let data: EnvironmentCatalogResult[]
     try {
@@ -1595,8 +1621,12 @@ async function refresh() {
             depth++
           }
         } catch (e) {
-          if (e instanceof ApiError && [401, 403].includes(e.status)) throw e
+          if (e instanceof ApiError && e.status === 401) throw e
           pageFailures.push(label(page.target) + '：历史目录暂不可用')
+          if (e instanceof ApiError && e.status === 403) {
+            deniedTargets.add(page.target)
+            return { kind: 'unavailable', target: page.target }
+          }
         }
         completedDepths.set(scopeKey(page), depth)
         return { kind: 'ready', page }
@@ -1610,19 +1640,34 @@ async function refresh() {
     )
     for (const [target, version] of Object.entries(versions.value ?? {}))
       if (allowed.has(target)) scopes.set(target, { target, epoch: version.epoch })
+    const indexedScopes = [...scopes.values()]
     const indexes = await Promise.allSettled(
-      [...scopes.values()].map((scope) => props.adapter.readPendingIndex(scope, ctl.signal)),
+      indexedScopes.map((scope) => props.adapter.readPendingIndex(scope, ctl.signal)),
     )
     if (!active || ctl.signal.aborted || !queryStillCurrent() || !(await verified(ctl.signal))) return
     if (!active || ctl.signal.aborted || !queryStillCurrent()) return
+    indexes.forEach((result, index) => {
+      if (result.status === 'rejected' && result.reason instanceof ApiError && result.reason.status === 403)
+        deniedTargets.add(indexedScopes[index].target)
+    })
+    for (const target of deniedTargets) {
+      allowed.delete(target)
+      scopes.delete(target)
+    }
     environments.value = env
     environmentLoaded.value = true
-    catalog.value = pages.filter(
-      (result) =>
-        result.kind !== 'ready' ||
-        !versions.value ||
-        versions.value[result.page.target]?.epoch === result.page.epoch,
-    )
+    catalog.value = pages
+      .map((result): EnvironmentCatalogResult =>
+        result.kind === 'ready' && deniedTargets.has(result.page.target)
+          ? { kind: 'unavailable', target: result.page.target }
+          : result,
+      )
+      .filter(
+        (result) =>
+          result.kind !== 'ready' ||
+          !versions.value ||
+          versions.value[result.page.target]?.epoch === result.page.epoch,
+      )
     const preferenceScopes = catalog.value.flatMap((result) => (result.kind === 'ready' ? [result.page] : []))
     prefs.prune(preferenceScopes)
     usage.prune(
@@ -1643,7 +1688,9 @@ async function refresh() {
     )
     drafts.prune(
       authorizedVersions,
-      new Set(env.filter((item) => item.manageable).map((item) => item.target)),
+      new Set(
+        env.filter((item) => item.manageable && !deniedTargets.has(item.target)).map((item) => item.target),
+      ),
     )
     for (const scope of preferenceScopes)
       void prefs.pull(scope, versions.value?.[scope.target]?.preferencesRevision ?? 0)
@@ -1659,7 +1706,8 @@ async function refresh() {
       const [target, epoch] = JSON.parse(key) as [string, string, string]
       if (!live.has(scopeKey({ target, epoch }))) inputTimes.delete(key)
     }
-    pending.value = [...scopes.values()].flatMap((scope, index) => {
+    pending.value = indexedScopes.flatMap((scope, index) => {
+      if (deniedTargets.has(scope.target)) return []
       const version = versions.value?.[scope.target]
       if (versions.value && version?.epoch !== scope.epoch) return []
       const result = indexes[index]
@@ -1826,6 +1874,7 @@ onBeforeUnmount(() => {
       <button class="outline" aria-label="通知设置" @click="navigate('notifications')">通知</button>
       <button class="outline" aria-label="界面设置" @click="navigate('appearance')">设置</button>
     </header>
+    <p v-if="recovering" class="muted reader-recovery" role="status">连接异常，正在自动重连…</p>
     <div class="reader-columns" :class="{ 'reader-has-rail': !mobile }" :inert="lifecycleModal || toolsOpen">
       <ToolRail
         v-if="!mobile"
@@ -1863,7 +1912,6 @@ onBeforeUnmount(() => {
           </button>
         </form>
         <p v-if="scanNotice && !archived" class="muted" role="status">{{ scanNotice }}</p>
-        <p v-if="recovering" class="muted" role="status">连接异常，正在自动重连…</p>
         <div class="reader-filters">
           <select v-model="filter" aria-label="会话状态">
             <option value="all">全部会话</option>
@@ -2548,6 +2596,11 @@ onBeforeUnmount(() => {
   align-items: center;
   padding: 12px;
   border-bottom: 1px solid var(--border);
+}
+.reader-recovery {
+  padding: 4px 12px;
+  font-size: 13px;
+  margin: 0;
 }
 .reader-columns {
   min-height: 0;

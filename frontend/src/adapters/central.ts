@@ -97,7 +97,10 @@ export class CentralAdapter implements WorkspaceReader {
   readPreferences = centralPreferences.readPreferences
   writePreferences = centralPreferences.writePreferences
   async identity(signal: AbortSignal): Promise<AuthState> {
+    const generation = this.generation
     const value = await get<Schema<'SessionView'>>('/auth/session', signal)
+    signal.throwIfAborted()
+    if (generation !== this.generation) throw new Error('登录会话已变化。')
     const identity =
       value.authenticated && value.user && value.workspace && value.deviceId
         ? {
@@ -105,7 +108,7 @@ export class CentralAdapter implements WorkspaceReader {
             principalId: value.user.id,
             workspaceId: value.workspace.id,
             deviceId: value.deviceId,
-            generation: this.generation,
+            generation,
           }
         : null
     bindCentralDevice(value.deviceId ?? null)

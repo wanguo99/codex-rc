@@ -203,7 +203,7 @@ export async function request<T>(
         )
       }
       if (started !== scopeGeneration) throw new ApiError('登录会话已变化。', 409)
-      if (response.status === 401 && scope && !['/api/v1/auth/login', '/api/v1/auth/pair'].includes(path))
+      if (response.status === 401 && (scope || expectedDevice) && !/^\/api\/v[12]\/auth\//.test(path))
         window.dispatchEvent(new Event(AUTH_EXPIRED))
       let result: Record<string, unknown>
       try {
@@ -213,6 +213,7 @@ export async function request<T>(
         if (readOnly && (response.ok || response.status >= 500)) throw connectionError(response.status)
         throw new ApiError('响应无效，请刷新核对。', response.status, id)
       }
+      if (signal?.aborted && readOnly) throw signal.reason ?? new DOMException('Read cancelled', 'AbortError')
       if (started !== scopeGeneration) throw new ApiError('登录会话已变化。', 409)
       const targetReadUnavailable =
         path.startsWith('/api/v2/targets/') &&

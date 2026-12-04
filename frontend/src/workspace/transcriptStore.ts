@@ -14,6 +14,7 @@ export function useTranscriptReader(
   archived: Ref<boolean>,
   verified: (signal: AbortSignal) => Promise<boolean>,
   expired: () => void,
+  forbidden: (ref: SessionRef) => void,
   onSeen: (ref: SessionRef) => void,
 ) {
   const selected = ref<SessionRef | null>(null)
@@ -43,6 +44,19 @@ export function useTranscriptReader(
     !chat.value || chat.value.scrollHeight - chat.value.clientHeight - chat.value.scrollTop < 40
   function current(ref: SessionRef, signal: AbortSignal) {
     return !signal.aborted && !!selected.value && key(selected.value) === key(ref)
+  }
+  function handleDenial(error: unknown, ref: SessionRef) {
+    if (!(error instanceof ApiError)) return false
+    if (error.status === 401) {
+      expired()
+      return true
+    }
+    if (error.status === 403) {
+      reset()
+      forbidden(ref)
+      return true
+    }
+    return false
   }
   async function load(ref: SessionRef, kind: 'open' | 'latest' | 'older') {
     if (kind === 'open') {
@@ -92,8 +106,7 @@ export function useTranscriptReader(
       if (kind !== 'older' && current(ref, signal) && atLatest()) onSeen(ref)
     } catch (e) {
       if (!current(ref, signal)) return
-      if (e instanceof ApiError && [401, 403].includes(e.status)) expired()
-      else error.value = (e as Error).message
+      if (!handleDenial(e, ref)) error.value = (e as Error).message
     } finally {
       if (request === ctl) {
         request = undefined
@@ -118,7 +131,13 @@ export function useTranscriptReader(
   ) {
     const scopedSignal = AbortSignal.any([signal, lifetime.signal])
     if (!current(ref, scopedSignal)) throw new Error('会话已切换。')
-    const result = await read(scopedSignal)
+    let result: T
+    try {
+      result = await read(scopedSignal)
+    } catch (error) {
+      if (current(ref, scopedSignal)) handleDenial(error, ref)
+      throw error
+    }
     if (!current(ref, scopedSignal) || !(await verified(scopedSignal)) || !current(ref, scopedSignal))
       throw new Error('会话连接已变化。')
     return result

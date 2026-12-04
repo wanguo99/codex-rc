@@ -72,7 +72,10 @@ export class LocalAdapter implements WorkspaceReader {
   private generation = 0
   private method: AuthState['method'] = 'token'
   async identity(signal: AbortSignal): Promise<AuthState> {
+    const generation = this.generation
     const value = await get<Schema<'SessionResponse'>>('/auth/session', signal)
+    signal.throwIfAborted()
+    if (generation !== this.generation) throw new Error('登录会话已变化。')
     this.method = value.authMode ?? 'token'
     const identity =
       value.authenticated && value.deviceId && value.permissions?.includes('read')
@@ -81,7 +84,7 @@ export class LocalAdapter implements WorkspaceReader {
             principalId: value.linuxUid != null ? 'uid:' + value.linuxUid : 'device:' + value.deviceId,
             deviceId: value.deviceId,
             workspaceId: null,
-            generation: this.generation,
+            generation,
           }
         : null
     setOperationScope(value.deviceId ?? undefined)

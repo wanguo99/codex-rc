@@ -47,7 +47,9 @@ try {
       { mode, legacyOperation },
     )
     let authenticated = false
+    let expireOnRead = ''
     let interruptRead = false
+    let denyTranscript = false
     let mustChangePassword = true
     let omitWestPage = false
     let westUnavailable = false
@@ -210,8 +212,23 @@ try {
         path = url.pathname
       if (req.method() !== 'GET' && !path.endsWith('/scan')) writes.push(path)
       else reads.push(path)
+      if (req.method() === 'GET' && path === expireOnRead) {
+        expireOnRead = ''
+        authenticated = false
+        await route.fulfill({ status: 401, json: { detail: 'Fixture device expired' } })
+        return
+      }
       if (interruptRead && path === api + '/auth/session') {
         await route.fulfill({ status: 502, body: 'Synthetic gateway interruption' })
+        return
+      }
+      if (
+        denyTranscript &&
+        req.method() === 'GET' &&
+        path ===
+          (mode === 'local' ? api + '/threads/b/transcript' : api + '/targets/west/threads/shared/transcript')
+      ) {
+        await route.fulfill({ status: 403, json: { detail: 'Fixture thread authorization removed' } })
         return
       }
       let json
@@ -1263,6 +1280,15 @@ try {
     assert.equal(await composer.inputValue(), '测试草稿 A')
     await status.getByRole('button', { name: /额度 5h 75%/ }).waitFor()
     assert.equal(reads.filter((path) => path === aLimitPath).length, initialLimitCount)
+    denyTranscript = true
+    await page.locator('.reader-row').filter({ hasText: '项目 B' }).click()
+    await page.getByText('选择会话查看最近消息', { exact: true }).waitFor()
+    await accountMenu.waitFor()
+    assert.equal(await page.getByRole('heading', { name: '登录工作台' }).count(), 0)
+    denyTranscript = false
+    await page.locator('.reader-row').filter({ hasText: '项目 A' }).click()
+    await composer.waitFor()
+    assert.equal(await composer.inputValue(), '测试草稿 A')
     assert.equal(await page.getByText('历史消息 A 0', { exact: true }).count(), 0)
     await page.getByLabel('搜索会话').fill('项目 A')
     await page.getByRole('button', { name: '搜索', exact: true }).click()
@@ -1940,10 +1966,16 @@ try {
       const devices = page.getByRole('dialog', { name: '可信设备', exact: true })
       await devices.getByText(/当前设备 ·/).waitFor()
       assert.ok([...reads, ...writes].every((path) => !path.startsWith('/api/v1/')))
+      expireOnRead = api + '/admin/users'
+      await devices.getByRole('button', { name: '用户管理', exact: true }).click()
     } else {
       assert.equal(await page.getByRole('button', { name: '管理运行环境', exact: true }).count(), 0)
       assert.ok([...reads, ...writes].every((path) => !path.startsWith('/api/v2/')))
+      expireOnRead = api + '/devices'
+      await rail.getByRole('button', { name: '设备', exact: true }).click()
     }
+    await page.getByRole('heading', { name: '登录工作台', exact: true }).waitFor()
+    assert.equal(expireOnRead, '')
     assert.equal(mostSockets, 1, 'Only one event subscription is held by the active workspace')
     await page.close()
     console.log('PASS shared reader: ' + mode)
