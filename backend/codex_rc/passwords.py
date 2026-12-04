@@ -24,6 +24,17 @@ def hash_password(password: str, *, minimum: int = 12) -> str:
     ).derive_phc_encoded(password.encode())
 
 
+def needs_upgrade(encoded: str) -> bool:
+    fields = encoded.split("$")
+    if len(fields) != 6 or fields[1:3] != ["argon2id", "v=19"]:
+        return True
+    try:
+        params = dict(part.split("=") for part in fields[3].split(","))
+        return any(int(params[k]) < v for k, v in (("m", 65536), ("t", 3), ("p", 1)))
+    except (ValueError, KeyError):
+        return True
+
+
 def verify_password(password: str, encoded: str) -> bool:
     try:
         Argon2id.verify_phc_encoded(password.encode(), encoded)

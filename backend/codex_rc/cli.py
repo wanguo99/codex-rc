@@ -491,10 +491,22 @@ def init_central() -> int:
     if repo.has_admin():
         raise ValueError("Central administrator already exists.")
     username = normalize_username(input("RC administrator username [admin]: ").strip() or "admin")
-    password = getpass.getpass("Initial password [admin]: ") or "admin"
-    if (getpass.getpass("Confirm initial password [admin]: ") or "admin") != password:
-        raise ValueError("Passwords do not match.")
+    policy = os.environ.get("CODEX_RC_INITIAL_PASSWORD_POLICY", "manual")
+    if policy not in {"manual", "random"}:
+        raise ValueError("Invalid Central initial password policy.")
+    if policy == "random":
+        import secrets
+
+        if not sys.stdout.isatty():
+            raise ValueError("Random administrator credentials require interactive terminal output.")
+        password = secrets.token_urlsafe(24)
+    else:
+        password = getpass.getpass("Initial password [admin]: ") or "admin"
+        if (getpass.getpass("Confirm initial password [admin]: ") or "admin") != password:
+            raise ValueError("Passwords do not match.")
     repo.bootstrap_admin(username, initial_password_hash(username, password), must_change_password=True)
+    if policy == "random":
+        print("Initial administrator password (shown once):", password)
     print("Central account initialized. Configure trusted HTTPS and start with --mode central.")
     return 0
 

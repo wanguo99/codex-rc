@@ -77,6 +77,12 @@ class CentralConfig:
     ssh_hosts: dict[tuple[str, int], str] = field(default_factory=dict, repr=False)
 
     audit_policy: AuditPolicy = AuditPolicy()
+    remember_days: int = 30
+    initial_password_policy: str = "manual"
+
+    def __post_init__(self):
+        if not 0 <= self.remember_days <= 30 or self.initial_password_policy not in {"manual", "random"}:
+            raise ValueError("Invalid Central login policy.")
 
     @classmethod
     def from_env(cls) -> CentralConfig:
@@ -136,6 +142,8 @@ class CentralConfig:
             port=port,
             hsts_seconds=hsts,
             lan_host=lan_host,
+            remember_days=int(os.environ.get("CODEX_RC_REMEMBER_DAYS", "30")),
+            initial_password_policy=os.environ.get("CODEX_RC_INITIAL_PASSWORD_POLICY", "manual"),
             audit_policy=AuditPolicy.from_env(),
             push_contact=os.environ.get("CODEX_RC_CENTRAL_PUSH_CONTACT") or None,
             ssh_hosts=(

@@ -19,8 +19,8 @@ from .. import audit as audit_log
 
 APPLICATION_ID = 0x43524332
 
-BASE_SCHEMA_VERSION = 16
-SCHEMA_VERSION = 16
+BASE_SCHEMA_VERSION = 17
+SCHEMA_VERSION = 17
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -248,6 +248,22 @@ MIGRATIONS = {
             for table in ("target_credentials", "candidate_credentials", "target_passwords")
         ),
     ),
+    17: (
+        """CREATE TABLE account_tickets (
+            id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('invite','recovery')),
+            username TEXT NOT NULL, subject TEXT REFERENCES users(id), issuer TEXT NOT NULL REFERENCES users(id),
+            digest TEXT NOT NULL UNIQUE, expires REAL NOT NULL, UNIQUE(kind,username)
+        )""",
+        "ALTER TABLE devices ADD COLUMN label TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE devices ADD COLUMN last_seen REAL",
+        """CREATE TRIGGER discard_account_tickets AFTER UPDATE OF enabled,password_hash ON users
+           WHEN OLD.enabled!=NEW.enabled OR OLD.password_hash!=NEW.password_hash BEGIN
+           DELETE FROM account_tickets WHERE subject=NEW.id OR (issuer=NEW.id AND NEW.enabled=0);
+           END""",
+        """CREATE TRIGGER claimed_invitation AFTER INSERT ON users BEGIN
+           DELETE FROM account_tickets WHERE kind='invite' AND username=NEW.username;
+           END""",
+    ),
 }
 
 
@@ -455,7 +471,7 @@ class CentralRepository:
                 conn.execute("DELETE FROM web_sessions WHERE user_id=?", (ident,))
             return self.user_view(conn.execute("SELECT * FROM users WHERE id=?", (ident,)).fetchone())
 
-    def issue(self, user_id: str, expected_hash: str, digest: str, expires_at: float):
+    def issue(self, user_id: str, expected_hash: str, digest: str, expires_at: float, *, upgraded_hash=None):
         now, device = time(), str(uuid4())
         with self.db(write=True) as conn:
             user = conn.execute("SELECT password_hash,enabled FROM users WHERE id=?", (user_id,)).fetchone()
@@ -467,7 +483,9 @@ class CentralRepository:
                 >= 32
             ):
                 raise ValueError("Device capacity reached.")
-            conn.execute("INSERT INTO devices VALUES (?,?,?,NULL)", (device, user_id, now))
+            if upgraded_hash:
+                conn.execute("UPDATE users SET password_hash=? WHERE id=?", (upgraded_hash, user_id))
+            conn.execute("INSERT INTO devices(id,user_id,created_at) VALUES (?,?,?)", (device, user_id, now))
             conn.execute(
                 "INSERT INTO web_sessions VALUES (?,?,?,?,?)", (digest, user_id, device, now, expires_at)
             )
@@ -483,19 +501,34 @@ class CentralRepository:
     def identity(self, digest: str) -> CentralIdentity | None:
         with self.db() as conn:
             row = conn.execute(
-                """SELECT u.id,u.username,u.platform_role,w.id AS workspace_id,d.id AS device_id,s.issued_at
+                """SELECT u.id,u.username,u.platform_role,w.id AS workspace_id,d.id AS device_id,s.issued_at,d.*
                 FROM web_sessions s JOIN devices d ON d.id=s.device_id AND d.user_id=s.user_id
                 JOIN users u ON u.id=s.user_id JOIN workspaces w ON w.owner_id=u.id
                 JOIN memberships m ON m.workspace_id=w.id AND m.user_id=u.id
                 WHERE s.digest=? AND s.expires_at>? AND d.revoked_at IS NULL AND u.enabled=1""",
                 (digest, time()),
             ).fetchone()
-            return CentralIdentity(*row) if row else None
+        if not row:
+            return None
+        seen = (row["last_seen"] or row["created_at"]) if "last_seen" in row.keys() else None
+        if seen is not None and seen < time() - 300:
+            with self.db(write=True) as conn:
+                conn.execute(
+                    "UPDATE devices SET last_seen=? WHERE id=? AND revoked_at IS NULL AND COALESCE(last_seen,created_at)=?",
+                    (time(), row["device_id"], seen),
+                )
+        return CentralIdentity(*tuple(row)[:6])
 
     def devices(self, user_id: str):
         with self.db() as conn:
             return [
-                dict(id=row["id"], createdAt=row["created_at"], active=bool(row["active"]))
+                dict(
+                    id=row["id"],
+                    createdAt=row["created_at"],
+                    active=bool(row["active"]),
+                    name=row["label"],
+                    lastActiveAt=row["last_seen"] or row["created_at"],
+                )
                 for row in conn.execute(
                     """SELECT d.*, EXISTS(SELECT 1 FROM web_sessions s WHERE s.device_id=d.id AND s.expires_at>?) AS active
                     FROM devices d WHERE d.user_id=? AND d.revoked_at IS NULL ORDER BY d.created_at DESC LIMIT 100""",

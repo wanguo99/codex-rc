@@ -5,6 +5,7 @@ import { identityKey } from '../domain/scope'
 import { LocalAdapter } from '../adapters/local'
 import { CentralAdapter } from '../adapters/central'
 import type { AuthState, WorkspaceReader } from '../adapters/ports'
+import AccountTicketForm from './AccountTicketForm.vue'
 import RememberLogin from '../RememberLogin.vue'
 import LogoutPending from '../LogoutPending.vue'
 import { useLogout } from '../useLogout'
@@ -31,6 +32,8 @@ const error = ref('')
 const username = ref('')
 const password = ref('')
 const remember = ref(true)
+const ticketForm = ref(false)
+const ticketAccepted = ref(false)
 const pairing = ref(false)
 const accountPanel = ref<'profile' | 'password' | 'devices' | null>(null)
 const centralPanel = ref<CentralPanel | null>(null)
@@ -84,9 +87,24 @@ async function login() {
   password.value = ''
   await runAuth(async () => {
     if (pairing.value && adapter.pair) await adapter.pair(value, remember.value)
-    else await adapter.login({ username: username.value.trim(), password: value, remember: remember.value })
+    else
+      await adapter.login({
+        username: username.value.trim(),
+        password: value,
+        remember: auth.value?.rememberDays !== 0 && remember.value,
+      })
     if (!lifetime.signal.aborted) await readIdentity()
   })
+}
+function openTicket() {
+  ticketForm.value = true
+  ticketAccepted.value = false
+  error.value = password.value = ''
+}
+function acceptedTicket(name: string) {
+  username.value = name
+  ticketAccepted.value = true
+  ticketForm.value = false
 }
 function togglePairing() {
   pairing.value = !pairing.value
@@ -252,14 +270,21 @@ onBeforeUnmount(() => {
         <div class="brandmark">&gt;_</div>
         <strong>Codex RC</strong>
       </div>
-      <h1>{{ auth?.mustChangePassword ? '设置新密码' : '登录工作台' }}</h1>
+      <h1>{{ auth?.mustChangePassword ? '设置新密码' : ticketForm ? '使用一次性凭据' : '登录工作台' }}</h1>
+      <p v-if="ticketAccepted && !ticketForm" role="status">密码已设置，请登录。</p>
       <PasswordChangeForm
         v-if="auth?.mustChangePassword"
         :endpoint="adapter.passwordEndpoint"
+        :remember-days="auth?.rememberDays"
         :initial="true"
         @changed="passwordChanged"
         @logout="logout"
         @expired="expired"
+      />
+      <AccountTicketForm
+        v-else-if="ticketForm && auth?.accountTickets && !auth.authenticated"
+        @cancel="ticketForm = false"
+        @accepted="acceptedTicket"
       />
       <form v-else-if="auth && !auth.authenticated" @submit.prevent="login">
         <template v-if="auth.method !== 'ssh'">
@@ -270,7 +295,7 @@ onBeforeUnmount(() => {
             {{ auth.method === 'password' ? '密码' : pairing ? '一次性配对码' : '访问口令' }}
             <input v-model="password" type="password" autocomplete="current-password" required />
           </label>
-          <RememberLogin v-model="remember" />
+          <RememberLogin v-model="remember" :days="auth.rememberDays" />
         </template>
         <button class="primary" :disabled="busy">
           {{ auth.method === 'ssh' ? '验证 SSH 通道' : '登录' }}
@@ -285,6 +310,14 @@ onBeforeUnmount(() => {
         @click="togglePairing"
       >
         {{ pairing ? '使用访问口令' : '使用设备配对码' }}
+      </button>
+      <button
+        v-if="auth?.accountTickets && !auth.authenticated && !ticketForm"
+        type="button"
+        class="outline"
+        @click="openTicket"
+      >
+        使用邀请或恢复码
       </button>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </section>
@@ -319,6 +352,7 @@ onBeforeUnmount(() => {
       <div class="dialog-body">
         <PasswordChangeForm
           :endpoint="adapter.passwordEndpoint"
+          :remember-days="auth?.rememberDays"
           :initial="false"
           @changed="passwordChanged"
           @cancel="closeAccount"
@@ -342,6 +376,8 @@ onBeforeUnmount(() => {
     :device-id="auth.identity.deviceId"
     :name="account.name"
     :admin="!!account.platformAdmin"
+    :account-tickets="!!auth.accountTickets"
+    :random-password="!!auth.randomInitialPassword"
     :verify="verifyCentral"
     @select="centralPanel = $event"
     @close="centralPanel = null"

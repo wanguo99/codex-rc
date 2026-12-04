@@ -25,7 +25,8 @@ from ..prompt_library import PromptLibraryView, read_prompts, write_prompts
 from ..passwords import trusted_bootstrap_listener
 from ..static_assets import PublicAssets
 from .budget import ReadBudget
-from .auth import CentralAuth, RecentAuthRequired, REMEMBER_SECONDS, RECENT_SECONDS
+from .auth import CentralAuth, RecentAuthRequired, RECENT_SECONDS
+from .accounts import install_account_routes
 from .config import CentralConfig
 from .environments import install_environment_routes
 from .registry import TargetRegistry
@@ -67,7 +68,7 @@ def create_central_app(
         configure_audit(db, "created_at", config.audit_policy)
     if require_bootstrap and not repo.has_admin():
         raise ValueError("Initialize the central administrator using codex-rc init-central first.")
-    auth = CentralAuth(repo, config.session_key)
+    auth = CentralAuth(repo, config.session_key, remember_days=config.remember_days)
     registry = TargetRegistry(repo)
     connections = TargetConnections(registry)
     push = CentralPush(connections, config.session_key, config.push_contact)
@@ -276,11 +277,20 @@ def create_central_app(
     @app.get("/api/v2/auth/session", response_model=SessionView, response_model_exclude_unset=True)
     async def session(request: Request):
         identity = auth.identity(request.cookies.get(COOKIE))
+        policy = {"accountTickets": True}
+        if config.remember_days != 30:
+            policy["rememberDays"] = config.remember_days
         if not identity:
-            return {"authenticated": False}
+            return {"authenticated": False, **policy}
         return {
             "authenticated": True,
             "mustChangePassword": auth.requires_password_change(identity),
+            **policy,
+            **(
+                {"initialPasswordPolicy": config.initial_password_policy}
+                if identity.platform_role == "admin"
+                else {}
+            ),
             "needsConfirmation": time() - identity.issued_at >= RECENT_SECONDS,
             "user": {
                 "id": identity.user_id,
@@ -312,7 +322,7 @@ def create_central_app(
         res.set_cookie(
             COOKIE,
             token,
-            max_age=REMEMBER_SECONDS if body.remember else None,
+            max_age=auth.remember_seconds if body.remember and auth.remember_seconds else None,
             httponly=True,
             secure=True,
             samesite="strict",
@@ -337,7 +347,7 @@ def create_central_app(
         response.set_cookie(
             COOKIE,
             token,
-            max_age=REMEMBER_SECONDS if body.remember else None,
+            max_age=auth.remember_seconds if body.remember and auth.remember_seconds else None,
             secure=True,
             httponly=True,
             samesite="strict",
@@ -391,6 +401,8 @@ def create_central_app(
         repo.audit(identity, "device.revoke", "success", device_id)
         return {"accepted": True}
 
+    install_account_routes(app, repo, auth, config, require)
+
     @app.get("/api/v2/admin/users", response_model=UserList)
     async def users(request: Request):
         require(request, admin=True)
@@ -399,6 +411,8 @@ def create_central_app(
     @app.post("/api/v2/admin/users", response_model=UserView, status_code=201)
     async def create_user(body: CreateUserBody, request: Request):
         identity = require(request, admin=True, recent=True)
+        if config.initial_password_policy == "random":
+            raise HTTPException(422, "当前策略要求生成随机初始密码。")
         try:
             result = await auth.new_user(body.username, body.password.get_secret_value(), identity)
         except PermissionError:

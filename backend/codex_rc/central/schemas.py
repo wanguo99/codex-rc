@@ -68,6 +68,9 @@ class SessionUser(BaseModel):
 
 
 class SessionView(BaseModel):
+    accountTickets: bool = False
+    rememberDays: int = 30
+    initialPasswordPolicy: Literal["manual", "random"] = "manual"
     mustChangePassword: bool = False
     needsConfirmation: bool = False
     authenticated: bool
@@ -78,6 +81,8 @@ class SessionView(BaseModel):
 
 
 class DeviceView(BaseModel):
+    name: str = ""
+    lastActiveAt: float | None = None
     id: str
     createdAt: float
     active: bool

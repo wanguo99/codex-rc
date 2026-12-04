@@ -17,6 +17,8 @@ const props = defineProps<{
   deviceId: string
   name: string
   admin: boolean
+  accountTickets: boolean
+  randomPassword: boolean
   verify: (signal: AbortSignal) => Promise<boolean>
 }>()
 const emit = defineEmits<{
@@ -29,6 +31,10 @@ const emit = defineEmits<{
 const targets = ref<Schema<'TargetView'>[]>([])
 const devices = ref<Schema<'DeviceView'>[]>([])
 const users = ref<Schema<'UserView'>[]>([])
+const tickets = ref<Schema<'TicketView'>[]>([])
+const ticketPath = '/api/v2/admin/account-tickets'
+const secret = ref('')
+const createMode = ref<'manual' | 'random' | 'invite'>('manual')
 const username = ref('')
 const password = ref('')
 const error = ref('')
@@ -93,7 +99,13 @@ async function refresh() {
       }
       case 'users': {
         const result = await request<Schema<'UserList'>>(paths.users, undefined, 'GET', signal)
-        if ((await props.verify(signal)) && current()) users.value = result.items
+        const issued = props.accountTickets
+          ? await request<Schema<'TicketList'>>(ticketPath, undefined, 'GET', signal)
+          : undefined
+        if ((await props.verify(signal)) && current()) {
+          users.value = result.items
+          tickets.value = issued?.items ?? []
+        }
         break
       }
     }
@@ -120,14 +132,48 @@ async function mutate(work: () => Promise<unknown>, revokeCurrent = false) {
     busy.value = false
   }
 }
+function clearCredentials() {
+  password.value = secret.value = ''
+}
+function revokeTicket(id: string) {
+  void mutate(async () => {
+    await request(ticketPath + '/' + encodeURIComponent(id), undefined, 'DELETE')
+    secret.value = ''
+  })
+}
+async function showSecret(value: string) {
+  const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(10000)])
+  if (props.admin && props.panel === 'users' && (await props.verify(signal)) && !signal.aborted)
+    secret.value = value
+}
+async function issueTicket(name: string, purpose: 'invite' | 'recovery') {
+  const result = await request<Schema<'IssuedTicket'>>(ticketPath, { username: name, purpose })
+  await showSecret(result.code)
+}
+function recovery(user: Schema<'UserView'>) {
+  if (window.confirm('为此账号签发 15 分钟有效的恢复码？'))
+    void mutate(() => issueTicket(user.username, 'recovery'))
+}
+function renameDevice(device: Schema<'DeviceView'>) {
+  const name = window.prompt('设备名称', device.name || '')
+  if (name?.trim())
+    void mutate(() =>
+      request(paths.devices + '/' + encodeURIComponent(device.id), { name: name.trim() }, 'PATCH'),
+    )
+}
 async function createUser() {
   const name = username.value.trim()
   const value = password.value
-  if (busy.value || !props.admin || !name || value.length < 12) return
+  if (busy.value || !props.admin || !name || (createMode.value === 'manual' && value.length < 12)) return
   password.value = ''
   await mutate(async () => {
     if (!props.admin || props.panel !== 'users') return
-    await request(paths.users, { username: name, password: value })
+    secret.value = ''
+    if (createMode.value === 'invite') await issueTicket(name, 'invite')
+    else if (createMode.value === 'random') {
+      const result = await request<Schema<'GeneratedUser'>>(paths.users + '/generated', { username: name })
+      await showSecret(result.initialPassword)
+    } else await request(paths.users, { username: name, password: value })
     username.value = ''
   })
 }
@@ -163,6 +209,9 @@ watch(
     targets.value = []
     devices.value = []
     users.value = []
+    tickets.value = []
+    secret.value = ''
+    createMode.value = props.randomPassword ? 'random' : 'manual'
     username.value = password.value = ''
     settle(false)
     void refresh()
@@ -246,12 +295,15 @@ onBeforeUnmount(() => {
           <template v-else-if="panel === 'devices'">
             <article v-for="device in devices" :key="device.id" class="central-tool-row">
               <div>
-                <strong>浏览器设备</strong>
+                <strong>{{ device.name || '浏览器设备' }}</strong>
                 <p class="muted small">
-                  {{ device.id === deviceId ? '当前设备' : device.active ? '已登录' : '已过期' }} ·
-                  {{ new Date(device.createdAt * 1000).toLocaleString() }}
+                  {{ device.id === deviceId ? '当前设备' : device.active ? '已登录' : '已过期' }} · 最近活动
+                  {{ new Date((device.lastActiveAt ?? device.createdAt) * 1000).toLocaleString() }}
                 </p>
               </div>
+              <button v-if="accountTickets" class="outline" :disabled="busy" @click="renameDevice(device)">
+                命名
+              </button>
               <button class="outline" :disabled="busy" @click="revoke(device)">撤销</button>
             </article>
           </template>
@@ -272,11 +324,26 @@ onBeforeUnmount(() => {
               >
                 {{ user.enabled ? '禁用' : '启用' }}
               </button>
+              <button
+                v-if="accountTickets && user.enabled && user.platformRole === 'user'"
+                class="outline"
+                :disabled="busy"
+                @click="recovery(user)"
+              >
+                签发恢复码
+              </button>
             </article>
             <form class="central-user-form" @submit.prevent="createUser">
               <h3>创建普通用户</h3>
+              <label v-if="accountTickets"
+                >开户方式<select v-model="createMode" @change="clearCredentials">
+                  <option v-if="!randomPassword" value="manual">指定初始密码</option>
+                  <option value="random">随机初始密码</option>
+                  <option value="invite">定向邀请</option>
+                </select></label
+              >
               <label>用户名<input v-model="username" autocomplete="off" required maxlength="40" /></label>
-              <label>
+              <label v-if="createMode === 'manual'">
                 初始密码<input
                   v-model="password"
                   type="password"
@@ -286,10 +353,27 @@ onBeforeUnmount(() => {
                   maxlength="256"
                 />
               </label>
-              <button class="primary" :disabled="busy || !username.trim() || password.length < 12">
-                创建用户
+              <button
+                class="primary"
+                :disabled="busy || !username.trim() || (createMode === 'manual' && password.length < 12)"
+              >
+                {{ createMode === 'invite' ? '创建邀请' : '创建用户' }}
               </button>
             </form>
+            <label v-if="secret"
+              >请私下交给该用户（仅显示一次）<input
+                readonly
+                :value="secret"
+                @focus="($event.target as HTMLInputElement).select()"
+              /><button class="outline" @click="secret = ''">隐藏</button></label
+            >
+            <article v-for="ticket in tickets" :key="ticket.id" class="central-tool-row">
+              <div>
+                {{ ticket.username }} · {{ ticket.purpose === 'invite' ? '邀请' : '恢复' }} · 有效至
+                {{ new Date(ticket.expiresAt * 1000).toLocaleString() }}
+              </div>
+              <button class="outline" :disabled="busy" @click="revokeTicket(ticket.id)">撤销凭据</button>
+            </article>
           </template>
         </div>
       </section>

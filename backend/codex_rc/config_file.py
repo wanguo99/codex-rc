@@ -34,6 +34,8 @@ LOCAL = {
     "push_contact": ("CODEX_RC_PUSH_CONTACT", "string"),
 }
 CENTRAL = {
+    "remember_days": ("CODEX_RC_REMEMBER_DAYS", "remember_days"),
+    "initial_password_policy": ("CODEX_RC_INITIAL_PASSWORD_POLICY", "string"),
     "config_dir": ("CODEX_RC_CENTRAL_DIR", "path"),
     "push_contact": ("CODEX_RC_CENTRAL_PUSH_CONTACT", "string"),
     "ssh_known_hosts": ("CODEX_RC_SSH_KNOWN_HOSTS", "path"),
@@ -54,7 +56,13 @@ def _string(value) -> bool:
 
 
 def _encode(key: str, value, kind: str, directory: Path) -> str:
-    bounds = {"port": (1024, 65535), "hsts": (0, 63072000), "days": (1, 3650), "capacity": (100, 1000000)}
+    bounds = {
+        "remember_days": (0, 30),
+        "port": (1024, 65535),
+        "hsts": (0, 63072000),
+        "days": (1, 3650),
+        "capacity": (100, 1000000),
+    }
     if kind in bounds:
         low, high = bounds[kind]
         if type(value) is not int or not low <= value <= high:

@@ -53,3 +53,9 @@
 # 审计保留天数与最大事件数。
 # audit_retention_days = 30
 # audit_capacity = 10000
+
+# 记住登录的最大天数，0 表示仅允许浏览器会话，范围 0–30。
+# remember_days = 30
+
+# 管理员开户初始口令策略，manual 允许指定口令，random 要求服务端生成。
+# initial_password_policy = "manual"

@@ -58,6 +58,8 @@ try {
     let enrolledTarget
     let recentCentralIdentity = false
     let centralUserCreated = false
+    let pendingTicket
+    const ticketCode = 'synthetic-onboarding-code-000000000001'
     const enrollmentAttempts = []
     const environmentWrites = []
     const savedPasswordRevision = '00000000-0000-4000-8000-000000000051'
@@ -255,6 +257,7 @@ try {
         else
           json = {
             authenticated,
+            accountTickets: true,
             ...(authenticated
               ? {
                   deviceId: secondAccount ? 'other-device' : 'fixture-device',
@@ -291,6 +294,14 @@ try {
       } else if (path === api + '/auth/logout' && req.method() === 'POST') {
         authenticated = false
         json = { authenticated: false }
+      } else if (mode === 'central' && path === api + '/auth/account-tickets/consume') {
+        assert.deepEqual(req.postDataJSON(), {
+          purpose: 'invite',
+          username: 'fixture-invited',
+          code: ticketCode,
+          password: 'synthetic-user-password',
+        })
+        json = { accepted: true }
       } else if (!authenticated) {
         await route.fulfill({ status: 401, json: { detail: 'Not authenticated' } })
         return
@@ -388,6 +399,25 @@ try {
           currentDeviceId: 'other-device',
           items: [{ id: 'other-device', active: true, createdAt: 1 }],
         }
+      } else if (mode === 'central' && secondAccount && path === api + '/admin/account-tickets') {
+        if (req.method() === 'POST') {
+          assert.deepEqual(req.postDataJSON(), { purpose: 'invite', username: 'fixture-invited' })
+          pendingTicket = {
+            id: 'fixture-ticket',
+            purpose: 'invite',
+            username: 'fixture-invited',
+            expiresAt: 2e9,
+          }
+          json = { ...pendingTicket, code: ticketCode }
+        } else json = { items: pendingTicket ? [pendingTicket] : [] }
+      } else if (
+        mode === 'central' &&
+        secondAccount &&
+        path === api + '/admin/account-tickets/fixture-ticket' &&
+        req.method() === 'DELETE'
+      ) {
+        pendingTicket = undefined
+        json = { accepted: true }
       } else if (mode === 'central' && secondAccount && path === api + '/admin/users') {
         if (req.method() === 'POST') {
           assert.deepEqual(req.postDataJSON(), { username: 'new-fixture', password: 'synthetic-new-user' })
@@ -2116,6 +2146,13 @@ try {
       await platform.getByLabel('初始密码', { exact: true }).fill('synthetic-new-user')
       await platform.getByRole('button', { name: '创建用户', exact: true }).click()
       await platform.getByText('new-fixture', { exact: true }).waitFor()
+      await platform.getByLabel('开户方式').selectOption('invite')
+      await platform.getByLabel('用户名', { exact: true }).fill('fixture-invited')
+      await platform.getByRole('button', { name: '创建邀请' }).click()
+      await platform.locator('input[readonly]').waitFor()
+      assert.equal(await platform.locator('input[readonly]').inputValue(), ticketCode)
+      await platform.getByRole('button', { name: '撤销凭据' }).click()
+      await platform.locator('input[readonly]').waitFor({ state: 'hidden' })
       await platform.getByRole('button', { name: '关闭管理面板', exact: true }).click()
       await accountMenu.click()
       await page.getByRole('menuitem', { name: '用户资料', exact: true }).click()
@@ -2132,6 +2169,16 @@ try {
       await rail.getByRole('button', { name: '设备', exact: true }).click()
     }
     await page.getByRole('heading', { name: '登录工作台', exact: true }).waitFor()
+    if (mode === 'central') {
+      await page.getByRole('button', { name: '使用邀请或恢复码' }).click()
+      await page.getByLabel('用户名', { exact: true }).fill('fixture-invited')
+      await page.getByLabel('一次性凭据', { exact: true }).fill(ticketCode)
+      await page.getByLabel('新密码', { exact: true }).fill('synthetic-user-password')
+      await page.getByLabel('确认新密码', { exact: true }).fill('synthetic-user-password')
+      await page.getByRole('button', { name: '设置密码', exact: true }).click()
+      await page.getByText('密码已设置，请登录。').waitFor()
+      assert.equal(await page.getByLabel('用户名', { exact: true }).inputValue(), 'fixture-invited')
+    }
     assert.equal(expireOnRead, '')
     assert.equal(mostSockets, 1, 'Only one event subscription is held by the active workspace')
     await page.close()

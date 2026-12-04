@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { ApiError, request } from './api'
 import RememberLogin from './RememberLogin.vue'
 
-const props = defineProps<{ endpoint: string; initial: boolean }>()
+const props = defineProps<{ endpoint: string; initial: boolean; rememberDays?: number }>()
 const emit = defineEmits<{ changed: []; cancel: []; logout: []; expired: [] }>()
 const current = ref(''),
   replacement = ref(''),
@@ -23,7 +23,11 @@ async function submit() {
   }
   busy.value = true
   error.value = ''
-  const body = { currentPassword: current.value, newPassword: replacement.value, remember: remember.value }
+  const body = {
+    currentPassword: current.value,
+    newPassword: replacement.value,
+    remember: props.rememberDays !== 0 && remember.value,
+  }
   try {
     await request(props.endpoint, body)
     current.value = replacement.value = confirmation.value = ''
@@ -66,7 +70,7 @@ async function submit() {
         minlength="12"
         maxlength="256"
     /></label>
-    <RememberLogin v-model="remember" />
+    <RememberLogin v-model="remember" :days="rememberDays" />
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <button class="primary" :disabled="busy || !current || !replacement || !confirmation">
       {{ busy ? '正在修改…' : '修改密码' }}

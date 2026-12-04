@@ -13,7 +13,13 @@ from fastapi import HTTPException
 
 from .repository import CentralIdentity, CentralRepository
 from .session_keys import active as active_session_key
-from ..passwords import normalize_username, hash_password, verify_password, replacement_password_hash
+from ..passwords import (
+    normalize_username,
+    hash_password,
+    verify_password,
+    replacement_password_hash,
+    needs_upgrade,
+)
 
 SESSION_SECONDS = 8 * 3600
 REMEMBER_SECONDS = 30 * 86400
@@ -28,10 +34,11 @@ class RecentAuthRequired(HTTPException):
 
 
 class CentralAuth:
-    def __init__(self, repo: CentralRepository, key: bytes):
+    def __init__(self, repo: CentralRepository, key: bytes, *, remember_days=30):
         if len(key) != 32:
             raise ValueError("Central session key must have 32 bytes.")
         self.repo = repo
+        self.remember_seconds = remember_days * 86400
         with repo.db() as db:
             _, self.key = active_session_key(db, key)
         self.kdf_slots = asyncio.Semaphore(2)
@@ -99,13 +106,18 @@ class CentralAuth:
                 raise HTTPException(401, "用户名或密码不正确。")
             if row["must_change_password"] and username == password == "admin" and not bootstrap_allowed:
                 raise HTTPException(403, "请在直连可信局域网完成初始密码设置。")
+            upgraded_hash = None
+            if needs_upgrade(encoded):
+                upgraded_hash = await asyncio.to_thread(hash_password, password, minimum=1)
             token = secrets.token_urlsafe(32)
             try:
                 self.repo.issue(
                     row["id"],
                     encoded,
                     self.digest(token),
-                    time() + (REMEMBER_SECONDS if remember else SESSION_SECONDS),
+                    time()
+                    + (self.remember_seconds if remember and self.remember_seconds else SESSION_SECONDS),
+                    upgraded_hash=upgraded_hash,
                 )
             except ValueError:
                 raise HTTPException(409, "账户状态或设备容量已变化。") from None
@@ -187,7 +199,8 @@ class CentralAuth:
                     identity.user_id,
                     encoded,
                     self.digest(token),
-                    time() + (REMEMBER_SECONDS if remember else SESSION_SECONDS),
+                    time()
+                    + (self.remember_seconds if remember and self.remember_seconds else SESSION_SECONDS),
                 )
             except ValueError:
                 raise HTTPException(409, "密码已更新，请使用新密码重新登录。") from None

@@ -196,6 +196,7 @@ def stage_restore(directory: Path, destination: Path, recovery_key: Path | None 
             db.execute("UPDATE devices SET revoked_at=? WHERE revoked_at IS NULL", (time(),))
             db.execute("DELETE FROM web_sessions")
             db.execute("DELETE FROM candidate_credentials")
+            db.execute("DELETE FROM account_tickets")
             db.execute(
                 "UPDATE central_operations SET state='unknown',updated_at=? WHERE state IN ('submitting','awaiting_confirmation')",
                 (time(),),
