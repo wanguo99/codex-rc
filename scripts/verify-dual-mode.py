@@ -86,9 +86,12 @@ async def check(args):
         repo = CentralRepository(central / "central.sqlite3")
         repo.bootstrap_admin("fixture-central", hash_password(PASSWORD))
         cert, key = certificate(root)
-        local_port, central_port = port(), port()
-        while central_port == local_port:
-            central_port = port()
+        if args.ports:
+            local_port, central_port = args.ports
+        else:
+            local_port, central_port = port(), port()
+            while central_port == local_port:
+                central_port = port()
         path = root / "app-server.sock"
         calls = []
 
@@ -147,7 +150,9 @@ async def check(args):
             async with asyncio.timeout(20):
                 while True:
                     if process.returncode is not None:
-                        raise RuntimeError("Isolated service stopped during startup")
+                        raise RuntimeError(
+                            f"Isolated service stopped during startup on port {client.base_url.port}"
+                        )
                     try:
                         if (await client.get(f"/api/v{version}/health/ready")).status_code == 200:
                             return
@@ -249,7 +254,12 @@ def main():
     parser.add_argument("--central-release", type=Path, required=True)
     parser.add_argument("--previous-local-release", type=Path)
     parser.add_argument("--previous-central-release", type=Path)
+    parser.add_argument("--ports", type=int, nargs=2, metavar=("LOCAL", "CENTRAL"))
     args = parser.parse_args()
+    if args.ports and (
+        len(set(args.ports)) != 2 or any(not 1024 <= number <= 65535 for number in args.ports)
+    ):
+        parser.error("Choose two distinct, non-privileged TCP ports.")
     if bool(args.previous_local_release) != bool(args.previous_central_release):
         parser.error("Both previous release trees are required for rollback rehearsal.")
     for name in ("local_release", "central_release", "previous_local_release", "previous_central_release"):

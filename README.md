@@ -120,6 +120,10 @@ remotePort = 6202
 
 实际会话页面与控制接口必须启用认证，并通过可信私网或 HTTPS 访问。FRP 传输层 TLS 不等于浏览器端 HTTPS，不允许通过未加密的公网 HTTP 传输 Codex 会话和交互数据。
 
+如需将现有部署切换到其他端口，在各自的私有 TOML 配置中设置 `port`，并更新精确的 HTTPS `origins`。例如 Local 使用 `7002`、Central 使用 `7003` 时，各模式的 FRPC `localPort` 和 `remotePort` 可分别设为相同端口，`localIP` 使用回环地址。局域网继续使用现有 `lan_host`，证书需覆盖实际 LAN 和公网主机名或 IP。沿用各模式原有的 `config_dir` 和账号数据。旧浏览器的本地界面偏好按 Origin 隔离，新端口是新的 Origin。
+
+使用独立配置文件时，可在项目检出目录之外保存 `.frpc.toml`，由 `auth.tokenSource.file.path` 引用私有 token 文件。使用支持文件 token 的 FRPC（v0.64.0 或更新版本），先运行 `frpc verify -c <私有配置路径>`，再通过现有用户服务加载。确认两种应用通过新端口提供受认证的 HTTPS 后验证 FRP 映射。 [FRP 文件认证说明](https://gofrp.org/en/docs/features/common/authentication/)
+
 ## 中心模式（开发预览）
 
 个人工作区、手动添加 SSH 环境、连接验证与会话隔离的目标规格见[账户与运行环境设计](docs/central-account-environments.md)。
