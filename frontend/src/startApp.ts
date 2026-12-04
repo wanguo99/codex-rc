@@ -43,6 +43,11 @@ export async function start() {
     await new Promise<void>((resolve) => setTimeout(resolve, delay))
     delay = Math.min(5000, delay * 2)
   }
-  const { default: RcApp } = await import('./app/RcApp.vue')
-  createApp(RcApp, { mode }).mount('#app')
+  if (mode === 'local') {
+    const { default: LocalWorkspace } = await import('./LocalWorkspace.vue')
+    createApp(LocalWorkspace).mount('#app')
+  } else {
+    const { default: RcApp } = await import('./app/RcApp.vue')
+    createApp(RcApp, { mode }).mount('#app')
+  }
 }

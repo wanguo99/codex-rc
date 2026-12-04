@@ -1,8 +1,19 @@
 /* Shared workspace presentation for Local and Central.
    Geometry and behavior stay with the existing components. */
 
+.workspace {
+  background: var(--surface);
+  color: var(--text);
+}
+
 .rail {
   background: var(--rail);
+}
+
+.sessions,
+[data-theme='dark'] .sessions {
+  background: var(--panel);
+  border-inline-end-color: var(--border);
 }
 
 .list-header h2 {
@@ -373,6 +384,12 @@ select:focus-visible,
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .workspace * {
+    transition-duration: 0s !important;
+  }
+}
+
 /* Batch mode is part of the existing list, not a second session catalog. */
 .inline-batch-toolbar {
   display: grid;
@@ -384,6 +401,9 @@ select:focus-visible,
   border-radius: 9px;
   background: var(--panel);
   font-size: 12px;
+}
+.sessions .inline-batch-toolbar {
+  margin: 0 var(--session-control-gutter) 6px;
 }
 .central-batch.inline-batch-toolbar {
   position: sticky;

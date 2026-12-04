@@ -27,7 +27,7 @@ const origin = 'http://127.0.0.1:' + server.address().port
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
 const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) })
 try {
-  for (const mode of ['central', 'local']) {
+  for (const mode of ['central']) {
     const page = await browser.newPage({
       serviceWorkers: 'block',
       permissions: ['clipboard-read', 'clipboard-write'],
@@ -1052,6 +1052,20 @@ try {
       }
       await route.fulfill({ json })
     })
+    const menu = page.getByRole('dialog', { name: '会话管理', exact: true })
+    const managementButton = (title, target = 'west') =>
+      page.getByRole('button', { name: '管理 ' + target + ' · ' + title, exact: true })
+    async function managePreference(title, target, action) {
+      await managementButton(title, target).click()
+      await menu.getByRole('button', { name: action, exact: true }).click()
+    }
+    async function showSessionList() {
+      const back = page.getByTitle('返回会话列表', { exact: true })
+      if (await back.isVisible()) await back.click()
+      await page.getByRole('complementary', { name: '会话列表', exact: true }).waitFor()
+    }
+    const sessionRow = (title) =>
+      page.locator('.thread-entry').filter({ has: page.getByText(title, { exact: true }) })
     await page.goto(origin)
     await page.getByLabel('用户名', { exact: true }).fill('fixture')
     await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture')
@@ -1063,7 +1077,10 @@ try {
     await page.getByLabel('确认新密码', { exact: true }).fill('synthetic-replacement')
     await page.getByRole('radio', { name: '仅本次浏览器会话' }).check()
     await page.getByRole('button', { name: '修改密码', exact: true }).click()
-    await page.locator('.reader-row').filter({ hasText: '项目 A' }).waitFor()
+    await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor()
+    assert.equal(await page.locator('.workspace > aside.sessions').count(), 1)
+    assert.equal(await page.locator('.workspace > main.chat > .chat-header').count(), 1)
+    assert.equal(await page.locator('.thread-row .avatar-status').count(), 3)
     const initialBanner = page.getByRole('region', { name: '待处理交互', exact: true })
     await initialBanner.getByRole('button', { name: '同意本次', exact: true }).waitFor()
     await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
@@ -1094,7 +1111,7 @@ try {
       .waitFor()
     await legacyHistory.getByRole('button', { name: '关闭操作记录', exact: true }).click()
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'light')
-    assert.equal(await page.locator('.reader-list').evaluate((node) => node.offsetWidth), 372)
+    assert.equal(await page.locator('.sessions').evaluate((node) => node.offsetWidth), 372)
     const appearance = page.getByRole('dialog', { name: '界面设置', exact: true })
     const editAppearance = () => rail.getByRole('button', { name: '界面设置', exact: true }).click()
     const saveAppearance = () => appearance.getByRole('button', { name: '保存设置', exact: true }).click()
@@ -1105,7 +1122,7 @@ try {
     await saveAppearance()
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
     assert.equal(await initialBanner.count(), 0)
-    await page.locator('.reader-row').filter({ hasText: '项目 B' }).click()
+    await page.locator('.thread-row').filter({ hasText: '项目 B' }).click()
     const inlineRequest = page.getByRole('group', { name: '待处理交互', exact: true })
     await inlineRequest.getByText('合成审批', { exact: true }).waitFor()
     assert.equal(interactionWrites.length, 0)
@@ -1125,7 +1142,7 @@ try {
       scanWrites.sort(),
       mode === 'central' ? [api + '/targets/east/scan', api + '/targets/west/scan'] : [api + '/threads/scan'],
     )
-    await page.locator('.reader-row').filter({ hasText: '项目 A' }).click()
+    await page.locator('.thread-row').filter({ hasText: '项目 A' }).click()
     await page.getByRole('heading', { name: '项目 A', exact: true }).waitFor()
     await page.evaluate(
       (link) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: link })),
@@ -1144,47 +1161,46 @@ try {
     }
 
     assert.equal(
-      await page
-        .locator('.reader-row')
-        .first()
-        .innerText()
-        .then((v) => v.split('\n')[0]),
+      await page.locator('.thread-row').first().locator('.session-title-text').innerText(),
       '项目 B',
     )
     await page.getByLabel('会话状态', { exact: true }).selectOption('attention')
-    await page.locator('.reader-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
+    await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
     await page.getByLabel('会话状态', { exact: true }).selectOption('all')
-    await page.getByLabel('会话分组').selectOption('directory')
+    await page.getByRole('button', { name: '按目录', exact: true }).click()
     await page.locator('.folder-header').first().waitFor()
     assert.equal(await page.locator('.folder-header').count(), mode === 'central' ? 2 : 1)
     await page.locator('.folder-header button').first().click()
-    await page.locator('.reader-row').filter({ hasText: '项目 B' }).waitFor({ state: 'detached' })
+    await page.locator('.thread-row').filter({ hasText: '项目 B' }).waitFor({ state: 'detached' })
     await page.locator('.folder-header button').first().click()
-    await page.getByRole('button', { name: '折叠所有目录', exact: true }).click()
-    await page.locator('.reader-entry .reader-row').first().waitFor({ state: 'detached' })
-    await page.getByRole('button', { name: '展开所有目录', exact: true }).click()
-    await page.getByLabel('会话分组').selectOption('flat')
+    await page.getByRole('button', { name: '折叠全部目录', exact: true }).click()
+    await page.locator('.thread-entry .thread-row').first().waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: '展开全部目录', exact: true }).click()
+    await page.getByRole('button', { name: '不分组', exact: true }).click()
     await page.getByRole('button', { name: /加载更多会话/ }).click()
-    await page.locator('.reader-row').filter({ hasText: '历史项目' }).waitFor()
+    await page.locator('.thread-row').filter({ hasText: '历史项目' }).waitFor()
     await page.getByLabel('工作目录', { exact: true }).selectOption('/fixture/archive')
-    await page.locator('.reader-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
+    await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
     await page.getByLabel('工作目录', { exact: true }).selectOption('')
     await page.getByLabel('会话状态', { exact: true }).selectOption('unloaded')
-    await page.locator('.reader-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
-    await page.locator('.reader-row').filter({ hasText: '历史项目' }).waitFor()
+    await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
+    await page.locator('.thread-row').filter({ hasText: '历史项目' }).waitFor()
     await page.getByLabel('会话状态', { exact: true }).selectOption('all')
     await page.setViewportSize({ width: 390, height: 800 })
-    await page.getByRole('button', { name: '会话列表', exact: true }).click()
+    await showSessionList()
     await accountMenu.click()
     await page.getByRole('menuitem', { name: '用户资料', exact: true }).click()
     await profile.getByRole('button', { name: '关闭用户资料', exact: true }).click()
-    await page.getByLabel('会话分组').selectOption('directory')
+    await page.getByRole('button', { name: '按目录', exact: true }).click()
     await page.locator('.folder-header').first().waitFor()
-    await page.getByLabel('会话分组').selectOption('flat')
+    await page.getByRole('button', { name: '不分组', exact: true }).click()
     await page.setViewportSize({ width: 1280, height: 800 })
-    await page.locator('.reader-row').filter({ hasText: '项目 A' }).click()
+    await page.locator('.thread-row').filter({ hasText: '项目 A' }).click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
-    await page.getByRole('button', { name: '快捷动作', exact: true }).click()
+    if (process.env.CODEX_RC_SCREENSHOT_DIR)
+      await page.screenshot({ path: resolve(process.env.CODEX_RC_SCREENSHOT_DIR, 'central-desktop.png') })
+    await page.getByRole('button', { name: '当前会话更多操作', exact: true }).click()
+    await menu.getByRole('button', { name: '快捷动作', exact: true }).click()
     const shortcuts = page.getByRole('dialog', { name: '会话快捷动作', exact: true })
     await shortcuts.getByLabel('筛选快捷动作').fill('最新消息')
     await shortcuts.getByRole('button', { name: /回到最新消息/ }).click()
@@ -1211,10 +1227,10 @@ try {
       .getByText(/缓存执行项|有执行活动，详情按需读取/)
       .first()
       .waitFor()
-    await page.locator('.reader-transcript').evaluate((element) => {
+    await page.locator('.transcript').evaluate((element) => {
       element.scrollTop = element.scrollHeight
     })
-    const latest = page.locator('.reader-transcript .bubble').filter({ hasText: '项目 A 最近消息' })
+    const latest = page.locator('.transcript .bubble').filter({ hasText: '项目 A 最近消息' })
     const anchorBefore = (await latest.boundingBox()).y
     await page
       .getByRole('button', { name: '加载更早消息', exact: true })
@@ -1223,7 +1239,7 @@ try {
     await page.waitForFunction(
       (y) =>
         Math.abs(
-          [...document.querySelectorAll('.reader-transcript .bubble')]
+          [...document.querySelectorAll('.transcript .bubble')]
             .find((node) => node.textContent.trim() === '项目 A 最近消息')
             ?.getBoundingClientRect().y - y,
         ) < 8,
@@ -1238,6 +1254,8 @@ try {
     await composer.press('ArrowDown')
     assert.equal(await composer.inputValue(), '测试草稿 A')
     await page.setViewportSize({ width: 390, height: 800 })
+    if (process.env.CODEX_RC_SCREENSHOT_DIR)
+      await page.screenshot({ path: resolve(process.env.CODEX_RC_SCREENSHOT_DIR, 'central-mobile.png') })
     await page.getByRole('button', { name: '上一条历史输入', exact: true }).click()
     assert.equal(await composer.inputValue(), '历史输入 A')
     await page.getByRole('button', { name: '下一条历史输入', exact: true }).click()
@@ -1254,9 +1272,7 @@ try {
         editorBounds.y + editorBounds.height <= 460,
     )
     const chatGeometry = () =>
-      page
-        .locator('.reader-transcript')
-        .evaluate(({ clientHeight, scrollTop }) => ({ clientHeight, scrollTop }))
+      page.locator('.transcript').evaluate(({ clientHeight, scrollTop }) => ({ clientHeight, scrollTop }))
     const settleLayout = () =>
       page.evaluate(
         () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
@@ -1270,29 +1286,30 @@ try {
     assert.deepEqual(await chatGeometry(), stable)
     await composer.fill('测试草稿 A')
     await page.setViewportSize({ width: 1280, height: 800 })
-    await page.locator('.reader-row').filter({ hasText: '项目 B' }).click()
+    await page.locator('.thread-row').filter({ hasText: '项目 B' }).click()
     await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
     assert.equal(await composer.inputValue(), '')
     await status.getByRole('button', { name: mode === 'central' ? /额度 5h 30%/ : /额度 5h 75%/ }).waitFor()
     await composer.fill('测试草稿 B')
-    await page.locator('.reader-row').filter({ hasText: '项目 A' }).click()
+    await page.locator('.thread-row').filter({ hasText: '项目 A' }).click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
     assert.equal(await composer.inputValue(), '测试草稿 A')
     await status.getByRole('button', { name: /额度 5h 75%/ }).waitFor()
     assert.equal(reads.filter((path) => path === aLimitPath).length, initialLimitCount)
     denyTranscript = true
-    await page.locator('.reader-row').filter({ hasText: '项目 B' }).click()
-    await page.getByText('选择会话查看最近消息', { exact: true }).waitFor()
+    await page.locator('.thread-row').filter({ hasText: '项目 B' }).click()
+    await page.getByText('你的远程工作台', { exact: true }).waitFor()
     await accountMenu.waitFor()
     assert.equal(await page.getByRole('heading', { name: '登录工作台' }).count(), 0)
     denyTranscript = false
-    await page.locator('.reader-row').filter({ hasText: '项目 A' }).click()
+    await page.locator('.thread-row').filter({ hasText: '项目 A' }).click()
     await composer.waitFor()
     assert.equal(await composer.inputValue(), '测试草稿 A')
     assert.equal(await page.getByText('历史消息 A 0', { exact: true }).count(), 0)
-    await page.getByLabel('搜索会话').fill('项目 A')
-    await page.getByRole('button', { name: '搜索', exact: true }).click()
-    await page.locator('.reader-row').filter({ hasText: '项目 B' }).waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: '搜索会话', exact: true }).click()
+    await page.getByRole('textbox', { name: '搜索会话', exact: true }).fill('项目 A')
+    await page.getByRole('textbox', { name: '搜索会话', exact: true }).press('Enter')
+    await page.locator('.thread-row').filter({ hasText: '项目 B' }).waitFor({ state: 'detached' })
     await page
       .getByRole('region', { name: '待处理交互列表' })
       .getByText(/项目 B/)
@@ -1304,21 +1321,21 @@ try {
       assert.ok(reads.includes('/api/v2/targets/west/threads/shared/transcript'))
       assert.ok(reads.includes('/api/v2/targets/west/pending'))
       omitWestPage = true
-      await page.getByLabel('搜索会话').fill('')
+      await page.getByRole('textbox', { name: '搜索会话', exact: true }).fill('')
       const reloaded = page.waitForResponse((response) => {
         const url = new URL(response.url())
         return url.pathname === '/api/v2/threads' && url.searchParams.get('search') === ''
       })
-      await page.getByRole('button', { name: '搜索', exact: true }).click()
+      await page.getByRole('textbox', { name: '搜索会话', exact: true }).press('Enter')
       await reloaded
       await page
         .getByRole('region', { name: '待处理交互列表' })
         .getByText(/项目 B/)
         .waitFor()
-      assert.equal(await page.locator('.reader-row').filter({ hasText: '项目 B' }).count(), 0)
+      assert.equal(await page.locator('.thread-row').filter({ hasText: '项目 B' }).count(), 0)
     }
-    await page.getByLabel('搜索会话').fill('')
-    await page.getByRole('button', { name: '搜索', exact: true }).click()
+    await page.getByRole('textbox', { name: '搜索会话', exact: true }).fill('')
+    await page.getByRole('textbox', { name: '搜索会话', exact: true }).press('Enter')
     await page.getByRole('button', { name: '常用提示词', exact: true }).click()
     const promptDialog = page.getByRole('dialog', { name: '常用提示词', exact: true })
     await promptDialog.getByRole('button', { name: '账号收藏', exact: true }).waitFor()
@@ -1329,19 +1346,18 @@ try {
     assert.ok(promptLibraries[0].items.includes('新账号收藏'))
     await promptDialog.getByRole('button', { name: '关闭常用提示词' }).click()
     const target = mode === 'local' ? 'local' : 'east'
-    const pin = page.getByRole('button', { name: '置顶 项目 A', exact: true })
-    await pin.click()
-    await page.getByRole('button', { name: '取消置顶 项目 A', exact: true }).waitFor()
+    await managePreference('项目 A', 'east', '置顶会话')
+    await sessionRow('项目 A').getByTitle('已置顶').waitFor()
     assert.deepEqual(preferences[target].data.pins, [a.id])
     if (mode === 'central') assert.deepEqual(preferences.west.data.pins, [])
-    await page.getByRole('button', { name: '编辑标签 项目 A', exact: true }).click()
+    await managePreference('项目 A', 'east', '编辑标签')
     await page.locator('.tag-editor-form input').first().fill('测试标签')
     await page.getByRole('button', { name: '保存', exact: true }).click()
     await page.getByRole('dialog').waitFor({ state: 'detached' })
     assert.equal(preferences[target].data.tags[0].label, '测试标签')
     await page.reload()
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
-    await page.getByRole('button', { name: '取消置顶 项目 A', exact: true }).waitFor()
+    await sessionRow('项目 A').getByTitle('已置顶').waitFor()
     await page.getByRole('button', { name: '常用提示词', exact: true }).click()
     await promptDialog.getByRole('button', { name: '新账号收藏', exact: true }).waitFor()
     await promptDialog.getByRole('button', { name: '关闭常用提示词' }).click()
@@ -1349,17 +1365,17 @@ try {
     await initialBanner.waitFor({ state: 'detached' })
 
     await page
-      .locator('.reader-entry')
+      .locator('.thread-entry')
       .filter({ hasText: '项目 A' })
       .getByRole('img', { name: '测试标签' })
       .waitFor()
     conflict = true
     const count = preferenceWrites.length
-    await page.getByRole('button', { name: '取消置顶 项目 A', exact: true }).click()
+    await managePreference('项目 A', 'east', '取消置顶')
     await page.getByText('其他设备已更新偏好，已刷新，请重新应用本次修改。', { exact: true }).waitFor()
     assert.equal(preferenceWrites.length, count + 1)
     assert.deepEqual(preferences[target].data.pins, [a.id])
-    await page.getByRole('button', { name: '批量整理', exact: true }).click()
+    await page.getByRole('button', { name: '批量管理', exact: true }).click()
     await page.getByLabel('选择会话 项目 A', { exact: true }).check()
     await page.getByLabel('批量操作').selectOption('unpin')
     await page.getByRole('button', { name: '确认（1）' }).click()
@@ -1378,22 +1394,21 @@ try {
     await page.getByRole('button', { name: '确认（1）' }).click()
     await page.getByRole('button', { name: '确认（0）' }).waitFor()
     assert.equal(preferences[target].data.tagAssignments[a2.id], undefined)
-    await page.getByRole('button', { name: '结束整理', exact: true }).click()
+    await page.getByRole('button', { name: '关闭批量管理', exact: true }).click()
     if (mode === 'central') await page.getByLabel('运行环境', { exact: true }).selectOption('east')
-    await page
-      .getByRole('button', { name: '拖动排序 项目 A', exact: true })
-      .dragTo(page.locator('.reader-entry').filter({ hasText: '辅助项目' }))
-    await page.getByLabel('排序方式').waitFor()
+    const dragHandle = page.getByRole('button', { name: '拖动排序 项目 A', exact: true })
+    await dragHandle.dragTo(sessionRow('辅助项目'), { targetPosition: { x: 30, y: 45 } })
+    await page.getByLabel('会话排序').waitFor()
     await page.waitForFunction(
-      () => document.querySelector('select[aria-label="排序方式"]').value === 'manual',
+      () => document.querySelector('select[aria-label="会话排序"]').value === 'manual',
     )
     assert.ok(
       preferences[target].data.manualOrder.indexOf(a2.id) <
         preferences[target].data.manualOrder.indexOf(a.id),
     )
-    await page.getByRole('button', { name: '上移 项目 A', exact: true }).click()
+    await dragHandle.press('ArrowUp')
     await page.waitForFunction(() => {
-      const rows = [...document.querySelectorAll('.reader-entry')].map((item) => item.textContent)
+      const rows = [...document.querySelectorAll('.thread-entry')].map((item) => item.textContent)
       return (
         rows.findIndex((text) => text.includes('项目 A')) <
         rows.findIndex((text) => text.includes('辅助项目'))
@@ -1403,9 +1418,10 @@ try {
     await page.reload()
     await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
     await initialBanner.waitFor({ state: 'detached' })
-    await page.getByRole('button', { name: '置顶 项目 A', exact: true }).waitFor()
+    await sessionRow('项目 A').waitFor()
+    await sessionRow('项目 A').getByTitle('已置顶').waitFor({ state: 'detached' })
     await page.getByLabel('会话状态', { exact: true }).selectOption('unread')
-    const unreadA = page.locator('.reader-row').filter({ hasText: '项目 A' })
+    const unreadA = page.locator('.thread-row').filter({ hasText: '项目 A' })
     await unreadA.click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
     await unreadA.waitFor({ state: 'detached' })
@@ -1420,10 +1436,10 @@ try {
       const refresh = page.waitForResponse(
         (response) => new URL(response.url()).pathname === '/api/v2/threads',
       )
-      await page.getByRole('button', { name: '搜索', exact: true }).click()
+      await page.getByRole('button', { name: '扫描会话', exact: true }).click()
       await refresh
       await page.getByText('会话暂不可用', { exact: true }).waitFor()
-      await page.locator('.reader-row').filter({ hasText: '项目 A' }).waitFor()
+      await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor()
     }
     assert.ok(
       writes.every(
@@ -1433,19 +1449,19 @@ try {
       ),
     )
     await page.getByLabel('会话状态', { exact: true }).selectOption('all')
-    await page.locator('.reader-row').filter({ hasText: '项目 A' }).click()
+    await page.locator('.thread-row').filter({ hasText: '项目 A' }).click()
     const sendButton = page.getByRole('button', { name: '发送', exact: true })
     await page.getByLabel('会话消息输入').fill('合成发送测试')
     await sendButton.click()
     await page.getByText('合成发送测试', { exact: true }).waitFor()
     assert.equal(commandWrites.length, 1)
     assert.equal(commandWrites[0].body.expectedTurnId, null)
-    await page.getByRole('button', { name: '停止', exact: true }).waitFor()
+    await page.getByRole('button', { name: '■ 停止', exact: true }).waitFor()
     await page.getByLabel('已运行时长', { exact: true }).waitFor()
     assert.match(await page.getByLabel('已运行时长', { exact: true }).innerText(), /^3m \d+s$/)
     page.once('dialog', (dialog) => dialog.accept())
-    await page.getByRole('button', { name: '停止', exact: true }).click()
-    await page.getByRole('button', { name: '停止', exact: true }).waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: '■ 停止', exact: true }).click()
+    await page.getByRole('button', { name: '■ 停止', exact: true }).waitFor({ state: 'detached' })
     assert.equal(commandWrites.length, 2)
     assert.equal(commandWrites[1].body.expectedTurnId, 'fixture-active')
     loseNext = true
@@ -1473,7 +1489,7 @@ try {
     assert.equal(commandWrites.length, 4)
     assert.equal(await page.getByText('合成拒绝恢复草稿', { exact: true }).count(), 0)
 
-    const queueToggle = page.getByRole('button', { name: /队列 ↑/ })
+    const queueToggle = page.getByRole('button', { name: '队列', exact: true })
     await queueToggle.click()
     const queue = page.getByRole('dialog', { name: '原生消息队列' })
     await queue.getByText('合成原生队列', { exact: true }).waitFor()
@@ -1536,7 +1552,7 @@ try {
     assert.ok(commandWrites.at(-1).body.images[0].startsWith('data:image/png;base64,'))
     loseNext = true
     page.once('dialog', (dialog) => dialog.accept())
-    await page.getByRole('button', { name: '停止', exact: true }).click()
+    await page.getByRole('button', { name: '■ 停止', exact: true }).click()
     await page.getByRole('button', { name: '核对操作', exact: true }).waitFor()
     const unknown = commandRecords.at(-1)
     assert.equal(unknown.state, 'unknown')
@@ -1642,7 +1658,7 @@ try {
       westUnavailable = omitWestPage = false
       versions.west.revision++
       publish()
-      await page.locator('.reader-entry .reader-row').filter({ hasText: '项目 B' }).waitFor()
+      await page.locator('.thread-entry .thread-row').filter({ hasText: '项目 B' }).waitFor()
     }
     const createControl = page.getByRole('button', { name: '新建会话', exact: true })
     const directoryDialog = page.getByRole('dialog', { name: '新建会话', exact: true })
@@ -1709,7 +1725,7 @@ try {
     await page
       .getByRole('button', { name: mode === 'local' ? '加载更多会话' : '加载更多会话 · west', exact: true })
       .click()
-    await page.locator('.reader-entry .reader-row').filter({ hasText: '历史项目' }).click()
+    await page.locator('.thread-entry .thread-row').filter({ hasText: '历史项目' }).click()
     const restore = page.getByRole('button', { name: '恢复会话', exact: true })
     await restore.waitFor()
     assert.equal(lifecycleWrites.length, 2)
@@ -1719,7 +1735,7 @@ try {
     assert.equal(lifecycleWrites.length, 3)
     assert.ok(lifecycleWrites[2].path.endsWith('/older-id/resume'))
 
-    await page.getByRole('button', { name: '会话详情', exact: true }).click()
+    await page.getByRole('button', { name: '详情', exact: true }).click()
     const details = page.getByRole('dialog', { name: '会话详情', exact: true })
     await details.getByText('合成任务目标', { exact: true }).waitFor()
     await details.getByText(/合成子会话/).waitFor()
@@ -1748,16 +1764,10 @@ try {
     await historyDialog.waitFor({ state: 'detached' })
     await page.getByRole('button', { name: '关闭消息查找', exact: true }).click()
 
-    const menu = page.getByRole('dialog', { name: '会话管理', exact: true })
-    const managementButton = (title) =>
-      page.getByRole('button', {
-        name: '管理 ' + (mode === 'central' ? 'west · ' : '') + title,
-        exact: true,
-      })
-    await page.getByRole('button', { name: '置顶 空白会话 1', exact: true }).click()
-    await page.getByRole('button', { name: '取消置顶 空白会话 1', exact: true }).waitFor()
+    await managePreference('空白会话 1', 'west', '置顶会话')
+    await sessionRow('空白会话 1').getByTitle('已置顶').waitFor()
     await page.setViewportSize({ width: 390, height: 760 })
-    await page.getByRole('button', { name: '会话列表', exact: true }).click()
+    await showSessionList()
     await managementButton('空白会话 1').click()
     const bounds = await menu.boundingBox()
     assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390)
@@ -1782,9 +1792,9 @@ try {
     const archive = page.getByRole('dialog', { name: '归档会话', exact: true })
     await archive.getByRole('button', { name: '归档会话', exact: true }).click()
     await managementButton('合成重命名').waitFor({ state: 'detached' })
-    await page.getByRole('button', { name: '对话', exact: true }).click()
+    await sessionRow('历史项目').locator('.thread-row').click()
     await page.getByRole('heading', { name: '历史项目', exact: true }).waitFor()
-    await page.getByRole('button', { name: '会话列表', exact: true }).click()
+    await showSessionList()
     await page.getByLabel('会话状态', { exact: true }).selectOption('archived')
     await managementButton('合成重命名').click()
     assert.equal(await menu.getByRole('button', { name: '复制终端恢复命令', exact: true }).count(), 0)
@@ -1793,9 +1803,9 @@ try {
     await unarchive.getByRole('button', { name: '恢复归档', exact: true }).click()
     await managementButton('合成重命名').waitFor({ state: 'detached' })
     await page.getByLabel('会话状态', { exact: true }).selectOption('all')
-    await page.getByRole('button', { name: '取消置顶 合成重命名', exact: true }).waitFor()
-    await page.locator('.reader-entry .reader-row').filter({ hasText: '合成重命名' }).click()
-    await page.getByRole('button', { name: '管理当前会话', exact: true }).click()
+    await sessionRow('合成重命名').getByTitle('已置顶').waitFor()
+    await page.locator('.thread-entry .thread-row').filter({ hasText: '合成重命名' }).click()
+    await page.getByRole('button', { name: '当前会话更多操作', exact: true }).click()
     await menu.getByRole('button', { name: '永久删除', exact: true }).click()
     const remove = page.getByRole('dialog', { name: '永久删除会话', exact: true })
     await remove.getByRole('button', { name: '确认删除', exact: true }).waitFor()
@@ -1807,8 +1817,8 @@ try {
     await menu.getByRole('button', { name: '永久删除', exact: true }).click()
     await remove.getByRole('button', { name: '确认删除', exact: true }).click()
     await managementButton('合成重命名').waitFor({ state: 'detached' })
-    await page.getByRole('button', { name: '对话', exact: true }).click()
-    await page.getByText('选择会话查看最近消息', { exact: true }).waitFor()
+    await page.locator('.workspace.mobile-chat').waitFor({ state: 'detached' })
+    await page.getByRole('complementary', { name: '会话列表', exact: true }).waitFor()
     assert.deepEqual(
       lifecycleWrites.slice(3).map((item) => item.action),
       ['rename', 'archive', 'unarchive', 'delete'],
@@ -1831,12 +1841,12 @@ try {
     state.revision++
     versions.west.revision++
     publish()
-    await page.locator('.reader-entry .reader-row').filter({ hasText: '批量成功' }).waitFor()
-    await page.getByRole('button', { name: '批量整理', exact: true }).click()
+    await page.locator('.thread-entry .thread-row').filter({ hasText: '批量成功' }).waitFor()
+    await page.getByRole('button', { name: '批量管理', exact: true }).click()
     const batchAction = page.getByLabel('批量操作', { exact: true })
     await batchAction.selectOption('archive')
     const resultRegion = page.getByRole('region', { name: '批量操作结果', exact: true })
-    assert.equal(await page.locator('.reader-entry input:checked').count(), 0)
+    assert.equal(await page.locator('.thread-entry input:checked').count(), 0)
     for (const [, title] of fixtures) await page.getByLabel('选择会话 ' + title, { exact: true }).check()
     if (mode === 'central')
       assert.equal(await page.getByLabel('选择会话 项目 A', { exact: true }).isEnabled(), false)
@@ -1916,7 +1926,7 @@ try {
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
     if (mode === 'central') {
       await page.getByText('尚未登记运行环境', { exact: true }).waitFor()
-      assert.equal(await page.locator('.reader-entry').count(), 0)
+      assert.equal(await page.locator('.thread-entry').count(), 0)
     } else {
       await page.getByRole('button', { name: '编辑标签 项目 A', exact: true }).waitFor()
       assert.equal(await page.getByRole('img', { name: '测试标签' }).count(), 0)

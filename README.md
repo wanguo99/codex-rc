@@ -22,7 +22,7 @@ Codex RC（Remote Control）是一个面向 Linux 的自托管 Codex CLI Web 远
 
 ## 下一阶段开发规划
 
-Local 和 Central 的普通构建统一使用同一个工作台。两种模式共用会话列表、聊天、输入、审批与问答、设置、会话管理及操作核对。Central 同时提供授权运行环境、SSH 连接、最近 Web 身份确认及平台管理。Local 保留本机直连、Token 和 SSH 认证能力。
+Local 和 Central 的工作台沿用已验收的 Local 界面。两种模式共用页面布局、会话行、列表工具、聊天页头和管理菜单，以及输入、消息与人工交互组件。Central 按授权环境隔离会话、草稿和操作，提供 SSH 连接、近期 Web 身份确认及平台管理。Local 保留本机直连、Token 和 SSH 认证能力。
 
 设计、逐阶段验收及回退记录见 [前端统一架构实施计划](docs/frontend-unification-plan.md) 和 [阶段验证](docs/frontend-unification-progress.md)。正式发布按最终候选单独验收。
 

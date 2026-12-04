@@ -34,7 +34,7 @@ import { ApiError, confirmReadConnection, READ_CONNECTION_LOST, READ_CONNECTION_
 import { filterAndSortRows, sections, sectionKey, type Filter, type Section } from '../domain/catalog'
 import { compareDirectories, SORT_OPTIONS, type SortMode } from '../sessionSorting'
 import GroupHeader from '../GroupHeader.vue'
-import TagDots from '../TagDots.vue'
+import SessionRow from '../SessionRow.vue'
 import TagEditor from '../TagEditor.vue'
 import { editTags, tagsFor, matchesTag, type SessionTag } from '../sessionTags'
 import { useScopedPreferences } from './preferencesStore'
@@ -54,7 +54,6 @@ import LifecycleDialog from '../LifecycleDialog.vue'
 import SessionManagement from './SessionManagement.vue'
 import { terminalResumeCommand } from '../terminalResume'
 import { copyText } from '../markdown'
-import MoreDots from '../MoreDots.vue'
 import ThreadDetails from '../ThreadDetails.vue'
 import MessageSearchPanel from '../MessageSearchPanel.vue'
 import HistorySearchPanel from '../HistorySearchPanel.vue'
@@ -71,6 +70,12 @@ import type { Appearance } from '../appearance'
 import QuickActions from '../QuickActions.vue'
 import type { QuickActionId } from '../quickActions'
 import { interruptShortcut } from '../interruptShortcut'
+import { project, initials, statusText } from './sessionPresentation'
+import type { ThreadSummary } from '../domain/session'
+import WorkspaceFrame from './WorkspaceFrame.vue'
+import WorkspaceListActions from './WorkspaceListActions.vue'
+import WorkspaceListHeader from './WorkspaceListHeader.vue'
+import WorkspaceChatHeader from './WorkspaceChatHeader.vue'
 
 const props = defineProps<{
   adapter: WorkspaceReader
@@ -91,15 +96,23 @@ function saveWorkspaceAppearance(value: Appearance) {
   appearance.value = value
   appearanceOpen.value = false
 }
-const narrow = window.matchMedia('(max-width: 640px)')
+const narrow = window.matchMedia('(max-width: 760px)')
 const mobile = ref(narrow.matches)
 const mobileChat = ref(false)
+const mobileRailOpen = ref(false)
+const chatHeader = ref<InstanceType<typeof WorkspaceChatHeader> | null>(null)
+const listHeader = ref<InstanceType<typeof WorkspaceListHeader> | null>(null)
+const listSearchInput = ref<HTMLInputElement | null>(null)
+const listSearchOpen = ref(false)
+const listSearchVisible = computed(() => listSearchOpen.value || !!search.value || !!query.value)
+const connected = computed(() => environments.value.some((env) => env.connection === 'online'))
 const usableHeight = ref(0)
 const usableTop = ref(0)
 let requestedNotification: SessionLink | null = null
 let viewportFrame = 0
 function updateViewport() {
   mobile.value = narrow.matches
+  if (!mobile.value) mobileRailOpen.value = false
   if (viewportFrame) return
   viewportFrame = requestAnimationFrame(() => {
     viewportFrame = 0
@@ -108,6 +121,27 @@ function updateViewport() {
     usableHeight.value = mobile.value && fit ? Math.round(viewport.height) : 0
     usableTop.value = mobile.value && fit ? Math.max(0, Math.round(viewport.offsetTop)) : 0
   })
+}
+function toggleRail() {
+  if (!mobile.value) appearance.value.railExpanded = !appearance.value.railExpanded
+  else if (mobileRailOpen.value) closeRail()
+  else mobileRailOpen.value = true
+}
+function closeRail() {
+  if (!mobileRailOpen.value) return
+  mobileRailOpen.value = false
+  void nextTick(() => listHeader.value?.focusRail())
+}
+function toggleListSearch() {
+  if (listSearchVisible.value) {
+    search.value = ''
+    listSearchOpen.value = false
+    submitSearch()
+    void nextTick(() => listHeader.value?.focusSearch())
+  } else {
+    listSearchOpen.value = true
+    void nextTick(() => listSearchInput.value?.focus({ preventScroll: true }))
+  }
 }
 function showEnvironment(target: string) {
   filter.value = 'all'
@@ -124,6 +158,7 @@ function openNotification(link: SessionLink) {
 }
 defineExpose({ refresh, showEnvironment, openNotification })
 function navigate(action: RailAction) {
+  closeRail()
   switch (action) {
     case 'sessions':
       filter.value = 'all'
@@ -217,7 +252,10 @@ const batchOutcome = ref<{
   scope: EnvironmentScope
   items: (LifecycleBatchResult & { title: string })[]
 } | null>(null)
-const dragged = ref<SessionRef | null>(null)
+const drag = ref<{ source: Row; pointer: number; target?: Row; after: boolean } | null>(null)
+let searchTimer = 0
+let toastTimer = 0
+const toast = ref('')
 const editor = ref<{ row: SessionRef; version: string } | null>(null)
 const preferenceError = ref('')
 const archived = computed(() => filter.value === 'archived')
@@ -239,7 +277,6 @@ const detailRef = ref<SessionRef | null>(null)
 const historySearchRef = ref<SessionRef | null>(null)
 const messageSearchOpen = ref(false)
 const shortcutsOpen = ref(false)
-const shortcutTrigger = ref<HTMLButtonElement | null>(null)
 const messageQuery = ref('')
 const messageMatch = ref('')
 const messageMatches = computed(() => findMessages(transcript.value?.turns ?? [], messageQuery.value))
@@ -601,7 +638,7 @@ function composerKey(event: KeyboardEvent) {
   }
 }
 function stopShortcut(event: KeyboardEvent) {
-  if (messageSearchOpen.value || !canInterrupt.value || !interruptShortcut(event, '.reader-chat')) return
+  if (messageSearchOpen.value || !canInterrupt.value || !interruptShortcut(event, '.chat')) return
   event.preventDefault()
   stop()
 }
@@ -746,18 +783,54 @@ function openManagement(row: Row, event: MouseEvent | HTMLElement | null) {
   managementError.value = ''
   managementNotice.value = ''
 }
-function closeManagement() {
+function editManagedPreference(action: 'pin' | 'tags' | 'shortcuts') {
+  const row = managedRow.value
+  if (!row) return
+  if (action === 'pin') {
+    togglePin(row)
+    closeManagement()
+  } else {
+    closeManagement(false)
+    if (action === 'tags') openTags(row)
+    else shortcutsOpen.value = true
+  }
+}
+function closeShortcuts() {
+  shortcutsOpen.value = false
+  void nextTick(() => chatHeader.value?.menuButton()?.focus({ preventScroll: true }))
+}
+function closeManagement(restoreFocus = true) {
   management.value = null
   managementAction.value = null
   managementError.value = ''
   managementNotice.value = ''
   const focus = managementFocus
   managementFocus = null
-  void nextTick(() => focus?.isConnected && focus.focus({ preventScroll: true }))
+  if (restoreFocus) void nextTick(() => focus?.isConnected && focus.focus({ preventScroll: true }))
 }
 watch(managedRow, (row) => {
   if (!row && management.value) closeManagement()
 })
+async function copyCurrentId() {
+  const row = current.value
+  if (!row || !lifecycleScopeAvailable(row)) return
+  const isCurrent = () =>
+    !!current.value && rowKey(current.value) === rowKey(row) && lifecycleScopeAvailable(row)
+  try {
+    if (!(await verified(AbortSignal.timeout(12000))) || !isCurrent()) return
+    const copied = await copyText(row.threadId)
+    if (!isCurrent()) return
+    if (!copied) {
+      window.prompt('请手动复制会话 ID', row.threadId)
+      return
+    }
+    clearTimeout(toastTimer)
+    toast.value = '已复制会话 ID'
+    toastTimer = window.setTimeout(() => (toast.value = ''), 2400)
+  } catch (error) {
+    if (isCurrent()) toast.value = (error as Error).message
+  }
+}
 async function copyManaged(resume: boolean) {
   const entry = management.value
   if (!entry || managementCopying.value) return
@@ -1097,7 +1170,7 @@ function siblingsOf(row: Row) {
     ) ?? []
   )
 }
-async function reorder(row: Row, target: Row) {
+async function reorder(row: Row, target: Row, after?: boolean) {
   if (!reorderable(row) || scopeKey(row) !== scopeKey(target)) return
   const siblings = siblingsOf(row)
   const from = siblings.findIndex((candidate) => rowKey(candidate) === rowKey(row))
@@ -1105,7 +1178,8 @@ async function reorder(row: Row, target: Row) {
   if (from < 0 || to < 0 || from === to) return
   const order = siblings.map((candidate) => candidate.threadId)
   order.splice(from, 1)
-  order.splice(to, 0, row.threadId)
+  const destination = after === undefined ? to : order.indexOf(target.threadId) + Number(after)
+  order.splice(destination, 0, row.threadId)
   if (
     await changePreference(row, (data) => {
       data.manualOrder = [...order, ...data.manualOrder.filter((id) => !order.includes(id))]
@@ -1119,21 +1193,45 @@ function move(row: Row, offset: number) {
   if (index < 0 || !siblings[index + offset]) return
   void reorder(row, siblings[index + offset])
 }
-function dragStart(row: Row, event: DragEvent) {
-  if (!reorderable(row)) {
-    event.preventDefault()
-    return
-  }
-  dragged.value = row
-  if (event.dataTransfer) {
-    event.dataTransfer.effectAllowed = 'move'
-    event.dataTransfer.setData('text/plain', 'Codex RC session')
-  }
+function startDrag(row: Row, event: PointerEvent) {
+  if (!event.isPrimary || event.button !== 0 || drag.value || !reorderable(row)) return
+  const handle = event.currentTarget as HTMLElement
+  handle.setPointerCapture(event.pointerId)
+  drag.value = { source: row, pointer: event.pointerId, after: false }
 }
-function dropOrder(target: Row) {
-  const source = dragged.value && currentRow(dragged.value)
-  dragged.value = null
-  if (source) void reorder(source, target)
+function moveDrag(event: PointerEvent) {
+  const state = drag.value
+  if (!state || state.pointer !== event.pointerId) return
+  const entry = document
+    .elementFromPoint(event.clientX, event.clientY)
+    ?.closest<HTMLElement>('.thread-entry[data-session-key]')
+  state.target = siblingsOf(state.source).find(
+    (row) => rowKey(row) !== rowKey(state.source) && rowKey(row) === entry?.dataset.sessionKey,
+  )
+  if (entry && state.target) {
+    const bounds = entry.getBoundingClientRect()
+    state.after = event.clientY > bounds.top + bounds.height / 2
+  }
+  const bounds = list.value?.getBoundingClientRect()
+  if (bounds && event.clientY < bounds.top + 24) list.value?.scrollBy(0, -14)
+  else if (bounds && event.clientY > bounds.bottom - 24) list.value?.scrollBy(0, 14)
+}
+function endDrag(event: PointerEvent, cancel = false) {
+  const state = drag.value
+  if (!state || state.pointer !== event.pointerId) return
+  drag.value = null
+  const row = currentRow(state.source)
+  if (row && !cancel && state.target) void reorder(row, state.target, state.after)
+}
+async function lookupRowTime(thread: ThreadSummary) {
+  return thread.lastMessageAt ?? null
+}
+function rowIsUnread(row: Row) {
+  return !!row.thread.lastAgentVersion && prefs.data(row).seen[row.threadId] !== row.thread.lastAgentVersion
+}
+function openRowInteraction(row: Row) {
+  const item = visiblePending.value.find((item) => rowKey(item) === rowKey(row))
+  if (item) chooseInteraction(item)
 }
 function inputTime(row: (typeof refs.value)[number]) {
   return (
@@ -1223,10 +1321,18 @@ const pageable = computed(() =>
       : [],
   ),
 )
-function submitSearch() {
-  query.value = search.value.trim()
-  schedule()
+function clearSearch() {
+  search.value = ''
+  submitSearch()
 }
+function submitSearch() {
+  clearTimeout(searchTimer)
+  query.value = search.value.trim()
+}
+watch(search, () => {
+  clearTimeout(searchTimer)
+  searchTimer = window.setTimeout(submitSearch, 300)
+})
 function loadMore(page: CatalogPage) {
   if (refreshScope || !page.nextCursor) return
   const key = scopeKey(page)
@@ -1257,7 +1363,7 @@ watch([filter, targetFilter, query, tagFilter, directoryFilter], () => {
   batchOutcome.value = null
 })
 watch([filter, targetFilter, query, tagFilter, directoryFilter, view, batchMode], () => {
-  dragged.value = null
+  drag.value = null
 })
 watch(batchMode, () => {
   batch.value.clear()
@@ -1325,7 +1431,7 @@ function executeShortcut(id: QuickActionId) {
     case 'manageSession':
     case 'copyId':
     case 'resume':
-      openManagement(row, shortcutTrigger.value)
+      openManagement(row, chatHeader.value?.menuButton() ?? null)
       if (id !== 'manageSession') void copyManaged(id === 'resume')
       break
   }
@@ -1394,6 +1500,10 @@ const visiblePending = computed(() =>
     })),
   ),
 )
+const pendingOutsideList = computed(() => {
+  const visible = new Set(visibleRows.value.map(rowKey))
+  return visiblePending.value.filter((item) => !visible.has(rowKey(item)))
+})
 const interactionSelection = ref<{ scope: SessionRef; automatic: boolean } | null>(null)
 const presented = reactive(new Set<string>())
 const inlineTarget = ref<HTMLElement | null>(null)
@@ -1843,46 +1953,35 @@ onBeforeUnmount(() => {
   reader.reset()
   unsubscribe?.()
   clearTimeout(refreshTimer)
+  clearTimeout(searchTimer)
+  clearTimeout(toastTimer)
   clearInterval(interval)
 })
 </script>
 <template>
-  <main
+  <WorkspaceFrame
     class="unified-reader"
     :inert="shellModal"
+    :list-width="appearance.width"
+    :rail-expanded="appearance.railExpanded"
+    :mobile="mobile"
+    :mobile-chat="mobileChat"
+    :mobile-rail-open="mobileRailOpen"
+    :content-inactive="lifecycleModal || toolsOpen || !!editor || shortcutsOpen"
     :style="{
-      '--reader-list-width': appearance.width + 'px',
-      '--reader-height': usableHeight ? usableHeight + 'px' : '100dvh',
-      '--reader-top': usableTop + 'px',
+      '--app-height': usableHeight ? usableHeight + 'px' : '100dvh',
+      '--app-top': usableTop + 'px',
     }"
+    @close-rail="closeRail"
   >
-    <header v-if="mobile" class="reader-app-header" :inert="lifecycleModal || toolsOpen">
-      <strong>Codex RC</strong>
-      <slot name="account" variant="header" :expanded="false" />
-      <button class="outline" @click="mobileChat = !mobileChat">
-        {{ mobileChat ? '会话列表' : '对话' }}
-      </button>
-      <button
-        v-if="createTargets.length"
-        class="outline"
-        :disabled="lifecycleBusy || batchBusy"
-        @click="creationOpen = true"
-      >
-        新建会话
-      </button>
-      <button v-if="operationTargets.length" class="outline" @click="openOperationHistory">近期操作</button>
-      <button class="outline" aria-label="通知设置" @click="navigate('notifications')">通知</button>
-      <button class="outline" aria-label="界面设置" @click="navigate('appearance')">设置</button>
-    </header>
-    <p v-if="recovering" class="muted reader-recovery" role="status">连接异常，正在自动重连…</p>
-    <div class="reader-columns" :class="{ 'reader-has-rail': !mobile }" :inert="lifecycleModal || toolsOpen">
+    <template #rail>
       <ToolRail
-        v-if="!mobile"
-        :expanded="appearance.railExpanded"
-        :drawer="false"
-        :mobile="false"
+        :inert="lifecycleModal || toolsOpen"
+        :expanded="mobile ? mobileRailOpen : appearance.railExpanded"
+        :drawer="mobile && mobileRailOpen"
+        :mobile="mobile"
         :attention-count="visiblePending.length"
-        :connected="environments.some((env) => env.connection === 'online')"
+        :connected="connected && !recovering"
         :recovering="recovering || (refreshing && !environmentLoaded)"
         :can-create="!!createTargets.length"
         :can-devices="canDevices"
@@ -1890,144 +1989,167 @@ onBeforeUnmount(() => {
         :preference-notice="''"
         :attention-active="filter === 'attention'"
         :show-operations="!!operationTargets.length"
-        @toggle="appearance.railExpanded = !appearance.railExpanded"
+        @toggle="toggleRail"
         @action="navigate"
       >
-        <template #account
-          ><slot name="account" variant="rail" :expanded="appearance.railExpanded"
-        /></template>
+        <template #account>
+          <slot name="account" variant="rail" :expanded="mobile ? mobileRailOpen : appearance.railExpanded" />
+        </template>
       </ToolRail>
-      <aside v-show="!mobile || !mobileChat" ref="list" class="reader-list">
-        <form @submit.prevent="submitSearch">
-          <input v-model="search" aria-label="搜索会话" placeholder="搜索会话" /><button class="outline">
-            搜索
-          </button>
-          <button
-            type="button"
-            class="outline"
-            :disabled="scanning || (archived ? refreshing : !scanScopes.length)"
-            @click="scan"
-          >
-            {{ archived ? '刷新历史' : '扫描会话' }}
-          </button>
-        </form>
-        <p v-if="scanNotice && !archived" class="muted" role="status">{{ scanNotice }}</p>
-        <div class="reader-filters">
-          <select v-model="filter" aria-label="会话状态">
-            <option value="all">全部会话</option>
-            <option value="attention">待交互</option>
-            <option value="active">运行中</option>
-            <option value="idle">空闲</option>
-            <option value="unloaded">未加载</option>
-            <option value="attached">已连接</option>
-            <option value="pinned">已置顶</option>
-            <option value="unread">未读</option>
-            <option value="error">异常</option>
-            <option value="source-cli">CLI</option>
-            <option value="source-other">其他来源</option>
-            <option value="archived">已归档</option>
-          </select>
-          <select v-model="view" aria-label="会话分组">
-            <option value="flat">不分组</option>
-            <option value="directory">按目录</option>
-          </select>
-          <select v-model="sort" aria-label="排序方式">
-            <option
-              v-for="option in SORT_OPTIONS.filter((o) => o.id !== 'manual' || selectedEnvironment)"
-              :key="option.id"
-              :value="option.id"
-            >
-              {{ option.label }}
-            </option>
-          </select>
-          <select v-if="adapter.environmentLabels" v-model="targetFilter" aria-label="运行环境">
-            <option value="">全部环境</option>
-            <option v-for="env in environments" :key="env.target" :value="env.target">{{ env.label }}</option>
-          </select>
-          <select v-model="directoryFilter" aria-label="工作目录">
-            <option value="">全部目录</option>
-            <option v-for="directory in directories" :key="directory" :value="directory">
-              {{ directory }}
-            </option>
-          </select>
-          <select v-model="tagFilter" aria-label="标签筛选">
-            <option value="">全部标签</option>
-            <option value="untagged">无标签</option>
-            <option v-for="tag in tagOptions" :key="tag.id" :value="tag.id">{{ tag.label }}</option>
-          </select>
-          <button
-            class="outline"
-            :aria-pressed="batchMode"
-            :disabled="batchBusy || lifecycleBusy"
-            @click="batchMode = !batchMode"
-          >
-            {{ batchMode ? '结束整理' : '批量整理' }}
-          </button>
-        </div>
+    </template>
+    <template #sessions>
+      <WorkspaceListHeader
+        ref="listHeader"
+        :title="
+          filter === 'attention'
+            ? '待处理中心'
+            : filter === 'archived'
+              ? '归档会话'
+              : filter === 'unloaded'
+                ? '未加载会话'
+                : '会话'
+        "
+        :mobile="mobile"
+        :rail-open="mobileRailOpen"
+        :search-open="listSearchVisible"
+        :connected="connected"
+        :recovering="recovering"
+        :connection-title="
+          recovering ? '后台自动重连中' : connected ? 'Codex 后台已连接' : 'Codex 后台未连接'
+        "
+        :scan-title="archived ? '刷新历史会话' : '扫描当前用户的活动及已保存会话'"
+        :scan-label="archived ? '刷新历史' : scanning ? '扫描中' : '扫描会话'"
+        :scanning="scanning || (archived && refreshing)"
+        :scan-disabled="scanning || (archived ? refreshing : !scanScopes.length)"
+        @open-rail="mobileRailOpen = true"
+        @toggle-search="toggleListSearch"
+        @scan="scan"
+      >
+        <template #account><slot name="account" variant="header" :expanded="false" /></template>
+      </WorkspaceListHeader>
+      <form
+        v-if="listSearchVisible"
+        class="search"
+        @submit.prevent="submitSearch"
+        @keydown.esc.stop.prevent="toggleListSearch"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="6.5" />
+          <path d="m15 15 5 5" />
+        </svg>
+        <input
+          ref="listSearchInput"
+          v-model="search"
+          aria-label="搜索会话"
+          placeholder="搜索会话、工作目录或消息"
+        />
+        <button v-if="search" type="button" title="清空搜索" @click="clearSearch">×</button>
+      </form>
+      <p v-if="recovering" class="scan-notice failed" role="status">连接异常，正在自动重连…</p>
+      <p v-if="scanNotice && !archived" class="scan-notice" role="status">{{ scanNotice }}</p>
+      <div v-if="adapter.environmentLabels" class="session-filters central-environment-filter">
+        <select v-model="targetFilter" aria-label="运行环境">
+          <option value="">全部环境</option>
+          <option v-for="env in environments" :key="env.target" :value="env.target">{{ env.label }}</option>
+        </select>
+      </div>
+      <div class="session-filters" role="group" aria-label="会话筛选">
+        <select v-model="filter" aria-label="会话状态">
+          <option value="all">全部会话</option>
+          <option value="attention">待交互</option>
+          <option value="active">运行中</option>
+          <option value="idle">空闲</option>
+          <option value="unloaded">未加载</option>
+          <option value="attached">已连接</option>
+          <option value="pinned">已置顶</option>
+          <option value="unread">未读</option>
+          <option value="error">异常</option>
+          <option value="source-cli">CLI</option>
+          <option value="source-other">其他来源</option>
+          <option value="archived">已归档</option>
+        </select>
+        <select v-model="directoryFilter" aria-label="工作目录">
+          <option value="">全部目录</option>
+          <option v-for="directory in directories" :key="directory" :value="directory">
+            {{ directory }}
+          </option>
+        </select>
+        <select v-model="tagFilter" aria-label="标签筛选">
+          <option value="">全部标签</option>
+          <option value="untagged">无标签</option>
+          <option v-for="tag in tagOptions" :key="tag.id" :value="tag.id">{{ tag.label }}</option>
+        </select>
+      </div>
+      <WorkspaceListActions
+        can-batch
+        :batch-open="batchMode"
+        :batch-busy="batchBusy || lifecycleBusy"
+        :layout="view"
+        :sort="sort"
+        :sort-options="SORT_OPTIONS.filter((option) => option.id !== 'manual' || selectedEnvironment)"
+        :foldable="view === 'directory' && !!groups.length"
+        :folded="allFolded"
+        @batch="batchMode = !batchMode"
+        @layout="view = $event"
+        @sort="sort = ($event.target as HTMLSelectElement).value as SortMode"
+        @fold="toggleAllSections"
+      />
+      <div v-if="batchMode" class="session-filters">
+        <select v-model="batchAction" aria-label="批量操作" :disabled="batchBusy">
+          <option v-if="manageThreads && !archived" value="archive">归档</option>
+          <option v-if="manageThreads && archived" value="unarchive">恢复归档</option>
+          <option v-if="deleteThreads" value="delete">永久删除</option>
+          <option value="pin">置顶</option>
+          <option value="unpin">取消置顶</option>
+          <option value="seen">标记已读</option>
+          <option value="tag-add">添加标签</option>
+          <option value="tag-remove">移除标签</option>
+        </select>
+        <select v-if="needsBatchTag" v-model="batchTag" aria-label="批量标签">
+          <option value="">选择标签</option>
+          <option v-for="tag in availableBatchTags" :key="tag.id" :value="tag.id">{{ tag.label }}</option>
+        </select>
         <button
-          v-if="view === 'directory' && groups.length"
-          type="button"
           class="outline"
-          @click="toggleAllSections"
+          :class="{ 'danger-text': batchAction === 'delete' }"
+          :disabled="cannotCommitBatch"
+          @click="commitBatch"
         >
-          {{ allFolded ? '展开所有目录' : '折叠所有目录' }}
+          {{
+            isLifecycleBatch(batchAction)
+              ? `确认${lifecycleBatchLabels[batchAction]} ${batchRows.length} 项`
+              : `确认（${batchRows.length}）`
+          }}
         </button>
-        <div v-if="batchMode" class="reader-filters">
-          <select v-model="batchAction" aria-label="批量操作" :disabled="batchBusy">
-            <option v-if="manageThreads && !archived" value="archive">归档</option>
-            <option v-if="manageThreads && archived" value="unarchive">恢复归档</option>
-            <option v-if="deleteThreads" value="delete">永久删除</option>
-            <option value="pin">置顶</option>
-            <option value="unpin">取消置顶</option>
-            <option value="seen">标记已读</option>
-            <option value="tag-add">添加标签</option>
-            <option value="tag-remove">移除标签</option>
-          </select>
-          <select v-if="needsBatchTag" v-model="batchTag" aria-label="批量标签">
-            <option value="">选择标签</option>
-            <option v-for="tag in availableBatchTags" :key="tag.id" :value="tag.id">{{ tag.label }}</option>
-          </select>
-          <button
-            class="outline"
-            :class="{ 'danger-text': batchAction === 'delete' }"
-            :disabled="cannotCommitBatch"
-            @click="commitBatch"
-          >
-            {{
-              isLifecycleBatch(batchAction)
-                ? `确认${lifecycleBatchLabels[batchAction]} ${batchRows.length} 项`
-                : `确认（${batchRows.length}）`
-            }}
-          </button>
-          <button class="outline" :disabled="batchBusy || !selectableBatch.length" @click="selectBatchRows">
-            全选
-          </button>
-          <button class="outline" :disabled="batchBusy || !batchRows.length" @click="batch.clear()">
-            清空
-          </button>
-          <p v-if="batchAction === 'delete'" class="muted small reader-batch-wide">
-            永久删除会话及其派生会话历史，操作不可撤销。
-          </p>
-          <p v-if="batchBusy" class="muted small reader-batch-wide" role="status">正在处理所选会话…</p>
-        </div>
-        <section
-          v-if="batchOutcome && lifecycleScopeAvailable(batchOutcome.scope)"
-          role="region"
-          aria-label="批量操作结果"
-          class="reader-batch-results"
-        >
-          <strong>批量操作结果</strong>
-          <ul>
-            <li v-for="item in batchOutcome.items" :key="item.threadId">
-              {{ item.title }} · {{ batchResultLabels[item.state] }}
-              <code
-                v-if="item.id && ['unknown', 'submitting', 'awaiting_confirmation'].includes(item.state)"
-                >{{ item.id }}</code
-              >
-              <small v-if="item.message" class="muted">{{ item.message }}</small>
-            </li>
-          </ul>
-        </section>
+        <button class="outline" :disabled="batchBusy || !selectableBatch.length" @click="selectBatchRows">
+          全选
+        </button>
+        <button class="outline" :disabled="batchBusy || !batchRows.length" @click="batch.clear()">
+          清空
+        </button>
+        <p v-if="batchAction === 'delete'" class="muted small reader-batch-wide">
+          永久删除会话及其派生会话历史，操作不可撤销。
+        </p>
+        <p v-if="batchBusy" class="muted small reader-batch-wide" role="status">正在处理所选会话…</p>
+      </div>
+      <section
+        v-if="batchOutcome && lifecycleScopeAvailable(batchOutcome.scope)"
+        role="region"
+        aria-label="批量操作结果"
+        class="reader-batch-results"
+      >
+        <strong>批量操作结果</strong>
+        <ul>
+          <li v-for="item in batchOutcome.items" :key="item.threadId">
+            {{ item.title }} · {{ batchResultLabels[item.state] }}
+            <code v-if="item.id && ['unknown', 'submitting', 'awaiting_confirmation'].includes(item.state)">{{
+              item.id
+            }}</code>
+            <small v-if="item.message" class="muted">{{ item.message }}</small>
+          </li>
+        </ul>
+      </section>
+      <div ref="list" class="thread-list">
         <p v-if="loading" role="status">正在加载会话…</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="preferenceError" class="error" role="alert">{{ preferenceError }}</p>
@@ -2042,8 +2164,10 @@ onBeforeUnmount(() => {
         </p>
         <p v-if="environmentLoaded && !environments.length">尚未登记运行环境</p>
         <div v-for="env in environments" :key="env.target">
-          <small v-if="adapter.environmentLabels">{{ env.label }} · {{ env.connection }}</small>
-          <p v-if="env.connection !== 'online'">运行环境暂不可用</p>
+          <template v-if="env.connection !== 'online'">
+            <small>{{ env.label }}</small>
+            <p>运行环境暂不可用</p>
+          </template>
           <p v-else-if="catalog.some((r) => r.kind === 'unavailable' && r.target === env.target)">
             会话暂不可用
           </p>
@@ -2055,108 +2179,81 @@ onBeforeUnmount(() => {
             没有匹配的会话
           </p>
         </div>
-        <template v-for="group in groups" :key="group.id">
+        <section v-if="pendingOutsideList.length" aria-label="待处理交互列表" class="reader-attention">
+          <strong>待处理交互</strong>
+          <button
+            class="outline reader-pending"
+            v-for="item in pendingOutsideList"
+            :key="sessionKey(item.target, item.epoch, item.threadId)"
+            @click="chooseInteraction(item)"
+          >
+            {{ item.title }}<span v-if="adapter.environmentLabels"> · {{ label(item.target) }}</span> ·
+            {{ item.pendingCount }} 条待处理<span v-if="!item.complete">（待核对）</span>
+          </button>
+        </section>
+        <section
+          v-for="group in groups"
+          :key="group.id"
+          class="thread-group"
+          :class="view === 'directory' ? 'folder-section' : 'flat-section'"
+        >
           <GroupHeader
             v-if="view === 'directory'"
             :label="(adapter.environmentLabels ? group.label + ' · ' : '') + (group.cwd || '未知目录')"
             :path="group.cwd"
             :count="group.rows.length"
-            :pending="group.rows.filter((r) => r.thread.needsAttention).length"
+            :pending="group.rows.filter((row) => row.thread.needsAttention).length"
             :collapsed="isCollapsed(group)"
-            :selected="group.rows.some((r) => current === r)"
+            :selected="group.rows.some((row) => selected && rowKey(selected) === rowKey(row))"
             :foldable="true"
             @toggle="toggleSection(group)"
           />
-          <template v-if="view === 'flat' || !isCollapsed(group)">
-            <div
+          <div
+            v-if="view === 'flat' || !isCollapsed(group)"
+            :class="{ 'folder-children': view === 'directory' }"
+          >
+            <SessionRow
               v-for="row in group.rows"
-              :key="sessionKey(row.target, row.epoch, row.threadId)"
-              class="reader-entry"
-              :class="{ 'reader-dragging': dragged && rowKey(dragged) === rowKey(row) }"
-              @dragover.prevent
-              @drop.prevent="dropOrder(row)"
-            >
-              <input
-                v-if="batchMode"
-                type="checkbox"
-                :aria-label="'选择会话 ' + row.thread.title"
-                :checked="batch.has(rowKey(row))"
-                :disabled="batchDisabled(row)"
-                @change="toggleBatch(row)"
-              />
-              <button
-                class="outline reader-row"
-                :aria-pressed="current === row"
-                @click="batchMode ? toggleBatch(row) : open(row)"
-              >
-                <span>{{ row.thread.title }} <TagDots :tags="tagsFor(prefs.data(row), row.threadId)" /></span>
-                <small v-if="adapter.environmentLabels">{{ label(row.target) }}</small>
-              </button>
-              <button
-                v-if="!batchMode"
-                class="outline reader-manage"
-                :aria-label="
-                  '管理 ' + (adapter.environmentLabels ? row.label + ' · ' : '') + row.thread.title
-                "
-                :disabled="!lifecycleScopeAvailable(row)"
-                @click="openManagement(row, $event)"
-              >
-                <MoreDots />
-              </button>
-              <div v-if="prefs.loaded(row) && !batchMode" class="reader-row-actions">
-                <button
-                  class="outline"
-                  :aria-label="
-                    (prefs.data(row).pins.includes(row.threadId) ? '取消置顶 ' : '置顶 ') + row.thread.title
-                  "
-                  :disabled="!prefs.editable(row) || prefs.busy.value[scopeKey(row)]"
-                  @click="togglePin(row)"
-                >
-                  {{ prefs.data(row).pins.includes(row.threadId) ? '◆' : '◇' }}
-                </button>
-                <button
-                  class="outline"
-                  :aria-label="'编辑标签 ' + row.thread.title"
-                  :disabled="!prefs.editable(row) || prefs.busy.value[scopeKey(row)]"
-                  @click="openTags(row)"
-                >
-                  标签
-                </button>
-                <template v-if="reorderable(row)">
-                  <button
-                    class="outline"
-                    draggable="true"
-                    :aria-label="'拖动排序 ' + row.thread.title"
-                    @dragstart="dragStart(row, $event)"
-                    @dragend="dragged = null"
-                    @keydown.up.prevent="move(row, -1)"
-                    @keydown.down.prevent="move(row, 1)"
-                  >
-                    ⠿
-                  </button>
-                  <button
-                    v-if="sort === 'manual'"
-                    class="outline"
-                    :aria-label="'上移 ' + row.thread.title"
-                    :disabled="!prefs.editable(row) || prefs.busy.value[scopeKey(row)]"
-                    @click="move(row, -1)"
-                  >
-                    ↑
-                  </button>
-                  <button
-                    v-if="sort === 'manual'"
-                    class="outline"
-                    :aria-label="'下移 ' + row.thread.title"
-                    :disabled="!prefs.editable(row) || prefs.busy.value[scopeKey(row)]"
-                    @click="move(row, 1)"
-                  >
-                    ↓
-                  </button>
-                </template>
-              </div>
-            </div>
-          </template>
-        </template>
+              :key="rowKey(row)"
+              :scoped-key="rowKey(row)"
+              :thread="row.thread"
+              :selected="!!selected && rowKey(selected) === rowKey(row)"
+              :batch="
+                batchMode ? { checked: batch.has(rowKey(row)), disabled: batchDisabled(row) } : undefined
+              "
+              :pinned="prefs.data(row).pins.includes(row.threadId)"
+              :tags="tagsFor(prefs.data(row), row.threadId)"
+              :unread="rowIsUnread(row)"
+              :initials="initials(row.thread)"
+              :project="project(row.thread.cwd) + (adapter.environmentLabels ? ' · ' + row.label : '')"
+              :status-text="statusText(row.thread)"
+              :clock-ready="currentRowScope(row)"
+              :clock-scope="scopeKey(row)"
+              :lookup-time="lookupRowTime"
+              :menu-open="!!management && rowKey(management.scope) === rowKey(row)"
+              :menu-label="'管理 ' + (adapter.environmentLabels ? row.label + ' · ' : '') + row.thread.title"
+              :menu-disabled="!lifecycleScopeAvailable(row)"
+              :reorderable="reorderable(row)"
+              :dragging="!!drag && rowKey(drag.source) === rowKey(row)"
+              :drop-position="
+                drag?.target && rowKey(drag.target) === rowKey(row)
+                  ? drag.after
+                    ? 'after'
+                    : 'before'
+                  : undefined
+              "
+              @select="open(row)"
+              @batch-toggle="toggleBatch(row)"
+              @quick="openRowInteraction(row)"
+              @menu="openManagement(row, $event)"
+              @drag-start="startDrag(row, $event)"
+              @drag-move="moveDrag"
+              @drag-end="endDrag"
+              @drag-cancel="endDrag($event, true)"
+              @reorder="move(row, $event)"
+            />
+          </div>
+        </section>
         <button
           v-for="page in pageable"
           :key="scopeKey(page)"
@@ -2166,35 +2263,47 @@ onBeforeUnmount(() => {
         >
           加载更多会话<span v-if="adapter.environmentLabels"> · {{ label(page.target) }}</span>
         </button>
-      </aside>
-      <section v-show="!mobile || mobileChat" class="reader-chat" aria-label="对话">
-        <div v-if="statusThread" class="reader-chat-heading">
-          <h2>{{ statusThread.title }}</h2>
-          <div v-if="current" class="reader-chat-tools">
-            <button class="outline" @click="detailRef = selected">会话详情</button>
-            <button class="outline" @click="messageSearchOpen = !messageSearchOpen">查找消息</button>
-            <button
-              v-if="shortcutIds.length"
-              ref="shortcutTrigger"
-              class="outline"
-              @click="shortcutsOpen = true"
-            >
-              快捷动作
-            </button>
-            <button v-if="canSearchHistory" class="outline" @click="historySearchRef = selected">
-              历史搜索
-            </button>
-          </div>
-          <button
-            v-if="current"
-            class="outline"
-            aria-label="管理当前会话"
-            :disabled="batchBusy || lifecycleBusy"
-            @click="openManagement(current, $event)"
-          >
-            <MoreDots />
-          </button>
-        </div>
+      </div>
+      <nav class="mobile-nav" aria-label="移动端导航">
+        <button :aria-pressed="filter === 'all'" @click="navigate('sessions')">会话</button>
+        <button :aria-pressed="filter === 'attention'" @click="navigate('attention')">
+          待处理{{ visiblePending.length ? ` (${visiblePending.length})` : '' }}
+        </button>
+        <button :aria-pressed="filter === 'unloaded'" @click="filter = 'unloaded'">历史</button>
+      </nav>
+    </template>
+    <template #chat>
+      <WorkspaceChatHeader
+        ref="chatHeader"
+        :thread="statusThread"
+        :initials="statusThread ? initials(statusThread) : ''"
+        :status="statusThread ? statusText(statusThread) : ''"
+        :quick="!!(dockInteractions && selectedPending)"
+        :cold="archived || current?.loaded === false"
+        :live="!!versions && connected"
+        :search-open="messageSearchOpen"
+        :info-open="!!detailRef"
+        :menu-open="!!management"
+        @back="mobileChat = false"
+        @quick="selectedPending && chooseInteraction(selectedPending)"
+        @copy="copyCurrentId"
+        @search="messageSearchOpen ? closeMessageSearch() : (messageSearchOpen = true)"
+        @info="detailRef = detailRef ? null : selected"
+        @menu="current && openManagement(current, $event)"
+      >
+        <template v-if="current && adapter.environmentLabels" #source>
+          <span class="divider">·</span><span class="path">{{ current.label }}</span>
+        </template>
+      </WorkspaceChatHeader>
+      <div v-if="!selected" class="chat-empty">
+        <div class="empty-symbol">&gt;_</div>
+        <h2>{{ selected ? '正在同步会话…' : '你的远程工作台' }}</h2>
+        <p class="muted">原终端继续运行；在这里随时查看进度。</p>
+        <button v-if="!selected" class="outline" :disabled="scanning || !scanScopes.length" @click="scan">
+          扫描活动会话
+        </button>
+      </div>
+      <template v-else>
         <MessageSearchPanel
           v-if="messageSearchOpen"
           v-model="messageQuery"
@@ -2205,51 +2314,61 @@ onBeforeUnmount(() => {
           @close="closeMessageSearch"
           @history="historySearchRef = selected"
         />
-        <div ref="chat" class="reader-transcript" @scroll.passive="reader.scroll">
-          <p v-if="!selected" class="muted">选择会话查看最近消息</p>
-          <p v-if="transcriptError" class="error" role="alert">{{ transcriptError }}</p>
-          <button
-            v-if="transcript?.nextCursor"
-            class="outline"
-            :disabled="transcriptBusy"
-            @click="reader.older"
+        <div class="transcript-wrap">
+          <div
+            ref="chat"
+            class="transcript"
+            role="region"
+            aria-label="会话消息"
+            tabindex="0"
+            @scroll.passive="reader.scroll"
           >
-            加载更早消息
-          </button>
-          <p v-if="transcriptBusy && !transcript" class="muted" role="status">正在读取消息…</p>
-          <template v-if="selected">
-            <TranscriptBlock
-              v-for="block in blocks"
-              :key="rowKey(selected) + block.key"
-              :root="chat"
-              :enabled="virtualize"
-              :signature="block.signature"
-            >
+            <div class="transcript-content">
+              <p v-if="transcriptError" class="error" role="alert">{{ transcriptError }}</p>
+              <button
+                v-if="transcript?.nextCursor"
+                class="outline"
+                :disabled="transcriptBusy"
+                @click="reader.older"
+              >
+                加载更早消息
+              </button>
+              <p v-if="transcriptBusy && !transcript" class="muted" role="status">正在读取消息…</p>
+              <template v-if="selected">
+                <TranscriptBlock
+                  v-for="block in blocks"
+                  :key="rowKey(selected) + block.key"
+                  :root="chat"
+                  :enabled="virtualize"
+                  :signature="block.signature"
+                >
+                  <ChatItem
+                    v-for="item in block.items"
+                    :key="item.id"
+                    :item="item"
+                    :data-message-key="messageKey(block.turn.id, item.id)"
+                    :actual-model="block.turn.actualModel"
+                    :load-content="itemLoader(selected, block.turn.id, item.id)"
+                  />
+                  <TurnActivity
+                    v-if="block.last && block.turn.hasActivity"
+                    :thread-id="selected.threadId"
+                    :turn-id="block.turn.id"
+                    :connected="currentRowScope(selected)"
+                    :summary="appearance.readingMode === 'summary'"
+                    :archived="archived"
+                    :load-page="activityLoader(selected, block.turn.id)"
+                    :load-content="contentLoader(selected, block.turn.id)"
+                  />
+                </TranscriptBlock>
+              </template>
               <ChatItem
-                v-for="item in block.items"
+                v-for="item in visibleOutgoing"
                 :key="item.id"
-                :item="item"
-                :data-message-key="messageKey(block.turn.id, item.id)"
-                :actual-model="block.turn.actualModel"
-                :load-content="itemLoader(selected, block.turn.id, item.id)"
+                :item="{ id: item.id, type: 'userMessage', text: item.text, startedAtMs: item.startedAtMs }"
               />
-              <TurnActivity
-                v-if="block.last && block.turn.hasActivity"
-                :thread-id="selected.threadId"
-                :turn-id="block.turn.id"
-                :connected="currentRowScope(selected)"
-                :summary="appearance.readingMode === 'summary'"
-                :archived="archived"
-                :load-page="activityLoader(selected, block.turn.id)"
-                :load-content="contentLoader(selected, block.turn.id)"
-              />
-            </TranscriptBlock>
-          </template>
-          <ChatItem
-            v-for="item in visibleOutgoing"
-            :key="item.id"
-            :item="{ id: item.id, type: 'userMessage', text: item.text, startedAtMs: item.startedAtMs }"
-          />
+            </div>
+          </div>
         </div>
         <WorkingIndicator
           v-if="selected && !archived && statusThread?.activeTurnId"
@@ -2271,7 +2390,7 @@ onBeforeUnmount(() => {
           </div>
           <p v-if="lifecycleError" class="error" role="alert">{{ lifecycleError }}</p>
         </div>
-        <div v-if="selected && !archived && current?.loaded !== false" class="reader-composer composer">
+        <div v-if="selected && !archived && current?.loaded !== false" class="composer">
           <AttachmentPreview
             :images="images"
             :disabled="imageReading || commandBusy || commandBlocked"
@@ -2292,7 +2411,11 @@ onBeforeUnmount(() => {
             v-model:templates="templates"
             :template-library="promptLibrary"
             :disabled="false"
-            placeholder="输入消息"
+            :placeholder="
+              (statusThread?.blockingAttention ?? statusThread?.needsAttention)
+                ? '等待交互后发送 · Shift+Enter 换行'
+                : 'Enter 发送 · Shift+Enter 换行'
+            "
             :can-send-template="canSend && !imageReading"
             :input-history="inputHistory"
             :has-older-inputs="!!transcript?.nextCursor"
@@ -2307,26 +2430,26 @@ onBeforeUnmount(() => {
                 :disabled="!canSend || imageReading || images.length >= 2"
                 @click="chooseImage()"
               >
-                图片 +
+                <span class="composer-mark" aria-hidden="true">+</span> 图片
               </button>
             </template>
             <template #tools>
               <button
-                class="outline"
+                class="outline queue-button"
                 :disabled="commandBusy || images.length > 0 || !commands.control.value?.thread.attached"
                 @click="queueRef = selected"
               >
-                队列 ↑
+                队列 <span class="composer-mark" aria-hidden="true">↑</span>
               </button>
             </template>
             <template #stop
               ><button
                 v-if="commands.control.value?.thread.activeTurnId"
-                class="outline"
+                class="outline composer-stop"
                 :disabled="!canInterrupt"
                 @click="stop"
               >
-                停止
+                ■ 停止
               </button></template
             >
             <template #send
@@ -2362,7 +2485,7 @@ onBeforeUnmount(() => {
             <p v-for="entry in commandPending" :key="entry.id">{{ entry.id }}</p>
           </div>
         </div>
-        <div v-else-if="promptLibrary" class="reader-composer composer">
+        <div v-else-if="promptLibrary" class="composer">
           <ComposerInput
             v-model="draft"
             v-model:templates="templates"
@@ -2390,25 +2513,26 @@ onBeforeUnmount(() => {
           :can-open-settings="!!commands.control.value?.settingsPermitted"
           @settings="settingsRef = selected"
         />
-        <section v-if="visiblePending.length" aria-label="待处理交互列表" class="reader-attention">
-          <strong>待处理交互</strong>
-          <button
-            class="outline reader-pending"
-            v-for="item in visiblePending"
-            :key="sessionKey(item.target, item.epoch, item.threadId)"
-            @click="chooseInteraction(item)"
-          >
-            {{ item.title }}<span v-if="adapter.environmentLabels"> · {{ label(item.target) }}</span> ·
-            {{ item.pendingCount }} 条待处理<span v-if="!item.complete">（待核对）</span>
-          </button>
-        </section>
-      </section>
-    </div>
+      </template>
+      <div v-if="!selected && promptLibrary" class="composer">
+        <ComposerInput
+          v-model="draft"
+          v-model:templates="templates"
+          :template-library="promptLibrary"
+          library-only
+          :disabled="false"
+          placeholder=""
+          :can-send-template="false"
+          :input-history="[]"
+        />
+      </div>
+    </template>
+    <div v-if="toast" class="toast" role="status">{{ toast }}</div>
     <QuickActions
       v-if="shortcutsOpen && current"
       :allowed="shortcutIds"
       :title="current.thread.title"
-      @close="shortcutsOpen = false"
+      @close="closeShortcuts"
       @invoke="executeShortcut"
     />
     <HistorySearchPanel
@@ -2488,6 +2612,18 @@ onBeforeUnmount(() => {
       :notice="managementNotice"
       :error="managementError"
       :pending="managementPending"
+      :preferences="
+        prefs.editable(managedRow)
+          ? {
+              pinned: prefs.data(managedRow).pins.includes(managedRow.threadId),
+              busy: !!prefs.busy.value[scopeKey(managedRow)],
+            }
+          : undefined
+      "
+      :shortcuts="!!current && rowKey(current) === rowKey(managedRow) && !!shortcutIds.length"
+      @pin="editManagedPreference('pin')"
+      @tags="editManagedPreference('tags')"
+      @shortcuts="editManagedPreference('shortcuts')"
       @action="managementAction = $event"
       @copy-id="copyManaged(false)"
       @copy-resume="copyManaged(true)"
@@ -2579,51 +2715,11 @@ onBeforeUnmount(() => {
       @copy="draft = $event"
       @operations="checkQueueOperations"
     />
-  </main>
+  </WorkspaceFrame>
 </template>
 <style scoped>
-.unified-reader {
-  height: var(--reader-height, 100dvh);
-  display: flex;
-  flex-direction: column;
-  background: var(--surface);
-}
-.reader-app-header {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: space-between;
-  align-items: center;
-  padding: 12px;
-  border-bottom: 1px solid var(--border);
-}
-.reader-recovery {
-  padding: 4px 12px;
-  font-size: 13px;
-  margin: 0;
-}
-.reader-columns {
-  min-height: 0;
-  flex: 1;
-  display: grid;
-  grid-template-columns: minmax(220px, 30%) minmax(0, 1fr);
-}
-.reader-has-rail {
-  grid-template-columns: auto minmax(220px, min(var(--reader-list-width), 42vw)) minmax(0, 1fr);
-}
-.reader-list {
-  padding: 10px;
-  overflow: auto;
-  border-right: 1px solid var(--border);
-}
-.reader-list form {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-.reader-list form input {
-  min-width: 0;
-  width: 100%;
+.central-environment-filter {
+  grid-template-columns: minmax(0, 1fr);
 }
 .reader-row {
   display: flex;
@@ -2632,60 +2728,6 @@ onBeforeUnmount(() => {
   width: 100%;
   margin: 5px 0;
   text-align: left;
-}
-.reader-entry {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-}
-.reader-dragging {
-  opacity: 0.6;
-}
-.reader-entry .reader-row {
-  min-width: 0;
-  flex: 1;
-  overflow-wrap: anywhere;
-}
-.reader-row-actions {
-  display: flex;
-  gap: 3px;
-  flex-wrap: wrap;
-}
-.reader-row-actions button {
-  padding: 4px;
-  font-size: 11px;
-}
-.reader-filters {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-.reader-filters select {
-  width: 100%;
-  min-width: 0;
-}
-.reader-chat {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  padding: 12px;
-}
-.reader-chat-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  overflow-wrap: anywhere;
-}
-.reader-chat-tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.reader-manage {
-  flex: none;
-  padding: 5px;
 }
 .reader-batch-wide {
   grid-column: 1 / -1;
@@ -2698,15 +2740,6 @@ onBeforeUnmount(() => {
 .reader-batch-results small {
   display: block;
 }
-.reader-composer {
-  flex: none;
-  padding: 6px 0;
-}
-.reader-transcript {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
 .reader-attention {
   padding: 8px;
   border: 1px solid var(--border);
@@ -2716,24 +2749,10 @@ onBeforeUnmount(() => {
   max-height: 33%;
   overflow: auto;
 }
-@media (max-width: 640px) {
+@media (max-width: 760px) {
   .unified-reader {
     position: fixed;
-    inset: var(--reader-top, 0px) 0 auto;
-  }
-  .reader-app-header {
-    padding: 6px 8px;
-    justify-content: start;
-  }
-  .reader-app-header strong {
-    margin-right: auto;
-  }
-  .reader-columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .reader-list,
-  .reader-chat {
-    padding: 6px;
+    inset: var(--app-top, 0px) 0 auto;
   }
 }
 </style>

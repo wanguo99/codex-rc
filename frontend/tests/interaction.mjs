@@ -6,11 +6,13 @@ import { fileURLToPath } from 'node:url'
 import { resolve, sep } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
 import axe from 'axe-core'
+const localOnly = process.argv.includes('--local')
 assert.ok(
-  process.env.CODEX_RC_LEGACY_DIST,
+  localOnly || process.env.CODEX_RC_LEGACY_DIST,
   'Set CODEX_RC_LEGACY_DIST to the archived original workspace build',
 )
-const root = resolve(process.env.CODEX_RC_LEGACY_DIST) + sep
+const root =
+  resolve(process.env.CODEX_RC_LEGACY_DIST ?? fileURLToPath(new URL('../dist/', import.meta.url))) + sep
 let invalidShell = false
 let assetProbes = 0
 const server = createServer(async (req, res) => {
@@ -2391,9 +2393,14 @@ try {
     await layoutToggle.getByRole('button', { name: '按目录' }).getAttribute('aria-pressed'),
     'true',
   )
-  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+  if (process.env.CODEX_RC_SCREENSHOT_DIR) {
+    await row('Session one').click()
+    await page.getByRole('heading', { name: 'Session one', exact: true }).waitFor()
+    await page.locator('.composer textarea').waitFor()
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-desktop.png' })
+  }
   await page.setViewportSize({ width: 390, height: 844 })
+  if (await page.locator('.back').isVisible()) await page.locator('.back').click()
   await sortFromScrolledList(timeSort, 'oldest')
   await sortFromScrolledList(timeSort, 'recent')
   await row('Session one').click()
@@ -2590,6 +2597,8 @@ try {
   assert.equal(await page.getByText('Legacy manual group', { exact: true }).count(), 0)
   assert.equal('groups' in remotePrefs, false)
   assert.equal('assignments' in remotePrefs, false)
+  await row('Session one').click()
+  await page.getByRole('heading', { name: 'Session one', exact: true }).waitFor()
   const priorPreferenceWrites = prefWrites
   await page.getByRole('button', { name: '批量管理', exact: true }).click()
   const library = page.getByRole('region', { name: '批量管理会话' })
@@ -3839,6 +3848,15 @@ try {
   await page.getByRole('button', { name: '重新连接工作台' }).click()
   await page.locator('.workspace').waitFor()
   assert.equal(sshInitializations, 2)
+  if (!localOnly)
+    await archivedCentral(auditAccessibility, assertCompactMore, inspectStatusLayout, verifyFold)
+  await publicShell()
+} finally {
+  await browser?.close()
+  await new Promise((r) => server.close(r))
+}
+
+async function archivedCentral(auditAccessibility, assertCompactMore, inspectStatusLayout, verifyFold) {
   // M1 independent central Web account flow; no Codex or SSH target is contacted.
   const centralPage = await browser.newPage({
     serviceWorkers: 'block',
@@ -5455,6 +5473,8 @@ try {
   await entryTest.getByRole('link', { name: '重新加载' }).click()
   await entryTest.getByRole('heading', { name: '登录中心服务' }).waitFor()
   await entryTest.close()
+}
+async function publicShell() {
   const pwa = await browser.newPage()
   await pwa.goto(origin)
   const manifest = await pwa.evaluate(async () => await fetch('/manifest.webmanifest').then((r) => r.json()))
@@ -5493,7 +5513,4 @@ try {
   console.log(
     'PASS: scanning, safe Markdown/code, history, saved thread paging/search/restore with same ID, copy thread ID and floating menu on desktop/mobile, directory groups, tags/migration/inline batch selection, nonmodal interaction dock, quick keyboard approval without switching and automatic close, unread/read, question controls, pin persistence, mobile, model, quota, archive, explicit deletion, shared preferences, appearance, queue, workspace, attachments, child/goal, theme contrast, latest-message position, PWA shell',
   )
-} finally {
-  await browser?.close()
-  await new Promise((r) => server.close(r))
 }
