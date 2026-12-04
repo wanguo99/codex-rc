@@ -15,6 +15,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from codex_rc.central.config import CentralConfig
 from codex_rc.central.ssh_connector import ApprovedSSHBinding
+from codex_rc.central.ownership import SocketInventory, activate_inventory
 from codex_rc.central.web import COOKIE, create_central_app
 from test_sessions import metadata, T
 
@@ -296,6 +297,27 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.a, identity = client(self.owner)
         self.identity = identity
         self.b, _ = client(other)
+        key = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
+        activate_inventory(
+            repo,
+            SocketInventory(
+                {
+                    "hosts": [{"id": "node", "endpoints": ["192.0.2.10"]}],
+                    "sockets": [
+                        {
+                            "id": name,
+                            "host": "node",
+                            "linux_user": name,
+                            "paths": [f"/fixture/{name}.sock"],
+                            "user_id": identity.user_id,
+                            "workspace_id": identity.workspace_id,
+                        }
+                        for name in ("alpha", "beta")
+                    ],
+                },
+                {("192.0.2.10", 22): key},
+            ),
+        )
         self.ids = []
         for name in ("alpha", "beta"):
             binding = ApprovedSSHBinding(
@@ -303,7 +325,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
                 22,
                 name,
                 "/fixture/" + name + ".sock",
-                asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode(),
+                key,
             )
             registry = self.runtime.registry
             approval = registry.approve(identity.user_id, name, binding)
@@ -410,6 +432,51 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             [g["targetId"] for g in (await self.a.get("/api/v2/threads")).json()["items"]], [self.ids[1]]
         )
+
+    async def test_changed_account_invalidates_slow_read_cursor_and_queued_notifications(self):
+        from codex_rc.central.notifications import Notice
+
+        target = self.ids[0]
+        base = "/api/v2/targets/" + target
+        cursor = (await self.a.get(base + "/threads")).json()["nextCursor"]
+        entry = self.runtime.active[target]
+        epoch = entry.manager.epoch
+        wire = self.wires["alpha"]
+        push = self.app.state.push
+        notice = Notice(self.identity, target, epoch, "fixture-scope", "attention", T)
+        disconnected = Notice(
+            self.identity, target, epoch, "fixture-scope", "connection", None, entry.operation
+        )
+        self.assertTrue(push.still_current(notice))
+        wire.pause = asyncio.Event()
+        read = asyncio.create_task(self.a.get(base + "/threads/" + T + "/transcript"))
+        async with asyncio.timeout(3):
+            while not any(method == "thread/items/list" for method, _ in wire.calls):
+                await asyncio.sleep(0.01)
+            await wire.q.put(json.dumps({"method": "account/updated", "params": {}}))
+            while entry.manager.epoch == epoch:
+                await asyncio.sleep(0.01)
+        wire.pause.set()
+        response = await read
+        self.assertIn(response.status_code, (409, 503))
+        self.assertNotIn("alpha", response.text)
+        self.assertFalse(push.still_current(notice))
+        async with asyncio.timeout(4):
+            while target in self.runtime.active:
+                await asyncio.sleep(0.02)
+        self.assertTrue(push.still_current(disconnected))
+        result = await self.a.post(
+            base + "/connect", json={"method": "password", "password": "fixture", "operationId": str(uuid4())}
+        )
+        self.assertEqual(result.status_code, 202)
+        self.assertFalse(push.still_current(disconnected))
+        async with asyncio.timeout(4):
+            while not self.runtime.active[target].online:
+                await asyncio.sleep(0.02)
+        self.assertEqual((await self.a.get(base + "/threads", params={"cursor": cursor})).status_code, 409)
+        self.assertEqual((await self.a.get(base + "/threads/" + T + "/interactions")).json()["pending"], [])
+        self.assertFalse(push.still_current(notice))
+        self.assertEqual((await self.a.get(f"/api/v2/targets/{self.ids[1]}/threads")).status_code, 200)
 
     async def test_explicit_control_scoped_resume_message_and_interrupt(self):
         target = self.ids[0]
@@ -1013,6 +1080,8 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             (await self.b.post("/api/v2/push", json={**body, "mutedThreads": []})).status_code, 409
         )
+        peer_body = {**body, "endpoint": body["endpoint"] + "-other", "mutedThreads": []}
+        self.assertEqual((await self.b.post("/api/v2/push", json=peer_body)).status_code, 200)
         scopes = await push.scopes(self.identity)
         with patch("codex_rc.central.notifications.send_web_push", return_value=None) as send:
             await push.deliver(
@@ -1021,12 +1090,20 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
             send.assert_not_called()
             await push.deliver(Notice(self.identity, beta, scopes[beta][1], scopes[beta][2], "attention", T))
             self.assertEqual(send.call_count, 1)
+            self.assertEqual(send.call_args.args[-2].endpoint, body["endpoint"])
             self.assertEqual(send.call_args.args[-1], {"kind": "attention", "targetId": beta, "threadId": T})
             self.runtime.registry.repo.revoke(self.identity.user_id, self.identity.device_id)
             await push.deliver(Notice(self.identity, beta, scopes[beta][1], scopes[beta][2], "attention", T))
             self.assertEqual(send.call_count, 1)
         with self.runtime.registry.repo.db() as db:
-            self.assertEqual(db.execute("SELECT COUNT(*) FROM central_push_subscriptions").fetchone()[0], 0)
+            self.assertEqual(
+                db.execute(
+                    "SELECT COUNT(*) FROM central_push_subscriptions WHERE user_id=?",
+                    (self.identity.user_id,),
+                ).fetchone()[0],
+                0,
+            )
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM central_push_subscriptions").fetchone()[0], 1)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM central_push_mutes").fetchone()[0], 0)
 
     async def test_history_search_account_and_explicit_scan_are_scoped(self):

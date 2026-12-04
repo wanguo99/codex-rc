@@ -427,6 +427,8 @@ class TargetConnections:
         entry = self.active.get(target)
         if (
             not entry
+            or entry.owner.user_id != owner.user_id
+            or entry.owner.workspace_id != owner.workspace_id
             or not entry.online
             or not entry.manager.synchronized
             or entry.rpc.closed.is_set()

@@ -55,6 +55,7 @@ class Notice:
     scope: str
     kind: str
     thread: str | None
+    operation: str | None = None
 
 
 class CentralPush:
@@ -321,10 +322,25 @@ class CentralPush:
     def still_current(self, notice):
         entry = self.connections.active.get(notice.target)
         if notice.kind == "connection":
-            return not entry or not entry.online
+            if not notice.operation or (
+                entry
+                and (
+                    entry.online or entry.operation != notice.operation or entry.manager.epoch != notice.epoch
+                )
+            ):
+                return False
+            with self.repo.db() as db:
+                latest = db.execute(
+                    """SELECT operation_id FROM connection_attempts WHERE target_id=?
+                                    ORDER BY created_at DESC,rowid DESC LIMIT 1""",
+                    (notice.target,),
+                ).fetchone()
+                return bool(latest and latest["operation_id"] == notice.operation)
         return bool(
             entry
             and entry.online
+            and entry.manager.synchronized
+            and not entry.rpc.closed.is_set()
             and entry.manager.epoch == notice.epoch
             and entry.owner.user_id == notice.owner.user_id
             and entry.owner.workspace_id == notice.owner.workspace_id
@@ -391,7 +407,7 @@ class CentralPush:
                     snap = {
                         t["id"]: (t["status"], t["needsAttention"]) for t in entry.manager.state()["threads"]
                     }
-                    current[entry.target] = (entry.owner, epoch, scope, snap)
+                    current[entry.target] = (entry.owner, epoch, scope, snap, entry.operation)
                     before = previous.get(entry.target)
                     if not before or before[1:3] != (epoch, scope):
                         continue
@@ -409,9 +425,9 @@ class CentralPush:
                         if kind:
                             self.enqueue(Notice(entry.owner, entry.target, epoch, scope, kind, ident))
                 for target in previous.keys() - current.keys():
-                    owner, epoch, scope, _ = previous[target]
+                    owner, epoch, scope, _, operation = previous[target]
                     if not self.connections.active.get(target) or not self.connections.active[target].online:
-                        self.enqueue(Notice(owner, target, epoch, scope, "connection", None))
+                        self.enqueue(Notice(owner, target, epoch, scope, "connection", None, operation))
                 previous = current
                 await asyncio.sleep(2)
         finally:

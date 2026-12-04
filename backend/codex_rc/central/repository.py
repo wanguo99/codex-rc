@@ -13,6 +13,7 @@ from uuid import uuid4
 
 from .config import private_file, validate_private_dir
 from ..prompt_library import PROMPT_TABLE
+from .ownership import has_policy
 
 APPLICATION_ID = 0x43524332
 BASE_SCHEMA_VERSION = 11
@@ -492,12 +493,17 @@ class CentralRepository:
         # Platform role is deliberately absent from this query. Target grants
         # and membership must both match the server-authenticated identity.
         with self.db() as conn:
-            sql = """SELECT t.id,t.label,t.kind,t.status,t.config_revision AS configRevision,g.role,
+            claim = (
+                " AND EXISTS(SELECT 1 FROM socket_claims c WHERE c.binding_id=b.id)"
+                if has_policy(conn)
+                else ""
+            )
+            sql = f"""SELECT t.id,t.label,t.kind,t.status,t.config_revision AS configRevision,g.role,
                      (SELECT error_code FROM connection_attempts a WHERE a.target_id=t.id
                       ORDER BY a.created_at DESC LIMIT 1) AS lastErrorCode,
                      (SELECT MAX(verified_at) FROM connection_attempts a WHERE a.target_id=t.id) AS lastVerifiedAt,
                      EXISTS(SELECT 1 FROM approved_bindings b WHERE b.target_id=t.id AND b.user_id=g.user_id
-                     AND b.workspace_id=t.workspace_id AND b.enabled=1 AND t.status!='disabled' AND g.role='owner') AS manageable
+                     AND b.workspace_id=t.workspace_id AND b.enabled=1 AND t.status!='disabled' AND g.role='owner'{claim}) AS manageable
                      FROM targets t
                      JOIN target_grants g ON g.target_id=t.id AND g.workspace_id=t.workspace_id
                      JOIN memberships m ON m.workspace_id=t.workspace_id AND m.user_id=g.user_id

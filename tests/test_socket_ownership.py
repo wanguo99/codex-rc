@@ -2,6 +2,7 @@ import copy
 from contextlib import redirect_stdout
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
+from time import time
 from uuid import uuid4
 from io import StringIO
 import json
@@ -165,6 +166,21 @@ class OwnershipTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             restored.approve(self.b, "fixture alias", self.binding("alice", "/aliases/a", alias=True))
+
+    def test_target_catalog_retains_unverified_metadata_without_manage_rights(self):
+        self.repo.issue(self.a, "hash", "fixture-session", time() + 600)
+        owner = self.repo.identity("fixture-session")
+        unknown = self.registry.approve(self.a, "unknown", self.binding("alice", "/fixture/old"))
+        target = self.registry.claim(owner, unknown)
+        verified = self.registry.approve(self.a, "verified", self.binding("alice", "/fixture/a"))
+        other = self.registry.claim(owner, verified)
+        activate_inventory(self.repo, SocketInventory(self.config, self.pins))
+        targets = {r["id"]: bool(r["manageable"]) for r in self.repo.targets(owner)}
+        self.assertEqual(targets, {target: False, other: True})
+        self.assertEqual([r["id"] for r in self.registry.available(owner)], [verified])
+        with self.assertRaises(KeyError):
+            self.registry.resolve(owner, target)
+        self.assertEqual(self.registry.resolve(owner, other).socket_path, "/fixture/a")
 
     def test_combined_strict_requires_reserved_linux_identity_path_and_owner(self):
         local = SimpleNamespace(socket=Path("/fixture/local"))
