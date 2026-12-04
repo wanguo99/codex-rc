@@ -1226,10 +1226,10 @@
   --interaction-tint: color-mix(in srgb, var(--panel) 94%, var(--interaction-accent) 6%);
   position: fixed;
   z-index: 25;
-  top: calc(var(--app-top, var(--central-top, 0px)) + max(8px, env(safe-area-inset-top)));
-  right: max(8px, env(safe-area-inset-right));
+  bottom: var(--interaction-bottom, max(8px, env(safe-area-inset-bottom)));
+  left: var(--interaction-left, 8px);
   display: flex;
-  width: min(380px, calc(100vw - 16px));
+  width: var(--interaction-width, min(560px, calc(100vw - 16px)));
   max-height: var(
     --interaction-max-height,
     min(500px, calc(var(--app-height, var(--central-height, 100dvh)) - 16px))
@@ -1237,6 +1237,7 @@
   min-width: 0;
   min-height: 0;
   pointer-events: auto;
+  overflow-y: auto;
 }
 [data-theme='dark'] .interaction-dock-host {
   --interaction-accent: #6bc89a;

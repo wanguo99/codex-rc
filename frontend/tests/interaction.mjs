@@ -92,6 +92,23 @@ try {
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), expected)
     else await page.locator('.toast').filter({ hasText: '已复制' }).waitFor()
   }
+  const assertDockAbove = async (targetPage, dockSelector, composerSelector) => {
+    await targetPage.waitForFunction(
+      ([dockSelector, composerSelector]) => {
+        const dock = document.querySelector(dockSelector)?.getBoundingClientRect()
+        const composer = document.querySelector(composerSelector)?.getBoundingClientRect()
+        return (
+          dock &&
+          composer &&
+          dock.height > 0 &&
+          Math.abs(composer.top - dock.bottom - 8) <= 2 &&
+          dock.left >= composer.left - 1 &&
+          dock.right <= composer.right + 1
+        )
+      },
+      [dockSelector, composerSelector],
+    )
+  }
   const auditAccessibility = async (label, targetPage = page) => {
     await targetPage.addScriptTag({ content: axe.source })
     const violations = await targetPage.evaluate(async () => {
@@ -3175,6 +3192,10 @@ try {
     return { below: input.top >= dock.bottom - 1, visible: input.bottom <= innerHeight + 1 }
   })
   assert.ok(dockGeometry.below && dockGeometry.visible, JSON.stringify(dockGeometry))
+  await assertDockAbove(page, '.local-interaction-dock', '.composer .composer-input')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await assertDockAbove(page, '.local-interaction-dock', '.composer .composer-input')
+  await page.setViewportSize({ width: 320, height: 700 })
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-mobile-dock.png' })
 
@@ -3195,6 +3216,7 @@ try {
   const beforeExpandedBounds = await page.locator('.chat').boundingBox()
   await automaticPopup.getByRole('button', { name: '展开待处理交互' }).click()
   await automaticPopup.locator('.request-card').waitFor()
+  await assertDockAbove(page, '.local-interaction-dock', '.composer .composer-input')
   assert.deepEqual(await page.locator('.chat').boundingBox(), beforeExpandedBounds)
   await automaticPopup.getByRole('button', { name: '收起交互面板' }).click()
   await automaticPopup.getByRole('button', { name: '展开待处理交互' }).waitFor()
@@ -4925,6 +4947,11 @@ try {
     }),
     'Central mobile request dock must not cover the editor',
   )
+  await assertDockAbove(centralPage, '.central-interaction-dock', '.catalog-chat .composer-input')
+  const centralDockViewport = centralPage.viewportSize()
+  await centralPage.setViewportSize({ width: 1280, height: 800 })
+  await assertDockAbove(centralPage, '.central-interaction-dock', '.catalog-chat .composer-input')
+  await centralPage.setViewportSize(centralDockViewport)
   assert.equal(centralWrites.length, beforePopup)
   await centralPopup.getByRole('button', { name: '关闭待处理交互' }).click()
   await centralPopup.waitFor({ state: 'detached' })

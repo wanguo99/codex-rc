@@ -30,6 +30,9 @@ const banner = ref<HTMLButtonElement | null>(null)
 const expanded = ref(!props.automatic)
 const contentId = useId()
 const maxHeight = ref<number | null>(null)
+const dockBottom = ref(8)
+const dockLeft = ref<number | null>(null)
+const dockWidth = ref<number | null>(null)
 const approval = computed(() => {
   const r = props.quickRequest
   if (
@@ -131,7 +134,14 @@ function quickQuestionAnswer(value: string) {
 }
 
 const overlayStyle = computed(() =>
-  props.dock && maxHeight.value !== null ? { '--interaction-max-height': maxHeight.value + 'px' } : undefined,
+  props.dock && maxHeight.value !== null
+    ? {
+        '--interaction-max-height': maxHeight.value + 'px',
+        '--interaction-bottom': dockBottom.value + 'px',
+        '--interaction-left': dockLeft.value + 'px',
+        '--interaction-width': dockWidth.value + 'px',
+      }
+    : undefined,
 )
 let previousOutside: HTMLElement | null = null
 let observedEditor: HTMLElement | null = null
@@ -166,13 +176,23 @@ function updateBounds() {
     observedEditor = current
     if (current) observer?.observe(current)
   }
-  const top = host.value.getBoundingClientRect().top
   const vp = window.visualViewport
-  const visualBottom = vp && Math.abs(vp.scale - 1) < 0.01 ? vp.offsetTop + vp.height : innerHeight
-  const editorTop = current?.getBoundingClientRect().top ?? visualBottom
-  // Reserve the actual composer area; the floating panel may cover messages,
-  // but never needs to push the surrounding workspace out of its layout.
-  maxHeight.value = Math.max(60, Math.min(500, Math.floor(Math.min(visualBottom, editorTop) - top - 8)))
+  const visual = vp && Math.abs(vp.scale - 1) < 0.01 ? vp : null
+  const visualTop = visual?.offsetTop ?? 0
+  const visualLeft = visual?.offsetLeft ?? 0
+  const visualBottom = visualTop + (visual?.height ?? innerHeight)
+  const visualRight = visualLeft + (visual?.width ?? innerWidth)
+  const rect = current?.getBoundingClientRect()
+  const bottomEdge = Math.min(visualBottom, rect?.top ?? visualBottom) - 8
+  const leftEdge = Math.max(visualLeft + 8, rect?.left ?? visualLeft + 8)
+  const rightEdge = Math.min(visualRight - 8, rect?.right ?? visualRight - 8)
+  const width = Math.max(0, Math.min(560, rightEdge - leftEdge))
+  // Anchor above the visible composer. Growing or expanding the panel uses
+  // space above this edge without moving the transcript or the input.
+  dockBottom.value = Math.ceil(innerHeight - bottomEdge)
+  dockLeft.value = Math.round(leftEdge + (rightEdge - leftEdge - width) / 2)
+  dockWidth.value = Math.floor(width)
+  maxHeight.value = Math.max(0, Math.min(500, Math.floor(bottomEdge - visualTop - 8)))
 }
 function scheduleBounds() {
   if (!props.dock || frame) return
@@ -203,6 +223,7 @@ async function collapse(restore = true) {
   else banner.value?.focus({ preventScroll: true })
 }
 function focusOutside(event: FocusEvent) {
+  scheduleBounds()
   if (!props.dock || !expanded.value || !(event.target instanceof HTMLElement)) return
   if (
     event.target.closest('.composer .composer-input, .catalog-chat .composer-input') &&
@@ -222,6 +243,7 @@ onMounted(() => {
   observer.observe(document.documentElement)
   document.addEventListener('focusin', focusOutside)
   window.addEventListener('resize', scheduleBounds)
+  window.addEventListener('scroll', scheduleBounds, true)
   window.visualViewport?.addEventListener('resize', scheduleBounds)
   window.visualViewport?.addEventListener('scroll', scheduleBounds)
   scheduleBounds()
@@ -232,6 +254,7 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(frame)
   document.removeEventListener('focusin', focusOutside)
   window.removeEventListener('resize', scheduleBounds)
+  window.removeEventListener('scroll', scheduleBounds, true)
   window.visualViewport?.removeEventListener('resize', scheduleBounds)
   window.visualViewport?.removeEventListener('scroll', scheduleBounds)
 })
