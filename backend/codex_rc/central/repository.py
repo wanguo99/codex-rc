@@ -20,7 +20,7 @@ from .. import audit as audit_log
 APPLICATION_ID = 0x43524332
 
 BASE_SCHEMA_VERSION = 18
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -288,6 +288,22 @@ MIGRATIONS = {
            WHEN OLD.enabled=1 AND OLD.platform_role='admin' AND (NEW.enabled=0 OR NEW.platform_role!='admin')
            AND NOT EXISTS(SELECT 1 FROM users WHERE id!=OLD.id AND enabled=1 AND platform_role='admin')
            BEGIN SELECT RAISE(ABORT,'Last platform administrator'); END""",
+    ),
+    19: (
+        """CREATE TABLE local_bindings (
+           target_id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, user_id TEXT NOT NULL,
+           socket_identity TEXT NOT NULL,
+           FOREIGN KEY(workspace_id,target_id) REFERENCES targets(workspace_id,id),
+           FOREIGN KEY(workspace_id,user_id) REFERENCES memberships(workspace_id,user_id))""",
+        """CREATE TABLE local_legacy_operations (
+           user_id TEXT NOT NULL REFERENCES users(id), operation_id TEXT NOT NULL, updated REAL NOT NULL,
+           unresolved INTEGER NOT NULL, reviewed_at REAL,
+           PRIMARY KEY(user_id,operation_id))""",
+        """CREATE TABLE local_preference_imports (
+           user_id TEXT NOT NULL REFERENCES users(id), source_scope TEXT NOT NULL,
+           PRIMARY KEY(user_id,source_scope))""",
+        """CREATE TABLE local_legacy_sources (
+           source_key TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id))""",
     ),
 }
 

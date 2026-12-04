@@ -74,7 +74,11 @@ def create_central_app(
     if require_bootstrap and not repo.has_admin():
         raise ValueError("Initialize the central administrator using codex-rc init-central first.")
     auth = CentralAuth(repo, config.session_key, remember_days=config.remember_days)
-    registry = TargetRegistry(repo)
+    from .local_target import LocalTarget, install_local_target_routes
+
+    if local_owner_id and config.local_target:
+        raise ValueError("Use the Central Local target in a Central-only deployment.")
+    registry = TargetRegistry(repo, LocalTarget(config.local_target, repo) if config.local_target else None)
     connections = TargetConnections(registry)
     push = CentralPush(connections, config.session_key, config.push_contact)
 
@@ -245,7 +249,7 @@ def create_central_app(
     async def diagnostics(request: Request):
         owner = require(request)
         targets = []
-        for target in repo.targets(owner):
+        for target in connections.target_views(owner):
             state = "unavailable"
             if target["manageable"]:
                 try:
@@ -480,6 +484,7 @@ def create_central_app(
 
     install_environment_routes(app, registry, require, connections, config.ssh_hosts, config.database.parent)
     install_connection_routes(app, connections, require, config.database.parent)
+    install_local_target_routes(app, connections, require)
     install_catalog_routes(app, connections, require, config.session_key)
     install_catalog_events(app, connections, auth, COOKIE, config.origins)
     install_control_routes(app, connections, require, config.session_key)
@@ -497,6 +502,7 @@ def create_central_app(
             else JSONResponse({}, status_code=404)
         )
 
+    @app.get("/central/sw.js", include_in_schema=False)
     @app.get("/sw.js")
     async def service_worker():
         path = config.frontend / "sw.js"
@@ -513,6 +519,7 @@ def create_central_app(
             raise HTTPException(404)
         return FileResponse(path)
 
+    @app.get("/central/", include_in_schema=False)
     @app.get("/")
     async def index():
         path = config.frontend / "index.html"

@@ -7,6 +7,7 @@ import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import CentralIdentityDialog from '../CentralIdentityDialog.vue'
 import EnvironmentEnrollment from '../EnvironmentEnrollment.vue'
 import EnvironmentConnection from '../EnvironmentConnection.vue'
+import LocalEnvironmentConnection from '../LocalEnvironmentConnection.vue'
 import { ApiError, bindRecentConfirmation, IdentityConfirmationCancelled, request } from '../api'
 import type { components } from '../generated-central-api'
 import { useDialogFocus } from '../dialogFocus'
@@ -294,7 +295,13 @@ onBeforeUnmount(() => {
                   查看会话
                 </button>
                 <EnvironmentConnection
-                  v-if="target.manageable && target.status !== 'disabled'"
+                  v-if="target.kind === 'ssh' && target.manageable && target.status !== 'disabled'"
+                  :target="target"
+                  @changed="environmentChanged"
+                  @fail="environmentFailure"
+                />
+                <LocalEnvironmentConnection
+                  v-else-if="target.kind === 'local' && target.manageable && target.status !== 'disabled'"
                   :target="target"
                   @changed="environmentChanged"
                   @fail="environmentFailure"

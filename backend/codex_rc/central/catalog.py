@@ -348,7 +348,7 @@ def install_catalog_routes(app, connections, require, key):
         owner = require(request)
         targets = [
             t
-            for t in connections.registry.repo.targets(owner)
+            for t in connections.target_views(owner)
             if t["manageable"] and t["id"] in connections.active and connections.active[t["id"]].online
         ]
 

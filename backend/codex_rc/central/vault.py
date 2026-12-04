@@ -179,7 +179,7 @@ class CredentialVault:
     def commit_password(db, owner, target, prepared):
         if active_key_version(db) != prepared.key_version:
             raise VaultUnavailable("Vault key version changed.")
-        binding = TargetRegistry.owned(db, owner, target)
+        binding = TargetRegistry.owned_ssh(db, owner, target)
         old = CredentialVault.password_info(db, target)
         if binding["id"] != prepared.binding_id or (old["revision"] if old else None) != prepared.expected:
             raise PermissionError("Saved SSH credential changed")

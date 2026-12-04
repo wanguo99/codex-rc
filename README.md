@@ -20,28 +20,31 @@ Codex RC（Remote Control）是一个面向 Linux 的自托管 Codex CLI Web 远
 - 常用提示词由 RC 服务端按登录账号保存，重新登录自动加载。Central 同一 Web 用户的不同 SSH 环境共用收藏，Local 所有者使用本机账号级收藏。保存、移除和清空经版本校验；每条提示词仍由用户点击直接发送。受限配对设备继续使用连接内提示词。
 - Web 客户端关闭或网络断开不影响原有 Codex 会话的正常运行。读取/同步连接异常与写操作失败独立显示；连接和状态恢复后自动清除旧网络提示，不清除结果未知的操作提醒或自动重复发送。
 
-## 双模式工作台与候选版本
+## 统一工作台
 
-Local 和 Central 的工作台沿用已验收的 Local 界面。两种模式共用页面布局、会话行、列表工具、聊天页头和管理菜单，以及输入、消息与人工交互组件。Central 按授权环境隔离会话、草稿和操作，提供 SSH 连接、近期 Web 身份确认及平台管理。Local 保留本机直连、Token 和 SSH 认证能力。
+Central 使用已验收的 Local 界面。登录后进入同一个会话工作台，使用「运行环境 → 添加运行环境」添加本机（Local）或远程（SSH）目标，按环境筛选会话。「设备管理」负责浏览器和手机的登录及撤销。
+
+本机选项仅对部署者明确配置的 Central 账号显示，使用服务进程自己的 Linux 身份连接已配置的 Unix Socket。配置、迁移、孤立验收与回退见 [统一工作台本机接入](docs/central-local-target.md)。
+
+旧 Local 和 combined 配置继续用于迁移期兼容与回退。它们共用页面布局、会话行、列表工具、聊天页头和管理菜单，以及输入、消息与人工交互组件。旧 Local 保留本机直连、Token 和 SSH 认证能力。
 
 设计、逐阶段验收及回退记录见 [前端统一架构实施计划](docs/frontend-unification-plan.md) 和 [阶段验证](docs/frontend-unification-progress.md)。正式发布按最终候选单独验收。
 
-独立部署以 `--mode local` 或 `--mode central` 启动。共享 HTTPS 入口以 `--mode combined` 启动两套应用。两种模式各自使用独立的私有配置、认证和运行数据。启用 Central 的运行环境前，须核验目标主机及用户，连接时使用已核准的固定 Codex 控制 Socket。阶段设计与历史记录见[中心服务化开发方案](docs/centralized-server-development-plan.md)和[阶段验证](docs/central-development-validation.md)。
+统一部署以 `--mode central` 启动，使用一套私有配置、认证和运行数据。启用运行环境前，须核验目标主机及用户，连接时使用已核准的固定 Codex 控制 Socket。历史部署与迁移记录见[中心服务化开发方案](docs/centralized-server-development-plan.md)和[阶段验证](docs/central-development-validation.md)。
 
 ## 架构
 
 ```mermaid
 flowchart TB
     Browser["Codex RC 工作台"]
-    Browser -->|"HTTPS / WSS · v1"| Local["Local · 当前 Linux 用户"]
     Browser -->|"HTTPS / WSS · v2"| Central["Central · 独立 Web 身份"]
-    Local -->|"本机 Unix Socket"| LocalDaemon["本机共享 Codex App Server"]
+    Central -->|"已绑定的本机 Unix Socket"| LocalDaemon["本机共享 Codex App Server"]
     Central -->|"经核验的 SSH · 固定 Unix Socket"| RemoteDaemon["已授权环境的共享 Codex App Server"]
 ```
 
 | 接口 | 数据和操作范围 |
 | --- | --- |
-| [Local v1](docs/api-v1.json) | 当前本机 Codex 账号与设备权限范围内的原始 Thread ID |
+| [旧 Local v1](docs/api-v1.json) | 迁移期兼容部署。当前本机 Codex 账号与设备权限范围内的原始 Thread ID |
 | [Central v2](docs/api-v2.json) | 已授权工作区、运行环境、连接代次和原始 Thread ID，事件按已认证设备订阅 |
 
 HTTP 契约标注公开路由、会话 Cookie、设备头、可信 Origin 及授权范围。请求失败可按 `requestId` 排查，写入结果未知时按原 `operationId` 核对。Central 单目标读取暂不可用时保留其他目标；连接代次失效时重新读取授权快照。CI 使用 `scripts/check-api-compat.py` 对比上次线上构建的路径、参数、请求体和响应字段，再核对当前生成物。
@@ -127,9 +130,9 @@ remotePort = 6202
 
 使用独立配置文件时，可在项目检出目录之外保存 `.frpc.toml`，由 `auth.tokenSource.file.path` 引用私有 token 文件。使用支持文件 token 的 FRPC（v0.64.0 或更新版本），先运行 `frpc verify -c <私有配置路径>`，再通过现有用户服务加载。确认两种应用通过新端口提供受认证的 HTTPS 后验证 FRP 映射。 [FRP 文件认证说明](https://gofrp.org/en/docs/features/common/authentication/)
 
-### 同一端口使用 Local 与 Central
+### 旧 combined 部署与回退
 
-本轮独立验证部署的 LAN 和 FRP 使用同一个 `7002` HTTPS 入口。首页使用 Central 登录，成功后进入 Central 工作台。指定的 Central 账号登录一次，即可从会话列表顶部、手机聊天页或账户菜单双向切换。任一工作台退出都会结束该次共享登录。
+现有 combined 部署通过同一个 `7002` HTTPS 入口提供两种工作台。以下命令用于兼容与回退。升级到统一工作台时采用 [Central 本机运行环境迁移流程](docs/central-local-target.md)。
 
 点击退出后，工作台立即清除当前视图。连接中断时显示“退出结果未确认”；恢复连接后会核对原设备。服务端已处理退出时回到登录页，原设备仍登录时可手动重试。若其他标签页已登录另一个设备，则提示身份已切换，需手动选择继续。v1/v2 退出接口均支持可选请求头 `X-RC-Device` 绑定原设备，后台在投递时复核该身份。
 

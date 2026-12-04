@@ -8,11 +8,15 @@ import asyncio
 import json
 import os
 import socket
+from contextlib import closing
+import sqlite3
 import ssl
 import tempfile
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
+from websockets.asyncio.client import connect
 from websockets.asyncio.server import unix_serve
 
 from codex_rc.central.config import initialize_private_directory
@@ -134,7 +138,13 @@ async def check(args):
         async with (
             unix_serve(wire, str(path)),
             httpx.AsyncClient(base_url=lo, verify=ctx, trust_env=False, headers={"Origin": lo}) as lc,
-            httpx.AsyncClient(base_url=lo, verify=ctx, trust_env=False, headers={"Origin": lo}) as shared,
+            httpx.AsyncClient(
+                base_url=lo,
+                verify=ctx,
+                trust_env=False,
+                headers={"Origin": lo},
+                limits=httpx.Limits(max_keepalive_connections=0),
+            ) as shared,
             httpx.AsyncClient(base_url=ce, verify=ctx, trust_env=False, headers={"Origin": ce}) as cc,
         ):
             try:
@@ -304,6 +314,92 @@ async def check(args):
                     print(
                         "Combined shared login, both readiness probes, legacy-port handoff, startup locks and read-only doctor passed."
                     )
+                if args.unified_local:
+                    await stop(lp)
+                    await stop(cp)
+                    lp = cp = None
+                    snapshot = root / "central-before-unified.sqlite3"
+                    with (
+                        closing(sqlite3.connect(central / "central.sqlite3")) as source,
+                        closing(sqlite3.connect(snapshot)) as destination,
+                    ):
+                        source.backup(destination)
+                    snapshot.chmod(0o600)
+                    profile = root / "unified.toml"
+                    profile.write_text(
+                        "\n".join(
+                            [
+                                'mode = "central"',
+                                'config_dir = "central"',
+                                f"port = {local_port}",
+                                f'origins = ["{lo}"]',
+                                f'local_owner_user_id = "{owner}"',
+                                f'local_socket = "{path.name}"',
+                                'local_session_db = "local/remember-sessions.sqlite3"',
+                            ]
+                        )
+                    )
+                    profile.chmod(0o600)
+                    lp = await asyncio.create_subprocess_exec(
+                        str(args.central_release / ".venv/bin/python"),
+                        "-B",
+                        "-m",
+                        "codex_rc",
+                        "--mode",
+                        "central",
+                        "--config",
+                        str(profile),
+                        cwd=args.central_release,
+                        env=env | {"PYTHONPATH": str(args.central_release / "backend")},
+                    )
+                    await ready(shared, 2, lp)
+                    assert (await shared.get("/api/deployment")).json()["mode"] == "central"
+                    assert (await shared.get("/?mode=local")).content == (
+                        await shared.get("/central/")
+                    ).content
+                    assert (await shared.get("/api/v1/auth/session")).status_code == 404
+                    assert (
+                        await shared.post(
+                            "/api/v2/auth/login",
+                            json={"username": "fixture-central", "password": PASSWORD, "remember": True},
+                        )
+                    ).status_code == 200
+                    native = len(calls)
+                    response = await shared.post(
+                        "/api/v2/local-target/connect", json={"operationId": str(uuid4())}
+                    )
+                    assert response.status_code == 202, response.text
+                    target = response.json()["id"]
+                    async with asyncio.timeout(5):
+                        while True:
+                            state = (await shared.get("/api/v2/targets/" + target)).json()["connectionState"]
+                            assert state != "failed"
+                            if state == "online":
+                                break
+                            await asyncio.sleep(0.1)
+                    assert "initialize" in calls[native:]
+                    assert (await shared.get("/api/v2/threads")).json()["items"][0]["targetId"] == target
+                    cookie = shared.cookies.get("codex_rc_central_session")
+                    async with connect(
+                        lo.replace("https:", "wss:") + "/api/v2/events",
+                        origin=lo,
+                        ssl=ctx,
+                        proxy=None,
+                        additional_headers={"Cookie": "codex_rc_central_session=" + cookie},
+                    ) as watcher:
+                        async with asyncio.timeout(5):
+                            changed = json.loads(await watcher.recv())
+                            assert changed["type"] == "targets.changed" and target in changed["targets"]
+                            assert (
+                                await shared.post("/api/v2/local-target/disconnect", json={})
+                            ).status_code == 200
+                            while target in changed["targets"]:
+                                changed = json.loads(await watcher.recv())
+                    assert (await shared.get("/api/v2/health/ready")).status_code == 200
+                    print("PASS: Central-only HTTPS, verified Local Unix target and legacy entry handoff")
+                    await stop(lp)
+                    lp = None
+                    snapshot.replace(central / "central.sqlite3")
                 if args.previous_local_release and args.previous_central_release:
                     await stop(lp)
                     lp = None
@@ -344,6 +440,9 @@ def main():
         help="Exercise the combined service against the same isolated data.",
     )
     parser.add_argument("--ports", type=int, nargs=2, metavar=("LOCAL", "CENTRAL"))
+    parser.add_argument(
+        "--unified-local", action="store_true", help="Verify Central-only Local Socket enrollment."
+    )
     args = parser.parse_args()
     if args.ports and (
         len(set(args.ports)) != 2 or any(not 1024 <= number <= 65535 for number in args.ports)

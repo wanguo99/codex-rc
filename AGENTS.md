@@ -5,14 +5,14 @@
 ## 项目定位
 
 - 项目名称统一使用 `codex-rc`，Web 品牌名称为 `Codex RC`。
-- 本项目是 Linux Codex CLI 的 Web 远程辅助管理服务，长期同时支持 local（当前 Linux 用户直连）和 central（独立 Web 用户、多个明确授权运行环境）部署，而不是新的 Codex 客户端运行器或通用远程 Shell。
+- 本项目是 Linux Codex CLI 的 Web 远程辅助管理服务。统一工作台使用 Central 登录，按授权接入本机和远程 SSH 运行环境。旧 Local 与 combined 启动方式保留给迁移期兼容与回退。
 - 用户必须能够保持原有的终端使用习惯，在已有 Codex 会话运行时接入 Web，随后回到原终端继续工作。
 - 优先完成已有会话发现、实时监控、待交互通知及远程人工交互。新建会话和通用终端功能不是第一阶段的必要功能。
 - 使用独立视觉设计实现即时通讯式体验，不复刻特定商业聊天软件的外观。
 
 ## 架构与技术约束
 
-- 两种部署形态通过后端启动参数明确选择，复用单目标领域内核；均不要求 sudo。central Web 身份与目标 SSH 身份分离，不隐式接管中心机或其他用户的 Codex；local 不加载中心用户/出站 SSH 能力。
+- 统一部署使用 `--mode central`，无需 sudo。部署者将本机固定 Socket 绑定给一个明确的 Central 网页账号，该账号在工作台主动添加并连接。本机和 SSH 共用目标授权、事件与操作记录。Central 网页身份与目标 Linux 身份分离，平台角色不隐含本机权限。
 - 优先使用 Codex 官方 App Server JSON-RPC 协议。以现有共享 Daemon 为会话执行方，`codex-rc` 只作为额外客户端。
 - 首选通过 Unix Socket 上的 WebSocket 接入；支持配置 `CODEX_HOME` 或 Socket 路径，不写死开发者个人目录。
 - 不为每个会话创建新的 App Server 或 Codex 进程；不得默认停止、重启或接管已有 Daemon。

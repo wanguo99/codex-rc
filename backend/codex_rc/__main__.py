@@ -98,7 +98,10 @@ def serve(mode, *, check=False):
     if check:
         check_tls(config, mode)
         return
-    with instance_locks(config.database if mode == "central" else config.session_db):
+    databases = [config.database if mode == "central" else config.session_db]
+    if mode == "central" and config.local_target and config.local_target.legacy_db:
+        databases.append(config.local_target.legacy_db)
+    with instance_locks(*databases):
         if mode == "central":
             serve_https(config, lambda: create_central_app(config, require_bootstrap=True))
         elif config.auth_mode == "ssh":

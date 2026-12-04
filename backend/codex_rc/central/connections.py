@@ -36,7 +36,7 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
         identity = require(request)
         with repo.db() as db:
             registry.require_active(db, identity)
-            registry.owned(db, identity, target_id)
+            registry.owned_ssh(db, identity, target_id)
             row = db.execute(
                 "SELECT public_key,revision,kind FROM target_credentials WHERE target_id=?", (target_id,)
             ).fetchone()
@@ -52,7 +52,7 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
         identity = require(request, recent=True)
         with repo.db(write=True) as db:
             registry.require_active(db, identity, recent=True)
-            registry.owned(db, identity, target_id)
+            registry.owned_ssh(db, identity, target_id)
             if not db.execute(
                 "DELETE FROM target_passwords WHERE target_id=? AND revision=?", (target_id, str(revision))
             ).rowcount:
@@ -110,7 +110,7 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
         identity = require(request, recent=True)
         with repo.db(write=True) as db:
             registry.require_active(db, identity, recent=True)
-            registry.owned(db, identity, target_id)
+            registry.owned_ssh(db, identity, target_id)
             if not db.execute(
                 "DELETE FROM candidate_credentials WHERE target_id=? AND id=?", (target_id, candidate_id)
             ).rowcount:
@@ -183,6 +183,8 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
     @app.post("/api/v2/targets/{target_id}/disconnect", response_model=ConnectionStatus)
     async def disconnect(target_id: str, request: Request):
         identity = require(request)
+        with repo.db() as db:
+            registry.owned_ssh(db, identity, target_id)
         connections.status(identity, target_id)
         await connections.stop(target_id)
         repo.audit(identity, "target.disconnect", "success", target_id)
@@ -212,7 +214,8 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
         with repo.db(write=True) as db:
             registry.require_active(db, identity, recent=True)
             binding = registry.owned(db, identity, target_id)
-            db.execute("UPDATE approved_bindings SET enabled=0 WHERE id=?", (binding["id"],))
+            if "kind" not in binding.keys():
+                db.execute("UPDATE approved_bindings SET enabled=0 WHERE id=?", (binding["id"],))
             db.execute("UPDATE targets SET status='disabled' WHERE id=?", (target_id,))
             db.execute("DELETE FROM target_credentials WHERE target_id=?", (target_id,))
             db.execute("DELETE FROM target_grants WHERE target_id=?", (target_id,))

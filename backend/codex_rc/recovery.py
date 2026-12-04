@@ -104,6 +104,18 @@ def compare_history(src, dst, local_source, conflicts):
     ops = "SELECT target_id,operation_id,fingerprint,state,reviewed_at FROM central_operations ORDER BY target_id,operation_id"
     if rows(src, ops) != rows(dst, ops):
         conflicts.append("central_operations")
+    for table, order in (
+        ("local_legacy_operations", "user_id,operation_id"),
+        ("local_legacy_sources", "source_key"),
+    ):
+
+        def recorded(db):
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+                return rows(db, f"SELECT * FROM {table} ORDER BY {order}")
+            return []
+
+        if recorded(src) != recorded(dst):
+            conflicts.append(table)
     if dst.execute("SELECT 1 FROM web_sessions LIMIT 1").fetchone() or (
         local_source and dst.execute("SELECT 1 FROM local.devices WHERE revoked=0 LIMIT 1").fetchone()
     ):

@@ -56,6 +56,8 @@ try {
     let westUnavailable = false
     let secondAccount = false
     let enrolledTarget
+    let enrolledLocal
+    const localEnvironmentWrites = []
     let recentCentralIdentity = false
     let centralUserCreated = false
     let departed = false
@@ -328,7 +330,30 @@ try {
         recentCentralIdentity = true
         json = { confirmed: true }
       } else if (mode === 'central' && secondAccount && path === api + '/enrollment-policy') {
-        json = { selfService: true, canRememberPassword: true }
+        json = { selfService: true, canRememberPassword: true, localAvailable: true }
+      } else if (mode === 'central' && secondAccount && path === api + '/local-target/connect') {
+        assert.deepEqual(Object.keys(req.postDataJSON()), ['operationId'])
+        localEnvironmentWrites.push('connect')
+        enrolledLocal = {
+          id: 'local-fixture',
+          label: '本机（Local）',
+          kind: 'local',
+          status: 'unconfigured',
+          role: 'owner',
+          manageable: true,
+          connectionState: 'online',
+        }
+        json = enrolledLocal
+      } else if (mode === 'central' && secondAccount && path === api + '/local-target/disconnect') {
+        localEnvironmentWrites.push('disconnect')
+        enrolledLocal.connectionState = 'offline'
+        json = { accepted: true }
+      } else if (mode === 'central' && secondAccount && path === api + '/targets/local-fixture') {
+        if (req.method() === 'DELETE') {
+          localEnvironmentWrites.push('remove')
+          enrolledLocal = undefined
+          json = { accepted: true }
+        } else json = enrolledLocal
       } else if (
         mode === 'central' &&
         secondAccount &&
@@ -955,7 +980,7 @@ try {
           nextCursor: !url.searchParams.get('cursor') && !url.searchParams.get('search') ? 'older' : null,
         }
       else if (mode === 'central' && path === api + '/targets')
-        json = { items: secondAccount ? (enrolledTarget ? [enrolledTarget] : []) : targets }
+        json = { items: secondAccount ? [enrolledTarget, enrolledLocal].filter(Boolean) : targets }
       else if (
         mode === 'central' &&
         (path === api + '/threads' ||
@@ -2177,6 +2202,19 @@ try {
       await connection.getByRole('button', { name: '验证并连接', exact: true }).click()
       await connection.getByRole('button', { name: '断开连接', exact: true }).waitFor()
       assert.deepEqual(environmentWrites, ['disconnect', 'connect'])
+      await environments.getByRole('button', { name: '添加运行环境', exact: true }).click()
+      await environments.getByLabel('接入方式').selectOption('local')
+      assert.equal(await environments.getByLabel('SSH 密码', { exact: true }).count(), 0)
+      await environments.getByRole('button', { name: '添加并连接本机' }).click()
+      const localRow = environments.locator('article').filter({ hasText: '本机（Local）' })
+      await localRow.getByRole('button', { name: '查看会话' }).waitFor()
+      await localRow.getByRole('button', { name: '断开本机' }).click()
+      await localRow.getByRole('button', { name: '连接本机', exact: true }).click()
+      await localRow.getByRole('button', { name: '断开本机' }).waitFor()
+      page.once('dialog', (dialog) => dialog.accept())
+      await localRow.getByRole('button', { name: '移除', exact: true }).click()
+      await localRow.waitFor({ state: 'detached' })
+      assert.deepEqual(localEnvironmentWrites, ['connect', 'disconnect', 'connect', 'remove'])
       await environments.getByRole('button', { name: '用户管理', exact: true }).click()
       const platform = page.getByRole('dialog', { name: '用户管理', exact: true })
       await platform.getByLabel('用户名', { exact: true }).fill('new-fixture')

@@ -13,7 +13,7 @@ from ..sessions import SessionManager
 from ..usage import Usage
 from ..queue import NativeQueue
 from ..history_search import HistorySearch
-from ..transport import TransportFailure
+from ..transport import LocalUnixTransport, TransportFailure
 from .registry import TargetRegistry
 from .vault import CredentialVault, PreparedPassword
 from .repository import CentralIdentity
@@ -43,6 +43,7 @@ class ActiveConnection:
     task: asyncio.Task | None = None
     password_save: PreparedPassword | None = None
     password_revision: str | None = None
+    local: bool = False
 
 
 class TargetConnections:
@@ -75,7 +76,7 @@ class TargetConnections:
     def status(self, owner, target):
         with self.registry.repo.db() as db:
             self.registry.require_active(db, owner)
-            binding = self.registry.view(self.registry.owned(db, owner, target))
+            binding = self.registry.view(self.registry.owned_ssh(db, owner, target))
             row = db.execute(
                 """SELECT operation_id,error_code FROM connection_attempts
                 WHERE target_id=? ORDER BY created_at DESC LIMIT 1""",
@@ -106,6 +107,15 @@ class TargetConnections:
 
     def target_views(self, owner, target=None):
         rows = self.registry.repo.targets(owner, target)
+        if self.registry.local and self.registry.local.enabled_for(owner):
+            with self.registry.repo.db() as db:
+                self.registry.require_active(db, owner)
+                for row in rows:
+                    if row["kind"] == "local":
+                        try:
+                            row["manageable"] = self.registry.local.owned(db, owner, row["id"]) is not None
+                        except Conflict:
+                            row["manageable"] = False
         for row in rows:
             error = row.pop("lastErrorCode", None)
             row["connectionState"] = (
@@ -126,11 +136,15 @@ class TargetConnections:
         *,
         password_save=None,
         password_revision=None,
+        local=False,
     ):
-        binding = self.registry.resolve(owner, target)
+        local_target = self.registry.local if local else None
+        binding = None if local_target else self.registry.resolve(owner, target)
         with self.registry.repo.db(write=True) as db:
             self.registry.require_active(db, owner, recent=True)
-            self.registry.owned(db, owner, target)
+            owned = self.registry.owned(db, owner, target)
+            if local_target and "kind" not in owned.keys():
+                raise KeyError("Local target unavailable")
             if password_revision:
                 saved = CredentialVault.password_info(db, target)
                 if not saved or saved["revision"] != password_revision:
@@ -167,11 +181,17 @@ class TargetConnections:
                 (verified_at IS NULL OR verified_at < (SELECT MAX(verified_at) FROM connection_attempts WHERE target_id=?))""",
                 (target, time() - 86400, target),
             )
-        transport = self.transport_factory(binding, credential)
+        socket = local_target.socket if local_target else Path(binding.socket_path)
+        transport = (
+            LocalUnixTransport(socket) if local_target else self.transport_factory(binding, credential)
+        )
         # A directory query never wakes a persisted thread. Use the common
         # account-scoped catalog and transcript projections on this SSH RPC.
         manager = SessionManager(
-            Path(binding.socket_path), transport_factory=lambda: transport, reconnect=False
+            socket,
+            local_target.config.allowlist if local_target else frozenset(),
+            transport_factory=lambda: transport,
+            reconnect=False,
         )
         rpc = AppServer(transport, manager.event)
         manager.rpc = rpc
@@ -192,6 +212,7 @@ class TargetConnections:
             monotonic(),
             password_save=password_save,
             password_revision=password_revision,
+            local=local,
         )
         self.active[target] = entry
         entry.task = asyncio.create_task(self._serve(entry))
@@ -361,6 +382,7 @@ class TargetConnections:
     async def _serve(self, entry, *, already_verified=False):
         verification = None if already_verified else asyncio.create_task(self._verify(entry))
         closed = None
+        scan = None
         error = None
         try:
             if verification:
@@ -370,10 +392,12 @@ class TargetConnections:
                 await verification
             self.registry.repo.audit(entry.owner, "target.connect", "success", entry.target)
             closed = asyncio.create_task(entry.rpc.closed.wait())
+            if entry.local:
+                scan = asyncio.create_task(self._scan_local(entry))
             while (
                 not entry.rpc.closed.is_set()
                 and entry.manager.synchronized
-                and monotonic() - entry.touched < 900
+                and (entry.local or monotonic() - entry.touched < 900)
             ):
                 self.permitted(entry)
                 # Keep heartbeat timeouts distinct from an explicit stop of entry.task.
@@ -390,6 +414,9 @@ class TargetConnections:
             if closed:
                 closed.cancel()
                 await asyncio.gather(closed, return_exceptions=True)
+            if scan:
+                scan.cancel()
+                await asyncio.gather(scan, return_exceptions=True)
             if verification:
                 verification.cancel()
                 await asyncio.gather(verification, return_exceptions=True)
@@ -408,6 +435,23 @@ class TargetConnections:
                     self.registry.repo.audit(entry.owner, "target.connect", error, entry.target)
             finally:
                 self.active.pop(entry.target, None)
+
+    async def _scan_local(self, entry):
+        manager = entry.manager
+        while True:
+            manager.scan_wakeup.clear()
+            self.permitted(entry)
+            try:
+                async with asyncio.timeout(20):
+                    await manager.scan()
+            except (Conflict, RpcError, TimeoutError, ConnectionError):
+                # The next scan or connection verification reconciles a transient native read.
+                pass
+            try:
+                async with asyncio.timeout(5):
+                    await manager.scan_wakeup.wait()
+            except TimeoutError:
+                pass
 
     async def stop(self, target):
         entry = self.active.get(target)

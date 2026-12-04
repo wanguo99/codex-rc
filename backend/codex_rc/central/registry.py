@@ -7,16 +7,19 @@ from uuid import uuid4
 
 import asyncssh
 
+from ..domain import Conflict
 from .trusted_hosts import canonical_host_key
 from .ownership import active_inventory, has_policy
+from .local_target import active_bindings
 
 from .repository import CentralIdentity, CentralRepository
 from .ssh_connector import ApprovedSSHBinding, SSHEndpoint
 
 
 class TargetRegistry:
-    def __init__(self, repo: CentralRepository):
+    def __init__(self, repo: CentralRepository, local=None):
         self.repo = repo
+        self.local = local
 
     @staticmethod
     def require_active(conn, identity: CentralIdentity, *, recent=False):
@@ -62,10 +65,14 @@ class TargetRegistry:
     def policy_socket(conn, binding, user, workspace):
         inventory = active_inventory(conn)
         if not inventory:
+            if active_bindings(conn):
+                raise ValueError("An active Local target requires verified SSH ownership.")
             return None
         status, _, owner = inventory.assess(binding, user, workspace)
         if status != "confirmed":
             raise ValueError("Socket ownership has not been verified for this workspace.")
+        if inventory.local == owner and active_bindings(conn):
+            raise ValueError("This Socket is already registered as the Local target.")
         return owner.socket_id
 
     @staticmethod
@@ -334,8 +341,18 @@ class TargetRegistry:
         conn.execute("UPDATE approved_bindings SET target_id=? WHERE id=?", (target, approval_id))
         return target
 
+    def owned(self, conn, identity: CentralIdentity, target_id: str):
+        if self.local:
+            try:
+                local = self.local.owned(conn, identity, target_id)
+            except Conflict:
+                raise KeyError("Local target unavailable") from None
+            if local:
+                return local
+        return self.owned_ssh(conn, identity, target_id)
+
     @staticmethod
-    def owned(conn, identity: CentralIdentity, target_id: str):
+    def owned_ssh(conn, identity: CentralIdentity, target_id: str):
         row = conn.execute(
             """SELECT b.* FROM approved_bindings b JOIN targets t ON t.id=b.target_id AND t.workspace_id=b.workspace_id
             JOIN target_grants g ON g.target_id=t.id AND g.workspace_id=t.workspace_id AND g.user_id=b.user_id
@@ -349,7 +366,7 @@ class TargetRegistry:
     def resolve(self, identity: CentralIdentity, target_id: str) -> ApprovedSSHBinding:
         with self.repo.db() as conn:
             self.require_active(conn, identity, recent=True)
-            return self.binding(self.owned(conn, identity, target_id))
+            return self.binding(self.owned_ssh(conn, identity, target_id))
 
     def revoke(self, approval_id: str) -> None:
         """Trusted local revocation; old approvals cannot be rebound or re-enabled."""

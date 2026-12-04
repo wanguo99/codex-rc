@@ -130,6 +130,8 @@ def load_profiles(local_path, central_path):
 
 
 def create_combined_app(local_config, central_config, *, local_owner_id=None):
+    if central_config.local_target:
+        raise ValueError("A Central Local target requires a Central-only service.")
     check_local_owner(central_config, local_owner_id)
     reservation = check_local_reservation(local_config, central_config, local_owner_id)
     central = create_central_app(

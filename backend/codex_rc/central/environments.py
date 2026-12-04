@@ -31,10 +31,11 @@ log = logging.getLogger(__name__)
 def install_environment_routes(app, registry: TargetRegistry, require, connections, trusted_hosts, directory):
     @app.get("/api/v2/enrollment-policy", response_model=EnrollmentPolicy)
     async def policy(request: Request):
-        require(request)
+        owner = require(request)
         return {
             "selfService": bool(trusted_hosts),
             "canRememberPassword": vault_available(directory, registry.repo),
+            "localAvailable": registry.local is not None and registry.local.enabled_for(owner),
         }
 
     @app.post("/api/v2/enroll-ssh", response_model=ConnectionStatus, status_code=201)

@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import re
 
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field, StringConstraints
@@ -14,6 +15,7 @@ from typing import Annotated
 from ..domain import StaleScope, Conflict
 from ..rpc import RpcError
 from ..session_tags import TagData
+from ..preferences import PreferenceData
 from .catalog import TargetReadUnavailable
 from .schemas import StrictBody
 
@@ -100,13 +102,78 @@ class CentralPreferences:
             "data": data,
         }
 
+    @staticmethod
+    def project_local(data, manager):
+        def allowed(ident):
+            return 0 < len(ident) <= 128 and manager.allowed(ident)
+
+        tag_assignments = {i: v for i, v in data.tagAssignments.items() if allowed(i)}
+        tag_ids = {tag for assigned in tag_assignments.values() for tag in assigned}
+        return TargetPreferences(
+            tags=[tag for tag in data.tags if not manager.allowlist or tag.id in tag_ids],
+            pins=[i for i in data.pins if allowed(i)],
+            hidden=[i for i in data.hidden if allowed(i)],
+            manualOrder=[i for i in data.manualOrder if allowed(i)],
+            tagAssignments=tag_assignments,
+            seen={
+                i: v
+                for i, v in data.seen.items()
+                if allowed(i) and (v is None or re.fullmatch("[0-9a-f]{24}", v))
+            },
+        )
+
+    async def import_local(self, owner, target, entry, epoch, scope):
+        if not entry.local or not scope or not self.registry.local.config.legacy_db:
+            return
+        with self.repo.db() as db:
+            if db.execute(
+                "SELECT 1 FROM local_preference_imports WHERE user_id=? AND source_scope=?",
+                (owner.user_id, scope),
+            ).fetchone():
+                return
+        account = await entry.usage.account_scope()
+        self.check(owner, target, entry, epoch)
+        if account is None:
+            return
+        record = self.registry.local.preference_source(account)
+        with self.repo.db(write=True) as db:
+            self.registry.require_active(db, owner)
+            self.registry.owned(db, owner, target)
+            if (
+                not db.execute(
+                    "INSERT OR IGNORE INTO local_preference_imports VALUES (?,?)", (owner.user_id, scope)
+                ).rowcount
+                or record is None
+            ):
+                return
+            source, revision, raw = record
+            if not db.execute(
+                "SELECT 1 FROM local_legacy_sources WHERE source_key=? AND user_id=?", (source, owner.user_id)
+            ).fetchone():
+                raise Conflict("旧 Local 数据归属已变化。")
+            data = PreferenceData.model_validate_json(raw)
+            # The Local format also stores obsolete manual groups. The shared
+            # workspace derives directory grouping from the verified native metadata.
+            imported = self.project_local(data, entry.manager)
+            db.execute(
+                """INSERT OR IGNORE INTO central_preferences
+                   (target_id,workspace_id,user_id,account_scope,revision,data) VALUES (?,?,?,?,?,?)""",
+                (target, owner.workspace_id, owner.user_id, scope, revision, imported.model_dump_json()),
+            )
+
     async def read(self, owner, target, entry, epoch):
         scope = await self.scope(owner, target, entry, epoch)
+        await self.import_local(owner, target, entry, epoch, scope)
         with self.repo.db() as db:
             self.registry.require_active(db, owner)
             self.registry.owned(db, owner, target)
             revision, data = self.stored(db, owner, target, scope) if scope else (0, TargetPreferences())
-        return self.view(target, epoch, scope, revision, data)
+        if entry.local and entry.manager.allowlist:
+            data = self.project_local(data, entry.manager)
+        return {
+            **self.view(target, epoch, scope, revision, data),
+            "writable": bool(scope and not entry.manager.allowlist),
+        }
 
     async def write(self, owner, target, entry, epoch, body):
         if body.connectionEpoch != epoch:
@@ -114,6 +181,9 @@ class CentralPreferences:
         scope = await self.scope(owner, target, entry, epoch)
         if not scope or not hmac.compare_digest(scope, body.scope):
             raise StaleScope("账户作用域已变化。")
+        if entry.manager.allowlist:
+            raise Conflict("受限会话范围内不覆盖账户共享偏好。")
+        await self.import_local(owner, target, entry, epoch, scope)
         with self.repo.db() as db:
             self.registry.require_active(db, owner)
             self.registry.owned(db, owner, target)

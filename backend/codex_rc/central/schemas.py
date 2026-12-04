@@ -181,6 +181,24 @@ class SelfEnrollment(StrictBody):
 class EnrollmentPolicy(BaseModel):
     selfService: bool
     canRememberPassword: bool = False
+    localAvailable: bool = False
+
+
+class LocalConnect(StrictBody):
+    operationId: UUID
+
+
+class LegacyOperation(BaseModel):
+    operationId: str
+    updatedAt: float
+
+
+class LocalLegacyOperations(BaseModel):
+    items: list[LegacyOperation]
+
+
+class LocalOperationReview(StrictBody):
+    confirmed: Literal[True]
 
 
 class SavedPasswordConnect(StrictBody):

@@ -75,7 +75,7 @@ _ACTIONS = (
     | set(
         "login logout ssh.login user.create user.enabled user.disabled password.change password.forget device.revoke "
         "identity.confirm pairing.create push.subscribe target.claim target.connect target.disconnect target.rename "
-        "target.remove environment.request environment.cancel environment.enroll credential.prepare credential.cancel "
+        "target.remove target.local_add target.local_legacy_review environment.request environment.cancel environment.enroll credential.prepare credential.cancel "
         "credential.rotate web_sessions.rotate vault.rotate.begin vault.rotate.extend vault.rotate.finish operation.review socket_policy.activate binding.revoke answer operation "
         "queue.add queue.update queue.delete queue.reorder queue.start".split()
     )
