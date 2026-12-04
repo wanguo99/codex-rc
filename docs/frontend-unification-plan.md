@@ -578,13 +578,13 @@ type FeatureAvailability =
 | U4 | 主体完成，最近消息分页、执行记录按需读取、输入历史、独立草稿、发送/停止、图片、队列和操作核对已迁移 | 在 U5b 继续复用操作生命周期和原生作用域；U6 检查所有高级入口 |
 | U5a | 主体完成，跨会话审批及问答、模型、Fast、权限、额度、状态栏及运行时间已迁移 | 自动交互模式的用户设置、完整通知入口及应用壳功能在 U6 补齐 |
 | U5b | U5b.1–U5b.5 已通过合成验收 | 会话管理、历史搜索、详情及操作核对已接入双模式统一预览 |
-| U6 | U6.1–U6.4 已通过合成验收及隔离回退演练 | **下一开发任务：U6.5**，切换双模式默认入口并发布验证 |
-| U7 | 待实施 | 依赖 U6 双模式正式入口验收及回退演练；结束后形成统一架构候选版本 |
+| U6 | 双模式统一默认入口通过合成验收 | 发布及回退证据见阶段验证记录 |
+| U7 | 待实施 | **下一开发任务：U7.1**，按已验收回退版本清理旧实现 |
 | 正式发布 | 未通过全部门槛 | 候选版本与稳定版本分开，按 11.5 节关闭剩余验收项 |
 
 交接代码基线为 `main` 的 `d910010`（长文本输入闪烁修复）；此前 `a18802b` 完成 U5a 模型/权限设置接入，`97572fd` 完成额度缓存，`6b6beca` 完成跨会话人工交互。基线最后一次后端综合验收为 206 项、其中安全专项 16 项单独通过；长文本修复后的 Chromium 正式工作台全量回归、双模式统一入口测试、5 项领域测试、类型检查、格式检查及两种构建通过。不得将这些结果当作尚未构建的最终统一版本测试结论。
 
-当前上线仍是原正式工作台（Local `App.vue`、Central `CentralApp.vue` / `CentralSessions.vue`）；`startApp.ts` 仅在构建设置 `VITE_UNIFIED_PREVIEW=1` 时使用 `app/RcApp.vue`。普通构建在 U6 前继续保留原完整入口。两种部署模式、6201/6202 端口、现有授权及公网/局域网接入方式不变。交接基线的本机和公网 HTTPS 首页及 readiness 已通过；这只是当时的检查结果，接手时应重新核对，不把历史结果视为实时状态。
+U6.5 将 `app/RcApp.vue` 设为普通构建的统一入口。过渡期可用 `VITE_LEGACY_WORKSPACE=1` 重建原 Local `App.vue`、Central `CentralApp.vue` / `CentralSessions.vue`，同时保留 U6.4 实际验收的原发布产物。独立验证部署端口为 Local `7002`、Central `7003`，发布与回退记录见[阶段验证](frontend-unification-progress.md)。
 
 **接手顺序：**
 
@@ -613,7 +613,7 @@ type FeatureAvailability =
 | U6.2 UI 与通知偏好 | 统一主题、侧栏折叠、目录/排序偏好、阅读模式、静音、待处理横幅/会话内交互开关；继承旧工作台响应式布局及长草稿稳定性修复 | 旧偏好按版本/身份迁移；审批横幅不抢输入焦点；320px/390px、软键盘及历史输入场景通过；真实支持的功能才显示 | ✅ 合成验收通过 |
 | U6.3 Central 扩展 | 在公共应用壳接入 `EnvironmentEnrollment.vue`、`EnvironmentConnection.vue`、`CentralIdentityDialog.vue`、平台账号/设备管理；复用既有授权和凭据流程 | 首次登录无隐式环境；明确登记、连接、Web 身份确认及已验证凭据记忆正常；撤权、换账号、换 epoch 后数据正确清理；Local 不挂载或请求 Central 专属模块 | ✅ 合成验收通过 |
 | U6.4 功能矩阵与切换演练 | 对照旧工作台的会话/历史/高级功能、通知、账户、设备及所有菜单，补齐缺项；完成普通构建与统一入口的隔离验证，演练旧构建回退 | 同一页面由两套 fixture 驱动，每个工作台只持有一个事件订阅；旧操作核对不因入口变化而丢失，不存在双重请求或重复注册监听；未通过不切换 | ✅ 合成验收及隔离回退通过 |
-| U6.5 切换开发及线上默认入口 | 在上述验收通过后调整 `startApp.ts` 的正式挂载路径；保留已验证的过渡回退构建，执行双模式上线检查 | Local 6201、Central 6202 同用一个工作台；公网/LAN 访问正常；旧账号/偏好兼容，原 Codex 会话不中断；回退验证有记录 | ⬜ |
+| U6.5 切换开发及线上默认入口 | 在上述验收通过后调整 `startApp.ts` 的正式挂载路径；保留已验证的过渡回退构建，执行双模式上线检查 | 双模式使用同一工作台；公网/LAN 访问正常；旧账号/偏好兼容，原 Codex 会话不中断；回退验证有记录 | ✅ 默认构建合成验收通过 |
 
 ### 11.4 U7 — 代码收口、性能、安全维护与候选交付
 
@@ -671,8 +671,8 @@ type FeatureAvailability =
 | Python 与静态检查 | `PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -q`；`.venv/bin/ruff check backend tests`；`.venv/bin/ruff format --check backend tests` |
 | API 变更 | `PYTHONPATH=backend .venv/bin/python -B scripts/export-openapi.py`；`npm --prefix frontend run api:generate`；检查生成差异 |
 | 前端通用检查 | `npm --prefix frontend run typecheck`；`npm --prefix frontend run format:check`；`npm --prefix frontend run test:domain` |
-| 统一入口 | 在隔离候选中 `VITE_UNIFIED_PREVIEW=1 npm --prefix frontend run build`；`npm --prefix frontend run test:workspace` |
-| 普通入口 | 在另一个隔离候选中 `npm --prefix frontend run build`；`npm --prefix frontend run test:browser`，最终候选另以 `PLAYWRIGHT_BROWSER=firefox`、`PLAYWRIGHT_BROWSER=webkit` 运行对应回归 |
+| 统一默认入口 | 隔离运行 `npm --prefix frontend run build` 和 `npm --prefix frontend run test:browser`。U7.4 完成统一入口的 Chromium、Firefox 及 WebKit 全量矩阵 |
+| 过渡回退入口 | U6.5 可用 `VITE_LEGACY_WORKSPACE=1 npm --prefix frontend run build` 重建，以 `npm --prefix frontend run test:legacy` 运行原回归。线上回退优先使用已验收发布产物 |
 | 发布后健康 | 使用配置中的可信入口核对 Local `/api/v1/health/ready`、Central `/api/v2/health/ready`，本机和已授权公网/LAN 的首页与验收构建相符；不向公网未加密 HTTP 提交认证凭据 |
 
 - **提交与发布**：确认测试通过后更新本文状态及阶段记录，审查 diff，提交并推送。按既有部署授权发布经过验收的构建；仅静态变更不重启后端，必要时只重启实际受影响的 RC 服务，绝不重启共享 Codex Daemon。回退使用上一个已验收版本及静态资源，后端/数据库变化先核对兼容性和私有备份；保留未决操作 ID，禁止重放。
@@ -689,7 +689,7 @@ type FeatureAvailability =
 | 剩余事项 | 未关闭的验收、阻碍与所需授权（如有） |
 | 下一步 | 指明下一子任务及前置条件，接续执行 |
 
-**当前交接结论：从 U6.5 继续，随后完成 U7，优先验收 Central 的交互。最终候选通过第 11.5 节发布门槛后再关闭正式发布工作。**
+**当前交接结论：核对 U6.5 发布记录后从 U7.1 继续，优先验收 Central 的交互。最终候选通过第 11.5 节发布门槛后再关闭正式发布工作。**
 
 ### 11.7 后续体验改进
 

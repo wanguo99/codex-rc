@@ -1,4 +1,4 @@
-// The preview is exercised entirely against synthetic wire fixtures.
+// The shared workspace is exercised entirely against synthetic wire fixtures.
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -24,7 +24,8 @@ const server = createServer(async (req, res) => {
 })
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const origin = 'http://127.0.0.1:' + server.address().port
-const browser = await chromium.launch({ headless: true })
+const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
+const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) })
 try {
   for (const mode of ['central', 'local']) {
     const page = await browser.newPage({
