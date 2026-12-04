@@ -75,6 +75,7 @@ const props = defineProps<{
   deleteThreads: boolean
   promptLibrary?: PromptLibrary
   canDevices: boolean
+  shellModal?: boolean
 }>()
 const emit = defineEmits<{ expired: []; devices: [] }>()
 defineSlots<{ account(props: { variant: 'rail' | 'header'; expanded: boolean }): unknown }>()
@@ -103,6 +104,13 @@ function updateViewport() {
     usableTop.value = mobile.value && fit ? Math.max(0, Math.round(viewport.offsetTop)) : 0
   })
 }
+function showEnvironment(target: string) {
+  filter.value = 'all'
+  targetFilter.value = target
+  mobileChat.value = false
+  void refresh()
+}
+defineExpose({ refresh, showEnvironment })
 function navigate(action: RailAction) {
   switch (action) {
     case 'sessions':
@@ -1634,6 +1642,7 @@ onBeforeUnmount(() => {
 <template>
   <main
     class="unified-reader"
+    :inert="shellModal"
     :style="{
       '--reader-list-width': appearance.width + 'px',
       '--reader-height': usableHeight ? usableHeight + 'px' : '100dvh',

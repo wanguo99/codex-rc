@@ -43,7 +43,13 @@ export type AuthState = {
   manageThreads: boolean
   deleteThreads: boolean
   identity: IdentityContext | null
-  account?: { name: string; roleLabel: string; workspace?: string; canDevices: boolean }
+  account?: {
+    name: string
+    roleLabel: string
+    workspace?: string
+    canDevices: boolean
+    platformAdmin?: boolean
+  }
 }
 export type LoginInput = { username: string; password: string; remember: boolean }
 export type PendingSummary = {

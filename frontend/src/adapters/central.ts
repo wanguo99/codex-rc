@@ -124,6 +124,7 @@ export class CentralAdapter implements WorkspaceReader {
               roleLabel: value.user.platformRole === 'admin' ? '平台管理员' : '普通用户',
               workspace: value.workspace?.label,
               canDevices: true,
+              platformAdmin: value.user.platformRole === 'admin',
             }
           : undefined,
     }

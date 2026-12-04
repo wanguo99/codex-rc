@@ -41,6 +41,13 @@ try {
     let omitWestPage = false
     let westUnavailable = false
     let secondAccount = false
+    let enrolledTarget
+    let recentCentralIdentity = false
+    let centralUserCreated = false
+    const enrollmentAttempts = []
+    const environmentWrites = []
+    const savedPasswordRevision = '00000000-0000-4000-8000-000000000051'
+    const binding = { linuxUser: 'fixture-user', address: '192.0.2.42', port: 22, hostFingerprint: 'fixture' }
     const promptLibraries = [
       { revision: 0, items: ['账号收藏'] },
       { revision: 0, items: ['另一账号收藏'] },
@@ -204,7 +211,7 @@ try {
                   user: {
                     id: secondAccount ? 'other-user' : 'fixture-user',
                     username: 'fixture',
-                    platformRole: 'user',
+                    platformRole: secondAccount ? 'admin' : 'user',
                   },
                   workspace: {
                     id: secondAccount ? 'other-workspace' : 'fixture-workspace',
@@ -241,6 +248,94 @@ try {
         return
       } else if (mode === 'local' && path === api + '/devices') {
         json = { currentDeviceId: 'fixture-device', items: [] }
+      } else if (mode === 'central' && secondAccount && path === api + '/auth/confirm') {
+        assert.deepEqual(req.postDataJSON(), { password: 'synthetic-fixture' })
+        recentCentralIdentity = true
+        json = { confirmed: true }
+      } else if (mode === 'central' && secondAccount && path === api + '/enrollment-policy') {
+        json = { selfService: true, canRememberPassword: true }
+      } else if (
+        mode === 'central' &&
+        secondAccount &&
+        ['/approved-bindings', '/environment-requests'].some((suffix) => path === api + suffix)
+      ) {
+        assert.equal(req.method(), 'GET')
+        json = { items: [] }
+      } else if (mode === 'central' && secondAccount && path === api + '/enroll-ssh') {
+        const body = req.postDataJSON()
+        enrollmentAttempts.push(body)
+        assert.deepEqual(
+          [body.address, body.linuxUser, body.credential.password, body.credential.remember],
+          ['192.0.2.42', 'fixture-user', 'synthetic-ssh-secret', true],
+        )
+        if (!recentCentralIdentity) {
+          await route.fulfill({
+            status: 403,
+            json: { code: 'RECENT_AUTH_REQUIRED', detail: 'Confirm identity' },
+          })
+          return
+        }
+        enrolledTarget = {
+          id: 'explicit-environment',
+          label: '授权环境夹具',
+          kind: 'ssh',
+          status: 'unconfigured',
+          role: 'owner',
+          manageable: true,
+          connectionState: 'online',
+        }
+        json = { targetId: enrolledTarget.id, state: 'online', epoch: 'initial-epoch' }
+      } else if (
+        mode === 'central' &&
+        secondAccount &&
+        path.startsWith(api + '/targets/explicit-environment/')
+      ) {
+        assert.ok(enrolledTarget)
+        if (path.endsWith('/credentials')) {
+          json = {
+            candidate: null,
+            active: null,
+            canRememberPassword: true,
+            savedPassword: { revision: savedPasswordRevision, updatedAt: 1 },
+          }
+        } else if (path.endsWith('/status')) {
+          json = { targetId: enrolledTarget.id, state: enrolledTarget.connectionState, binding }
+        } else if (path.endsWith('/disconnect')) {
+          environmentWrites.push('disconnect')
+          enrolledTarget.connectionState = 'offline'
+          json = { targetId: enrolledTarget.id, state: 'offline', binding }
+        } else if (path.endsWith('/connect')) {
+          const body = req.postDataJSON()
+          assert.deepEqual(Object.keys(body).sort(), ['method', 'operationId', 'revision'])
+          assert.equal(body.method, 'saved_password')
+          assert.equal(body.revision, savedPasswordRevision)
+          environmentWrites.push('connect')
+          enrolledTarget.connectionState = 'online'
+          json = { targetId: enrolledTarget.id, state: 'online', binding }
+        } else {
+          json = {
+            targetId: enrolledTarget.id,
+            epoch: 'reconnected-epoch',
+            revision: 1,
+            items: [],
+            complete: true,
+          }
+        }
+      } else if (mode === 'central' && secondAccount && path === api + '/devices') {
+        json = {
+          currentDeviceId: 'other-device',
+          items: [{ id: 'other-device', active: true, createdAt: 1 }],
+        }
+      } else if (mode === 'central' && secondAccount && path === api + '/admin/users') {
+        if (req.method() === 'POST') {
+          assert.deepEqual(req.postDataJSON(), { username: 'new-fixture', password: 'synthetic-new-user' })
+          centralUserCreated = true
+        }
+        json = {
+          items: centralUserCreated
+            ? [{ id: 'new-user', username: 'new-fixture', platformRole: 'user', enabled: true }]
+            : [],
+        }
       } else if (path === api + '/push') {
         assert.equal(req.method(), 'GET')
         json = {
@@ -736,7 +831,8 @@ try {
           ),
           nextCursor: !url.searchParams.get('cursor') && !url.searchParams.get('search') ? 'older' : null,
         }
-      else if (mode === 'central' && path === api + '/targets') json = { items: secondAccount ? [] : targets }
+      else if (mode === 'central' && path === api + '/targets')
+        json = { items: secondAccount ? (enrolledTarget ? [enrolledTarget] : []) : targets }
       else if (mode === 'central' && path === api + '/threads') {
         json = {
           items: (secondAccount ? [] : targets).map((t) => ({
@@ -1710,6 +1806,51 @@ try {
     await page.getByRole('button', { name: '常用提示词', exact: true }).click()
     await promptDialog.getByRole('button', { name: '另一账号收藏', exact: true }).waitFor()
     assert.equal(await promptDialog.getByRole('button', { name: '新账号收藏', exact: true }).count(), 0)
+    await promptDialog.getByRole('button', { name: '关闭常用提示词' }).click()
+    if (mode === 'central') {
+      assert.equal(enrollmentAttempts.length, 0)
+      await rail.getByRole('button', { name: '管理运行环境', exact: true }).click()
+      const environments = page.getByRole('dialog', { name: '运行环境', exact: true })
+      await environments.getByText('还没有运行环境', { exact: true }).waitFor()
+      await environments.getByRole('button', { name: '添加运行环境', exact: true }).click()
+      await environments.getByLabel('主机 IP', { exact: true }).fill('192.0.2.42')
+      await environments.getByLabel('Linux 用户', { exact: true }).fill('fixture-user')
+      await environments.getByLabel('SSH 密码', { exact: true }).fill('synthetic-ssh-secret')
+      await environments.getByLabel('记住 SSH 密码（加密保存）', { exact: true }).check()
+      await environments.getByRole('button', { name: '验证并连接', exact: true }).click()
+      const confirmIdentity = page.getByRole('dialog', { name: '确认 Web 账号身份', exact: true })
+      await confirmIdentity.getByLabel('Web 账号密码', { exact: true }).fill('synthetic-fixture')
+      assert.equal(enrollmentAttempts.length, 1)
+      assert.equal(enrolledTarget, undefined)
+      await confirmIdentity.getByRole('button', { name: '验证并继续', exact: true }).click()
+      await environments.getByText('授权环境夹具', { exact: true }).waitFor()
+      assert.equal(enrollmentAttempts.length, 2)
+      assert.equal(enrollmentAttempts[0].credential.operationId, enrollmentAttempts[1].credential.operationId)
+      await environments.getByRole('button', { name: '管理连接', exact: true }).click()
+      const connection = environments.getByRole('region', { name: '授权环境夹具 SSH 连接' })
+      await connection.getByRole('button', { name: '断开连接', exact: true }).click()
+      await connection.getByText('使用服务端已加密保存的密码，无需重新输入。', { exact: true }).waitFor()
+      assert.equal(await connection.getByLabel('SSH 密码', { exact: true }).count(), 0)
+      await connection.getByRole('button', { name: '验证并连接', exact: true }).click()
+      await connection.getByRole('button', { name: '断开连接', exact: true }).waitFor()
+      assert.deepEqual(environmentWrites, ['disconnect', 'connect'])
+      await environments.getByRole('button', { name: '用户管理', exact: true }).click()
+      const platform = page.getByRole('dialog', { name: '用户管理', exact: true })
+      await platform.getByLabel('用户名', { exact: true }).fill('new-fixture')
+      await platform.getByLabel('初始密码', { exact: true }).fill('synthetic-new-user')
+      await platform.getByRole('button', { name: '创建用户', exact: true }).click()
+      await platform.getByText('new-fixture', { exact: true }).waitFor()
+      await platform.getByRole('button', { name: '关闭管理面板', exact: true }).click()
+      await accountMenu.click()
+      await page.getByRole('menuitem', { name: '用户资料', exact: true }).click()
+      await profile.getByRole('button', { name: '设备管理', exact: true }).click()
+      const devices = page.getByRole('dialog', { name: '可信设备', exact: true })
+      await devices.getByText(/当前设备 ·/).waitFor()
+      assert.ok([...reads, ...writes].every((path) => !path.startsWith('/api/v1/')))
+    } else {
+      assert.equal(await page.getByRole('button', { name: '管理运行环境', exact: true }).count(), 0)
+      assert.ok([...reads, ...writes].every((path) => !path.startsWith('/api/v2/')))
+    }
     await page.close()
     console.log('PASS shared reader: ' + mode)
   }

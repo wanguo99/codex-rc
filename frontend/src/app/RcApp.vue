@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { DeploymentMode } from '../domain/scope'
 import { identityKey } from '../domain/scope'
 import { LocalAdapter } from '../adapters/local'
@@ -13,6 +13,7 @@ import DevicesPanel from '../DevicesPanel.vue'
 import SessionWorkspace from '../workspace/SessionWorkspace.vue'
 import { usePromptLibrary } from '../promptLibrary'
 import { useDialogFocus } from '../dialogFocus'
+import type { CentralPanel } from './CentralTools.vue'
 
 const props = defineProps<{ mode: DeploymentMode }>()
 const adapter: WorkspaceReader = props.mode === 'local' ? new LocalAdapter() : new CentralAdapter()
@@ -24,6 +25,9 @@ const password = ref('')
 const remember = ref(true)
 const pairing = ref(false)
 const accountPanel = ref<'profile' | 'password' | 'devices' | null>(null)
+const centralPanel = ref<CentralPanel | null>(null)
+const CentralTools = defineAsyncComponent(() => import('./CentralTools.vue'))
+const workspace = ref<InstanceType<typeof SessionWorkspace> | null>(null)
 const { dialog: passwordDialog, trap: trapPassword } = useDialogFocus()
 watch(passwordDialog, (dialog) => dialog?.querySelector('input')?.focus({ preventScroll: true }))
 const lifetime = new AbortController()
@@ -38,7 +42,7 @@ const accountAuth = computed(() => {
       return '用户名 / 密码'
   }
 })
-const canDevices = computed(() => props.mode === 'local' && !!account.value?.canDevices)
+const canDevices = computed(() => !!account.value?.canDevices)
 const canChangePassword = computed(() => auth.value?.method === 'password' && !!account.value?.canDevices)
 const promptScope = computed(() =>
   auth.value?.identity && auth.value.promptLibraryAccess && !auth.value.mustChangePassword
@@ -82,9 +86,34 @@ function togglePairing() {
 function closeAccount() {
   accountPanel.value = null
 }
+function openDevices() {
+  if (!canDevices.value) return
+  if (props.mode === 'central') {
+    closeAccount()
+    centralPanel.value = 'devices'
+  } else accountPanel.value = 'devices'
+}
+function viewEnvironment(target: string) {
+  centralPanel.value = null
+  workspace.value?.showEnvironment(target)
+}
+async function verifyCentral(signal: AbortSignal) {
+  const expected = workspaceKey.value
+  if (props.mode !== 'central' || !expected) return false
+  const state = await adapter.identity(signal)
+  if (signal.aborted || workspaceKey.value !== expected) return false
+  if (!state.identity || state.mustChangePassword || identityKey(state.identity) !== expected) {
+    expired()
+    return false
+  }
+  auth.value = state
+  if (!state.account?.platformAdmin && centralPanel.value === 'users') centralPanel.value = null
+  return true
+}
 async function logout() {
   if (busy.value) return
   closeAccount()
+  centralPanel.value = null
   await runAuth(async () => {
     const previous = auth.value
     auth.value = previous
@@ -105,6 +134,7 @@ async function passwordChanged() {
 }
 function expired() {
   closeAccount()
+  centralPanel.value = null
   auth.value = null
   void loadIdentity()
 }
@@ -119,16 +149,29 @@ onBeforeUnmount(() => lifetime.abort())
   <SessionWorkspace
     v-if="auth?.identity && !auth.mustChangePassword"
     :key="workspaceKey"
+    ref="workspace"
     :identity="auth.identity"
     :adapter="adapter"
     :manage-threads="auth.manageThreads"
     :delete-threads="auth.deleteThreads"
     :prompt-library="auth.promptLibraryAccess ? promptLibrary : undefined"
     @expired="expired"
-    :can-devices="canDevices"
-    @devices="accountPanel = 'devices'"
+    :can-devices="mode === 'local' && canDevices"
+    :shell-modal="!!accountPanel || !!centralPanel"
+    @devices="openDevices"
   >
     <template #account="{ variant, expanded }">
+      <button
+        v-if="mode === 'central'"
+        type="button"
+        class="outline environment-trigger"
+        :class="{ 'environment-trigger-rail': variant === 'rail' }"
+        aria-label="管理运行环境"
+        title="管理运行环境"
+        @click="centralPanel = 'targets'"
+      >
+        {{ variant === 'header' || expanded ? '运行环境' : '环境' }}
+      </button>
       <AccountMenu
         v-if="account"
         :name="account.name"
@@ -195,7 +238,7 @@ onBeforeUnmount(() => lifetime.abort())
     :can-devices="canDevices"
     @close="closeAccount"
     @password="accountPanel = 'password'"
-    @devices="accountPanel = 'devices'"
+    @devices="openDevices"
   />
   <div v-if="accountPanel === 'password' && canChangePassword" class="modal-scrim" @click.self="closeAccount">
     <section
@@ -223,11 +266,34 @@ onBeforeUnmount(() => lifetime.abort())
     </section>
   </div>
   <DevicesPanel
-    v-if="accountPanel === 'devices' && canDevices"
+    v-if="mode === 'local' && accountPanel === 'devices' && canDevices"
     :ssh-only="auth?.method === 'ssh'"
     :pairing-enabled="auth?.method === 'token'"
     :password-mode="auth?.method === 'password'"
     @change-password="accountPanel = 'password'"
     @close="closeAccount"
   />
+  <CentralTools
+    v-if="mode === 'central' && auth?.identity && !auth.mustChangePassword && account"
+    :key="workspaceKey"
+    :panel="centralPanel"
+    :device-id="auth.identity.deviceId"
+    :name="account.name"
+    :admin="!!account.platformAdmin"
+    :verify="verifyCentral"
+    @select="centralPanel = $event"
+    @close="centralPanel = null"
+    @view="viewEnvironment"
+    @changed="workspace?.refresh()"
+    @expired="expired"
+  />
 </template>
+
+<style scoped>
+.environment-trigger-rail {
+  color: #edf2fa;
+  border-color: #ffffff44;
+  background: transparent;
+  padding-inline: 5px;
+}
+</style>

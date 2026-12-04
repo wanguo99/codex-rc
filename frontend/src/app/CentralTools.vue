@@ -1,0 +1,343 @@
+<script lang="ts">
+export type CentralPanel = 'targets' | 'devices' | 'users'
+</script>
+
+<script setup lang="ts">
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import CentralIdentityDialog from '../CentralIdentityDialog.vue'
+import EnvironmentEnrollment from '../EnvironmentEnrollment.vue'
+import EnvironmentConnection from '../EnvironmentConnection.vue'
+import { ApiError, bindRecentConfirmation, IdentityConfirmationCancelled, request } from '../api'
+import type { CentralSchema as Schema } from '../centralScope'
+import { useDialogFocus } from '../dialogFocus'
+
+const props = defineProps<{
+  panel: CentralPanel | null
+  deviceId: string
+  name: string
+  admin: boolean
+  verify: (signal: AbortSignal) => Promise<boolean>
+}>()
+const emit = defineEmits<{
+  select: [panel: CentralPanel]
+  close: []
+  expired: []
+  changed: []
+  view: [target: string]
+}>()
+const targets = ref<Schema<'TargetView'>[]>([])
+const devices = ref<Schema<'DeviceView'>[]>([])
+const users = ref<Schema<'UserView'>[]>([])
+const username = ref('')
+const password = ref('')
+const error = ref('')
+const loading = ref(false)
+const busy = ref(false)
+const pending = ref<{ action: string; resolve: (accepted: boolean) => void } | null>(null)
+const lifetime = new AbortController()
+const { dialog, trap } = useDialogFocus()
+let read: AbortController | undefined
+const labels = { targets: '运行环境', devices: '可信设备', users: '用户管理' }
+const connectionLabels = { online: '已连接', connecting: '验证中', failed: '连接失败', offline: '未连接' }
+const paths = { targets: '/api/v2/targets', devices: '/api/v2/devices', users: '/api/v2/admin/users' }
+
+function actionLabel(path: string, method: string) {
+  if (path === '/api/v2/enroll-ssh' || path === '/api/v2/environment-requests') return '添加运行环境'
+  if (path.endsWith('/connect')) return '连接运行环境'
+  if (path.startsWith('/api/v2/admin/')) return '管理 Web 用户'
+  if (path.startsWith('/api/v2/devices/')) return '管理登录设备'
+  return method === 'DELETE' ? '移除授权' : '更新运行环境配置'
+}
+function settle(accepted: boolean) {
+  const current = pending.value
+  pending.value = null
+  current?.resolve(accepted)
+}
+bindRecentConfirmation((path, method) => {
+  if (lifetime.signal.aborted || pending.value) return Promise.resolve(false)
+  return new Promise<boolean>((resolve) => {
+    pending.value = { action: actionLabel(path, method), resolve }
+  })
+})
+
+function failure(value: unknown) {
+  if (value instanceof IdentityConfirmationCancelled || lifetime.signal.aborted) return
+  if (value instanceof ApiError && value.status === 401) {
+    emit('expired')
+    return
+  }
+  error.value = value instanceof Error ? value.message : '运行环境暂不可用。'
+}
+async function refresh() {
+  read?.abort()
+  error.value = ''
+  const panel = props.panel
+  if (!panel || (panel === 'users' && !props.admin)) return
+  const controller = (read = new AbortController())
+  const signal = AbortSignal.any([lifetime.signal, controller.signal, AbortSignal.timeout(15000)])
+  const current = () => !signal.aborted && panel === props.panel && (panel !== 'users' || props.admin)
+  loading.value = true
+  try {
+    switch (panel) {
+      case 'targets': {
+        const result = await request<Schema<'TargetList'>>(paths.targets, undefined, 'GET', signal)
+        if ((await props.verify(signal)) && current()) targets.value = result.items
+        break
+      }
+      case 'devices': {
+        const result = await request<Schema<'DevicesView'>>(paths.devices, undefined, 'GET', signal)
+        if ((await props.verify(signal)) && current() && result.currentDeviceId === props.deviceId)
+          devices.value = result.items
+        break
+      }
+      case 'users': {
+        const result = await request<Schema<'UserList'>>(paths.users, undefined, 'GET', signal)
+        if ((await props.verify(signal)) && current()) users.value = result.items
+        break
+      }
+    }
+  } catch (e) {
+    if (!controller.signal.aborted) failure(e)
+  } finally {
+    if (read === controller) loading.value = false
+  }
+}
+async function mutate(work: () => Promise<unknown>, revokeCurrent = false) {
+  if (busy.value || !props.panel) return
+  busy.value = true
+  error.value = ''
+  try {
+    const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
+    if (!(await props.verify(signal)) || signal.aborted) return
+    await work()
+    if (lifetime.signal.aborted) return
+    if (revokeCurrent) emit('expired')
+    else await refresh()
+  } catch (e) {
+    failure(e)
+  } finally {
+    busy.value = false
+  }
+}
+async function createUser() {
+  const name = username.value.trim()
+  const value = password.value
+  if (busy.value || !props.admin || !name || value.length < 12) return
+  password.value = ''
+  await mutate(async () => {
+    if (!props.admin || props.panel !== 'users') return
+    await request(paths.users, { username: name, password: value })
+    username.value = ''
+  })
+}
+function changeUser(user: Schema<'UserView'>) {
+  if (busy.value || !props.admin || user.platformRole === 'admin') return
+  if (!window.confirm(user.enabled ? '禁用此账号并撤销其登录设备？' : '重新启用此账号？')) return
+  void mutate(() => {
+    if (!props.admin || props.panel !== 'users') return Promise.resolve()
+    return request(paths.users + '/' + encodeURIComponent(user.id), { enabled: !user.enabled }, 'PATCH')
+  })
+}
+function revoke(device: Schema<'DeviceView'>) {
+  if (busy.value || !window.confirm('撤销此浏览器设备的访问授权？')) return
+  void mutate(
+    () => request(paths.devices + '/' + encodeURIComponent(device.id), undefined, 'DELETE'),
+    device.id === props.deviceId,
+  )
+}
+function environmentChanged() {
+  void refresh()
+  emit('changed')
+}
+function environmentFailure(value: unknown) {
+  if (value instanceof ApiError && value.status === 404) environmentChanged()
+  else failure(value)
+}
+function close() {
+  if (!busy.value && !pending.value) emit('close')
+}
+watch(
+  () => [props.panel, props.admin],
+  () => {
+    targets.value = []
+    devices.value = []
+    users.value = []
+    username.value = password.value = ''
+    settle(false)
+    void refresh()
+    void nextTick(() => dialog.value?.querySelector('button')?.focus({ preventScroll: true }))
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => {
+  lifetime.abort()
+  settle(false)
+  bindRecentConfirmation(null)
+})
+</script>
+
+<template>
+  <Teleport to="body">
+    <div v-if="panel" class="modal-scrim" @click.self="close">
+      <section
+        ref="dialog"
+        class="dialog central-tools"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="labels[panel]"
+        :inert="!!pending"
+        @keydown="trap"
+        @keydown.esc.stop="close"
+      >
+        <header class="dialog-header">
+          <h2>{{ labels[panel] }}</h2>
+          <button class="dialog-close icon-btn" aria-label="关闭管理面板" :disabled="busy" @click="close">
+            ×
+          </button>
+        </header>
+        <div class="dialog-body central-tools-body">
+          <nav aria-label="中心管理">
+            <button
+              v-for="(label, item) in labels"
+              v-show="item !== 'users' || admin"
+              :key="item"
+              class="outline"
+              :aria-pressed="panel === item"
+              :disabled="busy"
+              @click="emit('select', item)"
+            >
+              {{ label }}
+            </button>
+          </nav>
+          <p v-if="error" class="error" role="alert">{{ error }}</p>
+          <p v-if="loading" class="muted" role="status">正在读取…</p>
+          <template v-if="panel === 'targets'">
+            <EnvironmentEnrollment @changed="environmentChanged" @fail="environmentFailure" />
+            <p v-if="!loading && !targets.length" class="muted">还没有运行环境</p>
+            <article v-for="target in targets" :key="target.id" class="central-tool-row">
+              <div>
+                <strong>{{ target.label }}</strong>
+                <p class="muted small">
+                  {{
+                    target.status === 'disabled'
+                      ? '已停用'
+                      : connectionLabels[target.connectionState ?? 'offline']
+                  }}
+                </p>
+              </div>
+              <div class="central-tool-actions">
+                <button
+                  v-if="target.connectionState === 'online'"
+                  class="primary"
+                  @click="emit('view', target.id)"
+                >
+                  查看会话
+                </button>
+                <EnvironmentConnection
+                  v-if="target.manageable && target.status !== 'disabled'"
+                  :target="target"
+                  @changed="environmentChanged"
+                  @fail="environmentFailure"
+                />
+              </div>
+            </article>
+          </template>
+          <template v-else-if="panel === 'devices'">
+            <article v-for="device in devices" :key="device.id" class="central-tool-row">
+              <div>
+                <strong>浏览器设备</strong>
+                <p class="muted small">
+                  {{ device.id === deviceId ? '当前设备' : device.active ? '已登录' : '已过期' }} ·
+                  {{ new Date(device.createdAt * 1000).toLocaleString() }}
+                </p>
+              </div>
+              <button class="outline" :disabled="busy" @click="revoke(device)">撤销</button>
+            </article>
+          </template>
+          <template v-else-if="admin">
+            <article v-for="user in users" :key="user.id" class="central-tool-row">
+              <div>
+                <strong>{{ user.username }}</strong>
+                <p class="muted small">
+                  {{ user.platformRole === 'admin' ? '平台管理员' : '普通用户' }} ·
+                  {{ user.enabled ? '已启用' : '已禁用' }}
+                </p>
+              </div>
+              <button
+                v-if="user.platformRole !== 'admin'"
+                class="outline"
+                :disabled="busy"
+                @click="changeUser(user)"
+              >
+                {{ user.enabled ? '禁用' : '启用' }}
+              </button>
+            </article>
+            <form class="central-user-form" @submit.prevent="createUser">
+              <h3>创建普通用户</h3>
+              <label>用户名<input v-model="username" autocomplete="off" required maxlength="40" /></label>
+              <label>
+                初始密码<input
+                  v-model="password"
+                  type="password"
+                  autocomplete="new-password"
+                  required
+                  minlength="12"
+                  maxlength="256"
+                />
+              </label>
+              <button class="primary" :disabled="busy || !username.trim() || password.length < 12">
+                创建用户
+              </button>
+            </form>
+          </template>
+        </div>
+      </section>
+    </div>
+  </Teleport>
+  <CentralIdentityDialog
+    v-if="pending"
+    :username="name"
+    :action="pending.action"
+    @confirmed="settle(true)"
+    @cancel="settle(false)"
+    @expired="emit('expired')"
+  />
+</template>
+
+<style scoped>
+.central-tools {
+  max-width: 720px;
+}
+.central-tools-body,
+.central-user-form {
+  display: grid;
+  gap: 12px;
+}
+.central-tools nav,
+.central-tool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.central-tool-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.central-user-form {
+  max-width: 360px;
+}
+.central-user-form label {
+  display: grid;
+  gap: 4px;
+}
+.central-user-form input {
+  min-width: 0;
+  width: 100%;
+}
+</style>
