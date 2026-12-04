@@ -14,6 +14,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ keydown: [KeyboardEvent]; sendTemplate: [text: string] }>()
 const area = ref<HTMLTextAreaElement | null>(null)
+const composing = ref(false)
 const showTemplates = ref(false)
 const addingTemplate = ref(false),
   templateDraft = ref(''),
@@ -132,6 +133,9 @@ function nextInput() {
 }
 function composerKey(event: KeyboardEvent) {
   const input = area.value
+  // Some mobile IMEs report 229 or only composition events when confirming a
+  // candidate. Never treat that confirmation as a send or a history shortcut.
+  if (composing.value || event.isComposing || event.keyCode === 229) return
   const browsing = historyPosition.value >= 0
   if (
     input &&
@@ -160,7 +164,23 @@ function composerKey(event: KeyboardEvent) {
       return
     }
   }
+  const dismissAfterSend =
+    input &&
+    event.key === 'Enter' &&
+    !event.shiftKey &&
+    !event.repeat &&
+    !!draft.value.trim() &&
+    document.activeElement === input &&
+    window.matchMedia('(max-width: 760px), (pointer: coarse)').matches
   emit('keydown', event)
+  // Both parent send handlers synchronously clear the draft once the request
+  // is accepted for submission. Leave empty, blocked or rejected local input
+  // alone; don't steal focus if the user has already moved to another field.
+  if (dismissAfterSend && event.defaultPrevented) {
+    void nextTick(() => {
+      if (mounted && area.value === input && !draft.value && document.activeElement === input) input.blur()
+    })
+  }
 }
 watch(draft, (value) => {
   if (originalDraft && value !== (historyPosition.value >= 0 ? recalledText : originalDraft.text))
@@ -349,6 +369,8 @@ function apply(text: string) {
         :placeholder="placeholder"
         title="↑/↓ 翻阅最近 10 条历史输入，↓ 返回草稿；多行输入从首行开始翻阅"
         @input="resetRecall"
+        @compositionstart="composing = true"
+        @compositionend="composing = false"
         @keydown="composerKey"
       />
       <div class="input-history-buttons" role="group" aria-label="输入历史">

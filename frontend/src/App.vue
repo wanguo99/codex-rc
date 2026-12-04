@@ -2,6 +2,7 @@
 import RememberLogin from './RememberLogin.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import PendingCard from './PendingCard.vue'
+import InteractionPanel from './InteractionPanel.vue'
 import { focusPendingAction } from './interactionFocus'
 import ToolRail, { type RailAction } from './ToolRail.vue'
 import DevicesPanel from './DevicesPanel.vue'
@@ -282,7 +283,10 @@ const quickThread = ref<string | null>(null),
   quickError = ref(''),
   quickLoading = ref(false),
   quickAutomatic = ref(false)
-const quickDialogElement = ref<HTMLElement | null>(null)
+const quickPanel = ref<InstanceType<typeof InteractionPanel> | null>(null)
+const quickDialogElement = computed(() => quickPanel.value?.element ?? null)
+let quickFocusRequest: { id: string; origin: HTMLElement | null; previous: Element | null } | null = null
+let quickFocusFrame = 0
 const presentedInteractions = new Set<string>()
 const interactionKey = (threadId: string, key: string) => JSON.stringify([threadId, key])
 function markInteractionPresented(threadId: string, key: string) {
@@ -2201,38 +2205,68 @@ function rememberQuickFocus(event: FocusEvent) {
   const previous = event.relatedTarget
   if (previous instanceof HTMLElement && !quickDialogElement.value?.contains(previous)) quickFocus = previous
 }
+// Let native click focus settle before moving focus into a manually opened
+// panel. A refresh or automatic notification never initiates this request.
+function scheduleQuickFocus(id: string) {
+  const request = quickFocusRequest
+  if (!request || request.id !== id) return
+  cancelAnimationFrame(quickFocusFrame)
+  quickFocusFrame = requestAnimationFrame(() => {
+    if (quickFocusRequest !== request || quickThread.value !== id || quickAutomatic.value) return
+    const dialog = quickDialogElement.value
+    if (!dialog) return
+    const active = document.activeElement
+    if (
+      active &&
+      active !== document.body &&
+      active !== request.origin &&
+      active !== request.previous &&
+      !dialog.contains(active)
+    ) {
+      quickFocusRequest = null
+      return
+    }
+    if (quickLoading.value || !quickPending.value.length) dialog.focus({ preventScroll: true })
+    else {
+      focusPendingAction(dialog)
+      quickFocusRequest = null
+    }
+  })
+}
 async function openQuick(id: string, event?: MouseEvent, automatic = false) {
   if (answering.value && quickThread.value !== id) return
   if (!automatic) {
+    const previous = document.activeElement
     quickFocus =
-      (event?.currentTarget as HTMLElement | null) ??
-      (document.activeElement instanceof HTMLElement ? document.activeElement : null)
+      (event?.currentTarget as HTMLElement | null) ?? (previous instanceof HTMLElement ? previous : null)
+    quickFocusRequest = { id, origin: quickFocus, previous }
     rowMenu.value = null
     if (quickThread.value === id) {
       quickAutomatic.value = false
       await nextTick()
-      if (quickLoading.value) quickDialogElement.value?.focus({ preventScroll: true })
-      else focusPendingAction(quickDialogElement.value)
+      scheduleQuickFocus(id)
       return
     }
-  } else quickFocus = null
+  } else {
+    quickFocus = null
+    quickFocusRequest = null
+  }
   quickAutomatic.value = automatic
   quickThread.value = id
   quickPending.value = []
   quickNeedsAttention.value = true
   quickError.value = ''
   quickLoading.value = true
-  // Only an explicit user action may move focus into the independent dock.
   if (!automatic) {
     await nextTick()
     if (quickThread.value !== id) return
-    quickDialogElement.value?.focus({ preventScroll: true })
+    scheduleQuickFocus(id)
   }
   await refreshQuick()
   if (quickThread.value !== id) return
   quickLoading.value = false
   await nextTick()
-  if (quickDialogElement.value === document.activeElement) focusPendingAction(quickDialogElement.value)
+  scheduleQuickFocus(id)
 }
 let quickReadSeq = 0
 async function refreshQuick() {
@@ -2251,8 +2285,10 @@ async function refreshQuick() {
     if (!quickLoading.value && result.pending.length) {
       await nextTick()
       const dialog = quickDialogElement.value
-      if (quickThread.value === id && seq === quickReadSeq && dialog && dialog === document.activeElement)
-        focusPendingAction(dialog)
+      if (quickThread.value === id && seq === quickReadSeq) {
+        if (quickFocusRequest) scheduleQuickFocus(id)
+        else if (dialog && dialog === document.activeElement) focusPendingAction(dialog)
+      }
     }
     if (state.value.connected && !result.needsAttention && !result.pending.length) {
       closeQuick()
@@ -2264,6 +2300,8 @@ async function refreshQuick() {
 }
 function closeQuick() {
   quickReadSeq++
+  quickFocusRequest = null
+  cancelAnimationFrame(quickFocusFrame)
   const target = quickFocus
   const restore = !!quickDialogElement.value?.contains(document.activeElement)
   quickThread.value = null
@@ -2568,7 +2606,7 @@ watch([() => current.value?.pending[0]?.key, mobileChat], async ([key]) => {
   const el = document.activeElement
   if (el?.matches('input,textarea:not(:disabled),.request-card button')) return
   const target = document.querySelector<HTMLElement>(
-    '.chat .request-card .option-list,.chat .request-card .question',
+    '.chat .request-card .option-list:not([tabindex="-1"]),.chat .request-card .question input:not(:disabled)',
   )
   if (target && target.getClientRects().length) target.focus({ preventScroll: true })
 })
@@ -2634,6 +2672,7 @@ onBeforeUnmount(() => {
   clearTimeout(savedSearchTimer)
   if (bottomFrame !== undefined) window.cancelAnimationFrame(bottomFrame)
   transcriptObserver?.disconnect()
+  cancelAnimationFrame(quickFocusFrame)
   window.removeEventListener('resize', resize)
   window.visualViewport?.removeEventListener('resize', updateViewport)
   window.visualViewport?.removeEventListener('scroll', updateViewport)
@@ -3762,54 +3801,34 @@ function queuedDone(text: string) {
         </div>
       </section>
     </div>
-    <aside v-if="quickThread" class="interaction-dock-host local-interaction-dock">
-      <section
-        ref="quickDialogElement"
-        class="dialog quick-dialog interaction-dock"
-        role="region"
-        aria-labelledby="quick-title"
-        tabindex="-1"
-        @focusin="rememberQuickFocus"
-      >
-        <header class="dialog-header">
-          <div>
-            <h2 id="quick-title">{{ quickAutomatic ? '待处理交互' : '快捷处理' }}</h2>
-            <p class="muted small">{{ quickTitle }} · 不切换当前聊天</p>
-          </div>
-          <button
-            class="dialog-close icon-btn"
-            title="关闭快捷处理"
-            aria-label="关闭快捷处理"
-            @click="closeQuick"
-          >
-            ×
-          </button>
-        </header>
-        <div class="dialog-body">
-          <p v-if="quickError" class="error">{{ quickError }}</p>
-          <p v-if="quickLoading" class="muted">正在获取实际交互请求…</p>
-          <PendingCard
-            v-for="(p, index) in quickPending"
-            :key="p.key"
-            :request="p"
-            :index="index"
-            :total="quickPending.length"
-            :disabled="answering || !state.connected || !permitted('approve')"
-            @answer="answerFor(quickThread!, p.key, $event)"
-          />
-          <p v-if="!quickLoading && !quickPending.length" class="dialog-empty">
-            {{
-              quickNeedsAttention
-                ? '后台尚未提供可响应请求，请稍候或在原终端处理。'
-                : '✓ 该会话已无待处理请求'
-            }}
-          </p>
-        </div>
-        <footer class="dialog-footer">
-          <span class="muted small">仅手动操作才会提交 · 面板内 Esc 关闭</span>
-        </footer>
-      </section>
-    </aside>
+    <InteractionPanel
+      v-if="quickThread"
+      ref="quickPanel"
+      host-class="local-interaction-dock"
+      panel-class="quick-dialog"
+      :title="quickAutomatic ? '待处理交互' : '快捷处理'"
+      :subtitle="quickTitle + ' · 不切换当前聊天'"
+      close-label="关闭快捷处理"
+      @close="closeQuick"
+      @focusin="rememberQuickFocus"
+    >
+      <p v-if="quickError" class="error">{{ quickError }}</p>
+      <p v-if="quickLoading" class="muted">正在获取实际交互请求…</p>
+      <PendingCard
+        v-for="(p, index) in quickPending"
+        :key="p.key"
+        :request="p"
+        :index="index"
+        :total="quickPending.length"
+        :disabled="answering || !state.connected || !permitted('approve')"
+        @answer="answerFor(quickThread!, p.key, $event)"
+      />
+      <p v-if="!quickLoading && !quickPending.length" class="dialog-empty">
+        {{
+          quickNeedsAttention ? '后台尚未提供可响应请求，请稍候或在原终端处理。' : '✓ 该会话已无待处理请求'
+        }}
+      </p>
+    </InteractionPanel>
     <QuickActions
       v-if="showShortcuts && current"
       :allowed="shortcutIds"

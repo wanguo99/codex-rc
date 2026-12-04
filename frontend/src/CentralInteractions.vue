@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError, opaqueId, request } from './api'
 import PendingCard from './PendingCard.vue'
+import InteractionPanel from './InteractionPanel.vue'
 import { focusPendingAction } from './interactionFocus'
 import type { Answer, Pending } from './types'
 import { operationBlocked, operationMatches, targetPath } from './centralScope'
@@ -35,7 +36,8 @@ const busy = ref(false)
 const readError = ref('')
 const error = ref('')
 const lostOperation = ref<string | null>(null)
-const dialog = ref<HTMLElement | null>(null)
+const panel = ref<InstanceType<typeof InteractionPanel> | null>(null)
+const dialog = computed(() => panel.value?.element ?? null)
 const pending = computed(() => (view.value?.pending ?? []) as unknown as Pending[])
 const blocked = computed(() => operationBlocked(records.value, lostOperation.value))
 const canAnswer = computed(
@@ -225,87 +227,61 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <div :class="dock ? 'interaction-dock-host central-interaction-dock' : 'central-inline-interaction'">
-    <section
-      ref="dialog"
-      :class="dock ? 'dialog central-interaction-dialog interaction-dock' : 'central-interaction-inline'"
-      :role="dock ? 'region' : 'group'"
-      aria-label="待处理交互"
-      :tabindex="dock ? -1 : undefined"
-      @keydown="keyboard"
-    >
-      <header v-if="dock" class="dialog-header">
-        <div>
-          <h2>待处理交互</h2>
-          <p class="muted small">{{ targetLabel }} · {{ title }}</p>
-        </div>
-        <button class="dialog-close icon-btn" aria-label="关闭待处理交互" :disabled="busy" @click="close">
-          ×
-        </button>
-      </header>
-      <div :class="dock ? 'dialog-body' : 'central-interaction-content'">
-        <p v-if="readError" class="error" role="alert">{{ readError }}</p>
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <p v-if="loading" class="muted small">正在读取实际交互请求…</p>
-        <template v-if="view">
-          <template v-if="!view.attached">
-            <p class="muted small">尚未接入该会话。接入/恢复只建立共享会话，不会自动开始任务或响应请求。</p>
-            <button class="outline" :disabled="busy || blocked" @click="perform('resume')">
-              接入/恢复会话
-            </button>
-          </template>
-          <p v-else-if="view.pendingUncertain" class="muted small">
-            后台正在重新同步，请等待或在原终端处理。
-          </p>
-          <template v-else>
-            <PendingCard
-              v-for="(item, index) in pending"
-              :key="item.key"
-              :request="item"
-              :index="index"
-              :total="pending.length"
-              :disabled="!canAnswer"
-              @answer="perform('interaction', item.key, $event)"
-            />
-            <p v-if="!pending.length" class="muted small">
-              {{ view.needsAttention ? '后台尚未提供实际请求，请稍候或在原终端处理。' : '没有待处理请求。' }}
-            </p>
-          </template>
-        </template>
-        <div v-for="op in unresolved" :key="op.operationId" class="central-interaction-record">
-          <span>{{
-            op.state === 'awaiting_confirmation'
-              ? '已提交，等待 Codex 确认'
-              : op.state === 'unknown'
-                ? '操作结果未知，请在原终端核对'
-                : '操作提交中'
-          }}</span>
-          <button v-if="op.state === 'unknown'" class="outline" :disabled="busy" @click="review(op)">
-            已核对
-          </button>
-        </div>
-        <div v-if="lostOperation" class="central-interaction-record">
-          <span>连接异常，操作送达情况未知。请在原终端核对。</span>
-          <button class="outline" :disabled="busy" @click="reviewMissing">已核对</button>
-        </div>
-      </div>
-      <footer v-if="dock" class="dialog-footer">
-        <small class="muted">仅手动操作才会提交响应 · 面板内 Esc 关闭</small>
-      </footer>
-    </section>
-  </div>
+  <InteractionPanel
+    ref="panel"
+    :dock="dock"
+    :host-class="dock ? 'central-interaction-dock' : undefined"
+    :panel-class="dock ? 'central-interaction-dialog' : undefined"
+    title="待处理交互"
+    :subtitle="targetLabel + ' · ' + title"
+    close-label="关闭待处理交互"
+    :disabled="busy"
+    @close="close"
+    @keydown="keyboard"
+  >
+    <p v-if="readError" class="error" role="alert">{{ readError }}</p>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="loading" class="muted small">正在读取实际交互请求…</p>
+    <template v-if="view">
+      <template v-if="!view.attached">
+        <p class="muted small">尚未接入该会话。接入/恢复只建立共享会话，不会自动开始任务或响应请求。</p>
+        <button class="outline" :disabled="busy || blocked" @click="perform('resume')">接入/恢复会话</button>
+      </template>
+      <p v-else-if="view.pendingUncertain" class="muted small">后台正在重新同步，请等待或在原终端处理。</p>
+      <template v-else>
+        <PendingCard
+          v-for="(item, index) in pending"
+          :key="item.key"
+          :request="item"
+          :index="index"
+          :total="pending.length"
+          :disabled="!canAnswer"
+          @answer="perform('interaction', item.key, $event)"
+        />
+        <p v-if="!pending.length" class="muted small">
+          {{ view.needsAttention ? '后台尚未提供实际请求，请稍候或在原终端处理。' : '没有待处理请求。' }}
+        </p>
+      </template>
+    </template>
+    <div v-for="op in unresolved" :key="op.operationId" class="central-interaction-record">
+      <span>{{
+        op.state === 'awaiting_confirmation'
+          ? '已提交，等待 Codex 确认'
+          : op.state === 'unknown'
+            ? '操作结果未知，请在原终端核对'
+            : '操作提交中'
+      }}</span>
+      <button v-if="op.state === 'unknown'" class="outline" :disabled="busy" @click="review(op)">
+        已核对
+      </button>
+    </div>
+    <div v-if="lostOperation" class="central-interaction-record">
+      <span>连接异常，操作送达情况未知。请在原终端核对。</span>
+      <button class="outline" :disabled="busy" @click="reviewMissing">已核对</button>
+    </div>
+  </InteractionPanel>
 </template>
 <style scoped>
-.central-interaction-dialog .dialog-header,
-.central-interaction-dialog .dialog-footer {
-  flex: none;
-}
-.central-interaction-dialog .dialog-body,
-.central-interaction-content {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
 .central-interaction-record {
   display: flex;
   gap: 8px;
@@ -313,23 +289,5 @@ onBeforeUnmount(() => {
   align-items: center;
   margin-top: 8px;
   font-size: 12px;
-}
-.central-inline-interaction {
-  min-width: 0;
-  max-height: min(42vh, 320px);
-  overflow: auto;
-  padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-.central-interaction-dialog .dialog-body {
-  overflow-wrap: anywhere;
-}
-@media (max-width: 760px) {
-  .central-interaction-dialog .dialog-header,
-  .central-interaction-dialog .dialog-body,
-  .central-interaction-dialog .dialog-footer {
-    padding: 8px 10px;
-  }
 }
 </style>

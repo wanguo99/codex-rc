@@ -496,9 +496,12 @@ try {
     } else if (
       path.endsWith('/messages') &&
       req.method() === 'POST' &&
-      ['Fixture reusable prompt', 'Mobile reusable prompt', 'Rejected reusable prompt'].includes(
-        req.postDataJSON()?.text,
-      )
+      [
+        'Fixture reusable prompt',
+        'Mobile reusable prompt',
+        'Rejected reusable prompt',
+        'Mobile keyboard send fixture',
+      ].includes(req.postDataJSON()?.text)
     ) {
       const body = req.postDataJSON()
       assert.ok(body.operationId)
@@ -2123,13 +2126,62 @@ try {
     },
   ]
   invalidate()
-  const question = page.locator('.interaction-panel .question')
+  const question = page.locator('.interaction-panel .question-choice-group')
   await question.waitFor()
+  assert.equal(await page.locator('.interaction-panel .question input').count(), 0)
   await question.focus()
   await question.press('ArrowUp')
   await question.press('Enter')
   await page.locator('.interaction-panel .request-card').getByText('已提交，等待确认').waitFor()
   assert.deepEqual(submitted[4], { answers: { q: ['B'] } })
+  resolvePending()
+  await page.locator('.interaction-panel').waitFor({ state: 'detached' })
+  // Multiple questions use the same choice buttons but only submit a complete, explicit answer set.
+  second.status = 'active'
+  second.activeTurnId = 'turn2'
+  second.flags = ['waitingOnUserInput']
+  second.pendingCount = 1
+  second.needsAttention = true
+  second.pending = [
+    {
+      key: 'question-multiple-fixture',
+      method: 'item/tool/requestUserInput',
+      title: 'Codex 提问',
+      reason: '',
+      options: [],
+      submitted: false,
+      questions: [
+        {
+          id: 'first',
+          header: '选择',
+          question: '请选择类型',
+          options: [{ label: '选项一', description: 'Synthetic' }],
+        },
+        {
+          id: 'second',
+          header: '自定义',
+          question: '希望执行什么操作',
+          isOther: true,
+          options: [{ label: '常用选项', description: 'Synthetic' }],
+        },
+      ],
+    },
+  ]
+  invalidate()
+  const questionCard = page.locator('.interaction-panel .request-card')
+  await questionCard.getByRole('button', { name: /选项一/ }).click()
+  assert.equal(answerCount, 5)
+  const customAnswer = questionCard.getByRole('textbox', { name: '自定义：其他操作或答案' })
+  await customAnswer.fill('用户明确提供的模拟操作')
+  await customAnswer.evaluate((el) => {
+    el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+  })
+  assert.equal(answerCount, 5)
+  await customAnswer.press('Enter')
+  await questionCard.getByText('已提交，等待确认').waitFor()
+  assert.deepEqual(submitted[5], { answers: { first: ['选项一'], second: ['用户明确提供的模拟操作'] } })
   resolvePending()
   await page.locator('.interaction-panel').waitFor({ state: 'detached' })
   // Pin, reload and mobile navigation retain only organization preferences.
@@ -2174,7 +2226,7 @@ try {
   assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
   await page.locator('.back').click()
   await row('Session two').waitFor()
-  assert.equal(answerCount, 5)
+  assert.equal(answerCount, 6)
   // The default directory includes cold history. Filtering, grouping, preview and
   // pagination are read-only; recovery is an explicit action on the original ID.
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -2896,7 +2948,6 @@ try {
   await assertLatest()
   const mobileStatusbar = page.getByRole('group', { name: '会话状态栏' })
   await mobileStatusbar.getByRole('button', { name: /^额度/ }).waitFor()
-  await mobileStatusbar.getByRole('button', { name: /^上下文/ }).waitFor()
   async function inspectStatusLayout(bar, expectedWrap) {
     assert.ok(
       await bar.evaluate((el, wrap) => {
@@ -2920,13 +2971,31 @@ try {
       'Status groups remain intact and wrap as required by available width',
     )
   }
-  await inspectStatusLayout(mobileStatusbar, true)
+  async function verifyFold(bar) {
+    const expand = bar.getByRole('button', { name: '展开会话状态' })
+    await expand.waitFor()
+    const secondary = bar.locator('.status-row-secondary')
+    await secondary.waitFor({ state: 'hidden' })
+    const foldedHeight = (await bar.boundingBox()).height
+    assert.equal(await bar.locator('.model-control').isVisible(), true)
+    assert.equal(await bar.locator('.quota-control').isVisible(), true)
+    assert.equal(await expand.getAttribute('aria-expanded'), 'false')
+    await expand.click()
+    await secondary.waitFor()
+    await inspectStatusLayout(bar, true)
+    assert.ok((await bar.boundingBox()).height > foldedHeight)
+    await bar.getByRole('button', { name: '收起会话状态' }).click()
+    await secondary.waitFor({ state: 'hidden' })
+    assert.ok(Math.abs((await bar.boundingBox()).height - foldedHeight) < 2)
+  }
+  await verifyFold(mobileStatusbar)
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-status-responsive.png' })
   await page.setViewportSize({ width: 1600, height: 800 })
+  await mobileStatusbar.locator('.status-fold').waitFor({ state: 'detached' })
   await inspectStatusLayout(mobileStatusbar, false)
   await page.setViewportSize({ width: 320, height: 700 })
-  await inspectStatusLayout(mobileStatusbar, true)
+  await verifyFold(mobileStatusbar)
   assert.ok(
     await transcript.evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft) <= 8),
     'Mobile conversation edges should leave most of the width to messages',
@@ -3181,6 +3250,33 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('.outgoing-message').length === 0)
   assert.equal(await mobileInput.inputValue(), '')
   assert.equal(templateSends.at(-1).text, 'Mobile reusable prompt')
+  const keyboardSendCount = templateSends.length
+  await mobileInput.fill('Mobile keyboard send fixture')
+  await mobileInput.focus()
+  await mobileInput.evaluate((el) => {
+    el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    el.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }),
+    )
+    el.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true }),
+    )
+  })
+  assert.equal(await mobileInput.evaluate((el) => el === document.activeElement), true)
+  assert.equal(templateSends.length, keyboardSendCount)
+  await mobileInput.press('End')
+  await mobileInput.press('Shift+Enter')
+  assert.ok((await mobileInput.inputValue()).includes('\n'))
+  assert.equal(await mobileInput.evaluate((el) => el === document.activeElement), true)
+  await mobileInput.fill('Mobile keyboard send fixture')
+  await mobileInput.press('Enter')
+  await page.waitForFunction(() => document.activeElement !== document.querySelector('.composer textarea'))
+  await page.waitForFunction(() => document.querySelectorAll('.outgoing-message').length === 0)
+  assert.equal(templateSends.length, keyboardSendCount + 1)
+  assert.equal(templateSends.at(-1).text, 'Mobile keyboard send fixture')
+  assert.equal(await mobileInput.inputValue(), '')
   await mobileInput.fill('')
   await mobileInput.blur()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
@@ -4308,8 +4404,10 @@ try {
   await centralPage.setViewportSize({ width: 1600, height: 800 })
   await inspectStatusLayout(centralStatusFooter, false)
   await centralStatusFooter.evaluate((el) => (el.style.width = '200px'))
-  await inspectStatusLayout(centralStatusFooter, true)
+  await verifyFold(centralStatusFooter)
   await centralStatusFooter.evaluate((el) => el.style.removeProperty('width'))
+  await centralStatusFooter.locator('.status-fold').waitFor({ state: 'detached' })
+  await inspectStatusLayout(centralStatusFooter, false)
   await centralPage.setViewportSize({ width: 1024, height: 768 })
 
   await centralPage.getByText('west latest fixture', { exact: true }).waitFor()
@@ -4405,10 +4503,20 @@ try {
   assert.equal(await centralComposer.inputValue(), 'central history draft')
   assert.equal(await centralNext.isDisabled(), true)
   assert.equal(centralWrites.length, writesBeforeRecall)
+  await centralComposer.fill('central keyboard send fixture')
+  await centralComposer.press('Enter')
+  await centralPage.waitForFunction(
+    () => document.activeElement !== document.querySelector('[aria-label="会话消息输入"]'),
+  )
+  await centralPage.getByText('central keyboard send fixture', { exact: true }).waitFor()
+  await centralPage.locator('.catalog-messages .outgoing-message').waitFor({ state: 'detached' })
+  assert.equal(centralWrites.length, writesBeforeRecall + 1)
+  assert.equal(await centralComposer.inputValue(), '')
   assert.equal(await centralPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   await centralPage.setViewportSize(centralDesktopViewport)
   assert.equal(await centralPrevious.isVisible(), false)
 
+  await controls.getByRole('button', { name: '补充', exact: true }).waitFor()
   await centralComposer.fill('central unknown fixture')
   await controls.getByRole('button', { name: '补充', exact: true }).click()
   await controls.getByText('操作结果尚未确认，请核对原终端。', { exact: true }).waitFor()
@@ -4423,6 +4531,7 @@ try {
     centralWrites.map((w) => [w.name, w.action]),
     [
       ['east', 'resume'],
+      ['east', 'message'],
       ['east', 'message'],
       ['east', 'message'],
       ['east', 'message'],
@@ -4526,6 +4635,37 @@ try {
   assert.equal(await centralComposer.evaluate((el) => el === document.activeElement), true)
   assert.equal(await centralComposer.inputValue(), 'Central draft continues')
   await centralComposer.fill('')
+  const beforeCustomQuestion = centralWrites.length
+  peerPending.east = [
+    {
+      key: 'east-question-custom',
+      title: 'Codex 提问',
+      method: 'item/tool/requestUserInput',
+      reason: '',
+      options: [],
+      submitted: false,
+      questions: [
+        {
+          id: 'q-other',
+          header: '操作',
+          question: 'Choose or specify',
+          isOther: true,
+          options: [{ label: 'Continue fixture', description: 'Synthetic' }],
+        },
+      ],
+    },
+  ]
+  invalidateCentral()
+  await centralPopup.getByText('Codex 提问', { exact: true }).waitFor()
+  assert.equal(await centralComposer.evaluate((el) => el === document.activeElement), true)
+  assert.equal(centralWrites.length, beforeCustomQuestion)
+  await centralPopup.getByRole('textbox', { name: '操作：其他操作或答案' }).fill('Central custom fixture')
+  await centralPopup.getByRole('button', { name: '提交答案' }).click()
+  await centralPopup.getByText('已提交，等待确认', { exact: true }).waitFor()
+  assert.equal(centralWrites.length, beforeCustomQuestion + 1)
+  assert.deepEqual(centralWrites.at(-1).answers, { 'q-other': ['Central custom fixture'] })
+  resolveCentral('east', 'east-question-custom')
+  await centralPopup.waitFor({ state: 'detached' })
   await centralPage.getByRole('button', { name: '会话设置', exact: true }).click()
   await centralPage.getByText('交互设置', { exact: true }).click()
   await centralPage.getByLabel('待处理交互方式').selectOption({ label: '在会话内处理' })
@@ -4553,8 +4693,8 @@ try {
   await inlineInteraction.getByText('Codex 提问', { exact: true }).waitFor()
   assert.equal(await centralPopup.count(), 0)
   assert.equal(await centralPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
-  await inlineInteraction.getByText('Fixture option', { exact: true }).click()
-  await inlineInteraction.getByRole('button', { name: '提交答案' }).click()
+  assert.equal(await inlineInteraction.locator('.question input').count(), 0)
+  await inlineInteraction.getByRole('button', { name: /Fixture option/ }).click()
   await inlineInteraction.getByText('已提交，等待确认', { exact: true }).waitFor()
   assert.equal(centralWrites.at(-1).name, 'east')
   assert.deepEqual(centralWrites.at(-1).answers, { q: ['Fixture option'] })

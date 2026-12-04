@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import InteractionOptions from './InteractionOptions.vue'
 import type { Answer, Pending, Question } from './types'
 const props = defineProps<{ request: Pending; disabled: boolean; index?: number; total?: number }>()
 const emit = defineEmits<{ answer: [Answer] }>()
@@ -8,7 +9,6 @@ function defaultChoice() {
   return !props.request.contextIncomplete && props.request.options.includes('accept') ? 'accept' : ''
 }
 const selectedOption = ref(defaultChoice())
-const choice = computed(() => props.request.options.indexOf(selectedOption.value))
 watch(
   () => [props.request.options.join(','), props.request.contextIncomplete],
   () => {
@@ -21,7 +21,12 @@ watch(
   },
 )
 const values = ref<Record<string, string>>({})
-const selections = ref<Record<string, number>>({})
+const customComposing = ref<Record<string, boolean>>({})
+const candidates = ref<Record<string, string>>(
+  Object.fromEntries((props.request.questions ?? []).map((q) => [q.id, ''])),
+)
+const questionList = ref<HTMLElement | null>(null)
+const submitButton = ref<HTMLButtonElement | null>(null)
 const labels: Record<string, string> = {
   accept: '允许本次',
   acceptForSession: '本会话内允许',
@@ -29,61 +34,84 @@ const labels: Record<string, string> = {
   cancel: '拒绝并中断',
 }
 const ready = computed(() => !props.disabled && !props.request.submitted)
-const allAnswered = computed(() =>
-  (props.request.questions ?? []).every((q) => Boolean(values.value[q.id]?.trim())),
+const questions = computed(() => props.request.questions ?? [])
+const approvalOptions = computed(() =>
+  props.request.options.map((value) => ({ value, label: labels[value] ?? value })),
 )
-function optionsKey(e: KeyboardEvent) {
-  if (!ready.value || !props.request.options.length || e.isComposing) return
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    e.preventDefault()
-    e.stopPropagation()
-    const index =
-      choice.value < 0
-        ? e.key === 'ArrowDown'
-          ? 0
-          : props.request.options.length - 1
-        : (choice.value + (e.key === 'ArrowDown' ? 1 : -1) + props.request.options.length) %
-          props.request.options.length
-    selectedOption.value = props.request.options[index]
-    const group = e.currentTarget as HTMLElement
-    group.querySelectorAll<HTMLElement>('button.option')[index]?.focus({ preventScroll: true })
-  } else if (e.key === 'Enter') {
-    e.preventDefault()
-    e.stopPropagation()
-    if (!e.repeat && choice.value >= 0) choose(selectedOption.value)
-  }
+function questionOptions(q: Question) {
+  return (q.options ?? []).map((o) => ({ value: o.label, label: o.label, description: o.description }))
 }
+function allowsCustom(q: Question) {
+  return Boolean(q.isOther || !q.options?.length)
+}
+function valid(q: Question, value?: string) {
+  return (
+    !!value?.trim() &&
+    value.length <= 8000 &&
+    (allowsCustom(q) || !!q.options?.some((o) => o.label === value))
+  )
+}
+const allAnswered = computed(
+  () => questions.value.length > 0 && questions.value.every((q) => valid(q, values.value[q.id])),
+)
+watch(
+  () => JSON.stringify(questions.value.map((q) => [q.id, q.isOther, q.options?.map((o) => o.label)])),
+  () => {
+    for (const q of questions.value) {
+      if (!q.options?.some((o) => o.label === candidates.value[q.id])) candidates.value[q.id] = ''
+      if (!valid(q, values.value[q.id])) delete values.value[q.id]
+    }
+  },
+)
 function choose(v: string) {
   if (ready.value && props.request.options.includes(v)) emit('answer', { choice: v })
 }
-function select(q: Question, i: number) {
-  selections.value[q.id] = i
-  values.value[q.id] = q.options?.[i]?.label ?? ''
-}
-function questionKey(e: KeyboardEvent, q: Question) {
-  if (!ready.value || !q.options?.length || e.target instanceof HTMLInputElement) return
-  const current = selections.value[q.id] ?? -1
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    e.preventDefault()
-    e.stopPropagation()
-    select(
-      q,
-      current < 0
-        ? e.key === 'ArrowDown'
-          ? 0
-          : q.options.length - 1
-        : (current + (e.key === 'ArrowDown' ? 1 : -1) + q.options.length) % q.options.length,
-    )
-  } else if (e.key === 'Enter' && allAnswered.value) {
-    e.preventDefault()
-    e.stopPropagation()
+function select(q: Question, value: string) {
+  if (!ready.value || !q.options?.some((o) => o.label === value)) return
+  values.value[q.id] = value
+  candidates.value[q.id] = value
+  if (questions.value.length === 1) {
     submitQuestions()
+    return
   }
+  advance(q)
+}
+function advance(q: Question) {
+  void nextTick(() => {
+    if (!ready.value) return
+    const index = questions.value.findIndex(
+      (other) => other.id !== q.id && !valid(other, values.value[other.id]),
+    )
+    const group = index < 0 ? null : questionList.value?.querySelectorAll<HTMLElement>('.question')[index]
+    const target =
+      group?.querySelector<HTMLElement>('.option-list, input:not(:disabled)') ?? submitButton.value
+    target?.focus({ preventScroll: true })
+  })
+}
+function customInput(q: Question, event: Event) {
+  const value = (event.target as HTMLInputElement).value
+  candidates.value[q.id] = q.options?.some((o) => o.label === value) ? value : ''
+}
+function customKey(q: Question, event: KeyboardEvent) {
+  if (
+    event.key !== 'Enter' ||
+    customComposing.value[q.id] ||
+    event.isComposing ||
+    event.keyCode === 229 ||
+    event.repeat ||
+    !ready.value
+  )
+    return
+  event.preventDefault()
+  event.stopPropagation()
+  if (!valid(q, values.value[q.id])) return
+  if (allAnswered.value) submitQuestions()
+  else advance(q)
 }
 function submitQuestions() {
   if (!ready.value || !allAnswered.value) return
   emit('answer', {
-    answers: Object.fromEntries((props.request.questions ?? []).map((q) => [q.id, [values.value[q.id]]])),
+    answers: Object.fromEntries(questions.value.map((q) => [q.id, [values.value[q.id]]])),
   })
 }
 </script>
@@ -130,64 +158,53 @@ function submitQuestions() {
         <summary>查看修改 Diff</summary>
         <pre class="request-code">{{ request.diff }}</pre>
       </details>
-      <div
+      <InteractionOptions
         v-if="request.options.length"
-        class="option-list"
-        tabindex="0"
-        role="group"
-        aria-label="审批选项"
-        @keydown="optionsKey"
-      >
-        <button
-          v-for="(option, i) in request.options"
-          :key="option"
-          class="option"
-          :class="{ chosen: choice === i }"
-          :disabled="!ready"
-          @focus="selectedOption = option"
-          @click="choose(option)"
-        >
-          <span class="option-indicator">{{ choice === i ? '›' : '' }}</span><span>{{
-            labels[option] ?? option
-          }}</span
-          ><span v-if="choice === i" class="keycap">↵</span>
-        </button>
-        <small class="muted">↑ ↓ 选择 · Enter 确认</small>
-      </div>
-      <div v-if="request.questions?.length" class="question-list">
-        <div
-          v-for="q in request.questions"
-          :key="q.id"
-          class="question"
-          tabindex="0"
-          @keydown="questionKey($event, q)"
-        >
+        v-model:active="selectedOption"
+        :options="approvalOptions"
+        :disabled="!ready"
+        label="审批选项"
+        @confirm="choose"
+      />
+      <div v-if="questions.length" ref="questionList" class="question-list">
+        <div v-for="q in questions" :key="q.id" class="question">
           <div class="muted small">{{ q.header }}</div>
           <p>{{ q.question }}</p>
-          <button
-            v-for="(o, i) in q.options ?? []"
-            :key="o.label"
-            class="option question-option"
-            :class="{ chosen: values[q.id] === o.label }"
+          <InteractionOptions
+            v-if="q.options?.length"
+            v-model:active="candidates[q.id]"
+            class="question-choice-group"
+            :options="questionOptions(q)"
             :disabled="!ready"
-            @click="select(q, i)"
-          >
-            <span class="option-indicator">{{ values[q.id] === o.label ? '●' : '○' }}</span><span
-              ><b>{{ o.label }}</b
-              ><small>{{ o.description }}</small></span
-            >
-          </button>
+            :answered="questions.length > 1 ? values[q.id] : undefined"
+            :label="q.question"
+            @confirm="select(q, $event)"
+          />
           <input
-            v-if="q.isOther || !q.options?.length"
+            v-if="allowsCustom(q)"
             v-model="values[q.id]"
             :type="q.isSecret ? 'password' : 'text'"
             :disabled="!ready"
-            placeholder="输入答案"
-            @keydown.enter.prevent="submitQuestions"
+            :aria-label="q.header + '：其他操作或答案'"
+            placeholder="输入其他操作或答案"
+            maxlength="8000"
+            @input="customInput(q, $event)"
+            @compositionstart="customComposing[q.id] = true"
+            @compositionend="customComposing[q.id] = false"
+            @keydown="customKey(q, $event)"
             autocomplete="off"
           />
+          <small v-else class="muted">此问题仅支持所列选项。</small>
         </div>
-        <button class="primary" :disabled="!ready || !allAnswered" @click="submitQuestions">提交答案</button>
+        <button
+          v-if="questions.length > 1 || questions.some(allowsCustom)"
+          ref="submitButton"
+          class="primary"
+          :disabled="!ready || !allAnswered"
+          @click="submitQuestions"
+        >
+          提交答案
+        </button>
       </div>
     </div>
   </section>

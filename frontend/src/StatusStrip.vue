@@ -1,7 +1,103 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
+
+const strip = ref<HTMLElement | null>(null)
+const primary = ref<HTMLElement | null>(null)
+const secondary = ref<HTMLElement | null>(null)
+const wrapped = ref(false)
+const expanded = ref(false)
+const secondaryId = useId()
+let resize: ResizeObserver | undefined
+let changes: MutationObserver | undefined
+let frame = 0
+
+// Measure untruncated content, including the hidden row. Using the rendered row
+// widths would make the fold decision oscillate when a row is hidden or clipped.
+function measure() {
+  const el = strip.value
+  if (!el || !primary.value || !secondary.value || !el.clientWidth) return
+  const style = getComputedStyle(el)
+  const available = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+  const gap = parseFloat(style.columnGap) || 0
+  el.setAttribute('data-measuring', '')
+  let first: number, second: number
+  try {
+    first = primary.value.getBoundingClientRect().width
+    second = secondary.value.getBoundingClientRect().width
+  } finally {
+    el.removeAttribute('data-measuring')
+  }
+  const next = first > 0 && second > 0 && first + second + gap > available
+  if (next !== wrapped.value) {
+    expanded.value = false
+    wrapped.value = next
+  }
+}
+function scheduleMeasure() {
+  if (frame) return
+  frame = requestAnimationFrame(() => {
+    frame = 0
+    measure()
+  })
+}
+onMounted(() => {
+  measure()
+  if (!strip.value) return
+  resize = new ResizeObserver(scheduleMeasure)
+  resize.observe(strip.value)
+  changes = new MutationObserver(scheduleMeasure)
+  for (const row of [primary.value, secondary.value]) {
+    if (row) changes.observe(row, { childList: true, characterData: true, subtree: true })
+  }
+  window.addEventListener('resize', scheduleMeasure)
+  document.fonts?.addEventListener('loadingdone', scheduleMeasure)
+})
+onBeforeUnmount(() => {
+  resize?.disconnect()
+  changes?.disconnect()
+  cancelAnimationFrame(frame)
+  window.removeEventListener('resize', scheduleMeasure)
+  document.fonts?.removeEventListener('loadingdone', scheduleMeasure)
+})
+</script>
 <template>
-  <div class="status-strip" role="group" aria-label="会话状态栏">
-    <div v-if="$slots.primary" class="status-row status-row-primary"><slot name="primary" /></div>
-    <div v-if="$slots.secondary" class="status-row status-row-secondary"><slot name="secondary" /></div>
+  <div
+    ref="strip"
+    class="status-strip"
+    :class="{ 'status-wrapped': wrapped }"
+    role="group"
+    aria-label="会话状态栏"
+  >
+    <div v-if="$slots.primary" ref="primary" class="status-row status-row-primary">
+      <slot name="primary" />
+    </div>
+    <button
+      v-if="wrapped"
+      type="button"
+      class="status-control status-fold"
+      :aria-expanded="expanded"
+      :aria-controls="secondaryId"
+      :aria-label="expanded ? '收起会话状态' : '展开会话状态'"
+      :title="expanded ? '收起会话状态' : '展开会话状态'"
+      @click="expanded = !expanded"
+    >
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <path
+          :d="expanded ? 'm4 10 4-4 4 4' : 'm4 6 4 4 4-4'"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </button>
+    <div
+      v-if="$slots.secondary"
+      v-show="!wrapped || expanded"
+      :id="secondaryId"
+      ref="secondary"
+      class="status-row status-row-secondary"
+    >
+      <slot name="secondary" />
+    </div>
   </div>
 </template>
 <style scoped>
@@ -27,6 +123,46 @@
   min-width: 0;
   max-width: 100%;
   gap: 6px;
+}
+.status-strip.status-wrapped {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.status-wrapped .status-row-primary {
+  grid-column: 1;
+  justify-self: start;
+}
+.status-wrapped .status-fold {
+  grid-column: 2;
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  padding: 3px;
+}
+.status-fold svg {
+  width: 16px;
+  height: 16px;
+}
+.status-wrapped .status-row-secondary {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.status-strip[data-measuring] .status-row {
+  position: fixed;
+  opacity: 0;
+  pointer-events: none;
+  inset: 0 auto auto 0;
+  display: flex !important;
+  width: max-content;
+  max-width: none;
+  flex: none;
+}
+.status-strip[data-measuring] .status-row :deep(.status-control) {
+  max-width: none;
+  flex: none;
+}
+.status-strip[data-measuring] .status-row:empty {
+  display: none !important;
 }
 .status-row:empty {
   display: none;
