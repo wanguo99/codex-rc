@@ -160,6 +160,57 @@ class ModeAndStorageTests(unittest.TestCase):
                     1,
                 )
 
+    def test_session_digest_key_rotation_revokes_devices_and_leaves_data_key_usable(self):
+        from codex_rc.central.auth import CentralAuth
+        from codex_rc.central.session_keys import rotate
+        from codex_rc.central.config import initialize_private_directory
+        from codex_rc.central.backup import backup_central, stage_restore
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            domain_key = initialize_private_directory(root)
+            database = root / "central.sqlite3"
+            repo = CentralRepository(database)
+            user = repo.bootstrap_admin("fixture", "fixture-hash")
+            old = CentralAuth(repo, domain_key)
+            for token in ("fixture-a", "fixture-b"):
+                repo.issue(user["id"], "fixture-hash", old.digest(token), time() + 600)
+            identity = old.identity("fixture-a")
+            with repo.db(write=True) as db:
+                db.execute(
+                    "INSERT INTO central_push_subscriptions VALUES(?,?,?,?)",
+                    (identity.device_id, user["id"], "fixture-digest", b"fixture-cipher"),
+                )
+                db.execute("""CREATE TRIGGER fixture_cancel_rotation BEFORE INSERT ON audit WHEN NEW.action='web_sessions.rotate'
+                              BEGIN SELECT RAISE(ABORT,'fixture'); END""")
+            with self.assertRaises(sqlite3.IntegrityError):
+                rotate(database, 1)
+            self.assertIsNotNone(old.identity("fixture-a"))
+            with repo.db(write=True) as db:
+                db.execute("DROP TRIGGER fixture_cancel_rotation")
+            self.assertEqual(rotate(database, 1), {"version": 2, "revokedDevices": 2})
+            self.assertEqual(rotate(database, 1), {"version": 2, "revokedDevices": 0})
+            self.assertEqual((root / "session-key").read_bytes(), domain_key)
+            new = CentralAuth(repo, domain_key)
+            self.assertNotEqual(old.digest("fixture-a"), new.digest("fixture-a"))
+            self.assertIsNone(new.identity("fixture-a"))
+            with repo.db() as db:
+                self.assertEqual(
+                    db.execute("SELECT COUNT(*) FROM central_push_subscriptions").fetchone()[0], 0
+                )
+            with self.assertRaises(ValueError):
+                CentralAuth(repo, b"x" * 32)
+            repo.issue(user["id"], "fixture-hash", new.digest("fixture-new"), time() + 600)
+            self.assertIsNotNone(new.identity("fixture-new"))
+            backup = backup_central(root)
+            recovery = root / "restored"
+            stage_restore(backup, recovery, root / "backup-key")
+            restored = CentralAuth(
+                CentralRepository(recovery / "central.sqlite3"), (recovery / "session-key").read_bytes()
+            )
+            self.assertEqual(restored.digest("fixture-token"), new.digest("fixture-token"))
+            self.assertIsNone(restored.identity("fixture-new"))
+
     def test_explicit_modes(self):
         with patch.dict(os.environ, {}, clear=True):
             self.assertEqual(resolve_mode(None), "local")

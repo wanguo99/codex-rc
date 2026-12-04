@@ -497,6 +497,19 @@ def main(argv=None):
 
         serve_main(argv[1:])
         return 0
+    if argv and argv[0] in {"rotate-vault", "rotate-web-sessions", "key-status"}:
+        if argv[0] == "rotate-vault":
+            from .central.vault_rotation import rotation_cli
+        elif argv[0] == "key-status":
+            from .central.vault_rotation import key_status_cli as rotation_cli
+        else:
+            from .central.session_keys import rotation_cli
+
+        try:
+            return rotation_cli(argv[1:])
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            print(str(exc) if isinstance(exc, ValueError) else "Private vault unavailable.", file=sys.stderr)
+            return 1
     if argv and argv[0] == "migrate-local-push":
         from .local_push_storage import migration_cli
 
@@ -555,6 +568,9 @@ def main(argv=None):
             "verify-backup",
             "export-audit",
             "migrate-local-push",
+            "key-status",
+            "rotate-vault",
+            "rotate-web-sessions",
             "stage-restore",
             "version",
             "uninstall",

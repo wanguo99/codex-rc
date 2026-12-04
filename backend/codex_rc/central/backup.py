@@ -66,6 +66,11 @@ def inspect_database(path: Path) -> tuple[int, bool]:
             raise ValueError("Database integrity check failed.")
         if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
             raise ValueError("Database foreign key check failed.")
+        if (
+            version >= 16
+            and db.execute("SELECT pending FROM vault_manifest WHERE id=1").fetchone()[0] is not None
+        ):
+            raise ValueError("Complete the pending vault key rotation before backup or restore.")
         has_vault = bool(
             db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='vault_metadata'").fetchone()
             and db.execute("SELECT 1 FROM vault_metadata WHERE id=1").fetchone()
@@ -154,6 +159,10 @@ def _restore_private(directory, root, keys):
         _write_private(root / name, key)
     read_key(root / "session-key")
     repo = CentralRepository(root / "central.sqlite3")
+    from .session_keys import active as active_session_key
+
+    with repo.db() as db:
+        active_session_key(db, keys["session-key"])
     if "vault-key" in keys:
         CredentialVault(TargetRegistry(repo), read_vault_key(root))
     version, _ = inspect_database(root / "central.sqlite3")

@@ -19,8 +19,8 @@ from .. import audit as audit_log
 
 APPLICATION_ID = 0x43524332
 
-BASE_SCHEMA_VERSION = 15
-SCHEMA_VERSION = 15
+BASE_SCHEMA_VERSION = 16
+SCHEMA_VERSION = 16
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -237,6 +237,17 @@ MIGRATIONS = {
         ),
     ),
     15: audit_log.migration("created_at"),
+    16: (
+        """CREATE TABLE web_auth_key(id INTEGER PRIMARY KEY CHECK(id=1),version INTEGER NOT NULL,
+           nonce BLOB NOT NULL,wrapped BLOB NOT NULL)""",
+        """CREATE TABLE vault_manifest(id INTEGER PRIMARY KEY CHECK(id=1),active INTEGER NOT NULL,
+           pending INTEGER,decrypt_until REAL,pending_nonce BLOB,pending_check BLOB)""",
+        "INSERT INTO vault_manifest(id,active) VALUES(1,1)",
+        *(
+            f"ALTER TABLE {table} ADD COLUMN key_version INTEGER NOT NULL DEFAULT 1"
+            for table in ("target_credentials", "candidate_credentials", "target_passwords")
+        ),
+    ),
 }
 
 

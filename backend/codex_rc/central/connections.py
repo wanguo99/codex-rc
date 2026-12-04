@@ -44,7 +44,7 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
                 "active": CredentialVault.view(row) if row else None,
                 "candidate": CredentialVault.pending_info(db, target_id),
                 "savedPassword": CredentialVault.password_info(db, target_id),
-                "canRememberPassword": vault_available(directory),
+                "canRememberPassword": vault_available(directory, registry.repo),
             }
 
     @app.delete("/api/v2/targets/{target_id}/saved-password", response_model=AcceptedResponse)

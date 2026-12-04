@@ -27,11 +27,15 @@ class PreparedPassword:
     revision: str
     nonce: bytes
     ciphertext: bytes
+    key_version: int
 
 
-def vault_available(directory: Path) -> bool:
+def vault_available(directory: Path, repo=None) -> bool:
     try:
         read_vault_key(directory)
+        if repo is not None:
+            with repo.db() as db:
+                active_key_version(db)
         return True
     except VaultUnavailable:
         return False
@@ -76,6 +80,19 @@ def read_vault_key(directory: Path) -> bytes:
     return value
 
 
+def active_key_version(db):
+    manifest = db.execute("SELECT active,pending FROM vault_manifest WHERE id=1").fetchone()
+    if manifest["pending"] is not None:
+        raise VaultUnavailable("Complete the interrupted vault rotation before using credentials.")
+    return manifest["active"]
+
+
+def versioned_aad(version, context):
+    if version == 1:
+        return context
+    return b"codex-rc:vault-key-version:" + str(version).encode() + b":" + context
+
+
 class CredentialVault:
     def __init__(self, registry: TargetRegistry, master_key: bytes):
         if len(master_key) != 32:
@@ -85,6 +102,7 @@ class CredentialVault:
         # Fail closed even for rotation: a wrong key must never overwrite
         # still-recoverable credentials with unrelated ciphertext.
         with registry.repo.db(write=True) as conn:
+            self.version = active_key_version(conn)
             row = conn.execute("SELECT nonce,key_check FROM vault_metadata WHERE id=1").fetchone()
             marker = b"codex-rc:vault-key:v1"
             context = b"codex-rc:vault-check"
@@ -107,6 +125,10 @@ class CredentialVault:
                         raise ValueError("Key marker mismatch")
                 except (InvalidTag, ValueError, TypeError):
                     raise VaultUnavailable("Vault master key authentication failed") from None
+
+    def require_version(self, db, row=None):
+        if active_key_version(db) != self.version or row is not None and row["key_version"] != self.version:
+            raise VaultUnavailable("Vault key version changed.")
 
     @staticmethod
     def aad(binding, target_id, revision, public_key):
@@ -145,19 +167,26 @@ class CredentialVault:
         old = self.password_info(db, target)
         revision = str(uuid4())
         nonce = secrets.token_bytes(12)
-        cipher = self.cipher.encrypt(nonce, secret.encode(), self.password_aad(binding, target, revision))
-        return PreparedPassword(binding["id"], old["revision"] if old else None, revision, nonce, cipher)
+        self.require_version(db)
+        cipher = self.cipher.encrypt(
+            nonce, secret.encode(), versioned_aad(self.version, self.password_aad(binding, target, revision))
+        )
+        return PreparedPassword(
+            binding["id"], old["revision"] if old else None, revision, nonce, cipher, self.version
+        )
 
     @staticmethod
     def commit_password(db, owner, target, prepared):
+        if active_key_version(db) != prepared.key_version:
+            raise VaultUnavailable("Vault key version changed.")
         binding = TargetRegistry.owned(db, owner, target)
         old = CredentialVault.password_info(db, target)
         if binding["id"] != prepared.binding_id or (old["revision"] if old else None) != prepared.expected:
             raise PermissionError("Saved SSH credential changed")
         db.execute(
-            """INSERT INTO target_passwords VALUES (?,?,?,?,?,?,?,?)
+            """INSERT INTO target_passwords(target_id,binding_id,workspace_id,user_id,revision,nonce,ciphertext,updated_at,key_version) VALUES (?,?,?,?,?,?,?,?,?)
             ON CONFLICT(target_id) DO UPDATE SET revision=excluded.revision,nonce=excluded.nonce,
-            ciphertext=excluded.ciphertext,updated_at=excluded.updated_at""",
+            ciphertext=excluded.ciphertext,updated_at=excluded.updated_at,key_version=excluded.key_version""",
             (
                 target,
                 binding["id"],
@@ -167,6 +196,7 @@ class CredentialVault:
                 prepared.nonce,
                 prepared.ciphertext,
                 time(),
+                prepared.key_version,
             ),
         )
 
@@ -177,12 +207,15 @@ class CredentialVault:
             row = db.execute(
                 "SELECT * FROM target_passwords WHERE target_id=? AND revision=?", (target, revision)
             ).fetchone()
+            self.require_version(db, row)
             if not row:
                 raise VaultUnavailable("Saved SSH password unavailable or changed")
             try:
                 return PasswordAuth(
                     self.cipher.decrypt(
-                        row["nonce"], row["ciphertext"], self.password_aad(binding, target, revision)
+                        row["nonce"],
+                        row["ciphertext"],
+                        versioned_aad(self.version, self.password_aad(binding, target, revision)),
                     ).decode()
                 )
             except (InvalidTag, ValueError, TypeError):
@@ -245,18 +278,23 @@ class CredentialVault:
             actual = old["revision"] if old else 0
             if actual != expected_revision:
                 raise ValueError("Credential revision changed")
+            self.require_version(conn)
             revision = actual + 1
             nonce = secrets.token_bytes(12) if private is not None else None
             encrypted = (
-                self.cipher.encrypt(nonce, private, self.aad(binding, target_id, revision, public))
+                self.cipher.encrypt(
+                    nonce,
+                    private,
+                    versioned_aad(self.version, self.aad(binding, target_id, revision, public)),
+                )
                 if nonce
                 else None
             )
             kind = "dedicated" if private is not None else "public_only"
             conn.execute(
-                """INSERT INTO target_credentials VALUES (?,?,?,?,?,?,?,?,?,?)
+                """INSERT INTO target_credentials(target_id,binding_id,workspace_id,user_id,revision,kind,public_key,nonce,ciphertext,updated_at,key_version) VALUES (?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(target_id) DO UPDATE SET revision=excluded.revision,kind=excluded.kind,
-                public_key=excluded.public_key,nonce=excluded.nonce,ciphertext=excluded.ciphertext,updated_at=excluded.updated_at""",
+                public_key=excluded.public_key,nonce=excluded.nonce,ciphertext=excluded.ciphertext,updated_at=excluded.updated_at,key_version=excluded.key_version""",
                 (
                     target_id,
                     binding["id"],
@@ -268,6 +306,7 @@ class CredentialVault:
                     nonce,
                     encrypted,
                     time(),
+                    self.version,
                 ),
             )
             return self.view(
@@ -295,16 +334,19 @@ class CredentialVault:
             existing = self.pending_info(db, target)
             if existing:
                 return existing
+            self.require_version(db)
             key = asyncssh.generate_private_key("ssh-ed25519")
             public = self.canonical_public(key.export_public_key().decode())
             nonce = secrets.token_bytes(12)
             revision = expected_revision + 1
             encrypted = self.cipher.encrypt(
-                nonce, key.export_private_key(), self.aad(binding, target, revision, public)
+                nonce,
+                key.export_private_key(),
+                versioned_aad(self.version, self.aad(binding, target, revision, public)),
             )
             db.execute(
-                "INSERT INTO candidate_credentials VALUES (?,?,?,?,?,?)",
-                (target, str(uuid4()), revision, public, nonce, encrypted),
+                "INSERT INTO candidate_credentials(target_id,id,revision,public_key,nonce,ciphertext,key_version) VALUES (?,?,?,?,?,?,?)",
+                (target, str(uuid4()), revision, public, nonce, encrypted, self.version),
             )
             return self.pending_info(db, target)
 
@@ -316,10 +358,20 @@ class CredentialVault:
         ).fetchone()
         if (
             not row
+            or row["key_version"] != active_key_version(db)
             or not db.execute(
                 """UPDATE target_credentials SET revision=?,kind='dedicated',
-             public_key=?,nonce=?,ciphertext=?,updated_at=? WHERE target_id=? AND revision=?""",
-                (revision, row["public_key"], row["nonce"], row["ciphertext"], time(), target, revision - 1),
+             public_key=?,nonce=?,ciphertext=?,updated_at=?,key_version=? WHERE target_id=? AND revision=?""",
+                (
+                    revision,
+                    row["public_key"],
+                    row["nonce"],
+                    row["ciphertext"],
+                    time(),
+                    row["key_version"],
+                    target,
+                    revision - 1,
+                ),
             ).rowcount
         ):
             raise PermissionError("Candidate changed")
@@ -347,13 +399,16 @@ class CredentialVault:
                 row = conn.execute(
                     "SELECT * FROM target_credentials WHERE target_id=?", (target_id,)
                 ).fetchone()
+            self.require_version(conn, row)
             if not row or row["kind"] != "dedicated" or row["revision"] != expected_revision:
                 raise VaultUnavailable("Dedicated credential unavailable or changed")
             try:
                 private = self.cipher.decrypt(
                     row["nonce"],
                     row["ciphertext"],
-                    self.aad(binding, target_id, expected_revision, row["public_key"]),
+                    versioned_aad(
+                        self.version, self.aad(binding, target_id, expected_revision, row["public_key"])
+                    ),
                 )
                 key = asyncssh.import_private_key(private)
                 if self.canonical_public(key.export_public_key().decode()) != row["public_key"]:

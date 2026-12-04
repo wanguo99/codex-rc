@@ -12,6 +12,7 @@ from time import monotonic, time
 from fastapi import HTTPException
 
 from .repository import CentralIdentity, CentralRepository
+from .session_keys import active as active_session_key
 from ..passwords import normalize_username, hash_password, verify_password, replacement_password_hash
 
 SESSION_SECONDS = 8 * 3600
@@ -30,7 +31,9 @@ class CentralAuth:
     def __init__(self, repo: CentralRepository, key: bytes):
         if len(key) != 32:
             raise ValueError("Central session key must have 32 bytes.")
-        self.repo, self.key = repo, key
+        self.repo = repo
+        with repo.db() as db:
+            _, self.key = active_session_key(db, key)
         self.kdf_slots = asyncio.Semaphore(2)
         self.dummy = hash_password(secrets.token_urlsafe(24))
         self.login_attempts: deque[float] = deque()

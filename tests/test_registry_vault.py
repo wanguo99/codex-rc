@@ -236,6 +236,103 @@ class RegistryVaultTests(unittest.TestCase):
             restarted.generate(self.alice, target, 1)
         self.assertEqual(restarted.metadata(self.alice, target), second)
 
+    def test_master_rotation_batches_expiry_and_restart_after_file_switch(self):
+        from codex_rc.central.vault_rotation import rotate_vault
+        from codex_rc.central.vault import vault_available
+        from codex_rc.instance import instance_locks
+
+        _, target = self.link(self.alice)
+        vault = self.vault()
+        old_key = read_vault_key(self.root)
+        active = vault.generate(self.alice, target, 0)
+        candidate = vault.prepare_rotation(self.alice, target, 1)
+        with self.repo.db(write=True) as db:
+            prepared = vault.prepare_password(db, self.alice, target, "fixture-only-password")
+            vault.commit_password(db, self.alice, target, prepared)
+        with instance_locks(self.repo.path), self.assertRaises(ValueError):
+            rotate_vault(self.repo.path, 1)
+        result = rotate_vault(self.repo.path, 1, batch_size=1, one_batch=True)
+        self.assertEqual(result, {"version": 1, "remaining": 2, "complete": False})
+        self.assertFalse(vault_available(self.root, self.repo))
+        with self.assertRaises(VaultUnavailable):
+            vault.load_password(self.alice, target, prepared.revision)
+        staged = self.root / "vault-key.next-2"
+        correct = staged.read_bytes()
+        staged.write_bytes(os.urandom(32))
+        with self.assertRaises(VaultUnavailable):
+            rotate_vault(self.repo.path, 1)
+        staged.write_bytes(correct)
+        with self.repo.db(write=True) as db:
+            db.execute("UPDATE vault_manifest SET decrypt_until=0")
+        with self.assertRaises(VaultUnavailable):
+            rotate_vault(self.repo.path, 1)
+        with self.repo.db(write=True) as db:
+            db.execute("""CREATE TRIGGER fixture_crash BEFORE INSERT ON audit WHEN NEW.action='vault.rotate.finish'
+                          BEGIN SELECT RAISE(ABORT,'fixture'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            rotate_vault(self.repo.path, 1, batch_size=1, renew=True)
+        self.assertEqual(read_vault_key(self.root), correct)
+        self.assertFalse(staged.exists())
+        with self.repo.db(write=True) as db:
+            self.assertEqual(db.execute("SELECT pending FROM vault_manifest").fetchone()[0], 2)
+            db.execute("DROP TRIGGER fixture_crash")
+        for _ in range(2):
+            self.assertEqual(
+                rotate_vault(self.repo.path, 1), {"version": 2, "remaining": 0, "complete": True}
+            )
+        self.assertTrue(vault_available(self.root, self.repo))
+        with self.assertRaises(VaultUnavailable):
+            CredentialVault(self.registry, old_key)
+        new = CredentialVault(self.registry, read_vault_key(self.root))
+        with self.assertRaises(VaultUnavailable), self.repo.db(write=True) as db:
+            vault.commit_password(db, self.alice, target, prepared)
+        self.assertEqual(
+            new.load_password(self.alice, target, prepared.revision).secret, "fixture-only-password"
+        )
+        self.assertEqual(
+            CredentialVault.canonical_public(
+                new.load_for_connection(self.alice, target, 1).key.export_public_key().decode()
+            ),
+            active["publicKey"],
+        )
+        self.assertEqual(
+            CredentialVault.canonical_public(
+                new.load_for_connection(self.alice, target, 2, candidate["id"])
+                .key.export_public_key()
+                .decode()
+            ),
+            candidate["publicKey"],
+        )
+        with self.assertRaises(KeyError):
+            new.load_password(self.bob, target, prepared.revision)
+        with self.repo.db(write=True) as db:
+            new.promote(db, target, candidate["id"], 2)
+        self.assertEqual(new.generate(self.alice, target, 2)["revision"], 3)
+        self.assertEqual(rotate_vault(self.repo.path, 2, batch_size=1)["version"], 3)
+        third = CredentialVault(self.registry, read_vault_key(self.root))
+        third.load_for_connection(self.alice, target, 3)
+        self.assertEqual(
+            third.load_password(self.alice, target, prepared.revision).secret, "fixture-only-password"
+        )
+
+    def test_master_rotation_rejects_wrong_object_before_cutover(self):
+        from codex_rc.central.vault_rotation import rotate_vault
+
+        _, target = self.link(self.alice)
+        vault = self.vault()
+        vault.generate(self.alice, target, 0)
+        original = read_vault_key(self.root)
+        with self.repo.db(write=True) as db:
+            db.execute(
+                "UPDATE target_credentials SET ciphertext=randomblob(length(ciphertext)) WHERE target_id=?",
+                (target,),
+            )
+        with self.assertRaises(VaultUnavailable):
+            rotate_vault(self.repo.path, 1)
+        self.assertEqual(read_vault_key(self.root), original)
+        with self.repo.db() as db:
+            self.assertEqual(db.execute("SELECT key_version FROM target_credentials").fetchone()[0], 1)
+
     def test_public_key_import_is_not_signing_credential(self):
         _, target = self.link(self.alice)
         vault = self.vault()

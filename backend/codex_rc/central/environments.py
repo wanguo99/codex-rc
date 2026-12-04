@@ -32,7 +32,10 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
     @app.get("/api/v2/enrollment-policy", response_model=EnrollmentPolicy)
     async def policy(request: Request):
         require(request)
-        return {"selfService": bool(trusted_hosts), "canRememberPassword": vault_available(directory)}
+        return {
+            "selfService": bool(trusted_hosts),
+            "canRememberPassword": vault_available(directory, registry.repo),
+        }
 
     @app.post("/api/v2/enroll-ssh", response_model=ConnectionStatus, status_code=201)
     async def enroll(body: SelfEnrollment, request: Request):
