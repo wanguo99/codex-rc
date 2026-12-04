@@ -74,6 +74,7 @@ class SessionView(BaseModel):
     user: SessionUser | None = None
     workspace: WorkspaceView | None = None
     deviceId: str | None = None
+    canUseLocal: bool | None = None
 
 
 class DeviceView(BaseModel):

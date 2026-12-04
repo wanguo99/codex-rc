@@ -40,6 +40,7 @@ class Identity:
     auth_method: str = "legacy"
     unix_uid: int | None = None
     unix_user: str | None = None
+    username: str | None = None
 
     def permits(self, permission: str) -> bool:
         return permission in ROLES.get(self.role, ())

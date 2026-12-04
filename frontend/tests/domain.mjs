@@ -111,6 +111,8 @@ test('deployment discovery validates versions and legacy Local only from confirm
   assert.deepEqual(await discoverDeployment(signal), { mode: 'central' })
   replies = { '/api/deployment': { mode: 'local', apiVersion: 1, modes: ['local', 'central'] } }
   assert.deepEqual(await discoverDeployment(signal), { mode: 'central', combined: true })
+  replies['/api/deployment'].sharedLogin = true
+  assert.deepEqual(await discoverDeployment(signal), { mode: 'central', combined: true, sharedLogin: true })
   replies = { '/api/deployment': { mode: 'local', apiVersion: 1 } }
   assert.deepEqual(await discoverDeployment(signal), { mode: 'local', combined: false })
   replies = { '/api/deployment': { mode: 'central', apiVersion: 1 } }

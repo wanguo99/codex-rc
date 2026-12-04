@@ -119,6 +119,7 @@ export class CentralAdapter implements WorkspaceReader {
       promptLibraryAccess: !!identity,
       manageThreads: !!identity && !value.mustChangePassword,
       deleteThreads: !!identity && !value.mustChangePassword,
+      canUseLocal: value.canUseLocal === true,
       identity,
       account:
         identity && value.user

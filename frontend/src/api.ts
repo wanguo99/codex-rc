@@ -21,6 +21,7 @@ const operations = new Map<string, Operation>()
 let scope: string | null = null
 let scopeGeneration = 0
 let centralDevice: string | null = null
+let linkedLocalDevice: string | null = null
 let confirmRecent: ((path: string, method: string) => Promise<boolean>) | null = null
 export function bindRecentConfirmation(handler: typeof confirmRecent) {
   confirmRecent = handler
@@ -33,6 +34,11 @@ export class IdentityConfirmationCancelled extends Error {
 export function bindCentralDevice(id: string | null) {
   if (centralDevice !== id) scopeGeneration++
   centralDevice = id
+}
+export function bindLinkedLocalDevice(id: string | null) {
+  if (linkedLocalDevice !== id) scopeGeneration++
+  linkedLocalDevice = id
+  bindCentralDevice(id?.replace(/^central:/, '') ?? null)
 }
 export const AUTH_EXPIRED = 'codex-rc:auth-expired'
 export const READ_CONNECTION_LOST = 'codex-rc:read-connection-lost'
@@ -138,7 +144,9 @@ export async function request<T>(
   const expectedDevice =
     path.startsWith('/api/v2/') && !['/api/v2/auth/session', '/api/v2/auth/login'].includes(path)
       ? centralDevice
-      : null
+      : path.startsWith('/api/v1/') && path !== '/api/v1/auth/session'
+        ? linkedLocalDevice
+        : null
   const isOperation =
     body !== undefined &&
     !path.startsWith('/api/v2/') &&

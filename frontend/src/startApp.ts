@@ -31,6 +31,7 @@ export async function start() {
   let delay = 500
   let mode: DeploymentMode
   let combined = false
+  let sharedLogin = false
   // Do not fall back to local mode for a gateway failure. Wait for the
   // deployment marker, without requiring a page reload or credentials.
   for (;;) {
@@ -40,6 +41,7 @@ export async function start() {
       const deployment = await discoverDeployment(controller.signal)
       mode = deployment.mode
       combined = !!deployment.combined
+      sharedLogin = !!deployment.sharedLogin
       break
     } catch (error) {
       reconnecting(error instanceof DeploymentIncompatible ? error.message : undefined)
@@ -63,9 +65,9 @@ export async function start() {
   }
   if (mode === 'local') {
     const { default: LocalWorkspace } = await import('./LocalWorkspace.vue')
-    createApp(LocalWorkspace, { combined }).mount('#app')
+    createApp(LocalWorkspace, { combined, sharedLogin }).mount('#app')
   } else {
     const { default: RcApp } = await import('./app/RcApp.vue')
-    createApp(RcApp, { mode, combined }).mount('#app')
+    createApp(RcApp, { mode, combined, sharedLogin }).mount('#app')
   }
 }

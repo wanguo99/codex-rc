@@ -3,6 +3,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -13,6 +14,8 @@ from codex_rc.central.repository import CentralRepository
 from codex_rc.combined import create_combined_app
 from codex_rc.config import Config
 from codex_rc.local_account import read_local_account, write_local_account
+from codex_rc.central.web import COOKIE as CENTRAL_COOKIE
+from codex_rc.web import COOKIE as LOCAL_COOKIE
 
 ORIGIN = "https://localhost:7002"
 HEADERS = {"Origin": ORIGIN}
@@ -38,7 +41,7 @@ class CombinedTests(unittest.TestCase):
             frontend=root,
             port=7002,
         )
-        local = Config(
+        self.local = Config(
             root / "missing.sock",
             "synthetic-local-token-for-fixtures",
             **common,
@@ -47,12 +50,17 @@ class CombinedTests(unittest.TestCase):
             local_account=read_local_account(account),
             local_account_path=account,
         )
-        central = CentralConfig(root / "central.db", b"f" * 32, **common)
-        CentralRepository(central.database).bootstrap_admin(USERNAME, hash_password(CENTRAL))
-        self.client = self.enterContext(TestClient(create_combined_app(local, central), base_url=ORIGIN))
+        self.central = CentralConfig(root / "central.db", b"f" * 32, **common)
+        self.repository = CentralRepository(self.central.database)
+        self.owner = self.repository.bootstrap_admin(USERNAME, hash_password(CENTRAL))["id"]
+
+    def client(self, owner=None):
+        return self.enterContext(
+            TestClient(create_combined_app(self.local, self.central, local_owner_id=owner), base_url=ORIGIN)
+        )
 
     def test_public_entry_points_and_scope_metadata(self):
-        client = self.client
+        client = self.client()
         self.assertEqual(client.get("/api/deployment").json()["modes"], ["local", "central"])
         self.assertEqual(client.get("/api/v2/deployment").json()["apiVersion"], 2)
         self.assertEqual(client.get("/api/health").json()["status"], "ok")
@@ -67,7 +75,7 @@ class CombinedTests(unittest.TestCase):
         self.assertEqual(client.get("/", headers={"Host": "untrusted.invalid"}).status_code, 400)
 
     def test_same_origin_authentication_and_websockets_are_independent(self):
-        client = self.client
+        client = self.client()
         self.assertEqual(client.get("/api/state").status_code, 401)
         self.assertEqual(client.get("/api/v2/targets").status_code, 401)
         for version, password in (("v1", CENTRAL), ("v2", LOCAL)):
@@ -110,3 +118,84 @@ class CombinedTests(unittest.TestCase):
         self.assertEqual(client.get("/api/v2/targets").status_code, 401)
         with self.assertRaises(WebSocketDisconnect), client.websocket_connect(central_ws, headers=HEADERS):
             pass
+
+    def test_linked_account_uses_one_revocable_session_in_both_modes(self):
+        client = self.client(self.owner)
+        self.assertTrue(client.get("/api/deployment").json()["sharedLogin"])
+        credentials = {"username": USERNAME, "password": CENTRAL, "remember": True}
+        reply = client.post("/api/v2/auth/login", headers=HEADERS, json=credentials)
+        self.assertEqual(reply.status_code, 200)
+        self.assertIn(CENTRAL_COOKIE, client.cookies)
+        self.assertNotIn(LOCAL_COOKIE, client.cookies)
+        central = client.get("/api/v2/auth/session").json()
+        self.assertTrue(central["canUseLocal"])
+        local = client.get("/api/v1/auth/session").json()
+        self.assertEqual(local["authMethod"], "central")
+        self.assertEqual(local["deviceId"], "central:" + central["deviceId"])
+        self.assertEqual(client.get("/api/v1/state").status_code, 200)
+        self.assertEqual(
+            client.get("/api/v1/state", headers={"X-RC-Device": "central:stale"}).status_code, 401
+        )
+        self.assertEqual(client.get("/api/v2/targets").status_code, 200)
+        self.assertTrue(self.repository.active_device(self.owner, central["deviceId"]))
+        with client.websocket_connect("wss://localhost:7002/api/v1/events", headers=HEADERS) as ws:
+            self.assertEqual(ws.receive_json()["type"], "state.snapshot")
+            self.assertEqual(client.post("/api/v2/auth/logout", headers=HEADERS).status_code, 200)
+            with self.assertRaises(WebSocketDisconnect):
+                ws.receive_json()
+        self.assertFalse(self.repository.active_device(self.owner, central["deviceId"]))
+        self.assertEqual(client.get("/api/v1/state").status_code, 401)
+        reply = client.post("/api/v2/auth/login", headers=HEADERS, json=credentials)
+        self.assertEqual(reply.status_code, 200)
+        self.assertEqual(client.post("/api/v1/auth/logout", headers=HEADERS).status_code, 200)
+        self.assertEqual(client.get("/api/v2/targets").status_code, 401)
+        self.assertNotIn(CENTRAL_COOKIE, client.cookies)
+
+    def test_unlinked_central_admin_cannot_fall_back_to_a_legacy_cookie(self):
+        with self.repository.db(write=True) as conn:
+            self.repository.insert_user(conn, "other-admin", hash_password(CENTRAL), "admin")
+        client = self.client(self.owner)
+        local_login = client.post(
+            "/api/v1/auth/login", headers=HEADERS, json={"username": USERNAME, "password": LOCAL}
+        )
+        self.assertEqual(local_login.status_code, 200)
+        local_cookie = client.cookies.get(LOCAL_COOKIE)
+        self.assertEqual(client.get("/api/v1/state").status_code, 200)
+        result = client.post(
+            "/api/v2/auth/login", headers=HEADERS, json={"username": "other-admin", "password": CENTRAL}
+        )
+        self.assertEqual(result.status_code, 200)
+        self.assertNotIn(LOCAL_COOKIE, client.cookies)
+        client.cookies.set(LOCAL_COOKIE, local_cookie)
+        self.assertFalse(client.get("/api/v2/auth/session").json()["canUseLocal"])
+        self.assertEqual(client.get("/api/v1/state").status_code, 401)
+        with (
+            self.assertRaises(WebSocketDisconnect),
+            client.websocket_connect("wss://localhost:7002/api/v1/events", headers=HEADERS),
+        ):
+            pass
+
+    def test_password_reset_and_unknown_link_cannot_authorize_local(self):
+        with self.assertRaisesRegex(ValueError, "owner ID does not exist"):
+            create_combined_app(self.local, self.central, local_owner_id=str(uuid4()))
+        with self.repository.db(write=True) as conn:
+            conn.execute("UPDATE users SET must_change_password=1 WHERE id=?", (self.owner,))
+        client = self.client(self.owner)
+        reply = client.post(
+            "/api/v2/auth/login", headers=HEADERS, json={"username": USERNAME, "password": CENTRAL}
+        )
+        self.assertEqual(reply.status_code, 200)
+        self.assertTrue(client.get("/api/v2/auth/session").json()["mustChangePassword"])
+        self.assertFalse(client.get("/api/v1/auth/session").json()["authenticated"])
+        self.assertEqual(client.get("/api/v1/state").status_code, 401)
+        old_token = client.cookies.get(CENTRAL_COOKIE)
+        response = client.post(
+            "/api/v2/auth/password",
+            headers=HEADERS,
+            json={"currentPassword": CENTRAL, "newPassword": "synthetic-combined-replacement-password"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(client.get("/api/v1/state").status_code, 200)
+        self.assertEqual(
+            client.get("/api/v1/state", headers={"Cookie": f"{CENTRAL_COOKIE}={old_token}"}).status_code, 401
+        )

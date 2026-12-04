@@ -2317,6 +2317,8 @@ export interface components {
     SessionView: {
       /** Authenticated */
       authenticated: boolean
+      /** Canuselocal */
+      canUseLocal?: boolean | null
       /** Deviceid */
       deviceId?: string | null
       /**

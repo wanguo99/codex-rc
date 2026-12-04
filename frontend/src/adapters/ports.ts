@@ -42,6 +42,7 @@ export type AuthState = {
   promptLibraryAccess: boolean
   manageThreads: boolean
   deleteThreads: boolean
+  canUseLocal?: boolean
   identity: IdentityContext | null
   account?: {
     name: string

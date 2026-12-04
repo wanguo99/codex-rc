@@ -6,7 +6,7 @@ export class DeploymentIncompatible extends Error {
   }
 }
 
-type Deployment = { mode: DeploymentMode; combined?: boolean }
+type Deployment = { mode: DeploymentMode; combined?: boolean; sharedLogin?: boolean }
 
 async function readMarker(path: string, signal: AbortSignal, credentials: RequestCredentials = 'omit') {
   const response = await fetch(path, { credentials, cache: 'no-store', signal })
@@ -27,7 +27,11 @@ export async function discoverDeployment(signal: AbortSignal): Promise<Deploymen
   if (marker) {
     if (marker.mode === 'local' && marker.apiVersion === 1) {
       const combined = Array.isArray(marker.modes) && marker.modes.includes('central')
-      return { mode: combined ? 'central' : 'local', combined }
+      return {
+        mode: combined ? 'central' : 'local',
+        combined,
+        ...(combined && marker.sharedLogin === true ? { sharedLogin: true } : {}),
+      }
     }
     if (marker.mode === 'central' && marker.apiVersion === 2) return { mode: 'central' }
     throw new DeploymentIncompatible()

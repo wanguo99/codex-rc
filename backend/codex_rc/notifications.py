@@ -82,8 +82,9 @@ def send_web_push(vapid, contact, subscription: Subscription, payload: dict):
 
 
 class Push:
-    def __init__(self, auth, manager, contact=None):
+    def __init__(self, auth, manager, contact=None, *, linked_device_active=None):
         self.auth, self.manager, self.contact = auth, manager, contact
+        self.linked_device_active = linked_device_active
         self.vapid = None
         self.public_key = None
         with auth.db() as db:
@@ -183,7 +184,9 @@ class Push:
         for device, raw in rows:
             if epoch != self.manager.epoch:
                 return
-            if not self.auth.device_active(device):
+            if not self.auth.device_active(device) and not (
+                self.linked_device_active and self.linked_device_active(device)
+            ):
                 continue
             s = Subscription.model_validate_json(raw)
             if s.paused or ident in s.mutedThreads:

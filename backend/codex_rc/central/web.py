@@ -57,7 +57,9 @@ from .schemas import (
 COOKIE = "codex_rc_central_session"
 
 
-def create_central_app(config: CentralConfig, *, require_bootstrap=False):
+def create_central_app(
+    config: CentralConfig, *, require_bootstrap=False, local_owner_id=None, local_cookie=None
+):
     repo = CentralRepository(config.database)
     if require_bootstrap and not repo.has_admin():
         raise ValueError("Initialize the central administrator using codex-rc init-central first.")
@@ -283,6 +285,7 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
             },
             "workspace": repo.workspace(identity),
             "deviceId": identity.device_id,
+            **({"canUseLocal": identity.user_id == local_owner_id} if local_owner_id else {}),
         }
 
     @app.post("/api/v2/auth/login", response_model=AuthResponse)
@@ -311,6 +314,8 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
             samesite="strict",
             path="/",
         )
+        if local_cookie:
+            res.delete_cookie(local_cookie, secure=True, httponly=True, samesite="strict", path="/")
         return res
 
     @app.post("/api/v2/auth/password", response_model=AuthResponse)
@@ -350,13 +355,11 @@ def create_central_app(config: CentralConfig, *, require_bootstrap=False):
         if identity:
             if request.headers.get("x-rc-device", identity.device_id) != identity.device_id:
                 raise HTTPException(401, "登录身份已变化，请刷新。")
-            try:
-                repo.revoke(identity.user_id, identity.device_id)
-            except KeyError:
-                pass
-            repo.audit(identity, "logout", "success")
+            auth.logout(identity)
         res = JSONResponse({"authenticated": False})
         res.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict", path="/")
+        if local_cookie:
+            res.delete_cookie(local_cookie, secure=True, httponly=True, samesite="strict", path="/")
         return res
 
     @app.get("/api/v2/devices", response_model=DevicesView)

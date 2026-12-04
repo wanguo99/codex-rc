@@ -45,6 +45,7 @@ import {
   isTransientReadError,
   request,
   ApiError,
+  bindLinkedLocalDevice,
   setOperationScope,
   opaqueId,
   outstandingOperations,
@@ -96,7 +97,7 @@ import {
   type WireDetail,
 } from './types'
 
-defineProps<{ combined?: boolean }>()
+const props = defineProps<{ combined?: boolean; sharedLogin?: boolean }>()
 
 const authLoading = ref(true),
   authenticated = ref(false),
@@ -125,12 +126,15 @@ const accountRoles: Record<string, string> = {
   interactive: '交互操作设备',
 }
 const accountRole = computed(() => accountRoles[accountIdentity.value?.role ?? ''] ?? '已认证用户')
+const linkedAccount = computed(() => accountIdentity.value?.authMethod === 'central')
 const accountAuth = computed(() =>
-  authMode.value === 'password'
-    ? '用户名 / 密码'
-    : authMode.value === 'ssh'
-      ? 'SSH 私有通道'
-      : '访问口令 / 设备认证',
+  linkedAccount.value
+    ? 'Central 登录'
+    : authMode.value === 'password'
+      ? '用户名 / 密码'
+      : authMode.value === 'ssh'
+        ? 'SSH 私有通道'
+        : '访问口令 / 设备认证',
 )
 
 const permitted = (permission: string) => permissions.value.includes(permission)
@@ -1167,6 +1171,13 @@ async function loadIdentity() {
     identity = await api<import('./api').ApiSchema<'SessionResponse'>>('/api/v1/auth/session')
   }
   accountIdentity.value = identity.authenticated ? identity : null
+  if (props.sharedLogin) {
+    bindLinkedLocalDevice(linkedAccount.value ? (identity.deviceId ?? null) : null)
+    if (!identity.authenticated) {
+      location.replace('/central/')
+      return
+    }
+  }
   mustChangePassword.value = identity.authenticated && !!identity.mustChangePassword
   authenticated.value = identity.authenticated && !mustChangePassword.value
   permissions.value = mustChangePassword.value ? [] : (identity.permissions ?? [])
@@ -1190,7 +1201,7 @@ async function reconnectSSH() {
 function authExpired() {
   if (authenticated.value) setLoggedOut()
 }
-function setLoggedOut() {
+function setLoggedOut(redirect = true) {
   mustChangePassword.value = false
   showPasswordChange.value = false
   showAccountProfile.value = false
@@ -1201,6 +1212,7 @@ function setLoggedOut() {
   resetMessageTimes()
   preferenceSync.reset()
   setOperationScope()
+  if (props.sharedLogin) bindLinkedLocalDevice(null)
   permissions.value = []
   showDevices.value = false
   showQueue.value = false
@@ -1254,6 +1266,7 @@ function setLoggedOut() {
   socket?.close()
   socket = undefined
   wsOnline.value = false
+  if (redirect && props.sharedLogin) location.replace('/central/')
 }
 async function login() {
   loginBusy.value = true
@@ -1297,7 +1310,7 @@ function openPasswordChange() {
   showPasswordChange.value = true
 }
 async function passwordChanged() {
-  setLoggedOut()
+  setLoggedOut(false)
   authLoading.value = true
   try {
     await loadIdentity()
@@ -2692,9 +2705,11 @@ function queuedDone(text: string) {
 }
 </script>
 <template>
-  <div v-if="authLoading" class="login-shell">
+  <div v-if="authLoading || (sharedLogin && !authenticated && !mustChangePassword)" class="login-shell">
     <div class="brandmark">&gt;_</div>
-    <p class="muted" role="status">{{ linkRecovering ? '连接异常，正在自动重连…' : '正在连接 Codex RC…' }}</p>
+    <p class="muted" role="status">
+      {{ error || (linkRecovering ? '连接异常，正在自动重连…' : '正在连接 Codex RC…') }}
+    </p>
   </div>
   <div v-else-if="mustChangePassword" class="login-shell">
     <section class="login-card">
@@ -3604,7 +3619,7 @@ function queuedDone(text: string) {
       :role-label="accountRole"
       :auth-label="accountAuth"
       mode-label="本机直连"
-      :can-change-password="authMode === 'password' && permitted('devices')"
+      :can-change-password="(linkedAccount || authMode === 'password') && permitted('devices')"
       :can-devices="permitted('devices')"
       @close="showAccountProfile = false"
       @password="openPasswordChange"
@@ -3618,7 +3633,7 @@ function queuedDone(text: string) {
         </header>
         <div class="dialog-body">
           <PasswordChangeForm
-            endpoint="/api/v1/auth/password"
+            :endpoint="linkedAccount ? '/api/v2/auth/password' : '/api/v1/auth/password'"
             :initial="false"
             @changed="passwordChanged"
             @cancel="showPasswordChange = false"
@@ -3631,7 +3646,7 @@ function queuedDone(text: string) {
       v-if="showDevices"
       :ssh-only="authMode === 'ssh'"
       :pairing-enabled="authMode === 'token'"
-      :password-mode="authMode === 'password'"
+      :password-mode="linkedAccount || authMode === 'password'"
       @change-password="openPasswordChange"
       @close="showDevices = false"
     />

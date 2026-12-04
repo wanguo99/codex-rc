@@ -16,9 +16,14 @@ import { useDialogFocus } from '../dialogFocus'
 import type { CentralPanel } from './CentralTools.vue'
 import { AUTH_EXPIRED, resetReadConnection } from '../api'
 
-const props = defineProps<{ mode: DeploymentMode; combined?: boolean }>()
+const props = defineProps<{ mode: DeploymentMode; combined?: boolean; sharedLogin?: boolean }>()
 const adapter: WorkspaceReader = props.mode === 'local' ? new LocalAdapter() : new CentralAdapter()
 const auth = ref<AuthState | null>(null)
+const switchMode = computed<DeploymentMode | undefined>(() => {
+  if (!props.combined) return
+  if (props.mode === 'local') return 'central'
+  if (!props.sharedLogin || auth.value?.canUseLocal) return 'local'
+})
 const busy = ref(false)
 const error = ref('')
 const username = ref('')
@@ -192,7 +197,7 @@ onBeforeUnmount(() => {
     @expired="expired"
     :can-devices="mode === 'local' && canDevices"
     :shell-modal="!!accountPanel || !!centralPanel"
-    :switch-mode="combined ? (mode === 'central' ? 'local' : 'central') : undefined"
+    :switch-mode="switchMode"
     @devices="openDevices"
   >
     <template #account="{ variant, expanded }">
@@ -214,7 +219,7 @@ onBeforeUnmount(() => {
         :variant="variant"
         :expanded="expanded"
         :disabled="busy"
-        :switch-mode="combined ? (mode === 'central' ? 'local' : 'central') : undefined"
+        :switch-mode="switchMode"
         @profile="accountPanel = 'profile'"
         @logout="logout"
       />

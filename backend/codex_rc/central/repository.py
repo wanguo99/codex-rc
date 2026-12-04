@@ -422,6 +422,20 @@ class CentralRepository:
                 )
             ]
 
+    def active_device(self, user_id: str, device_id: str) -> bool:
+        with self.db() as conn:
+            return (
+                conn.execute(
+                    """SELECT 1 FROM web_sessions s JOIN devices d ON d.id=s.device_id AND d.user_id=s.user_id
+                JOIN users u ON u.id=s.user_id JOIN workspaces w ON w.owner_id=u.id
+                JOIN memberships m ON m.workspace_id=w.id AND m.user_id=u.id
+                WHERE s.user_id=? AND s.device_id=? AND s.expires_at>? AND d.revoked_at IS NULL
+                AND u.enabled=1 AND u.must_change_password=0""",
+                    (user_id, device_id, time()),
+                ).fetchone()
+                is not None
+            )
+
     def revoke(self, user_id: str, device_id: str):
         with self.db(write=True) as conn:
             result = conn.execute(

@@ -3202,6 +3202,17 @@
             "title": "Authenticated",
             "type": "boolean"
           },
+          "canUseLocal": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canuselocal"
+          },
           "deviceId": {
             "anyOf": [
               {

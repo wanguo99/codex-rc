@@ -117,6 +117,13 @@ class CentralAuth:
             return None
         return self.repo.identity(self.digest(token))
 
+    def logout(self, identity: CentralIdentity):
+        try:
+            self.repo.revoke(identity.user_id, identity.device_id)
+        except KeyError:
+            pass
+        self.repo.audit(identity, "logout", "success")
+
     async def confirm(self, identity: CentralIdentity, password: str, source: str):
         self.limit_login(identity.username, source)
         async with self.kdf_slots:

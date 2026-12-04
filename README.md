@@ -127,7 +127,7 @@ remotePort = 6202
 
 ### 同一端口使用 Local 与 Central
 
-本轮独立验证部署的 LAN 和 FRP 使用同一个 `7002` HTTPS 入口。首页使用 Central 登录，成功后进入 Central 工作台。可从会话列表顶部、手机聊天页或账户菜单切换模式。某个模式已有有效登录时，切换后直接进入该工作台。切换到尚未登录的 Local 时，使用原 Local 账号登录。
+本轮独立验证部署的 LAN 和 FRP 使用同一个 `7002` HTTPS 入口。首页使用 Central 登录，成功后进入 Central 工作台。指定的 Central 账号登录一次，即可从会话列表顶部、手机聊天页或账户菜单双向切换。任一工作台退出都会结束该次共享登录。
 
 以两个独立的私有 TOML 启动共享入口。两个配置使用相同的端口、可信 LAN 监听、HTTPS Origin、TLS 证书和密钥以及 HSTS 设置。各自的配置目录沿用各模式的账号和数据。共享端口上的 Local 使用 Web 账号或访问口令。SSH 私有通道仍可独立运行。
 
@@ -135,6 +135,8 @@ remotePort = 6202
 codex-rc serve --mode combined --config local.toml --central-config central.toml --check
 codex-rc serve --mode combined --config local.toml --central-config central.toml
 ```
+
+需要共享登录时，为以上命令添加 `--local-owner-user-id "$central_account_id"`。使用拟授权账号的 `/api/v2/auth/session` 响应中的 `user.id`，并在服务启动配置中固定该 ID。Local 的账号管理权限只授予该 ID 对应的 Central 浏览器会话，仍遵守 Local 的会话允许列表与操作策略。Central 中的改密、退出和设备撤销会同步限制共享 Local 访问。未配置该参数的共享入口仍使用各自的登录。
 
 systemd 用户服务可将第二条命令用作启动入口。将同一份配置和数据库用于共享部署之前，先停止使用它的旧单模式 RC 服务。FRPC 将一条 TCP 映射指向共享 HTTPS 入口的回环端口。Central 的工作台和浏览器通知使用 `/central/`，Local 链接为 `/?mode=local`。从旧 Central 端口迁移后，如需浏览器推送，在新入口重新开启。当前发布、回退点及隔离候选构建见[阶段验证](docs/frontend-unification-progress.md)。
 

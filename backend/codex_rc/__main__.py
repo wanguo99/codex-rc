@@ -4,6 +4,7 @@ import socket
 import ssl
 from pathlib import Path
 from contextlib import ExitStack, contextmanager
+from uuid import UUID
 
 import uvicorn
 
@@ -38,23 +39,33 @@ def main(argv=None):
     )
     parser.add_argument("-c", "--config", type=Path, help="Read startup settings from a TOML file.")
     parser.add_argument("--central-config", type=Path, help="Central TOML profile for combined deployment.")
+    parser.add_argument(
+        "--local-owner-user-id",
+        type=UUID,
+        help="Grant this Central user access to Local on a combined listener.",
+    )
     parser.add_argument("--check", action="store_true", help="Validate settings and TLS without starting.")
     args = parser.parse_args(argv)
     try:
         if args.mode == "combined":
-            from .combined import load_profiles, create_combined_app
+            from .combined import load_profiles, create_combined_app, check_local_owner
 
             if args.config is None or args.central_config is None:
                 raise ValueError("Combined deployment requires --config (Local) and --central-config.")
             local, central = load_profiles(args.config, args.central_config)
+            owner_id = str(args.local_owner_user_id) if args.local_owner_user_id else None
             if args.check:
+                check_local_owner(central, owner_id)
                 check_tls(local, "combined")
             else:
                 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-                serve_https(local, create_combined_app(local, central), server_options(local))
+                app = create_combined_app(local, central, local_owner_id=owner_id)
+                serve_https(local, app, server_options(local))
         else:
             if args.central_config is not None:
                 raise ValueError("--central-config requires --mode combined.")
+            if args.local_owner_user_id is not None:
+                raise ValueError("--local-owner-user-id requires --mode combined.")
             with configuration_environment(args.config, args.mode) as mode:
                 serve(mode, check=args.check)
     except (ValueError, OSError) as exc:

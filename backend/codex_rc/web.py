@@ -3,7 +3,8 @@ from __future__ import annotations
 import asyncio
 import json
 from contextlib import asynccontextmanager
-from typing import Literal
+from time import time
+from typing import Literal, TYPE_CHECKING
 from uuid import uuid4
 from urllib.parse import urlsplit
 
@@ -13,11 +14,15 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.requests import HTTPConnection
 
 from .config import Config
 from .passwords import trusted_bootstrap_listener
 from .ssh_transport import PrivateWebListener
 from .auth import Auth, Identity, ROLES, REMEMBER_SECONDS, SESSION_SECONDS
+
+if TYPE_CHECKING:
+    from .combined import SharedLogin
 from .operations import Operations
 from .lifecycle import Lifecycle
 from .usage import Usage
@@ -164,6 +169,7 @@ def create_app(
     autostart: bool = True,
     ssh_listener: PrivateWebListener | None = None,
     combined: bool = False,
+    shared_login: SharedLogin | None = None,
 ) -> FastAPI:
     if config.auth_mode not in {"token", "password", "ssh"}:
         raise ValueError("Unknown authentication mode.")
@@ -182,7 +188,12 @@ def create_app(
     workspaces = Workspaces(manager, config.workspaces)
     usage = Usage(manager)
     preferences = Preferences(auth, manager, usage)
-    push = Push(auth, manager, config.push_contact)
+    push = Push(
+        auth,
+        manager,
+        config.push_contact,
+        linked_device_active=shared_login.device_active if shared_login else None,
+    )
     manager.on_thread_deleted = preferences.remove_thread
     manager.on_resolved = lambda ident: operations.update(ident, "confirmed")
     manager.on_disconnect = operations.disconnected
@@ -299,12 +310,23 @@ def create_app(
             allow_public_cache=request.method in {"GET", "HEAD"} and request.url.path.startswith("/assets/"),
         )
 
+    def request_identity(connection: HTTPConnection) -> Identity | None:
+        if shared_login and shared_login.cookie in connection.cookies:
+            identity = shared_login.identity(connection.cookies.get(shared_login.cookie))
+            if identity and connection.headers.get("x-rc-device", identity.device_id) == identity.device_id:
+                return identity
+            return None
+        return auth.identity(connection.cookies.get(COOKIE))
+
+    def password_change_required(identity: Identity) -> bool:
+        return identity.auth_method != "central" and auth.must_change_password
+
     def require_auth(request: Request, permission: str = "read") -> Identity:
-        identity = auth.identity(request.cookies.get(COOKIE))
+        identity = request_identity(request)
         if identity is None:
             raise HTTPException(401, "请先登录。")
         auth.limit(identity)
-        if auth.must_change_password:
+        if password_change_required(identity):
             raise HTTPException(403, "请先修改初始密码。")
         if not identity.permits(permission):
             raise HTTPException(403, "当前设备没有此操作权限。")
@@ -316,7 +338,7 @@ def create_app(
             return {}
 
         def claim():
-            current = auth.identity(request.cookies.get(COOKIE))
+            current = request_identity(request)
             if (
                 not manager.connected
                 or not manager.synchronized
@@ -324,7 +346,7 @@ def create_app(
                 or current is None
                 or current.device_id != identity.device_id
                 or not current.permits(permission)
-                or auth.must_change_password
+                or password_change_required(current)
             ):
                 raise Conflict("会话连接或身份已变化，请刷新。")
 
@@ -425,7 +447,11 @@ def create_app(
     async def deployment():
         marker = {"mode": "local", "apiVersion": 1, "stage": "stable-local"}
         if combined:
-            return {**marker, "modes": ["local", "central"]}
+            return {
+                **marker,
+                "modes": ["local", "central"],
+                **({"sharedLogin": True} if shared_login else {}),
+            }
         return marker
 
     @app.get("/api/health")
@@ -460,14 +486,16 @@ def create_app(
     @app.get("/api/v1/auth/session", response_model=SessionResponse, response_model_exclude_unset=True)
     @app.get("/api/session")
     async def session(request: Request):
-        identity = auth.identity(request.cookies.get(COOKIE))
+        identity = request_identity(request)
+        must_change = identity is not None and password_change_required(identity)
         return {
             "authenticated": identity is not None,
             "authMode": config.auth_mode,
             **(
                 {
                     "deviceId": identity.device_id,
-                    "username": (
+                    "username": identity.username
+                    or (
                         auth.account.username
                         if config.auth_mode == "password" and auth.account
                         else identity.unix_user
@@ -476,8 +504,8 @@ def create_app(
                     "authMethod": identity.auth_method,
                     "linuxUid": identity.unix_uid,
                     "linuxUser": identity.unix_user,
-                    "mustChangePassword": auth.must_change_password,
-                    "permissions": [] if auth.must_change_password else sorted(ROLES[identity.role]),
+                    "mustChangePassword": must_change,
+                    "permissions": [] if must_change else sorted(ROLES[identity.role]),
                 }
                 if identity
                 else {}
@@ -534,9 +562,11 @@ def create_app(
 
     @app.post("/api/v1/auth/password", response_model=AuthResponse)
     async def change_password(body: PasswordChangeBody, request: Request):
-        identity = auth.identity(request.cookies.get(COOKIE))
+        identity = request_identity(request)
         if not identity:
             raise HTTPException(401, "请先登录。")
+        if identity.auth_method == "central":
+            raise HTTPException(403, "请通过 Central 账号修改密码。")
         auth.limit(identity)
         if config.auth_mode != "password" or config.local_account_path is None:
             raise HTTPException(403, "当前登录方式不可修改密码。")
@@ -592,11 +622,25 @@ def create_app(
     @app.get("/api/v1/devices", response_model=DevicesResponse)
     async def devices(request: Request):
         identity = require_auth(request, "devices")
-        return {"currentDeviceId": identity.device_id, "items": auth.devices()}
+        items = auth.devices()
+        if identity.auth_method == "central":
+            items.insert(
+                0,
+                {
+                    "id": identity.device_id,
+                    "label": "Central 登录",
+                    "role": identity.role,
+                    "authMethod": identity.auth_method,
+                    "createdAt": time(),
+                },
+            )
+        return {"currentDeviceId": identity.device_id, "items": items}
 
     @app.delete("/api/v1/devices/{device}", response_model=AcceptedResponse)
     async def revoke(device: str, request: Request):
         identity = require_auth(request, "devices")
+        if shared_login and device.startswith(shared_login.device_prefix):
+            raise HTTPException(403, "请在 Central 管理此设备。")
         auth.revoke(device, identity.device_id)
         push.revoke(device)
         manager.changed()
@@ -609,12 +653,15 @@ def create_app(
     @app.post("/api/v1/auth/logout", response_model=AuthResponse)
     @app.post("/api/logout")
     async def logout(request: Request):
-        identity = auth.identity(request.cookies.get(COOKIE))
+        identity = request_identity(request)
+        res = JSONResponse({"authenticated": False})
         if identity:
             push.revoke(identity.device_id)
+            if shared_login and identity.auth_method == "central":
+                shared_login.logout(request.cookies.get(shared_login.cookie), identity)
+                res.delete_cookie(shared_login.cookie, secure=True, httponly=True, samesite="strict")
         auth.logout(request.cookies.get(COOKIE))
         manager.changed()
-        res = JSONResponse({"authenticated": False})
         res.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict")
         return res
 
@@ -849,13 +896,13 @@ def create_app(
             raise HTTPException(422, "缺少队列顺序。")
 
         def claim():
-            current = auth.identity(request.cookies.get(COOKIE))
+            current = request_identity(request)
             if (
                 manager.epoch != body.connectionEpoch
                 or current is None
                 or current.device_id != identity.device_id
                 or not current.permits("message")
-                or auth.must_change_password
+                or password_change_required(current)
             ):
                 raise Conflict("会话连接或身份已变化，请刷新。")
 
@@ -926,13 +973,13 @@ def create_app(
         fields = body.model_dump(exclude_unset=True, exclude={"operationId", "connectionEpoch"})
 
         def claim():
-            current = auth.identity(request.cookies.get(COOKIE))
+            current = request_identity(request)
             if (
                 manager.epoch != body.connectionEpoch
                 or current is None
                 or current.device_id != identity.device_id
                 or not current.permits("model")
-                or auth.must_change_password
+                or password_change_required(current)
             ):
                 raise Conflict("会话连接或身份已变化，请刷新。")
 
@@ -1133,14 +1180,14 @@ def create_app(
             require_auth(request, "message")
 
         def claim():
-            current = auth.identity(request.cookies.get(COOKIE))
+            current = request_identity(request)
             if (
                 manager.epoch != body.connectionEpoch
                 or current is None
                 or current.device_id != identity.device_id
                 or not current.permits("approve")
                 or ((asynchronous or key in target.async_pending) and not current.permits("message"))
-                or auth.must_change_password
+                or password_change_required(current)
             ):
                 raise Conflict("会话连接或身份已变化，请重新核对请求。")
 
@@ -1158,9 +1205,11 @@ def create_app(
         if config.auth_mode == "ssh" and (ssh_listener is None or not ssh_listener.matches(ws.scope)):
             await ws.close(code=1008)
             return
-        token = ws.cookies.get(COOKIE)
-        identity = auth.identity(token)
-        if ws.headers.get("origin") not in config.origins or identity is None or auth.must_change_password:
+        if ws.headers.get("origin") not in config.origins:
+            await ws.close(code=1008)
+            return
+        identity = request_identity(ws)
+        if identity is None or password_change_required(identity):
             await ws.close(code=1008)
             return
         try:
@@ -1191,7 +1240,7 @@ def create_app(
         receive = asyncio.create_task(ws.receive())
         previous = None
         try:
-            while auth.valid(token):
+            while True:
                 changed = asyncio.create_task(queue.get())
                 done, _ = await asyncio.wait(
                     {receive, changed}, timeout=5, return_when=asyncio.FIRST_COMPLETED
@@ -1203,7 +1252,7 @@ def create_app(
                 if changed not in done:
                     changed.cancel()
                     await asyncio.gather(changed, return_exceptions=True)
-                if not auth.valid(token):
+                if request_identity(ws) != identity or password_change_required(identity):
                     break
                 current = manager.state()
                 payload = (
