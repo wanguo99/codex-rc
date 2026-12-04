@@ -6,6 +6,7 @@ import type {
 } from '../domain/environment'
 import type { IdentityContext, SessionRef, EnvironmentScope, EnvironmentVersions } from '../domain/scope'
 import type { CommandControl, CommandRecord, SessionCommand } from '../domain/operation'
+import type { QueueSnapshot } from '../domain/queue'
 import type { PreferencePort } from '../domain/preferences'
 import type { HistoryPage, ActivityPage, ItemContentPage } from '../domain/session'
 
@@ -67,6 +68,7 @@ export interface WorkspaceReader extends PreferencePort {
     query: { archived: boolean; field: 'text' | 'output'; offset: number },
     signal: AbortSignal,
   ): Promise<ItemContentPage>
+  readQueue(ref: SessionRef, signal: AbortSignal): Promise<QueueSnapshot>
   readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl>
   readCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord>
   submitCommand(ref: SessionRef, command: SessionCommand, onId: (id: string) => void): Promise<CommandRecord>

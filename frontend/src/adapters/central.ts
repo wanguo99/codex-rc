@@ -13,6 +13,7 @@ import {
   type CommandRecord,
   type SessionCommand,
 } from '../domain/operation'
+import { queueRequest, type QueueSnapshot } from '../domain/queue'
 import type { HistoryPage } from '../domain/session'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const get = <T>(path: string, signal: AbortSignal) => request<T>('/api/v2' + path, undefined, 'GET', signal)
@@ -191,6 +192,14 @@ export class CentralAdapter implements WorkspaceReader {
     await this.readPendingIndex(ref, signal)
     return normalizeItemContent(page)
   }
+  async readQueue(ref: SessionRef, signal: AbortSignal): Promise<QueueSnapshot> {
+    const page = await get<Schema<'QueueResponse'>>(
+      targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/queue',
+      signal,
+    )
+    await this.readPendingIndex(ref, signal)
+    return { available: page.available, items: page.items, snapshot: page.snapshot ?? null }
+  }
   async readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl> {
     const base = targetPath(ref.target)
     const value = await get<Schema<'ControlView'>>(
@@ -238,14 +247,20 @@ export class CentralAdapter implements WorkspaceReader {
   ): Promise<CommandRecord> {
     const id = opaqueId()
     onId(id)
-    const { kind, ...fields } = command
+    const base = '/api/v2' + targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
+    const kind = command.kind
+    const wire =
+      command.kind === 'message' || command.kind === 'interrupt'
+        ? {
+            path: base + (command.kind === 'message' ? '/messages' : '/interrupt'),
+            method: 'POST',
+            body: Object.fromEntries(Object.entries(command).filter(([key]) => key !== 'kind')),
+          }
+        : queueRequest(base + '/queue', command)
     const result = await request<Schema<'OperationView'>>(
-      '/api/v2' +
-        targetPath(ref.target) +
-        '/threads/' +
-        encodeURIComponent(ref.threadId) +
-        (kind === 'message' ? '/messages' : '/interrupt'),
-      { ...fields, operationId: id, connectionEpoch: ref.epoch },
+      wire.path,
+      { ...wire.body, operationId: id, connectionEpoch: ref.epoch },
+      wire.method,
     )
     if (
       result.targetId !== ref.target ||

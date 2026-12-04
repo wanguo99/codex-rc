@@ -1392,6 +1392,8 @@ export interface components {
     }
     /** QueueBody */
     QueueBody: {
+      /** Connectionepoch */
+      connectionEpoch?: string | null
       /** Expectedsnapshot */
       expectedSnapshot?: string | null
       /** Itemid */

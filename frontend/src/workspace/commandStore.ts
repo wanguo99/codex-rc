@@ -105,6 +105,16 @@ export function useCommands(
       thread.value.status === 'active' &&
       !!thread.value.activeTurnId,
   )
+  const canQueue = computed(
+    () => available.value && !!thread.value?.attached && !thread.value.pendingUncertain,
+  )
+  function allowed(command: SessionCommand) {
+    return command.kind === 'message'
+      ? canSend.value
+      : command.kind === 'interrupt'
+        ? canInterrupt.value
+        : canQueue.value
+  }
   function same(scope: SessionRef) {
     return active && !!selected.value && key(selected.value) === key(scope) && !archived.value
   }
@@ -150,32 +160,31 @@ export function useCommands(
     onRejected?: () => void,
   ) {
     const scope = selected.value
-    if (
-      !scope ||
-      unresolved.value.length >= 100 ||
-      !(command.kind === 'message' ? canSend.value : canInterrupt.value)
-    )
-      return
+    if (!scope || unresolved.value.length >= 100 || !allowed(command)) return
     busy.value = true
     error.value = ''
     // Revalidate the turn against a fresh authoritative read before issuing a single mutation.
     const signal = AbortSignal.timeout(15000)
     let id: string | undefined
+    let confirmed = false
     try {
       const fresh = await adapter.readCommandControl(scope, signal)
       if (!same(scope) || !(await verified(signal)) || !same(scope)) return
       const t = fresh.thread
+      const common =
+        fresh.permitted && t.attached && !t.pendingUncertain && !operationBlocked(fresh.operations, null)
       const valid =
-        fresh.permitted &&
-        t.attached &&
-        !t.pendingUncertain &&
-        !operationBlocked(fresh.operations, null) &&
-        t.activeTurnId === command.expectedTurnId &&
+        common &&
         (command.kind === 'message'
-          ? t.canSend &&
+          ? t.activeTurnId === command.expectedTurnId &&
+            t.canSend &&
             !(t.blockingAttention ?? t.needsAttention) &&
             (t.status === 'idle' || (t.status === 'active' && !!t.activeTurnId))
-          : t.status === 'active')
+          : command.kind === 'interrupt'
+            ? t.activeTurnId === command.expectedTurnId && t.status === 'active'
+            : command.kind === 'queue_start'
+              ? t.status === 'idle' && !t.needsAttention
+              : true)
       if (!valid) throw new Error('会话状态已变化，请刷新后重新操作。')
       const result = await adapter.submitCommand(scope, command, (operationId) => {
         id = operationId
@@ -184,6 +193,7 @@ export function useCommands(
       })
       if (!active) return
       resolve(scope, result)
+      confirmed = result.state === 'confirmed'
       if (result.state === 'rejected') onRejected?.()
       if (same(scope) && result.state !== 'confirmed')
         error.value = result.state === 'rejected' ? '操作未执行。' : '操作结果待核对。'
@@ -207,6 +217,7 @@ export function useCommands(
         void refresh()
       }
     }
+    return confirmed
   }
   watch([selected, archived], () => {
     read?.abort()
@@ -220,5 +231,17 @@ export function useCommands(
     active = false
     read?.abort()
   })
-  return { control, error, busy, checking, pending, blocked, canSend, canInterrupt, refresh, submit }
+  return {
+    control,
+    error,
+    busy,
+    checking,
+    pending,
+    blocked,
+    canSend,
+    canInterrupt,
+    canQueue,
+    refresh,
+    submit,
+  }
 }

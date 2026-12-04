@@ -15,7 +15,8 @@ export function operationBlocked(
 }
 
 export type SessionCommand =
-  | { kind: 'message'; text: string; expectedTurnId: string | null }
+  | import('./queue').QueueCommand
+  | { kind: 'message'; text: string; expectedTurnId: string | null; images?: string[] }
   | { kind: 'interrupt'; expectedTurnId: string }
 
 export type CommandRecord = { id: string; state: OperationState; reviewed?: boolean }

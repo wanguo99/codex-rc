@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { outstandingOperations, request, type ApiSchema } from './api'
-type QueueItem = ApiSchema<'QueueItemView'>
+import { queueRequest, type QueueCommand, type QueueSnapshot, type QueueItem } from './domain/queue'
 const props = defineProps<{
   threadId: string
   connected: boolean
@@ -13,6 +13,8 @@ const props = defineProps<{
   threadApiBase?: string
   mutate?: (path: string, body: Record<string, unknown>, method?: string) => Promise<void>
   externalBlocked?: boolean
+  readQueue?: (signal: AbortSignal) => Promise<QueueSnapshot>
+  applyQueue?: (command: QueueCommand) => Promise<void>
 }>()
 const emit = defineEmits<{ close: []; queued: [string]; copy: [string]; operations: [] }>()
 const items = ref<QueueItem[]>([]),
@@ -27,10 +29,15 @@ const items = ref<QueueItem[]>([]),
   editSnapshot = ref<string | null>(null),
   drag = ref<{ id: string; snapshot: string | null } | null>(null)
 const path = () => (props.threadApiBase ?? `/api/v1/threads/${encodeURIComponent(props.threadId)}`) + '/queue'
-const write = (url: string, body: Record<string, unknown>, method = 'POST') =>
-  props.mutate ? props.mutate(url, body, method) : request(url, body, method)
+const write = (command: QueueCommand) => {
+  if (props.applyQueue) return props.applyQueue(command)
+  const { path: url, body, method } = queueRequest(path(), command)
+  return props.mutate ? props.mutate(url, body, method) : request(url, body, method)
+}
 const unsettled = () =>
-  !props.mutate && outstandingOperations().some((o) => o.path === path() || o.path.startsWith(path() + '/'))
+  !props.mutate &&
+  !props.applyQueue &&
+  outstandingOperations().some((o) => o.path === path() || o.path.startsWith(path() + '/'))
 const blocked = ref(unsettled())
 const canMutate = computed(
   () =>
@@ -43,7 +50,10 @@ const canMutate = computed(
     !blocked.value &&
     !props.externalBlocked,
 )
-const expected = (value: string | null) => (value ? { expectedSnapshot: value } : {})
+const expected = (value: string | null) => {
+  if (!value) throw new Error('队列状态已变化。')
+  return { expectedSnapshot: value }
+}
 let timer: number | undefined,
   active = true
 let readGeneration = 0,
@@ -57,7 +67,9 @@ async function load(force = false) {
   loading.value = true
   readError.value = ''
   try {
-    const r = await request<ApiSchema<'QueueResponse'>>(path(), undefined, 'GET', controller.signal)
+    const r = props.readQueue
+      ? await props.readQueue(controller.signal)
+      : await request<ApiSchema<'QueueResponse'>>(path(), undefined, 'GET', controller.signal)
     if (active && generation === readGeneration) {
       available.value = r.available
       items.value = r.items ?? []
@@ -78,9 +90,9 @@ async function submit() {
   error.value = ''
   try {
     await write(
-      editId.value ? path() + '/' + encodeURIComponent(editId.value) : path(),
-      { text: text.value, ...expected(editId.value ? editSnapshot.value : snapshot.value) },
-      editId.value ? 'PATCH' : 'POST',
+      editId.value
+        ? { kind: 'queue_update', itemId: editId.value, text: text.value, ...expected(editSnapshot.value) }
+        : { kind: 'queue_add', text: text.value, ...expected(snapshot.value) },
     )
     if (!editId.value) emit('queued', text.value)
     text.value = ''
@@ -108,17 +120,16 @@ async function action(item: QueueItem, kind: 'delete' | 'start' | 'up' | 'down')
   busy.value = true
   error.value = ''
   try {
-    if (kind === 'delete')
-      await write(path() + '/' + encodeURIComponent(item.id), expected(snapshot.value), 'DELETE')
+    if (kind === 'delete') await write({ kind: 'queue_delete', itemId: item.id, ...expected(snapshot.value) })
     else if (kind === 'start')
-      await write(path() + '/start', { itemId: item.id, ...expected(snapshot.value) })
+      await write({ kind: 'queue_start', itemId: item.id, ...expected(snapshot.value) })
     else {
       const order = items.value.map((x) => x.id),
         i = order.indexOf(item.id),
         j = i + (kind === 'up' ? -1 : 1)
       if (j < 0 || j >= order.length) return
       ;[order[i], order[j]] = [order[j], order[i]]
-      await write(path() + '/reorder', { order, ...expected(snapshot.value) })
+      await write({ kind: 'queue_reorder', order, ...expected(snapshot.value) })
     }
     await load(true)
   } catch (e) {
@@ -166,7 +177,7 @@ async function drop(target: QueueItem) {
   busy.value = true
   error.value = ''
   try {
-    await write(path() + '/reorder', { order, ...expected(source.snapshot) })
+    await write({ kind: 'queue_reorder', order, ...expected(source.snapshot) })
     await load(true)
   } catch (e) {
     error.value = (e as Error).message

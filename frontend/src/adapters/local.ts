@@ -19,6 +19,7 @@ import {
   type CommandRecord,
   type SessionCommand,
 } from '../domain/operation'
+import { queueRequest, type QueueSnapshot } from '../domain/queue'
 import type { HistoryPage } from '../domain/session'
 
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
@@ -249,6 +250,16 @@ export class LocalAdapter implements WorkspaceReader {
     if (!state.connected || state.epoch !== ref.epoch) throw new Error('会话连接已变化。')
     return normalizeItemContent(page)
   }
+  async readQueue(ref: SessionRef, signal: AbortSignal): Promise<QueueSnapshot> {
+    check(ref)
+    const page = await get<Schema<'QueueResponse'>>(
+      '/threads/' + encodeURIComponent(ref.threadId) + '/queue',
+      signal,
+    )
+    const state = await this.state(signal)
+    if (!state.connected || state.epoch !== ref.epoch) throw new Error('会话连接已变化。')
+    return { available: page.available, items: page.items, snapshot: page.snapshot ?? null }
+  }
   async readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl> {
     check(ref)
     const auth = await get<Schema<'SessionResponse'>>('/auth/session', signal)
@@ -258,7 +269,13 @@ export class LocalAdapter implements WorkspaceReader {
     const base = '/api/v1/threads/' + encodeURIComponent(ref.threadId)
     const operations = await Promise.all(
       outstandingOperations()
-        .filter((item) => item.path === base + '/messages' || item.path === base + '/interrupt')
+        .filter(
+          (item) =>
+            item.path === base + '/messages' ||
+            item.path === base + '/interrupt' ||
+            item.path === base + '/queue' ||
+            item.path.startsWith(base + '/queue/'),
+        )
         .map(async (item) => {
           try {
             const result = await this.readCommand(ref, item.id, signal)
@@ -288,16 +305,20 @@ export class LocalAdapter implements WorkspaceReader {
     onId: (id: string) => void,
   ): Promise<CommandRecord> {
     check(ref)
-    const path =
-      '/api/v1/threads/' +
-      encodeURIComponent(ref.threadId) +
-      (command.kind === 'message' ? '/messages' : '/interrupt')
-    if (outstandingOperations().some((item) => item.path === path)) throw new Error('请先核对原操作。')
-    const { kind: _, ...fields } = command
+    const base = '/api/v1/threads/' + encodeURIComponent(ref.threadId)
+    const wire =
+      command.kind === 'message' || command.kind === 'interrupt'
+        ? {
+            path: base + (command.kind === 'message' ? '/messages' : '/interrupt'),
+            method: 'POST',
+            body: Object.fromEntries(Object.entries(command).filter(([key]) => key !== 'kind')),
+          }
+        : queueRequest(base + '/queue', command)
+    if (outstandingOperations().some((item) => item.path === wire.path)) throw new Error('请先核对原操作。')
     const result = await request<Schema<'OperationResponse'>>(
-      path,
-      { ...fields, connectionEpoch: ref.epoch },
-      'POST',
+      wire.path,
+      { ...wire.body, connectionEpoch: ref.epoch },
+      wire.method,
       undefined,
       onId,
     )

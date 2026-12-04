@@ -45,6 +45,10 @@ try {
     let rejectNext = false
     const echoed = []
     const commandWrites = []
+    const queueWrites = []
+    let queueVersion = 1
+    let queueItems = [{ id: 'queue-first', text: '合成原生队列', editable: true, truncated: false }]
+    const queueSnapshot = () => queueVersion.toString(16).padStart(32, '0')
     const preferences = Object.fromEntries(
       (mode === 'local' ? ['local'] : ['east', 'west']).map((target) => [
         target,
@@ -187,6 +191,50 @@ try {
           return
         }
         json = op
+      } else if (/\/queue(?:\/[^/]+)?$/.test(path)) {
+        const target = mode === 'local' ? 'local' : path.split('/')[4]
+        const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
+        assert.equal(target, mode === 'local' ? 'local' : 'east')
+        assert.equal(id, a.id)
+        if (req.method() === 'GET') {
+          json = { available: true, items: queueItems, snapshot: queueSnapshot() }
+        } else {
+          const body = req.postDataJSON()
+          assert.equal(body.connectionEpoch, mode === 'local' ? state.epoch : versions.east.epoch)
+          assert.equal(body.expectedSnapshot, queueSnapshot())
+          assert.ok(body.operationId)
+          let action
+          if (path.endsWith('/reorder')) {
+            action = 'queue_reorder'
+            queueItems = body.order.map((itemId) => queueItems.find((item) => item.id === itemId))
+          } else if (path.endsWith('/start')) {
+            action = 'queue_start'
+            queueItems = queueItems.filter((item) => item.id !== body.itemId)
+          } else if (req.method() === 'PATCH') {
+            action = 'queue_update'
+            queueItems.find((item) => item.id === path.split('/').at(-1)).text = body.text
+          } else if (req.method() === 'DELETE') {
+            action = 'queue_delete'
+            queueItems = queueItems.filter((item) => item.id !== path.split('/').at(-1))
+          } else {
+            action = 'queue_add'
+            queueItems.push({ id: 'queue-second', text: body.text, editable: true, truncated: false })
+          }
+          queueVersion++
+          const op = {
+            targetId: target,
+            threadId: id,
+            operationId: body.operationId,
+            action,
+            state: 'confirmed',
+            reviewed: false,
+            updatedAt: 1,
+            accepted: true,
+          }
+          commandRecords.push(op)
+          queueWrites.push({ action, body })
+          json = op
+        }
       } else if (req.method() === 'POST' && /\/(messages|interrupt)$/.test(path)) {
         const target = mode === 'local' ? 'local' : path.split('/')[4]
         const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
@@ -223,7 +271,7 @@ try {
           echoed.push({
             id: 'sent-' + body.operationId,
             type: 'userMessage',
-            text: body.text,
+            text: body.text + '\n[image]'.repeat(body.images?.length ?? 0),
             clientId: body.operationId,
             startedAtMs: Date.now(),
           })
@@ -638,6 +686,67 @@ try {
     assert.equal(commandWrites.length, 4)
     assert.equal(await page.getByText('合成拒绝恢复草稿', { exact: true }).count(), 0)
 
+    const queueToggle = page.getByRole('button', { name: /队列 ↑/ })
+    await queueToggle.click()
+    const queue = page.getByRole('dialog', { name: '原生消息队列' })
+    await queue.getByText('合成原生队列', { exact: true }).waitFor()
+    const queueInput = queue.getByLabel('追加待执行消息')
+    await queueInput.fill('合成新队列')
+    await queue.getByRole('button', { name: '加入队列', exact: true }).click()
+    await queue.getByText('合成新队列', { exact: true }).waitFor()
+    const second = queue.locator('.queue-item').filter({ hasText: '合成新队列' })
+    await second.getByRole('button', { name: '编辑', exact: true }).click()
+    await queue.getByLabel('编辑队列消息').fill('合成编辑队列')
+    await queue.getByRole('button', { name: '保存修改', exact: true }).click()
+    await queue.getByText('合成编辑队列', { exact: true }).waitFor()
+    await queue
+      .locator('.queue-item')
+      .filter({ hasText: '合成编辑队列' })
+      .getByRole('button', { name: '↑', exact: true })
+      .click()
+    await page.waitForFunction(() => document.querySelector('.queue-item p')?.textContent === '合成编辑队列')
+    page.once('dialog', (dialog) => dialog.accept())
+    await queue
+      .locator('.queue-item')
+      .filter({ hasText: '合成原生队列' })
+      .getByRole('button', { name: '移除', exact: true })
+      .click()
+    await queue.getByText('合成原生队列', { exact: true }).waitFor({ state: 'detached' })
+    page.once('dialog', (dialog) => dialog.accept())
+    await queue
+      .locator('.queue-item')
+      .filter({ hasText: '合成编辑队列' })
+      .getByRole('button', { name: '开始', exact: true })
+      .click()
+    await queue.getByText('暂无等待执行的消息。', { exact: true }).waitFor()
+    assert.deepEqual(
+      queueWrites.map((item) => item.action),
+      ['queue_add', 'queue_update', 'queue_reorder', 'queue_delete', 'queue_start'],
+    )
+    await queue.getByRole('button', { name: '关闭队列', exact: true }).click()
+    const picker = page.waitForEvent('filechooser')
+    await page.getByRole('button', { name: '添加图片', exact: true }).click()
+    await (
+      await picker
+    ).setFiles({
+      name: 'fixture.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/6X5xMsAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    })
+    await page.getByRole('button', { name: '预览图片 1', exact: true }).waitFor()
+    await page.getByLabel('会话消息输入').fill('合成图片发送')
+    const sentImage = page.waitForResponse(
+      (response) => new URL(response.url()).pathname.endsWith('/messages') && response.status() === 200,
+    )
+    await sendButton.click()
+    await sentImage
+    await page.getByRole('button', { name: '预览图片 1', exact: true }).waitFor({ state: 'detached' })
+    assert.equal(commandWrites.at(-1).body.text, '合成图片发送')
+    assert.equal(commandWrites.at(-1).body.images.length, 1)
+    assert.ok(commandWrites.at(-1).body.images[0].startsWith('data:image/png;base64,'))
     await page.getByRole('button', { name: '退出登录' }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
     assert.deepEqual(
@@ -645,7 +754,8 @@ try {
         (path) =>
           !path.endsWith('/preferences') &&
           path !== api + '/prompts' &&
-          !/\/(messages|interrupt)$/.test(path),
+          !/\/(messages|interrupt)$/.test(path) &&
+          !/\/queue(?:\/[^/]+)?$/.test(path),
       ),
       [api + '/auth/login', api + '/auth/logout'],
     )

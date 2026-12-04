@@ -113,6 +113,7 @@ class SettingsBody(OperationBody):
 
 
 class QueueBody(OperationBody):
+    connectionEpoch: str | None = Field(default=None, min_length=1, max_length=128)
     text: str | None = Field(default=None, min_length=1, max_length=16000)
     itemId: str | None = Field(default=None, max_length=128)
     order: list[str] | None = Field(default=None, max_length=500)
@@ -805,16 +806,27 @@ def create_app(
             return await native_queue.list(ident)
 
     async def queue_change(ident, action, body, request, item_id=None):
-        require_auth(request, "message")
+        identity = require_auth(request, "message")
         thread(ident)
         if action == "reorder" and body.order is None:
             raise HTTPException(422, "缺少队列顺序。")
-        return await execute(
-            request,
-            body,
-            f"queue.{action}:{ident}:{item_id or ''}",
-            "message",
-            lambda op: native_queue.change(
+
+        def claim():
+            current = auth.identity(request.cookies.get(COOKIE))
+            if (
+                manager.epoch != body.connectionEpoch
+                or current is None
+                or current.device_id != identity.device_id
+                or not current.permits("message")
+                or auth.must_change_password
+            ):
+                raise Conflict("会话连接或身份已变化，请刷新。")
+
+        async def change(op):
+            guard = {"before_send": claim} if body.connectionEpoch is not None else {}
+            if guard:
+                claim()
+            await native_queue.change(
                 ident,
                 action,
                 op,
@@ -822,8 +834,10 @@ def create_app(
                 item_id=item_id or body.itemId,
                 order=body.order,
                 expected_snapshot=body.expectedSnapshot,
-            ),
-        )
+                **guard,
+            )
+
+        return await execute(request, body, f"queue.{action}:{ident}:{item_id or ''}", "message", change)
 
     @app.post("/api/v1/threads/{ident}/queue", response_model=OperationResponse)
     async def queue_add(ident: str, body: QueueBody, request: Request):
