@@ -31,6 +31,13 @@ export function useCommands(
     'codex-rc.unified.operations.' +
     JSON.stringify([identity.mode, identity.principalId, identity.workspaceId, identity.deviceId])
   const unresolved = ref<Unresolved[]>([])
+  const history = ref<(CommandRecord & { target: string; threadId: string })[]>([])
+  function record(scope: SessionRef, item: CommandRecord) {
+    history.value = [
+      ...history.value.filter((old) => old.id !== item.id),
+      { ...item, target: scope.target, threadId: scope.threadId },
+    ].slice(-100)
+  }
   let active = true
   let read: AbortController | undefined
   try {
@@ -56,23 +63,25 @@ export function useCommands(
     }
   }
   function remember(scope: SessionRef, id: string) {
+    record(scope, { id, state: 'submitting' })
     if (!unresolved.value.some((item) => item.id === id && recordKey(item) === recordKey(scope))) {
       unresolved.value.push({ target: scope.target, threadId: scope.threadId, id })
       persist()
     }
   }
-  function resolve(scope: SessionRef, record: CommandRecord) {
+  function resolve(scope: SessionRef, result: CommandRecord) {
+    record(scope, result)
     if (
-      record.state !== 'confirmed' &&
-      record.state !== 'rejected' &&
-      !(record.state === 'unknown' && record.reviewed)
+      result.state !== 'confirmed' &&
+      result.state !== 'rejected' &&
+      !(result.state === 'unknown' && result.reviewed)
     )
       return
     unresolved.value = unresolved.value.filter(
-      (item) => !(item.id === record.id && item.target === scope.target && item.threadId === scope.threadId),
+      (item) => !(item.id === result.id && item.target === scope.target && item.threadId === scope.threadId),
     )
     persist()
-    resolved(record)
+    resolved(result)
   }
   const pending = computed(() =>
     selected.value
@@ -81,12 +90,25 @@ export function useCommands(
         )
       : [],
   )
+  const records = computed(() => {
+    const scope = selected.value
+    if (!scope) return []
+    const rows = new Map(
+      history.value
+        .filter((item) => item.target === scope.target && item.threadId === scope.threadId)
+        .map((item) => [item.id, item as CommandRecord]),
+    )
+    for (const item of control.value?.operations ?? []) rows.set(item.id, item)
+    for (const item of pending.value)
+      if (!rows.has(item.id)) rows.set(item.id, { id: item.id, state: 'unknown' })
+    return [...rows.values()].reverse()
+  })
   const blocked = computed(
     () => pending.value.length > 0 || operationBlocked(control.value?.operations ?? [], null),
   )
   const thread = computed(() => control.value?.thread)
   const available = computed(
-    () => !!control.value?.permitted && !archived.value && !busy.value && !checking.value && !blocked.value,
+    () => !!control.value?.permitted && !archived.value && !busy.value && !blocked.value,
   )
   const canSend = computed(
     () =>
@@ -161,6 +183,9 @@ export function useCommands(
   ) {
     const scope = selected.value
     if (!scope || unresolved.value.length >= 100 || !allowed(command)) return
+    read?.abort()
+    read = undefined
+    checking.value = false
     busy.value = true
     error.value = ''
     // Revalidate the turn against a fresh authoritative read before issuing a single mutation.
@@ -219,6 +244,37 @@ export function useCommands(
     }
     return confirmed
   }
+  async function review(id: string) {
+    const scope = selected.value
+    if (
+      !scope ||
+      archived.value ||
+      busy.value ||
+      !records.value.some((item) => item.id === id && item.state === 'unknown' && !item.reviewed)
+    )
+      return
+    if (!window.confirm('确认已在原终端核对该操作的实际结果？核对不会重发操作，也不会把未知结果标记为成功。'))
+      return
+    read?.abort()
+    read = undefined
+    checking.value = false
+    busy.value = true
+    try {
+      const signal = AbortSignal.timeout(15000)
+      if (!(await verified(signal)) || !same(scope)) return
+      const result = await adapter.reviewCommand(scope, id, signal)
+      if (!active) return
+      resolve(scope, result)
+    } catch (e) {
+      if (same(scope)) error.value = (e as Error).message
+    } finally {
+      if (active) {
+        busy.value = false
+        control.value = null
+        void refresh()
+      }
+    }
+  }
   watch([selected, archived], () => {
     read?.abort()
     read = undefined
@@ -237,11 +293,13 @@ export function useCommands(
     busy,
     checking,
     pending,
+    records,
     blocked,
     canSend,
     canInterrupt,
     canQueue,
     refresh,
     submit,
+    review,
   }
 }

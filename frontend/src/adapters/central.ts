@@ -227,6 +227,25 @@ export class CentralAdapter implements WorkspaceReader {
         })),
     }
   }
+  async reviewCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord> {
+    const current = await this.readCommand(ref, id, signal)
+    if (signal.aborted) throw new Error('操作核对已取消。')
+    if (current.state === 'confirmed' || current.state === 'rejected' || current.reviewed) return current
+    if (current.state !== 'unknown') throw new Error('操作仍在提交或等待确认。')
+    const result = await request<Schema<'OperationView'>>(
+      '/api/v2' + targetPath(ref.target) + '/operations/' + encodeURIComponent(id) + '/review',
+      {},
+    )
+    if (
+      result.targetId !== ref.target ||
+      result.threadId !== ref.threadId ||
+      result.operationId.replaceAll('-', '') !== id.replaceAll('-', '') ||
+      result.state !== 'unknown' ||
+      !result.reviewed
+    )
+      throw new Error('操作核对响应不匹配。')
+    return { id, state: 'unknown', reviewed: true }
+  }
   async readCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord> {
     const result = await get<Schema<'OperationView'>>(
       targetPath(ref.target) + '/operations/' + encodeURIComponent(id),

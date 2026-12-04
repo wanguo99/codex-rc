@@ -293,6 +293,32 @@ export class LocalAdapter implements WorkspaceReader {
       operations,
     }
   }
+  async reviewCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord> {
+    check(ref)
+    const base = '/api/v1/threads/' + encodeURIComponent(ref.threadId)
+    const entry = outstandingOperations().find(
+      (item) =>
+        item.id === id &&
+        (item.path === base + '/messages' ||
+          item.path === base + '/interrupt' ||
+          item.path === base + '/queue' ||
+          item.path.startsWith(base + '/queue/')),
+    )
+    if (!entry) throw new Error('该设备没有对应的待核对操作。')
+    let result: CommandRecord
+    try {
+      result = await this.readCommand(ref, id, signal)
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 404)) throw e
+      result = { id, state: 'unknown' }
+    }
+    if (signal.aborted) throw new Error('操作核对已取消。')
+    if (result.state === 'confirmed' || result.state === 'rejected' || result.state === 'unknown') {
+      releaseOperation(entry.path, id)
+      return { ...result, reviewed: result.state === 'unknown' }
+    }
+    throw new Error('操作仍在提交或等待确认，请稍后核对。')
+  }
   async readCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord> {
     check(ref)
     const value = await get<Schema<'OperationStatus'>>('/operations/' + encodeURIComponent(id), signal)

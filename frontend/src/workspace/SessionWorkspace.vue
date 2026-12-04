@@ -116,6 +116,7 @@ const {
   blocked: commandBlocked,
   error: commandError,
   pending: commandPending,
+  records: commandRecords,
   busy: commandBusy,
 } = commands
 type Outgoing = {
@@ -165,6 +166,7 @@ const picker = ref<HTMLInputElement | null>(null)
 const picking = ref<{ scope: SessionRef; replace: number | null } | null>(null)
 const imageReading = ref(false)
 const queueRef = ref<SessionRef | null>(null)
+const recordsOpen = ref(false)
 const imageError = ref('')
 function chooseImage(replace: number | null = null) {
   if (!selected.value || imageReading.value || !canSend.value) return
@@ -229,6 +231,7 @@ async function addImages(event: Event) {
 }
 watch([selected, archived], () => {
   queueRef.value = null
+  recordsOpen.value = false
   picking.value = null
   imageError.value = ''
 })
@@ -242,9 +245,20 @@ async function applyQueue(command: QueueCommand) {
   if (!scope || !sameSelection(scope) || !(await commands.submit(command)))
     throw new Error(commandError.value || '队列操作未确认，请核对。')
 }
+function openCommandRecords() {
+  recordsOpen.value = true
+  void commands.refresh(true)
+}
 function checkQueueOperations() {
   queueRef.value = null
-  void commands.refresh(true)
+  openCommandRecords()
+}
+const operationLabels = {
+  submitting: '正在提交',
+  awaiting_confirmation: '等待确认',
+  confirmed: '已确认',
+  rejected: '已拒绝',
+  unknown: '结果未知',
 }
 function queued(text: string) {
   if (queueRef.value && sameSelection(queueRef.value) && draft.value === text) draft.value = ''
@@ -1231,6 +1245,7 @@ onBeforeUnmount(() => {
               </button></template
             >
           </ComposerInput>
+          <button v-if="commandRecords.length" class="outline" @click="openCommandRecords">操作记录</button>
           <p v-if="commandError" class="error" role="alert">{{ commandError }}</p>
           <div v-if="commandBlocked" class="muted small" role="status">
             操作结果待核对
@@ -1274,12 +1289,52 @@ onBeforeUnmount(() => {
       @close="editor = null"
       @save="saveTags"
     />
+    <div v-if="recordsOpen && selected" class="modal-scrim" @click.self="recordsOpen = false">
+      <section
+        class="dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="会话操作记录"
+        @keydown.esc.stop="recordsOpen = false"
+      >
+        <header class="dialog-header">
+          <h2>操作记录</h2>
+          <button class="dialog-close icon-btn" aria-label="关闭操作记录" @click="recordsOpen = false">
+            ×
+          </button>
+        </header>
+        <div class="dialog-body">
+          <button
+            class="outline"
+            :disabled="commandBusy || commands.checking.value"
+            @click="commands.refresh(true)"
+          >
+            刷新操作记录
+          </button>
+          <p v-if="commandError" class="error" role="alert">{{ commandError }}</p>
+          <p v-if="!commandRecords.length" class="muted">暂无操作记录。</p>
+          <article v-for="item in commandRecords" :key="item.id" class="operation-row">
+            <code>{{ item.id }}</code><span
+              >{{ operationLabels[item.state] }}{{ item.reviewed ? ' · 已人工核对' : '' }}</span
+            >
+            <button
+              v-if="item.state === 'unknown' && !item.reviewed"
+              class="outline"
+              :disabled="commandBusy"
+              @click="commands.review(item.id)"
+            >
+              已在原终端核对
+            </button>
+          </article>
+        </div>
+      </section>
+    </div>
     <QueuePanel
       v-if="queueRef"
       :key="rowKey(queueRef)"
       :thread-id="queueRef.threadId"
       :connected="currentRowScope(queueRef)"
-      :can-change="!!commands.control.value?.permitted && !commandBusy && !commands.checking.value"
+      :can-change="!!commands.control.value?.permitted && !commandBusy"
       :idle="commands.control.value?.thread.status === 'idle'"
       :needs-attention="commands.control.value?.thread.needsAttention"
       :revision="versions?.[queueRef.target]?.revision ?? 0"

@@ -70,6 +70,7 @@ export interface WorkspaceReader extends PreferencePort {
   ): Promise<ItemContentPage>
   readQueue(ref: SessionRef, signal: AbortSignal): Promise<QueueSnapshot>
   readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl>
+  reviewCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord>
   readCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord>
   submitCommand(ref: SessionRef, command: SessionCommand, onId: (id: string) => void): Promise<CommandRecord>
   readPendingIndex(scope: EnvironmentScope, signal: AbortSignal): Promise<PendingIndexSnapshot>

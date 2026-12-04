@@ -183,6 +183,13 @@ try {
             (op) => op.targetId === path.split('/')[4] && op.threadId === url.searchParams.get('threadId'),
           ),
         }
+      } else if (/\/operations\/[^/]+\/review$/.test(path) && req.method() === 'POST') {
+        const id = path.split('/').at(-2)
+        const op = commandRecords.find((item) => item.operationId === id)
+        assert.equal(op.state, 'unknown')
+        assert.equal(op.targetId, path.split('/')[4])
+        op.reviewed = true
+        json = op
       } else if (/\/operations\/[^/]+$/.test(path)) {
         const id = path.split('/').at(-1)
         const op = commandRecords.find((item) => item.operationId === id)
@@ -747,6 +754,35 @@ try {
     assert.equal(commandWrites.at(-1).body.text, '合成图片发送')
     assert.equal(commandWrites.at(-1).body.images.length, 1)
     assert.ok(commandWrites.at(-1).body.images[0].startsWith('data:image/png;base64,'))
+    loseNext = true
+    page.once('dialog', (dialog) => dialog.accept())
+    await page.getByRole('button', { name: '停止', exact: true }).click()
+    await page.getByRole('button', { name: '核对操作', exact: true }).waitFor()
+    const unknown = commandRecords.at(-1)
+    assert.equal(unknown.state, 'unknown')
+    const sentCount = commandWrites.length
+    await page.getByRole('button', { name: '操作记录', exact: true }).click()
+    const records = page.getByRole('dialog', { name: '会话操作记录' })
+    const unknownRecord = records.locator('.operation-row').filter({ hasText: unknown.operationId })
+    await unknownRecord.getByText('结果未知', { exact: true }).waitFor()
+    page.once('dialog', (dialog) => dialog.accept())
+    await unknownRecord.getByRole('button', { name: '已在原终端核对', exact: true }).click()
+    await unknownRecord.getByText('结果未知 · 已人工核对', { exact: true }).waitFor()
+    assert.equal(unknown.state, 'unknown')
+    if (mode === 'central') assert.equal(unknown.reviewed, true)
+    assert.equal(commandWrites.length, sentCount)
+    await records.getByRole('button', { name: '关闭操作记录', exact: true }).click()
+    await page.getByRole('button', { name: '核对操作', exact: true }).waitFor({ state: 'detached' })
+    await page.getByLabel('会话消息输入').fill('保留原草稿')
+    await page.getByRole('button', { name: '常用提示词', exact: true }).click()
+    const templateSent = page.waitForResponse(
+      (response) => new URL(response.url()).pathname.endsWith('/messages') && response.status() === 200,
+    )
+    await promptDialog.getByRole('button', { name: '账号收藏', exact: true }).click()
+    await templateSent
+    assert.equal(commandWrites.at(-1).body.text, '账号收藏')
+    assert.equal(await page.getByLabel('会话消息输入').inputValue(), '保留原草稿')
+    assert.equal(commandWrites.at(-1).body.images, undefined)
     await page.getByRole('button', { name: '退出登录' }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
     assert.deepEqual(
@@ -755,7 +791,8 @@ try {
           !path.endsWith('/preferences') &&
           path !== api + '/prompts' &&
           !/\/(messages|interrupt)$/.test(path) &&
-          !/\/queue(?:\/[^/]+)?$/.test(path),
+          !/\/queue(?:\/[^/]+)?$/.test(path) &&
+          !/\/operations\/[^/]+\/review$/.test(path),
       ),
       [api + '/auth/login', api + '/auth/logout'],
     )
