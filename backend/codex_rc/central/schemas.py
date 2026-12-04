@@ -30,6 +30,7 @@ class SetUserBody(StrictBody):
 
 
 class UserView(BaseModel):
+    departed: bool = False
     mustChangePassword: bool = False
     id: str
     username: str
@@ -69,6 +70,7 @@ class SessionUser(BaseModel):
 
 class SessionView(BaseModel):
     accountTickets: bool = False
+    canOffboard: bool = False
     rememberDays: int = 30
     initialPasswordPolicy: Literal["manual", "random"] = "manual"
     mustChangePassword: bool = False

@@ -15,7 +15,12 @@ from pathlib import Path
 def provision(argv):
     parser = argparse.ArgumentParser(prog="codex-rc " + argv[0])
     action = argv[0]
-    if action == "approve-target":
+    if action == "transfer-platform-admin":
+        parser.add_argument("--from-user", required=True)
+        parser.add_argument("--to-user", required=True)
+    elif action == "recover-platform-admin":
+        parser.add_argument("--new-user", required=True)
+    elif action == "approve-target":
         parser.add_argument("--user", required=True, help="RC account owning the environment")
         parser.add_argument("--label", help="Defaults to Linux user@SSH address")
         parser.add_argument("--address", required=True, help="Verified numeric SSH address")
@@ -38,6 +43,20 @@ def provision(argv):
     directory = central_directory()
     database = directory / "central.sqlite3"
     private_file(database)
+    if action in {"recover-platform-admin", "transfer-platform-admin"}:
+        from ..instance import instance_locks
+        from .offboarding import transfer_platform_admin, emergency_admin
+
+        with instance_locks(database):
+            repo = CentralRepository(database)
+            if action == "transfer-platform-admin":
+                transfer_platform_admin(
+                    repo, normalize_username(args.from_user), normalize_username(args.to_user)
+                )
+                print("Platform role transferred. Both accounts must sign in again.")
+            else:
+                emergency_admin(repo, normalize_username(args.new_user))
+        return 0
     if action in {"check-socket-owners", "activate-socket-owners"}:
         from .ownership import SocketInventory, activate_inventory, active_inventory, assess_existing
         from .trusted_hosts import load_trusted_hosts

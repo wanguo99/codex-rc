@@ -377,6 +377,7 @@ onBeforeUnmount(() => {
     :name="account.name"
     :admin="!!account.platformAdmin"
     :account-tickets="!!auth.accountTickets"
+    :can-offboard="!!auth.canOffboard"
     :random-password="!!auth.randomInitialPassword"
     :verify="verifyCentral"
     @select="centralPanel = $event"

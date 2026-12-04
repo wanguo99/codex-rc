@@ -25,6 +25,62 @@ OTHER = "synthetic-different-fixture-pass"
 
 
 class ModeAndStorageTests(unittest.TestCase):
+    def test_offline_platform_succession_and_last_admin_protection(self):
+        import io
+        from contextlib import redirect_stdout
+        from codex_rc.central.offboarding import emergency_admin, transfer_platform_admin
+        from codex_rc.instance import instance_locks
+        from codex_rc.cli import main
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "central.sqlite3"
+            repo = CentralRepository(path)
+            original = repo.bootstrap_admin("fixture-before", "hash")
+            next_user = repo.create_user("fixture-after", "hash")
+            target = repo.add_placeholder(original["id"], "previous owner's environment")
+            for user in (original, next_user):
+                repo.issue(user["id"], "hash", user["username"], time() + 600)
+            with self.assertRaises(sqlite3.IntegrityError), repo.db(write=True) as db:
+                db.execute("UPDATE users SET platform_role='user' WHERE id=?", (original["id"],))
+            with patch.dict(os.environ, {"CODEX_RC_CENTRAL_DIR": tmp}), instance_locks(path):
+                self.assertEqual(
+                    main(
+                        [
+                            "transfer-platform-admin",
+                            "--from-user",
+                            "fixture-before",
+                            "--to-user",
+                            "fixture-after",
+                        ]
+                    ),
+                    1,
+                )
+            transfer_platform_admin(repo, "fixture-before", "fixture-after")
+            self.assertIsNone(repo.identity("fixture-before"))
+            self.assertIsNone(repo.identity("fixture-after"))
+            repo.issue(next_user["id"], "hash", "fresh", time() + 600)
+            new = repo.identity("fresh")
+            self.assertEqual(new.platform_role, "admin")
+            self.assertEqual(repo.targets(new), [])
+            with self.assertRaises(KeyError):
+                repo.targets(new, target)
+            with patch("sys.stdin.isatty", return_value=False), self.assertRaises(ValueError):
+                emergency_admin(repo, "fixture-emergency")
+            with (
+                redirect_stdout(io.StringIO()),
+                patch("sys.stdin.isatty", return_value=True),
+                patch("sys.stdout.isatty", return_value=True),
+            ):
+                emergency_admin(repo, "fixture-emergency")
+            self.assertTrue(repo.login_record("fixture-emergency")["must_change_password"])
+            with repo.db() as db:
+                self.assertEqual(
+                    db.execute(
+                        "SELECT COUNT(*) FROM audit WHERE action IN ('platform.promote','platform.demote','platform.recover')"
+                    ).fetchone()[0],
+                    3,
+                )
+
     def test_v8_preserves_existing_operation_journal(self):
         with tempfile.TemporaryDirectory() as tmp:
             database = Path(tmp) / "central.db"

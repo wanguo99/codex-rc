@@ -99,7 +99,7 @@ class CentralAuth:
         self.limit_login(username, source)
         async with self.kdf_slots:
             row = await asyncio.to_thread(self.repo.login_record, username)
-            encoded = row["password_hash"] if row else self.dummy
+            encoded = row["password_hash"] if row and row["enabled"] else self.dummy
             valid = await asyncio.to_thread(verify_password, password, encoded)
             if not row or not row["enabled"] or not valid:
                 self.repo.audit(None, "login", "rejected")

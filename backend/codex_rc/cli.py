@@ -556,6 +556,8 @@ def main(argv=None):
             )
             return 1
     provisioning = (
+        "transfer-platform-admin",
+        "recover-platform-admin",
         "approve-target",
         "revoke-target",
         "init-vault",

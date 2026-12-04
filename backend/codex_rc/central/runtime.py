@@ -255,6 +255,10 @@ class TargetConnections:
             entry.task = asyncio.create_task(self._serve(entry, already_verified=True))
             published = True
             return target
+        except asyncio.CancelledError:
+            if not self.registry.repo.active_device(owner.user_id, owner.device_id):
+                raise PermissionError("Web authorization changed") from None
+            raise
         finally:
             self.enrolling.pop(reservation, None)
             if not published and rpc:
@@ -413,6 +417,19 @@ class TargetConnections:
                 await entry.rpc.close()
                 if self.active.get(target) is entry:
                     self.active.pop(target, None)
+
+    async def stop_user(self, user_id):
+        pending = [task for user, task in self.enrolling.values() if user == user_id]
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+        await asyncio.gather(
+            *(
+                self.stop(entry.target)
+                for entry in tuple(self.active.values())
+                if entry.owner.user_id == user_id
+            )
+        )
 
     async def close(self):
         tasks = [task for _, task in self.enrolling.values()]

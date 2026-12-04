@@ -45,6 +45,7 @@ export type AuthState = {
   deleteThreads: boolean
   canUseLocal?: boolean
   accountTickets?: boolean
+  canOffboard?: boolean
   rememberDays?: number
   randomInitialPassword?: boolean
   identity: IdentityContext | null

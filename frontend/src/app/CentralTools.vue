@@ -18,6 +18,7 @@ const props = defineProps<{
   name: string
   admin: boolean
   accountTickets: boolean
+  canOffboard: boolean
   randomPassword: boolean
   verify: (signal: AbortSignal) => Promise<boolean>
 }>()
@@ -177,6 +178,15 @@ async function createUser() {
     username.value = ''
   })
 }
+function offboard(user: Schema<'UserView'>) {
+  if (!props.canOffboard || user.departed || user.platformRole === 'admin') return
+  if (
+    window.prompt('离职处理将关闭账号、撤销设备与环境授权并移除已保存的目标凭据。输入用户名确认。') !==
+    user.username
+  )
+    return
+  void mutate(() => request(paths.users + '/' + encodeURIComponent(user.id) + '/offboard', {}))
+}
 function changeUser(user: Schema<'UserView'>) {
   if (busy.value || !props.admin || user.platformRole === 'admin') return
   if (!window.confirm(user.enabled ? '禁用此账号并撤销其登录设备？' : '重新启用此账号？')) return
@@ -313,16 +323,24 @@ onBeforeUnmount(() => {
                 <strong>{{ user.username }}</strong>
                 <p class="muted small">
                   {{ user.platformRole === 'admin' ? '平台管理员' : '普通用户' }} ·
-                  {{ user.enabled ? '已启用' : '已禁用' }}
+                  {{ user.departed ? '已离职' : user.enabled ? '已启用' : '已禁用' }}
                 </p>
               </div>
               <button
-                v-if="user.platformRole !== 'admin'"
+                v-if="user.platformRole !== 'admin' && !user.departed"
                 class="outline"
                 :disabled="busy"
                 @click="changeUser(user)"
               >
                 {{ user.enabled ? '禁用' : '启用' }}
+              </button>
+              <button
+                v-if="canOffboard && !user.departed && user.platformRole === 'user'"
+                class="outline"
+                :disabled="busy"
+                @click="offboard(user)"
+              >
+                办理离职
               </button>
               <button
                 v-if="accountTickets && user.enabled && user.platformRole === 'user'"

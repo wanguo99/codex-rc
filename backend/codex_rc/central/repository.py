@@ -19,8 +19,8 @@ from .. import audit as audit_log
 
 APPLICATION_ID = 0x43524332
 
-BASE_SCHEMA_VERSION = 17
-SCHEMA_VERSION = 17
+BASE_SCHEMA_VERSION = 18
+SCHEMA_VERSION = 18
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -264,6 +264,31 @@ MIGRATIONS = {
            DELETE FROM account_tickets WHERE kind='invite' AND username=NEW.username;
            END""",
     ),
+    18: (
+        "ALTER TABLE users ADD COLUMN departed_at REAL",
+        """CREATE TABLE revocations(kind TEXT NOT NULL, object_id TEXT NOT NULL, revoked REAL NOT NULL,
+           PRIMARY KEY(kind,object_id))""",
+        *(
+            f"""CREATE TRIGGER record_revoked_{table} AFTER UPDATE OF {field} ON {table}
+                WHEN {condition} BEGIN
+                INSERT INTO revocations VALUES('{kind}',NEW.id,unixepoch())
+                ON CONFLICT(kind,object_id) DO UPDATE SET revoked=excluded.revoked;
+                END"""
+            for table, field, kind, condition in (
+                ("users", "enabled", "user", "OLD.enabled=1 AND NEW.enabled=0"),
+                ("devices", "revoked_at", "device", "OLD.revoked_at IS NULL AND NEW.revoked_at IS NOT NULL"),
+                ("approved_bindings", "enabled", "binding", "OLD.enabled=1 AND NEW.enabled=0"),
+                ("targets", "status", "target", "OLD.status!='disabled' AND NEW.status='disabled'"),
+            )
+        ),
+        """CREATE TRIGGER protect_departed_user BEFORE UPDATE ON users WHEN OLD.departed_at IS NOT NULL
+           AND (NEW.enabled!=0 OR NEW.departed_at IS NOT OLD.departed_at OR NEW.platform_role!='user')
+           BEGIN SELECT RAISE(ABORT,'Departed account is closed'); END""",
+        """CREATE TRIGGER preserve_final_admin BEFORE UPDATE OF enabled,platform_role ON users
+           WHEN OLD.enabled=1 AND OLD.platform_role='admin' AND (NEW.enabled=0 OR NEW.platform_role!='admin')
+           AND NOT EXISTS(SELECT 1 FROM users WHERE id!=OLD.id AND enabled=1 AND platform_role='admin')
+           BEGIN SELECT RAISE(ABORT,'Last platform administrator'); END""",
+    ),
 }
 
 
@@ -352,6 +377,7 @@ class CentralRepository:
             platformRole=row["platform_role"],
             enabled=bool(row["enabled"]),
             createdAt=row["created_at"],
+            departed="departed_at" in row.keys() and row["departed_at"] is not None,
             mustChangePassword=bool(row["must_change_password"])
             if "must_change_password" in row.keys()
             else False,
@@ -460,6 +486,8 @@ class CentralRepository:
                 raise KeyError(ident)
             if row["platform_role"] == "admin":
                 raise ValueError("Platform administrator cannot be disabled through this endpoint.")
+            if enabled and row["departed_at"] is not None:
+                raise ValueError("离职账号已关闭。")
             if bool(row["enabled"]) == enabled:
                 return self.user_view(row)
             conn.execute("UPDATE users SET enabled=? WHERE id=?", (int(enabled), ident))
@@ -525,6 +553,7 @@ class CentralRepository:
                 dict(
                     id=row["id"],
                     createdAt=row["created_at"],
+                    departed="departed_at" in row.keys() and row["departed_at"] is not None,
                     active=bool(row["active"]),
                     name=row["label"],
                     lastActiveAt=row["last_seen"] or row["created_at"],

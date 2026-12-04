@@ -123,6 +123,7 @@ export class CentralAdapter implements WorkspaceReader {
       deleteThreads: !!identity && !value.mustChangePassword,
       canUseLocal: value.canUseLocal === true,
       accountTickets: value.accountTickets === true,
+      canOffboard: value.canOffboard === true,
       rememberDays: value.rememberDays ?? 30,
       randomInitialPassword: value.initialPasswordPolicy === 'random',
       identity,

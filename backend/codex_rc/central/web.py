@@ -27,6 +27,7 @@ from ..static_assets import PublicAssets
 from .budget import ReadBudget
 from .auth import CentralAuth, RecentAuthRequired, RECENT_SECONDS
 from .accounts import install_account_routes
+from .offboarding import depart
 from .config import CentralConfig
 from .environments import install_environment_routes
 from .registry import TargetRegistry
@@ -287,7 +288,7 @@ def create_central_app(
             "mustChangePassword": auth.requires_password_change(identity),
             **policy,
             **(
-                {"initialPasswordPolicy": config.initial_password_policy}
+                {"initialPasswordPolicy": config.initial_password_policy, "canOffboard": True}
                 if identity.platform_role == "admin"
                 else {}
             ),
@@ -433,9 +434,17 @@ def create_central_app(
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
         if not body.enabled:
-            for entry in tuple(connections.active.values()):
-                if entry.owner.user_id == user_id:
-                    await connections.stop(entry.target)
+            await connections.stop_user(user_id)
+        return result
+
+    @app.post("/api/v2/admin/users/{user_id}/offboard", response_model=UserView)
+    async def offboard_user(user_id: str, request: Request):
+        actor = require(request, admin=True, recent=True)
+        try:
+            result = depart(repo, user_id, actor)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        await connections.stop_user(user_id)
         return result
 
     @app.get("/api/v2/workspaces", response_model=WorkspaceList)

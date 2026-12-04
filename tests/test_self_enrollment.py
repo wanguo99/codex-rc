@@ -125,6 +125,91 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             while not (self.runtime.active.get(target) and self.runtime.active[target].online):
                 await asyncio.sleep(0.01)
 
+    async def test_offboarding_rolls_back_and_retries_with_other_owner_online(self):
+        from unittest.mock import patch
+
+        key = initialize_vault_key(self.runtime.registry, self.root)
+        survivor = (await self.a.post("/api/v2/enroll-ssh", json=self.body())).json()["targetId"]
+        body = self.body("192.0.2.11", 2222, "beta")
+        body["credential"]["remember"] = True
+        target = (await self.b.post("/api/v2/enroll-ssh", json=body)).json()["targetId"]
+        vault = CredentialVault(self.runtime.registry, key)
+        vault.generate(self.idb, target, 0)
+        vault.prepare_rotation(self.idb, target, 1)
+        with self.repo.db(write=True) as db:
+            db.execute(
+                "INSERT INTO central_operations(target_id,workspace_id,user_id,operation_id,thread_id,action,fingerprint,state,created_at,updated_at) VALUES (?,?,?,'fixture-unknown','thread','message','digest','submitting',1,1)",
+                (target, self.idb.workspace_id, self.idb.user_id),
+            )
+            db.execute(
+                "INSERT INTO central_push_subscriptions VALUES(?,?,?,?)",
+                (self.idb.device_id, self.idb.user_id, "fixture-digest", "fixture-private"),
+            )
+            db.execute(
+                "CREATE TRIGGER fail_departure BEFORE DELETE ON target_grants BEGIN SELECT RAISE(ABORT,'synthetic interruption'); END"
+            )
+        endpoint = f"/api/v2/admin/users/{self.idb.user_id}/offboard"
+        self.assertEqual((await self.b.post(endpoint)).status_code, 403)
+        self.assertEqual((await self.a.post(endpoint)).status_code, 503)
+        self.assertTrue(self.repo.active_device(self.idb.user_id, self.idb.device_id))
+        self.assertTrue(self.runtime.active[target].online)
+        with self.repo.db(write=True) as db:
+            db.execute("DROP TRIGGER fail_departure")
+        entered = asyncio.Event()
+
+        async def delayed(*args):
+            entered.set()
+            await asyncio.Event().wait()
+
+        with patch.object(self.runtime, "verify_catalog", delayed):
+            new = asyncio.create_task(self.b.post("/api/v2/enroll-ssh", json=self.body(user="pending")))
+            await asyncio.wait_for(entered.wait(), 3)
+            response = await self.a.post(endpoint)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertTrue(response.json()["departed"])
+            self.assertEqual((await asyncio.wait_for(new, 3)).status_code, 403)
+        self.assertFalse(self.runtime.enrolling)
+        self.assertNotIn(target, self.runtime.active)
+        self.assertTrue(self.runtime.active[survivor].online)
+        self.assertEqual((await self.a.post(endpoint)).json(), response.json())
+        self.assertEqual(
+            (
+                await self.a.patch(f"/api/v2/admin/users/{self.idb.user_id}", json={"enabled": True})
+            ).status_code,
+            409,
+        )
+        self.assertEqual((await self.b.get("/api/v2/targets")).status_code, 401)
+        with self.repo.db() as db:
+            for table in (
+                "candidate_credentials",
+                "target_credentials",
+                "target_passwords",
+                "central_push_subscriptions",
+            ):
+                self.assertFalse(db.execute(f"SELECT 1 FROM {table}").fetchone(), table)
+            self.assertEqual(
+                db.execute("SELECT state FROM central_operations WHERE target_id=?", (target,)).fetchone()[0],
+                "unknown",
+            )
+            self.assertEqual(
+                db.execute("SELECT COUNT(*) FROM audit WHERE action='user.offboard'").fetchone()[0], 1
+            )
+            self.assertEqual(
+                {r[0] for r in db.execute("SELECT kind FROM revocations")},
+                {"user", "device", "binding", "target", "departure"},
+            )
+        replacement = (
+            await self.a.post("/api/v2/enroll-ssh", json=self.body("192.0.2.11", 2222, "beta"))
+        ).json()["targetId"]
+        self.assertNotEqual(replacement, target)
+        self.assertFalse(
+            any(
+                method in {"turn/interrupt", "thread/archive", "thread/delete"}
+                for _, wire in self.wires
+                for method, _ in wire.calls
+            )
+        )
+
     async def test_remember_password_encrypted_reconnect_forget_and_owner_scope(self):
         key = initialize_vault_key(self.runtime.registry, self.root)
         self.assertTrue((await self.a.get("/api/v2/enrollment-policy")).json()["canRememberPassword"])

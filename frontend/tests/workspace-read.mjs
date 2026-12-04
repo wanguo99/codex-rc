@@ -58,6 +58,7 @@ try {
     let enrolledTarget
     let recentCentralIdentity = false
     let centralUserCreated = false
+    let departed = false
     let pendingTicket
     const ticketCode = 'synthetic-onboarding-code-000000000001'
     const enrollmentAttempts = []
@@ -258,6 +259,7 @@ try {
           json = {
             authenticated,
             accountTickets: true,
+            canOffboard: secondAccount,
             ...(authenticated
               ? {
                   deviceId: secondAccount ? 'other-device' : 'fixture-device',
@@ -418,6 +420,14 @@ try {
       ) {
         pendingTicket = undefined
         json = { accepted: true }
+      } else if (
+        mode === 'central' &&
+        secondAccount &&
+        path === api + '/admin/users/new-user/offboard' &&
+        req.method() === 'POST'
+      ) {
+        departed = true
+        json = { id: 'new-user', username: 'new-fixture', platformRole: 'user', enabled: false, departed }
       } else if (mode === 'central' && secondAccount && path === api + '/admin/users') {
         if (req.method() === 'POST') {
           assert.deepEqual(req.postDataJSON(), { username: 'new-fixture', password: 'synthetic-new-user' })
@@ -425,7 +435,15 @@ try {
         }
         json = {
           items: centralUserCreated
-            ? [{ id: 'new-user', username: 'new-fixture', platformRole: 'user', enabled: true }]
+            ? [
+                {
+                  id: 'new-user',
+                  username: 'new-fixture',
+                  platformRole: 'user',
+                  enabled: !departed,
+                  departed,
+                },
+              ]
             : [],
         }
       } else if (path === api + '/push') {
@@ -2153,6 +2171,13 @@ try {
       assert.equal(await platform.locator('input[readonly]').inputValue(), ticketCode)
       await platform.getByRole('button', { name: '撤销凭据' }).click()
       await platform.locator('input[readonly]').waitFor({ state: 'hidden' })
+      page.once('dialog', (d) => d.accept('wrong'))
+      await platform.getByRole('button', { name: '办理离职' }).click()
+      assert.equal(departed, false)
+      page.once('dialog', (d) => d.accept('new-fixture'))
+      await platform.getByRole('button', { name: '办理离职' }).click()
+      await platform.getByText(/已离职/).waitFor()
+      assert.equal(await platform.getByRole('button', { name: '启用', exact: true }).count(), 0)
       await platform.getByRole('button', { name: '关闭管理面板', exact: true }).click()
       await accountMenu.click()
       await page.getByRole('menuitem', { name: '用户资料', exact: true }).click()
