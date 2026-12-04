@@ -262,4 +262,5 @@ Local v1 的 transcript、activity、item content 补齐 `archived` 可选参数
 
 - TypeScript、Prettier、7 项领域测试、Ruff、普通及预览隔离构建通过。首次 Vite 编译发现搜索关闭回调语法错误，改为复用清理函数后重新构建通过。
 - Chromium 普通入口全量回归及 Central、Local 统一预览均通过。合成用例覆盖已加载消息定位、分页历史原文、Goal、子会话、当前加载范围的下载、操作记录筛选和未知结果人工核对。永久删除仅使用模拟请求。
+- `e16e6e3` 已推送并发布至独立 Central `7003` 与 Local `7002`。两份安装构建各通过 207 项 Python 测试，静态资源与已验收普通构建逐文件一致。回环、LAN 与 FRP 均通过可信 HTTPS、readiness、首页和认证保护检查。回退点为 `327e915`。发布只重载对应 RC 用户服务，FRPC 和共享 Codex Daemon 持续运行。
 - U5b 完成，下一任务 U6.1 公共应用壳。正式线上入口在 U6.5 验收后切换。
