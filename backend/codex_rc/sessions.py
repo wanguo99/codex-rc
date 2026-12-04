@@ -10,6 +10,7 @@ from time import monotonic
 from uuid import UUID, uuid4
 
 from .rpc import AppServer, RpcError
+from .async_questions import AsyncQuestion
 from .transport import AppServerTransport, LocalUnixTransport, TransportFailure
 from .domain import (
     MAX_TURNS,
@@ -1111,6 +1112,107 @@ class SessionManager:
                     if req.public().get("contextIssue") != "missing":
                         self.changed()
 
+    async def _answer_async_question(
+        self,
+        s: ThreadState,
+        req: AsyncQuestion,
+        choice: str | None,
+        answers: dict[str, list[str]] | None,
+        operation_id: str | None,
+        *,
+        before_send: Callable[[], None] | None,
+    ) -> None:
+        # Caller holds the thread lock. This is normal user input, not an
+        # App Server request response. Read and recheck the existing target.
+        rpc = self.ensure_connected()
+        epoch = self.epoch
+        ident = s.id
+        if choice is not None or req.submitted:
+            raise Conflict("请选择或输入有效的提问答案。")
+        try:
+            text = req.reply_text(answers)
+        except ValueError as exc:
+            raise Conflict(str(exc)) from None
+        ids = tuple(q["id"] for q in req.questions)
+        expected = s.active_turn
+
+        def check():
+            if (
+                self.epoch != epoch
+                or self.rpc is not rpc
+                or self.states.get(ident) is not s
+                or s.async_pending.get(req.key) is not req
+                or req.submitted
+                or tuple(q["id"] for q in req.questions) != ids
+                or s.pending
+                or s.pending_uncertain
+                or not s.attached
+                or s.active_turn != expected
+                or (s.metadata.get("status") or {}).get("activeFlags")
+            ):
+                raise Conflict("问题或会话状态已变化，请核对后重试。")
+
+        check()
+        meta = (await rpc.call("thread/read", {"threadId": ident, "includeTurns": False}))["thread"]
+        check()
+        status = meta.get("status") or {}
+        if (
+            meta.get("id") != ident
+            or not self.eligible(meta)
+            or meta.get("canAcceptDirectInput") is not True
+            or status.get("activeFlags")
+        ):
+            raise Conflict("会话暂不接受直接输入，请先处理阻塞交互。")
+        params = {
+            "threadId": ident,
+            "input": [{"type": "text", "text": text}],
+            "clientUserMessageId": operation_id or str(uuid4()),
+        }
+        if status.get("type") == "idle" and expected is None:
+            method = "turn/start"
+        elif status.get("type") == "active" and expected:
+            method = "turn/steer"
+            params["expectedTurnId"] = expected
+        else:
+            raise Conflict("会话状态已变化，请刷新后回答。")
+        claimed = False
+
+        def claim():
+            nonlocal claimed
+            check()
+            if before_send:
+                before_send()
+            req.submitted = True
+            req.operation_id = operation_id
+            claimed = True
+            self.changed()
+
+        try:
+            result = await rpc.call(method, params, before_send=claim)
+        except RpcError:
+            # A definitive upstream rejection may be corrected manually.
+            if s.async_pending.get(req.key) is req:
+                req.submitted = False
+                req.operation_id = None
+                self.changed()
+            raise
+        except Exception:
+            if claimed:
+                raise UncertainOperation("答案送达状态未知，请在原终端核对。") from None
+            raise
+        # Admission of ordinary input is confirmation (the agent can continue
+        # independently), and the native reply is also replayed by other clients.
+        for qid in ids:
+            s.answered_questions[qid] = None
+        s.async_pending.pop(req.key, None)
+        if method == "turn/start" and self.states.get(ident) is s and self.epoch == epoch:
+            s.absorb_turn(result["turn"])
+            if result["turn"].get("status") == "inProgress":
+                s.metadata["status"] = {"type": "active", "activeFlags": []}
+        if operation_id:
+            self.on_resolved(operation_id)
+        self.changed()
+
     async def answer(
         self,
         ident: str,
@@ -1126,7 +1228,18 @@ class SessionManager:
             rpc = self.ensure_connected()
             req = s.pending.get(key)
             if req is None:
-                raise Conflict("该请求已处理或已过期。")
+                async_request = s.async_pending.get(key)
+                if async_request is None:
+                    raise Conflict("该请求已处理或已过期。")
+                await self._answer_async_question(
+                    s,
+                    async_request,
+                    choice,
+                    answers,
+                    operation_id,
+                    before_send=before_send,
+                )
+                return
             if self.states.get(ident) is not s or s.pending_uncertain or not s.attached:
                 raise Conflict("会话正在重新同步，请稍后核对。")
             public = next(x for x in s.public_pending() if x["key"] == key)

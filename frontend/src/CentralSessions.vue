@@ -633,9 +633,15 @@ watch(
       )
     )
       return
-    const row = pendingRows.value.find((r) =>
+    const candidates = pendingRows.value.filter((r) =>
       r.thread.pendingKeys?.some((key) => !presentedInteractions.has(r, key)),
     )
+    const row =
+      candidates.find((r) => r.thread.blockingAttention !== false) ??
+      candidates.find(
+        (r) => r.target === selected.value?.target && r.thread.id === selected.value?.thread.id,
+      ) ??
+      candidates[0]
     if (row) {
       markPresented(row, row.thread.pendingKeys ?? [])
       openInteraction(row, undefined, true)
@@ -1560,7 +1566,9 @@ onBeforeUnmount(() => {
                   >{{ r.label }} ·
                   {{
                     r.thread.needsAttention
-                      ? '待处理'
+                      ? r.thread.blockingAttention === false
+                        ? '异步提问'
+                        : '待处理'
                       : archived
                         ? '已归档'
                         : r.loaded === true

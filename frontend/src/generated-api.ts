@@ -1602,6 +1602,8 @@ export interface components {
       attachNote: string
       /** Attached */
       attached: boolean
+      /** Blockingattention */
+      blockingAttention?: boolean | null
       /** Cansend */
       canSend: boolean
       /** Contextremainingpercent */
@@ -1680,6 +1682,8 @@ export interface components {
       attachNote: string
       /** Attached */
       attached: boolean
+      /** Blockingattention */
+      blockingAttention?: boolean | null
       /** Cansend */
       canSend: boolean
       /** Contextremainingpercent */

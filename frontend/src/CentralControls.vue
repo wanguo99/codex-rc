@@ -109,7 +109,7 @@ const canSend = computed(
   () =>
     !!thread.value?.attached &&
     thread.value.canSend &&
-    !thread.value.needsAttention &&
+    !(thread.value.blockingAttention ?? thread.value.needsAttention) &&
     !thread.value.pendingUncertain &&
     !blocked.value &&
     !imageReading.value &&
@@ -411,7 +411,11 @@ onBeforeUnmount(() => {
           :input-history="inputHistory"
           :has-older-inputs="hasOlderInputs"
           :load-input-history="loadInputHistory"
-          :placeholder="thread.needsAttention ? '等待交互后发送' : 'Enter 发送 · Shift+Enter 换行'"
+          :placeholder="
+            (thread.blockingAttention ?? thread.needsAttention)
+              ? '等待交互后发送'
+              : 'Enter 发送 · Shift+Enter 换行'
+          "
           @send-template="send"
           @keydown="composerKey"
         >
@@ -534,7 +538,7 @@ onBeforeUnmount(() => {
     :connected="true"
     :can-change="thread.attached && !thread.pendingUncertain && !blocked && !busy"
     :idle="thread.status === 'idle'"
-    :needs-attention="thread.needsAttention"
+    :needs-attention="thread.blockingAttention ?? thread.needsAttention"
     :revision="revision"
     :draft="draft"
     @close="showQueue = false"

@@ -11,6 +11,8 @@ from typing import Any
 from time import time
 from uuid import uuid4
 
+from .async_questions import AsyncQuestion, parse_replies
+
 MAX_TURNS = 24
 HISTORY_PAGE_SIZE = 20
 TRANSCRIPT_PAGE_SIZE = 30
@@ -159,6 +161,8 @@ def display_item(item: dict, envelope: dict | None = None) -> dict | None:
     text = item_field(item, "text")
     if text is None:
         return None
+    if typ == "userMessage" and (replies := parse_replies(text)):
+        text = "\n\n".join(f"> {r['question']}\n\n{r['answer']}" for r in replies)
     output = item_field(item, "output")
     text_limit = 6000 if typ == "commandExecution" else MAX_TEXT
     base = {"id": ident, "type": typ, "status": item.get("status"), "text": text[:text_limit]} | item_timing(
@@ -430,6 +434,9 @@ class ThreadState:
     active_turn: str | None = None
     turns: dict[str, dict] = field(default_factory=dict)
     pending: dict[str, Pending] = field(default_factory=dict)
+    async_pending: dict[str, AsyncQuestion] = field(default_factory=dict)
+    answered_questions: dict[str, None] = field(default_factory=dict)
+
     approval_items: dict[tuple[str, str], dict] = field(default_factory=dict)
     buffer: list[tuple[dict, int]] | None = None
     cursor: str | None = None
@@ -449,6 +456,7 @@ class ThreadState:
         m = self.metadata
         status = m.get("status") or {"type": "notLoaded"}
         flags = status.get("activeFlags", [])
+        blocking_attention = bool(self.pending or flags or self.pending_uncertain)
         last_message = None
         last_message_at = None
         last_agent_version = None
@@ -498,9 +506,12 @@ class ThreadState:
             "lastAgentVersion": last_agent_version,
             "status": status.get("type"),
             "flags": flags,
-            "pendingCount": len(self.pending),
-            "pendingKeys": sorted(key for key, request in self.pending.items() if not request.submitted),
-            "needsAttention": bool(self.pending or flags or self.pending_uncertain),
+            "pendingCount": len(self.pending) + len(self.async_pending),
+            "pendingKeys": sorted(
+                key for key, request in (self.pending | self.async_pending).items() if not request.submitted
+            ),
+            "blockingAttention": blocking_attention,
+            "needsAttention": bool(blocking_attention or self.async_pending),
             "pendingUncertain": self.pending_uncertain,
             "attached": self.attached,
             "attachNote": self.attach_note,
@@ -523,7 +534,42 @@ class ThreadState:
                 request.item_context = context
 
     def public_pending(self) -> list[dict]:
-        return [p.public() for p in self.pending.values()]
+        status = self.metadata.get("status") or {}
+        unavailable = bool(
+            self.pending
+            or self.pending_uncertain
+            or status.get("activeFlags")
+            or not self.attached
+            or self.metadata.get("canAcceptDirectInput") is not True
+            or status.get("type") not in ("idle", "active")
+            or (status.get("type") == "active" and not self.active_turn)
+        )
+        return [p.public() for p in self.pending.values()] + [
+            q.public(unavailable) for q in reversed(list(self.async_pending.values()))
+        ]
+
+    def remember_async_item(self, item: dict, *, discover: bool = True) -> None:
+        if item.get("type") == "userMessage":
+            text = item_field(item, "text") or ""
+            for reply in parse_replies(text):
+                self.answered_questions[reply["questionItemId"]] = None
+            while len(self.answered_questions) > 2048:
+                self.answered_questions.pop(next(iter(self.answered_questions)))
+            for key, request in list(self.async_pending.items()):
+                request.questions = [q for q in request.questions if q["id"] not in self.answered_questions]
+                if not request.questions:
+                    self.async_pending.pop(key, None)
+            return
+        if not discover:
+            return
+        request = AsyncQuestion.from_item(self.id, item)
+        if request is None or request.key in self.async_pending:
+            return
+        request.questions = [q for q in request.questions if q["id"] not in self.answered_questions]
+        if request.questions:
+            self.async_pending[request.key] = request
+            while len(self.async_pending) > 16:
+                self.async_pending.pop(next(iter(self.async_pending)))
 
     def recent_turns(self, limit: int, messages_only: bool = False) -> list[dict]:
         """A bounded display-item window; never split a message into visual lines."""
@@ -568,7 +614,7 @@ class ThreadState:
             "historyTruncated": self.history_truncated,
         }
 
-    def absorb_turn(self, turn: dict) -> None:
+    def absorb_turn(self, turn: dict, *, discover_async: bool = True) -> None:
         ident = turn.get("id")
         if not ident:
             return
@@ -582,6 +628,7 @@ class ThreadState:
             self.observe_input(existing, item)
         for item in turn.get("items", []):
             self.remember_approval_item(ident, item)
+            self.remember_async_item(item, discover=discover_async)
             shown = display_item(item)
             if shown:
                 self.put_item(ident, shown, prune=False)
@@ -660,8 +707,12 @@ class ThreadState:
         self.turns.clear()
         self.history_truncated = False
         self.active_turn = None
-        for turn in reversed(page.get("data", [])):
-            self.absorb_turn(turn)
+        # Only reconstruct prompts from the two newest turns after a restart.
+        # Older history still supplies native answer receipts; live unanswered
+        # prompts remain available across turns without reviving stale surveys.
+        data = page.get("data", [])
+        for index, turn in enumerate(reversed(data)):
+            self.absorb_turn(turn, discover_async=index >= len(data) - 2)
             current = self.turns.get(turn.get("id"))
             old = previous.get(turn.get("id"), {})
             if current is not None:
@@ -703,6 +754,8 @@ class ThreadState:
         elif method in ("item/started", "item/completed"):
             if p.get("turnId"):
                 self.remember_approval_item(p["turnId"], p.get("item", {}))
+            if method == "item/completed" or p.get("item", {}).get("type") == "userMessage":
+                self.remember_async_item(p.get("item", {}))
             item = display_item(p.get("item", {}), p)
             if item and p.get("turnId"):
                 old = next(

@@ -2449,6 +2449,17 @@
             "title": "Attached",
             "type": "boolean"
           },
+          "blockingAttention": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blockingattention"
+          },
           "canSend": {
             "title": "Cansend",
             "type": "boolean"
@@ -2742,6 +2753,17 @@
           "attached": {
             "title": "Attached",
             "type": "boolean"
+          },
+          "blockingAttention": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blockingattention"
           },
           "canSend": {
             "title": "Cansend",

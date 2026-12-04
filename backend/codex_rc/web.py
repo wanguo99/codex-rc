@@ -1008,7 +1008,9 @@ def create_app(
     @app.post("/api/threads/{ident}/requests/{key}/answer", response_model=OperationResponse)
     async def answer(ident: str, key: str, body: Answer, request: Request):
         require_auth(request, "approve")
-        thread(ident)
+        target = thread(ident)
+        if key in target.async_pending:
+            require_auth(request, "message")
         return await execute(
             request,
             body,

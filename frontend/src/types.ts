@@ -28,6 +28,7 @@ export interface ThreadSummary {
   pendingCount: number
   pendingKeys?: string[]
   needsAttention: boolean
+  blockingAttention?: boolean | null
   pendingUncertain?: boolean
   attached: boolean
   attachNote: string
@@ -75,6 +76,7 @@ export interface Pending {
   title: string
   reason: string
   submitted: boolean
+  responseDisabled?: boolean
   options: string[]
   command?: string
   cwd?: string

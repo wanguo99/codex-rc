@@ -547,7 +547,9 @@ const project = (cwd: string) => cwd.split('/').filter(Boolean).pop() ?? 'Codex'
 const initials = (t: ThreadSummary) => project(t.cwd).slice(0, 2).toUpperCase()
 const statusText = (t: ThreadSummary) =>
   t.needsAttention
-    ? '等待交互'
+    ? t.blockingAttention === false
+      ? '异步提问'
+      : '等待交互'
     : t.status === 'active'
       ? '正在执行'
       : t.status === 'idle'
@@ -847,7 +849,7 @@ const canSend = computed(() =>
     current.value?.canSend &&
     state.value.connected &&
     !linkRecovering.value &&
-    !current.value.needsAttention &&
+    !(current.value.blockingAttention ?? current.value.needsAttention) &&
     !selectedCold.value &&
     !sending.value &&
     (current.value.status === 'idle' || (current.value.status === 'active' && current.value.activeTurnId)),
@@ -2192,11 +2194,15 @@ function maybeOpenInteractionPopup() {
     )
   )
     return
-  const candidate = state.value.threads.find(
+  const candidates = state.value.threads.filter(
     (thread) =>
       thread.needsAttention &&
       thread.pendingKeys?.some((key) => !presentedInteractions.has(interactionKey(thread.id, key))),
   )
+  const candidate =
+    candidates.find((t) => t.blockingAttention !== false) ??
+    candidates.find((t) => t.id === selected.value) ??
+    candidates[0]
   if (!candidate) return
   for (const key of candidate.pendingKeys ?? []) markInteractionPresented(candidate.id, key)
   void openQuick(candidate.id, undefined, true)
@@ -3577,7 +3583,9 @@ function queuedDone(text: string) {
             :load-input-history="loadInputHistory"
             @send-template="send"
             :placeholder="
-              current.needsAttention ? '等待交互后发送 · Shift+Enter 换行' : 'Enter 发送 · Shift+Enter 换行'
+              (current.blockingAttention ?? current.needsAttention)
+                ? '等待交互后发送 · Shift+Enter 换行'
+                : 'Enter 发送 · Shift+Enter 换行'
             "
             @keydown="composerKey"
           >
@@ -3870,8 +3878,8 @@ function queuedDone(text: string) {
       :thread-id="current.id"
       :connected="state.connected"
       :can-change="permitted('message')"
-      :idle="current.status === 'idle' && !current.needsAttention"
-      :needs-attention="current.needsAttention"
+      :idle="current.status === 'idle' && !(current.blockingAttention ?? current.needsAttention)"
+      :needs-attention="current.blockingAttention ?? current.needsAttention"
       :revision="state.revision"
       :draft="draft"
       @close="showQueue = false"

@@ -2184,6 +2184,45 @@ try {
   assert.deepEqual(submitted[5], { answers: { first: ['选项一'], second: ['用户明确提供的模拟操作'] } })
   resolvePending()
   await page.locator('.interaction-panel').waitFor({ state: 'detached' })
+  // Non-blocking async questions use the same controls without disabling normal conversation input.
+  second.status = 'active'
+  second.activeTurnId = 'turn2'
+  second.flags = []
+  second.pendingCount = 1
+  second.needsAttention = true
+  second.blockingAttention = false
+  second.pending = [
+    {
+      key: 'async-question-fixture',
+      method: 'agentMessage/asyncQuestion',
+      title: 'Codex 提问（异步）',
+      reason: '',
+      options: [],
+      blocking: false,
+      submitted: false,
+      questions: [
+        {
+          id: 'async-q',
+          header: '异步问题',
+          question: 'Choose or type',
+          isOther: true,
+          options: [{ label: '继续测试', description: '' }],
+        },
+      ],
+    },
+  ]
+  invalidate()
+  const asyncCard = page.locator('.interaction-panel .request-card')
+  await asyncCard.getByText('Codex 提问（异步）', { exact: true }).waitFor()
+  await page.getByLabel('会话消息输入').fill('Other draft remains possible')
+  assert.equal(await page.locator('.composer .send').isEnabled(), true)
+  await page.getByLabel('会话消息输入').fill('')
+  await asyncCard.getByRole('button', { name: '继续测试', exact: true }).click()
+  await asyncCard.getByText('已提交，等待确认').waitFor()
+  assert.deepEqual(submitted[6], { answers: { 'async-q': ['继续测试'] } })
+  resolvePending()
+  delete second.blockingAttention
+  await page.locator('.interaction-panel').waitFor({ state: 'detached' })
   // Pin, reload and mobile navigation retain only organization preferences.
   await entry('Session one').getByRole('button', { name: '管理 Session one' }).click()
   await page.getByRole('button', { name: '置顶会话', exact: true }).click()
@@ -2226,7 +2265,7 @@ try {
   assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
   await page.locator('.back').click()
   await row('Session two').waitFor()
-  assert.equal(answerCount, 6)
+  assert.equal(answerCount, 7)
   // The default directory includes cold history. Filtering, grouping, preview and
   // pagination are read-only; recovery is an explicit action on the original ID.
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -3594,6 +3633,7 @@ try {
       ? peerPending[name].filter((p) => !p.submitted).map((p) => p.key)
       : [],
     needsAttention: peerPending[name].length > 0,
+    blockingAttention: peerPending[name].some((item) => item.blocking !== false),
     model: 'fixture-model',
     label: name,
   })
@@ -4100,6 +4140,7 @@ try {
               title: '较早会话',
               recencyAt: 1,
               needsAttention: olderAttention,
+              blockingAttention: olderAttention,
               attached: false,
               pendingCount: 0,
               pendingKeys: [],
@@ -4639,8 +4680,9 @@ try {
   peerPending.east = [
     {
       key: 'east-question-custom',
-      title: 'Codex 提问',
-      method: 'item/tool/requestUserInput',
+      title: 'Codex 提问（异步）',
+      method: 'agentMessage/asyncQuestion',
+      blocking: false,
       reason: '',
       options: [],
       submitted: false,
@@ -4656,7 +4698,7 @@ try {
     },
   ]
   invalidateCentral()
-  await centralPopup.getByText('Codex 提问', { exact: true }).waitFor()
+  await centralPopup.getByText('Codex 提问（异步）', { exact: true }).waitFor()
   assert.equal(await centralComposer.evaluate((el) => el === document.activeElement), true)
   assert.equal(centralWrites.length, beforeCustomQuestion)
   await centralPopup.getByRole('textbox', { name: '操作：其他操作或答案' }).fill('Central custom fixture')

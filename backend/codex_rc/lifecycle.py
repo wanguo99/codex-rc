@@ -60,7 +60,7 @@ class Lifecycle:
     async def safe_to_remove(self, ident: str, archived: bool, rpc) -> None:
         m = self.manager
         state = m.states.get(ident)
-        if state and (state.pending or state.pending_uncertain or state.active_turn):
+        if state and (state.pending or state.async_pending or state.pending_uncertain or state.active_turn):
             raise Conflict("正在执行或等待交互的会话不可移除。")
         meta = (await rpc.call("thread/read", {"threadId": ident, "includeTurns": False})).get("thread", {})
         status = meta.get("status") or {}
@@ -176,7 +176,7 @@ class Lifecycle:
                 if (
                     action in {"archive", "delete"}
                     and state
-                    and (state.pending or state.active_turn or state.pending_uncertain)
+                    and (state.pending or state.async_pending or state.active_turn or state.pending_uncertain)
                 ):
                     raise Conflict("会话状态已变化，无法移除。")
                 methods = {
@@ -202,6 +202,7 @@ class Lifecycle:
                             state is not None
                             and (
                                 state.pending
+                                or state.async_pending
                                 or state.pending_uncertain
                                 or state.active_turn
                                 or state.event_seq != event_seq

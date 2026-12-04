@@ -33,7 +33,7 @@ const labels: Record<string, string> = {
   decline: '拒绝',
   cancel: '拒绝并中断',
 }
-const ready = computed(() => !props.disabled && !props.request.submitted)
+const ready = computed(() => !props.disabled && !props.request.submitted && !props.request.responseDisabled)
 const questions = computed(() => props.request.questions ?? [])
 const approvalOptions = computed(() =>
   props.request.options.map((value) => ({ value, label: labels[value] ?? value })),
@@ -130,6 +130,15 @@ function submitQuestions() {
       </button>
     </div>
     <div v-show="!collapsed">
+      <p
+        v-if="request.blocking === false && request.method === 'agentMessage/asyncQuestion'"
+        class="muted small"
+      >
+        异步提问 · Codex 可以继续工作，答案将作为会话消息提交。
+      </p>
+      <p v-if="request.responseDisabled" class="muted small">
+        当前会话暂不接受答案，请先处理阻塞交互或等待恢复。
+      </p>
       <p v-if="request.contextIncomplete" class="error">
         {{
           request.contextIssue === 'oversize'
