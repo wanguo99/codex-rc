@@ -1,4 +1,9 @@
-import type { EnvironmentSummary, EnvironmentCatalogResult, CatalogQuery } from '../domain/environment'
+import type {
+  EnvironmentSummary,
+  EnvironmentCatalogResult,
+  CatalogQuery,
+  CatalogPage,
+} from '../domain/environment'
 import type { IdentityContext, SessionRef, EnvironmentScope, EnvironmentVersions } from '../domain/scope'
 import type { HistoryPage } from '../domain/session'
 
@@ -34,6 +39,12 @@ export interface WorkspaceReader {
   logout(): Promise<void>
   listEnvironments(signal: AbortSignal): Promise<EnvironmentSummary[]>
   loadCatalog(query: CatalogQuery, signal: AbortSignal): Promise<EnvironmentCatalogResult[]>
+  readCatalogPage(
+    scope: EnvironmentScope,
+    query: CatalogQuery,
+    cursor: string,
+    signal: AbortSignal,
+  ): Promise<CatalogPage>
   readTranscript(ref: SessionRef, query: { archived: boolean }, signal: AbortSignal): Promise<HistoryPage>
   readPendingIndex(scope: EnvironmentScope, signal: AbortSignal): Promise<PendingIndexSnapshot>
   subscribe(identity: IdentityContext, listener: (event: WorkspaceEvent) => void): () => void

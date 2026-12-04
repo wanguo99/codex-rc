@@ -3,7 +3,7 @@ import { normalizeThread, normalizeHistoryPage } from '../types'
 import type { components } from '../generated-central-api'
 import { parseVersions, subscribeEvents } from './events'
 import type { WorkspaceReader, AuthState, LoginInput, WorkspaceEvent } from './ports'
-import type { CatalogQuery, EnvironmentCatalogResult } from '../domain/environment'
+import type { CatalogQuery, CatalogPage, EnvironmentCatalogResult } from '../domain/environment'
 import type { EnvironmentScope, SessionRef, IdentityContext } from '../domain/scope'
 import type { HistoryPage } from '../domain/session'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
@@ -73,6 +73,23 @@ export class CentralAdapter implements WorkspaceReader {
         },
       }
     })
+  }
+  async readCatalogPage(
+    scope: EnvironmentScope,
+    query: CatalogQuery,
+    cursor: string,
+    signal: AbortSignal,
+  ): Promise<CatalogPage> {
+    const params = new URLSearchParams({ search: query.search, archived: String(query.archived), cursor })
+    const page = await get<Schema<'TargetPage'>>(targetPath(scope.target) + '/threads?' + params, signal)
+    if (page.targetId !== scope.target || page.epoch !== scope.epoch) throw new Error('会话连接已变化。')
+    return {
+      ...scope,
+      rows: page.threads.map(normalizeThread),
+      nextCursor: page.nextCursor ?? null,
+      loadedIds: page.loadedIds,
+      loadedComplete: page.loadedComplete,
+    }
   }
   async readTranscript(
     ref: SessionRef,

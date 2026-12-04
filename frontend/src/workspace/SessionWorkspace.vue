@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { WorkspaceReader, PendingIndexSnapshot, WorkspaceEvent } from '../adapters/ports'
-import type { EnvironmentCatalogResult, EnvironmentSummary } from '../domain/environment'
+import type { CatalogPage, EnvironmentCatalogResult, EnvironmentSummary } from '../domain/environment'
 import {
   identityKey,
+  scopeKey,
   sessionKey,
   type IdentityContext,
   type EnvironmentVersions,
@@ -12,6 +13,9 @@ import {
 import type { HistoryPage } from '../domain/session'
 import ChatItem from '../ChatItem.vue'
 import { ApiError } from '../api'
+import { filterAndSortRows, sections, type Filter } from '../domain/catalog'
+import { SORT_OPTIONS, type SortMode } from '../sessionSorting'
+import GroupHeader from '../GroupHeader.vue'
 
 const props = defineProps<{ adapter: WorkspaceReader; identity: IdentityContext }>()
 const emit = defineEmits<{ expired: []; logout: [] }>()
@@ -22,7 +26,20 @@ const versions = ref<EnvironmentVersions | null>(null)
 const selected = ref<SessionRef | null>(null)
 const transcript = ref<HistoryPage | null>(null)
 const search = ref('')
+const query = ref('')
+const filter = ref<Filter>('all')
+const targetFilter = ref('')
+const view = ref<'flat' | 'directory'>('flat')
+const sort = ref<SortMode>('recent')
+const collapsed = ref(new Set<string>())
+const list = ref<HTMLElement | null>(null)
+const pageCounts = new Map<string, number>()
+const inputTimes = new Map<string, number>()
+const emptyPreference = { pins: [], manualOrder: [], seen: {} }
+const archived = computed(() => filter.value === 'archived')
+const catalogQuery = computed(() => ({ search: query.value, archived: archived.value }))
 const loading = ref(true)
+const refreshing = ref(false)
 const environmentLoaded = ref(false)
 const error = ref('')
 const transcriptError = ref('')
@@ -42,10 +59,74 @@ const refs = computed(() =>
           epoch: result.page.epoch,
           threadId: thread.id,
           thread,
+          label: label(result.page.target),
+          loaded: result.page.loadedIds.includes(thread.id)
+            ? true
+            : result.page.loadedComplete
+              ? false
+              : null,
         }))
       : [],
   ),
 )
+function inputTime(row: (typeof refs.value)[number]) {
+  return (
+    row.thread.lastInputAt ??
+    inputTimes.get(sessionKey(row.target, row.epoch, row.threadId)) ??
+    row.thread.recencyAt ??
+    0
+  )
+}
+const visibleRows = computed(() =>
+  filterAndSortRows(
+    refs.value,
+    filter.value,
+    targetFilter.value,
+    () => emptyPreference,
+    inputTime,
+    sort.value,
+  ),
+)
+const groups = computed(() => sections(visibleRows.value, view.value, sort.value, inputTime))
+const pageable = computed(() =>
+  catalog.value.flatMap((r) =>
+    r.kind === 'ready' && r.page.nextCursor && (!targetFilter.value || targetFilter.value === r.page.target)
+      ? [r.page]
+      : [],
+  ),
+)
+function submitSearch() {
+  query.value = search.value.trim()
+  schedule()
+}
+function loadMore(page: CatalogPage) {
+  if (refreshScope || !page.nextCursor) return
+  const key = scopeKey(page)
+  pageCounts.set(key, (pageCounts.get(key) ?? 1) + 1)
+  void refresh()
+}
+watch(
+  [query, archived],
+  () => {
+    pageCounts.clear()
+    catalog.value = []
+    schedule()
+  },
+  { flush: 'sync' },
+)
+watch(
+  archived,
+  () => {
+    chatScope?.abort()
+    selected.value = null
+    transcript.value = null
+  },
+  { flush: 'sync' },
+)
+watch([view, sort, filter, targetFilter], () => list.value?.scrollTo(0, 0))
+watch(view, (mode) => {
+  sort.value = mode === 'directory' ? 'directory' : 'recent'
+})
 const current = computed(() =>
   refs.value.find(
     (row) =>
@@ -99,7 +180,7 @@ async function open(ref: SessionRef, keep = false) {
   if (!keep) transcript.value = null
   transcriptError.value = ''
   try {
-    const page = await props.adapter.readTranscript(ref, { archived: false }, ctl.signal)
+    const page = await props.adapter.readTranscript(ref, { archived: archived.value }, ctl.signal)
     if (!active || ctl.signal.aborted || !(await verified(ctl.signal))) return
     transcript.value = page
     if (!keep) {
@@ -120,7 +201,10 @@ async function refresh() {
     return
   }
   const ctl = (refreshScope = new AbortController())
-  const query = search.value.trim()
+  refreshing.value = true
+  const requested = catalogQuery.value
+  const queryStillCurrent = () =>
+    requested.search === catalogQuery.value.search && requested.archived === catalogQuery.value.archived
   try {
     if (!(await verified(ctl.signal))) return
     const env = await props.adapter.listEnvironments(ctl.signal)
@@ -130,7 +214,7 @@ async function refresh() {
     let data: EnvironmentCatalogResult[]
     try {
       data = await props.adapter.loadCatalog(
-        { search: query, archived: false },
+        requested,
         AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)]),
       )
     } catch (e) {
@@ -139,10 +223,47 @@ async function refresh() {
       catalogError = (e as Error).message || '会话目录暂不可用'
       data = [...allowed].map((target) => ({ target, kind: 'unavailable' }))
     }
-    if (!active || ctl.signal.aborted || query !== search.value.trim()) return
-    const pages = data.filter((result) =>
+    if (!active || ctl.signal.aborted || !queryStillCurrent()) return
+    let pages = data.filter((result) =>
       result.kind === 'ready' ? allowed.has(result.page.target) : allowed.has(result.target),
     )
+    // Read only the depth explicitly requested for each environment.
+    const pageFailures: string[] = []
+    const completedDepths = new Map<string, number>()
+    pages = await Promise.all(
+      pages.map(async (result): Promise<EnvironmentCatalogResult> => {
+        if (result.kind !== 'ready') return result
+        let page = result.page
+        const count = pageCounts.get(scopeKey(page)) ?? 1
+        let depth = 1
+        const seen = new Set<string>()
+        const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)])
+        try {
+          for (let i = 1; i < count && page.nextCursor; i++) {
+            const cursor = page.nextCursor
+            if (seen.has(cursor)) throw new Error('会话分页未推进')
+            seen.add(cursor)
+            const next = await props.adapter.readCatalogPage(page, requested, cursor, signal)
+            if (next.target !== page.target || next.epoch !== page.epoch || next.nextCursor === cursor)
+              throw new Error('会话分页已变化')
+            page = {
+              ...page,
+              rows: [...new Map([...next.rows, ...page.rows].map((row) => [row.id, row])).values()],
+              nextCursor: next.nextCursor,
+              loadedIds: [...new Set([...page.loadedIds, ...next.loadedIds])],
+              loadedComplete: page.loadedComplete && next.loadedComplete,
+            }
+            depth++
+          }
+        } catch (e) {
+          if (e instanceof ApiError && [401, 403].includes(e.status)) throw e
+          pageFailures.push(label(page.target) + '：历史目录暂不可用')
+        }
+        completedDepths.set(scopeKey(page), depth)
+        return { kind: 'ready', page }
+      }),
+    )
+    if (!active || ctl.signal.aborted || !queryStillCurrent()) return
     const scopes = new Map(
       pages.flatMap((r) =>
         r.kind === 'ready' ? [[r.page.target, { target: r.page.target, epoch: r.page.epoch }] as const] : [],
@@ -153,8 +274,8 @@ async function refresh() {
     const indexes = await Promise.allSettled(
       [...scopes.values()].map((scope) => props.adapter.readPendingIndex(scope, ctl.signal)),
     )
-    if (!active || ctl.signal.aborted || query !== search.value.trim() || !(await verified(ctl.signal)))
-      return
+    if (!active || ctl.signal.aborted || !queryStillCurrent() || !(await verified(ctl.signal))) return
+    if (!active || ctl.signal.aborted || !queryStillCurrent()) return
     environments.value = env
     environmentLoaded.value = true
     catalog.value = pages.filter(
@@ -163,6 +284,15 @@ async function refresh() {
         !versions.value ||
         versions.value[result.page.target]?.epoch === result.page.epoch,
     )
+    const live = new Set(catalog.value.flatMap((r) => (r.kind === 'ready' ? [scopeKey(r.page)] : [])))
+    pageCounts.clear()
+    for (const [key, depth] of completedDepths) if (live.has(key)) pageCounts.set(key, depth)
+    for (const row of refs.value)
+      inputTimes.set(sessionKey(row.target, row.epoch, row.threadId), inputTime(row))
+    for (const key of inputTimes.keys()) {
+      const [target, epoch] = JSON.parse(key) as [string, string, string]
+      if (!live.has(scopeKey({ target, epoch }))) inputTimes.delete(key)
+    }
     pending.value = [...scopes.values()].flatMap((scope, index) => {
       const version = versions.value?.[scope.target]
       if (versions.value && version?.epoch !== scope.epoch) return []
@@ -180,6 +310,7 @@ async function refresh() {
     })
     error.value = [
       catalogError,
+      ...pageFailures,
       indexes.some((result) => result.status === 'rejected') ? '部分待办暂不可用' : '',
     ]
       .filter(Boolean)
@@ -197,6 +328,7 @@ async function refresh() {
   } finally {
     if (refreshScope === ctl) {
       refreshScope = undefined
+      refreshing.value = false
       loading.value = false
       if (refreshAgain) {
         refreshAgain = false
@@ -222,6 +354,9 @@ function event(event: WorkspaceEvent) {
       transcript.value = null
     }
     pending.value = pending.value.filter((index) => event.versions[index.target]?.epoch === index.epoch)
+    catalog.value = catalog.value.filter(
+      (r) => r.kind !== 'ready' || event.versions[r.page.target]?.epoch === r.page.epoch,
+    )
   } else {
     versions.value = null
     pending.value = pending.value.map((index) => ({ ...index, complete: false }))
@@ -248,12 +383,43 @@ onBeforeUnmount(() => {
       <strong>Codex RC</strong><button class="outline" @click="emit('logout')">退出登录</button>
     </header>
     <div class="reader-columns">
-      <aside class="reader-list">
-        <form @submit.prevent="schedule">
+      <aside ref="list" class="reader-list">
+        <form @submit.prevent="submitSearch">
           <input v-model="search" aria-label="搜索会话" placeholder="搜索会话" /><button class="outline">
             搜索
           </button>
         </form>
+        <div class="reader-filters">
+          <select v-model="filter" aria-label="会话状态">
+            <option value="all">全部会话</option>
+            <option value="attention">待交互</option>
+            <option value="active">运行中</option>
+            <option value="idle">空闲</option>
+            <option value="unloaded">未加载</option>
+            <option value="attached">已连接</option>
+            <option value="error">异常</option>
+            <option value="source-cli">CLI</option>
+            <option value="source-other">其他来源</option>
+            <option value="archived">已归档</option>
+          </select>
+          <select v-model="view" aria-label="会话分组">
+            <option value="flat">不分组</option>
+            <option value="directory">按目录</option>
+          </select>
+          <select v-model="sort" aria-label="排序方式">
+            <option
+              v-for="option in SORT_OPTIONS.filter((o) => o.id !== 'manual')"
+              :key="option.id"
+              :value="option.id"
+            >
+              {{ option.label }}
+            </option>
+          </select>
+          <select v-if="adapter.environmentLabels" v-model="targetFilter" aria-label="运行环境">
+            <option value="">全部环境</option>
+            <option v-for="env in environments" :key="env.target" :value="env.target">{{ env.label }}</option>
+          </select>
+        </div>
         <p v-if="loading" role="status">正在加载会话…</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="environmentLoaded && !environments.length">尚未登记运行环境</p>
@@ -271,14 +437,38 @@ onBeforeUnmount(() => {
             没有匹配的会话
           </p>
         </div>
+        <template v-for="group in groups" :key="group.id">
+          <GroupHeader
+            v-if="view === 'directory'"
+            :label="(adapter.environmentLabels ? group.label + ' · ' : '') + (group.cwd || '未知目录')"
+            :path="group.cwd"
+            :count="group.rows.length"
+            :pending="group.rows.filter((r) => r.thread.needsAttention).length"
+            :collapsed="collapsed.has(group.id)"
+            :selected="group.rows.some((r) => current === r)"
+            :foldable="true"
+            @toggle="collapsed.has(group.id) ? collapsed.delete(group.id) : collapsed.add(group.id)"
+          />
+          <template v-if="view === 'flat' || !collapsed.has(group.id)">
+            <button
+              v-for="row in group.rows"
+              :key="sessionKey(row.target, row.epoch, row.threadId)"
+              class="outline reader-row"
+              :aria-pressed="current === row"
+              @click="open(row)"
+            >
+              {{ row.thread.title }}<small v-if="adapter.environmentLabels">{{ label(row.target) }}</small>
+            </button>
+          </template>
+        </template>
         <button
-          v-for="row in refs"
-          :key="sessionKey(row.target, row.epoch, row.threadId)"
+          v-for="page in pageable"
+          :key="scopeKey(page)"
           class="outline reader-row"
-          :aria-pressed="current === row"
-          @click="open(row)"
+          :disabled="refreshing"
+          @click="loadMore(page)"
         >
-          {{ row.thread.title }}<small v-if="adapter.environmentLabels">{{ label(row.target) }}</small>
+          加载更多会话<span v-if="adapter.environmentLabels"> · {{ label(page.target) }}</span>
         </button>
       </aside>
       <section class="reader-chat" aria-label="对话">
@@ -342,6 +532,15 @@ header {
   width: 100%;
   margin: 5px 0;
   text-align: left;
+}
+.reader-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.reader-filters select {
+  width: 100%;
+  min-width: 0;
 }
 .reader-chat {
   display: flex;

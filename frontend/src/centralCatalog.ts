@@ -1,46 +1,20 @@
-import { directoryPath, collapseKey } from './sessionGroups'
 import { sessionKey, type CentralRow, type CentralSchema } from './centralScope'
-import {
-  compareThreads,
-  compareGroups,
-  compareNames,
-  isAbnormal,
-  isOtherSource,
+import { filterAndSortRows, type CatalogPreference, type Filter, type SortMode } from './domain/catalog'
+export {
+  directoryKey,
+  sectionKey,
+  sections,
+  type Filter,
+  type ViewMode,
   type SortMode,
-} from './sessionSorting'
+} from './domain/catalog'
+export type Section = import('./domain/catalog').Section<CentralRow>
 type Group = CentralSchema<'CatalogGroup'>
-type Pref = { pins: string[]; manualOrder: string[]; seen: Record<string, string | null> }
-export type { SortMode } from './sessionSorting'
-export type ViewMode = 'flat' | 'directory'
-export type Filter =
-  | 'all'
-  | 'attention'
-  | 'archived'
-  | 'active'
-  | 'idle'
-  | 'unloaded'
-  | 'unread'
-  | 'pinned'
-  | 'attached'
-  | 'error'
-  | 'source-cli'
-  | 'source-other'
-export type Section = {
-  id: string
-  target: string
-  label: string
-  cwd: string
-  rows: CentralRow[]
-  attention: boolean
-}
-const dir = (r: CentralRow) => directoryPath(r.thread.cwd)
-export const directoryKey = (r: CentralRow) => JSON.stringify([r.target, dir(r)])
-export const sectionKey = (id: string) => collapseKey(id)
 export function listRows(
   groups: Group[],
   filter: Filter,
   selectedTarget: string,
-  pref: (r: CentralRow) => Pref,
+  pref: (r: CentralRow) => CatalogPreference,
   time: (r: CentralRow) => number,
   mode: SortMode,
 ): CentralRow[] {
@@ -53,84 +27,7 @@ export function listRows(
       loaded: g.page!.loadedIds.includes(thread.id) ? true : g.page!.loadedComplete ? false : null,
     })),
   )
-  const allowed = rows.filter((r) => {
-    if (selectedTarget && r.target !== selectedTarget) return false
-    if (filter === 'attention') return r.thread.needsAttention
-    if (filter === 'archived') return true
-    if (filter === 'active' || filter === 'idle') return r.thread.status === filter
-    if (filter === 'unloaded') return r.loaded === false
-    if (filter === 'pinned') return pref(r).pins.includes(r.thread.id)
-    if (filter === 'unread')
-      return !!r.thread.lastAgentVersion && pref(r).seen[r.thread.id] !== r.thread.lastAgentVersion
-    if (filter === 'attached') return r.thread.attached
-    if (filter === 'error') return isAbnormal(r.thread.status)
-    if (filter === 'source-cli') return r.thread.source === 'cli'
-    if (filter === 'source-other') return isOtherSource(r.thread.source)
-    return true
-  })
-  const rank = (r: CentralRow) => {
-    const i = pref(r).manualOrder.indexOf(r.thread.id)
-    return i < 0 ? Number.MAX_SAFE_INTEGER : i
-  }
-  return allowed.sort((a, b) => {
-    const pending = Number(b.thread.needsAttention) - Number(a.thread.needsAttention)
-    const pinned = Number(pref(b).pins.includes(b.thread.id)) - Number(pref(a).pins.includes(a.thread.id))
-    if (pending) return pending
-    if (!a.thread.needsAttention && pinned) return pinned
-    if (mode === 'manual' && selectedTarget && !a.thread.needsAttention) {
-      const manual = rank(a) - rank(b)
-      if (manual) return manual
-    }
-    return (
-      compareThreads(a, b, mode, (r) => r.thread, time) ||
-      compareNames(a.label, b.label) ||
-      a.thread.id.localeCompare(b.thread.id)
-    )
-  })
-}
-export function sections(
-  rows: CentralRow[],
-  view: ViewMode,
-  mode: SortMode,
-  time: (r: CentralRow) => number,
-): Section[] {
-  if (view === 'flat')
-    return rows.length
-      ? [
-          {
-            id: 'flat',
-            target: '',
-            label: '',
-            cwd: '',
-            rows,
-            attention: rows.some((r) => r.thread.needsAttention),
-          },
-        ]
-      : []
-  const grouped = new Map<string, Section>()
-  for (const row of rows) {
-    const id = directoryKey(row)
-    let group = grouped.get(id)
-    if (!group) {
-      group = { id, target: row.target, label: row.label, cwd: dir(row), rows: [], attention: false }
-      grouped.set(id, group)
-    }
-    group.rows.push(row)
-    group.attention ||= row.thread.needsAttention
-  }
-  return [...grouped.values()].sort(
-    (a, b) =>
-      Number(b.attention) - Number(a.attention) ||
-      compareGroups(
-        { path: a.cwd, items: a.rows },
-        { path: b.cwd, items: b.rows },
-        mode,
-        (r) => r.thread,
-        time,
-      ) ||
-      compareNames(a.label, b.label) ||
-      a.id.localeCompare(b.id),
-  )
+  return filterAndSortRows(rows, filter, selectedTarget, pref, time, mode)
 }
 export function sampleOrder(
   groups: Group[],

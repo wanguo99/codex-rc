@@ -54,6 +54,12 @@ try {
     })
     const a = row(mode === 'local' ? 'a' : 'shared', '项目 A')
     const b = row(mode === 'local' ? 'b' : 'shared', '项目 B', true)
+    const older = {
+      ...row('older-id', '历史项目'),
+      cwd: '/fixture/archive',
+      status: 'notLoaded',
+      attached: false,
+    }
     const state = { connected: true, revision: 1, epoch: 'local-epoch', restricted: false, threads: [a, b] }
     const targets = ['east', 'west'].map((id) => ({
       id,
@@ -126,10 +132,10 @@ try {
       } else if (mode === 'local' && path === api + '/state') json = state
       else if (mode === 'local' && path === api + '/threads')
         json = {
-          threads: [a, b].filter(
+          threads: (url.searchParams.get('cursor') === 'older' ? [older] : [a, b]).filter(
             (r) => !url.searchParams.get('search') || r.title.includes(url.searchParams.get('search')),
           ),
-          nextCursor: null,
+          nextCursor: !url.searchParams.get('cursor') && !url.searchParams.get('search') ? 'older' : null,
         }
       else if (mode === 'central' && path === api + '/targets') json = { items: targets }
       else if (mode === 'central' && path === api + '/threads') {
@@ -149,6 +155,16 @@ try {
               ),
             },
           })),
+        }
+      } else if (mode === 'central' && path === api + '/targets/west/threads') {
+        assert.equal(url.searchParams.get('cursor'), 'older')
+        json = {
+          targetId: 'west',
+          epoch: versions.west.epoch,
+          loadedIds: [],
+          loadedComplete: true,
+          nextCursor: null,
+          threads: [older],
         }
       } else if (mode === 'central' && /\/pending$/.test(path)) {
         const target = path.split('/')[4]
@@ -197,6 +213,36 @@ try {
     await page.getByLabel('用户名', { exact: true }).fill('fixture')
     await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture')
     await page.getByRole('button', { name: '登录', exact: true }).click()
+    await page.getByRole('button', { name: /项目 A/ }).waitFor()
+    assert.equal(
+      await page
+        .locator('.reader-row')
+        .first()
+        .innerText()
+        .then((v) => v.split('\n')[0]),
+      '项目 B',
+    )
+    await page.getByLabel('会话状态').selectOption('attention')
+    await page.getByRole('button', { name: /项目 A/ }).waitFor({ state: 'detached' })
+    await page.getByLabel('会话状态').selectOption('all')
+    await page.getByLabel('会话分组').selectOption('directory')
+    await page.locator('.folder-header').first().waitFor()
+    assert.equal(await page.locator('.folder-header').count(), mode === 'central' ? 2 : 1)
+    await page.locator('.folder-header button').first().click()
+    await page.getByRole('button', { name: /项目 B/ }).waitFor({ state: 'detached' })
+    await page.locator('.folder-header button').first().click()
+    await page.getByLabel('会话分组').selectOption('flat')
+    await page.getByRole('button', { name: /加载更多会话/ }).click()
+    await page.getByRole('button', { name: /历史项目/ }).waitFor()
+    await page.getByLabel('会话状态').selectOption('unloaded')
+    await page.getByRole('button', { name: /项目 A/ }).waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: /历史项目/ }).waitFor()
+    await page.getByLabel('会话状态').selectOption('all')
+    await page.setViewportSize({ width: 390, height: 800 })
+    await page.getByLabel('会话分组').selectOption('directory')
+    await page.locator('.folder-header').first().waitFor()
+    await page.getByLabel('会话分组').selectOption('flat')
+    await page.setViewportSize({ width: 1280, height: 800 })
     await page.getByRole('button', { name: /项目 A/ }).click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
     await page.getByRole('button', { name: /项目 B/ }).click()

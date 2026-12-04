@@ -3,7 +3,7 @@ import { normalizeState, normalizeThread, normalizeHistoryPage } from '../types'
 import type { components } from '../generated-api'
 import { parseVersions, subscribeEvents } from './events'
 import type { WorkspaceReader, AuthState, LoginInput, PendingSummary, WorkspaceEvent } from './ports'
-import type { CatalogQuery } from '../domain/environment'
+import type { CatalogQuery, CatalogPage } from '../domain/environment'
 import type { EnvironmentScope, SessionRef, IdentityContext } from '../domain/scope'
 import type { HistoryPage } from '../domain/session'
 
@@ -103,6 +103,29 @@ export class LocalAdapter implements WorkspaceReader {
         },
       },
     ]
+  }
+  async readCatalogPage(
+    scope: EnvironmentScope,
+    query: CatalogQuery,
+    cursor: string,
+    signal: AbortSignal,
+  ): Promise<CatalogPage> {
+    check(scope)
+    const params = new URLSearchParams({
+      kind: query.archived ? 'archived' : 'catalog',
+      search: query.search,
+      cursor,
+    })
+    const page = await get<Schema<'SavedPage'>>('/threads?' + params, signal)
+    const state = await this.state(signal)
+    if (!state.connected || state.epoch !== scope.epoch) throw new Error('会话连接已变化。')
+    return {
+      ...scope,
+      rows: page.threads.map(normalizeThread),
+      nextCursor: page.nextCursor ?? null,
+      loadedIds: state.threads.map((t) => t.id),
+      loadedComplete: true,
+    }
   }
   async readTranscript(
     ref: SessionRef,
