@@ -140,3 +140,6 @@
 | 日期 | 子任务与状态 | 证据、发布与回退点 | 下一步 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 设计与排期已编制，实施待开始 | 源码基线 `d24e834`，现网发布依据见[共享登录交接](frontend-unification-progress.md)。原有专项测试与候选记录仅作对照。 | 0.1 先复用两用户和 shared-login 夹具，补齐同一用例中的两个模拟上游及投递计数。 |
+| 2026-12-05 | 0.1 已验收 | [组合入口基线](../tests/test_combined_isolation.py)通过实际 ASGI 登录、开户、首次改密、目录、消息、WSS、手工审批与重试。两个用户各有一个模拟上游，原始 threadId 和请求 ID 相同；两侧答复计数分别为 1 和 0。无目标新用户访问时创建的上游连接为 0，未绑定管理员仅有开户权限和自己的目录。全量 Python 213 项、Ruff 检查和格式校验通过。仅增加测试，7002 运行构建仍为 `a3ab2c9`。 | 0.2 实例互斥、诊断与 combined 发布回退。 |
+
+0.1 可单独运行 `PYTHONPATH=backend:tests .venv/bin/python -B -m unittest test_combined_isolation`。沿用 [U7 的 Local 截图对照与短时负载数据](frontend-unification-progress.md#u73-性能和可维护性对照2026-12-05)，视觉基准为用户确认的 `6fdc465`。本次两个上游使用独立的内存协议传输，Unix Socket 帧和连接生命周期另由 [传输测试](../tests/test_transport.py)覆盖。物理 Socket 别名、跨模式同一原生请求认领、真实推送投递与长稳将在对应阶段验收。

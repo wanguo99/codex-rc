@@ -24,7 +24,7 @@ CENTRAL = "synthetic-central-combined-password"
 USERNAME = "fixture-admin"
 
 
-class CombinedTests(unittest.TestCase):
+class CombinedFixture(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -59,6 +59,8 @@ class CombinedTests(unittest.TestCase):
             TestClient(create_combined_app(self.local, self.central, local_owner_id=owner), base_url=ORIGIN)
         )
 
+
+class CombinedTests(CombinedFixture):
     def test_public_entry_points_and_scope_metadata(self):
         client = self.client()
         self.assertEqual(client.get("/api/deployment").json()["modes"], ["local", "central"])
