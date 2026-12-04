@@ -379,3 +379,4 @@ Central 统一预览通过独立加载的管理面板承载运行环境、可信
 
 - `7002` 首页直接显示 Central 登录。登录后的会话列表顶部、手机聊天页和账户菜单提供模式切换。进入尚未登录的 Local 时显示原 Local 登录，也可返回 Central。
 - 合成 HTTPS 验收覆盖首页无模式选项、默认 Central 工作台、Local 独立登录、桌面和 320px 手机双向切换、从 Local 聊天返回 Central，以及返回已登录模式时复用原登录。Chromium、Firefox、WebKit 均通过。两种单模式的 Chromium 完整回归、领域测试、TypeScript、Prettier 及生产构建通过。
+- 前端 `7530b71f108b` 已静态发布到 `7002`。回环、LAN、FRP 均通过可信 HTTPS、两套 API 就绪和未认证 HTTP/WSS 拒绝验证。LAN 与 FRP 浏览器均验证了 Central 固定登录页。前端回退快照为 `dist-before-7530b71f108b`，RC 和 FRPC 进程在切换期间持续运行。
