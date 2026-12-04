@@ -272,7 +272,7 @@ function connectionRestored() {
 const environmentLoaded = ref(false)
 const error = ref('')
 const reader = useTranscriptReader(props.adapter, archived, verified, expire, forgetForbidden, markSeen)
-const { selected, transcript, chat, error: transcriptError, busy: transcriptBusy } = reader
+const { selected, transcript, chat, content, error: transcriptError, busy: transcriptBusy } = reader
 const detailRef = ref<SessionRef | null>(null)
 const historySearchRef = ref<SessionRef | null>(null)
 const messageSearchOpen = ref(false)
@@ -2318,12 +2318,13 @@ onBeforeUnmount(() => {
           <div
             ref="chat"
             class="transcript"
+            :class="{ 'follow-latest': reader.following.value }"
             role="region"
             aria-label="会话消息"
             tabindex="0"
             @scroll.passive="reader.scroll"
           >
-            <div class="transcript-content">
+            <div ref="content" class="transcript-content">
               <p v-if="transcriptError" class="error" role="alert">{{ transcriptError }}</p>
               <button
                 v-if="transcript?.nextCursor"

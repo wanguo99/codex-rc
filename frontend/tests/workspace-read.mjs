@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
+import { assertStableLongDraft } from './composer-geometry.mjs'
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
 const server = createServer(async (req, res) => {
@@ -1253,7 +1254,16 @@ try {
     assert.equal(await composer.inputValue(), '历史输入 A')
     await composer.press('ArrowDown')
     assert.equal(await composer.inputValue(), '测试草稿 A')
+    await page.getByRole('button', { name: '当前会话更多操作', exact: true }).click()
+    await menu.getByRole('button', { name: '快捷动作', exact: true }).click()
+    await shortcuts.getByLabel('筛选快捷动作').fill('最新消息')
+    await shortcuts.getByRole('button', { name: /回到最新消息/ }).click()
+    await shortcuts.waitFor({ state: 'detached' })
     await page.setViewportSize({ width: 390, height: 800 })
+    await page.waitForFunction(() => {
+      const pane = document.querySelector('.transcript')
+      return pane && pane.scrollHeight - pane.clientHeight - pane.scrollTop < 40
+    })
     if (process.env.CODEX_RC_SCREENSHOT_DIR)
       await page.screenshot({ path: resolve(process.env.CODEX_RC_SCREENSHOT_DIR, 'central-mobile.png') })
     await page.getByRole('button', { name: '上一条历史输入', exact: true }).click()
@@ -1271,20 +1281,8 @@ try {
         editorBounds.x + editorBounds.width <= 320 &&
         editorBounds.y + editorBounds.height <= 460,
     )
-    const chatGeometry = () =>
-      page.locator('.transcript').evaluate(({ clientHeight, scrollTop }) => ({ clientHeight, scrollTop }))
-    const settleLayout = () =>
-      page.evaluate(
-        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-      )
-    await composer.fill('合成长草稿，检查窄屏滚动稳定性。\n'.repeat(80))
-    await composer.press('End')
-    await settleLayout()
-    const stable = await chatGeometry()
-    await composer.press('x')
-    await settleLayout()
-    assert.deepEqual(await chatGeometry(), stable)
-    await composer.fill('测试草稿 A')
+    await assertStableLongDraft(page, '.transcript')
+    assert.equal(await composer.inputValue(), '测试草稿 A')
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.locator('.thread-row').filter({ hasText: '项目 B' }).click()
     await page.getByText('项目 B 最近消息', { exact: true }).waitFor()

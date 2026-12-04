@@ -1,4 +1,4 @@
-import { nextTick, onBeforeUnmount, ref, type Ref } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import type { WorkspaceReader } from '../adapters/ports'
 import type { SessionRef } from '../domain/scope'
 import { sessionKey } from '../domain/scope'
@@ -20,12 +20,15 @@ export function useTranscriptReader(
   const selected = ref<SessionRef | null>(null)
   const transcript = ref<HistoryPage | null>(null)
   const chat = ref<HTMLElement | null>(null)
+  const content = ref<HTMLElement | null>(null)
   const error = ref('')
   const busy = ref(false)
   const following = ref(true)
   let request: AbortController | undefined
   let lifetime = new AbortController()
   let previousTop = 0
+  let previousWidth = 0
+  let previousHeight = 0
   let adjusting = false
 
   function reset() {
@@ -40,8 +43,34 @@ export function useTranscriptReader(
     error.value = ''
     previousTop = 0
   }
+  function rememberGeometry(viewport: HTMLElement) {
+    previousTop = viewport.scrollTop
+    previousWidth = viewport.clientWidth
+    previousHeight = viewport.clientHeight
+  }
+  function pinTail(viewport: HTMLElement) {
+    viewport.scrollTop = viewport.scrollHeight
+    rememberGeometry(viewport)
+  }
   const atLatest = () =>
     !chat.value || chat.value.scrollHeight - chat.value.clientHeight - chat.value.scrollTop < 40
+  // Preserve the tail when the viewport narrows or the editor changes height.
+  // History pagination and intentionally scrolled-away readers keep their anchor.
+  watch(
+    [chat, content],
+    ([viewport, messages], _previous, cleanup) => {
+      if (!viewport || !messages) return
+      const observer = new ResizeObserver(() => {
+        if (adjusting) return
+        if (following.value) pinTail(viewport)
+        else rememberGeometry(viewport)
+      })
+      observer.observe(viewport)
+      observer.observe(messages)
+      cleanup(() => observer.disconnect())
+    },
+    { flush: 'post' },
+  )
   function current(ref: SessionRef, signal: AbortSignal) {
     return !signal.aborted && !!selected.value && key(selected.value) === key(ref)
   }
@@ -97,7 +126,7 @@ export function useTranscriptReader(
         await nextTick()
         if (current(ref, signal) && element && chat.value === element) {
           element.scrollTop = kind === 'older' ? top + element.scrollHeight - height : element.scrollHeight
-          previousTop = element.scrollTop
+          rememberGeometry(element)
         }
       } finally {
         if (element) element.style.overflowAnchor = priorAnchor
@@ -118,11 +147,19 @@ export function useTranscriptReader(
     if (selected.value) void load(selected.value, 'older')
   }
   function scroll() {
-    if (!chat.value || adjusting) return
-    const top = chat.value.scrollTop
+    const viewport = chat.value
+    if (!viewport || adjusting) return
+    if (
+      following.value &&
+      (viewport.clientWidth !== previousWidth || viewport.clientHeight !== previousHeight)
+    ) {
+      pinTail(viewport)
+      return
+    }
+    const up = viewport.scrollTop < previousTop
     following.value = atLatest()
-    if (!following.value && top < previousTop && top < 40) older()
-    previousTop = top
+    if (!following.value && up && viewport.scrollTop < 40) older()
+    rememberGeometry(viewport)
   }
   async function scopedRead<T>(
     ref: SessionRef,
@@ -143,5 +180,18 @@ export function useTranscriptReader(
     return result
   }
   onBeforeUnmount(reset)
-  return { selected, transcript, chat, error, busy, following, load, reset, older, scroll, scopedRead }
+  return {
+    selected,
+    transcript,
+    chat,
+    content,
+    error,
+    busy,
+    following,
+    load,
+    reset,
+    older,
+    scroll,
+    scopedRead,
+  }
 }
