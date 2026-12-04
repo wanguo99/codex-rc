@@ -75,7 +75,7 @@ def _encode(key: str, value, kind: str, directory: Path) -> str:
     return _path(value, directory) if kind == "path" else value
 
 
-def read_config_file(path: Path, explicit_mode: str | None = None):
+def read_config_file(path: Path, explicit_mode: str | None = None, *, combined=False):
     """Parse a single profile without changing the environment or accessing state."""
     path = path.expanduser().absolute()
     try:
@@ -91,7 +91,10 @@ def read_config_file(path: Path, explicit_mode: str | None = None):
         raise ValueError("Configuration mode must be local or central.")
     if explicit_mode is not None and explicit_mode != configured_mode:
         raise ValueError("Conflicting deployment mode configuration.")
-    mode = resolve_mode(explicit_mode or configured_mode)
+    environment_mode = os.environ.get("CODEX_RC_MODE")
+    if combined and environment_mode == "combined":
+        environment_mode = configured_mode
+    mode = resolve_mode(explicit_mode or configured_mode, environment_mode)
     fields = COMMON | (LOCAL if mode == "local" else CENTRAL)
     if any(key not in fields for key in data):
         raise ValueError(f"Unknown or unsupported configuration field for {mode} mode.")
@@ -104,12 +107,12 @@ def read_config_file(path: Path, explicit_mode: str | None = None):
 
 
 @contextmanager
-def configuration_environment(path: Path | None, explicit_mode: str | None):
+def configuration_environment(path: Path | None, explicit_mode: str | None, *, combined=False):
     """Existing explicit environment variables override file values, not mode."""
     if path is None:
         yield resolve_mode(explicit_mode)
         return
-    mode, values = read_config_file(path, explicit_mode)
+    mode, values = read_config_file(path, explicit_mode, combined=combined)
     added = {key: value for key, value in values.items() if key not in os.environ}
     os.environ.update(added)
     try:

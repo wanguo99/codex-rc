@@ -143,3 +143,7 @@
 | 2026-12-05 | 0.1 已验收 | [组合入口基线](../tests/test_combined_isolation.py)通过实际 ASGI 登录、开户、首次改密、目录、消息、WSS、手工审批与重试。两个用户各有一个模拟上游，原始 threadId 和请求 ID 相同；两侧答复计数分别为 1 和 0。无目标新用户访问时创建的上游连接为 0，未绑定管理员仅有开户权限和自己的目录。全量 Python 213 项、Ruff 检查和格式校验通过。仅增加测试，7002 运行构建仍为 `a3ab2c9`。 | 0.2 实例互斥、诊断与 combined 发布回退。 |
 
 0.1 可单独运行 `PYTHONPATH=backend:tests .venv/bin/python -B -m unittest test_combined_isolation`。沿用 [U7 的 Local 截图对照与短时负载数据](frontend-unification-progress.md#u73-性能和可维护性对照2026-12-05)，视觉基准为用户确认的 `6fdc465`。本次两个上游使用独立的内存协议传输，Unix Socket 帧和连接生命周期另由 [传输测试](../tests/test_transport.py)覆盖。物理 Socket 别名、跨模式同一原生请求认领、真实推送投递与长稳将在对应阶段验收。
+
+| 日期 | 子任务与状态 | 证据、发布与回退点 | 下一步 |
+| --- | --- | --- | --- |
+| 2026-12-05 | 0.2 开发与隔离验收通过 | 三种启动模式在打开数据库前取得私有目录锁，HTTPS 先绑定全部地址。[管理测试](../tests/test_combined_management.py)在临时 Home 验证独立注册、双库备份、升级、失败后的指针恢复及回退，systemd 调用使用替身。[进程演练](../scripts/verify-dual-mode.py)启动真实 HTTPS 与模拟 Unix Socket，验证新旧 combined 构建及两套独立模式、双 readiness、同数据不同端口冲突、旧版监听冲突。冲突时 submitting 保留；诊断中 awaiting_confirmation 保留；真正接手后遗留操作进入 unknown。独立登录与共享登录各用自己的浏览器 Cookie 容器，修正早期混用所致的回退断言失败后通过。全量后端 216 项及 Ruff 通过。基于 `a3ab2c9` 的现网回退路径已在隔离目录验证。 | 先更新当前账号 7002 并复核，再处理 5.1 弱网退出。 |

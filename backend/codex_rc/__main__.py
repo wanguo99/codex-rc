@@ -8,6 +8,7 @@ from uuid import UUID
 
 import uvicorn
 
+from .instance import instance_locks
 from .config import Config
 from .config_file import configuration_environment
 from .web import create_app
@@ -48,19 +49,25 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.mode == "combined":
-            from .combined import load_profiles, create_combined_app, check_local_owner
+            from .combined import load_profiles, create_combined_app, check_local_owner, CombinedProfile
 
-            if args.config is None or args.central_config is None:
-                raise ValueError("Combined deployment requires --config (Local) and --central-config.")
-            local, central = load_profiles(args.config, args.central_config)
-            owner_id = str(args.local_owner_user_id) if args.local_owner_user_id else None
+            if args.config is None:
+                raise ValueError("Combined deployment requires --config.")
+            if args.central_config is None:
+                if args.local_owner_user_id:
+                    raise ValueError("Specify the Local owner in the combined profile.")
+                profile = CombinedProfile.read(args.config)
+            else:
+                profile = CombinedProfile(args.config, args.central_config, args.local_owner_user_id)
+            local, central = load_profiles(profile.local, profile.central)
+            owner_id = str(profile.owner) if profile.owner else None
             if args.check:
                 check_local_owner(central, owner_id)
                 check_tls(local, "combined")
             else:
                 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-                app = create_combined_app(local, central, local_owner_id=owner_id)
-                serve_https(local, app, server_options(local))
+                with instance_locks(local.session_db, central.database):
+                    serve_https(local, lambda: create_combined_app(local, central, local_owner_id=owner_id))
         else:
             if args.central_config is not None:
                 raise ValueError("--central-config requires --mode combined.")
@@ -84,19 +91,19 @@ def serve(mode, *, check=False):
     if check:
         check_tls(config, mode)
         return
-    options = server_options(config)
-    if mode == "central":
-        serve_https(config, create_central_app(config, require_bootstrap=True), options)
-    elif config.auth_mode == "ssh":
-        if config.ssh_web_socket is None:
-            raise ValueError("SSH-only mode requires a private Unix Web socket.")
-        with private_web_listener(config.ssh_web_socket) as listener:
-            app = create_app(config, ssh_listener=listener)
-            uvicorn.Server(uvicorn.Config(app, http=SameUserHTTPProtocol, **options)).run(
-                sockets=[listener.sock]
-            )
-    else:
-        serve_https(config, create_app(config), options)
+    with instance_locks(config.database if mode == "central" else config.session_db):
+        if mode == "central":
+            serve_https(config, lambda: create_central_app(config, require_bootstrap=True))
+        elif config.auth_mode == "ssh":
+            if config.ssh_web_socket is None:
+                raise ValueError("SSH-only mode requires a private Unix Web socket.")
+            with private_web_listener(config.ssh_web_socket) as listener:
+                app = create_app(config, ssh_listener=listener)
+                uvicorn.Server(uvicorn.Config(app, http=SameUserHTTPProtocol, **server_options(config))).run(
+                    sockets=[listener.sock]
+                )
+        else:
+            serve_https(config, lambda: create_app(config))
 
 
 def check_tls(config, mode):
@@ -119,16 +126,15 @@ def server_options(config):
     )
 
 
-def serve_https(config, app, options):
-    if config.lan_host:
-        # Keep FRP's loopback endpoint and expose only the explicitly chosen
-        # LAN address, with the same authentication, TLS and application state.
-        with tcp_listeners((config.host, config.lan_host), config.port, options["backlog"]) as listeners:
-            for listener in listeners:
-                logging.info("Codex RC HTTPS listening on %s:%d", *listener.getsockname())
-            uvicorn.Server(uvicorn.Config(app, **options)).run(sockets=listeners)
-    else:
-        uvicorn.run(app, host=config.host, port=config.port, **options)
+def serve_https(config, app_factory):
+    options = server_options(config)
+    hosts = (config.host, config.lan_host) if config.lan_host else (config.host,)
+    # A legacy release may own the port without holding an instance lock.
+    with tcp_listeners(hosts, config.port, options["backlog"]) as listeners:
+        app = app_factory()
+        for listener in listeners:
+            logging.info("Codex RC HTTPS listening on %s:%d", *listener.getsockname())
+        uvicorn.Server(uvicorn.Config(app, **options)).run(sockets=listeners)
 
 
 if __name__ == "__main__":

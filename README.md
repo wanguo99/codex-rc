@@ -140,6 +140,28 @@ codex-rc serve --mode combined --config local.toml --central-config central.toml
 
 systemd 用户服务可将第二条命令用作启动入口。将同一份配置和数据库用于共享部署之前，先停止使用它的旧单模式 RC 服务。FRPC 将一条 TCP 映射指向共享 HTTPS 入口的回环端口。Central 的工作台和浏览器通知使用 `/central/`，Local 链接为 `/?mode=local`。从旧 Central 端口迁移后，如需浏览器推送，在新入口重新开启。当前发布、回退点及隔离候选构建见[阶段验证](docs/frontend-unification-progress.md)。
 
+### 管理共享入口的发布
+
+新装共享入口可使用独立的 systemd 用户单元 `codex-rc-combined.service`。先按两种模式的步骤初始化私有配置、Web 账号和 TLS。在 `$XDG_CONFIG_HOME/codex-rc/combined.toml`（默认 `~/.config/codex-rc/combined.toml`）引用两个配置文件，设置为当前用户所有、权限 `0600`。相对路径基于这个文件的目录。用已核实的账号 UUID 替换示例最后一行的占位值；分开登录的部署可以省略这一行。
+
+```toml
+local = "shared-local.toml"
+central = "shared-central.toml"
+local_owner_user_id = "<已核实的 Central 账号 UUID>"
+```
+
+```sh
+codex-rc install --mode combined
+codex-rc start --mode combined
+codex-rc doctor --mode combined
+codex-rc update --mode combined
+codex-rc rollback --mode combined
+```
+
+更新前按两个配置中的数据目录分别备份。运行中的共享入口切换发布后检查 Local 与 Central 两个 readiness；失败时恢复之前的发布和回退指针，再检查服务。Local readiness 依赖已配置的 Codex Socket 可用。诊断只读检查绑定、TLS、Central 数据库、凭据库密钥和两个 HTTP 探针。
+
+已有自定义 combined 单元的首次升级沿用原单元及显式双配置启动参数。先确认所有使用这两份私有状态的旧 RC 实例和监听地址，构建候选并备份，再由原单元串行停止旧 RC、启动候选。不同端口上的旧版本可能仍在使用同一目录，升级前也需完成交接。升级后的三种启动模式在建库与操作恢复之前持有状态目录锁，HTTPS 先占用所有配置端口。隔离演练可运行 `scripts/verify-dual-mode.py --local-release . --central-release . --combined`，需使用已构建的工作树及项目 Python 环境。
+
 ## 中心模式（开发预览）
 
 个人工作区、手动添加 SSH 环境、连接验证与会话隔离的目标规格见[账户与运行环境设计](docs/central-account-environments.md)。

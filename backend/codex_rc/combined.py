@@ -2,7 +2,11 @@
 
 from contextlib import AsyncExitStack, asynccontextmanager
 from contextlib import closing
+from dataclasses import dataclass
+from pathlib import Path
 import sqlite3
+import tomllib
+from uuid import UUID
 
 from fastapi import FastAPI
 
@@ -13,6 +17,35 @@ from .central.web import COOKIE as CENTRAL_COOKIE, create_central_app
 from .config import Config
 from .config_file import configuration_environment
 from .web import COOKIE as LOCAL_COOKIE, create_app
+
+
+@dataclass(frozen=True)
+class CombinedProfile:
+    local: Path
+    central: Path
+    owner: UUID | None
+
+    @classmethod
+    def read(cls, path: Path):
+        # This file selects the Web identity allowed to access the Linux account.
+        private_file(path)
+        with path.open("rb") as stream:
+            data = tomllib.load(stream)
+        if not {"local", "central"} <= data.keys() <= {"local", "central", "local_owner_user_id"}:
+            raise ValueError(
+                "Combined profile requires local and central TOML paths and an optional Local owner ID."
+            )
+        for name in ("local", "central"):
+            if not isinstance(data[name], str) or not data[name].strip():
+                raise ValueError("Invalid combined profile path.")
+        owner = data.get("local_owner_user_id")
+        if owner is not None and not isinstance(owner, str):
+            raise ValueError("Invalid Local owner ID.")
+        return cls(
+            path.parent / data["local"],
+            path.parent / data["central"],
+            UUID(owner) if owner is not None else None,
+        )
 
 
 class SharedLogin:
@@ -56,9 +89,9 @@ def check_local_owner(config: CentralConfig, user_id: str | None):
 
 
 def load_profiles(local_path, central_path):
-    with configuration_environment(local_path, "local"):
+    with configuration_environment(local_path, "local", combined=True):
         local = Config.from_env()
-    with configuration_environment(central_path, "central"):
+    with configuration_environment(central_path, "central", combined=True):
         central = CentralConfig.from_env()
     if local.auth_mode == "ssh":
         raise ValueError("Combined HTTPS requires a Local Web account or token.")

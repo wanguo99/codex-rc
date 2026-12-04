@@ -27,9 +27,25 @@ UNIT = "codex-rc.service"
 
 
 def unit_name(mode="local"):
-    if mode not in {"local", "central"}:
+    names = {"local": UNIT, "central": "codex-rc-central.service", "combined": "codex-rc-combined.service"}
+    if mode not in names:
         raise ValueError("Unsupported deployment mode.")
-    return UNIT if mode == "local" else "codex-rc-central.service"
+    return names[mode]
+
+
+def combined_profile_path() -> Path:
+    return (
+        Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")).absolute() / "codex-rc/combined.toml"
+    )
+
+
+def combined_configs():
+    from .combined import CombinedProfile, check_local_owner, load_profiles
+
+    profile = CombinedProfile.read(combined_profile_path())
+    local, central = load_profiles(profile.local, profile.central)
+    check_local_owner(central, str(profile.owner) if profile.owner else None)
+    return local, central
 
 
 def mode_config(mode):
@@ -79,6 +95,15 @@ def unit_text(root: Path, release: Path | None = None, mode="local") -> str:
     working_directory = str(current).replace("%", "%%")
     unit_name(mode)
     env_file = "%h/.config/codex-rc/" + ("central/service.env" if mode == "central" else "service.env")
+    if mode == "combined":
+        profile = combined_profile_path()
+        if any(char in str(profile) for char in "\n\r\x00"):
+            raise ValueError("Combined profile must have a single-line path.")
+        startup = " --config " + quote(str(profile).replace("$", "$$"))
+        environment = "Environment=CODEX_RC_MODE=combined\n"
+    else:
+        startup = ""
+        environment = f"Environment=CODEX_RC_MODE={mode}\nEnvironmentFile=-{env_file}\n"
     return f"""[Unit]
 Description=Codex RC remote session companion
 After=network-online.target
@@ -87,9 +112,7 @@ After=network-online.target
 Type=simple
 WorkingDirectory={working_directory}
 Environment={quote("PYTHONPATH=" + str(current / "backend"))}
-Environment=CODEX_RC_MODE={mode}
-EnvironmentFile=-{env_file}
-ExecStart={quote(current / ".venv/bin/python")} -m codex_rc --mode {mode}
+{environment}ExecStart={quote(current / ".venv/bin/python")} -m codex_rc --mode {mode}{startup}
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=15
@@ -138,9 +161,12 @@ def atomic_link(path: Path, target: Path):
     os.replace(temp, path)
 
 
-def probe(endpoint="live", mode="local") -> bool:
+def probe(endpoint="live", mode="local", cfg=None) -> bool:
     try:
-        cfg = mode_config(mode)
+        if mode == "combined":
+            local, central = combined_configs()
+            return probe(endpoint, "local", local) and probe(endpoint, "central", central)
+        cfg = cfg or mode_config(mode)
         ctx = ssl.create_default_context(cafile=str(cfg.tls_cert))
         if mode == "local" and cfg.auth_mode == "ssh":
             import httpx
@@ -170,30 +196,69 @@ def probe(endpoint="live", mode="local") -> bool:
 def wait_live(seconds=20, mode="local"):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
-        if probe(mode=mode):
+        if probe("ready" if mode == "combined" else "live", mode=mode):
             return True
         time.sleep(0.5)
     return False
 
 
+def activate_release(root, release, mode, running):
+    current = root / "current"
+    previous = root / "previous"
+    rollback_point = previous.readlink() if previous.is_symlink() else None
+    old = switch(root, release)
+    if not running:
+        return
+    try:
+        systemctl("restart", unit_name(mode))
+        if not wait_live(mode=mode):
+            raise RuntimeError("Service failed the release health check.")
+    except (OSError, subprocess.CalledProcessError, RuntimeError):
+        if old is None:
+            raise
+        atomic_link(current, old)
+        if rollback_point is None:
+            previous.unlink(missing_ok=True)
+        else:
+            atomic_link(previous, rollback_point)
+        systemctl("restart", unit_name(mode))
+        if not wait_live(mode=mode):
+            raise RuntimeError("Restored release also failed the health check.") from None
+        raise RuntimeError(
+            "Release health check failed; restored and verified the previous service."
+        ) from None
+
+
 def backup_database(mode="local"):
+    if mode == "combined":
+        from .central.backup import backup_central
+
+        local, central = combined_configs()
+        backup_central(central.database.parent)
+        return backup_local(local.session_db)
     if mode == "central":
         from .central.backup import backup_central
 
         return backup_central()
 
     private = Path(os.environ.get("CODEX_RC_CONFIG_DIR", Path.home() / ".config/codex-rc")).expanduser()
-    src = private / "remember-sessions.sqlite3"
+    return backup_local(private / "remember-sessions.sqlite3")
+
+
+def backup_local(src: Path):
     if not src.is_file():
         return
     if src.is_symlink() or src.stat().st_mode & 0o077:
         raise ValueError("Database is not a private regular file.")
-    backups = private / "backups"
+    backups = src.parent / "backups"
     backups.mkdir(mode=0o700, exist_ok=True)
     dest = backups / ("state-" + str(time.time_ns()) + ".sqlite3")
     fd = os.open(dest, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     os.close(fd)
-    with closing(sqlite3.connect(src)) as source, closing(sqlite3.connect(dest)) as target:
+    with (
+        closing(sqlite3.connect(src.absolute().as_uri() + "?mode=ro", uri=True)) as source,
+        closing(sqlite3.connect(dest)) as target,
+    ):
         source.backup(target)
     for old in sorted(backups.glob("state-*.sqlite3"), reverse=True)[5:]:
         if old.is_file() and not old.is_symlink():
@@ -273,19 +338,12 @@ def install(source: Path, dry_run=False, build_only=False, mode="local"):
             backup_database(mode)
     else:
         backup_database(mode)
-    old = switch(root, release)
     tmp = unit.with_suffix(".service.new")
     tmp.write_text(unit_text(root, mode=mode))
     os.replace(tmp, unit)
     systemctl("daemon-reload")
     systemctl("enable", unit_id)
-    if was_active:
-        systemctl("restart", unit_id)
-        if not wait_live(mode=mode):
-            if old:
-                switch(root, old)
-                systemctl("restart", unit_id)
-            raise RuntimeError("New service did not become live; previous release restored where available.")
+    activate_release(root, release, mode, was_active)
     bin_dir = Path.home() / ".local/bin"
     bin_dir.mkdir(exist_ok=True, parents=True)
     command = bin_dir / "codex-rc"
@@ -312,6 +370,21 @@ def managed_unit(mode="local") -> Path:
 
 def doctor(mode="local"):
     print("Codex RC", __version__, mode)
+    if mode == "combined":
+        from .__main__ import check_tls
+        from .central.backup import inspect_database, verify_vault_key
+
+        local, central = combined_configs()
+        check_tls(local, mode)
+        schema, vault = inspect_database(central.database)
+        if vault:
+            verify_vault_key(central.database, central.database.parent)
+        print("Central schema:", schema)
+        local_ready = probe("ready", "local", local)
+        central_ready = probe("ready", "central", central)
+        print("Local readiness:", "ready" if local_ready else "unavailable")
+        print("Central readiness:", "ready" if central_ready else "unavailable")
+        return 0 if local_ready and central_ready else 1
     if mode == "central":
         from .central.backup import inspect_database, verify_vault_key
         from .central.config import central_directory
@@ -458,7 +531,7 @@ def main(argv=None):
             *provisioning,
         ],
     )
-    parser.add_argument("--mode", choices=("local", "central"), default=None)
+    parser.add_argument("--mode", choices=("local", "central", "combined"), default=None)
     parser.add_argument("-c", "--config", type=Path, help="TOML file for foreground startup.")
     parser.add_argument("--check", action="store_true", help="Validate foreground configuration.")
     parser.add_argument("--backup-dir", type=Path)
@@ -513,6 +586,8 @@ def main(argv=None):
                     stage_restore(args.backup_dir, args.restore_dir, args.recovery_key)
                     print("Private recovery directory prepared. No service or target was activated.")
             return 0
+        if mode == "combined" and args.action in {"init-central", "set-local-account"}:
+            raise ValueError("Initialize credentials with the corresponding independent mode.")
         if args.action == "set-local-account":
             return set_local_account()
         if args.action == "init-central":
@@ -534,14 +609,7 @@ def main(argv=None):
                 print("Would restore previous release.")
                 return 0
             backup_database(mode)
-            old = switch(root, previous.resolve())
-            if active(mode):
-                systemctl("restart", unit_id)
-                if not wait_live(mode=mode):
-                    if old:
-                        switch(root, old)
-                        systemctl("restart", unit_id)
-                    raise RuntimeError("Rollback did not become live.")
+            activate_release(root, previous.resolve(), mode, active(mode))
             return 0
         if args.action == "uninstall":
             if not args.yes:
@@ -564,9 +632,11 @@ def main(argv=None):
             # The service itself validates its EnvironmentFile and refuses any
             # bound port. Here check the default or explicitly exported port.
             port = int(os.environ.get("CODEX_RC_PORT", "6202" if mode == "central" else "6201"))
+            if mode == "combined":
+                port = combined_configs()[0].port
             if not 1024 <= port <= 65535:
                 raise ValueError("Invalid unprivileged port.")
-            if mode == "central" or os.environ.get("CODEX_RC_AUTH_MODE", "token") != "ssh":
+            if mode in {"central", "combined"} or os.environ.get("CODEX_RC_AUTH_MODE", "token") != "ssh":
                 with socket.socket() as sock:
                     sock.settimeout(0.3)
                     if sock.connect_ex(("127.0.0.1", port)) == 0:

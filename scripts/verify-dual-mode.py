@@ -84,7 +84,7 @@ async def check(args):
         token.chmod(0o600)
         write_local_account(local / "local-account.json", "fixture-local", PASSWORD)
         repo = CentralRepository(central / "central.sqlite3")
-        repo.bootstrap_admin("fixture-central", hash_password(PASSWORD))
+        owner = repo.bootstrap_admin("fixture-central", hash_password(PASSWORD))["id"]
         cert, key = certificate(root)
         if args.ports:
             local_port, central_port = args.ports
@@ -166,6 +166,7 @@ async def check(args):
         async with (
             unix_serve(wire, str(path)),
             httpx.AsyncClient(base_url=lo, verify=ctx, trust_env=False, headers={"Origin": lo}) as lc,
+            httpx.AsyncClient(base_url=lo, verify=ctx, trust_env=False, headers={"Origin": lo}) as shared,
             httpx.AsyncClient(base_url=ce, verify=ctx, trust_env=False, headers={"Origin": ce}) as cc,
         ):
             try:
@@ -231,6 +232,110 @@ async def check(args):
                 await stop(cp)
                 cp = None
                 assert (await lc.get("/api/v1/health/ready")).status_code == 200
+                if args.combined:
+                    await stop(lp)
+                    lp = None
+                    config_dir = root / ".config/codex-rc"
+                    config_dir.mkdir(parents=True, mode=0o700)
+                    combined = config_dir / "combined.toml"
+                    combined.write_text(
+                        f'local = "local.toml"\ncentral = "central.toml"\nlocal_owner_user_id = "{owner}"\n'
+                    )
+                    combined.chmod(0o600)
+                    for name, directory in (("local", local), ("central", central)):
+                        profile = config_dir / f"{name}.toml"
+                        values = {"mode": name, "port": local_port, "config_dir": str(directory)}
+                        if name == "local":
+                            values["socket"] = str(path)
+                        profile.write_text("".join(f"{k} = {json.dumps(v)}\n" for k, v in values.items()))
+                        profile.chmod(0o600)
+
+                    async def combined_command(module, *arguments, release=None):
+                        process_env = env if release else env | {"CODEX_RC_MODE": "combined"}
+                        release = release or args.local_release
+                        return await asyncio.create_subprocess_exec(
+                            str(release / ".venv/bin/python"),
+                            "-B",
+                            "-m",
+                            module,
+                            *arguments,
+                            env=process_env | {"PYTHONPATH": str(release / "backend")},
+                            cwd=release,
+                            stdout=asyncio.subprocess.DEVNULL,
+                            stderr=asyncio.subprocess.DEVNULL,
+                        )
+
+                    async def assert_exits(process, success):
+                        try:
+                            assert (await asyncio.wait_for(process.wait(), 12) == 0) == success
+                        finally:
+                            await stop(process)
+
+                    command = ("--mode", "combined", "--config", str(combined))
+                    # A bound legacy listener holds no directory lock. Refuse before journal recovery.
+                    target = repo.add_placeholder(owner, "fixture")
+                    with repo.db(write=True) as db:
+                        db.execute(
+                            """INSERT INTO central_operations
+                            (target_id,workspace_id,user_id,operation_id,thread_id,action,fingerprint,state,created_at,updated_at)
+                            SELECT ?,workspace_id,?,'fixture-op','fixture-thread','resume','fixture','submitting',0,0
+                            FROM targets WHERE id=?""",
+                            (target, owner, target),
+                        )
+
+                    def operation_state():
+                        with repo.db() as db:
+                            return db.execute(
+                                "SELECT state FROM central_operations WHERE operation_id='fixture-op'"
+                            ).fetchone()[0]
+
+                    with socket.socket() as legacy:
+                        legacy.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                        legacy.bind(("127.0.0.1", local_port))
+                        legacy.listen()
+                        await assert_exits(await combined_command("codex_rc", *command), False)
+                        assert operation_state() == "submitting"
+
+                    lp = await combined_command("codex_rc", *command)
+                    await asyncio.gather(ready(lc, 1, lp), ready(lc, 2, lp))
+                    assert operation_state() == "unknown"
+                    assert (
+                        await shared.post(
+                            "/api/v2/auth/login", json={"username": "fixture-central", "password": PASSWORD}
+                        )
+                    ).status_code == 200
+                    assert (await shared.get("/api/v1/auth/session")).json()["authMethod"] == "central"
+                    with repo.db(write=True) as db:
+                        db.execute(
+                            "UPDATE central_operations SET state='awaiting_confirmation' WHERE operation_id='fixture-op'"
+                        )
+                    for mode, release in (("local", args.local_release), ("central", args.central_release)):
+                        await assert_exits(await launch(mode, release, central_port), False)
+                    await assert_exits(await combined_command("codex_rc", *command, "--check"), True)
+                    await assert_exits(
+                        await combined_command("codex_rc.cli", "doctor", "--mode", "combined"), True
+                    )
+                    assert operation_state() == "awaiting_confirmation"
+                    if args.previous_local_release:
+                        await stop(lp)
+                        lp = await combined_command(
+                            "codex_rc",
+                            "--mode",
+                            "combined",
+                            "--config",
+                            str(config_dir / "local.toml"),
+                            "--central-config",
+                            str(config_dir / "central.toml"),
+                            "--local-owner-user-id",
+                            owner,
+                            release=args.previous_local_release,
+                        )
+                        await asyncio.gather(ready(shared, 1, lp), ready(shared, 2, lp))
+                        assert (await shared.get("/api/v1/auth/session")).json()["authMethod"] == "central"
+                        assert (await shared.get("/api/v2/auth/session")).json()["authenticated"]
+                    print(
+                        "Combined shared login, both readiness probes, legacy-port handoff, startup locks and read-only doctor passed."
+                    )
                 if args.previous_local_release and args.previous_central_release:
                     await stop(lp)
                     lp = None
@@ -265,6 +370,11 @@ def main():
     parser.add_argument("--central-release", type=Path, required=True)
     parser.add_argument("--previous-local-release", type=Path)
     parser.add_argument("--previous-central-release", type=Path)
+    parser.add_argument(
+        "--combined",
+        action="store_true",
+        help="Exercise the combined service against the same isolated data.",
+    )
     parser.add_argument("--ports", type=int, nargs=2, metavar=("LOCAL", "CENTRAL"))
     args = parser.parse_args()
     if args.ports and (
