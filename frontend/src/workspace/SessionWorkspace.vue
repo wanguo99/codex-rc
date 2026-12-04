@@ -16,6 +16,13 @@ import { ApiError } from '../api'
 import { filterAndSortRows, sections, type Filter } from '../domain/catalog'
 import { SORT_OPTIONS, type SortMode } from '../sessionSorting'
 import GroupHeader from '../GroupHeader.vue'
+import TagDots from '../TagDots.vue'
+import TagEditor from '../TagEditor.vue'
+import { editTags, tagsFor, matchesTag, type SessionTag } from '../sessionTags'
+import { useScopedPreferences } from './preferencesStore'
+import { applyBatch, type PreferenceBatchAction, MAX_BATCH } from '../sessionSelection'
+import type { EnvironmentScope } from '../domain/scope'
+import type { Organization } from '../domain/preferences'
 
 const props = defineProps<{ adapter: WorkspaceReader; identity: IdentityContext }>()
 const emit = defineEmits<{ expired: []; logout: [] }>()
@@ -35,7 +42,26 @@ const collapsed = ref(new Set<string>())
 const list = ref<HTMLElement | null>(null)
 const pageCounts = new Map<string, number>()
 const inputTimes = new Map<string, number>()
-const emptyPreference = { pins: [], manualOrder: [], seen: {} }
+const prefs = useScopedPreferences({
+  async readPreferences(scope, signal) {
+    const snapshot = await props.adapter.readPreferences(scope, signal)
+    if (!(await verified(signal))) throw new Error('身份已变化，请重新登录。')
+    return snapshot
+  },
+  async writePreferences(current, data) {
+    if (!(await verified(AbortSignal.timeout(12000))) || !currentRowScope(current))
+      throw new Error('身份或连接已变化。')
+    const result = await props.adapter.writePreferences(current, data)
+    if (!(await verified(AbortSignal.timeout(12000)))) throw new Error('身份已变化，请重新登录。')
+    return result
+  },
+})
+const tagFilter = ref('')
+const batchMode = ref(false)
+const batch = ref(new Set<string>())
+const batchAction = ref<PreferenceBatchAction>('pin')
+const editor = ref<{ row: SessionRef; version: string } | null>(null)
+const preferenceError = ref('')
 const archived = computed(() => filter.value === 'archived')
 const catalogQuery = computed(() => ({ search: query.value, archived: archived.value }))
 const loading = ref(true)
@@ -69,6 +95,118 @@ const refs = computed(() =>
       : [],
   ),
 )
+type Row = (typeof refs.value)[number]
+const rowKey = (row: SessionRef) => sessionKey(row.target, row.epoch, row.threadId)
+function currentRowScope(scope: EnvironmentScope) {
+  return catalog.value.some((r) => r.kind === 'ready' && scopeKey(r.page) === scopeKey(scope))
+}
+function currentRow(ref: SessionRef) {
+  return refs.value.find((row) => rowKey(row) === rowKey(ref))
+}
+const selectedEnvironment = computed(
+  () => targetFilter.value || (!props.adapter.environmentLabels ? 'local' : ''),
+)
+const tagOptions = computed(() => {
+  const tags = new Map<string, string>()
+  for (const row of refs.value) {
+    if (selectedEnvironment.value && row.target !== selectedEnvironment.value) continue
+    for (const tag of prefs.data(row).tags)
+      tags.set(
+        JSON.stringify([row.target, tag.id]),
+        (props.adapter.environmentLabels ? row.label + ' · ' : '') + tag.label,
+      )
+  }
+  return [...tags].map(([id, label]) => ({ id, label }))
+})
+function tagMatches(row: Row) {
+  if (!tagFilter.value) return true
+  if (tagFilter.value === 'untagged') return matchesTag(prefs.data(row), row.threadId, 'untagged')
+  const [target, tag] = JSON.parse(tagFilter.value) as [string, string]
+  return row.target === target && matchesTag(prefs.data(row), row.threadId, 'tag:' + tag)
+}
+async function changePreference(row: SessionRef, apply: (data: Organization) => void) {
+  preferenceError.value = ''
+  if (!currentRow(row) || !prefs.editable(row) || !active) return false
+  try {
+    return await prefs.change(row, apply)
+  } catch (e) {
+    preferenceError.value = (e as Error).message
+    return false
+  }
+}
+function togglePin(row: Row) {
+  void changePreference(row, (data) => {
+    data.pins = data.pins.includes(row.threadId)
+      ? data.pins.filter((id) => id !== row.threadId)
+      : [...data.pins, row.threadId]
+  })
+}
+function openTags(row: Row) {
+  if (!prefs.editable(row)) return
+  editor.value = { row, version: prefs.version(row) }
+}
+async function saveTags(tags: SessionTag[], assigned: string[]) {
+  const entry = editor.value
+  if (!entry) return
+  if (entry.version !== prefs.version(entry.row)) {
+    preferenceError.value = '其他设备已更新标签，请重新打开标签编辑。'
+    return
+  }
+  if (
+    await changePreference(entry.row, (data) =>
+      Object.assign(data, editTags(data, tags, entry.row.threadId, assigned)),
+    )
+  )
+    editor.value = null
+}
+function toggleBatch(row: Row) {
+  if (!prefs.editable(row)) return
+  if (
+    !batch.value.has(rowKey(row)) &&
+    (batch.value.size >= MAX_BATCH ||
+      (batchRows.value.length && scopeKey(batchRows.value[0]) !== scopeKey(row)))
+  )
+    return
+  if (batch.value.has(rowKey(row))) batch.value.delete(rowKey(row))
+  else batch.value.add(rowKey(row))
+}
+const batchRows = computed(() => refs.value.filter((row) => batch.value.has(rowKey(row))))
+async function commitBatch() {
+  const rows = batchRows.value
+  if (!rows.length || rows.some((row) => scopeKey(row) !== scopeKey(rows[0]))) return
+  if (
+    await changePreference(rows[0], (data) => {
+      const result = applyBatch(
+        { ...data, collapsed: [] },
+        rows.map((row) => row.thread),
+        batchAction.value,
+      )
+      const { collapsed: _, ...updated } = result
+      Object.assign(data, updated)
+    })
+  )
+    batch.value.clear()
+}
+function move(row: Row, offset: number) {
+  const group = groups.value.find((section) =>
+    section.rows.some((candidate) => rowKey(candidate) === rowKey(row)),
+  )
+  const siblings =
+    group?.rows.filter(
+      (candidate) =>
+        scopeKey(candidate) === scopeKey(row) &&
+        !candidate.thread.needsAttention &&
+        prefs.data(candidate).pins.includes(candidate.threadId) ===
+          prefs.data(row).pins.includes(row.threadId),
+    ) ?? []
+  const index = siblings.findIndex((candidate) => rowKey(candidate) === rowKey(row))
+  if (index < 0 || !siblings[index + offset]) return
+  const order = siblings.map((candidate) => candidate.threadId)
+  ;[order[index], order[index + offset]] = [order[index + offset], order[index]]
+  void changePreference(row, (data) => {
+    data.manualOrder = [...order, ...data.manualOrder.filter((id) => !order.includes(id))]
+  })
+}
 function inputTime(row: (typeof refs.value)[number]) {
   return (
     row.thread.lastInputAt ??
@@ -79,10 +217,10 @@ function inputTime(row: (typeof refs.value)[number]) {
 }
 const visibleRows = computed(() =>
   filterAndSortRows(
-    refs.value,
+    refs.value.filter(tagMatches),
     filter.value,
-    targetFilter.value,
-    () => emptyPreference,
+    selectedEnvironment.value,
+    prefs.data,
     inputTime,
     sort.value,
   ),
@@ -124,6 +262,12 @@ watch(
   { flush: 'sync' },
 )
 watch([view, sort, filter, targetFilter], () => list.value?.scrollTo(0, 0))
+watch([filter, targetFilter, query, tagFilter], () => batch.value.clear())
+watch(batchMode, () => batch.value.clear())
+watch(targetFilter, () => {
+  tagFilter.value = ''
+  if (!selectedEnvironment.value && sort.value === 'manual') sort.value = 'recent'
+})
 watch(view, (mode) => {
   sort.value = mode === 'directory' ? 'directory' : 'recent'
 })
@@ -154,6 +298,7 @@ function expire() {
   refreshScope?.abort()
   chatScope?.abort()
   unsubscribe?.()
+  prefs.prune([])
   emit('expired')
 }
 async function verified(signal: AbortSignal) {
@@ -284,6 +429,13 @@ async function refresh() {
         !versions.value ||
         versions.value[result.page.target]?.epoch === result.page.epoch,
     )
+    const preferenceScopes = catalog.value.flatMap((result) => (result.kind === 'ready' ? [result.page] : []))
+    prefs.prune(preferenceScopes)
+    for (const scope of preferenceScopes)
+      void prefs.pull(scope, versions.value?.[scope.target]?.preferencesRevision ?? 0)
+    for (const key of batch.value) if (!refs.value.some((row) => rowKey(row) === key)) batch.value.delete(key)
+    if (editor.value && !currentRow(editor.value.row)) editor.value = null
+    if (targetFilter.value && !env.some((item) => item.target === targetFilter.value)) targetFilter.value = ''
     const live = new Set(catalog.value.flatMap((r) => (r.kind === 'ready' ? [scopeKey(r.page)] : [])))
     pageCounts.clear()
     for (const [key, depth] of completedDepths) if (live.has(key)) pageCounts.set(key, depth)
@@ -357,6 +509,7 @@ function event(event: WorkspaceEvent) {
     catalog.value = catalog.value.filter(
       (r) => r.kind !== 'ready' || event.versions[r.page.target]?.epoch === r.page.epoch,
     )
+    prefs.prune(Object.entries(event.versions).map(([target, version]) => ({ target, epoch: version.epoch })))
   } else {
     versions.value = null
     pending.value = pending.value.map((index) => ({ ...index, complete: false }))
@@ -366,7 +519,12 @@ function event(event: WorkspaceEvent) {
 onMounted(() => {
   unsubscribe = props.adapter.subscribe(props.identity, event)
   void refresh()
-  interval = window.setInterval(schedule, 10000)
+  interval = window.setInterval(() => {
+    schedule()
+    for (const result of catalog.value)
+      if (result.kind === 'ready' && versions.value?.[result.page.target]?.preferencesRevision === undefined)
+        void prefs.pull(result.page, 0, true)
+  }, 10000)
 })
 onBeforeUnmount(() => {
   active = false
@@ -397,6 +555,8 @@ onBeforeUnmount(() => {
             <option value="idle">空闲</option>
             <option value="unloaded">未加载</option>
             <option value="attached">已连接</option>
+            <option value="pinned">已置顶</option>
+            <option value="unread">未读</option>
             <option value="error">异常</option>
             <option value="source-cli">CLI</option>
             <option value="source-other">其他来源</option>
@@ -408,7 +568,7 @@ onBeforeUnmount(() => {
           </select>
           <select v-model="sort" aria-label="排序方式">
             <option
-              v-for="option in SORT_OPTIONS.filter((o) => o.id !== 'manual')"
+              v-for="option in SORT_OPTIONS.filter((o) => o.id !== 'manual' || selectedEnvironment)"
               :key="option.id"
               :value="option.id"
             >
@@ -419,9 +579,43 @@ onBeforeUnmount(() => {
             <option value="">全部环境</option>
             <option v-for="env in environments" :key="env.target" :value="env.target">{{ env.label }}</option>
           </select>
+          <select v-model="tagFilter" aria-label="标签筛选">
+            <option value="">全部标签</option>
+            <option value="untagged">无标签</option>
+            <option v-for="tag in tagOptions" :key="tag.id" :value="tag.id">{{ tag.label }}</option>
+          </select>
+          <button class="outline" :aria-pressed="batchMode" @click="batchMode = !batchMode">
+            {{ batchMode ? '结束整理' : '批量整理' }}
+          </button>
+        </div>
+        <div v-if="batchMode" class="reader-filters">
+          <select v-model="batchAction" aria-label="批量操作">
+            <option value="pin">置顶</option>
+            <option value="unpin">取消置顶</option>
+            <option value="seen">标记已读</option>
+          </select>
+          <button
+            class="outline"
+            :disabled="
+              !batchRows.length || !prefs.editable(batchRows[0]) || prefs.busy.value[scopeKey(batchRows[0])]
+            "
+            @click="commitBatch"
+          >
+            确认（{{ batchRows.length }}）
+          </button>
         </div>
         <p v-if="loading" role="status">正在加载会话…</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-if="preferenceError" class="error" role="alert">{{ preferenceError }}</p>
+        <p
+          v-for="(notice, key) in prefs.notices.value"
+          :key="key"
+          v-show="notice"
+          class="muted"
+          role="status"
+        >
+          {{ notice }}
+        </p>
         <p v-if="environmentLoaded && !environments.length">尚未登记运行环境</p>
         <div v-for="env in environments" :key="env.target">
           <small v-if="adapter.environmentLabels">{{ env.label }} · {{ env.connection }}</small>
@@ -450,15 +644,70 @@ onBeforeUnmount(() => {
             @toggle="collapsed.has(group.id) ? collapsed.delete(group.id) : collapsed.add(group.id)"
           />
           <template v-if="view === 'flat' || !collapsed.has(group.id)">
-            <button
+            <div
               v-for="row in group.rows"
               :key="sessionKey(row.target, row.epoch, row.threadId)"
-              class="outline reader-row"
-              :aria-pressed="current === row"
-              @click="open(row)"
+              class="reader-entry"
             >
-              {{ row.thread.title }}<small v-if="adapter.environmentLabels">{{ label(row.target) }}</small>
-            </button>
+              <input
+                v-if="batchMode"
+                type="checkbox"
+                :aria-label="'选择会话 ' + row.thread.title"
+                :checked="batch.has(rowKey(row))"
+                :disabled="
+                  !prefs.editable(row) ||
+                  (!!batchRows.length && scopeKey(batchRows[0]) !== scopeKey(row)) ||
+                  (!batch.has(rowKey(row)) && batch.size >= MAX_BATCH)
+                "
+                @change="toggleBatch(row)"
+              />
+              <button
+                class="outline reader-row"
+                :aria-pressed="current === row"
+                @click="batchMode ? toggleBatch(row) : open(row)"
+              >
+                <span>{{ row.thread.title }} <TagDots :tags="tagsFor(prefs.data(row), row.threadId)" /></span>
+                <small v-if="adapter.environmentLabels">{{ label(row.target) }}</small>
+              </button>
+              <div v-if="prefs.loaded(row) && !batchMode" class="reader-row-actions">
+                <button
+                  class="outline"
+                  :aria-label="
+                    (prefs.data(row).pins.includes(row.threadId) ? '取消置顶 ' : '置顶 ') + row.thread.title
+                  "
+                  :disabled="!prefs.editable(row) || prefs.busy.value[scopeKey(row)]"
+                  @click="togglePin(row)"
+                >
+                  {{ prefs.data(row).pins.includes(row.threadId) ? '◆' : '◇' }}
+                </button>
+                <button
+                  class="outline"
+                  :aria-label="'编辑标签 ' + row.thread.title"
+                  :disabled="!prefs.editable(row) || prefs.busy.value[scopeKey(row)]"
+                  @click="openTags(row)"
+                >
+                  标签
+                </button>
+                <template v-if="sort === 'manual' && !row.thread.needsAttention">
+                  <button
+                    class="outline"
+                    :aria-label="'上移 ' + row.thread.title"
+                    :disabled="!prefs.editable(row) || prefs.busy.value[scopeKey(row)]"
+                    @click="move(row, -1)"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    class="outline"
+                    :aria-label="'下移 ' + row.thread.title"
+                    :disabled="!prefs.editable(row) || prefs.busy.value[scopeKey(row)]"
+                    @click="move(row, 1)"
+                  >
+                    ↓
+                  </button>
+                </template>
+              </div>
+            </div>
           </template>
         </template>
         <button
@@ -489,6 +738,16 @@ onBeforeUnmount(() => {
         </section>
       </section>
     </div>
+    <TagEditor
+      v-if="editor"
+      :title="'编辑标签'"
+      :tags="prefs.data(editor.row).tags"
+      :selected="prefs.data(editor.row).tagAssignments[editor.row.threadId] ?? []"
+      :busy="prefs.busy.value[scopeKey(editor.row)]"
+      :error="preferenceError || prefs.notices.value[scopeKey(editor.row)]"
+      @close="editor = null"
+      @save="saveTags"
+    />
   </main>
 </template>
 <style scoped>
@@ -532,6 +791,25 @@ header {
   width: 100%;
   margin: 5px 0;
   text-align: left;
+}
+.reader-entry {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.reader-entry .reader-row {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.reader-row-actions {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.reader-row-actions button {
+  padding: 4px;
+  font-size: 11px;
 }
 .reader-filters {
   display: grid;

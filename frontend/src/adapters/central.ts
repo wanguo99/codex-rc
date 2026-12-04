@@ -5,14 +5,51 @@ import { parseVersions, subscribeEvents } from './events'
 import type { WorkspaceReader, AuthState, LoginInput, WorkspaceEvent } from './ports'
 import type { CatalogQuery, CatalogPage, EnvironmentCatalogResult } from '../domain/environment'
 import type { EnvironmentScope, SessionRef, IdentityContext } from '../domain/scope'
+import type { Organization, PreferenceSnapshot } from '../domain/preferences'
+import { normalizeTagPreferences } from '../sessionTags'
 import type { HistoryPage } from '../domain/session'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const get = <T>(path: string, signal: AbortSignal) => request<T>('/api/v2' + path, undefined, 'GET', signal)
 const targetPath = (target: string) => '/targets/' + encodeURIComponent(target)
+function preferenceSnapshot(value: Schema<'PreferenceView'>): PreferenceSnapshot {
+  return {
+    target: value.targetId,
+    epoch: value.epoch,
+    scope: value.scope ?? null,
+    revision: value.revision,
+    writable: value.writable,
+    temporary: !value.writable && !value.scope,
+    data: {
+      pins: value.data.pins ?? [],
+      manualOrder: value.data.manualOrder ?? [],
+      seen: value.data.seen ?? {},
+      ...normalizeTagPreferences(value.data),
+    },
+  }
+}
+export const centralPreferences = {
+  async readPreferences(scope: EnvironmentScope, signal: AbortSignal) {
+    return preferenceSnapshot(
+      await get<Schema<'PreferenceView'>>(targetPath(scope.target) + '/preferences', signal),
+    )
+  },
+  async writePreferences(current: PreferenceSnapshot, data: Organization) {
+    if (!current.writable || !current.scope) throw new Error('偏好暂不可写入。')
+    return preferenceSnapshot(
+      await request<Schema<'PreferenceView'>>(
+        '/api/v2' + targetPath(current.target) + '/preferences',
+        { connectionEpoch: current.epoch, scope: current.scope, revision: current.revision, data },
+        'PATCH',
+      ),
+    )
+  },
+}
 export class CentralAdapter implements WorkspaceReader {
   readonly environmentLabels = true
   readonly passwordEndpoint = '/api/v2/auth/password'
   private generation = 0
+  readPreferences = centralPreferences.readPreferences
+  writePreferences = centralPreferences.writePreferences
   async identity(signal: AbortSignal): Promise<AuthState> {
     const value = await get<Schema<'SessionView'>>('/auth/session', signal)
     const identity =

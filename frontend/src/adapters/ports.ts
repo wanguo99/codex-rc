@@ -5,6 +5,7 @@ import type {
   CatalogPage,
 } from '../domain/environment'
 import type { IdentityContext, SessionRef, EnvironmentScope, EnvironmentVersions } from '../domain/scope'
+import type { PreferencePort } from '../domain/preferences'
 import type { HistoryPage } from '../domain/session'
 
 export type AuthState = {
@@ -31,7 +32,7 @@ export type PendingIndexSnapshot = EnvironmentScope & {
 
 export type WorkspaceEvent = { kind: 'versions'; versions: EnvironmentVersions } | { kind: 'disconnected' }
 
-export interface WorkspaceReader {
+export interface WorkspaceReader extends PreferencePort {
   readonly environmentLabels: boolean
   readonly passwordEndpoint: string
   identity(signal: AbortSignal): Promise<AuthState>

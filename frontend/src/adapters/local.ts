@@ -1,10 +1,12 @@
-import { request, setOperationScope } from '../api'
+import { ApiError, request, setOperationScope } from '../api'
 import { normalizeState, normalizeThread, normalizeHistoryPage } from '../types'
 import type { components } from '../generated-api'
 import { parseVersions, subscribeEvents } from './events'
 import type { WorkspaceReader, AuthState, LoginInput, PendingSummary, WorkspaceEvent } from './ports'
 import type { CatalogQuery, CatalogPage } from '../domain/environment'
 import type { EnvironmentScope, SessionRef, IdentityContext } from '../domain/scope'
+import { emptyOrganization, type Organization, type PreferenceSnapshot } from '../domain/preferences'
+import { normalizeTagPreferences } from '../sessionTags'
 import type { HistoryPage } from '../domain/session'
 
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
@@ -104,6 +106,50 @@ export class LocalAdapter implements WorkspaceReader {
       },
     ]
   }
+  async readPreferences(scope: EnvironmentScope, signal: AbortSignal): Promise<PreferenceSnapshot> {
+    check(scope)
+    let value: Schema<'PreferencesResponse'> | null
+    try {
+      value = await get<Schema<'PreferencesResponse'>>('/preferences', signal)
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 409)) throw e
+      value = null
+    }
+    const state = await this.state(signal)
+    if (!state.connected || state.epoch !== scope.epoch) throw new Error('会话连接已变化。')
+    return value
+      ? {
+          target: scope.target,
+          epoch: scope.epoch,
+          scope: value.scope,
+          revision: value.revision,
+          writable: value.writable !== false,
+          temporary: false,
+          data: {
+            pins: value.data.pins ?? [],
+            manualOrder: value.data.manualOrder ?? [],
+            seen: value.data.seen ?? {},
+            ...normalizeTagPreferences(value.data),
+          },
+        }
+      : { ...scope, scope: null, revision: 0, writable: false, temporary: true, data: emptyOrganization() }
+  }
+  async writePreferences(current: PreferenceSnapshot, data: Organization): Promise<PreferenceSnapshot> {
+    check(current)
+    if (!current.writable || !current.scope) throw new Error('偏好暂不可写入。')
+    await request<Schema<'PreferencesResponse'>>(
+      '/api/v1/preferences',
+      {
+        revision: current.revision,
+        scope: current.scope,
+        connectionEpoch: current.epoch,
+        data,
+      },
+      'PATCH',
+    )
+    // Even a successful write is read back from the still-current account.
+    return this.readPreferences(current, AbortSignal.timeout(12000))
+  }
   async readCatalogPage(
     scope: EnvironmentScope,
     query: CatalogQuery,
@@ -170,7 +216,15 @@ export class LocalAdapter implements WorkspaceReader {
         const event = value as Record<string, unknown>
         if (event.schemaVersion !== 1 || !['state.snapshot', 'state.delta'].includes(String(event.type)))
           return null
-        return parseVersions({ local: { epoch: event.epoch, revision: event.revision } })
+        const data = event.data as Record<string, unknown> | undefined
+        return parseVersions({
+          local: {
+            epoch: event.epoch,
+            revision: event.revision,
+            preferencesRevision: data?.preferencesRevision,
+            catalogRevision: data?.catalogRevision,
+          },
+        })
       },
       listener,
     )

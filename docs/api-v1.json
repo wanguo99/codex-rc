@@ -1496,6 +1496,19 @@
       "PreferenceWrite": {
         "additionalProperties": false,
         "properties": {
+          "connectionEpoch": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connectionepoch"
+          },
           "data": {
             "$ref": "#/components/schemas/PreferenceData"
           },
@@ -1503,6 +1516,18 @@
             "minimum": 0.0,
             "title": "Revision",
             "type": "integer"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
           }
         },
         "required": [

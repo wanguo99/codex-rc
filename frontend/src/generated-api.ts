@@ -1331,9 +1331,13 @@ export interface components {
     }
     /** PreferenceWrite */
     PreferenceWrite: {
+      /** Connectionepoch */
+      connectionEpoch?: string | null
       data: components['schemas']['PreferenceData']
       /** Revision */
       revision: number
+      /** Scope */
+      scope?: string | null
     }
     /** PreferencesResponse */
     PreferencesResponse: {

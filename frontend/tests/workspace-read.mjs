@@ -32,6 +32,20 @@ try {
     let omitWestPage = false
     const api = mode === 'local' ? '/api/v1' : '/api/v2'
     const writes = []
+    const preferenceWrites = []
+    let conflict = false
+    const preferences = Object.fromEntries(
+      (mode === 'local' ? ['local'] : ['east', 'west']).map((target) => [
+        target,
+        {
+          scope: target === 'west' ? 'b'.repeat(64) : 'a'.repeat(64),
+          revision: 0,
+          writable: true,
+          data: { pins: [], hidden: [], manualOrder: [], seen: {}, tags: [], tagAssignments: {} },
+        },
+      ]),
+    )
+
     const reads = []
     const row = (id, title, needsAttention = false) => ({
       id,
@@ -129,6 +143,28 @@ try {
       } else if (!authenticated) {
         await route.fulfill({ status: 401, json: { detail: 'Not authenticated' } })
         return
+      } else if (path.endsWith('/preferences')) {
+        const target = mode === 'local' ? 'local' : path.split('/')[4]
+        const current = preferences[target]
+        assert.ok(current)
+        if (req.method() === 'PATCH') {
+          const body = req.postDataJSON()
+          preferenceWrites.push({ target, body })
+          assert.equal(body.scope, current.scope)
+          assert.equal(body.connectionEpoch, mode === 'local' ? state.epoch : versions[target].epoch)
+          if (conflict || body.revision !== current.revision) {
+            conflict = false
+            current.revision++
+            await route.fulfill({ status: 409, json: { detail: 'Fixture CAS conflict' } })
+            return
+          }
+          current.revision++
+          current.data = body.data
+        }
+        json = {
+          ...current,
+          ...(mode === 'central' ? { targetId: target, epoch: versions[target].epoch } : {}),
+        }
       } else if (mode === 'local' && path === api + '/state') json = state
       else if (mode === 'local' && path === api + '/threads')
         json = {
@@ -213,7 +249,7 @@ try {
     await page.getByLabel('用户名', { exact: true }).fill('fixture')
     await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture')
     await page.getByRole('button', { name: '登录', exact: true }).click()
-    await page.getByRole('button', { name: /项目 A/ }).waitFor()
+    await page.locator('.reader-row').filter({ hasText: '项目 A' }).waitFor()
     assert.equal(
       await page
         .locator('.reader-row')
@@ -223,35 +259,35 @@ try {
       '项目 B',
     )
     await page.getByLabel('会话状态').selectOption('attention')
-    await page.getByRole('button', { name: /项目 A/ }).waitFor({ state: 'detached' })
+    await page.locator('.reader-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
     await page.getByLabel('会话状态').selectOption('all')
     await page.getByLabel('会话分组').selectOption('directory')
     await page.locator('.folder-header').first().waitFor()
     assert.equal(await page.locator('.folder-header').count(), mode === 'central' ? 2 : 1)
     await page.locator('.folder-header button').first().click()
-    await page.getByRole('button', { name: /项目 B/ }).waitFor({ state: 'detached' })
+    await page.locator('.reader-row').filter({ hasText: '项目 B' }).waitFor({ state: 'detached' })
     await page.locator('.folder-header button').first().click()
     await page.getByLabel('会话分组').selectOption('flat')
     await page.getByRole('button', { name: /加载更多会话/ }).click()
-    await page.getByRole('button', { name: /历史项目/ }).waitFor()
+    await page.locator('.reader-row').filter({ hasText: '历史项目' }).waitFor()
     await page.getByLabel('会话状态').selectOption('unloaded')
-    await page.getByRole('button', { name: /项目 A/ }).waitFor({ state: 'detached' })
-    await page.getByRole('button', { name: /历史项目/ }).waitFor()
+    await page.locator('.reader-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
+    await page.locator('.reader-row').filter({ hasText: '历史项目' }).waitFor()
     await page.getByLabel('会话状态').selectOption('all')
     await page.setViewportSize({ width: 390, height: 800 })
     await page.getByLabel('会话分组').selectOption('directory')
     await page.locator('.folder-header').first().waitFor()
     await page.getByLabel('会话分组').selectOption('flat')
     await page.setViewportSize({ width: 1280, height: 800 })
-    await page.getByRole('button', { name: /项目 A/ }).click()
+    await page.locator('.reader-row').filter({ hasText: '项目 A' }).click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
-    await page.getByRole('button', { name: /项目 B/ }).click()
+    await page.locator('.reader-row').filter({ hasText: '项目 B' }).click()
     await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
-    await page.getByRole('button', { name: /项目 A/ }).click()
+    await page.locator('.reader-row').filter({ hasText: '项目 A' }).click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
     await page.getByLabel('搜索会话').fill('项目 A')
     await page.getByRole('button', { name: '搜索', exact: true }).click()
-    await page.getByRole('button', { name: /项目 B/ }).waitFor({ state: 'detached' })
+    await page.locator('.reader-row').filter({ hasText: '项目 B' }).waitFor({ state: 'detached' })
     await page
       .getByRole('region', { name: '待处理交互' })
       .getByText(/项目 B/)
@@ -274,11 +310,48 @@ try {
         .getByRole('region', { name: '待处理交互' })
         .getByText(/项目 B/)
         .waitFor()
-      assert.equal(await page.getByRole('button', { name: /项目 B/ }).count(), 0)
+      assert.equal(await page.locator('.reader-row').filter({ hasText: '项目 B' }).count(), 0)
     }
+    await page.getByLabel('搜索会话').fill('')
+    await page.getByRole('button', { name: '搜索', exact: true }).click()
+    const target = mode === 'local' ? 'local' : 'east'
+    const pin = page.getByRole('button', { name: '置顶 项目 A', exact: true })
+    await pin.click()
+    await page.getByRole('button', { name: '取消置顶 项目 A', exact: true }).waitFor()
+    assert.deepEqual(preferences[target].data.pins, [a.id])
+    if (mode === 'central') assert.deepEqual(preferences.west.data.pins, [])
+    await page.getByRole('button', { name: '编辑标签 项目 A', exact: true }).click()
+    await page.locator('.tag-editor-form input').first().fill('测试标签')
+    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
+    assert.equal(preferences[target].data.tags[0].label, '测试标签')
+    await page.reload()
+    await page.getByRole('button', { name: '取消置顶 项目 A', exact: true }).waitFor()
+    await page
+      .locator('.reader-entry')
+      .filter({ hasText: '项目 A' })
+      .getByRole('img', { name: '测试标签' })
+      .waitFor()
+    conflict = true
+    const count = preferenceWrites.length
+    await page.getByRole('button', { name: '取消置顶 项目 A', exact: true }).click()
+    await page.getByText('其他设备已更新偏好，已刷新，请重新应用本次修改。', { exact: true }).waitFor()
+    assert.equal(preferenceWrites.length, count + 1)
+    assert.deepEqual(preferences[target].data.pins, [a.id])
+    await page.getByRole('button', { name: '批量整理', exact: true }).click()
+    await page.getByLabel('选择会话 项目 A', { exact: true }).check()
+    await page.getByLabel('批量操作').selectOption('unpin')
+    await page.getByRole('button', { name: '确认（1）' }).click()
+    await page.getByRole('button', { name: '确认（0）' }).waitFor()
+    assert.deepEqual(preferences[target].data.pins, [])
+    await page.getByRole('button', { name: '结束整理', exact: true }).click()
+    assert.ok(writes.every((path) => path === api + '/auth/login' || path.endsWith('/preferences')))
     await page.getByRole('button', { name: '退出登录' }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
-    assert.deepEqual(writes, [api + '/auth/login', api + '/auth/logout'])
+    assert.deepEqual(
+      writes.filter((path) => !path.endsWith('/preferences')),
+      [api + '/auth/login', api + '/auth/logout'],
+    )
     await page.close()
     console.log('PASS shared reader: ' + mode)
   }

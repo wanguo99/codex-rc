@@ -15,6 +15,8 @@ export function parseVersions(value: unknown): EnvironmentVersions | null {
     )
       return null
     result[target] = { epoch: item.epoch, revision: item.revision }
+    for (const key of ['preferencesRevision', 'catalogRevision'] as const)
+      if (Number.isInteger(item[key]) && item[key] >= 0) result[target][key] = item[key]
   }
   return result
 }

@@ -43,6 +43,29 @@ class PreferenceTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(saved["scope"], other["scope"])
         self.assertEqual(other["data"]["pins"], [])
 
+    async def test_expected_scope_and_epoch_protect_same_revision(self):
+        original = await self.prefs.read()
+        body = PreferenceWrite.model_validate(
+            {
+                "scope": original["scope"],
+                "connectionEpoch": self.manager.epoch,
+                "revision": original["revision"],
+                "data": {"pins": ["own"]},
+            }
+        )
+        self.usage.account_scope.return_value = "fixture-account-b"
+        with self.assertRaises(Conflict):
+            await self.prefs.write(body)
+        self.assertEqual((await self.prefs.read())["data"]["pins"], [])
+        self.usage.account_scope.return_value = "fixture-account-a"
+        epoch = self.manager.epoch
+        self.manager.epoch = "other-epoch"
+        with self.assertRaises(Conflict):
+            await self.prefs.write(body)
+        self.assertEqual((await self.prefs.read())["revision"], 0)
+        self.manager.epoch = epoch
+        self.assertEqual((await self.prefs.write(body))["data"]["pins"], ["own"])
+
     async def test_tags_scope_legacy_clients_and_prune(self):
         tag = {"id": "project-a", "label": "Fixture project", "color": "green", "symbol": "★"}
         saved = await self.prefs.write(

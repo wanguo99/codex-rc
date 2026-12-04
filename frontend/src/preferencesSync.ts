@@ -94,7 +94,7 @@ export function usePreferencesSync(prefs: Ref<Preferences>) {
     try {
       const result = await request<Remote>(
         '/api/v1/preferences',
-        { revision: r.revision, data: shared(prefs.value) },
+        { revision: r.revision, scope: r.scope, data: shared(prefs.value) },
         'PATCH',
       )
       if (started !== generation) return

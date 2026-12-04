@@ -31,6 +31,8 @@ class PreferenceWrite(BaseModel):
     model_config = ConfigDict(extra="forbid")
     revision: int = Field(ge=0)
     data: PreferenceData
+    scope: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
+    connectionEpoch: str | None = Field(None, min_length=1, max_length=128)
 
 
 class Preferences:
@@ -113,7 +115,12 @@ class Preferences:
     async def write(self, body: PreferenceWrite):
         if self.manager.allowlist:
             raise Conflict("受限会话范围内不覆盖账户共享偏好。")
+        epoch = self.manager.epoch
+        if body.connectionEpoch is not None and body.connectionEpoch != epoch:
+            raise Conflict("连接已变化，请重新加载偏好。")
         scope = await self.scope()
+        if epoch != self.manager.epoch or (body.scope is not None and body.scope != scope):
+            raise Conflict("账户已变化，请重新加载偏好。")
         old_revision, old = self.stored(scope)
         if body.revision != old_revision:
             raise Conflict("其他设备已更新偏好，请重新加载。")
@@ -158,7 +165,6 @@ class Preferences:
         if len(fresh) > 500:
             raise Conflict("待验证的会话偏好过多，请分批整理。")
         valid = set(previous) | set(self.manager.verified)
-        epoch = self.manager.epoch
         rpc = self.manager.ensure_connected()
         # A browser can import older preferences, but only current-account thread IDs are retained.
         for start in range(0, len(fresh), 100):
