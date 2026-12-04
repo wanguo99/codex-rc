@@ -5,12 +5,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from collections import deque
 import json
 import os
 from pathlib import Path
 from statistics import quantiles
 import time
+import tempfile
 from uuid import uuid4
 
 import httpx
@@ -79,9 +79,25 @@ def p95(samples):
 
 
 async def test(args):
+    from soak_metrics import Observations
+
+    obs = Observations()
+    with tempfile.TemporaryDirectory(prefix="codex-rc-load-") as directory:
+        return await run(args, Path(directory), obs)
+
+
+async def run(args, root, obs):
+    from soak_metrics import Samples, stop_sampler
+
     password = "synthetic-" + str(uuid4())
     config = Config(
-        Path("/unused"), password, frozenset({ORIGIN}), Path("/unused"), Path("/unused"), Path("/unused")
+        root / "synthetic.sock",
+        password,
+        frozenset({ORIGIN}),
+        root,
+        root,
+        root,
+        session_db=root / "fixture.sqlite3",
     )
     manager = SessionManager(config.socket)
     manager.connected = manager.synchronized = True
@@ -120,13 +136,13 @@ async def test(args):
         manager.verified.add(ident)
     app = create_app(config, manager, autostart=False)
     transport = httpx.ASGITransport(app=app)
-    state_latency = deque(maxlen=50000)
-    detail_latency = deque(maxlen=50000)
-    event_latency = deque(maxlen=50000)
-    history_latency = deque(maxlen=20000)
-    activity_latency = deque(maxlen=20000)
-    search_latency = deque(maxlen=20000)
-    queue_latency = deque(maxlen=20000)
+    state_latency = Samples(maxlen=50000)
+    detail_latency = Samples(maxlen=50000)
+    event_latency = Samples(maxlen=50000)
+    history_latency = Samples(maxlen=20000)
+    activity_latency = Samples(maxlen=20000)
+    search_latency = Samples(maxlen=20000)
+    queue_latency = Samples(maxlen=20000)
     count = 0
     errors = 0
     expected_unavailable = 0
@@ -149,6 +165,11 @@ async def test(args):
             "threads": args.threads,
             "devices": args.devices,
             "requests": count,
+            "observer": "ASGI",
+            "intervalSeconds": args.interval,
+            "observations": obs.report(
+                {"state": state_latency, "eventProjection": event_latency, "catalogDetail": detail_latency}
+            ),
             "errors": errors,
             "expectedUnavailable": expected_unavailable,
             "syntheticDisconnects": disconnects,
@@ -177,7 +198,9 @@ async def test(args):
 
     async def browser(index):
         nonlocal count, errors, expected_unavailable
-        async with httpx.AsyncClient(transport=transport, base_url=ORIGIN, timeout=10) as client:
+        async with httpx.AsyncClient(
+            transport=transport, base_url=ORIGIN, timeout=10, event_hooks={"response": [obs.response]}
+        ) as client:
             response = await client.post(
                 "/api/login", json={"password": password, "remember": True}, headers={"Origin": ORIGIN}
             )
@@ -296,11 +319,15 @@ async def test(args):
             manager.on_disconnect()
             manager.changed()
             disconnects += 1
+            began = time.monotonic()
+            obs.fault("targetDisconnect")
             await asyncio.sleep(0.3)
             manager.epoch = str(uuid4())
             manager.connected = manager.synchronized = True
             manager.changed()
+            obs.record("targetReconnect", (time.monotonic() - began) * 1000)
 
+    sampler = asyncio.create_task(obs.sample(app.state.auth.db, False))
     try:
         await asyncio.gather(
             *(browser(i) for i in range(args.devices)), events(), monitor(), disconnects_task()
@@ -308,6 +335,7 @@ async def test(args):
         data = checkpoint(True)
         return 1 if data["errors"] or (data["stateP95Ms"] or 0) > 200 else 0
     finally:
+        await stop_sampler(sampler)
         app.state.auth.close()
 
 

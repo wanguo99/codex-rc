@@ -14,96 +14,12 @@ from pathlib import Path
 from statistics import quantiles
 from uuid import UUID, uuid4
 
-import asyncssh
 import httpx
 from codex_rc import __version__
 from codex_rc.central.config import CentralConfig
-from codex_rc.central.ssh_connector import ApprovedSSHBinding
 from codex_rc.central.web import COOKIE, create_central_app
 
 ORIGIN = "https://localhost:6202"
-
-
-class SyntheticWire:
-    """Read-only protocol simulator; any unexpected mutation fails the harness."""
-
-    def __init__(self, name, count):
-        self.name = name
-        self.rows = [
-            {
-                "id": str(UUID(int=i + 1)),
-                "name": f"{name} / fixture {i:04}",
-                "cwd": f"/fixture/project-{i % 5}",
-                "source": "cli",
-                "status": {"type": "idle"},
-                "updatedAt": i + 1,
-                "canAcceptDirectInput": True,
-            }
-            for i in range(count)
-        ]
-        self.index = {row["id"]: row for row in self.rows}
-        self.queue = asyncio.Queue()
-        self.closed = False
-
-    async def connect(self):
-        return self
-
-    def __aiter__(self):
-        return self
-
-    async def __anext__(self):
-        msg = await self.queue.get()
-        if msg is None:
-            raise StopAsyncIteration
-        return msg
-
-    async def close(self):
-        if not self.closed:
-            self.closed = True
-            await self.queue.put(None)
-
-    async def send(self, raw):
-        msg = json.loads(raw)
-        if "id" not in msg:
-            return
-        method = msg.get("method")
-        params = msg.get("params") or {}
-        result = {}
-        if method == "thread/list":
-            assert params["currentAccountOnly"] is True
-            rows = self.rows
-            if params.get("includedThreadIds"):
-                rows = [self.index[i] for i in params["includedThreadIds"] if i in self.index]
-            if params.get("archived"):
-                rows = []
-            start = int(params.get("cursor") or 0)
-            end = start + params.get("limit", 100)
-            result = {"data": rows[start:end], "nextCursor": str(end) if end < len(rows) else None}
-        elif method == "thread/loaded/list":
-            result = {"data": list(self.index)}
-        elif method == "thread/read":
-            result = {"thread": self.index[params["threadId"]]}
-        elif method == "thread/items/list":
-            ident = params["threadId"]
-            assert ident in self.index
-            result = {
-                "data": [
-                    {
-                        "turnId": "synthetic-turn",
-                        "startedAtMs": 1000,
-                        "item": {"id": "synthetic-message", "type": "agentMessage", "text": self.name},
-                    }
-                ],
-                "nextCursor": None,
-            }
-        elif method == "account/read":
-            result = {"account": {"type": "chatgpt"}, "userId": self.name}
-        elif method == "account/rateLimits/read":
-            result = {"rateLimits": {"limitId": "synthetic", "primary": {"usedPercent": 12}}}
-        elif method != "initialize":
-            raise AssertionError(f"Unsupported synthetic method: {method}")
-        await asyncio.sleep(0.001)
-        await self.queue.put(json.dumps({"id": msg["id"], "result": result}))
 
 
 def rss_mib():
@@ -122,9 +38,13 @@ def p95(samples):
 
 
 async def run(args):
+    from soak_fixture import central_targets
+    from soak_metrics import Observations, Samples, stop_sampler
+
+    obs = Observations()
     started = time.monotonic()
     cpu = time.process_time()
-    metrics = {name: deque(maxlen=10000) for name in ("catalog", "transcript", "events")}
+    metrics = {name: Samples(maxlen=10000) for name in ("catalog", "transcript", "events")}
     errors = deque(maxlen=20)
     peak_rss = rss_mib()
     counts = {
@@ -164,6 +84,10 @@ async def run(args):
             "counts": counts,
             "p95Ms": {k: p95(v) for k, v in metrics.items()},
             "errors": list(errors),
+            "observer": "ASGI",
+            "intervalSeconds": args.interval,
+            "slowTargetMs": args.slow_target_ms,
+            "observations": obs.report(metrics),
         }
         tmp = args.result.with_suffix(".tmp")
         tmp.write_text(json.dumps(payload, indent=2) + "\n")
@@ -175,64 +99,17 @@ async def run(args):
         app = create_central_app(
             CentralConfig(root / "central.sqlite3", os.urandom(32), frozenset({ORIGIN}), root, root, root)
         )
-        repo = app.state.repository
-        auth = app.state.auth
-        runtime = app.state.connections
-        wires = {}
-        runtime.transport_factory = lambda binding, credential: wires.setdefault(
-            binding.username, SyntheticWire(binding.username, args.threads)
+        repo, auth, runtime = app.state.repository, app.state.auth, app.state.connections
+        owners, clients, target_names, wires = await central_targets(
+            app, ORIGIN, args.users, args.threads, args.seconds, args.slow_target_ms, obs.response
         )
-        clients = []
-        owners = []
-        target_names = {}
-        hostkey = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
-        for i in range(args.users):
-            name = f"synthetic-user-{i}"
-            user = (
-                repo.bootstrap_admin(name, "synthetic-hash")
-                if i == 0
-                else repo.create_user(name, "synthetic-hash")
-            )
-            devices = []
-            for _ in range(2):
-                token = str(uuid4())
-                repo.issue(
-                    user["id"], "synthetic-hash", auth.digest(token), time.time() + args.seconds + 3600
-                )
-                identity = auth.identity(token)
-                web = httpx.AsyncClient(
-                    base_url=ORIGIN,
-                    headers={"origin": ORIGIN, "x-rc-device": identity.device_id},
-                    cookies={COOKIE: token},
-                    transport=httpx.ASGITransport(app=app),
-                )
-                devices.append((web, token, identity))
-                clients.append(web)
-            owner = devices[0][2]
-            ids = []
-            for j in range(2):
-                target_name = f"synthetic-target-{i}-{j}"
-                binding = ApprovedSSHBinding(
-                    "192.0.2.10", 22, target_name, f"/fixture/{target_name}.sock", hostkey
-                )
-                approved = runtime.registry.approve(owner.user_id, target_name, binding)
-                target = runtime.registry.claim(owner, approved)
-                ids.append(target)
-                target_names[target] = target_name
-                reply = await devices[0][0].post(
-                    f"/api/v2/targets/{target}/connect",
-                    json={"method": "password", "password": "synthetic", "operationId": str(uuid4())},
-                )
-                assert reply.status_code == 202, reply.status_code
-            owners.append((devices, ids))
-        async with asyncio.timeout(15):
-            while len(runtime.active) != len(target_names) or not all(
-                e.online for e in runtime.active.values()
-            ):
-                await asyncio.sleep(0.03)
 
         started = time.monotonic()
         cpu = time.process_time()
+        obs.started, obs.cpu = started, cpu
+        obs.http = obs.limited = 0
+        obs.initial_rss = obs.peak_rss = obs.rss()
+        sampler = asyncio.create_task(obs.sample(repo.db, True))
         revision_times = {}
 
         async def browser_http(client, ids, offset):
@@ -338,6 +215,7 @@ async def run(args):
                     await asyncio.gather(task, return_exceptions=True)
 
         async def reconnect(devices, target, previous_epoch):
+            began = time.monotonic()
             wires.pop(target_names[target], None)
             # The temporary connector device has fresh authentication; avoid
             # modifying the credentials of concurrent browser requests.
@@ -350,6 +228,7 @@ async def run(args):
                     headers={"origin": ORIGIN, "x-rc-device": device},
                     cookies={COOKIE: token},
                     transport=httpx.ASGITransport(app=app),
+                    event_hooks={"response": [obs.response]},
                 ) as connector:
                     reply = await connector.post(
                         f"/api/v2/targets/{target}/connect",
@@ -360,6 +239,7 @@ async def run(args):
                         while target not in runtime.active or not runtime.active[target].online:
                             await asyncio.sleep(0.03)
                     assert runtime.active[target].manager.epoch != previous_epoch
+                    obs.record("targetReconnect", (time.monotonic() - began) * 1000)
                     stale = await connector.post(
                         f"/api/v2/targets/{target}/threads/{UUID(int=1)}/messages",
                         json={
@@ -393,6 +273,7 @@ async def run(args):
                         del revision_times[key]
                 devices, ids = owners[n % len(owners)]
                 target = ids[n % len(ids)]
+                obs.fault("runtimeRestart" if n and n % args.restart_every == 0 else "targetDisconnect")
                 if n and n % args.restart_every == 0:
                     epochs = {t: e.manager.epoch for t, e in runtime.active.items()}
                     await runtime.close()
@@ -418,6 +299,7 @@ async def run(args):
                     headers={"origin": ORIGIN, "x-rc-device": device},
                     cookies={COOKIE: token},
                     transport=httpx.ASGITransport(app=app),
+                    event_hooks={"response": [obs.response]},
                 ) as probe:
                     assert (await probe.get("/api/v2/diagnostics")).status_code == 200
                     repo.revoke(owner.user_id, device)
@@ -437,6 +319,8 @@ async def run(args):
         fault_task = asyncio.create_task(faults())
         try:
             while not stop.is_set() and time.monotonic() - started < args.seconds:
+                if sampler.done():
+                    sampler.result()
                 if fault_task.done():
                     fault_task.result()
                     break
@@ -448,6 +332,7 @@ async def run(args):
             stop.set()
             fault_task.cancel()
             await asyncio.gather(fault_task, return_exceptions=True)
+            await stop_sampler(sampler)
             await asyncio.gather(*tasks)
             await runtime.close()
             for client in clients:
@@ -509,6 +394,9 @@ async def execute(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--slow-target-ms", type=int, default=0, help="Delay catalog RPCs on one synthetic target"
+    )
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--users", type=int, default=5)
     parser.add_argument("--threads", type=int, default=100)
@@ -521,7 +409,8 @@ def main():
     )
     args = parser.parse_args()
     if (
-        not 1 <= args.users <= 5
+        not 0 <= args.slow_target_ms <= 3000
+        or not 1 <= args.users <= 5
         or not 1 <= args.threads <= 500
         or args.seconds < 10
         or args.interval < 0.5
