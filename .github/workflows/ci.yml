@@ -32,6 +32,7 @@ jobs:
       - run: git diff --exit-code frontend/src/generated-api.ts frontend/src/generated-central-api.ts
       - run: npm --prefix frontend audit --omit=dev
       - run: npm --prefix frontend run format:check
+      - run: npm --prefix frontend run test:domain
       - run: npm --prefix frontend run build
       - run: cd frontend && npx playwright install --with-deps chromium firefox webkit
       - run: npm --prefix frontend run test:browser

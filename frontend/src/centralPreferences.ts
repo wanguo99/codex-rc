@@ -4,10 +4,10 @@ import { normalizeTagPreferences, type TagData } from './sessionTags'
 import type { components } from './generated-central-api'
 type View = components['schemas']['PreferenceView']
 type Data = components['schemas']['TargetPreferences']
-type Scope = { target: string; epoch: string }
+import { scopeKey, type EnvironmentScope as Scope } from './domain/scope'
 type Organization = Required<Omit<Data, 'tags' | 'tagAssignments'>> & TagData
 const empty: Organization = { pins: [], hidden: [], manualOrder: [], seen: {}, tags: [], tagAssignments: {} }
-const key = (scope: Scope) => JSON.stringify([scope.target, scope.epoch])
+const key = scopeKey
 
 /** Per-mounted-user, per-target/epoch CAS. No browser storage of server session IDs. */
 export function useCentralPreferences() {

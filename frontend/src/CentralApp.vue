@@ -52,7 +52,7 @@ function updateViewport() {
   }
 }
 const identity = useCentralIdentity()
-const { session, generation } = identity
+const { session, generation, workspaceKey } = identity
 const loading = ref(true),
   busy = ref(false),
   error = ref('')
@@ -638,6 +638,7 @@ onBeforeUnmount(() => {
       </template>
       <CentralSessions
         ref="sessionsPane"
+        :key="workspaceKey ?? generation"
         :device-id="session.deviceId ?? ''"
         :open-ref="notificationRef"
         @opened="notificationRef = null"

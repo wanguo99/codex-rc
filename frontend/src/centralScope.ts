@@ -1,25 +1,30 @@
-import { onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { bindCentralDevice, request } from './api'
 import type { components } from './generated-central-api'
 export type CentralSchema<T extends keyof components['schemas']> = components['schemas'][T]
-export type TargetScope = { target: string; epoch: string }
-export type SessionRef = TargetScope & { threadId: string }
+import {
+  scopeKey,
+  sessionKey,
+  interactionKey,
+  currentScope,
+  identityKey,
+  type EnvironmentScope,
+  type EnvironmentVersions,
+} from './domain/scope'
+export { scopeKey, sessionKey } from './domain/scope'
+export { operationBlocked } from './domain/operation'
+export type TargetScope = EnvironmentScope
+export type { SessionRef } from './domain/scope'
 export type CentralRow = TargetScope & {
   label: string
   thread: CentralSchema<'ThreadSummary'>
   loaded: boolean | null
 }
-export type TargetVersions = Record<
-  string,
-  { epoch: string; revision: number; preferencesRevision?: number; catalogRevision?: number }
->
+export type TargetVersions = EnvironmentVersions
 type Operation = CentralSchema<'OperationView'>
 export const targetPath = (target: string) => '/api/v2/targets/' + encodeURIComponent(target)
 export const threadPath = (target: string, thread: string) =>
   targetPath(target) + '/threads/' + encodeURIComponent(thread)
-export const scopeKey = (scope: TargetScope) => JSON.stringify([scope.target, scope.epoch])
-export const sessionKey = (target: string, epoch: string, thread: string) =>
-  JSON.stringify([target, epoch, thread])
 export function operationMatches(op: Operation, target: string, thread: string, id: string) {
   return (
     op.targetId === target &&
@@ -27,20 +32,20 @@ export function operationMatches(op: Operation, target: string, thread: string, 
     op.operationId.replaceAll('-', '') === id.replaceAll('-', '')
   )
 }
-export function operationBlocked(items: Operation[], lost: string | null) {
-  return (
-    !!lost ||
-    items.some(
-      (op) =>
-        op.state === 'submitting' ||
-        op.state === 'awaiting_confirmation' ||
-        (op.state === 'unknown' && !op.reviewed),
-    )
-  )
-}
 export function useCentralIdentity() {
   const session = ref<CentralSchema<'SessionView'> | null>(null)
   const generation = ref(0)
+  const workspaceKey = computed(() => {
+    const value = session.value
+    if (!value?.authenticated || !value.user || !value.deviceId || !value.workspace) return null
+    return identityKey({
+      mode: 'central',
+      principalId: value.user.id,
+      deviceId: value.deviceId,
+      workspaceId: value.workspace.id,
+      generation: generation.value,
+    })
+  })
   function accept(value: CentralSchema<'SessionView'> | null) {
     bindCentralDevice(value?.deviceId ?? null)
     session.value = value
@@ -52,7 +57,7 @@ export function useCentralIdentity() {
     invalidate()
     accept(null)
   }
-  return { session, generation, accept, clear, invalidate }
+  return { session, generation, workspaceKey, accept, clear, invalidate }
 }
 export function useCentralDrafts() {
   const drafts = ref<Record<string, string>>({}),
@@ -77,7 +82,7 @@ export function useCentralDrafts() {
     for (const map of [drafts.value, images.value])
       for (const key of Object.keys(map)) {
         const [target, epoch] = JSON.parse(key) as [string, string, string]
-        if (versions[target]?.epoch !== epoch) delete map[key]
+        if (!currentScope({ target, epoch }, versions)) delete map[key]
       }
   }
   function clear() {
@@ -90,7 +95,7 @@ export function useCentralDrafts() {
 export function createPresentedInteractions() {
   const presented = new Set<string>()
   const key = (row: CentralRow, request: string) =>
-    JSON.stringify([row.target, row.epoch, row.thread.id, request])
+    interactionKey({ target: row.target, epoch: row.epoch, threadId: row.thread.id }, request)
   function mark(row: CentralRow, requests: string[]) {
     for (const request of requests) {
       presented.add(key(row, request))
@@ -106,7 +111,7 @@ export function createPresentedInteractions() {
   function prune(versions: TargetVersions) {
     for (const item of presented) {
       const [target, epoch] = JSON.parse(item) as [string, string, string, string]
-      if (versions[target]?.epoch !== epoch) presented.delete(item)
+      if (!currentScope({ target, epoch }, versions)) presented.delete(item)
     }
   }
   return { mark, has, prune, clear: () => presented.clear() }

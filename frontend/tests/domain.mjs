@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { scopeKey, sessionKey, interactionKey, identityKey, currentScope } from '../src/domain/scope.ts'
+import { availability } from '../src/domain/capabilities.ts'
+import { operationBlocked } from '../src/domain/operation.ts'
+
+test('same thread and request IDs stay distinct across environments and epochs', () => {
+  const east = { target: 'east', epoch: 'first', threadId: 'shared' }
+  const west = { ...east, target: 'west' }
+  const reconnected = { ...east, epoch: 'second' }
+  const refs = [east, west, reconnected]
+  assert.equal(new Set(refs.map((r) => sessionKey(r.target, r.epoch, r.threadId))).size, 3)
+  assert.equal(new Set(refs.map((r) => interactionKey(r, 'same-request'))).size, 3)
+  assert.notEqual(scopeKey(east), scopeKey(west))
+  const versions = { east: { epoch: 'second', revision: 1 }, west: { epoch: 'first', revision: 3 } }
+  assert.equal(currentScope(east, versions), false)
+  assert.equal(currentScope(west, versions), true)
+  assert.equal(currentScope(reconnected, versions), true)
+})
+
+test('identity key changes across users, workspaces, devices and reauthentication', () => {
+  const identity = {
+    mode: 'central',
+    principalId: 'synthetic',
+    workspaceId: 'workspace',
+    deviceId: 'browser',
+    generation: 0,
+  }
+  const keys = [
+    identity,
+    { ...identity, principalId: 'other' },
+    { ...identity, workspaceId: 'another' },
+    { ...identity, deviceId: 'new' },
+    { ...identity, generation: 1 },
+    { ...identity, mode: 'local' },
+  ].map(identityKey)
+  assert.equal(new Set(keys).size, keys.length)
+})
+
+test('capability is hidden without verified support or permission and disabled while unavailable', () => {
+  assert.deepEqual(availability(false, true), { kind: 'hidden' })
+  assert.deepEqual(availability(true, false, '连接断开'), { kind: 'hidden' })
+  assert.deepEqual(availability(true, true, '连接断开'), { kind: 'disabled', reason: '连接断开' })
+  assert.deepEqual(availability(true, true), { kind: 'enabled' })
+})
+
+test('unknown and unconfirmed operations continue blocking until explicitly resolved or reviewed', () => {
+  assert.equal(operationBlocked([{ state: 'unknown' }], null), true)
+  assert.equal(operationBlocked([{ state: 'unknown', reviewed: true }], null), false)
+  assert.equal(operationBlocked([{ state: 'awaiting_confirmation' }], null), true)
+  assert.equal(operationBlocked([{ state: 'confirmed' }], null), false)
+  assert.equal(operationBlocked([], 'lost-operation'), true)
+})
