@@ -370,4 +370,4 @@ Central 统一预览通过独立加载的管理面板承载运行环境、可信
 
 - 新增两份私有配置共用一个 HTTPS 监听的启动方式。Local v1 和 Central v2 保留各自的 API、WebSocket、账号、设备会话和数据。首页默认进入 Central，登录页与登录后的账户菜单可切换。工作台继续使用用户已确认的布局和组件。
 - 同一来源下保留两个浏览器通知作用域。Central 使用 `/central/`，Local 使用 `/?mode=local`。已安装的独立部署仍可使用原入口和 API。
-- 209 项后端测试、7 项前端领域测试、TypeScript、格式检查及生产构建通过。v1/v2 OpenAPI 无变更。Chromium 完成两种单模式工作台完整回归。使用私有合成账号和模拟 Codex Socket 启动共享 HTTPS 服务，Chromium、Firefox、WebKit 均通过默认模式、登录页切换、两套独立登录、账户菜单切换、退出影响范围和通知服务作用域验证。首次回归发现发现接口超时会延迟离线页面注册，恢复独立注册后复测通过。
+- 209 项后端测试、7 项前端领域测试、TypeScript、格式检查及生产构建通过。v1/v2 OpenAPI 无变更。Chromium 完成两种单模式工作台完整回归。使用私有合成账号和模拟 Codex Socket 启动共享 HTTPS 服务，Chromium、Firefox、WebKit 均通过默认模式、登录页切换、两套独立登录、账户菜单切换、退出影响范围和通知服务作用域验证。首次回归发现部署发现接口超时会延迟离线页面注册，恢复独立注册后复测通过。Chromium 另验证 Central 在专属浏览器通知服务暂不可用时仍可清除服务器订阅，Local 的订阅不受影响。
