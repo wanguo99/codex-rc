@@ -53,13 +53,53 @@ class ModeAndStorageTests(unittest.TestCase):
             upgraded = CentralRepository(database)
             with upgraded.db(write=True) as db:
                 self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], BASE_SCHEMA_VERSION)
-                self.assertEqual(tuple(db.execute("SELECT * FROM central_operations").fetchone()), row)
+                self.assertEqual(
+                    tuple(db.execute("SELECT * FROM central_operations").fetchone()), (*row, None, None, None)
+                )
                 db.execute(
                     "UPDATE central_operations SET state='awaiting_confirmation' WHERE operation_id='fixture-op'"
                 )
                 self.assertEqual(
                     db.execute("SELECT state FROM central_operations").fetchone()[0], "awaiting_confirmation"
                 )
+
+    def test_account_migration_is_atomic_on_legacy_copies(self):
+        for version in (11, 12):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "central.db"
+                with patch("codex_rc.central.repository.SCHEMA_VERSION", version):
+                    repo = CentralRepository(path)
+                user = repo.bootstrap_admin("fixture-admin", "fixture-hash")
+                target = repo.add_placeholder(user["id"], "Fixture", "ssh")
+                with repo.db(write=True) as db:
+                    ws = db.execute("SELECT id FROM workspaces WHERE owner_id=?", (user["id"],)).fetchone()[0]
+                    record = (
+                        target,
+                        ws,
+                        user["id"],
+                        "fixture-operation",
+                        "fixture-thread",
+                        "message",
+                        "fixture-digest",
+                        "unknown",
+                        1.0,
+                        2.0,
+                        None,
+                    )
+                    db.execute("INSERT INTO central_operations VALUES(?,?,?,?,?,?,?,?,?,?,?)", record)
+                with patch.dict(MIGRATIONS, {13: (*MIGRATIONS[13][:2], "invalid sql statement")}):
+                    with self.assertRaises(sqlite3.Error):
+                        CentralRepository(path)
+                with repo.db() as db:
+                    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], version)
+                    self.assertEqual(tuple(db.execute("SELECT * FROM central_operations").fetchone()), record)
+                for _ in range(2):
+                    with CentralRepository(path).db() as db:
+                        self.assertEqual(
+                            tuple(db.execute("SELECT * FROM central_operations").fetchone()),
+                            (*record, None, None, None),
+                        )
+                        self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
 
     def test_explicit_modes(self):
         with patch.dict(os.environ, {}, clear=True):

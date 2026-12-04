@@ -17,7 +17,7 @@ import asyncssh
 from codex_rc.central.ownership import SocketInventory, activate_inventory, active_inventory
 from codex_rc.combined import check_local_reservation
 from codex_rc.central.registry import TargetRegistry
-from codex_rc.central.repository import CentralRepository
+from codex_rc.central.repository import BASE_SCHEMA_VERSION, CentralRepository
 from codex_rc.central.ssh_connector import ApprovedSSHBinding
 from codex_rc.cli import main
 from codex_rc.instance import instance_locks
@@ -30,7 +30,8 @@ class OwnershipTests(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.repo = CentralRepository(self.root / "central.sqlite3")
+        with patch("codex_rc.central.repository.SCHEMA_VERSION", 11):
+            self.repo = CentralRepository(self.root / "central.sqlite3")
         self.registry = TargetRegistry(self.repo)
         self.key, self.key2 = [
             asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode().strip()
@@ -121,6 +122,9 @@ class OwnershipTests(unittest.TestCase):
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 11)
         activate_inventory(self.repo, inventory)
 
+        with self.repo.db() as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 12)
+
         def approve(endpoint):
             return TargetRegistry(CentralRepository(self.repo.path)).approve(self.a, "owned", endpoint)
 
@@ -137,7 +141,7 @@ class OwnershipTests(unittest.TestCase):
         self.assertNotEqual(bob, original)
         activate_inventory(self.repo, inventory)
         with self.repo.db() as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 12)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], BASE_SCHEMA_VERSION)
             self.assertTrue(active_inventory(db))
             self.assertEqual(
                 db.execute("SELECT enabled FROM approved_bindings WHERE id=?", (conflict,)).fetchone()[0], 0

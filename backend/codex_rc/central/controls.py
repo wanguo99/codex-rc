@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 import hashlib
 import hmac
 import json
@@ -169,6 +170,27 @@ class InteractionView(BaseModel):
     pending: list[dict[str, Any]]
 
 
+@dataclass(frozen=True)
+class OperationScope:
+    account: str | None
+    epoch: str | None
+
+    def includes(self, row):
+        if row["account_scope"] is not None:
+            return row["account_scope"] == self.account
+        return self.epoch is not None and row["origin_epoch"] == self.epoch
+
+    @property
+    def query(self):
+        return "(account_scope=? OR (account_scope IS NULL AND origin_epoch=?))"
+
+    def allow_lookup(self, row):
+        # Explicit ID reconciliation can expose only status for legacy and offline unknowns.
+        return self.includes(row) or (
+            row["state"] == "unknown" and (row["account_scope"] is None or self.epoch is None)
+        )
+
+
 class CentralOperations:
     def __init__(self, registry, key):
         self.registry = registry
@@ -183,10 +205,10 @@ class CentralOperations:
             )
 
     @staticmethod
-    def view(row):
+    def view(row, *, restricted=False):
         return {
             "targetId": row["target_id"],
-            "threadId": row["thread_id"] or None,
+            "threadId": None if restricted else row["thread_id"] or None,
             "operationId": row["operation_id"],
             "action": row["action"],
             "state": row["state"],
@@ -194,7 +216,7 @@ class CentralOperations:
             "reviewed": row["reviewed_at"] is not None,
         }
 
-    def begin(self, owner, target, thread, action, body, authorize, request_key=None):
+    def begin(self, owner, target, thread, action, body, authorize, scope, request_key=None):
         operation = str(body.operationId)
         fingerprint_fields = [
             owner.workspace_id,
@@ -222,9 +244,15 @@ class CentralOperations:
                 "SELECT * FROM central_operations WHERE target_id=? AND operation_id=?", (target, operation)
             ).fetchone()
             if row:
+                if (
+                    row["workspace_id"] != owner.workspace_id
+                    or row["user_id"] != owner.user_id
+                    or not scope.allow_lookup(row)
+                ):
+                    raise HTTPException(409, "操作标识的账户或连接已变化，请按原记录核对。")
                 if not hmac.compare_digest(row["fingerprint"], fingerprint):
                     raise HTTPException(409, "操作 ID 对应的内容已变化。")
-                return self.view(row)
+                return self.view(row, restricted=not scope.includes(row))
             authorize()
             if db.execute(
                 """SELECT 1 FROM central_operations WHERE target_id=? AND thread_id=? AND
@@ -253,7 +281,10 @@ class CentralOperations:
                 raise HTTPException(503, "操作记录容量已满。")
             now = time()
             db.execute(
-                "INSERT INTO central_operations VALUES (?,?,?,?,?,?,?,?,?,?,NULL)",
+                """INSERT INTO central_operations
+                    (target_id,workspace_id,user_id,operation_id,thread_id,action,fingerprint,state,
+                     created_at,updated_at,account_scope,actor_device,origin_epoch)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     target,
                     owner.workspace_id,
@@ -265,6 +296,9 @@ class CentralOperations:
                     "submitting",
                     now,
                     now,
+                    scope.account,
+                    owner.device_id,
+                    scope.epoch,
                 ),
             )
             return None
@@ -300,54 +334,71 @@ class CentralOperations:
                 (time(), target),
             )
 
-    def record(self, owner, target, operation):
+    def lookup(self, db, owner, target, operation, scope):
+        self.registry.require_active(db, owner)
+        self.registry.owned(db, owner, target)
+        row = db.execute(
+            "SELECT * FROM central_operations WHERE target_id=? AND operation_id=? AND workspace_id=? AND user_id=?",
+            (target, operation, owner.workspace_id, owner.user_id),
+        ).fetchone()
+        if row is None or not scope.allow_lookup(row):
+            raise KeyError(operation)
+        return row
+
+    def record(self, owner, target, operation, scope):
         with self.repo.db() as db:
-            self.registry.require_active(db, owner)
-            self.registry.owned(db, owner, target)
-            row = db.execute(
-                "SELECT * FROM central_operations WHERE target_id=? AND operation_id=? AND workspace_id=? AND user_id=?",
-                (target, operation, owner.workspace_id, owner.user_id),
-            ).fetchone()
-            if not row:
-                raise KeyError(operation)
-            return self.view(row)
+            row = self.lookup(db, owner, target, operation, scope)
+            return self.view(row, restricted=not scope.includes(row))
 
-    def review(self, owner, target, operation):
+    def review(self, owner, target, operation, scope):
         with self.repo.db(write=True) as db:
-            self.registry.require_active(db, owner)
-            self.registry.owned(db, owner, target)
-            if not db.execute(
-                """UPDATE central_operations SET reviewed_at=COALESCE(reviewed_at,?)
-                    WHERE target_id=? AND operation_id=? AND user_id=? AND workspace_id=? AND state='unknown'""",
-                (time(), target, operation, owner.user_id, owner.workspace_id),
-            ).rowcount:
+            row = self.lookup(db, owner, target, operation, scope)
+            if row["state"] != "unknown":
                 raise HTTPException(409, "操作记录已变化，请刷新核对。")
+            db.execute(
+                "UPDATE central_operations SET reviewed_at=COALESCE(reviewed_at,?) WHERE target_id=? AND operation_id=?",
+                (time(), target, operation),
+            )
         self.repo.audit(owner, "operation.review", "success", target)
-        return self.record(owner, target, operation)
+        return self.record(owner, target, operation, scope)
 
-    def recent(self, owner, target, thread):
+    def recent(self, owner, target, thread, scope):
         with self.repo.db() as db:
             self.registry.require_active(db, owner)
             self.registry.owned(db, owner, target)
             where = "action='create'" if thread is None else "thread_id=?"
-            params = (target, owner.workspace_id, owner.user_id) + (() if thread is None else (thread,))
+            params = (target, owner.workspace_id, owner.user_id, scope.account, scope.epoch) + (
+                () if thread is None else (thread,)
+            )
             return [
                 self.view(row)
                 for row in db.execute(
                     "SELECT * FROM central_operations WHERE target_id=? AND workspace_id=? AND user_id=? AND "
+                    + scope.query
+                    + " AND "
                     + where
                     + " ORDER BY updated_at DESC LIMIT 30",
                     params,
                 )
             ]
 
-    def history(self, owner, target, *, thread, state, cursor, limit):
+    def history(self, owner, target, scope, *, thread=None, state=None, cursor=None, limit=30):
         scoped = ScopedCursor(
-            self.key, ("operation-history", owner.workspace_id, owner.user_id, target, thread, state)
+            self.key,
+            (
+                "operation-history",
+                owner.workspace_id,
+                owner.user_id,
+                target,
+                scope.account,
+                scope.epoch,
+                thread,
+                state,
+            ),
         )
         anchor = scoped.unpack(cursor)
-        params = [target, owner.workspace_id, owner.user_id]
-        where = "target_id=? AND workspace_id=? AND user_id=?"
+        params = [target, owner.workspace_id, owner.user_id, scope.account, scope.epoch]
+        where = "target_id=? AND workspace_id=? AND user_id=? AND " + scope.query
         if thread is not None:
             where += " AND thread_id=?"
             params.append(thread)
@@ -386,6 +437,28 @@ def install_control_routes(app, connections, require, key):
     connections.on_connection_lost = journal.connection_lost
     budget = app.state.read_budget
 
+    async def operation_scope(owner, target):
+        try:
+            entry = connections.reader(owner, target)
+        except Conflict:
+            return OperationScope(None, None)
+        epoch = entry.manager.epoch
+        try:
+            async with asyncio.timeout(5):
+                account = await entry.usage.account_identity()
+        except (RpcError, ConnectionError, TimeoutError):
+            account = None
+        if connections.reader(owner, target) is not entry or epoch != entry.manager.epoch:
+            raise Conflict("环境或账户已变化。")
+        stable = None
+        if account:
+            data = json.dumps(
+                ["central-operations-v1", owner.workspace_id, owner.user_id, target, *account],
+                separators=(",", ":"),
+            ).encode()
+            stable = hmac.new(key, data, hashlib.sha256).hexdigest()
+        return OperationScope(stable, epoch)
+
     async def execute(owner, target, thread, action, body, request_key=None):
         if (action == "create" and thread != "") or (action != "create" and not 1 <= len(thread) <= 128):
             raise HTTPException(422, "会话 ID 无效。")
@@ -394,12 +467,17 @@ def install_control_routes(app, connections, require, key):
         def authorize():
             nonlocal entry
             current = connections.reader(owner, target)
-            if current.manager.epoch != body.connectionEpoch or (entry is not None and current is not entry):
+            if (
+                current.manager.epoch != scope.epoch
+                or scope.epoch != body.connectionEpoch
+                or (entry is not None and current is not entry)
+            ):
                 raise Conflict("运行环境连接已变化。")
             entry = current
 
         try:
-            previous = journal.begin(owner, target, thread, action, body, authorize, request_key)
+            scope = await operation_scope(owner, target)
+            previous = journal.begin(owner, target, thread, action, body, authorize, scope, request_key)
         except Conflict as exc:
             raise HTTPException(409, str(exc)) from None
         if previous:
@@ -517,7 +595,7 @@ def install_control_routes(app, connections, require, key):
         finally:
             journal.finish(target, operation, state, created_thread)
             journal.repo.audit(owner, "thread." + action, state, target)
-        return journal.record(owner, target, operation)
+        return journal.record(owner, target, operation, await operation_scope(owner, target))
 
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/control", response_model=ControlView)
     async def control(target_id: str, thread_id: str, request: Request):
@@ -732,9 +810,8 @@ def install_control_routes(app, connections, require, key):
                     # Stop instead of proceeding after an uncertain conflict.
                     state, stop = "rejected", True
             results.append({"threadId": item.threadId, "operationId": str(item.operationId), "state": state})
-        with journal.repo.db() as db:
-            journal.registry.require_active(db, owner)
-            journal.registry.owned(db, owner, target_id)
+        if connections.reader(owner, target_id) is not entry or entry.manager.epoch != body.connectionEpoch:
+            raise Conflict("环境或账户已变化，请按原操作 ID 核对结果。")
         return {"targetId": target_id, "epoch": body.connectionEpoch, "items": results}
 
     @app.get("/api/v2/targets/{target_id}/operation-history", response_model=OperationHistory)
@@ -747,17 +824,26 @@ def install_control_routes(app, connections, require, key):
         cursor: str | None = Query(None, max_length=4200),
         limit: int = Query(30, ge=1, le=100),
     ):
+        owner = require(request)
         return journal.history(
-            require(request), target_id, thread=threadId, state=state, cursor=cursor, limit=limit
+            owner,
+            target_id,
+            await operation_scope(owner, target_id),
+            thread=threadId,
+            state=state,
+            cursor=cursor,
+            limit=limit,
         )
 
     @app.get("/api/v2/targets/{target_id}/operations/{operation_id}", response_model=OperationView)
     async def operation(target_id: str, operation_id: UUID, request: Request):
-        return journal.record(require(request), target_id, str(operation_id))
+        owner = require(request)
+        return journal.record(owner, target_id, str(operation_id), await operation_scope(owner, target_id))
 
     @app.post("/api/v2/targets/{target_id}/operations/{operation_id}/review", response_model=OperationView)
     async def review(target_id: str, operation_id: UUID, request: Request):
-        return journal.review(require(request), target_id, str(operation_id))
+        owner = require(request)
+        return journal.review(owner, target_id, str(operation_id), await operation_scope(owner, target_id))
 
     @app.get("/api/v2/targets/{target_id}/operations", response_model=OperationList)
     async def operations(
@@ -765,4 +851,5 @@ def install_control_routes(app, connections, require, key):
         request: Request,
         threadId: str | None = Query(default=None, min_length=1, max_length=128),
     ):
-        return {"items": journal.recent(require(request), target_id, threadId)}
+        owner = require(request)
+        return {"items": journal.recent(owner, target_id, threadId, await operation_scope(owner, target_id))}

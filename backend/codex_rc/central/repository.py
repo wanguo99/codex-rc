@@ -16,8 +16,8 @@ from ..prompt_library import PROMPT_TABLE
 from .ownership import has_policy
 
 APPLICATION_ID = 0x43524332
-BASE_SCHEMA_VERSION = 11
-SCHEMA_VERSION = 12
+BASE_SCHEMA_VERSION = 13
+SCHEMA_VERSION = 13
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -207,6 +207,15 @@ MIGRATIONS = {
         )""",
         """CREATE TRIGGER release_socket_claim AFTER UPDATE OF enabled ON approved_bindings WHEN NEW.enabled=0
            BEGIN DELETE FROM socket_claims WHERE binding_id=NEW.id; END""",
+    ),
+    13: (
+        "ALTER TABLE central_operations ADD COLUMN account_scope TEXT",
+        "ALTER TABLE central_operations ADD COLUMN actor_device TEXT",
+        "ALTER TABLE central_operations ADD COLUMN origin_epoch TEXT",
+        """CREATE INDEX operation_account_time ON central_operations
+           (workspace_id,user_id,target_id,account_scope,updated_at,operation_id)""",
+        """CREATE INDEX operation_epoch_time ON central_operations
+           (workspace_id,user_id,target_id,origin_epoch,updated_at,operation_id) WHERE account_scope IS NULL""",
     ),
 }
 

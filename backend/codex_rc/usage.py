@@ -232,19 +232,27 @@ class Usage:
                 raise UncertainOperation("设置结果未知。")
             m.changed()
 
-    async def account_scope(self):
+    async def account_identity(self):
         async def fetch():
             result = await self.manager.ensure_connected().call("account/read", {"refreshToken": False})
             account = result.get("account") or {}
             user = result.get("userId")
             workspace = (result.get("workspaceRouting") or {}).get("chatgptAccountId")
-            return {
-                "key": f"{user}:{workspace}"
-                if account.get("type") == "chatgpt" and user and workspace
-                else None
-            }
+            if (
+                account.get("type") == "chatgpt"
+                and isinstance(user, str)
+                and user
+                and isinstance(workspace, str)
+                and workspace
+            ):
+                return user, workspace
+            return None
 
-        return (await self.cached("private-account-scope", fetch, ttl=30))["key"]
+        return await self.cached("private-account-identity", fetch, ttl=30)
+
+    async def account_scope(self):
+        identity = await self.account_identity()
+        return ":".join(identity) if identity else None
 
     async def account(self):
         async def fetch():
