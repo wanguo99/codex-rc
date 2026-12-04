@@ -387,3 +387,7 @@ Central 统一预览通过独立加载的管理面板承载运行环境、可信
 - 212 项后端测试通过，针对绑定、失效和改密的专项也通过。Chromium、Firefox、WebKit 的合成 HTTPS 浏览器测试覆盖一次 Central 登录、桌面和手机切换、共享退出及未绑定管理员的隔离。Chromium 验证在 Local 修改共享账号密码后继续使用新会话。单模式两套完整 Chromium 回归、前端领域测试、TypeScript、格式检查和生产构建通过。v1 契约无变更，v2 会话响应增加可选的 Local 授权标记。
 - `a3ab2c95e616` 已发布到 `7002`，并将当前部署账号对应的 Central 用户绑定为 Local 所有者。独立发布包通过 212 项后端测试。回环、LAN、FRP 的可信 TLS、两套 API 就绪及未认证 HTTP/WSS 拒绝验证通过。LAN 和 FRP 的浏览器均确认未登录时直接访问 Local 会进入 Central 登录。已登录切换使用合成账号验收。共享 Codex Daemon 与 FRPC 在切换前后保持同一进程。
 - 已保留原 HTTPS 启动覆盖配置、Local 数据库快照和加密 Central 备份。回退时恢复无共享登录绑定的启动覆盖配置，再切换到原后端 `85da695` 与前端 `7530b71` 后重启 RC 用户服务。
+
+## 后续后端隔离与工程重构
+
+新的[架构方案](enterprise-refactor-design.md)和[开发工作计划](enterprise-refactor-work-plan.md)以本次共享登录发布为基线。首项是复用现有夹具，建立两个用户、两个 Codex Socket 的端到端验收。后续实施与发布记录在新计划末尾交接。
