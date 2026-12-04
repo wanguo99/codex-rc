@@ -281,3 +281,4 @@ Local v1 的 transcript、activity、item content 补齐 `archived` 可选参数
 
 - Chromium 双模式统一预览通过，验证旧主题及宽度迁移、主题重新打开后恢复、另一身份使用独立偏好、只读执行摘要、会话内审批切换、通知服务未配置时隐藏启用动作、320px/390px 单栏及窄屏长草稿稳定性。软键盘使用缩短的浏览器视口模拟，实际移动设备及真实 Web Push 发送单独验收。
 - 首次 Chromium 预览发现两个下拉框的可访问名称无法精确匹配。补齐可访问名称后重新构建，Chromium 普通入口全量回归通过。TypeScript、Prettier、Ruff 及 7 项领域检查通过。下一任务 U6.3 Central 专属扩展。
+- `6fdc465` 已推送并依次发布至 Central `7003`、Local `7002`。两份发布包各通过 207 项 Python 测试，与验收的普通产物逐文件一致。回环、LAN 和 FRP 均通过可信 HTTPS、readiness、首页和认证保护检查。回退点为 `039d902`。共享 Codex Daemon 和独立 FRPC 服务持续运行。
