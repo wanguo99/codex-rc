@@ -216,6 +216,6 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
             db.execute("UPDATE targets SET status='disabled' WHERE id=?", (target_id,))
             db.execute("DELETE FROM target_credentials WHERE target_id=?", (target_id,))
             db.execute("DELETE FROM target_grants WHERE target_id=?", (target_id,))
+            repo.audit_event(db, identity, "target.remove", "success", target_id)
         await connections.stop(target_id)
-        repo.audit(identity, "target.remove", "success", target_id)
         return {"accepted": True}

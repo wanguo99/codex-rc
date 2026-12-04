@@ -632,6 +632,25 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
             (reviewed["state"], reviewed["reviewed"], reviewed["threadId"]), ("unknown", True, None)
         )
 
+    async def test_web_target_removal_audit_failure_preserves_live_authorization(self):
+        target = self.ids[0]
+        repo = self.runtime.registry.repo
+        with repo.db(write=True) as db:
+            db.execute("""CREATE TRIGGER fixture_remove BEFORE INSERT ON audit WHEN NEW.action='target.remove'
+                       BEGIN SELECT RAISE(ABORT,'fixture'); END""")
+        path = "/api/v2/targets/" + target
+        self.assertEqual((await self.a.delete(path)).status_code, 503)
+        self.assertEqual((await self.a.get(path + "/threads")).status_code, 200)
+        with repo.db(write=True) as db:
+            db.execute("DROP TRIGGER fixture_remove")
+        self.assertEqual((await self.a.delete(path)).status_code, 200)
+        self.assertEqual((await self.a.get(path + "/threads")).status_code, 404)
+        with repo.db() as db:
+            rows = db.execute(
+                "SELECT user_id,device_id FROM audit WHERE object_id=? AND action='target.remove'", (target,)
+            ).fetchall()
+            self.assertEqual([tuple(row) for row in rows], [(self.identity.user_id, self.identity.device_id)])
+
     async def test_audit_failure_after_upstream_delivery_blocks_replay_and_recovers_unknown(self):
         from codex_rc.central.controls import CentralOperations
 
