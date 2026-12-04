@@ -642,6 +642,22 @@ type FeatureAvailability =
 
 ### 11.6 每次交接的执行、验证与发布流程
 
+#### 现有开发部署入口（交接时已核对）
+
+当前开发服务由仓库所属的 Linux 用户运行，两个 systemd 用户服务的 WorkingDirectory 都是本仓库。接手会话需在该部署账号的环境中工作，使用 `systemctl --user`，不需要 sudo，也不应新建其他账号或重复安装服务。先用 `systemctl --user show <服务名> -p WorkingDirectory -p ActiveState` 解析实际目录，确认当前仓库和对应工作区一致；如果新会话处于不同主机、不同账号或仅能访问代码的环境，明确记录部署能力缺失，不猜测或索取不必要的凭据。 当前接续开发会话可能以另一 Linux 用户登录同一服务器；同一主机不代表共享用户服务或文件权限。新账号在自己的仓库执行开发、隔离构建、验证、提交及推送；由现有部署账号在其工作目录拉取并核验指定已通过验收的提交后执行发布。除非所有者明确授权且已有受控的发布入口，不扩大目录权限、不转移凭据、不使用其他账号的 systemd 用户总线。开发已验收与线上已发布分别记录，部署能力不足时不得把前者误标为后者。
+
+| 项目 | 当前开发部署 |
+| --- | --- |
+| 工作目录 | 两服务返回的 WorkingDirectory（仓库根目录，包含 `AGENTS.md`） |
+| Python / CLI 入口 | 根目录 `.venv/bin/python` / `scripts/codex-rc`；保留现有服务启动配置 |
+| 共享前端发布目录 | 仓库根目录下 `frontend/dist` |
+| Local | `codex-rc-dev.service`，6201，`/api/v1/health/ready` |
+| Central | `codex-rc-central-dev.service`，6202，`/api/v2/health/ready` |
+
+上述为当前交接的开发服务，不是独立安装流程中的 `codex-rc.service` / `codex-rc-central.service`。生产构建先在隔离候选中通过验收，然后将候选的指纹静态资源和其他文件更新到共享发布目录，最后原子替换 `index.html`；保留旧指纹资源，避免正在使用旧页面的浏览器请求失败。仅静态更新不重启服务；若后端变更需要加载新代码，则只重启对应的 RC 用户服务（`systemctl --user restart codex-rc-dev.service` 或 `systemctl --user restart codex-rc-central-dev.service`），等待 readiness 后核对两种模式本机及现有授权入口。禁止重启共享 Codex Daemon、修改现有 FRP 配置或擅自迁移到其他部署账号。
+
+#### 子阶段执行清单
+
 - **开始前**：确认当前 HEAD、远端分支、未提交修改、候选/正式入口状态和目标子任务；不要覆盖他人的更改。
 - **开发与构建**：先添加足以复现目标问题的合成测试。普通产物与统一预览产物使用分别隔离的候选目录，从当前提交及本阶段修改构建；未验收时不直接覆盖线上 `frontend/dist`。不提交构建产物、私有数据、秘密和个人路径。
 - **验证**：下列为现有工具链核对清单，按实际改动范围执行。预览测试仅对设置了相应构建选项的隔离产物执行；普通工作台测试对应普通构建。U6 切换以后调整夹具与入口选择，保持原覆盖意图。
