@@ -2058,6 +2058,7 @@ async function copyId() {
 function maybeOpenInteractionPopup() {
   if (!appearance.value.autoInteractionPopup) {
     presentedInteractions.clear()
+    if (quickAutomatic.value) closeQuick()
     return
   }
   if (!authenticated.value || !state.value.connected || linkRecovering.value || !permitted('approve')) return
@@ -2078,31 +2079,42 @@ function maybeOpenInteractionPopup() {
   for (const key of candidate.pendingKeys ?? []) markInteractionPresented(candidate.id, key)
   void openQuick(candidate.id, undefined, true)
 }
+function rememberQuickFocus(event: FocusEvent) {
+  const previous = event.relatedTarget
+  if (previous instanceof HTMLElement && !quickDialogElement.value?.contains(previous)) quickFocus = previous
+}
 async function openQuick(id: string, event?: MouseEvent, automatic = false) {
-  quickFocus =
-    (event?.currentTarget as HTMLElement | null) ??
-    (document.activeElement instanceof HTMLElement ? document.activeElement : null)
-  rowMenu.value = null
+  if (answering.value && quickThread.value !== id) return
+  if (!automatic) {
+    quickFocus =
+      (event?.currentTarget as HTMLElement | null) ??
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null)
+    rowMenu.value = null
+    if (quickThread.value === id) {
+      quickAutomatic.value = false
+      await nextTick()
+      if (quickLoading.value) quickDialogElement.value?.focus({ preventScroll: true })
+      else focusPendingAction(quickDialogElement.value)
+      return
+    }
+  } else quickFocus = null
   quickAutomatic.value = automatic
   quickThread.value = id
   quickPending.value = []
   quickNeedsAttention.value = true
   quickError.value = ''
   quickLoading.value = true
-  if (automatic) {
+  // Only an explicit user action may move focus into the independent dock.
+  if (!automatic) {
     await nextTick()
     if (quickThread.value !== id) return
-    // A newly arriving popup must not turn an in-flight Enter keystroke
-    // into approval of the preselected option.
     quickDialogElement.value?.focus({ preventScroll: true })
   }
   await refreshQuick()
   if (quickThread.value !== id) return
   quickLoading.value = false
   await nextTick()
-  const dialog = quickDialogElement.value
-  if (dialog && (dialog === document.activeElement || !dialog.contains(document.activeElement)))
-    focusPendingAction(dialog)
+  if (quickDialogElement.value === document.activeElement) focusPendingAction(quickDialogElement.value)
 }
 let quickReadSeq = 0
 async function refreshQuick() {
@@ -2121,12 +2133,7 @@ async function refreshQuick() {
     if (!quickLoading.value && result.pending.length) {
       await nextTick()
       const dialog = quickDialogElement.value
-      if (
-        quickThread.value === id &&
-        seq === quickReadSeq &&
-        dialog &&
-        (dialog === document.activeElement || !dialog.contains(document.activeElement))
-      )
+      if (quickThread.value === id && seq === quickReadSeq && dialog && dialog === document.activeElement)
         focusPendingAction(dialog)
     }
     if (state.value.connected && !result.needsAttention && !result.pending.length) {
@@ -2140,15 +2147,22 @@ async function refreshQuick() {
 function closeQuick() {
   quickReadSeq++
   const target = quickFocus
+  const restore = !!quickDialogElement.value?.contains(document.activeElement)
   quickThread.value = null
   quickPending.value = []
   quickError.value = ''
   quickLoading.value = false
   quickAutomatic.value = false
   quickFocus = null
-  void nextTick(() => {
-    if (!quickThread.value && target?.isConnected) target.focus({ preventScroll: true })
-  })
+  if (restore)
+    void nextTick(() => {
+      if (
+        !quickThread.value &&
+        target?.isConnected &&
+        (document.activeElement === document.body || document.activeElement === target)
+      )
+        target.focus({ preventScroll: true })
+    })
 }
 function closeMenu() {
   if (!rowMenu.value) return
@@ -2294,7 +2308,7 @@ function escapeKey(event: KeyboardEvent) {
   } else if (showDevices.value) {
     showDevices.value = false
     event.preventDefault()
-  } else if (quickThread.value) {
+  } else if (quickThread.value && quickDialogElement.value?.contains(document.activeElement)) {
     closeQuick()
     event.preventDefault()
   } else if (rowMenu.value) {
@@ -2692,6 +2706,7 @@ function queuedDone(text: string) {
       'mobile-chat': mobileChat,
       'rail-expanded': !isMobile && appearance.railExpanded,
       'rail-open-mobile': isMobile && mobileRailOpen,
+      'has-interaction-dock': !!quickThread,
     }"
   >
     <button
@@ -2703,7 +2718,6 @@ function queuedDone(text: string) {
       @click="closeMobileRail()"
     />
     <ToolRail
-      :inert="quickAutomatic && !!quickThread"
       :expanded="isMobile ? mobileRailOpen : appearance.railExpanded"
       :drawer="isMobile && mobileRailOpen"
       :mobile="isMobile"
@@ -2718,7 +2732,7 @@ function queuedDone(text: string) {
       @toggle="toggleRail"
       @action="railAction"
     />
-    <aside class="sessions" aria-label="会话列表" :inert="quickAutomatic && !!quickThread">
+    <aside class="sessions" aria-label="会话列表">
       <header class="list-header">
         <button
           v-if="isMobile"
@@ -3024,12 +3038,7 @@ function queuedDone(text: string) {
         ><button :aria-pressed="filter === 'history'" @click="selectFilter('history', true)">历史</button>
       </nav>
     </aside>
-    <main
-      class="chat"
-      aria-label="会话聊天"
-      :inert="quickAutomatic && !!quickThread"
-      @click.self="rowMenu = null"
-    >
+    <main class="chat" aria-label="会话聊天" @click.self="rowMenu = null">
       <header class="chat-header">
         <button class="back icon-btn" title="返回会话列表" @click="backToList">‹</button>
         <div v-if="current" class="chat-avatar avatar">{{ initials(current) }}</div>
@@ -3561,21 +3570,28 @@ function queuedDone(text: string) {
         </div>
       </section>
     </div>
-    <div v-if="quickThread" class="modal-scrim quick-scrim" @click.self="closeQuick">
+    <aside v-if="quickThread" class="interaction-dock-host local-interaction-dock">
       <section
         ref="quickDialogElement"
-        class="dialog quick-dialog"
-        role="dialog"
-        aria-modal="true"
+        class="dialog quick-dialog interaction-dock"
+        role="region"
         aria-labelledby="quick-title"
         tabindex="-1"
+        @focusin="rememberQuickFocus"
       >
         <header class="dialog-header">
           <div>
             <h2 id="quick-title">{{ quickAutomatic ? '待处理交互' : '快捷处理' }}</h2>
             <p class="muted small">{{ quickTitle }} · 不切换当前聊天</p>
           </div>
-          <button class="dialog-close icon-btn" title="关闭快捷处理" @click="closeQuick">×</button>
+          <button
+            class="dialog-close icon-btn"
+            title="关闭快捷处理"
+            aria-label="关闭快捷处理"
+            @click="closeQuick"
+          >
+            ×
+          </button>
         </header>
         <div class="dialog-body">
           <p v-if="quickError" class="error">{{ quickError }}</p>
@@ -3598,11 +3614,10 @@ function queuedDone(text: string) {
           </p>
         </div>
         <footer class="dialog-footer">
-          <span class="muted small">选择实际操作后确认 · Esc 关闭</span
-          ><button class="outline" @click="closeQuick">关闭</button>
+          <span class="muted small">仅手动操作才会提交 · 面板内 Esc 关闭</span>
         </footer>
       </section>
-    </div>
+    </aside>
     <QuickActions
       v-if="showShortcuts && current"
       :allowed="shortcutIds"

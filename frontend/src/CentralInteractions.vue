@@ -16,7 +16,7 @@ const props = defineProps<{
   targetLabel: string
   title: string
   revision: number
-  modal: boolean
+  dock: boolean
   automatic?: boolean
 }>()
 const emit = defineEmits<{
@@ -100,17 +100,13 @@ async function load() {
       'shown',
       pending.value.map((item) => item.key),
     )
-    if (props.modal && !next.needsAttention && !pending.value.length && !blocked.value && !busy.value) {
+    if (props.dock && !next.needsAttention && !pending.value.length && !blocked.value && !busy.value) {
       emit('close')
       return
     }
-    if (props.modal && next.attached && pending.value.length) {
+    if (props.dock && next.attached && pending.value.length) {
       await nextTick()
-      if (
-        !scope.signal.aborted &&
-        dialog.value &&
-        (dialog.value === document.activeElement || !dialog.value.contains(document.activeElement))
-      )
+      if (!scope.signal.aborted && dialog.value && dialog.value === document.activeElement)
         focusPendingAction(dialog.value)
     }
   } catch (e) {
@@ -194,39 +190,27 @@ function close() {
   if (!busy.value) emit('close')
 }
 function keyboard(event: KeyboardEvent) {
-  if (!props.modal) return
-  if (event.key === 'Escape') {
+  if (props.dock && event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()
     close()
-  } else if (event.key === 'Tab') {
-    const focusable = Array.from(
-      dialog.value?.querySelectorAll<HTMLElement>(
-        'button:not(:disabled),input:not(:disabled),[tabindex="0"]',
-      ) ?? [],
-    ).filter((el) => el.getClientRects().length)
-    if (!focusable.length) {
-      event.preventDefault()
-      return
-    }
-    if (
-      event.shiftKey &&
-      (document.activeElement === focusable[0] || document.activeElement === dialog.value)
-    ) {
-      event.preventDefault()
-      focusable.at(-1)?.focus()
-    } else if (!event.shiftKey && document.activeElement === focusable.at(-1)) {
-      event.preventDefault()
-      focusable[0].focus()
-    }
   }
 }
+function focusForAction() {
+  if (!props.dock) return
+  if (view.value && !loading.value) focusPendingAction(dialog.value)
+  else dialog.value?.focus({ preventScroll: true })
+}
+function containsFocus() {
+  return !!dialog.value?.contains(document.activeElement)
+}
+defineExpose({ busy, focusForAction, containsFocus })
 watch(
   () => props.revision,
   () => void load(),
 )
 onMounted(async () => {
-  if (props.modal) {
+  if (props.dock && !props.automatic) {
     await nextTick()
     dialog.value?.focus({ preventScroll: true })
   }
@@ -241,20 +225,16 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <div
-    :class="modal ? 'modal-scrim central-interaction-scrim' : 'central-inline-interaction'"
-    @click.self="modal && close()"
-  >
+  <div :class="dock ? 'interaction-dock-host central-interaction-dock' : 'central-inline-interaction'">
     <section
       ref="dialog"
-      :class="modal ? 'dialog central-interaction-dialog' : 'central-interaction-inline'"
-      :role="modal ? 'dialog' : 'group'"
-      :aria-modal="modal ? true : undefined"
+      :class="dock ? 'dialog central-interaction-dialog interaction-dock' : 'central-interaction-inline'"
+      :role="dock ? 'region' : 'group'"
       aria-label="待处理交互"
-      :tabindex="modal ? -1 : undefined"
+      :tabindex="dock ? -1 : undefined"
       @keydown="keyboard"
     >
-      <header v-if="modal" class="dialog-header">
+      <header v-if="dock" class="dialog-header">
         <div>
           <h2>待处理交互</h2>
           <p class="muted small">{{ targetLabel }} · {{ title }}</p>
@@ -263,7 +243,7 @@ onBeforeUnmount(() => {
           ×
         </button>
       </header>
-      <div :class="modal ? 'dialog-body' : 'central-interaction-content'">
+      <div :class="dock ? 'dialog-body' : 'central-interaction-content'">
         <p v-if="readError" class="error" role="alert">{{ readError }}</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="loading" class="muted small">正在读取实际交互请求…</p>
@@ -309,9 +289,8 @@ onBeforeUnmount(() => {
           <button class="outline" :disabled="busy" @click="reviewMissing">已核对</button>
         </div>
       </div>
-      <footer v-if="modal" class="dialog-footer">
-        <small class="muted">仅手动操作才会提交响应</small>
-        <button class="outline" :disabled="busy" @click="close">关闭</button>
+      <footer v-if="dock" class="dialog-footer">
+        <small class="muted">仅手动操作才会提交响应 · 面板内 Esc 关闭</small>
       </footer>
     </section>
   </div>
@@ -347,9 +326,6 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 @media (max-width: 760px) {
-  .central-interaction-scrim {
-    padding: 6px;
-  }
   .central-interaction-dialog .dialog-header,
   .central-interaction-dialog .dialog-body,
   .central-interaction-dialog .dialog-footer {

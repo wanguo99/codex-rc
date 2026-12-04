@@ -177,7 +177,6 @@ const canCreateSession = computed(() =>
     lifecycleTargets.value.length &&
     !reconnecting.value &&
     !lifecycleOpen.value &&
-    !interactionRow.value &&
     !auxPanel.value &&
     !historySearchOpen.value,
   ),
@@ -188,7 +187,7 @@ function openCreateSession(event: MouseEvent) {
 defineExpose({ canCreateSession, openCreateSession })
 let lifecycleFocus: HTMLElement | null = null
 function openLifecycle(row: Row | null, event: MouseEvent) {
-  if (interactionRow.value || reconnecting.value || auxPanel.value) return
+  if (reconnecting.value || auxPanel.value) return
   lifecycleFocus = event.currentTarget as HTMLElement
   lifecycleRow.value = row
   lifecycleOpen.value = true
@@ -223,27 +222,55 @@ async function lifecycleCompleted(operation: Schema<'OperationView'>) {
   }
 }
 const interactionAutomatic = ref(false)
+const interactionPanel = ref<InstanceType<typeof CentralInteractions> | null>(null)
 let interactionFocus: HTMLElement | null = null
 const presentedInteractions = createPresentedInteractions()
 const markPresented = presentedInteractions.mark
+function rememberInteractionFocus(event: FocusEvent) {
+  const previous = event.relatedTarget
+  if (previous instanceof HTMLElement && !previous.closest('.central-interaction-dock'))
+    interactionFocus = previous
+}
 function openInteraction(row: Row, event?: MouseEvent, automatic = false) {
-  if (archived.value || reconnecting.value || interactionRow.value || lifecycleOpen.value || auxPanel.value)
+  if (
+    archived.value ||
+    reconnecting.value ||
+    lifecycleOpen.value ||
+    auxPanel.value ||
+    interactionPanel.value?.busy
+  )
     return
+  if (automatic && interactionRow.value) return
   if (lastTargets && lastTargets[row.target]?.epoch !== row.epoch) return
-  interactionFocus =
-    (event?.currentTarget as HTMLElement | null) ??
-    (document.activeElement instanceof HTMLElement ? document.activeElement : null)
+  interactionFocus = automatic
+    ? null
+    : ((event?.currentTarget as HTMLElement | null) ??
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null))
   interactionAutomatic.value = automatic
+  const current = interactionRow.value
+  if (
+    current &&
+    rowKey(current.target, current.epoch, current.thread.id) === rowKey(row.target, row.epoch, row.thread.id)
+  ) {
+    if (!automatic) void nextTick(() => interactionPanel.value?.focusForAction())
+    return
+  }
   interactionRow.value = row
 }
 function closeInteraction(restoreFocus = true) {
   const focus = interactionFocus
+  const restore = restoreFocus && interactionPanel.value?.containsFocus()
   interactionRow.value = null
   interactionAutomatic.value = false
   interactionFocus = null
-  if (restoreFocus)
+  if (restore)
     void nextTick(() => {
-      if (!interactionRow.value && focus?.isConnected) focus.focus({ preventScroll: true })
+      if (
+        !interactionRow.value &&
+        focus?.isConnected &&
+        (document.activeElement === document.body || document.activeElement === focus)
+      )
+        focus.focus({ preventScroll: true })
     })
 }
 watch(autoInteractionPopup, (value) => {
@@ -1172,7 +1199,7 @@ onBeforeUnmount(() => {
     :class="{ 'central-reading': !!selected, 'central-toolbar-open': mobileToolbarOpen }"
   >
     <div class="central-session-toolbar">
-      <div class="central-catalog-heading" :inert="!!interactionRow || lifecycleOpen || !!auxPanel">
+      <div class="central-catalog-heading" :inert="lifecycleOpen || !!auxPanel">
         <h2>会话</h2>
         <button
           ref="searchToggle"
@@ -1203,7 +1230,7 @@ onBeforeUnmount(() => {
           <span aria-hidden="true">↻</span>
         </button>
       </div>
-      <div class="central-aux-tools" :inert="!!interactionRow || lifecycleOpen || !!auxPanel">
+      <div class="central-aux-tools" :inert="lifecycleOpen || !!auxPanel">
         <button
           class="outline"
           :disabled="!lifecycleTargets.length || reconnecting"
@@ -1214,11 +1241,7 @@ onBeforeUnmount(() => {
         <button class="outline" @click="openHistory()">操作查询</button>
         <button class="outline" @click="auxPanel = 'notifications'">通知设置</button>
       </div>
-      <form
-        class="catalog-tools"
-        :inert="!!interactionRow || lifecycleOpen || !!auxPanel"
-        @submit.prevent="find"
-      >
+      <form class="catalog-tools" :inert="lifecycleOpen || !!auxPanel" @submit.prevent="find">
         <label
           >运行环境<select v-model="selectedTarget">
             <option value="">全部已连接环境</option>
@@ -1274,12 +1297,12 @@ onBeforeUnmount(() => {
           <button class="outline" type="submit">查询</button>
         </div>
       </form>
-      <details class="central-interaction-setting" :inert="!!interactionRow || lifecycleOpen || !!auxPanel">
+      <details class="central-interaction-setting" :inert="lifecycleOpen || !!auxPanel">
         <summary>交互设置</summary>
         <label>
           待处理交互
           <select v-model="autoInteractionPopup" aria-label="待处理交互方式">
-            <option :value="true">自动弹窗（默认）</option>
+            <option :value="true">独立交互区（默认）</option>
             <option :value="false">在会话内处理</option>
           </select>
         </label>
@@ -1292,251 +1315,285 @@ onBeforeUnmount(() => {
     <p v-if="!groups.length && !catalogError" class="muted">
       {{ loading ? '正在读取会话…' : '请先在运行环境中验证并连接设备。' }}
     </p>
-    <div
-      v-if="groups.length"
-      class="catalog-layout"
-      :class="{ reading: selected }"
-      :inert="!!interactionRow || lifecycleOpen || !!auxPanel"
-    >
-      <aside ref="listPane">
-        <template v-for="section in rowSections" :key="section.id">
-          <button
-            v-if="viewMode === 'directory'"
-            class="central-directory outline"
-            :aria-expanded="!folded.includes(sectionKey(section.id))"
-            @click="toggleFolder(section.id)"
-          >
-            <span
-              >{{ folded.includes(sectionKey(section.id)) ? '▸' : '▾' }} {{ section.cwd || '未知目录' }}</span
-            ><small
-              >{{ section.label }} · {{ section.rows.length }}<i v-if="section.attention" class="red-dot"></i
-            ></small>
-          </button>
-          <div
-            v-for="r in viewMode === 'flat' || !folded.includes(sectionKey(section.id)) ? section.rows : []"
-            :key="rowKey(r.target, r.epoch, r.thread.id)"
-            class="central-catalog-entry"
-            :draggable="!!selectedTarget && !archived && !reconnecting"
-            @dragstart="dragged = r"
-            @dragend="dragged = null"
-            @dragover.prevent
-            @drop.prevent="dropOrder(r)"
-          >
+    <div v-if="groups.length || interactionRow" class="central-dock-layout">
+      <div
+        v-if="groups.length"
+        class="catalog-layout"
+        :class="{ reading: selected }"
+        :inert="lifecycleOpen || !!auxPanel"
+      >
+        <aside ref="listPane">
+          <template v-for="section in rowSections" :key="section.id">
             <button
-              class="catalog-row"
-              :aria-current="selected?.target === r.target && selected?.thread.id === r.thread.id"
-              @click="readMessages(r)"
+              v-if="viewMode === 'directory'"
+              class="central-directory outline"
+              :aria-expanded="!folded.includes(sectionKey(section.id))"
+              @click="toggleFolder(section.id)"
             >
-              <strong
-                ><span v-if="isPinned(r)" class="muted" aria-label="已置顶">◆ </span>{{ r.thread.title
-                }}<span
-                  v-if="isUnread(r) && !r.thread.needsAttention"
-                  class="central-unread"
-                  aria-label="未读"
-                ></span></strong
+              <span
+                >{{ folded.includes(sectionKey(section.id)) ? '▸' : '▾' }}
+                {{ section.cwd || '未知目录' }}</span
               ><small
-                >{{ r.label }} ·
-                {{
-                  r.thread.needsAttention
-                    ? '待处理'
-                    : archived
-                      ? '已归档'
-                      : r.loaded === true
-                        ? '已加载'
-                        : r.loaded === false
-                          ? '历史会话'
-                          : '状态待核对'
-                }}
-                · {{ messageTimeLabel(r) }}</small
+                >{{ section.label }} · {{ section.rows.length
+                }}<i v-if="section.attention" class="red-dot"></i
+              ></small>
+            </button>
+            <div
+              v-for="r in viewMode === 'flat' || !folded.includes(sectionKey(section.id)) ? section.rows : []"
+              :key="rowKey(r.target, r.epoch, r.thread.id)"
+              class="central-catalog-entry"
+              :draggable="!!selectedTarget && !archived && !reconnecting"
+              @dragstart="dragged = r"
+              @dragend="dragged = null"
+              @dragover.prevent
+              @drop.prevent="dropOrder(r)"
+            >
+              <button
+                class="catalog-row"
+                :aria-current="selected?.target === r.target && selected?.thread.id === r.thread.id"
+                @click="readMessages(r)"
               >
-            </button>
-            <button
-              v-if="!archived && r.thread.needsAttention"
-              type="button"
-              class="outline central-quick-key"
-              :title="'快捷处理 ' + r.label + ' · ' + r.thread.title"
-              :aria-label="'快捷处理 ' + r.label + ' · ' + r.thread.title"
-              @click="openInteraction(r, $event)"
-            >
-              ↵<span class="red-dot" aria-hidden="true"></span>
-            </button>
-            <button
-              type="button"
-              class="outline central-row-more"
-              title="会话管理"
-              aria-haspopup="dialog"
-              :aria-label="'管理 ' + r.label + ' · ' + r.thread.title"
-              @click="openLifecycle(r, $event)"
-            >
-              <MoreDots />
-            </button>
-          </div>
-        </template>
-        <p v-if="!rows.length" class="muted">暂无匹配会话</p>
-        <template v-for="g in visible" :key="g.targetId">
-          <p v-if="pageErrors[g.targetId]" role="status">{{ g.label }} · {{ pageErrors[g.targetId] }}</p>
-          <p v-if="!g.available" role="status">{{ g.label }} 暂时无法读取</p>
-          <button v-if="g.page?.nextCursor" class="outline" :disabled="!!moreFor || loading" @click="more(g)">
-            加载更多 · {{ g.label }}
-          </button>
-        </template>
-      </aside>
-      <section v-if="selected" class="catalog-chat">
-        <header>
-          <button class="outline" @click="closeChat">返回列表</button>
-          <h3>{{ selected.thread.title }}</h3>
-          <button class="outline" @click="copyId">{{ copied ? '已复制' : '复制 ID' }}</button><button
-            class="outline mobile-chat-options"
-            :aria-expanded="mobileToolbarOpen"
-            aria-label="会话设置"
-            @click="mobileToolbarOpen = !mobileToolbarOpen"
-          >
-            ···
-          </button>
-          <small class="central-chat-identity"
-            >{{ selected.label }} · {{ selected.thread.cwd || '未知目录' }}
-            <template v-if="selected.thread.model">· {{ selected.thread.model }}</template></small
-          >
-        </header>
-        <div class="central-chat-tools">
-          <button class="outline" :aria-expanded="modelsOpen" @click="showModels">可用模型</button>
-          <button class="outline" :aria-expanded="detailsOpen" @click="showDetails">会话详情</button>
-          <button class="outline" @click="historySearchOpen = true">查找历史消息</button>
-        </div>
-        <div v-if="detailsOpen" class="central-details">
-          <p v-if="detailsError" role="alert">{{ detailsError }}</p>
-          <p v-else-if="!details" class="small muted">正在读取目标详情…</p>
-          <template v-else>
-            <p class="small mono">{{ details.thread.id }}</p>
-            <p class="small">{{ details.thread.cwd }}</p>
-            <p class="small">权限模式：{{ details.thread.permissionProfile ?? '未知' }}</p>
-            <p class="small">
-              任务目标：{{ details.goal?.goal?.objective ?? (details.goal ? '未设置' : '不可用或尚未接入') }}
-            </p>
-            <p class="small">
-              派生会话：{{ details.children ? details.children.items.length : '不可用或尚未接入' }}
-            </p>
-            <ul v-if="details.children">
-              <li v-for="child in details.children.items" :key="child.id">
-                {{ child.title }} · {{ child.status ?? '未知' }}
-              </li>
-            </ul>
+                <strong
+                  ><span v-if="isPinned(r)" class="muted" aria-label="已置顶">◆ </span>{{ r.thread.title
+                  }}<span
+                    v-if="isUnread(r) && !r.thread.needsAttention"
+                    class="central-unread"
+                    aria-label="未读"
+                  ></span></strong
+                ><small
+                  >{{ r.label }} ·
+                  {{
+                    r.thread.needsAttention
+                      ? '待处理'
+                      : archived
+                        ? '已归档'
+                        : r.loaded === true
+                          ? '已加载'
+                          : r.loaded === false
+                            ? '历史会话'
+                            : '状态待核对'
+                  }}
+                  · {{ messageTimeLabel(r) }}</small
+                >
+              </button>
+              <button
+                v-if="!archived && r.thread.needsAttention"
+                type="button"
+                class="outline central-quick-key"
+                :title="'快捷处理 ' + r.label + ' · ' + r.thread.title"
+                :aria-label="'快捷处理 ' + r.label + ' · ' + r.thread.title"
+                @click="openInteraction(r, $event)"
+              >
+                ↵<span class="red-dot" aria-hidden="true"></span>
+              </button>
+              <button
+                type="button"
+                class="outline central-row-more"
+                title="会话管理"
+                aria-haspopup="dialog"
+                :aria-label="'管理 ' + r.label + ' · ' + r.thread.title"
+                @click="openLifecycle(r, $event)"
+              >
+                <MoreDots />
+              </button>
+            </div>
           </template>
-        </div>
-        <p v-if="modelsOpen && modelCatalog">
-          {{ modelCatalog.items.map((m) => m.displayName || m.model).join('、') || '当前环境未返回可用模型' }}
-        </p>
-        <div ref="pane" class="catalog-messages" @scroll.passive="scrollMessages">
-          <button
-            v-if="history?.nextCursor"
-            class="outline"
-            :disabled="historyBusy"
-            @click="readMessages(selected, true)"
-          >
-            较早消息
-          </button>
-          <template v-for="turn in history?.turns" :key="threadBase + '/' + history?.epoch + '/' + turn.id">
-            <ChatItem
-              v-for="item in turn.items"
-              :key="item.id"
-              :archived="archived"
-              :thread-api-base="threadBase"
-              :thread-id="selected.thread.id"
-              :turn-id="turn.id"
-              :item="item"
-              :message-anchor="messageKey(turn.id, item.id)"
-              :actual-model="turn.actualModel"
-            />
-            <TurnActivity
-              v-if="turn.hasActivity"
-              :archived="archived"
-              :thread-api-base="threadBase"
-              :thread-id="selected.thread.id"
-              :turn-id="turn.id"
-              :connected="true"
-              :cached-count="turn.cachedActivityCount"
-            />
+          <p v-if="!rows.length" class="muted">暂无匹配会话</p>
+          <template v-for="g in visible" :key="g.targetId">
+            <p v-if="pageErrors[g.targetId]" role="status">{{ g.label }} · {{ pageErrors[g.targetId] }}</p>
+            <p v-if="!g.available" role="status">{{ g.label }} 暂时无法读取</p>
+            <button
+              v-if="g.page?.nextCursor"
+              class="outline"
+              :disabled="!!moreFor || loading"
+              @click="more(g)"
+            >
+              加载更多 · {{ g.label }}
+            </button>
           </template>
-          <div v-for="item in optimistic" :key="item.id" class="outgoing-message">
-            <ChatItem
-              :item="{ id: item.id, text: item.text, startedAtMs: item.startedAtMs, type: 'userMessage' }"
-            />
-            <small v-if="item.state === 'unknown'" class="muted">发送结果待核对</small>
+        </aside>
+        <section v-if="selected" class="catalog-chat">
+          <header>
+            <button class="outline" @click="closeChat">返回列表</button>
+            <h3>{{ selected.thread.title }}</h3>
+            <button class="outline" @click="copyId">{{ copied ? '已复制' : '复制 ID' }}</button><button
+              class="outline mobile-chat-options"
+              :aria-expanded="mobileToolbarOpen"
+              aria-label="会话设置"
+              @click="mobileToolbarOpen = !mobileToolbarOpen"
+            >
+              ···
+            </button>
+            <small class="central-chat-identity"
+              >{{ selected.label }} · {{ selected.thread.cwd || '未知目录' }}
+              <template v-if="selected.thread.model">· {{ selected.thread.model }}</template></small
+            >
+          </header>
+          <div class="central-chat-tools">
+            <button class="outline" :aria-expanded="modelsOpen" @click="showModels">可用模型</button>
+            <button class="outline" :aria-expanded="detailsOpen" @click="showDetails">会话详情</button>
+            <button class="outline" @click="historySearchOpen = true">查找历史消息</button>
           </div>
-          <p v-if="!history?.turns.length && !optimistic.length && !messageError" class="muted">
-            {{ historyBusy ? '正在读取消息…' : '暂无文字消息' }}
+          <div v-if="detailsOpen" class="central-details">
+            <p v-if="detailsError" role="alert">{{ detailsError }}</p>
+            <p v-else-if="!details" class="small muted">正在读取目标详情…</p>
+            <template v-else>
+              <p class="small mono">{{ details.thread.id }}</p>
+              <p class="small">{{ details.thread.cwd }}</p>
+              <p class="small">权限模式：{{ details.thread.permissionProfile ?? '未知' }}</p>
+              <p class="small">
+                任务目标：{{
+                  details.goal?.goal?.objective ?? (details.goal ? '未设置' : '不可用或尚未接入')
+                }}
+              </p>
+              <p class="small">
+                派生会话：{{ details.children ? details.children.items.length : '不可用或尚未接入' }}
+              </p>
+              <ul v-if="details.children">
+                <li v-for="child in details.children.items" :key="child.id">
+                  {{ child.title }} · {{ child.status ?? '未知' }}
+                </li>
+              </ul>
+            </template>
+          </div>
+          <p v-if="modelsOpen && modelCatalog">
+            {{
+              modelCatalog.items.map((m) => m.displayName || m.model).join('、') || '当前环境未返回可用模型'
+            }}
           </p>
-        </div>
-        <button v-if="latestPending && !historyBusy" class="outline" @click="jumpLatest">查看最新消息</button>
-        <CentralInteractions
-          v-if="!archived && !autoInteractionPopup && selected.thread.needsAttention && !interactionRow"
-          :key="'inline-' + rowKey(selected.target, selected.epoch, selected.thread.id)"
-          :target-id="selected.target"
-          :thread-id="selected.thread.id"
-          :epoch="selected.epoch"
-          :target-label="selected.label"
-          :title="selected.thread.title"
-          :revision="controlRevision"
-          :modal="false"
-          @changed="selected && interactionChanged(selected)"
-          @shown="selected && markPresented(selected, $event)"
-          @fail="report($event, true)"
-        />
-        <CentralControls
-          v-if="!archived"
-          :key="rowKey(selected.target, selected.epoch, selected.thread.id)"
-          :target-id="selected.target"
-          :thread-id="selected.thread.id"
-          :epoch="selected.epoch"
-          :revision="controlRevision"
-          :loaded="selected.loaded"
-          :draft="controlDraft"
-          :input-history="inputHistory"
-          :has-older-inputs="!!history?.nextCursor"
-          :load-input-history="loadInputHistory"
-          :images="controlImages"
-          @update-images="updateImages"
-          :inline-interactions="!autoInteractionPopup"
-          @update-draft="updateDraft"
-          v-model:templates="templates"
-          @changed="controlChanged"
-          @fail="report($event, true)"
-          @outgoing="preview"
-          @result="operationResult"
-          @reviewed="reviewed"
-          @interaction="selected && openInteraction(selected, $event)"
-        />
-        <details class="central-status-footer">
-          <summary>
-            上下文与额度
-            <span class="central-status-permission"
-              >· 权限 {{ selected.thread.permissionProfile ?? '未知' }}</span
+          <div ref="pane" class="catalog-messages" @scroll.passive="scrollMessages">
+            <button
+              v-if="history?.nextCursor"
+              class="outline"
+              :disabled="historyBusy"
+              @click="readMessages(selected, true)"
             >
-          </summary>
-          <div class="central-status-secondary">
-            <span
-              >上下文
-              {{
-                selected.thread.contextRemainingPercent == null
-                  ? '—'
-                  : selected.thread.contextRemainingPercent + '%'
-              }}</span
-            >
-            <span
-              >额度剩余 <span v-if="quotaStale">（上次读取）</span>
-              <template v-if="limits?.available">
-                <span v-for="limit in limits.items" :key="limit.id"
-                  >{{ limit.label }}
-                  <span v-for="w in limit.windows" :key="w.kind"
-                    >{{ Math.max(0, 100 - w.usedPercent) }}%
-                  </span>
-                </span>
-              </template>
-              <template v-else>—</template>
-            </span>
+              较早消息
+            </button>
+            <template v-for="turn in history?.turns" :key="threadBase + '/' + history?.epoch + '/' + turn.id">
+              <ChatItem
+                v-for="item in turn.items"
+                :key="item.id"
+                :archived="archived"
+                :thread-api-base="threadBase"
+                :thread-id="selected.thread.id"
+                :turn-id="turn.id"
+                :item="item"
+                :message-anchor="messageKey(turn.id, item.id)"
+                :actual-model="turn.actualModel"
+              />
+              <TurnActivity
+                v-if="turn.hasActivity"
+                :archived="archived"
+                :thread-api-base="threadBase"
+                :thread-id="selected.thread.id"
+                :turn-id="turn.id"
+                :connected="true"
+                :cached-count="turn.cachedActivityCount"
+              />
+            </template>
+            <div v-for="item in optimistic" :key="item.id" class="outgoing-message">
+              <ChatItem
+                :item="{ id: item.id, text: item.text, startedAtMs: item.startedAtMs, type: 'userMessage' }"
+              />
+              <small v-if="item.state === 'unknown'" class="muted">发送结果待核对</small>
+            </div>
+            <p v-if="!history?.turns.length && !optimistic.length && !messageError" class="muted">
+              {{ historyBusy ? '正在读取消息…' : '暂无文字消息' }}
+            </p>
           </div>
-        </details>
-      </section>
+          <button v-if="latestPending && !historyBusy" class="outline" @click="jumpLatest">
+            查看最新消息
+          </button>
+          <CentralInteractions
+            v-if="!archived && !autoInteractionPopup && selected.thread.needsAttention && !interactionRow"
+            :key="'inline-' + rowKey(selected.target, selected.epoch, selected.thread.id)"
+            :target-id="selected.target"
+            :thread-id="selected.thread.id"
+            :epoch="selected.epoch"
+            :target-label="selected.label"
+            :title="selected.thread.title"
+            :revision="controlRevision"
+            :dock="false"
+            @changed="selected && interactionChanged(selected)"
+            @shown="selected && markPresented(selected, $event)"
+            @fail="report($event, true)"
+          />
+          <CentralControls
+            v-if="!archived"
+            :key="rowKey(selected.target, selected.epoch, selected.thread.id)"
+            :target-id="selected.target"
+            :thread-id="selected.thread.id"
+            :epoch="selected.epoch"
+            :revision="controlRevision"
+            :loaded="selected.loaded"
+            :draft="controlDraft"
+            :input-history="inputHistory"
+            :has-older-inputs="!!history?.nextCursor"
+            :load-input-history="loadInputHistory"
+            :images="controlImages"
+            @update-images="updateImages"
+            :inline-interactions="!autoInteractionPopup"
+            @update-draft="updateDraft"
+            v-model:templates="templates"
+            @changed="controlChanged"
+            @fail="report($event, true)"
+            @outgoing="preview"
+            @result="operationResult"
+            @reviewed="reviewed"
+            @interaction="selected && openInteraction(selected, $event)"
+          />
+          <details class="central-status-footer">
+            <summary>
+              上下文与额度
+              <span class="central-status-permission"
+                >· 权限 {{ selected.thread.permissionProfile ?? '未知' }}</span
+              >
+            </summary>
+            <div class="central-status-secondary">
+              <span
+                >上下文
+                {{
+                  selected.thread.contextRemainingPercent == null
+                    ? '—'
+                    : selected.thread.contextRemainingPercent + '%'
+                }}</span
+              >
+              <span
+                >额度剩余 <span v-if="quotaStale">（上次读取）</span>
+                <template v-if="limits?.available">
+                  <span v-for="limit in limits.items" :key="limit.id"
+                    >{{ limit.label }}
+                    <span v-for="w in limit.windows" :key="w.kind"
+                      >{{ Math.max(0, 100 - w.usedPercent) }}%
+                    </span>
+                  </span>
+                </template>
+                <template v-else>—</template>
+              </span>
+            </div>
+          </details>
+        </section>
+      </div>
+      <CentralInteractions
+        v-if="interactionRow"
+        ref="interactionPanel"
+        :inert="lifecycleOpen || !!auxPanel || historySearchOpen"
+        @focusin="rememberInteractionFocus"
+        :key="'dock-' + rowKey(interactionRow.target, interactionRow.epoch, interactionRow.thread.id)"
+        :target-id="interactionRow.target"
+        :thread-id="interactionRow.thread.id"
+        :epoch="interactionRow.epoch"
+        :target-label="interactionRow.label"
+        :title="interactionRow.thread.title"
+        :revision="controlRevision"
+        :dock="true"
+        :automatic="interactionAutomatic"
+        @changed="interactionRow && interactionChanged(interactionRow)"
+        @shown="interactionRow && markPresented(interactionRow, $event)"
+        @fail="report($event)"
+        @close="closeInteraction()"
+      />
     </div>
     <p v-if="messageError" role="alert">{{ messageError }}</p>
   </div>
@@ -1585,22 +1642,6 @@ onBeforeUnmount(() => {
     @close="closeLifecycle"
     @completed="lifecycleCompleted"
     @fail="report($event)"
-  />
-  <CentralInteractions
-    v-if="interactionRow"
-    :key="'modal-' + rowKey(interactionRow.target, interactionRow.epoch, interactionRow.thread.id)"
-    :target-id="interactionRow.target"
-    :thread-id="interactionRow.thread.id"
-    :epoch="interactionRow.epoch"
-    :target-label="interactionRow.label"
-    :title="interactionRow.thread.title"
-    :revision="controlRevision"
-    :modal="true"
-    :automatic="interactionAutomatic"
-    @changed="interactionRow && interactionChanged(interactionRow)"
-    @shown="interactionRow && markPresented(interactionRow, $event)"
-    @fail="report($event)"
-    @close="closeInteraction()"
   />
 </template>
 <style scoped>
@@ -1788,9 +1829,31 @@ onBeforeUnmount(() => {
   margin: 2px 0;
   flex: none;
 }
+.central-dock-layout {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  gap: 8px;
+}
+.central-dock-layout > .interaction-dock-host {
+  flex: 0 0 min(28vw, 340px);
+}
+@media (max-width: 1199px) {
+  .central-dock-layout {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .central-dock-layout > .interaction-dock-host {
+    flex: 0 1 auto;
+    order: -1;
+    max-height: var(--interaction-dock-height);
+  }
+}
 .catalog-layout {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   margin-top: 0;
   gap: 8px;
   grid-template-columns: minmax(220px, 32%) minmax(0, 1fr);

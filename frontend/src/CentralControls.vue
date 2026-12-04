@@ -406,7 +406,7 @@ onBeforeUnmount(() => {
         <ComposerInput
           v-model="draft"
           v-model:templates="templates"
-          :disabled="!thread.canSend || blocked"
+          :disabled="false"
           :can-send-template="canSend"
           :input-history="inputHistory"
           :has-older-inputs="hasOlderInputs"

@@ -1102,9 +1102,6 @@
   .quick-dialog .request-card {
     padding: 9px;
   }
-  .quick-scrim {
-    padding: 6px;
-  }
   .quick-dialog {
     max-height: 100%;
   }
@@ -1112,10 +1109,6 @@
   .quick-dialog .dialog-body,
   .quick-dialog .dialog-footer {
     padding: 8px 10px;
-  }
-  .rc-mobile-viewport .quick-scrim {
-    inset: var(--app-top, 0px) 0 auto;
-    height: var(--app-height, 100dvh);
   }
   html.rc-mobile-viewport,
   html.rc-mobile-viewport body {
@@ -1182,5 +1175,103 @@
   .batch-action-row button {
     height: 34px;
     min-height: 34px;
+  }
+}
+
+/* Non-modal request dock. It occupies its own layout area, never covers the
+   composer and does not impose a focus trap on the rest of the workspace. */
+:root {
+  --interaction-dock-height: min(32vh, calc(var(--app-height, 100dvh) * 0.32), 280px);
+}
+.interaction-dock-host {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+.interaction-dock-host .interaction-dock {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--panel);
+}
+.interaction-dock .dialog-header {
+  padding: 8px 10px;
+  flex: none;
+  align-items: center;
+}
+.interaction-dock .dialog-header > div {
+  min-width: 0;
+}
+.interaction-dock .dialog-header h2 {
+  font-size: 14px;
+  margin: 0;
+}
+.interaction-dock .dialog-header p {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.interaction-dock .dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.interaction-dock .dialog-footer {
+  flex: none;
+  padding: 4px 10px;
+}
+@media (min-width: 1200px) {
+  .workspace.has-interaction-dock {
+    grid-template-columns: var(--rail-width) minmax(240px, var(--list-width, 348px)) minmax(0, 1fr) min(
+        28vw,
+        340px
+      );
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .local-interaction-dock {
+    grid-column: 4;
+    grid-row: 1;
+    border-block: 0;
+    border-inline-end: 0;
+  }
+}
+@media (max-width: 1199px) {
+  .workspace.has-interaction-dock {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .workspace.has-interaction-dock > :is(.rail:not(.rail-drawer), .sessions, .chat) {
+    grid-row: 2;
+  }
+  .local-interaction-dock {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    max-height: var(--interaction-dock-height);
+    border-inline: 0;
+    border-block-start: 0;
+  }
+}
+@media (max-width: 760px) {
+  .interaction-dock .dialog-header {
+    padding: 4px 8px;
+  }
+  .interaction-dock .dialog-body {
+    padding: 4px 8px;
+  }
+  .interaction-dock .dialog-footer {
+    display: none;
+  }
+  .interaction-dock .dialog-header .dialog-close {
+    min-width: 30px;
+    min-height: 30px;
   }
 }

@@ -1074,13 +1074,12 @@ try {
     throw error
   }
   await row('Saved session alpha').waitFor()
-  // Automatic popups focus the selected decision, but opening or a held Enter never submits.
-  const automaticPopup = page.getByRole('dialog', { name: '待处理交互', exact: true })
+  // The automatic dock never takes focus or submits a response.
+  const automaticPopup = page.getByRole('region', { name: '待处理交互', exact: true })
   await automaticPopup.getByText('命令执行审批', { exact: true }).waitFor()
-  await page.waitForFunction(() =>
-    document.activeElement?.matches('.quick-dialog .option-list button.chosen'),
-  )
-  assert.equal(answerCount, 0, 'Focusing the default action never submits')
+  assert.equal(await automaticPopup.evaluate((el) => el.contains(document.activeElement)), false)
+  assert.equal(await page.locator('.workspace .chat[inert],.workspace .sessions[inert]').count(), 0)
+  assert.equal(answerCount, 0, 'Opening the default action never submits')
   await page.evaluate(() =>
     document.activeElement.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }),
@@ -2828,7 +2827,7 @@ try {
     await settings.getByLabel('待处理交互', { exact: true }).selectOption({ label })
     await settings.getByRole('button', { name: '保存设置' }).click()
   }
-  await chooseMobileInteractionMode('自动弹窗（默认）')
+  await chooseMobileInteractionMode('独立交互区（默认）')
   await row('Session one').click()
   const newMobilePending = (key) => ({
     key,
@@ -2848,15 +2847,44 @@ try {
     second.pending = [newMobilePending(key)]
     invalidate()
   }
+  const dockEditor = page.getByLabel('会话消息输入')
+  await dockEditor.fill('Draft before request')
+  await dockEditor.focus()
+  await dockEditor.press('End')
   triggerMobilePending('mobile-popup')
   await automaticPopup.getByText('命令执行审批', { exact: true }).waitFor()
   assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
+  assert.equal(
+    await dockEditor.evaluate((el) => el === document.activeElement),
+    true,
+    'Automatic request must not steal composer focus',
+  )
+  await page.keyboard.type(' and after')
+  assert.equal(await dockEditor.inputValue(), 'Draft before request and after')
+  const dockGeometry = await page.evaluate(() => {
+    const dock = document.querySelector('.local-interaction-dock').getBoundingClientRect()
+    const input = document.querySelector('.composer textarea').getBoundingClientRect()
+    return { below: input.top >= dock.bottom - 1, visible: input.bottom <= innerHeight + 1 }
+  })
+  assert.ok(dockGeometry.below && dockGeometry.visible, JSON.stringify(dockGeometry))
+  await dockEditor.press('Escape')
+  assert.equal(await automaticPopup.count(), 1, 'Esc in the editor must not close the independent dock')
   const beforeMobileAnswer = answerCount
   await automaticPopup.getByRole('button', { name: '拒绝', exact: true }).click()
   await automaticPopup.getByText('已提交，等待确认').waitFor()
   assert.equal(answerCount, beforeMobileAnswer + 1)
+  await dockEditor.focus()
+  await dockEditor.press('End')
   resolvePending()
   await automaticPopup.waitFor({ state: 'detached' })
+  assert.equal(
+    await dockEditor.evaluate((el) => el === document.activeElement),
+    true,
+    'Automatic close must not change editor focus',
+  )
+  await page.keyboard.type(' still editing')
+  assert.equal(await dockEditor.inputValue(), 'Draft before request and after still editing')
+  await dockEditor.fill('')
   await chooseMobileInteractionMode('在会话内处理')
   triggerMobilePending('mobile-inline')
   await row('Session two').click()
@@ -4236,7 +4264,7 @@ try {
   const initialInteractionWrites = centralWrites.length
   peerPending.west = [approvalFixture('west-approval')]
   invalidateCentral()
-  const centralPopup = centralPage.getByRole('dialog', { name: '待处理交互', exact: true })
+  const centralPopup = centralPage.getByRole('region', { name: '待处理交互', exact: true })
   const westQuick = centralPage.getByRole('button', { name: /快捷处理 west · 共享 ID 会话/ })
   await westQuick.waitFor()
   assert.equal(await centralPopup.count(), 0, 'An unattached thread is not resumed automatically')
@@ -4270,19 +4298,26 @@ try {
   assert.equal(await centralComposer.inputValue(), '')
   await centralPage.getByRole('button', { name: /共享 ID 会话.*east/ }).click()
   await centralPage.getByText('east latest fixture', { exact: true }).waitFor()
-  // An arriving mobile popup focuses the selected button but never sends on focus.
+  // An arriving request uses its own dock while the editor retains focus.
   await centralPage.setViewportSize({ width: 320, height: 700 })
+  await centralComposer.fill('Central draft')
+  await centralComposer.focus()
+  await centralComposer.press('End')
+  const beforePopup = centralWrites.length
   peerPending.east = [approvalFixture('east-popup')]
   invalidateCentral()
   await centralPopup.getByText('命令执行审批', { exact: true }).waitFor()
-  await centralPage.waitForFunction(() =>
-    document.activeElement?.matches('.central-interaction-dialog .option-list button.chosen'),
-  )
-  const beforePopup = centralWrites.length
-  await centralPage.evaluate(() =>
-    document.activeElement.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }),
-    ),
+  assert.equal(await centralComposer.evaluate((el) => el === document.activeElement), true)
+  await centralPage.keyboard.type(' continues')
+  assert.equal(await centralComposer.inputValue(), 'Central draft continues')
+  assert.equal(await centralPage.locator('.catalog-layout[inert]').count(), 0)
+  assert.ok(
+    await centralPage.evaluate(() => {
+      const dock = document.querySelector('.central-interaction-dock').getBoundingClientRect()
+      const editor = document.querySelector('.catalog-chat textarea').getBoundingClientRect()
+      return editor.top >= dock.bottom - 1 && editor.bottom <= innerHeight + 1
+    }),
+    'Central mobile request dock must not cover the editor',
   )
   assert.equal(centralWrites.length, beforePopup)
   await centralPopup.getByRole('button', { name: '关闭待处理交互' }).click()
@@ -4293,14 +4328,17 @@ try {
   peerPending.east = [approvalFixture('east-popup-replaced')]
   invalidateCentral()
   await centralPopup.getByText('命令执行审批', { exact: true }).waitFor()
-  await centralPage.waitForFunction(() =>
-    document.activeElement?.matches('.central-interaction-dialog .option-list button.chosen'),
-  )
+  // Explicit focus inside the dock enables the existing keyboard confirmation.
+  await centralPopup.locator('.option-list button.chosen').focus()
   await centralPage.keyboard.press('Enter')
   await centralPopup.getByText('已提交，等待确认', { exact: true }).waitFor()
   assert.equal(centralWrites.at(-1).choice, 'accept')
+  await centralComposer.focus()
   resolveCentral('east', 'east-popup-replaced')
   await centralPopup.waitFor({ state: 'detached' })
+  assert.equal(await centralComposer.evaluate((el) => el === document.activeElement), true)
+  assert.equal(await centralComposer.inputValue(), 'Central draft continues')
+  await centralComposer.fill('')
   await centralPage.getByRole('button', { name: '会话设置', exact: true }).click()
   await centralPage.getByText('交互设置', { exact: true }).click()
   await centralPage.getByLabel('待处理交互方式').selectOption({ label: '在会话内处理' })
