@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import logging
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field
 from .auth import Identity
+from .local_push_storage import PushStorageError, open_store, VAPID
 
 PUSH_HOSTS = {
     "fcm.googleapis.com",
@@ -85,6 +87,7 @@ class Push:
     def __init__(self, auth, manager, contact=None, *, linked_device_active=None):
         self.auth, self.manager, self.contact = auth, manager, contact
         self.linked_device_active = linked_device_active
+        self.cipher = None
         self.vapid = None
         self.public_key = None
         with auth.db() as db:
@@ -111,20 +114,25 @@ class Push:
             from cryptography.hazmat.primitives import serialization
 
             with auth.db() as db:
-                row = db.execute(
-                    "SELECT value FROM rc_metadata WHERE key=?", ("vapid_private_key",)
-                ).fetchone()
-                if row:
-                    self.vapid = Vapid.from_pem(row[0].encode())
+                try:
+                    cipher, private = open_store(auth, db)
+                except (OSError, PushStorageError):
+                    logging.getLogger(__name__).warning(
+                        "Local push unavailable. Check private storage, key or offline migration."
+                    )
+                    return
+                if private:
+                    self.vapid = Vapid.from_pem(private.encode())
                 else:
                     self.vapid = Vapid()
                     self.vapid.generate_keys()
-                    key = self.vapid.private_key.private_bytes(
+                    private = self.vapid.private_key.private_bytes(
                         serialization.Encoding.PEM,
                         serialization.PrivateFormat.PKCS8,
                         serialization.NoEncryption(),
                     ).decode()
-                    db.execute("INSERT INTO rc_metadata VALUES (?,?)", ("vapid_private_key", key))
+                    db.execute("INSERT INTO rc_metadata VALUES (?,?)", (VAPID, cipher.seal("vapid", private)))
+                self.cipher = cipher
             public = self.vapid.public_key.public_bytes(
                 serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
             )
@@ -135,7 +143,11 @@ class Push:
             row = db.execute(
                 "SELECT data FROM push_subscriptions WHERE device=?", (identity.device_id,)
             ).fetchone()
-        saved = Subscription.model_validate_json(row[0]) if row else None
+        saved = None
+        if row and self.cipher:
+            saved = Subscription.model_validate_json(
+                self.cipher.open("subscription:" + identity.device_id, row[0])
+            )
         return {
             "available": bool(self.vapid),
             "publicKey": self.public_key,
@@ -165,7 +177,10 @@ class Push:
         with self.auth.db() as db:
             db.execute(
                 "INSERT INTO push_subscriptions VALUES (?,?) ON CONFLICT(device) DO UPDATE SET data=excluded.data",
-                (identity.device_id, subscription.model_dump_json()),
+                (
+                    identity.device_id,
+                    self.cipher.seal("subscription:" + identity.device_id, subscription.model_dump_json()),
+                ),
             )
         self.auth.audit(identity.device_id, "push.subscribe", "success")
         return self.status(identity)
@@ -178,6 +193,8 @@ class Push:
         return send_web_push(self.vapid, self.contact, subscription, {"kind": kind, "threadId": thread_id})
 
     async def notify(self, kind, ident):
+        if not self.vapid or not self.cipher:
+            return
         epoch = self.manager.epoch
         with self.auth.db() as db:
             rows = db.execute("SELECT device,data FROM push_subscriptions LIMIT 128").fetchall()
@@ -188,11 +205,15 @@ class Push:
                 self.linked_device_active and self.linked_device_active(device)
             ):
                 continue
-            s = Subscription.model_validate_json(raw)
+            try:
+                s = Subscription.model_validate_json(self.cipher.open("subscription:" + device, raw))
+            except ValueError:
+                continue
             if s.paused or ident in s.mutedThreads:
                 continue
             if await asyncio.to_thread(self.send, s, kind, ident) == "expired":
-                self.revoke(device)
+                with self.auth.db() as db:
+                    db.execute("DELETE FROM push_subscriptions WHERE device=? AND data=?", (device, raw))
 
     async def run(self):
         if not self.vapid:

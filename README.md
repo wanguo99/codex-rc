@@ -196,6 +196,10 @@ Central 的操作历史按 Web 所有者、环境和 Codex 账户展示。同一
 
 在已核验 Local 与 Central 指向同一 Socket 的组合部署中，两个入口在发送审批或问题答案之前共同认领原生项目。首次提交和断线后的未知结果均可按原操作 ID 核对。历史终端请求缺少可跨连接识别的项目 ID 时，需在原终端处理。独立运行的 Local 仍只使用本机数据库。
 
+**Local 后台推送资料。** 已启用推送的新安装在私有状态目录创建独立的 `local-push.key`。VAPID 私钥与每台设备的订阅、静音设置分别使用带认证的加密保存。恢复到新目录时应同时恢复该库和原推送密钥。
+
+旧安装已保存过推送订阅时，先备份私有目录，在维护窗口停止使用此库的 RC 实例，执行 `scripts/codex-rc migrate-local-push --database /private/state/remember-sessions.sqlite3`。命令获取实例锁，在库旁的 `push-migration-snapshots` 私有目录保存迁移前快照，核验 VAPID 与各设备订阅，再事务迁移。重复运行可复核密文并完成 WAL 截断。密钥缺失、内容损坏或部分迁移时先保全原件并从已核验备份恢复；应用的其余功能仍可用。原快照、旧备份及文件系统快照可能保留明文，仅由部署者在私有存储中按恢复期限保管，恢复演练完成后按既定留存策略清理。加密库回退须使用可读该格式的构建。该命令仅操作 RC 自身数据。
+
 **审计导出。** 部署账号可用 `scripts/codex-rc export-audit --mode central --database "$CODEX_RC_CENTRAL_DIR/central.sqlite3" --after 0 --limit 100` 读取一个事件页。Local 使用 `--mode local` 和自己的 `remember-sessions.sqlite3` 路径。命令以只读方式打开当前 Linux 用户的私有目录和库。Web 用户和平台管理员的会话权限不提供此导出权限。主体、设备和对象仅导出库内稳定的脱敏标识。
 
 消费端按 `stream` 和 `eventId` 去重，保存 `nextAfter` 及最后一个事件 ID。下次传入 `--stream`、`--after`、`--last-event` 校验检查点。出现 `retentionGap` 表示部分事件已超出保留范围，检查点冲突时需核对恢复点。每页的 `diagnostics` 列出审计容量、未核对数量和操作记录容量告警。Local 和 Central 均可在各自 TOML 中设置 `audit_retention_days`（默认 30）和 `audit_capacity`（默认 10000）。审计清理只作用于事件表，未知操作与跨模式的发送认领继续保留。Central 的操作记录面板支持按原操作 ID 核对。

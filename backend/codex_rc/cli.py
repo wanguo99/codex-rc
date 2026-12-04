@@ -497,6 +497,17 @@ def main(argv=None):
 
         serve_main(argv[1:])
         return 0
+    if argv and argv[0] == "migrate-local-push":
+        from .local_push_storage import migration_cli
+
+        try:
+            return migration_cli(argv[1:])
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            print(
+                str(exc) if isinstance(exc, ValueError) else "Private push store unavailable.",
+                file=sys.stderr,
+            )
+            return 1
     if argv and argv[0] == "export-audit":
         from .audit import audit_cli
 
@@ -543,6 +554,7 @@ def main(argv=None):
             "backup",
             "verify-backup",
             "export-audit",
+            "migrate-local-push",
             "stage-restore",
             "version",
             "uninstall",
