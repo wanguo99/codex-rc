@@ -220,6 +220,22 @@ class CentralRepository:
         private_file(path)
         self.migrate()
 
+    @staticmethod
+    @contextmanager
+    def inspect(path: Path):
+        """Inspect a consistent snapshot without startup migration or journal recovery."""
+        private_file(path)
+        with closing(sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)) as conn:
+            conn.row_factory = sqlite3.Row
+            conn.execute("BEGIN")
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+            if (
+                conn.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID
+                or not 1 <= version <= SCHEMA_VERSION
+            ):
+                raise ValueError("Unsupported Central database.")
+            yield conn
+
     @contextmanager
     def db(self, *, write=False):
         with self.lock, closing(sqlite3.connect(self.path, timeout=3)) as conn:

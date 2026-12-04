@@ -1,6 +1,7 @@
 """Trusted, offline environment provisioning for the central service operator."""
 
 import argparse
+import json
 
 from .auth import normalize_username
 from .config import central_directory, private_file
@@ -26,12 +27,32 @@ def provision(argv):
         parser.add_argument(
             "--host-key-file", required=True, type=Path, help="Independently verified Ed25519 public host key"
         )
+    elif action == "check-socket-owners":
+        parser.add_argument("--inventory", type=Path, help="Deployment-owned socket inventory TOML.")
+        parser.add_argument(
+            "--known-hosts", type=Path, help="Verified SSH host pins for inventory endpoints."
+        )
     elif action == "revoke-target":
         parser.add_argument("approval_id")
     args = parser.parse_args(argv[1:])
     directory = central_directory()
     database = directory / "central.sqlite3"
     private_file(database)
+    if action == "check-socket-owners":
+        from .ownership import SocketInventory, assess_existing
+        from .trusted_hosts import load_trusted_hosts
+
+        if bool(args.inventory) != bool(args.known_hosts):
+            raise ValueError("Supply both --inventory and --known-hosts or omit both.")
+        inventory = (
+            SocketInventory.read(args.inventory, load_trusted_hosts(args.known_hosts))
+            if args.inventory
+            else None
+        )
+        with CentralRepository.inspect(database) as db:
+            report = assess_existing(db, inventory)
+        print(json.dumps({"items": report}, separators=(",", ":")))
+        return 0
     registry = TargetRegistry(CentralRepository(database))
     if action == "init-vault":
         CredentialVault(registry, initialize_vault_key(registry, directory))

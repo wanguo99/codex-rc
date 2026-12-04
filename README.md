@@ -164,6 +164,28 @@ codex-rc rollback --mode combined
 
 已有自定义 combined 单元的首次升级沿用原单元及显式双配置启动参数。先确认所有使用这两份私有状态的旧 RC 实例和监听地址，构建候选并备份，再由原单元串行停止旧 RC、启动候选。不同端口上的旧版本可能仍在使用同一目录，升级前也需完成交接。升级后的三种启动模式在建库与操作恢复之前持有状态目录锁，HTTPS 先占用所有配置端口。隔离演练可运行 `scripts/verify-dual-mode.py --local-release . --central-release . --combined`，需使用已构建的工作树及项目 Python 环境。
 
+### 只读盘点 Central Socket 归属
+
+在服务账号下运行 `codex-rc check-socket-owners` 可检查现有有效绑定和待核准申请。输出包含记录 ID、类别、状态与原因，默认归类为待核验。对照已核验资产时指定 `--inventory owners.toml --known-hosts ssh_known_hosts`。主机公钥文件沿用自助登记的固定地址格式。归属清单由当前账号维护，权限为 `0600`，相应主机、账号及路径由部署者核实。以下值仅用于说明字段。
+
+```toml
+[[hosts]]
+id = "build-node"
+endpoints = ["192.0.2.10", "[192.0.2.11]:2222"]
+
+[[sockets]]
+id = "build-alice"
+host = "build-node"
+linux_user = "alice"
+paths = ["/fixture/alice/control.sock", "/fixture/alias/control.sock"]
+user_id = "00000000-0000-4000-8000-000000000001"
+workspace_id = "00000000-0000-4000-8000-000000000002"
+# combined 部署中，可声明与该环境对应的真实本机控制 Socket 路径。
+# local_socket = "/fixture/local/control.sock"
+```
+
+同一主机可列出多个 Linux 用户的私有 Socket。每个主机和路径只能对应一份归属。已核准绑定可得到 `confirmed`、`conflict` 或 `unverified`；申请的地址、路径和所有者即使与清单吻合，仍保留待核准状态。命令在同一个 SQLite 只读快照中检查数据，无需 SSH 连接。
+
 ## 中心模式（开发预览）
 
 个人工作区、手动添加 SSH 环境、连接验证与会话隔离的目标规格见[账户与运行环境设计](docs/central-account-environments.md)。

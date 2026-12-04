@@ -7,6 +7,8 @@ from uuid import uuid4
 
 import asyncssh
 
+from .trusted_hosts import canonical_host_key
+
 from .repository import CentralIdentity, CentralRepository
 from .ssh_connector import ApprovedSSHBinding, SSHEndpoint
 
@@ -126,9 +128,7 @@ class TargetRegistry:
 
     @staticmethod
     def canonical_key(binding):
-        return " ".join(
-            asyncssh.import_public_key(binding.host_public_key).export_public_key().decode().split()[:2]
-        )
+        return canonical_host_key(binding.host_public_key)
 
     def existing_binding(self, conn, identity, binding):
         key = self.canonical_key(binding)

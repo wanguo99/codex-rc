@@ -495,7 +495,7 @@ def main(argv=None):
 
         serve_main(argv[1:])
         return 0
-    provisioning = ("approve-target", "revoke-target", "init-vault")
+    provisioning = ("approve-target", "revoke-target", "init-vault", "check-socket-owners")
     if argv and argv[0] in provisioning:
         from .central.provision import provision
 
