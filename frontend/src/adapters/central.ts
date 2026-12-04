@@ -117,6 +117,15 @@ export class CentralAdapter implements WorkspaceReader {
       manageThreads: !!identity && !value.mustChangePassword,
       deleteThreads: !!identity && !value.mustChangePassword,
       identity,
+      account:
+        identity && value.user
+          ? {
+              name: value.user.username,
+              roleLabel: value.user.platformRole === 'admin' ? '平台管理员' : '普通用户',
+              workspace: value.workspace?.label,
+              canDevices: true,
+            }
+          : undefined,
     }
   }
   async login(input: LoginInput) {

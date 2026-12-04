@@ -43,6 +43,7 @@ export type AuthState = {
   manageThreads: boolean
   deleteThreads: boolean
   identity: IdentityContext | null
+  account?: { name: string; roleLabel: string; workspace?: string; canDevices: boolean }
 }
 export type LoginInput = { username: string; password: string; remember: boolean }
 export type PendingSummary = {
@@ -93,6 +94,7 @@ export interface WorkspaceReader extends PreferencePort, LifecyclePort {
   readonly promptEndpoint: '/api/v1/prompts' | '/api/v2/prompts'
   identity(signal: AbortSignal): Promise<AuthState>
   login(input: LoginInput): Promise<void>
+  pair?(code: string, remember: boolean): Promise<void>
   logout(): Promise<void>
   listEnvironments(signal: AbortSignal): Promise<EnvironmentSummary[]>
   loadCatalog(query: CatalogQuery, signal: AbortSignal): Promise<EnvironmentCatalogResult[]>

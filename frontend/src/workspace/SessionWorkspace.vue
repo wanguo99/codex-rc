@@ -60,6 +60,7 @@ import HistorySearchPanel from '../HistorySearchPanel.vue'
 import { findMessages, messageKey } from '../messageSearch'
 import OperationHistoryPanel from './OperationHistoryPanel.vue'
 import type { OperationHistoryItem, OperationHistoryQuery } from '../domain/operation'
+import ToolRail, { type RailAction } from '../ToolRail.vue'
 
 const props = defineProps<{
   adapter: WorkspaceReader
@@ -67,8 +68,35 @@ const props = defineProps<{
   manageThreads: boolean
   deleteThreads: boolean
   promptLibrary?: PromptLibrary
+  canDevices: boolean
 }>()
-const emit = defineEmits<{ expired: []; logout: [] }>()
+const emit = defineEmits<{ expired: []; devices: [] }>()
+defineSlots<{ account(props: { variant: 'rail' | 'header'; expanded: boolean }): unknown }>()
+const narrow = window.matchMedia('(max-width: 640px)')
+const mobile = ref(narrow.matches)
+const railExpanded = ref(false)
+function updateViewport() {
+  mobile.value = narrow.matches
+}
+function navigate(action: RailAction) {
+  switch (action) {
+    case 'sessions':
+      filter.value = 'all'
+      break
+    case 'attention':
+      filter.value = 'attention'
+      break
+    case 'create':
+      if (!lifecycleBusy.value && !batchBusy.value) creationOpen.value = true
+      break
+    case 'devices':
+      emit('devices')
+      break
+    case 'operations':
+      openOperationHistory()
+      break
+  }
+}
 const environments = ref<EnvironmentSummary[]>([])
 const catalog = ref<EnvironmentCatalogResult[]>([])
 const pending = ref<PendingIndexSnapshot[]>([])
@@ -1496,6 +1524,7 @@ function event(event: WorkspaceEvent) {
   schedule()
 }
 onMounted(() => {
+  narrow.addEventListener('change', updateViewport)
   unsubscribe = props.adapter.subscribe(props.identity, event)
   void refresh()
   interval = window.setInterval(() => {
@@ -1506,6 +1535,7 @@ onMounted(() => {
   }, 10000)
 })
 onBeforeUnmount(() => {
+  narrow.removeEventListener('change', updateViewport)
   active = false
   refreshScope?.abort()
   usage.prune([])
@@ -1517,7 +1547,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <main class="unified-reader">
-    <header :inert="lifecycleModal">
+    <header v-if="mobile" class="reader-app-header" :inert="lifecycleModal">
       <strong>Codex RC</strong>
       <button
         v-if="createTargets.length"
@@ -1527,10 +1557,31 @@ onBeforeUnmount(() => {
       >
         新建会话
       </button>
-      <button class="outline" @click="emit('logout')">退出登录</button>
       <button v-if="operationTargets.length" class="outline" @click="openOperationHistory">近期操作</button>
+      <slot name="account" variant="header" :expanded="false" />
     </header>
-    <div class="reader-columns" :inert="lifecycleModal">
+    <div class="reader-columns" :class="{ 'reader-has-rail': !mobile }" :inert="lifecycleModal">
+      <ToolRail
+        v-if="!mobile"
+        :expanded="railExpanded"
+        :drawer="false"
+        :mobile="false"
+        :attention-count="visiblePending.length"
+        :connected="environments.some((env) => env.connection === 'online')"
+        :recovering="refreshing && !environmentLoaded"
+        :can-create="!!createTargets.length"
+        :can-devices="canDevices"
+        :restricted="false"
+        :preference-notice="''"
+        :attention-active="filter === 'attention'"
+        :show-operations="!!operationTargets.length"
+        :show-notifications="false"
+        :show-appearance="false"
+        @toggle="railExpanded = !railExpanded"
+        @action="navigate"
+      >
+        <template #account><slot name="account" variant="rail" :expanded="railExpanded" /></template>
+      </ToolRail>
       <aside ref="list" class="reader-list">
         <form @submit.prevent="submitSearch">
           <input v-model="search" aria-label="搜索会话" placeholder="搜索会话" /><button class="outline">
@@ -1949,7 +2000,7 @@ onBeforeUnmount(() => {
             class="outline"
             @click="openCommandRecords"
           >
-            操作记录
+            会话操作记录
           </button>
           <p v-if="commandError" class="error" role="alert">{{ commandError }}</p>
           <div v-if="commandBlocked" class="muted small" role="status">
@@ -2156,7 +2207,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   background: var(--surface);
 }
-header {
+.reader-app-header {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -2170,6 +2221,9 @@ header {
   flex: 1;
   display: grid;
   grid-template-columns: minmax(220px, 30%) minmax(0, 1fr);
+}
+.reader-has-rail {
+  grid-template-columns: auto minmax(220px, 30%) minmax(0, 1fr);
 }
 .reader-list {
   padding: 10px;

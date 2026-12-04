@@ -33,6 +33,7 @@ try {
       viewport: { width: 1280, height: 800 },
     })
     let authenticated = false
+    let mustChangePassword = true
     let omitWestPage = false
     let westUnavailable = false
     let secondAccount = false
@@ -183,7 +184,8 @@ try {
               ? {
                   deviceId: secondAccount ? 'other-device' : 'fixture-device',
                   username: 'fixture',
-                  permissions: ['read', 'message', 'manage', 'delete', 'approve', 'model'],
+                  mustChangePassword,
+                  permissions: ['read', 'message', 'manage', 'delete', 'approve', 'model', 'devices'],
                   role: 'owner',
                 }
               : {}),
@@ -194,6 +196,7 @@ try {
             ...(authenticated
               ? {
                   deviceId: secondAccount ? 'other-device' : 'fixture-device',
+                  mustChangePassword,
                   user: {
                     id: secondAccount ? 'other-user' : 'fixture-user',
                     username: 'fixture',
@@ -214,12 +217,26 @@ try {
         })
         authenticated = true
         json = { authenticated: true }
+      } else if (path === api + '/auth/password' && req.method() === 'POST') {
+        assert.deepEqual(req.postDataJSON(), {
+          currentPassword: 'synthetic-fixture',
+          newPassword: 'synthetic-replacement',
+          remember: false,
+        })
+        assert.ok(authenticated && mustChangePassword)
+        mustChangePassword = false
+        json = { authenticated: true }
       } else if (path === api + '/auth/logout' && req.method() === 'POST') {
         authenticated = false
         json = { authenticated: false }
       } else if (!authenticated) {
         await route.fulfill({ status: 401, json: { detail: 'Not authenticated' } })
         return
+      } else if (mustChangePassword) {
+        await route.fulfill({ status: 403, json: { detail: 'Change password first' } })
+        return
+      } else if (mode === 'local' && path === api + '/devices') {
+        json = { currentDeviceId: 'fixture-device', items: [] }
       } else if (path === api + '/workspaces') {
         json = {
           items: [{ id: 'allowed-dir', name: 'local-project', cwd: '/fixture/local-project' }],
@@ -872,11 +889,33 @@ try {
     await page.getByLabel('用户名', { exact: true }).fill('fixture')
     await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture')
     await page.getByRole('button', { name: '登录', exact: true }).click()
+    await page.getByRole('heading', { name: '设置新密码', exact: true }).waitFor()
+    assert.ok(!reads.some((path) => path === api + '/threads' || path === api + '/targets'))
+    await page.getByLabel('当前密码', { exact: true }).fill('synthetic-fixture')
+    await page.getByLabel('新密码', { exact: true }).fill('synthetic-replacement')
+    await page.getByLabel('确认新密码', { exact: true }).fill('synthetic-replacement')
+    await page.getByRole('radio', { name: '仅本次浏览器会话' }).check()
+    await page.getByRole('button', { name: '修改密码', exact: true }).click()
     await page.locator('.reader-row').filter({ hasText: '项目 A' }).waitFor()
     const initialBanner = page.getByRole('region', { name: '待处理交互', exact: true })
     await initialBanner.getByRole('button', { name: '同意本次', exact: true }).waitFor()
     await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
     await initialBanner.waitFor({ state: 'detached' })
+    const accountMenu = page.getByRole('button', { name: '用户账户菜单', exact: true })
+    const profile = page.getByRole('dialog', { name: '用户资料', exact: true })
+    const rail = page.getByLabel('工作台工具', { exact: true })
+    await rail.getByRole('button', { name: '展开侧栏', exact: true }).click()
+    await accountMenu.click()
+    await page.getByRole('menuitem', { name: '用户资料', exact: true }).click()
+    await profile.getByText(mode === 'central' ? '中心服务' : '本机直连', { exact: true }).waitFor()
+    await profile.getByRole('button', { name: '修改密码', exact: true }).click()
+    const changePassword = page.getByRole('dialog', { name: '修改密码', exact: true })
+    await changePassword.getByRole('button', { name: '取消', exact: true }).click()
+    if (mode === 'local') {
+      await rail.getByRole('button', { name: '设备', exact: true }).click()
+      await page.getByRole('dialog', { name: '设备授权', exact: true }).getByTitle('关闭').click()
+    }
+    await rail.getByRole('button', { name: '收起侧栏', exact: true }).click()
 
     assert.equal(
       await page
@@ -903,6 +942,9 @@ try {
     await page.locator('.reader-row').filter({ hasText: '历史项目' }).waitFor()
     await page.getByLabel('会话状态', { exact: true }).selectOption('all')
     await page.setViewportSize({ width: 390, height: 800 })
+    await accountMenu.click()
+    await page.getByRole('menuitem', { name: '用户资料', exact: true }).click()
+    await profile.getByRole('button', { name: '关闭用户资料', exact: true }).click()
     await page.getByLabel('会话分组').selectOption('directory')
     await page.locator('.folder-header').first().waitFor()
     await page.getByLabel('会话分组').selectOption('flat')
@@ -977,7 +1019,7 @@ try {
       .getByRole('region', { name: '待处理交互列表' })
       .getByText(/项目 B/)
       .waitFor()
-    assert.deepEqual(writes, [api + '/auth/login'])
+    assert.deepEqual(writes, [api + '/auth/login', api + '/auth/password'])
     if (mode === 'local') assert.ok(!reads.some((path) => path.includes('/targets/')))
     else {
       assert.ok(reads.includes('/api/v2/targets/east/threads/shared/transcript'))
@@ -1106,7 +1148,9 @@ try {
     }
     assert.ok(
       writes.every(
-        (path) => path === api + '/auth/login' || path.endsWith('/preferences') || path === api + '/prompts',
+        (path) =>
+          [api + '/auth/login', api + '/auth/password', api + '/prompts'].includes(path) ||
+          path.endsWith('/preferences'),
       ),
     )
     await page.getByLabel('会话状态', { exact: true }).selectOption('all')
@@ -1218,7 +1262,7 @@ try {
     const unknown = commandRecords.at(-1)
     assert.equal(unknown.state, 'unknown')
     const sentCount = commandWrites.length
-    await page.getByRole('button', { name: '操作记录', exact: true }).click()
+    await page.getByRole('button', { name: '会话操作记录', exact: true }).click()
     const records = page.getByRole('dialog', { name: '会话操作记录' })
     const unknownRecord = records.locator('.operation-history-item').filter({ hasText: unknown.operationId })
     await unknownRecord.getByText('结果未知', { exact: true }).waitFor()
@@ -1534,7 +1578,7 @@ try {
     await batchDelete.click()
     await resultRegion.getByText(/批量成功 · 已确认/).waitFor()
     assert.equal(lifecycleWrites.length, mode === 'central' ? 10 : 12)
-    await page.getByRole('button', { name: '近期操作', exact: true }).click()
+    await rail.getByRole('button', { name: '操作记录', exact: true }).click()
     const globalOperations = page.getByRole('dialog', { name: '操作记录', exact: true })
     if (mode === 'central')
       await globalOperations.getByLabel('操作记录运行环境', { exact: true }).selectOption('west')
@@ -1548,7 +1592,8 @@ try {
     await pendingRecord.getByText('结果未知 · 已人工核对', { exact: true }).waitFor()
     assert.equal(lifecycleWrites.length, mode === 'central' ? 10 : 12)
     await globalOperations.getByRole('button', { name: '关闭操作记录', exact: true }).click()
-    await page.getByRole('button', { name: '退出登录' }).click()
+    await accountMenu.click()
+    await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
     assert.deepEqual(
       writes.filter(
@@ -1562,7 +1607,7 @@ try {
           !lifecycleWrites.some((item) => item.path === path) &&
           !/\/interactions\/[^/]+\/responses$/.test(path),
       ),
-      [api + '/auth/login', api + '/auth/logout'],
+      [api + '/auth/login', api + '/auth/password', api + '/auth/logout'],
     )
     secondAccount = true
     if (mode === 'local') {

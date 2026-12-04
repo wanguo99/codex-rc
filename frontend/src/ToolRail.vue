@@ -1,19 +1,25 @@
 <script setup lang="ts">
 export type RailAction =
   'sessions' | 'attention' | 'create' | 'devices' | 'operations' | 'notifications' | 'appearance'
-const props = defineProps<{
-  expanded: boolean
-  drawer: boolean
-  mobile: boolean
-  attentionCount: number
-  connected: boolean
-  recovering: boolean
-  canCreate: boolean
-  canDevices: boolean
-  restricted: boolean
-  preferenceNotice: string
-  attentionActive: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    expanded: boolean
+    drawer: boolean
+    mobile: boolean
+    attentionCount: number
+    connected: boolean
+    recovering: boolean
+    canCreate: boolean
+    canDevices: boolean
+    restricted: boolean
+    preferenceNotice: string
+    attentionActive: boolean
+    showOperations?: boolean
+    showNotifications?: boolean
+    showAppearance?: boolean
+  }>(),
+  { showOperations: true, showNotifications: true, showAppearance: true },
+)
 const emit = defineEmits<{ toggle: []; action: [RailAction] }>()
 const top = [
   { id: 'sessions', label: '会话' },
@@ -24,6 +30,12 @@ const bottom = [
   { id: 'notifications', label: '通知设置' },
   { id: 'appearance', label: '界面设置' },
 ] as const
+const visible = (id: (typeof bottom)[number]['id']) =>
+  ({
+    operations: props.showOperations,
+    notifications: props.showNotifications,
+    appearance: props.showAppearance,
+  })[id]
 </script>
 <template>
   <aside
@@ -111,7 +123,7 @@ const bottom = [
         <span v-if="expanded" class="rail-label">设备</span>
       </button>
       <button
-        v-for="item in bottom"
+        v-for="item in bottom.filter(({ id }) => visible(id))"
         :key="item.id"
         type="button"
         class="rail-tool"

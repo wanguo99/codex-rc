@@ -38,6 +38,12 @@ const get = <T>(path: string, signal: AbortSignal) => request<T>('/api/v1' + pat
 const check = (scope: EnvironmentScope) => {
   if (scope.target !== 'local' || !scope.epoch) throw new Error('本地运行环境已变化。')
 }
+const accountRoles: Record<string, string> = {
+  owner: '所有者',
+  read: '只读设备',
+  message: '消息操作设备',
+  interactive: '交互操作设备',
+}
 const lifecyclePath = (threadId: string | null) =>
   '/api/v1/threads' + (threadId === null ? '' : '/' + encodeURIComponent(threadId))
 function operationThread(path: string) {
@@ -87,6 +93,13 @@ export class LocalAdapter implements WorkspaceReader {
       manageThreads: !!identity && !value.mustChangePassword && !!value.permissions?.includes('manage'),
       deleteThreads: !!identity && !value.mustChangePassword && !!value.permissions?.includes('delete'),
       identity,
+      account: identity
+        ? {
+            name: value.username || value.linuxUser || (this.method === 'token' ? '受信设备' : '当前账户'),
+            roleLabel: accountRoles[value.role ?? ''] ?? '已认证用户',
+            canDevices: !!value.permissions?.includes('devices'),
+          }
+        : undefined,
     }
   }
   async login(input: LoginInput) {
@@ -106,6 +119,11 @@ export class LocalAdapter implements WorkspaceReader {
     } finally {
       setOperationScope()
     }
+  }
+  async pair(code: string, remember: boolean) {
+    if (this.method !== 'token') throw new Error('当前服务不支持设备配对。')
+    this.generation++
+    await request('/api/v1/auth/pair', { code, remember })
   }
   async state(signal: AbortSignal) {
     return normalizeState(await get<Schema<'StateResponse'>>('/state', signal))
