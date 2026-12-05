@@ -143,7 +143,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             return
         if (
             not self.proxy_available
-            or process.command != "codex.exe app-server proxy"
+            or process.command != "cmd.exe /d /c codex app-server proxy"
             or process.term_type is not None
         ):
             process.exit(1)
@@ -487,7 +487,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             self.binding.address, self.binding.port, "Fixture", self.binding.host_public_key
         )
         await self.exercise_dual_clients(binding)
-        self.assertEqual(self.proxy_commands, ["codex.exe app-server proxy"])
+        self.assertEqual(self.proxy_commands, ["cmd.exe /d /c codex app-server proxy"])
         self.assertEqual(self.opened, [])
         self.assertEqual(set(self.authentications), {("fixture", "key")})
 
@@ -507,7 +507,9 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(TransportFailure) as caught:
             await self.transport(binding=binding).connect()
         self.assertEqual(caught.exception.code, "ssh_windows_codex_unavailable")
-        self.assertEqual(self.proxy_commands, ["codex.exe app-server proxy", "codex.exe --version"])
+        self.assertEqual(
+            self.proxy_commands, ["cmd.exe /d /c codex app-server proxy", "cmd.exe /d /c codex --version"]
+        )
         self.assertFalse(self.opened)
         await self.until(lambda: not self.ssh_clients and not self.clients)
 
@@ -516,7 +518,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             self.binding.address, self.binding.port, "fixture", self.binding.host_public_key
         )
         self.proxy_available = False
-        self.windows_probe_results["codex.exe --version"] = (0, b"codex-cli 0.173.0\r\n")
+        self.windows_probe_results["cmd.exe /d /c codex --version"] = (0, b"codex-cli 0.168.0\r\n")
         for reply, expected in (
             ((1, b"fixture-private-profile"), "ssh_windows_daemon_unverified"),
             (
@@ -527,7 +529,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         ):
             self.proxy_commands.clear()
             self.authentications.clear()
-            self.windows_probe_results["codex.exe app-server daemon version"] = reply
+            self.windows_probe_results["cmd.exe /d /c codex app-server daemon version"] = reply
             with self.assertRaises(TransportFailure) as caught:
                 await self.transport(binding=binding).connect()
             self.assertEqual(caught.exception.code, expected)
@@ -536,9 +538,9 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 self.proxy_commands,
                 [
-                    "codex.exe app-server proxy",
-                    "codex.exe --version",
-                    "codex.exe app-server daemon version",
+                    "cmd.exe /d /c codex app-server proxy",
+                    "cmd.exe /d /c codex --version",
+                    "cmd.exe /d /c codex app-server daemon version",
                 ],
             )
             await self.until(lambda: not self.ssh_clients and not self.clients)

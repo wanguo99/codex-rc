@@ -22,9 +22,11 @@ from ..transport import TransportFailure, connect_websocket
 logging.getLogger("asyncssh").setLevel(logging.CRITICAL + 1)
 
 WINDOWS_DEFAULT_SOCKET = "windows-default"
-WINDOWS_PROXY_COMMAND = "codex.exe app-server proxy"
-WINDOWS_VERSION_COMMAND = "codex.exe --version"
-WINDOWS_DAEMON_VERSION_COMMAND = "codex.exe app-server daemon version"
+# CMD resolves both the standalone .exe and npm's .cmd, without AutoRun output in the byte stream.
+WINDOWS_CODEX_COMMAND = "cmd.exe /d /c codex"
+WINDOWS_PROXY_COMMAND = f"{WINDOWS_CODEX_COMMAND} app-server proxy"
+WINDOWS_VERSION_COMMAND = f"{WINDOWS_CODEX_COMMAND} --version"
+WINDOWS_DAEMON_VERSION_COMMAND = f"{WINDOWS_CODEX_COMMAND} app-server daemon version"
 WINDOWS_PROBE_LIMIT = 4096
 
 
