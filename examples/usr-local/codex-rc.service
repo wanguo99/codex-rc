@@ -1,0 +1,19 @@
+# Reconstructed from the deployed user service metadata; no private values.
+[Unit]
+Description=Codex RC unified Central workbench
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/usr/local/codex-rc/current
+Environment=PYTHONPATH=/usr/local/codex-rc/current/backend
+Environment=CODEX_RC_MODE=central
+ExecStart=/usr/local/codex-rc/current/.venv/bin/python -m codex_rc --mode central --config /usr/local/codex-rc/config/central.toml
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

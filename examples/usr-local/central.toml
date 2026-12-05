@@ -1,0 +1,26 @@
+# Install at /usr/local/codex-rc/config/central.toml with mode 0600.
+# This is a clean deployment template, not an export of the old private file.
+mode = "central"
+port = 7002
+config_dir = "../state/central"
+
+# Initialize a private database and session key first, then provision trusted
+# HTTPS credentials. The allowed Origins and SANs must match actual access.
+tls_cert = "../state/central/tls.crt"
+tls_key = "../state/central/tls.key"
+origins = ["https://127.0.0.1:7002", "https://localhost:7002"]
+# lan_host = "192.168.1.10"
+# Add the actual HTTPS public origin only after verifying FRPS and TLS.
+
+# Do not implicitly grant the deploying Linux account to any Web identity.
+local_enabled = false
+# local_owner_user_id = "<explicitly authorized Central admin UUID>"
+# local_socket = "<verified absolute socket path owned by service user>"
+# local_thread_allowlist = []
+
+# Only enable after configuring and verifying exact host pins.
+# ssh_direct_only = true
+# ssh_known_hosts = "./ssh-known-hosts"
+# windows_ssh_known_hosts = "./windows-ssh-known-hosts"
+public_registration = false
+remember_days = 30

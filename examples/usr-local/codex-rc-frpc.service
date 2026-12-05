@@ -1,0 +1,16 @@
+# Independent FRPC for the unified Central entry only.
+[Unit]
+Description=Codex RC independent FRP client
+After=network-online.target codex-rc.service
+
+[Service]
+Type=simple
+WorkingDirectory=/usr/local/codex-rc/frpc
+ExecStart=/usr/local/codex-rc/frpc/bin/frpc -c /usr/local/codex-rc/frpc/config/frpc.toml
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

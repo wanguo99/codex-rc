@@ -1,0 +1,15 @@
+# Install at /usr/local/codex-rc/frpc/config/frpc.toml with mode 0600.
+# Placeholder endpoint and port; replace with independently authorized FRPS.
+serverAddr = "frps.example.invalid"
+serverPort = 7000
+auth.method = "token"
+# auth.token = "<provide authorized token privately; never commit>"
+transport.tls.enable = true
+
+# Confirm remotePort is available and the previous 7002 mapping is inactive.
+[[proxies]]
+name = "codex-rc-unified-7002"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 7002
+remotePort = 7002
