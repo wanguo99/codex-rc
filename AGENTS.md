@@ -12,7 +12,7 @@
 
 ## 架构与技术约束
 
-- 统一部署使用 `--mode central`，无需 sudo。启用 Local 支持时，部署者将固定本机 Socket 绑定给一个明确的 Central 管理员，由该管理员在「连接管理」主动连接。普通用户只访问获授权的远程环境。本机和 SSH 共用目标授权、事件与操作记录。Central 网页身份与目标操作系统身份分离，平台角色不隐含本机权限。
+- 统一部署使用 `--mode central`，无需 sudo。启用 Local 支持时，部署者将固定本机 Socket 绑定给一个明确的 Central 管理员，由该管理员在「连接管理」主动连接。普通用户只访问获授权的环境。Standalone Central 禁用 Local 时，可由部署者显式绑定一个 Web 所有者、已核验的本机 SSH 端点及固定本机 Socket；仍需实际 SSH 认证和原有对象授权，默认不启用，不与 Local 或 combined 并用。本机和 SSH 共用目标授权、事件与操作记录。Central 网页身份与目标操作系统身份分离，平台角色不隐含本机权限。
 - 优先使用 Codex 官方 App Server JSON-RPC 协议。以现有共享 Daemon 为会话执行方，`codex-rc` 只作为额外客户端。
 - 首选通过 Unix Socket 上的 WebSocket 接入；支持配置 `CODEX_HOME` 或 Socket 路径，不写死开发者个人目录。
 - Windows 原生环境使用已核验的 Ed25519 SSH 主机公钥及获授权的 Windows 账号，经固定的 `cmd.exe /d /c codex app-server proxy` 连接该账号的默认控制 Socket。保留 npm 与独立 CLI 两种启动入口，连接故障先分别核对 CLI、共享后台与原生协议。

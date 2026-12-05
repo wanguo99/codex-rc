@@ -72,3 +72,9 @@
 
 # Show self-registration for ordinary accounts on the Central login page.
 # public_registration = false
+
+# 可选：仅在 standalone Central、local_enabled=false、ssh_direct_only=true 时启用。
+# 三项须同时指定，Web 所有者和固定 Socket 必须经部署者明确授权。
+# self_ssh_owner_user_id = "00000000-0000-4000-8000-000000000001"
+# self_ssh_endpoint = "127.0.0.1"
+# self_ssh_socket = "<已核验的绝对 Socket 路径或其固定别名>"

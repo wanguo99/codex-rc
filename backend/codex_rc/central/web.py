@@ -78,6 +78,8 @@ def create_central_app(
     auth = CentralAuth(repo, config.session_key, remember_days=config.remember_days)
     from .local_target import LocalTarget, install_local_target_routes
 
+    if local_owner_id and config.self_ssh:
+        raise ValueError("Self SSH is supported only in standalone Central mode.")
     if local_owner_id and config.local_target:
         raise ValueError("Use the Central Local target in a Central-only deployment.")
     direct_hosts = None
@@ -100,6 +102,7 @@ def create_central_app(
         direct_hosts=direct_hosts,
         windows_hosts=config.windows_ssh_hosts,
         local_guard=local_guard,
+        self_ssh=config.self_ssh,
     )
     connections = TargetConnections(registry)
     push = CentralPush(connections, config.session_key, config.push_contact)

@@ -46,6 +46,9 @@ CENTRAL = {
     "ssh_known_hosts": ("CODEX_RC_SSH_KNOWN_HOSTS", "path"),
     "windows_ssh_known_hosts": ("CODEX_RC_WINDOWS_SSH_KNOWN_HOSTS", "path"),
     "ssh_direct_only": ("CODEX_RC_SSH_DIRECT_ONLY", "boolean"),
+    "self_ssh_owner_user_id": ("CODEX_RC_SELF_SSH_OWNER_USER_ID", "string"),
+    "self_ssh_endpoint": ("CODEX_RC_SELF_SSH_ENDPOINT", "string"),
+    "self_ssh_socket": ("CODEX_RC_SELF_SSH_SOCKET", "path"),
     "public_registration": ("CODEX_RC_PUBLIC_REGISTRATION", "boolean"),
 }
 

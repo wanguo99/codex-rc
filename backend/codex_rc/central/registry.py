@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import os
+import pwd
+import stat
+from dataclasses import replace
+from pathlib import Path
 from time import time
 from uuid import uuid4
 
@@ -18,10 +23,22 @@ from .ssh_connector import ApprovedSSHBinding, SSHEndpoint, WINDOWS_DEFAULT_SOCK
 
 class TargetRegistry:
     def __init__(
-        self, repo: CentralRepository, local=None, *, direct_hosts=None, windows_hosts=None, local_guard=None
+        self,
+        repo: CentralRepository,
+        local=None,
+        *,
+        direct_hosts=None,
+        windows_hosts=None,
+        local_guard=None,
+        self_ssh=None,
     ):
         self.repo = repo
         self.local = local
+        if self_ssh and (local is not None or direct_hosts is None):
+            raise ValueError("Self SSH cannot coexist with Local or unpinned SSH.")
+        if self_ssh and direct_hosts.get(self_ssh.endpoint) not in direct_hosts.loopback_keys:
+            raise ValueError("Self SSH must pin the deployment host's SSH identity.")
+        self.self_ssh = self_ssh
         self.direct_hosts = direct_hosts
         self.local_guard = local_guard or direct_hosts
         self.windows_hosts = {
@@ -70,6 +87,62 @@ class TargetRegistry:
             "targetId": row["target_id"],
         }
 
+    def permits_self_ssh(self, conn, binding, user, workspace):
+        grant = self.self_ssh
+        if (
+            not grant
+            or user != grant.owner
+            or (binding.address, binding.port) != grant.endpoint
+            or self.canonical_key(binding) not in self.direct_hosts.loopback_keys
+            or not conn.execute(
+                """SELECT 1 FROM users u JOIN memberships m ON m.user_id=u.id
+                   WHERE u.id=? AND u.enabled=1 AND u.must_change_password=0 AND m.workspace_id=?""",
+                (user, workspace),
+            ).fetchone()
+        ):
+            return False
+        try:
+            if (
+                binding.username != pwd.getpwuid(os.geteuid()).pw_name
+                or pwd.getpwnam(binding.username).pw_uid != os.geteuid()
+            ):
+                return False
+            path = Path(binding.socket_path)
+            # The exact configured alias may be the native CLI's stable symlink.
+            # Its canonical target is fixed at deployment startup and must
+            # remain an owned, non-writable-by-others Unix socket.
+            if (
+                path != grant.socket
+                or path.resolve(strict=True) != grant.canonical_socket
+                or path.lstat().st_uid != os.geteuid()
+            ):
+                return False
+            for parent in {path.parent.resolve(strict=True), grant.canonical_socket.parent}:
+                directory = parent.stat()
+                if (
+                    not stat.S_ISDIR(directory.st_mode)
+                    or directory.st_uid != os.geteuid()
+                    or directory.st_mode & 0o022
+                ):
+                    return False
+            info = grant.canonical_socket.lstat()
+            return stat.S_ISSOCK(info.st_mode) and info.st_uid == os.geteuid() and not info.st_mode & 0o022
+        except (KeyError, OSError, RuntimeError):
+            return False
+
+    def transport_binding(self, binding):
+        # Only called after policy_socket has verified the owner, pin and exact
+        # configured alias. Never let an alias redirect the live transport.
+        grant = self.self_ssh
+        if (
+            grant
+            and (binding.address, binding.port) == grant.endpoint
+            and Path(binding.socket_path) == grant.socket
+            and not self.direct_hosts.allows_account(binding)
+        ):
+            return replace(binding, socket_path=str(grant.canonical_socket))
+        return binding
+
     def policy_socket(self, conn, binding, user, workspace):
         endpoint = binding.address, binding.port
         key = self.canonical_key(binding)
@@ -90,8 +163,8 @@ class TargetRegistry:
             allowed = (
                 self.local.permits_ssh(binding) if self.local else self.direct_hosts.allows_account(binding)
             )
-            if not allowed:
-                raise Conflict("服务账号的 Codex 仅向获得本机权限的管理员开放。")
+            if not allowed and not self.permits_self_ssh(conn, binding, user, workspace):
+                raise Conflict("服务账号的 Codex 仅向获得本机权限或明确同账号 SSH 授权的用户开放。")
         inventory = active_inventory(conn)
         if not inventory:
             if self.direct_hosts is not None:
@@ -403,7 +476,7 @@ class TargetRegistry:
                     self.policy_socket(conn, binding, identity.user_id, identity.workspace_id)
                 except ValueError:
                     raise Conflict("SSH 主机信任配置已变化，请核对当前公钥。") from None
-            return binding
+            return self.transport_binding(binding)
 
     def revoke(self, approval_id: str) -> None:
         """Trusted local revocation; old approvals cannot be rebound or re-enabled."""

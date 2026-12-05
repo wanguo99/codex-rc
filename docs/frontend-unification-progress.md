@@ -415,3 +415,7 @@ Central 的成功密码登录、成功改密后新建 Web 会话触发一次服�
 ### 7002 统一目录及部署账号切换（2026-12-06）
 
 已从原独立部署切换至当前授权的 Linux 服务账号，使用 `/usr/local/codex-rc`。后端和静态前端均为 `349afb7` 的独立发布构建，278 项后端测试通过；以停止旧服务后的官方备份恢复 v20 状态并完成授权核对，3 个启用账号、2 个 SSH 绑定和 3 条授权均保留。旧后台与专属 FRPC 已停止并禁用开机启动，新 RC 与 FRPC 均 active/enabled 且 linger 开启。回环、LAN、FRP HTTPS readiness 及首页、匿名 HTTP/WSS 拒绝通过。所有者明确要求不启用本机 Local，旧绑定保留，不放宽同机服务账号 SSH 访问约束。配置、密钥及检查点仅存私有目录。[实际切换及回退说明](usr-local-deployment-handoff.md#migration-result)。真实重新登录及远程连接由授权用户验收，企业阶段 6.3 仍待继续。
+
+### Central-only 同服务账号 SSH 授权（2026-12-06）
+
+为统一部署迁移后的同 UID 连接设计显式授予机制。仅 standalone Central 禁用 Local 时可配置，固定 Web 所有者 UUID、SSH 端点和原生 Socket 路径；保留部署端本机公钥钉扎、SSH 认证、目标归属、工作区、近期身份、限流及凭据版本。原生 CLI 固定别名解析到启动时记录的规范路径，私有 Socket/目录与 UID 复核通过后才允许连接，传输固定规范路径而不改原数据库绑定。默认、其他用户、其他端点或别名、权限改变及 Local/combined 均不获此授权。使用合成 API/Socket 验收，未对实际 Codex 发起写操作。生产配置的只读预检确认现有归属、端点和当前服务账号实际 Socket 一致，其他用户仍拒绝。

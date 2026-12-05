@@ -309,7 +309,7 @@ class TargetConnections:
         rpc = None
         published = False
         try:
-            transport = self.transport_factory(binding, credential)
+            transport = self.transport_factory(self.registry.transport_binding(binding), credential)
             manager = SessionManager(
                 Path(binding.socket_path), transport_factory=lambda: transport, reconnect=False
             )

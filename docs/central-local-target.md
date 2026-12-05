@@ -47,3 +47,20 @@ PYTHONPATH=backend .venv/bin/python -B scripts/verify-dual-mode.py \
 脚本在临时私有目录、回环 HTTPS 和合成 Unix App Server 上验证。上线后核对 LAN/FRP HTTPS、Central 默认登录、旧入口地址打开统一工作台、获授权账号看见本机条目、未授权账号只看到自己的目标。真实本机绑定和会话操作使用另行授权的验收窗口。两条真实环境申请按原状态保留。
 
 发生回退时，先核对切换后新增的 Central 写入和未决操作，再使用切换前成对的双库恢复点和对应构建。旧构建读取的是其支持的旧数据库版本。共享 Codex Daemon 独立于 RC 服务切换。
+
+
+## Standalone Central 的同服务账号 SSH 接入（可选）
+
+若部署者不希望启用 Local，但需要通过 SSH 访问当前服务 Linux 账号的 Codex，允许以以下三项同时配置的方式显式授予一个 Web 所有者。必须开启 `ssh_direct_only` 且禁用 Local，端点的公钥必须匹配本机 SSH Ed25519 主机公钥；仍通过 SSH 完成实际认证和原生共享后台验证。
+
+```toml
+mode = "central"
+local_enabled = false
+ssh_direct_only = true
+# 以下均为部署者依据已验证目标填写的占位值。
+self_ssh_owner_user_id = "<Web 所有者 UUID>"
+self_ssh_endpoint = "127.0.0.1"
+self_ssh_socket = "<已核验的固定绝对 Socket 路径或原生别名>"
+```
+
+服务校验目标的 SSH 用户确为当前服务 UID 及用户名、目标所有者和工作区匹配、SSH 公钥与端点匹配、Socket 为服务账号拥有且其他用户不可写。原生 CLI 的固定别名必须由服务账号所有、解析到启动时固定的规范 Socket；SSH 传输使用规范路径，数据库保留原绑定与凭据 AAD，不重建目标。别名改变、错误端点、错误所有者、失效凭据或撤权均拒绝，不自动降级或扩大授权。移除三项配置并重启 RC 即关闭此能力；不停止共享 Codex Daemon。该授权不赋予 Web 管理员身份，不开放通用 Shell 或任意 RPC。

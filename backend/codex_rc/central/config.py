@@ -12,7 +12,7 @@ from uuid import UUID
 
 from ..audit import AuditPolicy
 from ..config import parse_lan_host, require_lan_certificate
-from .trusted_hosts import load_system_loopback_key, load_trusted_hosts
+from .trusted_hosts import load_system_loopback_key, load_trusted_hosts, parse_endpoint
 
 
 def central_directory() -> Path:
@@ -97,6 +97,39 @@ class LocalTargetConfig:
 
 
 @dataclass(frozen=True)
+class SelfSSHConfig:
+    """An explicit owner, endpoint and fixed service-owned Socket, without Local."""
+
+    owner: str
+    endpoint: tuple[str, int]
+    socket: Path
+    canonical_socket: Path = field(init=False)
+
+    def __post_init__(self):
+        if str(UUID(self.owner)) != self.owner or not self.socket.is_absolute():
+            raise ValueError("Self SSH requires an explicit Central user UUID and absolute Socket.")
+        address, port = self.endpoint
+        if parse_endpoint(f"[{address}]:{port}") != self.endpoint:
+            raise ValueError("Invalid Self SSH endpoint.")
+        if self.socket == Path("/") or ".." in self.socket.parts:
+            raise ValueError("Invalid Self SSH Socket.")
+        object.__setattr__(self, "canonical_socket", self.socket.resolve())
+
+    @classmethod
+    def from_env(cls):
+        owner = os.environ.get("CODEX_RC_SELF_SSH_OWNER_USER_ID")
+        endpoint = os.environ.get("CODEX_RC_SELF_SSH_ENDPOINT")
+        socket = os.environ.get("CODEX_RC_SELF_SSH_SOCKET")
+        if not any((owner, endpoint, socket)):
+            return None
+        if not all((owner, endpoint, socket)):
+            raise ValueError(
+                "Configure self_ssh_owner_user_id, self_ssh_endpoint and self_ssh_socket together."
+            )
+        return cls(owner, parse_endpoint(endpoint), Path(socket))
+
+
+@dataclass(frozen=True)
 class CentralConfig:
     database: Path
     session_key: bytes
@@ -119,12 +152,15 @@ class CentralConfig:
     ssh_user_known_hosts: Path | None = None
     public_registration: bool = False
     windows_ssh_hosts: dict[tuple[str, int], str] = field(default_factory=dict, repr=False)
+    self_ssh: SelfSSHConfig | None = None
 
     def __post_init__(self):
         if not 0 <= self.remember_days <= 30 or self.initial_password_policy not in {"manual", "random"}:
             raise ValueError("Invalid Central login policy.")
         if self.local_target and self.local_target.legacy_db == self.database:
             raise ValueError("Central and legacy Local state must use different databases.")
+        if self.self_ssh and (not self.ssh_direct_only or self.local_target):
+            raise ValueError("Self SSH requires direct pinned SSH and Local disabled.")
         if self.ssh_direct_only and not self.ssh_hosts:
             raise ValueError("Direct SSH enrollment requires a trusted host list.")
 
@@ -196,6 +232,7 @@ class CentralConfig:
             initial_password_policy=os.environ.get("CODEX_RC_INITIAL_PASSWORD_POLICY", "manual"),
             audit_policy=AuditPolicy.from_env(),
             local_target=LocalTargetConfig.from_env(),
+            self_ssh=SelfSSHConfig.from_env(),
             ssh_direct_only=direct,
             ssh_user_known_hosts=Path.home() / ".ssh/known_hosts" if direct else None,
             public_registration=os.environ.get("CODEX_RC_PUBLIC_REGISTRATION") == "1",
