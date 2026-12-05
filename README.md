@@ -47,7 +47,9 @@ ssh -T windows-user@windows-host 'cmd.exe /d /c codex app-server daemon version'
 
 如果 SSH 认证通过但代理握手失败，RC 在同一 SSH 连接中查询 CLI 版本和默认后台状态。网页按阶段报告 SSH 环境无法运行 CLI、后台状态未核验或代理握手失败。远端命令输出只用于分类，网页和日志仅显示固定结果。
 
-若 Windows 已连接但网页提示会话偏好仅在本次连接中保留，可在 Windows 本机使用 `codex resume --remote 'unix://'` 检查同一个共享后台。出现 ChatGPT 登录界面时，由环境所有者在本机登录。进入会话选择器后可按 Esc 退出，再刷新网页查看偏好提示。`codex login status` 检查 CLI 的登录状态，共享后台的应用状态通过它自己的账户接口核对。[Codex CLI 参考](https://learn.chatgpt.com/docs/cli/reference)
+若 Windows 已连接但网页提示会话偏好仅在本次连接中保留，可在普通 PowerShell 中使用 `codex resume --remote 'unix://'` 检查同一个共享后台。出现 ChatGPT 登录界面时，由环境所有者在本机登录。进入会话选择器后可按 Esc 退出，再刷新网页。`codex login status` 检查 CLI 的登录状态，共享后台的应用状态通过它自己的账户接口核对。[Codex CLI 参考](https://learn.chatgpt.com/docs/cli/reference)
+
+如果原生界面停在后台兼容性检查，可取消该界面，再由后台所有者用 Node.js 22 或更新版本运行 `node scripts/codex-daemon-sign-in.cjs`。脚本经默认控制 Socket 核对账户和登录方式，仅在后台需要 OpenAI 登录且尚无相关账户时发起官方浏览器授权。登录链接在 Windows 本机浏览器打开，最终核验状态显示在终端。[App Server 认证协议](https://learn.chatgpt.com/docs/app-server#authentication)
 
 旧 Local 和 combined 配置继续用于迁移期兼容与回退。它们共用页面布局、会话行、列表工具、聊天页头和管理菜单，以及输入、消息与人工交互组件。旧 Local 保留本机直连、Token 和 SSH 认证能力。
 
