@@ -47,6 +47,8 @@ ssh -T windows-user@windows-host 'cmd.exe /d /c codex app-server daemon version'
 
 如果 SSH 认证通过但代理握手失败，RC 在同一 SSH 连接中查询 CLI 版本和默认后台状态。网页按阶段报告 SSH 环境无法运行 CLI、后台状态未核验或代理握手失败。远端命令输出只用于分类，网页和日志仅显示固定结果。
 
+若 Windows 已连接但网页提示会话偏好仅在本次连接中保留，可在 Windows 本机使用 `codex resume --remote 'unix://'` 检查同一个共享后台。出现 ChatGPT 登录界面时，由环境所有者在本机登录。进入会话选择器后可按 Esc 退出，再刷新网页查看偏好提示。`codex login status` 检查 CLI 的登录状态，共享后台的应用状态通过它自己的账户接口核对。[Codex CLI 参考](https://learn.chatgpt.com/docs/cli/reference)
+
 旧 Local 和 combined 配置继续用于迁移期兼容与回退。它们共用页面布局、会话行、列表工具、聊天页头和管理菜单，以及输入、消息与人工交互组件。旧 Local 保留本机直连、Token 和 SSH 认证能力。
 
 设计、逐阶段验收及回退记录见 [前端统一架构实施计划](docs/frontend-unification-plan.md) 和 [阶段验证](docs/frontend-unification-progress.md)。正式发布按最终候选单独验收。
