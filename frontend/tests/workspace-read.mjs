@@ -1750,6 +1750,16 @@ try {
     await page.getByRole('button', { name: '■ 停止', exact: true }).waitFor()
     await page.getByLabel('已运行时长', { exact: true }).waitFor()
     assert.match(await page.getByLabel('已运行时长', { exact: true }).innerText(), /^3m \d+s$/)
+    const originalViewport = page.viewportSize()
+    for (const width of [1280, 1600, 390]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.waitForFunction(() => {
+        const indicator = document.querySelector('.working .processing-dot')?.getBoundingClientRect()
+        const transcript = document.querySelector('.transcript-content')?.getBoundingClientRect()
+        return !!indicator?.width && !!transcript?.width && Math.abs(indicator.left - transcript.left) < 1
+      })
+    }
+    await page.setViewportSize(originalViewport)
     page.once('dialog', (dialog) => dialog.accept())
     await page.getByRole('button', { name: '■ 停止', exact: true }).click()
     await page.getByRole('button', { name: '■ 停止', exact: true }).waitFor({ state: 'detached' })

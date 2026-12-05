@@ -1075,7 +1075,7 @@
     padding: 5px max(7px, env(safe-area-inset-right)) 5px max(7px, env(safe-area-inset-left));
   }
   .chat .transcript {
-    padding: 8px max(6px, env(safe-area-inset-right)) 10px max(6px, env(safe-area-inset-left));
+    padding-block: 8px 10px;
   }
   .chat .message {
     gap: 5px;

@@ -2530,6 +2530,7 @@ onBeforeUnmount(() => {
         </div>
         <WorkingIndicator
           v-if="selected && !archived && statusThread?.activeTurnId"
+          class="transcript-status"
           :started-at="statusThread.activeTurnStartedAt"
         />
         <div v-if="resumeCandidate || lifecyclePending.length || lifecycleError" class="reader-lifecycle">

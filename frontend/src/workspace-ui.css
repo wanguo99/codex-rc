@@ -112,6 +112,13 @@
 }
 
 /* Flat, readable assistant responses; user messages remain distinguishable. */
+.chat {
+  --transcript-inline-start: max(24px, calc((100% - 880px) / 2));
+  --transcript-inline-end: var(--transcript-inline-start);
+}
+.chat :is(.transcript, .transcript-status) {
+  padding-inline: var(--transcript-inline-start) var(--transcript-inline-end);
+}
 .transcript {
   background: var(--surface);
   padding-top: 16px;
@@ -345,6 +352,10 @@ select:focus-visible,
 }
 
 @media (max-width: 760px) {
+  .chat {
+    --transcript-inline-start: max(6px, env(safe-area-inset-left));
+    --transcript-inline-end: max(6px, env(safe-area-inset-right));
+  }
   .chat-header {
     min-height: 52px;
     padding-block: 6px;
