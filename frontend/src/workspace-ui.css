@@ -2,6 +2,7 @@
    Geometry and behavior stay with the existing components. */
 
 .workspace {
+  position: relative;
   background: var(--surface);
   color: var(--text);
 }

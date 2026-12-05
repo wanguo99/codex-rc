@@ -5,6 +5,7 @@ import SessionMenuFrame from './workspace/SessionMenuFrame.vue'
 import WorkspaceFrame from './workspace/WorkspaceFrame.vue'
 import WorkspaceListActions from './workspace/WorkspaceListActions.vue'
 import WorkspaceListHeader from './workspace/WorkspaceListHeader.vue'
+import WorkspaceSessionTabs from './workspace/WorkspaceSessionTabs.vue'
 import WorkspaceChatHeader from './workspace/WorkspaceChatHeader.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import PendingCard from './PendingCard.vue'
@@ -210,6 +211,7 @@ const preferenceSync = usePreferencesSync(
 const readingOverrides = ref<Record<string, ReadingMode>>({})
 const appearance = ref(loadAppearance(prefs.value.manualOrder.length > 0)),
   showSettings = ref(false)
+const settingsBusy = ref(false)
 const mobileRailOpen = ref(false)
 const listHeader = ref<InstanceType<typeof WorkspaceListHeader> | null>(null)
 const listSearchOpen = ref(false),
@@ -230,9 +232,10 @@ function changeAppearance(value: Appearance) {
   appearance.value = value
   closeSettings()
 }
-function closeSettings() {
+function closeSettings(restoreFocus = true) {
+  if (settingsBusy.value) return
   showSettings.value = false
-  if (isMobile.value) void nextTick(() => listHeader.value?.focusRail())
+  if (restoreFocus && isMobile.value) void nextTick(() => listHeader.value?.focusRail())
 }
 const filter = ref<
   | 'all'
@@ -1255,6 +1258,7 @@ function setLoggedOut(redirect = true) {
   reconnectThread = null
   resetReadConnection()
   showSettings.value = false
+  settingsBusy.value = false
   mobileRailOpen.value = false
   listSearchOpen.value = false
   search.value = ''
@@ -1322,7 +1326,8 @@ async function login() {
   }
 }
 function openAccountProfile() {
-  if (!authenticated.value) return
+  if (!authenticated.value || settingsBusy.value) return
+  closeSettings(false)
   if (mobileRailOpen.value) closeMobileRail(false)
   showAccountProfile.value = true
 }
@@ -1708,7 +1713,7 @@ async function refresh(skipState = false) {
       showQueue.value = false
       showInfo.value = false
       showShortcuts.value = false
-      showSettings.value = false
+      showSettings.value = settingsBusy.value = false
       directoryFilter.value = ''
       sessionDrag.value = null
       detail.value = null
@@ -2668,14 +2673,17 @@ function toggleListSearch() {
   }
 }
 function railAction(action: RailAction) {
-  if (mobileRailOpen.value) closeMobileRail(action === 'sessions' || action === 'attention')
+  if (settingsBusy.value) return
+  if (action === 'settings' && showSettings.value) {
+    closeSettings()
+    return
+  }
+  if (showSettings.value) closeSettings(false)
+  if (mobileRailOpen.value) closeMobileRail(action === 'sessions')
   switch (action) {
     case 'sessions':
       selectFilter('all', true)
       backToList()
-      break
-    case 'attention':
-      showAttention()
       break
     case 'create':
       if (permitted('manage') && !state.value.restricted && state.value.connected && !linkRecovering.value)
@@ -2691,10 +2699,6 @@ function railAction(action: RailAction) {
       showSettings.value = true
       break
   }
-}
-function showAttention() {
-  selectFilter('attention', true)
-  backToList()
 }
 function selectFilter(value: typeof filter.value, resetScope = false) {
   if (libraryBusy.value) return
@@ -2827,7 +2831,7 @@ function queuedDone(text: string) {
   >
     <template #rail>
       <ToolRail
-        :inert="showSettings"
+        :inert="settingsBusy || (isMobile && showSettings)"
         :expanded="isMobile ? mobileRailOpen : appearance.railExpanded"
         :drawer="isMobile && mobileRailOpen"
         :mobile="isMobile"
@@ -2838,7 +2842,7 @@ function queuedDone(text: string) {
         :can-devices="permitted('devices')"
         :restricted="state.restricted"
         :preference-notice="preferenceSync.notice.value"
-        :attention-active="filter === 'attention'"
+        :active-panel="showSettings ? 'settings' : undefined"
         @toggle="toggleRail"
         @action="railAction"
       >
@@ -3133,12 +3137,11 @@ function queuedDone(text: string) {
           加载更多会话 ↓
         </button>
       </div>
-      <nav class="mobile-nav" aria-label="移动端导航">
-        <button :aria-pressed="filter === 'all'" @click="selectFilter('all', true)">会话</button
-        ><button :aria-pressed="filter === 'attention'" @click="selectFilter('attention', true)">
-          待处理{{ attentionCount ? ` (${attentionCount})` : '' }}</button
-        ><button :aria-pressed="filter === 'history'" @click="selectFilter('history', true)">历史</button>
-      </nav>
+      <WorkspaceSessionTabs
+        :pending="filter === 'attention'"
+        :pending-count="attentionCount"
+        @select="selectFilter($event, true)"
+      />
     </template>
     <template #chat>
       <WorkspaceChatHeader
@@ -3640,8 +3643,10 @@ function queuedDone(text: string) {
     <SettingsDialog
       v-if="showSettings"
       :appearance="appearance"
+      :mobile="isMobile"
+      @busy="settingsBusy = $event"
       @save="changeAppearance"
-      @close="closeSettings"
+      @close="closeSettings()"
     >
       <template #notifications="{ setBusy }">
         <NotificationPanel :threads="state.threads" @busy="setBusy" />

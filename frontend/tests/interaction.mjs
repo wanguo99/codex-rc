@@ -1521,7 +1521,9 @@ try {
   await page.setViewportSize({ width: 1280, height: 800 })
   await rail.getByRole('button', { name: '收起侧栏' }).click()
   assert.equal(await rail.locator('.rail-label').count(), 0)
-  await rail.getByRole('button', { name: '待处理会话' }).click()
+  await (localOnly ? page.getByRole('navigation', { name: '会话列表视图' }) : rail)
+    .getByRole('button', { name: '待处理会话', exact: true })
+    .click()
   await row('Session two').waitFor()
   await rail.getByRole('button', { name: '会话', exact: true }).click()
   await row('Session one').waitFor()
@@ -1925,7 +1927,9 @@ try {
   assert.equal(await groupFilterSelect.inputValue(), 'cwd:' + waitingPath)
   await groupFilterSelect.selectOption('cwd:' + teamPath)
   await row('Session two').waitFor({ state: 'detached' })
-  await rail.getByRole('button', { name: '待处理会话' }).click()
+  await (localOnly ? page.getByRole('navigation', { name: '会话列表视图' }) : rail)
+    .getByRole('button', { name: '待处理会话', exact: true })
+    .click()
   assert.equal(await groupFilterSelect.inputValue(), '')
   await row('Session two').waitFor()
   await rail.getByRole('button', { name: '会话', exact: true }).click()
@@ -3647,11 +3651,11 @@ try {
     assert.ok(await control.evaluate((el) => parseFloat(getComputedStyle(el).fontSize) >= 16))
   }
   await page.getByRole('button', { name: '关闭会话搜索', exact: true }).click()
-  const primaryMobileNav = page.getByRole('navigation', { name: '移动端导航' })
+  const primaryMobileNav = page.getByRole('navigation', { name: localOnly ? '会话列表视图' : '移动端导航' })
   await primaryMobileNav.waitFor()
   assert.equal(
     await primaryMobileNav.getByRole('button').count(),
-    3,
+    localOnly ? 2 : 3,
     'Secondary tools are in the mobile drawer, not repeated in bottom navigation',
   )
   const mobileRail = page.getByRole('dialog', { name: '导航侧栏' })

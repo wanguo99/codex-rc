@@ -77,6 +77,7 @@ import type { ThreadSummary } from '../domain/session'
 import WorkspaceFrame from './WorkspaceFrame.vue'
 import WorkspaceListActions from './WorkspaceListActions.vue'
 import WorkspaceListHeader from './WorkspaceListHeader.vue'
+import WorkspaceSessionTabs from './WorkspaceSessionTabs.vue'
 import WorkspaceChatHeader from './WorkspaceChatHeader.vue'
 import ModeSwitchLink from '../ModeSwitchLink.vue'
 
@@ -88,16 +89,30 @@ const props = defineProps<{
   promptLibrary?: PromptLibrary
   canDevices: boolean
   canManageConnections?: boolean
+  connectionsOpen?: boolean
+  connectionsLocked?: boolean
   shellModal?: boolean
   switchMode?: DeploymentMode
 }>()
-const emit = defineEmits<{ expired: []; devices: []; connections: [] }>()
-defineSlots<{ account(props: { variant: 'rail' | 'header'; expanded: boolean }): unknown }>()
+const emit = defineEmits<{ expired: []; devices: []; connections: []; closeConnections: [] }>()
+defineSlots<{
+  account(props: { variant: 'rail' | 'header'; expanded: boolean }): unknown
+  connections(props: { mobile: boolean }): unknown
+}>()
 const { appearance, collapsed, clearDevice: clearAppearance } = useWorkspaceAppearance(props.identity)
 const settingsOpen = ref(false)
-function closeSettings() {
-  settingsOpen.value = false
+const settingsBusy = ref(false)
+const activePanel = computed(() =>
+  settingsOpen.value ? 'settings' : props.connectionsOpen ? 'connections' : undefined,
+)
+function restoreRailFocus() {
   if (mobile.value) void nextTick(() => listHeader.value?.focusRail())
+}
+function closeSettings(restoreFocus = true) {
+  if (settingsBusy.value) return false
+  settingsOpen.value = false
+  if (restoreFocus) restoreRailFocus()
+  return true
 }
 function saveWorkspaceAppearance(value: Appearance) {
   appearance.value = value
@@ -163,16 +178,19 @@ function openNotification(link: SessionLink) {
   tagFilter.value = directoryFilter.value = ''
   void refresh()
 }
-defineExpose({ refresh, showEnvironment, openNotification, clearDeviceData })
+defineExpose({ refresh, showEnvironment, openNotification, clearDeviceData, closeSettings, restoreRailFocus })
 function navigate(action: RailAction) {
-  closeRail(action !== 'settings')
+  if (settingsBusy.value || props.connectionsLocked) return
+  if (action === 'settings' && settingsOpen.value) {
+    closeSettings()
+    return
+  }
+  if (settingsOpen.value) closeSettings(false)
+  if (props.connectionsOpen && action !== 'connections') emit('closeConnections')
+  closeRail(action !== 'settings' && action !== 'connections')
   switch (action) {
     case 'sessions':
       filter.value = 'all'
-      mobileChat.value = false
-      break
-    case 'attention':
-      filter.value = 'attention'
       mobileChat.value = false
       break
     case 'create':
@@ -2103,7 +2121,7 @@ onBeforeUnmount(() => {
     :mobile="mobile"
     :mobile-chat="mobileChat"
     :mobile-rail-open="mobileRailOpen"
-    :content-inactive="lifecycleModal || settingsOpen || !!editor || shortcutsOpen"
+    :content-inactive="lifecycleModal || !!activePanel || !!editor || shortcutsOpen"
     :style="{
       '--app-height': usableHeight ? usableHeight + 'px' : '100dvh',
       '--app-top': usableTop + 'px',
@@ -2112,7 +2130,7 @@ onBeforeUnmount(() => {
   >
     <template #rail>
       <ToolRail
-        :inert="lifecycleModal || settingsOpen"
+        :inert="lifecycleModal || settingsBusy || connectionsLocked || (mobile && !!activePanel)"
         :expanded="mobile ? mobileRailOpen : appearance.railExpanded"
         :drawer="mobile && mobileRailOpen"
         :mobile="mobile"
@@ -2124,7 +2142,7 @@ onBeforeUnmount(() => {
         :can-manage-connections="canManageConnections"
         :restricted="false"
         :preference-notice="''"
-        :attention-active="filter === 'attention'"
+        :active-panel="activePanel"
         :show-operations="!!operationTargets.length"
         @toggle="toggleRail"
         @action="navigate"
@@ -2402,13 +2420,11 @@ onBeforeUnmount(() => {
           加载更多会话<span v-if="adapter.environmentLabels"> · {{ label(page.target) }}</span>
         </button>
       </div>
-      <nav class="mobile-nav" aria-label="移动端导航">
-        <button :aria-pressed="filter === 'all'" @click="navigate('sessions')">会话</button>
-        <button :aria-pressed="filter === 'attention'" @click="navigate('attention')">
-          待处理{{ visiblePending.length ? ` (${visiblePending.length})` : '' }}
-        </button>
-        <button :aria-pressed="filter === 'unloaded'" @click="filter = 'unloaded'">历史</button>
-      </nav>
+      <WorkspaceSessionTabs
+        :pending="filter === 'attention'"
+        :pending-count="visiblePending.length"
+        @select="filter = $event"
+      />
     </template>
     <template #chat>
       <WorkspaceChatHeader
@@ -2816,14 +2832,17 @@ onBeforeUnmount(() => {
     <SettingsDialog
       v-if="settingsOpen"
       :appearance="appearance"
+      :mobile="mobile"
+      @busy="settingsBusy = $event"
       @save="saveWorkspaceAppearance"
-      @close="closeSettings"
+      @close="closeSettings()"
     >
       <template #notifications="{ setBusy }">
         <CentralNotificationPanel v-if="adapter.environmentLabels" :rows="refs" @busy="setBusy" />
         <NotificationPanel v-else :threads="refs.map((row) => row.thread)" @busy="setBusy" />
       </template>
     </SettingsDialog>
+    <slot name="connections" :mobile="mobile" />
     <OperationHistoryPanel
       v-if="recordContext"
       :targets="operationTargets"

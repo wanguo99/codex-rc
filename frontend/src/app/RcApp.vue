@@ -39,6 +39,7 @@ const ticketAccepted = ref(false)
 const pairing = ref(false)
 const accountPanel = ref<'profile' | 'password' | 'devices' | 'recovery' | null>(null)
 const centralPanel = ref<CentralPanel | null>(null)
+const centralToolsLocked = ref(false)
 const CentralTools = defineAsyncComponent(() => import('./CentralTools.vue'))
 const workspace = ref<InstanceType<typeof SessionWorkspace> | null>(null)
 const notification = ref<SessionLink | null>(null)
@@ -116,15 +117,30 @@ function togglePairing() {
 function closeAccount() {
   accountPanel.value = null
 }
+function closeCentralTools() {
+  if (centralToolsLocked.value) return
+  centralPanel.value = null
+  workspace.value?.restoreRailFocus()
+}
+function toggleConnections() {
+  if (centralToolsLocked.value) return
+  if (centralPanel.value === 'targets') closeCentralTools()
+  else centralPanel.value = 'targets'
+}
+function openProfile() {
+  if (centralToolsLocked.value || workspace.value?.closeSettings(false) === false) return
+  centralPanel.value = null
+  accountPanel.value = 'profile'
+}
 function openDevices() {
-  if (!canDevices.value) return
+  if (!canDevices.value || centralToolsLocked.value || workspace.value?.closeSettings(false) === false) return
   if (props.mode === 'central') {
     closeAccount()
     centralPanel.value = 'devices'
   } else accountPanel.value = 'devices'
 }
 function viewEnvironment(target: string) {
-  centralPanel.value = null
+  closeCentralTools()
   workspace.value?.showEnvironment(target)
 }
 function notificationLink(target: unknown, thread: unknown): SessionLink | null {
@@ -169,6 +185,7 @@ const {
   () => {
     closeAccount()
     centralPanel.value = null
+    centralToolsLocked.value = false
     notification.value = null
     resetReadConnection()
     adapter.clearIdentity()
@@ -193,6 +210,7 @@ function expired() {
   if (!auth.value?.authenticated) return
   closeAccount()
   centralPanel.value = null
+  centralToolsLocked.value = false
   notification.value = null
   resetReadConnection()
   auth.value = null
@@ -252,10 +270,13 @@ onBeforeUnmount(() => {
     @expired="expired"
     :can-devices="mode === 'local' && canDevices"
     :can-manage-connections="mode === 'central'"
-    :shell-modal="!!accountPanel || !!centralPanel"
+    :connections-open="!!centralPanel"
+    :connections-locked="centralToolsLocked"
+    :shell-modal="!!accountPanel"
     :switch-mode="switchMode"
     @devices="openDevices"
-    @connections="centralPanel = 'targets'"
+    @connections="toggleConnections"
+    @close-connections="closeCentralTools"
   >
     <template #account="{ variant, expanded }">
       <AccountMenu
@@ -266,8 +287,30 @@ onBeforeUnmount(() => {
         :expanded="expanded"
         :disabled="busy"
         :switch-mode="switchMode"
-        @profile="accountPanel = 'profile'"
+        @profile="openProfile"
         @logout="logout"
+      />
+    </template>
+    <template #connections="{ mobile }">
+      <CentralTools
+        v-if="mode === 'central' && auth?.identity && account"
+        :panel="centralPanel"
+        :mobile="mobile"
+        :device-id="auth.identity.deviceId"
+        :name="account.name"
+        :admin="!!account.platformAdmin"
+        :account-tickets="!!auth.accountTickets"
+        :account-recovery="!!auth.accountRecovery"
+        :can-offboard="!!auth.canOffboard"
+        :can-use-local="!combined && !!auth.canUseLocal"
+        :random-password="!!auth.randomInitialPassword"
+        :verify="verifyCentral"
+        @select="centralPanel = $event"
+        @locked="centralToolsLocked = $event"
+        @close="closeCentralTools"
+        @view="viewEnvironment"
+        @changed="workspace?.refresh()"
+        @expired="expired"
       />
     </template>
   </SessionWorkspace>
@@ -430,24 +473,5 @@ onBeforeUnmount(() => {
     :password-mode="auth?.method === 'password'"
     @change-password="accountPanel = 'password'"
     @close="closeAccount"
-  />
-  <CentralTools
-    v-if="mode === 'central' && auth?.identity && !auth.mustChangePassword && account"
-    :key="workspaceKey"
-    :panel="centralPanel"
-    :device-id="auth.identity.deviceId"
-    :name="account.name"
-    :admin="!!account.platformAdmin"
-    :account-tickets="!!auth.accountTickets"
-    :account-recovery="!!auth.accountRecovery"
-    :can-offboard="!!auth.canOffboard"
-    :can-use-local="!combined && !!auth.canUseLocal"
-    :random-password="!!auth.randomInitialPassword"
-    :verify="verifyCentral"
-    @select="centralPanel = $event"
-    @close="centralPanel = null"
-    @view="viewEnvironment"
-    @changed="workspace?.refresh()"
-    @expired="expired"
   />
 </template>

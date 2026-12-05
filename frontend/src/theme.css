@@ -43,9 +43,6 @@
   background: var(--surface);
   color: var(--text);
 }
-.mobile-nav {
-  display: none;
-}
 @media (min-width: 761px) {
   .workspace {
     grid-template-columns: 64px minmax(276px, var(--list-width, 348px)) minmax(0, 1fr);
@@ -57,21 +54,6 @@
   }
   .workspace:not(.mobile-chat) .rail {
     display: none;
-  }
-  .mobile-nav {
-    display: flex;
-    justify-content: space-around;
-    gap: 4px;
-    padding: 4px 8px max(4px, env(safe-area-inset-bottom));
-    background: var(--panel);
-    border-top: 1px solid var(--border);
-    flex: none;
-  }
-  .mobile-nav button {
-    min-height: var(--touch);
-    padding: 4px 10px;
-    color: var(--text);
-    font-size: 13px;
   }
   .quick-key {
     min-width: 36px;
@@ -236,12 +218,6 @@
   color: #98c5ff;
 }
 
-.mobile-nav {
-  overflow-x: auto;
-}
-.mobile-nav button {
-  flex-shrink: 0;
-}
 .attachment-preview {
   display: flex;
   gap: 10px;
@@ -1002,18 +978,6 @@
   .composer-send-actions .send,
   .composer-send-group .composer-stop {
     min-height: 34px;
-  }
-}
-
-@media (max-width: 760px) {
-  .mobile-nav button {
-    flex: 1;
-    border-radius: 7px;
-  }
-  .mobile-nav button[aria-pressed='true'] {
-    background: var(--accent-bg);
-    color: var(--chat-link);
-    font-weight: 650;
   }
 }
 

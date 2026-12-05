@@ -3,20 +3,22 @@ export type CentralPanel = 'targets' | 'devices' | 'users'
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import CentralIdentityDialog from '../CentralIdentityDialog.vue'
 import EnvironmentEnrollment from '../EnvironmentEnrollment.vue'
 import EnvironmentConnection from '../EnvironmentConnection.vue'
 import LocalEnvironmentConnection from '../LocalEnvironmentConnection.vue'
 import { ApiError, bindRecentConfirmation, IdentityConfirmationCancelled, opaqueId, request } from '../api'
 import type { components } from '../generated-central-api'
-import { useDialogFocus } from '../dialogFocus'
+import WorkspacePanel from '../workspace/WorkspacePanel.vue'
+import WorkspaceTabs from '../workspace/WorkspaceTabs.vue'
 import { copyText } from '../markdown'
 import { invitationLink } from './accountRecovery'
 
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const props = defineProps<{
   panel: CentralPanel | null
+  mobile: boolean
   deviceId: string
   name: string
   admin: boolean
@@ -33,6 +35,7 @@ const emit = defineEmits<{
   expired: []
   changed: []
   view: [target: string]
+  locked: [value: boolean]
 }>()
 const targets = ref<Schema<'TargetView'>[]>([])
 const connectionKind = ref<'local' | 'ssh'>('ssh')
@@ -53,10 +56,19 @@ const error = ref('')
 const loading = ref(false)
 const busy = ref(false)
 const pending = ref<{ action: string; resolve: (accepted: boolean) => void } | null>(null)
+const locked = computed(() => busy.value || !!pending.value)
 const lifetime = new AbortController()
-const { dialog, trap } = useDialogFocus()
 let read: AbortController | undefined
 const labels = { targets: '连接管理', devices: '可信设备', users: '用户管理' }
+const tabs = computed(() =>
+  (Object.keys(labels) as CentralPanel[])
+    .filter((id) => props.admin || id !== 'users')
+    .map((id) => ({ id, label: id === 'targets' ? '运行环境' : labels[id] })),
+)
+const connectionTabs = [
+  { id: 'local', label: '本机（Local）' },
+  { id: 'ssh', label: '远程（SSH）' },
+] as const
 const connectionLabels = { online: '已连接', connecting: '验证中', failed: '连接失败', offline: '未连接' }
 const paths = { targets: '/api/v2/targets', devices: '/api/v2/devices', users: '/api/v2/admin/users' }
 
@@ -264,8 +276,9 @@ function environmentFailure(value: unknown) {
   else failure(value)
 }
 function close() {
-  if (!busy.value && !pending.value) emit('close')
+  if (!locked.value) emit('close')
 }
+watch(locked, (value) => emit('locked', value), { flush: 'sync' })
 watch(
   () => [props.panel, props.admin, props.canUseLocal],
   () => {
@@ -280,7 +293,6 @@ watch(
     username.value = password.value = ''
     settle(false)
     void refresh()
-    void nextTick(() => dialog.value?.querySelector('button')?.focus({ preventScroll: true }))
   },
   { immediate: true },
 )
@@ -292,235 +304,227 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Teleport to="body">
-    <div v-if="panel" class="modal-scrim" @click.self="close">
-      <section
-        ref="dialog"
-        class="dialog central-tools"
-        role="dialog"
-        aria-modal="true"
-        :aria-label="labels[panel]"
-        :inert="!!pending"
-        @keydown="trap"
-        @keydown.esc.stop="close"
-      >
-        <header class="dialog-header">
-          <h2>{{ labels[panel] }}</h2>
-          <button class="dialog-close icon-btn" aria-label="关闭管理面板" :disabled="busy" @click="close">
-            ×
-          </button>
-        </header>
-        <div class="dialog-body central-tools-body">
-          <nav aria-label="中心管理">
-            <button
-              v-for="(label, item) in labels"
-              v-show="item !== 'users' || admin"
-              :key="item"
-              class="outline"
-              :aria-pressed="panel === item"
-              :disabled="busy"
-              @click="emit('select', item)"
-            >
-              {{ label }}
-            </button>
-          </nav>
-          <p v-if="error" class="error" role="alert">{{ error }}</p>
-          <p v-if="loading" class="muted" role="status">正在读取…</p>
-          <template v-if="panel === 'targets'">
-            <nav v-if="canUseLocal" aria-label="连接类型">
-              <button
-                class="outline"
-                :aria-pressed="connectionKind === 'local'"
-                @click="connectionKind = 'local'"
-              >
-                本机（Local）
-              </button>
-              <button
-                class="outline"
-                :aria-pressed="connectionKind === 'ssh'"
-                @click="connectionKind = 'ssh'"
-              >
-                远程（SSH）
-              </button>
-            </nav>
-            <EnvironmentEnrollment
-              v-if="connectionKind === 'ssh'"
-              @changed="environmentChanged"
-              @fail="environmentFailure"
-            />
-            <div v-else-if="!loading && !visibleTargets.length" class="central-tool-row">
-              <p class="muted">使用当前服务账号接入本机已有的 Codex 会话。</p>
-              <button type="button" class="primary" :disabled="busy" @click="connectLocal">连接本机</button>
+  <WorkspacePanel
+    v-if="panel"
+    :title="labels[panel]"
+    close-label="关闭管理面板"
+    :mobile="mobile"
+    :busy="locked"
+    :blocked="!!pending"
+    @close="close"
+  >
+    <template #tabs>
+      <WorkspaceTabs
+        label="中心管理"
+        :tabs="tabs"
+        :active="panel"
+        controls="workspace-central-tools"
+        :disabled="locked"
+        @select="emit('select', $event)"
+      />
+    </template>
+    <div
+      id="workspace-central-tools"
+      class="central-tools-body"
+      role="tabpanel"
+      :aria-labelledby="'workspace-central-tools-tab-' + panel"
+    >
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <p v-if="loading" class="muted" role="status">正在读取…</p>
+      <template v-if="panel === 'targets'">
+        <WorkspaceTabs
+          v-if="canUseLocal"
+          class="connection-tabs"
+          label="连接类型"
+          :tabs="connectionTabs"
+          :active="connectionKind"
+          controls="workspace-connections"
+          :disabled="locked"
+          @select="connectionKind = $event"
+        />
+        <div
+          id="workspace-connections"
+          class="central-tools-body"
+          :role="canUseLocal ? 'tabpanel' : undefined"
+          :aria-labelledby="canUseLocal ? 'workspace-connections-tab-' + connectionKind : undefined"
+        >
+          <EnvironmentEnrollment
+            v-if="connectionKind === 'ssh'"
+            @changed="environmentChanged"
+            @fail="environmentFailure"
+          />
+          <div v-else-if="!loading && !visibleTargets.length" class="central-tool-row">
+            <p class="muted">使用当前服务账号接入本机已有的 Codex 会话。</p>
+            <button type="button" class="primary" :disabled="busy" @click="connectLocal">连接本机</button>
+          </div>
+          <p v-if="connectionKind === 'ssh' && !loading && !visibleTargets.length" class="muted">
+            还没有远程环境
+          </p>
+          <article v-for="target in visibleTargets" :key="target.id" class="central-tool-row">
+            <div>
+              <strong>{{ target.label }}</strong>
+              <p class="muted small">
+                {{
+                  target.status === 'disabled'
+                    ? '已停用'
+                    : connectionLabels[target.connectionState ?? 'offline']
+                }}
+              </p>
             </div>
-            <p v-if="connectionKind === 'ssh' && !loading && !visibleTargets.length" class="muted">
-              还没有远程环境
-            </p>
-            <article v-for="target in visibleTargets" :key="target.id" class="central-tool-row">
-              <div>
-                <strong>{{ target.label }}</strong>
-                <p class="muted small">
-                  {{
-                    target.status === 'disabled'
-                      ? '已停用'
-                      : connectionLabels[target.connectionState ?? 'offline']
-                  }}
-                </p>
-              </div>
-              <div class="central-tool-actions">
-                <button
-                  v-if="target.connectionState === 'online'"
-                  class="primary"
-                  @click="emit('view', target.id)"
-                >
-                  查看会话
-                </button>
-                <EnvironmentConnection
-                  v-if="target.kind === 'ssh' && target.manageable && target.status !== 'disabled'"
-                  :target="target"
-                  @changed="environmentChanged"
-                  @fail="environmentFailure"
-                />
-                <LocalEnvironmentConnection
-                  v-else-if="target.kind === 'local' && target.manageable && target.status !== 'disabled'"
-                  :target="target"
-                  @changed="environmentChanged"
-                  @fail="environmentFailure"
-                />
-              </div>
-            </article>
-          </template>
-          <template v-else-if="panel === 'devices'">
-            <article v-for="device in devices" :key="device.id" class="central-tool-row">
-              <div>
-                <strong>{{ device.name || '浏览器设备' }}</strong>
-                <p class="muted small">
-                  {{ device.id === deviceId ? '当前设备' : device.active ? '已登录' : '已过期' }} · 最近活动
-                  {{ new Date((device.lastActiveAt ?? device.createdAt) * 1000).toLocaleString() }}
-                </p>
-              </div>
-              <button v-if="accountTickets" class="outline" :disabled="busy" @click="renameDevice(device)">
-                命名
-              </button>
-              <button class="outline" :disabled="busy" @click="revoke(device)">撤销</button>
-            </article>
-          </template>
-          <template v-else-if="admin">
-            <article v-for="user in users" :key="user.id" class="central-tool-row">
-              <div>
-                <strong>{{ user.username }}</strong>
-                <p class="muted small">
-                  {{ user.platformRole === 'admin' ? '平台管理员' : '普通用户' }} ·
-                  {{ user.departed ? '已离职' : user.enabled ? '已启用' : '已禁用' }}
-                  <template v-if="user.enabled && user.mustChangePassword"> · 下次登录须改密</template>
-                </p>
-              </div>
+            <div class="central-tool-actions">
               <button
-                v-if="user.platformRole !== 'admin' && !user.departed"
-                class="outline"
-                :disabled="busy"
-                @click="changeUser(user)"
-              >
-                {{ user.enabled ? '禁用' : '启用' }}
-              </button>
-              <button
-                v-if="canOffboard && !user.departed && user.platformRole === 'user'"
-                class="outline"
-                :disabled="busy"
-                @click="offboard(user)"
-              >
-                办理离职
-              </button>
-              <button
-                v-if="accountTickets && user.enabled && user.platformRole === 'user'"
-                class="outline"
-                :disabled="busy"
-                @click="recovery(user)"
-              >
-                签发恢复码
-              </button>
-              <button
-                v-if="accountRecovery && user.enabled && user.platformRole === 'user'"
-                class="outline"
-                :disabled="busy"
-                @click="startReset(user)"
-              >
-                重设临时密码
-              </button>
-            </article>
-            <form v-if="resetUser" class="central-user-form" @submit.prevent="forceTemporaryPassword">
-              <h3>重设 {{ resetUser.username }} 的临时密码</h3>
-              <label
-                >新临时密码<input
-                  v-model="temporaryPassword"
-                  type="password"
-                  autocomplete="new-password"
-                  required
-                  minlength="12"
-                  maxlength="256"
-              /></label>
-              <p class="muted small">重设会撤销旧设备登录和找回凭据。用户下次登录必须修改密码。</p>
-              <button class="primary" :disabled="busy">重设密码</button>
-              <button type="button" class="outline" :disabled="busy" @click="startReset(null)">取消</button>
-            </form>
-            <form class="central-user-form" @submit.prevent="createUser">
-              <h3>创建普通用户</h3>
-              <label v-if="accountTickets"
-                >开户方式<select v-model="createMode" @change="clearCredentials">
-                  <option v-if="!randomPassword" value="manual">指定初始密码</option>
-                  <option value="random">随机初始密码</option>
-                  <option value="invite">定向邀请</option>
-                </select></label
-              >
-              <label>用户名<input v-model="username" autocomplete="off" required maxlength="40" /></label>
-              <label v-if="createMode === 'manual'">
-                初始密码<input
-                  v-model="password"
-                  type="password"
-                  autocomplete="new-password"
-                  required
-                  minlength="12"
-                  maxlength="256"
-                />
-              </label>
-              <button
+                v-if="target.connectionState === 'online'"
                 class="primary"
-                :disabled="busy || !username.trim() || (createMode === 'manual' && password.length < 12)"
+                @click="emit('view', target.id)"
               >
-                {{ createMode === 'invite' ? '创建邀请' : '创建用户' }}
+                查看会话
               </button>
-            </form>
-            <div v-if="secret" class="central-user-form">
-              <label
-                >{{ secretIsLink ? '单次注册链接（24 小时有效）' : '请私下交给该用户（仅显示一次）' }}
-                <input readonly :value="secret" @focus="($event.target as HTMLInputElement).select()" />
-              </label>
-              <div class="central-tool-actions">
-                <button v-if="secretIsLink" class="outline" @click="shareLink">分享注册链接</button>
-                <button
-                  class="outline"
-                  @click="
-                    async () => {
-                      copied = await copyText(secret)
-                    }
-                  "
-                >
-                  {{ copied ? '已复制' : secretIsLink ? '复制链接' : '复制凭据' }}
-                </button>
-                <button class="outline" @click="secret = ''">隐藏</button>
-              </div>
+              <EnvironmentConnection
+                v-if="target.kind === 'ssh' && target.manageable && target.status !== 'disabled'"
+                :target="target"
+                @changed="environmentChanged"
+                @fail="environmentFailure"
+              />
+              <LocalEnvironmentConnection
+                v-else-if="target.kind === 'local' && target.manageable && target.status !== 'disabled'"
+                :target="target"
+                @changed="environmentChanged"
+                @fail="environmentFailure"
+              />
             </div>
-            <article v-for="ticket in tickets" :key="ticket.id" class="central-tool-row">
-              <div>
-                {{ ticket.username }} · {{ ticket.purpose === 'invite' ? '邀请' : '恢复' }} · 有效至
-                {{ new Date(ticket.expiresAt * 1000).toLocaleString() }}
-              </div>
-              <button class="outline" :disabled="busy" @click="revokeTicket(ticket.id)">撤销凭据</button>
-            </article>
-          </template>
+          </article>
         </div>
-      </section>
+      </template>
+      <template v-else-if="panel === 'devices'">
+        <article v-for="device in devices" :key="device.id" class="central-tool-row">
+          <div>
+            <strong>{{ device.name || '浏览器设备' }}</strong>
+            <p class="muted small">
+              {{ device.id === deviceId ? '当前设备' : device.active ? '已登录' : '已过期' }} · 最近活动
+              {{ new Date((device.lastActiveAt ?? device.createdAt) * 1000).toLocaleString() }}
+            </p>
+          </div>
+          <button v-if="accountTickets" class="outline" :disabled="busy" @click="renameDevice(device)">
+            命名
+          </button>
+          <button class="outline" :disabled="busy" @click="revoke(device)">撤销</button>
+        </article>
+      </template>
+      <template v-else-if="admin">
+        <article v-for="user in users" :key="user.id" class="central-tool-row">
+          <div>
+            <strong>{{ user.username }}</strong>
+            <p class="muted small">
+              {{ user.platformRole === 'admin' ? '平台管理员' : '普通用户' }} ·
+              {{ user.departed ? '已离职' : user.enabled ? '已启用' : '已禁用' }}
+              <template v-if="user.enabled && user.mustChangePassword"> · 下次登录须改密</template>
+            </p>
+          </div>
+          <button
+            v-if="user.platformRole !== 'admin' && !user.departed"
+            class="outline"
+            :disabled="busy"
+            @click="changeUser(user)"
+          >
+            {{ user.enabled ? '禁用' : '启用' }}
+          </button>
+          <button
+            v-if="canOffboard && !user.departed && user.platformRole === 'user'"
+            class="outline"
+            :disabled="busy"
+            @click="offboard(user)"
+          >
+            办理离职
+          </button>
+          <button
+            v-if="accountTickets && user.enabled && user.platformRole === 'user'"
+            class="outline"
+            :disabled="busy"
+            @click="recovery(user)"
+          >
+            签发恢复码
+          </button>
+          <button
+            v-if="accountRecovery && user.enabled && user.platformRole === 'user'"
+            class="outline"
+            :disabled="busy"
+            @click="startReset(user)"
+          >
+            重设临时密码
+          </button>
+        </article>
+        <form v-if="resetUser" class="central-user-form" @submit.prevent="forceTemporaryPassword">
+          <h3>重设 {{ resetUser.username }} 的临时密码</h3>
+          <label
+            >新临时密码<input
+              v-model="temporaryPassword"
+              type="password"
+              autocomplete="new-password"
+              required
+              minlength="12"
+              maxlength="256"
+          /></label>
+          <p class="muted small">重设会撤销旧设备登录和找回凭据。用户下次登录必须修改密码。</p>
+          <button class="primary" :disabled="busy">重设密码</button>
+          <button type="button" class="outline" :disabled="busy" @click="startReset(null)">取消</button>
+        </form>
+        <form class="central-user-form" @submit.prevent="createUser">
+          <h3>创建普通用户</h3>
+          <label v-if="accountTickets"
+            >开户方式<select v-model="createMode" @change="clearCredentials">
+              <option v-if="!randomPassword" value="manual">指定初始密码</option>
+              <option value="random">随机初始密码</option>
+              <option value="invite">定向邀请</option>
+            </select></label
+          >
+          <label>用户名<input v-model="username" autocomplete="off" required maxlength="40" /></label>
+          <label v-if="createMode === 'manual'">
+            初始密码<input
+              v-model="password"
+              type="password"
+              autocomplete="new-password"
+              required
+              minlength="12"
+              maxlength="256"
+            />
+          </label>
+          <button
+            class="primary"
+            :disabled="busy || !username.trim() || (createMode === 'manual' && password.length < 12)"
+          >
+            {{ createMode === 'invite' ? '创建邀请' : '创建用户' }}
+          </button>
+        </form>
+        <div v-if="secret" class="central-user-form">
+          <label
+            >{{ secretIsLink ? '单次注册链接（24 小时有效）' : '请私下交给该用户（仅显示一次）' }}
+            <input readonly :value="secret" @focus="($event.target as HTMLInputElement).select()" />
+          </label>
+          <div class="central-tool-actions">
+            <button v-if="secretIsLink" class="outline" @click="shareLink">分享注册链接</button>
+            <button
+              class="outline"
+              @click="
+                async () => {
+                  copied = await copyText(secret)
+                }
+              "
+            >
+              {{ copied ? '已复制' : secretIsLink ? '复制链接' : '复制凭据' }}
+            </button>
+            <button class="outline" @click="secret = ''">隐藏</button>
+          </div>
+        </div>
+        <article v-for="ticket in tickets" :key="ticket.id" class="central-tool-row">
+          <div>
+            {{ ticket.username }} · {{ ticket.purpose === 'invite' ? '邀请' : '恢复' }} · 有效至
+            {{ new Date(ticket.expiresAt * 1000).toLocaleString() }}
+          </div>
+          <button class="outline" :disabled="busy" @click="revokeTicket(ticket.id)">撤销凭据</button>
+        </article>
+      </template>
     </div>
-  </Teleport>
+  </WorkspacePanel>
   <CentralIdentityDialog
     v-if="pending"
     :username="name"
@@ -532,15 +536,14 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.central-tools {
-  max-width: 720px;
-}
 .central-tools-body,
 .central-user-form {
   display: grid;
   gap: 12px;
 }
-.central-tools nav,
+.connection-tabs {
+  padding-inline: 0;
+}
 .central-tool-actions {
   display: flex;
   flex-wrap: wrap;
@@ -552,8 +555,10 @@ onBeforeUnmount(() => {
   gap: 8px;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border);
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
   overflow-wrap: anywhere;
 }
 .central-user-form {

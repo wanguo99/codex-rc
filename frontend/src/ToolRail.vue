@@ -1,6 +1,5 @@
 <script setup lang="ts">
-export type RailAction =
-  'sessions' | 'attention' | 'create' | 'connections' | 'devices' | 'operations' | 'settings'
+export type RailAction = 'sessions' | 'create' | 'connections' | 'devices' | 'operations' | 'settings'
 const props = withDefaults(
   defineProps<{
     expanded: boolean
@@ -14,20 +13,20 @@ const props = withDefaults(
     canManageConnections?: boolean
     restricted: boolean
     preferenceNotice: string
-    attentionActive: boolean
+    activePanel?: 'settings' | 'connections'
     showOperations?: boolean
   }>(),
   { showOperations: true },
 )
 const emit = defineEmits<{ toggle: []; action: [RailAction] }>()
-const top = [
+const primary = [
   { id: 'sessions', label: '会话' },
-  { id: 'attention', label: '待处理会话' },
-] as const
-const bottom = [
-  { id: 'operations', label: '操作记录' },
+  { id: 'connections', label: '连接管理' },
   { id: 'settings', label: '设置' },
 ] as const
+function selected(id: (typeof primary)[number]['id']) {
+  return id === (props.activePanel ?? 'sessions')
+}
 </script>
 <template>
   <aside
@@ -57,14 +56,16 @@ const bottom = [
         <span v-if="expanded" class="rail-label">新建会话</span>
       </button>
       <button
-        v-for="item in top"
+        v-for="item in primary.filter(({ id }) => id !== 'connections' || canManageConnections)"
         :key="item.id"
         type="button"
         class="rail-tool"
-        :class="{ active: item.id === 'attention' ? attentionActive : !attentionActive }"
+        :class="{ active: selected(item.id) }"
         :title="item.label"
         :aria-label="item.label"
-        :aria-current="(item.id === 'attention' ? attentionActive : !attentionActive) ? 'page' : undefined"
+        :aria-current="selected(item.id) ? 'page' : undefined"
+        :aria-haspopup="item.id === 'sessions' ? undefined : 'dialog'"
+        :aria-expanded="item.id === 'sessions' ? undefined : selected(item.id)"
         @click="emit('action', item.id)"
       >
         <svg
@@ -79,39 +80,40 @@ const bottom = [
           <path d="M8 9h8M8 13h5" />
         </svg>
         <svg
-          v-else
+          v-else-if="item.id === 'connections'"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
           stroke-width="1.8"
           aria-hidden="true"
         >
-          <path d="M12 3a7 7 0 0 0-7 7v5l-2 3h18l-2-3v-5a7 7 0 0 0-7-7ZM9 21h6" />
-        </svg>
-        <span v-if="expanded" class="rail-label">{{ item.label }}</span>
-        <i
-          v-if="item.id === 'attention' && attentionCount"
-          class="rail-badge"
-          :title="attentionCount + ' 个待处理会话'"
-          >{{ attentionCount > 99 ? '99+' : attentionCount }}</i
-        >
-      </button>
-      <button
-        v-if="canManageConnections"
-        type="button"
-        class="rail-tool"
-        aria-label="连接管理"
-        aria-haspopup="dialog"
-        title="连接管理"
-        @click="emit('action', 'connections')"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <path
             d="m10 13 4-4m-6 1-2.5 2.5a3.5 3.5 0 0 0 5 5L13 15m-2-6 2.5-2.5a3.5 3.5 0 0 1 5 5L16 14"
             stroke-linecap="round"
           />
         </svg>
-        <span v-if="expanded" class="rail-label">连接管理</span>
+        <svg
+          v-else
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="3" />
+          <path
+            d="M10 3h4l.6 3.1 2.4 1.4 3-.9 2 3.5-2.3 2.1v2.6l2.3 2.1-2 3.5-3-.9-2.4 1.4L14 21h-4l-.6-3.1L7 16.5l-3 .9-2-3.5 2.3-2.1V9.2L2 7.1l2-3.5 3 .9 2.4-1.4L10 3Z"
+            stroke-linejoin="round"
+            transform="translate(2 2) scale(.83)"
+          />
+        </svg>
+        <span v-if="expanded" class="rail-label">{{ item.label }}</span>
+        <i
+          v-if="item.id === 'sessions' && attentionCount"
+          class="rail-badge"
+          :title="attentionCount + ' 个待处理会话'"
+          >{{ attentionCount > 99 ? '99+' : attentionCount }}</i
+        >
       </button>
     </nav>
     <div class="rail-spacer"></div>
@@ -132,44 +134,21 @@ const bottom = [
         <span v-if="expanded" class="rail-label">设备</span>
       </button>
       <button
-        v-for="item in bottom.filter(({ id }) => id !== 'operations' || props.showOperations)"
-        :key="item.id"
+        v-if="showOperations"
         type="button"
         class="rail-tool"
-        :title="item.label"
-        :aria-label="item.label"
+        title="操作记录"
+        aria-label="操作记录"
         aria-haspopup="dialog"
-        @click="emit('action', item.id)"
+        @click="emit('action', 'operations')"
       >
-        <svg
-          v-if="item.id === 'operations'"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-          aria-hidden="true"
-        >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
           <path d="M5 6h14M5 12h14M5 18h14" stroke-linecap="round" />
           <circle cx="3" cy="6" r=".6" />
           <circle cx="3" cy="12" r=".6" />
           <circle cx="3" cy="18" r=".6" />
         </svg>
-        <svg
-          v-else
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-          aria-hidden="true"
-        >
-          <circle cx="12" cy="12" r="3" />
-          <path
-            d="M10 3h4l.6 3.1 2.4 1.4 3-.9 2 3.5-2.3 2.1v2.6l2.3 2.1-2 3.5-3-.9-2.4 1.4L14 21h-4l-.6-3.1L7 16.5l-3 .9-2-3.5 2.3-2.1V9.2L2 7.1l2-3.5 3 .9 2.4-1.4L10 3Z"
-            stroke-linejoin="round"
-            transform="translate(2 2) scale(.83)"
-          />
-        </svg>
-        <span v-if="expanded" class="rail-label">{{ item.label }}</span>
+        <span v-if="expanded" class="rail-label">操作记录</span>
       </button>
     </nav>
     <div
@@ -262,6 +241,14 @@ const bottom = [
   height: auto;
   padding: 9px;
   border-radius: 8px;
+}
+.tool-rail .rail-tool.active::before {
+  position: absolute;
+  inset: 7px auto 7px 0;
+  width: 3px;
+  border-radius: 2px;
+  background: #adc9f5;
+  content: '';
 }
 .rail-tool svg {
   width: 21px;

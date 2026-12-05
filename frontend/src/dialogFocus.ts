@@ -9,7 +9,7 @@ export function useDialogFocus() {
       dialog.value?.querySelectorAll<HTMLElement>(
         'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]',
       ) ?? [],
-    ).filter((el) => el.getClientRects().length && !el.closest('[inert]'))
+    ).filter((el) => el.tabIndex >= 0 && el.getClientRects().length && !el.closest('[inert]'))
   function trap(event: KeyboardEvent) {
     if (event.key !== 'Tab') return
     const entries = focusable()
