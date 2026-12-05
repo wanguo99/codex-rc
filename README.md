@@ -1,6 +1,6 @@
 # codex-rc
 
-Codex RC（Remote Control）是一个面向 Linux 的自托管 Codex CLI Web 远程会话管理工具。
+Codex RC（Remote Control）是在 Linux 自托管的 Codex CLI Web 远程会话管理工具。Central 可通过 SSH 接入 Linux 运行环境以及受信的 Windows 原生 Codex 后台。
 
 用户继续在 Linux 终端中正常运行 `codex`，并通过手机或电脑浏览器辅助管理已经运行的会话。Web 客户端采用即时通讯软件式的会话列表与聊天交互模式，不替代原生 Codex CLI。
 
@@ -25,6 +25,21 @@ Codex RC（Remote Control）是一个面向 Linux 的自托管 Codex CLI Web 远
 Central 使用已验收的 Local 界面。登录后在侧栏的「连接管理」添加远程（SSH）目标并按环境筛选会话。部署启用本机支持后，配置绑定的管理员可以在同一面板接入本机（Local）。「设备管理」负责浏览器和手机的登录及撤销。
 
 本机选项仅对部署者明确配置的 Central 账号显示，使用服务进程自己的 Linux 身份连接已配置的 Unix Socket。配置、迁移、孤立验收与回退见 [统一工作台本机接入](docs/central-local-target.md)。
+
+### Windows 原生 Codex
+
+Windows 启用 OpenSSH Server，并使用实际运行 Codex 的本地账户。该账户的非交互 SSH 环境应能找到 `codex.exe`，且默认控制 Socket 必须指向已有的共享后台。Codex RC 安装和运行在 Linux，Windows 使用 Codex 自带的 `codex.exe app-server proxy`。该命令通过 SSH 连接既有后台，关闭 RC 连接时只关闭代理通道。[Codex 代理实现](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/cli/src/app_server_proxy.rs)
+
+先从 Central 主机通过 LAN 或 VPN 验证 Windows SSH 可达。下面命令查询版本及默认后台状态，不会启动或重启后台。
+
+```bash
+ssh -T windows-user@windows-host 'codex.exe --version'
+ssh -T windows-user@windows-host 'codex.exe app-server daemon version'
+```
+
+在 Central TOML 配置 `windows_ssh_known_hosts = "./windows-ssh-known-hosts"`，按 `known_hosts` 格式填写经独立核验的 Windows 主机 IP、SSH 端口和 Ed25519 公钥。加载配置后，在「连接管理 → 远程（SSH）→ 添加运行环境」选择「Windows 原生」，填写 SSH 地址和 Windows 本地账户，用密码或 Ed25519 私钥连接。每台经公钥识别的 Windows 主机只登记一个默认后台，避免同一主机的地址或账户别名造成重复归属。启用独立 Socket 归属清单的部署会隐藏 Windows 入口，直到归属策略支持这种后端。浏览器无需填写 Socket 路径或命令。
+
+已经由共享后台加载的会话保留原 Thread ID。运行在独立进程中的会话无法实时接入这个后台。Windows 新建会话只能选当前 Codex 账户目录中可核验的本地盘符路径。连接、会话同步和权限边界已用真实 SSH 与模拟 App Server 验证，Windows 原生 OpenSSH 和 `codex.exe` 的实机联调待完成。开启 Windows 接入前应保留发布检查点。回退到旧构建前，先移除或撤销已登记的 Windows 目标并恢复旧版配置。
 
 旧 Local 和 combined 配置继续用于迁移期兼容与回退。它们共用页面布局、会话行、列表工具、聊天页头和管理菜单，以及输入、消息与人工交互组件。旧 Local 保留本机直连、Token 和 SSH 认证能力。
 

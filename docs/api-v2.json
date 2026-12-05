@@ -135,6 +135,15 @@
             "title": "Socketpath",
             "type": "string"
           },
+          "sshPlatform": {
+            "default": "linux",
+            "enum": [
+              "linux",
+              "windows"
+            ],
+            "title": "Sshplatform",
+            "type": "string"
+          },
           "targetId": {
             "anyOf": [
               {
@@ -1253,6 +1262,11 @@
           },
           "selfService": {
             "title": "Selfservice",
+            "type": "boolean"
+          },
+          "windowsAvailable": {
+            "default": false,
+            "title": "Windowsavailable",
             "type": "boolean"
           }
         },
@@ -3483,8 +3497,8 @@
           "label",
           "address",
           "port",
-          "linuxUser",
-          "credential"
+          "credential",
+          "linuxUser"
         ],
         "title": "SelfEnrollment",
         "type": "object"
@@ -4853,6 +4867,62 @@
           "createdAt"
         ],
         "title": "UserView",
+        "type": "object"
+      },
+      "WindowsEnrollment": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "maxLength": 45,
+            "minLength": 1,
+            "title": "Address",
+            "type": "string"
+          },
+          "credential": {
+            "discriminator": {
+              "mapping": {
+                "password": "#/components/schemas/PasswordConnect",
+                "private_key": "#/components/schemas/PrivateKeyConnect"
+              },
+              "propertyName": "method"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PasswordConnect"
+              },
+              {
+                "$ref": "#/components/schemas/PrivateKeyConnect"
+              }
+            ],
+            "title": "Credential"
+          },
+          "label": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "port": {
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Port",
+            "type": "integer"
+          },
+          "windowsUser": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Windowsuser",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "address",
+          "port",
+          "credential",
+          "windowsUser"
+        ],
+        "title": "WindowsEnrollment",
         "type": "object"
       },
       "WorkspaceList": {
@@ -8693,6 +8763,160 @@
           }
         ],
         "summary": "Enroll",
+        "x-authorization-scope": "user/workspace/device"
+      }
+    },
+    "/api/v2/enroll-windows-ssh": {
+      "post": {
+        "operationId": "enroll_windows_api_v2_enroll_windows_ssh_post",
+        "parameters": [
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WindowsEnrollment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebSession": []
+          }
+        ],
+        "summary": "Enroll Windows",
         "x-authorization-scope": "user/workspace/device"
       }
     },

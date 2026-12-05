@@ -525,7 +525,7 @@ def install_control_routes(app, connections, require, key):
                     await manager.resume_saved(thread, before_send=before_send)
                 elif action == "create":
                     created_thread = await Workspaces(manager).start_remote(
-                        body.cwd, before_send=before_send, authorize=authorize
+                        body.cwd, before_send=before_send, authorize=authorize, windows=entry.windows
                     )
                 elif action in {"rename", "archive", "unarchive", "delete"}:
                     await Lifecycle(manager).change(

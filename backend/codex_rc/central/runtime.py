@@ -17,7 +17,7 @@ from ..transport import LocalUnixTransport, TransportFailure
 from .registry import TargetRegistry
 from .vault import CredentialVault, PreparedPassword
 from .repository import CentralIdentity
-from .ssh_connector import SSHStreamLocalTransport
+from .ssh_connector import SSHAppServerTransport
 from .ssh_credentials import temporary_credential
 from .schemas import PrivateKeyConnect
 
@@ -44,10 +44,11 @@ class ActiveConnection:
     password_save: PreparedPassword | None = None
     password_revision: str | None = None
     local: bool = False
+    windows: bool = False
 
 
 class TargetConnections:
-    def __init__(self, registry: TargetRegistry, transport_factory=SSHStreamLocalTransport):
+    def __init__(self, registry: TargetRegistry, transport_factory=SSHAppServerTransport):
         self.registry = registry
         self.transport_factory = transport_factory
         self.active: dict[str, ActiveConnection] = {}
@@ -219,6 +220,7 @@ class TargetConnections:
             password_save=password_save,
             password_revision=password_revision,
             local=local,
+            windows=not local and binding.windows,
         )
         self.active[target] = entry
         entry.task = asyncio.create_task(self._serve(entry))
@@ -277,6 +279,7 @@ class TargetConnections:
                 None,
                 monotonic(),
                 online=True,
+                windows=binding.windows,
             )
             self.active[target] = entry
             entry.task = asyncio.create_task(self._serve(entry, already_verified=True))

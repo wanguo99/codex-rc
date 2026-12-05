@@ -61,7 +61,8 @@ const connectionLabels = { online: '已连接', connecting: '验证中', failed:
 const paths = { targets: '/api/v2/targets', devices: '/api/v2/devices', users: '/api/v2/admin/users' }
 
 function actionLabel(path: string, method: string) {
-  if (path === '/api/v2/enroll-ssh' || path === '/api/v2/environment-requests') return '添加运行环境'
+  if (['/api/v2/enroll-ssh', '/api/v2/enroll-windows-ssh', '/api/v2/environment-requests'].includes(path))
+    return '添加运行环境'
   if (path.endsWith('/connect')) return '连接运行环境'
   if (path.startsWith('/api/v2/admin/')) return '管理 Web 用户'
   if (path === '/api/v2/auth/recovery-settings') return '设置密码找回方式'

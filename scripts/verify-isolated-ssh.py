@@ -18,7 +18,7 @@ from pathlib import Path
 
 import asyncssh
 
-from codex_rc.central.ssh_connector import ApprovedSSHBinding, KeyAuth, SSHStreamLocalTransport
+from codex_rc.central.ssh_connector import ApprovedSSHBinding, KeyAuth, SSHAppServerTransport
 from codex_rc.rpc import AppServer
 from codex_rc.transport import connect_websocket
 
@@ -102,7 +102,7 @@ async def check():
             binding = ApprovedSSHBinding(
                 "127.0.0.1", listener.get_port(), "fixture", str(path), host_key.export_public_key().decode()
             )
-            rpc = AppServer(SSHStreamLocalTransport(binding, KeyAuth(key)), lambda *_: None)
+            rpc = AppServer(SSHAppServerTransport(binding, KeyAuth(key)), lambda *_: None)
             await rpc.connect()
             assert (await rpc.call("thread/loaded/list", {}))["data"] == []
             catalog = await rpc.call(

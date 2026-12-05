@@ -42,6 +42,9 @@
 # ssh_known_hosts = "~/.config/codex-rc/central/ssh-known-hosts"
 # ssh_direct_only = false
 
+# Exact Ed25519 host pins for native Windows Codex over SSH.
+# windows_ssh_known_hosts = "./windows-ssh-known-hosts"
+
 # ==================== HTTPS ====================
 # TLS 证书文件，默认 config_dir/tls.crt。
 # tls_cert = "~/.config/codex-rc/central/tls.crt"

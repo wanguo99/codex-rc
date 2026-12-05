@@ -39,7 +39,7 @@ from .controls import install_control_routes
 from .preferences import install_preference_routes
 from .notifications import CentralPush, install_push_routes
 from .repository import SCHEMA_VERSION, CentralRepository, CentralIdentity
-from .trusted_hosts import DirectSSHHosts, load_user_known_hosts
+from .trusted_hosts import DirectSSHHosts, load_user_known_hosts, load_system_loopback_key
 from .schemas import (
     LoginBody,
     ConfirmIdentityBody,
@@ -81,14 +81,26 @@ def create_central_app(
     if local_owner_id and config.local_target:
         raise ValueError("Use the Central Local target in a Central-only deployment.")
     direct_hosts = None
+    local_addresses = (config.host, config.lan_host) if config.lan_host else (config.host,)
     if config.ssh_direct_only:
         user_hosts = (
             load_user_known_hosts(config.ssh_user_known_hosts) if config.ssh_user_known_hosts else None
         )
-        local_addresses = (config.host, config.lan_host) if config.lan_host else (config.host,)
         direct_hosts = DirectSSHHosts(config.ssh_hosts, user_hosts, local_addresses=local_addresses)
+    local_guard = direct_hosts
+    if config.windows_ssh_hosts and local_guard is None:
+        loopback = load_system_loopback_key()
+        local_guard = DirectSSHHosts(
+            {("127.0.0.1", 22): loopback} if loopback else {}, local_addresses=local_addresses
+        )
     local = LocalTarget(config.local_target, repo, direct_hosts=direct_hosts) if config.local_target else None
-    registry = TargetRegistry(repo, local, direct_hosts=direct_hosts)
+    registry = TargetRegistry(
+        repo,
+        local,
+        direct_hosts=direct_hosts,
+        windows_hosts=config.windows_ssh_hosts,
+        local_guard=local_guard,
+    )
     connections = TargetConnections(registry)
     push = CentralPush(connections, config.session_key, config.push_contact)
 

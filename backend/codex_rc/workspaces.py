@@ -3,11 +3,24 @@
 from __future__ import annotations
 
 import hashlib
-from pathlib import Path, PurePosixPath
+import re
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from collections.abc import Callable
 
 from .sessions import SessionManager, ThreadState, Conflict, UncertainOperation
 from .lifecycle import DESCENDANT_SOURCES
+
+
+def windows_workspace(cwd):
+    """A drive-qualified directory candidate; the daemon still verifies its exact identity."""
+    if not isinstance(cwd, str) or not re.fullmatch(r"[A-Za-z]:[\\/].+", cwd):
+        return False
+    parts = re.split(r"[\\/]", cwd[3:])
+    path = PureWindowsPath(cwd)
+    return path.is_absolute() and all(
+        part and not part.endswith((".", " ")) and not re.search(r'[\x00-\x1f:<>"|?*]', part)
+        for part in parts
+    )
 
 
 class Workspaces:
@@ -87,20 +100,22 @@ class Workspaces:
             return await self._start_blank(selected["cwd"], before_send=before_send)
 
     async def start_remote(
-        self, cwd: str, *, before_send: Callable[[], None], authorize: Callable[[], None]
+        self, cwd: str, *, before_send: Callable[[], None], authorize: Callable[[], None], windows=False
     ) -> str:
         """Create only in a current-account directory, verified on that runtime."""
         m = self.manager
-        path = PurePosixPath(cwd)
-        if (
-            m.allowlist
-            or not m.synchronized
-            or not path.is_absolute()
-            or path == path.parent
-            or path.as_posix() != cwd
-            or ".." in path.parts
-            or "\x00" in cwd
-        ):
+        if windows:
+            allowed_path = windows_workspace(cwd)
+        else:
+            path = PurePosixPath(cwd)
+            allowed_path = (
+                path.is_absolute()
+                and path != path.parent
+                and path.as_posix() == cwd
+                and ".." not in path.parts
+                and "\x00" not in cwd
+            )
+        if m.allowlist or not m.synchronized or not allowed_path:
             raise Conflict("请选择已授权、可用的工作目录。")
         async with m.scan_lock:
             rpc, epoch = m.ensure_connected(), m.epoch

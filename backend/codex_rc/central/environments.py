@@ -10,6 +10,7 @@ from ..transport import TransportFailure
 from ..rpc import RpcError
 from .runtime import ConnectionLimit
 from .registry import TargetRegistry
+from .ownership import has_policy
 from .schemas import (
     ApprovalList,
     ClaimBody,
@@ -19,6 +20,7 @@ from .schemas import (
     TargetView,
     EnrollmentPolicy,
     SelfEnrollment,
+    WindowsEnrollment,
     ConnectionStatus,
     PasswordConnect,
 )
@@ -32,11 +34,14 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
     @app.get("/api/v2/enrollment-policy", response_model=EnrollmentPolicy)
     async def policy(request: Request):
         owner = require(request)
+        with registry.repo.db() as db:
+            windows_available = bool(registry.windows_hosts) and not has_policy(db)
         return {
             "selfService": bool(trusted_hosts),
             "canRememberPassword": vault_available(directory, registry.repo),
             "localAvailable": registry.local is not None and registry.local.enabled_for(owner),
             "directOnly": registry.direct_hosts is not None,
+            "windowsAvailable": windows_available,
         }
 
     @app.post("/api/v2/enroll-ssh", response_model=ConnectionStatus, status_code=201)
@@ -46,7 +51,6 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
         if not key:
             raise HTTPException(403, "此 SSH 主机不在部署的可信主机范围内。") from None
         try:
-            label = registry.label(body.label)
             binding = ApprovedSSHBinding(
                 body.address,
                 body.port,
@@ -54,6 +58,25 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
                 f"/home/{body.linuxUser}/.codex/app-server-control/app-server-control.sock",
                 key,
             )
+        except ValueError:
+            raise HTTPException(422, "请检查 SSH 用户和目标地址。") from None
+        return await verify_enrollment(identity, body, binding)
+
+    @app.post("/api/v2/enroll-windows-ssh", response_model=ConnectionStatus, status_code=201)
+    async def enroll_windows(body: WindowsEnrollment, request: Request):
+        identity = require(request, recent=True)
+        key = registry.windows_hosts.get((body.address, body.port))
+        if not key:
+            raise HTTPException(403, "此 SSH 主机未配置为可信 Windows 主机。")
+        try:
+            binding = ApprovedSSHBinding.windows_default(body.address, body.port, body.windowsUser, key)
+        except ValueError:
+            raise HTTPException(422, "请填写运行 Codex 的 Windows 本地账户名。") from None
+        return await verify_enrollment(identity, body, binding)
+
+    async def verify_enrollment(identity, body, binding):
+        try:
+            label = registry.label(body.label)
             credential = await connections.supplied_credential(identity, body.credential)
         except ConnectionLimit:
             raise HTTPException(429, "私钥验证次数达到上限，请稍后再试。") from None
@@ -86,6 +109,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
                 "ssh_host_identity": "SSH 主机指纹不匹配，请核对可信主机配置。",
                 "ssh_authentication": "SSH 认证失败，请核对密码或私钥。",
                 "ssh_socket_unavailable": "SSH 认证成功，但无法访问 Codex 控制 Socket，请检查后台和路径权限。",
+                "ssh_windows_proxy_unavailable": "SSH 已认证，但 Windows Codex 代理不可用。请检查 codex.exe、同账号后台和默认控制 Socket。",
                 "ssh_connection": "无法连接 SSH 服务，请核对主机、端口和网络。",
                 "codex_handshake": "SSH 已认证，但 Codex Socket 握手失败。",
                 "codex_initialize_timeout": "Codex 初始化超时，请确认目标后台正常。",

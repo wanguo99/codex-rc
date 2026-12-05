@@ -22,7 +22,7 @@ from websockets.exceptions import ConnectionClosed
 from codex_rc.central.config import CentralConfig
 from codex_rc.central.web import COOKIE, create_central_app
 from codex_rc.central.vault import initialize_vault_key
-from codex_rc.central.ssh_connector import ApprovedSSHBinding, KeyAuth, PasswordAuth, SSHStreamLocalTransport
+from codex_rc.central.ssh_connector import ApprovedSSHBinding, KeyAuth, PasswordAuth, SSHAppServerTransport
 from codex_rc.rpc import AppServer
 from codex_rc.config import Config
 from codex_rc.sessions import SessionManager
@@ -40,6 +40,8 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.ssh_clients = set()
         self.authentications = []
         self.opened = []
+        self.proxy_commands = []
+        self.proxy_available = True
         self.requests = []
         self.hold_socket: asyncio.Event | None = None
         self.host_key = asyncssh.generate_private_key("ssh-ed25519")
@@ -86,7 +88,13 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
 
         self.daemon = await unix_serve(self.handle, path=str(self.path))
         self.ssh = await asyncssh.create_server(
-            IsolatedSSH, "127.0.0.1", 0, server_host_keys=[self.host_key], config=None
+            IsolatedSSH,
+            "127.0.0.1",
+            0,
+            server_host_keys=[self.host_key],
+            config=None,
+            process_factory=self.run_proxy,
+            encoding=None,
         )
         self.binding = ApprovedSSHBinding(
             "127.0.0.1",
@@ -121,9 +129,33 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.sleep(0.01)
 
     def transport(self, credential=None, binding=None):
-        result = SSHStreamLocalTransport(binding or self.binding, credential or PasswordAuth(PASSWORD))
+        result = SSHAppServerTransport(binding or self.binding, credential or PasswordAuth(PASSWORD))
         self.transports.append(result)
         return result
+
+    async def run_proxy(self, process):
+        self.proxy_commands.append(process.command)
+        if (
+            not self.proxy_available
+            or process.command != "codex.exe app-server proxy"
+            or process.term_type is not None
+        ):
+            process.exit(1)
+            return
+        remote, writer = await asyncio.open_unix_connection(self.path)
+
+        async def copy(source, destination):
+            while data := await source.read(65536):
+                destination.write(data)
+                await destination.drain()
+            destination.write_eof()
+
+        try:
+            await asyncio.gather(copy(process.stdin, writer), copy(remote, process.stdout))
+        finally:
+            writer.close()
+            await writer.wait_closed()
+            process.exit(0)
 
     async def handle(self, ws):
         self.clients.add(ws)
@@ -442,13 +474,45 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(manager.rpc)
 
     async def test_dual_client_pending_replay_resolved_and_disconnect(self):
+        await self.exercise_dual_clients(self.binding)
+
+    async def test_windows_proxy_fixed_exec_and_dual_client_pending_replay(self):
+        binding = ApprovedSSHBinding.windows_default(
+            self.binding.address, self.binding.port, "Fixture", self.binding.host_public_key
+        )
+        await self.exercise_dual_clients(binding)
+        self.assertEqual(self.proxy_commands, ["codex.exe app-server proxy"])
+        self.assertEqual(self.opened, [])
+        self.assertEqual(set(self.authentications), {("fixture", "key")})
+
+    async def test_windows_proxy_requires_pinned_host_and_reports_absence(self):
+        binding = ApprovedSSHBinding.windows_default(
+            self.binding.address, self.binding.port, "fixture", self.binding.host_public_key
+        )
+        wrong = replace(
+            binding, host_public_key=asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
+        )
+        with self.assertRaises(TransportFailure) as caught:
+            await self.transport(binding=wrong).connect()
+        self.assertEqual(caught.exception.code, "ssh_host_identity")
+        self.assertFalse(self.proxy_commands)
+        self.assertFalse(self.authentications)
+        self.proxy_available = False
+        with self.assertRaises(TransportFailure) as caught:
+            await self.transport(binding=binding).connect()
+        self.assertEqual(caught.exception.code, "ssh_windows_proxy_unavailable")
+        self.assertEqual(self.proxy_commands, ["codex.exe app-server proxy"])
+        self.assertFalse(self.opened)
+        await self.until(lambda: not self.ssh_clients and not self.clients)
+
+    async def exercise_dual_clients(self, binding):
         # Local client simulates the native CLI over the same synthetic daemon.
         local = LocalUnixTransport(self.path)
         self.transports.append(local)
         native = AppServer(local, lambda *_: None)
         await native.connect()
         self.assertEqual(await native.call("thread/loaded/list", {}), {"data": [T]})
-        transport = self.transport(KeyAuth(self.client_key))
+        transport = self.transport(KeyAuth(self.client_key), binding)
         manager = SessionManager(
             self.path, frozenset({T}), transport_factory=lambda: transport, reconnect=False
         )

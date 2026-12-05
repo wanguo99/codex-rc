@@ -23,6 +23,7 @@ from test_sessions import metadata, T
 class FakeWire:
     def __init__(self, name):
         self.name = name
+        self.cwd = metadata(T)["cwd"]
         self.q = asyncio.Queue()
         self.calls = []
         self.responses = []
@@ -73,7 +74,11 @@ class FakeWire:
                 await self.pause_catalog.wait()
             assert params["currentAccountOnly"] is True
             ids = params.get("includedThreadIds", [T])
-            rows = [dict(metadata(T), name=self.name)] if T in ids and T not in self.deleted else []
+            rows = (
+                [dict(metadata(T), name=self.name, cwd=self.cwd)]
+                if T in ids and T not in self.deleted
+                else []
+            )
             if params.get("ancestorThreadId"):
                 rows = []
             if bool(params.get("archived")) != (T in self.archived):
@@ -103,18 +108,19 @@ class FakeWire:
                     ),
                     name=self.name,
                     model=self.model,
+                    cwd=self.cwd,
                 )
             data = {"thread": meta}
         elif method == "fs/getMetadata":
-            assert params == {"path": "/workspace/test"}
+            assert params == {"path": self.cwd}
             data = self.directory_info
         elif method == "thread/start":
             if self.fail_create:
                 await self.q.put(json.dumps({"id": msg["id"], "error": {"code": -1, "message": "fixture"}}))
                 return
-            assert params == {"cwd": "/workspace/test"}
+            assert params == {"cwd": self.cwd}
             ident = str(uuid4())
-            self.created[ident] = dict(metadata(ident), name="New fixture")
+            self.created[ident] = dict(metadata(ident), name="New fixture", cwd=self.cwd)
             data = {"thread": self.created[ident]}
         elif method == "thread/name/set":
             assert params["threadId"] == T
@@ -130,7 +136,7 @@ class FakeWire:
             self.deleted.add(params["threadId"])
         elif method == "thread/resume":
             data = {
-                "thread": dict(metadata(T), name=self.name, model=self.model),
+                "thread": dict(metadata(T), name=self.name, model=self.model, cwd=self.cwd),
                 "model": self.model,
                 "initialTurnsPage": {"data": []},
             }
@@ -895,6 +901,36 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
             await self.a.post(base + "/operations/" + unknown["operationId"] + "/review", json={})
         ).json()
         self.assertTrue(reviewed["reviewed"])
+
+    async def test_windows_workspace_catalog_preserves_native_path_and_checks_authorization(self):
+        target = self.ids[0]
+        base = f"/api/v2/targets/{target}"
+        entry = self.runtime.active[target]
+        entry.windows = True
+        wire = self.wires["alpha"]
+        wire.cwd = r"C:\Projects\Fixture"
+        folders = await self.a.get(base + "/directories")
+        self.assertEqual(folders.status_code, 200, folders.text)
+        self.assertEqual(folders.json()["paths"], [wire.cwd])
+
+        async def create(cwd):
+            return await self.a.post(
+                base + "/threads",
+                json={
+                    "cwd": cwd,
+                    "operationId": str(uuid4()),
+                    "connectionEpoch": entry.manager.epoch,
+                },
+            )
+
+        for cwd in (r"C:relative", r"C:\Projects\..\other", r"\\host\share\folder", r"C:\Projects\outside"):
+            self.assertEqual((await create(cwd)).json()["state"], "rejected")
+        self.assertFalse(any(method == "fs/getMetadata" for method, _ in wire.calls))
+        created = await create(wire.cwd)
+        self.assertEqual(created.json()["state"], "confirmed", created.text)
+        self.assertEqual(
+            [params for method, params in wire.calls if method == "thread/start"], [{"cwd": wire.cwd}]
+        )
 
     async def test_target_lifecycle_simulated_only_and_confirmed_scope(self):
         target = self.ids[0]

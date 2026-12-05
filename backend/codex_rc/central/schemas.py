@@ -148,6 +148,7 @@ class EnrollmentResult(BaseModel):
 class ApprovalView(EnvironmentRequestView):
     hostFingerprint: str
     targetId: str | None
+    sshPlatform: Literal["linux", "windows"] = "linux"
 
 
 class ApprovalList(BaseModel):
@@ -172,12 +173,19 @@ class PrivateKeyConnect(StrictBody):
     operationId: UUID
 
 
-class SelfEnrollment(StrictBody):
+class SSHEnrollment(StrictBody):
     label: str = Field(min_length=1, max_length=120)
     address: str = Field(min_length=1, max_length=45)
     port: int = Field(ge=1, le=65535)
-    linuxUser: str = Field(min_length=1, max_length=64)
     credential: Annotated[PasswordConnect | PrivateKeyConnect, Field(discriminator="method")]
+
+
+class SelfEnrollment(SSHEnrollment):
+    linuxUser: str = Field(min_length=1, max_length=64)
+
+
+class WindowsEnrollment(SSHEnrollment):
+    windowsUser: str = Field(min_length=1, max_length=64)
 
 
 class EnrollmentPolicy(BaseModel):
@@ -185,6 +193,7 @@ class EnrollmentPolicy(BaseModel):
     canRememberPassword: bool = False
     localAvailable: bool = False
     directOnly: bool = False
+    windowsAvailable: bool = False
 
 
 class LocalConnect(StrictBody):

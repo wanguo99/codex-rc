@@ -1,9 +1,4 @@
-"""Internal, pinned-host App Server StreamLocal transport (M2 candidate).
-
-No Web route constructs this transport. The binding must come from the future
-approved-target registry, not from a browser request. There is no shell, TCP
-forwarding listener, agent forwarding, proxy configuration, or file transfer.
-"""
+"""Pinned SSH transport to an existing Codex App Server control socket."""
 
 from __future__ import annotations
 
@@ -25,6 +20,9 @@ from ..transport import TransportFailure, connect_websocket
 # logger exposes only the fixed error categories from TransportFailure.
 logging.getLogger("asyncssh").setLevel(logging.CRITICAL + 1)
 
+WINDOWS_DEFAULT_SOCKET = "windows-default"
+WINDOWS_PROXY_COMMAND = "codex.exe app-server proxy"
+
 
 @dataclass(frozen=True)
 class SSHEndpoint:
@@ -36,6 +34,20 @@ class SSHEndpoint:
     socket_path: str
 
     def __post_init__(self):
+        self._validate_identity()
+        path = PurePosixPath(self.socket_path)
+        if (
+            not path.is_absolute()
+            or str(path) != self.socket_path
+            or ".." in path.parts
+            or self.socket_path.startswith("//")
+            or self.socket_path == "/"
+            or len(self.socket_path.encode()) > 107
+            or any(ord(char) < 32 for char in self.socket_path)
+        ):
+            raise ValueError("Invalid approved Unix socket path")
+
+    def _validate_identity(self):
         address = ipaddress.ip_address(self.address)
         if (
             str(address) != self.address
@@ -50,17 +62,6 @@ class SSHEndpoint:
             or not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_.-]{0,63}", self.username)
         ):
             raise ValueError("Invalid approved endpoint identity")
-        path = PurePosixPath(self.socket_path)
-        if (
-            not path.is_absolute()
-            or str(path) != self.socket_path
-            or ".." in path.parts
-            or self.socket_path.startswith("//")
-            or self.socket_path == "/"
-            or len(self.socket_path.encode()) > 107
-            or any(ord(char) < 32 for char in self.socket_path)
-        ):
-            raise ValueError("Invalid approved Unix socket path")
 
 
 @dataclass(frozen=True)
@@ -68,10 +69,27 @@ class ApprovedSSHBinding(SSHEndpoint):
     host_public_key: str
 
     def __post_init__(self):
-        super().__post_init__()
+        if self.windows:
+            self._validate_identity()
+            if self.username != self.username.lower():
+                raise ValueError("Invalid Windows default control socket identity")
+        else:
+            super().__post_init__()
         key = asyncssh.import_public_key(self.host_public_key)
         if key.get_algorithm() != "ssh-ed25519":
             raise ValueError("M2 requires an explicitly approved Ed25519 host key")
+
+    @property
+    def windows(self):
+        return self.socket_path == WINDOWS_DEFAULT_SOCKET
+
+    @classmethod
+    def windows_default(cls, address, port, username, host_public_key):
+        if not username.isascii():
+            raise ValueError("Windows SSH requires a local account name")
+        username = username.lower()
+        # One binding per pinned Windows host also covers account aliases and renames.
+        return cls(address, port, username, WINDOWS_DEFAULT_SOCKET, host_public_key)
 
 
 @dataclass(frozen=True)
@@ -84,8 +102,8 @@ class KeyAuth:
     key: asyncssh.SSHKey = field(repr=False)
 
 
-class SSHStreamLocalTransport:
-    """Single-use connection to precisely one approved App Server Unix socket."""
+class SSHAppServerTransport:
+    """Single-use connection to precisely one approved App Server socket."""
 
     def __init__(self, binding: ApprovedSSHBinding, credential: PasswordAuth | KeyAuth):
         self.binding = binding
@@ -125,15 +143,22 @@ class SSHStreamLocalTransport:
             self._ssh = await asyncssh.connect(
                 binding.address, port=binding.port, username=binding.username, **options
             )
-            # This is the sole SSH channel: no arbitrary listener or session requests.
-            stage = "ssh_socket_unavailable"
             async with asyncio.timeout(5):
-                remote, self._channel = await self._ssh.open_unix_connection(
-                    binding.socket_path, encoding=None
-                )
+                if binding.windows:
+                    stage = "ssh_windows_proxy_unavailable"
+                    # A literal command and the account's default socket are the entire remote interface.
+                    process = await self._ssh.create_process(
+                        WINDOWS_PROXY_COMMAND, encoding=None, request_pty=False, stderr=asyncssh.DEVNULL
+                    )
+                    remote, self._channel = process.stdout, process.stdin
+                else:
+                    stage = "ssh_socket_unavailable"
+                    remote, self._channel = await self._ssh.open_unix_connection(
+                        binding.socket_path, encoding=None
+                    )
             # An unnamed local socket pair adapts the authenticated byte stream to
             # websockets' public socket interface without exposing a local port.
-            stage = "codex_handshake"
+            stage = "ssh_windows_proxy_unavailable" if binding.windows else "codex_handshake"
             ws_sock, bridge_sock = socket.socketpair()
             try:
                 local, self._local = await asyncio.open_connection(sock=bridge_sock)
@@ -156,10 +181,10 @@ class SSHStreamLocalTransport:
             raise TransportFailure("ssh_authentication", retryable=False) from None
         except asyncssh.ChannelOpenError:
             await self.close()
-            raise TransportFailure("ssh_socket_unavailable", retryable=False) from None
+            raise TransportFailure(stage, retryable=False) from None
         except InvalidHandshake:
             await self.close()
-            raise TransportFailure("codex_handshake", retryable=False) from None
+            raise TransportFailure(stage, retryable=False) from None
         except (OSError, TimeoutError, asyncssh.Error):
             await self.close()
             raise TransportFailure(stage, retryable=False) from None

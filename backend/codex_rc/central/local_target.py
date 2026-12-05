@@ -78,15 +78,17 @@ class LocalTarget:
                 (local.socket_id,),
             ).fetchone():
                 raise Conflict("此本机 Socket 已有 SSH 绑定，须先核对并撤销重复绑定。")
-        elif self.direct_hosts is not None:
+        else:
             for row in db.execute("SELECT * FROM approved_bindings WHERE enabled=1"):
                 binding = ApprovedSSHBinding(
                     row["address"], row["port"], row["linux_user"], row["socket_path"], row["host_key"]
                 )
+                if binding.windows:
+                    continue  # The Windows transport checks its separate host trust before connecting.
+                if self.direct_hosts is None:
+                    raise Conflict("已核准的 SSH 环境与本机接入共存时需要核验 Socket 归属。")
                 if not self.permits_ssh(binding):
                     raise Conflict("已有 SSH 环境与本机归属冲突。")
-        elif db.execute("SELECT 1 FROM approved_bindings WHERE enabled=1 LIMIT 1").fetchone():
-            raise Conflict("已核准的 SSH 环境与本机接入共存时需要核验 Socket 归属。")
 
     def permits_ssh(self, binding):
         if not self.direct_hosts.is_local(binding):

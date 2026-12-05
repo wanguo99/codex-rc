@@ -13,14 +13,21 @@ from .ownership import active_inventory, has_policy
 from .local_target import active_bindings
 
 from .repository import CentralIdentity, CentralRepository
-from .ssh_connector import ApprovedSSHBinding, SSHEndpoint
+from .ssh_connector import ApprovedSSHBinding, SSHEndpoint, WINDOWS_DEFAULT_SOCKET
 
 
 class TargetRegistry:
-    def __init__(self, repo: CentralRepository, local=None, *, direct_hosts=None):
+    def __init__(
+        self, repo: CentralRepository, local=None, *, direct_hosts=None, windows_hosts=None, local_guard=None
+    ):
         self.repo = repo
         self.local = local
         self.direct_hosts = direct_hosts
+        self.local_guard = local_guard or direct_hosts
+        self.windows_hosts = {
+            endpoint: canonical_host_key(key) for endpoint, key in (windows_hosts or {}).items()
+        }
+        self.windows_keys = frozenset(self.windows_hosts.values())
 
     @staticmethod
     def require_active(conn, identity: CentralIdentity, *, recent=False):
@@ -58,13 +65,27 @@ class TargetRegistry:
             "port": row["port"],
             "linuxUser": row["linux_user"],
             "socketPath": row["socket_path"],
+            "sshPlatform": "windows" if row["socket_path"] == WINDOWS_DEFAULT_SOCKET else "linux",
             "hostFingerprint": key.get_fingerprint(),
             "targetId": row["target_id"],
         }
 
     def policy_socket(self, conn, binding, user, workspace):
+        endpoint = binding.address, binding.port
+        key = self.canonical_key(binding)
+        if binding.windows:
+            if (
+                self.windows_hosts.get(endpoint) != key
+                or self.local_guard is None
+                or self.local_guard.is_local(binding)
+                or has_policy(conn)
+            ):
+                raise Conflict("此 Windows 环境不在可信 SSH 范围内，或当前部署启用了独立 Socket 归属策略。")
+            return None
+        if endpoint in self.windows_hosts or key in self.windows_keys:
+            raise Conflict("此主机已配置为 Windows 原生环境。")
         if self.direct_hosts is not None:
-            if self.direct_hosts.get((binding.address, binding.port)) != self.canonical_key(binding):
+            if self.direct_hosts.get(endpoint) != key:
                 raise ValueError("The SSH endpoint is outside the trusted direct-enrollment boundary.")
             allowed = (
                 self.local.permits_ssh(binding) if self.local else self.direct_hosts.allows_account(binding)
@@ -377,7 +398,7 @@ class TargetRegistry:
         with self.repo.db() as conn:
             self.require_active(conn, identity, recent=True)
             binding = self.binding(self.owned_ssh(conn, identity, target_id))
-            if self.direct_hosts is not None:
+            if self.direct_hosts is not None or binding.windows or self.windows_hosts:
                 try:
                     self.policy_socket(conn, binding, identity.user_id, identity.workspace_id)
                 except ValueError:

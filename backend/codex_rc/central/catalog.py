@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from .schemas import StrictBody
 from ..domain import StaleScope, Conflict, ThreadState
 from ..rpc import RpcError
-from ..workspaces import Workspaces
+from ..workspaces import Workspaces, windows_workspace
 from ..schemas import (
     ActivityPage,
     HistorySearchPage,
@@ -497,16 +497,20 @@ def install_catalog_routes(app, connections, require, key):
             m = entry.manager
             scoped = ScopedCursor(key, (owner.workspace_id, owner.user_id, target_id, m.epoch, "directories"))
             result = await m.saved_threads(scoped.unpack(cursor), "", catalog=True)
-            paths = {
-                row["cwd"]
-                for row in result["threads"]
-                if row.get("cwd") and PurePosixPath(row["cwd"]).is_absolute()
-            }
+
+            def workspace_path(cwd):
+                return (
+                    windows_workspace(cwd)
+                    if entry.windows
+                    else bool(cwd and PurePosixPath(cwd).is_absolute())
+                )
+
+            paths = {row["cwd"] for row in result["threads"] if workspace_path(row.get("cwd"))}
             if cursor is None:
                 paths.update(
                     m.states[ident].metadata["cwd"]
                     for ident in m.created_here
-                    if m.current_created(ident) and m.states[ident].metadata.get("cwd")
+                    if m.current_created(ident) and workspace_path(m.states[ident].metadata.get("cwd"))
                 )
             return {
                 "targetId": target_id,

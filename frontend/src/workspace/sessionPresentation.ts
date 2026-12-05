@@ -1,6 +1,10 @@
 import type { ThreadSummary } from '../domain/session'
 
-export const project = (cwd: string) => cwd.split('/').filter(Boolean).pop() ?? 'Codex'
+export const project = (cwd: string) =>
+  cwd
+    .split(/^[a-z]:[\\/]/i.test(cwd) ? /[\\/]/ : '/')
+    .filter(Boolean)
+    .pop() ?? 'Codex'
 export const initials = (t: ThreadSummary) => project(t.cwd).slice(0, 2).toUpperCase()
 export const statusText = (t: ThreadSummary) =>
   t.needsAttention

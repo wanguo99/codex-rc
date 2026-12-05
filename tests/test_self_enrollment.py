@@ -98,6 +98,8 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.origin = "https://localhost:6202"
         key = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
         second = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
+        self.windows_key = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
+        self.windows_pins = {("192.0.2.40", 22): self.windows_key, ("192.0.2.41", 22): self.windows_key}
         self.pins = {("192.0.2.10", 22): key, ("192.0.2.11", 2222): second}
         self.app = create_central_app(
             CentralConfig(
@@ -108,6 +110,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
                 self.root,
                 self.root,
                 ssh_hosts=self.pins,
+                windows_ssh_hosts=self.windows_pins,
             )
         )
         self.repo = self.app.state.repository
@@ -158,6 +161,77 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         async with asyncio.timeout(3):
             while not (self.runtime.active.get(target) and self.runtime.active[target].online):
                 await asyncio.sleep(0.01)
+
+    async def test_windows_enrollment_uses_pins_and_one_owner_across_aliases(self):
+        endpoint = "/api/v2/enroll-windows-ssh"
+
+        def request(address="192.0.2.40", name="Fixture"):
+            body = self.body(address, user=name)
+            body["windowsUser"] = body.pop("linuxUser")
+            return body
+
+        self.assertTrue((await self.a.get("/api/v2/enrollment-policy")).json()["windowsAvailable"])
+        for body, status in (
+            (request("192.0.2.10"), 403),
+            (request(name="DOMAIN\\Fixture"), 422),
+            (request() | {"command": "unexpected"}, 422),
+            (request() | {"socketPath": "unexpected"}, 422),
+        ):
+            self.assertEqual((await self.b.post(endpoint, json=body)).status_code, status)
+        self.assertEqual(self.wires, [])
+        response = await self.b.post(endpoint, json=request())
+        self.assertEqual(response.status_code, 201, response.text)
+        result = response.json()
+        self.assertEqual(result["binding"]["sshPlatform"], "windows")
+        self.assertEqual(result["binding"]["linuxUser"], "fixture")
+        self.assertTrue(self.wires[0][0].windows)
+        target = "/api/v2/targets/" + result["targetId"]
+        self.assertEqual((await self.a.get(target + "/status")).status_code, 404)
+        self.assertEqual(
+            (await self.a.post(endpoint, json=request("192.0.2.41", "another"))).status_code, 409
+        )
+        self.assertEqual((await self.b.post(endpoint, json=request(name="FIXTURE"))).status_code, 409)
+        self.pins["192.0.2.40", 22] = self.windows_key
+        self.assertEqual(
+            (await self.a.post("/api/v2/enroll-ssh", json=self.body("192.0.2.40"))).status_code, 409
+        )
+        self.assertEqual(len(self.wires), 1)
+        self.assertEqual((await self.b.post(target + "/disconnect")).status_code, 200)
+        self.assertEqual(
+            (await self.b.post(target + "/connect", json=request()["credential"])).status_code, 202
+        )
+        await self.wait_online(result["targetId"])
+        self.assertTrue(self.wires[1][0].windows)
+        self.assertEqual((await self.b.post(target + "/disconnect")).status_code, 200)
+        self.runtime.registry.windows_hosts.clear()
+        self.assertEqual(
+            (await self.b.post(target + "/connect", json=request()["credential"])).status_code, 409
+        )
+        self.assertEqual(len(self.wires), 2)
+
+    async def test_windows_policy_rejects_loopback_and_strict_ownership(self):
+        from unittest.mock import patch
+
+        endpoint = "/api/v2/enroll-windows-ssh"
+        data = self.body("127.0.0.1", user="fixture")
+        data["windowsUser"] = data.pop("linuxUser")
+        pin = canonical_host_key(self.windows_key)
+        self.runtime.registry.windows_hosts["127.0.0.1", 22] = pin
+        self.assertEqual((await self.b.post(endpoint, json=data)).status_code, 409)
+        self.runtime.registry.local_guard.loopback_keys.add(pin)
+        self.assertEqual(
+            (await self.b.post(endpoint, json=data | {"address": "192.0.2.40"})).status_code, 409
+        )
+        self.runtime.registry.local_guard.loopback_keys.remove(pin)
+        with (
+            patch("codex_rc.central.registry.has_policy", return_value=True),
+            patch("codex_rc.central.environments.has_policy", return_value=True),
+        ):
+            self.assertFalse((await self.b.get("/api/v2/enrollment-policy")).json()["windowsAvailable"])
+            self.assertEqual(
+                (await self.b.post(endpoint, json=data | {"address": "192.0.2.40"})).status_code, 409
+            )
+        self.assertEqual(self.wires, [])
 
     async def test_offboarding_rolls_back_and_retries_with_other_owner_online(self):
         from unittest.mock import patch

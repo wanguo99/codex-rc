@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError, IdentityConfirmationCancelled, opaqueId, request } from './api'
 import type { components } from './generated-central-api'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
@@ -7,6 +7,9 @@ const emit = defineEmits<{ changed: []; fail: [error: unknown] }>()
 const open = ref(false),
   busy = ref(false)
 const selfService = ref(false)
+const windowsAvailable = ref(false)
+const platform = ref<'linux' | 'windows'>('linux')
+const directForm = computed(() => selfService.value || platform.value === 'windows')
 const policyReady = ref(false)
 const canRememberPassword = ref(false)
 const rememberPassword = ref(false)
@@ -45,6 +48,7 @@ async function readKey(event: Event) {
   }
 }
 function usePending(item: Schema<'EnvironmentRequestView'>) {
+  platform.value = 'linux'
   rememberPassword.value = false
   formError.value = ''
   form.value = {
@@ -101,6 +105,8 @@ async function refresh() {
     approvals.value = policy.directOnly ? [] : bindings.items.filter((b) => !b.targetId)
     pending.value = requests.items
     selfService.value = policy.selfService
+    windowsAvailable.value = policy.windowsAvailable === true
+    if (!windowsAvailable.value) platform.value = 'linux'
     canRememberPassword.value = policy.canRememberPassword ?? false
     policyReady.value = true
   } catch (e) {
@@ -132,7 +138,7 @@ async function claim(id: string) {
 function submit() {
   void action(async () => {
     notice.value = ''
-    if (selfService.value) {
+    if (directForm.value) {
       const credential =
         method.value === 'password'
           ? {
@@ -149,13 +155,11 @@ function submit() {
             }
       clearSecrets()
       const { label, address, port, linuxUser } = form.value
-      const result = await request<Schema<'ConnectionStatus'>>('/api/v2/enroll-ssh', {
-        label,
-        address,
-        port,
-        linuxUser,
-        credential,
-      })
+      const windows = platform.value === 'windows'
+      const result = await request<Schema<'ConnectionStatus'>>(
+        windows ? '/api/v2/enroll-windows-ssh' : '/api/v2/enroll-ssh',
+        { label, address, port, ...(windows ? { windowsUser: linuxUser } : { linuxUser }), credential },
+      )
       if (active)
         notice.value =
           result.state === 'online' ? 'SSH 验证成功，环境已连接。' : '环境已登记，请在管理连接中查看状态。'
@@ -167,15 +171,22 @@ function submit() {
     if (active) open.value = false
   })
 }
+function changePlatform() {
+  formError.value = ''
+  rememberPassword.value = false
+  clearSecrets()
+}
 onMounted(refresh)
 </script>
 <template>
   <div class="central-actions">
     <div class="enrollment-intro">
-      <strong>{{ selfService ? 'SSH 自助连接' : '运行环境登记' }}</strong>
+      <strong>{{ selfService || windowsAvailable ? 'SSH 连接' : '运行环境登记' }}</strong>
       <p class="muted small">
         {{
-          selfService ? '填写目标 Linux 登录信息，验证通过后自动添加。' : '申请授权后，再使用 SSH 验证连接。'
+          selfService || windowsAvailable
+            ? '填写目标 SSH 登录信息，验证通过后自动添加。'
+            : '申请授权后，再使用 SSH 验证连接。'
         }}
       </p>
     </div>
@@ -196,10 +207,17 @@ onMounted(refresh)
   <p v-if="formError && !open" class="error enrollment-error" role="alert">{{ formError }}</p>
   <form v-if="open" class="central-enroll-form" @submit.prevent="submit">
     <div class="enrollment-section-head">
-      <h3>{{ selfService ? '添加 SSH 运行环境' : '登记运行环境' }}</h3>
+      <h3>{{ directForm ? '添加 SSH 运行环境' : '登记运行环境' }}</h3>
     </div>
     <fieldset :disabled="busy" class="enrollment-fields">
       <h4>1. 服务器连接信息</h4>
+      <label v-if="windowsAvailable">
+        <span id="enrollment-platform-label">运行环境类型</span>
+        <select v-model="platform" aria-labelledby="enrollment-platform-label" @change="changePlatform">
+          <option value="linux">Linux</option>
+          <option value="windows">Windows 原生</option>
+        </select>
+      </label>
       <label
         >主机 IP<input
           v-model.trim="form.address"
@@ -210,17 +228,22 @@ onMounted(refresh)
       /></label>
       <label>SSH 端口<input v-model.number="form.port" type="number" required min="1" max="65535" /></label>
       <label
-        >Linux 用户<input
+        >{{ platform === 'windows' ? 'Windows 用户' : 'Linux 用户'
+        }}<input
           v-model.trim="form.linuxUser"
           required
           maxlength="64"
           autocapitalize="none"
           spellcheck="false"
       /></label>
-      <template v-if="selfService">
+      <template v-if="directForm">
         <h4>2. SSH 身份验证</h4>
         <p class="muted small enrollment-wide">
-          使用目标 Linux 账号的密码或私钥，不是 Codex RC 网页登录密码。
+          {{
+            platform === 'windows'
+              ? '使用运行 Codex 的 Windows 本地账户密码或 SSH 私钥。'
+              : '使用目标 Linux 账号的密码或 SSH 私钥。'
+          }}
         </p>
         <label
           >SSH 认证方式<select v-model="method" @change="clearSecrets()">
@@ -261,7 +284,7 @@ onMounted(refresh)
         </p>
       </template>
       <p v-else class="muted small enrollment-wide">自助 SSH 登记未配置；当前使用人工核准流程。</p>
-      <h4>{{ selfService ? '3. 环境信息（自动生成）' : '2. 环境信息' }}</h4>
+      <h4>{{ directForm ? '3. 环境信息（自动生成）' : '2. 环境信息' }}</h4>
       <div class="enrollment-field">
         <label
           >环境名称<input
@@ -279,7 +302,7 @@ onMounted(refresh)
           使用默认名称
         </button>
       </div>
-      <div class="enrollment-field">
+      <div v-if="platform === 'linux'" class="enrollment-field">
         <label
           >Codex Socket 绝对路径<input
             :value="selfService ? defaultSocket(form.linuxUser) : form.socketPath"
@@ -300,6 +323,7 @@ onMounted(refresh)
           使用默认路径
         </button>
       </div>
+      <p v-else class="muted small enrollment-wide">通过 SSH 使用 Codex 自带的代理连接该账户的默认后台。</p>
     </fieldset>
     <p v-if="formError" class="error enrollment-error" role="alert">{{ formError }}</p>
     <div class="enrollment-footer">
@@ -307,11 +331,11 @@ onMounted(refresh)
         正在验证账号、SSH 及 Codex 连接，请稍候。若需要 Web 身份确认，将弹出专门的窗口。
       </p>
       <p v-else class="muted small">
-        {{ selfService ? '验证成功后自动登记并连接，可立即查看会话。' : '提交申请不会直接连接目标服务器。' }}
+        {{ directForm ? '验证成功后自动登记并连接，可立即查看会话。' : '提交申请不会直接连接目标服务器。' }}
       </p>
       <button type="button" class="outline" :disabled="busy" @click="toggleForm">取消</button>
       <button class="primary" :disabled="busy">
-        {{ busy ? '正在验证…' : selfService ? '验证并连接' : '提交登记' }}
+        {{ busy ? '正在验证…' : directForm ? '验证并连接' : '提交登记' }}
       </button>
     </div>
   </form>

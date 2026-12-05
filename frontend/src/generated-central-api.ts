@@ -382,6 +382,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v2/enroll-windows-ssh': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Enroll Windows */
+    post: operations['enroll_windows_api_v2_enroll_windows_ssh_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v2/enrollment-policy': {
     parameters: {
       query?: never
@@ -1430,6 +1447,12 @@ export interface components {
       port: number
       /** Socketpath */
       socketPath: string
+      /**
+       * Sshplatform
+       * @default linux
+       * @enum {string}
+       */
+      sshPlatform: 'linux' | 'windows'
       /** Targetid */
       targetId: string | null
     }
@@ -1865,6 +1888,11 @@ export interface components {
       localAvailable: boolean
       /** Selfservice */
       selfService: boolean
+      /**
+       * Windowsavailable
+       * @default false
+       */
+      windowsAvailable: boolean
     }
     /** EnrollmentResult */
     EnrollmentResult: {
@@ -3082,6 +3110,19 @@ export interface components {
       platformRole: 'admin' | 'user'
       /** Username */
       username: string
+    }
+    /** WindowsEnrollment */
+    WindowsEnrollment: {
+      /** Address */
+      address: string
+      /** Credential */
+      credential: components['schemas']['PasswordConnect'] | components['schemas']['PrivateKeyConnect']
+      /** Label */
+      label: string
+      /** Port */
+      port: number
+      /** Windowsuser */
+      windowsUser: string
     }
     /** WorkspaceList */
     WorkspaceList: {
@@ -6028,6 +6069,125 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['SelfEnrollment']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ConnectionStatus']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  enroll_windows_api_v2_enroll_windows_ssh_post: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WindowsEnrollment']
       }
     }
     responses: {

@@ -56,6 +56,7 @@ try {
     let westUnavailable = false
     let secondAccount = false
     let enrolledTarget
+    let enrolledWindows
     let enrolledLocal
     const localEnvironmentWrites = []
     let recentCentralIdentity = false
@@ -351,7 +352,13 @@ try {
         recentCentralIdentity = true
         json = { confirmed: true }
       } else if (mode === 'central' && secondAccount && path === api + '/enrollment-policy') {
-        json = { selfService: true, canRememberPassword: true, localAvailable: true, directOnly: true }
+        json = {
+          selfService: true,
+          canRememberPassword: true,
+          localAvailable: true,
+          directOnly: true,
+          windowsAvailable: true,
+        }
       } else if (mode === 'central' && secondAccount && path === api + '/local-target/connect') {
         assert.deepEqual(Object.keys(req.postDataJSON()), ['operationId'])
         localEnvironmentWrites.push('connect')
@@ -406,6 +413,36 @@ try {
           connectionState: 'online',
         }
         json = { targetId: enrolledTarget.id, state: 'online', epoch: 'initial-epoch' }
+      } else if (mode === 'central' && secondAccount && path === api + '/enroll-windows-ssh') {
+        const body = req.postDataJSON()
+        assert.deepEqual(Object.keys(body).sort(), ['address', 'credential', 'label', 'port', 'windowsUser'])
+        assert.deepEqual(
+          [body.windowsUser, body.address, body.credential.password],
+          ['WindowsFixture', '192.0.2.79', 'synthetic-windows-secret'],
+        )
+        assert.equal(body.credential.remember, false)
+        enrolledWindows = {
+          id: 'windows-fixture',
+          label: 'Windows 夹具',
+          kind: 'ssh',
+          status: 'unconfigured',
+          role: 'owner',
+          manageable: true,
+          connectionState: 'online',
+        }
+        json = { targetId: enrolledWindows.id, state: 'online' }
+      } else if (mode === 'central' && secondAccount && path === api + '/targets/windows-fixture/status') {
+        json = {
+          targetId: enrolledWindows.id,
+          state: 'online',
+          binding: { ...binding, sshPlatform: 'windows' },
+        }
+      } else if (
+        mode === 'central' &&
+        secondAccount &&
+        path === api + '/targets/windows-fixture/credentials'
+      ) {
+        json = { candidate: null, active: null, canRememberPassword: true }
       } else if (
         mode === 'central' &&
         secondAccount &&
@@ -1020,7 +1057,9 @@ try {
           nextCursor: !url.searchParams.get('cursor') && !url.searchParams.get('search') ? 'older' : null,
         }
       else if (mode === 'central' && path === api + '/targets')
-        json = { items: secondAccount ? [enrolledTarget, enrolledLocal].filter(Boolean) : targets }
+        json = {
+          items: secondAccount ? [enrolledTarget, enrolledLocal, enrolledWindows].filter(Boolean) : targets,
+        }
       else if (
         mode === 'central' &&
         (path === api + '/threads' ||
@@ -2244,6 +2283,17 @@ try {
       await connection.getByRole('button', { name: '验证并连接', exact: true }).click()
       await connection.getByRole('button', { name: '断开连接', exact: true }).waitFor()
       assert.deepEqual(environmentWrites, ['disconnect', 'connect'])
+      await environments.getByRole('button', { name: '添加运行环境', exact: true }).click()
+      await environments.getByLabel('运行环境类型', { exact: true }).selectOption('windows')
+      assert.equal(await environments.getByLabel('Codex Socket 绝对路径', { exact: true }).count(), 0)
+      await environments.getByLabel('主机 IP', { exact: true }).fill('192.0.2.79')
+      await environments.getByLabel('Windows 用户', { exact: true }).fill('WindowsFixture')
+      await environments.getByLabel('环境名称', { exact: true }).fill('Windows 夹具')
+      await environments.getByLabel('SSH 密码', { exact: true }).fill('synthetic-windows-secret')
+      await environments.getByRole('button', { name: '验证并连接', exact: true }).click()
+      const windowsRow = environments.locator('article').filter({ hasText: 'Windows 夹具' })
+      await windowsRow.getByRole('button', { name: '管理连接', exact: true }).click()
+      await windowsRow.getByText(/· Windows 原生/).waitFor()
       await environments.getByRole('button', { name: '本机（Local）', exact: true }).click()
       assert.equal(await environments.getByLabel('SSH 密码', { exact: true }).count(), 0)
       await environments.getByRole('button', { name: '连接本机', exact: true }).click()

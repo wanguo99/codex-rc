@@ -118,6 +118,7 @@ class CentralConfig:
     ssh_direct_only: bool = False
     ssh_user_known_hosts: Path | None = None
     public_registration: bool = False
+    windows_ssh_hosts: dict[tuple[str, int], str] = field(default_factory=dict, repr=False)
 
     def __post_init__(self):
         if not 0 <= self.remember_days <= 30 or self.initial_password_policy not in {"manual", "random"}:
@@ -177,6 +178,7 @@ class CentralConfig:
             raise ValueError("Invalid HSTS duration.")
         direct = os.environ.get("CODEX_RC_SSH_DIRECT_ONLY") == "1"
         hosts = os.environ.get("CODEX_RC_SSH_KNOWN_HOSTS")
+        windows_hosts = os.environ.get("CODEX_RC_WINDOWS_SSH_KNOWN_HOSTS")
         pins = load_trusted_hosts(Path(hosts).expanduser()) if hosts else {}
         if direct and (loopback := load_system_loopback_key()):
             pins["127.0.0.1", 22] = loopback
@@ -199,4 +201,5 @@ class CentralConfig:
             public_registration=os.environ.get("CODEX_RC_PUBLIC_REGISTRATION") == "1",
             push_contact=os.environ.get("CODEX_RC_CENTRAL_PUSH_CONTACT") or None,
             ssh_hosts=pins,
+            windows_ssh_hosts=load_trusted_hosts(Path(windows_hosts).expanduser()) if windows_hosts else {},
         )
