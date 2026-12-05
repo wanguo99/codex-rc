@@ -51,6 +51,8 @@ ssh -T windows-user@windows-host 'cmd.exe /d /c codex app-server daemon version'
 
 如果原生界面停在后台兼容性检查，可取消该界面，再由后台所有者用 Node.js 22 或更新版本运行 `node scripts/codex-daemon-sign-in.cjs`。脚本经默认控制 Socket 核对账户和登录方式，仅在后台需要 OpenAI 登录且尚无相关账户时发起官方浏览器授权。登录链接在 Windows 本机浏览器打开，最终核验状态显示在终端。[App Server 认证协议](https://learn.chatgpt.com/docs/app-server#authentication)
 
+脚本返回 `OPENAI_LOGIN_NOT_REQUIRED` 时，表示当前共享后台的模型提供方无须 OpenAI 登录。该环境可以继续通过已授权的 SSH 连接使用。若后台未报告可核验的 Codex 账号与工作区，会话置顶、标签与手动排序只在本次连接中保留。模型提供方由原生 Codex 配置决定。[Codex 模型提供方认证](https://learn.chatgpt.com/docs/auth#alternative-model-providers)
+
 旧 Local 和 combined 配置继续用于迁移期兼容与回退。它们共用页面布局、会话行、列表工具、聊天页头和管理菜单，以及输入、消息与人工交互组件。旧 Local 保留本机直连、Token 和 SSH 认证能力。
 
 设计、逐阶段验收及回退记录见 [前端统一架构实施计划](docs/frontend-unification-plan.md) 和 [阶段验证](docs/frontend-unification-progress.md)。正式发布按最终候选单独验收。
