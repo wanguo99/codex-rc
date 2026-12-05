@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import json
 import logging
 import re
 import socket
@@ -22,6 +23,9 @@ logging.getLogger("asyncssh").setLevel(logging.CRITICAL + 1)
 
 WINDOWS_DEFAULT_SOCKET = "windows-default"
 WINDOWS_PROXY_COMMAND = "codex.exe app-server proxy"
+WINDOWS_VERSION_COMMAND = "codex.exe --version"
+WINDOWS_DAEMON_VERSION_COMMAND = "codex.exe app-server daemon version"
+WINDOWS_PROBE_LIMIT = 4096
 
 
 @dataclass(frozen=True)
@@ -182,15 +186,64 @@ class SSHAppServerTransport:
         except asyncssh.ChannelOpenError:
             await self.close()
             raise TransportFailure(stage, retryable=False) from None
-        except InvalidHandshake:
-            await self.close()
-            raise TransportFailure(stage, retryable=False) from None
-        except (OSError, TimeoutError, asyncssh.Error):
-            await self.close()
+        except (InvalidHandshake, OSError, TimeoutError, asyncssh.Error):
+            try:
+                if stage == "ssh_windows_proxy_unavailable" and self._ssh:
+                    stage = await self._diagnose_windows(self._ssh)
+            finally:
+                await self.close()
             raise TransportFailure(stage, retryable=False) from None
         except BaseException:
             await self.close()
             raise
+
+    @staticmethod
+    async def _windows_probe(ssh: asyncssh.SSHClientConnection, command: str) -> tuple[int, bytes] | None:
+        process = None
+        try:
+            async with asyncio.timeout(3):
+                process = await ssh.create_process(
+                    command, encoding=None, request_pty=False, stdin=asyncssh.DEVNULL, stderr=asyncssh.DEVNULL
+                )
+                output = bytearray()
+                while data := await process.stdout.read(WINDOWS_PROBE_LIMIT + 1 - len(output)):
+                    output.extend(data)
+                    if len(output) > WINDOWS_PROBE_LIMIT:
+                        return None
+                await process.wait_closed()
+                if process.exit_status is not None and process.exit_status >= 0:
+                    return process.exit_status, bytes(output)
+        except (OSError, TimeoutError, asyncssh.Error):
+            pass
+        finally:
+            if process is not None:
+                process.close()
+        return None
+
+    async def _diagnose_windows(self, ssh: asyncssh.SSHClientConnection) -> str:
+        # Preserve this authenticated connection, but close the failed proxy channel.
+        if self._channel:
+            self._channel.close()
+        generic = "ssh_windows_proxy_unavailable"
+        version = await self._windows_probe(ssh, WINDOWS_VERSION_COMMAND)
+        if version is None:
+            return generic
+        if version[0] != 0:
+            return "ssh_windows_codex_unavailable"
+        if not any(line.lstrip().startswith(b"codex-cli ") for line in version[1].splitlines()):
+            return generic
+        daemon = await self._windows_probe(ssh, WINDOWS_DAEMON_VERSION_COMMAND)
+        if daemon is None:
+            return generic
+        if daemon[0] != 0:
+            return "ssh_windows_daemon_unverified"
+        try:
+            status = json.loads(daemon[1])
+        except (ValueError, RecursionError):
+            return generic
+        if isinstance(status, dict) and status.get("status") == "running":
+            return "ssh_windows_proxy_handshake"
+        return generic
 
     async def _pipe(self, reader, writer) -> None:
         try:

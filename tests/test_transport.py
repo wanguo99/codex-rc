@@ -42,6 +42,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.opened = []
         self.proxy_commands = []
         self.proxy_available = True
+        self.windows_probe_results = {}
         self.requests = []
         self.hold_socket: asyncio.Event | None = None
         self.host_key = asyncssh.generate_private_key("ssh-ed25519")
@@ -135,6 +136,11 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
 
     async def run_proxy(self, process):
         self.proxy_commands.append(process.command)
+        if reply := self.windows_probe_results.get(process.command):
+            status, output = reply
+            process.stdout.write(output)
+            process.exit(status)
+            return
         if (
             not self.proxy_available
             or process.command != "codex.exe app-server proxy"
@@ -500,10 +506,42 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.proxy_available = False
         with self.assertRaises(TransportFailure) as caught:
             await self.transport(binding=binding).connect()
-        self.assertEqual(caught.exception.code, "ssh_windows_proxy_unavailable")
-        self.assertEqual(self.proxy_commands, ["codex.exe app-server proxy"])
+        self.assertEqual(caught.exception.code, "ssh_windows_codex_unavailable")
+        self.assertEqual(self.proxy_commands, ["codex.exe app-server proxy", "codex.exe --version"])
         self.assertFalse(self.opened)
         await self.until(lambda: not self.ssh_clients and not self.clients)
+
+    async def test_windows_proxy_distinguishes_daemon_and_handshake_failure_with_one_authentication(self):
+        binding = ApprovedSSHBinding.windows_default(
+            self.binding.address, self.binding.port, "fixture", self.binding.host_public_key
+        )
+        self.proxy_available = False
+        self.windows_probe_results["codex.exe --version"] = (0, b"codex-cli 0.173.0\r\n")
+        for reply, expected in (
+            ((1, b"fixture-private-profile"), "ssh_windows_daemon_unverified"),
+            (
+                (0, b'{"status":"running","socketPath":"fixture-private-profile"}'),
+                "ssh_windows_proxy_handshake",
+            ),
+            ((0, b"x" * 8192), "ssh_windows_proxy_unavailable"),
+        ):
+            self.proxy_commands.clear()
+            self.authentications.clear()
+            self.windows_probe_results["codex.exe app-server daemon version"] = reply
+            with self.assertRaises(TransportFailure) as caught:
+                await self.transport(binding=binding).connect()
+            self.assertEqual(caught.exception.code, expected)
+            self.assertNotIn("fixture-private-profile", str(caught.exception))
+            self.assertEqual(self.authentications, [("fixture", "password")])
+            self.assertEqual(
+                self.proxy_commands,
+                [
+                    "codex.exe app-server proxy",
+                    "codex.exe --version",
+                    "codex.exe app-server daemon version",
+                ],
+            )
+            await self.until(lambda: not self.ssh_clients and not self.clients)
 
     async def exercise_dual_clients(self, binding):
         # Local client simulates the native CLI over the same synthetic daemon.

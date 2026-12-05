@@ -41,6 +41,8 @@ ssh -T windows-user@windows-host 'codex.exe app-server daemon version'
 
 已经由共享后台加载的会话保留原 Thread ID。运行在独立进程中的会话无法实时接入这个后台。Windows 新建会话只能选当前 Codex 账户目录中可核验的本地盘符路径。连接、会话同步和权限边界已用真实 SSH 与模拟 App Server 验证，Windows 原生 OpenSSH 和 `codex.exe` 的实机联调待完成。开启 Windows 接入前应保留发布检查点。回退到旧构建前，先移除或撤销已登记的 Windows 目标并恢复旧版配置。
 
+如果 SSH 认证通过但代理握手失败，RC 在同一 SSH 连接中查询 CLI 版本和默认后台状态。网页按阶段报告 SSH 环境无法运行 CLI、后台状态未核验或代理握手失败。远端命令输出只用于分类，网页和日志仅显示固定结果。
+
 旧 Local 和 combined 配置继续用于迁移期兼容与回退。它们共用页面布局、会话行、列表工具、聊天页头和管理菜单，以及输入、消息与人工交互组件。旧 Local 保留本机直连、Token 和 SSH 认证能力。
 
 设计、逐阶段验收及回退记录见 [前端统一架构实施计划](docs/frontend-unification-plan.md) 和 [阶段验证](docs/frontend-unification-progress.md)。正式发布按最终候选单独验收。
