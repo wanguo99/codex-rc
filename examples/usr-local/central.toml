@@ -6,8 +6,8 @@ config_dir = "../state/central"
 
 # Initialize a private database and session key first, then provision trusted
 # HTTPS credentials. The allowed Origins and SANs must match actual access.
-tls_cert = "../state/central/tls.crt"
-tls_key = "../state/central/tls.key"
+tls_cert = "./tls.crt"
+tls_key = "./tls.key"
 origins = ["https://127.0.0.1:7002", "https://localhost:7002"]
 # lan_host = "192.168.1.10"
 # Add the actual HTTPS public origin only after verifying FRPS and TLS.

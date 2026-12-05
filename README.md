@@ -6,7 +6,7 @@ Codex RC（Remote Control）是在 Linux 自托管的 Codex CLI Web 远程会话
 
 > 当前为 1.0.0-rc.5 统一工作台开发验证版。已实现共享 App Server 接入、会话整理与历史恢复、消息分页、实时事件、文本输入、人工审批、结构化问题和 HTTPS 登录。指定真实会话和 Codex CLI 0.173.0 的基础能力已有验收记录，真实扩展写入仍须专项授权。正式发布按[候选验收清单](docs/release-checklist.md)执行。
 
-当前维护的开发部署通过 `7002` 提供单一 Central HTTPS 入口。本机作为获授权管理员专用的 Local 目标，远程 Linux 或 Windows 环境通过 SSH 接入。原独立 `7003` 入口已退役。[当前交接](docs/frontend-unification-progress.md#当前交接)
+当前维护的开发部署通过 `7002` 提供单一 Central HTTPS 入口，统一运维目录为 `/usr/local/codex-rc`。当前部署未启用本机 Local，远程 Linux 或 Windows 环境通过 SSH 接入；代码仍支持明确授权的管理员本机目标。原独立 `7003` 入口已退役。[当前交接](docs/frontend-unification-progress.md#当前交接)
 
 ## 核心目标
 

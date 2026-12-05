@@ -3,7 +3,9 @@
 serverAddr = "frps.example.invalid"
 serverPort = 7000
 auth.method = "token"
-# auth.token = "<provide authorized token privately; never commit>"
+auth.tokenSource.type = "file"
+auth.tokenSource.file.path = "/usr/local/codex-rc/frpc/config/token"
+# Provision the authorized token file privately (0600); never commit it.
 transport.tls.enable = true
 
 # Confirm remotePort is available and the previous 7002 mapping is inactive.
