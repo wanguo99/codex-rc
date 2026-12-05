@@ -2,9 +2,11 @@
 
 Codex RC（Remote Control）是在 Linux 自托管的 Codex CLI Web 远程会话管理工具。Central 可通过 SSH 接入 Linux 运行环境以及受信的 Windows 原生 Codex 后台。
 
-用户继续在 Linux 终端中正常运行 `codex`，并通过手机或电脑浏览器辅助管理已经运行的会话。Web 客户端采用即时通讯软件式的会话列表与聊天交互模式，不替代原生 Codex CLI。
+用户继续在 Linux 或 Windows 终端中运行 `codex`，并通过手机或电脑浏览器辅助管理已经运行的会话。Web 客户端提供会话列表、聊天和人工交互界面，原生 Codex CLI 继续执行会话。
 
-> 当前状态：1.0.0-rc.5 双模式中心工作台候选开发验证版（正式发布门槛仍未关闭）。已实现共享 App Server 接入、会话列表及整理、历史会话后台恢复、消息历史分页、实时事件、Markdown/代码展示、文本输入、列表快捷交互、人工审批、结构化问题组件和 HTTPS 登录。原 rc.3 基础能力已针对 Codex CLI 0.173.0 完成指定真实会话与隔离自动化测试；rc.4/rc.5 新功能以合成验收为主，真实扩展写入专项仍须另行授权验收。开发部署支持通过会话允许列表限定联调范围；当前开发机经用户授权已启用全部独立运行会话扫描。
+> 当前为 1.0.0-rc.5 统一工作台开发验证版。已实现共享 App Server 接入、会话整理与历史恢复、消息分页、实时事件、文本输入、人工审批、结构化问题和 HTTPS 登录。指定真实会话和 Codex CLI 0.173.0 的基础能力已有验收记录，真实扩展写入仍须专项授权。正式发布按[候选验收清单](docs/release-checklist.md)执行。
+
+当前维护的开发部署通过 `7002` 提供单一 Central HTTPS 入口。本机作为获授权管理员专用的 Local 目标，远程 Linux 或 Windows 环境通过 SSH 接入。原独立 `7003` 入口已退役。[当前交接](docs/frontend-unification-progress.md#当前交接)
 
 ## 核心目标
 
@@ -22,7 +24,7 @@ Codex RC（Remote Control）是在 Linux 自托管的 Codex CLI Web 远程会话
 
 ## 统一工作台
 
-Central 和旧 Local 共用侧栏布局。「设置」和「连接管理」在工作区内打开标签浮窗，桌面可以从侧栏直接切换，手机端从导航抽屉进入。设置内可切换界面设置与通知设置。在 Central 的「连接管理」添加远程（SSH）目标，并按环境筛选会话。部署启用本机支持后，配置绑定的管理员可以在同一浮窗切换到本机（Local）。「可信设备」负责浏览器和手机的登录及撤销。
+Central 和旧 Local 共用侧栏布局。「设置」和「连接管理」在工作区内打开标签浮窗，桌面可以从侧栏直接切换，手机端从导航抽屉进入。设置内可切换界面设置与通知设置。在 Central 的「连接管理」添加远程（SSH）目标，并按环境筛选会话。部署启用本机支持后，配置绑定的管理员可以在同一浮窗连接「本机（Local）」目标。「可信设备」负责浏览器和手机的登录及撤销。
 
 桌面和手机的会话列表底部都可以切换「所有会话」与「待处理会话」，并显示待处理数量。历史会话通过列表内的状态筛选访问。
 
@@ -43,9 +45,11 @@ ssh -T windows-user@windows-host 'cmd.exe /d /c codex --version'
 ssh -T windows-user@windows-host 'cmd.exe /d /c codex app-server daemon version'
 ```
 
+如果 npm 启动器报告缺少 `@openai/codex-win32-x64`，在 Windows 上用 `npm.cmd install -g "@openai/codex@<已安装版本>" --include=optional` 修复同版本安装，再执行 `codex --version`。
+
 在 Central TOML 配置 `windows_ssh_known_hosts = "./windows-ssh-known-hosts"`，按 `known_hosts` 格式填写经独立核验的 Windows 主机 IP、SSH 端口和 Ed25519 公钥。加载配置后，在「连接管理 → 远程（SSH）→ 添加运行环境」选择「Windows 原生」，填写 SSH 地址和 Windows 本地账户，用密码或 Ed25519 私钥连接。每台经公钥识别的 Windows 主机只登记一个默认后台，避免同一主机的地址或账户别名造成重复归属。启用独立 Socket 归属清单的部署会隐藏 Windows 入口，直到归属策略支持这种后端。浏览器无需填写 Socket 路径或命令。
 
-已经由共享后台加载的会话保留原 Thread ID。运行在独立进程中的会话无法实时接入这个后台。Windows 新建会话只能选当前 Codex 账户目录中可核验的本地盘符路径。连接、会话同步和权限边界已用真实 SSH 与模拟 App Server 验证，Windows 代理与已加载会话的实机联调待完成。开启 Windows 接入前应保留发布检查点。回退到旧构建前，先移除或撤销已登记的 Windows 目标并恢复旧版配置。
+已经由共享后台加载的会话保留原 Thread ID。独立终端会话在当前账户的历史目录可查后，可以在网页中预览。Windows 新建会话只能选择已授权目录中可核验的本地盘符路径。已在 Windows 实机验证 npm 启动入口、共享后台接入、当前账户目录读取，以及后台登录和 SSH 重连后的会话与额度显示。写入和权限边界另有隔离测试记录。[Windows 验收交接](docs/enterprise-refactor-work-plan.md#交接记录)
 
 如果 CLI 版本可读但默认控制 Socket 拒绝连接，可在 Windows 本机以运行 Codex 的账号打开普通 PowerShell，执行 `codex app-server daemon start`，再用 `codex app-server daemon version` 核验。启动命令会复用已有监听，独立后台中的运行中会话不会自动迁入。[Codex 后台命令](https://github.com/openai/codex/blob/rust-v0.168.0/codex-rs/app-server-daemon/README.md#lifecycle-semantics)
 
@@ -57,7 +61,7 @@ ssh -T windows-user@windows-host 'cmd.exe /d /c codex app-server daemon version'
 
 脚本返回 `OPENAI_LOGIN_NOT_REQUIRED` 时，表示当前共享后台的模型提供方无须 OpenAI 登录。该环境可以继续通过已授权的 SSH 连接使用。若后台未报告可核验的 Codex 账号与工作区，会话置顶、标签与手动排序只在本次连接中保留。模型提供方由原生 Codex 配置决定。[Codex 模型提供方认证](https://learn.chatgpt.com/docs/auth#alternative-model-providers)
 
-若网页显示「额度 —」，可在 Windows 本机用后台所属账号和 Node.js 22 或更新版本运行 `node scripts/codex-daemon-limits-check.cjs`。脚本查询共享后台的账户和额度，只输出认证状态、错误分类和可读取的额度窗口数量。返回 `account-auth-required` 时，可用上述登录脚本在共享后台完成授权。账户变更后，在网页的「连接管理」中重新连接该 SSH 环境，再打开会话查看最新额度。
+若网页显示「额度 —」，可在 Windows 本机用后台所属账号和 Node.js 22 或更新版本运行 `node scripts/codex-daemon-limits-check.cjs`。脚本只输出共享后台的认证状态、错误分类和可读取的额度窗口数量。当结果为 `account-auth-required` 且 `requiresOpenaiAuth` 为 `true` 时，可用上述登录脚本给共享后台完成授权。后台账户变更后，Central 作废旧连接代次。到「连接管理」重新连接该 SSH 环境，选择「查看会话」，再打开会话查看目录和额度。登录和重连期间可保持共享 Codex Daemon 运行。
 
 旧 Local 和 combined 配置继续用于迁移期兼容与回退。它们共用页面布局、会话行、列表工具、聊天页头和管理菜单，以及输入、消息与人工交互组件。旧 Local 保留本机直连、Token 和 SSH 认证能力。
 
@@ -133,7 +137,7 @@ Unix Socket 上使用 WebSocket 承载 JSON-RPC 消息；代理对浏览器提�
 
 local 模式的受认证 TCP 部署可显式设置 `CODEX_RC_LAN_HOST=<本机可信局域网IPv4>`：同一个服务同时监听 `127.0.0.1:6201`（供 FRP 使用）和指定的局域网地址（访问 `https://<局域网IPv4>:6201`），不监听其他网卡或通配地址。只接受 RFC1918 私有 IPv4；局域网 HTTPS 来源自动精确加入白名单，既有公网来源和鉴权规则保持不变。必须使用包含该 IP SAN 的证书；任一监听失败均停止启动，不默默降级。SSH-only 私有 Unix 通道不启用此选项；central 使用独立端口配置相同的 HTTPS 双监听机制。
 
-当前开发机采用共享 FRPC 用户服务 `frpc.service`。在其子配置目录 `~/.config/frp/conf.d/` 中使用独立的 `codex-rc.toml`：
+旧双端口开发验证可使用共享 FRPC 用户服务 `frpc.service`。例如在 `~/.config/frp/conf.d/` 中添加 `codex-rc.toml`：
 
 ```toml
 [[proxies]]
@@ -159,13 +163,13 @@ remotePort = 6202
 
 实际会话页面与控制接口必须启用认证，并通过可信私网或 HTTPS 访问。FRP 传输层 TLS 不等于浏览器端 HTTPS，不允许通过未加密的公网 HTTP 传输 Codex 会话和交互数据。
 
-如需将现有部署切换到其他端口，在各自的私有 TOML 配置中设置 `port`，并更新精确的 HTTPS `origins`。例如 Local 使用 `7002`、Central 使用 `7003` 时，各模式的 FRPC `localPort` 和 `remotePort` 可分别设为相同端口，`localIP` 使用回环地址。局域网继续使用现有 `lan_host`，证书需覆盖实际 LAN 和公网主机名或 IP。沿用各模式原有的 `config_dir` 和账号数据。旧浏览器的本地界面偏好按 Origin 隔离，新端口是新的 Origin。
+需要在隔离环境验证自定义端口时，在相应的私有 TOML 中设置 `port`，并更新精确的 HTTPS `origins`。FRPC 的 `localIP` 使用回环地址，`localPort` 指向该 HTTPS 监听，`remotePort` 与外部访问入口对应。局域网继续使用 `lan_host`，证书覆盖实际 LAN 和公网主机名或 IP。原部署迁移时沿用相应的 `config_dir` 和账号数据，浏览器偏好按 Origin 隔离。
 
 使用独立配置文件时，可在项目检出目录之外保存 `.frpc.toml`，由 `auth.tokenSource.file.path` 引用私有 token 文件。使用支持文件 token 的 FRPC（v0.64.0 或更新版本），先运行 `frpc verify -c <私有配置路径>`，再通过现有用户服务加载。确认两种应用通过新端口提供受认证的 HTTPS 后验证 FRP 映射。 [FRP 文件认证说明](https://gofrp.org/en/docs/features/common/authentication/)
 
 ### 旧 combined 部署与回退
 
-现有 combined 部署通过同一个 `7002` HTTPS 入口提供两种工作台。以下命令用于兼容与回退。升级到统一工作台时采用 [Central 本机运行环境迁移流程](docs/central-local-target.md)。
+旧 combined 模式可在同一个 HTTPS 入口提供两种工作台。以下命令用于兼容与回退。升级到统一工作台时采用 [Central 本机运行环境迁移流程](docs/central-local-target.md)。
 
 点击退出后，工作台立即清除当前视图。连接中断时显示“退出结果未确认”；恢复连接后会核对原设备。服务端已处理退出时回到登录页，原设备仍登录时可手动重试。若其他标签页已登录另一个设备，则提示身份已切换，需手动选择继续。v1/v2 退出接口均支持可选请求头 `X-RC-Device` 绑定原设备，后台在投递时复核该身份。
 
@@ -571,7 +575,7 @@ R1 在既有候选版基础上增加会话内已加载消息查找、逐条提�
 
 ## 双模式候选（1.0.0-rc.5）
 
-中心模式已实现个人工作区、多环境授权管理、历史检索、会话原生控制、模型与权限、队列、图片、通知、操作查询及批量偏好。local 保持原来的直连用法。默认端口仍为 local 6201、central 6202，两个独立私有配置、发布目录和登录体系并行。
+中心模式已实现个人工作区、多环境授权管理、历史检索、会话原生控制、模型与权限、队列、图片、通知、操作查询及批量偏好。旧 Local 和 Central 可以在隔离候选环境分别测试，默认验证端口为 Local `6201`、Central `6202`，各自使用独立私有配置、发布目录和登录体系。
 
 Central 同时连接多个环境时，先返回目录的环境先显示会话。审批通知可以在其他环境仍在加载时出现。多台设备同时读取同一目录时，服务合并相同的在途读取，每台设备仍单独核验权限。三轮慢目标对照的负载和结果见[隔离工作台性能测量](docs/enterprise-performance.md)。
 
