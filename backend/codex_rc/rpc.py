@@ -41,6 +41,24 @@ class RpcError(Exception):
             )
         ):
             reason = "history_not_materialized"
+        elif code == -32600 and isinstance(message, str):
+            # Native thread removal preconditions (Codex 0.173/0.174). Match
+            # only exact documented/source-verified refusal shapes; arbitrary
+            # -32600 errors may occur after partial deletion and stay unknown.
+            ident = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+            if re.fullmatch(rf"thread {ident} already has an active writer", message):
+                reason = "thread_writer_active"
+            elif message == "live internal threads can only be removed by their owner":
+                reason = "thread_worker_owned"
+            elif re.fullmatch(
+                rf"cannot delete thread while attached thread {ident} exists; delete the attached thread first",
+                message,
+            ):
+                reason = "thread_attached_dependency"
+            elif re.fullmatch(rf"cannot delete thread {ident}: forked history still references it", message):
+                reason = "thread_fork_dependency"
+            elif re.fullmatch(rf"thread is not persisted and cannot be deleted: {ident}", message):
+                reason = "thread_not_persisted"
         return cls(code, "RPC error", reason=reason)
 
 

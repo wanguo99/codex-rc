@@ -133,7 +133,12 @@ class FakeWire:
             self.archived.remove(params["threadId"])
         elif method == "thread/delete":
             if self.fail_delete:
-                await self.q.put(json.dumps({"id": msg["id"], "error": {"code": -1, "message": "fixture"}}))
+                error = (
+                    self.fail_delete
+                    if isinstance(self.fail_delete, dict)
+                    else {"code": -1, "message": "fixture"}
+                )
+                await self.q.put(json.dumps({"id": msg["id"], "error": error}))
                 return
             self.deleted.add(params["threadId"])
         elif method == "thread/resume":
@@ -994,6 +999,42 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
             [params for method, params in wire.calls if method == "thread/delete"], [{"threadId": T}]
         )
         self.assertFalse(any(method == "thread/delete" for method, _ in self.wires["beta"].calls))
+
+    async def test_native_delete_refusals_are_rejected_without_unknown_block(self):
+        target = self.ids[0]
+        base = f"/api/v2/targets/{target}/threads/{T}"
+        wire = self.wires["alpha"]
+        epoch = self.runtime.active[target].manager.epoch
+        dependency = "11111111-2222-3333-4444-555555555555"
+        refusals = [
+            f"thread {dependency} already has an active writer",
+            "live internal threads can only be removed by their owner",
+            f"cannot delete thread while attached thread {dependency} exists; delete the attached thread first",
+            f"cannot delete thread {dependency}: forked history still references it",
+            f"thread is not persisted and cannot be deleted: {dependency}",
+        ]
+        for i, message in enumerate(refusals, 1):
+            wire.fail_delete = {"code": -32600, "message": message}
+            payload = {"connectionEpoch": epoch, "operationId": str(uuid4()), "confirmId": T}
+            response = await self.a.request("DELETE", base, json=payload)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()["state"], "rejected")
+            self.assertNotIn(dependency, response.text)
+            self.assertEqual((await self.a.request("DELETE", base, json=payload)).json(), response.json())
+            self.assertEqual(sum(method == "thread/delete" for method, _ in wire.calls), i)
+            self.assertNotIn(T, wire.deleted)
+        # The numeric invalid-request code alone is not conclusive: the store
+        # can fail later during a partial deletion. Preserve the old hard guard.
+        wire.fail_delete = {"code": -32600, "message": "failed to locate thread id after initial cleanup"}
+        payload = {"connectionEpoch": epoch, "operationId": str(uuid4()), "confirmId": T}
+        response = await self.a.request("DELETE", base, json=payload)
+        self.assertEqual(response.json()["state"], "unknown")
+        self.assertEqual((await self.a.request("DELETE", base, json=payload)).json(), response.json())
+        next_payload = {**payload, "operationId": str(uuid4())}
+        self.assertEqual((await self.a.request("DELETE", base, json=next_payload)).status_code, 409)
+        self.assertEqual(sum(method == "thread/delete" for method, _ in wire.calls), len(refusals) + 1)
+        self.assertNotIn(T, wire.deleted)
+        self.assertFalse(any(m == "thread/delete" for m, _ in self.wires["beta"].calls))
 
     async def test_scoped_interactions_are_manual_and_confirmed_by_native_event(self):
         alpha, beta = self.ids

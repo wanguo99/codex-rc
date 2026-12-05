@@ -21,6 +21,7 @@ const emit = defineEmits<{
   copyResume: []
   action: [LifecycleAction]
   check: []
+  records: []
   pin: []
   tags: []
   shortcuts: []
@@ -75,6 +76,7 @@ const labels: Record<LifecycleAction, string> = {
       <p>操作结果待核对</p>
       <code v-for="id in pending" :key="id">{{ id }}</code>
       <button class="menu-action" :disabled="busy" @click="emit('check')">核对管理操作</button>
+      <button class="menu-action" :disabled="busy" @click="emit('records')">查看操作记录</button>
     </div>
   </SessionMenuFrame>
 </template>

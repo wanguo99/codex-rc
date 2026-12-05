@@ -974,6 +974,13 @@ function applyLifecycleResult(scope: SessionRef, action: LifecycleAction) {
     void prefs.pull(scope, 0, true)
   }
 }
+function openManagementRecords() {
+  const entry = management.value
+  if (!entry || !authorizedOperationTarget(entry.scope.target)) return
+  const { target, threadId } = entry.scope
+  closeManagement(false)
+  recordContext.value = { target, threadId }
+}
 async function checkManagement() {
   const entry = management.value
   if (!entry) return
@@ -2861,6 +2868,7 @@ onBeforeUnmount(() => {
       @copy-id="copyManaged(false)"
       @copy-resume="copyManaged(true)"
       @check="checkManagement"
+      @records="openManagementRecords"
       @close="closeManagement"
     />
     <TagEditor

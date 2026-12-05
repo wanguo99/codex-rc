@@ -429,3 +429,7 @@ Central 的成功密码登录、成功改密后新建 Web 会话触发一次服�
 合成端到端 WSS 验收覆盖超出近期认证但未过期的 Web 登录、正确/错误设备绑定、已保存与未保存密码、其他所有者隔离、已加载与未加载历史、连接丢失后的刷新恢复和手动断开抑制。
 
 - `cf13c97` 已推送并通过两次 282 项完整后端回归、Ruff 检查及格式检查、HTTP 契约兼容和 TypeScript/前端生产构建。已生成核验通过的私有备份，沿用原 v20 状态及 TOML，不改变迁移授权。本次仅更新 7002 RC 发布指针并重启用户服务，FRPC PID 不变，原开发端口继续运行。回环、LAN、FRP 三入口可信 HTTPS readiness、首页匹配及匿名 HTTP 401、设备子协议 WSS 403 验收通过。现网保存密码的两条既有授权绑定均通过已验证时间的只读元数据核验；尚未观察到上线后的实际授权浏览器重连，不使用用户密码、Cookie 或实际会话进行代操作验收。
+
+### 删除结果分类与核对入口（2026-12-06）
+
+线上只读操作账本核对：最近 24 小时的删除记录中 18 条已确认、3 条未知，未知记录均在 0.2 秒内结束，旧版没有记录可识别的原生失败原因，不能追溯为成功或拒绝。核对 [Codex 0.174.0 删除执行](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/app-server/src/request_processors/thread_delete.rs)、[本机存储前置条件](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/thread-store/src/local/delete_thread.rs)、[写入占用拒绝](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/rollout/src/writer_lock.rs)、[内部工作线程所有权](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/core/src/thread_manager.rs)：区分可确定的历史未删除与可能部分执行的错误。Central 仅对严格识别的原生删除前置条件拒绝及标准方法/参数错误记录 rejected，未知 -32600、内部异常、超时和断线仍保持 unknown；不回传原始上游错误或依赖 ID。没有自动删除、重放或解除历史未决记录。会话更多菜单增加精确会话的操作记录入口，已在原终端核对后才允许人工解除。专项模拟验证明确拒绝、记录重放幂等、不明错误防重及跨环境范围。

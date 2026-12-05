@@ -24,6 +24,8 @@ Codex RC（Remote Control）是在 Linux 自托管的 Codex CLI Web 远程会话
 
 独立 7002 部署的统一目录及去敏 systemd/FRPC 配置模板见 [部署交接与统一目录规划](docs/usr-local-deployment-handoff.md)。私有配置与密钥只在服务账号的受限目录内迁移。
 
+永久删除只经原生接口执行。Central 将已识别的原生删除前置条件拒绝（例如其他进程占用写入、内部工作线程、关联会话或分支历史依赖）记录为「已拒绝」，而不是「结果未知」；会话保留，不自动重试或删除关联会话。无法证明结果的断线、超时、未识别错误或部分失败仍须人工核对，历史未知记录不批量清除。会话更多菜单的「查看操作记录」可直接打开该会话的记录。[Codex 0.174.0 删除协议与实现](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/app-server/src/request_processors/thread_delete.rs)。
+
 ## 统一工作台
 
 Central 和旧 Local 共用侧栏布局。「设置」和「连接管理」在工作区内打开标签浮窗，桌面可以从侧栏直接切换，手机端从导航抽屉进入。设置内可切换界面设置与通知设置。在 Central 的「连接管理」添加远程（SSH）目标，并按环境筛选会话。部署启用本机支持后，配置绑定的管理员可以在同一浮窗连接「本机（Local）」目标。「可信设备」负责浏览器和手机的登录及撤销。

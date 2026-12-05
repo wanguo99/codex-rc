@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import hashlib
 import hmac
 import json
+import logging
 from time import time, monotonic
 from math import isfinite
 from typing import Any, Literal
@@ -24,6 +25,18 @@ from ..workspaces import Workspaces
 from ..schemas import ThreadSummary
 from .schemas import StrictBody
 from .catalog import TargetReadUnavailable, ScopedCursor
+
+log = logging.getLogger(__name__)
+
+DELETE_REFUSALS = frozenset(
+    {
+        "thread_writer_active",
+        "thread_worker_owned",
+        "thread_attached_dependency",
+        "thread_fork_dependency",
+        "thread_not_persisted",
+    }
+)
 
 
 class OperationBody(StrictBody):
@@ -612,7 +625,23 @@ def install_control_routes(app, connections, require, key):
         except asyncio.CancelledError:
             state = "unknown" if sent else "rejected"
             raise
-        except (Conflict, KeyError, PermissionError, ConnectionError, TimeoutError, RpcError):
+        except RpcError as exc:
+            # Only known native pre-delete refusals prove no history was
+            # deleted. Generic server errors, including unrecognized -32600,
+            # may represent partially completed deletion and remain unknown.
+            if (
+                sent
+                and action == "delete"
+                and (exc.reason in DELETE_REFUSALS or exc.code in {-32601, -32602})
+            ):
+                state = "rejected"
+                log.info(
+                    "Native delete refused (%s)",
+                    exc.reason if exc.reason in DELETE_REFUSALS else "unsupported_or_invalid_method",
+                )
+            else:
+                state = "unknown" if sent else "rejected"
+        except (Conflict, KeyError, PermissionError, ConnectionError, TimeoutError):
             state = "unknown" if sent else "rejected"
         except Exception:
             # A malformed or lost response after transmission has unknown outcome.
