@@ -467,9 +467,32 @@ class TargetRegistry:
             raise KeyError("Target unavailable")
         return row
 
-    def resolve(self, identity: CentralIdentity, target_id: str) -> ApprovedSSHBinding:
+    def require_saved_restore(self, conn, identity, target_id):
+        """Existing Web session can restore only a previously verified owner SSH binding."""
+        self.require_active(conn, identity)
+        self.owned_ssh(conn, identity, target_id)
+        verified = conn.execute(
+            "SELECT MAX(verified_at) FROM connection_attempts WHERE target_id=?", (target_id,)
+        ).fetchone()[0]
+        latest = conn.execute(
+            """SELECT created_at,error_code FROM connection_attempts
+               WHERE target_id=? ORDER BY created_at DESC LIMIT 1""",
+            (target_id,),
+        ).fetchone()
+        if verified is None or (
+            latest and latest["error_code"] and latest["created_at"] >= identity.issued_at
+        ):
+            raise PermissionError("Saved environment restoration unavailable")
+        return verified
+
+    def resolve(
+        self, identity: CentralIdentity, target_id: str, *, saved_restore=False
+    ) -> ApprovedSSHBinding:
         with self.repo.db() as conn:
-            self.require_active(conn, identity, recent=True)
+            if saved_restore:
+                self.require_saved_restore(conn, identity, target_id)
+            else:
+                self.require_active(conn, identity, recent=True)
             binding = self.binding(self.owned_ssh(conn, identity, target_id))
             if self.direct_hosts is not None or binding.windows or self.windows_hosts:
                 try:

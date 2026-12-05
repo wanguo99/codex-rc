@@ -82,7 +82,7 @@ def event_contract(version):
             "x-authentication": "HTTPS Origin and active session cookie. Rechecked before delivery.",
             "x-subprotocol": (["codex-rc-v2", "device.<authenticated-device-id>"] if central else []),
             "x-reconnect": (
-                "On every connection receive the complete map of accessible online targets. Replace the previous map, drop missing targets, and reload an authorized target snapshot on epoch change. Clients without a subprotocol receive the original unversioned envelope."
+                "On every connection receive the complete map of accessible online targets. Replace the previous map, drop missing targets, and reload an authorized target snapshot on epoch change. A device-bound v2 workbench also attempts bounded restoration of previously verified owner SSH targets with saved credentials and subscribes to verified loaded threads, never unloaded history. Explicit disconnect or verification failure during the current login suppresses restoration. Clients without a subprotocol receive the original unversioned envelope and do not trigger workspace restoration."
                 if central
                 else "First message and changes of epoch carry a complete snapshot. Apply a delta only to the same epoch and its exact baseRevision. On a gap fetch /api/v1/state or reconnect for a fresh snapshot."
             ),

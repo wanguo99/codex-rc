@@ -119,12 +119,12 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.runtime.close)
         self.wires = []
         self.credentials = []
-        self.fail = False
+        self.fail_catalog = False
 
         def transport(binding, credential):
             self.credentials.append(type(credential))
             wire = FakeWire(binding.username)
-            wire.fail_catalog = self.fail
+            wire.fail_catalog = self.fail_catalog
             self.wires.append((binding, wire))
             return wire
 
@@ -392,6 +392,126 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
                 )
             )
 
+    async def test_remembered_workbench_restores_and_subscribes_only_loaded_owner_threads(self):
+        from test_sessions import T
+
+        initialize_vault_key(self.runtime.registry, self.root)
+
+        async def enroll(web, name, remember):
+            body = self.body(user=name)
+            body["credential"]["remember"] = remember
+            result = await web.post("/api/v2/enroll-ssh", json=body)
+            self.assertEqual(result.status_code, 201, result.text)
+            return result.json()["targetId"]
+
+        live = await enroll(self.a, "live", True)
+        historical = await enroll(self.a, "historical", True)
+        manual = await enroll(self.a, "unsaved", False)
+        other = await enroll(self.b, "other", True)
+        for target in (live, historical, manual, other):
+            await self.runtime.stop(target)
+        factory = self.runtime.transport_factory
+
+        def transport(binding, credential):
+            wire = factory(binding, credential)
+            if binding.username == "historical":
+                wire.unloaded.add(T)
+            return wire
+
+        self.runtime.transport_factory = transport
+        self.wires.clear()
+        with self.repo.db(write=True) as db:
+            db.execute(
+                "UPDATE web_sessions SET issued_at=? WHERE device_id=?", (time() - 1800, self.ida.device_id)
+            )
+        token = self.a.cookies.get(COOKIE)
+        owner = self.app.state.auth.identity(token)
+        self.assertIsNotNone(owner)
+        # The normal credential, enrollment and connection endpoints still
+        # require recent authentication; this path cannot supply a new password.
+        connect = await self.a.post(
+            f"/api/v2/targets/{live}/connect",
+            json={"method": "password", "password": "fixture", "operationId": str(uuid4())},
+        )
+        self.assertEqual(connect.status_code, 403)
+
+        async def open_workspace(device=None):
+            incoming, outgoing = asyncio.Queue(), asyncio.Queue()
+            scope = {
+                "type": "websocket",
+                "path": "/api/v2/events",
+                "root_path": "",
+                "scheme": "wss",
+                "query_string": b"",
+                "http_version": "1.1",
+                "headers": [
+                    (b"host", b"localhost:6202"),
+                    (b"origin", self.origin.encode()),
+                    (b"cookie", f"{COOKIE}={token}".encode()),
+                ],
+                "subprotocols": ["codex-rc-v2", "device." + (device or owner.device_id)],
+                "client": ("127.0.0.1", 1234),
+                "server": ("localhost", 6202),
+            }
+            task = asyncio.create_task(self.app(scope, incoming.get, outgoing.put))
+            await incoming.put({"type": "websocket.connect"})
+            first = await asyncio.wait_for(outgoing.get(), 2)
+            return task, incoming, first
+
+        task, incoming, first = await open_workspace("foreign-device")
+        self.assertEqual(first["type"], "websocket.close")
+        await task
+        self.assertFalse(self.runtime.active)
+
+        task, incoming, first = await open_workspace()
+        try:
+            self.assertEqual(first["type"], "websocket.accept")
+            await self.wait_online(live)
+            await self.wait_online(historical)
+            async with asyncio.timeout(5):
+                while not (
+                    self.runtime.active[live].manager.states.get(T)
+                    and self.runtime.active[live].manager.states[T].attached
+                    and any(
+                        m == "thread/loaded/list"
+                        for b, w in self.wires
+                        if b.username == "historical"
+                        for m, _ in w.calls
+                    )
+                ):
+                    await asyncio.sleep(0.02)
+            self.assertEqual(set(self.runtime.active), {live, historical})
+            self.assertEqual(len(self.wires), 2)
+            self.assertTrue(
+                any(m == "thread/resume" for b, w in self.wires if b.username == "live" for m, _ in w.calls)
+            )
+            self.assertFalse(
+                any(
+                    m == "thread/resume"
+                    for b, w in self.wires
+                    if b.username == "historical"
+                    for m, _ in w.calls
+                )
+            )
+            self.assertFalse(any(m.startswith("turn/") for _, w in self.wires for m, _ in w.calls))
+        finally:
+            await incoming.put({"type": "websocket.disconnect", "code": 1000})
+            await asyncio.wait_for(task, 3)
+
+        # Reloading the workspace restores a transport lost after server restart,
+        # but never silently undoes a manual disconnect in the existing login.
+        await self.runtime.stop(live)
+        self.assertEqual((await self.a.post(f"/api/v2/targets/{historical}/disconnect")).status_code, 200)
+        task, incoming, first = await open_workspace()
+        try:
+            self.assertEqual(first["type"], "websocket.accept")
+            await self.wait_online(live)
+            self.assertEqual(set(self.runtime.active), {live})
+            self.assertEqual(len(self.wires), 3)
+        finally:
+            await incoming.put({"type": "websocket.disconnect", "code": 1000})
+            await asyncio.wait_for(task, 3)
+
     async def test_password_change_gate_and_failed_restore_do_not_block_other_targets(self):
         initialize_vault_key(self.runtime.registry, self.root)
         targets = {}
@@ -523,7 +643,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.status_code, 503)
         self.assertEqual(self.wires, [])
         initialize_vault_key(self.runtime.registry, self.root)
-        self.fail = True
+        self.fail_catalog = True
         result = await self.a.post("/api/v2/enroll-ssh", json=body)
         self.assertEqual(result.status_code, 409)
         with self.repo.db() as db:
@@ -535,7 +655,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         target = response.json()["targetId"]
         root = f"/api/v2/targets/{target}"
         await self.a.post(root + "/disconnect", json={})
-        self.fail = True
+        self.fail_catalog = True
         result = await self.a.post(
             root + "/connect",
             json={
@@ -550,7 +670,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             while target in self.runtime.active:
                 await asyncio.sleep(0.01)
         self.assertIsNone((await self.a.get(root + "/credentials")).json()["savedPassword"])
-        self.fail = False
+        self.fail_catalog = False
         result = await self.a.post(
             root + "/connect",
             json={
@@ -703,7 +823,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.repo.targets(self.ida), [])
 
     async def test_failed_verification_no_registration_and_limit(self):
-        self.fail = True
+        self.fail_catalog = True
         for _ in range(4):
             response = await self.a.post("/api/v2/enroll-ssh", json=self.body())
             self.assertEqual(response.status_code, 409, response.text)

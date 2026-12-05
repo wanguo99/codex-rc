@@ -603,10 +603,12 @@ class OwnerEvents:
         self.ready = asyncio.Event()
         self.changed = asyncio.Queue(maxsize=1)
         self.versions = {}
+        self.auto_attach = False
         self.task = asyncio.create_task(self.run())
 
     async def run(self):
         subscribed = set()
+        scans = {}
         try:
             while True:
                 entries = [
@@ -618,6 +620,18 @@ class OwnerEvents:
                     and not entry.rpc.closed.is_set()
                 ]
                 managers = {entry.manager for entry in entries}
+                # Only an authenticated, device-bound workbench enables automatic
+                # subscription. The existing manager scan verifies account and
+                # loaded membership before attaching; history remains read-only.
+                wanted = {entry.target: entry for entry in entries if self.auto_attach and not entry.local}
+                for target, (entry, task) in list(scans.items()):
+                    if wanted.get(target) is not entry:
+                        task.cancel()
+                        await asyncio.gather(task, return_exceptions=True)
+                        del scans[target]
+                for target, entry in wanted.items():
+                    if target not in scans:
+                        scans[target] = (entry, asyncio.create_task(self.connections.scan_loaded(entry)))
                 for m in subscribed - managers:
                     m.watchers.discard(self.changed)
                 for m in managers - subscribed:
@@ -644,9 +658,12 @@ class OwnerEvents:
         finally:
             for m in subscribed:
                 m.watchers.discard(self.changed)
+            for _, task in scans.values():
+                task.cancel()
+            await asyncio.gather(*(task for _, task in scans.values()), return_exceptions=True)
 
 
-def install_catalog_events(app, connections, auth, cookie, origins):
+def install_catalog_events(app, connections, auth, cookie, origins, directory):
     """Coalesced target invalidations. Browser reads each private HTTP view afresh."""
     feeds = {}
     watchers = {}
@@ -684,6 +701,9 @@ def install_catalog_events(app, connections, auth, cookie, origins):
         incoming = waiting = None
         try:
             await ws.accept(subprotocol="codex-rc-v2" if protocols else None)
+            if protocols:
+                connections.restore_after_login(owner, directory, saved_restore=True)
+                feed.auto_attach = True
             incoming = asyncio.create_task(ws.receive())
             previous = None
             await feed.ready.wait()

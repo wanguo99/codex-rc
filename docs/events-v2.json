@@ -62,7 +62,7 @@
     "1013": "Capacity or request rate limit reached"
   },
   "x-path": "/api/v2/events",
-  "x-reconnect": "On every connection receive the complete map of accessible online targets. Replace the previous map, drop missing targets, and reload an authorized target snapshot on epoch change. Clients without a subprotocol receive the original unversioned envelope.",
+  "x-reconnect": "On every connection receive the complete map of accessible online targets. Replace the previous map, drop missing targets, and reload an authorized target snapshot on epoch change. A device-bound v2 workbench also attempts bounded restoration of previously verified owner SSH targets with saved credentials and subscribes to verified loaded threads, never unloaded history. Explicit disconnect or verification failure during the current login suppresses restoration. Clients without a subprotocol receive the original unversioned envelope and do not trigger workspace restoration.",
   "x-subprotocol": [
     "codex-rc-v2",
     "device.<authenticated-device-id>"

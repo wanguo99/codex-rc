@@ -95,12 +95,12 @@ class TargetConnections:
             state=state,
             operationId=row["operation_id"] if row else None,
             lastVerifiedAt=verified,
-            errorCode=row["error_code"] if row else None,
+            errorCode=row["error_code"] if row and row["error_code"] != "manual_disconnect" else None,
         )
 
     def connection_state(self, owner, target, error):
         entry = self.active.get(target)
-        state = "failed" if error else "offline"
+        state = "failed" if error and error != "manual_disconnect" else "offline"
         if entry and entry.owner.user_id == owner.user_id and entry.task and not entry.task.cancelling():
             if entry.online and not entry.rpc.closed.is_set() and entry.manager.synchronized:
                 state = "online"
@@ -134,8 +134,8 @@ class TargetConnections:
                 row["lastVerifiedAt"] = None
         return rows
 
-    def restore_after_login(self, owner, directory: Path):
-        """One bounded pass after fresh Web authentication, never on GET/refresh.
+    def restore_after_login(self, owner, directory: Path, *, saved_restore=False):
+        """One bounded pass after authentication or an owner-bound workspace subscription.
 
         Only existing, previously verified owner bindings can be restored. The
         regular transport startup rechecks the current device, target, pin and
@@ -145,7 +145,7 @@ class TargetConnections:
         repo = self.registry.repo
         try:
             with repo.db() as db:
-                self.registry.require_active(db, owner, recent=True)
+                self.registry.require_active(db, owner, recent=not saved_restore)
             targets = self.target_views(owner)
         except (PermissionError, KeyError, Conflict, sqlite3.Error):
             return
@@ -165,11 +165,11 @@ class TargetConnections:
                 break
             try:
                 if row["kind"] == "local":
-                    self.start(owner, target, str(uuid4()), None, local=True)
+                    if not saved_restore:
+                        self.start(owner, target, str(uuid4()), None, local=True)
                     continue
                 with repo.db() as db:
-                    self.registry.require_active(db, owner, recent=True)
-                    self.registry.owned_ssh(db, owner, target)
+                    self.registry.require_saved_restore(db, owner, target)
                     saved = CredentialVault.password_info(db, target)
                     key = db.execute(
                         """SELECT revision FROM target_credentials
@@ -179,14 +179,23 @@ class TargetConnections:
                 if not saved and not key:
                     continue
                 vault = CredentialVault(self.registry, read_vault_key(directory))
-                if saved:
+                if saved and saved["updatedAt"] <= verified:
                     revision = saved["revision"]
-                    credential = vault.load_password(owner, target, revision)
-                    self.start(owner, target, str(uuid4()), credential, password_revision=revision)
-                else:
+                    credential = vault.load_password(owner, target, revision, saved_restore=True)
+                    self.start(
+                        owner,
+                        target,
+                        str(uuid4()),
+                        credential,
+                        password_revision=revision,
+                        saved_restore=True,
+                    )
+                elif key:
                     revision = key["revision"]
-                    credential = vault.load_for_connection(owner, target, revision)
-                    self.start(owner, target, str(uuid4()), credential, key_revision=revision)
+                    credential = vault.load_for_connection(owner, target, revision, saved_restore=True)
+                    self.start(
+                        owner, target, str(uuid4()), credential, key_revision=revision, saved_restore=True
+                    )
             except (Conflict, ConnectionLimit, KeyError, PermissionError, VaultUnavailable, sqlite3.Error):
                 # An unavailable credential or target must not fail login, open
                 # a confirmation dialog, or retry with another credential.
@@ -204,11 +213,19 @@ class TargetConnections:
         password_save=None,
         password_revision=None,
         local=False,
+        saved_restore=False,
     ):
+        if saved_restore and (
+            local or candidate_id or password_save or not (password_revision or key_revision)
+        ):
+            raise PermissionError("Only existing saved credentials may be restored")
         local_target = self.registry.local if local else None
-        binding = None if local_target else self.registry.resolve(owner, target)
+        binding = None if local_target else self.registry.resolve(owner, target, saved_restore=saved_restore)
         with self.registry.repo.db(write=True) as db:
-            self.registry.require_active(db, owner, recent=True)
+            if saved_restore:
+                self.registry.require_saved_restore(db, owner, target)
+            else:
+                self.registry.require_active(db, owner, recent=True)
             owned = self.registry.owned(db, owner, target)
             if local_target and "kind" not in owned.keys():
                 raise KeyError("Local target unavailable")
@@ -218,7 +235,7 @@ class TargetConnections:
                     raise Conflict("已保存 SSH 密码已变化，请刷新。")
             attempts = db.execute(
                 """SELECT operation_id,created_at FROM connection_attempts
-                WHERE target_id=? ORDER BY created_at DESC LIMIT 4""",
+                WHERE target_id=? AND (error_code IS NULL OR error_code!='manual_disconnect') ORDER BY created_at DESC LIMIT 4""",
                 (target,),
             ).fetchall()
             if db.execute(
@@ -462,7 +479,7 @@ class TargetConnections:
             self.registry.repo.audit(entry.owner, "target.connect", "success", entry.target)
             closed = asyncio.create_task(entry.rpc.closed.wait())
             if entry.local:
-                scan = asyncio.create_task(self._scan_local(entry))
+                scan = asyncio.create_task(self.scan_loaded(entry))
             while (
                 not entry.rpc.closed.is_set()
                 and entry.manager.synchronized
@@ -505,17 +522,20 @@ class TargetConnections:
             finally:
                 self.active.pop(entry.target, None)
 
-    async def _scan_local(self, entry):
+    async def scan_loaded(self, entry):
         manager = entry.manager
         while True:
             manager.scan_wakeup.clear()
             self.permitted(entry)
+            revision = manager.revision
             try:
                 async with asyncio.timeout(20):
                     await manager.scan()
             except (Conflict, RpcError, TimeoutError, ConnectionError):
                 # The next scan or connection verification reconciles a transient native read.
                 pass
+            if manager.revision != revision:
+                manager.catalog_changed()
             try:
                 async with asyncio.timeout(5):
                     await manager.scan_wakeup.wait()

@@ -534,7 +534,7 @@ def create_central_app(
     install_connection_routes(app, connections, require, config.database.parent)
     install_local_target_routes(app, connections, require)
     install_catalog_routes(app, connections, require, config.session_key)
-    install_catalog_events(app, connections, auth, COOKIE, config.origins)
+    install_catalog_events(app, connections, auth, COOKIE, config.origins, config.database.parent)
     install_control_routes(app, connections, require, config.session_key)
     install_preference_routes(app, connections, require, config.session_key)
     install_push_routes(app, push, require)

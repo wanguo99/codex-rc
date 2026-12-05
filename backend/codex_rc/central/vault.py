@@ -200,15 +200,19 @@ class CredentialVault:
             ),
         )
 
-    def load_password(self, owner, target, revision):
+    def load_password(self, owner, target, revision, *, saved_restore=False):
         with self.registry.repo.db() as db:
-            self.registry.require_active(db, owner, recent=True)
+            verified = None
+            if saved_restore:
+                verified = self.registry.require_saved_restore(db, owner, target)
+            else:
+                self.registry.require_active(db, owner, recent=True)
             binding = self.registry.owned(db, owner, target)
             row = db.execute(
                 "SELECT * FROM target_passwords WHERE target_id=? AND revision=?", (target, revision)
             ).fetchone()
             self.require_version(db, row)
-            if not row:
+            if not row or (verified is not None and row["updated_at"] > verified):
                 raise VaultUnavailable("Saved SSH password unavailable or changed")
             try:
                 return PasswordAuth(
@@ -383,10 +387,18 @@ class CredentialVault:
         target_id: str,
         expected_revision: int,
         candidate_id: str | None = None,
+        *,
+        saved_restore=False,
     ) -> KeyAuth:
         """Internal authorized transport construction only; never serialized to HTTP."""
         with self.registry.repo.db() as conn:
-            self.registry.require_active(conn, identity, recent=True)
+            verified = None
+            if saved_restore:
+                if candidate_id:
+                    raise PermissionError("Candidate credentials require recent authentication")
+                verified = self.registry.require_saved_restore(conn, identity, target_id)
+            else:
+                self.registry.require_active(conn, identity, recent=True)
             binding = self.registry.owned(conn, identity, target_id)
             if candidate_id:
                 row = conn.execute(
@@ -400,7 +412,12 @@ class CredentialVault:
                     "SELECT * FROM target_credentials WHERE target_id=?", (target_id,)
                 ).fetchone()
             self.require_version(conn, row)
-            if not row or row["kind"] != "dedicated" or row["revision"] != expected_revision:
+            if (
+                not row
+                or row["kind"] != "dedicated"
+                or row["revision"] != expected_revision
+                or (verified is not None and row["updated_at"] > verified)
+            ):
                 raise VaultUnavailable("Dedicated credential unavailable or changed")
             try:
                 private = self.cipher.decrypt(

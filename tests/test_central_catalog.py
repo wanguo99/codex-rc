@@ -37,6 +37,7 @@ class FakeWire:
         self.pause_catalog = None
         self.created = {}
         self.archived = set()
+        self.unloaded = set()
         self.deleted = set()
         self.fail_create = False
         self.directory_info = {"isDirectory": True, "isFile": False, "isSymlink": False}
@@ -159,7 +160,7 @@ class FakeWire:
                 "data": [
                     ident
                     for ident in [T, *self.created]
-                    if ident not in self.archived and ident not in self.deleted
+                    if ident not in self.archived and ident not in self.deleted and ident not in self.unloaded
                 ]
             }
         elif method == "thread/items/list":
