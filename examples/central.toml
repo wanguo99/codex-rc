@@ -39,6 +39,7 @@
 # OpenSSH known_hosts 格式，仅接受精确数字 IP（非 22 端口用 [IP]:port）及
 # 经独立可信渠道核验的 Ed25519 主机公钥；不接受通配符或未核验的主机。
 # ssh_known_hosts = "~/.config/codex-rc/central/ssh-known-hosts"
+# ssh_direct_only = false
 
 # ==================== HTTPS ====================
 # TLS 证书文件，默认 config_dir/tls.crt。

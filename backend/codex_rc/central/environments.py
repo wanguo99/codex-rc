@@ -36,6 +36,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
             "selfService": bool(trusted_hosts),
             "canRememberPassword": vault_available(directory, registry.repo),
             "localAvailable": registry.local is not None and registry.local.enabled_for(owner),
+            "directOnly": registry.direct_hosts is not None,
         }
 
     @app.post("/api/v2/enroll-ssh", response_model=ConnectionStatus, status_code=201)
@@ -95,7 +96,9 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
                 "codex_connection_lost": "Codex 连接在验证期间断开，请检查目标后台。",
             }
             raise HTTPException(409, messages.get(exc.code, "Codex 连接验证失败。")) from None
-        except (Conflict, RpcError, TimeoutError, OSError):
+        except Conflict:
+            raise
+        except (RpcError, TimeoutError, OSError):
             log.info("SSH enrollment verification failed (overall_timeout_or_conflict)")
             raise HTTPException(409, "连接验证未完成，请检查目标 SSH 和 Codex 后台后重试。") from None
         registry.repo.audit(identity, "target.self_enroll", "success", target)
@@ -122,6 +125,8 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
     @app.post("/api/v2/environment-requests", response_model=EnrollmentResult)
     async def propose(body: EnvironmentBody, request: Request):
         identity = require(request, recent=True)
+        if registry.direct_hosts is not None:
+            raise HTTPException(409, "请通过 SSH 验证并直接连接运行环境。")
         try:
             endpoint = SSHEndpoint(body.address, body.port, body.linuxUser, body.socketPath)
             label = registry.label(body.label)

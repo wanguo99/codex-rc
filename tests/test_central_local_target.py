@@ -4,6 +4,8 @@ import asyncio
 import hashlib
 import hmac
 import json
+from os import geteuid
+import pwd
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic, time
@@ -11,6 +13,7 @@ import unittest
 from uuid import uuid4
 
 import httpx
+import asyncssh
 from websockets.asyncio.server import unix_serve
 
 from codex_rc.auth import Auth
@@ -41,6 +44,7 @@ class LocalTargetTests(unittest.IsolatedAsyncioTestCase):
         self.repo = repo
         self.admin = repo.bootstrap_admin("fixture-platform-admin", "hash")
         self.owner = repo.create_user("fixture-local-owner", "hash")
+        host_key = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
         self.app = create_central_app(
             CentralConfig(
                 database,
@@ -50,6 +54,8 @@ class LocalTargetTests(unittest.IsolatedAsyncioTestCase):
                 root,
                 root,
                 local_target=LocalTargetConfig(self.owner["id"], socket, legacy_db=self.seed_auth(legacy)),
+                ssh_hosts={("127.0.0.1", 22): host_key, ("192.0.2.2", 22): host_key},
+                ssh_direct_only=True,
             )
         )
         self.runtime = self.app.state.connections
@@ -57,6 +63,7 @@ class LocalTargetTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 19)
         self.wires = []
         server = await unix_serve(self.handle, path=str(socket))
+        socket.chmod(0o600)
         self.addAsyncCleanup(server.wait_closed)
         self.addCleanup(server.close)
         self.addAsyncCleanup(self.runtime.close)
@@ -209,3 +216,42 @@ class LocalTargetTests(unittest.IsolatedAsyncioTestCase):
         self.runtime.active[target].touched = monotonic() - 901
         await asyncio.sleep(1.1)
         self.assertTrue(self.runtime.active[target].online)
+
+    async def test_direct_ssh_and_local_can_coexist_with_no_per_target_approval(self):
+        local = await self.connected()
+        attempts = []
+
+        def transport(binding, credential):
+            attempts.append(binding.username)
+            return FakeWire(binding.username)
+
+        self.runtime.transport_factory = transport
+        endpoint = "/api/v2/enroll-ssh"
+
+        def enroll(username, host):
+            return {
+                "label": "Synthetic SSH",
+                "address": host,
+                "port": 22,
+                "linuxUser": username,
+                "credential": {"method": "password", "password": "synthetic", "operationId": str(uuid4())},
+            }
+
+        current = pwd.getpwuid(geteuid()).pw_name
+        for address in ("127.0.0.1", "192.0.2.2"):
+            self.assertEqual((await self.a.post(endpoint, json=enroll(current, address))).status_code, 409)
+        self.assertEqual((await self.a.post(endpoint, json=enroll("nobody", "192.0.2.3"))).status_code, 403)
+        self.assertFalse(attempts)
+        body = enroll("nobody", "127.0.0.1")
+        response = await self.a.post(endpoint, json=body)
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual(response.json()["state"], "online")
+        self.assertEqual((await self.b.post(endpoint, json=body)).status_code, 409)
+        self.assertEqual(attempts, ["nobody"])
+        self.assertTrue((await self.a.get("/api/v2/auth/session")).json()["canUseLocal"])
+        self.assertFalse((await self.b.get("/api/v2/auth/session")).json()["canUseLocal"])
+        self.assertTrue((await self.a.get("/api/v2/enrollment-policy")).json()["directOnly"])
+        self.assertEqual(
+            {row["id"] for row in (await self.a.get("/api/v2/targets")).json()["items"]},
+            {local, response.json()["targetId"]},
+        )

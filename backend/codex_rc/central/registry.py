@@ -17,9 +17,10 @@ from .ssh_connector import ApprovedSSHBinding, SSHEndpoint
 
 
 class TargetRegistry:
-    def __init__(self, repo: CentralRepository, local=None):
+    def __init__(self, repo: CentralRepository, local=None, *, direct_hosts=None):
         self.repo = repo
         self.local = local
+        self.direct_hosts = direct_hosts
 
     @staticmethod
     def require_active(conn, identity: CentralIdentity, *, recent=False):
@@ -61,10 +62,16 @@ class TargetRegistry:
             "targetId": row["target_id"],
         }
 
-    @staticmethod
-    def policy_socket(conn, binding, user, workspace):
+    def policy_socket(self, conn, binding, user, workspace):
+        if self.direct_hosts is not None:
+            if self.direct_hosts.get((binding.address, binding.port)) != self.canonical_key(binding):
+                raise ValueError("The SSH endpoint is outside the trusted direct-enrollment boundary.")
+            if self.local and not self.local.permits_ssh(binding):
+                raise Conflict("此账号的 Codex 已可通过「本机（Local）」接入。")
         inventory = active_inventory(conn)
         if not inventory:
+            if self.direct_hosts is not None:
+                return None
             if active_bindings(conn):
                 raise ValueError("An active Local target requires verified SSH ownership.")
             return None
@@ -366,7 +373,10 @@ class TargetRegistry:
     def resolve(self, identity: CentralIdentity, target_id: str) -> ApprovedSSHBinding:
         with self.repo.db() as conn:
             self.require_active(conn, identity, recent=True)
-            return self.binding(self.owned_ssh(conn, identity, target_id))
+            binding = self.binding(self.owned_ssh(conn, identity, target_id))
+            if self.direct_hosts is not None:
+                self.policy_socket(conn, binding, identity.user_id, identity.workspace_id)
+            return binding
 
     def revoke(self, approval_id: str) -> None:
         """Trusted local revocation; old approvals cannot be rebound or re-enabled."""

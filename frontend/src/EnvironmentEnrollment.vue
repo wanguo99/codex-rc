@@ -24,6 +24,12 @@ function toggleForm() {
   rememberPassword.value = false
   clearSecrets()
 }
+function openLocal() {
+  open.value = true
+  targetKind.value = 'local'
+  formError.value = ''
+  clearSecrets()
+}
 function clearSecrets() {
   password.value = privateKey.value = passphrase.value = ''
 }
@@ -101,7 +107,7 @@ async function refresh() {
       request<Schema<'EnrollmentPolicy'>>('/api/v2/enrollment-policy'),
     ])
     if (!active || rev !== revision) return
-    approvals.value = bindings.items.filter((b) => !b.targetId)
+    approvals.value = policy.directOnly ? [] : bindings.items.filter((b) => !b.targetId)
     pending.value = requests.items
     selfService.value = policy.selfService
     localAvailable.value = policy.localAvailable ?? false
@@ -190,6 +196,7 @@ onMounted(refresh)
         }}
       </p>
     </div>
+    <button v-if="localAvailable" class="outline" :disabled="busy" @click="openLocal">本机（Local）</button>
     <button
       class="primary"
       :aria-expanded="open"

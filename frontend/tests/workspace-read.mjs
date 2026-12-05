@@ -262,6 +262,7 @@ try {
             authenticated,
             accountTickets: true,
             canOffboard: secondAccount,
+            canUseLocal: secondAccount,
             ...(authenticated
               ? {
                   deviceId: secondAccount ? 'other-device' : 'fixture-device',
@@ -330,7 +331,7 @@ try {
         recentCentralIdentity = true
         json = { confirmed: true }
       } else if (mode === 'central' && secondAccount && path === api + '/enrollment-policy') {
-        json = { selfService: true, canRememberPassword: true, localAvailable: true }
+        json = { selfService: true, canRememberPassword: true, localAvailable: true, directOnly: true }
       } else if (mode === 'central' && secondAccount && path === api + '/local-target/connect') {
         assert.deepEqual(Object.keys(req.postDataJSON()), ['operationId'])
         localEnvironmentWrites.push('connect')
@@ -2215,6 +2216,16 @@ try {
       await localRow.getByRole('button', { name: '移除', exact: true }).click()
       await localRow.waitFor({ state: 'detached' })
       assert.deepEqual(localEnvironmentWrites, ['connect', 'disconnect', 'connect', 'remove'])
+      await environments.getByRole('button', { name: '关闭管理面板', exact: true }).click()
+      const shortcut = rail.getByRole('button', { name: '本机（Local）', exact: true })
+      const shortcutConnected = page.waitForResponse((response) =>
+        response.url().endsWith('/api/v2/local-target/connect'),
+      )
+      await shortcut.click()
+      await shortcutConnected
+      await rail.getByRole('button', { name: '管理运行环境', exact: true }).click()
+      await localRow.getByRole('button', { name: '查看会话' }).waitFor()
+      assert.equal(localEnvironmentWrites.at(-1), 'connect')
       await environments.getByRole('button', { name: '用户管理', exact: true }).click()
       const platform = page.getByRole('dialog', { name: '用户管理', exact: true })
       await platform.getByLabel('用户名', { exact: true }).fill('new-fixture')

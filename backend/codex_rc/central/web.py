@@ -39,6 +39,7 @@ from .controls import install_control_routes
 from .preferences import install_preference_routes
 from .notifications import CentralPush, install_push_routes
 from .repository import CentralRepository, CentralIdentity
+from .trusted_hosts import canonical_host_key
 from .schemas import (
     LoginBody,
     ConfirmIdentityBody,
@@ -78,7 +79,13 @@ def create_central_app(
 
     if local_owner_id and config.local_target:
         raise ValueError("Use the Central Local target in a Central-only deployment.")
-    registry = TargetRegistry(repo, LocalTarget(config.local_target, repo) if config.local_target else None)
+    direct_hosts = (
+        {endpoint: canonical_host_key(key) for endpoint, key in config.ssh_hosts.items()}
+        if config.ssh_direct_only
+        else None
+    )
+    local = LocalTarget(config.local_target, repo, direct_hosts=direct_hosts) if config.local_target else None
+    registry = TargetRegistry(repo, local, direct_hosts=direct_hosts)
     connections = TargetConnections(registry)
     push = CentralPush(connections, config.session_key, config.push_contact)
 
@@ -311,7 +318,13 @@ def create_central_app(
             },
             "workspace": repo.workspace(identity),
             "deviceId": identity.device_id,
-            **({"canUseLocal": identity.user_id == local_owner_id} if local_owner_id else {}),
+            **(
+                {"canUseLocal": local.enabled_for(identity)}
+                if local
+                else {"canUseLocal": identity.user_id == local_owner_id}
+                if local_owner_id
+                else {}
+            ),
         }
 
     @app.post("/api/v2/auth/login", response_model=AuthResponse)

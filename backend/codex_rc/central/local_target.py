@@ -3,9 +3,11 @@
 from contextlib import closing, contextmanager
 import hashlib
 import hmac
+from ipaddress import ip_address
 import os
 import pwd
 import sqlite3
+import stat
 from pathlib import Path
 from time import time
 from uuid import UUID, uuid4
@@ -18,6 +20,8 @@ from .config import private_file, validate_private_dir
 from .ownership import active_inventory
 from .repository import SCHEMA_VERSION
 from .schemas import LocalConnect, LocalLegacyOperations, LocalOperationReview, TargetView
+from .ssh_connector import ApprovedSSHBinding
+from .trusted_hosts import canonical_host_key
 
 
 def has_bindings_table(db):
@@ -37,12 +41,20 @@ def active_bindings(db):
 
 
 class LocalTarget:
-    def __init__(self, config, repo):
+    def __init__(self, config, repo, *, direct_hosts=None):
         self.config = config
         self.repo = repo
         self.uid = os.geteuid()
         self.username = pwd.getpwuid(self.uid).pw_name
         self.socket = config.socket.resolve()
+        self.direct_hosts = direct_hosts
+        self.local_host_keys = {
+            canonical_host_key(key)
+            for (address, _), key in (direct_hosts or {}).items()
+            if ip_address(address).is_loopback
+        }
+        if direct_hosts is not None and not self.local_host_keys:
+            raise ValueError("Direct SSH with Local requires a pinned loopback host key.")
         self.identity = hashlib.sha256(f"{self.uid}\0{self.socket}".encode()).hexdigest()
         with repo.db(write=True) as db:
             if not db.execute("SELECT 1 FROM users WHERE id=?", (config.owner,)).fetchone():
@@ -73,8 +85,37 @@ class LocalTarget:
                 (local.socket_id,),
             ).fetchone():
                 raise Conflict("此本机 Socket 已有 SSH 绑定，须先核对并撤销重复绑定。")
+        elif self.direct_hosts is not None:
+            for row in db.execute("SELECT * FROM approved_bindings WHERE enabled=1"):
+                binding = ApprovedSSHBinding(
+                    row["address"], row["port"], row["linux_user"], row["socket_path"], row["host_key"]
+                )
+                if self.direct_hosts.get((binding.address, binding.port)) != canonical_host_key(
+                    binding.host_public_key
+                ) or not self.permits_ssh(binding):
+                    raise Conflict("已有 SSH 环境与本机归属或可信主机配置冲突。")
         elif db.execute("SELECT 1 FROM approved_bindings WHERE enabled=1 LIMIT 1").fetchone():
             raise Conflict("已核准的 SSH 环境与本机接入共存时需要核验 Socket 归属。")
+
+    def permits_ssh(self, binding):
+        if (
+            not ip_address(binding.address).is_loopback
+            and canonical_host_key(binding.host_public_key) not in self.local_host_keys
+        ):
+            return True
+        try:
+            user = pwd.getpwnam(binding.username)
+        except KeyError:
+            return False
+        try:
+            socket = self.socket.stat()
+        except FileNotFoundError:
+            socket = None
+        if socket and (
+            not stat.S_ISSOCK(socket.st_mode) or socket.st_uid != self.uid or socket.st_mode & 0o022
+        ):
+            return False
+        return user.pw_uid != self.uid and Path(binding.socket_path).resolve() != self.socket
 
     def enabled_for(self, owner):
         return owner.user_id == self.config.owner

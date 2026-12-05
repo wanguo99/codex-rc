@@ -182,6 +182,7 @@ class EnrollmentPolicy(BaseModel):
     selfService: bool
     canRememberPassword: bool = False
     localAvailable: bool = False
+    directOnly: bool = False
 
 
 class LocalConnect(StrictBody):

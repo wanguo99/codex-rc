@@ -1773,6 +1773,11 @@ export interface components {
        */
       canRememberPassword: boolean
       /**
+       * Directonly
+       * @default false
+       */
+      directOnly: boolean
+      /**
        * Localavailable
        * @default false
        */

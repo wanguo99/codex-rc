@@ -1191,6 +1191,11 @@
             "title": "Canrememberpassword",
             "type": "boolean"
           },
+          "directOnly": {
+            "default": false,
+            "title": "Directonly",
+            "type": "boolean"
+          },
           "localAvailable": {
             "default": false,
             "title": "Localavailable",

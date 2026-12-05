@@ -110,12 +110,15 @@ class CentralConfig:
     remember_days: int = 30
     initial_password_policy: str = "manual"
     local_target: LocalTargetConfig | None = None
+    ssh_direct_only: bool = False
 
     def __post_init__(self):
         if not 0 <= self.remember_days <= 30 or self.initial_password_policy not in {"manual", "random"}:
             raise ValueError("Invalid Central login policy.")
         if self.local_target and self.local_target.legacy_db == self.database:
             raise ValueError("Central and legacy Local state must use different databases.")
+        if self.ssh_direct_only and not self.ssh_hosts:
+            raise ValueError("Direct SSH enrollment requires a trusted host list.")
 
     @classmethod
     def from_env(cls) -> CentralConfig:
@@ -179,6 +182,7 @@ class CentralConfig:
             initial_password_policy=os.environ.get("CODEX_RC_INITIAL_PASSWORD_POLICY", "manual"),
             audit_policy=AuditPolicy.from_env(),
             local_target=LocalTargetConfig.from_env(),
+            ssh_direct_only=os.environ.get("CODEX_RC_SSH_DIRECT_ONLY") == "1",
             push_contact=os.environ.get("CODEX_RC_CENTRAL_PUSH_CONTACT") or None,
             ssh_hosts=(
                 load_trusted_hosts(Path(hosts).expanduser())

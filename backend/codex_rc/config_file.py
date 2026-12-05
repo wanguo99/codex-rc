@@ -43,6 +43,7 @@ CENTRAL = {
     "config_dir": ("CODEX_RC_CENTRAL_DIR", "path"),
     "push_contact": ("CODEX_RC_CENTRAL_PUSH_CONTACT", "string"),
     "ssh_known_hosts": ("CODEX_RC_SSH_KNOWN_HOSTS", "path"),
+    "ssh_direct_only": ("CODEX_RC_SSH_DIRECT_ONLY", "boolean"),
 }
 
 
@@ -60,6 +61,10 @@ def _string(value) -> bool:
 
 
 def _encode(key: str, value, kind: str, directory: Path) -> str:
+    if kind == "boolean":
+        if type(value) is not bool:
+            raise ValueError(f"Configuration field {key} must be a boolean.")
+        return "1" if value else "0"
     bounds = {
         "remember_days": (0, 30),
         "port": (1024, 65535),
