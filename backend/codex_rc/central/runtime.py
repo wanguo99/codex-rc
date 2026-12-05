@@ -107,15 +107,21 @@ class TargetConnections:
 
     def target_views(self, owner, target=None):
         rows = self.registry.repo.targets(owner, target)
-        if self.registry.local and self.registry.local.enabled_for(owner):
+        local = self.registry.local
+        if any(row["kind"] == "local" for row in rows):
             with self.registry.repo.db() as db:
                 self.registry.require_active(db, owner)
-                for row in rows:
-                    if row["kind"] == "local":
-                        try:
-                            row["manageable"] = self.registry.local.owned(db, owner, row["id"]) is not None
-                        except Conflict:
-                            row["manageable"] = False
+                if local and local.enabled_for(owner, db):
+                    for row in rows:
+                        if row["kind"] == "local":
+                            try:
+                                row["manageable"] = local.owned(db, owner, row["id"]) is not None
+                            except Conflict:
+                                row["manageable"] = False
+                else:
+                    rows = [row for row in rows if row["kind"] != "local"]
+        if target is not None and not rows:
+            raise KeyError("Target unavailable")
         for row in rows:
             error = row.pop("lastErrorCode", None)
             row["connectionState"] = (

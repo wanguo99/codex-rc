@@ -7,8 +7,6 @@ const emit = defineEmits<{ changed: []; fail: [error: unknown] }>()
 const open = ref(false),
   busy = ref(false)
 const selfService = ref(false)
-const localAvailable = ref(false)
-const targetKind = ref<'local' | 'ssh'>('ssh')
 const policyReady = ref(false)
 const canRememberPassword = ref(false)
 const rememberPassword = ref(false)
@@ -22,12 +20,6 @@ function toggleForm() {
   open.value = !open.value
   formError.value = ''
   rememberPassword.value = false
-  clearSecrets()
-}
-function openLocal() {
-  open.value = true
-  targetKind.value = 'local'
-  formError.value = ''
   clearSecrets()
 }
 function clearSecrets() {
@@ -53,7 +45,6 @@ async function readKey(event: Event) {
   }
 }
 function usePending(item: Schema<'EnvironmentRequestView'>) {
-  targetKind.value = 'ssh'
   rememberPassword.value = false
   formError.value = ''
   form.value = {
@@ -110,8 +101,6 @@ async function refresh() {
     approvals.value = policy.directOnly ? [] : bindings.items.filter((b) => !b.targetId)
     pending.value = requests.items
     selfService.value = policy.selfService
-    localAvailable.value = policy.localAvailable ?? false
-    if (!localAvailable.value) targetKind.value = 'ssh'
     canRememberPassword.value = policy.canRememberPassword ?? false
     policyReady.value = true
   } catch (e) {
@@ -143,13 +132,7 @@ async function claim(id: string) {
 function submit() {
   void action(async () => {
     notice.value = ''
-    if (targetKind.value === 'local') {
-      const result = await request<Schema<'TargetView'>>('/api/v2/local-target/connect', {
-        operationId: opaqueId(),
-      })
-      if (active)
-        notice.value = result.connectionState === 'online' ? '本机环境已连接。' : '正在验证本机连接。'
-    } else if (selfService.value) {
+    if (selfService.value) {
       const credential =
         method.value === 'password'
           ? {
@@ -196,7 +179,6 @@ onMounted(refresh)
         }}
       </p>
     </div>
-    <button v-if="localAvailable" class="outline" :disabled="busy" @click="openLocal">本机（Local）</button>
     <button
       class="primary"
       :aria-expanded="open"
@@ -214,19 +196,9 @@ onMounted(refresh)
   <p v-if="formError && !open" class="error enrollment-error" role="alert">{{ formError }}</p>
   <form v-if="open" class="central-enroll-form" @submit.prevent="submit">
     <div class="enrollment-section-head">
-      <label v-if="localAvailable">
-        接入方式
-        <select v-model="targetKind" :disabled="busy" @change="clearSecrets()">
-          <option value="local">本机（Local）</option>
-          <option value="ssh">远程（SSH）</option>
-        </select>
-      </label>
-      <h3 v-else>{{ selfService ? '添加 SSH 运行环境' : '登记运行环境' }}</h3>
+      <h3>{{ selfService ? '添加 SSH 运行环境' : '登记运行环境' }}</h3>
     </div>
-    <div v-if="targetKind === 'local'" class="enrollment-section-head">
-      <p>使用运行 Codex RC 服务的 Linux 账号，接入本机已有的 Codex 会话。</p>
-    </div>
-    <fieldset v-else :disabled="busy" class="enrollment-fields">
+    <fieldset :disabled="busy" class="enrollment-fields">
       <h4>1. 服务器连接信息</h4>
       <label
         >主机 IP<input
@@ -331,23 +303,15 @@ onMounted(refresh)
     </fieldset>
     <p v-if="formError" class="error enrollment-error" role="alert">{{ formError }}</p>
     <div class="enrollment-footer">
-      <p v-if="busy && targetKind === 'ssh'" class="muted small" role="status">
+      <p v-if="busy" class="muted small" role="status">
         正在验证账号、SSH 及 Codex 连接，请稍候。若需要 Web 身份确认，将弹出专门的窗口。
       </p>
-      <p v-else-if="targetKind === 'ssh'" class="muted small">
+      <p v-else class="muted small">
         {{ selfService ? '验证成功后自动登记并连接，可立即查看会话。' : '提交申请不会直接连接目标服务器。' }}
       </p>
       <button type="button" class="outline" :disabled="busy" @click="toggleForm">取消</button>
       <button class="primary" :disabled="busy">
-        {{
-          busy
-            ? '正在验证…'
-            : targetKind === 'local'
-              ? '添加并连接本机'
-              : selfService
-                ? '验证并连接'
-                : '提交登记'
-        }}
+        {{ busy ? '正在验证…' : selfService ? '验证并连接' : '提交登记' }}
       </button>
     </div>
   </form>

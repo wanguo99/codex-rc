@@ -17,15 +17,7 @@ import SessionWorkspace from '../workspace/SessionWorkspace.vue'
 import { usePromptLibrary } from '../promptLibrary'
 import { useDialogFocus } from '../dialogFocus'
 import type { CentralPanel } from './CentralTools.vue'
-import {
-  AUTH_EXPIRED,
-  ApiError,
-  IdentityConfirmationCancelled,
-  opaqueId,
-  request,
-  resetReadConnection,
-} from '../api'
-import type { components } from '../generated-central-api'
+import { AUTH_EXPIRED, resetReadConnection } from '../api'
 
 const props = defineProps<{ mode: DeploymentMode; combined?: boolean; sharedLogin?: boolean }>()
 const adapter: WorkspaceAdapter = props.mode === 'local' ? new LocalAdapter() : new CentralAdapter()
@@ -45,8 +37,6 @@ const ticketAccepted = ref(false)
 const pairing = ref(false)
 const accountPanel = ref<'profile' | 'password' | 'devices' | null>(null)
 const centralPanel = ref<CentralPanel | null>(null)
-const connectingLocal = ref(false)
-const localConnectionError = ref('')
 const CentralTools = defineAsyncComponent(() => import('./CentralTools.vue'))
 const workspace = ref<InstanceType<typeof SessionWorkspace> | null>(null)
 const notification = ref<SessionLink | null>(null)
@@ -73,30 +63,6 @@ const promptScope = computed(() =>
 )
 const promptLibrary = usePromptLibrary(adapter.promptEndpoint, promptScope)
 const workspaceKey = computed(() => (auth.value?.identity ? identityKey(auth.value.identity) : ''))
-async function connectLocal() {
-  if (connectingLocal.value) return
-  const key = workspaceKey.value
-  connectingLocal.value = true
-  localConnectionError.value = ''
-  try {
-    const target = await request<components['schemas']['TargetView']>('/api/v2/local-target/connect', {
-      operationId: opaqueId(),
-    })
-    if (workspaceKey.value !== key) return
-    if (target.connectionState === 'online') viewEnvironment(target.id)
-    else centralPanel.value = 'targets'
-    void workspace.value?.refresh()
-  } catch (cause) {
-    if (workspaceKey.value !== key || cause instanceof IdentityConfirmationCancelled) return
-    if (cause instanceof ApiError && cause.status === 401) expired()
-    else localConnectionError.value = cause instanceof Error ? cause.message : '本机连接失败。'
-  } finally {
-    connectingLocal.value = false
-  }
-}
-watch(workspaceKey, () => {
-  localConnectionError.value = ''
-})
 async function readIdentity() {
   const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
   const state = await adapter.identity(signal)
@@ -275,27 +241,15 @@ onBeforeUnmount(() => {
   >
     <template #account="{ variant, expanded }">
       <button
-        v-if="mode === 'central' && !combined && auth?.canUseLocal"
-        type="button"
-        class="outline environment-trigger"
-        :class="{ 'environment-trigger-rail': variant === 'rail' }"
-        aria-label="本机（Local）"
-        :disabled="connectingLocal"
-        @click="connectLocal"
-      >
-        {{ connectingLocal ? '正在连接本机…' : variant === 'header' || expanded ? '本机（Local）' : '本机' }}
-      </button>
-      <span v-if="localConnectionError" class="error" role="alert">{{ localConnectionError }}</span>
-      <button
         v-if="mode === 'central'"
         type="button"
         class="outline environment-trigger"
         :class="{ 'environment-trigger-rail': variant === 'rail' }"
-        aria-label="管理运行环境"
-        title="管理运行环境"
+        aria-label="连接管理"
+        title="连接管理"
         @click="centralPanel = 'targets'"
       >
-        {{ variant === 'header' || expanded ? '运行环境' : '环境' }}
+        {{ variant === 'header' || expanded ? '连接管理' : '连接' }}
       </button>
       <AccountMenu
         v-if="account"
@@ -425,6 +379,7 @@ onBeforeUnmount(() => {
     :admin="!!account.platformAdmin"
     :account-tickets="!!auth.accountTickets"
     :can-offboard="!!auth.canOffboard"
+    :can-use-local="!combined && !!auth.canUseLocal"
     :random-password="!!auth.randomInitialPassword"
     :verify="verifyCentral"
     @select="centralPanel = $event"

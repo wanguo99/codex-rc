@@ -2178,9 +2178,11 @@ try {
     await promptDialog.getByRole('button', { name: '关闭常用提示词' }).click()
     if (mode === 'central') {
       assert.equal(enrollmentAttempts.length, 0)
-      await rail.getByRole('button', { name: '管理运行环境', exact: true }).click()
-      const environments = page.getByRole('dialog', { name: '运行环境', exact: true })
-      await environments.getByText('还没有运行环境', { exact: true }).waitFor()
+      await rail.getByRole('button', { name: '连接管理', exact: true }).click()
+      const environments = page.getByRole('dialog', { name: '连接管理', exact: true })
+      await environments.getByRole('button', { name: '连接本机', exact: true }).waitFor()
+      await environments.getByRole('button', { name: '远程（SSH）', exact: true }).click()
+      await environments.getByText('还没有远程环境', { exact: true }).waitFor()
       await environments.getByRole('button', { name: '添加运行环境', exact: true }).click()
       await environments.getByLabel('主机 IP', { exact: true }).fill('192.0.2.42')
       await environments.getByLabel('Linux 用户', { exact: true }).fill('fixture-user')
@@ -2203,10 +2205,9 @@ try {
       await connection.getByRole('button', { name: '验证并连接', exact: true }).click()
       await connection.getByRole('button', { name: '断开连接', exact: true }).waitFor()
       assert.deepEqual(environmentWrites, ['disconnect', 'connect'])
-      await environments.getByRole('button', { name: '添加运行环境', exact: true }).click()
-      await environments.getByLabel('接入方式').selectOption('local')
+      await environments.getByRole('button', { name: '本机（Local）', exact: true }).click()
       assert.equal(await environments.getByLabel('SSH 密码', { exact: true }).count(), 0)
-      await environments.getByRole('button', { name: '添加并连接本机' }).click()
+      await environments.getByRole('button', { name: '连接本机', exact: true }).click()
       const localRow = environments.locator('article').filter({ hasText: '本机（Local）' })
       await localRow.getByRole('button', { name: '查看会话' }).waitFor()
       await localRow.getByRole('button', { name: '断开本机' }).click()
@@ -2217,13 +2218,9 @@ try {
       await localRow.waitFor({ state: 'detached' })
       assert.deepEqual(localEnvironmentWrites, ['connect', 'disconnect', 'connect', 'remove'])
       await environments.getByRole('button', { name: '关闭管理面板', exact: true }).click()
-      const shortcut = rail.getByRole('button', { name: '本机（Local）', exact: true })
-      const shortcutConnected = page.waitForResponse((response) =>
-        response.url().endsWith('/api/v2/local-target/connect'),
-      )
-      await shortcut.click()
-      await shortcutConnected
-      await rail.getByRole('button', { name: '管理运行环境', exact: true }).click()
+      assert.equal(await rail.getByRole('button', { name: '本机（Local）', exact: true }).count(), 0)
+      await rail.getByRole('button', { name: '连接管理', exact: true }).click()
+      await environments.getByRole('button', { name: '连接本机', exact: true }).click()
       await localRow.getByRole('button', { name: '查看会话' }).waitFor()
       assert.equal(localEnvironmentWrites.at(-1), 'connect')
       await environments.getByRole('button', { name: '用户管理', exact: true }).click()
@@ -2265,7 +2262,7 @@ try {
       expireOnRead = api + '/admin/users'
       await devices.getByRole('button', { name: '用户管理', exact: true }).click()
     } else {
-      assert.equal(await page.getByRole('button', { name: '管理运行环境', exact: true }).count(), 0)
+      assert.equal(await page.getByRole('button', { name: '连接管理', exact: true }).count(), 0)
       assert.ok([...reads, ...writes].every((path) => !path.startsWith('/api/v2/')))
       expireOnRead = api + '/devices'
       await rail.getByRole('button', { name: '设备', exact: true }).click()

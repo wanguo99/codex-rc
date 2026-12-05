@@ -11,6 +11,7 @@
 # mode = "central"
 
 # 本机接入可选。指定获授权的 Central Web 用户和固定 Unix Socket。
+# local_enabled = false
 # local_owner_user_id = "00000000-0000-4000-8000-000000000001"
 # local_socket = "/run/user/1000/codex/app-server-control.sock"
 # local_session_db = "./legacy-local/remember-sessions.sqlite3"

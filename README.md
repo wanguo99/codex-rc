@@ -22,7 +22,7 @@ Codex RC（Remote Control）是一个面向 Linux 的自托管 Codex CLI Web 远
 
 ## 统一工作台
 
-Central 使用已验收的 Local 界面。登录后进入同一个会话工作台，使用「运行环境 → 添加运行环境」添加本机（Local）或远程（SSH）目标，按环境筛选会话。「设备管理」负责浏览器和手机的登录及撤销。
+Central 使用已验收的 Local 界面。登录后在侧栏的「连接管理」添加远程（SSH）目标并按环境筛选会话。部署启用本机支持后，配置绑定的管理员可以在同一面板接入本机（Local）。「设备管理」负责浏览器和手机的登录及撤销。
 
 本机选项仅对部署者明确配置的 Central 账号显示，使用服务进程自己的 Linux 身份连接已配置的 Unix Socket。配置、迁移、孤立验收与回退见 [统一工作台本机接入](docs/central-local-target.md)。
 

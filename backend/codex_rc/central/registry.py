@@ -66,8 +66,11 @@ class TargetRegistry:
         if self.direct_hosts is not None:
             if self.direct_hosts.get((binding.address, binding.port)) != self.canonical_key(binding):
                 raise ValueError("The SSH endpoint is outside the trusted direct-enrollment boundary.")
-            if self.local and not self.local.permits_ssh(binding):
-                raise Conflict("此账号的 Codex 已可通过「本机（Local）」接入。")
+            allowed = (
+                self.local.permits_ssh(binding) if self.local else self.direct_hosts.allows_account(binding)
+            )
+            if not allowed:
+                raise Conflict("服务账号的 Codex 仅向获得本机权限的管理员开放。")
         inventory = active_inventory(conn)
         if not inventory:
             if self.direct_hosts is not None:
@@ -375,7 +378,10 @@ class TargetRegistry:
             self.require_active(conn, identity, recent=True)
             binding = self.binding(self.owned_ssh(conn, identity, target_id))
             if self.direct_hosts is not None:
-                self.policy_socket(conn, binding, identity.user_id, identity.workspace_id)
+                try:
+                    self.policy_socket(conn, binding, identity.user_id, identity.workspace_id)
+                except ValueError:
+                    raise Conflict("SSH 主机信任配置已变化，请核对当前公钥。") from None
             return binding
 
     def revoke(self, approval_id: str) -> None:

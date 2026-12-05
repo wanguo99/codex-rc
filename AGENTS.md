@@ -12,7 +12,7 @@
 
 ## 架构与技术约束
 
-- 统一部署使用 `--mode central`，无需 sudo。部署者将本机固定 Socket 绑定给一个明确的 Central 网页账号，该账号在工作台主动添加并连接。本机和 SSH 共用目标授权、事件与操作记录。Central 网页身份与目标 Linux 身份分离，平台角色不隐含本机权限。
+- 统一部署使用 `--mode central`，无需 sudo。启用 Local 支持时，部署者将固定本机 Socket 绑定给一个明确的 Central 管理员，由该管理员在「连接管理」主动连接。普通用户只访问获授权的远程环境。本机和 SSH 共用目标授权、事件与操作记录。Central 网页身份与目标 Linux 身份分离，平台角色不隐含本机权限。
 - 优先使用 Codex 官方 App Server JSON-RPC 协议。以现有共享 Daemon 为会话执行方，`codex-rc` 只作为额外客户端。
 - 首选通过 Unix Socket 上的 WebSocket 接入；支持配置 `CODEX_HOME` 或 Socket 路径，不写死开发者个人目录。
 - 不为每个会话创建新的 App Server 或 Codex 进程；不得默认停止、重启或接管已有 Daemon。

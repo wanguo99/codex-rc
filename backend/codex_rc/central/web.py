@@ -39,7 +39,7 @@ from .controls import install_control_routes
 from .preferences import install_preference_routes
 from .notifications import CentralPush, install_push_routes
 from .repository import CentralRepository, CentralIdentity
-from .trusted_hosts import canonical_host_key
+from .trusted_hosts import DirectSSHHosts, load_user_known_hosts
 from .schemas import (
     LoginBody,
     ConfirmIdentityBody,
@@ -79,11 +79,13 @@ def create_central_app(
 
     if local_owner_id and config.local_target:
         raise ValueError("Use the Central Local target in a Central-only deployment.")
-    direct_hosts = (
-        {endpoint: canonical_host_key(key) for endpoint, key in config.ssh_hosts.items()}
-        if config.ssh_direct_only
-        else None
-    )
+    direct_hosts = None
+    if config.ssh_direct_only:
+        user_hosts = (
+            load_user_known_hosts(config.ssh_user_known_hosts) if config.ssh_user_known_hosts else None
+        )
+        local_addresses = (config.host, config.lan_host) if config.lan_host else (config.host,)
+        direct_hosts = DirectSSHHosts(config.ssh_hosts, user_hosts, local_addresses=local_addresses)
     local = LocalTarget(config.local_target, repo, direct_hosts=direct_hosts) if config.local_target else None
     registry = TargetRegistry(repo, local, direct_hosts=direct_hosts)
     connections = TargetConnections(registry)
@@ -495,7 +497,9 @@ def create_central_app(
         except KeyError:
             raise HTTPException(404, "运行环境不可用。") from None
 
-    install_environment_routes(app, registry, require, connections, config.ssh_hosts, config.database.parent)
+    install_environment_routes(
+        app, registry, require, connections, direct_hosts or config.ssh_hosts, config.database.parent
+    )
     install_connection_routes(app, connections, require, config.database.parent)
     install_local_target_routes(app, connections, require)
     install_catalog_routes(app, connections, require, config.session_key)

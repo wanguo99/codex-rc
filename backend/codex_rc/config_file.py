@@ -34,6 +34,7 @@ LOCAL = {
     "push_contact": ("CODEX_RC_PUSH_CONTACT", "string"),
 }
 CENTRAL = {
+    "local_enabled": ("CODEX_RC_LOCAL_ENABLED", "boolean"),
     "local_owner_user_id": ("CODEX_RC_LOCAL_OWNER_USER_ID", "string"),
     "local_socket": ("CODEX_RC_LOCAL_TARGET_SOCKET", "path"),
     "local_session_db": ("CODEX_RC_LOCAL_LEGACY_DB", "path"),

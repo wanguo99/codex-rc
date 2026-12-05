@@ -12,7 +12,7 @@ from uuid import UUID
 
 from ..audit import AuditPolicy
 from ..config import parse_lan_host, require_lan_certificate
-from .trusted_hosts import load_trusted_hosts
+from .trusted_hosts import load_system_loopback_key, load_trusted_hosts
 
 
 def central_directory() -> Path:
@@ -80,11 +80,16 @@ class LocalTargetConfig:
 
     @classmethod
     def from_env(cls):
+        enabled = os.environ.get("CODEX_RC_LOCAL_ENABLED")
+        if enabled == "0":
+            return None
+        if enabled not in (None, "1"):
+            raise ValueError("CODEX_RC_LOCAL_ENABLED must be 0 or 1.")
         owner = os.environ.get("CODEX_RC_LOCAL_OWNER_USER_ID")
         path = os.environ.get("CODEX_RC_LOCAL_TARGET_SOCKET")
         legacy = os.environ.get("CODEX_RC_LOCAL_LEGACY_DB")
         allowlist = frozenset(filter(None, os.environ.get("CODEX_RC_LOCAL_TARGET_ALLOWLIST", "").split(",")))
-        if not any((owner, path, legacy, allowlist)):
+        if enabled is None and not any((owner, path, legacy, allowlist)):
             return None
         if not owner or not path:
             raise ValueError("Configure local_owner_user_id and local_socket together.")
@@ -111,6 +116,7 @@ class CentralConfig:
     initial_password_policy: str = "manual"
     local_target: LocalTargetConfig | None = None
     ssh_direct_only: bool = False
+    ssh_user_known_hosts: Path | None = None
 
     def __post_init__(self):
         if not 0 <= self.remember_days <= 30 or self.initial_password_policy not in {"manual", "random"}:
@@ -168,6 +174,11 @@ class CentralConfig:
         hsts = int(os.environ.get("CODEX_RC_HSTS_SECONDS", "0"))
         if not 0 <= hsts <= 63072000:
             raise ValueError("Invalid HSTS duration.")
+        direct = os.environ.get("CODEX_RC_SSH_DIRECT_ONLY") == "1"
+        hosts = os.environ.get("CODEX_RC_SSH_KNOWN_HOSTS")
+        pins = load_trusted_hosts(Path(hosts).expanduser()) if hosts else {}
+        if direct and (loopback := load_system_loopback_key()):
+            pins["127.0.0.1", 22] = loopback
         return cls(
             directory / "central.sqlite3",
             read_key(directory / "session-key"),
@@ -182,11 +193,8 @@ class CentralConfig:
             initial_password_policy=os.environ.get("CODEX_RC_INITIAL_PASSWORD_POLICY", "manual"),
             audit_policy=AuditPolicy.from_env(),
             local_target=LocalTargetConfig.from_env(),
-            ssh_direct_only=os.environ.get("CODEX_RC_SSH_DIRECT_ONLY") == "1",
+            ssh_direct_only=direct,
+            ssh_user_known_hosts=Path.home() / ".ssh/known_hosts" if direct else None,
             push_contact=os.environ.get("CODEX_RC_CENTRAL_PUSH_CONTACT") or None,
-            ssh_hosts=(
-                load_trusted_hosts(Path(hosts).expanduser())
-                if (hosts := os.environ.get("CODEX_RC_SSH_KNOWN_HOSTS"))
-                else {}
-            ),
+            ssh_hosts=pins,
         )

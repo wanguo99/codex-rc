@@ -5,6 +5,7 @@ import ipaddress
 import re
 import stat
 import os
+import pwd
 
 import asyncssh
 
@@ -34,16 +35,20 @@ def canonical_host_key(value):
         raise ValueError("Invalid SSH host key.") from None
 
 
-def load_trusted_hosts(path: Path) -> dict[tuple[str, int], str]:
+def read_host_file(path: Path, owner: int) -> str:
     info = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o022:
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != owner or info.st_mode & 0o022:
         raise ValueError(
             "SSH trusted hosts file must be owned by the service user and not writable by others."
         )
     if info.st_size > 256 * 1024:
         raise ValueError("SSH trusted hosts file exceeds the size limit.")
+    return path.read_text(encoding="utf-8")
+
+
+def load_trusted_hosts(path: Path) -> dict[tuple[str, int], str]:
     result = {}
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(read_host_file(path, os.geteuid()).splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         try:
@@ -56,3 +61,79 @@ def load_trusted_hosts(path: Path) -> dict[tuple[str, int], str]:
         except (ValueError, asyncssh.KeyImportError):
             raise ValueError(f"Invalid or conflicting trusted SSH host at line {number}.") from None
     return result
+
+
+def load_system_loopback_key(path=Path("/etc/ssh/ssh_host_ed25519_key.pub")):
+    try:
+        return canonical_host_key(read_host_file(path, 0))
+    except FileNotFoundError:
+        return None
+
+
+def load_user_known_hosts(path: Path):
+    """Only exact numeric endpoints or hashes can grant outbound SSH access."""
+    known = asyncssh.SSHKnownHosts()
+    try:
+        data = read_host_file(path, os.geteuid())
+    except (OSError, ValueError):
+        return known
+    for line in data.splitlines():
+        fields = line.split()
+        revoked = bool(fields and fields[0] == "@revoked")
+        if revoked:
+            fields = fields[1:]
+        if len(fields) < 3 or fields[1] != "ssh-ed25519":
+            continue
+        for token in fields[0].split(","):
+            try:
+                if not revoked and not token.startswith("|1|"):
+                    parse_endpoint(token)
+                key = canonical_host_key(" ".join(fields[1:3]))
+                known.load(("@revoked " if revoked else "") + token + " " + key)
+            except ValueError:
+                continue
+    return known
+
+
+class DirectSSHHosts:
+    def __init__(self, pins, user_hosts=None, *, local_addresses=()):
+        self.pins = {endpoint: canonical_host_key(key) for endpoint, key in pins.items()}
+        self.user_hosts = user_hosts
+        self.local_addresses = frozenset(local_addresses)
+        self.loopback_keys = {
+            key for (address, _), key in self.pins.items() if ipaddress.ip_address(address).is_loopback
+        }
+
+    def is_local(self, binding):
+        return (
+            binding.address in self.local_addresses
+            or ipaddress.ip_address(binding.address).is_loopback
+            or canonical_host_key(binding.host_public_key) in self.loopback_keys
+        )
+
+    def allows_account(self, binding):
+        if not self.is_local(binding):
+            return True
+        try:
+            return pwd.getpwnam(binding.username).pw_uid != os.geteuid()
+        except KeyError:
+            return False
+
+    def get(self, endpoint):
+        if key := self.pins.get(endpoint):
+            return key
+        if self.user_hosts is None:
+            return None
+        address, port = endpoint
+        try:
+            if ipaddress.ip_address(address).is_loopback:
+                return None
+            name = address if port == 22 else f"[{address}]:{port}"
+            if parse_endpoint(name) != endpoint:
+                return None
+        except ValueError:
+            return None
+        # Matching the exact OpenSSH token avoids falling back from a custom port to 22.
+        keys, _, revoked, *_ = self.user_hosts.match(name, "", None)
+        candidates = {canonical_host_key(key.export_public_key()) for key in keys if key not in revoked}
+        return next(iter(candidates)) if len(candidates) == 1 else None

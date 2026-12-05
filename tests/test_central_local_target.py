@@ -5,11 +5,13 @@ import hashlib
 import hmac
 import json
 from os import geteuid
+import os
 import pwd
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic, time
 import unittest
+from unittest.mock import patch
 from uuid import uuid4
 
 import httpx
@@ -19,7 +21,10 @@ from websockets.asyncio.server import unix_serve
 from codex_rc.auth import Auth
 from codex_rc.central.config import CentralConfig, LocalTargetConfig
 from codex_rc.central.repository import CentralRepository
+from codex_rc.central.registry import TargetRegistry
+from codex_rc.central.ssh_connector import ApprovedSSHBinding
 from codex_rc.central.web import COOKIE, create_central_app
+from codex_rc.domain import Conflict
 from codex_rc.preferences import Preferences
 from test_central_catalog import FakeWire, T
 
@@ -42,9 +47,14 @@ class LocalTargetTests(unittest.IsolatedAsyncioTestCase):
         socket = root / "fixture.sock"
         repo = PreviousCentralRepository(database)
         self.repo = repo
-        self.admin = repo.bootstrap_admin("fixture-platform-admin", "hash")
-        self.owner = repo.create_user("fixture-local-owner", "hash")
+        self.owner = repo.bootstrap_admin("fixture-local-owner", "hash")
+        self.viewer = repo.create_user("fixture-remote-user", "hash")
+        with repo.db(write=True) as db:
+            self.admin = repo.user_view(repo.insert_user(db, "fixture-other-admin", "hash", "admin"))
         host_key = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
+        known_hosts = root / "known_hosts"
+        known_hosts.write_text(f"192.0.2.2 {host_key}")
+        known_hosts.chmod(0o600)
         self.app = create_central_app(
             CentralConfig(
                 database,
@@ -54,8 +64,9 @@ class LocalTargetTests(unittest.IsolatedAsyncioTestCase):
                 root,
                 root,
                 local_target=LocalTargetConfig(self.owner["id"], socket, legacy_db=self.seed_auth(legacy)),
-                ssh_hosts={("127.0.0.1", 22): host_key, ("192.0.2.2", 22): host_key},
+                ssh_hosts={("127.0.0.1", 22): host_key},
                 ssh_direct_only=True,
+                ssh_user_known_hosts=known_hosts,
             )
         )
         self.runtime = self.app.state.connections
@@ -68,7 +79,7 @@ class LocalTargetTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(server.close)
         self.addAsyncCleanup(self.runtime.close)
         self.a, device = self.client(self.owner)
-        self.b, _ = self.client(self.admin)
+        self.b, _ = self.client(self.viewer)
         self.legacy_id = str(uuid4())
         with self.legacy_auth.db() as db:
             db.execute(
@@ -255,3 +266,36 @@ class LocalTargetTests(unittest.IsolatedAsyncioTestCase):
             {row["id"] for row in (await self.a.get("/api/v2/targets")).json()["items"]},
             {local, response.json()["targetId"]},
         )
+
+    async def test_local_requires_the_bound_admin_role_even_for_an_existing_target(self):
+        target = await self.connected()
+        admin, _ = self.client(self.admin)
+        self.assertFalse((await admin.get("/api/v2/enrollment-policy")).json()["localAvailable"])
+        with self.repo.db(write=True) as db:
+            db.execute("UPDATE users SET platform_role='user' WHERE id=?", (self.owner["id"],))
+        self.assertFalse((await self.a.get("/api/v2/auth/session")).json()["canUseLocal"])
+        self.assertFalse((await self.a.get("/api/v2/enrollment-policy")).json()["localAvailable"])
+        self.assertEqual((await self.a.get("/api/v2/targets")).json()["items"], [])
+        base = f"/api/v2/targets/{target}"
+        self.assertEqual((await self.a.get(base)).status_code, 404)
+        self.assertEqual((await self.a.get(base + "/threads")).status_code, 404)
+        self.assertEqual(
+            (
+                await self.a.post("/api/v2/local-target/connect", json={"operationId": str(uuid4())})
+            ).status_code,
+            404,
+        )
+
+    async def test_local_disabled_does_not_grant_ssh_access_to_the_service_account(self):
+        with patch.dict(os.environ, {"CODEX_RC_LOCAL_ENABLED": "0"}, clear=True):
+            self.assertIsNone(LocalTargetConfig.from_env())
+        direct_hosts = self.runtime.registry.direct_hosts
+        registry = TargetRegistry(self.repo, direct_hosts=direct_hosts)
+        identity = self.app.state.auth.identity(self.b.cookies.get(COOKIE))
+        linux_user = pwd.getpwuid(geteuid()).pw_name
+        endpoint = ("127.0.0.1", 22)
+        binding = ApprovedSSHBinding(
+            *endpoint, linux_user, f"/home/{linux_user}/fixture.sock", direct_hosts.get(endpoint)
+        )
+        with self.assertRaises(Conflict):
+            registry.check_enrollment(identity, binding)

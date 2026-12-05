@@ -1,6 +1,8 @@
 """Self-service uses only deployment-pinned SSH and mock Codex servers."""
 
 import asyncio
+from base64 import b64encode
+import hmac
 import json
 import tempfile
 import unittest
@@ -19,13 +21,45 @@ from codex_rc.central.ssh_credentials import temporary_credential
 from codex_rc.central.vault import initialize_vault_key, CredentialVault, VaultUnavailable
 from codex_rc.central.repository import CentralRepository
 from codex_rc.central.registry import TargetRegistry
-from codex_rc.central.trusted_hosts import load_trusted_hosts
+from codex_rc.central.trusted_hosts import (
+    DirectSSHHosts,
+    canonical_host_key,
+    load_trusted_hosts,
+    load_user_known_hosts,
+)
 from codex_rc.central.web import COOKIE, create_central_app
 from codex_rc.transport import TransportFailure
 from test_central_catalog import FakeWire
 
 
 class TrustedHostsTests(unittest.TestCase):
+    def test_user_known_hosts_support_exact_and_hashed_pins_without_wildcard_grants(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "known_hosts"
+            key = canonical_host_key(asyncssh.generate_private_key("ssh-ed25519").export_public_key())
+            other = canonical_host_key(asyncssh.generate_private_key("ssh-ed25519").export_public_key())
+            salt = b"s" * 20
+            digest = hmac.digest(salt, b"[192.0.2.10]:2222", "sha1")
+            hashed = f"|1|{b64encode(salt).decode()}|{b64encode(digest).decode()}"
+            path.write_text(
+                f"{hashed} {key}\n192.0.2.11 {key}\n127.0.0.1 {other}\n"
+                f"192.0.2.12 {key}\n@revoked 192.0.2.12 {key}\n192.0.2.* {key}\n"
+                f"192.0.2.13 {key}\n192.0.2.13 {other}\n"
+            )
+            path.chmod(0o600)
+            pins = DirectSSHHosts({("127.0.0.1", 22): key}, load_user_known_hosts(path))
+            self.assertEqual(pins.get(("127.0.0.1", 22)), key)
+            self.assertEqual(pins.get(("192.0.2.10", 2222)), key)
+            self.assertEqual(pins.get(("192.0.2.11", 22)), key)
+            for endpoint in (
+                ("192.0.2.10", 22),
+                ("192.0.2.11", 2222),
+                ("192.0.2.12", 22),
+                ("192.0.2.13", 22),
+                ("192.0.2.14", 22),
+            ):
+                self.assertIsNone(pins.get(endpoint))
+
     def test_encrypted_private_key_with_bounded_parameters(self):
         encoded = (
             asyncssh.generate_private_key("ssh-ed25519")

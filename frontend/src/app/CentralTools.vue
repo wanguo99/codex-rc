@@ -3,12 +3,12 @@ export type CentralPanel = 'targets' | 'devices' | 'users'
 </script>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import CentralIdentityDialog from '../CentralIdentityDialog.vue'
 import EnvironmentEnrollment from '../EnvironmentEnrollment.vue'
 import EnvironmentConnection from '../EnvironmentConnection.vue'
 import LocalEnvironmentConnection from '../LocalEnvironmentConnection.vue'
-import { ApiError, bindRecentConfirmation, IdentityConfirmationCancelled, request } from '../api'
+import { ApiError, bindRecentConfirmation, IdentityConfirmationCancelled, opaqueId, request } from '../api'
 import type { components } from '../generated-central-api'
 import { useDialogFocus } from '../dialogFocus'
 
@@ -20,6 +20,7 @@ const props = defineProps<{
   admin: boolean
   accountTickets: boolean
   canOffboard: boolean
+  canUseLocal: boolean
   randomPassword: boolean
   verify: (signal: AbortSignal) => Promise<boolean>
 }>()
@@ -31,6 +32,8 @@ const emit = defineEmits<{
   view: [target: string]
 }>()
 const targets = ref<Schema<'TargetView'>[]>([])
+const connectionKind = ref<'local' | 'ssh'>('ssh')
+const visibleTargets = computed(() => targets.value.filter((target) => target.kind === connectionKind.value))
 const devices = ref<Schema<'DeviceView'>[]>([])
 const users = ref<Schema<'UserView'>[]>([])
 const tickets = ref<Schema<'TicketView'>[]>([])
@@ -46,7 +49,7 @@ const pending = ref<{ action: string; resolve: (accepted: boolean) => void } | n
 const lifetime = new AbortController()
 const { dialog, trap } = useDialogFocus()
 let read: AbortController | undefined
-const labels = { targets: '运行环境', devices: '可信设备', users: '用户管理' }
+const labels = { targets: '连接管理', devices: '可信设备', users: '用户管理' }
 const connectionLabels = { online: '已连接', connecting: '验证中', failed: '连接失败', offline: '未连接' }
 const paths = { targets: '/api/v2/targets', devices: '/api/v2/devices', users: '/api/v2/admin/users' }
 
@@ -207,6 +210,12 @@ function environmentChanged() {
   void refresh()
   emit('changed')
 }
+function connectLocal() {
+  void mutate(async () => {
+    await request('/api/v2/local-target/connect', { operationId: opaqueId() })
+    emit('changed')
+  })
+}
 function environmentFailure(value: unknown) {
   if (value instanceof ApiError && value.status === 404) environmentChanged()
   else failure(value)
@@ -215,9 +224,10 @@ function close() {
   if (!busy.value && !pending.value) emit('close')
 }
 watch(
-  () => [props.panel, props.admin],
+  () => [props.panel, props.admin, props.canUseLocal],
   () => {
     targets.value = []
+    connectionKind.value = props.canUseLocal ? 'local' : 'ssh'
     devices.value = []
     users.value = []
     tickets.value = []
@@ -273,9 +283,35 @@ onBeforeUnmount(() => {
           <p v-if="error" class="error" role="alert">{{ error }}</p>
           <p v-if="loading" class="muted" role="status">正在读取…</p>
           <template v-if="panel === 'targets'">
-            <EnvironmentEnrollment @changed="environmentChanged" @fail="environmentFailure" />
-            <p v-if="!loading && !targets.length" class="muted">还没有运行环境</p>
-            <article v-for="target in targets" :key="target.id" class="central-tool-row">
+            <nav v-if="canUseLocal" aria-label="连接类型">
+              <button
+                class="outline"
+                :aria-pressed="connectionKind === 'local'"
+                @click="connectionKind = 'local'"
+              >
+                本机（Local）
+              </button>
+              <button
+                class="outline"
+                :aria-pressed="connectionKind === 'ssh'"
+                @click="connectionKind = 'ssh'"
+              >
+                远程（SSH）
+              </button>
+            </nav>
+            <EnvironmentEnrollment
+              v-if="connectionKind === 'ssh'"
+              @changed="environmentChanged"
+              @fail="environmentFailure"
+            />
+            <div v-else-if="!loading && !visibleTargets.length" class="central-tool-row">
+              <p class="muted">使用当前服务账号接入本机已有的 Codex 会话。</p>
+              <button type="button" class="primary" :disabled="busy" @click="connectLocal">连接本机</button>
+            </div>
+            <p v-if="connectionKind === 'ssh' && !loading && !visibleTargets.length" class="muted">
+              还没有远程环境
+            </p>
+            <article v-for="target in visibleTargets" :key="target.id" class="central-tool-row">
               <div>
                 <strong>{{ target.label }}</strong>
                 <p class="muted small">

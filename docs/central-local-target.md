@@ -1,8 +1,6 @@
 # Central 统一工作台的本机运行环境
 
-Central 是统一的登录、会话和运行环境入口。「运行环境 → 添加运行环境」中的「本机（Local）」使用服务进程的 Linux 身份打开固定的 Codex Unix Socket。「远程（SSH）」继续按已核准的主机身份及目标账号连接。两者共用 Central 目标 ID、设备授权、WebSocket 事件、会话审批、通知和审计。浏览器提交本机连接时只发送操作 ID。
-
-获授权账号也可以直接点工作台工具栏的「本机（Local）」。按钮连接本机或打开已连接的本机目录。“运行环境”面板显示连接进度和错误。打开本机目录后，可以搜索原会话名称或 Thread ID。
+Central 工作台的侧栏提供「连接管理」。普通用户管理自己的「远程（SSH）」环境。启用本机支持后，配置绑定的管理员还可以打开「本机（Local）」，查看连接状态、连接本机并查看会话。两种连接共用 Central 的目标 ID、设备授权、WebSocket 事件、审批和审计。
 
 ## 启用本机接入
 
@@ -12,6 +10,7 @@ Central 是统一的登录、会话和运行环境入口。「运行环境 → �
 mode = "central"
 config_dir = "./central"
 port = 7002
+local_enabled = true
 local_owner_user_id = "<Central Web 用户 UUID>"
 local_socket = "<当前服务 Linux 账号的绝对 Socket 路径>"
 # 合并部署迁移时填写旧 Local SQLite 路径。
@@ -20,15 +19,15 @@ local_socket = "<当前服务 Linux 账号的绝对 Socket 路径>"
 # local_thread_allowlist = ["<允许的原始 threadId>"]
 ```
 
-继续沿用原来的 TLS、监听地址和 HTTPS 来源配置。对现有 combined 部署，Web 用户 UUID 应采用旧组合配置里的 `local_owner_user_id`。启用本机配置时，Central 数据库升级到 v19。程序会校验 Unix Socket 文件和连接对端的 Linux UID。切换配置后，由绑定的网页账号主动点击「添加并连接本机」。有有效 Web 登录时，已连接的本机环境可持续监控事件。RC 服务重启或 Socket 断线后，可点「连接本机」恢复。移除操作只撤销 RC 的目标和工作台数据。
+继续沿用原来的 TLS、监听地址和 HTTPS 来源配置。网页用户 UUID 须对应获准的 Central 管理员。旧配置只有所有者和 Socket 时视为已启用本机支持。设置 `local_enabled = false` 可关闭本机支持。启用本机配置时，Central 数据库升级到 v19。程序会校验 Unix Socket 文件和连接对端的 Linux UID。切换后，由该管理员在「连接管理 → 本机（Local）」点击「连接本机」。有有效 Web 登录时，已连接的本机环境可持续监控事件。RC 服务重启或 Socket 断线后，可在同一处恢复连接。移除操作只撤销 RC 的目标和工作台数据。
 
 已有已核准 SSH 绑定需要先配备可信所有权清单。本机预留项必须匹配该网页账号、工作区、当前 Linux 账号和 Socket。已有 SSH 记录指向同一 Socket 时，先核对重复绑定。未核准的申请继续等待原有核准流程。
 
 ## SSH 自助接入
 
-将 `ssh_direct_only` 设为 `true` 并通过 `ssh_known_hosts` 指定可信主机公钥。用户在「运行环境」填入地址、端口、Linux 用户和密码或私钥。服务校验主机公钥、SSH 账号和 Codex Socket 后直接登记并连接，无需逐个审批。历史申请可以用原信息填写连接表单。
+将 `ssh_direct_only` 设为 `true` 后，启动时自动使用系统 Ed25519 主机公钥核验 `127.0.0.1:22`。其他地址和端口从运行服务的 Linux 账号的 `~/.ssh/known_hosts` 读取。支持明确的 IP 记录及 OpenSSH 哈希记录。已有的 `ssh_known_hosts` 可作为可选的额外配置文件。个人文件变化在重新载入服务后生效。
 
-同时启用 Local 时，可信主机文件须包含本机回环 SSH 主机密钥，用于识别同主机别名。运行服务的 Linux 账号使用「本机（Local）」。本机的其他 Linux 账号可以通过 SSH 验证后接入。已有独立所有权清单的部署继续执行该清单的归属检查。
+用户在「连接管理 → 远程（SSH）」填入地址、端口、Linux 用户和密码或私钥。服务确认主机公钥、SSH 账号和 Codex Socket 后直接登记。回环和使用同一本机公钥的地址会核对 Linux UID，服务账号的会话只通过管理员本机授权开放。已有独立所有权清单的部署还会执行清单的归属检查。
 
 ## 旧 Local 数据迁移
 
