@@ -1499,30 +1499,35 @@ function executeShortcut(id: QuickActionId) {
   }
 }
 const statusThread = computed(() => commands.control.value?.thread ?? current.value?.thread)
-const resumeCandidate = computed(() => {
+const sessionEntry = computed(() => {
   const row = current.value
-  return row &&
-    row.loaded === false &&
-    lifecycleCurrent(row) &&
-    lifecycleEligible(row.thread, 'resume', archived.value)
-    ? row
-    : null
+  if (!row || archived.value || !lifecycleCurrent(row)) return null
+  if (row.loaded === true && commands.control.value?.thread.attached === false)
+    return { row, action: 'attach' as const }
+  if (row.loaded === false && lifecycleEligible(row.thread, 'resume', false))
+    return { row, action: 'resume' as const }
+  return null
 })
 const lifecyclePending = computed(() => (selected.value ? lifecycle.pendingFor(selected.value) : []))
 watch([selected, archived], () => {
   lifecycleError.value = ''
 })
-async function resumeSession() {
-  const candidate = resumeCandidate.value
-  if (!candidate || lifecycleBusy.value || lifecyclePending.value.length) return
+async function enterSession() {
+  const entry = sessionEntry.value
+  if (!entry || lifecycleBusy.value || lifecyclePending.value.length) return
+  const { row, action } = entry
   lifecycleError.value = ''
-  const current = () => !archived.value && sameSelection(candidate) && lifecycleCurrent(candidate)
-  const eligible = () => !!resumeCandidate.value && rowKey(resumeCandidate.value) === rowKey(candidate)
+  const current = () => sameSelection(row) && lifecycleCurrent(row)
+  const eligible = () => {
+    const latest = sessionEntry.value
+    return !!latest && latest.action === action && rowKey(latest.row) === rowKey(row)
+  }
   try {
-    const result = await lifecycle.submit({ kind: 'resume', scope: candidate }, current, eligible)
-    if (result) openLifecycleResult(candidate, result, candidate.threadId)
+    const result = await lifecycle.submit({ kind: 'resume', scope: row }, current, eligible)
+    if (result && action === 'attach') await commands.refresh(true)
+    else if (result) openLifecycleResult(row, result, row.threadId)
   } catch (e) {
-    if (sameSelection(candidate)) lifecycleError.value = (e as Error).message
+    if (sameSelection(row)) lifecycleError.value = (e as Error).message
   } finally {
     schedule()
   }
@@ -2599,14 +2604,14 @@ onBeforeUnmount(() => {
           class="transcript-status"
           :started-at="statusThread.activeTurnStartedAt"
         />
-        <div v-if="resumeCandidate || lifecyclePending.length || lifecycleError" class="reader-lifecycle">
+        <div v-if="sessionEntry || lifecyclePending.length || lifecycleError" class="reader-lifecycle">
           <button
-            v-if="resumeCandidate"
+            v-if="sessionEntry"
             class="outline"
             :disabled="lifecycleBusy || batchBusy || !!lifecyclePending.length"
-            @click="resumeSession"
+            @click="enterSession"
           >
-            恢复会话
+            {{ sessionEntry.action === 'attach' ? '接入会话' : '恢复会话' }}
           </button>
           <div v-if="lifecyclePending.length" role="status" class="muted small">
             操作结果待核对
@@ -2735,7 +2740,9 @@ onBeforeUnmount(() => {
           :quota-stale="quota.stale"
           :fields="appearance.statusFields"
           :connected="currentRowScope(selected)"
-          :can-open-settings="!!commands.control.value?.settingsPermitted"
+          :can-open-settings="
+            !!commands.control.value?.settingsPermitted && commands.control.value.thread.attached
+          "
           @settings="settingsRef = selected"
         />
       </template>

@@ -582,6 +582,14 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         def op(**values):
             return {"connectionEpoch": epoch, "operationId": str(uuid4()), **values}
 
+        catalog = (await self.a.get(f"/api/v2/targets/{target}/threads")).json()
+        self.assertIn(T, catalog["loadedIds"])
+        preview = (await self.a.get(base + "/control")).json()["thread"]
+        self.assertFalse(preview["attached"])
+        profiles = await self.a.get(base + "/permission-profiles")
+        self.assertEqual(profiles.status_code, 409)
+        self.assertEqual(profiles.json()["detail"], "请先接入此会话。")
+        self.assertFalse(any(method == "thread/resume" for method, _ in self.wires["alpha"].calls))
         body = op()
         self.assertEqual((await self.b.post(base + "/resume", json=body)).status_code, 404)
         outdated = await self.a.post(base + "/resume", json={**body, "connectionEpoch": "stale"})

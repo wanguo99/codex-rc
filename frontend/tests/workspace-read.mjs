@@ -698,26 +698,28 @@ try {
         }
         surfaceCreated({ target, thread, record })
         json = record
-      } else if (path.endsWith('/threads/older-id/resume') && req.method() === 'POST') {
+      } else if (path.endsWith('/resume') && req.method() === 'POST') {
         const target = mode === 'local' ? 'local' : path.split('/')[4]
-        assert.equal(target, mode === 'local' ? 'local' : 'west')
+        const thread = [a2, older].find((row) => path.endsWith('/threads/' + row.id + '/resume'))
+        assert.ok(thread)
+        assert.equal(target, mode === 'local' ? 'local' : thread === a2 ? 'east' : 'west')
         const body = req.postDataJSON()
         assert.deepEqual(body, { connectionEpoch: epochOf(target), operationId: body.operationId })
         lifecycleWrites.push({ path, body })
-        older.status = 'idle'
-        older.attached = true
-        older.canSend = true
-        if (mode === 'local') state.threads = [...state.threads, older]
+        thread.status = 'idle'
+        thread.attached = true
+        thread.canSend = true
+        if (mode === 'local') state.threads = [...state.threads, thread]
         json = {
           accepted: true,
           targetId: target,
-          threadId: older.id,
-          resourceId: older.id,
+          threadId: thread.id,
+          resourceId: thread.id,
           operationId: body.operationId,
           action: 'resume',
           state: 'confirmed',
           reviewed: false,
-          thread: older,
+          thread,
         }
         commandRecords.push(json)
       } else if (path.endsWith('/models')) {
@@ -877,10 +879,9 @@ try {
         json = {
           targetId: target,
           epoch: versions[target].epoch,
-          thread:
-            id === older.id
-              ? older
-              : (generatedRows(target).find((thread) => thread.id === id) ?? (target === 'east' ? a : b)),
+          thread: [older, ...(target === 'east' ? [a, a2] : [b]), ...generatedRows(target)].find(
+            (thread) => thread.id === id,
+          ),
         }
       } else if (mode === 'central' && path.endsWith('/operation-history')) {
         const target = path.split('/')[4]
@@ -2364,6 +2365,22 @@ try {
     await recovery.waitFor()
     interruptRead = false
     await recovery.waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: '关闭批量管理', exact: true }).click()
+    a2.attached = a2.canSend = false
+    await sessionRow('辅助项目').locator('.thread-row').click()
+    const attach = page.getByRole('button', { name: '接入会话', exact: true })
+    await attach.waitFor()
+    assert.equal(await page.getByRole('button', { name: '恢复会话', exact: true }).count(), 0)
+    const modelOptions = status.getByRole('button', { name: '模型与权限', exact: true })
+    assert.equal(await modelOptions.isEnabled(), false)
+    assert.equal(lifecycleWrites.length, 10)
+    await attach.click()
+    await attach.waitFor({ state: 'detached' })
+    assert.equal(lifecycleWrites.length, 11)
+    assert.equal(lifecycleWrites.at(-1).path, api + '/targets/east/threads/' + a2.id + '/resume')
+    await modelOptions.click()
+    await page.getByRole('dialog', { name: '模型与权限设置' }).waitFor()
+    await page.getByRole('button', { name: '关闭模型与权限设置', exact: true }).click()
     await accountMenu.click()
     await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
