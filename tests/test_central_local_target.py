@@ -14,6 +14,8 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
+from codex_rc.passwords import hash_password
+
 import httpx
 import asyncssh
 from websockets.asyncio.server import unix_serve
@@ -138,6 +140,44 @@ class LocalTargetTests(unittest.IsolatedAsyncioTestCase):
             while not self.runtime.active[ident].online:
                 await asyncio.sleep(0.01)
         return ident
+
+    async def test_login_restores_only_existing_verified_local_owner_target(self):
+        with self.repo.db(write=True) as db:
+            encoded = hash_password("synthetic-login-password")
+            db.execute(
+                "UPDATE users SET password_hash=? WHERE id IN (?,?)",
+                (encoded, self.owner["id"], self.viewer["id"]),
+            )
+        async with httpx.AsyncClient(
+            base_url=ORIGIN,
+            transport=httpx.ASGITransport(app=self.app),
+            headers={"origin": ORIGIN},
+        ) as login:
+
+            async def sign_in(user):
+                result = await login.post(
+                    "/api/v2/auth/login",
+                    json={"username": user["username"], "password": "synthetic-login-password"},
+                )
+                self.assertEqual(result.status_code, 200, result.text)
+
+            await sign_in(self.owner)
+            self.assertFalse(self.wires, "Login must not claim a local target never connected by the owner")
+            target = await self.connected()
+            await self.runtime.stop(target)
+            await sign_in(self.viewer)
+            self.assertFalse(self.runtime.active)
+            await sign_in(self.owner)
+            async with asyncio.timeout(3):
+                while not (self.runtime.active.get(target) and self.runtime.active[target].online):
+                    await asyncio.sleep(0.01)
+            self.assertEqual(len(self.wires), 2)
+            self.assertEqual(
+                (await login.get(f"/api/v2/targets/{target}")).json()["connectionState"], "online"
+            )
+            self.assertEqual((await login.post("/api/v2/local-target/disconnect", json={})).status_code, 200)
+            await login.get("/api/v2/auth/session")
+            self.assertFalse(self.runtime.active)
 
     async def test_local_access_and_migration_keep_central_scope(self):
         self.assertTrue((await self.a.get("/api/v2/enrollment-policy")).json()["localAvailable"])

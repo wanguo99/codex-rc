@@ -344,6 +344,17 @@ def create_central_app(
             ),
         }
 
+    def restore_saved_environments(token):
+        # Connection tasks are scheduled only after successful, recent Web
+        # authentication. First-login password changes must finish first.
+        try:
+            identity = auth.identity(token)
+            if identity and not auth.requires_password_change(identity):
+                connections.restore_after_login(identity, config.database.parent)
+        except (PermissionError, KeyError, Conflict, sqlite3.Error):
+            # Connection recovery is best-effort, not part of Web authentication.
+            pass
+
     @app.post("/api/v2/auth/login", response_model=AuthResponse)
     async def login(body: LoginBody, request: Request):
         token = await auth.login(
@@ -360,6 +371,7 @@ def create_central_app(
                 repo.revoke(old.user_id, old.device_id)
             except KeyError:
                 pass
+        restore_saved_environments(token)
         res = JSONResponse({"authenticated": True})
         res.set_cookie(
             COOKIE,
@@ -385,6 +397,7 @@ def create_central_app(
             request.client.host if request.client else "local",
             bootstrap_allowed=trusted_bootstrap_listener(request, config),
         )
+        restore_saved_environments(token)
         response = JSONResponse({"authenticated": True})
         response.set_cookie(
             COOKIE,

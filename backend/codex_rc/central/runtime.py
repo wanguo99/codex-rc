@@ -1,11 +1,13 @@
-"""One manually opened, pinned SSH transport per owner-bound Codex environment."""
+"""One pinned transport per owner-bound, authorized Codex environment."""
 
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic, time
+from uuid import uuid4
 
 from ..domain import Conflict
 from ..rpc import AppServer, RpcError
@@ -15,7 +17,7 @@ from ..queue import NativeQueue
 from ..history_search import HistorySearch
 from ..transport import LocalUnixTransport, TransportFailure
 from .registry import TargetRegistry
-from .vault import CredentialVault, PreparedPassword
+from .vault import CredentialVault, PreparedPassword, VaultUnavailable, read_vault_key
 from .repository import CentralIdentity
 from .ssh_connector import SSHAppServerTransport
 from .ssh_credentials import temporary_credential
@@ -131,6 +133,64 @@ class TargetConnections:
             if not row["manageable"]:
                 row["lastVerifiedAt"] = None
         return rows
+
+    def restore_after_login(self, owner, directory: Path):
+        """One bounded pass after fresh Web authentication, never on GET/refresh.
+
+        Only existing, previously verified owner bindings can be restored. The
+        regular transport startup rechecks the current device, target, pin and
+        credential generation, and its asynchronous verification remains the
+        authority for publishing the target's catalog.
+        """
+        repo = self.registry.repo
+        try:
+            with repo.db() as db:
+                self.registry.require_active(db, owner, recent=True)
+            targets = self.target_views(owner)
+        except (PermissionError, KeyError, Conflict, sqlite3.Error):
+            return
+        for row in targets:
+            target = row["id"]
+            verified = row["lastVerifiedAt"]
+            if not row["manageable"] or verified is None or target in self.active:
+                continue
+            # Keep login work bounded by the same capacity as interactive
+            # connections; never displace an existing transport.
+            if (
+                len(self.active) + len(self.enrolling) >= 32
+                or sum(entry.owner.user_id == owner.user_id for entry in self.active.values())
+                + sum(user == owner.user_id for user, _ in self.enrolling.values())
+                >= 4
+            ):
+                break
+            try:
+                if row["kind"] == "local":
+                    self.start(owner, target, str(uuid4()), None, local=True)
+                    continue
+                with repo.db() as db:
+                    self.registry.require_active(db, owner, recent=True)
+                    self.registry.owned_ssh(db, owner, target)
+                    saved = CredentialVault.password_info(db, target)
+                    key = db.execute(
+                        """SELECT revision FROM target_credentials
+                        WHERE target_id=? AND kind='dedicated' AND updated_at<=?""",
+                        (target, verified),
+                    ).fetchone()
+                if not saved and not key:
+                    continue
+                vault = CredentialVault(self.registry, read_vault_key(directory))
+                if saved:
+                    revision = saved["revision"]
+                    credential = vault.load_password(owner, target, revision)
+                    self.start(owner, target, str(uuid4()), credential, password_revision=revision)
+                else:
+                    revision = key["revision"]
+                    credential = vault.load_for_connection(owner, target, revision)
+                    self.start(owner, target, str(uuid4()), credential, key_revision=revision)
+            except (Conflict, ConnectionLimit, KeyError, PermissionError, VaultUnavailable, sqlite3.Error):
+                # An unavailable credential or target must not fail login, open
+                # a confirmation dialog, or retry with another credential.
+                continue
 
     def start(
         self,
