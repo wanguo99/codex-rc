@@ -1,6 +1,7 @@
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
+from codex_rc.rpc import RpcError
 from codex_rc.sessions import SessionManager, ThreadState, Conflict
 from codex_rc.lifecycle import Lifecycle
 from codex_rc.usage import Usage
@@ -107,6 +108,37 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
 
         self.m.rpc.call.side_effect = call
         self.service = Usage(self.m)
+
+    async def test_workspace_identity_reads_the_active_managed_session(self):
+        selected = {
+            "sessionId": "active",
+            "isActive": True,
+            "userId": "fixture-user",
+            "selectedWorkspaceAccountId": "fixture-workspace",
+        }
+        read = {"account": {"type": "chatgpt"}, "userId": "fixture-user"}
+        sessions = {"activeSessionId": "active", "sessions": [selected]}
+        self.m.rpc.call.side_effect = [read, sessions]
+        self.assertEqual(await self.service.account_identity(), ("fixture-user", "fixture-workspace"))
+        self.m.rpc.call.assert_awaited_with(
+            "accountSession/list", {"refreshWorkspaceMetadata": False}, timeout=3
+        )
+        for account_list in (
+            {**sessions, "activeSessionId": "different"},
+            {**sessions, "sessions": [{**selected, "userId": "different"}]},
+            {**sessions, "sessions": [{**selected, "selectedWorkspaceAccountId": None}]},
+            {**sessions, "sessions": [selected, {**selected, "sessionId": "ambiguous"}]},
+            RpcError(-32601, "Unsupported"),
+        ):
+            with self.subTest(account_list=account_list):
+                self.service.cache.clear()
+                self.m.rpc.call.side_effect = [read, account_list]
+                self.assertIsNone(await self.service.account_identity())
+
+        self.service.cache.clear()
+        self.m.rpc.call.side_effect = [{"account": {"type": "apiKey"}}]
+        self.assertIsNone(await self.service.account_identity())
+        self.m.rpc.call.assert_awaited_with("account/read", {"refreshToken": False})
 
     async def test_model_validation_and_whitelist(self):
         await self.service.change("fixture", {"model": "model-a", "effort": "medium"})

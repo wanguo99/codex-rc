@@ -54,7 +54,7 @@ export function useScopedPreferences(port: PreferencePort) {
       notices.value[k] = result.writable
         ? ''
         : result.temporary
-          ? '账户不可核验，偏好仅本次连接有效。'
+          ? 'Codex 未返回可核验的账户与工作区信息。置顶、标签和排序仅在本次连接中保留。'
           : '当前设备仅同步查看。'
     } catch (e) {
       if (!active || ctl.signal.aborted) return

@@ -251,22 +251,13 @@ onBeforeUnmount(() => {
     :prompt-library="auth.promptLibraryAccess ? promptLibrary : undefined"
     @expired="expired"
     :can-devices="mode === 'local' && canDevices"
+    :can-manage-connections="mode === 'central'"
     :shell-modal="!!accountPanel || !!centralPanel"
     :switch-mode="switchMode"
     @devices="openDevices"
+    @connections="centralPanel = 'targets'"
   >
     <template #account="{ variant, expanded }">
-      <button
-        v-if="mode === 'central'"
-        type="button"
-        class="outline environment-trigger"
-        :class="{ 'environment-trigger-rail': variant === 'rail' }"
-        aria-label="连接管理"
-        title="连接管理"
-        @click="centralPanel = 'targets'"
-      >
-        {{ variant === 'header' || expanded ? '连接管理' : '连接' }}
-      </button>
       <AccountMenu
         v-if="account"
         :name="account.name"
@@ -460,12 +451,3 @@ onBeforeUnmount(() => {
     @expired="expired"
   />
 </template>
-
-<style scoped>
-.environment-trigger-rail {
-  color: #edf2fa;
-  border-color: #ffffff44;
-  background: transparent;
-  padding-inline: 5px;
-}
-</style>

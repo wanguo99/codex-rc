@@ -234,21 +234,44 @@ class Usage:
 
     async def account_identity(self):
         async def fetch():
-            result = await self.manager.ensure_connected().call("account/read", {"refreshToken": False})
+            rpc = self.manager.ensure_connected()
+            result = await rpc.call("account/read", {"refreshToken": False})
             account = result.get("account") or {}
-            user = result.get("userId")
-            workspace = (result.get("workspaceRouting") or {}).get("chatgptAccountId")
-            if (
-                account.get("type") == "chatgpt"
-                and isinstance(user, str)
-                and user
-                and isinstance(workspace, str)
-                and workspace
-            ):
+            if account.get("type") != "chatgpt":
+                return None
+            user = self.identity_field(result.get("userId"))
+            workspace = self.identity_field((result.get("workspaceRouting") or {}).get("chatgptAccountId"))
+            if user and workspace:
                 return user, workspace
-            return None
+            return await self.active_managed_identity(rpc, user, workspace)
 
         return await self.cached("private-account-identity", fetch, ttl=30)
+
+    @staticmethod
+    def identity_field(value):
+        return value if isinstance(value, str) and value.strip() else None
+
+    async def active_managed_identity(self, rpc, user, workspace):
+        # The managed-session API can identify the selected workspace without
+        # refreshing workspace memberships or selecting a different account.
+        try:
+            result = await rpc.call("accountSession/list", {"refreshWorkspaceMetadata": False}, timeout=3)
+        except (RpcError, TimeoutError):
+            return None
+        active_id = self.identity_field(result.get("activeSessionId"))
+        sessions = result.get("sessions")
+        if not active_id or not isinstance(sessions, list):
+            return None
+        active = [s for s in sessions if isinstance(s, dict) and s.get("isActive") is True]
+        if len(active) != 1 or active[0].get("sessionId") != active_id:
+            return None
+        active_user = self.identity_field(active[0].get("userId"))
+        active_workspace = self.identity_field(active[0].get("selectedWorkspaceAccountId"))
+        if not active_user or not active_workspace:
+            return None
+        if (user and active_user != user) or (workspace and active_workspace != workspace):
+            return None
+        return active_user, active_workspace
 
     async def account_scope(self):
         identity = await self.account_identity()

@@ -8,6 +8,7 @@ import { engine, launchFixtureBrowser } from './fixture-browser.mjs'
 import axe from 'axe-core'
 import { assertStableLongDraft } from './composer-geometry.mjs'
 const localOnly = process.argv.includes('--local')
+const localSettingsLabel = localOnly ? '设置' : '界面设置'
 assert.ok(
   localOnly || process.env.CODEX_RC_LEGACY_DIST,
   'Set CODEX_RC_LEGACY_DIST to the archived original workspace build',
@@ -1168,8 +1169,8 @@ try {
   await automaticPopup.locator('.interaction-banner').getByText('命令执行审批', { exact: true }).waitFor()
   await automaticPopup.getByTitle('关闭快捷处理').click()
   await automaticPopup.waitFor({ state: 'detached' })
-  await page.getByRole('button', { name: '界面设置' }).click()
-  const interactionSettings = page.getByRole('dialog', { name: '界面设置' })
+  await page.getByRole('button', { name: localSettingsLabel, exact: true }).click()
+  const interactionSettings = page.getByRole('dialog', { name: localSettingsLabel, exact: true })
   await interactionSettings.getByLabel('待处理交互', { exact: true }).selectOption({ label: '在会话内处理' })
   await interactionSettings.getByRole('button', { name: '保存设置' }).click()
   assert.equal(
@@ -1938,12 +1939,12 @@ try {
   await auditAccessibility('folder hierarchy')
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-groups-desktop.png' })
-  await page.getByRole('button', { name: '界面设置' }).click()
-  const groupAppearance = page.getByRole('dialog', { name: '界面设置' })
+  await page.getByRole('button', { name: localSettingsLabel, exact: true }).click()
+  const groupAppearance = page.getByRole('dialog', { name: localSettingsLabel, exact: true })
   await groupAppearance.locator('select').first().selectOption('dark')
   await groupAppearance.getByRole('button', { name: '保存设置' }).click()
   await auditAccessibility('folder hierarchy dark')
-  await page.getByRole('button', { name: '界面设置' }).click()
+  await page.getByRole('button', { name: localSettingsLabel, exact: true }).click()
   await groupAppearance.locator('select').first().selectOption('system')
   await groupAppearance.getByRole('button', { name: '保存设置' }).click()
   await page.setViewportSize({ width: 320, height: 844 })
@@ -2118,7 +2119,7 @@ try {
     assert.ok((await approval.locator('.request-code').innerText()).endsWith('# context-end'))
     assert.ok((await network.locator('.request-code').innerText()).includes('example.invalid'))
     assert.equal(await dialog.locator('.request-card .error').count(), 0)
-    await page.getByRole('button', { name: '界面设置' }).click()
+    await page.getByRole('button', { name: localSettingsLabel, exact: true }).click()
     await interactionSettings
       .getByLabel('待处理交互', { exact: true })
       .selectOption({ label: '独立交互区（默认）' })
@@ -2173,7 +2174,7 @@ try {
     resolvePending()
     await dialog.waitFor({ state: 'detached' })
     assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
-    await page.getByRole('button', { name: '界面设置' }).click()
+    await page.getByRole('button', { name: localSettingsLabel, exact: true }).click()
     await interactionSettings
       .getByLabel('待处理交互', { exact: true })
       .selectOption({ label: '在会话内处理' })
@@ -2694,8 +2695,8 @@ try {
     () => !!document.querySelector('[data-thread-id="one"] .tag-dot-item[title="原隐藏"]'),
   )
 
-  await page.getByRole('button', { name: '界面设置' }).click()
-  const appearance = page.getByRole('dialog', { name: '界面设置' })
+  await page.getByRole('button', { name: localSettingsLabel, exact: true }).click()
+  const appearance = page.getByRole('dialog', { name: localSettingsLabel, exact: true })
   await appearance.locator('select').first().selectOption('dark')
   await appearance.getByRole('button', { name: '保存设置' }).click()
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark')
@@ -3184,12 +3185,12 @@ try {
   await page.getByText(/^Long fixture 0/).waitFor()
   await page.getByRole('button', { name: '↓ 最新消息' }).click()
   await assertLatest()
-  await page.getByRole('button', { name: '界面设置' }).click()
+  await page.getByRole('button', { name: localSettingsLabel, exact: true }).click()
   await appearance.getByLabel('完整渲染已加载消息（辅助阅读）').check()
   await appearance.getByRole('button', { name: '保存设置' }).click()
   await waitRows(181)
   await assertLatest()
-  await page.getByRole('button', { name: '界面设置' }).click()
+  await page.getByRole('button', { name: localSettingsLabel, exact: true }).click()
   await appearance.getByLabel('完整渲染已加载消息（辅助阅读）').uncheck()
   await appearance.getByRole('button', { name: '保存设置' }).click()
   await page.locator('.turn-placeholder').first().waitFor({ state: 'attached' })
@@ -3260,8 +3261,11 @@ try {
   async function chooseMobileInteractionMode(label) {
     await page.locator('.back').click()
     await page.getByRole('button', { name: '展开导航侧栏' }).click()
-    await page.getByRole('dialog', { name: '导航侧栏' }).getByRole('button', { name: '界面设置' }).click()
-    const settings = page.getByRole('dialog', { name: '界面设置' })
+    await page
+      .getByRole('dialog', { name: '导航侧栏' })
+      .getByRole('button', { name: localSettingsLabel, exact: true })
+      .click()
+    const settings = page.getByRole('dialog', { name: localSettingsLabel, exact: true })
     await settings.getByLabel('待处理交互', { exact: true }).selectOption({ label })
     await settings.getByRole('button', { name: '保存设置' }).click()
   }
@@ -3653,7 +3657,7 @@ try {
   const mobileRail = page.getByRole('dialog', { name: '导航侧栏' })
   const railTrigger = page.getByRole('button', { name: '展开导航侧栏' })
   await railTrigger.click()
-  await mobileRail.getByText('界面设置', { exact: true }).waitFor()
+  await mobileRail.getByText(localSettingsLabel, { exact: true }).waitFor()
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-mobile-rail.png' })
   await auditAccessibility('mobile expanded rail')

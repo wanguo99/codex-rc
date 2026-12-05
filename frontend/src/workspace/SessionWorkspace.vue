@@ -63,7 +63,7 @@ import { findMessages, messageKey } from '../messageSearch'
 import OperationHistoryPanel from './OperationHistoryPanel.vue'
 import type { OperationHistoryItem, OperationHistoryQuery } from '../domain/operation'
 import ToolRail, { type RailAction } from '../ToolRail.vue'
-import AppearancePanel from '../AppearancePanel.vue'
+import SettingsDialog from '../SettingsDialog.vue'
 import NotificationPanel from '../NotificationPanel.vue'
 import CentralNotificationPanel from '../CentralNotificationPanel.vue'
 import { collapseKey, directoryId, directoryPath } from '../sessionGroups'
@@ -87,18 +87,21 @@ const props = defineProps<{
   deleteThreads: boolean
   promptLibrary?: PromptLibrary
   canDevices: boolean
+  canManageConnections?: boolean
   shellModal?: boolean
   switchMode?: DeploymentMode
 }>()
-const emit = defineEmits<{ expired: []; devices: [] }>()
+const emit = defineEmits<{ expired: []; devices: []; connections: [] }>()
 defineSlots<{ account(props: { variant: 'rail' | 'header'; expanded: boolean }): unknown }>()
 const { appearance, collapsed, clearDevice: clearAppearance } = useWorkspaceAppearance(props.identity)
-const appearanceOpen = ref(false)
-const notificationsOpen = ref(false)
-const toolsOpen = computed(() => appearanceOpen.value || notificationsOpen.value)
+const settingsOpen = ref(false)
+function closeSettings() {
+  settingsOpen.value = false
+  if (mobile.value) void nextTick(() => listHeader.value?.focusRail())
+}
 function saveWorkspaceAppearance(value: Appearance) {
   appearance.value = value
-  appearanceOpen.value = false
+  closeSettings()
 }
 const narrow = window.matchMedia('(max-width: 760px)')
 const mobile = ref(narrow.matches)
@@ -131,10 +134,10 @@ function toggleRail() {
   else if (mobileRailOpen.value) closeRail()
   else mobileRailOpen.value = true
 }
-function closeRail() {
+function closeRail(restoreFocus = true) {
   if (!mobileRailOpen.value) return
   mobileRailOpen.value = false
-  void nextTick(() => listHeader.value?.focusRail())
+  if (restoreFocus) void nextTick(() => listHeader.value?.focusRail())
 }
 function toggleListSearch() {
   if (listSearchVisible.value) {
@@ -162,7 +165,7 @@ function openNotification(link: SessionLink) {
 }
 defineExpose({ refresh, showEnvironment, openNotification, clearDeviceData })
 function navigate(action: RailAction) {
-  closeRail()
+  closeRail(action !== 'settings')
   switch (action) {
     case 'sessions':
       filter.value = 'all'
@@ -178,14 +181,14 @@ function navigate(action: RailAction) {
     case 'devices':
       emit('devices')
       break
+    case 'connections':
+      emit('connections')
+      break
     case 'operations':
       openOperationHistory()
       break
-    case 'appearance':
-      appearanceOpen.value = true
-      break
-    case 'notifications':
-      notificationsOpen.value = true
+    case 'settings':
+      settingsOpen.value = true
       break
   }
 }
@@ -733,6 +736,18 @@ function currentRow(ref: SessionRef) {
 }
 const selectedEnvironment = computed(
   () => targetFilter.value || (!props.adapter.environmentLabels ? 'local' : ''),
+)
+const preferenceNotices = computed(() =>
+  catalog.value.flatMap((result) => {
+    if (
+      result.kind !== 'ready' ||
+      (selectedEnvironment.value && result.page.target !== selectedEnvironment.value)
+    )
+      return []
+    const key = scopeKey(result.page)
+    const notice = prefs.notices.value[key]
+    return notice ? [{ key, notice, label: label(result.page.target) }] : []
+  }),
 )
 const creationOpen = ref(false)
 const lifecycle = useLifecycle(props.adapter, props.identity, verified)
@@ -2082,7 +2097,7 @@ onBeforeUnmount(() => {
     :mobile="mobile"
     :mobile-chat="mobileChat"
     :mobile-rail-open="mobileRailOpen"
-    :content-inactive="lifecycleModal || toolsOpen || !!editor || shortcutsOpen"
+    :content-inactive="lifecycleModal || settingsOpen || !!editor || shortcutsOpen"
     :style="{
       '--app-height': usableHeight ? usableHeight + 'px' : '100dvh',
       '--app-top': usableTop + 'px',
@@ -2091,7 +2106,7 @@ onBeforeUnmount(() => {
   >
     <template #rail>
       <ToolRail
-        :inert="lifecycleModal || toolsOpen"
+        :inert="lifecycleModal || settingsOpen"
         :expanded="mobile ? mobileRailOpen : appearance.railExpanded"
         :drawer="mobile && mobileRailOpen"
         :mobile="mobile"
@@ -2100,6 +2115,7 @@ onBeforeUnmount(() => {
         :recovering="recovering || (refreshing && !environmentLoaded)"
         :can-create="!!createTargets.length"
         :can-devices="canDevices"
+        :can-manage-connections="canManageConnections"
         :restricted="false"
         :preference-notice="''"
         :attention-active="filter === 'attention'"
@@ -2269,14 +2285,8 @@ onBeforeUnmount(() => {
         <p v-if="loading" role="status">正在加载会话…</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="preferenceError" class="error" role="alert">{{ preferenceError }}</p>
-        <p
-          v-for="(notice, key) in prefs.notices.value"
-          :key="key"
-          v-show="notice"
-          class="muted"
-          role="status"
-        >
-          {{ notice }}
+        <p v-for="item in preferenceNotices" :key="item.key" class="muted" role="status">
+          {{ adapter.environmentLabels ? item.label + ' · ' : '' }}{{ item.notice }}
         </p>
         <p v-if="environmentLoaded && !environments.length">尚未登记运行环境</p>
         <div v-for="env in environments" :key="env.target">
@@ -2789,20 +2799,17 @@ onBeforeUnmount(() => {
         @close="closeInlineInteraction"
       />
     </Teleport>
-    <AppearancePanel
-      v-if="appearanceOpen"
+    <SettingsDialog
+      v-if="settingsOpen"
       :appearance="appearance"
       @save="saveWorkspaceAppearance"
-      @close="appearanceOpen = false"
-    />
-    <template v-if="notificationsOpen">
-      <CentralNotificationPanel
-        v-if="adapter.environmentLabels"
-        :rows="refs"
-        @close="notificationsOpen = false"
-      />
-      <NotificationPanel v-else :threads="refs.map((row) => row.thread)" @close="notificationsOpen = false" />
-    </template>
+      @close="closeSettings"
+    >
+      <template #notifications="{ setBusy }">
+        <CentralNotificationPanel v-if="adapter.environmentLabels" :rows="refs" @busy="setBusy" />
+        <NotificationPanel v-else :threads="refs.map((row) => row.thread)" @busy="setBusy" />
+      </template>
+    </SettingsDialog>
     <OperationHistoryPanel
       v-if="recordContext"
       :targets="operationTargets"

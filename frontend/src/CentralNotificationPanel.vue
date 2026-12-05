@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { useDialogFocus } from './dialogFocus'
-const { dialog, trap } = useDialogFocus()
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { request } from './api'
 import type { components } from './generated-central-api'
 type View = components['schemas']['CentralPushView']
 type Row = { target: string; label: string; thread: { id: string; title: string } }
 const props = defineProps<{ rows: Row[] }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ busy: [boolean] }>()
 const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 const status = ref<View | null>(null),
   paused = ref(false),
@@ -85,57 +83,30 @@ async function disable() {
     busy.value = false
   }
 }
+watch(busy, (value) => emit('busy', value))
 onMounted(refresh)
 </script>
 <template>
-  <div class="modal-scrim" @click.self="!busy && emit('close')">
-    <section
-      class="dialog"
-      ref="dialog"
-      @keydown="trap"
-      role="dialog"
-      aria-modal="true"
-      aria-label="中心通知设置"
-      @keydown.esc="!busy && emit('close')"
-    >
-      <header class="dialog-header">
-        <h2>中心通知设置</h2>
-        <button
-          class="dialog-close icon-btn"
-          aria-label="关闭通知设置"
-          :disabled="busy"
-          @click="emit('close')"
-        >
-          ×
-        </button>
-      </header>
-      <div class="dialog-body notification-settings">
-        <p class="muted">
-          仅向此设备发送通用待处理、任务结束或连接状态，点击后重新核验环境和会话权限。不包含命令、文件或聊天内容。
-        </p>
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <p v-if="!supported" class="muted">当前浏览器不支持 Web Push；手机可能需要先添加到主屏幕。</p>
-        <p v-else-if="status && !status.available" class="muted">
-          中心服务尚未配置 CODEX_RC_CENTRAL_PUSH_CONTACT。
-        </p>
-        <template v-else-if="status?.available">
-          <label><input type="checkbox" v-model="paused" />暂停通知</label>
-          <h3>静音会话</h3>
-          <label v-for="row in props.rows" :key="key(row.target, row.thread.id)"
-            ><input type="checkbox" v-model="muted" :value="key(row.target, row.thread.id)" />{{
-              row.label
-            }}
-            · {{ row.thread.title }}</label
-          >
-          <button class="primary" :disabled="busy" @click="enable">
-            {{ status.subscribed ? '更新订阅' : '启用后台通知' }}
-          </button>
-        </template>
-        <button v-if="status?.subscribed" class="outline" :disabled="busy" @click="disable">取消订阅</button>
-      </div>
-      <footer class="dialog-footer">
-        <button class="outline" :disabled="busy" @click="emit('close')">关闭</button>
-      </footer>
-    </section>
+  <div class="notification-settings">
+    <p class="muted">
+      仅向此设备发送通用待处理、任务结束或连接状态，点击后重新核验环境和会话权限。不包含命令、文件或聊天内容。
+    </p>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="!supported" class="muted">当前浏览器不支持 Web Push；手机可能需要先添加到主屏幕。</p>
+    <p v-else-if="status && !status.available" class="muted">
+      中心服务尚未配置 CODEX_RC_CENTRAL_PUSH_CONTACT。
+    </p>
+    <template v-else-if="status?.available">
+      <label><input type="checkbox" v-model="paused" />暂停通知</label>
+      <h3>静音会话</h3>
+      <label v-for="row in props.rows" :key="key(row.target, row.thread.id)"
+        ><input type="checkbox" v-model="muted" :value="key(row.target, row.thread.id)" />{{ row.label }} ·
+        {{ row.thread.title }}</label
+      >
+      <button class="primary" :disabled="busy" @click="enable">
+        {{ status.subscribed ? '更新订阅' : '启用后台通知' }}
+      </button>
+    </template>
+    <button v-if="status?.subscribed" class="outline" :disabled="busy" @click="disable">取消订阅</button>
   </div>
 </template>

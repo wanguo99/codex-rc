@@ -33,6 +33,7 @@ class FakeWire:
         self.fail_write = False
         self.fail_delete = False
         self.account_id = "fixture-account"
+        self.has_workspace_routing = True
         self.pause_catalog = None
         self.created = {}
         self.archived = set()
@@ -241,7 +242,22 @@ class FakeWire:
             data = {
                 "account": {"type": "chatgpt"},
                 "userId": "synthetic-native-user",
-                "workspaceRouting": {"chatgptAccountId": self.account_id},
+                "workspaceRouting": {"chatgptAccountId": self.account_id}
+                if self.has_workspace_routing
+                else None,
+            }
+        elif method == "accountSession/list":
+            assert params == {"refreshWorkspaceMetadata": False}
+            data = {
+                "activeSessionId": "fixture-managed-session",
+                "sessions": [
+                    {
+                        "sessionId": "fixture-managed-session",
+                        "isActive": True,
+                        "userId": "synthetic-native-user",
+                        "selectedWorkspaceAccountId": self.account_id,
+                    }
+                ],
             }
         elif method == "account/usage/read":
             data = {
@@ -1252,6 +1268,10 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(saved["revision"], 1)
         self.assertEqual(saved["data"]["pins"], [T])
         self.assertEqual(saved["data"]["tagAssignments"], {T: ["project"]})
+        entry = self.runtime.active[alpha]
+        self.wires["alpha"].has_workspace_routing = False
+        entry.usage.cache.clear()
+        self.assertEqual((await self.a.get(paths[0])).json(), saved)
         self.assertEqual((await self.a.get(paths[1])).json()["data"]["tagAssignments"], {})
         self.assertEqual((await self.a.get(paths[1])).json()["data"]["pins"], [])
         self.assertEqual((await self.a.patch(paths[0], json=body)).status_code, 409)
@@ -1260,7 +1280,6 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         )
         invalid = {**body, "revision": 1, "data": {"pins": ["not-in-account"]}}
         self.assertEqual((await self.a.patch(paths[0], json=invalid)).status_code, 409)
-        entry = self.runtime.active[alpha]
         self.wires["alpha"].account_id = "other-synthetic-account"
         entry.usage.cache.clear()
         changed = (await self.a.get(paths[0])).json()

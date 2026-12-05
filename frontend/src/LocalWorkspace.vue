@@ -27,7 +27,7 @@ import { SORT_OPTIONS, compareThreads, isSortMode, isAbnormal, isOtherSource } f
 import { buildSessionSections, directoryGroups, directoryId, collapseKey } from './sessionGroups'
 import LogoutPending from './LogoutPending.vue'
 import { useLogout } from './useLogout'
-import AppearancePanel from './AppearancePanel.vue'
+import SettingsDialog from './SettingsDialog.vue'
 import QueuePanel from './QueuePanel.vue'
 import NotificationPanel from './NotificationPanel.vue'
 import WorkspaceDialog from './WorkspaceDialog.vue'
@@ -209,7 +209,7 @@ const preferenceSync = usePreferencesSync(
 )
 const readingOverrides = ref<Record<string, ReadingMode>>({})
 const appearance = ref(loadAppearance(prefs.value.manualOrder.length > 0)),
-  showAppearance = ref(false)
+  showSettings = ref(false)
 const mobileRailOpen = ref(false)
 const listHeader = ref<InstanceType<typeof WorkspaceListHeader> | null>(null)
 const listSearchOpen = ref(false),
@@ -228,7 +228,11 @@ watch(appearance, applyTheme, { deep: true, immediate: true })
 systemTheme.addEventListener('change', applyTheme)
 function changeAppearance(value: Appearance) {
   appearance.value = value
-  showAppearance.value = false
+  closeSettings()
+}
+function closeSettings() {
+  showSettings.value = false
+  if (isMobile.value) void nextTick(() => listHeader.value?.focusRail())
 }
 const filter = ref<
   | 'all'
@@ -252,7 +256,6 @@ const isSavedFilter = computed(() => filter.value === 'archived')
 const showOperations = ref(false),
   showLibrary = ref(false)
 const showQueue = ref(false),
-  showNotifications = ref(false),
   showWorkspace = ref(false)
 const filePicker = ref<HTMLInputElement | null>(null)
 const replaceImageIndex = ref<number | null>(null)
@@ -1243,7 +1246,6 @@ function setLoggedOut(redirect = true) {
   showQueue.value = false
   showOperations.value = false
   resetLibrary()
-  showNotifications.value = false
   showWorkspace.value = false
   lifecycleDialog.value = null
   authenticated.value = false
@@ -1252,7 +1254,7 @@ function setLoggedOut(redirect = true) {
   authRetryPending = false
   reconnectThread = null
   resetReadConnection()
-  showAppearance.value = false
+  showSettings.value = false
   mobileRailOpen.value = false
   listSearchOpen.value = false
   search.value = ''
@@ -1706,7 +1708,7 @@ async function refresh(skipState = false) {
       showQueue.value = false
       showInfo.value = false
       showShortcuts.value = false
-      showNotifications.value = false
+      showSettings.value = false
       directoryFilter.value = ''
       sessionDrag.value = null
       detail.value = null
@@ -2411,17 +2413,14 @@ function escapeKey(event: KeyboardEvent) {
   } else if (showWorkspace.value) {
     showWorkspace.value = false
     event.preventDefault()
-  } else if (showNotifications.value) {
-    showNotifications.value = false
+  } else if (showSettings.value) {
+    closeSettings()
     event.preventDefault()
   } else if (showQueue.value) {
     showQueue.value = false
     event.preventDefault()
   } else if (showAccountProfile.value) {
     showAccountProfile.value = false
-    event.preventDefault()
-  } else if (showAppearance.value) {
-    showAppearance.value = false
     event.preventDefault()
   } else if (showDevices.value) {
     showDevices.value = false
@@ -2688,11 +2687,8 @@ function railAction(action: RailAction) {
     case 'operations':
       showOperations.value = true
       break
-    case 'notifications':
-      showNotifications.value = true
-      break
-    case 'appearance':
-      showAppearance.value = true
+    case 'settings':
+      showSettings.value = true
       break
   }
 }
@@ -2825,11 +2821,13 @@ function queuedDone(text: string) {
     :mobile="isMobile"
     :mobile-chat="mobileChat"
     :mobile-rail-open="mobileRailOpen"
+    :content-inactive="showSettings"
     @close-rail="closeMobileRail()"
     @chat-background="rowMenu = null"
   >
     <template #rail>
       <ToolRail
+        :inert="showSettings"
         :expanded="isMobile ? mobileRailOpen : appearance.railExpanded"
         :drawer="isMobile && mobileRailOpen"
         :mobile="isMobile"
@@ -3624,7 +3622,6 @@ function queuedDone(text: string) {
       @close="showWorkspace = false"
       @created="createdThread"
     />
-    <NotificationPanel v-if="showNotifications" :threads="state.threads" @close="showNotifications = false" />
     <QueuePanel
       v-if="showQueue && current"
       :key="current.id"
@@ -3640,12 +3637,16 @@ function queuedDone(text: string) {
       @copy="copyQueueToDraft"
       @operations="queueOperations"
     />
-    <AppearancePanel
-      v-if="showAppearance"
+    <SettingsDialog
+      v-if="showSettings"
       :appearance="appearance"
       @save="changeAppearance"
-      @close="showAppearance = false"
-    />
+      @close="closeSettings"
+    >
+      <template #notifications="{ setBusy }">
+        <NotificationPanel :threads="state.threads" @busy="setBusy" />
+      </template>
+    </SettingsDialog>
     <LifecycleDialog
       v-if="lifecycleDialog"
       v-bind="lifecycleDialog"

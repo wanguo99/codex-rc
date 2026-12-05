@@ -1,6 +1,6 @@
 <script setup lang="ts">
 export type RailAction =
-  'sessions' | 'attention' | 'create' | 'devices' | 'operations' | 'notifications' | 'appearance'
+  'sessions' | 'attention' | 'create' | 'connections' | 'devices' | 'operations' | 'settings'
 const props = withDefaults(
   defineProps<{
     expanded: boolean
@@ -11,14 +11,13 @@ const props = withDefaults(
     recovering: boolean
     canCreate: boolean
     canDevices: boolean
+    canManageConnections?: boolean
     restricted: boolean
     preferenceNotice: string
     attentionActive: boolean
     showOperations?: boolean
-    showNotifications?: boolean
-    showAppearance?: boolean
   }>(),
-  { showOperations: true, showNotifications: true, showAppearance: true },
+  { showOperations: true },
 )
 const emit = defineEmits<{ toggle: []; action: [RailAction] }>()
 const top = [
@@ -27,15 +26,8 @@ const top = [
 ] as const
 const bottom = [
   { id: 'operations', label: '操作记录' },
-  { id: 'notifications', label: '通知设置' },
-  { id: 'appearance', label: '界面设置' },
+  { id: 'settings', label: '设置' },
 ] as const
-const visible = (id: (typeof bottom)[number]['id']) =>
-  ({
-    operations: props.showOperations,
-    notifications: props.showNotifications,
-    appearance: props.showAppearance,
-  })[id]
 </script>
 <template>
   <aside
@@ -104,6 +96,23 @@ const visible = (id: (typeof bottom)[number]['id']) =>
           >{{ attentionCount > 99 ? '99+' : attentionCount }}</i
         >
       </button>
+      <button
+        v-if="canManageConnections"
+        type="button"
+        class="rail-tool"
+        aria-label="连接管理"
+        aria-haspopup="dialog"
+        title="连接管理"
+        @click="emit('action', 'connections')"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path
+            d="m10 13 4-4m-6 1-2.5 2.5a3.5 3.5 0 0 0 5 5L13 15m-2-6 2.5-2.5a3.5 3.5 0 0 1 5 5L16 14"
+            stroke-linecap="round"
+          />
+        </svg>
+        <span v-if="expanded" class="rail-label">连接管理</span>
+      </button>
     </nav>
     <div class="rail-spacer"></div>
     <nav class="rail-secondary" aria-label="工作台操作">
@@ -123,12 +132,13 @@ const visible = (id: (typeof bottom)[number]['id']) =>
         <span v-if="expanded" class="rail-label">设备</span>
       </button>
       <button
-        v-for="item in bottom.filter(({ id }) => visible(id))"
+        v-for="item in bottom.filter(({ id }) => id !== 'operations' || props.showOperations)"
         :key="item.id"
         type="button"
         class="rail-tool"
         :title="item.label"
         :aria-label="item.label"
+        aria-haspopup="dialog"
         @click="emit('action', item.id)"
       >
         <svg
@@ -145,19 +155,7 @@ const visible = (id: (typeof bottom)[number]['id']) =>
           <circle cx="3" cy="18" r=".6" />
         </svg>
         <svg
-          v-else-if="item.id === 'notifications'"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-          aria-hidden="true"
-        >
-          <circle cx="12" cy="12" r="8" />
-          <circle cx="12" cy="12" r="3" />
-          <path d="M12 2v2m0 16v2M2 12h2m16 0h2" stroke-linecap="round" />
-        </svg>
-        <svg
-          v-else-if="item.id === 'appearance'"
+          v-else
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
