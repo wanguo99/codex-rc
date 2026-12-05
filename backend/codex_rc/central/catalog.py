@@ -10,6 +10,7 @@ import json
 from base64 import urlsafe_b64encode
 from contextlib import asynccontextmanager
 
+from anyio import move_on_after
 from fastapi import HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 from .schemas import StrictBody
@@ -737,20 +738,20 @@ def install_catalog_events(app, connections, auth, cookie, origins):
         except (WebSocketDisconnect, TimeoutError, OSError):
             pass
         finally:
-            if waiting:
-                waiting.cancel()
-                await asyncio.gather(waiting, return_exceptions=True)
+            tasks = [task for task in (waiting, incoming) if task is not None]
             feed.listeners.discard(wake)
             if not feed.listeners:
                 feeds.pop(group, None)
-                feed.task.cancel()
-                await asyncio.gather(feed.task, return_exceptions=True)
-            if incoming:
-                incoming.cancel()
-                await asyncio.gather(incoming, return_exceptions=True)
+                tasks.append(feed.task)
             watchers[device] -= 1
             if not watchers[device]:
                 del watchers[device]
             user_watchers[user_id] -= 1
             if not user_watchers[user_id]:
                 del user_watchers[user_id]
+            # Release registrations before awaiting cancelled tasks, including when
+            # the server cancels this WebSocket as it is disconnecting.
+            for task in tasks:
+                task.cancel()
+            with move_on_after(2, shield=True):
+                await asyncio.gather(*tasks, return_exceptions=True)
