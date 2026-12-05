@@ -122,6 +122,10 @@ export function useSessionCatalog(request: Request) {
   function loadMore() {
     return query.value && searchCursor.value ? search(query.value, true) : readMain(false)
   }
+  async function contains(id: string, signal: AbortSignal) {
+    const page = await fetchPage(null, id, signal)
+    return page.threads.some((row) => row.id === id)
+  }
   function cancelReads() {
     generation++
     searchGeneration++
@@ -166,6 +170,7 @@ export function useSessionCatalog(request: Request) {
     ensure,
     reload,
     loadMore,
+    contains,
     search,
     remove,
     reset,

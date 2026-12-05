@@ -7,6 +7,7 @@ import WorkspaceListActions from './workspace/WorkspaceListActions.vue'
 import WorkspaceListHeader from './workspace/WorkspaceListHeader.vue'
 import WorkspaceSessionTabs from './workspace/WorkspaceSessionTabs.vue'
 import WorkspaceChatHeader from './workspace/WorkspaceChatHeader.vue'
+import { clearOpenSession, readOpenSession, saveOpenSession } from './workspace/openSessionHistory'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import PendingCard from './PendingCard.vue'
 import WorkingIndicator from './WorkingIndicator.vue'
@@ -149,6 +150,8 @@ const linkRecovering = ref(false)
 let authRetryPending = false
 let identityChecking = false
 let reconnectThread: string | null = null
+let rememberedSession: ReturnType<typeof readOpenSession> = null
+let restoredThreadId: string | null = null
 let linkFailureRevision = 0
 let historyReadInterrupted = false
 function isTransportReadError(e: unknown) {
@@ -265,6 +268,7 @@ const replaceImageIndex = ref<number | null>(null)
 let notificationTarget: string | null = null
 function notificationMessage(event: MessageEvent) {
   if (event.data?.type === 'open-thread' && typeof event.data.threadId === 'string') {
+    if (rememberedSession) dismissOpenSession()
     notificationTarget = event.data.threadId
     scheduleRefresh()
   }
@@ -1182,6 +1186,7 @@ function clearDraftData() {
   loadedOnce = false
 }
 function clearDeviceData() {
+  dismissOpenSession()
   clearDraftData()
   appearance.value = defaults()
   preferenceSync.clearDevice()
@@ -1211,6 +1216,7 @@ async function loadIdentity(autoSSH = true) {
   }
   mustChangePassword.value = identity.authenticated && !!identity.mustChangePassword
   authenticated.value = identity.authenticated && !mustChangePassword.value
+  if (!authenticated.value) dismissOpenSession()
   permissions.value = mustChangePassword.value ? [] : (identity.permissions ?? [])
   setOperationScope(authenticated.value ? (identity.deviceId ?? undefined) : undefined)
 }
@@ -1233,6 +1239,8 @@ function authExpired() {
   if (authenticated.value) setLoggedOut()
 }
 function setLoggedOut(redirect = true) {
+  dismissOpenSession()
+  restoredThreadId = null
   mustChangePassword.value = false
   showPasswordChange.value = false
   showAccountProfile.value = false
@@ -1701,6 +1709,8 @@ async function refresh(skipState = false) {
     if (!authenticated.value || authEpoch !== epoch || generationAtStart !== snapshotGeneration) return
     if (state.value.epoch && next.epoch && state.value.epoch !== next.epoch) {
       reconnectThread ??= selected.value
+      dismissOpenSession()
+      restoredThreadId = null
       resetQuota()
       resetTranscript()
       resetLibrary()
@@ -1756,6 +1766,7 @@ async function refresh(skipState = false) {
       } else catalog.ensure()
     }
     const knownIds = new Set(allThreads.value.map((t) => t.id))
+    if (restoredThreadId) knownIds.add(restoredThreadId)
     // Restore only an ID proven by the new authorized directory; old detail
     // and account-scoped caches have already been cleared on epoch change.
     if (next.connected && reconnectThread && knownIds.has(reconnectThread)) {
@@ -1785,11 +1796,29 @@ async function refresh(skipState = false) {
       goBottom()
       notificationTarget = null
       selectFilter('all', true)
+      rememberThread(selected.value)
+    }
+    const saved = rememberedSession
+    if (saved && next.connected) {
+      if (notificationTarget || saved.epoch !== next.epoch) dismissOpenSession()
+      else {
+        const signal = AbortSignal.any([transcriptAbort.signal, AbortSignal.timeout(12000)])
+        const found = knownIds.has(saved.threadId) || (await catalog.contains(saved.threadId, signal))
+        if (signal.aborted || authEpoch !== epoch || generationAtStart !== snapshotGeneration) return
+        if (rememberedSession === saved) {
+          if (found) {
+            restoredThreadId = saved.threadId
+            knownIds.add(saved.threadId)
+            await selectThread(saved.threadId)
+          } else dismissOpenSession()
+        }
+      }
     }
     const initialLive = filtered.value.find((thread) => liveIds.value.has(thread.id))
-    if (!selected.value && !isMobile.value && initialLive) {
+    if (!selected.value && !rememberedSession && !isMobile.value && initialLive) {
       resetTranscript()
       selected.value = initialLive.id
+      rememberThread(initialLive.id)
       goBottom()
     }
     const id = selected.value
@@ -1857,9 +1886,10 @@ async function refresh(skipState = false) {
         readingThread &&
         selected.value === readingThread &&
         e instanceof ApiError &&
-        e.status === 404
+        [403, 404].includes(e.status)
       ) {
         catalog.remove(readingThread)
+        if (restoredThreadId === readingThread) restoredThreadId = null
         selected.value = null
         detail.value = null
         resetTranscript()
@@ -1976,12 +2006,15 @@ async function resumeSaved(id: string) {
 }
 async function selectThread(id: string) {
   reconnectThread = null
+  rememberedSession = null
+  if (restoredThreadId !== id) restoredThreadId = null
   followingLatest.value = true
   const generation = ++scrollGeneration
   resetTranscript()
   selected.value = id
   detail.value = null
   mobileChat.value = true
+  rememberThread(id)
   error.value = ''
   rowMenu.value = null
   showInfo.value = false
@@ -1992,7 +2025,23 @@ async function selectThread(id: string) {
   }
   scheduleRefresh()
 }
+function localViewIdentity() {
+  const account = accountIdentity.value
+  return account?.deviceId && authenticated.value
+    ? { mode: 'local' as const, deviceId: account.deviceId, principalId: account.username }
+    : null
+}
+function rememberThread(threadId: string) {
+  const identity = localViewIdentity()
+  if (identity && state.value.epoch)
+    saveOpenSession(identity, { target: 'local', epoch: state.value.epoch, threadId }, false)
+}
+function dismissOpenSession() {
+  rememberedSession = null
+  clearOpenSession()
+}
 function backToList() {
+  dismissOpenSession()
   reconnectThread = null
   mobileRailOpen.value = false
   showShortcuts.value = false
@@ -2511,7 +2560,11 @@ function visibility() {
     markSeen()
   }
 }
-watch(selected, () => {
+watch(selected, (id) => {
+  if (!id) {
+    restoredThreadId = null
+    dismissOpenSession()
+  }
   error.value = ''
   scheduleRefresh()
 })
@@ -2570,6 +2623,9 @@ async function checkInitialIdentity(autoSSH = true) {
     await loadIdentity(autoSSH)
     authRetryPending = false
     if (authenticated.value) {
+      const identity = localViewIdentity()
+      const saved = identity && !notificationTarget ? readOpenSession(identity) : null
+      if (saved?.target === 'local' && !saved.archived) rememberedSession = saved
       connect()
       await refresh()
     } else connectionReady()

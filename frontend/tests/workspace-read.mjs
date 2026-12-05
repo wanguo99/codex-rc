@@ -1090,9 +1090,16 @@ try {
                   ? []
                   : t.id === 'east'
                     ? [a, a2]
-                    : [b, ...generatedRows(t.id)]
+                    : [
+                        b,
+                        ...generatedRows(t.id),
+                        ...(url.searchParams.get('search') === older.id ? [older] : []),
+                      ]
               ).filter(
-                (r) => !url.searchParams.get('search') || r.title.includes(url.searchParams.get('search')),
+                (r) =>
+                  !url.searchParams.get('search') ||
+                  r.id === url.searchParams.get('search') ||
+                  r.title.includes(url.searchParams.get('search')),
               ),
             },
           })),
@@ -1476,8 +1483,36 @@ try {
     await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
     await page.locator('.thread-row').filter({ hasText: '历史项目' }).waitFor()
     await page.getByLabel('会话状态', { exact: true }).selectOption('all')
+    await sessionRow('历史项目').locator('.thread-row').click()
+    await page.getByRole('heading', { name: '历史项目', exact: true }).waitFor()
+    await page.reload()
+    await page.getByRole('heading', { name: '历史项目', exact: true }).waitFor()
+    await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
+    assert.equal(await sessionRow('历史项目').count(), 0)
+    assert.equal(lifecycleWrites.length, 0)
     await page.setViewportSize({ width: 390, height: 800 })
     await showSessionList()
+    const bHeading = page.getByRole('heading', { name: '项目 B', exact: true })
+    const bMessage = page.getByText('项目 B 最近消息', { exact: true })
+    await sessionRow('项目 B').locator('.thread-row').click()
+    await bMessage.waitFor()
+    await page.reload()
+    await page.locator('.workspace.mobile-chat').waitFor()
+    await bHeading.waitFor()
+    await bMessage.waitFor()
+    await showSessionList()
+    await page.reload()
+    await sessionRow('项目 A').waitFor()
+    assert.equal(await page.locator('.workspace.mobile-chat').count(), 0)
+    await sessionRow('项目 B').locator('.thread-row').click()
+    await bMessage.waitFor()
+    versions.west.epoch = 'west-replaced-epoch'
+    await page.reload()
+    await sessionRow('项目 B').waitFor()
+    await page.waitForFunction(() => !history.state?.codexRcOpenSession)
+    assert.equal(await page.locator('.workspace.mobile-chat').count(), 0)
+    await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
+    await initialBanner.waitFor({ state: 'detached' })
     await accountMenu.click()
     await page.getByRole('menuitem', { name: '用户资料', exact: true }).click()
     await profile.getByRole('button', { name: '关闭用户资料', exact: true }).click()
@@ -1485,6 +1520,8 @@ try {
     await page.locator('.folder-header').first().waitFor()
     await page.getByRole('button', { name: '不分组', exact: true }).click()
     await page.setViewportSize({ width: 1280, height: 800 })
+    const aLimitPath = mode === 'local' ? api + '/account/limits' : api + '/targets/east/limits'
+    const priorLimitReads = reads.filter((path) => path === aLimitPath).length
     await page.locator('.thread-row').filter({ hasText: '项目 A' }).click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
     if (process.env.CODEX_RC_SCREENSHOT_DIR)
@@ -1502,9 +1539,8 @@ try {
     const quotaDetails = page.getByRole('dialog', { name: '账户额度', exact: true })
     await quotaDetails.getByText('合成额度', { exact: true }).waitFor()
     await quotaDetails.getByRole('button', { name: '关闭额度详情', exact: true }).click()
-    const aLimitPath = mode === 'local' ? api + '/account/limits' : api + '/targets/east/limits'
     const initialLimitCount = reads.filter((path) => path === aLimitPath).length
-    assert.equal(initialLimitCount, 1)
+    assert.equal(initialLimitCount - priorLimitReads, 1)
     assert.equal(await page.getByText('历史消息 A 0', { exact: true }).count(), 0)
     assert.ok(!reads.some((path) => path.endsWith('/activity')))
     await page.getByRole('button', { name: /查看本轮执行记录/ }).click()
@@ -1705,6 +1741,8 @@ try {
         rows.findIndex((text) => text.includes('辅助项目'))
       )
     })
+    await sessionRow('辅助项目').locator('.thread-row').click()
+    await page.getByRole('heading', { name: '辅助项目', exact: true }).waitFor()
     a.lastAgentVersion = 'f'.repeat(24)
     await page.reload()
     await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
@@ -2201,6 +2239,11 @@ try {
     await page.getByRole('heading', { name: '历史项目', exact: true }).waitFor()
     await showSessionList()
     await page.getByLabel('会话状态', { exact: true }).selectOption('archived')
+    await sessionRow('合成重命名').locator('.thread-row').click()
+    await page.reload()
+    await page.getByRole('heading', { name: '合成重命名', exact: true }).waitFor()
+    await showSessionList()
+    assert.equal(await page.getByLabel('会话状态', { exact: true }).inputValue(), 'archived')
     await managementButton('合成重命名').click()
     assert.equal(await menu.getByRole('button', { name: '复制终端恢复命令', exact: true }).count(), 0)
     await menu.getByRole('button', { name: '恢复归档', exact: true }).click()

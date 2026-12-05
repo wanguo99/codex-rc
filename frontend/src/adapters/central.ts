@@ -226,7 +226,7 @@ export class CentralAdapter implements WorkspaceAdapter {
   async readCatalogPage(
     scope: EnvironmentScope,
     query: CatalogQuery,
-    cursor: string,
+    cursor: string | null,
     signal: AbortSignal,
   ): Promise<CatalogPage> {
     const page = await this.targetPage(scope.target, query, cursor, signal)

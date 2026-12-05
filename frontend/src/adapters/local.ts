@@ -383,14 +383,14 @@ export class LocalAdapter implements WorkspaceAdapter {
   async readCatalogPage(
     scope: EnvironmentScope,
     query: CatalogQuery,
-    cursor: string,
+    cursor: string | null,
     signal: AbortSignal,
   ): Promise<CatalogPage> {
     check(scope)
     const params = new URLSearchParams({
       kind: query.archived ? 'archived' : 'catalog',
       search: query.search,
-      cursor,
+      ...(cursor === null ? {} : { cursor }),
     })
     const page = await get<Schema<'SavedPage'>>('/threads?' + params, signal)
     const state = await this.state(signal)

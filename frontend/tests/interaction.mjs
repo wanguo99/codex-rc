@@ -3910,9 +3910,22 @@ try {
       ),
       true,
     )
+    await localProfile.getByRole('button', { name: '关闭用户资料', exact: true }).click()
   }
-  if (!localOnly)
-    await archivedCentral(auditAccessibility, assertCompactMore, inspectStatusLayout, verifyFold)
+  if (localOnly) {
+    await page.setViewportSize({ width: 390, height: 800 })
+    const back = page.getByTitle('返回会话列表', { exact: true })
+    if (await back.isVisible()) await back.click()
+    await row('Session two').click()
+    await page.getByRole('heading', { name: 'Session two', exact: true }).waitFor()
+    await page.reload()
+    await page.locator('.workspace.mobile-chat').waitFor()
+    await page.getByRole('heading', { name: 'Session two', exact: true }).waitFor()
+    await back.click()
+    await page.reload()
+    await row('Session two').waitFor()
+    assert.equal(await page.locator('.workspace.mobile-chat').count(), 0)
+  } else await archivedCentral(auditAccessibility, assertCompactMore, inspectStatusLayout, verifyFold)
   await publicShell()
 } finally {
   await browser?.close()

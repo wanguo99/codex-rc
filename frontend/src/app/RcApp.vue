@@ -16,6 +16,7 @@ import AccountMenu from '../AccountMenu.vue'
 import AccountProfile from '../AccountProfile.vue'
 import DevicesPanel from '../DevicesPanel.vue'
 import SessionWorkspace from '../workspace/SessionWorkspace.vue'
+import { clearOpenSession } from '../workspace/openSessionHistory'
 import { usePromptLibrary } from '../promptLibrary'
 import { useDialogFocus } from '../dialogFocus'
 import type { CentralPanel } from './CentralTools.vue'
@@ -70,7 +71,10 @@ const workspaceKey = computed(() => (auth.value?.identity ? identityKey(auth.val
 async function readIdentity() {
   const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
   const state = await adapter.identity(signal)
-  if (!signal.aborted && !logoutPending.value) auth.value = state
+  if (!signal.aborted && !logoutPending.value) {
+    if (!state.identity || state.mustChangePassword) clearOpenSession()
+    auth.value = state
+  }
 }
 async function runAuth(action: () => Promise<void>) {
   if (busy.value) return
@@ -183,6 +187,7 @@ const {
   props.mode,
   !!props.sharedLogin,
   () => {
+    clearOpenSession()
     closeAccount()
     centralPanel.value = null
     centralToolsLocked.value = false
@@ -208,6 +213,7 @@ async function passwordChanged() {
 }
 function expired() {
   if (!auth.value?.authenticated) return
+  clearOpenSession()
   closeAccount()
   centralPanel.value = null
   centralToolsLocked.value = false

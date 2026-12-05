@@ -16,6 +16,7 @@ import TurnActivity from '../TurnActivity.vue'
 import TranscriptBlock from '../TranscriptBlock.vue'
 import { transcriptBlocks, recordCount, VIRTUALIZE_AFTER, exportLoadedTranscript } from '../transcript'
 import { useTranscriptReader } from './transcriptStore'
+import { clearOpenSession, readOpenSession, saveOpenSession } from './openSessionHistory'
 import ComposerInput from '../ComposerInput.vue'
 import AttachmentPreview from '../AttachmentPreview.vue'
 import QueuePanel from '../QueuePanel.vue'
@@ -166,12 +167,14 @@ function toggleListSearch() {
   }
 }
 function showEnvironment(target: string) {
+  dismissOpenSession()
   filter.value = 'all'
   targetFilter.value = target
   mobileChat.value = false
   void refresh()
 }
 function openNotification(link: SessionLink) {
+  dismissOpenSession()
   requestedNotification = link
   filter.value = 'all'
   search.value = query.value = ''
@@ -190,6 +193,7 @@ function navigate(action: RailAction) {
   closeRail(action !== 'settings' && action !== 'connections')
   switch (action) {
     case 'sessions':
+      if (mobile.value || rememberedSession) dismissOpenSession()
       filter.value = 'all'
       mobileChat.value = false
       break
@@ -216,7 +220,8 @@ const pending = ref<PendingIndexSnapshot[]>([])
 const versions = ref<EnvironmentVersions | null>(null)
 const search = ref('')
 const query = ref('')
-const filter = ref<Filter>('all')
+let rememberedSession = readOpenSession(props.identity)
+const filter = ref<Filter>(rememberedSession?.archived ? 'archived' : 'all')
 const targetFilter = ref('')
 const directoryFilter = ref('')
 const scanning = ref(false)
@@ -452,6 +457,7 @@ watch(transcript, () => {
 })
 let draftGeneration = 0
 function clearDeviceData() {
+  dismissOpenSession()
   draftGeneration++
   drafts.clear()
   outgoing.value = []
@@ -745,12 +751,17 @@ const refs = computed(() =>
   ),
 )
 type Row = (typeof refs.value)[number]
+const restoredRow = ref<Row | null>(null)
 const rowKey = (row: SessionRef) => sessionKey(row.target, row.epoch, row.threadId)
 function currentRowScope(scope: EnvironmentScope) {
   return catalog.value.some((r) => r.kind === 'ready' && scopeKey(r.page) === scopeKey(scope))
 }
 function currentRow(ref: SessionRef) {
-  return refs.value.find((row) => rowKey(row) === rowKey(ref))
+  const fallback = restoredRow.value
+  return (
+    refs.value.find((row) => rowKey(row) === rowKey(ref)) ??
+    (fallback && rowKey(fallback) === rowKey(ref) && currentRowScope(ref) ? fallback : undefined)
+  )
 }
 const selectedEnvironment = computed(
   () => targetFilter.value || (!props.adapter.environmentLabels ? 'local' : ''),
@@ -1408,6 +1419,7 @@ watch(
 watch(
   archived,
   (isArchived) => {
+    dismissOpenSession()
     reader.reset()
     if (batchAction.value === 'archive' && isArchived) batchAction.value = 'unarchive'
     if (batchAction.value === 'unarchive' && !isArchived) batchAction.value = 'archive'
@@ -1436,14 +1448,7 @@ watch(targetFilter, () => {
 watch(directories, (items) => {
   if (directoryFilter.value && !items.includes(directoryFilter.value)) directoryFilter.value = ''
 })
-const current = computed(() =>
-  refs.value.find(
-    (row) =>
-      selected.value &&
-      sessionKey(row.target, row.epoch, row.threadId) ===
-        sessionKey(selected.value.target, selected.value.epoch, selected.value.threadId),
-  ),
-)
+const current = computed(() => (selected.value ? currentRow(selected.value) : undefined))
 const selectedPending = computed(() =>
   visiblePending.value.find((row) => selected.value && rowKey(row) === rowKey(selected.value)),
 )
@@ -1682,6 +1687,7 @@ function report(e: unknown) {
   else error.value = (e as Error).message
 }
 function forgetForbidden(scope: SessionRef) {
+  if (restoredRow.value && rowKey(restoredRow.value) === rowKey(scope)) restoredRow.value = null
   const sameEnvironment = (ref: EnvironmentScope) => scope.target === ref.target && scope.epoch === ref.epoch
   catalog.value = catalog.value.map((result) => {
     if (result.kind !== 'ready' || !sameEnvironment(result.page)) return result
@@ -1707,12 +1713,65 @@ function forgetForbidden(scope: SessionRef) {
   schedule()
 }
 function open(ref: SessionRef, keep = false) {
-  if (!keep) mobileChat.value = true
+  if (!keep) {
+    rememberedSession = null
+    if (restoredRow.value && rowKey(restoredRow.value) !== rowKey(ref)) restoredRow.value = null
+    mobileChat.value = true
+    saveOpenSession(props.identity, ref, archived.value)
+  }
   return reader.load(ref, keep ? 'latest' : 'open')
 }
+function dismissOpenSession() {
+  rememberedSession = null
+  clearOpenSession()
+}
+function backToList() {
+  dismissOpenSession()
+  mobileChat.value = false
+}
 watch(selected, (scope) => {
-  if (!scope) mobileChat.value = false
+  if (!scope && active) {
+    restoredRow.value = null
+    backToList()
+  }
 })
+async function restoreOpenSession(scope: EnvironmentScope, signal: AbortSignal) {
+  const saved = rememberedSession
+  if (!saved) return
+  if (scope.epoch !== saved.epoch) {
+    dismissOpenSession()
+    return
+  }
+  try {
+    let row = currentRow(saved)
+    if (!row) {
+      const page = await props.adapter.readCatalogPage(
+        saved,
+        { search: saved.threadId, archived: saved.archived },
+        null,
+        signal,
+      )
+      if (rememberedSession !== saved || !(await verified(signal)) || rememberedSession !== saved) return
+      if (!currentRowScope(saved)) return
+      const thread = page.rows.find((entry) => entry.id === saved.threadId)
+      if (thread) {
+        row = {
+          ...saved,
+          thread,
+          label: label(saved.target),
+          loaded: page.loadedIds.includes(saved.threadId) ? true : page.loadedComplete ? false : null,
+        }
+        restoredRow.value = row
+      }
+    }
+    if (row) void open(row)
+    else dismissOpenSession()
+  } catch (e) {
+    if (!active || signal.aborted || rememberedSession !== saved) return
+    if (e instanceof ApiError && [403, 404].includes(e.status)) dismissOpenSession()
+    else report(e)
+  }
+}
 function markSeen(ref: SessionRef) {
   const row = currentRow(ref)
   if (
@@ -1968,6 +2027,13 @@ async function refresh() {
           return
         }
       }
+    }
+    if (rememberedSession) {
+      const target = rememberedSession.target
+      const scope = preferenceScopes.find((entry) => entry.target === target)
+      if (scope) await restoreOpenSession(scope, AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)]))
+      else if (deniedTargets.has(target) || !env.some((env) => env.target === target && env.manageable))
+        dismissOpenSession()
     }
     if (chosen) {
       if (!allowed.has(chosen.target) || scopes.get(chosen.target)?.epoch !== chosen.epoch) {
@@ -2438,7 +2504,7 @@ onBeforeUnmount(() => {
         :search-open="messageSearchOpen"
         :info-open="!!detailRef"
         :menu-open="!!management"
-        @back="mobileChat = false"
+        @back="backToList"
         @quick="selectedPending && chooseInteraction(selectedPending, $event)"
         @copy="copyCurrentId"
         @search="messageSearchOpen ? closeMessageSearch() : (messageSearchOpen = true)"

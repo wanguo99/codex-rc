@@ -125,7 +125,7 @@ export interface WorkspaceReadPort {
   readCatalogPage(
     scope: EnvironmentScope,
     query: CatalogQuery,
-    cursor: string,
+    cursor: string | null,
     signal: AbortSignal,
   ): Promise<CatalogPage>
   readTranscript(

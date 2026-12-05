@@ -74,13 +74,13 @@ export function useTranscriptReader(
   function current(ref: SessionRef, signal: AbortSignal) {
     return !signal.aborted && !!selected.value && key(selected.value) === key(ref)
   }
-  function handleDenial(error: unknown, ref: SessionRef) {
+  function handleDenial(error: unknown, ref: SessionRef, opening = false) {
     if (!(error instanceof ApiError)) return false
     if (error.status === 401) {
       expired()
       return true
     }
-    if (error.status === 403) {
+    if (error.status === 403 || (opening && error.status === 404)) {
       reset()
       forbidden(ref)
       return true
@@ -135,7 +135,7 @@ export function useTranscriptReader(
       if (kind !== 'older' && current(ref, signal) && atLatest()) onSeen(ref)
     } catch (e) {
       if (!current(ref, signal)) return
-      if (!handleDenial(e, ref)) error.value = (e as Error).message
+      if (!handleDenial(e, ref, kind === 'open')) error.value = (e as Error).message
     } finally {
       if (request === ctl) {
         request = undefined
