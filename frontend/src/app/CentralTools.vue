@@ -11,6 +11,8 @@ import LocalEnvironmentConnection from '../LocalEnvironmentConnection.vue'
 import { ApiError, bindRecentConfirmation, IdentityConfirmationCancelled, opaqueId, request } from '../api'
 import type { components } from '../generated-central-api'
 import { useDialogFocus } from '../dialogFocus'
+import { copyText } from '../markdown'
+import { invitationLink } from './accountRecovery'
 
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const props = defineProps<{
@@ -19,6 +21,7 @@ const props = defineProps<{
   name: string
   admin: boolean
   accountTickets: boolean
+  accountRecovery: boolean
   canOffboard: boolean
   canUseLocal: boolean
   randomPassword: boolean
@@ -39,6 +42,10 @@ const users = ref<Schema<'UserView'>[]>([])
 const tickets = ref<Schema<'TicketView'>[]>([])
 const ticketPath = '/api/v2/admin/account-tickets'
 const secret = ref('')
+const secretIsLink = ref(false)
+const copied = ref(false)
+const resetUser = ref<Schema<'UserView'> | null>(null)
+const temporaryPassword = ref('')
 const createMode = ref<'manual' | 'random' | 'invite'>('manual')
 const username = ref('')
 const password = ref('')
@@ -57,6 +64,7 @@ function actionLabel(path: string, method: string) {
   if (path === '/api/v2/enroll-ssh' || path === '/api/v2/environment-requests') return '添加运行环境'
   if (path.endsWith('/connect')) return '连接运行环境'
   if (path.startsWith('/api/v2/admin/')) return '管理 Web 用户'
+  if (path === '/api/v2/auth/recovery-settings') return '设置密码找回方式'
   if (path.startsWith('/api/v2/devices/')) return '管理登录设备'
   return method === 'DELETE' ? '移除授权' : '更新运行环境配置'
 }
@@ -146,14 +154,48 @@ function revokeTicket(id: string) {
     secret.value = ''
   })
 }
-async function showSecret(value: string) {
+async function showSecret(value: string, isLink = false) {
   const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(10000)])
-  if (props.admin && props.panel === 'users' && (await props.verify(signal)) && !signal.aborted)
+  if (props.admin && props.panel === 'users' && (await props.verify(signal)) && !signal.aborted) {
     secret.value = value
+    secretIsLink.value = isLink
+    copied.value = false
+  }
 }
 async function issueTicket(name: string, purpose: 'invite' | 'recovery') {
   const result = await request<Schema<'IssuedTicket'>>(ticketPath, { username: name, purpose })
-  await showSecret(result.code)
+  await showSecret(
+    purpose === 'invite' ? invitationLink(result.username, result.code) : result.code,
+    purpose === 'invite',
+  )
+}
+async function shareLink() {
+  if (typeof navigator.share !== 'function') {
+    copied.value = await copyText(secret.value)
+    return
+  }
+  try {
+    await navigator.share({ title: 'Codex RC 注册邀请', url: secret.value })
+  } catch (e) {
+    if (!(e instanceof Error && e.name === 'AbortError')) copied.value = await copyText(secret.value)
+  }
+}
+function startReset(user: Schema<'UserView'> | null) {
+  temporaryPassword.value = ''
+  resetUser.value = user
+}
+async function forceTemporaryPassword() {
+  const user = resetUser.value
+  const value = temporaryPassword.value
+  if (!user || busy.value || value.length < 12) return
+  if (!window.confirm(`重设 ${user.username} 的密码并撤销其所有登录设备？`)) return
+  temporaryPassword.value = ''
+  await mutate(async () => {
+    await request(paths.users + '/' + encodeURIComponent(user.id) + '/temporary-password', {
+      password: value,
+    })
+    startReset(null)
+  })
 }
 function recovery(user: Schema<'UserView'>) {
   if (window.confirm('为此账号签发 15 分钟有效的恢复码？'))
@@ -232,6 +274,7 @@ watch(
     users.value = []
     tickets.value = []
     secret.value = ''
+    startReset(null)
     createMode.value = props.randomPassword ? 'random' : 'manual'
     username.value = password.value = ''
     settle(false)
@@ -367,6 +410,7 @@ onBeforeUnmount(() => {
                 <p class="muted small">
                   {{ user.platformRole === 'admin' ? '平台管理员' : '普通用户' }} ·
                   {{ user.departed ? '已离职' : user.enabled ? '已启用' : '已禁用' }}
+                  <template v-if="user.enabled && user.mustChangePassword"> · 下次登录须改密</template>
                 </p>
               </div>
               <button
@@ -393,7 +437,30 @@ onBeforeUnmount(() => {
               >
                 签发恢复码
               </button>
+              <button
+                v-if="accountRecovery && user.enabled && user.platformRole === 'user'"
+                class="outline"
+                :disabled="busy"
+                @click="startReset(user)"
+              >
+                重设临时密码
+              </button>
             </article>
+            <form v-if="resetUser" class="central-user-form" @submit.prevent="forceTemporaryPassword">
+              <h3>重设 {{ resetUser.username }} 的临时密码</h3>
+              <label
+                >新临时密码<input
+                  v-model="temporaryPassword"
+                  type="password"
+                  autocomplete="new-password"
+                  required
+                  minlength="12"
+                  maxlength="256"
+              /></label>
+              <p class="muted small">重设会撤销旧设备登录和找回凭据。用户下次登录必须修改密码。</p>
+              <button class="primary" :disabled="busy">重设密码</button>
+              <button type="button" class="outline" :disabled="busy" @click="startReset(null)">取消</button>
+            </form>
             <form class="central-user-form" @submit.prevent="createUser">
               <h3>创建普通用户</h3>
               <label v-if="accountTickets"
@@ -421,13 +488,26 @@ onBeforeUnmount(() => {
                 {{ createMode === 'invite' ? '创建邀请' : '创建用户' }}
               </button>
             </form>
-            <label v-if="secret"
-              >请私下交给该用户（仅显示一次）<input
-                readonly
-                :value="secret"
-                @focus="($event.target as HTMLInputElement).select()"
-              /><button class="outline" @click="secret = ''">隐藏</button></label
-            >
+            <div v-if="secret" class="central-user-form">
+              <label
+                >{{ secretIsLink ? '单次注册链接（24 小时有效）' : '请私下交给该用户（仅显示一次）' }}
+                <input readonly :value="secret" @focus="($event.target as HTMLInputElement).select()" />
+              </label>
+              <div class="central-tool-actions">
+                <button v-if="secretIsLink" class="outline" @click="shareLink">分享注册链接</button>
+                <button
+                  class="outline"
+                  @click="
+                    async () => {
+                      copied = await copyText(secret)
+                    }
+                  "
+                >
+                  {{ copied ? '已复制' : secretIsLink ? '复制链接' : '复制凭据' }}
+                </button>
+                <button class="outline" @click="secret = ''">隐藏</button>
+              </div>
+            </div>
             <article v-for="ticket in tickets" :key="ticket.id" class="central-tool-row">
               <div>
                 {{ ticket.username }} · {{ ticket.purpose === 'invite' ? '邀请' : '恢复' }} · 有效至

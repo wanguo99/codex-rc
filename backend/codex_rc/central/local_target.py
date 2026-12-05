@@ -17,7 +17,7 @@ from ..domain import Conflict
 from ..schemas import AcceptedResponse
 from .config import private_file, validate_private_dir
 from .ownership import active_inventory
-from .repository import SCHEMA_VERSION
+from .repository import LOCAL_TARGET_SCHEMA_VERSION
 from .schemas import LocalConnect, LocalLegacyOperations, LocalOperationReview, TargetView
 from .ssh_connector import ApprovedSSHBinding
 
@@ -52,7 +52,7 @@ class LocalTarget:
         with repo.db(write=True) as db:
             if not db.execute("SELECT 1 FROM users WHERE id=?", (config.owner,)).fetchone():
                 raise ValueError("The configured Local owner does not exist in Central.")
-            repo.upgrade(db, SCHEMA_VERSION)
+            repo.upgrade(db, LOCAL_TARGET_SCHEMA_VERSION)
             rows = active_bindings(db)
             if any((row["user_id"], row["socket_identity"]) != (config.owner, self.identity) for row in rows):
                 raise ValueError("Revoke the prior Local target before changing its owner or Socket.")

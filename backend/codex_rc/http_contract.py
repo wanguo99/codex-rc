@@ -25,6 +25,8 @@ PUBLIC = {
     "/auth/pair",
     "/auth/ssh",
     "/auth/account-tickets/consume",
+    "/auth/register",
+    "/auth/recover",
 }
 OPTIONAL = {"/auth/session", "/auth/logout"}
 

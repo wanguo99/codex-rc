@@ -45,6 +45,7 @@ CENTRAL = {
     "push_contact": ("CODEX_RC_CENTRAL_PUSH_CONTACT", "string"),
     "ssh_known_hosts": ("CODEX_RC_SSH_KNOWN_HOSTS", "path"),
     "ssh_direct_only": ("CODEX_RC_SSH_DIRECT_ONLY", "boolean"),
+    "public_registration": ("CODEX_RC_PUBLIC_REGISTRATION", "boolean"),
 }
 
 

@@ -17,7 +17,12 @@ from codex_rc.central.budget import ReadBudget
 from codex_rc.central.backup import backup_central, inspect_database, stage_restore, verify_backup
 from codex_rc.central.config import initialize_private_directory
 from codex_rc.central.registry import TargetRegistry
-from codex_rc.central.repository import CentralIdentity, CentralRepository, BASE_SCHEMA_VERSION
+from codex_rc.central.repository import (
+    CentralIdentity,
+    CentralRepository,
+    BASE_SCHEMA_VERSION,
+    SCHEMA_VERSION,
+)
 from codex_rc.central.vault import CredentialVault, initialize_vault_key
 
 
@@ -59,6 +64,22 @@ class PrivateBackupTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             stage_restore(snapshot, recovered, self.root / "backup-key")
         self.assertTrue(restored.has_admin())
+
+    def test_v20_restore_does_not_reactivate_personal_recovery_proofs(self):
+        with self.repo.db(write=True) as db:
+            self.repo.upgrade(db, SCHEMA_VERSION)
+            db.execute(
+                "INSERT INTO account_recovery VALUES(?,?,?,?)",
+                (self.user["id"], "fixture-digest", "personal-phrase", "fixture-answer-hash"),
+            )
+        snapshot = backup_central(self.root)
+        recovered = self.root / "staged-v20-recovery"
+        self.assertEqual(verify_backup(snapshot, self.root / "backup-key"), SCHEMA_VERSION)
+        stage_restore(snapshot, recovered, self.root / "backup-key")
+        with CentralRepository(recovered / "central.sqlite3").db() as db:
+            self.assertIsNone(db.execute("SELECT * FROM account_recovery").fetchone())
+        with self.repo.db() as db:
+            self.assertIsNotNone(db.execute("SELECT * FROM account_recovery").fetchone())
 
     def test_missing_tampered_and_nonprivate_keys_fail_closed(self):
         snapshot = backup_central(self.root)

@@ -197,6 +197,7 @@ def stage_restore(directory: Path, destination: Path, recovery_key: Path | None 
             db.execute("DELETE FROM web_sessions")
             db.execute("DELETE FROM candidate_credentials")
             db.execute("DELETE FROM account_tickets")
+            repo.clear_recovery(db)
             from ..recovery import quarantine
             from uuid import uuid4
 

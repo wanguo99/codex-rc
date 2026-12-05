@@ -38,7 +38,7 @@ from .catalog import TargetReadUnavailable, install_catalog_routes, install_cata
 from .controls import install_control_routes
 from .preferences import install_preference_routes
 from .notifications import CentralPush, install_push_routes
-from .repository import CentralRepository, CentralIdentity
+from .repository import SCHEMA_VERSION, CentralRepository, CentralIdentity
 from .trusted_hosts import DirectSSHHosts, load_user_known_hosts
 from .schemas import (
     LoginBody,
@@ -71,6 +71,7 @@ def create_central_app(
     require_released(config.database)
     repo = CentralRepository(config.database)
     with repo.db(write=True) as db:
+        repo.upgrade(db, SCHEMA_VERSION)
         configure_audit(db, "created_at", config.audit_policy)
     if require_bootstrap and not repo.has_admin():
         raise ValueError("Initialize the central administrator using codex-rc init-central first.")
@@ -298,7 +299,9 @@ def create_central_app(
     @app.get("/api/v2/auth/session", response_model=SessionView, response_model_exclude_unset=True)
     async def session(request: Request):
         identity = auth.identity(request.cookies.get(COOKIE))
-        policy = {"accountTickets": True}
+        policy = {"accountTickets": True, "accountRecovery": True}
+        if config.public_registration:
+            policy["publicRegistration"] = True
         if config.remember_days != 30:
             policy["rememberDays"] = config.remember_days
         if not identity:
@@ -428,7 +431,7 @@ def create_central_app(
         repo.audit(identity, "device.revoke", "success", device_id)
         return {"accepted": True}
 
-    install_account_routes(app, repo, auth, config, require)
+    install_account_routes(app, repo, auth, config, require, connections.stop_user)
 
     @app.get("/api/v2/admin/users", response_model=UserList)
     async def users(request: Request):

@@ -352,6 +352,7 @@ def restore_archive(archive, keyfile, *, destination=None, compare=None):
             db.execute("DELETE FROM web_sessions")
             db.execute("DELETE FROM candidate_credentials")
             db.execute("DELETE FROM account_tickets")
+            repo.clear_recovery(db)
             quarantine(db, checkpoint)
             db.execute(
                 "UPDATE central_operations SET state='unknown',updated_at=? WHERE state IN ('submitting','awaiting_confirmation')",

@@ -14,6 +14,10 @@ TICKETS = "/api/v2/admin/account-tickets"
 USE = "/api/v2/auth/account-tickets/consume"
 LOGIN = "/api/v2/auth/login"
 NEW = "synthetic-invite-user-password"
+REGISTER = "/api/v2/auth/register"
+RECOVERY_SETTINGS = "/api/v2/auth/recovery-settings"
+RECOVER = "/api/v2/auth/recover"
+QUESTION = {"question": "imaginary-place", "answer": "synthetic memorable answer for testing"}
 
 
 class AccountTicketTests(CombinedFixture):
@@ -161,3 +165,142 @@ class AccountTicketTests(CombinedFixture):
             self.login(client, "fixture-random", result.json()["initialPassword"])
             self.assertTrue(client.get("/api/v2/auth/session").json()["mustChangePassword"])
             self.assertTrue(client.cookies.get(COOKIE))
+
+    def test_open_signup_reserves_invites_and_creates_an_isolated_user(self):
+        data = {"username": "fixture-public", "password": NEW}
+        self.assertNotIn("publicRegistration", self.browser.get("/api/v2/auth/session").json())
+        self.assertEqual(self.browser.post(REGISTER, headers=HEADERS, json=data).status_code, 404)
+        app = create_central_app(replace(self.central, public_registration=True), local_owner_id=self.owner)
+        client = self.enterContext(TestClient(app, base_url=ORIGIN))
+        self.assertTrue(client.get("/api/v2/auth/session").json()["publicRegistration"])
+        self.assertEqual(client.post(REGISTER, json=data).status_code, 403)
+        self.assertEqual(
+            client.post(REGISTER, headers=HEADERS, json=data | {"platformRole": "admin"}).status_code, 422
+        )
+        ticket = self.issue()
+        blocked = client.post(REGISTER, headers=HEADERS, json=data | {"username": ticket["username"]})
+        self.assertEqual(blocked.status_code, 409)
+        response = client.post(REGISTER, headers=HEADERS, json=data)
+        self.assertEqual(response.status_code, 201, response.text)
+        code = response.json()["code"]
+        self.assertGreaterEqual(len(code), 32)
+        self.assertIn("no-store", response.headers["cache-control"])
+        self.assertIsNone(client.cookies.get(COOKIE))
+        self.login(client, data["username"], NEW)
+        session = client.get("/api/v2/auth/session").json()
+        self.assertEqual(session["user"]["platformRole"], "user")
+        self.assertFalse(session["mustChangePassword"])
+        self.assertFalse(session["canUseLocal"])
+        self.assertEqual(client.get("/api/v2/targets").json()["items"], [])
+        self.assertEqual(client.get("/api/v2/admin/users").status_code, 403)
+        self.assertNotIn(code, client.get(RECOVERY_SETTINGS).text)
+        self.assertEqual(client.get(RECOVERY_SETTINGS).json()["method"], "code")
+        reset = client.post(RECOVER, headers=HEADERS, json=data | {"password": NEW + "2", "code": code})
+        self.assertEqual(reset.status_code, 200, reset.text)
+        self.assertEqual(client.get("/api/v2/targets").status_code, 401)
+        self.assertEqual(
+            client.post(
+                RECOVER, headers=HEADERS, json=data | {"password": NEW + "3", "code": code}
+            ).status_code,
+            403,
+        )
+
+    def test_recovery_question_is_scoped_and_can_require_both_credentials(self):
+        ticket = self.issue()
+        self.assertEqual(self.browser.post(USE, headers=HEADERS, json=self.body(ticket)).status_code, 200)
+        self.login(self.browser, ticket["username"], NEW)
+        data = {"username": ticket["username"], "password": NEW + "2"}
+        self.assertEqual(
+            self.admin.post(
+                RECOVERY_SETTINGS, headers=HEADERS, json={"method": "question", **QUESTION}
+            ).status_code,
+            422,
+        )
+        issued = self.browser.post(RECOVERY_SETTINGS, headers=HEADERS, json={"method": "both", **QUESTION})
+        self.assertEqual(issued.status_code, 200, issued.text)
+        code = issued.json()["code"]
+        with self.repository.db() as db:
+            stored = db.execute("SELECT code_digest,answer_hash FROM account_recovery").fetchone()
+            self.assertNotEqual(stored[0], code)
+            self.assertTrue(stored[1].startswith("$argon2id$"))
+            self.assertNotIn(QUESTION["answer"], stored[1])
+        for credentials in (
+            {"code": code},
+            QUESTION,
+            {"code": code, **QUESTION, "answer": "incorrect synthetic answer for testing"},
+        ):
+            self.assertEqual(
+                self.browser.post(RECOVER, headers=HEADERS, json=data | credentials).status_code, 403
+            )
+        with ThreadPoolExecutor(2) as pool:
+            outcomes = list(
+                pool.map(
+                    lambda _: (
+                        self.browser.post(
+                            RECOVER, headers=HEADERS, json=data | QUESTION | {"code": code}
+                        ).status_code
+                    ),
+                    range(2),
+                )
+            )
+        self.assertEqual(sorted(outcomes), [200, 403])
+        self.login(self.browser, data["username"], data["password"])
+        self.assertEqual(self.browser.get(RECOVERY_SETTINGS).json()["method"], None)
+        issued = self.browser.post(
+            RECOVERY_SETTINGS, headers=HEADERS, json={"method": "question", **QUESTION}
+        )
+        self.assertEqual(issued.status_code, 200, issued.text)
+        self.assertIsNone(issued.json()["code"])
+        self.assertEqual(self.browser.post(RECOVER, headers=HEADERS, json=data | QUESTION).status_code, 429)
+        self.app.state.auth.recovery_buckets.clear()
+        self.assertEqual(
+            self.browser.post(
+                RECOVER, headers=HEADERS, json=data | QUESTION | {"password": NEW + "3"}
+            ).status_code,
+            200,
+        )
+
+    def test_temporary_password_revokes_old_proofs_and_requires_first_change(self):
+        result = self.admin.post(
+            "/api/v2/admin/users", headers=HEADERS, json={"username": "fixture-temp", "password": NEW}
+        )
+        user = result.json()
+        self.assertEqual(result.status_code, 201, result.text)
+        self.login(self.browser, user["username"], NEW)
+        self.assertEqual(self.browser.get("/api/v2/targets").status_code, 403)
+        changed = self.browser.post(
+            "/api/v2/auth/password", headers=HEADERS, json={"currentPassword": NEW, "newPassword": NEW + "2"}
+        )
+        self.assertEqual(changed.status_code, 200, changed.text)
+        issued = self.browser.post(RECOVERY_SETTINGS, headers=HEADERS, json={"method": "code"})
+        self.assertEqual(issued.status_code, 200, issued.text)
+        recovery = self.issue("recovery", user["username"])
+        endpoint = f"/api/v2/admin/users/{user['id']}/temporary-password"
+        self.assertEqual(
+            self.browser.post(endpoint, headers=HEADERS, json={"password": NEW + "3"}).status_code, 403
+        )
+        self.assertEqual(
+            self.admin.post(
+                f"/api/v2/admin/users/{self.owner}/temporary-password",
+                headers=HEADERS,
+                json={"password": NEW + "3"},
+            ).status_code,
+            404,
+        )
+        reset = self.admin.post(endpoint, headers=HEADERS, json={"password": NEW + "3"})
+        self.assertEqual(reset.status_code, 200, reset.text)
+        self.assertEqual(self.browser.get("/api/v2/targets").status_code, 401)
+        self.assertEqual(
+            self.browser.post(USE, headers=HEADERS, json=self.body(recovery, NEW + "4")).status_code, 403
+        )
+        self.assertEqual(
+            self.browser.post(
+                RECOVER,
+                headers=HEADERS,
+                json={"username": user["username"], "code": issued.json()["code"], "password": NEW + "4"},
+            ).status_code,
+            403,
+        )
+        self.login(self.browser, user["username"], NEW + "3")
+        self.assertTrue(self.browser.get("/api/v2/auth/session").json()["mustChangePassword"])
+        self.assertEqual(self.browser.get("/api/v2/targets").status_code, 403)

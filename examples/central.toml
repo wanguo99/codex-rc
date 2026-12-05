@@ -66,3 +66,6 @@
 
 # 管理员开户初始口令策略，manual 允许指定口令，random 要求服务端生成。
 # initial_password_policy = "manual"
+
+# Show self-registration for ordinary accounts on the Central login page.
+# public_registration = false

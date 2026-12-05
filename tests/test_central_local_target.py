@@ -71,7 +71,7 @@ class LocalTargetTests(unittest.IsolatedAsyncioTestCase):
         )
         self.runtime = self.app.state.connections
         with repo.db() as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 19)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 20)
         self.wires = []
         server = await unix_serve(self.handle, path=str(socket))
         socket.chmod(0o600)

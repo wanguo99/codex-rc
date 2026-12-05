@@ -6,6 +6,8 @@ import { LocalAdapter } from '../adapters/local'
 import { CentralAdapter } from '../adapters/central'
 import type { AuthState, WorkspaceAdapter } from '../adapters/ports'
 import AccountTicketForm from './AccountTicketForm.vue'
+import RecoverySettings from './RecoverySettings.vue'
+import type { AccountSeed } from './accountRecovery'
 import RememberLogin from '../RememberLogin.vue'
 import LogoutPending from '../LogoutPending.vue'
 import { useLogout } from '../useLogout'
@@ -32,15 +34,16 @@ const error = ref('')
 const username = ref('')
 const password = ref('')
 const remember = ref(true)
-const ticketForm = ref(false)
+const ticketForm = ref<AccountSeed | null>(null)
 const ticketAccepted = ref(false)
 const pairing = ref(false)
-const accountPanel = ref<'profile' | 'password' | 'devices' | null>(null)
+const accountPanel = ref<'profile' | 'password' | 'devices' | 'recovery' | null>(null)
 const centralPanel = ref<CentralPanel | null>(null)
 const CentralTools = defineAsyncComponent(() => import('./CentralTools.vue'))
 const workspace = ref<InstanceType<typeof SessionWorkspace> | null>(null)
 const notification = ref<SessionLink | null>(null)
 const { dialog: passwordDialog, trap: trapPassword } = useDialogFocus()
+const { dialog: recoveryDialog, trap: trapRecovery } = useDialogFocus()
 watch(passwordDialog, (dialog) => dialog?.querySelector('input')?.focus({ preventScroll: true }))
 const lifetime = new AbortController()
 const account = computed(() => auth.value?.account)
@@ -96,15 +99,15 @@ async function login() {
     if (!lifetime.signal.aborted) await readIdentity()
   })
 }
-function openTicket() {
-  ticketForm.value = true
+function openTicket(seed: AccountSeed) {
+  ticketForm.value = seed
   ticketAccepted.value = false
   error.value = password.value = ''
 }
 function acceptedTicket(name: string) {
   username.value = name
   ticketAccepted.value = true
-  ticketForm.value = false
+  ticketForm.value = null
 }
 function togglePairing() {
   pairing.value = !pairing.value
@@ -198,14 +201,27 @@ function expired() {
 onMounted(async () => {
   window.addEventListener(AUTH_EXPIRED, expired)
   const hash = new URLSearchParams(location.hash.slice(1))
+  const inviteName = hash.get('username') ?? ''
+  const inviteCode = hash.get('code') ?? ''
+  const inviteLink = props.mode === 'central' && hash.get('account') === 'invite'
+  if (inviteLink) history.replaceState(history.state, '', location.pathname + location.search)
   const link = notificationLink(hash.get('target'), hash.get('thread'))
-  if (link) {
+  if (link && !inviteLink) {
     history.replaceState(history.state, '', location.pathname + location.search)
     notification.value = link
   }
   navigator.serviceWorker?.addEventListener('message', notificationMessage)
   if (logoutPending.value) return
   await loadIdentity()
+  if (
+    inviteLink &&
+    auth.value?.accountTickets &&
+    !auth.value.authenticated &&
+    /^[a-z0-9][a-z0-9._-]{2,39}$/.test(inviteName) &&
+    /^[a-zA-Z0-9_-]{32,128}$/.test(inviteCode)
+  ) {
+    openTicket({ flow: 'invite', username: inviteName, code: inviteCode })
+  }
   if (auth.value?.method === 'ssh' && !auth.value.authenticated) await login()
 })
 onBeforeUnmount(() => {
@@ -270,7 +286,21 @@ onBeforeUnmount(() => {
         <div class="brandmark">&gt;_</div>
         <strong>Codex RC</strong>
       </div>
-      <h1>{{ auth?.mustChangePassword ? '设置新密码' : ticketForm ? '使用一次性凭据' : '登录工作台' }}</h1>
+      <h1>
+        {{
+          auth?.mustChangePassword
+            ? '设置新密码'
+            : ticketForm?.flow === 'register'
+              ? '注册普通账号'
+              : ticketForm?.flow === 'recover'
+                ? '找回密码'
+                : ticketForm?.flow === 'invite'
+                  ? '接受注册邀请'
+                  : ticketForm
+                    ? '使用一次性凭据'
+                    : '登录工作台'
+        }}
+      </h1>
       <p v-if="ticketAccepted && !ticketForm" role="status">密码已设置，请登录。</p>
       <PasswordChangeForm
         v-if="auth?.mustChangePassword"
@@ -283,7 +313,8 @@ onBeforeUnmount(() => {
       />
       <AccountTicketForm
         v-else-if="ticketForm && auth?.accountTickets && !auth.authenticated"
-        @cancel="ticketForm = false"
+        :seed="ticketForm"
+        @cancel="ticketForm = null"
         @accepted="acceptedTicket"
       />
       <form v-else-if="auth && !auth.authenticated" @submit.prevent="login">
@@ -315,9 +346,25 @@ onBeforeUnmount(() => {
         v-if="auth?.accountTickets && !auth.authenticated && !ticketForm"
         type="button"
         class="outline"
-        @click="openTicket"
+        @click="openTicket({ flow: 'ticket', username })"
       >
         使用邀请或恢复码
+      </button>
+      <button
+        v-if="auth?.publicRegistration && !auth.authenticated && !ticketForm"
+        type="button"
+        class="outline"
+        @click="openTicket({ flow: 'register', username })"
+      >
+        注册账号
+      </button>
+      <button
+        v-if="auth?.accountRecovery && !auth.authenticated && !ticketForm"
+        type="button"
+        class="outline"
+        @click="openTicket({ flow: 'recover', username })"
+      >
+        忘记密码
       </button>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </section>
@@ -331,11 +378,34 @@ onBeforeUnmount(() => {
     :mode-label="mode === 'local' ? '本机直连' : '中心服务'"
     :can-change-password="canChangePassword"
     :can-devices="canDevices"
+    :can-recover="auth?.accountRecovery"
     @close="closeAccount"
     @password="accountPanel = 'password'"
+    @recovery="accountPanel = 'recovery'"
     @devices="openDevices"
     @clear-device="workspace?.clearDeviceData()"
   />
+  <div
+    v-if="accountPanel === 'recovery' && auth?.accountRecovery"
+    class="modal-scrim"
+    @click.self="closeAccount"
+  >
+    <section
+      ref="recoveryDialog"
+      class="dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-label="找回设置"
+      @keydown="trapRecovery"
+      @keydown.esc.stop="closeAccount"
+    >
+      <header class="dialog-header">
+        <h2>找回设置</h2>
+        <button class="dialog-close icon-btn" aria-label="关闭找回设置" @click="closeAccount">×</button>
+      </header>
+      <div class="dialog-body"><RecoverySettings :admin="!!account?.platformAdmin" /></div>
+    </section>
+  </div>
   <div v-if="accountPanel === 'password' && canChangePassword" class="modal-scrim" @click.self="closeAccount">
     <section
       ref="passwordDialog"
@@ -378,6 +448,7 @@ onBeforeUnmount(() => {
     :name="account.name"
     :admin="!!account.platformAdmin"
     :account-tickets="!!auth.accountTickets"
+    :account-recovery="!!auth.accountRecovery"
     :can-offboard="!!auth.canOffboard"
     :can-use-local="!combined && !!auth.canUseLocal"
     :random-password="!!auth.randomInitialPassword"

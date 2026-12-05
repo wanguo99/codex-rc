@@ -10,7 +10,7 @@ import { assertStableLongDraft } from './composer-geometry.mjs'
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname
-  const file = resolve(root, path === '/' ? 'index.html' : path.slice(1))
+  const file = resolve(root, path === '/' || path === '/central/' ? 'index.html' : path.slice(1))
   if (!file.startsWith(root)) return res.writeHead(404).end()
   try {
     const bytes = await readFile(file)
@@ -61,8 +61,11 @@ try {
     let recentCentralIdentity = false
     let centralUserCreated = false
     let departed = false
+    let temporaryPassword = false
     let pendingTicket
     const ticketCode = 'synthetic-onboarding-code-000000000001'
+    const recoveryCode = 'synthetic-personal-recovery-00000000001'
+    let recoveryMethod = null
     const enrollmentAttempts = []
     const environmentWrites = []
     const savedPasswordRevision = '00000000-0000-4000-8000-000000000051'
@@ -261,6 +264,8 @@ try {
           json = {
             authenticated,
             accountTickets: true,
+            accountRecovery: true,
+            publicRegistration: true,
             canOffboard: secondAccount,
             canUseLocal: secondAccount,
             ...(authenticated
@@ -305,6 +310,21 @@ try {
           username: 'fixture-invited',
           code: ticketCode,
           password: 'synthetic-user-password',
+        })
+        json = { accepted: true }
+      } else if (mode === 'central' && path === api + '/auth/register') {
+        assert.deepEqual(req.postDataJSON(), {
+          username: 'fixture-public',
+          password: 'synthetic-public-password',
+        })
+        json = { method: 'code', code: recoveryCode }
+      } else if (mode === 'central' && path === api + '/auth/recover') {
+        assert.deepEqual(req.postDataJSON(), {
+          username: 'fixture-public',
+          password: 'synthetic-reset-password',
+          code: recoveryCode,
+          question: 'imaginary-place',
+          answer: 'synthetic memorable answer for testing',
         })
         json = { accepted: true }
       } else if (!authenticated) {
@@ -438,6 +458,24 @@ try {
           }
           json = { ...pendingTicket, code: ticketCode }
         } else json = { items: pendingTicket ? [pendingTicket] : [] }
+      } else if (mode === 'central' && path === api + '/auth/recovery-settings') {
+        if (req.method() === 'POST') {
+          assert.deepEqual(req.postDataJSON(), {
+            method: 'both',
+            question: 'imaginary-place',
+            answer: 'synthetic memorable answer for testing',
+          })
+          recoveryMethod = { method: 'both', question: 'imaginary-place' }
+          json = { ...recoveryMethod, code: recoveryCode }
+        } else json = recoveryMethod ?? { method: null, question: null }
+      } else if (
+        mode === 'central' &&
+        secondAccount &&
+        path === api + '/admin/users/new-user/temporary-password'
+      ) {
+        assert.deepEqual(req.postDataJSON(), { password: 'synthetic-temporary-password' })
+        temporaryPassword = true
+        json = { accepted: true }
       } else if (
         mode === 'central' &&
         secondAccount &&
@@ -467,6 +505,7 @@ try {
                   username: 'new-fixture',
                   platformRole: 'user',
                   enabled: !departed,
+                  mustChangePassword: temporaryPassword,
                   departed,
                 },
               ]
@@ -2229,11 +2268,23 @@ try {
       await platform.getByLabel('初始密码', { exact: true }).fill('synthetic-new-user')
       await platform.getByRole('button', { name: '创建用户', exact: true }).click()
       await platform.getByText('new-fixture', { exact: true }).waitFor()
+      await platform.getByRole('button', { name: '重设临时密码', exact: true }).click()
+      await platform.getByLabel('新临时密码', { exact: true }).fill('synthetic-temporary-password')
+      page.once('dialog', (dialog) => dialog.accept())
+      await platform.getByRole('button', { name: '重设密码', exact: true }).click()
+      await platform.getByText(/下次登录须改密/).waitFor()
       await platform.getByLabel('开户方式').selectOption('invite')
       await platform.getByLabel('用户名', { exact: true }).fill('fixture-invited')
       await platform.getByRole('button', { name: '创建邀请' }).click()
       await platform.locator('input[readonly]').waitFor()
-      assert.equal(await platform.locator('input[readonly]').inputValue(), ticketCode)
+      const inviteLink = new URL(await platform.locator('input[readonly]').inputValue())
+      assert.equal(inviteLink.pathname, '/central/')
+      assert.equal(inviteLink.search, '')
+      assert.deepEqual(Object.fromEntries(new URLSearchParams(inviteLink.hash.slice(1))), {
+        account: 'invite',
+        username: 'fixture-invited',
+        code: ticketCode,
+      })
       await platform.getByRole('button', { name: '撤销凭据' }).click()
       await platform.locator('input[readonly]').waitFor({ state: 'hidden' })
       page.once('dialog', (d) => d.accept('wrong'))
@@ -2255,6 +2306,18 @@ try {
       assert.deepEqual(folds, [
         'codex-rc.workspace.folded.v1:' + JSON.stringify(['central', 'fixture-user', 'fixture-workspace']),
       ])
+      await profile.getByRole('button', { name: '找回设置', exact: true }).click()
+      const recovery = page.getByRole('dialog', { name: '找回设置', exact: true })
+      assert.equal(await recovery.getByRole('option', { name: '仅辅助问题' }).count(), 0)
+      await recovery.getByLabel('找回方式', { exact: true }).selectOption('both')
+      await recovery.getByLabel('辅助问题', { exact: true }).selectOption('imaginary-place')
+      await recovery.getByLabel('找回答案', { exact: true }).fill('synthetic memorable answer for testing')
+      await recovery.getByRole('button', { name: '保存找回设置', exact: true }).click()
+      await recovery.getByRole('status').waitFor()
+      assert.equal(await recovery.locator('input[readonly]').inputValue(), recoveryCode)
+      await recovery.getByRole('button', { name: '关闭找回设置', exact: true }).click()
+      await accountMenu.click()
+      await page.getByRole('menuitem', { name: '用户资料', exact: true }).click()
       await profile.getByRole('button', { name: '设备管理', exact: true }).click()
       const devices = page.getByRole('dialog', { name: '可信设备', exact: true })
       await devices.getByText(/当前设备 ·/).waitFor()
@@ -2269,9 +2332,32 @@ try {
     }
     await page.getByRole('heading', { name: '登录工作台', exact: true }).waitFor()
     if (mode === 'central') {
-      await page.getByRole('button', { name: '使用邀请或恢复码' }).click()
-      await page.getByLabel('用户名', { exact: true }).fill('fixture-invited')
-      await page.getByLabel('一次性凭据', { exact: true }).fill(ticketCode)
+      await page.getByRole('button', { name: '注册账号', exact: true }).click()
+      await page.getByLabel('用户名', { exact: true }).fill('fixture-public')
+      await page.getByLabel('新密码', { exact: true }).fill('synthetic-public-password')
+      await page.getByLabel('确认新密码', { exact: true }).fill('synthetic-public-password')
+      await page.getByRole('button', { name: '创建账号', exact: true }).click()
+      await page.getByText('账号已创建。请保存这组单次恢复码，它只显示这一次。').waitFor()
+      assert.equal(await page.getByLabel('恢复码', { exact: true }).inputValue(), recoveryCode)
+      await page.getByRole('button', { name: '返回登录', exact: true }).click()
+      await page.getByRole('button', { name: '忘记密码', exact: true }).click()
+      await page.getByLabel('恢复方式', { exact: true }).selectOption('both')
+      await page.getByLabel('恢复码', { exact: true }).fill(recoveryCode)
+      await page.getByLabel('辅助问题', { exact: true }).selectOption('imaginary-place')
+      await page.getByLabel('找回答案', { exact: true }).fill('synthetic memorable answer for testing')
+      await page.getByLabel('新密码', { exact: true }).fill('synthetic-reset-password')
+      await page.getByLabel('确认新密码', { exact: true }).fill('synthetic-reset-password')
+      await page.getByRole('button', { name: '设置密码', exact: true }).click()
+      await page.getByText('密码已设置，请登录。').waitFor()
+      await page.goto(
+        origin +
+          '/central/#' +
+          new URLSearchParams({ account: 'invite', username: 'fixture-invited', code: ticketCode }),
+      )
+      await page.getByRole('heading', { name: '接受注册邀请', exact: true }).waitFor()
+      assert.equal(new URL(page.url()).hash, '')
+      assert.equal(await page.getByLabel('用户名', { exact: true }).inputValue(), 'fixture-invited')
+      assert.equal(await page.getByLabel('一次性凭据', { exact: true }).inputValue(), ticketCode)
       await page.getByLabel('新密码', { exact: true }).fill('synthetic-user-password')
       await page.getByLabel('确认新密码', { exact: true }).fill('synthetic-user-password')
       await page.getByRole('button', { name: '设置密码', exact: true }).click()

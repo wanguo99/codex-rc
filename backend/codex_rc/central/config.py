@@ -117,6 +117,7 @@ class CentralConfig:
     local_target: LocalTargetConfig | None = None
     ssh_direct_only: bool = False
     ssh_user_known_hosts: Path | None = None
+    public_registration: bool = False
 
     def __post_init__(self):
         if not 0 <= self.remember_days <= 30 or self.initial_password_policy not in {"manual", "random"}:
@@ -195,6 +196,7 @@ class CentralConfig:
             local_target=LocalTargetConfig.from_env(),
             ssh_direct_only=direct,
             ssh_user_known_hosts=Path.home() / ".ssh/known_hosts" if direct else None,
+            public_registration=os.environ.get("CODEX_RC_PUBLIC_REGISTRATION") == "1",
             push_contact=os.environ.get("CODEX_RC_CENTRAL_PUSH_CONTACT") or None,
             ssh_hosts=pins,
         )

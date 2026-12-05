@@ -10,8 +10,9 @@ const props = defineProps<{
   canChangePassword: boolean
   canDevices: boolean
   devicesLabel?: string
+  canRecover?: boolean
 }>()
-const emit = defineEmits<{ close: []; password: []; devices: []; clearDevice: [] }>()
+const emit = defineEmits<{ close: []; password: []; recovery: []; devices: []; clearDevice: [] }>()
 const cleared = ref(false)
 function clearDevice() {
   if (!window.confirm('清除当前工作区在本浏览器保存的界面缓存和未发送草稿？账号已同步的设置仍可重新读取。'))
@@ -69,6 +70,7 @@ const avatar = computed(() => Array.from(props.name.trim())[0]?.toLocaleUpperCas
         </dl>
         <div class="profile-actions">
           <button v-if="canChangePassword" class="outline" @click="emit('password')">修改密码</button>
+          <button v-if="canRecover" class="outline" @click="emit('recovery')">找回设置</button>
           <button v-if="canDevices" class="outline" @click="emit('devices')">
             {{ devicesLabel || '设备管理' }}
           </button>

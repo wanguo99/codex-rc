@@ -20,7 +20,8 @@ from .. import audit as audit_log
 APPLICATION_ID = 0x43524332
 
 BASE_SCHEMA_VERSION = 18
-SCHEMA_VERSION = 19
+LOCAL_TARGET_SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -305,6 +306,15 @@ MIGRATIONS = {
         """CREATE TABLE local_legacy_sources (
            source_key TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id))""",
     ),
+    20: (
+        """CREATE TABLE account_recovery (
+           user_id TEXT PRIMARY KEY REFERENCES users(id), code_digest TEXT UNIQUE,
+           question TEXT, answer_hash TEXT,
+           CHECK ((question IS NULL) = (answer_hash IS NULL)),
+           CHECK (code_digest IS NOT NULL OR answer_hash IS NOT NULL))""",
+        """CREATE TRIGGER discard_disabled_recovery AFTER UPDATE OF enabled ON users
+           WHEN NEW.enabled=0 BEGIN DELETE FROM account_recovery WHERE user_id=NEW.id; END""",
+    ),
 }
 
 
@@ -468,6 +478,11 @@ class CentralRepository:
         with self.db() as conn:
             row = conn.execute("SELECT must_change_password FROM users WHERE id=?", (user_id,)).fetchone()
             return not row or bool(row[0])
+
+    @staticmethod
+    def clear_recovery(conn):
+        if conn.execute("PRAGMA user_version").fetchone()[0] >= 20:
+            conn.execute("DELETE FROM account_recovery")
 
     def change_password(self, identity, expected_hash, encoded):
         with self.db(write=True) as conn:

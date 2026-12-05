@@ -45,6 +45,10 @@ class CentralAuth:
         self.dummy = hash_password(secrets.token_urlsafe(24))
         self.login_attempts: deque[float] = deque()
         self.login_buckets: dict[str, deque[float]] = {}
+        self.registration_attempts: deque[float] = deque()
+        self.registration_buckets: dict[str, deque[float]] = {}
+        self.recovery_attempts: deque[float] = deque()
+        self.recovery_buckets: dict[str, deque[float]] = {}
         self.requests: dict[str, deque[float]] = {}
         self.user_requests: dict[str, deque[float]] = {}
 
@@ -73,6 +77,31 @@ class CentralAuth:
         self.login_attempts.append(now)
         for queue in queues:
             queue.append(now)
+
+    def limit_registration(self, source: str):
+        self._limit_account_action(
+            (self.digest(source, "register-source"),), self.registration_attempts, self.registration_buckets
+        )
+
+    def limit_recovery(self, username: str, source: str):
+        self._limit_account_action(
+            (self.digest(username, "recovery-name"), self.digest(source, "recovery-source")),
+            self.recovery_attempts,
+            self.recovery_buckets,
+        )
+
+    def _limit_account_action(self, keys, attempts, buckets):
+        now = monotonic()
+        self.trim(attempts, now)
+        for key, queue in list(buckets.items()):
+            self.trim(queue, now)
+            if not queue:
+                del buckets[key]
+        if len(attempts) >= 20 or any(len(buckets.get(key, ())) >= 5 for key in keys):
+            raise HTTPException(429, "请求次数过多，请稍后重试。")
+        attempts.append(now)
+        for key in keys:
+            buckets.setdefault(key, deque()).append(now)
 
     def limit(self, identity: CentralIdentity):
         now = monotonic()
