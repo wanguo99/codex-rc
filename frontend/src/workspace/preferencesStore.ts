@@ -32,6 +32,7 @@ export function useScopedPreferences(port: PreferencePort) {
   }
   const editable = (scope: Scope) =>
     !!(records.value[key(scope)]?.writable || records.value[key(scope)]?.temporary)
+  const temporary = (scope: Scope) => !!records.value[key(scope)]?.temporary
   async function pull(scope: Scope, revision = 0, force = false) {
     const k = key(scope)
     if (!active || busy.value[k] || reads.has(k) || (!force && revisions.get(k) === revision)) return
@@ -51,11 +52,7 @@ export function useScopedPreferences(port: PreferencePort) {
       const previous = records.value[k]
       records.value[k] = result.temporary && previous?.temporary ? { ...result, data: previous.data } : result
       revisions.set(k, revision)
-      notices.value[k] = result.writable
-        ? ''
-        : result.temporary
-          ? 'Codex 未返回可核验的账户与工作区信息。置顶、标签和排序仅在本次连接中保留。'
-          : '当前设备仅同步查看。'
+      notices.value[k] = result.writable || result.temporary ? '' : '当前设备仅同步查看。'
     } catch (e) {
       if (!active || ctl.signal.aborted) return
       notices.value[k] = e instanceof Error ? e.message : '偏好暂不可用'
@@ -143,5 +140,5 @@ export function useScopedPreferences(port: PreferencePort) {
     active = false
     prune([])
   })
-  return { data, loaded, version, editable, notices, busy, pull, change, prune, key }
+  return { data, loaded, version, editable, temporary, notices, busy, pull, change, prune, key }
 }

@@ -737,6 +737,7 @@ function currentRow(ref: SessionRef) {
 const selectedEnvironment = computed(
   () => targetFilter.value || (!props.adapter.environmentLabels ? 'local' : ''),
 )
+const temporaryPreferenceNotice = '会话偏好仅在本次连接中保留。'
 const preferenceNotices = computed(() =>
   catalog.value.flatMap((result) => {
     if (
@@ -844,6 +845,11 @@ function closeManagement(restoreFocus = true) {
 watch(managedRow, (row) => {
   if (!row && management.value) closeManagement()
 })
+function showToast(message: string) {
+  clearTimeout(toastTimer)
+  toast.value = message
+  toastTimer = window.setTimeout(() => (toast.value = ''), 2400)
+}
 async function copyCurrentId() {
   const row = current.value
   if (!row || !lifecycleScopeAvailable(row)) return
@@ -857,9 +863,7 @@ async function copyCurrentId() {
       window.prompt('请手动复制会话 ID', row.threadId)
       return
     }
-    clearTimeout(toastTimer)
-    toast.value = '已复制会话 ID'
-    toastTimer = window.setTimeout(() => (toast.value = ''), 2400)
+    showToast('已复制会话 ID')
   } catch (error) {
     if (isCurrent()) toast.value = (error as Error).message
   }
@@ -1217,8 +1221,10 @@ async function reorder(row: Row, target: Row, after?: boolean) {
     await changePreference(row, (data) => {
       data.manualOrder = [...order, ...data.manualOrder.filter((id) => !order.includes(id))]
     })
-  )
+  ) {
     sort.value = 'manual'
+    if (prefs.temporary(row)) showToast('手动排序仅在本次连接中保留。')
+  }
 }
 function move(row: Row, offset: number) {
   const siblings = siblingsOf(row)
@@ -2262,6 +2268,12 @@ onBeforeUnmount(() => {
         <p v-if="batchAction === 'delete'" class="muted small reader-batch-wide">
           永久删除会话及其派生会话历史，操作不可撤销。
         </p>
+        <p
+          v-if="!isLifecycleBatch(batchAction) && batchTarget && prefs.temporary(batchTarget)"
+          class="muted small reader-batch-wide"
+        >
+          {{ temporaryPreferenceNotice }}
+        </p>
         <p v-if="batchBusy" class="muted small reader-batch-wide" role="status">正在处理所选会话…</p>
       </div>
       <section
@@ -2747,6 +2759,7 @@ onBeforeUnmount(() => {
           ? {
               pinned: prefs.data(managedRow).pins.includes(managedRow.threadId),
               busy: !!prefs.busy.value[scopeKey(managedRow)],
+              notice: prefs.temporary(managedRow) ? temporaryPreferenceNotice : undefined,
             }
           : undefined
       "
@@ -2766,6 +2779,7 @@ onBeforeUnmount(() => {
       :tags="prefs.data(editor.row).tags"
       :selected="prefs.data(editor.row).tagAssignments[editor.row.threadId] ?? []"
       :busy="prefs.busy.value[scopeKey(editor.row)]"
+      :notice="prefs.temporary(editor.row) ? temporaryPreferenceNotice : undefined"
       :error="preferenceError || prefs.notices.value[scopeKey(editor.row)]"
       @close="editor = null"
       @save="saveTags"

@@ -24,7 +24,7 @@ Codex RC（Remote Control）是在 Linux 自托管的 Codex CLI Web 远程会话
 
 Central 使用已验收的 Local 界面。登录后在左侧导航的「连接管理」添加远程（SSH）目标并按环境筛选会话，手机端先打开导航侧栏。部署启用本机支持后，配置绑定的管理员可以在同一面板接入本机（Local）。侧栏的「设置」集中管理界面和通知，「设备管理」负责浏览器和手机的登录及撤销。
 
-Central 按运行环境、Codex 账户和工作区保存置顶、标签与排序。若 `account/read` 未提供完整的 ChatGPT 身份信息，Central 会只读核对 Codex 当前活动托管登录及所选工作区。仍无法核验时，会话列表标出对应的运行环境，偏好在本次连接期间保留。
+Central 按运行环境、Codex 账户和工作区保存置顶、标签与排序。若 `account/read` 未提供完整的 ChatGPT 身份信息，Central 会只读核对 Codex 当前活动托管登录及所选工作区。仍无法核验时，会话整理操作提示偏好仅在本次连接期间保留。
 
 本机选项仅对部署者明确配置的 Central 账号显示，使用服务进程自己的 Linux 身份连接已配置的 Unix Socket。配置、迁移、孤立验收与回退见 [统一工作台本机接入](docs/central-local-target.md)。
 

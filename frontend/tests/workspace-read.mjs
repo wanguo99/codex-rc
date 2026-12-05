@@ -1275,22 +1275,48 @@ try {
     await initialBanner.getByRole('button', { name: '同意本次', exact: true }).waitFor()
     await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
     await initialBanner.waitFor({ state: 'detached' })
-    const westPreferences = preferences.west
-    preferences.west = { ...westPreferences, scope: null, writable: false }
-    versions.west.preferencesRevision = 1
+    const eastPreferences = preferences.east
+    preferences.east = { ...eastPreferences, scope: null, writable: false }
+    versions.east.preferencesRevision = 1
     publish()
-    const temporaryPreferences = page
-      .getByRole('status')
-      .filter({ hasText: /^west · Codex.*仅在本次连接中保留/ })
-    await temporaryPreferences.waitFor()
+    await managementButton('项目 A', 'east').click()
+    const temporaryPreferenceNotice = '会话偏好仅在本次连接中保留。'
+    await menu.getByText(temporaryPreferenceNotice, { exact: true }).waitFor()
+    assert.equal(
+      await page
+        .locator('.thread-list')
+        .getByText(/仅在本次连接中保留/)
+        .count(),
+      0,
+    )
+    await menu.getByRole('button', { name: '编辑标签', exact: true }).click()
+    const temporaryTagEditor = page.getByRole('dialog', { name: '管理会话标签', exact: true })
+    await temporaryTagEditor.getByText(temporaryPreferenceNotice, { exact: true }).waitFor()
+    assert.equal(await temporaryTagEditor.getByRole('alert').count(), 0)
+    await temporaryTagEditor.getByRole('button', { name: '取消', exact: true }).click()
     await page.getByLabel('运行环境', { exact: true }).selectOption('east')
-    await temporaryPreferences.waitFor({ state: 'detached' })
-    await page.getByLabel('运行环境', { exact: true }).selectOption('')
-    await temporaryPreferences.waitFor()
-    preferences.west = westPreferences
-    versions.west.preferencesRevision = 2
+    await page.getByRole('button', { name: '批量管理', exact: true }).click()
+    await page.getByText(temporaryPreferenceNotice, { exact: true }).waitFor()
+    await page.getByRole('button', { name: '关闭批量管理', exact: true }).click()
+    const sessionSort = page.getByLabel('会话排序', { exact: true })
+    const initialSort = await sessionSort.inputValue()
+    await page.getByRole('button', { name: '拖动排序 项目 A', exact: true }).press('ArrowDown')
+    await page.getByText('手动排序仅在本次连接中保留。', { exact: true }).waitFor()
+    assert.equal(await sessionSort.inputValue(), 'manual')
+    assert.equal(preferenceWrites.length, 0)
+    await sessionSort.selectOption(initialSort)
+    preferences.east = eastPreferences
+    const refreshedPreferences = page.waitForResponse((response) =>
+      response.url().endsWith('/api/v2/targets/east/preferences'),
+    )
+    versions.east.preferencesRevision = 2
     publish()
-    await temporaryPreferences.waitFor({ state: 'detached' })
+    await refreshedPreferences
+    await managementButton('项目 A', 'east').click()
+    await menu.getByRole('button', { name: '编辑标签', exact: true }).waitFor()
+    assert.equal(await menu.getByText(temporaryPreferenceNotice, { exact: true }).count(), 0)
+    await page.keyboard.press('Escape')
+    await page.getByLabel('运行环境', { exact: true }).selectOption('')
     const accountMenu = page.getByRole('button', { name: '用户账户菜单', exact: true })
     const profile = page.getByRole('dialog', { name: '用户资料', exact: true })
     const rail = page.getByLabel('工作台工具', { exact: true })

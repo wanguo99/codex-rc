@@ -10,6 +10,7 @@ const props = defineProps<{
   title: string
   busy?: boolean
   error?: string
+  notice?: string
 }>()
 const emit = defineEmits<{ close: []; save: [tags: SessionTag[], selected: string[]] }>()
 const { dialog, trap } = useDialogFocus()
@@ -154,6 +155,7 @@ function save() {
             </button>
           </div>
         </form>
+        <p v-if="notice" class="muted small">{{ notice }}</p>
         <p v-if="error" role="alert" class="error">{{ error }}</p>
       </div>
       <footer class="dialog-footer">

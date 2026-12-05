@@ -12,7 +12,7 @@ defineProps<{
   pending: string[]
   notice: string
   error: string
-  preferences?: { pinned: boolean; busy: boolean }
+  preferences?: { pinned: boolean; busy: boolean; notice?: string }
   shortcuts?: boolean
 }>()
 const emit = defineEmits<{
@@ -51,6 +51,7 @@ const labels: Record<LifecycleAction, string> = {
         <button class="menu-action" :disabled="busy || preferences.busy" @click="emit('tags')">
           编辑标签
         </button>
+        <p v-if="preferences.notice" class="muted small">{{ preferences.notice }}</p>
       </template>
       <button v-if="shortcuts" class="menu-action" :disabled="busy" @click="emit('shortcuts')">
         快捷动作
