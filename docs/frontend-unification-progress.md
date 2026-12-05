@@ -397,7 +397,7 @@ Central 统一预览通过独立加载的管理面板承载运行环境、可信
 更新于 2026-12-06。
 
 - 当前部署在 `7002` 使用单一 Central HTTPS 入口及 `/usr/local/codex-rc` 统一目录，Central 数据库为 v20。所有者要求保留原授权且不启用本机 Local，远程 Linux 和 Windows 通过 SSH 接入。独立 `7003` 已退役，旧 Local 与 combined 保留兼容和回退流程。
-- 活跃后端进程和静态前端均使用 `cf13c97` 的独立构建，已发布显式同服务账号 SSH 授权、工作台刷新自动连接及已加载会话订阅。原账号的 7002 RC/FRPC 已停止并禁用，新账号的两项服务正常且已启用开机启动。回环、LAN、FRP 的 Central readiness、首页 HTTPS 与匿名 API/WSS 拒绝已复核；原 6201/6202 和共享 Codex Daemon 不变。[静态发布记录](enterprise-refactor-work-plan.md#交接记录)
+- 活跃后端进程和静态前端均使用 `fa0ffa6` 的独立构建，已发布显式同服务账号 SSH 授权、工作台刷新自动连接及已加载会话订阅，并区分明确删除拒绝与未知结果。原账号的 7002 RC/FRPC 已停止并禁用，新账号的两项服务正常且已启用开机启动。回环、LAN、FRP 的 Central readiness、首页 HTTPS 与匿名 API/WSS 拒绝已复核；原 6201/6202 和共享 Codex Daemon 不变。[静态发布记录](enterprise-refactor-work-plan.md#交接记录)
 - 工作台已上线标签浮窗、会话列表底部「所有会话 / 待处理会话」、运行提示对齐和聊天页刷新恢复。刷新用登录身份、设备、工作区、运行环境和连接代次重新校验会话。手机手动返回列表后，刷新保留列表。三浏览器回归覆盖历史分页、归档会话和不同目标的同 ID 会话。
 - Central 区分远端已加载与网页当前连接已订阅。设备绑定工作台自动订阅已核验的已加载会话；普通账号此前已在获授权的 SSH 环境实机确认显式接入及模型权限设置，保留手动重试。历史会话沿用独立恢复入口。
 - 已授权 Windows 目标完成默认共享后台接入和目录只读验收。后台账户登录并经网页重新建立 SSH 连接后，设备所有者确认新会话和额度均可见。`65c3d8e` 保存了只读额度脚本、隔离测试和排查说明，属于本机诊断工具。
@@ -433,3 +433,5 @@ Central 的成功密码登录、成功改密后新建 Web 会话触发一次服�
 ### 删除结果分类与核对入口（2026-12-06）
 
 线上只读操作账本核对：最近 24 小时的删除记录中 18 条已确认、3 条未知，未知记录均在 0.2 秒内结束，旧版没有记录可识别的原生失败原因，不能追溯为成功或拒绝。核对 [Codex 0.174.0 删除执行](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/app-server/src/request_processors/thread_delete.rs)、[本机存储前置条件](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/thread-store/src/local/delete_thread.rs)、[写入占用拒绝](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/rollout/src/writer_lock.rs)、[内部工作线程所有权](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/core/src/thread_manager.rs)：区分可确定的历史未删除与可能部分执行的错误。Central 仅对严格识别的原生删除前置条件拒绝及标准方法/参数错误记录 rejected，未知 -32600、内部异常、超时和断线仍保持 unknown；不回传原始上游错误或依赖 ID。没有自动删除、重放或解除历史未决记录。会话更多菜单增加精确会话的操作记录入口，已在原终端核对后才允许人工解除。专项模拟验证明确拒绝、记录重放幂等、不明错误防重及跨环境范围。
+
+- `fa0ffa6` 已提交推送、两次 283 项完整 Python 回归、7 项前端领域测试、Chromium 合成工作台回归（含会话菜单直达原操作记录）、Ruff、Prettier、HTTP 契约兼容、TypeScript 与生产构建通过。核验私有回退备份及配置，完成 7002 独立构建切换。回环、LAN、FRP 的可信 HTTPS readiness、首页版本和匿名 HTTP 401/WSS 403 均通过；FRPC PID 不变。仅模拟永久删除验收，没有删除真实会话或改写既有未知操作记录。
