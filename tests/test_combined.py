@@ -1,5 +1,7 @@
 """Both production API adapters on one origin, using fixture identities only."""
 
+import asyncio
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -55,9 +57,32 @@ class CombinedFixture(unittest.TestCase):
         self.owner = self.repository.bootstrap_admin(USERNAME, hash_password(CENTRAL))["id"]
 
     def client(self, owner=None):
-        return self.enterContext(
-            TestClient(create_combined_app(self.local, self.central, local_owner_id=owner), base_url=ORIGIN)
-        )
+        app = create_combined_app(self.local, self.central, local_owner_id=owner)
+
+        async def observed(scope, receive, send):
+            if scope["type"] != "websocket":
+                await app(scope, receive, send)
+                return
+            closed = scope["test.websocket_closed"] = asyncio.Event()
+            try:
+                await app(scope, receive, send)
+            finally:
+                closed.set()
+
+        return self.enterContext(TestClient(observed, base_url=ORIGIN))
+
+    @contextmanager
+    def websocket(self, client, url, **kwargs):
+        with client.websocket_connect(url, **kwargs) as stream:
+            yield stream
+            # Complete the normal ASGI disconnect before TestClient cancels its session task.
+            stream.close()
+
+            async def closed():
+                async with asyncio.timeout(3):
+                    await stream.scope["test.websocket_closed"].wait()
+
+            stream.portal.call(closed)
 
 
 class CombinedTests(CombinedFixture):
@@ -106,11 +131,11 @@ class CombinedTests(CombinedFixture):
         self.assertEqual(client.get("/api/state").status_code, 401)
         with self.assertRaises(WebSocketDisconnect), client.websocket_connect(local_ws, headers=HEADERS):
             pass
-        with client.websocket_connect(central_ws, headers=HEADERS) as ws:
+        with self.websocket(client, central_ws, headers=HEADERS) as ws:
             self.assertEqual(ws.receive_json(), {"type": "targets.changed", "targets": {}})
         device = client.get("/api/v2/auth/session").json()["deviceId"]
-        with client.websocket_connect(
-            central_ws, headers=dict(HEADERS), subprotocols=["codex-rc-v2", "device." + device]
+        with self.websocket(
+            client, central_ws, headers=dict(HEADERS), subprotocols=["codex-rc-v2", "device." + device]
         ) as stream:
             self.assertEqual(
                 stream.receive_json(), {"schemaVersion": 2, "type": "targets.changed", "targets": {}}

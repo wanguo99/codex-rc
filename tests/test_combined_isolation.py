@@ -129,9 +129,9 @@ class CombinedIsolationTests(CombinedFixture):
             keys.append(self.web.get(thread + "/interactions", headers=browser).json()["pending"][0]["key"])
             for observer in (browser, admin):
                 self.assertEqual(self.web.get(foreign[1] + "/transcript", headers=observer).status_code, 404)
-            with self.web.websocket_connect("wss://localhost:7002/api/v2/events", headers=browser) as ws:
+            with self.websocket(self.web, "wss://localhost:7002/api/v2/events", headers=browser) as ws:
                 self.assertEqual(set(ws.receive_json()["targets"]), {target})
-        with self.web.websocket_connect("wss://localhost:7002/api/v2/events", headers=admin) as ws:
+        with self.websocket(self.web, "wss://localhost:7002/api/v2/events", headers=admin) as ws:
             self.assertEqual(ws.receive_json()["targets"], {})
         self.assertNotEqual(*keys)
         self.assertEqual(self.wires["alpha"].responses, [])
