@@ -57,6 +57,8 @@ ssh -T windows-user@windows-host 'cmd.exe /d /c codex app-server daemon version'
 
 脚本返回 `OPENAI_LOGIN_NOT_REQUIRED` 时，表示当前共享后台的模型提供方无须 OpenAI 登录。该环境可以继续通过已授权的 SSH 连接使用。若后台未报告可核验的 Codex 账号与工作区，会话置顶、标签与手动排序只在本次连接中保留。模型提供方由原生 Codex 配置决定。[Codex 模型提供方认证](https://learn.chatgpt.com/docs/auth#alternative-model-providers)
 
+若网页显示「额度 —」，可在 Windows 本机用后台所属账号和 Node.js 22 或更新版本运行 `node scripts/codex-daemon-limits-check.cjs`。脚本查询共享后台的账户和额度，只输出认证状态、错误分类和可读取的额度窗口数量。返回 `account-auth-required` 时，可用上述登录脚本在共享后台完成授权。账户变更后，在网页的「连接管理」中重新连接该 SSH 环境，再打开会话查看最新额度。
+
 旧 Local 和 combined 配置继续用于迁移期兼容与回退。它们共用页面布局、会话行、列表工具、聊天页头和管理菜单，以及输入、消息与人工交互组件。旧 Local 保留本机直连、Token 和 SSH 认证能力。
 
 设计、逐阶段验收及回退记录见 [前端统一架构实施计划](docs/frontend-unification-plan.md) 和 [阶段验证](docs/frontend-unification-progress.md)。正式发布按最终候选单独验收。
