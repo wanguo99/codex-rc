@@ -4,6 +4,7 @@ import { scopeKey, sessionKey, interactionKey, identityKey, currentScope } from 
 import { availability } from '../src/domain/capabilities.ts'
 import { operationBlocked } from '../src/domain/operation.ts'
 import { useSessionFilters } from '../src/sessionFilters.ts'
+import { applyScopedManualOrder } from '../src/domain/manualOrder.ts'
 import { quotaPercentSummary, quotaResetSummary } from '../src/domain/usage.ts'
 import {
   lifecycleEligible,
@@ -255,4 +256,26 @@ test('two-stage session filters expose exactly one active dimension', () => {
   filters.status.value = 'attention'
   assert.equal(filters.tag.value, '')
   assert.equal(filters.status.value, 'attention')
+})
+
+test('manual order permutes only the slots of the same target, epoch and priority tier', () => {
+  const rows = [
+    { id: 'pending', scope: null, rank: 99 },
+    { id: 'west-pin', scope: 'west/pin', rank: 0 },
+    { id: 'east-a', scope: 'east/epoch1/normal', rank: 1 },
+    { id: 'west-a', scope: 'west/epoch1/normal', rank: 0 },
+    { id: 'east-b', scope: 'east/epoch1/normal', rank: 0 },
+    { id: 'east-old', scope: 'east/epoch0/normal', rank: 0 },
+    { id: 'west-b', scope: 'west/epoch1/normal', rank: 1 },
+  ]
+  const sorted = applyScopedManualOrder(
+    rows,
+    (row) => row.scope,
+    (row) => row.rank,
+  )
+  assert.deepEqual(
+    sorted.map((row) => row.id),
+    ['pending', 'west-pin', 'east-b', 'west-a', 'east-a', 'east-old', 'west-b'],
+  )
+  assert.equal(rows[2].id, 'east-a')
 })

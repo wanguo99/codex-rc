@@ -43,7 +43,15 @@ const emit = defineEmits<{
 
 const actionsId = useId()
 const actionsButton = ref<HTMLButtonElement | null>(null)
-function clickRow() {
+let pointer: { id: number; x: number; y: number; started: boolean } | null = null
+let suppressClick = false
+function clickRow(event: MouseEvent) {
+  if (suppressClick && event.detail > 0) {
+    suppressClick = false
+    event.preventDefault()
+    return
+  }
+  suppressClick = false
   if (props.quickActions?.open) {
     emit('actionsChange', false)
     return
@@ -73,9 +81,50 @@ function requestDelete() {
   closeActions()
   emit('delete', actionsButton.value)
 }
-function startDrag(event: PointerEvent) {
-  closeActions()
-  emit('dragStart', event)
+function armDrag(event: PointerEvent) {
+  suppressClick = false
+  if (!props.reorderable || props.batch || props.quickActions?.open || !event.isPrimary || event.button !== 0)
+    return
+  // Mouse can drag the full row. Touch/pen starts only on the avatar so a
+  // regular vertical scroll elsewhere never becomes a reorder gesture.
+  if (
+    event.pointerType !== 'mouse' &&
+    !(event.target instanceof Element && event.target.closest('.reorder-avatar'))
+  )
+    return
+  const row = event.currentTarget as HTMLElement
+  row.setPointerCapture(event.pointerId)
+  pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, started: false }
+}
+function draggingPointer(event: PointerEvent) {
+  const state = pointer
+  if (!state || state.id !== event.pointerId) return
+  if (!state.started) {
+    if (!props.reorderable || props.batch || props.quickActions?.open) return
+    const dx = Math.abs(event.clientX - state.x),
+      dy = Math.abs(event.clientY - state.y)
+    if (dy < 6 || (event.pointerType !== 'mouse' && dy < dx)) return
+    state.started = true
+    suppressClick = true
+    emit('dragStart', event)
+  }
+  emit('dragMove', event)
+}
+function finishDrag(event: PointerEvent, cancel = false) {
+  const state = pointer
+  if (!state || state.id !== event.pointerId) return
+  pointer = null
+  if (state.started) {
+    suppressClick = true
+    if (cancel) emit('dragCancel', event)
+    else emit('dragEnd', event)
+  }
+}
+function reorderKey(event: KeyboardEvent, direction: number) {
+  if (!props.reorderable || props.batch || props.quickActions?.open) return
+  event.preventDefault()
+  event.stopPropagation()
+  emit('reorder', direction)
 }
 function quickClick(event: MouseEvent) {
   closeActions()
@@ -116,13 +165,25 @@ function escapeActions(event: KeyboardEvent) {
     </label>
     <button
       class="thread-row"
-      :class="{ selected }"
+      :class="{ selected, 'row-reorderable': reorderable && !batch }"
+      :aria-description="reorderable && !batch ? '拖动排序，也可使用上下方向键' : undefined"
+      @pointerdown="armDrag"
+      @pointermove="draggingPointer"
+      @pointerup="finishDrag($event)"
+      @pointercancel="finishDrag($event, true)"
+      @lostpointercapture="finishDrag($event, true)"
+      @keydown.up="reorderKey($event, -1)"
+      @keydown.down="reorderKey($event, 1)"
+      @dragstart.prevent
       :aria-current="selected ? 'true' : undefined"
       :aria-pressed="batch?.checked"
       :aria-disabled="batch?.disabled || undefined"
       @click="clickRow"
     >
-      <span class="avatar" :class="{ 'avatar-attention': thread.needsAttention }"
+      <span
+        class="avatar"
+        :class="{ 'avatar-attention': thread.needsAttention, 'reorder-avatar': reorderable && !batch }"
+        :title="reorderable && !batch ? '拖动头像排序' : undefined"
         >{{ initials
         }}<span
           class="avatar-status"
@@ -157,25 +218,6 @@ function escapeActions(event: KeyboardEvent) {
       ></span>
     </button>
     <div class="row-tools">
-      <button
-        v-if="reorderable && !batch"
-        type="button"
-        class="session-drag-handle"
-        :aria-label="'拖动排序 ' + thread.title"
-        title="拖动排序（也可用上下方向键）"
-        @pointerdown="startDrag"
-        @pointermove="emit('dragMove', $event)"
-        @pointerup="emit('dragEnd', $event)"
-        @pointercancel="emit('dragCancel', $event)"
-        @lostpointercapture="emit('dragCancel', $event)"
-        @keydown.up.prevent="emit('reorder', -1)"
-        @keydown.down.prevent="emit('reorder', 1)"
-      >
-        <svg viewBox="0 0 16 20" fill="currentColor" aria-hidden="true">
-          <circle v-for="n in 3" :key="'a' + n" cx="5" :cy="n * 5" r="1.4" />
-          <circle v-for="n in 3" :key="'b' + n" cx="11" :cy="n * 5" r="1.4" />
-        </svg>
-      </button>
       <button
         v-if="thread.needsAttention"
         class="quick-key"

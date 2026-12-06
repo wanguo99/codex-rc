@@ -872,10 +872,9 @@ function reorderSession(source: string, target: string, after: boolean) {
   appearance.value.sessionSort = 'manual'
 }
 function startSessionDrag(id: string, event: PointerEvent) {
-  if (!event.isPrimary || event.button !== 0 || sessionDrag.value) return
+  if (!event.isPrimary || sessionDrag.value) return
   const thread = filtered.value.find((t) => t.id === id)
   if (!thread || !reorderable(thread)) return
-  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
   sessionDrag.value = { source: id, pointer: event.pointerId, target: null, after: false }
 }
 function moveSessionDrag(event: PointerEvent) {

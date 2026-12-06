@@ -10,6 +10,7 @@ import {
 import type { EnvironmentScope } from './scope'
 import type { ThreadSummary } from './session'
 import { hasSessionMark } from '../sessionTags'
+import { applyScopedManualOrder } from './manualOrder'
 
 export type CatalogRow = EnvironmentScope & {
   label: string
@@ -84,21 +85,27 @@ export function filterAndSortRows<T extends CatalogRow>(
     const i = pref(r).manualOrder.indexOf(r.thread.id)
     return i < 0 ? Number.MAX_SAFE_INTEGER : i
   }
-  return allowed.sort((a, b) => {
+  const sorted = allowed.sort((a, b) => {
     const pending = Number(b.thread.needsAttention) - Number(a.thread.needsAttention)
     const pinned = Number(pref(b).pins.includes(b.thread.id)) - Number(pref(a).pins.includes(a.thread.id))
     if (pending) return pending
     if (!a.thread.needsAttention && pinned) return pinned
-    if (mode === 'manual' && selectedTarget && !a.thread.needsAttention) {
-      const manual = rank(a) - rank(b)
-      if (manual) return manual
-    }
     return (
       compareThreads(a, b, mode, (r) => r.thread, time) ||
       compareNames(a.label, b.label) ||
       a.thread.id.localeCompare(b.thread.id)
     )
   })
+  return mode === 'manual'
+    ? applyScopedManualOrder(
+        sorted,
+        (row) =>
+          row.thread.needsAttention
+            ? null
+            : JSON.stringify([row.target, row.epoch, pref(row).pins.includes(row.thread.id)]),
+        rank,
+      )
+    : sorted
 }
 export function sections<T extends CatalogRow>(
   rows: T[],

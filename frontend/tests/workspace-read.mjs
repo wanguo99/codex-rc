@@ -1463,7 +1463,19 @@ try {
     assert.equal(await batchToggle.getAttribute('aria-pressed'), 'false')
     const sessionSort = page.getByLabel('会话排序', { exact: true })
     const initialSort = await sessionSort.inputValue()
-    await page.getByRole('button', { name: '拖动排序 项目 A', exact: true }).press('ArrowDown')
+    if (mode === 'central') {
+      await deviceFilter.selectOption('')
+      const source = sessionRow('项目 A').locator('.thread-row')
+      await sessionRow('项目 B').waitFor()
+      const selectedBefore = await page.locator('.thread-entry.selected').getAttribute('data-session-key')
+      await source.dragTo(sessionRow('项目 B'), { targetPosition: { x: 30, y: 45 } })
+      assert.equal(preferenceWrites.length, 0)
+      assert.equal(
+        await page.locator('.thread-entry.selected').getAttribute('data-session-key'),
+        selectedBefore,
+      )
+    }
+    await sessionRow('项目 A').locator('.thread-row').press('ArrowDown')
     await page.getByText('手动排序仅在本次连接中保留。', { exact: true }).waitFor()
     assert.equal(await sessionSort.inputValue(), 'manual')
     assert.equal(preferenceWrites.length, 0)
@@ -1993,8 +2005,11 @@ try {
     await page.getByRole('button', { name: '确认（0）' }).waitFor()
     assert.equal(preferences[target].data.tagAssignments[a2.id], undefined)
     await page.getByRole('button', { name: '关闭批量管理', exact: true }).click()
-    if (mode === 'central') await deviceFilter.selectOption('east')
-    const dragHandle = page.getByRole('button', { name: '拖动排序 项目 A', exact: true })
+    // Reorder in the default multi-device view, without requiring a device filter.
+    if (mode === 'central') await deviceFilter.selectOption('')
+    const dragHandle = sessionRow('项目 A').locator('.thread-row')
+    assert.equal(await dragHandle.locator('.reorder-avatar').count(), 1)
+    assert.equal(await page.locator('.session-drag-handle').count(), 0)
     await dragHandle.dragTo(sessionRow('辅助项目'), { targetPosition: { x: 30, y: 45 } })
     await page.getByLabel('会话排序').waitFor()
     await page.waitForFunction(
@@ -2012,7 +2027,7 @@ try {
         rows.findIndex((text) => text.includes('辅助项目'))
       )
     })
-    await sessionRow('辅助项目').locator('.thread-row').click()
+    await sessionRow('辅助项目').locator('.avatar').click()
     await page.getByRole('heading', { name: '辅助项目', exact: true }).waitFor()
     a.lastAgentVersion = 'f'.repeat(24)
     await page.reload()

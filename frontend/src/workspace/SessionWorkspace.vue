@@ -283,12 +283,7 @@ const {
 const scanning = ref(false)
 const scanNotice = ref('')
 const sort = computed<SortMode>({
-  get: () =>
-    appearance.value.sessionSort === 'manual' && !selectedEnvironment.value
-      ? appearance.value.sessionLayout === 'directory'
-        ? 'directory'
-        : 'recent'
-      : appearance.value.sessionSort,
+  get: () => appearance.value.sessionSort,
   set: (value) => (appearance.value.sessionSort = value),
 })
 const view = computed<Appearance['sessionLayout']>({
@@ -1342,27 +1337,16 @@ async function commitBatch() {
 }
 function reorderable(row: Row) {
   return (
-    !!selectedEnvironment.value &&
     !batchMode.value &&
     !archived.value &&
     !row.thread.needsAttention &&
     prefs.editable(row) &&
-    !prefs.busy.value[scopeKey(row)]
+    !prefs.busy.value[scopeKey(row)] &&
+    siblingsOf(row).length > 1
   )
 }
 function siblingsOf(row: Row) {
-  const group = groups.value.find((section) =>
-    section.rows.some((candidate) => rowKey(candidate) === rowKey(row)),
-  )
-  return (
-    group?.rows.filter(
-      (candidate) =>
-        scopeKey(candidate) === scopeKey(row) &&
-        !candidate.thread.needsAttention &&
-        prefs.data(candidate).pins.includes(candidate.threadId) ===
-          prefs.data(row).pins.includes(row.threadId),
-    ) ?? []
-  )
+  return reorderPeers.value.get(rowKey(row)) ?? []
 }
 async function reorder(row: Row, target: Row, after?: boolean) {
   if (!reorderable(row) || scopeKey(row) !== scopeKey(target)) return
@@ -1390,9 +1374,7 @@ function move(row: Row, offset: number) {
   void reorder(row, siblings[index + offset])
 }
 function startDrag(row: Row, event: PointerEvent) {
-  if (!event.isPrimary || event.button !== 0 || drag.value || !reorderable(row)) return
-  const handle = event.currentTarget as HTMLElement
-  handle.setPointerCapture(event.pointerId)
+  if (!event.isPrimary || drag.value || !reorderable(row)) return
   drag.value = { source: row, pointer: event.pointerId, after: false }
 }
 function moveDrag(event: PointerEvent) {
@@ -1452,6 +1434,23 @@ const visibleRows = computed(() =>
   ),
 )
 const groups = computed(() => sections(visibleRows.value, view.value, sort.value, inputTime))
+const reorderPeers = computed(() => {
+  const peers = new Map<string, Row[]>()
+  for (const group of groups.value) {
+    const tiers = new Map<string, Row[]>()
+    for (const row of group.rows) {
+      if (row.thread.needsAttention) continue
+      const key = JSON.stringify([scopeKey(row), prefs.data(row).pins.includes(row.threadId)])
+      const tier = tiers.get(key) ?? []
+      tier.push(row)
+      tiers.set(key, tier)
+    }
+    for (const tier of tiers.values()) {
+      for (const row of tier) peers.set(rowKey(row), tier)
+    }
+  }
+  return peers
+})
 const directories = computed(() =>
   [
     ...new Set(
@@ -2469,7 +2468,7 @@ onBeforeUnmount(() => {
         :batch-open="batchMode"
         :batch-busy="batchBusy || lifecycleBusy"
         :sort="sort"
-        :sort-options="SORT_OPTIONS.filter((option) => option.id !== 'manual' || selectedEnvironment)"
+        :sort-options="SORT_OPTIONS"
         :foldable="view === 'directory' && !!groups.length"
         :folded="allFolded"
         @batch="batchMode = !batchMode"

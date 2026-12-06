@@ -2109,23 +2109,21 @@ pre {
   margin-top: 4px;
 }
 
-.session-drag-handle {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
+.thread-row.row-reorderable {
+  user-select: none;
+}
+@media (pointer: fine) {
+  .thread-row.row-reorderable {
+    cursor: grab;
+  }
+}
+.thread-row .reorder-avatar {
   cursor: grab;
   touch-action: none;
   user-select: none;
-  background: transparent;
-  color: var(--muted);
-  border-radius: 6px;
 }
-.session-drag-handle svg {
-  width: 16px;
-  height: 20px;
-}
-.session-drag-handle:active {
+.thread-entry.session-dragging .thread-row,
+.thread-entry.session-dragging .reorder-avatar {
   cursor: grabbing;
 }
 .thread-entry.session-dragging {

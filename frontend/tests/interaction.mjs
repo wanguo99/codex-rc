@@ -1371,9 +1371,19 @@ try {
         .join(',') === 'two,one,three',
   )
 
-  const dragHandle = page.getByRole('button', { name: '拖动排序 Session three' })
+  const dragHandle = localOnly
+    ? row('Session three')
+    : page.getByRole('button', { name: '拖动排序 Session three' })
+  if (localOnly) {
+    assert.equal(await page.locator('.session-drag-handle').count(), 0)
+    assert.equal(await row('Session three').locator('.reorder-avatar').count(), 1)
+    assert.equal(await row('Session two').locator('.reorder-avatar').count(), 0)
+  }
   await dragHandle.waitFor()
   assert.equal(await page.getByRole('button', { name: '拖动排序 Session two' }).count(), 0)
+  const selectedRows = () =>
+    page.locator('.thread-entry.selected').evaluateAll((nodes) => nodes.map((node) => node.dataset.threadId))
+  const selectedBeforeDrag = await selectedRows()
   const handleBox = await dragHandle.boundingBox()
   const targetBox = await entry('Session one').boundingBox()
   await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2)
@@ -1388,6 +1398,7 @@ try {
         .filter((id) => ['one', 'two', 'three'].includes(id))
         .join(',') === 'two,three,one',
   )
+  assert.deepEqual(await selectedRows(), selectedBeforeDrag)
   const orderKey = process.env.CODEX_RC_LEGACY_DIST
     ? 'codex-rc.ui.v1'
     : 'codex-rc.ui.v2:' + JSON.stringify(fixtureDevice) + ':' + JSON.stringify(['epoch', fixtureEpoch])
@@ -1396,7 +1407,7 @@ try {
     orderKey,
   )
   assert.ok(persistedOrder.indexOf('three') < persistedOrder.indexOf('one'))
-  await page.getByRole('button', { name: '拖动排序 Session three' }).focus()
+  await dragHandle.focus()
   await page.keyboard.press('ArrowDown')
   await page.waitForFunction(
     () =>
@@ -1405,6 +1416,41 @@ try {
         .filter((id) => ['one', 'two', 'three'].includes(id))
         .join(',') === 'two,one,three',
   )
+  if (localOnly && engine === 'chromium') {
+    const avatar = await row('Session three').locator('.reorder-avatar').boundingBox()
+    const target = await entry('Session one').boundingBox()
+    const cdp = await page.context().newCDPSession(page)
+    try {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: avatar.x + avatar.width / 2, y: avatar.y + avatar.height / 2 }],
+      })
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: target.x + 30, y: target.y + 5 }],
+      })
+      await page.locator('.thread-entry.drop-before').waitFor()
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await page.waitForFunction(
+        () =>
+          [...document.querySelectorAll('.thread-entry')]
+            .map((e) => e.dataset.threadId)
+            .filter((id) => ['one', 'two', 'three'].includes(id))
+            .join(',') === 'two,three,one',
+      )
+      assert.deepEqual(await selectedRows(), selectedBeforeDrag)
+    } finally {
+      await cdp.detach()
+    }
+    await dragHandle.press('ArrowDown')
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll('.thread-entry')]
+          .map((e) => e.dataset.threadId)
+          .filter((id) => ['one', 'two', 'three'].includes(id))
+          .join(',') === 'two,one,three',
+    )
+  }
   await page.getByLabel('会话排序').selectOption('reset')
   assert.equal(await page.getByLabel('会话排序').locator('option[value=reset]').count(), 0)
   await row('Session one').click()
@@ -2023,7 +2069,11 @@ try {
   await sortFromScrolledList(timeSort, 'recent')
   assert.deepEqual(await visibleIds(), ['two', 'one', 'three', 'saved-one'])
   // Flat view allows ordering across cwd, without moving any thread.
-  await page.getByRole('button', { name: '拖动排序 Saved session alpha' }).focus()
+  await (
+    localOnly
+      ? row('Saved session alpha')
+      : page.getByRole('button', { name: '拖动排序 Saved session alpha' })
+  ).focus()
   await page.keyboard.press('ArrowUp')
   assert.deepEqual(await visibleIds(), ['two', 'one', 'saved-one', 'three'])
   assert.equal(await timeSort.inputValue(), 'manual')
