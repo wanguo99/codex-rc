@@ -675,14 +675,19 @@
 }
 .group-toolbar .group-add {
   white-space: nowrap;
-  color: var(--chat-link);
+  color: var(--text);
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
   min-height: 32px;
   padding: 5px 7px;
   border-radius: 7px;
   font-size: 12px;
 }
-.group-toolbar .group-add:hover {
+.group-toolbar .group-add:hover:not(:disabled):not([aria-pressed='true']) {
   background: var(--chat-inset-bg);
+  text-decoration: none;
+}
+.group-toolbar .group-add[aria-pressed='true'] {
   text-decoration: none;
 }
 .session-view-toggle {

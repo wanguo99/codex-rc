@@ -1354,9 +1354,29 @@ try {
     assert.equal(await temporaryTagEditor.getByRole('alert').count(), 0)
     await temporaryTagEditor.getByRole('button', { name: '取消', exact: true }).click()
     await page.getByLabel('运行环境', { exact: true }).selectOption('east')
+    const batchToggle = page.locator('.group-toolbar .group-add')
+    await page.mouse.move(0, 0)
+    const batchStyle = await batchToggle.evaluate((button) => {
+      const own = getComputedStyle(button)
+      const sort = getComputedStyle(button.closest('.group-toolbar').querySelector('.session-sort'))
+      return {
+        background: own.backgroundColor,
+        sortBackground: sort.backgroundColor,
+        border: own.borderTopWidth,
+      }
+    })
+    assert.notEqual(batchStyle.background, 'rgba(0, 0, 0, 0)')
+    assert.equal(batchStyle.background, batchStyle.sortBackground)
+    assert.equal(batchStyle.border, '1px')
     await page.getByRole('button', { name: '批量管理', exact: true }).click()
+    assert.equal(await batchToggle.getAttribute('aria-pressed'), 'true')
+    assert.notEqual(
+      await batchToggle.evaluate((button) => getComputedStyle(button).backgroundColor),
+      batchStyle.background,
+    )
     await page.getByText(temporaryPreferenceNotice, { exact: true }).waitFor()
     await page.getByRole('button', { name: '关闭批量管理', exact: true }).click()
+    assert.equal(await batchToggle.getAttribute('aria-pressed'), 'false')
     const sessionSort = page.getByLabel('会话排序', { exact: true })
     const initialSort = await sessionSort.inputValue()
     await page.getByRole('button', { name: '拖动排序 项目 A', exact: true }).press('ArrowDown')
@@ -1469,6 +1489,17 @@ try {
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
     await page.setViewportSize({ width: 390, height: 800 })
     await page.getByTitle('返回会话列表', { exact: true }).click()
+    await page.mouse.move(0, 0)
+    assert.ok(
+      await batchToggle.evaluate((button) => {
+        const background = getComputedStyle(button).backgroundColor
+        return (
+          background !== 'rgba(0, 0, 0, 0)' &&
+          background ===
+            getComputedStyle(button.closest('.group-toolbar').querySelector('.session-sort')).backgroundColor
+        )
+      }),
+    )
     await assertCompactFilters()
     await page.setViewportSize({ width: 320, height: 800 })
     await assertCompactFilters()
