@@ -697,14 +697,14 @@
   margin-inline-start: 0;
 }
 /* On a genuinely narrow list keep the primary actions together and move
-   only the display/sort controls onto their own row. */
-@container session-tools (max-width: 282px) {
+   only the sort controls onto their own row. */
+@container session-tools (max-width: 210px) {
   .group-toolbar .list-actions:not(.no-batch) {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: 'batch quick' 'view view';
   }
 }
-@container session-tools (max-width: 306px) {
+@container session-tools (max-width: 235px) {
   .group-toolbar .list-actions.has-fold:not(.no-batch) {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: 'batch quick' 'view view';
@@ -728,32 +728,6 @@
 }
 .group-toolbar .group-add[aria-pressed='true'] {
   text-decoration: none;
-}
-.session-view-toggle {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface-soft);
-}
-.session-view-toggle button {
-  color: var(--muted);
-  border-radius: 5px;
-  padding: 4px 3px;
-  min-height: 26px;
-  font-size: 12px;
-  white-space: nowrap;
-}
-.session-view-toggle button[aria-pressed='true'] {
-  color: var(--chat-link);
-  background: var(--accent-bg);
-  font-weight: 650;
-}
-.session-view-toggle button:hover:not([aria-pressed='true']) {
-  background: var(--chat-inset-bg);
 }
 .group-toolbar .session-sort {
   flex: 1 1 76px;
@@ -1053,61 +1027,18 @@
 .session-filters select.filter-selected {
   border-color: var(--accent);
 }
-/* Keep all filters on one row; the short captions live inside each control,
-   leaving the full selected value width available on narrow sidebars. */
-.compact-session-filters {
+.two-stage-session-filters {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   gap: 4px;
   padding-bottom: 5px;
 }
-.compact-session-filters.has-device-filter {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.session-filter-field {
-  display: block;
-  position: relative;
-  min-width: 0;
-}
-.session-filter-field > span {
-  position: absolute;
-  inset: 3px auto auto 6px;
-  z-index: 1;
-  font-size: 10px;
-  line-height: 11px;
-  color: var(--muted);
-  pointer-events: none;
-}
-.session-filter-field::after {
-  position: absolute;
-  content: '';
-  right: 6px;
-  bottom: 9px;
-  width: 5px;
-  height: 5px;
-  border-right: 1px solid var(--muted);
-  border-bottom: 1px solid var(--muted);
-  transform: rotate(45deg);
-  pointer-events: none;
-}
-.session-filters .session-filter-field select {
-  display: block;
-  appearance: none;
-  height: 34px;
-  padding: 13px 14px 2px 5px;
-  border-radius: 7px;
-  font-size: 12px;
-  line-height: 1.15;
+.two-stage-session-filters select {
   cursor: pointer;
 }
-.session-filter-field select:focus-visible {
+.two-stage-session-filters select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-@media (max-width: 760px), (hover: none) and (pointer: coarse) {
-  .session-filters .session-filter-field select {
-    height: 36px;
-  }
-}
-
 @media (max-width: 760px) {
   .session-filters {
     padding-bottom: 5px;

@@ -5,6 +5,8 @@ import SessionMenuFrame from './workspace/SessionMenuFrame.vue'
 import WorkspaceFrame from './workspace/WorkspaceFrame.vue'
 import WorkspaceListActions from './workspace/WorkspaceListActions.vue'
 import WorkspaceListHeader from './workspace/WorkspaceListHeader.vue'
+import WorkspaceSessionFilters from './workspace/WorkspaceSessionFilters.vue'
+import { useSessionFilters, type SessionFilterGroup } from './sessionFilters'
 import WorkspaceSessionTabs from './workspace/WorkspaceSessionTabs.vue'
 import WorkspaceChatHeader from './workspace/WorkspaceChatHeader.vue'
 import { clearOpenSession, readOpenSession, saveOpenSession } from './workspace/openSessionHistory'
@@ -258,7 +260,7 @@ function closeSettings(restoreFocus = true) {
   showSettings.value = false
   if (restoreFocus && isMobile.value) void nextTick(() => listHeader.value?.focusRail())
 }
-const filter = ref<
+type LocalFilter =
   | 'all'
   | 'attention'
   | 'running'
@@ -273,9 +275,13 @@ const filter = ref<
   | 'error'
   | 'source-cli'
   | 'source-other'
->('all')
-const directoryFilter = ref('')
-const tagFilter = ref('')
+const sessionFilters = useSessionFilters<LocalFilter>('all', 'all')
+const {
+  status: filter,
+  directory: directoryFilter,
+  tag: tagFilter,
+  selection: filterSelection,
+} = sessionFilters
 const quickActionsRow = ref<string | null>(null)
 function closeQuickActionsOutside(event: PointerEvent) {
   if (!quickActionsRow.value) return
@@ -1182,14 +1188,6 @@ function openTagEditor(thread?: ThreadSummary) {
     title: thread?.title ?? '当前账户标签',
     baseline: tagFingerprint(prefs.value),
   }
-}
-function changeTagFilter(event: Event) {
-  const select = event.target as HTMLSelectElement
-  if (select.value === 'manage') {
-    select.value = tagFilter.value
-    openTagEditor()
-  } else tagFilter.value = select.value
-  void scrollSessionListToTop()
 }
 function saveTagEditor(tags: SessionTag[], selected: string[]) {
   const editor = tagEditor.value
@@ -2856,10 +2854,40 @@ function selectFilter(value: typeof filter.value, resetScope = false) {
   filter.value = value
   rowMenu.value = null
 }
-function changeStatusFilter(event: Event) {
-  const value = (event.target as HTMLSelectElement).value
-  const option = statusOptions.find((item) => item.id === value)
-  if (option) selectFilter(option.id)
+function changeSessionFilterValue(value: string) {
+  if (libraryBusy.value) return
+  if (filterSelection.value.kind === 'tag' && value === 'manage') openTagEditor()
+  else if (filterSelection.value.kind === 'status') {
+    const option = statusOptions.find((item) => item.id === value)
+    if (option) selectFilter(option.id)
+  } else sessionFilters.chooseValue(value)
+  void scrollSessionListToTop()
+}
+const filterGroups = computed<SessionFilterGroup[]>(() => [
+  { kind: 'status', label: '状态', options: statusOptions.map(({ id, label }) => ({ value: id, label })) },
+  {
+    kind: 'directory',
+    label: '目录',
+    options: [
+      { value: '', label: '全部' },
+      ...directoryEntries.value.map((group) => ({ value: group.id, label: group.label, title: group.path })),
+    ],
+  },
+  {
+    kind: 'tag',
+    label: '标签',
+    options: [
+      { value: '', label: '全部' },
+      { value: 'untagged', label: '无标签' },
+      ...customTagOptions.value.map((tag) => ({ value: 'tag:' + tag.id, label: tag.label })),
+      ...(permitted('manage') ? [{ value: 'manage', label: '管理标签…', action: true }] : []),
+    ],
+  },
+])
+function selectSessionTab(tab: 'all' | 'directory' | 'attention') {
+  if (libraryBusy.value) return
+  if (tab !== 'attention') changeSessionLayout(tab === 'directory' ? 'directory' : 'flat')
+  selectFilter(tab === 'attention' ? 'attention' : 'all', true)
 }
 watch(directoryFilter, () => {
   sessionDrag.value = null
@@ -3043,52 +3071,13 @@ function creationOperations() {
       >
         {{ scanNotice }}<button title="关闭提示" @click="scanNotice = ''">×</button>
       </p>
-      <div class="session-filters compact-session-filters" role="group" aria-label="会话筛选">
-        <label class="session-filter-field">
-          <span>状态</span>
-          <select
-            aria-label="按状态筛选"
-            :disabled="libraryBusy"
-            :value="filter"
-            :class="{ 'filter-selected': filter !== 'all' }"
-            @change="changeStatusFilter"
-          >
-            <option v-for="option in statusOptions" :key="option.id" :value="option.id">
-              {{ option.label }}
-            </option>
-          </select>
-        </label>
-        <label class="session-filter-field">
-          <span>目录</span>
-          <select
-            aria-label="按工作目录筛选"
-            :title="directoryLabels.get(directoryFilter) ?? '全部目录'"
-            v-model="directoryFilter"
-            :class="{ 'filter-selected': !!directoryFilter }"
-          >
-            <option value="">全部</option>
-            <option v-for="group in directoryEntries" :key="group.id" :value="group.id" :title="group.path">
-              {{ group.label }}
-            </option>
-          </select>
-        </label>
-        <label class="session-filter-field">
-          <span>标签</span>
-          <select
-            aria-label="按标签筛选"
-            :value="tagFilter"
-            :class="{ 'filter-selected': !!tagFilter }"
-            @change="changeTagFilter"
-          >
-            <option value="">全部</option>
-            <option value="untagged">无标签</option>
-            <option v-for="tag in customTagOptions" :key="tag.id" :value="'tag:' + tag.id">
-              {{ tag.label }}
-            </option>
-            <option v-if="permitted('manage')" value="manage">管理标签…</option>
-          </select>
-        </label>
-      </div>
+      <WorkspaceSessionFilters
+        :groups="filterGroups"
+        :selection="filterSelection"
+        :disabled="libraryBusy"
+        @kind="sessionFilters.chooseKind"
+        @value="changeSessionFilterValue"
+      />
       <WorkspaceListActions
         ref="listActions"
         :search-open="listSearchVisible"
@@ -3103,14 +3092,12 @@ function creationOperations() {
         :can-batch="permitted('manage')"
         :batch-open="showLibrary"
         :batch-busy="libraryBusy"
-        :layout="layoutChoiceVisible ? appearance.sessionLayout : undefined"
         :sort="appearance.sessionSort"
         :sort-options="SORT_OPTIONS"
         :reset-sort="!!prefs.manualOrder.length && permitted('manage')"
         :foldable="foldableGroups && !!sections.length"
         :folded="allGroupsCollapsed"
         @batch="openLibrary"
-        @layout="changeSessionLayout"
         @sort="changeSessionSort"
         @fold="toggleAllGroups"
       >
@@ -3292,9 +3279,16 @@ function creationOperations() {
         </button>
       </div>
       <WorkspaceSessionTabs
-        :pending="filter === 'attention'"
+        :disabled="libraryBusy"
+        :view="
+          filter === 'attention'
+            ? 'attention'
+            : appearance.sessionLayout === 'directory'
+              ? 'directory'
+              : 'all'
+        "
         :pending-count="attentionCount"
-        @select="selectFilter($event, true)"
+        @select="selectSessionTab"
       />
     </template>
     <template #chat>

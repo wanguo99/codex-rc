@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import type { Appearance } from '../appearance'
 import type { SortMode } from '../sessionSorting'
 
 defineProps<{
   canBatch: boolean
   batchOpen: boolean
   batchBusy: boolean
-  layout?: Appearance['sessionLayout']
   sort: SortMode
   sortOptions: readonly { id: SortMode; label: string }[]
   resetSort?: boolean
@@ -21,7 +19,6 @@ defineProps<{
 }>()
 const emit = defineEmits<{
   batch: []
-  layout: [Appearance['sessionLayout']]
   sort: [Event]
   fold: []
   toggleSearch: []
@@ -52,24 +49,6 @@ defineExpose({ focusSearch: () => search.value?.focus({ preventScroll: true }) }
         {{ batchOpen ? '退出批量' : '批量管理' }}
       </button>
       <div class="list-view-controls">
-        <div v-if="layout" class="session-view-toggle" role="group" aria-label="会话显示方式">
-          <button
-            type="button"
-            :aria-pressed="layout === 'flat'"
-            title="不分组，平铺全部会话"
-            @click="emit('layout', 'flat')"
-          >
-            不分组
-          </button>
-          <button
-            type="button"
-            :aria-pressed="layout === 'directory'"
-            title="按工作目录显示"
-            @click="emit('layout', 'directory')"
-          >
-            按目录
-          </button>
-        </div>
         <select class="session-sort" aria-label="会话排序" :value="sort" @change="emit('sort', $event)">
           <option v-for="option in sortOptions" :key="option.id" :value="option.id">
             {{ option.label }}

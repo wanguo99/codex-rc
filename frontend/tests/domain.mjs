@@ -3,6 +3,7 @@ import test from 'node:test'
 import { scopeKey, sessionKey, interactionKey, identityKey, currentScope } from '../src/domain/scope.ts'
 import { availability } from '../src/domain/capabilities.ts'
 import { operationBlocked } from '../src/domain/operation.ts'
+import { useSessionFilters } from '../src/sessionFilters.ts'
 import { quotaPercentSummary, quotaResetSummary } from '../src/domain/usage.ts'
 import {
   lifecycleEligible,
@@ -226,4 +227,26 @@ test('compact quotas show only remaining percentages in window order', () => {
   assert.equal(quotaPercentSummary(limits), '75% · 60%')
   assert.equal(quotaPercentSummary({ ...limits, available: false }), '—')
   assert.equal(quotaPercentSummary(null), '—')
+})
+
+test('two-stage session filters expose exactly one active dimension', () => {
+  const filters = useSessionFilters('archived', 'all')
+  assert.equal(filters.status.value, 'archived')
+  filters.chooseKind('device')
+  assert.equal(filters.status.value, 'all')
+  assert.deepEqual(filters.selection.value, { kind: 'device', value: '' })
+  filters.chooseValue('fixture-device')
+  assert.equal(filters.device.value, 'fixture-device')
+  filters.chooseKind('directory')
+  filters.chooseValue('/fixture/project')
+  assert.equal(filters.device.value, '')
+  assert.equal(filters.directory.value, '/fixture/project')
+  filters.device.value = ''
+  assert.equal(filters.directory.value, '/fixture/project')
+  filters.tag.value = 'fixture-tag'
+  assert.equal(filters.directory.value, '')
+  assert.equal(filters.tag.value, 'fixture-tag')
+  filters.status.value = 'attention'
+  assert.equal(filters.tag.value, '')
+  assert.equal(filters.status.value, 'attention')
 })

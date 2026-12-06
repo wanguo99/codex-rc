@@ -8,6 +8,7 @@ import { engine, launchFixtureBrowser } from './fixture-browser.mjs'
 import { assertStableLongDraft } from './composer-geometry.mjs'
 import { assertStatusTextAlignment } from './status-geometry.mjs'
 import { assertClipboardImageDraft } from './clipboard-images.mjs'
+import { sessionFilter } from './session-filter.mjs'
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
 const server = createServer(async (req, res) => {
@@ -1311,18 +1312,20 @@ try {
     }
     const sessionRow = (title) =>
       page.locator('.thread-entry').filter({ has: page.getByText(title, { exact: true }) })
+    const deviceFilter = sessionFilter(page, 'device')
+    const statusFilter = sessionFilter(page, 'status')
+    const directoryFilter = sessionFilter(page, 'directory')
     async function assertCompactFilters() {
       const group = page.getByRole('group', { name: '会话筛选', exact: true })
       await group.waitFor()
       const layout = await group.evaluate((element) => {
-        const labels = [...element.querySelectorAll('.session-filter-field')]
-        const bounds = labels.map((label) => label.getBoundingClientRect())
+        const selects = [...element.querySelectorAll('select')]
+        const bounds = selects.map((select) => select.getBoundingClientRect())
         const rect = element.getBoundingClientRect()
         return {
-          names: labels.map((label) => label.querySelector('span').textContent.trim()),
-          defaults: labels.map((label) =>
-            label.querySelector('select option:first-child').textContent.trim(),
-          ),
+          count: selects.length,
+          names: [...selects[0].options].map((option) => option.textContent.trim()),
+          defaultValue: selects[1].options[0].textContent.trim(),
           row: bounds.every(
             (r) => Math.abs(r.top - bounds[0].top) < 1 && Math.abs(r.height - bounds[0].height) < 1,
           ),
@@ -1330,12 +1333,27 @@ try {
           nonzero: bounds.every((r) => r.width > 35 && r.height <= 38),
         }
       })
+      assert.equal(layout.count, 2)
       assert.deepEqual(
         layout.names,
         mode === 'central' ? ['设备', '状态', '目录', '标签'] : ['状态', '目录', '标签'],
       )
-      assert.ok(layout.defaults.every((text) => text === '全部'))
+      assert.equal(layout.defaultValue, '全部')
       assert.ok(layout.row && layout.fits && layout.nonzero, JSON.stringify(layout))
+      assert.equal(await page.locator('.group-toolbar .session-view-toggle').count(), 0)
+      const tabs = page.getByRole('navigation', { name: '会话列表视图', exact: true })
+      assert.equal(await tabs.getByRole('button').count(), 3)
+      assert.ok(
+        await tabs.evaluate((el) => {
+          const bounds = el.getBoundingClientRect()
+          return [...el.querySelectorAll('button')].every((button) => {
+            const r = button.getBoundingClientRect()
+            return (
+              r.left >= bounds.left && r.right <= bounds.right && button.scrollWidth <= button.clientWidth + 1
+            )
+          })
+        }),
+      )
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
       if (process.env.CODEX_RC_SCREENSHOT_DIR)
         await group.screenshot({
@@ -1382,7 +1400,12 @@ try {
     await temporaryTagEditor.getByText(temporaryPreferenceNotice, { exact: true }).waitFor()
     assert.equal(await temporaryTagEditor.getByRole('alert').count(), 0)
     await temporaryTagEditor.getByRole('button', { name: '取消', exact: true }).click()
-    await page.getByLabel('运行环境', { exact: true }).selectOption('east')
+    await deviceFilter.selectOption('east')
+    await sessionRow('项目 B').waitFor({ state: 'detached' })
+    await page.getByLabel('筛选类型', { exact: true }).selectOption('status')
+    assert.equal(await page.getByLabel('筛选值', { exact: true }).inputValue(), 'all')
+    await sessionRow('项目 B').waitFor()
+    await deviceFilter.selectOption('east')
     const batchToggle = page.locator('.group-toolbar .group-add')
     async function assertListActionRow() {
       assert.equal(
@@ -1446,7 +1469,7 @@ try {
     await menu.getByRole('button', { name: '编辑标签', exact: true }).waitFor()
     assert.equal(await menu.getByText(temporaryPreferenceNotice, { exact: true }).count(), 0)
     await page.keyboard.press('Escape')
-    await page.getByLabel('运行环境', { exact: true }).selectOption('')
+    await deviceFilter.selectOption('')
     const accountMenu = page.getByRole('button', { name: '用户账户菜单', exact: true })
     const profile = page.getByRole('dialog', { name: '用户资料', exact: true })
     const rail = page.getByLabel('工作台工具', { exact: true })
@@ -1594,9 +1617,9 @@ try {
     await page.setViewportSize({ width: 320, height: 800 })
     await assertCompactFilters()
     await assertListActionRow()
-    await page.getByRole('button', { name: '按目录', exact: true }).click()
+    await page.getByRole('button', { name: '目录列表', exact: true }).click()
     await assertListActionRow()
-    await page.getByRole('button', { name: '不分组', exact: true }).click()
+    await page.getByRole('button', { name: '所有会话', exact: true }).click()
     await page.setViewportSize({ width: 390, height: 800 })
     await assertListActionRow()
     assert.equal(await page.locator('.list-header').getByRole('button', { name: '连接管理' }).count(), 0)
@@ -1650,19 +1673,21 @@ try {
     await page.getByRole('heading', { name: '项目 B', exact: true }).waitFor()
     if (mode === 'central') {
       await page.waitForFunction(
-        () => document.querySelector('select[aria-label="运行环境"]').value === 'west',
+        () =>
+          document.querySelector('select[aria-label="筛选类型"]').value === 'device' &&
+          document.querySelector('select[aria-label="筛选值"]').value === 'west',
       )
-      await page.getByLabel('运行环境', { exact: true }).selectOption('')
+      await deviceFilter.selectOption('')
     }
 
     assert.equal(
       await page.locator('.thread-row').first().locator('.session-title-text').innerText(),
       '项目 B',
     )
-    await page.getByLabel('会话状态', { exact: true }).selectOption('attention')
+    await statusFilter.selectOption('attention')
     await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
-    await page.getByLabel('会话状态', { exact: true }).selectOption('all')
-    await page.getByRole('button', { name: '按目录', exact: true }).click()
+    await statusFilter.selectOption('all')
+    await page.getByRole('button', { name: '目录列表', exact: true }).click()
     await page.locator('.folder-header').first().waitFor()
     assert.equal(await page.locator('.folder-header').count(), mode === 'central' ? 2 : 1)
     await page.locator('.folder-header button').first().click()
@@ -1671,16 +1696,16 @@ try {
     await page.getByRole('button', { name: '折叠全部目录', exact: true }).click()
     await page.locator('.thread-entry .thread-row').first().waitFor({ state: 'detached' })
     await page.getByRole('button', { name: '展开全部目录', exact: true }).click()
-    await page.getByRole('button', { name: '不分组', exact: true }).click()
+    await page.getByRole('button', { name: '所有会话', exact: true }).click()
     await page.getByRole('button', { name: /加载更多会话/ }).click()
     await page.locator('.thread-row').filter({ hasText: '历史项目' }).waitFor()
-    await page.getByLabel('工作目录', { exact: true }).selectOption('/fixture/archive')
+    await directoryFilter.selectOption('/fixture/archive')
     await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
-    await page.getByLabel('工作目录', { exact: true }).selectOption('')
-    await page.getByLabel('会话状态', { exact: true }).selectOption('unloaded')
+    await directoryFilter.selectOption('')
+    await statusFilter.selectOption('unloaded')
     await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
     await page.locator('.thread-row').filter({ hasText: '历史项目' }).waitFor()
-    await page.getByLabel('会话状态', { exact: true }).selectOption('all')
+    await statusFilter.selectOption('all')
     await sessionRow('历史项目').locator('.thread-row').click()
     await page.getByRole('heading', { name: '历史项目', exact: true }).waitFor()
     await page.reload()
@@ -1725,9 +1750,9 @@ try {
     await mobileRail.waitFor({ state: 'hidden' })
     await profile.getByRole('button', { name: '关闭用户资料', exact: true }).click()
     assert.equal(await accountRailTrigger.evaluate((el) => el === document.activeElement), true)
-    await page.getByRole('button', { name: '按目录', exact: true }).click()
+    await page.getByRole('button', { name: '目录列表', exact: true }).click()
     await page.locator('.folder-header').first().waitFor()
-    await page.getByRole('button', { name: '不分组', exact: true }).click()
+    await page.getByRole('button', { name: '所有会话', exact: true }).click()
     await page.setViewportSize({ width: 1280, height: 800 })
     const aLimitPath = mode === 'local' ? api + '/account/limits' : api + '/targets/east/limits'
     const priorLimitReads = reads.filter((path) => path === aLimitPath).length
@@ -1951,7 +1976,7 @@ try {
     await page.getByRole('button', { name: '确认（0）' }).waitFor()
     assert.equal(preferences[target].data.tagAssignments[a2.id], undefined)
     await page.getByRole('button', { name: '关闭批量管理', exact: true }).click()
-    if (mode === 'central') await page.getByLabel('运行环境', { exact: true }).selectOption('east')
+    if (mode === 'central') await deviceFilter.selectOption('east')
     const dragHandle = page.getByRole('button', { name: '拖动排序 项目 A', exact: true })
     await dragHandle.dragTo(sessionRow('辅助项目'), { targetPosition: { x: 30, y: 45 } })
     await page.getByLabel('会话排序').waitFor()
@@ -1978,7 +2003,7 @@ try {
     await initialBanner.waitFor({ state: 'detached' })
     await sessionRow('项目 A').waitFor()
     await sessionRow('项目 A').getByTitle('已置顶').waitFor({ state: 'detached' })
-    await page.getByLabel('会话状态', { exact: true }).selectOption('unread')
+    await statusFilter.selectOption('unread')
     const unreadA = page.locator('.thread-row').filter({ hasText: '项目 A' })
     await unreadA.click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
@@ -1990,7 +2015,7 @@ try {
       .waitFor()
     if (mode === 'central') {
       westUnavailable = true
-      await page.getByLabel('会话状态', { exact: true }).selectOption('all')
+      await statusFilter.selectOption('all')
       const refresh = page.waitForResponse(
         (response) => new URL(response.url()).pathname === '/api/v2/threads',
       )
@@ -2006,7 +2031,7 @@ try {
           path.endsWith('/preferences'),
       ),
     )
-    await page.getByLabel('会话状态', { exact: true }).selectOption('all')
+    await statusFilter.selectOption('all')
     await page.locator('.thread-row').filter({ hasText: '项目 A' }).click()
     const sendButton = page.getByRole('button', { name: '发送', exact: true })
     await page.getByLabel('会话消息输入').fill('合成发送测试')
@@ -2450,19 +2475,19 @@ try {
     await sessionRow('历史项目').locator('.thread-row').click()
     await page.getByRole('heading', { name: '历史项目', exact: true }).waitFor()
     await showSessionList()
-    await page.getByLabel('会话状态', { exact: true }).selectOption('archived')
+    await statusFilter.selectOption('archived')
     await sessionRow('合成重命名').locator('.thread-row').click()
     await page.reload()
     await page.getByRole('heading', { name: '合成重命名', exact: true }).waitFor()
     await showSessionList()
-    assert.equal(await page.getByLabel('会话状态', { exact: true }).inputValue(), 'archived')
+    assert.equal(await statusFilter.inputValue(), 'archived')
     await openFullManagement('合成重命名')
     assert.equal(await menu.getByRole('button', { name: '复制终端恢复命令', exact: true }).count(), 0)
     await menu.getByRole('button', { name: '恢复归档', exact: true }).click()
     const unarchive = page.getByRole('dialog', { name: '恢复归档', exact: true })
     await unarchive.getByRole('button', { name: '恢复归档', exact: true }).click()
     await managementRow('合成重命名').waitFor({ state: 'detached' })
-    await page.getByLabel('会话状态', { exact: true }).selectOption('all')
+    await statusFilter.selectOption('all')
     await sessionRow('合成重命名').getByTitle('已置顶').waitFor()
     await page.locator('.thread-entry .thread-row').filter({ hasText: '合成重命名' }).click()
     await page.getByRole('button', { name: '当前会话更多操作', exact: true }).click()
@@ -2518,12 +2543,12 @@ try {
     await resultRegion.getByText(/批量跳过 · 已跳过/).waitFor()
     assert.equal(lifecycleWrites.length, mode === 'central' ? 8 : 10)
     assert.equal(await page.getByLabel('选择会话 批量未知', { exact: true }).isEnabled(), false)
-    await page.getByLabel('会话状态', { exact: true }).selectOption('archived')
+    await statusFilter.selectOption('archived')
     assert.equal(await batchAction.inputValue(), 'unarchive')
     await page.getByLabel('选择会话 批量成功', { exact: true }).check()
     await page.getByRole('button', { name: '确认恢复归档 1 项', exact: true }).click()
     await resultRegion.getByText(/批量成功 · 已确认/).waitFor()
-    await page.getByLabel('会话状态', { exact: true }).selectOption('all')
+    await statusFilter.selectOption('all')
     await batchAction.selectOption('delete')
     await page.getByLabel('选择会话 批量成功', { exact: true }).check()
     const batchDelete = page.getByRole('button', { name: '确认永久删除 1 项', exact: true })
@@ -2663,7 +2688,7 @@ try {
     // The list ellipsis reveals personal markers and a confirmed deletion shortcut; no touch gesture.
     await page.setViewportSize({ width: 390, height: 800 })
     await showSessionList()
-    const quickFilter = page.getByLabel('会话状态', { exact: true })
+    const quickFilter = statusFilter
     await quickFilter.selectOption('all')
     const quickEntry = sessionRow('占用测试会话')
     const quickRow = quickEntry.locator('.thread-row')

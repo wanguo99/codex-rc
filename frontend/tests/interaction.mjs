@@ -9,6 +9,7 @@ import axe from 'axe-core'
 import { assertStableLongDraft } from './composer-geometry.mjs'
 import { assertStatusTextAlignment } from './status-geometry.mjs'
 import { assertClipboardImageDraft } from './clipboard-images.mjs'
+import { sessionFilter } from './session-filter.mjs'
 const localOnly = process.argv.includes('--local')
 const localSettingsLabel = localOnly ? '设置' : '界面设置'
 assert.ok(
@@ -1077,8 +1078,8 @@ try {
       }
     })
     assert.deepEqual(metrics, {
-      count: 3,
-      captions: ['状态', '目录', '标签'],
+      count: localOnly ? 2 : 3,
+      captions: localOnly ? [] : ['状态', '目录', '标签'],
       uniformHeight: true,
       aligned: true,
       sideBySide: true,
@@ -1155,6 +1156,9 @@ try {
     assert.ok(Math.abs((await list.boundingBox()).height - compactHeight) <= 1)
   }
 
+  const statusFilter = sessionFilter(page, 'status', !localOnly ? '按状态筛选' : undefined)
+  const dirFilter = sessionFilter(page, 'directory', !localOnly ? '按工作目录筛选' : undefined)
+  const tagSelector = sessionFilter(page, 'tag', !localOnly ? '按标签筛选' : undefined)
   const statusIds = {
     全部: 'all',
     待处理: 'attention',
@@ -1164,7 +1168,7 @@ try {
     历史: 'history',
     归档: 'archived',
   }
-  const tab = (label) => ({ click: () => page.getByLabel('按状态筛选').selectOption(statusIds[label]) })
+  const tab = (label) => ({ click: () => statusFilter.selectOption(statusIds[label]) })
 
   const resolvePending = () => {
     second.pending = []
@@ -1233,15 +1237,25 @@ try {
     await coldClock.getAttribute('datetime'),
     new Date((fixtureMessageAt - 600) * 1000).toISOString(),
   )
-  const layoutToggle = page.getByRole('group', { name: '会话显示方式' })
-  assert.deepEqual(
-    (await layoutToggle.getByRole('button').allTextContents()).map((label) => label.trim()),
-    ['不分组', '按目录'],
-  )
-  assert.equal(
-    await layoutToggle.getByRole('button', { name: '不分组' }).getAttribute('aria-pressed'),
-    'true',
-  )
+  const layoutToggle = localOnly
+    ? page.getByRole('navigation', { name: '会话列表视图', exact: true })
+    : page.getByRole('group', { name: '会话显示方式' })
+  const allTab = layoutToggle.getByRole('button', { name: localOnly ? '所有会话' : '不分组', exact: true })
+  const directoryTab = layoutToggle.getByRole('button', {
+    name: localOnly ? '目录列表' : '按目录',
+    exact: true,
+  })
+  if (localOnly) {
+    assert.equal(await layoutToggle.getByRole('button').count(), 3)
+    await layoutToggle.getByRole('button', { name: '待处理会话', exact: true }).waitFor()
+    assert.equal(await page.locator('.group-toolbar .session-view-toggle').count(), 0)
+  } else {
+    assert.deepEqual(
+      (await layoutToggle.getByRole('button').allTextContents()).map((label) => label.trim()),
+      ['不分组', '按目录'],
+    )
+  }
+  assert.equal(await allTab.getAttribute('aria-pressed'), 'true')
   assert.equal(await page.locator('.folder-header').count(), 0)
   // Old versions auto-saved a directory layout without indicating user choice.
   await page.evaluate(() => {
@@ -1252,10 +1266,7 @@ try {
   })
   await page.reload()
   await row('Saved session alpha').waitFor()
-  assert.equal(
-    await layoutToggle.getByRole('button', { name: '不分组' }).getAttribute('aria-pressed'),
-    'true',
-  )
+  assert.equal(await allTab.getAttribute('aria-pressed'), 'true')
   assert.equal(await page.locator('.folder-header').count(), 0)
   assert.equal(await page.locator('.thread-row').count(), 3)
   assert.equal(resumeCount, 0)
@@ -1291,13 +1302,13 @@ try {
   await catalogSort.selectOption('title-asc')
   assert.deepEqual(await idsInOrder(), ['two', 'one', 'three'])
   await catalogSort.selectOption('recent')
-  await page.getByLabel('按状态筛选').selectOption('attached')
+  await statusFilter.selectOption('attached')
   assert.equal(await row('Saved session alpha').count(), 0)
-  await page.getByLabel('按状态筛选').selectOption('source-cli')
+  await statusFilter.selectOption('source-cli')
   await row('Session one').waitFor()
-  await page.getByLabel('按状态筛选').selectOption('source-other')
+  await statusFilter.selectOption('source-other')
   assert.equal(await row('Session one').count(), 0)
-  await page.getByLabel('按状态筛选').selectOption('all')
+  await statusFilter.selectOption('all')
   await row('Session three').waitFor()
   assert.equal(
     await row('Session three').locator('.time time').getAttribute('datetime'),
@@ -1934,7 +1945,7 @@ try {
     page.locator('.folder-section').filter({ has: page.locator('.folder-name[title="' + path + '"]') })
   const teamFolder = folderByPath(teamPath)
   const historyFolder = folderByPath(historyPath)
-  await layoutToggle.getByRole('button', { name: '按目录' }).click()
+  await directoryTab.click()
   await teamFolder.waitFor()
   await historyFolder.waitFor()
   assert.equal(await teamFolder.locator('.thread-entry').count(), 3)
@@ -1973,14 +1984,17 @@ try {
   assert.deepEqual(await teamOrder(), ['three', 'one'])
   await sortFromScrolledList(timeSort, 'recent')
   assert.deepEqual(await folderOrder(), [waitingPath, teamPath, historyPath])
-  const directoryOptions = page.getByLabel('按工作目录筛选').locator('option')
+  if (localOnly) await page.getByLabel('筛选类型', { exact: true }).selectOption('directory')
+  const directoryOptions = page
+    .getByLabel(localOnly ? '筛选值' : '按工作目录筛选', { exact: true })
+    .locator('option')
   assert.deepEqual(await directoryOptions.allTextContents(), ['全部', historyPath, teamPath, waitingPath])
   assert.equal(await teamFolder.locator('.thread-entry').count(), 2)
   assert.equal(await waitingFolder.locator('.thread-entry').count(), 1)
   await page.getByRole('button', { name: '折叠全部目录' }).click()
   await row('Session two').waitFor({ state: 'detached' })
   await waitingFolder.locator('.folder-pending').waitFor()
-  await layoutToggle.getByRole('button', { name: '不分组' }).click()
+  await allTab.click()
   await row('Session two').waitFor()
   assert.equal(await page.locator('.folder-header').count(), 0)
   assert.equal(await page.getByRole('button', { name: '展开全部目录' }).count(), 0)
@@ -2002,7 +2016,7 @@ try {
   assert.deepEqual(await visibleIds(), ['two', 'one', 'saved-one', 'three'])
   await sortFromScrolledList(timeSort, 'reset')
   assert.deepEqual(await visibleIds(), ['two', 'one', 'three', 'saved-one'])
-  await layoutToggle.getByRole('button', { name: '按目录' }).click()
+  await directoryTab.click()
   await row('Session two').waitFor({ state: 'detached' })
   await waitingFolder.locator('.folder-pending').waitFor()
   await tab('待处理').click()
@@ -2013,11 +2027,11 @@ try {
   await row('Session two').waitFor()
   assert.equal(
     await page.locator('.sessions select').count(),
-    4,
-    'Exactly one status, directory, tag and sort dropdown',
+    localOnly ? 3 : 4,
+    'Exactly the filter dropdowns and sort dropdown',
   )
   assert.equal(await page.locator('.sessions .filter-chip,.sessions .list-view-switch').count(), 0)
-  const groupFilterSelect = page.getByLabel('按工作目录筛选')
+  const groupFilterSelect = dirFilter
   await groupFilterSelect.selectOption('cwd:' + waitingPath)
   await row('Session two').waitFor()
   await row('Session one').waitFor({ state: 'detached' })
@@ -2026,7 +2040,7 @@ try {
   await row('Session two').waitFor({ state: 'detached' })
   await tab('待处理').click()
   await row('Session two').waitFor()
-  assert.equal(await groupFilterSelect.inputValue(), 'cwd:' + waitingPath)
+  assert.equal(await groupFilterSelect.inputValue(), localOnly ? '' : 'cwd:' + waitingPath)
   await groupFilterSelect.selectOption('cwd:' + teamPath)
   await row('Session two').waitFor({ state: 'detached' })
   await (localOnly ? page.getByRole('navigation', { name: '会话列表视图' }) : rail)
@@ -2059,13 +2073,13 @@ try {
   await assertManagementToolbar()
   await assertFilterLayout()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
-  await layoutToggle.getByRole('button', { name: '不分组' }).click()
+  await allTab.click()
   await row('Session one').waitFor()
   assert.equal(await page.locator('.folder-header').count(), 0)
   await auditAccessibility('mobile flat directory')
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-flat-mobile.png' })
-  await layoutToggle.getByRole('button', { name: '按目录' }).click()
+  await directoryTab.click()
   await waitingFolder.waitFor()
   const pathMetrics = await waitingFolder.locator('.folder-name').evaluate((node) => ({
     text: node.textContent,
@@ -2143,7 +2157,7 @@ try {
   )
 
   assert.equal(await row('Session two').locator('.red-dot').count(), 1)
-  await page.getByLabel('按标签筛选').selectOption({ label: '项目测试' })
+  await tagSelector.selectOption({ label: '项目测试' })
   await row('Session one').waitFor({ state: 'detached' })
   await tab('待处理').click()
   await row('Session two').waitFor()
@@ -2180,7 +2194,7 @@ try {
   await page.locator('.toast').getByText('交互已处理', { exact: true }).waitFor()
   assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
   await tab('全部').click()
-  await page.getByLabel('按标签筛选').selectOption('')
+  await tagSelector.selectOption('')
   await row('Session two').waitFor()
   await openFullMenu('Session two')
   await page.getByRole('button', { name: '编辑标签', exact: true }).click()
@@ -2488,25 +2502,19 @@ try {
   // Pin, reload and mobile navigation retain only organization preferences.
   await quickMark('Session one', '置顶')
   await row('Session one').locator('.pin-mark').waitFor()
-  await layoutToggle.getByRole('button', { name: '不分组' }).click()
+  await allTab.click()
   await timeSort.selectOption('oldest')
   await page.reload()
   await row('Session one').locator('.pin-mark').waitFor()
-  assert.equal(
-    await layoutToggle.getByRole('button', { name: '不分组' }).getAttribute('aria-pressed'),
-    'true',
-  )
+  assert.equal(await allTab.getAttribute('aria-pressed'), 'true')
   assert.equal(await page.locator('.folder-header').count(), 0)
   assert.equal(await timeSort.inputValue(), 'oldest')
   await timeSort.selectOption('recent')
-  await layoutToggle.getByRole('button', { name: '按目录' }).click()
+  await directoryTab.click()
   await teamFolder.waitFor()
   await page.reload()
   await teamFolder.waitFor()
-  assert.equal(
-    await layoutToggle.getByRole('button', { name: '按目录' }).getAttribute('aria-pressed'),
-    'true',
-  )
+  assert.equal(await directoryTab.getAttribute('aria-pressed'), 'true')
   if (process.env.CODEX_RC_SCREENSHOT_DIR) {
     await row('Session one').click()
     await page.getByRole('heading', { name: 'Session one', exact: true }).waitFor()
@@ -2749,7 +2757,7 @@ try {
   assert.equal(await page.locator('.modal-scrim').count(), 0)
   assert.equal(await page.locator('.chat[inert]').count(), 0)
   await library.getByLabel('批量操作').selectOption('pin')
-  const listTagFilter = page.getByLabel('按标签筛选')
+  const listTagFilter = tagSelector
   await listTagFilter.selectOption('tag:legacy-hidden')
   await library.getByRole('button', { name: '选择当前可操作会话（最多 100）' }).click()
   assert.equal(await page.getByLabel('选择会话 Session two', { exact: true }).isChecked(), true)
@@ -3788,8 +3796,8 @@ try {
   await page.getByRole('button', { name: '搜索会话', exact: true }).click()
   for (const control of [
     page.getByRole('textbox', { name: '搜索会话' }),
-    page.getByLabel('按状态筛选'),
-    page.getByLabel('按工作目录筛选'),
+    page.getByLabel(localOnly ? '筛选类型' : '按状态筛选', { exact: true }),
+    page.getByLabel(localOnly ? '筛选值' : '按工作目录筛选', { exact: true }),
   ]) {
     assert.ok(await control.evaluate((el) => parseFloat(getComputedStyle(el).fontSize) >= 16))
   }
@@ -3798,7 +3806,7 @@ try {
   await primaryMobileNav.waitFor()
   assert.equal(
     await primaryMobileNav.getByRole('button').count(),
-    localOnly ? 2 : 3,
+    3,
     'Secondary tools are in the mobile drawer, not repeated in bottom navigation',
   )
   const mobileRail = page.getByRole('dialog', { name: '导航侧栏' })
@@ -3847,7 +3855,7 @@ try {
   const quickEntry = page.locator('[data-thread-id="two"]')
   const quickActions = quickEntry.locator('.row-quick-actions')
   const quickToggle = quickEntry.locator('.row-more')
-  const quickStatus = page.getByLabel('按状态筛选')
+  const quickStatus = statusFilter
   await quickStatus.selectOption('all')
   await quickToggle.click()
   const todoSync = page.waitForResponse(
@@ -3951,8 +3959,7 @@ try {
   catalogRevision++
   invalidate()
   await row('Batch fixture alpha').waitFor()
-  if (await layoutToggle.getByRole('button', { name: '不分组' }).isVisible())
-    await layoutToggle.getByRole('button', { name: '不分组' }).click()
+  if (await allTab.isVisible()) await allTab.click()
 
   await page.getByRole('button', { name: '批量管理', exact: true }).click()
   const batch = page.locator('.session-library')

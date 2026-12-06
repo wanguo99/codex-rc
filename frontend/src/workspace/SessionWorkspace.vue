@@ -92,6 +92,8 @@ import type { ThreadSummary } from '../domain/session'
 import WorkspaceFrame from './WorkspaceFrame.vue'
 import WorkspaceListActions from './WorkspaceListActions.vue'
 import WorkspaceListHeader from './WorkspaceListHeader.vue'
+import WorkspaceSessionFilters from './WorkspaceSessionFilters.vue'
+import { useSessionFilters, type SessionFilterGroup } from '../sessionFilters'
 import WorkspaceSessionTabs from './WorkspaceSessionTabs.vue'
 import WorkspaceChatHeader from './WorkspaceChatHeader.vue'
 import ModeSwitchLink from '../ModeSwitchLink.vue'
@@ -258,9 +260,14 @@ const versions = ref<EnvironmentVersions | null>(null)
 const search = ref('')
 const query = ref('')
 let rememberedSession = readOpenSession(props.identity)
-const filter = ref<Filter>(rememberedSession?.archived ? 'archived' : 'all')
-const targetFilter = ref('')
-const directoryFilter = ref('')
+const sessionFilters = useSessionFilters<Filter>(rememberedSession?.archived ? 'archived' : 'all', 'all')
+const {
+  status: filter,
+  device: targetFilter,
+  directory: directoryFilter,
+  tag: tagFilter,
+  selection: filterSelection,
+} = sessionFilters
 const scanning = ref(false)
 const scanNotice = ref('')
 const sort = computed<SortMode>({
@@ -273,7 +280,7 @@ const sort = computed<SortMode>({
   set: (value) => (appearance.value.sessionSort = value),
 })
 const view = computed<Appearance['sessionLayout']>({
-  get: () => appearance.value.sessionLayout,
+  get: () => (filter.value === 'attention' ? 'flat' : appearance.value.sessionLayout),
   set: (value) => {
     appearance.value.sessionLayout = value
     if (appearance.value.sessionSort === 'recent' || appearance.value.sessionSort === 'directory')
@@ -309,7 +316,6 @@ const prefs = useScopedPreferences({
     return result
   },
 })
-const tagFilter = ref('')
 const quickActionsRow = ref<string | null>(null)
 function closeQuickActionsOutside(event: PointerEvent) {
   if (!quickActionsRow.value) return
@@ -1103,11 +1109,12 @@ const directorySource = computed(() => ({
 function openLifecycleResult(scope: EnvironmentScope, result: LifecycleRecord, threadId = result.resourceId) {
   if (!threadId || !lifecycleCurrent(scope)) return
   creationOpen.value = false
+  const wasDevice = !!targetFilter.value
   filter.value = 'all'
   tagFilter.value = ''
   search.value = ''
   query.value = ''
-  if (targetFilter.value && targetFilter.value !== scope.target) targetFilter.value = scope.target
+  if (wasDevice) targetFilter.value = scope.target
   // The blank thread may be usable before the saved catalog first includes it.
   void open({ target: scope.target, epoch: scope.epoch, threadId })
   schedule()
@@ -1273,15 +1280,14 @@ async function commitBatch() {
     if (batchBusy.value || lifecycleBusy.value) return
     const scope = rows[0]
     const wasArchived = archived.value
-    const filters = [filter.value, query.value, targetFilter.value, tagFilter.value]
+    const selection = filterSelection.value
+    const originalQuery = query.value
     const current = () =>
       batchMode.value &&
       batchAction.value === action &&
       lifecycleScopeAvailable(scope) &&
-      filter.value === filters[0] &&
-      query.value === filters[1] &&
-      targetFilter.value === filters[2] &&
-      tagFilter.value === filters[3]
+      filterSelection.value === selection &&
+      query.value === originalQuery
     batchBusy.value = true
     batchOutcome.value = null
     preferenceError.value = ''
@@ -1444,6 +1450,62 @@ const directories = computed(() =>
     ),
   ].sort(compareDirectories),
 )
+const filterGroups = computed<SessionFilterGroup[]>(() => [
+  ...(props.adapter.environmentLabels
+    ? [
+        {
+          kind: 'device' as const,
+          label: '设备',
+          options: [
+            { value: '', label: '全部' },
+            ...environments.value.map((env) => ({ value: env.target, label: env.label })),
+          ],
+        },
+      ]
+    : []),
+  {
+    kind: 'status',
+    label: '状态',
+    options: [
+      { value: 'all', label: '全部' },
+      { value: 'attention', label: '待交互' },
+      { value: 'active', label: '运行中' },
+      { value: 'idle', label: '空闲' },
+      { value: 'unloaded', label: '未加载' },
+      { value: 'attached', label: '已连接' },
+      { value: 'pinned', label: '已置顶' },
+      { value: 'todo', label: '待办' },
+      { value: 'hidden', label: '已隐藏' },
+      { value: 'unread', label: '未读' },
+      { value: 'error', label: '异常' },
+      { value: 'source-cli', label: 'CLI' },
+      { value: 'source-other', label: '其他来源' },
+      { value: 'archived', label: '已归档' },
+    ],
+  },
+  {
+    kind: 'directory',
+    label: '目录',
+    options: [
+      { value: '', label: '全部' },
+      ...directories.value.map((directory) => ({ value: directory, label: directory })),
+    ],
+  },
+  {
+    kind: 'tag',
+    label: '标签',
+    options: [
+      { value: '', label: '全部' },
+      { value: 'untagged', label: '无标签' },
+      ...tagOptions.value.map((tag) => ({ value: tag.id, label: tag.label })),
+    ],
+  },
+])
+function selectSessionTab(tab: 'all' | 'directory' | 'attention') {
+  if (batchBusy.value || lifecycleBusy.value) return
+  if (tab !== 'attention') view.value = tab === 'directory' ? 'directory' : 'flat'
+  filter.value = tab === 'attention' ? 'attention' : 'all'
+}
 const allFolded = computed(() => groups.value.length > 0 && groups.value.every(isCollapsed))
 function toggleAllSections() {
   const fold = !allFolded.value
@@ -1536,7 +1598,7 @@ watch(
   },
   { flush: 'sync' },
 )
-watch([view, sort, filter, targetFilter, directoryFilter], () => list.value?.scrollTo(0, 0))
+watch([view, sort, filterSelection], () => list.value?.scrollTo(0, 0))
 watch([filter, targetFilter, query, tagFilter, directoryFilter], () => {
   batch.value.clear()
   batchOutcome.value = null
@@ -1551,10 +1613,6 @@ watch(batchMode, () => {
 })
 watch(batchAction, () => {
   batchOutcome.value = null
-})
-watch(targetFilter, () => {
-  tagFilter.value = ''
-  directoryFilter.value = ''
 })
 watch(directories, (items) => {
   if (directoryFilter.value && !items.includes(directoryFilter.value)) directoryFilter.value = ''
@@ -2377,66 +2435,13 @@ onBeforeUnmount(() => {
       </form>
       <p v-if="recovering" class="scan-notice failed" role="status">连接异常，正在自动重连…</p>
       <p v-if="scanNotice && !archived" class="scan-notice" role="status">{{ scanNotice }}</p>
-      <div
-        class="session-filters compact-session-filters"
-        :class="{ 'has-device-filter': adapter.environmentLabels }"
-        role="group"
-        aria-label="会话筛选"
-      >
-        <label v-if="adapter.environmentLabels" class="session-filter-field">
-          <span>设备</span>
-          <select
-            v-model="targetFilter"
-            aria-label="运行环境"
-            :class="{ 'filter-selected': !!targetFilter }"
-            :title="environments.find((env) => env.target === targetFilter)?.label ?? '全部设备'"
-          >
-            <option value="">全部</option>
-            <option v-for="env in environments" :key="env.target" :value="env.target">{{ env.label }}</option>
-          </select>
-        </label>
-        <label class="session-filter-field">
-          <span>状态</span>
-          <select v-model="filter" aria-label="会话状态" :class="{ 'filter-selected': filter !== 'all' }">
-            <option value="all">全部</option>
-            <option value="attention">待交互</option>
-            <option value="active">运行中</option>
-            <option value="idle">空闲</option>
-            <option value="unloaded">未加载</option>
-            <option value="attached">已连接</option>
-            <option value="pinned">已置顶</option>
-            <option value="todo">待办</option>
-            <option value="hidden">已隐藏</option>
-            <option value="unread">未读</option>
-            <option value="error">异常</option>
-            <option value="source-cli">CLI</option>
-            <option value="source-other">其他来源</option>
-            <option value="archived">已归档</option>
-          </select>
-        </label>
-        <label class="session-filter-field">
-          <span>目录</span>
-          <select
-            v-model="directoryFilter"
-            aria-label="工作目录"
-            :class="{ 'filter-selected': !!directoryFilter }"
-            :title="directoryFilter || '全部目录'"
-          >
-            <option value="">全部</option>
-            <option v-for="directory in directories" :key="directory" :value="directory">
-              {{ directory }}
-            </option>
-          </select>
-        </label>
-        <label class="session-filter-field">
-          <span>标签</span>
-          <select v-model="tagFilter" aria-label="标签筛选" :class="{ 'filter-selected': !!tagFilter }">
-            <option value="">全部</option>
-            <option value="untagged">无标签</option>
-            <option v-for="tag in tagOptions" :key="tag.id" :value="tag.id">{{ tag.label }}</option>
-          </select>
-        </label>
-      </div>
+      <WorkspaceSessionFilters
+        :groups="filterGroups"
+        :selection="filterSelection"
+        :disabled="batchBusy || lifecycleBusy"
+        @kind="sessionFilters.chooseKind"
+        @value="sessionFilters.chooseValue"
+      />
       <WorkspaceListActions
         ref="listActions"
         :search-open="listSearchVisible"
@@ -2449,13 +2454,11 @@ onBeforeUnmount(() => {
         can-batch
         :batch-open="batchMode"
         :batch-busy="batchBusy || lifecycleBusy"
-        :layout="view"
         :sort="sort"
         :sort-options="SORT_OPTIONS.filter((option) => option.id !== 'manual' || selectedEnvironment)"
         :foldable="view === 'directory' && !!groups.length"
         :folded="allFolded"
         @batch="batchMode = !batchMode"
-        @layout="view = $event"
         @sort="sort = ($event.target as HTMLSelectElement).value as SortMode"
         @fold="toggleAllSections"
       />
@@ -2651,9 +2654,10 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <WorkspaceSessionTabs
-        :pending="filter === 'attention'"
+        :disabled="batchBusy || lifecycleBusy"
+        :view="filter === 'attention' ? 'attention' : view === 'directory' ? 'directory' : 'all'"
         :pending-count="visiblePending.length"
-        @select="filter = $event"
+        @select="selectSessionTab"
       />
     </template>
     <template #chat>
