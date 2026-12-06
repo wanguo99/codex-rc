@@ -250,6 +250,9 @@ try {
       let json
       if (path === '/api/deployment') json = { mode, apiVersion: mode === 'local' ? 1 : 2, stage: 'fixture' }
       else if (path === api + '/auth/session') {
+        if (new URL(req.url()).searchParams.get('capabilities') === 'tab-sessions') {
+          return route.fulfill({ json: { authenticated: false, tabSessions: false } })
+        }
         if (mode === 'local')
           json = {
             authenticated,

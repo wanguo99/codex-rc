@@ -152,6 +152,12 @@ test('deployment discovery validates versions and legacy Local only from confirm
   assert.equal(await supportsAccountTabs(signal), false)
   replies = { [capability]: { authenticated: true, tabSessions: true } }
   await assert.rejects(supportsAccountTabs(signal), DeploymentIncompatible)
+  replies = { [capability]: { authenticated: true } }
+  await assert.rejects(supportsAccountTabs(signal), DeploymentIncompatible)
+  replies = { [capability]: { authenticated: false, tabSessions: 'unverified' } }
+  await assert.rejects(supportsAccountTabs(signal), DeploymentIncompatible)
+  replies = {}
+  await assert.rejects(supportsAccountTabs(signal), DeploymentIncompatible)
   mock.mock.restore()
 })
 

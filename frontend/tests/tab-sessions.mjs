@@ -18,6 +18,7 @@ try {
   const identities = new Map([['default', 'fixture-legacy']])
   let supported = false
   let deploymentUnavailable = false
+  let capabilityUnavailable = false
   let combined = false
   let sharedEntry
   let legacy
@@ -41,6 +42,7 @@ try {
     assert.equal(new URL(request.frame().url()).searchParams.get('account-slot') ?? 'default', slot)
     if (suffix === 'auth/session' && url.searchParams.get('capabilities') === 'tab-sessions') {
       assert.equal(slot, 'default')
+      if (capabilityUnavailable) return route.fulfill({ status: 404, json: { detail: 'fixture missing' } })
       return route.fulfill({ json: { authenticated: false, tabSessions: supported } })
     }
     if (
@@ -101,6 +103,12 @@ try {
   await legacy.goto(origin)
   await legacy.waitForFunction(() => document.title === 'fixture-legacy · Codex RC')
   supported = true
+  // Simulate the history marker persisted by the previous frontend release.
+  await legacy.evaluate(() => {
+    const state = { ...history.state }
+    delete state.codexRcLegacyAccountVisit
+    history.replaceState(state, '')
+  })
   await legacy.reload()
   await legacy.waitForFunction(() => document.title === 'fixture-legacy · Codex RC')
   assert.equal(new URL(legacy.url()).searchParams.has('account-slot'), false)
@@ -118,6 +126,38 @@ try {
   assert.match(secondSlot, /^[0-9a-f]{32}$/)
   assert.notEqual(firstSlot, secondSlot)
   assert.equal(unexpectedLegacyReads, 0)
+  // Failure before the fingerprinted entry has executed must not turn a
+  // brand-new tab into a legacy logged-in tab on boot.js's automatic reload.
+  const earlyFailure = await context.newPage()
+  let failedEntry = false
+  await earlyFailure.route('**/assets/index-*.js', (route) => {
+    if (failedEntry) return route.continue()
+    failedEntry = true
+    return route.abort('failed')
+  })
+  await earlyFailure.goto(origin)
+  await earlyFailure.waitForFunction(
+    () =>
+      document.title === 'fixture-legacy · Codex RC' ||
+      [...document.querySelectorAll('h1,h2')].some((node) => node.textContent === '登录工作台'),
+  )
+  assert.ok(failedEntry)
+  assert.match(new URL(earlyFailure.url()).searchParams.get('account-slot') ?? '', /^[0-9a-f]{32}$/)
+  await earlyFailure.getByRole('heading', { name: '登录工作台' }).waitFor()
+  assert.equal(unexpectedLegacyReads, 0)
+  await earlyFailure.close()
+  // A gateway missing the capability endpoint must retry rather than
+  // silently fall back to the default authenticated cookie.
+  capabilityUnavailable = true
+  const capabilityFailure = await context.newPage()
+  await capabilityFailure.goto(origin)
+  await capabilityFailure.getByText('无法识别部署或 API 版本不兼容，请重新检测。', { exact: true }).waitFor()
+  assert.equal(unexpectedLegacyReads, 0)
+  capabilityUnavailable = false
+  await capabilityFailure.getByRole('heading', { name: '登录工作台' }).waitFor()
+  assert.match(new URL(capabilityFailure.url()).searchParams.get('account-slot'), /^[0-9a-f]{32}$/)
+  assert.equal(unexpectedLegacyReads, 0)
+  await capabilityFailure.close()
   // Reloading a new visit during a gateway outage must still be a fresh login.
   deploymentUnavailable = true
   const interrupted = await context.newPage()

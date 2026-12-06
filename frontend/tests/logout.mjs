@@ -24,10 +24,13 @@ try {
       let offline = false
       let writes = 0
       await page.route('**/api/**', async (route) => {
-        const path = new URL(route.request().url()).pathname
+        const url = new URL(route.request().url())
+        const path = url.pathname
         if (path === '/api/deployment')
           return route.fulfill({ json: { mode, apiVersion: mode === 'local' ? 1 : 2 } })
         if (path === '/api/' + version + '/auth/session') {
+          if (url.searchParams.get('capabilities') === 'tab-sessions')
+            return route.fulfill({ json: { authenticated: false, tabSessions: false } })
           if (offline) return route.abort()
           return route.fulfill({
             json: {
