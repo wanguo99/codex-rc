@@ -2074,7 +2074,10 @@ pre {
     padding-bottom: env(safe-area-inset-bottom);
   }
   .session-menu-body {
-    padding: 8px 10px 12px;
+    padding: 6px 10px 10px;
+  }
+  .menu-action-list {
+    gap: 2px;
   }
   .menu-action {
     min-height: 44px;

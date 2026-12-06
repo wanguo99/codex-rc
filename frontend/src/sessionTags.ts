@@ -18,6 +18,35 @@ export const TAG_COLORS: { id: TagColor; label: string; value: string }[] = [
   { id: 'pink', label: '粉色', value: '#c66e9d' },
 ]
 const LEGACY_TAG = 'legacy-hidden'
+// Built-in organization markers share the already scoped, revisioned label
+// storage. They are not custom labels, nor Codex request/approval state.
+const MARK_TAGS = {
+  todo: { id: 'rc-system-todo-v1', label: '待办', color: 'orange', symbol: '' },
+  hidden: { id: 'rc-system-hidden-v1', label: '已隐藏', color: 'gray', symbol: '' },
+} as const satisfies Record<string, SessionTag>
+export type SessionMark = keyof typeof MARK_TAGS
+export type SessionQuickAction = SessionMark | 'pin'
+export const isSystemMarkId = (id: string) => Object.values(MARK_TAGS).some((tag) => tag.id === id)
+export const customTags = (data: TagData) => data.tags.filter((tag) => !isSystemMarkId(tag.id))
+export function hasSessionMark(
+  data: { tagAssignments?: Record<string, string[]> },
+  id: string,
+  mark: SessionMark,
+) {
+  return data.tagAssignments?.[id]?.includes(MARK_TAGS[mark].id) ?? false
+}
+export function toggleSessionMark(data: TagData, id: string, mark: SessionMark): TagData {
+  const definition = MARK_TAGS[mark]
+  const removing = hasSessionMark(data, id, mark)
+  const tags = data.tags.some((tag) => tag.id === definition.id)
+    ? data.tags
+    : [...data.tags, { ...definition }]
+  const next = batchTags({ tags, tagAssignments: data.tagAssignments }, [id], definition.id, !removing)
+  if (removing && !Object.values(next.tagAssignments).some((ids) => ids.includes(definition.id)))
+    next.tags = next.tags.filter((tag) => tag.id !== definition.id)
+  return next
+}
+
 const validId = (id: unknown): id is string => typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id)
 const validThread = (id: unknown): id is string => typeof id === 'string' && !!id && id.length <= 128
 const safeText = (value: unknown, limit: number) =>
@@ -41,7 +70,12 @@ export function normalizeTags(data: { tags?: unknown; tagAssignments?: unknown; 
     for (const item of data.tags.slice(0, 64)) {
       if (!item || !validId(item.id) || ids.has(item.id) || !safeText(item.label, 32)) continue
       const color = TAG_COLORS.find((c) => c.id === item.color)?.id ?? 'gray'
-      tags.push({ id: item.id, label: safeText(item.label, 32), color, symbol: safeText(item.symbol, 8) })
+      const marker = Object.values(MARK_TAGS).find((tag) => tag.id === item.id)
+      tags.push(
+        marker
+          ? { ...marker }
+          : { id: item.id, label: safeText(item.label, 32), color, symbol: safeText(item.symbol, 8) },
+      )
       ids.add(item.id)
     }
   const tagAssignments: Record<string, string[]> = Object.create(null)
@@ -67,7 +101,8 @@ export function normalizeTags(data: { tags?: unknown; tagAssignments?: unknown; 
           tagAssignments[thread] = [...prior, LEGACY_TAG]
       }
   }
-  return { tags, tagAssignments }
+  const used = new Set(Object.values(tagAssignments).flat())
+  return { tags: tags.filter((tag) => !isSystemMarkId(tag.id) || used.has(tag.id)), tagAssignments }
 }
 export function normalizeTagPreferences(data: {
   tags?: unknown
@@ -84,10 +119,10 @@ export function normalizeTagPreferences(data: {
 }
 export function tagsFor(data: TagData, id: string) {
   const selected = new Set(data.tagAssignments[id] ?? [])
-  return data.tags.filter((tag) => selected.has(tag.id))
+  return customTags(data).filter((tag) => selected.has(tag.id))
 }
 export function matchesTag(data: TagData, id: string, filter: string) {
-  const assigned = data.tagAssignments[id] ?? []
+  const assigned = (data.tagAssignments[id] ?? []).filter((id) => !isSystemMarkId(id))
   return (
     !filter ||
     (filter === 'untagged'

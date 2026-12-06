@@ -39,7 +39,16 @@ import { compareDirectories, SORT_OPTIONS, type SortMode } from '../sessionSorti
 import GroupHeader from '../GroupHeader.vue'
 import SessionRow from '../SessionRow.vue'
 import TagEditor from '../TagEditor.vue'
-import { editTags, tagsFor, matchesTag, type SessionTag } from '../sessionTags'
+import {
+  customTags,
+  editTags,
+  hasSessionMark,
+  tagsFor,
+  matchesTag,
+  toggleSessionMark,
+  type SessionQuickAction,
+  type SessionTag,
+} from '../sessionTags'
 import { useScopedPreferences } from './preferencesStore'
 import { applyBatch, isLifecycleBatch, type BatchAction, MAX_BATCH } from '../sessionSelection'
 import type { DeploymentMode, EnvironmentScope } from '../domain/scope'
@@ -290,6 +299,16 @@ const prefs = useScopedPreferences({
   },
 })
 const tagFilter = ref('')
+const swipeRow = ref<string | null>(null)
+function closeSwipeOutside(event: PointerEvent) {
+  if (!swipeRow.value) return
+  const entry = event.target instanceof Element ? event.target.closest<HTMLElement>('.thread-entry') : null
+  if (entry?.dataset.sessionKey !== swipeRow.value) swipeRow.value = null
+}
+watch([filter, tagFilter, directoryFilter, targetFilter, mobile], () => {
+  swipeRow.value = null
+})
+
 const batchMode = ref(false)
 const batch = ref(new Set<string>())
 const batchAction = ref<BatchAction>('pin')
@@ -867,11 +886,11 @@ function openManagement(row: Row, event: MouseEvent | HTMLElement | null) {
   managementError.value = ''
   managementNotice.value = ''
 }
-function editManagedPreference(action: 'pin' | 'tags' | 'shortcuts') {
+function editManagedPreference(action: SessionQuickAction | 'tags' | 'shortcuts') {
   const row = managedRow.value
   if (!row) return
-  if (action === 'pin') {
-    togglePin(row)
+  if (action === 'pin' || action === 'todo' || action === 'hidden') {
+    void quickPreference(row, action)
     closeManagement()
   } else {
     closeManagement(false)
@@ -1067,7 +1086,7 @@ const tagOptions = computed(() => {
   const tags = new Map<string, string>()
   for (const row of refs.value) {
     if (selectedEnvironment.value && row.target !== selectedEnvironment.value) continue
-    for (const tag of prefs.data(row).tags)
+    for (const tag of customTags(prefs.data(row)))
       tags.set(
         JSON.stringify([row.target, tag.id]),
         (props.adapter.environmentLabels ? row.label + ' · ' : '') + tag.label,
@@ -1097,6 +1116,33 @@ function togglePin(row: Row) {
       ? data.pins.filter((id) => id !== row.threadId)
       : [...data.pins, row.threadId]
   })
+}
+async function quickPreference(row: Row, action: SessionQuickAction) {
+  const actual = currentRow(row)
+  if (!actual || !prefs.editable(row) || !active) return
+  swipeRow.value = null
+  if (action === 'pin') return togglePin(row)
+  if (
+    action === 'hidden' &&
+    actual.thread.needsAttention &&
+    !hasSessionMark(prefs.data(row), row.threadId, 'hidden')
+  ) {
+    showToast('该会话正在等待交互，暂不能隐藏')
+    return
+  }
+  const marked = hasSessionMark(prefs.data(row), row.threadId, action)
+  if (
+    await changePreference(row, (data) => Object.assign(data, toggleSessionMark(data, row.threadId, action)))
+  )
+    showToast(
+      action === 'todo'
+        ? marked
+          ? '已取消待办'
+          : '已标记为待办'
+        : marked
+          ? '已取消隐藏'
+          : '已隐藏会话，可在“已隐藏”中恢复',
+    )
 }
 function openTags(row: Row) {
   if (!prefs.editable(row)) return
@@ -1170,7 +1216,9 @@ const selectableBatch = computed(() => {
 function selectBatchRows() {
   if (!batchBusy.value) batch.value = new Set(selectableBatch.value.map(rowKey))
 }
-const availableBatchTags = computed(() => (batchRows.value.length ? prefs.data(batchRows.value[0]).tags : []))
+const availableBatchTags = computed(() =>
+  batchRows.value.length ? customTags(prefs.data(batchRows.value[0])) : [],
+)
 const needsBatchTag = computed(() => batchAction.value === 'tag-add' || batchAction.value === 'tag-remove')
 const cannotCommitBatch = computed(() => {
   const rows = batchRows.value
@@ -1467,6 +1515,7 @@ watch([filter, targetFilter, query, tagFilter, directoryFilter, view, batchMode]
   drag.value = null
 })
 watch(batchMode, () => {
+  swipeRow.value = null
   batch.value.clear()
   batchOutcome.value = null
 })
@@ -2217,6 +2266,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <WorkspaceFrame
+    @pointerdown.capture="closeSwipeOutside"
     class="unified-reader"
     :inert="shellModal"
     :list-width="appearance.width"
@@ -2329,6 +2379,8 @@ onBeforeUnmount(() => {
             <option value="unloaded">未加载</option>
             <option value="attached">已连接</option>
             <option value="pinned">已置顶</option>
+            <option value="todo">待办</option>
+            <option value="hidden">已隐藏</option>
             <option value="unread">未读</option>
             <option value="error">异常</option>
             <option value="source-cli">CLI</option>
@@ -2509,6 +2561,15 @@ onBeforeUnmount(() => {
                 batchMode ? { checked: batch.has(rowKey(row)), disabled: batchDisabled(row) } : undefined
               "
               :pinned="prefs.data(row).pins.includes(row.threadId)"
+              :todo="hasSessionMark(prefs.data(row), row.threadId, 'todo')"
+              :hidden="hasSessionMark(prefs.data(row), row.threadId, 'hidden')"
+              :swipe="
+                mobile && !archived && !batchMode && prefs.editable(row)
+                  ? { open: swipeRow === rowKey(row), disabled: !!prefs.busy.value[scopeKey(row)] }
+                  : undefined
+              "
+              @swipe="swipeRow = $event ? rowKey(row) : swipeRow === rowKey(row) ? null : swipeRow"
+              @mark="quickPreference(row, $event)"
               :tags="tagsFor(prefs.data(row), row.threadId)"
               :unread="rowIsUnread(row)"
               :initials="initials(row.thread)"
@@ -2902,6 +2963,8 @@ onBeforeUnmount(() => {
         prefs.editable(managedRow)
           ? {
               pinned: prefs.data(managedRow).pins.includes(managedRow.threadId),
+              todo: hasSessionMark(prefs.data(managedRow), managedRow.threadId, 'todo'),
+              hidden: hasSessionMark(prefs.data(managedRow), managedRow.threadId, 'hidden'),
               busy: !!prefs.busy.value[scopeKey(managedRow)],
               notice: prefs.temporary(managedRow) ? temporaryPreferenceNotice : undefined,
             }
@@ -2909,6 +2972,8 @@ onBeforeUnmount(() => {
       "
       :shortcuts="!!current && rowKey(current) === rowKey(managedRow) && !!shortcutIds.length"
       @pin="editManagedPreference('pin')"
+      @todo="editManagedPreference('todo')"
+      @hide="editManagedPreference('hidden')"
       @tags="editManagedPreference('tags')"
       @shortcuts="editManagedPreference('shortcuts')"
       @action="managementAction = $event"

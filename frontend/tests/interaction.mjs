@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { resolve, sep } from 'node:path'
-import { engine, launchFixtureBrowser } from './fixture-browser.mjs'
+import { engine, launchFixtureBrowser, swipeThreadRow } from './fixture-browser.mjs'
 import axe from 'axe-core'
 import { assertStableLongDraft } from './composer-geometry.mjs'
 const localOnly = process.argv.includes('--local')
@@ -1780,7 +1780,15 @@ try {
   const sessionMenu = page.locator('.session-menu-dialog')
   await sessionMenu.waitFor()
   const assertListMenu = async (mobile = false, cold = false, pinned = false) => {
-    const labels = ['复制会话 ID', '复制恢复命令', pinned ? '取消置顶' : '置顶会话', '编辑标签', '重命名会话']
+    const labels = [
+      '复制会话 ID',
+      '复制恢复命令',
+      pinned ? '取消置顶' : '置顶会话',
+      '标记为待办',
+      '隐藏会话',
+      '编辑标签',
+      '重命名会话',
+    ]
     if (cold) labels.push('恢复会话')
     labels.push('归档会话', '永久删除会话')
     assert.deepEqual(
@@ -3724,6 +3732,39 @@ try {
   await mobileProfile.getByRole('button', { name: '关闭用户资料' }).click()
   await mobileRail.waitFor({ state: 'hidden' })
   assert.equal(await railTrigger.evaluate((el) => el === document.activeElement), true)
+  // The legacy Local workspace uses the same swipe row and scoped tag storage.
+  const swipeEntry = page.locator('[data-thread-id="two"]')
+  const swipeActions = swipeEntry.locator('.swipe-actions')
+  const swipeRow = swipeEntry.locator('.thread-row')
+  const swipeStatus = page.getByLabel('按状态筛选')
+  await swipeStatus.selectOption('all')
+  await swipeThreadRow(swipeRow)
+  const todoSync = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PATCH' &&
+      new URL(response.url()).pathname === '/api/v1/preferences' &&
+      response.request().postDataJSON()?.data?.tagAssignments?.two?.includes('rc-system-todo-v1'),
+  )
+  await swipeActions.getByRole('button', { name: '待办', exact: true }).click()
+  await swipeEntry.locator('.session-mark.todo').waitFor()
+  await todoSync
+  assert.ok(remotePrefs.tagAssignments.two.includes('rc-system-todo-v1'))
+  await swipeStatus.selectOption('todo')
+  await swipeEntry.waitFor()
+  await swipeStatus.selectOption('all')
+  await swipeThreadRow(swipeRow)
+  await swipeActions.getByRole('button', { name: '隐藏', exact: true }).click()
+  await swipeEntry.waitFor({ state: 'detached' })
+  await swipeStatus.selectOption('hidden')
+  await swipeEntry.locator('.session-mark.hidden').waitFor()
+  await swipeThreadRow(swipeRow)
+  await swipeActions.getByRole('button', { name: '取消隐藏', exact: true }).click()
+  await swipeEntry.waitFor({ state: 'detached' })
+  await swipeStatus.selectOption('all')
+  await swipeEntry.waitFor()
+  await swipeThreadRow(swipeRow)
+  await swipeActions.getByRole('button', { name: '取消待办', exact: true }).click()
+  await swipeEntry.locator('.session-mark.todo').waitFor({ state: 'detached' })
 
   if (engine === 'chromium' && process.env.CODEX_RC_PERF === '1') {
     while (threads.length < 50) {

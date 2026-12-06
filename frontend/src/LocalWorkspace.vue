@@ -22,7 +22,18 @@ import StatusBar from './StatusBar.vue'
 import SessionRow from './SessionRow.vue'
 import TagEditor from './TagEditor.vue'
 import TagDots from './TagDots.vue'
-import { editTags, matchesTag, tagFingerprint, tagsFor, type SessionTag } from './sessionTags'
+import {
+  customTags,
+  editTags,
+  hasSessionMark,
+  isSystemMarkId,
+  matchesTag,
+  tagFingerprint,
+  tagsFor,
+  toggleSessionMark,
+  type SessionQuickAction,
+  type SessionTag,
+} from './sessionTags'
 import SessionClock from './SessionClock.vue'
 import GroupHeader from './GroupHeader.vue'
 import { SORT_OPTIONS, compareThreads, isSortMode, isAbnormal, isOtherSource } from './sessionSorting'
@@ -250,6 +261,8 @@ const filter = ref<
   | 'history'
   | 'archived'
   | 'pinned'
+  | 'todo'
+  | 'hidden'
   | 'attached'
   | 'error'
   | 'source-cli'
@@ -257,6 +270,16 @@ const filter = ref<
 >('all')
 const directoryFilter = ref('')
 const tagFilter = ref('')
+const swipeRow = ref<string | null>(null)
+function closeSwipeOutside(event: PointerEvent) {
+  if (!swipeRow.value) return
+  const entry = event.target instanceof Element ? event.target.closest<HTMLElement>('.thread-entry') : null
+  if (entry?.dataset.threadId !== swipeRow.value) swipeRow.value = null
+}
+watch([filter, directoryFilter, tagFilter, isMobile], () => {
+  swipeRow.value = null
+})
+
 const tagEditor = ref<{ thread?: string; title: string; baseline: string } | null>(null)
 const tagError = ref('')
 const isSavedFilter = computed(() => filter.value === 'archived')
@@ -264,6 +287,9 @@ const showOperations = ref(false),
   showLibrary = ref(false)
 const showQueue = ref(false),
   showWorkspace = ref(false)
+watch(showLibrary, () => {
+  swipeRow.value = null
+})
 const filePicker = ref<HTMLInputElement | null>(null)
 const replaceImageIndex = ref<number | null>(null)
 let notificationTarget: string | null = null
@@ -596,6 +622,9 @@ function setReadingMode(event: Event) {
 }
 const isPinned = (id: string) => prefs.value.pins.includes(id)
 const threadTags = (id: string) => tagsFor(prefs.value, id)
+const isTodo = (id: string) => hasSessionMark(prefs.value, id, 'todo')
+const isHidden = (id: string) => hasSessionMark(prefs.value, id, 'hidden')
+const customTagOptions = computed(() => customTags(prefs.value))
 watch(
   () => prefs.value.tags,
   (tags) => {
@@ -619,6 +648,8 @@ const statusOptions = [
   { id: 'history', label: '未加载' },
   { id: 'archived', label: '归档' },
   { id: 'pinned', label: '已置顶' },
+  { id: 'todo', label: '待办' },
+  { id: 'hidden', label: '已隐藏' },
   { id: 'attached', label: '已连接' },
   { id: 'error', label: '异常 / 未知' },
   { id: 'source-cli', label: '终端来源' },
@@ -731,6 +762,8 @@ const filtered = computed(() =>
       const kind = filter.value
       if (kind === 'archived' || !matchesDirectory(t.cwd) || !matchesTag(prefs.value, t.id, tagFilter.value))
         return false
+      if (kind === 'hidden' ? !isHidden(t.id) : isHidden(t.id) && !t.needsAttention) return false
+      if (kind === 'todo' && !isTodo(t.id)) return false
       if (kind === 'attention' && !t.needsAttention) return false
       if (
         (kind === 'history' && t.status !== 'notLoaded') ||
@@ -1110,6 +1143,33 @@ function togglePin(id: string) {
   prefs.value.pins = pinned ? prefs.value.pins.filter((x) => x !== id) : [id, ...prefs.value.pins]
   closeMenu()
   showToast(pinned ? '已取消置顶' : '已置顶会话')
+}
+function quickPreference(thread: ThreadSummary, action: SessionQuickAction) {
+  if (!authenticated.value || !permitted('manage') || !state.value.connected) return
+  const actual = allThreads.value.find((item) => item.id === thread.id)
+  if (!actual) return
+  swipeRow.value = null
+  if (action === 'pin') return togglePin(thread.id)
+  if (action === 'hidden' && actual.needsAttention && !isHidden(thread.id)) {
+    showToast('该会话正在等待交互，暂不能隐藏')
+    return
+  }
+  try {
+    const wasMarked = hasSessionMark(prefs.value, thread.id, action)
+    Object.assign(prefs.value, toggleSessionMark(prefs.value, thread.id, action))
+    closeMenu()
+    showToast(
+      action === 'todo'
+        ? wasMarked
+          ? '已取消待办'
+          : '已标记为待办'
+        : wasMarked
+          ? '已取消隐藏'
+          : '已隐藏会话，可在“已隐藏”中恢复',
+    )
+  } catch (e) {
+    showToast((e as Error).message)
+  }
 }
 function openTagEditor(thread?: ThreadSummary) {
   if (!permitted('manage')) return
@@ -1992,7 +2052,9 @@ async function resumeSaved(id: string) {
     if (!state.value.threads.some((t) => t.id === id))
       state.value.threads.push(normalizeThread(result.thread))
     savedThreads.value = savedThreads.value.filter((t) => t.id !== id)
-    delete prefs.value.tagAssignments[id]
+    const marks = (prefs.value.tagAssignments[id] ?? []).filter(isSystemMarkId)
+    if (marks.length) prefs.value.tagAssignments[id] = marks
+    else delete prefs.value.tagAssignments[id]
     prefs.value.hidden = prefs.value.hidden.filter((x) => x !== id)
     prefs.value.collapsed = prefs.value.collapsed.filter(
       (x) => x !== collapseKey(directoryId(result.thread.cwd)),
@@ -2881,6 +2943,7 @@ function queuedDone(text: string) {
     </section>
   </div>
   <WorkspaceFrame
+    @pointerdown.capture="closeSwipeOutside"
     v-else
     :list-width="appearance.width"
     :rail-expanded="appearance.railExpanded"
@@ -3007,7 +3070,9 @@ function queuedDone(text: string) {
           >
             <option value="">全部</option>
             <option value="untagged">无标签</option>
-            <option v-for="tag in prefs.tags" :key="tag.id" :value="'tag:' + tag.id">{{ tag.label }}</option>
+            <option v-for="tag in customTagOptions" :key="tag.id" :value="'tag:' + tag.id">
+              {{ tag.label }}
+            </option>
             <option v-if="permitted('manage')" value="manage">管理标签…</option>
           </select>
         </label>
@@ -3045,7 +3110,7 @@ function queuedDone(text: string) {
         v-if="showLibrary"
         ref="libraryPanel"
         :threads="libraryThreads"
-        :tags="prefs.tags"
+        :tags="customTagOptions"
         :archived="isSavedFilter"
         :connected="state.connected"
         :can-delete="permitted('delete')"
@@ -3145,6 +3210,15 @@ function queuedDone(text: string) {
               :batch="libraryRow(t.id)"
               @batch-toggle="toggleLibraryRow(t.id, $event)"
               :pinned="isPinned(t.id)"
+              :todo="isTodo(t.id)"
+              :hidden="isHidden(t.id)"
+              :swipe="
+                isMobile && !showLibrary && permitted('manage') && state.connected
+                  ? { open: swipeRow === t.id, disabled: false }
+                  : undefined
+              "
+              @swipe="swipeRow = $event ? t.id : swipeRow === t.id ? null : swipeRow"
+              @mark="quickPreference(t, $event)"
               :tags="threadTags(t.id)"
               :unread="isUnread(t)"
               :initials="initials(t)"
@@ -3566,6 +3640,31 @@ function queuedDone(text: string) {
             />
           </svg>
           <span>{{ isPinned(menuSummary.id) ? '取消置顶' : '置顶会话' }}</span>
+        </button>
+        <button
+          v-if="permitted('manage')"
+          class="menu-action"
+          :disabled="!state.connected"
+          @click="quickPreference(menuSummary, 'todo')"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <rect x="4" y="4" width="16" height="16" rx="3" />
+            <path d="m8 12 3 3 5-6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>{{ isTodo(menuSummary.id) ? '取消待办' : '标记为待办' }}</span>
+        </button>
+        <button
+          v-if="permitted('manage')"
+          class="menu-action"
+          :disabled="!state.connected || (menuSummary.needsAttention && !isHidden(menuSummary.id))"
+          @click="quickPreference(menuSummary, 'hidden')"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z" />
+            <circle cx="12" cy="12" r="2.5" />
+            <path d="m4 4 16 16" stroke-linecap="round" />
+          </svg>
+          <span>{{ isHidden(menuSummary.id) ? '取消隐藏' : '隐藏会话' }}</span>
         </button>
         <button v-if="permitted('manage')" class="menu-action" @click="openTagEditor(menuSummary)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">

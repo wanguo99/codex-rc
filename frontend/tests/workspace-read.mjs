@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
-import { engine, launchFixtureBrowser } from './fixture-browser.mjs'
+import { engine, launchFixtureBrowser, swipeThreadRow } from './fixture-browser.mjs'
 import { assertStableLongDraft } from './composer-geometry.mjs'
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
@@ -2617,6 +2617,69 @@ try {
     assert.equal(lifecycleWrites.length, 13)
     await occupiedDelete.getByRole('button', { name: '取消', exact: true }).click()
     await menu.getByTitle('关闭会话管理').click()
+    // Touch gestures reveal reversible personal markers, not native operations.
+    await page.setViewportSize({ width: 390, height: 800 })
+    await showSessionList()
+    const swipeFilter = page.getByLabel('会话状态', { exact: true })
+    await swipeFilter.selectOption('all')
+    const swipeEntry = sessionRow('占用测试会话')
+    const swipeRow = swipeEntry.locator('.thread-row')
+    const swipeActions = swipeEntry.locator('.swipe-actions')
+    await swipeThreadRow(swipeRow, -4, 85)
+    assert.equal(await swipeActions.getAttribute('aria-hidden'), 'true')
+    await swipeThreadRow(swipeRow)
+    await swipeActions.getByRole('button', { name: '待办', exact: true }).waitFor()
+    await swipeRow.dispatchEvent('click')
+    assert.equal(await page.locator('.workspace.mobile-chat').count(), 0)
+    await swipeActions.getByRole('button', { name: '待办', exact: true }).click()
+    await swipeEntry.locator('.session-mark.todo').waitFor()
+    assert.ok(preferences.west.data.tagAssignments['delete-blocked'].includes('rc-system-todo-v1'))
+    await swipeFilter.selectOption('todo')
+    await swipeEntry.waitFor()
+    await swipeFilter.selectOption('all')
+    await page.reload()
+    await showSessionList()
+    await swipeEntry.locator('.session-mark.todo').waitFor()
+    // Custom label editing must not expose or remove built-in markers.
+    await managementButton('占用测试会话').click()
+    await menu.getByRole('button', { name: '编辑标签', exact: true }).click()
+    const markerEditor = page.getByRole('dialog', { name: '管理会话标签' })
+    assert.equal(await markerEditor.getByRole('checkbox', { name: '选择标签 待办' }).count(), 0)
+    await markerEditor.getByRole('button', { name: '保存', exact: true }).click()
+    await markerEditor.waitFor({ state: 'detached' })
+    await swipeEntry.locator('.session-mark.todo').waitFor()
+    await swipeThreadRow(swipeRow)
+    await swipeActions.getByRole('button', { name: '置顶', exact: true }).click()
+    await swipeEntry.getByTitle('已置顶').waitFor()
+    await swipeThreadRow(swipeRow)
+    await swipeActions.getByRole('button', { name: '取消置顶', exact: true }).click()
+    await swipeEntry.getByTitle('已置顶').waitFor({ state: 'detached' })
+    await swipeThreadRow(swipeRow)
+    await swipeActions.getByRole('button', { name: '隐藏', exact: true }).click()
+    await swipeEntry.waitFor({ state: 'detached' })
+    assert.ok(preferences.west.data.tagAssignments['delete-blocked'].includes('rc-system-hidden-v1'))
+    const markedThread = created.find((item) => item.thread.id === 'delete-blocked').thread
+    markedThread.needsAttention = true
+    versions.west.revision++
+    publish()
+    await swipeEntry.locator('.red-dot').waitFor()
+    markedThread.needsAttention = false
+    versions.west.revision++
+    publish()
+    await swipeEntry.waitFor({ state: 'detached' })
+    await swipeFilter.selectOption('hidden')
+    await swipeEntry.locator('.session-mark.hidden').waitFor()
+    await swipeThreadRow(swipeRow)
+    await swipeActions.getByRole('button', { name: '取消隐藏', exact: true }).click()
+    await swipeEntry.waitFor({ state: 'detached' })
+    await swipeFilter.selectOption('all')
+    await swipeEntry.waitFor()
+    await swipeThreadRow(swipeRow)
+    await swipeActions.getByRole('button', { name: '取消待办', exact: true }).click()
+    await swipeEntry.locator('.session-mark.todo').waitFor({ state: 'detached' })
+    assert.equal(preferences.west.data.tagAssignments['delete-blocked'], undefined)
+    assert.equal(lifecycleWrites.length, 13)
+    await page.setViewportSize({ width: 1280, height: 800 })
     await accountMenu.click()
     await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()

@@ -13,7 +13,7 @@ defineProps<{
   notice: string
   error: string
   canViewRecords: boolean
-  preferences?: { pinned: boolean; busy: boolean; notice?: string }
+  preferences?: { pinned: boolean; todo: boolean; hidden: boolean; busy: boolean; notice?: string }
   shortcuts?: boolean
 }>()
 const emit = defineEmits<{
@@ -24,6 +24,8 @@ const emit = defineEmits<{
   check: []
   records: []
   pin: []
+  todo: []
+  hide: []
   tags: []
   shortcuts: []
 }>()
@@ -52,6 +54,22 @@ const labels: Record<LifecycleAction, string> = {
       <template v-if="preferences">
         <button class="menu-action" :disabled="busy || preferences.busy" @click="emit('pin')">
           {{ preferences.pinned ? '取消置顶' : '置顶会话' }}
+        </button>
+        <button
+          v-if="!archived"
+          class="menu-action"
+          :disabled="busy || preferences.busy"
+          @click="emit('todo')"
+        >
+          {{ preferences.todo ? '取消待办' : '标记为待办' }}
+        </button>
+        <button
+          v-if="!archived"
+          class="menu-action"
+          :disabled="busy || preferences.busy || (thread.needsAttention && !preferences.hidden)"
+          @click="emit('hide')"
+        >
+          {{ preferences.hidden ? '取消隐藏' : '隐藏会话' }}
         </button>
         <button class="menu-action" :disabled="busy || preferences.busy" @click="emit('tags')">
           编辑标签

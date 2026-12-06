@@ -22,3 +22,17 @@ export function launchFixtureBrowser() {
     ...(executablePath ? { executablePath } : {}),
   })
 }
+
+// Drive the touch pointer lifecycle without a real device. The caller supplies
+// a visible row; vertical intent and ghost-click suppression can be tested too.
+export async function swipeThreadRow(row, dx = -125, dy = 0) {
+  await row.scrollIntoViewIfNeeded()
+  const bounds = await row.boundingBox()
+  assert.ok(bounds)
+  const x = bounds.x + Math.min(bounds.width - 10, 160),
+    y = bounds.y + bounds.height / 2
+  const pointer = { pointerId: 41, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1 }
+  await row.dispatchEvent('pointerdown', { ...pointer, clientX: x, clientY: y })
+  await row.dispatchEvent('pointermove', { ...pointer, clientX: x + dx, clientY: y + dy })
+  await row.dispatchEvent('pointerup', { ...pointer, buttons: 0, clientX: x + dx, clientY: y + dy })
+}
