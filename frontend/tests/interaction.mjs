@@ -1498,7 +1498,7 @@ try {
   // Desktop navigation labels expand without losing the conversation, and the preference is stored.
   const rail = page.getByRole('complementary', { name: '工作台工具' })
   await rail.getByRole('button', { name: '展开侧栏' }).click()
-  await rail.getByText('操作记录', { exact: true }).waitFor()
+  assert.equal(await rail.getByRole('button', { name: '操作记录', exact: true }).count(), 0)
   assert.ok(
     await rail.evaluate((el) => {
       const avatar = el.querySelector('.account-trigger').getBoundingClientRect()

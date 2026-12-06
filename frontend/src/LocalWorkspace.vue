@@ -2748,9 +2748,6 @@ function railAction(action: RailAction) {
     case 'devices':
       if (permitted('devices')) showDevices.value = true
       break
-    case 'operations':
-      showOperations.value = true
-      break
     case 'settings':
       showSettings.value = true
       break
@@ -2781,6 +2778,10 @@ function copyQueueToDraft(text: string) {
   if (draft.value.trim() && !window.confirm('替换当前未发送草稿？')) return
   draft.value = text
   showQueue.value = false
+}
+function creationOperations() {
+  showWorkspace.value = false
+  showOperations.value = true
 }
 function queueOperations() {
   showQueue.value = false
@@ -3687,6 +3688,7 @@ function queuedDone(text: string) {
       v-if="showWorkspace"
       :connected="state.connected"
       :revision="directoryRevision"
+      @records="creationOperations"
       @close="showWorkspace = false"
       @created="createdThread"
     />

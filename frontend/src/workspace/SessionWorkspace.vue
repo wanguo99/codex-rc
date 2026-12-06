@@ -90,12 +90,14 @@ const props = defineProps<{
   promptLibrary?: PromptLibrary
   canDevices: boolean
   canManageConnections?: boolean
+  canManageUsers?: boolean
+  usersOpen?: boolean
   connectionsOpen?: boolean
   connectionsLocked?: boolean
   shellModal?: boolean
   switchMode?: DeploymentMode
 }>()
-const emit = defineEmits<{ expired: []; devices: []; connections: []; closeConnections: [] }>()
+const emit = defineEmits<{ expired: []; devices: []; connections: []; users: []; closeConnections: [] }>()
 defineSlots<{
   account(props: { variant: 'rail' | 'header'; expanded: boolean }): unknown
   connections(props: { mobile: boolean }): unknown
@@ -104,7 +106,13 @@ const { appearance, collapsed, clearDevice: clearAppearance } = useWorkspaceAppe
 const settingsOpen = ref(false)
 const settingsBusy = ref(false)
 const activePanel = computed(() =>
-  settingsOpen.value ? 'settings' : props.connectionsOpen ? 'connections' : undefined,
+  settingsOpen.value
+    ? 'settings'
+    : props.usersOpen
+      ? 'users'
+      : props.connectionsOpen
+        ? 'connections'
+        : undefined,
 )
 function restoreRailFocus() {
   if (mobile.value) void nextTick(() => listHeader.value?.focusRail())
@@ -189,8 +197,8 @@ function navigate(action: RailAction) {
     return
   }
   if (settingsOpen.value) closeSettings(false)
-  if (props.connectionsOpen && action !== 'connections') emit('closeConnections')
-  closeRail(action !== 'settings' && action !== 'connections')
+  if (props.connectionsOpen && action !== 'connections' && action !== 'users') emit('closeConnections')
+  closeRail(action !== 'settings' && action !== 'connections' && action !== 'users')
   switch (action) {
     case 'sessions':
       if (mobile.value || rememberedSession) dismissOpenSession()
@@ -206,8 +214,8 @@ function navigate(action: RailAction) {
     case 'connections':
       emit('connections')
       break
-    case 'operations':
-      openOperationHistory()
+    case 'users':
+      if (props.canManageUsers) emit('users')
       break
     case 'settings':
       settingsOpen.value = true
@@ -575,8 +583,10 @@ function openCommandRecords() {
   recordContext.value = { target: scope.target, threadId: scope.threadId }
   void commands.refresh(true)
 }
-function openOperationHistory() {
-  recordContext.value = { target: selectedEnvironment.value || selected.value?.target || '' }
+function openCreationRecords(target?: string) {
+  if (!target || !authorizedOperationTarget(target)) return
+  creationOpen.value = false
+  recordContext.value = { target }
 }
 function knownOperations(target: string, threadId?: string): OperationHistoryItem[] {
   const items = [
@@ -2218,10 +2228,10 @@ onBeforeUnmount(() => {
         :can-create="!!createTargets.length"
         :can-devices="canDevices"
         :can-manage-connections="canManageConnections"
+        :can-manage-users="canManageUsers"
         :restricted="false"
         :preference-notice="''"
         :active-panel="activePanel"
-        :show-operations="!!operationTargets.length"
         @toggle="toggleRail"
         @action="navigate"
       >
@@ -2840,6 +2850,7 @@ onBeforeUnmount(() => {
       :scoped="directorySource"
       :connected="!!createTargets.length"
       :revision="''"
+      @records="openCreationRecords"
       @close="creationOpen = false"
     />
     <LifecycleDialog

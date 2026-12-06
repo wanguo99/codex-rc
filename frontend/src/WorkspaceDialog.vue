@@ -21,7 +21,7 @@ const props = defineProps<{
     check: (scope: EnvironmentScope, current: () => boolean) => Promise<void>
   }
 }>()
-const emit = defineEmits<{ close: []; created: [string] }>()
+const emit = defineEmits<{ close: []; created: [string]; records: [target?: string] }>()
 const { dialog, trap } = useDialogFocus()
 const targetId = ref(
   props.scoped?.initialTarget || (props.scoped?.targets.length === 1 ? props.scoped.targets[0].target : ''),
@@ -241,6 +241,14 @@ onBeforeUnmount(() => {
             核对新建操作
           </button>
         </div>
+        <button
+          v-if="(unresolved.length || error) && (!scoped || target)"
+          class="outline"
+          :disabled="busy"
+          @click="emit('records', target?.target)"
+        >
+          查看操作记录
+        </button>
         <p v-if="loading" class="muted">正在查找工作目录…</p>
         <p v-else-if="!items.length && (!scoped || target)" class="muted">
           没有可用目录。请先从终端打开项目或配置 CODEX_RC_WORKSPACES。

@@ -131,6 +131,14 @@ function toggleConnections() {
   if (centralPanel.value === 'targets') closeCentralTools()
   else centralPanel.value = 'targets'
 }
+function toggleUsers() {
+  if (props.mode !== 'central' || !account.value?.platformAdmin || centralToolsLocked.value) return
+  if (centralPanel.value === 'users') closeCentralTools()
+  else {
+    closeAccount()
+    centralPanel.value = 'users'
+  }
+}
 function openProfile() {
   if (centralToolsLocked.value || workspace.value?.closeSettings(false) === false) return
   centralPanel.value = null
@@ -276,12 +284,15 @@ onBeforeUnmount(() => {
     @expired="expired"
     :can-devices="mode === 'local' && canDevices"
     :can-manage-connections="mode === 'central'"
+    :can-manage-users="mode === 'central' && !!account?.platformAdmin"
+    :users-open="centralPanel === 'users'"
     :connections-open="!!centralPanel"
     :connections-locked="centralToolsLocked"
     :shell-modal="!!accountPanel"
     :switch-mode="switchMode"
     @devices="openDevices"
     @connections="toggleConnections"
+    @users="toggleUsers"
     @close-connections="closeCentralTools"
   >
     <template #account="{ variant, expanded }">

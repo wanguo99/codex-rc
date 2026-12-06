@@ -60,11 +60,10 @@ const locked = computed(() => busy.value || !!pending.value)
 const lifetime = new AbortController()
 let read: AbortController | undefined
 const labels = { targets: '连接管理', devices: '可信设备', users: '用户管理' }
-const tabs = computed(() =>
-  (Object.keys(labels) as CentralPanel[])
-    .filter((id) => props.admin || id !== 'users')
-    .map((id) => ({ id, label: id === 'targets' ? '运行环境' : labels[id] })),
-)
+const tabs = [
+  { id: 'targets', label: '运行环境' },
+  { id: 'devices', label: '可信设备' },
+] as const
 const connectionTabs = [
   { id: 'local', label: '本机（Local）' },
   { id: 'ssh', label: '远程（SSH）' },
@@ -305,7 +304,7 @@ onBeforeUnmount(() => {
 
 <template>
   <WorkspacePanel
-    v-if="panel"
+    v-if="panel && (panel !== 'users' || admin)"
     :title="labels[panel]"
     close-label="关闭管理面板"
     :mobile="mobile"
@@ -315,6 +314,7 @@ onBeforeUnmount(() => {
   >
     <template #tabs>
       <WorkspaceTabs
+        v-if="panel !== 'users'"
         label="中心管理"
         :tabs="tabs"
         :active="panel"
@@ -326,8 +326,9 @@ onBeforeUnmount(() => {
     <div
       id="workspace-central-tools"
       class="central-tools-body"
-      role="tabpanel"
-      :aria-labelledby="'workspace-central-tools-tab-' + panel"
+      :role="panel === 'users' ? 'region' : 'tabpanel'"
+      :aria-label="panel === 'users' ? '用户管理内容' : undefined"
+      :aria-labelledby="panel !== 'users' ? 'workspace-central-tools-tab-' + panel : undefined"
     >
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="loading" class="muted" role="status">正在读取…</p>

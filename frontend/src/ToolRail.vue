@@ -1,27 +1,25 @@
 <script setup lang="ts">
-export type RailAction = 'sessions' | 'create' | 'connections' | 'devices' | 'operations' | 'settings'
-const props = withDefaults(
-  defineProps<{
-    expanded: boolean
-    drawer: boolean
-    mobile: boolean
-    attentionCount: number
-    connected: boolean
-    recovering: boolean
-    canCreate: boolean
-    canDevices: boolean
-    canManageConnections?: boolean
-    restricted: boolean
-    preferenceNotice: string
-    activePanel?: 'settings' | 'connections'
-    showOperations?: boolean
-  }>(),
-  { showOperations: true },
-)
+export type RailAction = 'sessions' | 'create' | 'connections' | 'devices' | 'users' | 'settings'
+const props = defineProps<{
+  expanded: boolean
+  drawer: boolean
+  mobile: boolean
+  attentionCount: number
+  connected: boolean
+  recovering: boolean
+  canCreate: boolean
+  canDevices: boolean
+  canManageConnections?: boolean
+  canManageUsers?: boolean
+  restricted: boolean
+  preferenceNotice: string
+  activePanel?: 'settings' | 'connections' | 'users'
+}>()
 const emit = defineEmits<{ toggle: []; action: [RailAction] }>()
 const primary = [
   { id: 'sessions', label: '会话' },
   { id: 'connections', label: '连接管理' },
+  { id: 'users', label: '用户管理' },
   { id: 'settings', label: '设置' },
 ] as const
 function selected(id: (typeof primary)[number]['id']) {
@@ -56,7 +54,9 @@ function selected(id: (typeof primary)[number]['id']) {
         <span v-if="expanded" class="rail-label">新建会话</span>
       </button>
       <button
-        v-for="item in primary.filter(({ id }) => id !== 'connections' || canManageConnections)"
+        v-for="item in primary.filter(
+          ({ id }) => (id !== 'connections' || canManageConnections) && (id !== 'users' || canManageUsers),
+        )"
         :key="item.id"
         type="button"
         class="rail-tool"
@@ -93,6 +93,17 @@ function selected(id: (typeof primary)[number]['id']) {
           />
         </svg>
         <svg
+          v-else-if="item.id === 'users'"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          aria-hidden="true"
+        >
+          <circle cx="9" cy="8" r="3" />
+          <path d="M3 19v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v1" stroke-linecap="round" />
+        </svg>
+        <svg
           v-else
           viewBox="0 0 24 24"
           fill="none"
@@ -117,9 +128,8 @@ function selected(id: (typeof primary)[number]['id']) {
       </button>
     </nav>
     <div class="rail-spacer"></div>
-    <nav class="rail-secondary" aria-label="工作台操作">
+    <nav v-if="canDevices && (drawer || !mobile)" class="rail-secondary" aria-label="工作台操作">
       <button
-        v-if="canDevices && (drawer || !mobile)"
         type="button"
         class="rail-tool"
         aria-label="设备"
@@ -132,23 +142,6 @@ function selected(id: (typeof primary)[number]['id']) {
           <rect x="18" y="10" width="4" height="10" rx="1" />
         </svg>
         <span v-if="expanded" class="rail-label">设备</span>
-      </button>
-      <button
-        v-if="showOperations"
-        type="button"
-        class="rail-tool"
-        title="操作记录"
-        aria-label="操作记录"
-        aria-haspopup="dialog"
-        @click="emit('action', 'operations')"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-          <path d="M5 6h14M5 12h14M5 18h14" stroke-linecap="round" />
-          <circle cx="3" cy="6" r=".6" />
-          <circle cx="3" cy="12" r=".6" />
-          <circle cx="3" cy="18" r=".6" />
-        </svg>
-        <span v-if="expanded" class="rail-label">操作记录</span>
       </button>
     </nav>
     <div
