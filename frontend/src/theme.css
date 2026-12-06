@@ -663,23 +663,65 @@
   margin: 0 var(--session-control-gutter) 4px;
   padding: 7px 0 5px;
   border-top: 1px solid var(--border);
+  container-type: inline-size;
+  container-name: session-tools;
 }
 .group-toolbar .list-actions {
-  display: flex;
-  flex: 1;
+  display: grid;
+  flex: 1 1 100%;
   min-width: 0;
   align-items: center;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  gap: 6px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'batch view quick';
+  gap: 4px;
+}
+.group-toolbar .list-actions.no-batch {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'view quick';
+}
+.list-view-controls,
+.list-quick-controls {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+.list-view-controls {
+  grid-area: view;
+}
+.list-quick-controls {
+  grid-area: quick;
+  justify-self: end;
+}
+.group-toolbar .fold-all {
+  width: 28px;
+  height: 32px;
+  padding: 3px;
+  margin-inline-start: 0;
+}
+/* On a genuinely narrow list keep the primary actions together and move
+   only the display/sort controls onto their own row. */
+@container session-tools (max-width: 282px) {
+  .group-toolbar .list-actions:not(.no-batch) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'batch quick' 'view view';
+  }
+}
+@container session-tools (max-width: 306px) {
+  .group-toolbar .list-actions.has-fold:not(.no-batch) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'batch quick' 'view view';
+  }
 }
 .group-toolbar .group-add {
+  grid-area: batch;
+  justify-self: start;
   white-space: nowrap;
   color: var(--text);
   background: var(--surface-soft);
   border: 1px solid var(--border);
   min-height: 32px;
-  padding: 5px 7px;
+  padding: 5px 5px;
   border-radius: 7px;
   font-size: 12px;
 }
@@ -703,7 +745,7 @@
 .session-view-toggle button {
   color: var(--muted);
   border-radius: 5px;
-  padding: 4px 5px;
+  padding: 4px 3px;
   min-height: 26px;
   font-size: 12px;
   white-space: nowrap;
@@ -717,6 +759,7 @@
   background: var(--chat-inset-bg);
 }
 .group-toolbar .session-sort {
+  flex: 1 1 76px;
   min-width: 0;
   max-width: 105px;
   height: 32px;
@@ -747,9 +790,6 @@
   .group-toolbar {
     margin-bottom: 2px;
     padding: 4px 0 3px;
-  }
-  .group-toolbar .list-actions {
-    gap: 5px;
   }
   .group-toolbar .group-add {
     min-height: 34px;
@@ -812,29 +852,29 @@
   height: 20px;
 }
 .list-search-toggle,
-.list-header .scan-button {
+.group-toolbar .scan-button {
   display: grid;
   place-items: center;
   flex: none;
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 32px;
   padding: 0;
-  border-color: var(--border);
-  background: var(--panel);
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
   color: var(--muted);
-  border-radius: 8px;
+  border-radius: 7px;
 }
 .list-search-toggle.active {
   background: var(--accent-bg);
   color: var(--chat-link);
 }
-.list-header .scan-button:hover:not(:disabled),
+.group-toolbar .scan-button:hover:not(:disabled),
 .list-search-toggle:hover:not(:disabled) {
   background: var(--chat-inset-bg);
   border-color: var(--border);
   color: var(--text);
 }
-.list-header .scan-button span {
+.group-toolbar .scan-button span {
   font-size: 23px;
 }
 .list-scope-notice {
@@ -874,9 +914,9 @@
     background: #b78123;
   }
   .list-search-toggle,
-  .list-header .scan-button {
-    width: 44px;
-    height: 44px;
+  .group-toolbar .scan-button {
+    width: 30px;
+    height: 34px;
   }
   .sessions .scan-notice.failed {
     margin: 0 var(--session-control-gutter) 5px;

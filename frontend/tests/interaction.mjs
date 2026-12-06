@@ -1007,17 +1007,33 @@ try {
         .find((button) => button.textContent.trim() === '批量管理')
         ?.getBoundingClientRect()
       const bounds = toolbar.getBoundingClientRect()
+      const search = toolbar.querySelector('.list-search-toggle')?.getBoundingClientRect()
+      const scan = toolbar.querySelector('.scan-button')?.getBoundingClientRect()
+      const center = (box) => box.top + box.height / 2
       return {
         separated: getComputedStyle(toolbar).borderTopWidth === '1px',
         batchOffset: batch ? batch.left - bounds.left : null,
         fits: toolbar.scrollWidth <= toolbar.clientWidth + 1,
+        aligned:
+          !!batch &&
+          !!search &&
+          !!scan &&
+          Math.abs(center(batch) - center(search)) <= 2 &&
+          Math.abs(center(batch) - center(scan)) <= 2 &&
+          search.right <= scan.left &&
+          scan.right <= bounds.right + 1,
         oldGroupManagement: !!toolbar.querySelector('.group-manage'),
       }
     })
     assert.ok(
-      metrics.separated && metrics.fits && metrics.batchOffset <= 4 && !metrics.oldGroupManagement,
+      metrics.separated &&
+        metrics.fits &&
+        metrics.batchOffset <= 4 &&
+        metrics.aligned &&
+        !metrics.oldGroupManagement,
       JSON.stringify(metrics),
     )
+    assert.equal(await page.locator('.list-header .list-search-toggle, .list-header .scan-button').count(), 0)
   }
   async function assertFilterLayout() {
     const metrics = await page.locator('.sessions').evaluate((panel) => {

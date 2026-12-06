@@ -133,6 +133,7 @@ const mobileChat = ref(false)
 const mobileRailOpen = ref(false)
 const chatHeader = ref<InstanceType<typeof WorkspaceChatHeader> | null>(null)
 const listHeader = ref<InstanceType<typeof WorkspaceListHeader> | null>(null)
+const listActions = ref<InstanceType<typeof WorkspaceListActions> | null>(null)
 const listSearchInput = ref<HTMLInputElement | null>(null)
 const listSearchOpen = ref(false)
 const listSearchVisible = computed(() => listSearchOpen.value || !!search.value || !!query.value)
@@ -168,7 +169,7 @@ function toggleListSearch() {
     search.value = ''
     listSearchOpen.value = false
     submitSearch()
-    void nextTick(() => listHeader.value?.focusSearch())
+    void nextTick(() => listActions.value?.focusSearch())
   } else {
     listSearchOpen.value = true
     void nextTick(() => listSearchInput.value?.focus({ preventScroll: true }))
@@ -2272,19 +2273,12 @@ onBeforeUnmount(() => {
         "
         :mobile="mobile"
         :rail-open="mobileRailOpen"
-        :search-open="listSearchVisible"
         :connected="connected"
         :recovering="recovering"
         :connection-title="
           recovering ? '后台自动重连中' : connected ? 'Codex 后台已连接' : 'Codex 后台未连接'
         "
-        :scan-title="archived ? '刷新历史会话' : '扫描当前用户的活动及已保存会话'"
-        :scan-label="archived ? '刷新历史' : scanning ? '扫描中' : '扫描会话'"
-        :scanning="scanning || (archived && refreshing)"
-        :scan-disabled="scanning || (archived ? refreshing : !scanScopes.length)"
         @open-rail="mobileRailOpen = true"
-        @toggle-search="toggleListSearch"
-        @scan="scan"
       />
       <ModeSwitchLink v-if="switchMode" :to="switchMode" />
       <form
@@ -2366,6 +2360,14 @@ onBeforeUnmount(() => {
         </label>
       </div>
       <WorkspaceListActions
+        ref="listActions"
+        :search-open="listSearchVisible"
+        :scan-title="archived ? '刷新历史会话' : '扫描当前用户的活动及已保存会话'"
+        :scan-label="archived ? '刷新历史' : scanning ? '扫描中' : '扫描会话'"
+        :scanning="scanning || (archived && refreshing)"
+        :scan-disabled="scanning || (archived ? refreshing : !scanScopes.length)"
+        @toggle-search="toggleListSearch"
+        @scan="scan"
         can-batch
         :batch-open="batchMode"
         :batch-busy="batchBusy || lifecycleBusy"

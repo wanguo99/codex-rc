@@ -217,6 +217,7 @@ const appearance = ref(loadAppearance(prefs.value.manualOrder.length > 0)),
 const settingsBusy = ref(false)
 const mobileRailOpen = ref(false)
 const listHeader = ref<InstanceType<typeof WorkspaceListHeader> | null>(null)
+const listActions = ref<InstanceType<typeof WorkspaceListActions> | null>(null)
 const listSearchOpen = ref(false),
   listSearchInput = ref<HTMLInputElement | null>(null)
 const listSearchVisible = computed(() => listSearchOpen.value || !!search.value)
@@ -2723,7 +2724,7 @@ function toggleRail() {
 function closeListSearch() {
   search.value = ''
   listSearchOpen.value = false
-  void nextTick(() => listHeader.value?.focusSearch())
+  void nextTick(() => listActions.value?.focusSearch())
 }
 function toggleListSearch() {
   if (listSearchVisible.value) closeListSearch()
@@ -2934,19 +2935,10 @@ function queuedDone(text: string) {
         "
         :mobile="isMobile"
         :rail-open="mobileRailOpen"
-        :search-open="listSearchVisible"
         :connected="state.connected"
         :recovering="linkRecovering"
         :connection-title="connectionText"
-        :scan-title="isSavedFilter ? '刷新历史会话' : '扫描当前用户的活动及已保存会话'"
-        :scan-label="
-          isSavedFilter ? (savedLoading ? '加载中' : '刷新历史') : scanBusy ? '扫描中' : '扫描会话'
-        "
-        :scanning="scanBusy || savedLoading"
-        :scan-disabled="scanBusy || savedLoading || !state.connected"
         @open-rail="openMobileRail"
-        @toggle-search="toggleListSearch"
-        @scan="scan"
       />
       <ModeSwitchLink v-if="combined" to="central" />
       <p
@@ -3021,6 +3013,16 @@ function queuedDone(text: string) {
         </label>
       </div>
       <WorkspaceListActions
+        ref="listActions"
+        :search-open="listSearchVisible"
+        :scan-title="isSavedFilter ? '刷新历史会话' : '扫描当前用户的活动及已保存会话'"
+        :scan-label="
+          isSavedFilter ? (savedLoading ? '加载中' : '刷新历史') : scanBusy ? '扫描中' : '扫描会话'
+        "
+        :scanning="scanBusy || savedLoading"
+        :scan-disabled="scanBusy || savedLoading || !state.connected"
+        @toggle-search="toggleListSearch"
+        @scan="scan"
         :can-batch="permitted('manage')"
         :batch-open="showLibrary"
         :batch-busy="libraryBusy"

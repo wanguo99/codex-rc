@@ -1355,6 +1355,28 @@ try {
     await temporaryTagEditor.getByRole('button', { name: '取消', exact: true }).click()
     await page.getByLabel('运行环境', { exact: true }).selectOption('east')
     const batchToggle = page.locator('.group-toolbar .group-add')
+    async function assertListActionRow() {
+      assert.equal(
+        await page.locator('.list-header .list-search-toggle, .list-header .scan-button').count(),
+        0,
+      )
+      assert.ok(
+        await page.locator('.group-toolbar').evaluate((toolbar) => {
+          const batch = toolbar.querySelector('.group-add').getBoundingClientRect()
+          const search = toolbar.querySelector('.list-search-toggle').getBoundingClientRect()
+          const scan = toolbar.querySelector('.scan-button').getBoundingClientRect()
+          const center = (box) => box.top + box.height / 2
+          return (
+            Math.abs(center(batch) - center(search)) <= 2 &&
+            Math.abs(center(batch) - center(scan)) <= 2 &&
+            search.right <= scan.left &&
+            scan.right <= toolbar.getBoundingClientRect().right + 1 &&
+            toolbar.scrollWidth <= toolbar.clientWidth + 1
+          )
+        }),
+      )
+    }
+    await assertListActionRow()
     await page.mouse.move(0, 0)
     const batchStyle = await batchToggle.evaluate((button) => {
       const own = getComputedStyle(button)
@@ -1534,7 +1556,12 @@ try {
     await assertCompactFilters()
     await page.setViewportSize({ width: 320, height: 800 })
     await assertCompactFilters()
+    await assertListActionRow()
+    await page.getByRole('button', { name: '按目录', exact: true }).click()
+    await assertListActionRow()
+    await page.getByRole('button', { name: '不分组', exact: true }).click()
     await page.setViewportSize({ width: 390, height: 800 })
+    await assertListActionRow()
     assert.equal(await page.locator('.list-header').getByRole('button', { name: '连接管理' }).count(), 0)
     assert.equal(await page.locator('.list-header .account-trigger').count(), 0)
     assert.equal(await page.locator('.account-trigger').count(), 1)
