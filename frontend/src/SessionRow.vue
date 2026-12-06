@@ -12,7 +12,7 @@ const props = defineProps<{
   pinned: boolean
   todo?: boolean
   hidden?: boolean
-  quickActions?: { open: boolean; disabled: boolean }
+  quickActions?: { open: boolean; disabled: boolean; delete?: { disabled: boolean } }
   actionsLabel?: string
   tags: SessionTag[]
   unread: boolean
@@ -38,6 +38,7 @@ const emit = defineEmits<{
   reorder: [number]
   actionsChange: [boolean]
   mark: [SessionQuickAction]
+  delete: [HTMLElement | null]
 }>()
 
 const actionsId = useId()
@@ -65,6 +66,12 @@ function mark(action: SessionQuickAction) {
     return
   closeActions(true)
   emit('mark', action)
+}
+function requestDelete() {
+  if (!props.quickActions?.open || !props.quickActions.delete || props.quickActions.delete.disabled) return
+  actionsButton.value?.focus({ preventScroll: true })
+  closeActions()
+  emit('delete', actionsButton.value)
 }
 function startDrag(event: PointerEvent) {
   closeActions()
@@ -95,6 +102,7 @@ function escapeActions(event: KeyboardEvent) {
       'drop-before': dropPosition === 'before',
       'drop-after': dropPosition === 'after',
       'quick-actions-open': quickActions?.open,
+      'quick-actions-delete': !!quickActions?.delete,
     }"
   >
     <label v-if="batch" class="batch-row-check">
@@ -211,6 +219,16 @@ function escapeActions(event: KeyboardEvent) {
         >
           {{ hidden ? '取消隐藏' : '隐藏' }}
         </button>
+        <button
+          v-if="quickActions.delete"
+          type="button"
+          class="quick-delete"
+          :disabled="quickActions.delete.disabled"
+          :title="quickActions.delete.disabled ? '当前状态或连接不允许删除' : '永久删除会话（需确认）'"
+          @click="requestDelete"
+        >
+          {{ '删除' }}
+        </button>
       </div>
     </div>
   </div>
@@ -218,9 +236,16 @@ function escapeActions(event: KeyboardEvent) {
 <style scoped>
 .quick-actions-open {
   overflow: hidden;
+  container-type: inline-size;
+  --quick-panel-width: min(174px, calc(100cqw - 40px));
+  --quick-action-count: 3;
+}
+.quick-actions-open.quick-actions-delete {
+  --quick-panel-width: min(232px, calc(100cqw - 40px));
+  --quick-action-count: 4;
 }
 .quick-actions-open .thread-row {
-  transform: translateX(-174px);
+  transform: translateX(calc(-1 * var(--quick-panel-width)));
 }
 .row-tools {
   position: relative;
@@ -229,9 +254,9 @@ function escapeActions(event: KeyboardEvent) {
   position: absolute;
   right: 100%;
   inset-block: 0;
-  width: 174px;
+  width: var(--quick-panel-width);
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--quick-action-count), minmax(0, 1fr));
   z-index: 1;
 }
 .row-quick-actions button {
@@ -241,7 +266,9 @@ function escapeActions(event: KeyboardEvent) {
   color: #fff;
   font-size: 12px;
   font-weight: 600;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
   min-width: 0;
 }
 .quick-todo {
@@ -252,6 +279,9 @@ function escapeActions(event: KeyboardEvent) {
 }
 .quick-hide {
   background: #566579;
+}
+.quick-delete {
+  background: #b82435;
 }
 .row-quick-actions button:disabled {
   opacity: 0.55;

@@ -826,6 +826,7 @@ const managementAction = ref<LifecycleAction | null>(null)
 const managementNotice = ref('')
 const managementError = ref('')
 const managementNeedsReview = ref(false)
+const managementQuickDelete = ref(false)
 const managementCopying = ref(false)
 const lifecycleModal = computed(
   () =>
@@ -876,6 +877,30 @@ const managementActions = computed(() => {
 const managementPending = computed(() =>
   managedRow.value ? lifecycle.pendingFor(managedRow.value).map((entry) => entry.id) : [],
 )
+function quickDeleteAllowed(row: Row) {
+  const latest = currentRow(row)
+  return (
+    props.deleteThreads &&
+    !archived.value &&
+    !lifecycleBusy.value &&
+    !batchBusy.value &&
+    !!latest &&
+    lifecycleScopeAvailable(latest) &&
+    lifecycleEligible(latest.thread, 'delete', false)
+  )
+}
+function openQuickDelete(row: Row, anchor: HTMLElement | null) {
+  if (!quickDeleteAllowed(row)) return
+  quickActionsRow.value = null
+  openManagement(row, anchor)
+  managementQuickDelete.value = true
+  managementAction.value = 'delete'
+  managementNeedsReview.value = managementPending.value.length > 0
+}
+function closeManagementAction() {
+  if (managementQuickDelete.value) closeManagement()
+  else managementAction.value = null
+}
 function openManagement(row: Row, event: MouseEvent | HTMLElement | null) {
   if (!lifecycleScopeAvailable(row)) return
   const anchor = event instanceof MouseEvent ? event.currentTarget : event
@@ -883,6 +908,7 @@ function openManagement(row: Row, event: MouseEvent | HTMLElement | null) {
   management.value = { scope: row, archived: archived.value }
   managementAction.value = null
   managementNeedsReview.value = false
+  managementQuickDelete.value = false
   managementError.value = ''
   managementNotice.value = ''
 }
@@ -906,6 +932,7 @@ function closeManagement(restoreFocus = true) {
   management.value = null
   managementAction.value = null
   managementNeedsReview.value = false
+  managementQuickDelete.value = false
   managementError.value = ''
   managementNotice.value = ''
   const focus = managementFocus
@@ -2568,6 +2595,9 @@ onBeforeUnmount(() => {
                   ? {
                       open: quickActionsRow === rowKey(row),
                       disabled: !prefs.editable(row) || !!prefs.busy.value[scopeKey(row)],
+                      delete: deleteThreads
+                        ? { disabled: quickActionsRow !== rowKey(row) || !quickDeleteAllowed(row) }
+                        : undefined,
                     }
                   : undefined
               "
@@ -2579,6 +2609,7 @@ onBeforeUnmount(() => {
                     : quickActionsRow
               "
               @mark="quickPreference(row, $event)"
+              @delete="openQuickDelete(row, $event)"
               :tags="tagsFor(prefs.data(row), row.threadId)"
               :unread="rowIsUnread(row)"
               :initials="initials(row.thread)"
@@ -2953,7 +2984,7 @@ onBeforeUnmount(() => {
       :perform="manageSession"
       :review-required="managementNeedsReview"
       @records="openManagementRecords"
-      @close="managementAction = null"
+      @close="closeManagementAction"
       @done="closeManagement"
     />
     <SessionManagement

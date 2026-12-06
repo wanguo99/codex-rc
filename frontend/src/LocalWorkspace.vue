@@ -2409,6 +2409,23 @@ function closeMenu() {
     if (target?.isConnected) target.focus({ preventScroll: true })
   })
 }
+function quickDeleteAllowed(thread: ThreadSummary) {
+  const latest = allThreads.value.find((item) => item.id === thread.id)
+  return (
+    authenticated.value &&
+    permitted('delete') &&
+    state.value.connected &&
+    !linkRecovering.value &&
+    !libraryBusy.value &&
+    !!latest &&
+    lifecycleEligible(latest, 'delete', false)
+  )
+}
+function openQuickDelete(thread: ThreadSummary) {
+  if (!quickDeleteAllowed(thread) || lifecycleDialog.value) return
+  quickActionsRow.value = null
+  openLifecycle(thread, 'delete')
+}
 function openLifecycle(
   thread: ThreadSummary,
   action: 'rename' | 'archive' | 'unarchive' | 'delete',
@@ -3213,13 +3230,20 @@ function queuedDone(text: string) {
               :hidden="isHidden(t.id)"
               :quick-actions="
                 !showLibrary
-                  ? { open: quickActionsRow === t.id, disabled: !permitted('manage') || !state.connected }
+                  ? {
+                      open: quickActionsRow === t.id,
+                      disabled: !permitted('manage') || !state.connected,
+                      delete: permitted('delete')
+                        ? { disabled: quickActionsRow !== t.id || !quickDeleteAllowed(t) }
+                        : undefined,
+                    }
                   : undefined
               "
               @actions-change="
                 quickActionsRow = $event ? t.id : quickActionsRow === t.id ? null : quickActionsRow
               "
               @mark="quickPreference(t, $event)"
+              @delete="openQuickDelete(t)"
               :tags="threadTags(t.id)"
               :unread="isUnread(t)"
               :initials="initials(t)"
@@ -3815,6 +3839,11 @@ function queuedDone(text: string) {
     <LifecycleDialog
       v-if="lifecycleDialog"
       v-bind="lifecycleDialog"
+      :blocked="
+        lifecycleDialog.action === 'delete' &&
+        !lifecycleDialog.archived &&
+        !quickDeleteAllowed(lifecycleDialog.thread)
+      "
       @close="lifecycleDialog = null"
       @done="lifecycleDone"
     />

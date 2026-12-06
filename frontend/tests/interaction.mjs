@@ -1797,7 +1797,9 @@ try {
     '待办',
     '置顶',
     '隐藏',
+    '删除',
   ])
+  assert.equal(await entry('Session two').locator('.quick-delete').isDisabled(), true)
   assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
   assert.equal(await page.locator('.session-menu-dialog').count(), 0)
   await listQuick.click()
@@ -2518,6 +2520,17 @@ try {
   await coldRow.waitFor()
   await groupFilterSelect.selectOption('')
   assert.equal(resumeCount, 0)
+  await entry('Saved session alpha').locator('.row-more').click()
+  await entry('Saved session alpha').locator('.quick-delete').click()
+  const quickDeleteDialog = page.getByRole('dialog', { name: '永久删除会话' })
+  await quickDeleteDialog.getByText('saved-one', { exact: true }).waitFor()
+  assert.equal(deleteCount, 0)
+  assert.equal(resumeCount, 0)
+  await quickDeleteDialog.getByRole('button', { name: '取消', exact: true }).click()
+  await quickDeleteDialog.waitFor({ state: 'detached' })
+  assert.equal(await sessionMenu.count(), 0)
+  await coldRow.waitFor()
+  assert.equal(deleteCount, 0)
   await openFullMenu('Saved session alpha')
   await assertFullMenu(false, true)
   assert.equal(await sessionMenu.getByRole('button', { name: '恢复会话' }).isEnabled(), true)

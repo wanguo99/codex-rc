@@ -2638,7 +2638,7 @@ try {
     assert.equal(lifecycleWrites.length, 13)
     await occupiedDelete.getByRole('button', { name: '取消', exact: true }).click()
     await menu.getByTitle('关闭会话管理').click()
-    // The list ellipsis only reveals reversible personal markers; no touch gesture.
+    // The list ellipsis reveals personal markers and a confirmed deletion shortcut; no touch gesture.
     await page.setViewportSize({ width: 390, height: 800 })
     await showSessionList()
     const quickFilter = page.getByLabel('会话状态', { exact: true })
@@ -2672,7 +2672,28 @@ try {
     })
     assert.equal(await quickActions.count(), 0)
     await quickToggle.click()
-    assert.deepEqual(await quickActions.getByRole('button').allTextContents(), ['待办', '置顶', '隐藏'])
+    assert.deepEqual(await quickActions.getByRole('button').allTextContents(), [
+      '待办',
+      '置顶',
+      '隐藏',
+      '删除',
+    ])
+    await page.setViewportSize({ width: 320, height: 800 })
+    assert.ok(
+      await quickActions.evaluate((el) => {
+        const row = el.closest('.thread-entry').getBoundingClientRect()
+        const panel = el.getBoundingClientRect()
+        return (
+          panel.left >= row.left &&
+          panel.right <= row.right &&
+          [...el.querySelectorAll('button')].every((button) => {
+            const r = button.getBoundingClientRect()
+            return r.width > 0 && r.left >= row.left && r.right <= row.right
+          })
+        )
+      }),
+    )
+    await page.setViewportSize({ width: 390, height: 800 })
     assert.equal(await menu.count(), 0)
     assert.equal(await page.locator('.workspace.mobile-chat').count(), 0)
     await quickToggle.click()
@@ -2711,6 +2732,9 @@ try {
     versions.west.revision++
     publish()
     await quickEntry.locator('.red-dot').waitFor()
+    await quickToggle.click()
+    assert.equal(await quickActions.locator('.quick-delete').isDisabled(), true)
+    await quickToggle.click()
     markedThread.needsAttention = false
     versions.west.revision++
     publish()
@@ -2727,6 +2751,26 @@ try {
     await quickEntry.locator('.session-mark.todo').waitFor({ state: 'detached' })
     assert.equal(preferences.west.data.tagAssignments['delete-blocked'], undefined)
     assert.equal(lifecycleWrites.length, 13)
+    await quickToggle.click()
+    await quickActions.locator('.quick-delete').click()
+    await occupiedDelete.getByText('delete-blocked', { exact: true }).waitFor()
+    assert.equal(lifecycleWrites.length, 13, 'Opening shortcut must not submit deletion')
+    assert.equal(await page.locator('.workspace.mobile-chat').count(), 0)
+    await occupiedDelete.getByRole('button', { name: '取消', exact: true }).click()
+    await occupiedDelete.waitFor({ state: 'detached' })
+    assert.equal(await menu.count(), 0)
+    await quickEntry.waitFor()
+    assert.equal(lifecycleWrites.length, 13)
+    await quickToggle.click()
+    await quickActions.locator('.quick-delete').click()
+    await occupiedDelete.getByRole('button', { name: '确认删除', exact: true }).click()
+    await occupiedDelete
+      .getByText('该会话仍在其他地方使用，暂不能删除。已核验活跃引用：2 个。', { exact: true })
+      .waitFor()
+    assert.equal(lifecycleWrites.length, 14)
+    await occupiedDelete.getByRole('button', { name: '取消', exact: true }).click()
+    await quickEntry.waitFor()
+    assert.equal(await menu.count(), 0)
     await page.setViewportSize({ width: 1280, height: 800 })
     await accountMenu.click()
     await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
