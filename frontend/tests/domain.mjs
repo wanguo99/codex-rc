@@ -3,7 +3,7 @@ import test from 'node:test'
 import { scopeKey, sessionKey, interactionKey, identityKey, currentScope } from '../src/domain/scope.ts'
 import { availability } from '../src/domain/capabilities.ts'
 import { operationBlocked } from '../src/domain/operation.ts'
-import { quotaResetSummary } from '../src/domain/usage.ts'
+import { quotaPercentSummary, quotaResetSummary } from '../src/domain/usage.ts'
 import {
   lifecycleEligible,
   lifecyclePermission,
@@ -206,4 +206,24 @@ test('quota reset display preserves separate windows, local dates and unavailabl
   }
   assert.deepEqual(quotaResetSummary({ ...limits, available: false }, now), { compact: '—', detail: '未知' })
   assert.deepEqual(quotaResetSummary(null, now), { compact: '—', detail: '未知' })
+})
+
+test('compact quotas show only remaining percentages in window order', () => {
+  const limits = {
+    available: true,
+    updatedAt: 1,
+    items: [
+      {
+        id: 'fixture',
+        label: 'fixture',
+        windows: [
+          { kind: 'primary', usedPercent: 25, durationMinutes: 300 },
+          { kind: 'secondary', usedPercent: 40, durationMinutes: 10080 },
+        ],
+      },
+    ],
+  }
+  assert.equal(quotaPercentSummary(limits), '75% · 60%')
+  assert.equal(quotaPercentSummary({ ...limits, available: false }), '—')
+  assert.equal(quotaPercentSummary(null), '—')
 })

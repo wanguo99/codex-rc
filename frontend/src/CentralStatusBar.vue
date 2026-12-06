@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import StatusStrip from './StatusStrip.vue'
 import QuotaResetStatus from './QuotaResetStatus.vue'
 import CentralQuotaDetails from './CentralQuotaDetails.vue'
-import type { Limits } from './domain/usage'
+import { quotaPercentSummary, type Limits } from './domain/usage'
 import type { ThreadSummary } from './domain/session'
 import type { StatusField } from './appearance'
 const props = defineProps<{
@@ -35,18 +35,7 @@ const fields = computed<StatusField[]>(() => props.fields ?? ['model', 'quota', 
 const isPrimary = (field: StatusField) => field === 'model' || field === 'quota'
 const primaryFields = computed(() => fields.value.filter(isPrimary))
 const secondaryFields = computed(() => fields.value.filter((field) => !isPrimary(field)))
-const quotaText = computed(() => {
-  const windows = props.limits?.available ? (props.limits.items[0]?.windows ?? []) : []
-  return (
-    windows
-      .map((w) => {
-        const d = w.durationMinutes
-        const label = d ? (d % 1440 === 0 ? d / 1440 + 'd' : d % 60 === 0 ? d / 60 + 'h' : d + 'm') + ' ' : ''
-        return label + Math.max(0, Math.min(100, 100 - w.usedPercent)) + '%'
-      })
-      .join(' · ') || '—'
-  )
-})
+const quotaText = computed(() => quotaPercentSummary(props.limits))
 </script>
 <template>
   <StatusStrip class="central-status-footer">

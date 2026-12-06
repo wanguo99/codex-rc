@@ -35,6 +35,12 @@ export type SettingsCommand =
   | { kind: 'settings'; model: string; effort?: string; serviceTier?: string | null }
   | { kind: 'permissions'; permissions: string }
 
+// Keep the percentage and reset summaries in the same provider-window order.
+export function quotaPercentSummary(limits: Limits | null) {
+  const windows = limits?.available ? (limits.items[0]?.windows ?? []) : []
+  return windows.map((w) => Math.max(0, Math.min(100, 100 - w.usedPercent)) + '%').join(' · ') || '—'
+}
+
 // The status bar summarizes the same first quota group as the percentage.
 // Provider timestamps are Unix seconds; display in the browser's timezone.
 export function quotaResetSummary(limits: Limits | null, now = new Date()) {

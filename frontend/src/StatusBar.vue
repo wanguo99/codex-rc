@@ -5,6 +5,7 @@ import type { ThreadSummary } from './types'
 import { STATUS_FIELDS, type StatusField } from './appearance'
 import StatusStrip from './StatusStrip.vue'
 import QuotaResetStatus from './QuotaResetStatus.vue'
+import { quotaPercentSummary } from './domain/usage'
 import {
   quotaSnapshot as limits,
   quotaStale,
@@ -99,18 +100,7 @@ const duration = (w: Window) =>
     : w.kind === 'primary'
       ? '主额度'
       : '次额度'
-const quotaText = computed(() => {
-  const windows = limits.value?.items?.[0]?.windows ?? []
-  return windows.length
-    ? windows
-        .map((w) => {
-          const d = w.durationMinutes
-          const label = d ? (d % 1440 === 0 ? `${d / 1440}d` : d % 60 === 0 ? `${d / 60}h` : `${d}m`) : ''
-          return `${label ? label + ' ' : ''}${remaining(w)}%`
-        })
-        .join(' · ')
-    : '—'
-})
+const quotaText = computed(() => quotaPercentSummary(limits.value))
 const format = (n?: number | null) =>
   typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n.toLocaleString('zh-CN') : '未知'
 let generation = 0

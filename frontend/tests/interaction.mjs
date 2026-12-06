@@ -1726,7 +1726,7 @@ try {
   await page.keyboard.press('Escape')
   await tableReader.waitFor({ state: 'detached' })
   assert.equal(await page.evaluate(() => document.activeElement?.textContent), '阅读表格')
-  const quotaControl = page.locator('.session-statusbar').getByRole('button', { name: /额度.*75%/ })
+  const quotaControl = page.locator('.session-statusbar').getByRole('button', { name: /额度 75%/ })
   await quotaControl.waitFor()
   const resetControl = page.locator('.session-statusbar .quota-reset-control')
   await resetControl.filter({ hasText: /重置 90m \d/ }).waitFor({ state: 'attached' })
