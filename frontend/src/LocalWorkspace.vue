@@ -270,14 +270,14 @@ const filter = ref<
 >('all')
 const directoryFilter = ref('')
 const tagFilter = ref('')
-const swipeRow = ref<string | null>(null)
-function closeSwipeOutside(event: PointerEvent) {
-  if (!swipeRow.value) return
+const quickActionsRow = ref<string | null>(null)
+function closeQuickActionsOutside(event: PointerEvent) {
+  if (!quickActionsRow.value) return
   const entry = event.target instanceof Element ? event.target.closest<HTMLElement>('.thread-entry') : null
-  if (entry?.dataset.threadId !== swipeRow.value) swipeRow.value = null
+  if (entry?.dataset.threadId !== quickActionsRow.value) quickActionsRow.value = null
 }
 watch([filter, directoryFilter, tagFilter, isMobile], () => {
-  swipeRow.value = null
+  quickActionsRow.value = null
 })
 
 const tagEditor = ref<{ thread?: string; title: string; baseline: string } | null>(null)
@@ -288,7 +288,7 @@ const showOperations = ref(false),
 const showQueue = ref(false),
   showWorkspace = ref(false)
 watch(showLibrary, () => {
-  swipeRow.value = null
+  quickActionsRow.value = null
 })
 const filePicker = ref<HTMLInputElement | null>(null)
 const replaceImageIndex = ref<number | null>(null)
@@ -351,7 +351,6 @@ const allThreads = computed(() => {
 })
 const selectedCold = computed(() => !!selected.value && !liveIds.value.has(selected.value))
 const rowMenu = ref<string | null>(null)
-const menuSource = ref<'list' | 'chat'>('list')
 const interactionDock = ref<InstanceType<typeof InteractionDock> | null>(null)
 const menuSummary = computed(() => allThreads.value.find((t) => t.id === rowMenu.value) ?? null)
 
@@ -451,7 +450,7 @@ function executeShortcut(id: QuickActionId, event: MouseEvent) {
       togglePin(t.id)
       break
     case 'manageSession':
-      openRowMenu(t.id, event, 'chat')
+      openCurrentMenu(t.id, event)
       break
     case 'pending':
       void openQuick(t.id, event)
@@ -1148,7 +1147,7 @@ function quickPreference(thread: ThreadSummary, action: SessionQuickAction) {
   if (!authenticated.value || !permitted('manage') || !state.value.connected) return
   const actual = allThreads.value.find((item) => item.id === thread.id)
   if (!actual) return
-  swipeRow.value = null
+  quickActionsRow.value = null
   if (action === 'pin') return togglePin(thread.id)
   if (action === 'hidden' && actual.needsAttention && !isHidden(thread.id)) {
     showToast('该会话正在等待交互，暂不能隐藏')
@@ -2468,13 +2467,13 @@ async function copyResume(id: string) {
     showToast(e instanceof Error ? e.message : '复制失败')
   }
 }
-function openRowMenu(id: string, event: MouseEvent, source: 'list' | 'chat' = 'list') {
-  if (rowMenu.value === id && menuSource.value === source) {
+function openCurrentMenu(id: string, event: MouseEvent) {
+  if (current.value?.id !== id) return
+  if (rowMenu.value === id) {
     closeMenu()
     return
   }
   menuFocus = event.currentTarget as HTMLElement
-  menuSource.value = source
   rowMenu.value = id
   void nextTick(() =>
     document.querySelector<HTMLElement>('.session-menu-dialog .menu-action')?.focus({ preventScroll: true }),
@@ -2943,7 +2942,7 @@ function queuedDone(text: string) {
     </section>
   </div>
   <WorkspaceFrame
-    @pointerdown.capture="closeSwipeOutside"
+    @pointerdown.capture="closeQuickActionsOutside"
     v-else
     :list-width="appearance.width"
     :rail-expanded="appearance.railExpanded"
@@ -3212,12 +3211,14 @@ function queuedDone(text: string) {
               :pinned="isPinned(t.id)"
               :todo="isTodo(t.id)"
               :hidden="isHidden(t.id)"
-              :swipe="
-                isMobile && !showLibrary && permitted('manage') && state.connected
-                  ? { open: swipeRow === t.id, disabled: false }
+              :quick-actions="
+                !showLibrary
+                  ? { open: quickActionsRow === t.id, disabled: !permitted('manage') || !state.connected }
                   : undefined
               "
-              @swipe="swipeRow = $event ? t.id : swipeRow === t.id ? null : swipeRow"
+              @actions-change="
+                quickActionsRow = $event ? t.id : quickActionsRow === t.id ? null : quickActionsRow
+              "
               @mark="quickPreference(t, $event)"
               :tags="threadTags(t.id)"
               :unread="isUnread(t)"
@@ -3227,7 +3228,6 @@ function queuedDone(text: string) {
               :clock-ready="state.connected"
               :clock-scope="state.epoch ?? ''"
               :lookup-time="lookupMessageTime"
-              :menu-open="rowMenu === t.id && menuSource === 'list'"
               :reorderable="reorderable(t)"
               :dragging="sessionDrag?.source === t.id"
               :drop-position="
@@ -3240,7 +3240,6 @@ function queuedDone(text: string) {
               @reorder="reorderByKey(t.id, $event)"
               @select="selectThread(t.id)"
               @quick="openQuick(t.id, $event)"
-              @menu="openRowMenu(t.id, $event)"
             />
           </div>
         </section>
@@ -3289,13 +3288,13 @@ function queuedDone(text: string) {
         :live="wsOnline"
         :search-open="messageSearchOpen"
         :info-open="showInfo"
-        :menu-open="!!current && rowMenu === current.id && menuSource === 'chat'"
+        :menu-open="!!current && rowMenu === current.id"
         @back="backToList"
         @quick="current && openQuick(current.id, $event)"
         @copy="copyId"
         @search="messageSearchOpen ? closeMessageSearch() : (messageSearchOpen = true)"
         @info="showInfo = !showInfo"
-        @menu="current && openRowMenu(current.id, $event, 'chat')"
+        @menu="current && openCurrentMenu(current.id, $event)"
       >
         <template v-if="combined && isMobile" #mode>
           <ModeSwitchLink to="central" compact />
@@ -3691,7 +3690,7 @@ function queuedDone(text: string) {
           <span>恢复会话</span>
         </button>
       </div>
-      <template v-if="menuSource === 'chat' && menuSummary.id === current?.id">
+      <template v-if="menuSummary.id === current?.id">
         <div class="menu-action-list menu-section">
           <button class="menu-action" @click="showMenuDetails">查看会话详情</button>
           <button class="menu-action" @click="shortcutsFromMenu">快捷动作</button>

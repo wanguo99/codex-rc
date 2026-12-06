@@ -299,14 +299,14 @@ const prefs = useScopedPreferences({
   },
 })
 const tagFilter = ref('')
-const swipeRow = ref<string | null>(null)
-function closeSwipeOutside(event: PointerEvent) {
-  if (!swipeRow.value) return
+const quickActionsRow = ref<string | null>(null)
+function closeQuickActionsOutside(event: PointerEvent) {
+  if (!quickActionsRow.value) return
   const entry = event.target instanceof Element ? event.target.closest<HTMLElement>('.thread-entry') : null
-  if (entry?.dataset.sessionKey !== swipeRow.value) swipeRow.value = null
+  if (entry?.dataset.sessionKey !== quickActionsRow.value) quickActionsRow.value = null
 }
 watch([filter, tagFilter, directoryFilter, targetFilter, mobile], () => {
-  swipeRow.value = null
+  quickActionsRow.value = null
 })
 
 const batchMode = ref(false)
@@ -1120,7 +1120,7 @@ function togglePin(row: Row) {
 async function quickPreference(row: Row, action: SessionQuickAction) {
   const actual = currentRow(row)
   if (!actual || !prefs.editable(row) || !active) return
-  swipeRow.value = null
+  quickActionsRow.value = null
   if (action === 'pin') return togglePin(row)
   if (
     action === 'hidden' &&
@@ -1515,7 +1515,7 @@ watch([filter, targetFilter, query, tagFilter, directoryFilter, view, batchMode]
   drag.value = null
 })
 watch(batchMode, () => {
-  swipeRow.value = null
+  quickActionsRow.value = null
   batch.value.clear()
   batchOutcome.value = null
 })
@@ -2266,7 +2266,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <WorkspaceFrame
-    @pointerdown.capture="closeSwipeOutside"
+    @pointerdown.capture="closeQuickActionsOutside"
     class="unified-reader"
     :inert="shellModal"
     :list-width="appearance.width"
@@ -2563,12 +2563,21 @@ onBeforeUnmount(() => {
               :pinned="prefs.data(row).pins.includes(row.threadId)"
               :todo="hasSessionMark(prefs.data(row), row.threadId, 'todo')"
               :hidden="hasSessionMark(prefs.data(row), row.threadId, 'hidden')"
-              :swipe="
-                mobile && !archived && !batchMode && prefs.editable(row)
-                  ? { open: swipeRow === rowKey(row), disabled: !!prefs.busy.value[scopeKey(row)] }
+              :quick-actions="
+                !archived && !batchMode
+                  ? {
+                      open: quickActionsRow === rowKey(row),
+                      disabled: !prefs.editable(row) || !!prefs.busy.value[scopeKey(row)],
+                    }
                   : undefined
               "
-              @swipe="swipeRow = $event ? rowKey(row) : swipeRow === rowKey(row) ? null : swipeRow"
+              @actions-change="
+                quickActionsRow = $event
+                  ? rowKey(row)
+                  : quickActionsRow === rowKey(row)
+                    ? null
+                    : quickActionsRow
+              "
               @mark="quickPreference(row, $event)"
               :tags="tagsFor(prefs.data(row), row.threadId)"
               :unread="rowIsUnread(row)"
@@ -2578,9 +2587,9 @@ onBeforeUnmount(() => {
               :clock-ready="currentRowScope(row)"
               :clock-scope="scopeKey(row)"
               :lookup-time="lookupRowTime"
-              :menu-open="!!management && rowKey(management.scope) === rowKey(row)"
-              :menu-label="'管理 ' + (adapter.environmentLabels ? row.label + ' · ' : '') + row.thread.title"
-              :menu-disabled="!lifecycleScopeAvailable(row)"
+              :actions-label="
+                '快捷操作 ' + (adapter.environmentLabels ? row.label + ' · ' : '') + row.thread.title
+              "
               :reorderable="reorderable(row)"
               :dragging="!!drag && rowKey(drag.source) === rowKey(row)"
               :drop-position="
@@ -2593,7 +2602,6 @@ onBeforeUnmount(() => {
               @select="open(row)"
               @batch-toggle="toggleBatch(row)"
               @quick="openRowInteraction(row, $event)"
-              @menu="openManagement(row, $event)"
               @drag-start="startDrag(row, $event)"
               @drag-move="moveDrag"
               @drag-end="endDrag"

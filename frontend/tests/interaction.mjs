@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { resolve, sep } from 'node:path'
-import { engine, launchFixtureBrowser, swipeThreadRow } from './fixture-browser.mjs'
+import { engine, launchFixtureBrowser } from './fixture-browser.mjs'
 import axe from 'axe-core'
 import { assertStableLongDraft } from './composer-geometry.mjs'
 const localOnly = process.argv.includes('--local')
@@ -1776,10 +1776,36 @@ try {
   await collapse.click()
   await page.getByRole('button', { name: '复制当前会话 ID' }).click()
   await assertClipboard('one')
-  await entry('Session two').getByRole('button', { name: '管理 Session two' }).click()
+  async function openFullMenu(title) {
+    const header = page.getByRole('button', { name: '当前会话更多操作', exact: true })
+    const heading = page.locator('.chat-heading h2')
+    if (!(await header.isVisible()) || (await heading.textContent()) !== title) {
+      const back = page.getByTitle('返回会话列表', { exact: true })
+      if (await back.isVisible()) await back.click()
+      await row(title).click()
+    }
+    await header.click()
+  }
+  async function quickMark(title, action) {
+    const target = entry(title)
+    await target.locator('.row-more').click()
+    await target.locator('.row-quick-actions').getByRole('button', { name: action, exact: true }).click()
+  }
+  const listQuick = entry('Session two').locator('.row-more')
+  await listQuick.click()
+  assert.deepEqual(await entry('Session two').locator('.row-quick-actions button').allTextContents(), [
+    '待办',
+    '置顶',
+    '隐藏',
+  ])
+  assert.equal(await page.locator('.chat-heading h2').innerText(), 'Session one')
+  assert.equal(await page.locator('.session-menu-dialog').count(), 0)
+  await listQuick.click()
+  await assertCompactMore(listQuick)
+  await openFullMenu('Session two')
   const sessionMenu = page.locator('.session-menu-dialog')
   await sessionMenu.waitFor()
-  const assertListMenu = async (mobile = false, cold = false, pinned = false) => {
+  const assertFullMenu = async (mobile = false, cold = false, pinned = false) => {
     const labels = [
       '复制会话 ID',
       '复制恢复命令',
@@ -1790,14 +1816,15 @@ try {
       '重命名会话',
     ]
     if (cold) labels.push('恢复会话')
-    labels.push('归档会话', '永久删除会话')
+    labels.push('查看会话详情', '快捷动作', '归档会话', '永久删除会话')
     assert.deepEqual(
       await sessionMenu.evaluate((el) =>
         Array.from(el.querySelectorAll('.menu-action'), (button) => button.textContent.trim()),
       ),
       labels,
     )
-    assert.equal(await sessionMenu.locator('code,select').count(), 0)
+    assert.equal(await sessionMenu.locator('code').count(), 0)
+    await sessionMenu.getByLabel('本会话阅读模式').waitFor()
     const layout = await sessionMenu.evaluate((el) => {
       const [left, right] = el.querySelectorAll('.menu-action')
       return {
@@ -1808,11 +1835,11 @@ try {
       }
     })
     assert.ok(
-      layout.sameRow && layout.fits && layout.width <= 324 && layout.height < (mobile || cold ? 320 : 285),
+      layout.sameRow && layout.fits && layout.width <= 324 && layout.height < page.viewportSize().height,
       JSON.stringify(layout),
     )
   }
-  await assertListMenu()
+  await assertFullMenu()
   await assertCompactMore(page.locator('.row-more').first())
   assert.equal(await sessionMenu.getByRole('button', { name: '归档会话' }).isEnabled(), false)
   assert.equal(await sessionMenu.getByRole('button', { name: '永久删除会话' }).isEnabled(), false)
@@ -1822,10 +1849,12 @@ try {
   await page.getByRole('button', { name: '复制会话 ID', exact: true }).click()
   await page.locator('.session-menu-dialog').waitFor({ state: 'detached' })
   await assertClipboard('two')
-  await entry('Session two').getByRole('button', { name: '管理 Session two' }).click()
+  await openFullMenu('Session two')
   await sessionMenu.getByRole('button', { name: '复制终端恢复命令', exact: true }).click()
   await sessionMenu.waitFor({ state: 'detached' })
   await assertClipboard('codex resume --remote unix:// two')
+  await row('Session one').click()
+  await page.locator('.markdown-body strong').waitFor()
   assert.equal(await page.locator('.markdown-body strong').innerText(), 'Important text')
   assert.equal(await page.locator('.markdown-body img').count(), 0)
   assert.equal(await page.locator('.markdown-body a[href^="javascript:"]').count(), 0)
@@ -1839,14 +1868,13 @@ try {
   await page.locator('.rc-math-source').filter({ hasText: 'notacodexmacro' }).waitFor()
   assert.equal(await page.locator('.rc-math-source a[href],.rc-math-source img').count(), 0)
   assert.equal(await page.locator('.markdown-body code').filter({ hasText: '$no_math$' }).count(), 1)
-  const listMenuTrigger = entry('Session one').getByRole('button', { name: '管理 Session one' })
-  await listMenuTrigger.click()
-  await assertListMenu()
+  await openFullMenu('Session one')
+  await assertFullMenu()
   assert.equal(await sessionMenu.getByRole('button', { name: '永久删除会话' }).isEnabled(), true)
   await auditAccessibility('compact list menu')
   await page.keyboard.press('Escape')
   await sessionMenu.waitFor({ state: 'detached' })
-  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '管理 Session one')
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '当前会话更多操作')
   await page.getByRole('button', { name: '当前会话更多操作' }).click()
   await sessionMenu.getByLabel('本会话阅读模式').waitFor()
   await sessionMenu.getByRole('button', { name: '查看会话详情' }).waitFor()
@@ -1880,7 +1908,7 @@ try {
   assert.equal(await historyFolder.locator('.thread-entry').count(), 1)
   assert.equal(await teamFolder.locator('.folder-name').innerText(), teamPath)
   assert.equal(await historyFolder.locator('.folder-name').innerText(), historyPath)
-  await entry('Session one').getByRole('button', { name: '管理 Session one' }).click()
+  await openFullMenu('Session one')
   assert.equal(await page.getByRole('button', { name: /移动分组/ }).count(), 0)
   await page.getByTitle('关闭会话管理').click()
   assert.equal(await page.getByRole('button', { name: '分组管理', exact: true }).count(), 0)
@@ -2020,9 +2048,9 @@ try {
   )
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-groups-mobile.png' })
-  await entry('Session one').getByRole('button', { name: '管理 Session one' }).click()
-  await assertListMenu(true)
   await assertCompactMore(page.locator('.row-more').first())
+  await openFullMenu('Session one')
+  await assertFullMenu(true)
   await auditAccessibility('compact mobile list menu')
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-list-menu-mobile.png' })
@@ -2030,7 +2058,7 @@ try {
   await sessionMenu.waitFor({ state: 'detached' })
   await page.setViewportSize({ width: 1280, height: 800 })
   // Labels organize visible sessions without suppressing pending attention.
-  await entry('Session two').getByRole('button', { name: '管理 Session two' }).click()
+  await openFullMenu('Session two')
   await page.getByRole('button', { name: '编辑标签', exact: true }).click()
   const tagDialog = page.getByRole('dialog', { name: '管理会话标签' })
   await tagDialog.getByLabel('标签名称').fill('项目测试')
@@ -2056,6 +2084,7 @@ try {
   await row('Session two').locator('.tag-dot-item[title="项目测试"]').waitFor()
   assert.equal(await row('Session two').locator('.tag-symbol').innerText(), '★')
   assert.equal(await row('Session two').locator('.tag-dot-item[title="第二项目"] .tag-color-dot').count(), 1)
+  await row('Session one').click()
   const previousTitle = second.title
   second.title = 'Session two ' + 'Long project session title '.repeat(8)
   invalidate()
@@ -2120,13 +2149,14 @@ try {
   await tab('全部').click()
   await page.getByLabel('按标签筛选').selectOption('')
   await row('Session two').waitFor()
-  await entry('Session two').getByRole('button', { name: '管理 Session two' }).click()
+  await openFullMenu('Session two')
   await page.getByRole('button', { name: '编辑标签', exact: true }).click()
   await tagDialog.getByLabel('选择标签 项目测试').uncheck()
   await tagDialog.getByLabel('选择标签 第二项目').uncheck()
   await tagDialog.getByRole('button', { name: '保存', exact: true }).click()
   await tagDialog.waitFor({ state: 'detached' })
   assert.equal(await row('Session two').locator('.tag-dot-item').count(), 0)
+  await row('Session one').click()
   // A click on the actual operation button needs no additional confirmation, and another outstanding request keeps the popup open.
   second.status = 'active'
   second.activeTurnId = 'quick2'
@@ -2423,8 +2453,7 @@ try {
   delete second.blockingAttention
   await page.locator('.interaction-panel').waitFor({ state: 'detached' })
   // Pin, reload and mobile navigation retain only organization preferences.
-  await entry('Session one').getByRole('button', { name: '管理 Session one' }).click()
-  await page.getByRole('button', { name: '置顶会话', exact: true }).click()
+  await quickMark('Session one', '置顶')
   await row('Session one').locator('.pin-mark').waitFor()
   await layoutToggle.getByRole('button', { name: '不分组' }).click()
   await timeSort.selectOption('oldest')
@@ -2489,8 +2518,8 @@ try {
   await coldRow.waitFor()
   await groupFilterSelect.selectOption('')
   assert.equal(resumeCount, 0)
-  await entry('Saved session alpha').getByRole('button', { name: '管理 Saved session alpha' }).click()
-  await assertListMenu(false, true)
+  await openFullMenu('Saved session alpha')
+  await assertFullMenu(false, true)
   assert.equal(await sessionMenu.getByRole('button', { name: '恢复会话' }).isEnabled(), true)
   assert.equal(resumeCount, 0, 'Opening the menu must not restore the saved session')
   await page.getByRole('button', { name: '复制会话 ID', exact: true }).click()
@@ -2601,7 +2630,7 @@ try {
   await page.getByRole('button', { name: '刷新额度', exact: true }).click()
   await page.getByText('暂时无法更新，显示上次有效额度。').waitFor({ state: 'detached' })
   await page.getByRole('button', { name: '关闭状态详情' }).click()
-  await entry('Saved session alpha').getByRole('button', { name: '管理 Saved session alpha' }).click()
+  await openFullMenu('Saved session alpha')
   await page.getByRole('button', { name: '归档会话', exact: true }).click()
   await page.getByRole('dialog', { name: '归档会话' }).getByRole('button', { name: '归档会话' }).click()
   await row('Saved session alpha').waitFor({ state: 'detached' })
@@ -2636,8 +2665,7 @@ try {
   invalidate()
   await tab('全部').click()
   await row('Session two').locator('.pin-mark').waitFor()
-  await entry('Session two').getByRole('button', { name: '管理 Session two' }).click()
-  await page.getByRole('button', { name: '取消置顶', exact: true }).click()
+  await quickMark('Session two', '取消置顶')
   await page.waitForFunction(() => !document.querySelector('[data-thread-id="two"] .pin-mark'))
   await new Promise((r) => setTimeout(r, 800))
   assert.ok(prefWrites > 0)
@@ -3732,39 +3760,39 @@ try {
   await mobileProfile.getByRole('button', { name: '关闭用户资料' }).click()
   await mobileRail.waitFor({ state: 'hidden' })
   assert.equal(await railTrigger.evaluate((el) => el === document.activeElement), true)
-  // The legacy Local workspace uses the same swipe row and scoped tag storage.
-  const swipeEntry = page.locator('[data-thread-id="two"]')
-  const swipeActions = swipeEntry.locator('.swipe-actions')
-  const swipeRow = swipeEntry.locator('.thread-row')
-  const swipeStatus = page.getByLabel('按状态筛选')
-  await swipeStatus.selectOption('all')
-  await swipeThreadRow(swipeRow)
+  // The legacy Local workspace uses the same click-only quick row and scoped tag storage.
+  const quickEntry = page.locator('[data-thread-id="two"]')
+  const quickActions = quickEntry.locator('.row-quick-actions')
+  const quickToggle = quickEntry.locator('.row-more')
+  const quickStatus = page.getByLabel('按状态筛选')
+  await quickStatus.selectOption('all')
+  await quickToggle.click()
   const todoSync = page.waitForResponse(
     (response) =>
       response.request().method() === 'PATCH' &&
       new URL(response.url()).pathname === '/api/v1/preferences' &&
       response.request().postDataJSON()?.data?.tagAssignments?.two?.includes('rc-system-todo-v1'),
   )
-  await swipeActions.getByRole('button', { name: '待办', exact: true }).click()
-  await swipeEntry.locator('.session-mark.todo').waitFor()
+  await quickActions.getByRole('button', { name: '待办', exact: true }).click()
+  await quickEntry.locator('.session-mark.todo').waitFor()
   await todoSync
   assert.ok(remotePrefs.tagAssignments.two.includes('rc-system-todo-v1'))
-  await swipeStatus.selectOption('todo')
-  await swipeEntry.waitFor()
-  await swipeStatus.selectOption('all')
-  await swipeThreadRow(swipeRow)
-  await swipeActions.getByRole('button', { name: '隐藏', exact: true }).click()
-  await swipeEntry.waitFor({ state: 'detached' })
-  await swipeStatus.selectOption('hidden')
-  await swipeEntry.locator('.session-mark.hidden').waitFor()
-  await swipeThreadRow(swipeRow)
-  await swipeActions.getByRole('button', { name: '取消隐藏', exact: true }).click()
-  await swipeEntry.waitFor({ state: 'detached' })
-  await swipeStatus.selectOption('all')
-  await swipeEntry.waitFor()
-  await swipeThreadRow(swipeRow)
-  await swipeActions.getByRole('button', { name: '取消待办', exact: true }).click()
-  await swipeEntry.locator('.session-mark.todo').waitFor({ state: 'detached' })
+  await quickStatus.selectOption('todo')
+  await quickEntry.waitFor()
+  await quickStatus.selectOption('all')
+  await quickToggle.click()
+  await quickActions.getByRole('button', { name: '隐藏', exact: true }).click()
+  await quickEntry.waitFor({ state: 'detached' })
+  await quickStatus.selectOption('hidden')
+  await quickEntry.locator('.session-mark.hidden').waitFor()
+  await quickToggle.click()
+  await quickActions.getByRole('button', { name: '取消隐藏', exact: true }).click()
+  await quickEntry.waitFor({ state: 'detached' })
+  await quickStatus.selectOption('all')
+  await quickEntry.waitFor()
+  await quickToggle.click()
+  await quickActions.getByRole('button', { name: '取消待办', exact: true }).click()
+  await quickEntry.locator('.session-mark.todo').waitFor({ state: 'detached' })
 
   if (engine === 'chromium' && process.env.CODEX_RC_PERF === '1') {
     while (threads.length < 50) {

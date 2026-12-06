@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
-import { engine, launchFixtureBrowser, swipeThreadRow } from './fixture-browser.mjs'
+import { engine, launchFixtureBrowser } from './fixture-browser.mjs'
 import { assertStableLongDraft } from './composer-geometry.mjs'
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
@@ -1269,11 +1269,32 @@ try {
       await route.fulfill({ json })
     })
     const menu = page.getByRole('dialog', { name: '会话管理', exact: true })
-    const managementButton = (title, target = 'west') =>
-      page.getByRole('button', { name: '管理 ' + target + ' · ' + title, exact: true })
+    const managementRow = (title, target = 'west') =>
+      page
+        .locator(`.thread-entry[data-session-key^='["${mode === 'local' ? 'local' : target}",']`)
+        .filter({ has: page.getByText(title, { exact: true }) })
+    async function openFullManagement(title, target = 'west') {
+      const thread = managementRow(title, target).locator('.thread-row')
+      const header = page.getByRole('button', { name: '当前会话更多操作', exact: true })
+      if (!(await header.isVisible()) || (await thread.getAttribute('aria-current')) !== 'true') {
+        await showSessionList()
+        await thread.click()
+      }
+      await header.click()
+    }
     async function managePreference(title, target, action) {
-      await managementButton(title, target).click()
-      await menu.getByRole('button', { name: action, exact: true }).click()
+      if (action === '置顶会话' || action === '取消置顶') {
+        await showSessionList()
+        const row = managementRow(title, target)
+        await row.locator('.row-more').click()
+        await row
+          .locator('.row-quick-actions')
+          .getByRole('button', { name: action === '置顶会话' ? '置顶' : action, exact: true })
+          .click()
+      } else {
+        await openFullManagement(title, target)
+        await menu.getByRole('button', { name: action, exact: true }).click()
+      }
     }
     async function showSessionList() {
       const back = page.getByTitle('返回会话列表', { exact: true })
@@ -1338,7 +1359,7 @@ try {
     preferences.east = { ...eastPreferences, scope: null, writable: false }
     versions.east.preferencesRevision = 1
     publish()
-    await managementButton('项目 A', 'east').click()
+    await openFullManagement('项目 A', 'east')
     const temporaryPreferenceNotice = '会话偏好仅在本次连接中保留。'
     await menu.getByText(temporaryPreferenceNotice, { exact: true }).waitFor()
     assert.equal(
@@ -1413,7 +1434,7 @@ try {
     versions.east.preferencesRevision = 2
     publish()
     await refreshedPreferences
-    await managementButton('项目 A', 'east').click()
+    await openFullManagement('项目 A', 'east')
     await menu.getByRole('button', { name: '编辑标签', exact: true }).waitFor()
     assert.equal(await menu.getByText(temporaryPreferenceNotice, { exact: true }).count(), 0)
     await page.keyboard.press('Escape')
@@ -1477,7 +1498,7 @@ try {
     assert.equal(await rail.getByRole('button', { name: '操作记录', exact: true }).count(), 0)
     await rail.getByRole('button', { name: '收起侧栏', exact: true }).click()
     assert.equal(await rail.getByRole('button', { name: '操作记录', exact: true }).count(), 0)
-    await managementButton('项目 A', 'east').click()
+    await openFullManagement('项目 A', 'east')
     await menu.getByRole('button', { name: '查看操作记录', exact: true }).click()
     const legacyHistory = page.getByRole('dialog', { name: '会话操作记录', exact: true })
     await legacyHistory.getByLabel('仅当前会话', { exact: true }).uncheck()
@@ -2367,7 +2388,7 @@ try {
     await sessionRow('空白会话 1').getByTitle('已置顶').waitFor()
     await page.setViewportSize({ width: 390, height: 760 })
     await showSessionList()
-    await managementButton('空白会话 1').click()
+    await openFullManagement('空白会话 1')
     const bounds = await menu.boundingBox()
     assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390)
     if (engine !== 'chromium') {
@@ -2399,11 +2420,11 @@ try {
     const rename = page.getByRole('dialog', { name: '重命名会话', exact: true })
     await rename.getByLabel('新名称').fill('合成重命名')
     await rename.getByRole('button', { name: '重命名会话', exact: true }).click()
-    await managementButton('合成重命名').click()
+    await openFullManagement('合成重命名')
     await menu.getByRole('button', { name: '归档', exact: true }).click()
     const archive = page.getByRole('dialog', { name: '归档会话', exact: true })
     await archive.getByRole('button', { name: '归档会话', exact: true }).click()
-    await managementButton('合成重命名').waitFor({ state: 'detached' })
+    await managementRow('合成重命名').waitFor({ state: 'detached' })
     await sessionRow('历史项目').locator('.thread-row').click()
     await page.getByRole('heading', { name: '历史项目', exact: true }).waitFor()
     await showSessionList()
@@ -2413,12 +2434,12 @@ try {
     await page.getByRole('heading', { name: '合成重命名', exact: true }).waitFor()
     await showSessionList()
     assert.equal(await page.getByLabel('会话状态', { exact: true }).inputValue(), 'archived')
-    await managementButton('合成重命名').click()
+    await openFullManagement('合成重命名')
     assert.equal(await menu.getByRole('button', { name: '复制终端恢复命令', exact: true }).count(), 0)
     await menu.getByRole('button', { name: '恢复归档', exact: true }).click()
     const unarchive = page.getByRole('dialog', { name: '恢复归档', exact: true })
     await unarchive.getByRole('button', { name: '恢复归档', exact: true }).click()
-    await managementButton('合成重命名').waitFor({ state: 'detached' })
+    await managementRow('合成重命名').waitFor({ state: 'detached' })
     await page.getByLabel('会话状态', { exact: true }).selectOption('all')
     await sessionRow('合成重命名').getByTitle('已置顶').waitFor()
     await page.locator('.thread-entry .thread-row').filter({ hasText: '合成重命名' }).click()
@@ -2433,7 +2454,7 @@ try {
     await remove.getByRole('button', { name: '取消', exact: true }).click()
     await menu.getByRole('button', { name: '永久删除', exact: true }).click()
     await remove.getByRole('button', { name: '确认删除', exact: true }).click()
-    await managementButton('合成重命名').waitFor({ state: 'detached' })
+    await managementRow('合成重命名').waitFor({ state: 'detached' })
     await page.locator('.workspace.mobile-chat').waitFor({ state: 'detached' })
     await page.getByRole('complementary', { name: '会话列表', exact: true }).waitFor()
     assert.deepEqual(
@@ -2490,7 +2511,7 @@ try {
     assert.equal(lifecycleWrites.length, mode === 'central' ? 10 : 12)
     const closeBatch = page.getByRole('button', { name: '关闭批量管理', exact: true })
     if (await closeBatch.count()) await closeBatch.click()
-    await managementButton('批量未知').click()
+    await openFullManagement('批量未知')
     await menu.getByRole('button', { name: '查看操作记录', exact: true }).click()
     const scopedRecords = page.getByRole('dialog', { name: '会话操作记录', exact: true })
     const unknownIdFromBatch = commandRecords.find((item) => item.threadId === 'batch-unknown').operationId
@@ -2561,7 +2582,7 @@ try {
     created.push({ target: 'west', thread: row('delete-blocked', '占用测试会话') })
     versions.west.revision++
     publish()
-    await managementButton('占用测试会话').click()
+    await openFullManagement('占用测试会话')
     await menu.getByRole('button', { name: '永久删除', exact: true }).click()
     const occupiedDelete = page.getByRole('dialog', { name: '永久删除会话', exact: true })
     await occupiedDelete.getByRole('button', { name: '确认删除', exact: true }).click()
@@ -2572,7 +2593,7 @@ try {
     await occupiedDelete.getByRole('button', { name: '取消', exact: true }).click()
     assert.equal(await menu.getByText('操作结果待核对', { exact: true }).count(), 0)
     await menu.getByTitle('关闭会话管理').click()
-    await managementButton('占用测试会话').waitFor()
+    await managementRow('占用测试会话').waitFor()
     // A previous browser's unknown deletion is persisted server-side, not in this tab.
     const oldDelete = {
       targetId: 'west',
@@ -2584,7 +2605,7 @@ try {
       updatedAt: 123,
     }
     commandRecords.push(oldDelete)
-    await managementButton('占用测试会话').click()
+    await openFullManagement('占用测试会话')
     await menu.getByRole('button', { name: '永久删除', exact: true }).click()
     await occupiedDelete.getByRole('button', { name: '确认删除', exact: true }).click()
     await occupiedDelete.getByText('请先核对上次会话操作。', { exact: true }).waitFor()
@@ -2608,7 +2629,7 @@ try {
     assert.equal(oldDelete.reviewed, true)
     assert.equal(lifecycleWrites.length, 12)
     await deletionHistory.getByRole('button', { name: '关闭操作记录', exact: true }).click()
-    await managementButton('占用测试会话').click()
+    await openFullManagement('占用测试会话')
     await menu.getByRole('button', { name: '永久删除', exact: true }).click()
     await occupiedDelete.getByRole('button', { name: '确认删除', exact: true }).click()
     await occupiedDelete
@@ -2617,66 +2638,93 @@ try {
     assert.equal(lifecycleWrites.length, 13)
     await occupiedDelete.getByRole('button', { name: '取消', exact: true }).click()
     await menu.getByTitle('关闭会话管理').click()
-    // Touch gestures reveal reversible personal markers, not native operations.
+    // The list ellipsis only reveals reversible personal markers; no touch gesture.
     await page.setViewportSize({ width: 390, height: 800 })
     await showSessionList()
-    const swipeFilter = page.getByLabel('会话状态', { exact: true })
-    await swipeFilter.selectOption('all')
-    const swipeEntry = sessionRow('占用测试会话')
-    const swipeRow = swipeEntry.locator('.thread-row')
-    const swipeActions = swipeEntry.locator('.swipe-actions')
-    await swipeThreadRow(swipeRow, -4, 85)
-    assert.equal(await swipeActions.getAttribute('aria-hidden'), 'true')
-    await swipeThreadRow(swipeRow)
-    await swipeActions.getByRole('button', { name: '待办', exact: true }).waitFor()
-    await swipeRow.dispatchEvent('click')
+    const quickFilter = page.getByLabel('会话状态', { exact: true })
+    await quickFilter.selectOption('all')
+    const quickEntry = sessionRow('占用测试会话')
+    const quickRow = quickEntry.locator('.thread-row')
+    const quickActions = quickEntry.locator('.row-quick-actions')
+    const quickToggle = quickEntry.locator('.row-more')
+    assert.equal(await quickActions.count(), 0)
+    // A horizontal touch pointer gesture must not open the action panel.
+    await quickRow.dispatchEvent('pointerdown', {
+      pointerType: 'touch',
+      pointerId: 41,
+      isPrimary: true,
+      clientX: 160,
+      clientY: 100,
+    })
+    await quickRow.dispatchEvent('pointermove', {
+      pointerType: 'touch',
+      pointerId: 41,
+      isPrimary: true,
+      clientX: 30,
+      clientY: 100,
+    })
+    await quickRow.dispatchEvent('pointerup', {
+      pointerType: 'touch',
+      pointerId: 41,
+      isPrimary: true,
+      clientX: 30,
+      clientY: 100,
+    })
+    assert.equal(await quickActions.count(), 0)
+    await quickToggle.click()
+    assert.deepEqual(await quickActions.getByRole('button').allTextContents(), ['待办', '置顶', '隐藏'])
+    assert.equal(await menu.count(), 0)
     assert.equal(await page.locator('.workspace.mobile-chat').count(), 0)
-    await swipeActions.getByRole('button', { name: '待办', exact: true }).click()
-    await swipeEntry.locator('.session-mark.todo').waitFor()
+    await quickToggle.click()
+    await quickActions.waitFor({ state: 'detached' })
+    await quickToggle.click()
+    await quickActions.getByRole('button', { name: '待办', exact: true }).click()
+    await quickEntry.locator('.session-mark.todo').waitFor()
     assert.ok(preferences.west.data.tagAssignments['delete-blocked'].includes('rc-system-todo-v1'))
-    await swipeFilter.selectOption('todo')
-    await swipeEntry.waitFor()
-    await swipeFilter.selectOption('all')
+    await quickFilter.selectOption('todo')
+    await quickEntry.waitFor()
+    await quickFilter.selectOption('all')
     await page.reload()
     await showSessionList()
-    await swipeEntry.locator('.session-mark.todo').waitFor()
+    await quickEntry.locator('.session-mark.todo').waitFor()
     // Custom label editing must not expose or remove built-in markers.
-    await managementButton('占用测试会话').click()
+    await openFullManagement('占用测试会话')
     await menu.getByRole('button', { name: '编辑标签', exact: true }).click()
     const markerEditor = page.getByRole('dialog', { name: '管理会话标签' })
     assert.equal(await markerEditor.getByRole('checkbox', { name: '选择标签 待办' }).count(), 0)
     await markerEditor.getByRole('button', { name: '保存', exact: true }).click()
     await markerEditor.waitFor({ state: 'detached' })
-    await swipeEntry.locator('.session-mark.todo').waitFor()
-    await swipeThreadRow(swipeRow)
-    await swipeActions.getByRole('button', { name: '置顶', exact: true }).click()
-    await swipeEntry.getByTitle('已置顶').waitFor()
-    await swipeThreadRow(swipeRow)
-    await swipeActions.getByRole('button', { name: '取消置顶', exact: true }).click()
-    await swipeEntry.getByTitle('已置顶').waitFor({ state: 'detached' })
-    await swipeThreadRow(swipeRow)
-    await swipeActions.getByRole('button', { name: '隐藏', exact: true }).click()
-    await swipeEntry.waitFor({ state: 'detached' })
+    await showSessionList()
+    await quickEntry.locator('.session-mark.todo').waitFor()
+    await quickToggle.click()
+    await quickActions.getByRole('button', { name: '置顶', exact: true }).click()
+    await quickEntry.getByTitle('已置顶').waitFor()
+    await quickToggle.click()
+    await quickActions.getByRole('button', { name: '取消置顶', exact: true }).click()
+    await quickEntry.getByTitle('已置顶').waitFor({ state: 'detached' })
+    await quickToggle.click()
+    await quickActions.getByRole('button', { name: '隐藏', exact: true }).click()
+    await quickEntry.waitFor({ state: 'detached' })
     assert.ok(preferences.west.data.tagAssignments['delete-blocked'].includes('rc-system-hidden-v1'))
     const markedThread = created.find((item) => item.thread.id === 'delete-blocked').thread
     markedThread.needsAttention = true
     versions.west.revision++
     publish()
-    await swipeEntry.locator('.red-dot').waitFor()
+    await quickEntry.locator('.red-dot').waitFor()
     markedThread.needsAttention = false
     versions.west.revision++
     publish()
-    await swipeEntry.waitFor({ state: 'detached' })
-    await swipeFilter.selectOption('hidden')
-    await swipeEntry.locator('.session-mark.hidden').waitFor()
-    await swipeThreadRow(swipeRow)
-    await swipeActions.getByRole('button', { name: '取消隐藏', exact: true }).click()
-    await swipeEntry.waitFor({ state: 'detached' })
-    await swipeFilter.selectOption('all')
-    await swipeEntry.waitFor()
-    await swipeThreadRow(swipeRow)
-    await swipeActions.getByRole('button', { name: '取消待办', exact: true }).click()
-    await swipeEntry.locator('.session-mark.todo').waitFor({ state: 'detached' })
+    await quickEntry.waitFor({ state: 'detached' })
+    await quickFilter.selectOption('hidden')
+    await quickEntry.locator('.session-mark.hidden').waitFor()
+    await quickToggle.click()
+    await quickActions.getByRole('button', { name: '取消隐藏', exact: true }).click()
+    await quickEntry.waitFor({ state: 'detached' })
+    await quickFilter.selectOption('all')
+    await quickEntry.waitFor()
+    await quickToggle.click()
+    await quickActions.getByRole('button', { name: '取消待办', exact: true }).click()
+    await quickEntry.locator('.session-mark.todo').waitFor({ state: 'detached' })
     assert.equal(preferences.west.data.tagAssignments['delete-blocked'], undefined)
     assert.equal(lifecycleWrites.length, 13)
     await page.setViewportSize({ width: 1280, height: 800 })

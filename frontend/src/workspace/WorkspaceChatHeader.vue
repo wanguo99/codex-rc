@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import MoreDots from '../MoreDots.vue'
 import type { ThreadSummary } from '../domain/session'
 
 defineProps<{
@@ -99,7 +100,7 @@ defineExpose({
         :aria-expanded="menuOpen"
         @click="emit('menu', $event)"
       >
-        ···
+        <MoreDots />
       </button>
     </div>
   </header>

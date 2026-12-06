@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { nextTick, ref, useId } from 'vue'
 import type { ThreadSummary } from './types'
 import SessionClock from './SessionClock.vue'
 import MoreDots from './MoreDots.vue'
@@ -12,7 +12,8 @@ const props = defineProps<{
   pinned: boolean
   todo?: boolean
   hidden?: boolean
-  swipe?: { open: boolean; disabled?: boolean }
+  quickActions?: { open: boolean; disabled: boolean }
+  actionsLabel?: string
   tags: SessionTag[]
   unread: boolean
   initials: string
@@ -21,9 +22,6 @@ const props = defineProps<{
   clockReady: boolean
   clockScope: string
   lookupTime: (thread: ThreadSummary, archived?: boolean) => Promise<number | null>
-  menuOpen: boolean
-  menuLabel?: string
-  menuDisabled?: boolean
   scopedKey?: string
   reorderable: boolean
   dragging: boolean
@@ -33,113 +31,62 @@ const emit = defineEmits<{
   select: []
   batchToggle: [checked: boolean]
   quick: [MouseEvent]
-  menu: [MouseEvent]
   dragStart: [PointerEvent]
   dragMove: [PointerEvent]
   dragEnd: [PointerEvent]
   dragCancel: [PointerEvent]
   reorder: [number]
-  swipe: [boolean]
+  actionsChange: [boolean]
   mark: [SessionQuickAction]
 }>()
 
-const actionWidth = 174
-const offset = ref<number | null>(null)
-const swiping = ref(false)
-const shift = computed(() => offset.value ?? (props.swipe?.open ? actionWidth : 0))
-let gesture: { id: number; x: number; y: number; start: number; horizontal: boolean } | null = null
-let suppressClickUntil = 0
-function startSwipe(event: PointerEvent) {
-  if (!props.swipe || props.batch || props.dragging || event.pointerType !== 'touch' || !event.isPrimary)
-    return
-  gesture = {
-    id: event.pointerId,
-    x: event.clientX,
-    y: event.clientY,
-    start: props.swipe.open ? actionWidth : 0,
-    horizontal: false,
-  }
-}
-function moveSwipe(event: PointerEvent) {
-  const current = gesture
-  if (!current || current.id !== event.pointerId) return
-  const dx = event.clientX - current.x,
-    dy = event.clientY - current.y
-  if (!current.horizontal) {
-    if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) {
-      gesture = null
-      return
-    }
-    if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.25 || (dx > 0 && current.start === 0)) return
-    current.horizontal = true
-    swiping.value = true
-    try {
-      ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
-    } catch {
-      /* Synthetic or already cancelled pointer. */
-    }
-  }
-  if (event.cancelable) event.preventDefault()
-  offset.value = Math.max(0, Math.min(actionWidth, current.start - dx))
-}
-function finishSwipe(event: PointerEvent, cancel = false) {
-  const current = gesture
-  if (!current || current.id !== event.pointerId) return
-  gesture = null
-  if (current.horizontal) {
-    suppressClickUntil = performance.now() + 350
-    if (!cancel) {
-      const dx = event.clientX - current.x
-      emit('swipe', current.start ? dx < 35 : dx < -35)
-    }
-  }
-  offset.value = null
-  swiping.value = false
-}
+const actionsId = useId()
+const actionsButton = ref<HTMLButtonElement | null>(null)
 function clickRow() {
-  if (performance.now() < suppressClickUntil) return
-  if (props.swipe?.open) {
-    emit('swipe', false)
+  if (props.quickActions?.open) {
+    emit('actionsChange', false)
     return
   }
   if (props.batch) {
     if (!props.batch.disabled) emit('batchToggle', !props.batch.checked)
   } else emit('select')
 }
+function closeActions(restore = false) {
+  if (!props.quickActions?.open) return
+  emit('actionsChange', false)
+  if (restore) void nextTick(() => actionsButton.value?.focus({ preventScroll: true }))
+}
 function mark(action: SessionQuickAction) {
   if (
-    !props.swipe?.open ||
-    props.swipe.disabled ||
+    !props.quickActions?.open ||
+    props.quickActions.disabled ||
     (action === 'hidden' && props.thread.needsAttention && !props.hidden)
   )
     return
-  emit('swipe', false)
+  closeActions(true)
   emit('mark', action)
 }
-function closeSwipe(event: KeyboardEvent) {
-  if (!props.swipe?.open) return
+function startDrag(event: PointerEvent) {
+  closeActions()
+  emit('dragStart', event)
+}
+function quickClick(event: MouseEvent) {
+  closeActions()
+  emit('quick', event)
+}
+function escapeActions(event: KeyboardEvent) {
+  if (!props.quickActions?.open) return
   event.preventDefault()
   event.stopPropagation()
-  emit('swipe', false)
+  closeActions(true)
 }
-watch(
-  () => !!props.swipe,
-  (enabled) => {
-    if (!enabled) {
-      gesture = null
-      offset.value = null
-      swiping.value = false
-    }
-  },
-)
 </script>
 <template>
   <div
     class="thread-entry"
     :data-thread-id="thread.id"
     :data-session-key="scopedKey"
-    :style="swipe ? { '--swipe-shift': shift + 'px', '--swipe-width': actionWidth + 'px' } : undefined"
-    @keydown.esc="closeSwipe"
+    @keydown.esc="escapeActions"
     :class="{
       selected,
       'batch-selecting': !!batch,
@@ -147,9 +94,7 @@ watch(
       'session-dragging': dragging,
       'drop-before': dropPosition === 'before',
       'drop-after': dropPosition === 'after',
-      'swipe-enabled': !!swipe,
-      'swipe-revealed': shift > 0,
-      'swipe-moving': swiping,
+      'quick-actions-open': quickActions?.open,
     }"
   >
     <label v-if="batch" class="batch-row-check">
@@ -168,11 +113,6 @@ watch(
       :aria-pressed="batch?.checked"
       :aria-disabled="batch?.disabled || undefined"
       @click="clickRow"
-      @pointerdown="startSwipe"
-      @pointermove="moveSwipe"
-      @pointerup="finishSwipe($event)"
-      @pointercancel="finishSwipe($event, true)"
-      @lostpointercapture="finishSwipe($event, true)"
     >
       <span class="avatar" :class="{ 'avatar-attention': thread.needsAttention }"
         >{{ initials
@@ -208,14 +148,14 @@ watch(
           ><span v-if="thread.needsAttention" class="red-dot big" aria-label="等待交互"></span></span
       ></span>
     </button>
-    <div class="row-tools" :inert="swipe?.open">
+    <div class="row-tools">
       <button
         v-if="reorderable && !batch"
         type="button"
         class="session-drag-handle"
         :aria-label="'拖动排序 ' + thread.title"
         title="拖动排序（也可用上下方向键）"
-        @pointerdown="emit('dragStart', $event)"
+        @pointerdown="startDrag"
         @pointermove="emit('dragMove', $event)"
         @pointerup="emit('dragEnd', $event)"
         @pointercancel="emit('dragCancel', $event)"
@@ -233,34 +173,39 @@ watch(
         class="quick-key"
         title="不进入会话，快捷处理交互"
         :aria-label="'快捷处理 ' + thread.title"
-        @click="emit('quick', $event)"
+        @click="quickClick"
       >
         ↵</button
       ><button
-        v-if="!batch"
+        v-if="quickActions && !batch"
+        ref="actionsButton"
+        type="button"
         class="row-more"
-        title="会话管理"
-        aria-haspopup="dialog"
-        :aria-expanded="menuOpen"
-        :disabled="menuDisabled"
-        :aria-label="menuLabel ?? '管理 ' + thread.title"
-        @click="emit('menu', $event)"
+        :title="quickActions.open ? '收起会话快捷操作' : '展开会话快捷操作'"
+        :aria-expanded="quickActions.open"
+        :aria-controls="quickActions.open ? actionsId : undefined"
+        :aria-label="actionsLabel ?? '快捷操作 ' + thread.title"
+        @click="emit('actionsChange', !quickActions.open)"
       >
         <MoreDots />
       </button>
-    </div>
-    <div v-if="swipe" class="swipe-actions" :inert="!swipe.open" :aria-hidden="!swipe.open">
-      <div class="swipe-action-track">
-        <button type="button" class="swipe-todo" :disabled="swipe.disabled" @click="mark('todo')">
+      <div
+        v-if="quickActions?.open"
+        :id="actionsId"
+        class="row-quick-actions"
+        role="group"
+        aria-label="会话快捷功能"
+      >
+        <button type="button" class="quick-todo" :disabled="quickActions.disabled" @click="mark('todo')">
           {{ todo ? '取消待办' : '待办' }}
         </button>
-        <button type="button" class="swipe-pin" :disabled="swipe.disabled" @click="mark('pin')">
+        <button type="button" class="quick-pin" :disabled="quickActions.disabled" @click="mark('pin')">
           {{ pinned ? '取消置顶' : '置顶' }}
         </button>
         <button
           type="button"
-          class="swipe-hide"
-          :disabled="swipe.disabled || (thread.needsAttention && !hidden)"
+          class="quick-hide"
+          :disabled="quickActions.disabled || (thread.needsAttention && !hidden)"
           :title="thread.needsAttention && !hidden ? '等待交互的会话不能隐藏' : undefined"
           @click="mark('hidden')"
         >
@@ -271,36 +216,25 @@ watch(
   </div>
 </template>
 <style scoped>
-.swipe-enabled .thread-row {
-  touch-action: pan-y pinch-zoom;
-}
-.swipe-enabled .thread-row,
-.swipe-enabled .row-tools {
-  transform: translateX(calc(-1 * var(--swipe-shift)));
-  transition: transform 150ms ease;
-}
-.swipe-revealed {
+.quick-actions-open {
   overflow: hidden;
 }
-.swipe-actions {
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  width: var(--swipe-shift);
-  overflow: hidden;
-  transition: width 150ms ease;
+.quick-actions-open .thread-row {
+  transform: translateX(-174px);
 }
-.swipe-action-track {
+.row-tools {
+  position: relative;
+}
+.row-quick-actions {
   position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  width: var(--swipe-width);
+  right: 100%;
+  inset-block: 0;
+  width: 174px;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  z-index: 1;
 }
-.swipe-action-track button {
+.row-quick-actions button {
   padding: 3px;
   border: 0;
   border-radius: 0;
@@ -310,22 +244,17 @@ watch(
   white-space: nowrap;
   min-width: 0;
 }
-.swipe-todo {
+.quick-todo {
   background: #a96017;
 }
-.swipe-pin {
+.quick-pin {
   background: #3365a2;
 }
-.swipe-hide {
+.quick-hide {
   background: #566579;
 }
-.swipe-action-track button:disabled {
+.row-quick-actions button:disabled {
   opacity: 0.55;
-}
-.swipe-moving .thread-row,
-.swipe-moving .row-tools,
-.swipe-moving .swipe-actions {
-  transition: none;
 }
 .session-mark {
   flex: none;
@@ -341,12 +270,5 @@ watch(
 }
 .session-mark.hidden {
   color: var(--muted);
-}
-@media (prefers-reduced-motion: reduce) {
-  .swipe-enabled .thread-row,
-  .swipe-enabled .row-tools,
-  .swipe-actions {
-    transition: none;
-  }
 }
 </style>

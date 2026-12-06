@@ -1941,7 +1941,7 @@ pre {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-/* One floating session action panel for desktop list, mobile list and chat header. */
+/* Compact list quick-action toggle and the full chat-header menu. */
 .row-more {
   flex: none;
   display: grid;
@@ -1956,7 +1956,8 @@ pre {
   border-radius: 6px;
   color: var(--muted);
 }
-.row-more:hover {
+.row-more:hover,
+.row-more[aria-expanded='true'] {
   background: var(--accent-bg);
   border-color: var(--chat-user-border);
   color: var(--chat-link);
