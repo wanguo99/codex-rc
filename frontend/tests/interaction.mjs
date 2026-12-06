@@ -8,6 +8,7 @@ import { engine, launchFixtureBrowser } from './fixture-browser.mjs'
 import axe from 'axe-core'
 import { assertStableLongDraft } from './composer-geometry.mjs'
 import { assertStatusTextAlignment } from './status-geometry.mjs'
+import { assertClipboardImageDraft } from './clipboard-images.mjs'
 const localOnly = process.argv.includes('--local')
 const localSettingsLabel = localOnly ? '设置' : '界面设置'
 assert.ok(
@@ -138,6 +139,7 @@ try {
     prefWrites = 0,
     queueItems = [],
     queueWrites = 0,
+    queueReads = 0,
     quotaRequests = 0,
     quotaAvailable = true,
     fixtureRestricted = true,
@@ -661,6 +663,7 @@ try {
       assert.equal(new URL(req.url()).searchParams.get('turnId'), 'fixture-old-turn')
       data = { text: '完整历史测试提示词', nextOffset: null, totalLength: 9 }
     } else if (path === '/api/v1/threads/one/queue') {
+      if (req.method() === 'GET') queueReads++
       if (req.method() === 'POST') {
         const body = req.postDataJSON()
         assert.ok(body.operationId)
@@ -933,10 +936,17 @@ try {
 
   const entry = (title) => page.locator('.thread-entry').filter({ has: row(title) })
   async function assertComposerToolbar() {
-    const metrics = await page.locator('.composer').evaluate((composer) => {
+    const metrics = await page.locator('.composer').evaluate((composer, legacy) => {
       const toolbar = composer.querySelector('.composer-bottom')
       const input = composer.querySelector('textarea')
-      const names = ['paste-button', 'cut-button', 'attach-button', 'queue-button', 'template-toggle', 'send']
+      const names = [
+        'paste-button',
+        'cut-button',
+        'attach-button',
+        ...(legacy ? ['queue-button'] : []),
+        'template-toggle',
+        'send',
+      ]
       const buttons = names.map((name) => toolbar.querySelector('.' + name))
       const rects = buttons.map((button) => button.getBoundingClientRect())
       const bounds = toolbar.getBoundingClientRect()
@@ -947,6 +957,7 @@ try {
           toolbar.parentElement.lastElementChild === toolbar &&
           bounds.top >= input.getBoundingClientRect().bottom,
         oldToolbar: composer.querySelectorAll('.composer-input-tools').length,
+        queueButtons: toolbar.querySelectorAll('.queue-button').length,
         labels: buttons.map((button) => button.textContent.replace(/\s+/g, '')),
         ordered: rects.every((rect, index) => index === 0 || rect.left >= rects[index - 1].right - 1),
         compact: rects.every((rect) => rect.height >= 28 && rect.height <= 34),
@@ -972,10 +983,17 @@ try {
         sendRight: Math.abs(rects.at(-1).right - bounds.right) < 1,
         fits: toolbar.scrollWidth <= toolbar.clientWidth + 1,
       }
-    })
+    }, !localOnly)
     assert.equal(metrics.hint, 'Enter 发送 · Shift+Enter 换行')
-    assert.deepEqual(metrics.labels.slice(0, 5), ['粘贴', '剪切', '+图片', '队列↑', '提示词↑'])
-    assert.equal(metrics.labels[5], '发送')
+    assert.deepEqual(metrics.labels, [
+      '粘贴',
+      '剪切',
+      '+图片',
+      ...(!localOnly ? ['队列↑'] : []),
+      '提示词↑',
+      '发送',
+    ])
+    assert.equal(metrics.queueButtons, localOnly ? 0 : 1)
     assert.ok(
       metrics.movedHint &&
         metrics.bottom &&
@@ -2807,21 +2825,32 @@ try {
     'Dark selected row must not use a light background',
   )
   await auditAccessibility('desktop dark')
-  await page.getByRole('button', { name: '队列', exact: true }).click()
-  const queue = page.getByRole('dialog', { name: '原生消息队列' })
-  await queue.waitFor()
-  await queue.locator('textarea').fill('Queued fixture')
-  await queue.getByRole('button', { name: '加入队列' }).click()
-  await queue.getByText('Queued fixture', { exact: true }).waitFor()
-  await queue.getByRole('button', { name: '编辑' }).click()
-  await queue.locator('textarea').fill('Updated queue fixture')
-  await queue.getByRole('button', { name: '保存修改' }).click()
-  await queue.getByText('Updated queue fixture', { exact: true }).waitFor()
-  assert.equal(queueWrites, 2)
-  await queue.getByRole('button', { name: '复制到草稿' }).click()
-  await queue.waitFor({ state: 'detached' })
-  assert.equal(await page.getByLabel('会话消息输入').inputValue(), 'Updated queue fixture')
-  await page.getByLabel('会话消息输入').fill('')
+  if (localOnly) {
+    assert.equal(await page.locator('.composer .queue-button').count(), 0)
+    await openFullMenu('Session one')
+    await page.getByRole('button', { name: '快捷动作', exact: true }).click()
+    await shortcut.getByLabel('筛选快捷动作').fill('队列')
+    await shortcut.getByText('无匹配的可用内置动作。').waitFor()
+    await shortcut.getByRole('button', { name: '关闭快捷动作', exact: true }).click()
+    assert.equal(queueReads, 0)
+    assert.equal(queueWrites, 0)
+  } else {
+    await page.getByRole('button', { name: '队列', exact: true }).click()
+    const queue = page.getByRole('dialog', { name: '原生消息队列' })
+    await queue.waitFor()
+    await queue.locator('textarea').fill('Queued fixture')
+    await queue.getByRole('button', { name: '加入队列' }).click()
+    await queue.getByText('Queued fixture', { exact: true }).waitFor()
+    await queue.getByRole('button', { name: '编辑' }).click()
+    await queue.locator('textarea').fill('Updated queue fixture')
+    await queue.getByRole('button', { name: '保存修改' }).click()
+    await queue.getByText('Updated queue fixture', { exact: true }).waitFor()
+    assert.equal(queueWrites, 2)
+    await queue.getByRole('button', { name: '复制到草稿' }).click()
+    await queue.waitFor({ state: 'detached' })
+    assert.equal(await page.getByLabel('会话消息输入').inputValue(), 'Updated queue fixture')
+    await page.getByLabel('会话消息输入').fill('')
+  }
 
   fixtureRestricted = false
   invalidate()
@@ -2943,6 +2972,13 @@ try {
     .locator('input[type=file]')
     .setInputFiles(fileURLToPath(new URL('../public/icons/icon-192.png', import.meta.url)))
   await page.locator('.attachment-preview img').waitFor()
+  if (localOnly) {
+    await page.locator('.attachment-preview').getByRole('button', { name: '移除', exact: true }).click()
+    await page.locator('.attachment-preview').waitFor({ state: 'detached' })
+    await page.getByLabel('会话消息输入').fill('原有图片说明')
+    await assertClipboardImageDraft(page)
+    assert.equal(imageSent, 0)
+  }
   await page.getByRole('button', { name: '预览图片 1' }).click()
   const imageReader = page.getByRole('dialog', { name: '待发送图片预览' })
   await imageReader.getByRole('button', { name: '放大' }).click()
@@ -3956,10 +3992,12 @@ try {
   await tab('全部').click()
   await row('Session one').click()
   await page.locator('.composer textarea').waitFor()
-  await page.route('**/api/v1/threads/one/queue', (route) =>
+  const expiryPath = localOnly ? '**/api/v1/threads/one/models' : '**/api/v1/threads/one/queue'
+  await page.route(expiryPath, (route) =>
     route.fulfill({ status: 401, json: { detail: '登录已过期', code: 'HTTP_401', requestId: 'fixture' } }),
   )
-  await page.getByRole('button', { name: '队列', exact: true }).click()
+  if (localOnly) await page.locator('.session-statusbar .model-control').click()
+  else await page.getByRole('button', { name: '队列', exact: true }).click()
   await page.getByRole('button', { name: '进入工作台' }).waitFor()
   assert.equal(await page.locator('.workspace').count(), 0)
   fixtureAuthMode = 'password'
@@ -4051,6 +4089,8 @@ try {
     await localProfile.getByRole('button', { name: '关闭用户资料', exact: true }).click()
   }
   if (localOnly) {
+    assert.equal(queueReads, 0)
+    assert.equal(queueWrites, 0)
     await page.setViewportSize({ width: 390, height: 800 })
     const back = page.getByTitle('返回会话列表', { exact: true })
     if (await back.isVisible()) await back.click()

@@ -7,6 +7,7 @@ import { resolve } from 'node:path'
 import { engine, launchFixtureBrowser } from './fixture-browser.mjs'
 import { assertStableLongDraft } from './composer-geometry.mjs'
 import { assertStatusTextAlignment } from './status-geometry.mjs'
+import { assertClipboardImageDraft } from './clipboard-images.mjs'
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
 const server = createServer(async (req, res) => {
@@ -2037,44 +2038,15 @@ try {
     assert.equal(commandWrites.length, 4)
     assert.equal(await page.getByText('合成拒绝恢复草稿', { exact: true }).count(), 0)
 
-    const queueToggle = page.getByRole('button', { name: '队列', exact: true })
-    await queueToggle.click()
-    const queue = page.getByRole('dialog', { name: '原生消息队列' })
-    await queue.getByText('合成原生队列', { exact: true }).waitFor()
-    const queueInput = queue.getByLabel('追加待执行消息')
-    await queueInput.fill('合成新队列')
-    await queue.getByRole('button', { name: '加入队列', exact: true }).click()
-    await queue.getByText('合成新队列', { exact: true }).waitFor()
-    const second = queue.locator('.queue-item').filter({ hasText: '合成新队列' })
-    await second.getByRole('button', { name: '编辑', exact: true }).click()
-    await queue.getByLabel('编辑队列消息').fill('合成编辑队列')
-    await queue.getByRole('button', { name: '保存修改', exact: true }).click()
-    await queue.getByText('合成编辑队列', { exact: true }).waitFor()
-    await queue
-      .locator('.queue-item')
-      .filter({ hasText: '合成编辑队列' })
-      .getByRole('button', { name: '↑', exact: true })
-      .click()
-    await page.waitForFunction(() => document.querySelector('.queue-item p')?.textContent === '合成编辑队列')
-    page.once('dialog', (dialog) => dialog.accept())
-    await queue
-      .locator('.queue-item')
-      .filter({ hasText: '合成原生队列' })
-      .getByRole('button', { name: '移除', exact: true })
-      .click()
-    await queue.getByText('合成原生队列', { exact: true }).waitFor({ state: 'detached' })
-    page.once('dialog', (dialog) => dialog.accept())
-    await queue
-      .locator('.queue-item')
-      .filter({ hasText: '合成编辑队列' })
-      .getByRole('button', { name: '开始', exact: true })
-      .click()
-    await queue.getByText('暂无等待执行的消息。', { exact: true }).waitFor()
-    assert.deepEqual(
-      queueWrites.map((item) => item.action),
-      ['queue_add', 'queue_update', 'queue_reorder', 'queue_delete', 'queue_start'],
-    )
-    await queue.getByRole('button', { name: '关闭队列', exact: true }).click()
+    assert.equal(await page.locator('.composer .queue-button').count(), 0)
+    await page.getByRole('button', { name: '当前会话更多操作', exact: true }).click()
+    await menu.getByRole('button', { name: '快捷动作', exact: true }).click()
+    await shortcuts.getByLabel('筛选快捷动作').fill('队列')
+    await shortcuts.getByText('无匹配的可用内置动作。').waitFor()
+    await shortcuts.getByRole('button', { name: '关闭快捷动作', exact: true }).click()
+    assert.equal(queueWrites.length, 0)
+    assert.ok(!reads.some((path) => /\/queue(?:\/[^/]+)?$/.test(path)))
+    assert.equal(queueItems.length, 1, 'The existing native queue must remain untouched')
     const picker = page.waitForEvent('filechooser')
     await page.getByRole('button', { name: '添加图片', exact: true }).click()
     await (
@@ -2088,6 +2060,10 @@ try {
       ),
     })
     await page.getByRole('button', { name: '预览图片 1', exact: true }).waitFor()
+    await page.locator('.attachment-preview').getByRole('button', { name: '移除', exact: true }).click()
+    await page.getByRole('button', { name: '预览图片 1', exact: true }).waitFor({ state: 'detached' })
+    await assertClipboardImageDraft(page)
+    assert.equal(commandWrites.length, 4, 'Pasting images must not send')
     await page.getByLabel('会话消息输入').fill('合成图片发送')
     const sentImage = page.waitForResponse(
       (response) => new URL(response.url()).pathname.endsWith('/messages') && response.status() === 200,
@@ -2816,6 +2792,8 @@ try {
       ),
       [api + '/auth/login', api + '/auth/password', api + '/auth/logout'],
     )
+    assert.equal(queueWrites.length, 0)
+    assert.ok(!reads.some((path) => /\/queue(?:\/[^/]+)?$/.test(path)))
     secondAccount = true
     if (mode === 'local') {
       state.epoch = 'other-local-epoch'

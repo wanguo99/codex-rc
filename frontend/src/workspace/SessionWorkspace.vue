@@ -18,8 +18,14 @@ import { transcriptBlocks, recordCount, VIRTUALIZE_AFTER, exportLoadedTranscript
 import { useTranscriptReader } from './transcriptStore'
 import { clearOpenSession, readOpenSession, saveOpenSession } from './openSessionHistory'
 import ComposerInput from '../ComposerInput.vue'
+import {
+  MAX_DRAFT_IMAGES,
+  imageLimitMessage,
+  imageTypeMessage,
+  validDraftImage,
+  readDraftImage,
+} from '../composerImages'
 import AttachmentPreview from '../AttachmentPreview.vue'
-import QueuePanel from '../QueuePanel.vue'
 import InteractionCenter from './InteractionCenter.vue'
 import InteractionDock from '../InteractionDock.vue'
 import type { RequestScopeStatus, RequestSource, RequestWindowSnapshot } from '../interactionWindows'
@@ -28,7 +34,6 @@ import CentralSettings from '../CentralSettings.vue'
 import type { SettingsCommand } from '../domain/usage'
 import WorkingIndicator from '../WorkingIndicator.vue'
 import { useUsage } from './usageStore'
-import type { QueueCommand } from '../domain/queue'
 import type { PromptLibrary } from '../promptLibrary'
 import { useCommands } from './commandStore'
 import { useSessionDrafts } from './draftsStore'
@@ -506,7 +511,6 @@ const images = computed(() => drafts.attachments(selected.value))
 const picker = ref<HTMLInputElement | null>(null)
 const picking = ref<{ scope: SessionRef; replace: number | null } | null>(null)
 const imageReading = ref(false)
-const queueRef = ref<SessionRef | null>(null)
 const recordContext = ref<{ target: string; threadId?: string } | null>(null)
 const imageError = ref('')
 function chooseImage(replace: number | null = null) {
@@ -522,55 +526,64 @@ function sameSelection(scope: SessionRef) {
 }
 function removeImage(index: number) {
   const scope = selected.value
-  if (scope && !commandBusy.value && !imageReading.value)
-    drafts.updateImages(
-      scope.target,
-      scope.epoch,
-      scope.threadId,
-      images.value.filter((_, i) => i !== index),
-    )
+  if (!scope || commandBusy.value || imageReading.value) return
+  imageError.value = ''
+  drafts.updateImages(
+    scope.target,
+    scope.epoch,
+    scope.threadId,
+    images.value.filter((_, i) => i !== index),
+  )
 }
-async function addImages(event: Event) {
-  const input = event.target as HTMLInputElement
-  const files = [...(input.files ?? [])]
-  input.value = ''
+async function attachImages(files: Blob[], choice: { scope: SessionRef; replace: number | null }) {
   const generation = draftGeneration
-  const choice = picking.value
-  picking.value = null
-  if (!choice || !sameSelection(choice.scope) || imageReading.value || commandBusy.value) return
+  if (
+    !sameSelection(choice.scope) ||
+    imageReading.value ||
+    commandBusy.value ||
+    !canSend.value ||
+    !files.length
+  )
+    return
   const original = [...drafts.attachments(choice.scope)]
   const next = [...original]
+  const valid = () =>
+    generation === draftGeneration &&
+    sameSelection(choice.scope) &&
+    !commandBusy.value &&
+    canSend.value &&
+    JSON.stringify(original) === JSON.stringify(drafts.attachments(choice.scope))
+  const capacity = choice.replace === null ? Math.max(0, MAX_DRAFT_IMAGES - original.length) : 1
   imageReading.value = true
-  imageError.value = ''
+  imageError.value = files.length > capacity ? imageLimitMessage : ''
   try {
-    for (const file of files.slice(0, choice.replace === null ? Math.max(0, 2 - original.length) : 1)) {
-      if (file.size > 1000000 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-        imageError.value = '仅支持不超过 1 MB 的 PNG/JPEG/WebP 图片。'
+    for (const file of files.slice(0, capacity)) {
+      if (!validDraftImage(file)) {
+        imageError.value = imageTypeMessage
         continue
       }
-      const data = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(String(reader.result))
-        reader.onerror = () => reject(new Error('图片读取失败。'))
-        reader.readAsDataURL(file)
-      })
-      if (
-        generation !== draftGeneration ||
-        !sameSelection(choice.scope) ||
-        commandBusy.value ||
-        JSON.stringify(original) !== JSON.stringify(drafts.attachments(choice.scope))
-      )
-        return
+      const data = await readDraftImage(file)
+      if (!valid()) return
       if (choice.replace === null) next.push(data)
       else if (original[choice.replace]) next[choice.replace] = data
     }
-    if (sameSelection(choice.scope))
-      drafts.updateImages(choice.scope.target, choice.scope.epoch, choice.scope.threadId, next)
+    if (valid()) drafts.updateImages(choice.scope.target, choice.scope.epoch, choice.scope.threadId, next)
   } catch (e) {
-    if (sameSelection(choice.scope)) imageError.value = (e as Error).message
+    if (valid()) imageError.value = (e as Error).message
   } finally {
     imageReading.value = false
   }
+}
+function addImages(event: Event) {
+  const input = event.target as HTMLInputElement
+  const files = [...(input.files ?? [])]
+  input.value = ''
+  const choice = picking.value
+  picking.value = null
+  if (choice) void attachImages(files, choice)
+}
+function pasteImages(files: Blob[]) {
+  if (selected.value) void attachImages(files, { scope: selected.value, replace: null })
 }
 const settingsRef = ref<SessionRef | null>(null)
 function readModels(signal: AbortSignal) {
@@ -590,21 +603,10 @@ async function applySettings(command: SettingsCommand) {
 }
 watch([selected, archived], () => {
   settingsRef.value = null
-  queueRef.value = null
   recordContext.value = null
   picking.value = null
   imageError.value = ''
 })
-function readQueue(signal: AbortSignal) {
-  const scope = queueRef.value
-  if (!scope || !sameSelection(scope)) throw new Error('会话已切换。')
-  return reader.scopedRead(scope, signal, (scoped) => props.adapter.readQueue(scope, scoped))
-}
-async function applyQueue(command: QueueCommand) {
-  const scope = queueRef.value
-  if (!scope || !sameSelection(scope) || !(await commands.submit(command)))
-    throw new Error(commandError.value || '队列操作未确认，请核对。')
-}
 function openCommandRecords() {
   const scope = selected.value
   if (!scope) return
@@ -654,13 +656,6 @@ async function reviewHistoryOperation(item: OperationHistoryItem, signal: AbortS
   schedule()
   return result
 }
-function checkQueueOperations() {
-  queueRef.value = null
-  openCommandRecords()
-}
-function queued(text: string) {
-  if (queueRef.value && sameSelection(queueRef.value) && draft.value === text) draft.value = ''
-}
 function send(template?: string) {
   const scope = selected.value
   const thread = commands.control.value?.thread
@@ -691,8 +686,10 @@ function send(template?: string) {
     })
     if (template === undefined && drafts.draft(scope) === original)
       drafts.updateDraft(scope.target, scope.epoch, scope.threadId, '')
-    if (template === undefined && JSON.stringify(drafts.attachments(scope)) === JSON.stringify(attachments))
+    if (template === undefined && JSON.stringify(drafts.attachments(scope)) === JSON.stringify(attachments)) {
+      if (sameSelection(scope)) imageError.value = ''
       drafts.updateImages(scope.target, scope.epoch, scope.threadId, [])
+    }
   }
   const restore = () => {
     outgoing.value = outgoing.value.filter((item) => item.id !== outgoingId)
@@ -1567,7 +1564,6 @@ const shortcutIds = computed<QuickActionId[]>(() => {
   if (lifecycleScopeAvailable(row)) ids.push('copyId', 'resume', 'manageSession')
   if (prefs.editable(row) && !archived.value) ids.push('pin')
   if (selectedPending.value && !archived.value) ids.push('pending')
-  if (!archived.value && commands.control.value?.thread.attached && !images.value.length) ids.push('queue')
   return ids
 })
 function executeShortcut(id: QuickActionId) {
@@ -1589,9 +1585,6 @@ function executeShortcut(id: QuickActionId) {
       break
     case 'pending':
       if (selectedPending.value) chooseInteraction(selectedPending.value)
-      break
-    case 'queue':
-      queueRef.value = row
       break
     case 'latest':
       reader.following.value = true
@@ -2807,6 +2800,8 @@ onBeforeUnmount(() => {
                 : 'Enter 发送 · Shift+Enter 换行'
             "
             :can-send-template="canSend && !imageReading"
+            :can-paste-images="canSend && !imageReading"
+            @paste-images="pasteImages"
             :input-history="inputHistory"
             :has-older-inputs="!!transcript?.nextCursor"
             :load-input-history="loadInputHistory"
@@ -2821,15 +2816,6 @@ onBeforeUnmount(() => {
                 @click="chooseImage()"
               >
                 <span class="composer-mark" aria-hidden="true">+</span> 图片
-              </button>
-            </template>
-            <template #tools>
-              <button
-                class="outline queue-button"
-                :disabled="commandBusy || images.length > 0 || !commands.control.value?.thread.attached"
-                @click="queueRef = selected"
-              >
-                队列 <span class="composer-mark" aria-hidden="true">↑</span>
               </button>
             </template>
             <template #stop
@@ -3096,24 +3082,6 @@ onBeforeUnmount(() => {
       :read-profiles="readProfiles"
       :apply-settings="applySettings"
       @close="settingsRef = null"
-    />
-    <QueuePanel
-      v-if="queueRef"
-      :key="rowKey(queueRef)"
-      :thread-id="queueRef.threadId"
-      :connected="currentRowScope(queueRef)"
-      :can-change="!!commands.control.value?.permitted && !commandBusy"
-      :idle="commands.control.value?.thread.status === 'idle'"
-      :needs-attention="commands.control.value?.thread.needsAttention"
-      :revision="versions?.[queueRef.target]?.revision ?? 0"
-      :draft="draft"
-      :external-blocked="commandBlocked"
-      :read-queue="readQueue"
-      :apply-queue="applyQueue"
-      @close="queueRef = null"
-      @queued="queued"
-      @copy="draft = $event"
-      @operations="checkQueueOperations"
     />
   </WorkspaceFrame>
 </template>

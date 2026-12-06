@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { copyText } from './markdown'
 import { INPUT_HISTORY_LIMIT, mergeInputHistory } from './composerHistory'
 import type { PromptLibrary } from './promptLibrary'
+import { pastedImages, readComposerClipboard } from './composerImages'
 const draft = defineModel<string>({ required: true })
 const templates = defineModel<string[]>('templates', { required: true })
 const props = defineProps<{
@@ -14,11 +15,12 @@ const props = defineProps<{
   hasOlderInputs?: boolean
   templateLibrary?: PromptLibrary
   libraryOnly?: boolean
+  canPasteImages?: boolean
 }>()
 const templateUnavailable = computed(
   () => !!props.templateLibrary && (!props.templateLibrary.ready.value || props.templateLibrary.busy.value),
 )
-const emit = defineEmits<{ keydown: [KeyboardEvent]; sendTemplate: [text: string] }>()
+const emit = defineEmits<{ keydown: [KeyboardEvent]; sendTemplate: [text: string]; pasteImages: [Blob[]] }>()
 const area = ref<HTMLTextAreaElement | null>(null)
 const composing = ref(false)
 const showTemplates = ref(false)
@@ -332,6 +334,17 @@ onBeforeUnmount(() => {
   window.cancelAnimationFrame(resizeFrame)
   ruler?.remove()
 })
+function pasteInEditor(event: ClipboardEvent) {
+  const images = pastedImages(event.clipboardData)
+  if (!images.length) return // preserve the browser's ordinary text paste
+  event.preventDefault()
+  if (props.disabled || !props.canPasteImages || pasteBusy.value || cutBusy.value) {
+    pasteNote.value = '当前暂不能添加图片，请稍后重试。'
+    return
+  }
+  pasteNote.value = ''
+  emit('pasteImages', images)
+}
 async function pasteText() {
   // The clipboard is read only in direct response to this button. It is never sent automatically.
   const input = area.value
@@ -342,15 +355,24 @@ async function pasteText() {
   pasteNote.value = ''
   pasteBusy.value = true
   try {
-    if (!navigator.clipboard?.readText) throw new Error('Clipboard unavailable')
-    const content = (await navigator.clipboard.readText()).replace(/\r\n?/g, '\n')
+    const result = await readComposerClipboard(!!props.canPasteImages)
+    const content = result.text.replace(/\r\n?/g, '\n')
     if (!mounted || props.disabled || area.value !== input) return
     if (draft.value !== before) {
       pasteNote.value = '草稿已变化，请再次点击粘贴。'
       return
     }
+    if (result.images.length) {
+      if (!props.canPasteImages) {
+        pasteNote.value = '当前暂不能添加图片，请稍后重试。'
+        return
+      }
+      emit('pasteImages', result.images)
+      input.focus({ preventScroll: true })
+      return
+    }
     if (!content) {
-      pasteNote.value = '剪贴板中没有文字。'
+      pasteNote.value = '剪贴板中没有可粘贴的内容。'
       return
     }
     const next = before.slice(0, start) + content + before.slice(end)
@@ -499,6 +521,7 @@ function apply(text: string) {
         :placeholder="placeholder"
         title="↑/↓ 翻阅最近 10 条历史输入，↓ 返回草稿；多行输入从首行开始翻阅"
         @input="inputChanged"
+        @paste="pasteInEditor"
         @compositionstart="composing = true"
         @compositionend="composing = false"
         @keydown="composerKey"
@@ -542,8 +565,8 @@ function apply(text: string) {
         v-if="!libraryOnly"
         class="outline paste-button"
         :disabled="disabled || pasteBusy || cutBusy"
-        title="将剪贴板文字插入草稿，不会发送"
-        aria-label="粘贴文字"
+        title="将剪贴板文字或图片插入草稿，不会发送"
+        aria-label="粘贴文字或图片"
         :aria-busy="pasteBusy"
         @click="pasteText"
       >
@@ -562,7 +585,6 @@ function apply(text: string) {
         剪切
       </button>
       <slot name="attachment" />
-      <slot name="tools" />
       <button
         ref="templateTrigger"
         type="button"

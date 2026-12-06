@@ -41,7 +41,6 @@ import { buildSessionSections, directoryGroups, directoryId, collapseKey } from 
 import LogoutPending from './LogoutPending.vue'
 import { useLogout } from './useLogout'
 import SettingsDialog from './SettingsDialog.vue'
-import QueuePanel from './QueuePanel.vue'
 import NotificationPanel from './NotificationPanel.vue'
 import WorkspaceDialog from './WorkspaceDialog.vue'
 import ThreadDetails from './ThreadDetails.vue'
@@ -67,6 +66,13 @@ import {
 } from './api'
 import ChatItem from './ChatItem.vue'
 import ComposerInput from './ComposerInput.vue'
+import {
+  MAX_DRAFT_IMAGES,
+  imageLimitMessage,
+  imageTypeMessage,
+  validDraftImage,
+  readDraftImage,
+} from './composerImages'
 import { recentInputs, extendInputs } from './composerHistory'
 import { usePromptLibrary } from './promptLibrary'
 import PasswordChangeForm from './PasswordChangeForm.vue'
@@ -285,13 +291,14 @@ const tagError = ref('')
 const isSavedFilter = computed(() => filter.value === 'archived')
 const showOperations = ref(false),
   showLibrary = ref(false)
-const showQueue = ref(false),
-  showWorkspace = ref(false)
+const showWorkspace = ref(false)
 watch(showLibrary, () => {
   quickActionsRow.value = null
 })
 const filePicker = ref<HTMLInputElement | null>(null)
 const replaceImageIndex = ref<number | null>(null)
+const imageReading = ref(false)
+const imageError = ref('')
 let notificationTarget: string | null = null
 function notificationMessage(event: MessageEvent) {
   if (event.data?.type === 'open-thread' && typeof event.data.threadId === 'string') {
@@ -426,7 +433,6 @@ const shortcutIds = computed<QuickActionId[]>(() => {
   const ids: QuickActionId[] = ['search', 'copyId', 'resume', 'details', 'latest', 'operations']
   if (permitted('manage')) ids.push('pin', 'manageSession')
   if (!selectedCold.value && current.value?.needsAttention && state.value.connected) ids.push('pending')
-  if (state.value.connected && !selectedCold.value && !draftImages.value.length) ids.push('queue')
   return ids
 })
 function executeShortcut(id: QuickActionId, event: MouseEvent) {
@@ -454,9 +460,6 @@ function executeShortcut(id: QuickActionId, event: MouseEvent) {
       break
     case 'pending':
       void openQuick(t.id, event)
-      break
-    case 'queue':
-      showQueue.value = true
       break
     case 'latest':
       goBottom()
@@ -1314,7 +1317,6 @@ function setLoggedOut(redirect = true) {
   if (props.sharedLogin) bindLinkedLocalDevice(null)
   permissions.value = []
   showDevices.value = false
-  showQueue.value = false
   showOperations.value = false
   resetLibrary()
   showWorkspace.value = false
@@ -1784,7 +1786,6 @@ async function refresh(skipState = false) {
       tagEditor.value = null
       tagFilter.value = ''
       closeMenu()
-      showQueue.value = false
       showInfo.value = false
       showShortcuts.value = false
       showSettings.value = settingsBusy.value = false
@@ -2178,51 +2179,64 @@ async function loadOlder() {
     }
   }
 }
-async function addImages(event: Event) {
-  const input = event.target as HTMLInputElement,
-    id = selected.value
-  if (!id) return
-  const epoch = draftGeneration
-  const existing = getImages(id)
-  const replace = replaceImageIndex.value
-  replaceImageIndex.value = null
-  const files = Array.from(input.files ?? [])
-  input.value = ''
-  if (replace === null && files.length + existing.length > 2) error.value = '每条提示词最多附带两张图片。'
-  for (const file of files.slice(0, replace === null ? Math.max(0, 2 - existing.length) : 1)) {
-    if (file.size > 1000000 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-      error.value = '仅支持不超过 1 MB 的 PNG/JPEG/WebP 图片。'
-      continue
+async function attachImages(files: Blob[], replace: number | null = null) {
+  const id = selected.value
+  if (!id || !authenticated.value || !canDraft.value || imageReading.value || sending.value || !files.length)
+    return
+  const generation = draftGeneration
+  const original = [...getImages(id)]
+  const next = [...original]
+  const valid = () =>
+    generation === draftGeneration &&
+    selected.value === id &&
+    authenticated.value &&
+    canDraft.value &&
+    !sending.value &&
+    JSON.stringify(original) === JSON.stringify(getImages(id))
+  const capacity = replace === null ? Math.max(0, MAX_DRAFT_IMAGES - original.length) : 1
+  imageReading.value = true
+  imageError.value = files.length > capacity ? imageLimitMessage : ''
+  try {
+    for (const file of files.slice(0, capacity)) {
+      if (!validDraftImage(file)) {
+        imageError.value = imageTypeMessage
+        continue
+      }
+      const data = await readDraftImage(file)
+      if (!valid()) return
+      if (replace === null) next.push(data)
+      else if (original[replace]) next[replace] = data
     }
-    const data = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(String(reader.result))
-      reader.onerror = reject
-      reader.readAsDataURL(file)
-    }).catch(() => null)
-    if (data && authenticated.value && epoch === draftGeneration && permitted('message')) {
-      const list = getImages(id)
-      if (replace !== null) {
-        if (list[replace] === existing[replace])
-          setImages(
-            id,
-            list.map((img, i) => (i === replace ? data : img)),
-          )
-        else error.value = '附件已变化，请重新选择。'
-      } else if (list.length < 2) setImages(id, [...list, data])
-    } else if (!data && epoch === draftGeneration) error.value = '图片读取失败，请重新选择。'
+    if (valid()) setImages(id, next)
+  } catch (e) {
+    if (valid()) imageError.value = (e as Error).message
+  } finally {
+    imageReading.value = false
   }
 }
+function addImages(event: Event) {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files ?? [])
+  input.value = ''
+  const replace = replaceImageIndex.value
+  replaceImageIndex.value = null
+  void attachImages(files, replace)
+}
 function chooseImage(index: number | null = null) {
+  if (!canDraft.value || imageReading.value || sending.value) return
   replaceImageIndex.value = index
   filePicker.value?.click()
 }
+watch(selected, () => {
+  imageError.value = ''
+})
 function removeImage(index: number) {
-  if (selected.value)
-    setImages(
-      selected.value,
-      getImages(selected.value).filter((_, i) => i !== index),
-    )
+  if (!selected.value || imageReading.value) return
+  imageError.value = ''
+  setImages(
+    selected.value,
+    getImages(selected.value).filter((_, i) => i !== index),
+  )
 }
 async function createdThread(id: string) {
   showWorkspace.value = false
@@ -2244,7 +2258,7 @@ async function send(template?: string) {
   const priorDraft = template ?? draft.value,
     images = template === undefined ? draftImages.value : [],
     epoch = draftGeneration
-  if (!t || !canSend.value || !text || sending.value) return
+  if (!t || !canSend.value || !text || sending.value || imageReading.value) return
   if (Object.values(outgoing.value).reduce((count, items) => count + items.length, 0) >= 100) {
     error.value = '待同步消息过多，请刷新核对。'
     return
@@ -2274,6 +2288,7 @@ async function send(template?: string) {
   outgoing.value[id] = [...(outgoing.value[id] ?? []), row]
   sendingThreads.value.add(id)
   if (template === undefined) {
+    imageError.value = ''
     setDraft(id, '')
     setImages(id, [])
   }
@@ -2553,9 +2568,6 @@ function escapeKey(event: KeyboardEvent) {
   } else if (showSettings.value) {
     closeSettings()
     event.preventDefault()
-  } else if (showQueue.value) {
-    showQueue.value = false
-    event.preventDefault()
   } else if (showAccountProfile.value) {
     showAccountProfile.value = false
     event.preventDefault()
@@ -2685,9 +2697,6 @@ watch([catalogLoading, catalogError, () => state.value.connected], ([loading, fa
     scanFailed.value = false
     scanNotice.value = ''
   }
-})
-watch(selectedCold, (cold) => {
-  if (cold) showQueue.value = false
 })
 watch([() => current.value?.pending[0]?.key, mobileChat], async ([key]) => {
   if (!key || interactionDock.value?.visible || appearance.value.autoInteractionPopup) return
@@ -2857,22 +2866,9 @@ watch(directoryFilter, () => {
   rowMenu.value = null
 })
 
-function copyQueueToDraft(text: string) {
-  if (draft.value.trim() && !window.confirm('替换当前未发送草稿？')) return
-  draft.value = text
-  showQueue.value = false
-}
 function creationOperations() {
   showWorkspace.value = false
   showOperations.value = true
-}
-function queueOperations() {
-  showQueue.value = false
-  showOperations.value = true
-}
-function queuedDone(text: string) {
-  if (draft.value.trim() === text.trim()) draft.value = ''
-  scheduleRefresh()
 }
 </script>
 <template>
@@ -3542,7 +3538,7 @@ function queuedDone(text: string) {
           <AttachmentPreview
             :key="current.id"
             :images="draftImages"
-            :disabled="!canDraft"
+            :disabled="!canDraft || imageReading"
             @remove="removeImage"
             @replace="chooseImage"
           />
@@ -3553,13 +3549,17 @@ function queuedDone(text: string) {
             :multiple="replaceImageIndex === null"
             hidden
             @change="addImages"
-          /><ComposerInput
+          />
+          <p v-if="imageError" class="error" role="alert">{{ imageError }}</p>
+          <ComposerInput
             :key="JSON.stringify([state.epoch, current.id])"
             v-model="draft"
             v-model:templates="templates"
             :template-library="promptScope ? promptLibrary : undefined"
             :disabled="!canDraft"
-            :can-send-template="canSend"
+            :can-send-template="canSend && !imageReading"
+            :can-paste-images="canDraft && !imageReading && !sending"
+            @paste-images="attachImages($event)"
             :input-history="inputHistory"
             :has-older-inputs="!!historyCursor"
             :load-input-history="loadInputHistory"
@@ -3576,7 +3576,7 @@ function queuedDone(text: string) {
                 v-if="permitted('message')"
                 type="button"
                 class="outline attach-button"
-                :disabled="!canDraft || draftImages.length >= 2"
+                :disabled="!canDraft || imageReading || sending || draftImages.length >= 2"
                 @click="chooseImage()"
                 title="添加图片"
                 aria-label="添加图片"
@@ -3584,22 +3584,11 @@ function queuedDone(text: string) {
                 <span class="composer-mark" aria-hidden="true">+</span> 图片
               </button>
             </template>
-            <template #tools>
-              <button
-                type="button"
-                class="outline queue-button"
-                :disabled="!state.connected || draftImages.length > 0"
-                :title="draftImages.length ? '图片请直接发送' : '原生消息队列'"
-                @click="showQueue = true"
-              >
-                队列 <span class="composer-mark" aria-hidden="true">↑</span>
-              </button>
-            </template>
             <template #send>
               <button
                 type="button"
                 class="primary send"
-                :disabled="!canSend || !draft.trim() || sending"
+                :disabled="!canSend || !draft.trim() || sending || imageReading"
                 aria-label="发送"
                 title="发送消息"
                 @click="send()"
@@ -3808,21 +3797,6 @@ function queuedDone(text: string) {
       @records="creationOperations"
       @close="showWorkspace = false"
       @created="createdThread"
-    />
-    <QueuePanel
-      v-if="showQueue && current"
-      :key="current.id"
-      :thread-id="current.id"
-      :connected="state.connected"
-      :can-change="permitted('message')"
-      :idle="current.status === 'idle' && !(current.blockingAttention ?? current.needsAttention)"
-      :needs-attention="current.blockingAttention ?? current.needsAttention"
-      :revision="state.revision"
-      :draft="draft"
-      @close="showQueue = false"
-      @queued="queuedDone"
-      @copy="copyQueueToDraft"
-      @operations="queueOperations"
     />
     <SettingsDialog
       v-if="showSettings"

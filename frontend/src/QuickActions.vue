@@ -45,8 +45,8 @@ onMounted(() => input.value?.focus())
         </div>
         <p class="muted small">
           Tab 选择、Enter 执行所选按钮、Esc
-          关闭。发送消息时，空闲会话开启新轮，运行中的会话继续当前轮；排队等待原生队列，审批必须人工确认。此处不执行
-          Shell 或任意 Codex 命令。
+          关闭。发送消息时，空闲会话开启新轮，运行中的会话继续当前轮；审批必须人工确认。此处不执行 Shell
+          或任意 Codex 命令。
         </p>
       </div>
     </section>
