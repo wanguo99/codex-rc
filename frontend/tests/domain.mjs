@@ -3,7 +3,12 @@ import test from 'node:test'
 import { scopeKey, sessionKey, interactionKey, identityKey, currentScope } from '../src/domain/scope.ts'
 import { availability } from '../src/domain/capabilities.ts'
 import { operationBlocked } from '../src/domain/operation.ts'
-import { lifecycleEligible, lifecyclePermission, lifecycleSubject } from '../src/domain/lifecycle.ts'
+import {
+  lifecycleEligible,
+  lifecyclePermission,
+  lifecycleSubject,
+  deleteBlockMessage,
+} from '../src/domain/lifecycle.ts'
 
 test('same thread and request IDs stay distinct across environments and epochs', () => {
   const east = { target: 'east', epoch: 'first', threadId: 'shared' }
@@ -137,4 +142,21 @@ test('deployment discovery validates versions and legacy Local only from confirm
   replies = { '/api/deployment': new Response('Gateway', { status: 502 }) }
   await assert.rejects(discoverDeployment(signal), (e) => !(e instanceof DeploymentIncompatible))
   mock.mock.restore()
+})
+
+test('delete blocker distinguishes verified active references from unknown count and inactive dependencies', () => {
+  assert.match(
+    deleteBlockMessage({ reason: 'active_references', activeReferenceCount: 2 }),
+    /其他地方使用.*2 个/,
+  )
+  assert.match(
+    deleteBlockMessage({ reason: 'occupied_elsewhere', activeReferenceCount: null }),
+    /其他地方使用/,
+  )
+  assert.doesNotMatch(
+    deleteBlockMessage({ reason: 'occupied_elsewhere', activeReferenceCount: null }),
+    /0 个/,
+  )
+  assert.match(deleteBlockMessage({ reason: 'attached_dependency', activeReferenceCount: 0 }), /关联会话依赖/)
+  assert.equal(deleteBlockMessage(undefined), undefined)
 })

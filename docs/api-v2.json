@@ -279,6 +279,16 @@
       },
       "BatchResultItem": {
         "properties": {
+          "deleteBlock": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeleteBlockView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "operationId": {
             "title": "Operationid",
             "type": "string"
@@ -1037,6 +1047,39 @@
           "operationId"
         ],
         "title": "DedicatedConnect",
+        "type": "object"
+      },
+      "DeleteBlockView": {
+        "properties": {
+          "activeReferenceCount": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activereferencecount"
+          },
+          "reason": {
+            "enum": [
+              "active_references",
+              "occupied_elsewhere",
+              "attached_dependency",
+              "fork_dependency",
+              "unverifiable"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "activeReferenceCount"
+        ],
+        "title": "DeleteBlockView",
         "type": "object"
       },
       "DeleteBody": {
@@ -2459,6 +2502,16 @@
             ],
             "title": "Action",
             "type": "string"
+          },
+          "deleteBlock": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeleteBlockView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "operationId": {
             "title": "Operationid",

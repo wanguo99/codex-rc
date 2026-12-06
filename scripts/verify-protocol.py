@@ -55,7 +55,14 @@ FIELDS = {
     "ThreadSettingsUpdateParams": {"threadId", "model", "effort", "serviceTier", "permissions"},
     "PermissionProfileListParams": {"cwd", "limit", "cursor"},
     "ThreadDeleteParams": {"threadId"},
-    "ThreadListParams": {"currentAccountOnly", "includedThreadIds", "archived", "ancestorThreadId", "cwd"},
+    "ThreadListParams": {
+        "currentAccountOnly",
+        "includedThreadIds",
+        "archived",
+        "ancestorThreadId",
+        "attachedToThreadId",
+        "cwd",
+    },
     "FsGetMetadataParams": {"path"},
     "FsGetMetadataResponse": {"isDirectory", "isFile", "isSymlink"},
     "ThreadItemsReadParams": {"threadId", "turnId", "itemIds"},
@@ -90,6 +97,11 @@ def main():
         schema = json.loads((args.schema / "v2" / f"{name}.json").read_text())
         if fields - set(schema.get("properties", {})):
             raise SystemExit("Incompatible schema: " + name)
+    thread = json.loads((args.schema / "v2/ThreadReadResponse.json").read_text())["definitions"]["Thread"][
+        "properties"
+    ]
+    if not {"parentThreadId", "attachedToThreadId", "forkedFromId", "status"} <= thread.keys():
+        raise SystemExit("Incompatible thread relationship metadata")
     entry = json.loads((args.schema / "v2/ThreadItemsListResponse.json").read_text())["definitions"][
         "ThreadItemEntry"
     ]["properties"]

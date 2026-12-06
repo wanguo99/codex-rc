@@ -36,6 +36,7 @@ class FakeWire:
         self.has_workspace_routing = True
         self.pause_catalog = None
         self.created = {}
+        self.relationships = {}
         self.archived = set()
         self.unloaded = set()
         self.deleted = set()
@@ -82,9 +83,20 @@ class FakeWire:
                 else []
             )
             if params.get("ancestorThreadId"):
-                rows = []
-            if bool(params.get("archived")) != (T in self.archived):
-                rows = []
+                rows = [
+                    r
+                    for r in self.relationships.values()
+                    if r.get("parentThreadId") == params["ancestorThreadId"]
+                ]
+            elif params.get("attachedToThreadId"):
+                rows = [
+                    r
+                    for r in self.relationships.values()
+                    if r.get("attachedToThreadId") == params["attachedToThreadId"]
+                ]
+            elif "includedThreadIds" in params:
+                rows.extend(r for r in self.relationships.values() if r["id"] in ids)
+            rows = [r for r in rows if bool(params.get("archived")) == (r["id"] in self.archived)]
             if params.get("cwd"):
                 rows = [row for row in rows if row["cwd"] == params["cwd"]]
             data = {
@@ -95,7 +107,9 @@ class FakeWire:
             }
         elif method == "thread/read":
             ident = params["threadId"]
-            if ident in self.created:
+            if ident in self.relationships:
+                meta = self.relationships[ident]
+            elif ident in self.created:
                 meta = self.created[ident]
             else:
                 assert ident == T and T not in self.deleted
@@ -164,7 +178,7 @@ class FakeWire:
             data = {
                 "data": [
                     ident
-                    for ident in [T, *self.created]
+                    for ident in [T, *self.created, *self.relationships]
                     if ident not in self.archived and ident not in self.deleted and ident not in self.unloaded
                 ]
             }
@@ -999,6 +1013,83 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
             [params for method, params in wire.calls if method == "thread/delete"], [{"threadId": T}]
         )
         self.assertFalse(any(method == "thread/delete" for method, _ in self.wires["beta"].calls))
+
+    async def test_delete_preflight_counts_related_live_references_only(self):
+        target = self.ids[0]
+        wire = self.wires["alpha"]
+        base = f"/api/v2/targets/{target}"
+        epoch = self.runtime.active[target].manager.epoch
+        child, fork, unrelated, attached = (str(uuid4()) for _ in range(4))
+        wire.relationships = {
+            child: dict(metadata(child, {"type": "active"}), parentThreadId=T),
+            fork: dict(metadata(fork, {"type": "idle"}), forkedFromId=T),
+            unrelated: metadata(unrelated, {"type": "active"}),
+            attached: dict(metadata(attached, {"type": "notLoaded"}), attachedToThreadId=T),
+        }
+        wire.archived.add(attached)
+        wire.unloaded.add(attached)
+
+        def attempt():
+            return {"connectionEpoch": epoch, "operationId": str(uuid4()), "confirmId": T}
+
+        payload = attempt()
+        result = (await self.a.request("DELETE", base + "/threads/" + T, json=payload)).json()
+        self.assertEqual(result["state"], "rejected")
+        self.assertEqual(result["deleteBlock"], {"reason": "active_references", "activeReferenceCount": 2})
+        self.assertNotIn(child, json.dumps(result))
+        self.assertNotIn(fork, json.dumps(result))
+        self.assertEqual(
+            (await self.a.request("DELETE", base + "/threads/" + T, json=payload)).json(), result
+        )
+        self.assertFalse(any(m == "thread/delete" for m, _ in wire.calls))
+        self.assertFalse(any(m == "turn/interrupt" for m, _ in wire.calls))
+
+        # Both live references are released, but an archived attached thread
+        # remains a durable dependency even with zero active references.
+        wire.relationships[child]["status"] = {"type": "notLoaded"}
+        wire.relationships[fork]["status"] = {"type": "notLoaded"}
+        wire.unloaded.update({child, fork})
+        result = (await self.a.request("DELETE", base + "/threads/" + T, json=attempt())).json()
+        self.assertEqual(result["deleteBlock"], {"reason": "attached_dependency", "activeReferenceCount": 0})
+        self.assertFalse(any(m == "thread/delete" for m, _ in wire.calls))
+
+        # The count is recomputed for every explicit attempt. A native external
+        # writer can still deny deletion even when the observable count is zero.
+        wire.relationships.pop(attached)
+        wire.fail_delete = {"code": -32600, "message": f"thread {child} already has an active writer"}
+        result = (await self.a.request("DELETE", base + "/threads/" + T, json=attempt())).json()
+        self.assertEqual(result["state"], "rejected")
+        self.assertEqual(
+            result["deleteBlock"], {"reason": "occupied_elsewhere", "activeReferenceCount": None}
+        )
+        self.assertEqual(sum(m == "thread/delete" for m, _ in wire.calls), 1)
+        wire.fail_delete = False
+        # Simulation only: zero observable references, native confirmation.
+        result = (await self.a.request("DELETE", base + "/threads/" + T, json=attempt())).json()
+        self.assertEqual(result["state"], "confirmed")
+        self.assertIn(T, wire.deleted)
+        self.assertFalse(any(m == "thread/delete" for m, _ in self.wires["beta"].calls))
+
+    async def test_batch_delete_reports_occupancy_without_submitting_native_delete(self):
+        target = self.ids[0]
+        wire = self.wires["alpha"]
+        epoch = self.runtime.active[target].manager.epoch
+        child = str(uuid4())
+        wire.relationships[child] = dict(metadata(child, {"type": "idle"}), parentThreadId=T)
+        response = await self.a.post(
+            f"/api/v2/targets/{target}/batch",
+            json={
+                "connectionEpoch": epoch,
+                "action": "delete",
+                "confirmed": True,
+                "items": [{"threadId": T, "operationId": str(uuid4())}],
+            },
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        item = response.json()["items"][0]
+        self.assertEqual(item["state"], "rejected")
+        self.assertEqual(item["deleteBlock"], {"reason": "active_references", "activeReferenceCount": 1})
+        self.assertFalse(any(m == "thread/delete" for m, _ in wire.calls))
 
     async def test_native_delete_refusals_are_rejected_without_unknown_block(self):
         target = self.ids[0]

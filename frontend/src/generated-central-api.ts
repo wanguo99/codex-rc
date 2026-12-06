@@ -1504,6 +1504,7 @@ export interface components {
     }
     /** BatchResultItem */
     BatchResultItem: {
+      deleteBlock?: components['schemas']['DeleteBlockView'] | null
       /** Operationid */
       operationId: string
       /**
@@ -1790,6 +1791,21 @@ export interface components {
       operationId: string
       /** Revision */
       revision: number
+    }
+    /** DeleteBlockView */
+    DeleteBlockView: {
+      /** Activereferencecount */
+      activeReferenceCount: number | null
+      /**
+       * Reason
+       * @enum {string}
+       */
+      reason:
+        | 'active_references'
+        | 'occupied_elsewhere'
+        | 'attached_dependency'
+        | 'fork_dependency'
+        | 'unverifiable'
     }
     /** DeleteBody */
     DeleteBody: {
@@ -2291,6 +2307,7 @@ export interface components {
         | 'queue_delete'
         | 'queue_reorder'
         | 'queue_start'
+      deleteBlock?: components['schemas']['DeleteBlockView'] | null
       /** Operationid */
       operationId: string
       /** Reviewed */

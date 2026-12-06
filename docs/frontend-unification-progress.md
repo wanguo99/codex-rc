@@ -435,3 +435,9 @@ Central 的成功密码登录、成功改密后新建 Web 会话触发一次服�
 线上只读操作账本核对：最近 24 小时的删除记录中 18 条已确认、3 条未知，未知记录均在 0.2 秒内结束，旧版没有记录可识别的原生失败原因，不能追溯为成功或拒绝。核对 [Codex 0.174.0 删除执行](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/app-server/src/request_processors/thread_delete.rs)、[本机存储前置条件](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/thread-store/src/local/delete_thread.rs)、[写入占用拒绝](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/rollout/src/writer_lock.rs)、[内部工作线程所有权](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/core/src/thread_manager.rs)：区分可确定的历史未删除与可能部分执行的错误。Central 仅对严格识别的原生删除前置条件拒绝及标准方法/参数错误记录 rejected，未知 -32600、内部异常、超时和断线仍保持 unknown；不回传原始上游错误或依赖 ID。没有自动删除、重放或解除历史未决记录。会话更多菜单增加精确会话的操作记录入口，已在原终端核对后才允许人工解除。专项模拟验证明确拒绝、记录重放幂等、不明错误防重及跨环境范围。
 
 - `fa0ffa6` 已提交推送、两次 283 项完整 Python 回归、7 项前端领域测试、Chromium 合成工作台回归（含会话菜单直达原操作记录）、Ruff、Prettier、HTTP 契约兼容、TypeScript 与生产构建通过。核验私有回退备份及配置，完成 7002 独立构建切换。回环、LAN、FRP 的可信 HTTPS readiness、首页版本和匿名 HTTP 401/WSS 403 均通过；FRPC PID 不变。仅模拟永久删除验收，没有删除真实会话或改写既有未知操作记录。
+
+### 删除前活跃引用核对（2026-12-06）
+
+用户要求存在其他会话占用时拒绝删除，并以活跃引用数为后端判据。实际 Codex CLI 0.174.0 的实验性生成 schema 已核对 `thread/list.attachedToThreadId` 及 Thread 的 `parentThreadId/attachedToThreadId/forkedFromId/status`；没有独立的全进程 writer-lock 或其他客户端订阅计数读取方法。复用单目标生命周期与锁，在原有删除确认后、原生删除发送前实时读取当前账号及目标状态、派生关系、隐藏持久附属关系、已加载关联及分支关系，按 ID 去重计算活跃引用，非零直接拒绝；不将无关运行中会话、单纯网页打开、RC 自己订阅计入。超出当前账号核验、状态/分页无法证明时安全拒绝；未加载附属关系即使活跃数为 0 仍阻止删除，其他进程实际持有写入锁及真实历史依赖由原生原子前置条件兜底。
+
+Central 单项/批量可选 `deleteBlock` 只返回固定原因和已核验活跃引用数量（未知为 null），不附带关联 ID 或路径。诊断快照仅保留有界内存供同操作 ID 查证，持久操作账本的 rejected/unknown 语义、数据库 v20 保持不变。非零引用、零引用但附属依赖、外进程写入锁及未知错误均独立测试；只做模拟删除。

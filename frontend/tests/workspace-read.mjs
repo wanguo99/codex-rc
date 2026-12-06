@@ -611,7 +611,9 @@ try {
         versions.west.revision++
         json = { targetId: target, epoch: epochOf(target), items }
       } else if (
-        /\/threads\/(?:created-\d+|batch-[a-z]+)(?:\/(rename|archive|unarchive))?$/.test(path) &&
+        /\/threads\/(?:created-\d+|batch-[a-z]+|delete-blocked)(?:\/(rename|archive|unarchive))?$/.test(
+          path,
+        ) &&
         req.method() !== 'GET'
       ) {
         const target = mode === 'local' ? 'local' : path.split('/')[4]
@@ -624,6 +626,22 @@ try {
         assert.equal(body.connectionEpoch, epochOf(target))
         assert.ok(body.operationId)
         lifecycleWrites.push({ path, body, action, target })
+        if (id === 'delete-blocked') {
+          assert.equal(action, 'delete')
+          assert.equal(body.confirmId, id)
+          const result = {
+            targetId: target,
+            threadId: id,
+            operationId: body.operationId,
+            action,
+            state: 'rejected',
+            reviewed: false,
+            deleteBlock: { reason: 'active_references', activeReferenceCount: 2 },
+          }
+          commandRecords.push(result)
+          await route.fulfill({ json: result })
+          return
+        }
         if (id === 'batch-rejected') {
           await route.fulfill({ status: 422, json: { detail: 'Fixture rejection' } })
           return
@@ -2391,6 +2409,21 @@ try {
     await modelOptions.click()
     await page.getByRole('dialog', { name: '模型与权限设置' }).waitFor()
     await page.getByRole('button', { name: '关闭模型与权限设置', exact: true }).click()
+    created.push({ target: 'west', thread: row('delete-blocked', '占用测试会话') })
+    versions.west.revision++
+    publish()
+    await managementButton('占用测试会话').click()
+    await menu.getByRole('button', { name: '永久删除', exact: true }).click()
+    const occupiedDelete = page.getByRole('dialog', { name: '永久删除会话', exact: true })
+    await occupiedDelete.getByRole('button', { name: '确认删除', exact: true }).click()
+    await occupiedDelete
+      .getByText('该会话仍在其他地方使用，暂不能删除。已核验活跃引用：2 个。', { exact: true })
+      .waitFor()
+    assert.equal(lifecycleWrites.length, 12)
+    await occupiedDelete.getByRole('button', { name: '取消', exact: true }).click()
+    assert.equal(await menu.getByText('操作结果待核对', { exact: true }).count(), 0)
+    await menu.getByTitle('关闭会话管理').click()
+    await managementButton('占用测试会话').waitFor()
     await accountMenu.click()
     await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()

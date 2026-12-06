@@ -29,6 +29,7 @@ import {
   type LifecycleBatchResult,
   type LifecycleCommand,
   type LifecycleRecord,
+  deleteBlockMessage,
   type LifecycleSubject,
 } from '../domain/lifecycle'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
@@ -54,6 +55,7 @@ function lifecycleRecord(
     state: parseOperationState(value.state),
     reviewed: value.reviewed,
     resourceId: value.threadId ?? undefined,
+    message: value.state === 'rejected' ? deleteBlockMessage(value.deleteBlock) : undefined,
   }
 }
 function preferenceSnapshot(value: Schema<'PreferenceView'>): PreferenceSnapshot {
@@ -398,6 +400,7 @@ export class CentralAdapter implements WorkspaceAdapter {
       threadId: item.threadId,
       id: items[index].operationId,
       state: item.state === 'skipped' ? item.state : parseOperationState(item.state),
+      message: item.state === 'rejected' ? deleteBlockMessage(item.deleteBlock) : undefined,
     }))
   }
   async readTranscript(

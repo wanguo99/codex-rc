@@ -20,7 +20,7 @@ from typing import Annotated
 from ..domain import StaleScope, Conflict, ThreadState
 from ..attachments import image_inputs
 from ..rpc import RpcError
-from ..lifecycle import Lifecycle
+from ..lifecycle import Lifecycle, DeleteBlocked
 from ..workspaces import Workspaces
 from ..schemas import ThreadSummary
 from .schemas import StrictBody
@@ -107,6 +107,13 @@ class QueueStartBody(QueueBody):
     itemId: str = Field(min_length=1, max_length=128)
 
 
+class DeleteBlockView(BaseModel):
+    reason: Literal[
+        "active_references", "occupied_elsewhere", "attached_dependency", "fork_dependency", "unverifiable"
+    ]
+    activeReferenceCount: int | None = Field(ge=0)
+
+
 class OperationView(BaseModel):
     targetId: str
     threadId: str | None
@@ -132,6 +139,7 @@ class OperationView(BaseModel):
     state: Literal["submitting", "awaiting_confirmation", "confirmed", "rejected", "unknown"]
     updatedAt: float
     reviewed: bool
+    deleteBlock: DeleteBlockView | None = None
 
 
 class OperationList(BaseModel):
@@ -159,6 +167,7 @@ class BatchResultItem(BaseModel):
     threadId: str
     operationId: str
     state: Literal["confirmed", "rejected", "unknown", "submitting", "awaiting_confirmation", "skipped"]
+    deleteBlock: DeleteBlockView | None = None
 
 
 class BatchResult(BaseModel):
@@ -213,6 +222,9 @@ class CentralOperations:
         self.registry = registry
         self.repo = registry.repo
         self.key = key
+        # A bounded-lived diagnostic snapshot, not an authoritative live
+        # reference count or a durable operation state. Never used to authorize.
+        self.delete_diagnostics = {}
         # A previous process might have exited after delivery but before recording
         # the result. Never repeat an unfinished operation after restart.
         with self.repo.db(write=True) as db:
@@ -221,9 +233,8 @@ class CentralOperations:
                 (time(),),
             )
 
-    @staticmethod
-    def view(row, *, restricted=False):
-        return {
+    def view(self, row, *, restricted=False):
+        result = {
             "targetId": row["target_id"],
             "threadId": None if restricted else row["thread_id"] or None,
             "operationId": row["operation_id"],
@@ -232,6 +243,9 @@ class CentralOperations:
             "updatedAt": row["updated_at"],
             "reviewed": row["reviewed_at"] is not None,
         }
+        if not restricted and row["action"] == "delete" and row["state"] == "rejected":
+            result["deleteBlock"] = self.delete_diagnostics.get((row["target_id"], row["operation_id"]))
+        return result
 
     def begin(self, owner, target, thread, action, body, authorize, scope, request_key=None):
         operation = str(body.operationId)
@@ -332,7 +346,7 @@ class CentralOperations:
             )
             return None
 
-    def finish(self, target, operation, state, created_thread=None):
+    def finish(self, target, operation, state, created_thread=None, *, delete_block=None):
         with self.repo.db(write=True) as db:
             if created_thread and state == "confirmed":
                 db.execute(
@@ -341,10 +355,14 @@ class CentralOperations:
                     (state, time(), created_thread, target, operation),
                 )
             else:
-                db.execute(
+                changed = db.execute(
                     "UPDATE central_operations SET state=?,updated_at=? WHERE target_id=? AND operation_id=? AND state='submitting'",
                     (state, time(), target, operation),
-                )
+                ).rowcount
+                if changed and state == "rejected" and delete_block:
+                    self.delete_diagnostics[(target, operation)] = delete_block
+                    while len(self.delete_diagnostics) > 1000:
+                        self.delete_diagnostics.pop(next(iter(self.delete_diagnostics)))
 
     def confirmed_interaction(self, target, operation):
         with self.repo.db(write=True) as db:
@@ -530,6 +548,7 @@ def install_control_routes(app, connections, require, key):
 
         state = "rejected"
         created_thread = None
+        delete_block = None
         try:
             authorize()
             manager = entry.manager
@@ -625,6 +644,10 @@ def install_control_routes(app, connections, require, key):
         except asyncio.CancelledError:
             state = "unknown" if sent else "rejected"
             raise
+        except DeleteBlocked as exc:
+            state = "unknown" if sent else "rejected"
+            if action == "delete" and not sent:
+                delete_block = exc.view()
         except RpcError as exc:
             # Only known native pre-delete refusals prove no history was
             # deleted. Generic server errors, including unrecognized -32600,
@@ -635,19 +658,33 @@ def install_control_routes(app, connections, require, key):
                 and (exc.reason in DELETE_REFUSALS or exc.code in {-32601, -32602})
             ):
                 state = "rejected"
+                reason = {
+                    "thread_writer_active": "occupied_elsewhere",
+                    "thread_worker_owned": "occupied_elsewhere",
+                    "thread_attached_dependency": "attached_dependency",
+                    "thread_fork_dependency": "fork_dependency",
+                }.get(exc.reason)
+                if reason:
+                    # Native writer lock / dependency checks prove refusal but
+                    # cannot supply a complete count across other processes.
+                    delete_block = DeleteBlocked(reason).view()
                 log.info(
                     "Native delete refused (%s)",
                     exc.reason if exc.reason in DELETE_REFUSALS else "unsupported_or_invalid_method",
                 )
             else:
                 state = "unknown" if sent else "rejected"
+                if action == "delete" and not sent:
+                    delete_block = DeleteBlocked("unverifiable").view()
         except (Conflict, KeyError, PermissionError, ConnectionError, TimeoutError):
             state = "unknown" if sent else "rejected"
+            if action == "delete" and not sent:
+                delete_block = DeleteBlocked("unverifiable").view()
         except Exception:
             # A malformed or lost response after transmission has unknown outcome.
             state = "unknown" if sent else "rejected"
         finally:
-            journal.finish(target, operation, state, created_thread)
+            journal.finish(target, operation, state, created_thread, delete_block=delete_block)
         return journal.record(owner, target, operation, await operation_scope(owner, target))
 
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/control", response_model=ControlView)
@@ -839,6 +876,7 @@ def install_control_routes(app, connections, require, key):
         stop = False
         deadline = monotonic() + 45
         for item in body.items:
+            delete_block = None
             if stop or monotonic() > deadline:
                 state = "skipped"
             else:
@@ -856,6 +894,7 @@ def install_control_routes(app, connections, require, key):
                     )
                     result = await execute(owner, target_id, item.threadId, body.action, op_body)
                     state = result["state"]
+                    delete_block = result.get("deleteBlock")
                     if state in {"unknown", "submitting", "awaiting_confirmation"}:
                         stop = True
                 except Conflict:
@@ -866,7 +905,14 @@ def install_control_routes(app, connections, require, key):
                     # A 409 may represent an unreviewed prior operation.
                     # Stop instead of proceeding after an uncertain conflict.
                     state, stop = "rejected", True
-            results.append({"threadId": item.threadId, "operationId": str(item.operationId), "state": state})
+            results.append(
+                {
+                    "threadId": item.threadId,
+                    "operationId": str(item.operationId),
+                    "state": state,
+                    "deleteBlock": delete_block,
+                }
+            )
         if connections.reader(owner, target_id) is not entry or entry.manager.epoch != body.connectionEpoch:
             raise StaleScope("环境或账户已变化，请按原操作 ID 核对结果。")
         return {"targetId": target_id, "epoch": body.connectionEpoch, "items": results}

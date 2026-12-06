@@ -19,7 +19,25 @@ export type LifecycleCommand =
   | { kind: 'delete'; scope: SessionRef; archived: boolean; confirmId: string }
 
 export type LifecycleSubject = { target: string; threadId: string | null }
-export type LifecycleRecord = CommandRecord & { resourceId?: string }
+export type LifecycleRecord = CommandRecord & { resourceId?: string; message?: string }
+
+export function deleteBlockMessage(
+  block: { reason: string; activeReferenceCount: number | null } | null | undefined,
+) {
+  if (!block) return undefined
+  const messages: Record<string, string> = {
+    active_references: '该会话仍在其他地方使用，暂不能删除。',
+    occupied_elsewhere: '该会话或其关联会话正被其他地方使用，暂不能删除。',
+    attached_dependency: '该会话仍有其他关联会话依赖，暂不能删除。',
+    fork_dependency: '该会话历史仍被其他分支会话使用，暂不能删除。',
+    unverifiable: '无法完整核对会话占用状态，暂不能删除。',
+  }
+  const message = Object.hasOwn(messages, block.reason) ? messages[block.reason] : messages.unverifiable
+  const count = block.activeReferenceCount
+  return count !== null && Number.isSafeInteger(count) && count > 0
+    ? message + '已核验活跃引用：' + count + ' 个。'
+    : message
+}
 export type LifecycleBatchItem = { threadId: string; operationId: string; archived: boolean }
 export type LifecycleBatchResult = {
   threadId: string
