@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 export type RailAction = 'sessions' | 'create' | 'connections' | 'devices' | 'users' | 'settings'
+export type RailConnectionState = 'online' | 'reconnecting' | 'offline'
 const props = defineProps<{
   expanded: boolean
   drawer: boolean
@@ -16,6 +19,11 @@ const props = defineProps<{
   activePanel?: 'settings' | 'connections' | 'users'
 }>()
 const emit = defineEmits<{ toggle: []; action: [RailAction] }>()
+defineSlots<{ account(props: { connectionState: RailConnectionState }): unknown }>()
+const connectionState = computed<RailConnectionState>(() =>
+  props.recovering ? 'reconnecting' : props.connected ? 'online' : 'offline',
+)
+
 const primary = [
   { id: 'sessions', label: '会话' },
   { id: 'connections', label: '连接管理' },
@@ -144,21 +152,9 @@ function selected(id: (typeof primary)[number]['id']) {
         <span v-if="expanded" class="rail-label">设备</span>
       </button>
     </nav>
-    <div
-      class="rail-connection"
-      role="status"
-      :aria-label="recovering ? '后台自动重连中' : connected ? '后台已连接' : '后台断开'"
-      :title="recovering ? '后台自动重连中' : connected ? '后台已连接' : '后台断开'"
-    >
-      <span class="rail-dot" :class="{ connected, recovering }"></span
-      ><span v-if="expanded">{{
-        recovering ? '后台自动重连中' : connected ? '后台已连接' : '后台断开'
-      }}</span>
-    </div>
     <p v-if="drawer && restricted" class="rail-notice">测试范围</p>
     <p v-if="drawer && preferenceNotice" class="rail-notice">{{ preferenceNotice }}</p>
     <div class="rail-footer">
-      <slot name="account" />
       <button
         class="rail-toggle"
         type="button"
@@ -178,6 +174,19 @@ function selected(id: (typeof primary)[number]['id']) {
         </svg>
         <span v-if="expanded" class="rail-label">{{ expanded ? '收起侧栏' : '展开侧栏' }}</span>
       </button>
+      <slot name="account" :connection-state="connectionState">
+        <div
+          class="rail-connection"
+          role="status"
+          :aria-label="recovering ? '后台自动重连中' : connected ? '后台已连接' : '后台断开'"
+          :title="recovering ? '后台自动重连中' : connected ? '后台已连接' : '后台断开'"
+        >
+          <span class="rail-dot" :class="{ connected, recovering }"></span
+          ><span v-if="expanded">{{
+            recovering ? '后台自动重连中' : connected ? '后台已连接' : '后台断开'
+          }}</span>
+        </div>
+      </slot>
     </div>
   </aside>
 </template>

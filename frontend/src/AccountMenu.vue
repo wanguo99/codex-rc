@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import type { RailConnectionState } from './ToolRail.vue'
 
 const props = defineProps<{
   name: string
@@ -7,6 +8,7 @@ const props = defineProps<{
   variant: 'rail' | 'header'
   expanded?: boolean
   disabled?: boolean
+  connectionState?: RailConnectionState
   switchMode?: 'local' | 'central'
 }>()
 const emit = defineEmits<{ profile: []; logout: [] }>()
@@ -15,6 +17,16 @@ const popup = ref<HTMLElement | null>(null)
 const open = ref(false)
 const position = ref({ left: 0, top: 0, width: 260, maxHeight: 300 })
 const id = useId()
+const statusLabel = computed(() =>
+  props.connectionState === 'online'
+    ? '后台已连接'
+    : props.connectionState === 'reconnecting'
+      ? '后台自动重连中'
+      : props.connectionState === 'offline'
+        ? '后台断开'
+        : '',
+)
+const statusId = id + '-connection'
 const avatar = computed(() => Array.from(props.name.trim())[0]?.toLocaleUpperCase() || '·')
 const menuItems = () =>
   Array.from(popup.value?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])
@@ -120,7 +132,8 @@ onBeforeUnmount(() => {
     class="account-trigger"
     :class="['account-trigger-' + variant, { 'account-expanded': expanded }]"
     aria-label="用户账户菜单"
-    :title="name + ' · 用户账户'"
+    :title="name + ' · 用户账户' + (statusLabel ? ' · ' + statusLabel : '')"
+    :aria-describedby="statusLabel ? statusId : undefined"
     aria-haspopup="menu"
     :aria-expanded="open"
     :aria-controls="open ? id : undefined"
@@ -128,9 +141,20 @@ onBeforeUnmount(() => {
     @click="toggle"
     @keydown.esc.stop="close(true)"
   >
-    <span class="account-avatar" aria-hidden="true">{{ avatar }}</span>
+    <span class="account-avatar" aria-hidden="true">
+      {{ avatar }}
+      <span
+        v-if="connectionState"
+        class="avatar-status account-connection-dot"
+        :class="{ running: connectionState === 'online', reconnecting: connectionState === 'reconnecting' }"
+        :data-state="connectionState"
+      ></span>
+    </span>
     <span v-if="expanded" class="account-trigger-name">{{ name }}</span>
   </button>
+  <span v-if="statusLabel" :id="statusId" class="account-connection-text" role="status">{{
+    statusLabel
+  }}</span>
   <Teleport to="body">
     <div
       v-if="open"
@@ -232,7 +256,23 @@ onBeforeUnmount(() => {
   color: var(--chat-link);
   font-weight: 700;
   font-size: 15px;
+  position: relative;
 }
+.account-connection-dot {
+  border-color: var(--rail);
+}
+.account-connection-dot.reconnecting {
+  background: #e6b353;
+}
+.account-connection-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .account-trigger-rail .account-avatar {
   background: #426184;
   color: #fff;

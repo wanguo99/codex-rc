@@ -1501,9 +1501,18 @@ try {
   assert.equal(await rail.getByRole('button', { name: '操作记录', exact: true }).count(), 0)
   assert.ok(
     await rail.evaluate((el) => {
-      const avatar = el.querySelector('.account-trigger').getBoundingClientRect()
+      const account = el.querySelector('.account-trigger').getBoundingClientRect()
       const toggle = el.querySelector('.rail-toggle').getBoundingClientRect()
-      return avatar.bottom <= toggle.top + 1 && toggle.bottom > el.getBoundingClientRect().bottom - 40
+      const avatar = el.querySelector('.account-trigger .account-avatar').getBoundingClientRect()
+      const status = el.querySelector('.account-connection-dot').getBoundingClientRect()
+      return (
+        toggle.bottom <= account.top + 1 &&
+        account.bottom > el.getBoundingClientRect().bottom - 40 &&
+        Math.abs(status.right - avatar.right) <= 2 &&
+        Math.abs(status.bottom - avatar.bottom) <= 2 &&
+        status.width === 12 &&
+        !el.querySelector('.rail-connection')
+      )
     }),
   )
   const accountTrigger = rail.getByRole('button', { name: '用户账户菜单' })

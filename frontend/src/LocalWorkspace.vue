@@ -2903,11 +2903,12 @@ function queuedDone(text: string) {
         @toggle="toggleRail"
         @action="railAction"
       >
-        <template #account>
+        <template #account="{ connectionState }">
           <AccountMenu
             :name="accountName"
             :role-label="accountRole"
             variant="rail"
+            :connection-state="connectionState"
             :expanded="isMobile ? mobileRailOpen : appearance.railExpanded"
             :switch-mode="combined ? 'central' : undefined"
             @profile="openAccountProfile"

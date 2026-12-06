@@ -1399,10 +1399,35 @@ try {
     const accountMenu = page.getByRole('button', { name: '用户账户菜单', exact: true })
     const profile = page.getByRole('dialog', { name: '用户资料', exact: true })
     const rail = page.getByLabel('工作台工具', { exact: true })
+    async function assertRailFooter(sidebar) {
+      await sidebar.locator('.account-connection-dot[data-state="online"]').waitFor()
+      assert.match(
+        await sidebar.getByRole('button', { name: '用户账户菜单', exact: true }).getAttribute('title'),
+        /后台已连接/,
+      )
+      assert.ok(
+        await sidebar.evaluate((el) => {
+          const toggle = el.querySelector('.rail-toggle').getBoundingClientRect()
+          const account = el.querySelector('.account-trigger').getBoundingClientRect()
+          const avatar = el.querySelector('.account-trigger .account-avatar').getBoundingClientRect()
+          const status = el.querySelector('.account-connection-dot').getBoundingClientRect()
+          return (
+            toggle.bottom <= account.top + 1 &&
+            account.bottom > el.getBoundingClientRect().bottom - 40 &&
+            Math.abs(status.right - avatar.right) <= 2 &&
+            Math.abs(status.bottom - avatar.bottom) <= 2 &&
+            status.width === 12 &&
+            !el.querySelector('.rail-connection')
+          )
+        }),
+      )
+    }
+    await assertRailFooter(rail)
     const connections = rail
       .getByRole('navigation', { name: '会话导航', exact: true })
       .getByRole('button', { name: '连接管理', exact: true })
     await rail.getByRole('button', { name: '展开侧栏', exact: true }).click()
+    await assertRailFooter(rail)
     assert.equal(await connections.count(), 1)
     assert.equal(await page.getByRole('button', { name: '连接管理', exact: true }).count(), 1)
     assert.equal(await rail.getByRole('button', { name: '待处理会话', exact: true }).count(), 0)
@@ -1511,6 +1536,7 @@ try {
     assert.equal(await page.locator('.list-header').getByRole('button', { name: '连接管理' }).count(), 0)
     await page.getByRole('button', { name: '展开导航侧栏' }).click()
     const mobileRail = page.getByRole('dialog', { name: '导航侧栏' })
+    await assertRailFooter(mobileRail)
     assert.equal(await mobileRail.getByRole('button', { name: '操作记录', exact: true }).count(), 0)
     await mobileRail.getByRole('button', { name: '连接管理', exact: true }).click()
     const mobileConnections = page.getByRole('dialog', { name: '连接管理', exact: true })
@@ -2469,8 +2495,10 @@ try {
     publish()
     const recovery = page.getByText('连接异常，正在自动重连…', { exact: true })
     await recovery.waitFor()
+    await rail.locator('.account-connection-dot[data-state="reconnecting"]').waitFor()
     interruptRead = false
     await recovery.waitFor({ state: 'detached' })
+    await rail.locator('.account-connection-dot[data-state="online"]').waitFor()
     await page.getByRole('button', { name: '关闭批量管理', exact: true }).click()
     a2.attached = a2.canSend = false
     await sessionRow('辅助项目').locator('.thread-row').click()
@@ -2535,6 +2563,7 @@ try {
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
     if (mode === 'central') {
       await page.getByText('尚未登记运行环境', { exact: true }).waitFor()
+      await rail.locator('.account-connection-dot[data-state="offline"]').waitFor()
       assert.equal(await page.locator('.thread-entry').count(), 0)
     } else {
       await page.getByRole('button', { name: '编辑标签 项目 A', exact: true }).waitFor()

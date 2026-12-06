@@ -295,13 +295,14 @@ onBeforeUnmount(() => {
     @users="toggleUsers"
     @close-connections="closeCentralTools"
   >
-    <template #account="{ variant, expanded }">
+    <template #account="{ variant, expanded, connectionState }">
       <AccountMenu
         v-if="account"
         :name="account.name"
         :role-label="account.roleLabel"
         :variant="variant"
         :expanded="expanded"
+        :connection-state="connectionState"
         :disabled="busy"
         :switch-mode="switchMode"
         @profile="openProfile"

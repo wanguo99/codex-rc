@@ -63,7 +63,7 @@ import HistorySearchPanel from '../HistorySearchPanel.vue'
 import { findMessages, messageKey } from '../messageSearch'
 import OperationHistoryPanel from './OperationHistoryPanel.vue'
 import type { OperationHistoryItem, OperationHistoryQuery } from '../domain/operation'
-import ToolRail, { type RailAction } from '../ToolRail.vue'
+import ToolRail, { type RailAction, type RailConnectionState } from '../ToolRail.vue'
 import SettingsDialog from '../SettingsDialog.vue'
 import NotificationPanel from '../NotificationPanel.vue'
 import CentralNotificationPanel from '../CentralNotificationPanel.vue'
@@ -99,7 +99,11 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ expired: []; devices: []; connections: []; users: []; closeConnections: [] }>()
 defineSlots<{
-  account(props: { variant: 'rail' | 'header'; expanded: boolean }): unknown
+  account(props: {
+    variant: 'rail' | 'header'
+    expanded: boolean
+    connectionState?: RailConnectionState
+  }): unknown
   connections(props: { mobile: boolean }): unknown
 }>()
 const { appearance, collapsed, clearDevice: clearAppearance } = useWorkspaceAppearance(props.identity)
@@ -2235,8 +2239,13 @@ onBeforeUnmount(() => {
         @toggle="toggleRail"
         @action="navigate"
       >
-        <template #account>
-          <slot name="account" variant="rail" :expanded="mobile ? mobileRailOpen : appearance.railExpanded" />
+        <template #account="{ connectionState }">
+          <slot
+            name="account"
+            variant="rail"
+            :expanded="mobile ? mobileRailOpen : appearance.railExpanded"
+            :connection-state="connectionState"
+          />
         </template>
       </ToolRail>
     </template>
