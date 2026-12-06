@@ -4,6 +4,7 @@ import { request, type ApiSchema } from './api'
 import type { ThreadSummary } from './types'
 import { STATUS_FIELDS, type StatusField } from './appearance'
 import StatusStrip from './StatusStrip.vue'
+import QuotaResetStatus from './QuotaResetStatus.vue'
 import {
   quotaSnapshot as limits,
   quotaStale,
@@ -300,6 +301,7 @@ onBeforeUnmount(() => clearInterval(timer))
       <span v-if="shows('connection')" class="status-control status-link" :class="{ offline: !connected }">
         {{ connected ? '● 已连接' : '○ 离线' }}
       </span>
+      <QuotaResetStatus v-if="shows('quota')" :limits="limits" :stale="quotaStale" />
     </template>
   </StatusStrip>
   <div v-if="panel" class="modal-scrim" @click.self="panel = null">

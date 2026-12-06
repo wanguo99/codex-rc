@@ -3,6 +3,7 @@ import test from 'node:test'
 import { scopeKey, sessionKey, interactionKey, identityKey, currentScope } from '../src/domain/scope.ts'
 import { availability } from '../src/domain/capabilities.ts'
 import { operationBlocked } from '../src/domain/operation.ts'
+import { quotaResetSummary } from '../src/domain/usage.ts'
 import {
   lifecycleEligible,
   lifecyclePermission,
@@ -168,4 +169,41 @@ test('delete blocker distinguishes verified active references from unknown count
   )
   assert.match(deleteBlockMessage({ reason: 'attached_dependency', activeReferenceCount: 0 }), /关联会话依赖/)
   assert.equal(deleteBlockMessage(undefined), undefined)
+})
+
+test('quota reset display preserves separate windows, local dates and unavailable values', () => {
+  const now = new Date(2026, 11, 6, 10, 30)
+  const seconds = (date) => date.getTime() / 1000
+  const windows = [
+    {
+      kind: 'primary',
+      usedPercent: 25,
+      durationMinutes: 300,
+      resetsAt: seconds(new Date(2026, 11, 6, 15, 5)),
+    },
+    {
+      kind: 'secondary',
+      usedPercent: 45,
+      durationMinutes: 10080,
+      resetsAt: seconds(new Date(2026, 11, 9, 8, 9)),
+    },
+  ]
+  const limits = {
+    available: true,
+    updatedAt: seconds(now),
+    items: [{ id: 'fixture', label: 'fixture', windows }],
+  }
+  assert.deepEqual(quotaResetSummary(limits, now), {
+    compact: '5h 15:05 · 7d 12/09 08:09',
+    detail: '5h 2026/12/06 15:05 · 7d 2026/12/09 08:09',
+  })
+  windows[0].resetsAt = seconds(new Date(2027, 0, 2, 1, 2))
+  windows[1].resetsAt = null
+  assert.equal(quotaResetSummary(limits, now).compact, '5h 2027/01/02 01:02 · 7d —')
+  for (const invalid of [0, -1, NaN, Infinity, 1e100, undefined]) {
+    windows[0].resetsAt = invalid
+    assert.equal(quotaResetSummary(limits, now).compact, '5h — · 7d —')
+  }
+  assert.deepEqual(quotaResetSummary({ ...limits, available: false }, now), { compact: '—', detail: '未知' })
+  assert.deepEqual(quotaResetSummary(null, now), { compact: '—', detail: '未知' })
 })

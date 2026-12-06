@@ -804,7 +804,13 @@ try {
               id: 'fixture-quota',
               label: '合成额度',
               windows: [
-                { kind: 'primary', durationMinutes: 300, usedPercent: path.includes('/west/') ? 70 : 25 },
+                {
+                  kind: 'primary',
+                  durationMinutes: 300,
+                  usedPercent: path.includes('/west/') ? 70 : 25,
+                  resetsAt: path.includes('/west/') ? 2000003600 : 2000000000,
+                },
+                { kind: 'secondary', durationMinutes: 10080, usedPercent: 40, resetsAt: 2000600000 },
               ],
             },
           ],
@@ -1717,6 +1723,10 @@ try {
     const status = page.getByRole('group', { name: '会话状态栏', exact: true })
     await status.getByText('fixture-model', { exact: false }).waitFor()
     await status.getByRole('button', { name: /额度 5h 75%/ }).waitFor()
+    const reset = status.locator('.quota-reset-control')
+    await reset.filter({ hasText: /重置 5h .* · 7d / }).waitFor({ state: 'attached' })
+    const eastReset = await reset.getAttribute('title')
+    assert.match(eastReset, /5h \d{4}\/\d{2}\/\d{2} \d{2}:\d{2} · 7d /)
     await status.getByRole('button', { name: /额度 5h 75%/ }).click()
     const quotaDetails = page.getByRole('dialog', { name: '账户额度', exact: true })
     await quotaDetails.getByText('合成额度', { exact: true }).waitFor()
@@ -1794,16 +1804,28 @@ try {
     )
     await assertStableLongDraft(page, '.transcript')
     assert.equal(await composer.inputValue(), '测试草稿 A')
+    const unfoldStatus = status.getByRole('button', { name: '展开会话状态', exact: true })
+    await unfoldStatus.click()
+    await reset.waitFor()
+    assert.ok(
+      await reset.evaluate((cell) => {
+        const r = cell.getBoundingClientRect()
+        return r.left >= 0 && r.right <= innerWidth && cell.scrollWidth <= cell.clientWidth + 1
+      }),
+    )
+    await status.getByRole('button', { name: '收起会话状态', exact: true }).click()
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.locator('.thread-row').filter({ hasText: '项目 B' }).click()
     await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
     assert.equal(await composer.inputValue(), '')
     await status.getByRole('button', { name: mode === 'central' ? /额度 5h 30%/ : /额度 5h 75%/ }).waitFor()
+    assert.notEqual(await reset.getAttribute('title'), eastReset)
     await composer.fill('测试草稿 B')
     await page.locator('.thread-row').filter({ hasText: '项目 A' }).click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
     assert.equal(await composer.inputValue(), '测试草稿 A')
     await status.getByRole('button', { name: /额度 5h 75%/ }).waitFor()
+    assert.equal(await reset.getAttribute('title'), eastReset)
     assert.equal(reads.filter((path) => path === aLimitPath).length, initialLimitCount)
     denyTranscript = true
     await page.locator('.thread-row').filter({ hasText: '项目 B' }).click()

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import StatusStrip from './StatusStrip.vue'
+import QuotaResetStatus from './QuotaResetStatus.vue'
 import CentralQuotaDetails from './CentralQuotaDetails.vue'
 import type { Limits } from './domain/usage'
 import type { ThreadSummary } from './domain/session'
@@ -96,6 +97,7 @@ const quotaText = computed(() => {
       >
         权限 {{ thread.permissionProfile ?? '未知' }} ▾
       </button>
+      <QuotaResetStatus v-if="fields.includes('quota')" :limits="limits" :stale="quotaStale" />
     </template>
   </StatusStrip>
   <CentralQuotaDetails v-if="quotaOpen" :limits="limits" :stale="quotaStale" @close="quotaOpen = false" />

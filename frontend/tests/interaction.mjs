@@ -1728,6 +1728,10 @@ try {
   assert.equal(await page.evaluate(() => document.activeElement?.textContent), '阅读表格')
   const quotaControl = page.locator('.session-statusbar').getByRole('button', { name: /额度.*75%/ })
   await quotaControl.waitFor()
+  const resetControl = page.locator('.session-statusbar .quota-reset-control')
+  await resetControl.filter({ hasText: /重置 90m \d/ }).waitFor({ state: 'attached' })
+  const quotaResetTitle = await resetControl.getAttribute('title')
+  assert.match(quotaResetTitle, /额度重置时间（浏览器本地时间）：90m \d{4}\/\d{2}\/\d{2} \d{2}:\d{2}/)
   const priorQuota = quotaRequests
   invalidate()
   invalidate()
@@ -2639,6 +2643,7 @@ try {
   await page.getByRole('button', { name: '刷新额度', exact: true }).click()
   await page.getByText('暂时无法更新，显示上次有效额度。').waitFor()
   await page.getByText('90 分钟 · 75% 剩余').waitFor()
+  assert.equal(await resetControl.getAttribute('title'), quotaResetTitle + ' · 上次读取')
   quotaAvailable = true
   await page.getByRole('button', { name: '刷新额度', exact: true }).click()
   await page.getByText('暂时无法更新，显示上次有效额度。').waitFor({ state: 'detached' })
@@ -3324,6 +3329,15 @@ try {
     await expand.click()
     await secondary.waitFor()
     await inspectStatusLayout(bar, true)
+    const reset = bar.locator('.quota-reset-control')
+    await reset.waitFor()
+    assert.ok(
+      await reset.evaluate((cell) => {
+        const bounds = cell.closest('.status-strip').getBoundingClientRect()
+        const r = cell.getBoundingClientRect()
+        return r.left >= bounds.left && r.right <= bounds.right && cell.scrollWidth <= cell.clientWidth + 1
+      }),
+    )
     assert.ok((await bar.boundingBox()).height > foldedHeight)
     await bar.getByRole('button', { name: '收起会话状态' }).click()
     await secondary.waitFor({ state: 'hidden' })

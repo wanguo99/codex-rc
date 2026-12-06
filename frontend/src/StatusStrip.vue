@@ -147,6 +147,10 @@ onBeforeUnmount(() => {
   grid-column: 1 / -1;
   justify-self: start;
 }
+.status-wrapped:not([data-measuring]) .status-row-secondary:has(.quota-reset-control) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
 .status-strip[data-measuring] .status-row {
   position: fixed;
   opacity: 0;
@@ -193,6 +197,11 @@ onBeforeUnmount(() => {
 }
 .status-strip :deep(.quota-control) {
   flex: 0 1 auto;
+}
+.status-strip :deep(.quota-reset-control) {
+  flex: 0 0 auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .status-strip :deep(.model-control) {
   flex: 0 2 auto;

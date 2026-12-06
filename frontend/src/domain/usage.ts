@@ -34,3 +34,39 @@ export interface PermissionCatalog {
 export type SettingsCommand =
   | { kind: 'settings'; model: string; effort?: string; serviceTier?: string | null }
   | { kind: 'permissions'; permissions: string }
+
+// The status bar summarizes the same first quota group as the percentage.
+// Provider timestamps are Unix seconds; display in the browser's timezone.
+export function quotaResetSummary(limits: Limits | null, now = new Date()) {
+  const windows = limits?.available ? (limits.items[0]?.windows ?? []) : []
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const result = windows.map((window) => {
+    const minutes = window.durationMinutes
+    const label =
+      typeof minutes === 'number' && Number.isFinite(minutes) && minutes > 0
+        ? minutes % 1440 === 0
+          ? minutes / 1440 + 'd'
+          : minutes % 60 === 0
+            ? minutes / 60 + 'h'
+            : minutes + 'm'
+        : window.kind === 'primary'
+          ? '主'
+          : '次'
+    const seconds = window.resetsAt
+    const date = typeof seconds === 'number' && seconds > 0 ? new Date(seconds * 1000) : null
+    if (!date || !Number.isFinite(date.getTime())) {
+      return { compact: label + ' —', detail: label + ' 未知' }
+    }
+    const year = date.getFullYear()
+    const monthDay = pad(date.getMonth() + 1) + '/' + pad(date.getDate())
+    const time = pad(date.getHours()) + ':' + pad(date.getMinutes())
+    const today =
+      year === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()
+    const prefix = today ? '' : (year !== now.getFullYear() ? year + '/' : '') + monthDay + ' '
+    return { compact: label + ' ' + prefix + time, detail: label + ' ' + year + '/' + monthDay + ' ' + time }
+  })
+  return {
+    compact: result.map((entry) => entry.compact).join(' · ') || '—',
+    detail: result.map((entry) => entry.detail).join(' · ') || '未知',
+  }
+}
