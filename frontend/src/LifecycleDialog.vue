@@ -9,9 +9,10 @@ const props = defineProps<{
   archived: boolean
   environment?: string
   blocked?: boolean
+  reviewRequired?: boolean
   perform?: (name: string) => Promise<boolean>
 }>()
-const emit = defineEmits<{ close: []; done: [] }>()
+const emit = defineEmits<{ close: []; done: []; records: [] }>()
 const { dialog, trap } = useDialogFocus()
 const labels = { rename: '重命名会话', archive: '归档会话', unarchive: '恢复归档', delete: '永久删除会话' }
 const name = ref(props.thread.title),
@@ -22,7 +23,7 @@ onMounted(() => {
   if (props.action === 'delete') cancelButton.value?.focus({ preventScroll: true })
 })
 async function submit() {
-  if (busy.value || props.blocked) return
+  if (busy.value || props.blocked || props.reviewRequired) return
   busy.value = true
   error.value = ''
   try {
@@ -71,13 +72,21 @@ async function submit() {
         </p>
         <p v-else>取消归档仅恢复历史记录，不会自动开始任务。</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <div v-if="reviewRequired" class="lifecycle-review">
+          <p class="muted small">
+            上次操作尚未确认结果。请查看记录，在原终端核对后标记已核对，再重新确认本次操作。
+          </p>
+          <button type="button" class="outline" :disabled="busy" @click="emit('records')">
+            核对上次操作
+          </button>
+        </div>
         <div class="lifecycle-actions">
           <button ref="cancelButton" type="button" class="outline" :disabled="busy" @click="emit('close')">
             取消</button
           ><button
             :type="action === 'delete' ? 'button' : 'submit'"
             :class="action === 'delete' ? 'danger-button' : 'primary'"
-            :disabled="busy || blocked || (action === 'rename' && !name.trim())"
+            :disabled="busy || blocked || reviewRequired || (action === 'rename' && !name.trim())"
             @click="action === 'delete' && submit()"
           >
             {{ busy ? '处理中…' : action === 'delete' ? '确认删除' : labels[action] }}
@@ -101,6 +110,10 @@ async function submit() {
   padding: 12px;
   border: 1px solid #c6d1e0;
   border-radius: 8px;
+}
+.lifecycle-review {
+  display: grid;
+  gap: 8px;
 }
 .lifecycle-actions {
   display: flex;

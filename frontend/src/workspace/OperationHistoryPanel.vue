@@ -213,6 +213,9 @@ onBeforeUnmount(() => {
         </form>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <p v-if="allowed && !loading && !history.length" class="muted">暂无操作记录。</p>
+        <p v-if="history.some((item) => item.state === 'unknown' && !item.reviewed)" class="muted small">
+          结果未知的操作会阻止同一会话的后续操作。确认原终端中的实际结果后，点击「已在原终端核对」。核对本身不会重新执行操作。
+        </p>
         <article v-for="item in history" :key="key(item)" class="operation-history-item">
           <code>{{ item.id }}</code>
           <span>{{ labels[item.state] }}{{ item.reviewed ? ' · 已人工核对' : '' }}</span>

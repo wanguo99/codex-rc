@@ -51,7 +51,7 @@ import {
   type LifecycleCommand,
   type LifecycleRecord,
 } from '../domain/lifecycle'
-import { useLifecycle } from './lifecycleStore'
+import { PriorLifecycleOperationError, useLifecycle } from './lifecycleStore'
 import WorkspaceDialog from '../WorkspaceDialog.vue'
 import LifecycleDialog from '../LifecycleDialog.vue'
 import SessionManagement from './SessionManagement.vue'
@@ -801,6 +801,7 @@ const management = ref<{ scope: SessionRef; archived: boolean } | null>(null)
 const managementAction = ref<LifecycleAction | null>(null)
 const managementNotice = ref('')
 const managementError = ref('')
+const managementNeedsReview = ref(false)
 const managementCopying = ref(false)
 const lifecycleModal = computed(
   () =>
@@ -857,6 +858,7 @@ function openManagement(row: Row, event: MouseEvent | HTMLElement | null) {
   managementFocus = anchor instanceof HTMLElement ? anchor : null
   management.value = { scope: row, archived: archived.value }
   managementAction.value = null
+  managementNeedsReview.value = false
   managementError.value = ''
   managementNotice.value = ''
 }
@@ -879,6 +881,7 @@ function closeShortcuts() {
 function closeManagement(restoreFocus = true) {
   management.value = null
   managementAction.value = null
+  managementNeedsReview.value = false
   managementError.value = ''
   managementNotice.value = ''
   const focus = managementFocus
@@ -960,10 +963,12 @@ async function manageSession(name: string) {
     schedule()
     return true
   } catch (error) {
-    if (management.value === entry && lifecycle.pendingFor(scope).length) {
-      managementAction.value = null
+    if (
+      management.value === entry &&
+      (error instanceof PriorLifecycleOperationError || lifecycle.pendingFor(scope).length)
+    ) {
+      managementNeedsReview.value = true
       managementError.value = '操作结果待核对，请勿重复提交。'
-      return false
     }
     throw error
   }
@@ -1004,6 +1009,7 @@ async function checkManagement() {
   try {
     const records = await lifecycle.inspect(entry.scope, current)
     if (!current()) return
+    if (!lifecycle.pendingFor(entry.scope).length) managementNeedsReview.value = false
     if (records.some((item) => item.state === 'confirmed')) managementNotice.value = '后台已确认操作。'
     if (records.some((item) => item.state === 'rejected')) managementError.value = '后台未执行该操作。'
     schedule()
@@ -2873,6 +2879,8 @@ onBeforeUnmount(() => {
         !managementActions.some((action) => action.kind === managementAction && action.enabled)
       "
       :perform="manageSession"
+      :review-required="managementNeedsReview"
+      @records="openManagementRecords"
       @close="managementAction = null"
       @done="closeManagement"
     />

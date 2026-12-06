@@ -2530,6 +2530,50 @@ try {
     assert.equal(await menu.getByText('操作结果待核对', { exact: true }).count(), 0)
     await menu.getByTitle('关闭会话管理').click()
     await managementButton('占用测试会话').waitFor()
+    // A previous browser's unknown deletion is persisted server-side, not in this tab.
+    const oldDelete = {
+      targetId: 'west',
+      threadId: 'delete-blocked',
+      operationId: '72c653a1-1fb0-466f-ad9e-d104dce19203',
+      action: 'delete',
+      state: 'unknown',
+      reviewed: false,
+      updatedAt: 123,
+    }
+    commandRecords.push(oldDelete)
+    await managementButton('占用测试会话').click()
+    await menu.getByRole('button', { name: '永久删除', exact: true }).click()
+    await occupiedDelete.getByRole('button', { name: '确认删除', exact: true }).click()
+    await occupiedDelete.getByText('请先核对上次会话操作。', { exact: true }).waitFor()
+    assert.equal(
+      await occupiedDelete.getByRole('button', { name: '确认删除', exact: true }).isEnabled(),
+      false,
+    )
+    assert.equal(lifecycleWrites.length, 12)
+    await occupiedDelete.getByRole('button', { name: '核对上次操作', exact: true }).click()
+    const deletionHistory = page.getByRole('dialog', { name: '会话操作记录' })
+    const previousDelete = deletionHistory
+      .locator('.operation-history-item')
+      .filter({ hasText: oldDelete.operationId })
+    await previousDelete.getByText('结果未知', { exact: true }).waitFor()
+    page.once('dialog', (dialog) => dialog.dismiss())
+    await previousDelete.getByRole('button', { name: '已在原终端核对', exact: true }).click()
+    assert.equal(oldDelete.reviewed, false)
+    page.once('dialog', (dialog) => dialog.accept())
+    await previousDelete.getByRole('button', { name: '已在原终端核对', exact: true }).click()
+    await previousDelete.getByText('结果未知 · 已人工核对', { exact: true }).waitFor()
+    assert.equal(oldDelete.reviewed, true)
+    assert.equal(lifecycleWrites.length, 12)
+    await deletionHistory.getByRole('button', { name: '关闭操作记录', exact: true }).click()
+    await managementButton('占用测试会话').click()
+    await menu.getByRole('button', { name: '永久删除', exact: true }).click()
+    await occupiedDelete.getByRole('button', { name: '确认删除', exact: true }).click()
+    await occupiedDelete
+      .getByText('该会话仍在其他地方使用，暂不能删除。已核验活跃引用：2 个。', { exact: true })
+      .waitFor()
+    assert.equal(lifecycleWrites.length, 13)
+    await occupiedDelete.getByRole('button', { name: '取消', exact: true }).click()
+    await menu.getByTitle('关闭会话管理').click()
     await accountMenu.click()
     await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()

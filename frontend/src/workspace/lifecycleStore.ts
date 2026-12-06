@@ -14,6 +14,12 @@ import {
 import { scopeKey, type IdentityContext, type SessionRef } from '../domain/scope'
 import { lifecycleFailure } from '../threadLifecycle'
 
+export class PriorLifecycleOperationError extends Error {
+  constructor() {
+    super('请先核对上次会话操作。')
+  }
+}
+
 type Unresolved = LifecycleSubject & { id: string }
 const sameSubject = (a: LifecycleSubject, b: LifecycleSubject) =>
   a.target === b.target && a.threadId === b.threadId
@@ -141,7 +147,7 @@ export function useLifecycle(
       const allowed = await adapter.readLifecyclePermissions(command.scope, signal)
       if (!allowed[lifecyclePermission(command.kind)]) throw new Error('当前设备没有此操作权限。')
       const { records, pending } = await reconcile(subject, signal)
-      if (operationBlocked([...records, ...pending], null)) throw new Error('请先核对上次会话操作。')
+      if (operationBlocked([...records, ...pending], null)) throw new PriorLifecycleOperationError()
       if (waiting.value.length >= 100) throw new Error('待核对操作过多。')
       if (!(await verified(signal)) || !current() || !eligible())
         throw new Error('运行环境、会话或登录身份已变化。')
