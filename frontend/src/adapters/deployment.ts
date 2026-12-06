@@ -52,3 +52,11 @@ export async function discoverDeployment(signal: AbortSignal): Promise<Deploymen
     return { mode: 'local' }
   throw new DeploymentIncompatible()
 }
+
+// Capability discovery must not consult the browser's default login cookie.
+export async function supportsAccountTabs(signal: AbortSignal) {
+  const session = await readMarker('/api/v2/auth/session?capabilities=tab-sessions', signal)
+  if (session?.tabSessions !== true) return false
+  if (session.authenticated !== false) throw new DeploymentIncompatible()
+  return true
+}

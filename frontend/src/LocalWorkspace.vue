@@ -1210,7 +1210,7 @@ async function loadIdentity(autoSSH = true) {
   if (props.sharedLogin) {
     bindLinkedLocalDevice(linkedAccount.value ? (identity.deviceId ?? null) : null)
     if (!identity.authenticated) {
-      location.replace('/central/')
+      location.replace('/central/?shared-login=1')
       return
     }
   }
@@ -1304,7 +1304,7 @@ function setLoggedOut(redirect = true) {
   socket?.close()
   socket = undefined
   wsOnline.value = false
-  if (redirect && props.sharedLogin) location.replace('/central/')
+  if (redirect && props.sharedLogin) location.replace('/central/?shared-login=1')
 }
 async function login() {
   loginBusy.value = true
@@ -1377,7 +1377,7 @@ const {
   () => setLoggedOut(false),
   (replaced) => {
     authLoading.value = false
-    if (props.sharedLogin) location.replace('/central/')
+    if (props.sharedLogin) location.replace('/central/?shared-login=1')
     else void checkInitialIdentity(replaced)
   },
 )
@@ -2817,7 +2817,7 @@ function queuedDone(text: string) {
         @logout="logout"
         @expired="setLoggedOut"
       />
-      <a v-if="combined" href="/central/">返回 Central</a>
+      <a v-if="combined" href="/central/?shared-login=1">返回 Central</a>
     </section>
   </div>
   <div v-else-if="!authenticated" class="login-shell">
@@ -2871,7 +2871,7 @@ function queuedDone(text: string) {
         {{ pairingLogin ? '使用访问口令' : '使用设备配对码' }}
       </button>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <a v-if="combined" href="/central/">返回 Central</a>
+      <a v-if="combined" href="/central/?shared-login=1">返回 Central</a>
       <div class="login-footer"><span class="status-light online"></span> HTTPS 连接 · 人工审批保留</div>
     </section>
   </div>

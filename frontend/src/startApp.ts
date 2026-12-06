@@ -1,7 +1,12 @@
 import { createApp } from 'vue'
-import { DeploymentIncompatible, discoverDeployment } from './adapters/deployment'
+import { DeploymentIncompatible, discoverDeployment, supportsAccountTabs } from './adapters/deployment'
 import type { DeploymentMode } from './domain/scope'
-import { isolatedAccountTab } from './tabSessions'
+import {
+  finishLegacyAccountVisit,
+  initializeFreshAccountSlot,
+  isolatedAccountTab,
+  needsFreshAccountSlot,
+} from './tabSessions'
 import './style.css'
 import './theme.css'
 import './workspace-ui.css'
@@ -23,6 +28,7 @@ function reconnecting(message = '暂时无法连接 Codex RC，正在自动重�
   root.replaceChildren(shell)
 }
 export async function start() {
+  const freshAccountVisit = needsFreshAccountSlot()
   // The public offline shell can install before the deployment API responds.
   // The Central page has its own PushManager subscription on a shared origin.
   if ('serviceWorker' in navigator && window.isSecureContext) {
@@ -43,6 +49,26 @@ export async function start() {
       mode = deployment.mode
       combined = !!deployment.combined
       sharedLogin = !!deployment.sharedLogin
+      const explicitSharedEntry =
+        sharedLogin &&
+        location.pathname === '/central/' &&
+        !isolatedAccountTab &&
+        new URLSearchParams(location.search).get('shared-login') === '1'
+      if (explicitSharedEntry) {
+        // A deliberate Local-to-Central transition in a legacy combined deployment
+        // retains the linked owner's default login; a plain new tab does not.
+        finishLegacyAccountVisit()
+        const url = new URL(location.href)
+        url.searchParams.delete('shared-login')
+        history.replaceState(history.state, '', url)
+      } else if (
+        mode === 'central' &&
+        (!combined || location.pathname === '/central/') &&
+        freshAccountVisit
+      ) {
+        if (await supportsAccountTabs(controller.signal)) initializeFreshAccountSlot()
+        else finishLegacyAccountVisit()
+      }
       break
     } catch (error) {
       reconnecting(error instanceof DeploymentIncompatible ? error.message : undefined)
@@ -73,6 +99,7 @@ export async function start() {
     return
   }
   if (mode === 'local') {
+    if (freshAccountVisit) finishLegacyAccountVisit()
     const { default: LocalWorkspace } = await import('./LocalWorkspace.vue')
     createApp(LocalWorkspace, { combined, sharedLogin }).mount('#app')
   } else {

@@ -192,7 +192,7 @@ onBeforeUnmount(() => {
       </button>
       <a
         v-if="switchMode"
-        :href="switchMode === 'local' ? '/?mode=local' : '/central/'"
+        :href="switchMode === 'local' ? '/?mode=local' : '/central/?shared-login=1'"
         role="menuitem"
         class="account-menu-item"
       >

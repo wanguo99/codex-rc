@@ -15,16 +15,42 @@ try {
   browser = await launchFixtureBrowser()
   const origin = 'http://127.0.0.1:' + server.httpServer.address().port
   const context = await browser.newContext({ serviceWorkers: 'block' })
-  const identities = new Map()
+  const identities = new Map([['default', 'fixture-legacy']])
+  let supported = false
+  let deploymentUnavailable = false
+  let combined = false
+  let sharedEntry
+  let legacy
+  let unexpectedLegacyReads = 0
   const sockets = new Set()
   await context.route('**/api/**', async (route) => {
     const request = route.request()
-    const path = new URL(request.url()).pathname
-    if (path === '/api/deployment') return route.fulfill({ json: { mode: 'central', apiVersion: 2 } })
+    const url = new URL(request.url())
+    const path = url.pathname
+    if (path === '/api/deployment')
+      return deploymentUnavailable
+        ? route.fulfill({ status: 502 })
+        : route.fulfill({
+            json: combined
+              ? { mode: 'local', apiVersion: 1, modes: ['local', 'central'], sharedLogin: true }
+              : { mode: 'central', apiVersion: 2 },
+          })
     const match = /^\/api\/v2\/(?:tabs\/([0-9a-f]{32})\/)?(.*)$/.exec(path)
     assert.ok(match, `unexpected API path: ${path}`)
     const [_, slot = 'default', suffix] = match
     assert.equal(new URL(request.frame().url()).searchParams.get('account-slot') ?? 'default', slot)
+    if (suffix === 'auth/session' && url.searchParams.get('capabilities') === 'tab-sessions') {
+      assert.equal(slot, 'default')
+      return route.fulfill({ json: { authenticated: false, tabSessions: supported } })
+    }
+    if (
+      supported &&
+      slot === 'default' &&
+      suffix === 'auth/session' &&
+      request.frame().page() !== legacy &&
+      request.frame().page() !== sharedEntry
+    )
+      unexpectedLegacyReads++
     const name = identities.get(slot)
     const device = `${slot}-${name}`
     if (suffix === 'auth/session')
@@ -70,31 +96,82 @@ try {
     await page.getByText('尚未登记运行环境', { exact: true }).waitFor()
     await page.waitForFunction((value) => document.title === value + ' · Codex RC', name)
   }
+  // An already open pre-upgrade tab can refresh with its old login.
+  legacy = await context.newPage()
+  await legacy.goto(origin)
+  await legacy.waitForFunction(() => document.title === 'fixture-legacy · Codex RC')
+  supported = true
+  await legacy.reload()
+  await legacy.waitForFunction(() => document.title === 'fixture-legacy · Codex RC')
+  assert.equal(new URL(legacy.url()).searchParams.has('account-slot'), false)
+
+  // Directly typing the plain address in a new tab must never load the default login.
   const first = await context.newPage()
   await first.goto(origin)
   await login(first, 'fixture-alice')
-  await first.getByLabel('工作台工具', { exact: true }).getByRole('button', { name: '用户账户菜单' }).click()
-  const opened = context.waitForEvent('page')
-  await first.getByRole('menuitem', { name: '新标签页登录其他账号' }).click()
-  const second = await opened
+  const firstSlot = new URL(first.url()).searchParams.get('account-slot')
+  assert.match(firstSlot, /^[0-9a-f]{32}$/)
+  const second = await context.newPage()
+  await second.goto(origin)
   await login(second, 'fixture-bob')
-  assert.equal(await second.evaluate(() => window.opener), null)
-  const slot = new URL(second.url()).searchParams.get('account-slot')
-  assert.match(slot, /^[0-9a-f]{32}$/)
+  const secondSlot = new URL(second.url()).searchParams.get('account-slot')
+  assert.match(secondSlot, /^[0-9a-f]{32}$/)
+  assert.notEqual(firstSlot, secondSlot)
+  assert.equal(unexpectedLegacyReads, 0)
+  // Reloading a new visit during a gateway outage must still be a fresh login.
+  deploymentUnavailable = true
+  const interrupted = await context.newPage()
+  await interrupted.goto(origin)
+  await interrupted.getByText('暂时无法连接 Codex RC，正在自动重连…', { exact: true }).waitFor()
+  deploymentUnavailable = false
+  await interrupted.reload()
+  await interrupted.getByRole('heading', { name: '登录工作台' }).waitFor()
+  assert.match(new URL(interrupted.url()).searchParams.get('account-slot'), /^[0-9a-f]{32}$/)
+  assert.equal(unexpectedLegacyReads, 0)
+  await interrupted.close()
   await first.reload()
   await first.waitForFunction(() => document.title === 'fixture-alice · Codex RC')
   await second.reload()
   await second.waitForFunction(() => document.title === 'fixture-bob · Codex RC')
+  // A saved explicit address intentionally reopens that same workspace.
+  const reopened = await context.newPage()
+  await reopened.goto(first.url())
+  await reopened.waitForFunction(() => document.title === 'fixture-alice · Codex RC')
+  await reopened.close()
+  await first.getByLabel('工作台工具', { exact: true }).getByRole('button', { name: '用户账户菜单' }).click()
+  const opened = context.waitForEvent('page')
+  await first.getByRole('menuitem', { name: '新标签页登录其他账号' }).click()
+  const third = await opened
+  await third.getByRole('heading', { name: '登录工作台' }).waitFor()
+  assert.equal(await third.evaluate(() => window.opener), null)
+  assert.notEqual(new URL(third.url()).searchParams.get('account-slot'), firstSlot)
+  await third.close()
   await second.getByLabel('工作台工具', { exact: true }).getByRole('button', { name: '用户账户菜单' }).click()
   await second.getByRole('menuitem', { name: '退出登录' }).click()
   await second.getByRole('heading', { name: '登录工作台' }).waitFor()
-  assert.equal(identities.get('default'), 'fixture-alice')
-  assert.equal(identities.has(slot), false)
+  assert.equal(identities.get('default'), 'fixture-legacy')
+  assert.equal(identities.get(firstSlot), 'fixture-alice')
+  assert.equal(identities.has(secondSlot), false)
   await first.reload()
   await first.waitForFunction(() => document.title === 'fixture-alice · Codex RC')
-  assert.ok(sockets.has('default') && sockets.has(slot))
+  assert.ok(sockets.has(firstSlot) && sockets.has(secondSlot))
+  // The legacy combined Local owner can explicitly return to the shared login;
+  // a plain Central address in the same deployment still creates a fresh account tab.
+  combined = true
+  sharedEntry = await context.newPage()
+  await sharedEntry.goto(origin + '/central/?shared-login=1')
+  await sharedEntry.waitForFunction(() => document.title === 'fixture-legacy · Codex RC')
+  assert.equal(new URL(sharedEntry.url()).search, '')
+  const combinedFresh = await context.newPage()
+  await combinedFresh.goto(origin)
+  await combinedFresh.getByRole('heading', { name: '登录工作台' }).waitFor()
+  assert.equal(new URL(combinedFresh.url()).pathname, '/central/')
+  assert.match(new URL(combinedFresh.url()).searchParams.get('account-slot'), /^[0-9a-f]{32}$/)
+  assert.equal(unexpectedLegacyReads, 0)
   await context.close()
-  console.log('PASS independent account tabs, scoped HTTP/events, reload and logout: ' + engine)
+  console.log(
+    'PASS fresh address tabs, legacy reload, explicit address, scoped HTTP/events and logout: ' + engine,
+  )
 } finally {
   await browser?.close()
   await server.close()

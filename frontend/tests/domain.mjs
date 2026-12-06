@@ -99,7 +99,8 @@ test('lifecycle subjects retain the target of a duplicate native ID and creation
 })
 
 test('deployment discovery validates versions and legacy Local only from confirmed markers', async (t) => {
-  const { discoverDeployment, DeploymentIncompatible } = await import('../src/adapters/deployment.ts')
+  const { discoverDeployment, DeploymentIncompatible, supportsAccountTabs } =
+    await import('../src/adapters/deployment.ts')
   const calls = []
   let replies = {}
   const mock = t.mock.method(globalThis, 'fetch', async (path, options) => {
@@ -141,6 +142,14 @@ test('deployment discovery validates versions and legacy Local only from confirm
   await assert.rejects(discoverDeployment(signal), DeploymentIncompatible)
   replies = { '/api/deployment': new Response('Gateway', { status: 502 }) }
   await assert.rejects(discoverDeployment(signal), (e) => !(e instanceof DeploymentIncompatible))
+  const capability = '/api/v2/auth/session?capabilities=tab-sessions'
+  replies = { [capability]: { authenticated: false, tabSessions: true } }
+  assert.equal(await supportsAccountTabs(signal), true)
+  assert.deepEqual(calls.at(-1), [capability, 'omit'])
+  replies = { [capability]: { authenticated: false } }
+  assert.equal(await supportsAccountTabs(signal), false)
+  replies = { [capability]: { authenticated: true, tabSessions: true } }
+  await assert.rejects(supportsAccountTabs(signal), DeploymentIncompatible)
   mock.mock.restore()
 })
 
