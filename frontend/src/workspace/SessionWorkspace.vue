@@ -2281,38 +2281,63 @@ onBeforeUnmount(() => {
       </form>
       <p v-if="recovering" class="scan-notice failed" role="status">连接异常，正在自动重连…</p>
       <p v-if="scanNotice && !archived" class="scan-notice" role="status">{{ scanNotice }}</p>
-      <div v-if="adapter.environmentLabels" class="session-filters central-environment-filter">
-        <select v-model="targetFilter" aria-label="运行环境">
-          <option value="">全部环境</option>
-          <option v-for="env in environments" :key="env.target" :value="env.target">{{ env.label }}</option>
-        </select>
-      </div>
-      <div class="session-filters" role="group" aria-label="会话筛选">
-        <select v-model="filter" aria-label="会话状态">
-          <option value="all">全部会话</option>
-          <option value="attention">待交互</option>
-          <option value="active">运行中</option>
-          <option value="idle">空闲</option>
-          <option value="unloaded">未加载</option>
-          <option value="attached">已连接</option>
-          <option value="pinned">已置顶</option>
-          <option value="unread">未读</option>
-          <option value="error">异常</option>
-          <option value="source-cli">CLI</option>
-          <option value="source-other">其他来源</option>
-          <option value="archived">已归档</option>
-        </select>
-        <select v-model="directoryFilter" aria-label="工作目录">
-          <option value="">全部目录</option>
-          <option v-for="directory in directories" :key="directory" :value="directory">
-            {{ directory }}
-          </option>
-        </select>
-        <select v-model="tagFilter" aria-label="标签筛选">
-          <option value="">全部标签</option>
-          <option value="untagged">无标签</option>
-          <option v-for="tag in tagOptions" :key="tag.id" :value="tag.id">{{ tag.label }}</option>
-        </select>
+      <div
+        class="session-filters compact-session-filters"
+        :class="{ 'has-device-filter': adapter.environmentLabels }"
+        role="group"
+        aria-label="会话筛选"
+      >
+        <label v-if="adapter.environmentLabels" class="session-filter-field">
+          <span>设备</span>
+          <select
+            v-model="targetFilter"
+            aria-label="运行环境"
+            :class="{ 'filter-selected': !!targetFilter }"
+            :title="environments.find((env) => env.target === targetFilter)?.label ?? '全部设备'"
+          >
+            <option value="">全部</option>
+            <option v-for="env in environments" :key="env.target" :value="env.target">{{ env.label }}</option>
+          </select>
+        </label>
+        <label class="session-filter-field">
+          <span>状态</span>
+          <select v-model="filter" aria-label="会话状态" :class="{ 'filter-selected': filter !== 'all' }">
+            <option value="all">全部</option>
+            <option value="attention">待交互</option>
+            <option value="active">运行中</option>
+            <option value="idle">空闲</option>
+            <option value="unloaded">未加载</option>
+            <option value="attached">已连接</option>
+            <option value="pinned">已置顶</option>
+            <option value="unread">未读</option>
+            <option value="error">异常</option>
+            <option value="source-cli">CLI</option>
+            <option value="source-other">其他来源</option>
+            <option value="archived">已归档</option>
+          </select>
+        </label>
+        <label class="session-filter-field">
+          <span>目录</span>
+          <select
+            v-model="directoryFilter"
+            aria-label="工作目录"
+            :class="{ 'filter-selected': !!directoryFilter }"
+            :title="directoryFilter || '全部目录'"
+          >
+            <option value="">全部</option>
+            <option v-for="directory in directories" :key="directory" :value="directory">
+              {{ directory }}
+            </option>
+          </select>
+        </label>
+        <label class="session-filter-field">
+          <span>标签</span>
+          <select v-model="tagFilter" aria-label="标签筛选" :class="{ 'filter-selected': !!tagFilter }">
+            <option value="">全部</option>
+            <option value="untagged">无标签</option>
+            <option v-for="tag in tagOptions" :key="tag.id" :value="tag.id">{{ tag.label }}</option>
+          </select>
+        </label>
       </div>
       <WorkspaceListActions
         can-batch
@@ -2699,16 +2724,6 @@ onBeforeUnmount(() => {
               </button></template
             >
           </ComposerInput>
-          <button
-            v-if="
-              commandRecords.length ||
-              (selected && lifecycle.operationHistory(selected.target, selected.threadId).length)
-            "
-            class="outline"
-            @click="openCommandRecords"
-          >
-            会话操作记录
-          </button>
           <p v-if="commandError" class="error" role="alert">{{ commandError }}</p>
           <div v-if="commandBlocked" class="muted small" role="status">
             操作结果待核对
@@ -2851,6 +2866,7 @@ onBeforeUnmount(() => {
       :notice="managementNotice"
       :error="managementError"
       :pending="managementPending"
+      :can-view-records="authorizedOperationTarget(managedRow.target)"
       :preferences="
         prefs.editable(managedRow)
           ? {
@@ -2967,9 +2983,6 @@ onBeforeUnmount(() => {
   </WorkspaceFrame>
 </template>
 <style scoped>
-.central-environment-filter {
-  grid-template-columns: minmax(0, 1fr);
-}
 .reader-row {
   display: flex;
   flex-direction: column;

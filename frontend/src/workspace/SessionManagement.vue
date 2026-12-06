@@ -12,6 +12,7 @@ defineProps<{
   pending: string[]
   notice: string
   error: string
+  canViewRecords: boolean
   preferences?: { pinned: boolean; busy: boolean; notice?: string }
   shortcuts?: boolean
 }>()
@@ -42,6 +43,9 @@ const labels: Record<LifecycleAction, string> = {
       <button class="menu-action" :disabled="busy" @click="emit('copyId')">复制会话 ID</button>
       <button v-if="!archived" class="menu-action" :disabled="busy" @click="emit('copyResume')">
         复制终端恢复命令
+      </button>
+      <button v-if="canViewRecords" class="menu-action" :disabled="busy" @click="emit('records')">
+        查看操作记录
       </button>
     </div>
     <div v-if="preferences || shortcuts" class="menu-action-list menu-section">
@@ -76,7 +80,6 @@ const labels: Record<LifecycleAction, string> = {
       <p>操作结果待核对</p>
       <code v-for="id in pending" :key="id">{{ id }}</code>
       <button class="menu-action" :disabled="busy" @click="emit('check')">核对管理操作</button>
-      <button class="menu-action" :disabled="busy" @click="emit('records')">查看操作记录</button>
     </div>
   </SessionMenuFrame>
 </template>

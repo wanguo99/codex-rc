@@ -1282,6 +1282,38 @@ try {
     }
     const sessionRow = (title) =>
       page.locator('.thread-entry').filter({ has: page.getByText(title, { exact: true }) })
+    async function assertCompactFilters() {
+      const group = page.getByRole('group', { name: '会话筛选', exact: true })
+      await group.waitFor()
+      const layout = await group.evaluate((element) => {
+        const labels = [...element.querySelectorAll('.session-filter-field')]
+        const bounds = labels.map((label) => label.getBoundingClientRect())
+        const rect = element.getBoundingClientRect()
+        return {
+          names: labels.map((label) => label.querySelector('span').textContent.trim()),
+          defaults: labels.map((label) =>
+            label.querySelector('select option:first-child').textContent.trim(),
+          ),
+          row: bounds.every(
+            (r) => Math.abs(r.top - bounds[0].top) < 1 && Math.abs(r.height - bounds[0].height) < 1,
+          ),
+          fits: bounds.every((r) => r.left >= rect.left && r.right <= rect.right + 1),
+          nonzero: bounds.every((r) => r.width > 35 && r.height <= 38),
+        }
+      })
+      assert.deepEqual(
+        layout.names,
+        mode === 'central' ? ['设备', '状态', '目录', '标签'] : ['状态', '目录', '标签'],
+      )
+      assert.ok(layout.defaults.every((text) => text === '全部'))
+      assert.ok(layout.row && layout.fits && layout.nonzero, JSON.stringify(layout))
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
+      if (process.env.CODEX_RC_SCREENSHOT_DIR)
+        await group.screenshot({
+          path:
+            process.env.CODEX_RC_SCREENSHOT_DIR + '/workspace-filters-' + page.viewportSize().width + '.png',
+        })
+    }
     await page.goto(origin)
     await page.getByLabel('用户名', { exact: true }).fill('fixture')
     await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture')
@@ -1297,6 +1329,7 @@ try {
     assert.equal(await page.locator('.workspace > aside.sessions').count(), 1)
     assert.equal(await page.locator('.workspace > main.chat > .chat-header').count(), 1)
     assert.equal(await page.locator('.thread-row .avatar-status').count(), 3)
+    await assertCompactFilters()
     const initialBanner = page.getByRole('region', { name: '待处理交互', exact: true })
     await initialBanner.getByRole('button', { name: '同意本次', exact: true }).waitFor()
     await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
@@ -1436,6 +1469,10 @@ try {
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
     await page.setViewportSize({ width: 390, height: 800 })
     await page.getByTitle('返回会话列表', { exact: true }).click()
+    await assertCompactFilters()
+    await page.setViewportSize({ width: 320, height: 800 })
+    await assertCompactFilters()
+    await page.setViewportSize({ width: 390, height: 800 })
     assert.equal(await page.locator('.list-header').getByRole('button', { name: '连接管理' }).count(), 0)
     await page.getByRole('button', { name: '展开导航侧栏' }).click()
     const mobileRail = page.getByRole('dialog', { name: '导航侧栏' })
@@ -1915,7 +1952,9 @@ try {
     const unknown = commandRecords.at(-1)
     assert.equal(unknown.state, 'unknown')
     const sentCount = commandWrites.length
-    await page.getByRole('button', { name: '会话操作记录', exact: true }).click()
+    assert.equal(await page.getByRole('button', { name: '会话操作记录', exact: true }).count(), 0)
+    await page.getByRole('button', { name: '当前会话更多操作', exact: true }).click()
+    await menu.getByRole('button', { name: '查看操作记录', exact: true }).click()
     const records = page.getByRole('dialog', { name: '会话操作记录' })
     const unknownRecord = records.locator('.operation-history-item').filter({ hasText: unknown.operationId })
     await unknownRecord.getByText('结果未知', { exact: true }).waitFor()

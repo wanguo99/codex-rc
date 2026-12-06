@@ -1028,8 +1028,10 @@ try {
       const gutter = parseFloat(getComputedStyle(panel).getPropertyValue('--session-control-gutter'))
       return {
         count: boxes.length,
-        captions: filters.querySelectorAll('label, span').length,
-        uniformHeight: boxes.every((box) => Math.abs(box.height - (search?.height ?? boxes[0].height)) < 1),
+        captions: [...filters.querySelectorAll('.session-filter-field > span')].map((span) =>
+          span.textContent.trim(),
+        ),
+        uniformHeight: boxes.every((box) => Math.abs(box.height - boxes[0].height) < 1 && box.height <= 36),
         aligned: search
           ? Math.abs(boxes[0].left - search.left) < 1 && Math.abs(boxes.at(-1).right - search.right) < 1
           : Math.abs(boxes[0].left - panelBounds.left - gutter) < 2 &&
@@ -1039,7 +1041,13 @@ try {
           .every((box, i) => boxes[i].right < box.left && Math.abs(boxes[i].top - box.top) < 1),
       }
     })
-    assert.deepEqual(metrics, { count: 3, captions: 0, uniformHeight: true, aligned: true, sideBySide: true })
+    assert.deepEqual(metrics, {
+      count: 3,
+      captions: ['状态', '目录', '标签'],
+      uniformHeight: true,
+      aligned: true,
+      sideBySide: true,
+    })
   }
   async function assertCompactMore(locator) {
     const metrics = await locator.evaluate((button) => {
@@ -1872,7 +1880,7 @@ try {
   await sortFromScrolledList(timeSort, 'recent')
   assert.deepEqual(await folderOrder(), [waitingPath, teamPath, historyPath])
   const directoryOptions = page.getByLabel('按工作目录筛选').locator('option')
-  assert.deepEqual(await directoryOptions.allTextContents(), ['全部目录', historyPath, teamPath, waitingPath])
+  assert.deepEqual(await directoryOptions.allTextContents(), ['全部', historyPath, teamPath, waitingPath])
   assert.equal(await teamFolder.locator('.thread-entry').count(), 2)
   assert.equal(await waitingFolder.locator('.thread-entry').count(), 1)
   await page.getByRole('button', { name: '折叠全部目录' }).click()

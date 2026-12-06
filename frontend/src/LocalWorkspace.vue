@@ -610,7 +610,7 @@ const isUnread = (t: ThreadSummary) =>
   Boolean(t.lastAgentVersion && prefs.value.seen[t.id] !== t.lastAgentVersion)
 const attentionCount = computed(() => state.value.threads.filter((t) => t.needsAttention).length)
 const statusOptions = [
-  { id: 'all', label: '全部状态' },
+  { id: 'all', label: '全部' },
   { id: 'attention', label: '待处理' },
   { id: 'running', label: '运行中' },
   { id: 'unread', label: '未读' },
@@ -2982,40 +2982,49 @@ function queuedDone(text: string) {
       >
         {{ scanNotice }}<button title="关闭提示" @click="scanNotice = ''">×</button>
       </p>
-      <div class="session-filters" role="group" aria-label="会话筛选">
-        <select
-          aria-label="按状态筛选"
-          :disabled="libraryBusy"
-          :value="filter"
-          :class="{ 'filter-selected': filter !== 'all' }"
-          @change="changeStatusFilter"
-        >
-          <option v-for="option in statusOptions" :key="option.id" :value="option.id">
-            {{ option.label }}
-          </option>
-        </select>
-        <select
-          aria-label="按工作目录筛选"
-          :title="directoryLabels.get(directoryFilter) ?? '全部目录'"
-          v-model="directoryFilter"
-          :class="{ 'filter-selected': !!directoryFilter }"
-        >
-          <option value="">全部目录</option>
-          <option v-for="group in directoryEntries" :key="group.id" :value="group.id" :title="group.path">
-            {{ group.label }}
-          </option>
-        </select>
-        <select
-          aria-label="按标签筛选"
-          :value="tagFilter"
-          :class="{ 'filter-selected': !!tagFilter }"
-          @change="changeTagFilter"
-        >
-          <option value="">全部标签</option>
-          <option value="untagged">无标签</option>
-          <option v-for="tag in prefs.tags" :key="tag.id" :value="'tag:' + tag.id">{{ tag.label }}</option>
-          <option v-if="permitted('manage')" value="manage">管理标签…</option>
-        </select>
+      <div class="session-filters compact-session-filters" role="group" aria-label="会话筛选">
+        <label class="session-filter-field">
+          <span>状态</span>
+          <select
+            aria-label="按状态筛选"
+            :disabled="libraryBusy"
+            :value="filter"
+            :class="{ 'filter-selected': filter !== 'all' }"
+            @change="changeStatusFilter"
+          >
+            <option v-for="option in statusOptions" :key="option.id" :value="option.id">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+        <label class="session-filter-field">
+          <span>目录</span>
+          <select
+            aria-label="按工作目录筛选"
+            :title="directoryLabels.get(directoryFilter) ?? '全部目录'"
+            v-model="directoryFilter"
+            :class="{ 'filter-selected': !!directoryFilter }"
+          >
+            <option value="">全部</option>
+            <option v-for="group in directoryEntries" :key="group.id" :value="group.id" :title="group.path">
+              {{ group.label }}
+            </option>
+          </select>
+        </label>
+        <label class="session-filter-field">
+          <span>标签</span>
+          <select
+            aria-label="按标签筛选"
+            :value="tagFilter"
+            :class="{ 'filter-selected': !!tagFilter }"
+            @change="changeTagFilter"
+          >
+            <option value="">全部</option>
+            <option value="untagged">无标签</option>
+            <option v-for="tag in prefs.tags" :key="tag.id" :value="'tag:' + tag.id">{{ tag.label }}</option>
+            <option v-if="permitted('manage')" value="manage">管理标签…</option>
+          </select>
+        </label>
       </div>
       <WorkspaceListActions
         :can-batch="permitted('manage')"
