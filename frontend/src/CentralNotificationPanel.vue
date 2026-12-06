@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { request } from './api'
+import { isolatedAccountTab } from './tabSessions'
 import type { components } from './generated-central-api'
 type View = components['schemas']['CentralPushView']
 type Row = { target: string; label: string; thread: { id: string; title: string } }
@@ -84,10 +85,17 @@ async function disable() {
   }
 }
 watch(busy, (value) => emit('busy', value))
-onMounted(refresh)
+onMounted(() => {
+  if (!isolatedAccountTab) void refresh()
+})
 </script>
 <template>
-  <div class="notification-settings">
+  <div v-if="isolatedAccountTab" class="notification-settings">
+    <p class="muted">
+      独立账号标签页支持页内实时交互提示；为避免不同账号共享浏览器后台通知订阅，此标签页不启用 Web Push。
+    </p>
+  </div>
+  <div v-else class="notification-settings">
     <p class="muted">
       仅向此设备发送通用待处理、任务结束或连接状态，点击后重新核验环境和会话权限。不包含命令、文件或聊天内容。
     </p>

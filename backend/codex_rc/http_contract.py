@@ -77,6 +77,14 @@ def declare_contract(app, version):
         }
         schemes = spec["components"].setdefault("securitySchemes", {})
         schemes["WebSession"] = cookie
+        if central:
+            spec["x-rc-tab-sessions"] = {
+                "prefix": "/api/v2/tabs/{slot}",
+                "slotPattern": "^[0-9a-f]{32}$",
+                "cookieName": "codex_rc_central_session_{slot}",
+                "cookiePath": "/api/v2/tabs/{slot}",
+                "description": "Optional alternate routing prefix for all v2 API and event paths except browser-shared push. The same schemas and authorization apply; the selector is not a credential. No default-session fallback.",
+            }
         security = [{"WebSession": []}]
         if not central:
             schemes["SharedOwner"] = {

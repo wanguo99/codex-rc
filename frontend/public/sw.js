@@ -137,7 +137,10 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     (async () => {
       const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-      const client = clients.find((item) => new URL(item.url).pathname === shellPath)
+      const client = clients.find((item) => {
+        const url = new URL(item.url)
+        return url.pathname === shellPath && !url.searchParams.has('account-slot')
+      })
       if (client) {
         client.postMessage({ type: 'open-thread', threadId: id, targetId: target })
         await client.focus()

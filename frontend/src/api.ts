@@ -1,4 +1,5 @@
 import type { components } from './generated-api'
+import { tabApiPath } from './tabSessions'
 export type ApiSchema<T extends keyof components['schemas']> = components['schemas'][T]
 
 export class ApiError extends Error {
@@ -195,7 +196,7 @@ export async function request<T>(
     try {
       let response: Response
       try {
-        response = await fetch(path, {
+        response = await fetch(tabApiPath(path), {
           credentials: 'same-origin',
           method,
           ...(controller ? { signal: controller.signal } : {}),

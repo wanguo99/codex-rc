@@ -58,7 +58,8 @@ from .schemas import (
     CentralDiagnostics,
 )
 
-COOKIE = "codex_rc_central_session"
+from .tab_sessions import COOKIE as COOKIE
+from .tab_sessions import TabSessionRouting, cookie_name, cookie_path, session_token, tab_slot
 
 
 def create_central_app(
@@ -129,6 +130,8 @@ def create_central_app(
             status: {"model": ErrorResponse} for status in (400, 401, 403, 404, 405, 409, 413, 422, 429, 503)
         },
     )
+    # Canonical API paths are exact; never redirect a tab-scoped call to the default cookie path.
+    app.router.redirect_slashes = False
     app.state.repository = repo
     app.state.auth = auth
     app.state.connections = connections
@@ -153,6 +156,8 @@ def create_central_app(
             request.method == "PUT" and request.url.path == "/api/v2/prompts"
         ):
             response = error(405, "Method not allowed")
+        elif tab_slot(request) and request.url.path.startswith("/api/v2/push"):
+            response = error(403, "独立标签页不使用浏览器共享的后台通知订阅。")
         elif request.method not in {"GET", "HEAD"} and request.headers.get("origin") not in config.origins:
             response = error(403, "Access from an untrusted origin is not allowed.")
         elif request.method not in {"GET", "HEAD"}:
@@ -168,7 +173,7 @@ def create_central_app(
                 response = error(413, "Request body is too large")
             elif message_upload and length > 128 * 1024:
                 # Reject unauthenticated large bodies before JSON/image parsing.
-                identity = auth.identity(request.cookies.get(COOKIE))
+                identity = auth.identity(session_token(request))
                 if not identity or (request.headers.get("x-rc-device") not in (None, identity.device_id)):
                     response = error(401, "请先登录。")
                 elif auth.requires_password_change(identity):
@@ -197,6 +202,8 @@ def create_central_app(
         if config.hsts_seconds:
             response.headers["Strict-Transport-Security"] = f"max-age={config.hsts_seconds}"
         return response
+
+    app.add_middleware(TabSessionRouting)
 
     @app.exception_handler(TargetReadUnavailable)
     async def target_read_error(request, exc):
@@ -238,7 +245,7 @@ def create_central_app(
     def require(
         request: Request, *, admin=False, recent=False, allow_password_change=False
     ) -> CentralIdentity:
-        identity = auth.identity(request.cookies.get(COOKIE))
+        identity = auth.identity(session_token(request))
         if not identity:
             raise SessionRequired()
         expected_device = request.headers.get("x-rc-device")
@@ -313,8 +320,8 @@ def create_central_app(
 
     @app.get("/api/v2/auth/session", response_model=SessionView, response_model_exclude_unset=True)
     async def session(request: Request):
-        identity = auth.identity(request.cookies.get(COOKIE))
-        policy = {"accountTickets": True, "accountRecovery": True}
+        identity = auth.identity(session_token(request))
+        policy = {"accountTickets": True, "accountRecovery": True, "tabSessions": True}
         if config.public_registration:
             policy["publicRegistration"] = True
         if config.remember_days != 30:
@@ -368,7 +375,7 @@ def create_central_app(
             bootstrap_allowed=trusted_bootstrap_listener(request, config),
         )
         # A successful replacement login invalidates the previous browser device.
-        old = auth.identity(request.cookies.get(COOKIE))
+        old = auth.identity(session_token(request))
         if old:
             try:
                 repo.revoke(old.user_id, old.device_id)
@@ -377,15 +384,15 @@ def create_central_app(
         restore_saved_environments(token)
         res = JSONResponse({"authenticated": True})
         res.set_cookie(
-            COOKIE,
+            cookie_name(request),
             token,
             max_age=auth.remember_seconds if body.remember and auth.remember_seconds else None,
             httponly=True,
             secure=True,
             samesite="strict",
-            path="/",
+            path=cookie_path(request),
         )
-        if local_cookie:
+        if local_cookie and not tab_slot(request):
             res.delete_cookie(local_cookie, secure=True, httponly=True, samesite="strict", path="/")
         return res
 
@@ -403,13 +410,13 @@ def create_central_app(
         restore_saved_environments(token)
         response = JSONResponse({"authenticated": True})
         response.set_cookie(
-            COOKIE,
+            cookie_name(request),
             token,
             max_age=auth.remember_seconds if body.remember and auth.remember_seconds else None,
             secure=True,
             httponly=True,
             samesite="strict",
-            path="/",
+            path=cookie_path(request),
         )
         return response
 
@@ -430,7 +437,7 @@ def create_central_app(
             description="Expected browser device ID for a scoped logout. A scoped response does not replace browser cookies.",
         ),
     ):
-        identity = auth.identity(request.cookies.get(COOKIE))
+        identity = auth.identity(session_token(request))
         if identity:
             if expected is not None and expected != identity.device_id:
                 raise SessionRequired("登录身份已变化，请刷新。")
@@ -439,8 +446,10 @@ def create_central_app(
         # A delayed scoped response must not replace another tab's newer cookie.
         if expected is not None:
             return res
-        res.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict", path="/")
-        if local_cookie:
+        res.delete_cookie(
+            cookie_name(request), secure=True, httponly=True, samesite="strict", path=cookie_path(request)
+        )
+        if local_cookie and not tab_slot(request):
             res.delete_cookie(local_cookie, secure=True, httponly=True, samesite="strict", path="/")
         return res
 
@@ -534,7 +543,7 @@ def create_central_app(
     install_connection_routes(app, connections, require, config.database.parent)
     install_local_target_routes(app, connections, require)
     install_catalog_routes(app, connections, require, config.session_key)
-    install_catalog_events(app, connections, auth, COOKIE, config.origins, config.database.parent)
+    install_catalog_events(app, connections, auth, config.origins, config.database.parent)
     install_control_routes(app, connections, require, config.session_key)
     install_preference_routes(app, connections, require, config.session_key)
     install_push_routes(app, push, require)

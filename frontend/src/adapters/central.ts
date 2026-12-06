@@ -124,6 +124,7 @@ export class CentralAdapter implements WorkspaceAdapter {
       manageThreads: !!identity && !value.mustChangePassword,
       deleteThreads: !!identity && !value.mustChangePassword,
       canUseLocal: value.canUseLocal === true,
+      tabSessions: value.tabSessions === true,
       accountTickets: value.accountTickets === true,
       accountRecovery: value.accountRecovery === true,
       publicRegistration: value.publicRegistration === true,

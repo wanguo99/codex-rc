@@ -663,7 +663,7 @@ class OwnerEvents:
             await asyncio.gather(*(task for _, task in scans.values()), return_exceptions=True)
 
 
-def install_catalog_events(app, connections, auth, cookie, origins, directory):
+def install_catalog_events(app, connections, auth, origins, directory):
     """Coalesced target invalidations. Browser reads each private HTTP view afresh."""
     feeds = {}
     watchers = {}
@@ -672,14 +672,16 @@ def install_catalog_events(app, connections, auth, cookie, origins, directory):
 
     @app.websocket("/api/v2/events")
     async def events(ws: WebSocket):
-        token = ws.cookies.get(cookie)
+        from .tab_sessions import session_token, tab_slot
+
+        token = session_token(ws)
         owner = auth.identity(token)
         if ws.headers.get("origin") not in origins or not owner or auth.requires_password_change(owner):
             await ws.close(code=1008)
             return
         device = owner.device_id
         protocols = ws.scope.get("subprotocols", [])
-        if protocols and protocols != ["codex-rc-v2", "device." + device]:
+        if (tab_slot(ws) or protocols) and protocols != ["codex-rc-v2", "device." + device]:
             await ws.close(code=1008)
             return
         user_id = owner.user_id

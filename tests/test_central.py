@@ -509,6 +509,77 @@ class CentralWebTests(unittest.TestCase):
             db.execute("UPDATE web_sessions SET expires_at=?", (time() - 1,))
         self.assertEqual(b.get("/api/v2/targets").status_code, 401)
 
+    def test_independent_tab_sessions_in_one_browser_cookie_jar(self):
+        from starlette.websockets import WebSocketDisconnect
+
+        c = self.enterContext(TestClient(self.app, base_url=ORIGIN))
+        self.login(c, "fixture-alice", remember=True)
+        default_session = c.get("/api/v2/auth/session").json()
+        self.assertTrue(default_session["tabSessions"])
+        prefix = "/api/v2/tabs/" + "b" * 32
+        empty = "/api/v2/tabs/" + "c" * 32
+        self.assertFalse(c.get(prefix + "/auth/session").json()["authenticated"])
+        self.assertEqual(c.get(prefix + "/targets").status_code, 401)
+        login = c.post(
+            prefix + "/auth/login",
+            json=dict(username="fixture-bob", password=PASSWORD, remember=True),
+            headers=HEADERS,
+        )
+        self.assertEqual(login.status_code, 200)
+        cookie = login.headers["set-cookie"]
+        for value in ("HttpOnly", "Secure", "SameSite=strict", "Max-Age=2592000", "Path=" + prefix):
+            self.assertIn(value, cookie)
+        bob = c.get(prefix + "/auth/session").json()
+        self.assertEqual(bob["user"]["username"], "fixture-bob")
+        self.assertEqual(c.get("/api/v2/auth/session").json(), default_session)
+        self.assertFalse(c.get(empty + "/auth/session").json()["authenticated"])
+        self.assertEqual(c.get(prefix + "/targets").json()["items"][0]["id"], self.target_b)
+        self.assertEqual(c.get("/api/v2/targets").json()["items"][0]["id"], self.target_a)
+        self.assertEqual(c.get(prefix + "/targets/" + self.target_a).status_code, 404)
+        self.assertEqual(
+            c.get(prefix + "/targets", headers={"X-RC-Device": default_session["deviceId"]}).status_code, 401
+        )
+        self.assertEqual(c.get(prefix + "/push").status_code, 403)
+        self.assertEqual(c.get(prefix + "/targets/", follow_redirects=False).status_code, 404)
+        self.assertEqual(c.get("/api/v2/tabs/invalid/auth/session").status_code, 404)
+        with (
+            self.assertRaises(WebSocketDisconnect),
+            c.websocket_connect(ORIGIN.replace("https:", "wss:") + prefix + "/events", headers=dict(HEADERS)),
+        ):
+            pass
+        for path, device in ((prefix, default_session["deviceId"]), (empty, bob["deviceId"])):
+            with (
+                self.assertRaises(WebSocketDisconnect),
+                c.websocket_connect(
+                    ORIGIN.replace("https:", "wss:") + path + "/events",
+                    headers=dict(HEADERS),
+                    subprotocols=["codex-rc-v2", "device." + device],
+                ),
+            ):
+                pass
+        self.assertEqual(
+            c.post(
+                prefix + "/auth/logout", headers=HEADERS | {"X-RC-Device": default_session["deviceId"]}
+            ).status_code,
+            401,
+        )
+        with c.websocket_connect(
+            ORIGIN.replace("https:", "wss:") + prefix + "/events",
+            headers=dict(HEADERS),
+            subprotocols=["codex-rc-v2", "device." + bob["deviceId"]],
+        ) as ws:
+            self.assertEqual(ws.receive_json()["targets"], {})
+            self.assertEqual(
+                c.post(
+                    prefix + "/auth/logout", headers=HEADERS | {"X-RC-Device": bob["deviceId"]}
+                ).status_code,
+                200,
+            )
+            with self.assertRaises(WebSocketDisconnect):
+                ws.receive_json()
+        self.assertFalse(c.get(prefix + "/auth/session").json()["authenticated"])
+        self.assertEqual(c.get("/api/v2/auth/session").json()["deviceId"], default_session["deviceId"])
+
     def test_admin_create_disable_and_recent_authorization(self):
         admin, a = self.client(), self.client()
         self.login(admin)

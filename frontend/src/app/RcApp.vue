@@ -21,12 +21,13 @@ import { usePromptLibrary } from '../promptLibrary'
 import { useDialogFocus } from '../dialogFocus'
 import type { CentralPanel } from './CentralTools.vue'
 import { AUTH_EXPIRED, resetReadConnection } from '../api'
+import { isolatedAccountTab, openAccountTab } from '../tabSessions'
 
 const props = defineProps<{ mode: DeploymentMode; combined?: boolean; sharedLogin?: boolean }>()
 const adapter: WorkspaceAdapter = props.mode === 'local' ? new LocalAdapter() : new CentralAdapter()
 const auth = ref<AuthState | null>(null)
 const switchMode = computed<DeploymentMode | undefined>(() => {
-  if (!props.combined) return
+  if (!props.combined || isolatedAccountTab) return
   if (props.mode === 'local') return 'central'
   if (!props.sharedLogin || auth.value?.canUseLocal) return 'local'
 })
@@ -49,6 +50,13 @@ const { dialog: recoveryDialog, trap: trapRecovery } = useDialogFocus()
 watch(passwordDialog, (dialog) => dialog?.querySelector('input')?.focus({ preventScroll: true }))
 const lifetime = new AbortController()
 const account = computed(() => auth.value?.account)
+watch(
+  account,
+  (value) => {
+    document.title = value ? value.name + ' · Codex RC' : 'Codex RC'
+  },
+  { immediate: true },
+)
 const accountAuth = computed(() => {
   switch (auth.value?.method) {
     case 'ssh':
@@ -161,7 +169,7 @@ function notificationLink(target: unknown, thread: unknown): SessionLink | null 
   return typeof target === 'string' && target.length > 0 && target.length <= 128 ? { target, threadId } : null
 }
 function notificationMessage(event: MessageEvent) {
-  if (event.data?.type !== 'open-thread') return
+  if (isolatedAccountTab || event.data?.type !== 'open-thread') return
   const link = notificationLink(event.data.targetId, event.data.threadId)
   if (link) notification.value = link
 }
@@ -305,6 +313,8 @@ onBeforeUnmount(() => {
         :connection-state="connectionState"
         :disabled="busy"
         :switch-mode="switchMode"
+        :new-account-tab="auth?.tabSessions"
+        @new-account="openAccountTab"
         @profile="openProfile"
         @logout="logout"
       />

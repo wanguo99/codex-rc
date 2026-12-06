@@ -2784,6 +2784,11 @@ export interface components {
        * @default 30
        */
       rememberDays: number
+      /**
+       * Tabsessions
+       * @default false
+       */
+      tabSessions: boolean
       user?: components['schemas']['SessionUser'] | null
       workspace?: components['schemas']['WorkspaceView'] | null
     }

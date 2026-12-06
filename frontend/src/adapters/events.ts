@@ -1,5 +1,6 @@
 import type { EnvironmentVersions } from '../domain/scope'
 import type { WorkspaceEvent } from './ports'
+import { tabApiPath } from '../tabSessions'
 
 export function parseVersions(value: unknown): EnvironmentVersions | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
@@ -33,7 +34,7 @@ export function subscribeEvents(
   function connect() {
     if (!active) return
     const stream = new WebSocket(
-      (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + path,
+      (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + tabApiPath(path),
       protocols,
     )
     socket = stream

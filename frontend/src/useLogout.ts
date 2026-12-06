@@ -1,5 +1,6 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import type { DeploymentMode } from './domain/scope'
+import { accountSlot, tabApiPath } from './tabSessions'
 
 type Attempt = { mode: DeploymentMode; device: string }
 type Phase = 'sending' | 'unknown' | 'active' | 'replaced'
@@ -20,7 +21,7 @@ export function useLogout(
   lock: () => void,
   finish: (replaced: boolean) => void,
 ) {
-  const key = 'codex-rc.logout.v1.' + (shared ? 'shared' : mode)
+  const key = 'codex-rc.logout.v1.' + (shared ? 'shared' : mode) + (accountSlot ? '.' + accountSlot : '')
   let saved: Attempt | null = null
   try {
     const value: unknown = JSON.parse(sessionStorage.getItem(key) ?? 'null')
@@ -49,7 +50,7 @@ export function useLogout(
     const version = attempt.mode === 'central' || (linked && !write) ? 'v2' : 'v1'
     const device = linked && !write ? attempt.device.slice('central:'.length) : attempt.device
     const endpoint = '/api/' + version + '/auth/' + (write ? 'logout' : 'session')
-    const response = await fetch(endpoint, {
+    const response = await fetch(tabApiPath(endpoint), {
       method: write ? 'POST' : 'GET',
       credentials: 'same-origin',
       cache: 'no-store',

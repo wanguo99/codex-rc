@@ -1,6 +1,7 @@
 import { createApp } from 'vue'
 import { DeploymentIncompatible, discoverDeployment } from './adapters/deployment'
 import type { DeploymentMode } from './domain/scope'
+import { isolatedAccountTab } from './tabSessions'
 import './style.css'
 import './theme.css'
 import './workspace-ui.css'
@@ -54,6 +55,10 @@ export async function start() {
   if (combined && location.pathname === '/') {
     const query = new URLSearchParams(location.search)
     const hash = new URLSearchParams(location.hash.slice(1))
+    if (isolatedAccountTab) {
+      location.replace('/central/' + location.search + location.hash)
+      return
+    }
     if (query.get('mode') === 'local') mode = 'local'
     else if (hash.has('thread') && !hash.has('target')) {
       mode = 'local'
@@ -62,6 +67,10 @@ export async function start() {
       location.replace('/central/' + location.hash)
       return
     }
+  }
+  if (mode === 'local' && isolatedAccountTab) {
+    reconnecting('独立账号标签页仅支持 Central 模式，请通过正常入口打开 Local。')
+    return
   }
   if (mode === 'local') {
     const { default: LocalWorkspace } = await import('./LocalWorkspace.vue')

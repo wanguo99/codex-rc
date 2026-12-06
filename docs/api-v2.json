@@ -3804,6 +3804,11 @@
             "title": "Rememberdays",
             "type": "integer"
           },
+          "tabSessions": {
+            "default": false,
+            "title": "Tabsessions",
+            "type": "boolean"
+          },
           "user": {
             "anyOf": [
               {
@@ -20263,5 +20268,12 @@
     "RESULT_UNKNOWN": "Reconcile the same operationId before another mutation.",
     "STALE_SCOPE": "Refresh the authorized target and connection epoch.",
     "TARGET_READ_UNAVAILABLE": "Retry this target while retaining the other targets."
+  },
+  "x-rc-tab-sessions": {
+    "cookieName": "codex_rc_central_session_{slot}",
+    "cookiePath": "/api/v2/tabs/{slot}",
+    "description": "Optional alternate routing prefix for all v2 API and event paths except browser-shared push. The same schemas and authorization apply; the selector is not a credential. No default-session fallback.",
+    "prefix": "/api/v2/tabs/{slot}",
+    "slotPattern": "^[0-9a-f]{32}$"
   }
 }
