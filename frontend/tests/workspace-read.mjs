@@ -1460,13 +1460,17 @@ try {
       )
       assert.ok(
         await sidebar.evaluate((el) => {
-          const toggle = el.querySelector('.rail-toggle').getBoundingClientRect()
+          const toggle = el.querySelector('button.rail-logo-toggle')
+          const logo = toggle.querySelector('.brandmark').getBoundingClientRect()
+          const bounds = el.getBoundingClientRect()
           const account = el.querySelector('.account-trigger').getBoundingClientRect()
           const avatar = el.querySelector('.account-trigger .account-avatar').getBoundingClientRect()
           const status = el.querySelector('.account-connection-dot').getBoundingClientRect()
           return (
-            toggle.bottom <= account.top + 1 &&
-            account.bottom > el.getBoundingClientRect().bottom - 40 &&
+            logo.top < bounds.top + 36 &&
+            logo.bottom < account.top &&
+            !el.querySelector('.rail-footer .rail-logo-toggle, .rail-footer .rail-toggle') &&
+            account.bottom > bounds.bottom - 40 &&
             Math.abs(status.right - avatar.right) <= 2 &&
             Math.abs(status.bottom - avatar.bottom) <= 2 &&
             status.width === 12 &&
@@ -1479,7 +1483,10 @@ try {
     const connections = rail
       .getByRole('navigation', { name: '会话导航', exact: true })
       .getByRole('button', { name: '连接管理', exact: true })
-    await rail.getByRole('button', { name: '展开侧栏', exact: true }).click()
+    const logoToggle = rail.locator('button.rail-logo-toggle')
+    assert.equal(await logoToggle.getAttribute('aria-expanded'), 'false')
+    await logoToggle.press('Enter')
+    assert.equal(await logoToggle.getAttribute('aria-expanded'), 'true')
     await assertRailFooter(rail)
     assert.equal(await connections.count(), 1)
     assert.equal(await page.getByRole('button', { name: '连接管理', exact: true }).count(), 1)
@@ -1504,7 +1511,8 @@ try {
       await page.getByRole('dialog', { name: '设备授权', exact: true }).getByTitle('关闭').click()
     }
     assert.equal(await rail.getByRole('button', { name: '操作记录', exact: true }).count(), 0)
-    await rail.getByRole('button', { name: '收起侧栏', exact: true }).click()
+    await logoToggle.click()
+    assert.equal(await logoToggle.getAttribute('aria-expanded'), 'false')
     assert.equal(await rail.getByRole('button', { name: '操作记录', exact: true }).count(), 0)
     await openFullManagement('项目 A', 'east')
     await menu.getByRole('button', { name: '查看操作记录', exact: true }).click()
@@ -1598,6 +1606,17 @@ try {
     await page.getByRole('button', { name: '展开导航侧栏' }).click()
     const mobileRail = page.getByRole('dialog', { name: '导航侧栏' })
     await assertRailFooter(mobileRail)
+    const mobileLogo = mobileRail.locator('button.rail-logo-toggle')
+    assert.equal(await mobileLogo.evaluate((node) => node === document.activeElement), true)
+    await mobileLogo.click()
+    await mobileRail.waitFor({ state: 'hidden' })
+    assert.equal(
+      await page
+        .getByRole('button', { name: '展开导航侧栏' })
+        .evaluate((node) => node === document.activeElement),
+      true,
+    )
+    await page.getByRole('button', { name: '展开导航侧栏' }).click()
     assert.equal(await mobileRail.getByRole('button', { name: '操作记录', exact: true }).count(), 0)
     await mobileRail.getByRole('button', { name: '连接管理', exact: true }).click()
     const mobileConnections = page.getByRole('dialog', { name: '连接管理', exact: true })

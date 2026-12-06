@@ -42,10 +42,17 @@ function selected(id: (typeof primary)[number]['id']) {
     :aria-modal="drawer ? true : undefined"
     :aria-label="drawer ? '导航侧栏' : '工作台工具'"
   >
-    <div class="rail-head">
-      <div class="brandmark" aria-hidden="true">&gt;_</div>
+    <button
+      type="button"
+      class="rail-head rail-logo-toggle"
+      :aria-expanded="expanded"
+      :aria-label="expanded ? '收起侧栏' : '展开侧栏'"
+      :title="expanded ? '收起侧栏' : '展开侧栏'"
+      @click="emit('toggle')"
+    >
+      <span class="brandmark" aria-hidden="true">&gt;_</span>
       <strong v-if="expanded" class="rail-brand-name">Codex RC</strong>
-    </div>
+    </button>
     <nav class="rail-primary" aria-label="会话导航">
       <button
         v-if="canCreate && (drawer || !mobile)"
@@ -155,25 +162,6 @@ function selected(id: (typeof primary)[number]['id']) {
     <p v-if="drawer && restricted" class="rail-notice">测试范围</p>
     <p v-if="drawer && preferenceNotice" class="rail-notice">{{ preferenceNotice }}</p>
     <div class="rail-footer">
-      <button
-        class="rail-toggle"
-        type="button"
-        :aria-expanded="expanded"
-        :aria-label="expanded ? '收起侧栏' : '展开侧栏'"
-        :title="expanded ? '收起侧栏' : '展开侧栏'"
-        @click="emit('toggle')"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-          <rect x="3" y="4" width="18" height="16" rx="3" />
-          <path d="M9 4v16" />
-          <path
-            :d="expanded ? 'm16 9-3 3 3 3' : 'm13 9 3 3-3 3'"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-        <span v-if="expanded" class="rail-label">{{ expanded ? '收起侧栏' : '展开侧栏' }}</span>
-      </button>
       <slot name="account" :connection-state="connectionState">
         <div
           class="rail-connection"
@@ -199,11 +187,16 @@ function selected(id: (typeof primary)[number]['id']) {
 }
 .rail-head {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  flex: none;
+  gap: 7px;
   width: 100%;
+  min-height: 38px;
+  padding: 0;
   margin-bottom: 5px;
+  border-radius: 10px;
+  text-align: left;
 }
 .rail-brand-name {
   color: #ecf2fa;
@@ -211,23 +204,14 @@ function selected(id: (typeof primary)[number]['id']) {
   font-weight: 650;
   white-space: nowrap;
 }
-.rail-toggle {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 36px;
-  height: 34px;
-  color: #c3d1e2;
-  border: 1px solid #ffffff22;
-  border-radius: 8px;
-}
-.rail-toggle:hover {
+.rail-head:hover {
   background: #ffffff14;
-  color: white;
 }
-.rail-toggle svg {
-  width: 21px;
-  height: 21px;
+.rail-head:hover .brandmark {
+  filter: brightness(1.12);
+}
+.rail-drawer .rail-head {
+  min-height: 44px;
 }
 .rail-primary,
 .rail-secondary {
@@ -293,10 +277,8 @@ function selected(id: (typeof primary)[number]['id']) {
   padding-right: 10px;
 }
 .is-expanded .rail-head {
-  flex-direction: row;
-  gap: 7px;
-  flex-wrap: wrap;
-  align-items: center;
+  justify-content: flex-start;
+  padding-inline: 3px;
 }
 .is-expanded .rail-head .brandmark {
   width: 32px;
@@ -311,14 +293,6 @@ function selected(id: (typeof primary)[number]['id']) {
   width: 100%;
   margin-top: auto;
   flex: none;
-}
-.is-expanded .rail-toggle {
-  display: flex;
-  align-items: center;
-  text-align: left;
-  gap: 9px;
-  width: 100%;
-  padding: 6px 8px;
 }
 .is-expanded .rail-tool {
   width: 100%;

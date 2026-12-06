@@ -1532,23 +1532,31 @@ try {
   assert.ok(await promptToggle.evaluate((el) => el === document.activeElement))
   // Desktop navigation labels expand without losing the conversation, and the preference is stored.
   const rail = page.getByRole('complementary', { name: '工作台工具' })
-  await rail.getByRole('button', { name: '展开侧栏' }).click()
+  if (localOnly) await rail.locator('button.rail-logo-toggle').press('Enter')
+  else await rail.getByRole('button', { name: '展开侧栏' }).click()
   assert.equal(await rail.getByRole('button', { name: '操作记录', exact: true }).count(), 0)
   assert.ok(
-    await rail.evaluate((el) => {
+    await rail.evaluate((el, legacy) => {
       const account = el.querySelector('.account-trigger').getBoundingClientRect()
-      const toggle = el.querySelector('.rail-toggle').getBoundingClientRect()
+      const toggle = el.querySelector(legacy ? '.rail-toggle' : 'button.rail-logo-toggle')
+      const bounds = el.getBoundingClientRect()
+      const toggleBounds = toggle.getBoundingClientRect()
+      const validPosition = legacy
+        ? toggleBounds.bottom <= account.top + 1
+        : !!toggle.querySelector('.brandmark') &&
+          toggleBounds.top < bounds.top + 36 &&
+          !el.querySelector('.rail-footer .rail-logo-toggle, .rail-footer .rail-toggle')
       const avatar = el.querySelector('.account-trigger .account-avatar').getBoundingClientRect()
       const status = el.querySelector('.account-connection-dot').getBoundingClientRect()
       return (
-        toggle.bottom <= account.top + 1 &&
-        account.bottom > el.getBoundingClientRect().bottom - 40 &&
+        validPosition &&
+        account.bottom > bounds.bottom - 40 &&
         Math.abs(status.right - avatar.right) <= 2 &&
         Math.abs(status.bottom - avatar.bottom) <= 2 &&
         status.width === 12 &&
         !el.querySelector('.rail-connection')
       )
-    }),
+    }, !localOnly),
   )
   const accountTrigger = rail.getByRole('button', { name: '用户账户菜单' })
   await accountTrigger.click()
@@ -3797,6 +3805,15 @@ try {
   const railTrigger = page.getByRole('button', { name: '展开导航侧栏' })
   await railTrigger.click()
   await mobileRail.getByText(localSettingsLabel, { exact: true }).waitFor()
+  if (localOnly) {
+    const logo = mobileRail.locator('button.rail-logo-toggle')
+    assert.equal(await logo.evaluate((node) => node === document.activeElement), true)
+    await logo.click()
+    await mobileRail.waitFor({ state: 'hidden' })
+    assert.equal(await railTrigger.evaluate((node) => node === document.activeElement), true)
+    await railTrigger.click()
+    await mobileRail.getByText(localSettingsLabel, { exact: true }).waitFor()
+  }
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-mobile-rail.png' })
   await auditAccessibility('mobile expanded rail')

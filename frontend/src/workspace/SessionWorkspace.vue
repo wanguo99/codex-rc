@@ -171,7 +171,13 @@ function updateViewport() {
 function toggleRail() {
   if (!mobile.value) appearance.value.railExpanded = !appearance.value.railExpanded
   else if (mobileRailOpen.value) closeRail()
-  else mobileRailOpen.value = true
+  else openRail()
+}
+function openRail() {
+  mobileRailOpen.value = true
+  void nextTick(() =>
+    document.querySelector<HTMLElement>('.rail-drawer .rail-logo-toggle')?.focus({ preventScroll: true }),
+  )
 }
 function closeRail(restoreFocus = true) {
   if (!mobileRailOpen.value) return
@@ -2348,7 +2354,7 @@ onBeforeUnmount(() => {
         :connection-title="
           recovering ? '后台自动重连中' : connected ? 'Codex 后台已连接' : 'Codex 后台未连接'
         "
-        @open-rail="mobileRailOpen = true"
+        @open-rail="openRail"
       />
       <ModeSwitchLink v-if="switchMode" :to="switchMode" />
       <form
