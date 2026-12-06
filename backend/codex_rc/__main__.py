@@ -74,7 +74,12 @@ def main(argv=None):
             else:
                 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
                 with instance_locks(local.session_db, central.database):
-                    serve_https(local, lambda: create_combined_app(local, central, local_owner_id=owner_id))
+                    serve_https(
+                        local,
+                        lambda: create_combined_app(
+                            local, central, local_owner_id=owner_id, operational_metrics=True
+                        ),
+                    )
         else:
             if args.central_config is not None:
                 raise ValueError("--central-config requires --mode combined.")
@@ -103,17 +108,19 @@ def serve(mode, *, check=False):
         databases.append(config.local_target.legacy_db)
     with instance_locks(*databases):
         if mode == "central":
-            serve_https(config, lambda: create_central_app(config, require_bootstrap=True))
+            serve_https(
+                config, lambda: create_central_app(config, require_bootstrap=True, operational_metrics=True)
+            )
         elif config.auth_mode == "ssh":
             if config.ssh_web_socket is None:
                 raise ValueError("SSH-only mode requires a private Unix Web socket.")
             with private_web_listener(config.ssh_web_socket) as listener:
-                app = create_app(config, ssh_listener=listener)
+                app = create_app(config, ssh_listener=listener, operational_metrics=True)
                 uvicorn.Server(uvicorn.Config(app, http=SameUserHTTPProtocol, **server_options(config))).run(
                     sockets=[listener.sock]
                 )
         else:
-            serve_https(config, lambda: create_app(config))
+            serve_https(config, lambda: create_app(config, operational_metrics=True))
 
 
 def check_tls(config, mode):

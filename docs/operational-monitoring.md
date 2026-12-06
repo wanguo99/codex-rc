@@ -1,0 +1,43 @@
+# 运行诊断与告警（阶段 6.3）
+
+适用 Linux 的 Central、Local 及迁移期 combined；正式部署仍以统一 Central 为主。该功能是**只读运维检查**，不新增公网管理或指标端点，不触发 SSH 连接、不接管 Codex、不修改审批或操作结果。监测报告由服务所属 Linux 账号执行；平台 Web 管理员不会因此获得其他用户的会话或全局指标。
+
+## 检查方式
+
+使用与运行服务相同的部署配置执行：
+
+```bash
+codex-rc monitor -c /etc/codex-rc/central.toml
+codex-rc monitor --mode local -c /etc/codex-rc/local.toml
+codex-rc monitor --mode combined -c /etc/codex-rc/combined.toml
+```
+
+路径仅为示例，现网统一目录部署可使用实际 Central TOML；配置读取保持服务启动的环境变量优先级。命令不启动服务。输出固定字段 JSON，无会话、账号、主机地址、路径、凭据或进程 ID。退出码 0 表示本次未触发告警，1 表示发现告警或检查不可用，2 表示参数错误。独立采样可通过维护者配置的定时任务或监控采集器每 60 秒运行，使用命令的退出状态及 `alerts` 进行去重告警；不自动重启、不自动恢复、不自动发送到第三方。不要把私有运行时 JSON 文件开放为 Web 静态资源。
+
+`--backup-hours`（默认 24 小时）和 `--certificate-days`（默认 30 天）指定告警阈值；`--backup-dir` 可指定同类型备份的私有目录。combined 默认检查 Central 私有目录下的 combined-backups。备份时效使用已发布、名称带生成时间的备份产物，忽略不完整的 Central 目录、临时路径、软链接及未来时间异常。该指标**不是**完整性或可恢复性证明，仍须定期运行既有 verify-backup/恢复演练；不将其他格式或迁移前快照当作当前模式日常备份。
+
+服务每 15 秒以原子替换方式在其私有状态目录生成 `operational-central.json` / `operational-local.json`，权限 0600。报告核对采样时间（45 秒内）与 Linux 实例锁持有者，无法获得有效观测时不输出旧统计。空闲 WSS 仍执行授权与版本核验，因此无会话变化不会被误报为停止投递；服务端超过 10 秒未推进的事件流或共享 feed 记录为疑似停滞。采样报告包括当前连接和读取数量及本进程累计事件发送失败次数（观察增量而非把累计值当成当前故障）。正常主动断开、未曾接入的登记环境、撤权不算目标故障。Central 只读统计每个未禁用目标最近一次非预期连接失败；未核对 unknown 和旧 Local 导入账本分别计数并汇总，不会更新任何记录。两个独立/combined 账本可能存在对应的迁移记录，不应再把两个模式的计数加成一个全局去重总数。
+
+公开 live/ready 语义不变：Central 有已初始化管理员即可 ready，一个目标离线不代表站点不可用；Local 需要默认上游已同步。浏览器侧原 `/api/v2/diagnostics` 仍只返回当前所有者可见的目标、连接及请求预算，Local 的 v1 诊断保持原设备权限。
+
+## 隔离事件投递探针
+
+```bash
+PYTHONPATH=backend .venv/bin/python scripts/probe-event-delivery.py
+```
+
+该命令只启动临时回环 HTTPS/WSS 服务、合成账号与合成 App Server，不接受真实配置或目标参数。读取初始版本表，注入无写入的合成原生通知，确认目标版本更新和其他目标不受影响，再在隔离传输中模拟事件丢失。即使 readiness 仍为 200，等待事件的限定期限仍能识别故障。随后断开一个模拟目标，验证剩余目标继续投递、其他用户看不到该目标、事件流计数释放。运行时采样仅能观察服务端推进状态，不等于端到端确认；隔离探针也不能证明公共 FRP 链路或真实用户浏览器每条事件已收到。实际部署的外部入口仍需从相应网络使用可信 TLS 进行健康及经授权的只读客户端验证。
+
+## 告警与处理责任
+
+| 告警 | 负责人 | 确认与恢复 |
+| --- | --- | --- |
+| service_unreachable / service_not_ready | 服务运维 | 先核对 systemd 用户服务、监听端口、可信证书与 FRPC 状态；Central 不因单目标断开自动重启。Local 核对共享 Socket 和同步状态。 |
+| target_connection_failed / target_degraded | 目标所有者、连接维护者 | 在该所有者的连接管理核对失败目标、授权和凭据、主机指纹、Codex Socket；由所有者重新验证或连接。不要自动尝试不同账号或主机。 |
+| runtime_observation_unavailable / event_delivery_stalled | 服务运维 | 确认可写私有目录、实例锁及采样是否更新，检查服务负载和 WSS 断线，重新运行隔离探针。先核对是否有未决操作，再按已授权恢复流程处理服务。 |
+| unknown_operations_pending / operations_unavailable | 会话所有者、数据维护者 | 当前所有者通过操作记录同原终端核对，结果未确认时保持 unknown，禁止重放或批量清除；只读报告不提供跨用户对象。 |
+| backup_missing_or_stale / backup_unavailable | 备份维护者 | 检查计划任务和私有目录，生成对应模式的备份并按现有工具验证，独立目录恢复演练；不能把告警消除视为已成功恢复。 |
+| certificate_expiring_or_invalid / certificate_unavailable | TLS 维护者 | 核对当前证书有效期与所有入口信任链，提前准备替换；证书切换需要明确授权。 |
+| instance_lock_mismatch / instance_lock_unavailable / legacy_lock_mismatch | 部署维护者 | 确认仅一个服务使用同一数据库目录，核对进程/发布版本及启动锁；若 /proc/locks 在当前 PID 命名空间不可观察，应视为未核验。不得删除锁、杀进程或启动第二实例来消除告警。 |
+
+所有检查异常均只输出固定分类，禁止复制实际数据库、完整日志或凭证到告警系统。告警存在不代表整个服务不可用，正常关闭的空闲设备也无需自动恢复。

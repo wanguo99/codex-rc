@@ -21,6 +21,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .. import __version__
 from ..domain import Conflict
+from ..monitor import observe_runtime
 from ..schemas import ErrorResponse, AuthResponse, AcceptedResponse, PasswordChangeBody
 from ..prompt_library import PromptLibraryView, read_prompts, write_prompts
 from ..passwords import trusted_bootstrap_listener
@@ -63,7 +64,12 @@ from .tab_sessions import TabSessionRouting, cookie_name, cookie_path, session_t
 
 
 def create_central_app(
-    config: CentralConfig, *, require_bootstrap=False, local_owner_id=None, local_cookie=None
+    config: CentralConfig,
+    *,
+    require_bootstrap=False,
+    local_owner_id=None,
+    local_cookie=None,
+    operational_metrics=False,
 ):
     from ..audit import configure as configure_audit
 
@@ -111,9 +117,17 @@ def create_central_app(
     @asynccontextmanager
     async def lifespan(app):
         push_task = asyncio.create_task(push.run()) if push.vapid else None
+        metrics_task = (
+            asyncio.create_task(observe_runtime(config.database, "central", app.state.operational_counts))
+            if operational_metrics
+            else None
+        )
         try:
             yield
         finally:
+            if metrics_task:
+                metrics_task.cancel()
+                await asyncio.gather(metrics_task, return_exceptions=True)
             if push_task:
                 push_task.cancel()
                 await asyncio.gather(push_task, return_exceptions=True)
@@ -282,13 +296,7 @@ def create_central_app(
         owner = require(request)
         targets = []
         for target in connections.target_views(owner):
-            state = "unavailable"
-            if target["manageable"]:
-                try:
-                    status = connections.status(owner, target["id"])
-                    state = status["state"]
-                except (PermissionError, KeyError):
-                    continue
+            state = target["connectionState"] if target["manageable"] else "unavailable"
             targets.append(
                 {
                     "targetId": target["id"],

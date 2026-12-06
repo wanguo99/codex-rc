@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import hashlib
 from pathlib import PurePosixPath
+from time import monotonic
+from ..monitor import EventHealth, EVENT_STALL_SECONDS
 import hmac
 import json
 from base64 import urlsafe_b64encode
@@ -604,6 +606,7 @@ class OwnerEvents:
         self.changed = asyncio.Queue(maxsize=1)
         self.versions = {}
         self.auto_attach = False
+        self.last_tick = monotonic()
         self.task = asyncio.create_task(self.run())
 
     async def run(self):
@@ -646,6 +649,7 @@ class OwnerEvents:
                     }
                     for entry in entries
                 }
+                self.last_tick = monotonic()
                 self.ready.set()
                 for listener in self.listeners:
                     listener.set()
@@ -669,6 +673,24 @@ def install_catalog_events(app, connections, auth, origins, directory):
     watchers = {}
     user_watchers = {}
     app.state.central_user_watchers = user_watchers
+    health = EventHealth()
+
+    def observe():
+        entries = list(connections.active.values())
+        online = sum(e.online and e.manager.synchronized and not e.rpc.closed.is_set() for e in entries)
+        connecting = sum(not e.online and not e.rpc.closed.is_set() for e in entries)
+        return {
+            **health.summary(),
+            "onlineTargets": online,
+            "connectingTargets": connecting,
+            "degradedTargets": len(entries) - online - connecting,
+            "stalledFeeds": sum(
+                f.task.done() or monotonic() - f.last_tick > EVENT_STALL_SECONDS for f in feeds.values()
+            ),
+            "inFlightReads": sum(app.state.read_budget.owners.values()),
+        }
+
+    app.state.operational_counts = observe
 
     @app.websocket("/api/v2/events")
     async def events(ws: WebSocket):
@@ -701,6 +723,7 @@ def install_catalog_events(app, connections, auth, origins, directory):
         wake = asyncio.Event()
         feed.listeners.add(wake)
         incoming = waiting = None
+        stream = health.opened()
         try:
             await ws.accept(subprotocol="codex-rc-v2" if protocols else None)
             if protocols:
@@ -745,6 +768,7 @@ def install_catalog_events(app, connections, auth, origins, directory):
                             }
                         )
                     previous = current
+                health.progress(stream)
                 waiting = asyncio.create_task(wake.wait())
                 done, _ = await asyncio.wait(
                     {incoming, waiting}, timeout=2, return_when=asyncio.FIRST_COMPLETED
@@ -757,9 +781,12 @@ def install_catalog_events(app, connections, auth, origins, directory):
                     break
         except PermissionError:
             await ws.close(code=1008)
-        except (WebSocketDisconnect, TimeoutError, OSError):
+        except (TimeoutError, OSError):
+            health.send_failures += 1
+        except (WebSocketDisconnect, RuntimeError):
             pass
         finally:
+            health.closed(stream)
             tasks = [task for task in (waiting, incoming) if task is not None]
             feed.listeners.discard(wake)
             if not feed.listeners:

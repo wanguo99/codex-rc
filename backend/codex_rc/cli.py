@@ -515,6 +515,10 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     # The foreground runner has a separate parser to avoid mixing service
     # management flags with startup configuration. Keep existing verbs intact.
+    if argv and argv[0] == "monitor":
+        from .monitor import monitor_cli
+
+        return monitor_cli(argv[1:])
     if argv and argv[0] == "serve":
         from .__main__ import main as serve_main
 
@@ -597,6 +601,7 @@ def main(argv=None):
             "restart",
             "status",
             "doctor",
+            "monitor",
             "backup",
             "verify-backup",
             "reconcile-restore",

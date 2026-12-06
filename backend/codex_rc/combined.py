@@ -129,7 +129,7 @@ def load_profiles(local_path, central_path):
     return local, central
 
 
-def create_combined_app(local_config, central_config, *, local_owner_id=None):
+def create_combined_app(local_config, central_config, *, local_owner_id=None, operational_metrics=False):
     if central_config.self_ssh:
         raise ValueError("Self SSH requires standalone Central mode.")
     if central_config.local_target:
@@ -141,9 +141,12 @@ def create_combined_app(local_config, central_config, *, local_owner_id=None):
         require_bootstrap=True,
         local_owner_id=local_owner_id,
         local_cookie=LOCAL_COOKIE if local_owner_id else None,
+        operational_metrics=operational_metrics,
     )
     shared_login = SharedLogin(central.state.auth, local_owner_id) if local_owner_id else None
-    local = create_app(local_config, combined=True, shared_login=shared_login)
+    local = create_app(
+        local_config, combined=True, shared_login=shared_login, operational_metrics=operational_metrics
+    )
     if reservation:
         claims = SharedInteractionClaims(central.state.repository, central_config.session_key, reservation)
         local.state.manager.claim_interaction = partial(claims.claim, None)

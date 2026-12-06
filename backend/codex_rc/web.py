@@ -30,6 +30,7 @@ from .usage import Usage
 from .preferences import Preferences, PreferenceWrite, PreferencesResponse
 from .prompt_library import PromptLibraryView, PromptRevisionConflict, read_prompts, write_prompts
 from .events import state_event
+from .monitor import EventHealth, observe_runtime
 from .queue import NativeQueue
 from .history_search import HistorySearch
 from .advanced_lifecycle import AdvancedLifecycle
@@ -171,6 +172,7 @@ def create_app(
     ssh_listener: PrivateWebListener | None = None,
     combined: bool = False,
     shared_login: SharedLogin | None = None,
+    operational_metrics: bool = False,
 ) -> FastAPI:
     if config.auth_mode not in {"token", "password", "ssh"}:
         raise ValueError("Unknown authentication mode.")
@@ -209,6 +211,16 @@ def create_app(
     manager.on_disconnect = operations.disconnected
     history_requests: dict[str, int] = {}
     device_watchers: dict[str, int] = {}
+    event_health = EventHealth()
+
+    def operational_counts():
+        ready = manager.connected and manager.synchronized
+        return {
+            **event_health.summary(),
+            "onlineTargets": int(ready),
+            "connectingTargets": int(manager.connected and not manager.synchronized),
+            "degradedTargets": int(not manager.connected),
+        }
 
     @asynccontextmanager
     async def history_slot(identity: Identity):
@@ -242,9 +254,17 @@ def create_app(
             manager.task = asyncio.create_task(manager.run())
             if push.vapid:
                 push_task = asyncio.create_task(push.run())
+        metrics_task = (
+            asyncio.create_task(observe_runtime(config.session_db, "local", operational_counts))
+            if operational_metrics and config.session_db
+            else None
+        )
         try:
             yield
         finally:
+            if metrics_task:
+                metrics_task.cancel()
+                await asyncio.gather(metrics_task, return_exceptions=True)
             if push_task:
                 push_task.cancel()
                 await asyncio.gather(push_task, return_exceptions=True)
@@ -1280,6 +1300,7 @@ def create_app(
         queue.put_nowait(manager.revision)
         receive = asyncio.create_task(ws.receive())
         previous = None
+        stream = event_health.opened()
         try:
             while True:
                 changed = asyncio.create_task(queue.get())
@@ -1303,9 +1324,13 @@ def create_app(
                 )
                 await asyncio.wait_for(ws.send_json(payload), timeout=5)
                 previous = current
-        except (WebSocketDisconnect, RuntimeError, OSError, TimeoutError):
+                event_health.progress(stream)
+        except (OSError, TimeoutError):
+            event_health.send_failures += 1
+        except (WebSocketDisconnect, RuntimeError):
             pass
         finally:
+            event_health.closed(stream)
             release_device()
             receive.cancel()
             await asyncio.gather(receive, return_exceptions=True)

@@ -488,6 +488,8 @@ class TargetConnections:
                 self.permitted(entry)
                 # Keep heartbeat timeouts distinct from an explicit stop of entry.task.
                 await asyncio.wait({closed}, timeout=1)
+            if entry.rpc.closed.is_set() or not entry.manager.synchronized:
+                error = "codex_connection_lost"
         except asyncio.CancelledError:
             raise
         except (KeyError, PermissionError):
