@@ -7,6 +7,7 @@ import { resolve, sep } from 'node:path'
 import { engine, launchFixtureBrowser } from './fixture-browser.mjs'
 import axe from 'axe-core'
 import { assertStableLongDraft } from './composer-geometry.mjs'
+import { assertStatusTextAlignment } from './status-geometry.mjs'
 const localOnly = process.argv.includes('--local')
 const localSettingsLabel = localOnly ? '设置' : '界面设置'
 assert.ok(
@@ -3329,6 +3330,7 @@ try {
     await expand.click()
     await secondary.waitFor()
     await inspectStatusLayout(bar, true)
+    await assertStatusTextAlignment(bar)
     const reset = bar.locator('.quota-reset-control')
     await reset.waitFor()
     assert.ok(
@@ -3349,6 +3351,7 @@ try {
   await page.setViewportSize({ width: 1600, height: 800 })
   await mobileStatusbar.locator('.status-fold').waitFor({ state: 'detached' })
   await inspectStatusLayout(mobileStatusbar, false)
+  await assertStatusTextAlignment(mobileStatusbar)
   await page.setViewportSize({ width: 320, height: 700 })
   await verifyFold(mobileStatusbar)
   assert.ok(

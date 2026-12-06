@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { engine, launchFixtureBrowser } from './fixture-browser.mjs'
 import { assertStableLongDraft } from './composer-geometry.mjs'
+import { assertStatusTextAlignment } from './status-geometry.mjs'
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
 const server = createServer(async (req, res) => {
@@ -1725,6 +1726,7 @@ try {
     await status.getByRole('button', { name: /额度 75% · 60%/ }).waitFor()
     const reset = status.locator('.quota-reset-control')
     await reset.filter({ hasText: /重置 5h .* · 7d / }).waitFor({ state: 'attached' })
+    await assertStatusTextAlignment(status)
     const eastReset = await reset.getAttribute('title')
     assert.match(eastReset, /5h \d{4}\/\d{2}\/\d{2} \d{2}:\d{2} · 7d /)
     await status.getByRole('button', { name: /额度 75% · 60%/ }).click()
@@ -1807,6 +1809,7 @@ try {
     const unfoldStatus = status.getByRole('button', { name: '展开会话状态', exact: true })
     await unfoldStatus.click()
     await reset.waitFor()
+    await assertStatusTextAlignment(status)
     assert.ok(
       await reset.evaluate((cell) => {
         const r = cell.getBoundingClientRect()

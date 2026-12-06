@@ -104,7 +104,7 @@ onBeforeUnmount(() => {
 .status-strip {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: start;
   gap: 1px 10px;
   min-width: 0;
   width: 100%;
@@ -118,7 +118,7 @@ onBeforeUnmount(() => {
 }
 .status-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
@@ -175,8 +175,13 @@ onBeforeUnmount(() => {
   border: 0;
   background: transparent;
   color: inherit;
-  font-size: inherit;
-  line-height: 1.4;
+  /* A native button vertically centers text in its minimum height, whereas a
+     span starts at its padding. Match line-height + padding to the control
+     height so both have the same text baseline, including on narrow screens. */
+  display: block;
+  font: inherit;
+  line-height: 18px;
+  text-align: start;
   padding: 4px 5px;
   min-width: 0;
   min-height: 26px;
@@ -186,7 +191,11 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   border-radius: 4px;
 }
+.status-strip .status-fold {
+  display: grid;
+}
 .status-strip :deep(button.status-control) {
+  appearance: none;
   cursor: pointer;
 }
 .status-strip :deep(button.status-control:hover:not(:disabled)) {
@@ -222,7 +231,8 @@ onBeforeUnmount(() => {
     gap: 3px;
   }
   .status-strip :deep(.status-control) {
-    padding: 3px 4px;
+    line-height: 16px;
+    padding: 5px 4px;
   }
 }
 </style>
