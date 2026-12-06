@@ -1339,6 +1339,10 @@ function openAccountProfile() {
   if (mobileRailOpen.value) closeMobileRail(false)
   showAccountProfile.value = true
 }
+function closeAccountProfile() {
+  showAccountProfile.value = false
+  if (isMobile.value) void nextTick(() => listHeader.value?.focusRail())
+}
 function openAccountDevices() {
   showAccountProfile.value = false
   if (permitted('devices')) showDevices.value = true
@@ -2907,7 +2911,6 @@ function queuedDone(text: string) {
           <AccountMenu
             :name="accountName"
             :role-label="accountRole"
-            variant="rail"
             :connection-state="connectionState"
             :expanded="isMobile ? mobileRailOpen : appearance.railExpanded"
             :switch-mode="combined ? 'central' : undefined"
@@ -2944,18 +2947,7 @@ function queuedDone(text: string) {
         @open-rail="openMobileRail"
         @toggle-search="toggleListSearch"
         @scan="scan"
-      >
-        <template #account>
-          <AccountMenu
-            :name="accountName"
-            :role-label="accountRole"
-            variant="header"
-            :switch-mode="combined ? 'central' : undefined"
-            @profile="openAccountProfile"
-            @logout="logout"
-          />
-        </template>
-      </WorkspaceListHeader>
+      />
       <ModeSwitchLink v-if="combined" to="central" />
       <p
         v-if="!isMobile && (state.restricted || preferenceSync.notice.value)"
@@ -3734,7 +3726,7 @@ function queuedDone(text: string) {
       mode-label="本机直连"
       :can-change-password="(linkedAccount || authMode === 'password') && permitted('devices')"
       :can-devices="permitted('devices')"
-      @close="showAccountProfile = false"
+      @close="closeAccountProfile"
       @password="openPasswordChange"
       @devices="openAccountDevices"
       @clear-device="clearDeviceData"

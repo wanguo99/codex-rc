@@ -73,6 +73,5 @@ defineExpose({
     >
       <span :class="{ spinning: scanning }" aria-hidden="true">↻</span>
     </button>
-    <slot v-if="mobile && !railOpen" name="account" />
   </header>
 </template>

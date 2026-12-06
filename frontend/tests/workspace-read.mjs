@@ -1400,6 +1400,8 @@ try {
     const profile = page.getByRole('dialog', { name: '用户资料', exact: true })
     const rail = page.getByLabel('工作台工具', { exact: true })
     async function assertRailFooter(sidebar) {
+      assert.equal(await page.locator('.account-trigger').count(), 1)
+      assert.equal(await page.locator('.list-header .account-trigger').count(), 0)
       await sidebar.locator('.account-connection-dot[data-state="online"]').waitFor()
       assert.match(
         await sidebar.getByRole('button', { name: '用户账户菜单', exact: true }).getAttribute('title'),
@@ -1534,6 +1536,9 @@ try {
     await assertCompactFilters()
     await page.setViewportSize({ width: 390, height: 800 })
     assert.equal(await page.locator('.list-header').getByRole('button', { name: '连接管理' }).count(), 0)
+    assert.equal(await page.locator('.list-header .account-trigger').count(), 0)
+    assert.equal(await page.locator('.account-trigger').count(), 1)
+    assert.equal(await accountMenu.count(), 0)
     await page.getByRole('button', { name: '展开导航侧栏' }).click()
     const mobileRail = page.getByRole('dialog', { name: '导航侧栏' })
     await assertRailFooter(mobileRail)
@@ -1631,9 +1636,20 @@ try {
     assert.equal(await page.locator('.workspace.mobile-chat').count(), 0)
     await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
     await initialBanner.waitFor({ state: 'detached' })
-    await accountMenu.click()
-    await page.getByRole('menuitem', { name: '用户资料', exact: true }).click()
+    const accountRailTrigger = page.getByRole('button', { name: '展开导航侧栏' })
+    await accountRailTrigger.click()
+    await mobileRail.getByRole('button', { name: '用户账户菜单', exact: true }).click()
+    const mobileAccount = page.getByRole('menu', { name: '用户账户菜单', exact: true })
+    assert.ok(
+      await mobileAccount.evaluate((el) => {
+        const rect = el.getBoundingClientRect()
+        return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight
+      }),
+    )
+    await mobileAccount.getByRole('menuitem', { name: '用户资料', exact: true }).click()
+    await mobileRail.waitFor({ state: 'hidden' })
     await profile.getByRole('button', { name: '关闭用户资料', exact: true }).click()
+    assert.equal(await accountRailTrigger.evaluate((el) => el === document.activeElement), true)
     await page.getByRole('button', { name: '按目录', exact: true }).click()
     await page.locator('.folder-header').first().waitFor()
     await page.getByRole('button', { name: '不分组', exact: true }).click()

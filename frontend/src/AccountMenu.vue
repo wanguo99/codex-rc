@@ -5,7 +5,6 @@ import type { RailConnectionState } from './ToolRail.vue'
 const props = defineProps<{
   name: string
   roleLabel: string
-  variant: 'rail' | 'header'
   expanded?: boolean
   disabled?: boolean
   connectionState?: RailConnectionState
@@ -43,13 +42,8 @@ function place() {
   const width = Math.min(260, rightEdge - leftEdge - 16)
   const maxHeight = Math.max(80, bottomEdge - topEdge - 16)
   const height = Math.min(popup.value?.offsetHeight ?? 172, maxHeight)
-  const wantedLeft = props.variant === 'rail' ? rect.right + 8 : rect.right - width
-  const wantedTop =
-    props.variant === 'rail'
-      ? rect.bottom - height
-      : rect.bottom + 8 + height <= bottomEdge
-        ? rect.bottom + 8
-        : rect.top - height - 8
+  const wantedLeft = rect.right + 8
+  const wantedTop = rect.bottom - height
   position.value = {
     width,
     maxHeight,
@@ -135,7 +129,7 @@ onBeforeUnmount(() => {
     ref="trigger"
     type="button"
     class="account-trigger"
-    :class="['account-trigger-' + variant, { 'account-expanded': expanded }]"
+    :class="{ 'account-expanded': expanded }"
     aria-label="用户账户菜单"
     :title="name + ' · 用户账户' + (statusLabel ? ' · ' + statusLabel : '')"
     :aria-describedby="statusLabel ? statusId : undefined"
@@ -231,24 +225,12 @@ onBeforeUnmount(() => {
   border-radius: 9px;
   padding: 3px;
   min-width: 36px;
-  min-height: 36px;
-  color: var(--text);
-}
-.account-trigger-header {
-  background: var(--panel);
-  border-color: var(--border);
-}
-.account-trigger-rail {
-  color: #ecf2fa;
   width: 40px;
   min-height: 40px;
+  color: #ecf2fa;
 }
 .account-trigger:hover:not(:disabled),
 .account-trigger[aria-expanded='true'] {
-  background: var(--surface-soft);
-}
-.account-trigger-rail:hover:not(:disabled),
-.account-trigger-rail[aria-expanded='true'] {
   background: #ffffff18;
 }
 .account-expanded {
@@ -291,7 +273,7 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-.account-trigger-rail .account-avatar {
+.account-trigger .account-avatar {
   background: #426184;
   color: #fff;
 }
@@ -355,11 +337,5 @@ onBeforeUnmount(() => {
 }
 .account-menu-item.danger-text {
   color: var(--chat-diff-del-text);
-}
-@media (max-width: 760px) {
-  .account-trigger-header {
-    min-width: 34px;
-    min-height: 34px;
-  }
 }
 </style>

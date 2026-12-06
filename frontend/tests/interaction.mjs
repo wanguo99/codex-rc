@@ -3689,7 +3689,11 @@ try {
   await railTrigger.click()
   await mobileRail.getByRole('button', { name: '会话', exact: true }).click()
   await mobileRail.waitFor({ state: 'hidden' })
-  await page.getByRole('button', { name: '用户账户菜单' }).click()
+  assert.equal(await page.locator('.list-header .account-trigger').count(), 0)
+  assert.equal(await page.locator('.account-trigger').count(), 1)
+  assert.equal(await page.getByRole('button', { name: '用户账户菜单' }).count(), 0)
+  await railTrigger.click()
+  await mobileRail.getByRole('button', { name: '用户账户菜单' }).click()
   const mobileAccountMenu = page.getByRole('menu', { name: '用户账户菜单' })
   assert.ok(
     await mobileAccountMenu.evaluate((el) => {
@@ -3702,6 +3706,8 @@ try {
   await mobileProfile.waitFor()
   assert.equal(await mobileProfile.getByRole('button', { name: '修改密码' }).count(), 0)
   await mobileProfile.getByRole('button', { name: '关闭用户资料' }).click()
+  await mobileRail.waitFor({ state: 'hidden' })
+  assert.equal(await railTrigger.evaluate((el) => el === document.activeElement), true)
 
   if (engine === 'chromium' && process.env.CODEX_RC_PERF === '1') {
     while (threads.length < 50) {

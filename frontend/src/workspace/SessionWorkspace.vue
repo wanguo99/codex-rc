@@ -99,11 +99,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ expired: []; devices: []; connections: []; users: []; closeConnections: [] }>()
 defineSlots<{
-  account(props: {
-    variant: 'rail' | 'header'
-    expanded: boolean
-    connectionState?: RailConnectionState
-  }): unknown
+  account(props: { expanded: boolean; connectionState: RailConnectionState }): unknown
   connections(props: { mobile: boolean }): unknown
 }>()
 const { appearance, collapsed, clearDevice: clearAppearance } = useWorkspaceAppearance(props.identity)
@@ -193,7 +189,15 @@ function openNotification(link: SessionLink) {
   tagFilter.value = directoryFilter.value = ''
   void refresh()
 }
-defineExpose({ refresh, showEnvironment, openNotification, clearDeviceData, closeSettings, restoreRailFocus })
+defineExpose({
+  refresh,
+  showEnvironment,
+  openNotification,
+  clearDeviceData,
+  closeSettings,
+  closeRail,
+  restoreRailFocus,
+})
 function navigate(action: RailAction) {
   if (settingsBusy.value || props.connectionsLocked) return
   if (action === 'settings' && settingsOpen.value) {
@@ -2248,7 +2252,6 @@ onBeforeUnmount(() => {
         <template #account="{ connectionState }">
           <slot
             name="account"
-            variant="rail"
             :expanded="mobile ? mobileRailOpen : appearance.railExpanded"
             :connection-state="connectionState"
           />
@@ -2282,9 +2285,7 @@ onBeforeUnmount(() => {
         @open-rail="mobileRailOpen = true"
         @toggle-search="toggleListSearch"
         @scan="scan"
-      >
-        <template #account><slot name="account" variant="header" :expanded="false" /></template>
-      </WorkspaceListHeader>
+      />
       <ModeSwitchLink v-if="switchMode" :to="switchMode" />
       <form
         v-if="listSearchVisible"

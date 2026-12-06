@@ -129,6 +129,10 @@ function togglePairing() {
 function closeAccount() {
   accountPanel.value = null
 }
+function closeAccountProfile() {
+  closeAccount()
+  workspace.value?.restoreRailFocus()
+}
 function closeCentralTools() {
   if (centralToolsLocked.value) return
   centralPanel.value = null
@@ -150,6 +154,7 @@ function toggleUsers() {
 function openProfile() {
   if (centralToolsLocked.value || workspace.value?.closeSettings(false) === false) return
   centralPanel.value = null
+  workspace.value?.closeRail(false)
   accountPanel.value = 'profile'
 }
 function openDevices() {
@@ -303,12 +308,11 @@ onBeforeUnmount(() => {
     @users="toggleUsers"
     @close-connections="closeCentralTools"
   >
-    <template #account="{ variant, expanded, connectionState }">
+    <template #account="{ expanded, connectionState }">
       <AccountMenu
         v-if="account"
         :name="account.name"
         :role-label="account.roleLabel"
-        :variant="variant"
         :expanded="expanded"
         :connection-state="connectionState"
         :disabled="busy"
@@ -441,7 +445,7 @@ onBeforeUnmount(() => {
     :can-change-password="canChangePassword"
     :can-devices="canDevices"
     :can-recover="auth?.accountRecovery"
-    @close="closeAccount"
+    @close="closeAccountProfile"
     @password="accountPanel = 'password'"
     @recovery="accountPanel = 'recovery'"
     @devices="openDevices"
