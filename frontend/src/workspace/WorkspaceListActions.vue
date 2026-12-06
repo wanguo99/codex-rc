@@ -4,6 +4,8 @@ import type { SortMode } from '../sessionSorting'
 
 defineProps<{
   canBatch: boolean
+  canCreate: boolean
+  createDisabled: boolean
   batchOpen: boolean
   batchBusy: boolean
   sort: SortMode
@@ -19,13 +21,18 @@ defineProps<{
 }>()
 const emit = defineEmits<{
   batch: []
+  create: []
   sort: [Event]
   fold: []
   toggleSearch: []
   scan: []
 }>()
 const search = ref<HTMLButtonElement | null>(null)
-defineExpose({ focusSearch: () => search.value?.focus({ preventScroll: true }) })
+const create = ref<HTMLButtonElement | null>(null)
+defineExpose({
+  focusSearch: () => search.value?.focus({ preventScroll: true }),
+  focusCreate: () => create.value?.focus({ preventScroll: true }),
+})
 </script>
 
 <template>
@@ -33,7 +40,7 @@ defineExpose({ focusSearch: () => search.value?.focus({ preventScroll: true }) }
     <slot />
     <div
       class="list-actions"
-      :class="{ 'has-fold': foldable, 'no-batch': !canBatch }"
+      :class="{ 'has-fold': foldable, 'no-batch': !canBatch, 'has-create': canCreate }"
       role="group"
       aria-label="会话整理操作"
     >
@@ -72,6 +79,21 @@ defineExpose({ focusSearch: () => search.value?.focus({ preventScroll: true }) }
         </button>
       </div>
       <div class="list-quick-controls">
+        <button
+          v-if="canCreate"
+          ref="create"
+          type="button"
+          class="outline list-create-toggle"
+          aria-label="新建会话"
+          title="新建会话"
+          aria-haspopup="dialog"
+          :disabled="createDisabled"
+          @click="emit('create')"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+          </svg>
+        </button>
         <button
           ref="search"
           type="button"

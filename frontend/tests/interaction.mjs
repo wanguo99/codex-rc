@@ -1029,6 +1029,7 @@ try {
       const bounds = toolbar.getBoundingClientRect()
       const search = toolbar.querySelector('.list-search-toggle')?.getBoundingClientRect()
       const scan = toolbar.querySelector('.scan-button')?.getBoundingClientRect()
+      const create = toolbar.querySelector('.list-create-toggle')?.getBoundingClientRect()
       const center = (box) => box.top + box.height / 2
       return {
         separated: getComputedStyle(toolbar).borderTopWidth === '1px',
@@ -1042,6 +1043,12 @@ try {
           Math.abs(center(batch) - center(scan)) <= 2 &&
           search.right <= scan.left &&
           scan.right <= bounds.right + 1,
+        createAligned:
+          !create ||
+          (!!search &&
+            Math.abs(center(create) - center(search)) <= 2 &&
+            create.right <= search.left &&
+            Math.abs(create.height - search.height) <= 1),
         oldGroupManagement: !!toolbar.querySelector('.group-manage'),
       }
     })
@@ -1050,6 +1057,7 @@ try {
         metrics.fits &&
         metrics.batchOffset <= 4 &&
         metrics.aligned &&
+        metrics.createAligned &&
         !metrics.oldGroupManagement,
       JSON.stringify(metrics),
     )
@@ -1119,7 +1127,11 @@ try {
   }
   async function assertCompactDesktop() {
     const tools = page.getByRole('complementary', { name: '工作台工具' })
-    const create = tools.getByRole('button', { name: '新建会话', exact: true })
+    const create = (localOnly ? page.locator('.group-toolbar') : tools).getByRole('button', {
+      name: '新建会话',
+      exact: true,
+    })
+    if (localOnly) assert.equal(await tools.getByRole('button', { name: '新建会话', exact: true }).count(), 0)
     await create.waitFor()
     assert.equal(await page.getByRole('button', { name: '新建会话', exact: true }).count(), 1)
     assert.equal(await tools.getByRole('button', { name: '设备', exact: true }).count(), 1)
@@ -1132,7 +1144,8 @@ try {
     const opening = tools.getByRole('button', { name: '展开侧栏', exact: true })
     if (await opening.count()) {
       await opening.click()
-      await create.getByText('新建会话', { exact: true }).waitFor()
+      if (localOnly) await create.waitFor()
+      else await create.getByText('新建会话', { exact: true }).waitFor()
       await tools.getByRole('button', { name: '收起侧栏', exact: true }).click()
     }
     const close = page.getByRole('button', { name: '关闭会话搜索', exact: true })
@@ -1273,7 +1286,11 @@ try {
   assert.equal(await row('Saved session alpha').count(), 1)
   await assertManagementToolbar()
   await assertFilterLayout()
-  assert.equal(await page.locator('.rail-create').count(), 0, 'Restricted scope must not show creation')
+  assert.equal(
+    await page.getByRole('button', { name: '新建会话', exact: true }).count(),
+    0,
+    'Restricted scope must not show creation',
+  )
   await page.getByRole('button', { name: '扫描会话' }).click()
   await page.getByRole('status').filter({ hasText: '扫描完成' }).waitFor()
   assert.equal(await page.locator('.scan-notice').count(), 0)
@@ -2879,7 +2896,7 @@ try {
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-toolbar-desktop.png' })
   await page.setViewportSize({ width: 320, height: 844 })
   if (await page.locator('.back').isVisible()) await page.locator('.back').click()
-  await createSession.waitFor({ state: 'detached' })
+  await createSession.waitFor({ state: localOnly ? 'visible' : 'detached' })
   const compactList = page.locator('.thread-list')
   const compactSearch = page.getByRole('textbox', { name: '搜索会话' })
   const searchToggle = page.locator('.list-search-toggle')
@@ -2906,8 +2923,11 @@ try {
   assert.equal(await searchToggle.getAttribute('aria-expanded'), 'false')
   assert.ok(Math.abs((await compactList.boundingBox()).height - compactHeight) <= 1)
   const compactRail = page.getByRole('dialog', { name: '导航侧栏' })
-  await page.getByRole('button', { name: '展开导航侧栏' }).click()
-  const mobileCreate = compactRail.getByRole('button', { name: '新建会话', exact: true })
+  if (!localOnly) await page.getByRole('button', { name: '展开导航侧栏' }).click()
+  const mobileCreate = (localOnly ? page.locator('.group-toolbar') : compactRail).getByRole('button', {
+    name: '新建会话',
+    exact: true,
+  })
   await mobileCreate.waitFor()
   fixtureRestricted = true
   invalidate()
@@ -2921,7 +2941,10 @@ try {
   await mobileWorkspace.getByLabel('查找授权工作目录').waitFor()
   await mobileWorkspace.getByRole('button', { name: '关闭新建会话' }).click()
   await mobileWorkspace.waitFor({ state: 'detached' })
+  if (localOnly) assert.equal(await mobileCreate.evaluate((el) => el === document.activeElement), true)
   await page.getByRole('button', { name: '展开导航侧栏' }).click()
+  if (localOnly)
+    assert.equal(await compactRail.getByRole('button', { name: '新建会话', exact: true }).count(), 0)
   await compactRail.getByRole('button', { name: '设备', exact: true }).click()
   const mobileDevices = page.getByRole('dialog', { name: '设备授权' })
   await mobileDevices.waitFor()

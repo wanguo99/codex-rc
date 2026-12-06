@@ -221,6 +221,21 @@ defineExpose({
   closeRail,
   restoreRailFocus,
 })
+function openCreate() {
+  if (
+    active &&
+    createTargets.value.length &&
+    !recovering.value &&
+    !lifecycleBusy.value &&
+    !batchBusy.value &&
+    !props.connectionsLocked
+  )
+    creationOpen.value = true
+}
+function closeCreate() {
+  creationOpen.value = false
+  void nextTick(() => listActions.value?.focusCreate())
+}
 function navigate(action: RailAction) {
   if (settingsBusy.value || props.connectionsLocked) return
   if (action === 'settings' && settingsOpen.value) {
@@ -235,9 +250,6 @@ function navigate(action: RailAction) {
       if (mobile.value || rememberedSession) dismissOpenSession()
       filter.value = 'all'
       mobileChat.value = false
-      break
-    case 'create':
-      if (!lifecycleBusy.value && !batchBusy.value) creationOpen.value = true
       break
     case 'devices':
       emit('devices')
@@ -2374,7 +2386,6 @@ onBeforeUnmount(() => {
         :attention-count="visiblePending.length"
         :connected="connected && !recovering"
         :recovering="recovering || (refreshing && !environmentLoaded)"
-        :can-create="!!createTargets.length"
         :can-devices="canDevices"
         :can-manage-connections="canManageConnections"
         :can-manage-users="canManageUsers"
@@ -2452,6 +2463,9 @@ onBeforeUnmount(() => {
         @toggle-search="toggleListSearch"
         @scan="scan"
         can-batch
+        :can-create="!!createTargets.length"
+        :create-disabled="batchBusy || lifecycleBusy || recovering || connectionsLocked"
+        @create="openCreate"
         :batch-open="batchMode"
         :batch-busy="batchBusy || lifecycleBusy"
         :sort="sort"
@@ -2965,7 +2979,7 @@ onBeforeUnmount(() => {
       :connected="!!createTargets.length"
       :revision="''"
       @records="openCreationRecords"
-      @close="creationOpen = false"
+      @close="closeCreate"
     />
     <LifecycleDialog
       v-if="managedRow && managementAction"

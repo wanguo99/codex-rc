@@ -2561,7 +2561,7 @@ function escapeKey(event: KeyboardEvent) {
     showOperations.value = false
     event.preventDefault()
   } else if (showWorkspace.value) {
-    showWorkspace.value = false
+    closeCreate()
     event.preventDefault()
   } else if (showSettings.value) {
     closeSettings()
@@ -2818,6 +2818,20 @@ function toggleListSearch() {
     void nextTick(() => listSearchInput.value?.focus({ preventScroll: true }))
   }
 }
+function openCreate() {
+  if (
+    permitted('manage') &&
+    !state.value.restricted &&
+    state.value.connected &&
+    !linkRecovering.value &&
+    !libraryBusy.value
+  )
+    showWorkspace.value = true
+}
+function closeCreate() {
+  showWorkspace.value = false
+  void nextTick(() => listActions.value?.focusCreate())
+}
 function railAction(action: RailAction) {
   if (settingsBusy.value) return
   if (action === 'settings' && showSettings.value) {
@@ -2830,10 +2844,6 @@ function railAction(action: RailAction) {
     case 'sessions':
       selectFilter('all', true)
       backToList()
-      break
-    case 'create':
-      if (permitted('manage') && !state.value.restricted && state.value.connected && !linkRecovering.value)
-        showWorkspace.value = true
       break
     case 'devices':
       if (permitted('devices')) showDevices.value = true
@@ -3003,7 +3013,6 @@ function creationOperations() {
         :attention-count="attentionCount"
         :connected="state.connected && !linkRecovering"
         :recovering="linkRecovering"
-        :can-create="permitted('manage') && !state.restricted"
         :can-devices="permitted('devices')"
         :restricted="state.restricted"
         :preference-notice="preferenceSync.notice.value"
@@ -3090,6 +3099,9 @@ function creationOperations() {
         @toggle-search="toggleListSearch"
         @scan="scan"
         :can-batch="permitted('manage')"
+        :can-create="permitted('manage') && !state.restricted"
+        :create-disabled="!state.connected || linkRecovering || libraryBusy"
+        @create="openCreate"
         :batch-open="showLibrary"
         :batch-busy="libraryBusy"
         :sort="appearance.sessionSort"
@@ -3789,7 +3801,7 @@ function creationOperations() {
       :connected="state.connected"
       :revision="directoryRevision"
       @records="creationOperations"
-      @close="showWorkspace = false"
+      @close="closeCreate"
       @created="createdThread"
     />
     <SettingsDialog

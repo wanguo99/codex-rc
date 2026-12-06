@@ -1417,10 +1417,15 @@ try {
           const batch = toolbar.querySelector('.group-add').getBoundingClientRect()
           const search = toolbar.querySelector('.list-search-toggle').getBoundingClientRect()
           const scan = toolbar.querySelector('.scan-button').getBoundingClientRect()
+          const create = toolbar.querySelector('.list-create-toggle')?.getBoundingClientRect()
           const center = (box) => box.top + box.height / 2
           return (
             Math.abs(center(batch) - center(search)) <= 2 &&
             Math.abs(center(batch) - center(scan)) <= 2 &&
+            (!create ||
+              (Math.abs(center(create) - center(search)) <= 2 &&
+                create.right <= search.left &&
+                Math.abs(create.height - search.height) <= 1)) &&
             search.right <= scan.left &&
             scan.right <= toolbar.getBoundingClientRect().right + 1 &&
             toolbar.scrollWidth <= toolbar.clientWidth + 1
@@ -1429,6 +1434,8 @@ try {
       )
     }
     await assertListActionRow()
+    assert.equal(await page.locator('.rail .rail-create').count(), 0)
+    assert.equal(await page.locator('.group-toolbar .list-create-toggle').count(), 1)
     await page.mouse.move(0, 0)
     const batchStyle = await batchToggle.evaluate((button) => {
       const own = getComputedStyle(button)
@@ -1622,6 +1629,13 @@ try {
     await page.getByRole('button', { name: '所有会话', exact: true }).click()
     await page.setViewportSize({ width: 390, height: 800 })
     await assertListActionRow()
+    const mobileCreate = page.locator('.group-toolbar').getByRole('button', { name: '新建会话', exact: true })
+    await mobileCreate.click()
+    const mobileCreationDialog = page.getByRole('dialog', { name: '新建会话', exact: true })
+    await mobileCreationDialog.getByRole('button', { name: '关闭新建会话', exact: true }).click()
+    await mobileCreationDialog.waitFor({ state: 'detached' })
+    assert.equal(await mobileCreate.evaluate((el) => el === document.activeElement), true)
+    assert.equal(await page.locator('.rail-drawer').count(), 0)
     assert.equal(await page.locator('.list-header').getByRole('button', { name: '连接管理' }).count(), 0)
     assert.equal(await page.locator('.list-header .account-trigger').count(), 0)
     assert.equal(await page.locator('.account-trigger').count(), 1)

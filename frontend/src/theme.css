@@ -710,6 +710,18 @@
     grid-template-areas: 'batch quick' 'view view';
   }
 }
+@container session-tools (max-width: 244px) {
+  .group-toolbar .list-actions.has-create:not(.no-batch) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'batch quick' 'view view';
+  }
+}
+@container session-tools (max-width: 269px) {
+  .group-toolbar .list-actions.has-create.has-fold:not(.no-batch) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'batch quick' 'view view';
+  }
+}
 .group-toolbar .group-add {
   grid-area: batch;
   justify-self: start;
@@ -818,11 +830,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.list-search-toggle svg {
+.list-search-toggle svg,
+.list-create-toggle svg {
   width: 20px;
   height: 20px;
 }
 .list-search-toggle,
+.list-create-toggle,
 .group-toolbar .scan-button {
   display: grid;
   place-items: center;
@@ -840,7 +854,8 @@
   color: var(--chat-link);
 }
 .group-toolbar .scan-button:hover:not(:disabled),
-.list-search-toggle:hover:not(:disabled) {
+.list-search-toggle:hover:not(:disabled),
+.list-create-toggle:hover:not(:disabled) {
   background: var(--chat-inset-bg);
   border-color: var(--border);
   color: var(--text);
@@ -865,7 +880,8 @@
     padding: 6px;
   }
   .mobile-rail-trigger svg,
-  .list-search-toggle svg {
+  .list-search-toggle svg,
+  .list-create-toggle svg {
     width: 20px;
     height: 20px;
   }
@@ -885,6 +901,7 @@
     background: #b78123;
   }
   .list-search-toggle,
+  .list-create-toggle,
   .group-toolbar .scan-button {
     width: 30px;
     height: 34px;

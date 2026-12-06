@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-export type RailAction = 'sessions' | 'create' | 'connections' | 'devices' | 'users' | 'settings'
+export type RailAction = 'sessions' | 'connections' | 'devices' | 'users' | 'settings'
 export type RailConnectionState = 'online' | 'reconnecting' | 'offline'
 const props = defineProps<{
   expanded: boolean
@@ -10,7 +10,6 @@ const props = defineProps<{
   attentionCount: number
   connected: boolean
   recovering: boolean
-  canCreate: boolean
   canDevices: boolean
   canManageConnections?: boolean
   canManageUsers?: boolean
@@ -54,20 +53,6 @@ function selected(id: (typeof primary)[number]['id']) {
       <strong v-if="expanded" class="rail-brand-name">Codex RC</strong>
     </button>
     <nav class="rail-primary" aria-label="会话导航">
-      <button
-        v-if="canCreate && (drawer || !mobile)"
-        type="button"
-        class="rail-tool rail-create"
-        aria-label="新建会话"
-        title="新建会话"
-        :disabled="!connected"
-        @click="emit('action', 'create')"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <path d="M12 5v14M5 12h14" stroke-linecap="round" />
-        </svg>
-        <span v-if="expanded" class="rail-label">新建会话</span>
-      </button>
       <button
         v-for="item in primary.filter(
           ({ id }) => (id !== 'connections' || canManageConnections) && (id !== 'users' || canManageUsers),
@@ -302,15 +287,6 @@ function selected(id: (typeof primary)[number]['id']) {
   gap: 10px;
   padding: 10px;
   color: #c3d1e2;
-}
-.tool-rail .rail-create {
-  background: #ffffff16;
-  border: 1px solid #ffffff22;
-  margin-bottom: 4px;
-  color: #ecf2fa;
-}
-.tool-rail .rail-create:hover:not(:disabled) {
-  background: #ffffff28;
 }
 .is-expanded .rail-tool.active,
 .is-expanded .rail-tool:hover {
