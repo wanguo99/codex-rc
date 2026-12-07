@@ -1,0 +1,12 @@
+import type { ThreadSummary } from './session'
+
+export function sessionStatusTone(
+  thread: Pick<ThreadSummary, 'status' | 'needsAttention' | 'pendingCount'>,
+  loaded: boolean | null,
+): 'waiting' | 'running' | 'idle' | 'cold' {
+  if (thread.needsAttention || thread.pendingCount > 0) return 'waiting'
+  if (loaded !== true) return 'cold'
+  if (thread.status === 'active') return 'running'
+  if (thread.status === 'idle') return 'idle'
+  return 'cold'
+}

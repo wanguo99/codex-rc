@@ -2762,6 +2762,7 @@ onBeforeUnmount(() => {
               :key="rowKey(row)"
               :scoped-key="rowKey(row)"
               :thread="row.thread"
+              :loaded="row.loaded"
               :selected="!!selected && rowKey(selected) === rowKey(row)"
               :batch="
                 batchMode ? { checked: batch.has(rowKey(row)), disabled: batchDisabled(row) } : undefined

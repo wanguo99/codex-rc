@@ -1435,6 +1435,29 @@ try {
     assert.equal(await page.locator('.workspace > aside.sessions').count(), 1)
     assert.equal(await page.locator('.workspace > main.chat > .chat-header').count(), 1)
     assert.equal(await page.locator('.thread-row .avatar-status').count(), 3)
+    const presenceDot = (title) => sessionRow(title).locator('.session-avatar-status')
+    const assertPresence = async (title, tone, dark, light) => {
+      const dot = presenceDot(title)
+      await sessionRow(title)
+        .locator('.session-avatar-status.' + tone)
+        .waitFor()
+      const colors = await dot.evaluate((el) => {
+        const root = document.documentElement
+        const previous = root.dataset.theme
+        try {
+          root.dataset.theme = 'dark'
+          const dark = getComputedStyle(el).backgroundColor
+          root.dataset.theme = 'light'
+          return [dark, getComputedStyle(el).backgroundColor]
+        } finally {
+          if (previous === undefined) delete root.dataset.theme
+          else root.dataset.theme = previous
+        }
+      })
+      assert.deepEqual(colors, [dark, light])
+    }
+    await assertPresence('项目 A', 'idle', 'rgb(86, 255, 173)', 'rgb(36, 135, 84)')
+    await assertPresence('项目 B', 'waiting', 'rgb(255, 96, 116)', 'rgb(211, 50, 62)')
     await assertCompactFilters()
     const initialBanner = page.getByRole('region', { name: '待处理交互', exact: true })
     await initialBanner.getByRole('button', { name: '同意本次', exact: true }).waitFor()
@@ -1864,6 +1887,7 @@ try {
     await page.getByRole('button', { name: '全部会话', exact: true }).click()
     await page.getByRole('button', { name: /加载更多会话/ }).click()
     await page.locator('.thread-row').filter({ hasText: '历史项目' }).waitFor()
+    await assertPresence('历史项目', 'cold', 'rgb(145, 160, 170)', 'rgb(124, 135, 147)')
     await listViews.getByRole('button', { name: '活跃会话', exact: true }).click()
     await page.locator('.thread-row').filter({ hasText: '历史项目' }).waitFor({ state: 'detached' })
     await page.locator('.thread-row').filter({ hasText: '项目 A' }).first().waitFor()
@@ -2223,6 +2247,7 @@ try {
     assert.equal(commandWrites.length, 1)
     assert.equal(commandWrites[0].body.expectedTurnId, null)
     await page.getByRole('button', { name: '■ 停止', exact: true }).waitFor()
+    await assertPresence('项目 A', 'running', 'rgb(255, 211, 92)', 'rgb(202, 147, 0)')
     await page.getByLabel('已运行时长', { exact: true }).waitFor()
     assert.match(await page.getByLabel('已运行时长', { exact: true }).innerText(), /^3m \d+s$/)
     const originalViewport = page.viewportSize()

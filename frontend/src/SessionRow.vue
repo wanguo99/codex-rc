@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { nextTick, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId } from 'vue'
 import type { ThreadSummary } from './types'
+import { sessionStatusTone } from './domain/sessionStatus'
 import SessionClock from './SessionClock.vue'
 import MoreDots from './MoreDots.vue'
 import TagDots from './TagDots.vue'
 import type { SessionQuickAction, SessionTag } from './sessionTags'
 const props = defineProps<{
   thread: ThreadSummary
+  loaded: boolean | null
   selected: boolean
   batch?: { checked: boolean; disabled: boolean }
   pinned: boolean
@@ -41,6 +43,8 @@ const emit = defineEmits<{
   delete: [HTMLElement | null]
 }>()
 
+const statusTone = computed(() => sessionStatusTone(props.thread, props.loaded))
+const statusLabel = { waiting: '待交互', running: '工作中', idle: '活跃且空闲', cold: '非活跃或状态未知' }
 const actionsId = useId()
 const actionsButton = ref<HTMLButtonElement | null>(null)
 let pointer: { id: number; x: number; y: number; started: boolean } | null = null
@@ -186,16 +190,10 @@ function escapeActions(event: KeyboardEvent) {
         :title="reorderable && !batch ? '拖动头像排序' : undefined"
         >{{ initials
         }}<span
-          class="avatar-status"
-          :class="
-            thread.needsAttention
-              ? 'waiting'
-              : thread.status === 'active'
-                ? 'running'
-                : thread.status === 'notLoaded'
-                  ? 'cold'
-                  : 'idle'
-          "
+          class="avatar-status session-avatar-status"
+          :class="statusTone"
+          :title="statusLabel[statusTone]"
+          aria-hidden="true"
         ></span
       ></span>
       <span class="thread-text"

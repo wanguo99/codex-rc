@@ -68,6 +68,10 @@
   --status-online: #248754;
   --status-connecting: #a57706;
   --status-running: #477cbd;
+  --session-status-waiting: #d3323e;
+  --session-status-running: #ca9300;
+  --session-status-idle: #248754;
+  --session-status-cold: #7c8793;
   --backdrop: rgba(1, 6, 13, 0.48);
   --shadow-popup: 0 14px 38px rgba(0, 0, 0, 0.24);
   --shadow-dialog: 0 24px 72px rgba(0, 0, 0, 0.24);
@@ -165,6 +169,10 @@
   --status-online: #56ffad;
   --status-connecting: #ffd35c;
   --status-running: #72a8ff;
+  --session-status-waiting: #ff6074;
+  --session-status-running: #ffd35c;
+  --session-status-idle: #56ffad;
+  --session-status-cold: #91a0aa;
   --backdrop: rgba(1, 6, 13, 0.78);
   --shadow-popup: 0 14px 38px rgba(0, 0, 0, 0.5);
   --shadow-dialog: 0 24px 72px rgba(0, 0, 0, 0.68);
@@ -1147,11 +1155,6 @@
 }
 .cold-composer .primary {
   flex: none;
-}
-.avatar-status.cold {
-  background: var(--panel);
-  border-color: var(--field-border);
-  box-shadow: none;
 }
 @media (max-width: 760px) {
   .cold-composer {

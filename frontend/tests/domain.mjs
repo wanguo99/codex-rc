@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { scopeKey, sessionKey, interactionKey, identityKey, currentScope } from '../src/domain/scope.ts'
+import { sessionStatusTone } from '../src/domain/sessionStatus.ts'
 import { mergeActiveCatalog } from '../src/domain/environment.ts'
 import { operationBlocked } from '../src/domain/operation.ts'
 import { reuseInteractionSnapshot, sameRequestKeys } from '../src/interactionWindows.ts'
@@ -384,4 +385,19 @@ test('active projection merges only within the same target epoch and retains his
   assert.equal(merged.nextCursor, 'next')
   assert.throws(() => mergeActiveCatalog(active, { ...history, epoch: 'two' }))
   assert.throws(() => mergeActiveCatalog(active, { ...history, target: 'west' }))
+})
+
+test('session avatar presence prioritizes pending and requires verified loaded state', () => {
+  const idle = { status: 'idle', needsAttention: false, pendingCount: 0 }
+  const running = { ...idle, status: 'active' }
+  assert.equal(sessionStatusTone(idle, true), 'idle')
+  assert.equal(sessionStatusTone(running, true), 'running')
+  assert.equal(sessionStatusTone({ ...running, needsAttention: true }, true), 'waiting')
+  assert.equal(sessionStatusTone({ ...idle, pendingCount: 1 }, null), 'waiting')
+  for (const loaded of [false, null]) {
+    assert.equal(sessionStatusTone(idle, loaded), 'cold')
+    assert.equal(sessionStatusTone(running, loaded), 'cold')
+  }
+  assert.equal(sessionStatusTone({ ...idle, status: 'notLoaded' }, true), 'cold')
+  assert.equal(sessionStatusTone({ ...idle, status: 'unknown' }, true), 'cold')
 })

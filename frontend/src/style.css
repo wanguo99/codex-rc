@@ -415,11 +415,17 @@ pre {
   background: var(--status-idle);
   border-radius: 50%;
 }
-.avatar-status.running {
-  background: var(--status-online);
+.session-avatar-status.running {
+  background: var(--session-status-running);
 }
-.avatar-status.waiting {
-  background: var(--danger);
+.session-avatar-status.waiting {
+  background: var(--session-status-waiting);
+}
+.session-avatar-status.idle {
+  background: var(--session-status-idle);
+}
+.session-avatar-status.cold {
+  background: var(--session-status-cold);
 }
 .thread-text {
   min-width: 0;
