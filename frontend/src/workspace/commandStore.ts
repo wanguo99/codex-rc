@@ -45,6 +45,7 @@ export function useCommands(
   selected: Ref<SessionRef | null>,
   archived: Ref<boolean>,
   verified: (signal: AbortSignal) => Promise<boolean>,
+  identityCurrent: (signal: AbortSignal) => boolean,
   changed: () => void,
   resolved: (record: CommandRecord, subject: CommandSubject) => void,
 ) {
@@ -202,6 +203,7 @@ export function useCommands(
     checking.value = true
     const entries = [...pending.value]
     try {
+      if (!identityCurrent(signal)) return
       const value = await adapter.readCommandControl(scope, signal)
       if (!same(scope) || signal.aborted) return
       const records = await Promise.all(
@@ -213,7 +215,7 @@ export function useCommands(
           }
         }),
       )
-      if (!same(scope) || signal.aborted || !(await verified(signal)) || !same(scope)) return
+      if (!same(scope) || !identityCurrent(signal)) return
       for (const record of [...value.operations, ...records]) resolve(scope, record)
       control.value = value
       if (!blocked.value && (force || !error.value.includes('操作未执行'))) error.value = ''

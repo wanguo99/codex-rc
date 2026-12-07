@@ -316,8 +316,8 @@ async function run(scenario, sample) {
     )
     const startup = await stats()
     assert.ok(
-      startup.startedIdentity >= 1 && startup.startedIdentity <= 30,
-      'Bounded identity recovery budget (A0 baseline)',
+      startup.startedIdentity === 1,
+      'Healthy startup has exactly one identity restoration; ordinary reads do not query identity',
     )
     assert.equal(writes.length, 0, 'Reload never submits native operations')
     const result = { engine, scenario: scenario.name, sample, marks, startup }
@@ -363,6 +363,21 @@ async function run(scenario, sample) {
       assert.ok(Number.isFinite(result.approvalOpen.ms) && result.approvalOpen.ms >= 0)
       assert.ok(Number.isFinite(result.approvalSubmit.ms) && result.approvalSubmit.ms >= 0)
       assert.deepEqual(writes, ['message', 'interaction'])
+    }
+    if (scenario.name === 'fast' && sample === 1) {
+      // Exercise the non-mutating ordinary read path after the measured
+      // startup window, including a different target with the same Thread ID.
+      const began = await page.evaluate(() => performance.now())
+      await page.locator('.thread-row').filter({ hasText: '合成项目 west' }).click()
+      await page.getByText('合成消息 west', { exact: true }).waitFor()
+      await page.locator('.thread-row').filter({ hasText: '合成项目 east' }).click()
+      await page.getByText(expectedMessage, { exact: true }).waitFor()
+      await page.waitForTimeout(600)
+      const ordinaryReads = await stats(began)
+      assert.ok(ordinaryReads.startedTotal > 0)
+      assert.equal(ordinaryReads.startedIdentity, 0, 'Ordinary cross-target reads require no identity GET')
+      assert.equal(writes.length, 0)
+      result.ordinaryReads = ordinaryReads
     }
     console.log(JSON.stringify(result))
   } finally {

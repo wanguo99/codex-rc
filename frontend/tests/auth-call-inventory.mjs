@@ -54,6 +54,7 @@ async function scan(directory) {
         if (ts.isCallExpression(node)) {
           const callee = node.expression.getText(file)
           if (/(?:^|\.)identity$/.test(callee)) add(node, 'identity-call')
+          else if (callee === 'props.revalidateRecovery') add(node, 'recovery-call')
           else if (
             [
               'verified',

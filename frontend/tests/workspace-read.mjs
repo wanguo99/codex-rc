@@ -234,7 +234,7 @@ try {
         await route.fulfill({ status: 401, json: { detail: 'Fixture device expired' } })
         return
       }
-      if (interruptRead && path === api + '/auth/session') {
+      if (interruptRead && path === api + '/targets') {
         await route.fulfill({ status: 502, body: 'Synthetic gateway interruption' })
         return
       }

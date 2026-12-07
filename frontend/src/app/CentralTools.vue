@@ -14,12 +14,15 @@ import WorkspacePanel from '../workspace/WorkspacePanel.vue'
 import WorkspaceTabs from '../workspace/WorkspaceTabs.vue'
 import { copyText } from '../clipboard'
 import { invitationLink } from './accountRecovery'
+import type { IdentityContext } from '../domain/scope'
 
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const props = defineProps<{
   panel: CentralPanel | null
   mobile: boolean
   deviceId: string
+  identity: IdentityContext
+  identityCurrent: (identity: IdentityContext, signal?: AbortSignal) => boolean
   name: string
   admin: boolean
   accountTickets: boolean
@@ -128,19 +131,21 @@ async function refresh() {
   }
   const controller = (read = new AbortController())
   const signal = AbortSignal.any([lifetime.signal, controller.signal, AbortSignal.timeout(15000)])
-  const current = () => !signal.aborted && panel === props.panel && (panel !== 'users' || props.admin)
+  const identity = props.identity
+  const current = () =>
+    props.identityCurrent(identity, signal) && panel === props.panel && (panel !== 'users' || props.admin)
   loading.value = true
   try {
+    if (!current()) return
     switch (panel) {
       case 'targets': {
         const result = await request<Schema<'TargetList'>>(paths.targets, undefined, 'GET', signal)
-        if ((await props.verify(signal)) && current()) targets.value = result.items
+        if (current()) targets.value = result.items
         break
       }
       case 'devices': {
         const result = await request<Schema<'DevicesView'>>(paths.devices, undefined, 'GET', signal)
-        if ((await props.verify(signal)) && current() && result.currentDeviceId === props.deviceId)
-          devices.value = result.items
+        if (current() && result.currentDeviceId === props.deviceId) devices.value = result.items
         break
       }
       case 'users': {
@@ -151,7 +156,7 @@ async function refresh() {
         const openInvites = props.accountTickets
           ? await request<Schema<'OpenInvitationList'>>(openInvitationPath, undefined, 'GET', signal)
           : undefined
-        if ((await props.verify(signal)) && current()) {
+        if (current()) {
           users.value = result.items
           tickets.value = [
             ...(issued?.items ?? []),
@@ -166,7 +171,18 @@ async function refresh() {
       }
     }
   } catch (e) {
-    if (!controller.signal.aborted) failure(e)
+    if (!controller.signal.aborted && current()) {
+      if (e instanceof ApiError && [403, 404].includes(e.status)) {
+        if (panel === 'targets') targets.value = []
+        else if (panel === 'devices') devices.value = []
+        else {
+          users.value = []
+          tickets.value = []
+          secret.value = ''
+        }
+      }
+      failure(e)
+    }
   } finally {
     if (read === controller) loading.value = false
   }

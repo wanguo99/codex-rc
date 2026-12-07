@@ -30,6 +30,7 @@ export function useLifecycle(
   adapter: LifecyclePort,
   identity: IdentityContext,
   verified: (signal: AbortSignal) => Promise<boolean>,
+  identityCurrent: (signal: AbortSignal) => boolean,
 ) {
   const storageKey =
     'codex-rc.lifecycle.' +
@@ -127,9 +128,9 @@ export function useLifecycle(
     busy.value = true
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
     try {
-      if (!current() || !(await verified(signal))) throw new Error('运行环境或登录身份已变化。')
+      if (!current() || !identityCurrent(signal)) throw new Error('运行环境或登录身份已变化。')
       const result = await reconcile(subject, signal)
-      if (!current() || !(await verified(signal))) throw new Error('运行环境或登录身份已变化。')
+      if (!current() || !identityCurrent(signal)) throw new Error('运行环境或登录身份已变化。')
       return result.pending
     } finally {
       busy.value = false

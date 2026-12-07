@@ -145,3 +145,30 @@ test('recovery failure retains the expected identity until explicitly replaced',
   assert.equal(f.auth.state.value.authenticated, false)
   assert.ok(f.bindings.every(([device]) => device !== 'device-b'))
 })
+
+test('stable read ownership does not consult the network; one recovery read is shared', async () => {
+  const f = fixture()
+  const a = await f.restore()
+  const signal = new AbortController().signal
+  for (let i = 0; i < 10; i++) {
+    assert.equal(f.auth.isCurrent(a.identity, signal), true)
+    assert.equal(await f.auth.revalidateRecovery(a.identity, signal), true)
+  }
+  assert.equal(f.reads.length, 1)
+  f.auth.degrade()
+  const first = f.auth.revalidateRecovery(a.identity, signal)
+  const second = f.auth.revalidateRecovery(a.identity, signal)
+  const read = await f.next()
+  assert.equal(f.reads.length, 2)
+  read.resolve(snapshot())
+  assert.deepEqual(await Promise.all([first, second]), [true, true])
+  assert.equal(await f.auth.revalidateRecovery(a.identity, signal), true)
+  assert.equal(f.reads.length, 2)
+  const cancelled = new AbortController()
+  cancelled.abort()
+  assert.equal(f.auth.isCurrent(a.identity, cancelled.signal), false)
+  f.auth.invalidate()
+  assert.equal(f.auth.isCurrent(a.identity), false)
+  assert.equal(await f.auth.revalidateRecovery(a.identity, signal), false)
+  assert.equal(f.reads.length, 2)
+})

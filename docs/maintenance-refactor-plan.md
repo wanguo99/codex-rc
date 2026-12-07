@@ -7,7 +7,7 @@
 
 [文档索引](index.md) · [原共享前端重构方案](frontend-unification-plan.md) · [实施交接](enterprise-refactor-work-plan.md) · [发布验收清单](release-checklist.md)
 
-> **当前开发优先级（2026-12-07）：AUTH-P0。** 所有者要求先完成 SSH 长连接专项 SSH-L1，再重构前端重复身份核验，采用一次 Web 登录、已授权 SSH 长连接、持续会话管理的体验。完整设计、SSH-L1 与 A0–A5 任务、性能与安全验收见 [持久认证上下文与工作台请求调度重构方案](session-authentication-refactor.md)。SSH-L1 已验证发布（`09fb4ea`），A0 审计和 A1 协调器已完成，下一接手点 A2；其余 M6 非相关工作及 M7 发布候选暂排在本专项之后。本文早期实施记录保持原历史含义。
+> **当前开发优先级（2026-12-07）：AUTH-P0。** 所有者要求先完成 SSH 长连接专项 SSH-L1，再重构前端重复身份核验，采用一次 Web 登录、已授权 SSH 长连接、持续会话管理的体验。完整设计、SSH-L1 与 A0–A5 任务、性能与安全验收见 [持久认证上下文与工作台请求调度重构方案](session-authentication-refactor.md)。SSH-L1 已验证发布（`09fb4ea`），A0 审计、A1 协调器和 A2 读路径已完成，下一接手点 A3；其余 M6 非相关工作及 M7 发布候选暂排在本专项之后。本文早期实施记录保持原历史含义。
 
 ## 1. 目标和范围
 
@@ -120,7 +120,7 @@ flowchart TD
 | M4 | Central 内部模块与队列精简 | M3 | 3–5 | 队列及废弃模块已验证 |
 | M5 | 构建及发布产物治理 | M1，可独立 | 2–3 | 只读构建/发布预览和静态指纹保留已验证；实际清理与淘汰窗口待专项授权 |
 | M6 | 测试、性能及数据一致性 | M2–M5 | 2–3 | 首屏、模拟回归、运维精简及历史/事件/展示拆分已验证；其他大型控制与测试逻辑待进一步拆分 |
-| AUTH-P0（M6 优先专项） | A0–A5：身份上下文与请求调度统一、读写路径迁移、首屏及多目标优化、综合验收 | 当前 Central-only 基线；A0 安全审计 | 5.5–11 | SSH-L1 已上线、A0/A1 已验证，待 A2；[详细执行计划](session-authentication-refactor.md#6-优先实施计划auth-p0) |
+| AUTH-P0（M6 优先专项） | A0–A5：身份上下文与请求调度统一、读写路径迁移、首屏及多目标优化、综合验收 | 当前 Central-only 基线；A0 安全审计 | 5.5–11 | SSH-L1 已上线、A0/A1/A2 已验证，待 A3；[详细执行计划](session-authentication-refactor.md#6-优先实施计划auth-p0) |
 | M7 | 集成验收、升级回退、发布准备 | M6（含 AUTH-P0） | 2–4，另计长稳 | 短时合成与隔离验证通过；真实专项/长稳未完成 |
 
 ### M1：基线及迁移边界
@@ -215,7 +215,7 @@ git diff --check
 ## 6. 开发交接
 
 - 本文是待开发工作清单，不替代已发布版本、原安全约束或[当前交接](enterprise-refactor-work-plan.md)。
-- 旧独立模式已经直接退出。下一接手点是 AUTH-P0 A2（[A0 审计](auth-p0-a0-audit.md)和 [A1 协调器](auth-p0-a1-coordinator.md)已完成）；完成 A0–A5 后恢复其他 M6 和 M7 工作。M5 实际目录清理需明确授权及复核。
+- 旧独立模式已经直接退出。下一接手点是 AUTH-P0 A3（[A0 审计](auth-p0-a0-audit.md)、[A1 协调器](auth-p0-a1-coordinator.md)及 [A2 读路径](auth-p0-a2-read-path.md)已完成）；完成 A0–A5 后恢复其他 M6 和 M7 工作。M5 实际目录清理需明确授权及复核。
 - 后续每阶段在[实施记录](frontend-unification-progress.md)或当前交接中记录 commit、测试结果、产物、部署状态和未完成项。失败阶段停在修复/复验，不将未验证项目标为完成。
 
 

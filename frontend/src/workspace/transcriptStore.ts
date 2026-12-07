@@ -13,7 +13,7 @@ const key = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.t
 export function useTranscriptReader(
   adapter: Pick<WorkspaceReadPort, 'readTranscript'>,
   archived: Ref<boolean>,
-  verified: (signal: AbortSignal) => Promise<boolean>,
+  identityCurrent: (signal: AbortSignal) => boolean,
   expired: () => void,
   forbidden: (ref: SessionRef) => void,
   onSeen: (ref: SessionRef) => void,
@@ -115,7 +115,7 @@ export function useTranscriptReader(
     { flush: 'post' },
   )
   function current(ref: SessionRef, signal: AbortSignal) {
-    return !signal.aborted && !!selected.value && key(selected.value) === key(ref)
+    return identityCurrent(signal) && !!selected.value && key(selected.value) === key(ref)
   }
   function handleDenial(error: unknown, ref: SessionRef, opening = false) {
     if (!(error instanceof ApiError)) return false
@@ -131,6 +131,7 @@ export function useTranscriptReader(
     return false
   }
   async function load(ref: SessionRef, kind: 'open' | 'latest' | 'older') {
+    if (!identityCurrent(lifetime.signal)) return
     if (kind === 'open') {
       reset()
       selected.value = { target: ref.target, epoch: ref.epoch, threadId: ref.threadId }
@@ -150,7 +151,7 @@ export function useTranscriptReader(
         { archived: archivedView, ...(cursor ? { cursor } : {}) },
         signal,
       )
-      if (!current(ref, signal) || !(await verified(signal)) || !current(ref, signal)) return
+      if (!current(ref, signal)) return
       if (cursor && page.nextCursor === cursor) throw new Error('历史分页游标未推进。')
       if (kind === 'latest' && history.value && (!following.value || !atLatest())) return
       const element = chat.value
@@ -218,8 +219,7 @@ export function useTranscriptReader(
       if (current(ref, scopedSignal)) handleDenial(error, ref)
       throw error
     }
-    if (!current(ref, scopedSignal) || !(await verified(scopedSignal)) || !current(ref, scopedSignal))
-      throw new Error('会话连接已变化。')
+    if (!current(ref, scopedSignal)) throw new Error('会话连接已变化。')
     return result
   }
   onBeforeUnmount(reset)

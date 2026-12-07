@@ -27,6 +27,7 @@ createApp({
       selected,
       archived,
       verified,
+      (signal) => auth.isCurrent(identity, signal),
       () => {},
       () => {},
     )

@@ -20,6 +20,7 @@
 - [持久认证上下文与工作台请求调度重构](session-authentication-refactor.md)：**当前 P0 专项**，一次登录、复用 SSH 长连接、请求范围与身份失效、A0–A5 及性能/安全验收。
 - [AUTH-P0 A0 审计与性能基线](auth-p0-a0-audit.md)：现有调用预算、HTTP/WSS 安全门槛、固定合成夹具、实测数据及 A1 迁移条件。
 - [AUTH-P0 A1 页面级身份协调器](auth-p0-a1-coordinator.md)：身份快照、设备及代次、合并读取、替换阻断和固定夹具对照。
+- [AUTH-P0 A2 读取路径与身份恢复分离](auth-p0-a2-read-path.md)：健康普通读取零额外身份查询，恢复合并、作用域及性能对照。
 - [Central SSH 传输](central-m2-transport.md)、[目标授权与基础数据](central-m3-foundation.md)。
 - API 契约：[Central v2](api-v2.json)；事件契约：[v2](events-v2.json)。旧 v1 契约保留于 Git 历史。
 

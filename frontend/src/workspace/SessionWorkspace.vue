@@ -96,6 +96,8 @@ const props = defineProps<{
   adapter: WorkspaceAdapter
   identity: IdentityContext
   verifyIdentity: (identity: IdentityContext, signal: AbortSignal) => Promise<boolean>
+  identityCurrent: (identity: IdentityContext, signal?: AbortSignal) => boolean
+  revalidateRecovery: (identity: IdentityContext, signal: AbortSignal) => Promise<boolean>
   manageThreads: boolean
   deleteThreads: boolean
   promptLibrary?: PromptLibrary
@@ -335,8 +337,9 @@ const pageCounts = new Map<string, number>()
 const inputTimes = new Map<string, number>()
 const prefs = useScopedPreferences({
   async readPreferences(scope, signal) {
+    if (!identityCurrent(signal)) throw new Error('身份已变化，请重新登录。')
     const snapshot = await props.adapter.readPreferences(scope, signal)
-    if (!(await verified(signal))) throw new Error('身份已变化，请重新登录。')
+    if (!identityCurrent(signal)) throw new Error('身份已变化，请重新登录。')
     return snapshot
   },
   async writePreferences(current, data) {
@@ -386,7 +389,14 @@ function connectionRestored() {
 }
 const environmentLoaded = ref(false)
 const error = ref('')
-const reader = useTranscriptReader(props.adapter, archived, verified, expire, forgetForbidden, markSeen)
+const reader = useTranscriptReader(
+  props.adapter,
+  archived,
+  identityCurrent,
+  expire,
+  forgetForbidden,
+  markSeen,
+)
 const { selected, transcript, chat } = reader
 const {
   detailRef,
@@ -419,6 +429,7 @@ const commands = useCommands(
   selected,
   archived,
   verified,
+  identityCurrent,
   schedule,
   (record, subject) => {
     const matches = (item: Outgoing) =>
@@ -628,10 +639,10 @@ const operationTargets = computed(() => environments.value.filter((env) => env.m
 const authorizedOperationTarget = (id: string) =>
   active && operationTargets.value.some((env) => env.target === id)
 async function loadOperationHistory(target: string, query: OperationHistoryQuery, signal: AbortSignal) {
-  if (!authorizedOperationTarget(target) || !(await verified(signal)))
+  if (!authorizedOperationTarget(target) || !identityCurrent(signal))
     throw new Error('运行环境或登录身份已变化。')
   const page = await props.adapter.readOperationHistory(target, query, signal)
-  if (!(await verified(signal)) || !authorizedOperationTarget(target))
+  if (!identityCurrent(signal) || !authorizedOperationTarget(target))
     throw new Error('运行环境或登录身份已变化。')
   for (const item of page.items) {
     if (item.state !== 'confirmed' && item.state !== 'rejected' && !item.reviewed) continue
@@ -805,7 +816,7 @@ const preferenceNotices = computed(() =>
   }),
 )
 const creationOpen = ref(false)
-const lifecycle = useLifecycle(props.adapter, props.identity, verified)
+const lifecycle = useLifecycle(props.adapter, props.identity, verified, identityCurrent)
 const { busy: lifecycleBusy } = lifecycle
 const lifecycleError = ref('')
 const management = ref<{ scope: SessionRef; archived: boolean } | null>(null)
@@ -1061,9 +1072,9 @@ const directorySource = computed(() => ({
   showTarget: props.adapter.environmentLabels,
   async read(scope: EnvironmentScope, cursor: string | null, signal: AbortSignal) {
     const current = () => lifecycleCurrent(scope)
-    if (!current() || !(await verified(signal))) throw new Error('运行环境或登录身份已变化。')
+    if (!current() || !identityCurrent(signal)) throw new Error('运行环境或登录身份已变化。')
     const page = await props.adapter.readDirectories(scope, cursor, signal)
-    if (!(await verified(signal)) || !current()) throw new Error('运行环境或登录身份已变化。')
+    if (!identityCurrent(signal) || !current()) throw new Error('运行环境或登录身份已变化。')
     return page
   },
   async create(scope: EnvironmentScope, directoryId: string, current: () => boolean) {
@@ -1694,9 +1705,9 @@ async function checkLifecycle() {
   }
 }
 const usage = useUsage(async (scope, signal) => {
-  if (!(await verified(signal))) throw new Error('身份已变化。')
+  if (!identityCurrent(signal)) throw new Error('身份已变化。')
   const result = await props.adapter.readLimits(scope, signal)
-  if (!(await verified(signal)) || !currentRowScope(scope)) throw new Error('身份或运行环境已变化。')
+  if (!identityCurrent(signal) || !currentRowScope(scope)) throw new Error('身份或运行环境已变化。')
   return result
 })
 const quota = computed(() => usage.value(selected.value))
@@ -1836,6 +1847,9 @@ function expire() {
   inlinePresented.clear()
   emit('expired')
 }
+function identityCurrent(signal?: AbortSignal) {
+  return active && props.identityCurrent(props.identity, signal)
+}
 async function verified(signal: AbortSignal) {
   if (!active || signal.aborted) return false
   const verified = await props.verifyIdentity(props.identity, signal)
@@ -1910,7 +1924,7 @@ async function restoreOpenSession(scope: EnvironmentScope, signal: AbortSignal) 
         null,
         signal,
       )
-      if (rememberedSession !== saved || !(await verified(signal)) || rememberedSession !== saved) return
+      if (rememberedSession !== saved || !identityCurrent(signal)) return
       if (!currentRowScope(saved)) return
       const thread = page.rows.find((entry) => entry.id === saved.threadId)
       if (thread) {
@@ -1959,7 +1973,7 @@ async function refresh() {
   const queryStillCurrent = () =>
     requested.search === catalogQuery.value.search && requested.archived === catalogQuery.value.archived
   try {
-    if (!(await verified(ctl.signal))) return
+    if (!(await props.revalidateRecovery(props.identity, ctl.signal)) || !identityCurrent(ctl.signal)) return
     let env = await props.adapter.listEnvironments(ctl.signal)
     if (!active || ctl.signal.aborted) return
     const allowed = new Set(env.filter((e) => e.manageable && e.connection === 'online').map((e) => e.target))
@@ -1971,7 +1985,7 @@ async function refresh() {
     try {
       if (progressive) {
         data = await progressive.call(props.adapter, [...allowed], requested, signal, async (page) => {
-          if (!active || !queryStillCurrent() || !(await verified(signal)) || !queryStillCurrent()) return
+          if (!identityCurrent(signal) || !queryStillCurrent()) return
           if (versions.value && versions.value[page.target]?.epoch !== page.epoch) return
           environments.value = env
           catalog.value = [
@@ -2048,8 +2062,8 @@ async function refresh() {
     const indexes = await Promise.allSettled(
       indexedScopes.map((scope) => props.adapter.readPendingIndex(scope, ctl.signal)),
     )
-    if (!active || ctl.signal.aborted || !queryStillCurrent() || !(await verified(ctl.signal))) return
-    if (!active || ctl.signal.aborted || !queryStillCurrent()) return
+    if (!queryStillCurrent() || !(await props.revalidateRecovery(props.identity, ctl.signal))) return
+    if (!identityCurrent(ctl.signal) || !queryStillCurrent()) return
     indexes.forEach((result, index) => {
       if (
         result.status === 'rejected' &&
@@ -2209,7 +2223,7 @@ async function refreshChangedPending(scope: EnvironmentScope) {
   const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)])
   try {
     const index = await props.adapter.readPendingIndex(scope, signal)
-    if (!(await verified(signal))) return
+    if (!identityCurrent(signal)) return
     const version = versions.value?.[scope.target]
     if (!version || version.epoch !== scope.epoch || version.revision > index.revision || !index.complete)
       return
@@ -2233,6 +2247,7 @@ async function refreshChangedPending(scope: EnvironmentScope) {
   }
 }
 function event(event: WorkspaceEvent) {
+  if (!identityCurrent()) return
   if (event.kind === 'transcript') {
     if (!reader.acceptLive(event)) {
       reader.clearLive()

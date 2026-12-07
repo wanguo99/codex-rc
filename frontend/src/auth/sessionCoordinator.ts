@@ -113,9 +113,13 @@ export function createSessionCoordinator(
     return waitFor(read(), signal)
   }
 
-  function current(identity: IdentityContext) {
+  // Local ownership only. Every private API still authenticates and authorizes
+  // the actual request on the server.
+  function isCurrent(identity: IdentityContext, signal?: AbortSignal) {
     const bound = state.value?.identity
     return (
+      !disposed &&
+      !signal?.aborted &&
       !!bound &&
       !state.value?.mustChangePassword &&
       identity.generation === generation &&
@@ -124,9 +128,16 @@ export function createSessionCoordinator(
   }
 
   async function verify(identity: IdentityContext, signal: AbortSignal) {
-    if (signal.aborted || !current(identity)) return false
+    if (!isCurrent(identity, signal)) return false
     const value = await restore(signal)
-    return !!value && !signal.aborted && current(identity)
+    return !!value && isCurrent(identity, signal)
+  }
+
+  function revalidateRecovery(identity: IdentityContext, signal: AbortSignal) {
+    if (!isCurrent(identity, signal)) return Promise.resolve(false)
+    // Only a meaningful transport disruption needs an independent identity
+    // read. Stable business reads never poll /auth/session.
+    return phase.value === 'degraded' ? verify(identity, signal) : Promise.resolve(true)
   }
 
   async function login(input: LoginInput) {
@@ -152,6 +163,8 @@ export function createSessionCoordinator(
     phase: readonly(phase),
     restore,
     verify,
+    isCurrent,
+    revalidateRecovery,
     login,
     recover,
     invalidate,
