@@ -7,13 +7,13 @@ from fastapi.testclient import TestClient
 
 from codex_rc.central.web import create_central_app
 from codex_rc.passwords import hash_password
-from test_combined import CombinedFixture, HEADERS, ORIGIN, USERNAME, CENTRAL
+from central_fixture import CentralFixture, HEADERS, ORIGIN, USERNAME, CENTRAL
 
 TICKETS = "/api/v2/support/tickets"
 PASSWORD = "synthetic-support-user-password"
 
 
-class SupportTicketTests(CombinedFixture):
+class SupportTicketTests(CentralFixture):
     def setUp(self):
         super().setUp()
         # Explicitly exercise upgrade from the deployed v20 schema.
@@ -25,7 +25,7 @@ class SupportTicketTests(CombinedFixture):
                 ("fixture-helper", "admin"),
             ]:
                 self.repository.insert_user(db, name, hash_password(PASSWORD), role)
-        self.app = create_central_app(self.central, local_owner_id=self.owner)
+        self.app = create_central_app(self.central)
         self.admin = self.client_for(USERNAME, CENTRAL)
         self.reporter = self.client_for("fixture-reporter")
         self.other = self.client_for("fixture-other")

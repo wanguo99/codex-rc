@@ -1,7 +1,6 @@
 import copy
 from contextlib import redirect_stdout
 from concurrent.futures import ThreadPoolExecutor
-from types import SimpleNamespace
 from time import time
 from uuid import uuid4
 from io import StringIO
@@ -15,7 +14,6 @@ from unittest.mock import patch
 import asyncssh
 
 from codex_rc.central.ownership import SocketInventory, activate_inventory, active_inventory
-from codex_rc.combined import check_local_reservation
 from codex_rc.central.registry import TargetRegistry
 from codex_rc.central.repository import BASE_SCHEMA_VERSION, CentralRepository
 from codex_rc.central.ssh_connector import ApprovedSSHBinding
@@ -185,25 +183,6 @@ class OwnershipTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.registry.resolve(owner, target)
         self.assertEqual(self.registry.resolve(owner, other).socket_path, "/fixture/a")
-
-    def test_combined_strict_requires_reserved_linux_identity_path_and_owner(self):
-        local = SimpleNamespace(socket=Path("/fixture/local"))
-        central = SimpleNamespace(database=self.repo.path)
-        activate_inventory(self.repo, SocketInventory(self.config, self.pins))
-        with patch("codex_rc.combined.pwd.getpwuid", return_value=SimpleNamespace(pw_name="alice")):
-            check_local_reservation(local, central, self.a)
-            for sock, user in (
-                (local, self.b),
-                (SimpleNamespace(socket=Path("/other.sock")), self.a),
-                (local, None),
-            ):
-                with self.assertRaises(ValueError):
-                    check_local_reservation(sock, central, user)
-        with (
-            patch("codex_rc.combined.pwd.getpwuid", return_value=SimpleNamespace(pw_name="bob")),
-            self.assertRaises(ValueError),
-        ):
-            check_local_reservation(local, central, self.a)
 
     def test_cli_reads_existing_database_without_network_or_mutation(self):
         one = self.registry.approve(self.a, "first", self.binding("alice", "/fixture/a"))

@@ -6,7 +6,7 @@
 
 ## 安装与使用
 
-- [快速开始与部署指南](getting-started.md)：Local / Central、HTTPS、Linux / Windows 接入、日常使用。
+- [快速开始与部署指南](getting-started.md)：Central、HTTPS、Linux / Windows 接入、日常使用。
 - [用户功能手册](user-guide.md)：工作台、交互、会话与账号完整操作行为。
 - [部署与运维参考](deployment-reference.md)：配置字段、可信主机、备份、迁移和兼容模式。
 - [Central 用户与环境设计](central-account-environments.md)、[本机环境接入](central-local-target.md)、[旧 Local SSH 私网访问](ssh-access.md)。
@@ -18,7 +18,7 @@
 - [架构与协议参考](architecture-overview.md)、[系统设计](design.md)、[Central 架构决策](central-m0-adr.md)。
 - [会话工作台设计](ui-workspace-design.md)、[共享前端重构方案](frontend-unification-plan.md)、[Central 工作台](central-m6-workspace.md)。
 - [Central SSH 传输](central-m2-transport.md)、[目标授权与基础数据](central-m3-foundation.md)。
-- API 契约：[Local v1](api-v1.json)、[Central v2](api-v2.json)；事件契约：[v1](events-v1.json)、[v2](events-v2.json)。
+- API 契约：[Central v2](api-v2.json)；事件契约：[v2](events-v2.json)。旧 v1 契约保留于 Git 历史。
 
 ## 开发与验收
 

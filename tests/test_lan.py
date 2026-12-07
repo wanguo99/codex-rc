@@ -18,8 +18,6 @@ from cryptography.x509.oid import NameOID
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 from codex_rc.__main__ import tcp_listeners
-from codex_rc.config import Config
-from codex_rc.web import create_app
 
 LAN = "192.168.100.23"
 LAN_ORIGIN = f"https://{LAN}:6201"
@@ -74,30 +72,6 @@ class LANConfigTests(unittest.TestCase):
             )
         )
         path.chmod(0o600)
-
-    def test_default_and_explicit_lan(self):
-        default = Config.from_env()
-        self.assertEqual(default.host, "127.0.0.1")
-        self.assertIsNone(default.lan_host)
-        self.assertEqual(default.origins, {LOCAL_ORIGIN, FRP_ORIGIN})
-        os.environ["CODEX_RC_LAN_HOST"] = LAN
-        cfg = Config.from_env()
-        self.assertEqual((cfg.host, cfg.lan_host, cfg.port), ("127.0.0.1", LAN, 6201))
-        self.assertEqual(cfg.origins, {LOCAL_ORIGIN, FRP_ORIGIN, LAN_ORIGIN})
-
-    def test_local_account_file_selects_password_mode(self):
-        from codex_rc.local_account import write_local_account
-
-        account_file = self.root / "local-account.json"
-        write_local_account(account_file, "fixture-admin", "synthetic-fixture-password")
-        os.environ["CODEX_RC_LAN_HOST"] = LAN
-        config = Config.from_env()
-        self.assertEqual(config.auth_mode, "password")
-        self.assertEqual(config.local_account.username, "fixture-admin")
-        self.assertEqual(config.lan_host, LAN)
-        account_file.chmod(0o644)
-        with self.assertRaisesRegex(ValueError, "private"):
-            Config.from_env()
 
     def test_central_explicit_port_and_lan(self):
         from codex_rc.central.config import CentralConfig, initialize_private_directory
@@ -159,54 +133,6 @@ class LANConfigTests(unittest.TestCase):
             self.assertEqual(
                 config.origins, {"https://127.0.0.1:6202", "https://localhost:6202", f"https://{LAN}:6202"}
             )
-
-    def test_invalid_listener_ssh_mode_and_certificate(self):
-        for address in ("0.0.0.0", "127.0.0.1", "8.8.8.8", "::", "lan.fixture", "192.168.1.0/24"):
-            with self.subTest(address=address):
-                os.environ["CODEX_RC_LAN_HOST"] = address
-                with self.assertRaisesRegex(ValueError, "private LAN IPv4"):
-                    Config.from_env()
-        os.environ["CODEX_RC_LAN_HOST"] = LAN
-        with patch.dict(os.environ, {"CODEX_RC_AUTH_MODE": "ssh"}):
-            with self.assertRaisesRegex(ValueError, "SSH-only"):
-                Config.from_env()
-        with patch.dict(os.environ, {"CODEX_RC_PORT": "0"}):
-            with self.assertRaisesRegex(ValueError, "valid unprivileged"):
-                Config.from_env()
-        self.certificate(["127.0.0.1"])
-        with self.assertRaisesRegex(ValueError, "IP SAN"):
-            Config.from_env()
-
-    def test_lan_and_frp_keep_http_and_websocket_auth(self):
-        os.environ["CODEX_RC_LAN_HOST"] = LAN
-        app = create_app(Config.from_env(), autostart=False)
-        with TestClient(app, base_url=LAN_ORIGIN) as lan:
-            self.assertEqual(lan.get("/api/v1/state").status_code, 401)
-            self.assertEqual(lan.get("https://other.fixture.example:6201/api/v1/state").status_code, 400)
-            self.assertEqual(
-                lan.post(
-                    "/api/v1/auth/login",
-                    json={"password": PASSWORD},
-                    headers={"Origin": "https://other.fixture.example:6201"},
-                ).status_code,
-                403,
-            )
-            for origin in (LAN_ORIGIN, FRP_ORIGIN):
-                events = origin.replace("https:", "wss:") + "/api/v1/events"
-                with self.assertRaises(WebSocketDisconnect):
-                    with lan.websocket_connect(events, headers={"Origin": origin}):
-                        self.fail("Unauthenticated WebSocket must not connect")
-                response = lan.post(
-                    origin + "/api/v1/auth/login", json={"password": PASSWORD}, headers={"Origin": origin}
-                )
-                self.assertEqual(response.status_code, 200)
-                self.assertIn("secure", response.headers["set-cookie"].lower())
-                self.assertEqual(lan.get(origin + "/api/v1/state").status_code, 200)
-                with self.assertRaises(WebSocketDisconnect):
-                    with lan.websocket_connect(events, headers={"Origin": "https://other.fixture.example"}):
-                        self.fail("Untrusted WebSocket origin must not connect")
-                with lan.websocket_connect(events, headers={"Origin": origin}) as ws:
-                    self.assertEqual(ws.receive_json()["type"], "state.snapshot")
 
 
 class TCPListenerTests(unittest.TestCase):

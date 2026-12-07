@@ -75,7 +75,7 @@ codex-rc rollback
 
 ## 候选版本（1.0.0-rc.3）
 
-新增有界会话缓存、事件驱动扫描、操作 ID 跨刷新核对及离线导出的 [API v1 契约](api-v1.json)，前端生成类型与 CI 契约校验。上下文剩余量参考 [0.173.0 协议源码](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/protocol/src/protocol.rs) 及 [CLI 使用口径](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/tui/src/chatwidget.rs)。操作记录只保存待核对 ID，不保存消息、权限答案或附件；人工核对后可解除当前浏览器的重复操作阻止，不篡改后台结果。
+新增有界会话缓存、事件驱动扫描、操作 ID 跨刷新核对及离线导出的 [API v1 契约](https://github.com/wanguo99/codex-rc/blob/e8a64f1/docs/api-v1.json)，前端生成类型与 CI 契约校验。上下文剩余量参考 [0.173.0 协议源码](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/protocol/src/protocol.rs) 及 [CLI 使用口径](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/tui/src/chatwidget.rs)。操作记录只保存待核对 ID，不保存消息、权限答案或附件；人工核对后可解除当前浏览器的重复操作阻止，不篡改后台结果。
 
 Codex 输出使用柔和的浅灰蓝/深蓝灰气泡，保持深浅色文字对比度；进入或重新打开会话默认定位最新消息，手动向上阅读时不被实时刷新拉回。完整候选版测试及尚未关闭的正式发布门槛见 [发布验收清单](release-checklist.md)。永久删除按照用户指示仅进行模拟验收，未删除真实会话。长期稳定性、真实设备以及可信公网正式部署未验收前不发布稳定的 `v1.0.0` 标签。
 

@@ -269,16 +269,15 @@ class ModeAndStorageTests(unittest.TestCase):
 
     def test_explicit_modes(self):
         with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(resolve_mode(None), "local")
-            self.assertEqual(resolve_mode("local"), "local")
+            self.assertEqual(resolve_mode(None), "central")
             self.assertEqual(resolve_mode("central"), "central")
-            with self.assertRaises(ValueError):
-                resolve_mode("central", "local")
-            with self.assertRaises(ValueError):
-                resolve_mode(None, "central")
-            with self.assertRaises(ValueError):
-                resolve_mode("invalid")
-        self.assertIn("--mode local", unit_text(Path("/fixture")))
+            self.assertEqual(resolve_mode(None, "central"), "central")
+            for invalid in ("local", "combined", "invalid"):
+                with self.assertRaises(ValueError):
+                    resolve_mode(invalid)
+                with self.assertRaises(ValueError):
+                    resolve_mode(None, invalid)
+        self.assertIn("--mode central", unit_text(Path("/fixture")))
 
     def test_password_hash(self):
         first, second = hash_password(PASSWORD), hash_password(PASSWORD)

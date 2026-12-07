@@ -1,6 +1,6 @@
 # Codex RC — Central 启动配置模板
 # 复制到私有目录后，取消需要的配置项前面的 #，修改并保存。
-# mode 必须明确指定，其余选项留注释即可使用默认值。
+# 默认 Central，无需指定模式，其余选项留注释即可使用默认值。
 # 启动：codex-rc -c central.toml
 # 校验：codex-rc -c central.toml --check
 # 环境变量优先于普通 TOML 配置；模式冲突时拒绝启动。

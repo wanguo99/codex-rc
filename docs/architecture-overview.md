@@ -9,9 +9,7 @@
 ```mermaid
 flowchart TB
     Browser["Codex RC 工作台"]
-    Browser -->|"HTTPS / WSS · v1"| Local["Local · 本机 Web 身份"]
     Browser -->|"HTTPS / WSS · v2"| Central["Central · 独立 Web 身份"]
-    Local -->|"同用户 Unix Socket"| LocalDaemon["本机共享 Codex App Server"]
     Central -->|"已绑定的本机 Unix Socket"| LocalDaemon["本机共享 Codex App Server"]
     Central -->|"经核验的 SSH · 固定 Unix Socket"| RemoteDaemon["Linux 共享 Codex App Server"]
     Central -->|"经核验的 SSH · 固定官方代理"| WindowsDaemon["Windows 原生共享 Codex App Server"]
@@ -19,14 +17,13 @@ flowchart TB
 
 | 接口 | 数据和操作范围 |
 | --- | --- |
-| [Local v1](api-v1.json) | 单用户直连部署。当前本机 Codex 账号与设备权限范围内的原始 Thread ID |
 | [Central v2](api-v2.json) | 已授权工作区、运行环境、连接代次和原始 Thread ID，事件按已认证设备订阅 |
 
 HTTP 契约标注公开路由、会话 Cookie、设备头、可信 Origin 及授权范围。请求失败可按 `requestId` 排查，写入结果未知时按原 `operationId` 核对。Central 单目标读取暂不可用时保留其他目标；连接代次失效时重新读取授权快照。CI 使用 `scripts/check-api-compat.py` 对比上次线上构建的路径、参数、请求体和响应字段，再核对当前生成物。
 
-Local 的 WSS 首帧是完整快照，增量须匹配连接代次和基础修订号。Central 每次连接发送当前可用目标的完整版本表，删除缺席目标的缓存，代次改变时重新读取目标。协商 `codex-rc-v2` 的客户端同时发送设备子协议；原有无子协议的 Central 客户端仍接收原格式。[Local 事件契约](events-v1.json) · [Central 事件契约](events-v2.json)
+Central 每次连接发送当前可用目标的完整版本表，删除缺席目标的缓存，代次改变时重新读取目标。协商 `codex-rc-v2` 的客户端同时发送设备子协议；原有无子协议的 Central 客户端仍接收原格式。[Central 事件契约](events-v2.json)
 
-Local 代理作为共享 App Server 的额外客户端，以运行 Codex CLI 的同一 Linux 用户身份接入现有控制 Socket：
+Central 本机目标作为共享 App Server 的额外客户端，以运行 Codex CLI 的同一 Linux 用户身份接入现有控制 Socket：
 
 ```text
 ${CODEX_HOME:-$HOME/.codex}/app-server-control/app-server-control.sock

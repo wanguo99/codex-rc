@@ -69,8 +69,6 @@ def create_central_app(
     config: CentralConfig,
     *,
     require_bootstrap=False,
-    local_owner_id=None,
-    local_cookie=None,
     operational_metrics=False,
 ):
     from ..audit import configure as configure_audit
@@ -87,10 +85,6 @@ def create_central_app(
     auth = CentralAuth(repo, config.session_key, remember_days=config.remember_days)
     from .local_target import LocalTarget, install_local_target_routes
 
-    if local_owner_id and config.self_ssh:
-        raise ValueError("Self SSH is supported only in standalone Central mode.")
-    if local_owner_id and config.local_target:
-        raise ValueError("Use the Central Local target in a Central-only deployment.")
     direct_hosts = None
     local_addresses = (config.host, config.lan_host) if config.lan_host else (config.host,)
     if config.ssh_direct_only:
@@ -360,13 +354,7 @@ def create_central_app(
             },
             "workspace": repo.workspace(identity),
             "deviceId": identity.device_id,
-            **(
-                {"canUseLocal": local.enabled_for(identity)}
-                if local
-                else {"canUseLocal": identity.user_id == local_owner_id}
-                if local_owner_id
-                else {}
-            ),
+            **({"canUseLocal": local.enabled_for(identity)} if local else {}),
         }
 
     def restore_saved_environments(token):
@@ -407,8 +395,6 @@ def create_central_app(
             samesite="strict",
             path=cookie_path(request),
         )
-        if local_cookie and not tab_slot(request):
-            res.delete_cookie(local_cookie, secure=True, httponly=True, samesite="strict", path="/")
         return res
 
     @app.post("/api/v2/auth/password", response_model=AuthResponse)
@@ -464,8 +450,6 @@ def create_central_app(
         res.delete_cookie(
             cookie_name(request), secure=True, httponly=True, samesite="strict", path=cookie_path(request)
         )
-        if local_cookie and not tab_slot(request):
-            res.delete_cookie(local_cookie, secure=True, httponly=True, samesite="strict", path="/")
         return res
 
     @app.get("/api/v2/devices", response_model=DevicesView)
@@ -548,7 +532,7 @@ def create_central_app(
                 repo,
                 user_id,
                 actor,
-                protected_owner=config.local_target.owner if config.local_target else local_owner_id,
+                protected_owner=config.local_target.owner if config.local_target else None,
             )
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None

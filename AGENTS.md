@@ -7,14 +7,14 @@
 ## 项目定位
 
 - 项目名称统一使用 `codex-rc`，Web 品牌名称为 `Codex RC`。
-- 本项目是部署在 Linux 上的 Codex Web 远程辅助管理服务。所有者已决定目标架构仅保留 Central（独立 Web 用户、多个明确授权环境）；本机私有 Socket 作为授权 Central 目标保留，可在无 sudo 的普通用户环境运行。独立 Local/combined 仅为迁移过渡及回退，完成隔离验收后移除，不再新增其专属功能。以 [Central-only 重构计划](docs/maintenance-refactor-plan.md) 为准。不是通用远程 Shell 或新的 Codex 执行器。
+- 本项目是部署在 Linux 上的 Codex Web 远程辅助管理服务。所有者已决定目标架构仅保留 Central（独立 Web 用户、多个明确授权环境）；本机私有 Socket 作为授权 Central 目标保留，可在无 sudo 的普通用户环境运行。独立 Local/combined 彻底退役，不新增兼容层或自动迁移；旧版本通过 Git 历史回退。以 [Central-only 重构计划](docs/maintenance-refactor-plan.md) 为准。不是通用远程 Shell 或新的 Codex 执行器。
 - 用户必须能够保持原有的终端使用习惯，在已有 Codex 会话运行时接入 Web，随后回到原终端继续工作。
 - 优先保障已有会话发现、实时监控、待交互通知及远程人工交互。新建会话沿用受授权目录和原生 Codex 接口。
 - 使用独立视觉设计实现即时通讯式体验，不复刻特定商业聊天软件的外观。
 
 ## 架构与技术约束
 
-- 目标启动方式只使用 Central，默认回环 6202；旧模式在迁移验收前仍按当前源码运行，不允许静默转用另一状态库。Central 无需 sudo 运行。启用 Local 支持时，部署者将固定本机 Socket 绑定给一个明确的 Central 管理员，由该管理员在「连接管理」主动连接。普通用户只访问获授权的环境。Standalone Central 禁用 Local 时，可由部署者显式绑定一个 Web 所有者、已核验的本机 SSH 端点及固定本机 Socket；仍需实际 SSH 认证和原有对象授权，默认不启用，不与 Local 或 combined 并用。本机和 SSH 共用目标授权、事件与操作记录。Central 网页身份与目标操作系统身份分离，平台角色不隐含本机权限。
+- 目标启动方式只使用 Central，默认回环 6202；拒绝旧模式，不允许静默转用另一状态库。Central 无需 sudo 运行。启用本机目标支持时，部署者将固定本机 Socket 绑定给一个明确的 Central 管理员，由该管理员在「连接管理」主动连接。普通用户只访问获授权的环境。Central 禁用直接本机目标时，可由部署者显式绑定一个 Web 所有者、已核验的本机 SSH 端点及固定本机 Socket；仍需实际 SSH 认证和原有对象授权，默认不启用，本机和 SSH 共用目标授权、事件与操作记录。Central 网页身份与目标操作系统身份分离，平台角色不隐含本机权限。
 - 优先使用 Codex 官方 App Server JSON-RPC 协议。以现有共享 Daemon 为会话执行方，`codex-rc` 只作为额外客户端。
 - 首选通过 Unix Socket 上的 WebSocket 接入；支持配置 `CODEX_HOME` 或 Socket 路径，不写死开发者个人目录。
 - Windows 原生环境使用已核验的 Ed25519 SSH 主机公钥及获授权的 Windows 账号，经固定的 `cmd.exe /d /c codex app-server proxy` 连接该账号的默认控制 Socket。保留 npm 与独立 CLI 两种启动入口，连接故障先分别核对 CLI、共享后台与原生协议。
@@ -26,10 +26,10 @@
 
 ## 仓库结构与接口契约
 
-- `backend/codex_rc/`：原生协议、会话领域、Local API、配置及运维 CLI；`central/` 子包负责 Central 授权、SSH 连接与多环境 API。
+- `backend/codex_rc/`：原生协议、会话领域、共享配置及运维 CLI；`central/` 子包负责 Central 授权、SSH 连接与多环境 API。
 - `frontend/src/`：共享工作台、协议适配器、UI 与状态管理；`frontend/tests/` 为独立模拟 API 的浏览器和领域测试。
 - `tests/`：后端单元及集成测试；`scripts/`：构建验证、契约生成、运维与隔离测试入口；`examples/`：去敏配置模板。
-- `docs/`：用户指南、架构设计、生成的 OpenAPI 与事件契约、开发及验证记录。接口变更同步维护 v1/v2 兼容、生成的前端类型和相关测试；不要手改生成类型取代源契约。
+- `docs/`：用户指南、架构设计、生成的 OpenAPI 与事件契约、开发及验证记录。接口变更同步维护 v2 契约、生成的前端类型和相关测试；不要手改生成类型取代源契约。
 - `README.md` 是对外项目入口，`docs/getting-started.md` 是安装指南，`docs/index.md` 是文档导航；详细功能、运维和历史记录分别维护，不在 README 堆积逐次开发流水。
 
 ## 会话与交互行为
@@ -61,7 +61,7 @@
 
 ## 开发与验证
 
-- 默认开发验证地址 Central `127.0.0.1:6202`，旧 Local 的 `6201` 仅用于隔离迁移和历史回退验证；端口冲突时明确报错，不自动回退到其他端口。实际会话服务不得通过未加密、未认证的公网 HTTP 暴露。
+- 默认开发验证地址 Central `127.0.0.1:6202`，旧 6201 不再提供服务；端口冲突时明确报错，不自动回退到其他端口。实际会话服务不得通过未加密、未认证的公网 HTTP 暴露。
 - 开发维护部署的实际地址、运行账号、目录及版本以[当前工作交接](docs/enterprise-refactor-work-plan.md)和[部署交接](docs/usr-local-deployment-handoff.md)为准，不把特定维护机的配置作为产品默认值。发布证据分别记录进程使用的后端构建和线上静态前端构建；验证已授权入口的回环、LAN、FRP HTTPS、就绪状态和未认证 HTTP/WSS 边界。
 - 涉及现有维护部署、跨阶段改造或交接时，再阅读[前端实施记录](docs/frontend-unification-progress.md)和[当前工作交接](docs/enterprise-refactor-work-plan.md)；测试、提交、推送及部署结果按实际证据更新记录。
 - 优先编写可模拟 App Server 的单元及集成测试。真实环境验证使用隔离的测试会话，不干扰用户已运行的会话。永久删除仅进行合成或模拟验收。独立安装、备份及恢复测试使用临时私有目录和隔离夹具；不得覆盖实际配置、停止共享 Daemon 或擅自迁移公网。长稳结果以实际运行时长为准，不以短测替代。

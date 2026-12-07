@@ -21,18 +21,6 @@ COMMON = {
     "tls_key": ("CODEX_RC_TLS_KEY", "path"),
     "hsts_seconds": ("CODEX_RC_HSTS_SECONDS", "hsts"),
 }
-LOCAL = {
-    "config_dir": ("CODEX_RC_CONFIG_DIR", "path"),
-    "codex_home": ("CODEX_HOME", "path"),
-    "socket": ("CODEX_RC_SOCKET", "path"),
-    "token_file": ("CODEX_RC_TOKEN_FILE", "path"),
-    "account_file": ("CODEX_RC_ACCOUNT_FILE", "path"),
-    "auth_mode": ("CODEX_RC_AUTH_MODE", "auth"),
-    "ssh_web_socket": ("CODEX_RC_SSH_WEB_SOCKET", "path"),
-    "thread_allowlist": ("CODEX_RC_THREAD_ALLOWLIST", "list"),
-    "workspaces": ("CODEX_RC_WORKSPACES", "paths"),
-    "push_contact": ("CODEX_RC_PUSH_CONTACT", "string"),
-}
 CENTRAL = {
     "local_enabled": ("CODEX_RC_LOCAL_ENABLED", "boolean"),
     "local_owner_user_id": ("CODEX_RC_LOCAL_OWNER_USER_ID", "string"),
@@ -101,7 +89,7 @@ def _encode(key: str, value, kind: str, directory: Path) -> str:
     return _path(value, directory) if kind == "path" else value
 
 
-def read_config_file(path: Path, explicit_mode: str | None = None, *, combined=False):
+def read_config_file(path: Path, explicit_mode: str | None = None):
     """Parse a single profile without changing the environment or accessing state."""
     path = path.expanduser().absolute()
     try:
@@ -113,15 +101,13 @@ def read_config_file(path: Path, explicit_mode: str | None = None, *, combined=F
         raise ValueError("Configuration file must be UTF-8 TOML.") from None
 
     configured_mode = data.pop("mode", None)
-    if configured_mode not in ("local", "central"):
-        raise ValueError("Configuration mode must be local or central.")
-    if explicit_mode is not None and explicit_mode != configured_mode:
+    if configured_mode not in (None, "central"):
+        raise ValueError("Only Central configuration is supported.")
+    if explicit_mode is not None and configured_mode is not None and explicit_mode != configured_mode:
         raise ValueError("Conflicting deployment mode configuration.")
     environment_mode = os.environ.get("CODEX_RC_MODE")
-    if combined and environment_mode == "combined":
-        environment_mode = configured_mode
     mode = resolve_mode(explicit_mode or configured_mode, environment_mode)
-    fields = COMMON | (LOCAL if mode == "local" else CENTRAL)
+    fields = COMMON | CENTRAL
     if any(key not in fields for key in data):
         raise ValueError(f"Unknown or unsupported configuration field for {mode} mode.")
     values = {
@@ -133,12 +119,12 @@ def read_config_file(path: Path, explicit_mode: str | None = None, *, combined=F
 
 
 @contextmanager
-def configuration_environment(path: Path | None, explicit_mode: str | None, *, combined=False):
+def configuration_environment(path: Path | None, explicit_mode: str | None):
     """Existing explicit environment variables override file values, not mode."""
     if path is None:
         yield resolve_mode(explicit_mode)
         return
-    mode, values = read_config_file(path, explicit_mode, combined=combined)
+    mode, values = read_config_file(path, explicit_mode)
     added = {key: value for key, value in values.items() if key not in os.environ}
     os.environ.update(added)
     try:

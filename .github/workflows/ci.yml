@@ -29,7 +29,7 @@ jobs:
       - run: PYTHONPATH=backend python -B -m unittest discover -s tests -v
       - run: PYTHONPATH=backend python -B scripts/export-openapi.py
       - run: python scripts/check-api-compat.py
-      - run: git diff --exit-code docs/api-v1.json docs/api-v2.json docs/events-v1.json docs/events-v2.json
+      - run: git diff --exit-code docs/api-v2.json docs/events-v2.json
       - run: npm --prefix frontend ci
       - run: npm --prefix frontend run api:generate
       - run: git diff --exit-code frontend/src/generated-central-api.ts

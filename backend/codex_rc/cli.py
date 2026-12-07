@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import json
 import argparse
 import getpass
-import stat
-from contextlib import closing
 import io
 import os
 import shutil
@@ -27,40 +24,18 @@ from . import __version__
 UNIT = "codex-rc.service"
 
 
-def unit_name(mode="local"):
-    names = {"local": UNIT, "central": "codex-rc-central.service", "combined": "codex-rc-combined.service"}
-    if mode not in names:
-        raise ValueError("Unsupported deployment mode.")
-    return names[mode]
+def unit_name(mode="central"):
+    if mode != "central":
+        raise ValueError("Only Central deployment is supported.")
+    return "codex-rc-central.service"
 
 
-def combined_profile_path() -> Path:
-    return (
-        Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")).absolute() / "codex-rc/combined.toml"
-    )
+def mode_config(mode="central"):
+    from .mode import resolve_mode
+    from .central.config import CentralConfig
 
-
-def combined_configs():
-    from .combined import CombinedProfile, check_local_owner, check_local_reservation, load_profiles
-
-    profile = CombinedProfile.read(combined_profile_path())
-    local, central = load_profiles(profile.local, profile.central)
-    owner = str(profile.owner) if profile.owner else None
-    check_local_owner(central, owner)
-    check_local_reservation(local, central, owner)
-    return local, central
-
-
-def mode_config(mode):
-    if os.environ.get("CODEX_RC_MODE", mode) != mode:
-        raise ValueError("CODEX_RC_MODE conflicts with --mode.")
-    if mode == "central":
-        from .central.config import CentralConfig
-
-        return CentralConfig.from_env()
-    from .config import Config
-
-    return Config.from_env()
+    resolve_mode(mode)
+    return CentralConfig.from_env()
 
 
 def run(args, **kwargs):
@@ -71,7 +46,7 @@ def systemctl(*args, check=True):
     return subprocess.run(["systemctl", "--user", *args], check=check)
 
 
-def active(mode="local") -> bool:
+def active(mode="central") -> bool:
     return (
         subprocess.run(
             ["systemctl", "--user", "is-active", "--quiet", unit_name(mode)], check=False
@@ -80,7 +55,7 @@ def active(mode="local") -> bool:
     )
 
 
-def root_path(mode="local") -> Path:
+def root_path(mode="central") -> Path:
     name = unit_name(mode).removesuffix(".service")
     return Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))).expanduser() / name
 
@@ -89,7 +64,7 @@ def quote(value: Path | str) -> str:
     return '"' + str(value).replace("%", "%%").replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def unit_text(root: Path, release: Path | None = None, mode="local") -> str:
+def unit_text(root: Path, release: Path | None = None, mode="central") -> str:
     current = release or root / "current"
     # WorkingDirectory is a scalar systemd path, unlike the argument list in ExecStart.
     # Quoting it makes systemd treat the quote as part of the path.
@@ -97,16 +72,9 @@ def unit_text(root: Path, release: Path | None = None, mode="local") -> str:
         raise ValueError("Release directory must be an absolute, single-line path.")
     working_directory = str(current).replace("%", "%%")
     unit_name(mode)
-    env_file = "%h/.config/codex-rc/" + ("central/service.env" if mode == "central" else "service.env")
-    if mode == "combined":
-        profile = combined_profile_path()
-        if any(char in str(profile) for char in "\n\r\x00"):
-            raise ValueError("Combined profile must have a single-line path.")
-        startup = " --config " + quote(str(profile).replace("$", "$$"))
-        environment = "Environment=CODEX_RC_MODE=combined\n"
-    else:
-        startup = ""
-        environment = f"Environment=CODEX_RC_MODE={mode}\nEnvironmentFile=-{env_file}\n"
+    environment = (
+        "Environment=CODEX_RC_MODE=central\nEnvironmentFile=-%h/.config/codex-rc/central/service.env\n"
+    )
     return f"""[Unit]
 Description=Codex RC remote session companion
 After=network-online.target
@@ -115,7 +83,7 @@ After=network-online.target
 Type=simple
 WorkingDirectory={working_directory}
 Environment={quote("PYTHONPATH=" + str(current / "backend"))}
-{environment}ExecStart={quote(current / ".venv/bin/python")} -m codex_rc --mode {mode}{startup}
+{environment}ExecStart={quote(current / ".venv/bin/python")} -m codex_rc --mode central
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=15
@@ -127,7 +95,7 @@ WantedBy=default.target
 """
 
 
-def verify_unit(text: str, mode="local") -> None:
+def verify_unit(text: str, mode="central") -> None:
     if not shutil.which("systemd-analyze"):
         return
     with tempfile.TemporaryDirectory(prefix="codex-rc-unit-") as directory:
@@ -164,42 +132,21 @@ def atomic_link(path: Path, target: Path):
     os.replace(temp, path)
 
 
-def probe(endpoint="live", mode="local", cfg=None) -> bool:
+def probe(endpoint="live", mode="central", cfg=None) -> bool:
     try:
-        if mode == "combined":
-            local, central = combined_configs()
-            return probe(endpoint, "local", local) and probe(endpoint, "central", central)
         cfg = cfg or mode_config(mode)
         ctx = ssl.create_default_context(cafile=str(cfg.tls_cert))
-        if mode == "local" and cfg.auth_mode == "ssh":
-            import httpx
-
-            try:
-                with httpx.Client(
-                    transport=httpx.HTTPTransport(uds=str(cfg.ssh_web_socket), verify=ctx),
-                    trust_env=False,
-                    timeout=3,
-                ) as client:
-                    return (
-                        client.get(f"https://localhost:{cfg.port}/api/v1/health/{endpoint}").status_code
-                        == 200
-                    )
-            except httpx.HTTPError:
-                return False
         opener = build_opener(ProxyHandler({}), HTTPSHandler(context=ctx))
-        version = 2 if mode == "central" else 1
-        with opener.open(
-            f"https://127.0.0.1:{cfg.port}/api/v{version}/health/{endpoint}", timeout=3
-        ) as response:
+        with opener.open(f"https://127.0.0.1:{cfg.port}/api/v2/health/{endpoint}", timeout=3) as response:
             return response.status == 200
     except (OSError, ValueError, URLError):
         return False
 
 
-def wait_live(seconds=20, mode="local"):
+def wait_live(seconds=20, mode="central"):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
-        if probe("ready" if mode == "combined" else "live", mode=mode):
+        if probe("ready", mode=mode):
             return True
         time.sleep(0.5)
     return False
@@ -232,53 +179,14 @@ def activate_release(root, release, mode, running):
         ) from None
 
 
-def backup_database(mode="local", *, output=None, recovery_key=None):
-    if mode == "combined":
-        from .combined import CombinedProfile
-        from .combined_backup import make_archive
+def backup_database(mode="central", *, output=None, recovery_key=None):
+    unit_name(mode)
+    from .central.backup import backup_central
 
-        profile = CombinedProfile.read(combined_profile_path())
-        local, central = combined_configs()
-        ready = root_path(mode) / "current/.ready"
-        build = ready.read_text().strip() if ready.is_file() else "uninstalled"
-        return make_archive(
-            local,
-            central,
-            profile,
-            build,
-            output or central.database.parent / "combined-backups",
-            recovery_key or central.database.parent / "combined-recovery.key",
-        )
-    if mode == "central":
-        from .central.backup import backup_central
-
-        return backup_central()
-
-    private = Path(os.environ.get("CODEX_RC_CONFIG_DIR", Path.home() / ".config/codex-rc")).expanduser()
-    return backup_local(private / "remember-sessions.sqlite3")
+    return backup_central()
 
 
-def backup_local(src: Path):
-    if not src.is_file():
-        return
-    if src.is_symlink() or src.stat().st_mode & 0o077:
-        raise ValueError("Database is not a private regular file.")
-    backups = src.parent / "backups"
-    backups.mkdir(mode=0o700, exist_ok=True)
-    dest = backups / ("state-" + str(time.time_ns()) + ".sqlite3")
-    fd = os.open(dest, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    os.close(fd)
-    with (
-        closing(sqlite3.connect(src.absolute().as_uri() + "?mode=ro", uri=True)) as source,
-        closing(sqlite3.connect(dest)) as target,
-    ):
-        source.backup(target)
-    for old in sorted(backups.glob("state-*.sqlite3"), reverse=True)[5:]:
-        if old.is_file() and not old.is_symlink():
-            old.unlink()
-
-
-def install(source: Path, dry_run=False, build_only=False, mode="local"):
+def install(source: Path, dry_run=False, build_only=False, mode="central"):
     source = source.resolve()
     root = root_path(mode).resolve()
     unit_id = unit_name(mode)
@@ -344,12 +252,9 @@ def install(source: Path, dry_run=False, build_only=False, mode="local"):
     was_active = active(mode)
     # A first install only registers the selected mode; it cannot create or
     # overwrite existing central configuration or silently initialize a key.
-    if mode == "central":
-        from .central.config import central_directory
+    from .central.config import central_directory
 
-        if (central_directory() / "central.sqlite3").exists():
-            backup_database(mode)
-    else:
+    if (central_directory() / "central.sqlite3").exists():
         backup_database(mode)
     tmp = unit.with_suffix(".service.new")
     tmp.write_text(unit_text(root, mode=mode))
@@ -370,7 +275,7 @@ def install(source: Path, dry_run=False, build_only=False, mode="local"):
     )
 
 
-def managed_unit(mode="local") -> Path:
+def managed_unit(mode="central") -> Path:
     unit = (
         Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
         / "systemd/user"
@@ -381,101 +286,37 @@ def managed_unit(mode="local") -> Path:
     return unit
 
 
-def doctor(mode="local"):
-    print("Codex RC", __version__, mode)
-    if mode == "combined":
-        from .__main__ import check_tls
-        from .central.backup import inspect_database, verify_vault_key
+def doctor(mode="central"):
+    unit_name(mode)
+    from .central.backup import inspect_database, verify_vault_key
+    from .central.config import central_directory
 
-        local, central = combined_configs()
-        check_tls(local, mode)
-        schema, vault = inspect_database(central.database)
-        if vault:
-            verify_vault_key(central.database, central.database.parent)
-        print("Central schema:", schema)
-        local_ready = probe("ready", "local", local)
-        central_ready = probe("ready", "central", central)
-        print("Local readiness:", "ready" if local_ready else "unavailable")
-        print("Central readiness:", "ready" if central_ready else "unavailable")
-        return 0 if local_ready and central_ready else 1
-    if mode == "central":
-        from .central.backup import inspect_database, verify_vault_key
-        from .central.config import central_directory
-
-        try:
-            cfg = mode_config(mode)
-            version, vault = inspect_database(cfg.database.absolute())
-            if vault:
-                verify_vault_key(cfg.database, central_directory())
-            # Loading a TLS context verifies the certificate/private key pair.
-            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            context.load_cert_chain(cfg.tls_cert, cfg.tls_key)
-            cert_info = ssl._ssl._test_decode_cert(str(cfg.tls_cert))
-            if (
-                not ssl.cert_time_to_seconds(cert_info["notBefore"])
-                <= time.time()
-                < ssl.cert_time_to_seconds(cert_info["notAfter"])
-            ):
-                raise ValueError("TLS certificate is not currently valid.")
-            print("Private configuration and TLS: valid")
-            print("Database: schema", version)
-            print("Vault:", "key available" if vault else "not initialized")
-            print("Frontend:", "built" if (cfg.frontend / "index.html").is_file() else "missing")
-            print("Web service:", "live" if probe(mode=mode) else "unavailable")
-            print("Central readiness:", "ready" if probe("ready", mode=mode) else "not ready")
-            print("Background push:", "configured" if cfg.push_contact else "disabled")
-            return 0
-        except (ValueError, OSError, sqlite3.Error, RuntimeError) as exc:
-            print("Configuration requires attention:", type(exc).__name__)
-            return 1
     try:
-        from .config import Config
-
-        cfg = Config.from_env()
-        print("Private configuration: valid")
-        print(
-            "Codex socket:",
-            "present"
-            if cfg.socket.exists() and stat.S_ISSOCK(cfg.socket.stat().st_mode)
-            else "missing or invalid",
-        )
+        cfg = mode_config(mode)
+        version, vault = inspect_database(cfg.database.absolute())
+        if vault:
+            verify_vault_key(cfg.database, central_directory())
+        # Loading a TLS context verifies the certificate/private key pair.
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cfg.tls_cert, cfg.tls_key)
+        cert_info = ssl._ssl._test_decode_cert(str(cfg.tls_cert))
+        if (
+            not ssl.cert_time_to_seconds(cert_info["notBefore"])
+            <= time.time()
+            < ssl.cert_time_to_seconds(cert_info["notAfter"])
+        ):
+            raise ValueError("TLS certificate is not currently valid.")
+        print("Private configuration and TLS: valid")
+        print("Database: schema", version)
+        print("Vault:", "key available" if vault else "not initialized")
         print("Frontend:", "built" if (cfg.frontend / "index.html").is_file() else "missing")
-        try:
-            info = ssl._ssl._test_decode_cert(str(cfg.tls_cert))
-            remaining = int((ssl.cert_time_to_seconds(info["notAfter"]) - time.time()) / 86400)
-            print("TLS certificate:", f"{remaining} days remaining")
-        except (ValueError, OSError, KeyError):
-            print("TLS certificate: unreadable")
-        print("Web service:", "live" if probe() else "unavailable")
-        print("Codex connectivity:", "ready" if probe("ready") else "not ready")
+        print("Web service:", "live" if probe(mode=mode) else "unavailable")
+        print("Central readiness:", "ready" if probe("ready", mode=mode) else "not ready")
         print("Background push:", "configured" if cfg.push_contact else "disabled")
-        print("Configured workspaces:", len(cfg.workspaces))
-        print(
-            "Authentication:",
-            {
-                "ssh": "SSH-only private Unix transport",
-                "password": "Local Web account",
-                "token": "Legacy RC access token",
-            }[cfg.auth_mode],
-        )
-    except (ValueError, OSError) as exc:
+        return 0
+    except (ValueError, OSError, sqlite3.Error, RuntimeError) as exc:
         print("Configuration requires attention:", type(exc).__name__)
         return 1
-    return 0
-
-
-def set_local_account() -> int:
-    from .local_account import local_account_file, write_local_account
-
-    if not sys.stdin.isatty():
-        raise ValueError("Local account configuration requires an interactive terminal.")
-    username = input("Local Web username [admin]: ").strip() or "admin"
-    password = getpass.getpass("Initial password [admin]: ") or "admin"
-    if (getpass.getpass("Confirm initial password [admin]: ") or "admin") != password:
-        raise ValueError("Passwords do not match.")
-    write_local_account(local_account_file(), username, password, initial=True)
-    print("Local Web account configured. Restart Codex RC to apply the new credentials.")
-    return 0
 
 
 def init_central() -> int:
@@ -537,17 +378,6 @@ def main(argv=None):
         except (ValueError, OSError, sqlite3.Error) as exc:
             print(str(exc) if isinstance(exc, ValueError) else "Private vault unavailable.", file=sys.stderr)
             return 1
-    if argv and argv[0] == "migrate-local-push":
-        from .local_push_storage import migration_cli
-
-        try:
-            return migration_cli(argv[1:])
-        except (ValueError, OSError, sqlite3.Error) as exc:
-            print(
-                str(exc) if isinstance(exc, ValueError) else "Private push store unavailable.",
-                file=sys.stderr,
-            )
-            return 1
     if argv and argv[0] == "reconcile-restore":
         from .recovery import recovery_cli
 
@@ -606,7 +436,6 @@ def main(argv=None):
             "verify-backup",
             "reconcile-restore",
             "export-audit",
-            "migrate-local-push",
             "key-status",
             "rotate-vault",
             "rotate-web-sessions",
@@ -614,11 +443,10 @@ def main(argv=None):
             "version",
             "uninstall",
             "init-central",
-            "set-local-account",
             *provisioning,
         ],
     )
-    parser.add_argument("--mode", choices=("local", "central", "combined"), default=None)
+    parser.add_argument("--mode", choices=("central",), default=None)
     parser.add_argument("-c", "--config", type=Path, help="TOML file for foreground startup.")
     parser.add_argument("--check", action="store_true", help="Validate foreground configuration.")
     parser.add_argument("--backup-dir", type=Path)
@@ -646,46 +474,14 @@ def main(argv=None):
     if args.config is not None or args.check:
         parser.error("Use -c/--check for foreground startup (codex-rc serve), not management actions.")
     try:
-        mode = args.mode or "local"
+        mode = args.mode or "central"
         unit_id = unit_name(mode)
         if os.environ.get("CODEX_RC_MODE", mode) != mode and args.action not in {
             "version",
             "init-central",
-            "set-local-account",
         }:
             raise ValueError("CODEX_RC_MODE conflicts with --mode.")
         if args.action in ("backup", "verify-backup", "stage-restore"):
-            if mode == "combined":
-                from .combined_backup import restore_archive
-
-                if args.action == "backup":
-                    if args.dry_run:
-                        print("Would snapshot both stores and publish an authenticated encrypted archive.")
-                    else:
-                        print(
-                            "Private combined archive verified:",
-                            backup_database(
-                                mode, output=args.backup_dir, recovery_key=args.recovery_key
-                            ).name,
-                        )
-                else:
-                    if not args.backup_dir:
-                        raise ValueError("--backup-dir must identify the encrypted combined archive.")
-                    recovery_key = args.recovery_key
-                    compare = None
-                    if recovery_key is None or args.compare_current:
-                        local, central = combined_configs()
-                        recovery_key = recovery_key or central.database.parent / "combined-recovery.key"
-                        if args.compare_current:
-                            compare = (local.session_db, central.database)
-                    if args.action == "stage-restore" and not args.dry_run and args.restore_dir is None:
-                        raise ValueError("--restore-dir must identify a new private directory.")
-                    dest = args.restore_dir if args.action == "stage-restore" and not args.dry_run else None
-                    result = restore_archive(args.backup_dir, recovery_key, destination=dest, compare=compare)
-                    print(json.dumps(result, sort_keys=True))
-                return 0
-            if mode != "central":
-                raise ValueError("Explicit --mode central is required for central backup commands.")
             from .central.backup import backup_central, stage_restore, verify_backup
 
             if args.action == "backup":
@@ -707,10 +503,6 @@ def main(argv=None):
                     stage_restore(args.backup_dir, args.restore_dir, args.recovery_key)
                     print("Private recovery directory prepared. No service or target was activated.")
             return 0
-        if mode == "combined" and args.action in {"init-central", "set-local-account"}:
-            raise ValueError("Initialize credentials with the corresponding independent mode.")
-        if args.action == "set-local-account":
-            return set_local_account()
         if args.action == "init-central":
             return init_central()
         if args.action == "version":
@@ -752,16 +544,13 @@ def main(argv=None):
         if args.action == "start" and not active(mode):
             # The service itself validates its EnvironmentFile and refuses any
             # bound port. Here check the default or explicitly exported port.
-            port = int(os.environ.get("CODEX_RC_PORT", "6202" if mode == "central" else "6201"))
-            if mode == "combined":
-                port = combined_configs()[0].port
+            port = int(os.environ.get("CODEX_RC_PORT", "6202"))
             if not 1024 <= port <= 65535:
                 raise ValueError("Invalid unprivileged port.")
-            if mode in {"central", "combined"} or os.environ.get("CODEX_RC_AUTH_MODE", "token") != "ssh":
-                with socket.socket() as sock:
-                    sock.settimeout(0.3)
-                    if sock.connect_ex(("127.0.0.1", port)) == 0:
-                        raise ValueError(f"Port {port} is already in use; no service stopped.")
+            with socket.socket() as sock:
+                sock.settimeout(0.3)
+                if sock.connect_ex(("127.0.0.1", port)) == 0:
+                    raise ValueError(f"Port {port} is already in use; no service stopped.")
         return systemctl(args.action, unit_id, check=False).returncode
     except (ValueError, OSError, RuntimeError, sqlite3.Error, subprocess.CalledProcessError) as exc:
         print(

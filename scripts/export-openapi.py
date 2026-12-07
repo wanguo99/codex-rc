@@ -1,18 +1,15 @@
 #!/usr/bin/env python3
-"""Export both public HTTP contracts from offline synthetic applications."""
+"""Export the Central HTTP contract from offline synthetic applications."""
 
 import json
 import tempfile
 from pathlib import Path
-from codex_rc.config import Config
 from codex_rc.events import event_contract
-from codex_rc.sessions import SessionManager
-from codex_rc.web import create_app
 from codex_rc.central.config import CentralConfig
 from codex_rc.central.web import create_central_app
 
 ROOT = Path(__file__).resolve().parents[1]
-ORIGINS = frozenset({"https://localhost:6201"})
+ORIGINS = frozenset({"https://localhost:6202"})
 
 
 def export(app, version):
@@ -29,19 +26,6 @@ def export(app, version):
 
 
 def main():
-    config = Config(
-        Path("/unused"),
-        "synthetic-schema-only",
-        ORIGINS,
-        Path("/unused"),
-        Path("/unused"),
-        Path("/unused"),
-    )
-    app = create_app(config, SessionManager(config.socket), autostart=False)
-    try:
-        export(app, "v1")
-    finally:
-        app.state.auth.close()
     with tempfile.TemporaryDirectory() as directory:
         central = CentralConfig(
             Path(directory) / "state.sqlite3",

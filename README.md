@@ -23,26 +23,26 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 - **账号与工单**：Central 独立 Web 账号、角色及浏览器设备管理、个人运行环境隔离、工单提交和管理员处理。
 - **响应式界面**：深色、浅色和跟随系统主题，适配桌面与手机；保留独立标签页账号登录。
 
-## 部署模式
+## 部署方式
 
-| | Local | Central |
-| --- | --- | --- |
-| 适用场景 | 单台 Linux、当前用户直连 | 个人多设备或多个 Web 用户 |
-| RC 运行位置 | Linux，与 Codex 同一用户 | Linux，可与目标设备分离 |
-| Codex 目标 | 本机共享后台 | 授权的 Linux / Windows 原生 SSH 环境，可选明确绑定的本机后台 |
-| 默认 HTTPS 地址 | `https://127.0.0.1:6201` | `https://127.0.0.1:6202` |
-| 账号 | 本机 Web 账号 | 独立 Web 用户与独立 SSH 身份 |
+Codex RC 采用唯一 Central 架构。在 Linux 运行 RC 服务，通过 Web 账户管理明确授权的运行环境：
 
-**后续架构方向：仅保留 Central。** 单机可通过获授权的 Central 本机目标管理同一用户的共享后台，无需 sudo 或额外的 RC 客户端。表中的独立 Local、combined 是当前候选源码的迁移期兼容能力，尚未移除；新安装建议使用 Central。详见 [Central-only 重构计划](docs/maintenance-refactor-plan.md)。
+| 运行环境 | 接入方式 |
+| --- | --- |
+| 本机 Linux | 明确绑定的私有 Unix Socket（无需 sudo） |
+| 远程 Linux | 经核验的 SSH 用户及固定 Socket |
+| Windows 原生 | 经核验的 SSH 用户及官方 Codex 代理 |
+
+默认 HTTPS 地址为 https://127.0.0.1:6202。独立 Local 和 combined 已退役；旧版本可从 Git 历史追溯，不提供旧模式运行入口。
 
 ## 工作原理
 
 ```mermaid
 flowchart LR
     Client["桌面 / 手机浏览器"] <-->|"HTTPS / WSS"| RC["Codex RC · Linux"]
-    RC -->|"Local · Unix Socket"| Local["本机 Codex 共享后台"]
-    RC -->|"Central · 已授权 SSH"| Linux["Linux Codex 共享后台"]
-    RC -->|"Central · 已授权 SSH"| Windows["Windows Codex 共享后台"]
+    RC -->|"已授权本机 Unix Socket"| Local["本机 Codex 共享后台"]
+    RC -->|"已授权 SSH"| Linux["Linux Codex 共享后台"]
+    RC -->|"已授权 SSH"| Windows["Windows Codex 共享后台"]
     TUI["原生 Codex CLI"] <--> Local
     TUI2["原生 Codex CLI"] <--> Linux
     TUI3["原生 Codex CLI"] <--> Windows
@@ -70,9 +70,9 @@ npm --prefix frontend ci
 npm --prefix frontend run build
 ```
 
-### 2. 选择部署方式
+### 2. 初始化 Central
 
-首次 Central 安装可按以下步骤启动本机开发验证服务（使用当前非 root 用户；已有部署不要重新初始化）：
+首次安装可按以下步骤启动本机开发验证服务（使用当前非 root 用户；已有部署不要重新初始化）：
 
 ```bash
 umask 077
@@ -93,7 +93,7 @@ scripts/codex-rc -c "$CODEX_RC_CENTRAL_DIR/central.toml"
 
 从同一主机访问 `https://127.0.0.1:6202`。使用初始化时设置的账号与密码，首次登录须修改密码。开发证书必须独立核验并显式信任，不要跳过 TLS 校验。
 
-如使用 Local、可信局域网、公网 HTTPS、systemd 或现有服务升级，请按[快速开始与部署指南](docs/getting-started.md)执行。配置模板：[Central](examples/central.toml) / [Local](examples/local.toml)。
+如使用可信局域网、公网 HTTPS、systemd 或现有服务升级，请按[快速开始与部署指南](docs/getting-started.md)执行。配置模板：[Central](examples/central.toml)。
 
 ### 3. 准备 Codex 设备并连接
 

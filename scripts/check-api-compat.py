@@ -127,14 +127,14 @@ def main():
     parser.add_argument("--baseline", default=BASELINE)
     args = parser.parse_args()
     findings = []
-    for version in ("v1", "v2"):
+    for version in ("v2",):
         path = f"docs/api-{version}.json"
         old = subprocess.check_output(["git", "show", f"{args.baseline}:{path}"], cwd=ROOT)
         findings += compatible(json.loads(old), json.loads((ROOT / path).read_bytes()))
     for message in findings:
         print(message, file=sys.stderr)
     if not findings:
-        print("Both HTTP contracts retain the baseline request and response shapes.")
+        print("Central HTTP contract retains the baseline request and response shapes.")
     return int(bool(findings))
 
 

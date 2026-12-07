@@ -294,7 +294,7 @@ scripts/codex-rc -c ~/.config/codex-rc/local.toml
 scripts/codex-rc -c ~/.config/codex-rc/central.toml
 ```
 
-完整模板：[local.toml](../examples/local.toml)、[central.toml](../examples/central.toml)。模板按用途分段，所有字段均默认注释，并提供默认值及中文说明；复制后首先取消必填的 `mode` 注释，其余字段按需启用。最小配置如下（使用现有私有配置与证书）：
+完整模板：[local.toml](https://github.com/wanguo99/codex-rc/blob/e8a64f1/examples/local.toml)、[central.toml](../examples/central.toml)。模板按用途分段，所有字段均默认注释，并提供默认值及中文说明；复制后首先取消必填的 `mode` 注释，其余字段按需启用。最小配置如下（使用现有私有配置与证书）：
 
 ```toml
 mode = "local" # 或 "central"

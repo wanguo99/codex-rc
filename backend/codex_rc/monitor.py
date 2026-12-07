@@ -249,12 +249,12 @@ def report(config, mode, *, backup_dir=None, backup_hours=24, cert_days=30, comb
 
 
 def monitor_cli(argv):
-    from .cli import mode_config, combined_configs
+    from .cli import mode_config
     from .config_file import configuration_environment
 
     parser = argparse.ArgumentParser(description="Read-only private deployment health report (JSON).")
     parser.add_argument("-c", "--config", type=Path)
-    parser.add_argument("--mode", choices=("local", "central", "combined"))
+    parser.add_argument("--mode", choices=("central",))
     parser.add_argument("--backup-dir", type=Path)
     parser.add_argument("--backup-hours", type=int, default=24)
     parser.add_argument("--certificate-days", type=int, default=30)
@@ -265,22 +265,8 @@ def monitor_cli(argv):
         settings = dict(
             backup_dir=args.backup_dir, backup_hours=args.backup_hours, cert_days=args.certificate_days
         )
-        if args.mode == "combined":
-            if args.config:
-                from .combined import CombinedProfile, load_profiles
-
-                profile = CombinedProfile.read(args.config)
-                local, central = load_profiles(profile.local, profile.central)
-            else:
-                local, central = combined_configs()
-            settings["backup_dir"] = args.backup_dir or central.database.parent / "combined-backups"
-            reports = [
-                report(cfg, mode, combined=True, **settings)
-                for cfg, mode in ((local, "local"), (central, "central"))
-            ]
-        else:
-            with configuration_environment(args.config, args.mode) as mode:
-                reports = [report(mode_config(mode), mode, **settings)]
+        with configuration_environment(args.config, args.mode) as mode:
+            reports = [report(mode_config(mode), mode, **settings)]
     except (OSError, ValueError, sqlite3.Error):
         print(json.dumps({"alerts": ["configuration_unavailable"]}))
         return 1

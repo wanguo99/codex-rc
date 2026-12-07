@@ -313,7 +313,6 @@ def reconcile(
 
 def recovery_cli(argv):
     from .central.config import central_directory
-    from .combined import CombinedProfile, load_profiles
 
     parser = argparse.ArgumentParser(prog="codex-rc reconcile-restore")
     parser.add_argument("--restore-dir", required=True, type=Path)
@@ -327,19 +326,7 @@ def recovery_cli(argv):
             parser.error("--inspect only reads the staged checkpoint.")
         result = inspect_restore(directory)
     elif layout(directory)[1]:
-        if not args.current_profile:
-            parser.error("Supply the trusted current combined profile.")
-        profile = CombinedProfile.read(args.current_profile)
-        local, central = load_profiles(profile.local, profile.central)
-        result = reconcile(
-            directory,
-            central.database,
-            current_local=local.session_db,
-            current_owner=str(profile.owner) if profile.owner else None,
-            local_token=local.token,
-            local_account=local.local_account_path if local.auth_mode == "password" else None,
-            apply=args.apply,
-        )
+        parser.error("Combined restore is not supported; use the original release.")
     else:
         if args.current_profile:
             parser.error("Use CODEX_RC_CENTRAL_DIR for the current standalone authority.")

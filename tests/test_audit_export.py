@@ -10,54 +10,37 @@ from time import time
 import unittest
 
 from codex_rc import audit
-from codex_rc.auth import Auth, Identity
 from codex_rc.central.repository import CentralRepository
 from codex_rc.cli import main
-from codex_rc.operations import Operations
 
 
 class AuditExportTests(unittest.TestCase):
     def test_incremental_export_retention_and_private_file_permission(self):
-        for mode in ("local", "central"):
+        for mode in ("central",):
             with self.subTest(mode=mode), TemporaryDirectory() as directory:
                 path = Path(directory) / "state.db"
-                store = Auth("fixture-secret", path) if mode == "local" else CentralRepository(path)
-                if mode == "local":
-                    ops = Operations(store)
-                    op, _ = ops.begin(
-                        Identity("fixture-device", "owner"), "fixture-operation", "answer:fixture", {}
+                store = CentralRepository(path)
+                user = store.bootstrap_admin("fixture-user", "hash")
+                target = store.add_placeholder(user["id"], "fixture-target", "ssh")
+                with store.db(write=True) as db:
+                    ws = db.execute("SELECT id FROM workspaces").fetchone()[0]
+                    db.execute(
+                        """INSERT INTO central_operations(target_id,workspace_id,user_id,operation_id,thread_id,action,fingerprint,state,created_at,updated_at,actor_device) VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                        (
+                            target,
+                            ws,
+                            user["id"],
+                            "fixture-operation",
+                            "fixture-thread",
+                            "interaction",
+                            "fixture-secret",
+                            "unknown",
+                            time(),
+                            time(),
+                            "fixture-device",
+                        ),
                     )
-                    ops.update(op, "unknown")
-                    store.audit(
-                        "fixture-device",
-                        "fixture-secret-action",
-                        "fixture-secret-outcome",
-                        "fixture-secret-object",
-                    )
-                else:
-                    user = store.bootstrap_admin("fixture-user", "hash")
-                    target = store.add_placeholder(user["id"], "fixture-target", "ssh")
-                    with store.db(write=True) as db:
-                        ws = db.execute("SELECT id FROM workspaces").fetchone()[0]
-                        db.execute(
-                            """INSERT INTO central_operations(target_id,workspace_id,user_id,operation_id,thread_id,action,fingerprint,state,created_at,updated_at,actor_device) VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
-                            (
-                                target,
-                                ws,
-                                user["id"],
-                                "fixture-operation",
-                                "fixture-thread",
-                                "interaction",
-                                "fixture-secret",
-                                "unknown",
-                                time(),
-                                time(),
-                                "fixture-device",
-                            ),
-                        )
-                    store.audit(
-                        None, "fixture-secret-action", "fixture-secret-outcome", "fixture-secret-object"
-                    )
+                store.audit(None, "fixture-secret-action", "fixture-secret-outcome", "fixture-secret-object")
 
                 def run(*options, success=True):
                     capture = StringIO()

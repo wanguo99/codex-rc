@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from codex_rc.central.web import create_central_app, COOKIE
 from codex_rc.passwords import needs_upgrade
-from test_combined import CombinedFixture, HEADERS, ORIGIN, USERNAME, CENTRAL
+from central_fixture import CentralFixture, HEADERS, ORIGIN, USERNAME, CENTRAL
 
 TICKETS = "/api/v2/admin/account-tickets"
 USE = "/api/v2/auth/account-tickets/consume"
@@ -20,10 +20,10 @@ RECOVER = "/api/v2/auth/recover"
 QUESTION = {"question": "imaginary-place", "answer": "synthetic memorable answer for testing"}
 
 
-class AccountTicketTests(CombinedFixture):
+class AccountTicketTests(CentralFixture):
     def setUp(self):
         super().setUp()
-        self.app = create_central_app(self.central, local_owner_id=self.owner)
+        self.app = create_central_app(self.central)
         self.admin = self.enterContext(TestClient(self.app, base_url=ORIGIN))
         self.login(self.admin, USERNAME, CENTRAL)
         self.browser = self.enterContext(TestClient(self.app, base_url=ORIGIN))
@@ -58,7 +58,7 @@ class AccountTicketTests(CombinedFixture):
         self.assertEqual(sorted(outcomes), [200, 403])
         self.login(self.browser, ticket["username"], NEW)
         session = self.browser.get("/api/v2/auth/session").json()
-        self.assertFalse(session["canUseLocal"])
+        self.assertFalse(session.get("canUseLocal", False))
         self.assertEqual(self.browser.get("/api/v2/targets").json()["items"], [])
         self.assertEqual(self.browser.get(TICKETS).status_code, 403)
         with self.repository.db(write=True) as db:
@@ -301,7 +301,7 @@ class AccountTicketTests(CombinedFixture):
         data = {"username": "fixture-public", "password": NEW}
         self.assertNotIn("publicRegistration", self.browser.get("/api/v2/auth/session").json())
         self.assertEqual(self.browser.post(REGISTER, headers=HEADERS, json=data).status_code, 404)
-        app = create_central_app(replace(self.central, public_registration=True), local_owner_id=self.owner)
+        app = create_central_app(replace(self.central, public_registration=True))
         client = self.enterContext(TestClient(app, base_url=ORIGIN))
         self.assertTrue(client.get("/api/v2/auth/session").json()["publicRegistration"])
         self.assertEqual(client.post(REGISTER, json=data).status_code, 403)
@@ -321,7 +321,7 @@ class AccountTicketTests(CombinedFixture):
         session = client.get("/api/v2/auth/session").json()
         self.assertEqual(session["user"]["platformRole"], "user")
         self.assertFalse(session["mustChangePassword"])
-        self.assertFalse(session["canUseLocal"])
+        self.assertFalse(session.get("canUseLocal", False))
         self.assertEqual(client.get("/api/v2/targets").json()["items"], [])
         self.assertEqual(client.get("/api/v2/admin/users").status_code, 403)
         self.assertNotIn(code, client.get(RECOVERY_SETTINGS).text)

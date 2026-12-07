@@ -117,13 +117,13 @@ class PrivateBackupTests(unittest.TestCase):
 class DeploymentModeTests(unittest.TestCase):
     def test_independent_units_directories_and_modes(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"XDG_DATA_HOME": tmp}):
-            local, central = root_path(), root_path("central")
-            self.assertNotEqual(local, central)
-            self.assertEqual(unit_name(), "codex-rc.service")
-            self.assertEqual(unit_name("central"), "codex-rc-central.service")
-            self.assertIn("--mode local", unit_text(local))
-            self.assertIn("--mode central", unit_text(central, mode="central"))
-            self.assertIn("/central/service.env", unit_text(central, mode="central"))
+            central = root_path()
+            self.assertEqual(root_path("central"), central)
+            self.assertEqual(unit_name(), "codex-rc-central.service")
+            with self.assertRaises(ValueError):
+                unit_name("local")
+            self.assertIn("--mode central", unit_text(central))
+            self.assertIn("/central/service.env", unit_text(central))
         with patch.dict(os.environ, {"CODEX_RC_MODE": "local"}):
             self.assertEqual(main(["doctor", "--mode", "central"]), 1)
 

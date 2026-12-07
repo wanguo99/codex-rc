@@ -4,10 +4,9 @@
 
 本指南适用于首次自托管安装。已有部署应先检查当前版本、配置、授权和数据库备份，再按[运维手册](central-m7-operations.md)升级。示例中的固定地址和账号均须替换为实际授权的环境；不要覆盖已有配置或停止现有 Codex 后台。
 
-## 1. 选择模式并构建
+## 1. 构建
 
-- **Central**：在 Linux 上运行统一 Web 服务，管理授权的 Linux / Windows 原生设备，可为多个用户提供独立工作区。目标设备无需安装 RC 客户端。
-- **Local**：与本机 Linux Codex 使用同一系统用户，直接连接共享后台。适合单用户单机，不加载 Central 出站 SSH 能力。
+只运行 Central。可在无 sudo 的普通 Linux 用户下运行服务，通过明确授权的本机私有 Socket 或受信任的 SSH 环境管理 Codex。独立 Local/combined 已退役，不提供自动迁移或兼容服务。
 
 服务端需要 Python 3.11+、Node.js 20.19+ / 22.12+、OpenSSL 和 Git。源码构建后由同一后端托管前端，不需要额外 Node.js Web 服务。
 
@@ -46,25 +45,9 @@ scripts/codex-rc -c "$CODEX_RC_CENTRAL_DIR/central.toml"
 
 首次本机登录访问 `https://127.0.0.1:6202`。验证开发证书的真实指纹并在受信任客户端显式信任后，用初始化时设置的账号登录。首次登录必须修改密码；请立即完成，不在不可信网络暴露初始凭据。默认 `admin/admin` 只用于受限制的直接首次设置，不允许通过 FRP 公网入口使用。
 
-## 3. 初始化并启动 Local（可选）
+## 3. 本机接入（可选）
 
-如果只需要访问当前 Linux 系统用户的共享后台，选择 Local 即可，不需要建立 Central 账号。
-
-```bash
-umask 077
-.venv/bin/python scripts/init-dev-config.py
-scripts/codex-rc set-local-account
-cp -n examples/local.toml "$HOME/.config/codex-rc/local.toml"
-```
-
-打开该 TOML 文件，取消 `mode = "local"` 注释，以实际运行 Codex 的系统用户启动：
-
-```bash
-scripts/codex-rc -c "$HOME/.config/codex-rc/local.toml" --check
-scripts/codex-rc -c "$HOME/.config/codex-rc/local.toml"
-```
-
-访问 `https://127.0.0.1:6201`，核验证书、首次登录改密。Local 默认使用 `${CODEX_HOME:-$HOME/.codex}/app-server-control/app-server-control.sock`。如使用其他 Socket，按 [Local 配置模板](../examples/local.toml) 指定实际私有 Socket。RC 不以 root 接管其他账号的后台。
+Central 也能直接接入服务账号自身的私有共享后台。由部署者在配置中明确指定本机 Web 管理员与固定 Socket，管理员在连接管理中连接本机。不要开启任意用户或任意 Socket 接入。
 
 ## 4. 连接目标设备
 
@@ -182,7 +165,7 @@ codex resume --remote 'unix://' SESSION_ID
 
 ## 6. 局域网、HTTPS 与长期运行
 
-默认监听回环，不开放远程 HTTP。需要 LAN 访问时，在所选模式 TOML 中配置具体的私有 IPv4 地址，设置匹配域名或 IP SAN 的可信 TLS 证书、私有密钥及精确 Origin：
+默认监听回环，不开放远程 HTTP。需要 LAN 访问时，在Central TOML 中配置具体的私有 IPv4 地址，设置匹配域名或 IP SAN 的可信 TLS 证书、私有密钥及精确 Origin：
 
 ```toml
 # 示例 IP，替换为实际可信 LAN 地址
@@ -192,9 +175,9 @@ codex resume --remote 'unix://' SESSION_ID
 # tls_key = "./tls.key"
 ```
 
-例中的端口为 Central 默认值；Local 改为 6201。真实部署应使用客户端认可的可信证书。通过 VPN 或经授权的 HTTPS FRP TCP 映射访问；FRP 自身传输加密不能替代浏览器端的 HTTPS。
+例中的端口为 Central 默认值。真实部署应使用客户端认可的可信证书。通过 VPN 或经授权的 HTTPS FRP TCP 映射访问；FRP 自身传输加密不能替代浏览器端的 HTTPS。
 
-对于 systemd 用户服务，先按模式完成私有配置，确认端口无冲突，使用已提交源码执行隔离构建或安装预览：
+对于 systemd 用户服务，先完成私有配置，确认端口无冲突，使用已提交源码执行隔离构建或安装预览：
 
 ```bash
 scripts/codex-rc install --mode central --dry-run
