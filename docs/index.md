@@ -1,0 +1,37 @@
+# 文档索引
+
+[返回项目首页](../README.md)
+
+本索引将对外使用说明与开发、发布历史分开。若历史记录与当前实现有差异，以实际源码、配置模板及最新验收记录为准。
+
+## 安装与使用
+
+- [快速开始与部署指南](getting-started.md)：Local / Central、HTTPS、Linux / Windows 接入、日常使用。
+- [用户功能手册](user-guide.md)：工作台、交互、会话与账号完整操作行为。
+- [部署与运维参考](deployment-reference.md)：配置字段、可信主机、备份、迁移和兼容模式。
+- [Central 用户与环境设计](central-account-environments.md)、[本机环境接入](central-local-target.md)、[旧 Local SSH 私网访问](ssh-access.md)。
+- [运维手册](central-m7-operations.md)、[运行诊断](operational-monitoring.md)。
+- [工单系统](support-tickets.md)。
+
+## 架构与接口
+
+- [架构与协议参考](architecture-overview.md)、[系统设计](design.md)、[Central 架构决策](central-m0-adr.md)。
+- [会话工作台设计](ui-workspace-design.md)、[共享前端重构方案](frontend-unification-plan.md)、[Central 工作台](central-m6-workspace.md)。
+- [Central SSH 传输](central-m2-transport.md)、[目标授权与基础数据](central-m3-foundation.md)。
+- API 契约：[Local v1](api-v1.json)、[Central v2](api-v2.json)；事件契约：[v1](events-v1.json)、[v2](events-v2.json)。
+
+## 开发与验收
+
+- [开发约束](../AGENTS.md)、[CI 工作流](../.github/workflows/ci.yml)。
+- [开发计划](development-plan.md)、[扩展计划](extension-development-plan.md)、[中心服务化计划](centralized-server-development-plan.md)。
+- [企业级重构设计](enterprise-refactor-design.md)、[实施与交接](enterprise-refactor-work-plan.md)、[前端实施记录](frontend-unification-progress.md)。
+- [功能矩阵](central-feature-matrix.md)、[数据一致性](data-consistency-audit.md)、[性能验证](enterprise-performance.md)。
+- [发布验收清单](release-checklist.md)、[安全复核](security-review.md)、[基础验证](validation.md)、[扩展验证](extension-validation.md)、[中心开发验证](central-development-validation.md)、[rc.5 候选验收](central-m8-candidate.md)。
+- [参考项目](reference-projects.md)、[功能参考分析](reference-feature-analysis.md)。
+
+## 版本与运维历史
+
+- [CHANGELOG](../CHANGELOG.md)、[版本演进与验证记录](release-history.md)。
+- [当前交接与发布记录](frontend-unification-progress.md#当前交接)、[部署交接与目录规划](usr-local-deployment-handoff.md)。
+
+历史开发环境、端口、测试结论只用于追溯，不作为新的默认部署配置。

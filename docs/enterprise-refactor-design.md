@@ -4,7 +4,7 @@
 
 ## 1. 当前边界与交付目标
 
-7002 是当前部署账号的 HTTPS 共享入口，登录后默认进入 Central，显式绑定的所有者可在工作台内直接往返 Local。独立 Local 和独立 Central 也继续受支持。两种工作台使用用户确认的 Local `6fdc465` 布局。U5b–U7、独立交互弹窗和一次登录已有验收记录，作为回归基线。[界面基准与阶段记录](frontend-unification-progress.md) · [共享入口说明](../README.md#同一端口使用-local-与-central)
+7002 是当前部署账号的 HTTPS 共享入口，登录后默认进入 Central，显式绑定的所有者可在工作台内直接往返 Local。独立 Local 和独立 Central 也继续受支持。两种工作台使用用户确认的 Local `6fdc465` 布局。U5b–U7、独立交互弹窗和一次登录已有验收记录，作为回归基线。[界面基准与阶段记录](frontend-unification-progress.md) · [共享入口说明](deployment-reference.md#旧-combined-部署与回退)
 
 | 源码现状 | 对工程决策的影响 |
 | --- | --- |
