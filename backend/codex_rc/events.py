@@ -5,7 +5,7 @@ from __future__ import annotations
 
 def event_contract(version):
     from typing import Literal
-    from pydantic import BaseModel, TypeAdapter
+    from pydantic import BaseModel, Field, TypeAdapter
 
     class TargetVersion(BaseModel):
         epoch: str
@@ -18,16 +18,62 @@ def event_contract(version):
         schemaVersion: Literal[2] = 2
         targets: dict[str, TargetVersion]
 
+    class LiveItem(BaseModel):
+        id: str
+        type: Literal["userMessage", "agentMessage"]
+        text: str | None = None
+        delta: str | None = None
+        status: str | None = None
+        startedAtMs: int | None = None
+        completedAtMs: int | None = None
+        clientId: str | None = None
+        truncatedText: bool | None = None
+
+    class LiveTurn(BaseModel):
+        id: str
+        status: str
+        startedAt: int | None
+        completedAt: int | None
+        durationMs: int | None
+        actualModel: str | None
+        hasActivity: bool
+        items: list[LiveItem] = Field(max_length=30)
+
+    class LiveTranscript(BaseModel):
+        type: Literal["transcript.live"]
+        schemaVersion: Literal[2]
+        subscription: int
+        targetId: str
+        epoch: str
+        threadId: str
+        reset: bool
+        turns: list[LiveTurn] = Field(max_length=2)
+
+    class TranscriptScope(BaseModel):
+        target: str
+        epoch: str
+        threadId: str
+
+    class TranscriptSubscribe(BaseModel):
+        type: Literal["transcript.subscribe"]
+        subscription: int
+        scope: TranscriptScope | None
+
     if version != "v2":
         raise ValueError("Only Central v2 events are supported.")
-    model = TypeAdapter(TargetChange)
+    model = TypeAdapter(TargetChange | LiveTranscript)
     result = model.json_schema()
+    client = TypeAdapter(TranscriptSubscribe).json_schema()
+    result["$defs"].update(client.pop("$defs", {}))
+    result["$defs"]["TranscriptSubscribe"] = client
     result.update(
         {
             "title": "Codex RC " + version + " server events",
             "$schema": "https://json-schema.org/draft/2020-12/schema",
             "x-path": f"/api/{version}/events",
-            "x-authentication": "HTTPS Origin and active session cookie. Rechecked before delivery.",
+            "x-authentication": "HTTPS Origin and active session cookie. Rechecked before delivery. Transcript patches additionally require the authenticated device subprotocol and ownership of the selected target and thread.",
+            "x-client-message": {"$ref": "#/$defs/TranscriptSubscribe"},
+            "x-transcript": "One selected scope per device-bound connection; subscribe with null to clear. Reconnect resends selection and receives a reset snapshot. Later ordered patches carry only changed items; delta appends to an existing item, text replaces it. No native RPC or commands are accepted. Text-only changes do not invalidate the entire catalog.",
             "x-subprotocol": ["codex-rc-v2", "device.<authenticated-device-id>"],
             "x-reconnect": (
                 "On every connection receive the complete map of accessible online targets. Replace the previous map, drop missing targets, and reload an authorized target snapshot on epoch change. A device-bound v2 workbench also attempts bounded restoration of previously verified owner SSH targets with saved credentials and subscribes to verified loaded threads, never unloaded history. Explicit disconnect or verification failure during the current login suppresses restoration. Clients without a subprotocol receive the original unversioned envelope and do not trigger workspace restoration."

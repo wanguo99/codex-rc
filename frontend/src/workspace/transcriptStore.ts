@@ -1,8 +1,9 @@
-import { nextTick, onBeforeUnmount, ref, watch, type Ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import type { WorkspaceReadPort } from '../adapters/ports'
 import type { SessionRef } from '../domain/scope'
 import { sessionKey } from '../domain/scope'
-import type { HistoryPage } from '../domain/session'
+import type { HistoryPage, Turn } from '../domain/session'
+import { applyLivePatch, overlayLiveTurns, type LiveTranscript } from '../liveTranscript'
 import { mergeLive, mergePages } from '../transcript'
 import { ApiError } from '../api'
 
@@ -18,7 +19,44 @@ export function useTranscriptReader(
   onSeen: (ref: SessionRef) => void,
 ) {
   const selected = ref<SessionRef | null>(null)
-  const transcript = ref<HistoryPage | null>(null)
+  const history = ref<HistoryPage | null>(null)
+  const liveTurns = ref<Turn[]>([])
+  const transcript = computed<HistoryPage | null>(() => {
+    if (!history.value && !liveTurns.value.length) return null
+    return {
+      turns: overlayLiveTurns(history.value?.turns ?? [], liveTurns.value),
+      nextCursor: history.value?.nextCursor ?? null,
+    }
+  })
+  function clearLive() {
+    liveTurns.value = []
+  }
+  function acceptLive(event: LiveTranscript) {
+    if (archived.value || !selected.value || key(event.scope) !== key(selected.value)) return true
+    const updated = applyLivePatch(liveTurns.value, event)
+    if (!updated) return false
+    const viewport = chat.value
+    const follow = following.value
+    const top = viewport?.scrollTop ?? 0
+    const generation = ++liveGeneration
+    liveAdjusting = true
+    liveTurns.value = updated
+    // A streaming resize can trigger a browser scroll event before its
+    // ResizeObserver. Preserve the user's intent rather than mistaking
+    // a new line of output for manual scrolling.
+    void nextTick(() => {
+      if (liveGeneration !== generation) return
+      if (viewport && chat.value === viewport && !adjusting) {
+        if (follow && following.value) pinTail(viewport)
+        else {
+          viewport.scrollTop = top
+          rememberGeometry(viewport)
+        }
+      }
+      liveAdjusting = false
+    })
+    return true
+  }
   const chat = ref<HTMLElement | null>(null)
   const content = ref<HTMLElement | null>(null)
   const error = ref('')
@@ -30,6 +68,8 @@ export function useTranscriptReader(
   let previousWidth = 0
   let previousHeight = 0
   let adjusting = false
+  let liveAdjusting = false
+  let liveGeneration = 0
 
   function reset() {
     request?.abort()
@@ -37,7 +77,10 @@ export function useTranscriptReader(
     lifetime.abort()
     lifetime = new AbortController()
     selected.value = null
-    transcript.value = null
+    history.value = null
+    liveGeneration++
+    liveAdjusting = false
+    clearLive()
     busy.value = false
     following.value = true
     error.value = ''
@@ -61,7 +104,7 @@ export function useTranscriptReader(
     ([viewport, messages], _previous, cleanup) => {
       if (!viewport || !messages) return
       const observer = new ResizeObserver(() => {
-        if (adjusting) return
+        if (adjusting || liveAdjusting) return
         if (following.value) pinTail(viewport)
         else rememberGeometry(viewport)
       })
@@ -92,8 +135,8 @@ export function useTranscriptReader(
       reset()
       selected.value = { target: ref.target, epoch: ref.epoch, threadId: ref.threadId }
     } else if (busy.value || !selected.value || key(selected.value) !== key(ref)) return
-    if (kind === 'latest' && transcript.value && (!following.value || !atLatest())) return
-    const cursor = kind === 'older' ? transcript.value?.nextCursor : undefined
+    if (kind === 'latest' && history.value && (!following.value || !atLatest())) return
+    const cursor = kind === 'older' ? history.value?.nextCursor : undefined
     if (kind === 'older' && !cursor) return
     const ctl = (request = new AbortController())
     const signal = AbortSignal.any([ctl.signal, lifetime.signal])
@@ -109,7 +152,7 @@ export function useTranscriptReader(
       )
       if (!current(ref, signal) || !(await verified(signal)) || !current(ref, signal)) return
       if (cursor && page.nextCursor === cursor) throw new Error('历史分页游标未推进。')
-      if (kind === 'latest' && transcript.value && (!following.value || !atLatest())) return
+      if (kind === 'latest' && history.value && (!following.value || !atLatest())) return
       const element = chat.value
       const height = element?.scrollHeight ?? 0
       const top = element?.scrollTop ?? 0
@@ -117,12 +160,12 @@ export function useTranscriptReader(
       adjusting = true
       if (element) element.style.overflowAnchor = 'none'
       try {
-        if (kind === 'older' && transcript.value)
-          transcript.value = { ...page, turns: mergePages(page.turns, transcript.value.turns) }
-        else if (kind === 'latest' && transcript.value) {
-          const merged = page.turns.length ? mergeLive(transcript.value.turns, page.turns) : null
-          transcript.value = merged ? { ...transcript.value, turns: merged } : page
-        } else transcript.value = page
+        if (kind === 'older' && history.value)
+          history.value = { ...page, turns: mergePages(page.turns, history.value.turns) }
+        else if (kind === 'latest' && history.value) {
+          const merged = page.turns.length ? mergeLive(history.value.turns, page.turns) : null
+          history.value = merged ? { ...history.value, turns: merged } : page
+        } else history.value = page
         await nextTick()
         if (current(ref, signal) && element && chat.value === element) {
           element.scrollTop = kind === 'older' ? top + element.scrollHeight - height : element.scrollHeight
@@ -148,7 +191,7 @@ export function useTranscriptReader(
   }
   function scroll() {
     const viewport = chat.value
-    if (!viewport || adjusting) return
+    if (!viewport || adjusting || liveAdjusting) return
     if (
       following.value &&
       (viewport.clientWidth !== previousWidth || viewport.clientHeight !== previousHeight)
@@ -193,5 +236,7 @@ export function useTranscriptReader(
     older,
     scroll,
     scopedRead,
+    acceptLive,
+    clearLive,
   }
 }

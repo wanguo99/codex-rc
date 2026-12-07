@@ -1,0 +1,132 @@
+import type { Item, Turn } from './domain/session'
+import type { SessionRef } from './domain/scope'
+
+export type LiveItem = Omit<Item, 'text'> & { text?: string; delta?: string }
+export type LiveTurn = Omit<Turn, 'items'> & { items: LiveItem[] }
+export type LiveTranscript = { scope: SessionRef; reset: boolean; turns: LiveTurn[] }
+
+export function parseLiveTranscript(
+  value: unknown,
+  subscription: number,
+  scope: SessionRef | null,
+): LiveTranscript | null {
+  if (!scope || !value || typeof value !== 'object') return null
+  const event = value as Record<string, unknown>
+  if (
+    event.type !== 'transcript.live' ||
+    event.schemaVersion !== 2 ||
+    event.subscription !== subscription ||
+    event.targetId !== scope.target ||
+    event.epoch !== scope.epoch ||
+    event.threadId !== scope.threadId ||
+    typeof event.reset !== 'boolean' ||
+    !Array.isArray(event.turns) ||
+    event.turns.length > 2
+  )
+    return null
+  let count = 0
+  for (const turn of event.turns) {
+    if (!turn || typeof turn.id !== 'string' || typeof turn.status !== 'string' || !Array.isArray(turn.items))
+      return null
+    count += turn.items.length
+    if (
+      count > 30 ||
+      turn.items.some(
+        (item: LiveItem) =>
+          !item ||
+          typeof item.id !== 'string' ||
+          !['agentMessage', 'userMessage'].includes(item.type) ||
+          (typeof item.text !== 'string' && typeof item.delta !== 'string') ||
+          (typeof item.delta === 'string' && (event.reset || item.text !== undefined)) ||
+          (item.text?.length ?? 0) > 60000 ||
+          (item.delta?.length ?? 0) > 60000,
+      )
+    )
+      return null
+  }
+  return { scope, reset: event.reset, turns: event.turns as LiveTurn[] }
+}
+
+/** Apply an ordered scoped patch to its own rolling tail, not to persisted history. */
+export function applyLivePatch(
+  previous: Turn[],
+  event: Pick<LiveTranscript, 'reset' | 'turns'>,
+): Turn[] | null {
+  const turns = new Map((event.reset ? [] : previous).map((turn) => [turn.id, turn]))
+  for (const patch of event.turns) {
+    const old = turns.get(patch.id)
+    const items = new Map((old?.items ?? []).map((item) => [item.id, item]))
+    for (const item of patch.items) {
+      const { delta, ...metadata } = item
+      const prior = items.get(item.id)
+      if (delta !== undefined && (!prior || typeof prior.text !== 'string')) return null
+      const text = delta !== undefined ? prior!.text! + delta : metadata.text
+      if (typeof text !== 'string' || text.length > 60000) return null
+      items.set(item.id, { ...metadata, text })
+    }
+    turns.set(patch.id, { ...patch, items: [...items.values()] })
+  }
+  if (turns.size > 2 || [...turns.values()].reduce((n, t) => n + t.items.length, 0) > 30) return null
+  return [...turns.values()]
+}
+
+/** Project the current native tail over paginated history without losing either. */
+export function overlayLiveTurns(history: Turn[], live: Turn[]): Turn[] {
+  if (!live.length) return history
+  const historyIds = new Set(history.map((turn) => turn.id))
+  const matching = live.filter((turn) => historyIds.has(turn.id))
+  const lastCommon = matching.at(-1)?.id
+  const known = new Map(live.map((turn) => [turn.id, turn]))
+  const result = history.map((turn) => {
+    const update = known.get(turn.id)
+    if (!update || (turn.status === 'completed' && update.status === 'inProgress')) return turn
+    const items = new Map(turn.items.map((item) => [item.id, item]))
+    const lastItemAnchor = update.items.reduce((last, item, index) => (items.has(item.id) ? index : last), -1)
+    for (const [index, current] of update.items.entries()) {
+      const prior = items.get(current.id)
+      if (!prior && index < lastItemAnchor) continue
+      const priorText = prior?.text ?? ''
+      // A finalized history item may have more content than a bounded live cache.
+      // Never replace it with an earlier prefix.
+      const text =
+        priorText.length > (current.text?.length ?? 0) && priorText.startsWith(current.text ?? '')
+          ? priorText
+          : current.text
+      items.set(current.id, {
+        ...prior,
+        ...current,
+        text,
+        startedAtMs: current.startedAtMs ?? prior?.startedAtMs,
+        completedAtMs: current.completedAtMs ?? prior?.completedAtMs,
+        truncatedText:
+          text === priorText && priorText !== current.text ? prior?.truncatedText : current.truncatedText,
+      })
+    }
+    return {
+      ...turn,
+      ...update,
+      status: update.status === 'unknown' ? turn.status : update.status,
+      completedAt: update.completedAt ?? turn.completedAt,
+      durationMs: update.durationMs ?? turn.durationMs,
+      hasActivity: Boolean(turn.hasActivity || update.hasActivity),
+      items: [...items.values()],
+    }
+  })
+  // Live tail turns before a common anchor may be intentionally outside the loaded
+  // history window. Only append the suffix; without an anchor require a newer or
+  // active turn (or an empty history).
+  const after = lastCommon ? live.findIndex((turn) => turn.id === lastCommon) + 1 : 0
+  const last = history.at(-1)
+  const newestTime = last?.startedAt ?? last?.completedAt ?? null
+  for (const turn of live.slice(after)) {
+    if (historyIds.has(turn.id)) continue
+    if (
+      !last ||
+      lastCommon ||
+      turn.status === 'inProgress' ||
+      (newestTime !== null && turn.startedAt != null && turn.startedAt >= newestTime)
+    )
+      result.push(turn)
+  }
+  return result
+}

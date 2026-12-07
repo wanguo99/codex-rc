@@ -1599,6 +1599,89 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await action).status_code, 404)
         self.assertFalse(any(m.startswith("turn/") for m, _ in wire.calls))
 
+    async def test_ws_selected_transcript_sends_native_delta_before_completion(self):
+        from codex_rc.domain import ThreadState
+
+        manager = self.runtime.active[self.ids[0]].manager
+        state = manager.states[T] = ThreadState(T, metadata(T, {"type": "active"}), attached=True)
+        manager.verified.add(T)
+        state.absorb_turn({"id": "live-turn", "status": "inProgress", "items": []})
+        selection = {"target": self.ids[0], "epoch": manager.epoch, "threadId": T}
+
+        def delta(text):
+            manager.event(
+                {
+                    "method": "item/agentMessage/delta",
+                    "params": {"threadId": T, "turnId": "live-turn", "itemId": "live-reply", "delta": text},
+                },
+                manager.last_seq + 1,
+            )
+
+        delta("first line")
+        # The app and all native connection tasks run on the same event loop.
+        # No real network, credentials or shared daemon are used.
+        for web, allowed in ((self.b, False), (self.a, True)):
+            token = web.cookies.get(COOKIE)
+            device = self.app.state.auth.identity(token).device_id
+            incoming, outgoing = asyncio.Queue(), asyncio.Queue()
+            await incoming.put({"type": "websocket.connect"})
+            scope = {
+                "type": "websocket",
+                "asgi": {"version": "3.0", "spec_version": "2.3"},
+                "scheme": "wss",
+                "path": "/api/v2/events",
+                "raw_path": b"/api/v2/events",
+                "query_string": b"",
+                "root_path": "",
+                "http_version": "1.1",
+                "headers": [
+                    (b"host", b"localhost:6201"),
+                    (b"origin", self.origin.encode()),
+                    (b"cookie", f"{COOKIE}={token}".encode()),
+                ],
+                "client": ("127.0.0.1", 12345),
+                "server": ("localhost", 6201),
+                "subprotocols": ["codex-rc-v2", "device." + device],
+            }
+            task = asyncio.create_task(self.app(scope, incoming.get, outgoing.put))
+            try:
+
+                async def next_event(kind):
+                    async with asyncio.timeout(5):
+                        while True:
+                            message = await outgoing.get()
+                            self.assertNotEqual(message["type"], "websocket.close")
+                            if message["type"] == "websocket.send":
+                                event = json.loads(message["text"])
+                                if event["type"] == kind:
+                                    return event
+
+                self.assertEqual((await asyncio.wait_for(outgoing.get(), 3))["type"], "websocket.accept")
+                await next_event("targets.changed")
+                await incoming.put(
+                    {
+                        "type": "websocket.receive",
+                        "text": json.dumps(
+                            {"type": "transcript.subscribe", "subscription": 7, "scope": selection}
+                        ),
+                    }
+                )
+                snapshot = await next_event("transcript.live")
+                self.assertTrue(snapshot["reset"])
+                if not allowed:
+                    self.assertEqual(snapshot["turns"], [])
+                    continue
+                self.assertEqual(snapshot["turns"][-1]["items"][-1]["text"], "first line")
+                delta("\nsecond line")
+                patch = await next_event("transcript.live")
+                self.assertFalse(patch["reset"])
+                self.assertEqual(patch["turns"][-1]["items"][-1]["delta"], "\nsecond line")
+                self.assertNotIn("text", patch["turns"][-1]["items"][-1])
+                self.assertEqual(patch["subscription"], 7)
+            finally:
+                await incoming.put({"type": "websocket.disconnect", "code": 1000})
+                await asyncio.wait_for(task, 5)
+
     async def test_ws_origin_and_owner_isolation(self):
         from contextlib import closing
 

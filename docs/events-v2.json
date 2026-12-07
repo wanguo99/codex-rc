@@ -1,5 +1,273 @@
 {
   "$defs": {
+    "LiveItem": {
+      "properties": {
+        "clientId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clientid"
+        },
+        "completedAtMs": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Completedatms"
+        },
+        "delta": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Delta"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "startedAtMs": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Startedatms"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        },
+        "truncatedText": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Truncatedtext"
+        },
+        "type": {
+          "enum": [
+            "userMessage",
+            "agentMessage"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "type"
+      ],
+      "title": "LiveItem",
+      "type": "object"
+    },
+    "LiveTranscript": {
+      "properties": {
+        "epoch": {
+          "title": "Epoch",
+          "type": "string"
+        },
+        "reset": {
+          "title": "Reset",
+          "type": "boolean"
+        },
+        "schemaVersion": {
+          "const": 2,
+          "title": "Schemaversion",
+          "type": "integer"
+        },
+        "subscription": {
+          "title": "Subscription",
+          "type": "integer"
+        },
+        "targetId": {
+          "title": "Targetid",
+          "type": "string"
+        },
+        "threadId": {
+          "title": "Threadid",
+          "type": "string"
+        },
+        "turns": {
+          "items": {
+            "$ref": "#/$defs/LiveTurn"
+          },
+          "maxItems": 2,
+          "title": "Turns",
+          "type": "array"
+        },
+        "type": {
+          "const": "transcript.live",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "schemaVersion",
+        "subscription",
+        "targetId",
+        "epoch",
+        "threadId",
+        "reset",
+        "turns"
+      ],
+      "title": "LiveTranscript",
+      "type": "object"
+    },
+    "LiveTurn": {
+      "properties": {
+        "actualModel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Actualmodel"
+        },
+        "completedAt": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Completedat"
+        },
+        "durationMs": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Durationms"
+        },
+        "hasActivity": {
+          "title": "Hasactivity",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/LiveItem"
+          },
+          "maxItems": 30,
+          "title": "Items",
+          "type": "array"
+        },
+        "startedAt": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Startedat"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "startedAt",
+        "completedAt",
+        "durationMs",
+        "actualModel",
+        "hasActivity",
+        "items"
+      ],
+      "title": "LiveTurn",
+      "type": "object"
+    },
+    "TargetChange": {
+      "properties": {
+        "schemaVersion": {
+          "const": 2,
+          "default": 2,
+          "title": "Schemaversion",
+          "type": "integer"
+        },
+        "targets": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TargetVersion"
+          },
+          "title": "Targets",
+          "type": "object"
+        },
+        "type": {
+          "const": "targets.changed",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "targets"
+      ],
+      "title": "TargetChange",
+      "type": "object"
+    },
     "TargetVersion": {
       "properties": {
         "catalogRevision": {
@@ -27,36 +295,75 @@
       ],
       "title": "TargetVersion",
       "type": "object"
+    },
+    "TranscriptScope": {
+      "properties": {
+        "epoch": {
+          "title": "Epoch",
+          "type": "string"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "threadId": {
+          "title": "Threadid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "epoch",
+        "threadId"
+      ],
+      "title": "TranscriptScope",
+      "type": "object"
+    },
+    "TranscriptSubscribe": {
+      "properties": {
+        "scope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TranscriptScope"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "subscription": {
+          "title": "Subscription",
+          "type": "integer"
+        },
+        "type": {
+          "const": "transcript.subscribe",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "subscription",
+        "scope"
+      ],
+      "title": "TranscriptSubscribe",
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "properties": {
-    "schemaVersion": {
-      "const": 2,
-      "default": 2,
-      "title": "Schemaversion",
-      "type": "integer"
+  "anyOf": [
+    {
+      "$ref": "#/$defs/TargetChange"
     },
-    "targets": {
-      "additionalProperties": {
-        "$ref": "#/$defs/TargetVersion"
-      },
-      "title": "Targets",
-      "type": "object"
-    },
-    "type": {
-      "const": "targets.changed",
-      "title": "Type",
-      "type": "string"
+    {
+      "$ref": "#/$defs/LiveTranscript"
     }
-  },
-  "required": [
-    "type",
-    "targets"
   ],
   "title": "Codex RC v2 server events",
-  "type": "object",
-  "x-authentication": "HTTPS Origin and active session cookie. Rechecked before delivery.",
+  "x-authentication": "HTTPS Origin and active session cookie. Rechecked before delivery. Transcript patches additionally require the authenticated device subprotocol and ownership of the selected target and thread.",
+  "x-client-message": {
+    "$ref": "#/$defs/TranscriptSubscribe"
+  },
   "x-close": {
     "1008": "Authentication or origin rejected",
     "1013": "Capacity or request rate limit reached"
@@ -66,5 +373,6 @@
   "x-subprotocol": [
     "codex-rc-v2",
     "device.<authenticated-device-id>"
-  ]
+  ],
+  "x-transcript": "One selected scope per device-bound connection; subscribe with null to clear. Reconnect resends selection and receives a reset snapshot. Later ordered patches carry only changed items; delta appends to an existing item, text replaces it. No native RPC or commands are accepted. Text-only changes do not invalidate the entire catalog."
 }

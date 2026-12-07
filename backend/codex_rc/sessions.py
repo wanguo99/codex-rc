@@ -89,6 +89,7 @@ class SessionManager:
         self.epoch = str(uuid4())
         self.synchronized = False
         self.last_seq = 0
+        self.last_control_seq = 0
         self.usage_revision = 0
         self.preferences_revision = 0
         self.catalog_revision = 0
@@ -271,6 +272,8 @@ class SessionManager:
 
     def event(self, msg: dict, seq: int) -> None:
         self.last_seq = max(self.last_seq, seq)
+        if msg["method"] != "item/agentMessage/delta":
+            self.last_control_seq = max(self.last_control_seq, seq)
         p = msg.get("params") or {}
         if msg["method"] == "account/rateLimits/updated":
             self.usage_revision += 1
@@ -644,6 +647,7 @@ class SessionManager:
         while True:
             self.epoch = str(uuid4())
             self.last_seq = 0
+            self.last_control_seq = 0
             self.removed_at.clear()
             self.verified.clear()
             self.created_here.clear()

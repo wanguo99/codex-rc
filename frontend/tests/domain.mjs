@@ -8,6 +8,7 @@ import { applyScopedManualOrder } from '../src/domain/manualOrder.ts'
 import { quotaPercentSummary, quotaResetSummary } from '../src/domain/usage.ts'
 import { completedTiming, formatDuration } from '../src/turnTiming.ts'
 import { mergeLive, mergePages, transcriptBlocks } from '../src/transcript.ts'
+import { applyLivePatch, overlayLiveTurns, parseLiveTranscript } from '../src/liveTranscript.ts'
 import {
   lifecycleEligible,
   lifecyclePermission,
@@ -307,4 +308,50 @@ test('completed turn retains native duration through transcript updates and pagi
   assert.equal(completedTiming(mergeLive(merged, [incomplete])[0]).duration, '5m 30s')
   assert.equal(completedTiming(mergePages([done], [incomplete])[0]).duration, '5m 30s')
   assert.notEqual(transcriptBlocks([turn])[0].signature, transcriptBlocks([done])[0].signature)
+})
+
+test('selected live transcript appends only native suffixes and preserves older history', () => {
+  const scope = { target: 'east', epoch: 'first', threadId: 'shared' }
+  const turn = {
+    id: 'active',
+    status: 'inProgress',
+    startedAt: 2,
+    items: [{ id: 'reply', type: 'agentMessage', status: 'inProgress', text: '第一行' }],
+  }
+  const wire = {
+    type: 'transcript.live',
+    schemaVersion: 2,
+    subscription: 7,
+    targetId: 'east',
+    epoch: 'first',
+    threadId: 'shared',
+    reset: true,
+    turns: [turn],
+  }
+  assert.equal(parseLiveTranscript(wire, 6, scope), null)
+  assert.equal(parseLiveTranscript(wire, 7, { ...scope, target: 'west' }), null)
+  const initial = applyLivePatch([], parseLiveTranscript(wire, 7, scope))
+  const patch = {
+    reset: false,
+    turns: [
+      { ...turn, items: [{ id: 'reply', type: 'agentMessage', status: 'inProgress', delta: '\n第二行' }] },
+    ],
+  }
+  assert.equal(applyLivePatch([], patch), null)
+  const updated = applyLivePatch(initial, patch)
+  assert.equal(updated[0].items[0].text, '第一行\n第二行')
+  const past = {
+    id: 'past',
+    status: 'completed',
+    startedAt: 1,
+    items: [{ id: 'q', type: 'userMessage', text: '旧消息' }],
+  }
+  const history = [past, { ...turn, items: [] }]
+  const displayed = overlayLiveTurns(history, updated)
+  assert.equal(displayed[0], past)
+  assert.equal(displayed[1].items.length, 1)
+  assert.equal(displayed[1].items[0].text, '第一行\n第二行')
+  const final = { ...turn, status: 'completed', items: [{ ...turn.items[0], text: '第一行\n第二行\n完成' }] }
+  assert.equal(overlayLiveTurns([past, final], updated)[1], final)
+  assert.deepEqual(applyLivePatch(updated, { reset: true, turns: [] }), [])
 })

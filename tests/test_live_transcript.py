@@ -1,0 +1,109 @@
+import unittest
+from pathlib import Path
+
+from codex_rc.central.live_transcript import live_patch, live_projection, subscription_message
+from codex_rc.sessions import SessionManager, ThreadState
+
+
+class LiveTranscriptTests(unittest.TestCase):
+    def test_native_deltas_are_scoped_and_sent_as_suffixes(self):
+        manager = SessionManager(Path("/unused"), frozenset({"fixture"}))
+        state = manager.states["fixture"] = ThreadState(
+            "fixture", {"id": "fixture", "status": {"type": "active"}}, attached=True
+        )
+        manager.event(
+            {
+                "method": "turn/started",
+                "params": {
+                    "threadId": "fixture",
+                    "turn": {"id": "turn", "status": "inProgress", "items": []},
+                },
+            },
+            1,
+        )
+
+        def delta(text, seq):
+            manager.event(
+                {
+                    "method": "item/agentMessage/delta",
+                    "params": {"threadId": "fixture", "turnId": "turn", "itemId": "reply", "delta": text},
+                },
+                seq,
+            )
+
+        delta("第一行", 2)
+        first = live_projection(manager, "fixture")
+        self.assertEqual(first[0]["items"][0]["text"], "第一行")
+        self.assertTrue(live_patch(None, first)["reset"])
+        delta("\n第二行", 3)
+        second = live_projection(manager, "fixture")
+        patch = live_patch(first, second)
+        self.assertFalse(patch["reset"])
+        self.assertEqual(patch["turns"][0]["items"][0]["delta"], "\n第二行")
+        self.assertNotIn("text", patch["turns"][0]["items"][0])
+        self.assertEqual(manager.last_control_seq, 1)
+        self.assertEqual(manager.last_seq, 3)
+        self.assertIsNone(live_patch(second, second))
+        manager.event(
+            {
+                "method": "item/completed",
+                "params": {
+                    "threadId": "fixture",
+                    "turnId": "turn",
+                    "item": {"id": "reply", "type": "agentMessage", "text": "第一行\n第二行!"},
+                },
+            },
+            4,
+        )
+        done = live_projection(manager, "fixture")
+        self.assertEqual(done[0]["items"][0]["status"], "completed")
+        delta("ignored late delta", 5)
+        self.assertEqual(live_projection(manager, "fixture"), done)
+        state.attached = False
+        self.assertEqual(live_projection(manager, "fixture"), [])
+        with self.assertRaises(KeyError):
+            live_projection(manager, "foreign")
+
+    def test_long_stream_sends_only_new_text_and_turn_completion_finalizes(self):
+        manager = SessionManager(Path("/unused"))
+        state = manager.states["fixture"] = ThreadState(
+            "fixture", {"id": "fixture", "status": {"type": "active"}}, attached=True
+        )
+        state.absorb_turn({"id": "turn", "status": "inProgress", "items": []})
+        previous = live_projection(manager, "fixture")
+        text = ""
+        for seq in range(1, 101):
+            chunk = f"第 {seq} 行\n"
+            manager.event(
+                {
+                    "method": "item/agentMessage/delta",
+                    "params": {"threadId": "fixture", "turnId": "turn", "itemId": "reply", "delta": chunk},
+                },
+                seq,
+            )
+            current = live_projection(manager, "fixture")
+            patch = live_patch(previous, current)
+            item = patch["turns"][0]["items"][0]
+            self.assertEqual(item.get("delta", item.get("text")), chunk)
+            text += chunk
+            previous = current
+        self.assertEqual(previous[0]["items"][0]["text"], text)
+        state.absorb_turn(
+            {"id": "turn", "status": "completed", "startedAt": 1000, "completedAt": 1330, "items": []}
+        )
+        final = live_projection(manager, "fixture")
+        self.assertEqual(final[0]["items"][0]["status"], "completed")
+        self.assertEqual(final[0]["durationMs"], 330000)
+        self.assertEqual(live_patch(previous, final)["turns"][0]["items"][0]["delta"], "")
+
+    def test_subscription_rejects_non_read_only_or_unbounded_payload(self):
+        self.assertEqual(
+            subscription_message('{"type":"transcript.subscribe","subscription":1,"scope":null}'), (1, None)
+        )
+        for raw in (
+            '{"type":"turn/start","subscription":1,"scope":null}',
+            '{"type":"transcript.subscribe","subscription":1,"scope":{}}',
+            "x" * 2049,
+        ):
+            with self.assertRaises(ValueError):
+                subscription_message(raw)

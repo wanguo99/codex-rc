@@ -5,6 +5,7 @@ import type {
   CatalogPage,
 } from '../domain/environment'
 import type { IdentityContext, SessionRef, EnvironmentScope, EnvironmentVersions } from '../domain/scope'
+import type { LiveTranscript } from '../liveTranscript'
 import type {
   CommandControl,
   CommandRecord,
@@ -85,7 +86,14 @@ export type InteractionSnapshot = {
   pending: Pending[]
   operations: CommandRecord[]
 }
-export type WorkspaceEvent = { kind: 'versions'; versions: EnvironmentVersions } | { kind: 'disconnected' }
+export type WorkspaceEvent =
+  | { kind: 'versions'; versions: EnvironmentVersions }
+  | { kind: 'disconnected' }
+  | ({ kind: 'transcript' } & LiveTranscript)
+export type WorkspaceEvents = {
+  close(): void
+  selectTranscript(scope: SessionRef | null, force?: boolean): void
+}
 
 export interface LifecyclePort {
   readonly lifecycleBatchLimit: number
@@ -164,7 +172,7 @@ export interface WorkspaceReadPort {
   readProfiles(ref: SessionRef, signal: AbortSignal): Promise<PermissionCatalog>
   readLimits(scope: EnvironmentScope, signal: AbortSignal): Promise<Limits>
   readPendingIndex(scope: EnvironmentScope, signal: AbortSignal): Promise<PendingIndexSnapshot>
-  subscribe(identity: IdentityContext, listener: (event: WorkspaceEvent) => void): () => void
+  subscribe(identity: IdentityContext, listener: (event: WorkspaceEvent) => void): WorkspaceEvents
 }
 
 export interface CommandPort extends Pick<WorkspaceReadPort, 'readInteractions'> {

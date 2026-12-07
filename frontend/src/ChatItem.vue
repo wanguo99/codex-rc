@@ -104,7 +104,10 @@ async function copy() {
       }}</span>
       <button class="copy-message" title="复制消息" @click="copy">{{ copied ? '已复制' : '复制' }}</button>
     </div>
-    <div class="bubble"><MessageContent :text="shownText" /></div>
+    <div class="bubble">
+      <div v-if="item.status === 'inProgress'" class="streaming-text">{{ shownText }}</div>
+      <MessageContent v-else :text="shownText" />
+    </div>
   </div>
   <details v-else-if="item.type !== 'agentMessage'" class="tool-item">
     <summary>
@@ -142,3 +145,10 @@ async function copy() {
     <p v-if="contentError" class="error">{{ contentError }}</p>
   </div>
 </template>
+
+<style scoped>
+.streaming-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+</style>

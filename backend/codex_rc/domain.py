@@ -658,6 +658,10 @@ class ThreadState:
             self.active_turn = ident
         elif self.active_turn == ident:
             self.active_turn = None
+        if turn.get("status") in {"completed", "failed", "interrupted"}:
+            for item in existing["items"]:
+                if item.get("type") == "agentMessage" and item.get("status") in (None, "inProgress"):
+                    item["status"] = turn["status"]
         self.prune()
 
     def observe_input(self, turn: dict, item: dict) -> None:
@@ -783,9 +787,12 @@ class ThreadState:
                 old = next(
                     (i for i in self.turns.get(p["turnId"], {}).get("items", []) if i["id"] == item["id"]), {}
                 )
+                if item["type"] == "agentMessage":
+                    item["status"] = "completed" if method == "item/completed" else "inProgress"
                 # A late start must not replace a completed reply with an empty initial item.
                 if method == "item/started" and (
                     old.get("completedAtMs") is not None
+                    or old.get("status") == "completed"
                     or len(old.get("text") or "") > len(item.get("text") or "")
                 ):
                     item = merge_item_timing(item, old)
@@ -805,8 +812,14 @@ class ThreadState:
                 (x for x in turn["items"] if x["id"] == ident),
                 {"id": ident, "type": typ, "text": "", "status": "inProgress"},
             )
-            if item.get("completedAtMs") is not None:
+            if (
+                item.get("completedAtMs") is not None
+                or item.get("status") == "completed"
+                or (typ == "agentMessage" and turn.get("status") in {"completed", "failed", "interrupted"})
+            ):
                 return
+            if typ == "agentMessage":
+                item["status"] = "inProgress"
             combined = str(item.get(field_name, "")) + str(p.get("delta") or "")
             item[field_name] = trim(combined)
             if typ == "agentMessage":

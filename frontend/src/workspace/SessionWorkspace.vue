@@ -811,7 +811,7 @@ let active = true
 let refreshScope: AbortController | undefined
 let refreshTimer: number | undefined
 let interval: number | undefined
-let unsubscribe: (() => void) | undefined
+let stream: ReturnType<typeof props.adapter.subscribe> | undefined
 let refreshAgain = false
 const refs = computed(() =>
   catalog.value.flatMap((result) =>
@@ -1867,7 +1867,7 @@ function expire() {
   for (const ctl of pendingReads.values()) ctl.abort()
   refreshScope?.abort()
   reader.reset()
-  unsubscribe?.()
+  stream?.close()
   prefs.prune([])
   usage.prune([])
   drafts.clear()
@@ -2304,6 +2304,13 @@ async function refreshChangedPending(scope: EnvironmentScope) {
   }
 }
 function event(event: WorkspaceEvent) {
+  if (event.kind === 'transcript') {
+    if (!reader.acceptLive(event)) {
+      reader.clearLive()
+      stream?.selectTranscript(selected.value, true)
+    }
+    return
+  }
   if (event.kind === 'versions') {
     const previous = versions.value
     versions.value = event.versions
@@ -2346,6 +2353,10 @@ function event(event: WorkspaceEvent) {
   }
   schedule()
 }
+function syncLiveSelection() {
+  stream?.selectTranscript(!archived.value && (!mobile.value || mobileChat.value) ? selected.value : null)
+}
+watch([selected, archived, mobile, mobileChat], syncLiveSelection)
 onMounted(() => {
   narrow.addEventListener('change', updateViewport)
   window.addEventListener('keydown', stopShortcut)
@@ -2355,7 +2366,8 @@ onMounted(() => {
   window.visualViewport?.addEventListener('resize', updateViewport)
   window.visualViewport?.addEventListener('scroll', updateViewport)
   updateViewport()
-  unsubscribe = props.adapter.subscribe(props.identity, event)
+  stream = props.adapter.subscribe(props.identity, event)
+  syncLiveSelection()
   void refresh()
   interval = window.setInterval(() => {
     schedule()
@@ -2378,7 +2390,7 @@ onBeforeUnmount(() => {
   refreshScope?.abort()
   usage.prune([])
   reader.reset()
-  unsubscribe?.()
+  stream?.close()
   clearTimeout(refreshTimer)
   clearTimeout(searchTimer)
   clearTimeout(toastTimer)

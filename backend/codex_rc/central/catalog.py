@@ -16,6 +16,7 @@ from anyio import move_on_after
 from fastapi import HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 from .schemas import StrictBody
+from .live_transcript import live_patch, live_projection, subscription_message
 from ..domain import StaleScope, Conflict, ThreadState
 from ..rpc import RpcError
 from ..workspaces import Workspaces, windows_workspace
@@ -632,7 +633,7 @@ class OwnerEvents:
                 self.versions = {
                     entry.target: {
                         "epoch": entry.manager.epoch,
-                        "revision": entry.manager.last_seq,
+                        "revision": entry.manager.last_control_seq,
                         "catalogRevision": entry.manager.catalog_revision,
                         "preferencesRevision": entry.manager.preferences_revision,
                     }
@@ -645,7 +646,7 @@ class OwnerEvents:
                 try:
                     async with asyncio.timeout(2):
                         await self.changed.get()
-                    await asyncio.sleep(0.05)
+                    await asyncio.sleep(0.1)
                 except TimeoutError:
                     pass
         finally:
@@ -720,6 +721,8 @@ def install_catalog_events(app, connections, auth, origins, directory):
                 feed.auto_attach = True
             incoming = asyncio.create_task(ws.receive())
             previous = None
+            subscription = None
+            previous_live = None
             await feed.ready.wait()
             while True:
                 current_identity = auth.identity(token)
@@ -757,6 +760,43 @@ def install_catalog_events(app, connections, auth, origins, directory):
                             }
                         )
                     previous = current
+                if subscription is not None and subscription[1] is not None:
+                    number, scope = subscription
+                    # This is the only transcript scope on this device-bound
+                    # stream. Recheck identity and target immediately before
+                    # reading cached text, independently of shared metadata.
+                    latest_identity = auth.identity(token)
+                    if (
+                        not latest_identity
+                        or latest_identity != current_identity
+                        or auth.requires_password_change(latest_identity)
+                    ):
+                        await ws.close(code=1008)
+                        break
+                    projection = []
+                    target = scope["target"]
+                    if current.get(target, {}).get("epoch") == scope["epoch"]:
+                        try:
+                            entry = connections.reader(latest_identity, target)
+                            if entry.manager.epoch == scope["epoch"]:
+                                projection = live_projection(entry.manager, scope["threadId"])
+                        except (PermissionError, KeyError, Conflict):
+                            pass
+                    patch = live_patch(previous_live, projection)
+                    if patch is not None:
+                        async with asyncio.timeout(5):
+                            await ws.send_json(
+                                {
+                                    "type": "transcript.live",
+                                    "schemaVersion": 2,
+                                    "subscription": number,
+                                    "targetId": target,
+                                    "epoch": scope["epoch"],
+                                    "threadId": scope["threadId"],
+                                    **patch,
+                                }
+                            )
+                        previous_live = projection
                 health.progress(stream)
                 waiting = asyncio.create_task(wake.wait())
                 done, _ = await asyncio.wait(
@@ -767,7 +807,21 @@ def install_catalog_events(app, connections, auth, origins, directory):
                 waiting = None
                 wake.clear()
                 if incoming in done:
-                    break
+                    message = incoming.result()
+                    if message.get("type") == "websocket.disconnect" or not protocols:
+                        break
+                    try:
+                        next_subscription = subscription_message(message.get("text"))
+                        auth.limit(current_identity)
+                    except HTTPException:
+                        await ws.close(code=1013)
+                        break
+                    except (ValueError, TypeError):
+                        await ws.close(code=1008)
+                        break
+                    subscription = next_subscription
+                    previous_live = None
+                    incoming = asyncio.create_task(ws.receive())
         except PermissionError:
             await ws.close(code=1008)
         except (TimeoutError, OSError):
