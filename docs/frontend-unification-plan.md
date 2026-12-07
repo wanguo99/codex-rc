@@ -2,6 +2,8 @@
 
 > 历史设计/实施记录：2026-12-07 已进一步决定 Central 所有目标仅通过 SSH，旧本机 Unix Socket 直连及独立 Local/combined 均已退役。当前规范以 [README](../README.md)、[维护重构计划](maintenance-refactor-plan.md) 及[本机 SSH 接入](central-local-target.md)为准。
 
+> **当前下一阶段：** [AUTH-P0 认证上下文及工作台请求调度专项](session-authentication-refactor.md)。在现有唯一前端上集中身份生命周期、移除正常读写的额外身份请求、统一恢复与取消，再优化首屏；不降低服务端身份与对象核验。历史双模式方案不作为新实现依据。
+
 - 文档版本：v1.3（U5a 主体完成，补充 U5b–U7 工作交接及最终发布验收安排）
 - 原始设计基线：`b297f79`，1.0.0-rc.5 双模式候选验证版
 - 本轮开发交接基线（2026-12-04）：`d910010`；实际进展以 [阶段验证记录](frontend-unification-progress.md) 及 Git 历史为准。

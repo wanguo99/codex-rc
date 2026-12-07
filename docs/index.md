@@ -17,6 +17,7 @@
 
 - [架构与协议参考](architecture-overview.md)、[系统设计](design.md)、[Central 架构决策](central-m0-adr.md)。
 - [会话工作台设计](ui-workspace-design.md)、[共享前端重构方案](frontend-unification-plan.md)、[Central 工作台](central-m6-workspace.md)。
+- [持久认证上下文与工作台请求调度重构](session-authentication-refactor.md)：**当前 P0 专项**，一次登录、复用 SSH 长连接、请求范围与身份失效、A0–A5 及性能/安全验收。
 - [Central SSH 传输](central-m2-transport.md)、[目标授权与基础数据](central-m3-foundation.md)。
 - API 契约：[Central v2](api-v2.json)；事件契约：[v2](events-v2.json)。旧 v1 契约保留于 Git 历史。
 
