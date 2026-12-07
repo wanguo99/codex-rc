@@ -18,6 +18,9 @@ test.after(() => vite.close())
 const { useSessionCatalog, rowKey } = await vite.ssrLoadModule('/src/workspace/sessionCatalogStore.ts')
 const { useSessionList } = await vite.ssrLoadModule('/src/workspace/sessionListStore.ts')
 const { useSessionPagination } = await vite.ssrLoadModule('/src/workspace/sessionPaginationStore.ts')
+const { useSessionBatch } = await vite.ssrLoadModule('/src/workspace/sessionBatchStore.ts')
+const { useSessionManagement } = await vite.ssrLoadModule('/src/workspace/sessionManagementStore.ts')
+const { useSessionInteractions } = await vite.ssrLoadModule('/src/workspace/sessionInteractionStore.ts')
 const { useSessionReorder } = await vite.ssrLoadModule('/src/workspace/sessionReorderStore.ts')
 const { defaults } = await vite.ssrLoadModule('/src/appearance.ts')
 const { emptyOrganization } = await vite.ssrLoadModule('/src/domain/preferences.ts')
@@ -33,6 +36,9 @@ const thread = (id, lastInputAt, extra = {}) => ({
   source: 'cli',
   status: 'idle',
   needsAttention: false,
+  pendingCount: 0,
+  flags: [],
+  activeTurnId: null,
   attached: true,
   lastInputAt,
   ...extra,
@@ -247,4 +253,219 @@ test('keyboard reorder uses one authorized priority tier and never mutates anoth
   assert.deepEqual(s.preferences.value.west.manualOrder, [])
   assert.equal(s.sort.value, 'manual')
   assert.equal(r.reorderable(s.currentRow({ ...west, threadId: 'top' })), false)
+})
+
+test('batch selection preserves target and lifecycle eligibility; confirmed results alone update the catalog', async (t) => {
+  const s = state(t)
+  s.catalog.value = [
+    ready(
+      page(east, [thread('same', 20), thread('peer', 10), thread('pending', 5, { needsAttention: true })]),
+    ),
+    ready(page(west, [thread('same', 10)])),
+  ]
+  const applied = [],
+    calls = []
+  const b = s.scope.run(() =>
+    useSessionBatch({
+      ...s,
+      prefs: { editable: () => true, busy: ref({}), data: (row) => s.preferences.value[row.target] },
+      lifecycle: {
+        busy: ref(false),
+        pendingFor: () => [],
+        async submitBatch(rows, action, archived, current, eligible) {
+          assert.ok(current())
+          assert.ok(rows.every(eligible))
+          calls.push({ rows: rows.map(rowKey), action, archived })
+          return [
+            { threadId: 'same', state: 'confirmed' },
+            { threadId: 'peer', state: 'rejected' },
+          ]
+        },
+      },
+      canManage: () => true,
+      canDelete: () => false,
+      lifecycleBatchLimit: () => 10,
+      lifecycleScopeAvailable: s.currentRowScope,
+      changePreference: async () => false,
+      applyLifecycleResult: (row, action) => applied.push([rowKey(row), action]),
+      preferenceError: ref(''),
+      schedule() {},
+      resetOn: [s.filterSelection, s.query],
+      closeQuickActions() {},
+    }),
+  )
+  b.batchMode.value = true
+  b.batchAction.value = 'delete'
+  await nextTick()
+  const same = s.currentRow({ ...east, threadId: 'same' })
+  assert.equal(b.batchDisabled(same), true)
+  b.batchAction.value = 'archive'
+  await nextTick()
+  b.toggleBatch(same)
+  assert.equal(b.batchDisabled(s.currentRow({ ...west, threadId: 'same' })), true)
+  assert.equal(b.batchDisabled(s.currentRow({ ...east, threadId: 'pending' })), true)
+  b.toggleBatch(s.currentRow({ ...east, threadId: 'peer' }))
+  await b.commitBatch()
+  assert.deepEqual(calls, [
+    { rows: [rowKey(same), rowKey({ ...east, threadId: 'peer' })], action: 'archive', archived: false },
+  ])
+  assert.deepEqual(applied, [[rowKey(same), 'archive']])
+  assert.equal(b.batchOutcome.value.items[1].state, 'rejected')
+  assert.equal(b.batch.value.size, 0)
+  s.query.value = 'changed'
+  await nextTick()
+  assert.equal(b.batchOutcome.value, null)
+})
+
+test('management resolves scoped row and revalidates directory reads; no automatic lifecycle submission', async (t) => {
+  const s = state(t)
+  s.catalog.value = [ready(page(east, [thread('same', 20)]))]
+  const row = s.currentRow({ ...east, threadId: 'same' })
+  let authorized = true,
+    resolveRead
+  let writes = 0
+  const selected = ref(row)
+  const m = s.scope.run(() =>
+    useSessionManagement({
+      ...s,
+      selected,
+      current: ref(row),
+      batchBusy: ref(false),
+      lifecycle: {
+        busy: ref(false),
+        pendingFor: () => [],
+        async submit() {
+          writes++
+          return null
+        },
+        async inspect() {
+          return []
+        },
+      },
+      lifecycleScopeAvailable: (scope) => authorized && s.currentRowScope(scope),
+      lifecycleCurrent: (scope) => authorized && s.currentRowScope(scope),
+      canManage: () => true,
+      canDelete: () => true,
+      closeQuickActions() {},
+      identityCurrent: () => authorized,
+      verifyClipboard: async () => false,
+      readResumeSocket: async () => {
+        throw new Error('unused')
+      },
+      readDirectories: () =>
+        new Promise((resolve) => {
+          resolveRead = resolve
+        }),
+      createTargets: ref([{ ...east, label: 'east' }]),
+      environmentLabels: () => true,
+      applyLifecycleResult() {},
+      openLifecycleResult() {},
+      sameSelection: () => authorized,
+      control: ref(null),
+      refreshCommandControl: async () => {},
+      schedule() {},
+      toast: ref(''),
+      showToast() {},
+    }),
+  )
+  assert.equal(m.quickDeleteAllowed(row), true)
+  m.management.value = { scope: row, archived: false }
+  assert.ok(m.managementActions.value.some((action) => action.kind === 'delete' && action.enabled))
+  assert.equal(writes, 0)
+  const pendingRead = m.directorySource.value.read(east, null, new AbortController().signal)
+  authorized = false
+  resolveRead({ ...east, items: [], complete: true, nextCursor: null })
+  await assert.rejects(pendingRead, /登录身份已变化/)
+  assert.equal(m.quickDeleteAllowed(row), false)
+  s.catalog.value = []
+  await nextTick()
+  assert.equal(m.management.value, null)
+  assert.equal(writes, 0)
+})
+
+test('pending presentation keeps revisions and environments separate; cancellation cannot replace a newer index', async (t) => {
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const item = { threadId: 'same', title: 'fixture', pendingKeys: ['request'], pendingCount: 1 }
+  const index = (env, revision, items = [item], complete = true) => ({ ...env, revision, items, complete })
+  const pending = ref([index(east, 3), index(west, 2)])
+  const selected = ref({ ...east, threadId: 'same' })
+  const versions = ref({ east: { epoch: east.epoch, revision: 3 }, west: { epoch: west.epoch, revision: 2 } })
+  const requests = [],
+    opened = [],
+    forbidden = []
+  let writable = true,
+    expires = 0,
+    writes = 0
+  const c = scope.run(() =>
+    useSessionInteractions({
+      pending,
+      selected,
+      versions,
+      visibleRows: ref([]),
+      appearance: ref({ ...defaults(), autoInteractionPopup: false }),
+      archived: ref(false),
+      environmentLoaded: ref(true),
+      environments: ref(
+        [east, west].map((env) => ({ ...env, manageable: true, connection: 'online', label: env.target })),
+      ),
+      environmentLabels: () => true,
+      label: (target) => target,
+      commands: {
+        async inspectInteractions() {
+          return false
+        },
+        async respond() {
+          writes++
+          throw new Error('unused')
+        },
+      },
+      readInteractions: async () => {
+        throw new Error('unused')
+      },
+      readPendingIndex: (scope, signal) =>
+        new Promise((resolve, reject) => requests.push({ scope, signal, resolve, reject })),
+      isActive: () => true,
+      identityCurrent: (signal) => !signal?.aborted,
+      writeReady: () => writable,
+      expire: () => expires++,
+      forgetForbidden: (scope) => forbidden.push(scope),
+      openSession: (scope) => opened.push(scope.target),
+      schedule() {},
+    }),
+  )
+  const e = { ...east, threadId: 'same' },
+    w = { ...west, threadId: 'same' }
+  assert.equal(c.interactionStatus(e), 'ready')
+  assert.equal(c.interactionStatus(w), 'ready')
+  c.closeInlineInteraction()
+  assert.equal(c.activeInteraction.value, undefined)
+  selected.value = w
+  assert.equal(c.activeInteraction.value.target, 'west')
+  c.chooseInteraction(c.activeInteraction.value)
+  assert.deepEqual(opened, ['west'])
+  writable = false
+  assert.equal(c.interactionStatus(e), 'waiting')
+  writable = true
+  c.publishIndex('east', east.epoch, index(east, 2, []))
+  assert.equal(c.interactionStatus(e), 'ready')
+  const read = c.refreshChangedPending(east)
+  await c.refreshChangedPending(east)
+  assert.equal(requests.length, 1)
+  c.cancelPendingReads()
+  requests[0].resolve(index(east, 4, []))
+  await read
+  assert.equal(c.interactionStatus(e), 'ready')
+  const old = c.refreshChangedPending(east)
+  versions.value.east = { epoch: 'new', revision: 0 }
+  requests[1].resolve(index(east, 5, []))
+  await old
+  assert.equal(c.interactionStatus(e), 'gone')
+  c.denyPendingTarget('west')
+  assert.equal(c.interactionStatus(w), 'gone')
+  c.interactionDenied(e, new ApiError('fixture forbidden', 403))
+  assert.deepEqual(forbidden, [e])
+  c.interactionDenied(e, new ApiError('fixture expired', 401))
+  assert.equal(expires, 1)
+  assert.equal(writes, 0)
 })

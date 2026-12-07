@@ -85,3 +85,10 @@ ${CODEX_HOME:-$HOME/.codex}/app-server-control/app-server-control.sock
 - `sessionReorderStore.ts` 统一鼠标、触屏及方向键排序控制，仅允许同一目标/epoch/目录分组和置顶层级的候选之间排序；通过既有偏好写入回调执行，不增加原生写入入口。待交互项仍不参与手动排序。
 - `SessionWorkspace.vue` 继续负责全局刷新、事件、身份、作用域撤销及跨组件协调；续页与周期刷新共享 `mergeCatalogPage`，重复 ID 保留前页内容，拒绝不同连接代次或未推进的游标。无 API、事件、数据库及安全策略变化。
 - `frontend/tests/session-list-store.mjs` 独立模拟上述控制模块，保留原完整浏览器回归与 AUTH-P0 性能基准。CI 运行 `npm --prefix frontend run test:session-list`。
+
+## 会话操作与待交互控制
+
+- `sessionBatchStore.ts` 维护批量选择、候选资格、同一设备/连接代次限制、操作结果及筛选变化后的选择清理；只经既有生命周期与偏好端口执行人工确认的操作，只有已确认结果交给工作台更新目录。
+- `sessionManagementStore.ts` 负责单会话管理菜单、创建目录选择、归档/恢复/删除确认与操作核对的 UI 状态。复用 `useLifecycle` 的预检、操作 ID、待核对记录和写入准备门槛；会话 ID 和恢复命令的复制仍调用原身份核验回调，没有新增独立认证请求。工作台负责已确认结果的目录、草稿、选择和跨面板更新。
+- `sessionInteractionStore.ts` 维护按设备/epoch/会话/请求标识的待交互索引、横幅和会话内展示状态、拒绝范围及增量读取取消。完整刷新与独立待办读取保留原 revision/完整性/身份核验；展示和已读状态独立，关闭提示并不确认请求。原 `InteractionDock` / `InteractionCenter` 仍负责明确人工选择，`useCommands` 仍负责原生请求核对、操作幂等与提交，不新增自动应答机制。
+- 控制模块不直接获取用户凭据或构造原生 RPC。共享工作台仍是全局身份、连接、授权目录与事件的协调者。原 `test:session-list` 增加上述三个模块的隔离回归，所有写入使用合成端口。

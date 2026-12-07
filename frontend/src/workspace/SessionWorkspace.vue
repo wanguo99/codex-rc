@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { WorkspaceAdapter, PendingIndexSnapshot, WorkspaceEvent } from '../adapters/ports'
 import {
   mergeActiveCatalog,
@@ -31,7 +31,6 @@ import {
 import AttachmentPreview from '../AttachmentPreview.vue'
 import InteractionCenter from './InteractionCenter.vue'
 import InteractionDock from '../InteractionDock.vue'
-import type { RequestScopeStatus, RequestSource, RequestWindowSnapshot } from '../interactionWindows'
 import CentralStatusBar from '../CentralStatusBar.vue'
 import CentralSettings from '../CentralSettings.vue'
 import type { SettingsCommand } from '../domain/usage'
@@ -46,7 +45,6 @@ import GroupHeader from '../GroupHeader.vue'
 import SessionRow from '../SessionRow.vue'
 import TagEditor from '../TagEditor.vue'
 import {
-  customTags,
   editTags,
   hasSessionMark,
   tagsFor,
@@ -55,22 +53,14 @@ import {
   type SessionTag,
 } from '../sessionTags'
 import { useScopedPreferences } from './preferencesStore'
-import { applyBatch, isLifecycleBatch, type BatchAction, MAX_BATCH } from '../sessionSelection'
+import { isLifecycleBatch } from '../sessionSelection'
 import type { EnvironmentScope } from '../domain/scope'
 import type { Organization } from '../domain/preferences'
-import {
-  lifecycleEligible,
-  type LifecycleAction,
-  type LifecycleBatchResult,
-  type LifecycleCommand,
-  type LifecycleRecord,
-} from '../domain/lifecycle'
-import { PriorLifecycleOperationError, useLifecycle } from './lifecycleStore'
+import type { LifecycleAction, LifecycleRecord } from '../domain/lifecycle'
+import { useLifecycle } from './lifecycleStore'
 import WorkspaceDialog from '../WorkspaceDialog.vue'
 import LifecycleDialog from '../LifecycleDialog.vue'
 import SessionManagement from './SessionManagement.vue'
-import { terminalResumeCommand } from '../terminalResume'
-import { copyText } from '../clipboard'
 import ThreadDetails from '../ThreadDetails.vue'
 import MessageSearchPanel from '../MessageSearchPanel.vue'
 import HistorySearchPanel from '../HistorySearchPanel.vue'
@@ -86,7 +76,7 @@ import QuickActions from '../QuickActions.vue'
 import type { QuickActionId } from '../quickActions'
 import { interruptShortcut } from '../interruptShortcut'
 import { project, initials, statusText } from './sessionPresentation'
-import type { Answer, Pending, ThreadSummary } from '../domain/session'
+import type { ThreadSummary } from '../domain/session'
 import WorkspaceFrame from './WorkspaceFrame.vue'
 import WorkspaceListActions from './WorkspaceListActions.vue'
 import WorkspaceListHeader from './WorkspaceListHeader.vue'
@@ -97,6 +87,9 @@ import { useSessionCatalog, rowKey, type SessionRowRef as Row } from './sessionC
 import { useSessionList } from './sessionListStore'
 import { useSessionPagination } from './sessionPaginationStore'
 import { useSessionReorder } from './sessionReorderStore'
+import { useSessionBatch, lifecycleBatchLabels, batchResultLabels } from './sessionBatchStore'
+import { useSessionManagement } from './sessionManagementStore'
+import { useSessionInteractions } from './sessionInteractionStore'
 
 const props = defineProps<{
   adapter: WorkspaceAdapter
@@ -365,15 +358,6 @@ watch([filter, tagFilter, directoryFilter, targetFilter, mobile], () => {
   quickActionsRow.value = null
 })
 
-const batchMode = ref(false)
-const batch = ref(new Set<string>())
-const batchAction = ref<BatchAction>('pin')
-const batchTag = ref('')
-const batchBusy = ref(false)
-const batchOutcome = ref<{
-  scope: EnvironmentScope
-  items: (LifecycleBatchResult & { title: string })[]
-} | null>(null)
 let toastTimer = 0
 const toast = ref('')
 const editor = ref<{ row: SessionRef; version: string } | null>(null)
@@ -787,23 +771,6 @@ const preferenceNotices = computed(() =>
 const creationOpen = ref(false)
 const lifecycle = useLifecycle(props.adapter, props.identity, writeReady, identityCurrent)
 const { busy: lifecycleBusy } = lifecycle
-const lifecycleError = ref('')
-const management = ref<{ scope: SessionRef; archived: boolean } | null>(null)
-const managementAction = ref<LifecycleAction | null>(null)
-const managementNotice = ref('')
-const managementError = ref('')
-const managementNeedsReview = ref(false)
-const managementQuickDelete = ref(false)
-const managementCopying = ref(false)
-const lifecycleModal = computed(
-  () =>
-    creationOpen.value ||
-    !!management.value ||
-    !!detailRef.value ||
-    !!historySearchRef.value ||
-    !!recordContext.value,
-)
-let managementFocus: HTMLElement | null = null
 const createTargets = computed(() =>
   catalog.value.flatMap((item) => {
     if (!props.manageThreads || item.kind !== 'ready') return []
@@ -825,60 +792,113 @@ function lifecycleScopeAvailable(scope: EnvironmentScope) {
   )
 }
 const lifecycleCurrent = (scope: EnvironmentScope) => props.manageThreads && lifecycleScopeAvailable(scope)
-const managedRow = computed(() =>
-  management.value && archived.value === management.value.archived
-    ? currentRow(management.value.scope)
-    : undefined,
-)
-const managementActions = computed(() => {
-  const row = managedRow.value
-  if (!row) return []
-  const actions: LifecycleAction[] = []
-  if (props.manageThreads) actions.push('rename', archived.value ? 'unarchive' : 'archive')
-  if (props.deleteThreads) actions.push('delete')
-  return actions.map((kind) => ({
-    kind,
-    enabled: lifecycleScopeAvailable(row) && lifecycleEligible(row.thread, kind, archived.value),
-  }))
+const {
+  batchMode,
+  batch,
+  batchAction,
+  batchTag,
+  batchBusy,
+  batchOutcome,
+  batchRows,
+  batchTarget,
+  selectableBatch,
+  availableBatchTags,
+  needsBatchTag,
+  cannotCommitBatch,
+  batchDisabled,
+  toggleBatch,
+  selectBatchRows,
+  commitBatch,
+  changeArchiveMode,
+  pruneSelection,
+} = useSessionBatch({
+  refs,
+  groups,
+  view,
+  archived,
+  selectedEnvironment,
+  query,
+  filterSelection,
+  isCollapsed,
+  lifecycle,
+  prefs,
+  canDelete: () => props.deleteThreads,
+  canManage: () => props.manageThreads,
+  lifecycleBatchLimit: () => props.adapter.lifecycleBatchLimit,
+  lifecycleScopeAvailable,
+  changePreference,
+  applyLifecycleResult,
+  preferenceError,
+  schedule,
+  resetOn: [filter, targetFilter, query, tagFilter, directoryFilter],
+  closeQuickActions: () => {
+    quickActionsRow.value = null
+  },
 })
-const managementPending = computed(() =>
-  managedRow.value ? lifecycle.pendingFor(managedRow.value).map((entry) => entry.id) : [],
+const current = computed(() => (selected.value ? currentRow(selected.value) : undefined))
+const {
+  lifecycleError,
+  management,
+  managementAction,
+  managementNotice,
+  managementError,
+  managementNeedsReview,
+  managementCopying,
+  managedRow,
+  managementActions,
+  managementPending,
+  quickDeleteAllowed,
+  openQuickDelete,
+  openManagement,
+  closeManagementAction,
+  closeManagement,
+  copyCurrentId,
+  copyManaged,
+  manageSession,
+  checkManagement,
+  directorySource,
+  sessionEntry,
+  lifecyclePending,
+  enterSession,
+  checkLifecycle,
+} = useSessionManagement({
+  lifecycle,
+  archived,
+  batchBusy,
+  selected,
+  current,
+  currentRow,
+  lifecycleScopeAvailable,
+  lifecycleCurrent,
+  canManage: () => props.manageThreads,
+  canDelete: () => props.deleteThreads,
+  closeQuickActions: () => {
+    quickActionsRow.value = null
+  },
+  identityCurrent,
+  verifyClipboard,
+  readResumeSocket: (scope, signal) => props.adapter.readResumeSocket(scope, signal),
+  readDirectories: (scope, cursor, signal) => props.adapter.readDirectories(scope, cursor, signal),
+  createTargets,
+  selectedEnvironment,
+  environmentLabels: () => props.adapter.environmentLabels,
+  applyLifecycleResult,
+  openLifecycleResult,
+  sameSelection,
+  control: commands.control,
+  refreshCommandControl: (force) => commands.refresh(force),
+  schedule,
+  toast,
+  showToast,
+})
+const lifecycleModal = computed(
+  () =>
+    creationOpen.value ||
+    !!management.value ||
+    !!detailRef.value ||
+    !!historySearchRef.value ||
+    !!recordContext.value,
 )
-function quickDeleteAllowed(row: Row) {
-  const latest = currentRow(row)
-  return (
-    props.deleteThreads &&
-    !archived.value &&
-    !lifecycleBusy.value &&
-    !batchBusy.value &&
-    !!latest &&
-    lifecycleScopeAvailable(latest) &&
-    lifecycleEligible(latest.thread, 'delete', false)
-  )
-}
-function openQuickDelete(row: Row, anchor: HTMLElement | null) {
-  if (!quickDeleteAllowed(row)) return
-  quickActionsRow.value = null
-  openManagement(row, anchor)
-  managementQuickDelete.value = true
-  managementAction.value = 'delete'
-  managementNeedsReview.value = managementPending.value.length > 0
-}
-function closeManagementAction() {
-  if (managementQuickDelete.value) closeManagement()
-  else managementAction.value = null
-}
-function openManagement(row: Row, event: MouseEvent | HTMLElement | null) {
-  if (!lifecycleScopeAvailable(row)) return
-  const anchor = event instanceof MouseEvent ? event.currentTarget : event
-  managementFocus = anchor instanceof HTMLElement ? anchor : null
-  management.value = { scope: row, archived: archived.value }
-  managementAction.value = null
-  managementNeedsReview.value = false
-  managementQuickDelete.value = false
-  managementError.value = ''
-  managementNotice.value = ''
-}
 function editManagedPreference(action: SessionQuickAction | 'tags' | 'shortcuts') {
   const row = managedRow.value
   if (!row) return
@@ -895,101 +915,10 @@ function closeShortcuts() {
   shortcutsOpen.value = false
   void nextTick(() => chatHeader.value?.menuButton()?.focus({ preventScroll: true }))
 }
-function closeManagement(restoreFocus = true) {
-  management.value = null
-  managementAction.value = null
-  managementNeedsReview.value = false
-  managementQuickDelete.value = false
-  managementError.value = ''
-  managementNotice.value = ''
-  const focus = managementFocus
-  managementFocus = null
-  if (restoreFocus) void nextTick(() => focus?.isConnected && focus.focus({ preventScroll: true }))
-}
-watch(managedRow, (row) => {
-  if (!row && management.value) closeManagement()
-})
 function showToast(message: string) {
   clearTimeout(toastTimer)
   toast.value = message
   toastTimer = window.setTimeout(() => (toast.value = ''), 2400)
-}
-async function copyCurrentId() {
-  const row = current.value
-  if (!row || !lifecycleScopeAvailable(row)) return
-  const isCurrent = () =>
-    !!current.value && rowKey(current.value) === rowKey(row) && lifecycleScopeAvailable(row)
-  try {
-    if (!(await verifyClipboard(AbortSignal.timeout(12000))) || !isCurrent()) return
-    const copied = await copyText(row.threadId)
-    if (!isCurrent()) return
-    if (!copied) {
-      window.prompt('请手动复制会话 ID', row.threadId)
-      return
-    }
-    showToast('已复制会话 ID')
-  } catch (error) {
-    if (isCurrent()) toast.value = (error as Error).message
-  }
-}
-async function copyManaged(resume: boolean) {
-  const entry = management.value
-  if (!entry || managementCopying.value) return
-  const scope = entry.scope
-  const signal = AbortSignal.timeout(12000)
-  const current = () => management.value === entry && lifecycleScopeAvailable(scope)
-  managementCopying.value = true
-  managementError.value = ''
-  managementNotice.value = ''
-  try {
-    if (!current() || !identityCurrent(signal)) return
-    const value = resume
-      ? terminalResumeCommand(scope.threadId, await props.adapter.readResumeSocket(scope, signal))
-      : scope.threadId
-    if (!current() || !(await verifyClipboard(signal)) || !current()) return
-    const copied = await copyText(value)
-    if (!current()) return
-    const label = resume ? '终端恢复命令' : '会话 ID'
-    if (copied) managementNotice.value = '已复制' + label
-    else window.prompt('请手动复制' + label, value)
-  } catch (error) {
-    if (current()) managementError.value = (error as Error).message
-  } finally {
-    managementCopying.value = false
-  }
-}
-async function manageSession(name: string) {
-  const entry = management.value
-  const kind = managementAction.value
-  if (!entry || !kind) return false
-  const scope = entry.scope
-  const current = () => management.value === entry && lifecycleScopeAvailable(scope)
-  const eligible = () => managementActions.value.some((item) => item.kind === kind && item.enabled)
-  const command: LifecycleCommand =
-    kind === 'rename'
-      ? { kind, scope, name, archived: entry.archived }
-      : kind === 'delete'
-        ? { kind, scope, archived: entry.archived, confirmId: scope.threadId }
-        : { kind, scope }
-  try {
-    const result = await lifecycle.submit(command, current, eligible)
-    if (!result) {
-      schedule()
-      return false
-    }
-    applyLifecycleResult(scope, kind)
-    schedule()
-    return true
-  } catch (error) {
-    if (
-      management.value === entry &&
-      (error instanceof PriorLifecycleOperationError || lifecycle.pendingFor(scope).length)
-    ) {
-      managementNeedsReview.value = true
-      managementError.value = '操作结果待核对，请勿重复提交。'
-    }
-    throw error
-  }
 }
 function applyLifecycleResult(scope: SessionRef, action: LifecycleAction) {
   if (action !== 'rename') {
@@ -1018,52 +947,6 @@ function openManagementRecords() {
   closeManagement(false)
   recordContext.value = { target, threadId }
 }
-async function checkManagement() {
-  const entry = management.value
-  if (!entry) return
-  const current = () => management.value === entry && lifecycleScopeAvailable(entry.scope)
-  managementError.value = ''
-  managementNotice.value = ''
-  try {
-    const records = await lifecycle.inspect(entry.scope, current)
-    if (!current()) return
-    if (!lifecycle.pendingFor(entry.scope).length) managementNeedsReview.value = false
-    if (records.some((item) => item.state === 'confirmed')) managementNotice.value = '后台已确认操作。'
-    if (records.some((item) => item.state === 'rejected')) managementError.value = '后台未执行该操作。'
-    schedule()
-  } catch (error) {
-    if (current()) managementError.value = (error as Error).message
-  }
-}
-const directorySource = computed(() => ({
-  targets: createTargets.value,
-  initialTarget: selectedEnvironment.value || selected.value?.target || '',
-  showTarget: props.adapter.environmentLabels,
-  async read(scope: EnvironmentScope, cursor: string | null, signal: AbortSignal) {
-    const current = () => lifecycleCurrent(scope)
-    if (!current() || !identityCurrent(signal)) throw new Error('运行环境或登录身份已变化。')
-    const page = await props.adapter.readDirectories(scope, cursor, signal)
-    if (!identityCurrent(signal) || !current()) throw new Error('运行环境或登录身份已变化。')
-    return page
-  },
-  async create(scope: EnvironmentScope, directoryId: string, current: () => boolean) {
-    const result = await lifecycle.submit(
-      { kind: 'create', scope, directoryId },
-      () => current() && lifecycleCurrent(scope),
-    )
-    if (result) openLifecycleResult(scope, result)
-  },
-  pending: (scope: EnvironmentScope) =>
-    lifecycle.pendingFor({ target: scope.target, threadId: null }).map((entry) => entry.id),
-  async check(scope: EnvironmentScope, current: () => boolean) {
-    const results = await lifecycle.inspect(
-      { target: scope.target, threadId: null },
-      () => current() && lifecycleCurrent(scope),
-    )
-    const confirmed = results.find((item) => item.state === 'confirmed')
-    if (confirmed) openLifecycleResult(scope, confirmed)
-  },
-}))
 function openLifecycleResult(scope: EnvironmentScope, result: LifecycleRecord, threadId = result.resourceId) {
   if (!threadId || !lifecycleCurrent(scope)) return
   creationOpen.value = false
@@ -1139,135 +1022,6 @@ async function saveTags(tags: SessionTag[], assigned: string[]) {
   )
     editor.value = null
 }
-function toggleBatch(row: Row) {
-  if (batchDisabled(row)) return
-  if (batch.value.has(rowKey(row))) batch.value.delete(rowKey(row))
-  else batch.value.add(rowKey(row))
-}
-const batchRows = computed(() => refs.value.filter((row) => batch.value.has(rowKey(row))))
-const batchLimit = computed(() =>
-  isLifecycleBatch(batchAction.value) ? props.adapter.lifecycleBatchLimit : MAX_BATCH,
-)
-const lifecycleBatchLabels = { archive: '归档', unarchive: '恢复归档', delete: '永久删除' } as const
-const batchResultLabels = {
-  confirmed: '已确认',
-  rejected: '已拒绝',
-  unknown: '结果未知',
-  skipped: '已跳过',
-  submitting: '提交中',
-  awaiting_confirmation: '等待确认',
-} as const
-function eligibleForBatch(row: Row, action: BatchAction) {
-  if (!isLifecycleBatch(action)) return prefs.editable(row)
-  const permitted = action === 'delete' ? props.deleteThreads : props.manageThreads
-  return (
-    permitted &&
-    lifecycleScopeAvailable(row) &&
-    !lifecycle.pendingFor(row).length &&
-    lifecycleEligible(row.thread, action, archived.value)
-  )
-}
-function batchDisabled(row: Row) {
-  return (
-    batchBusy.value ||
-    lifecycleBusy.value ||
-    !eligibleForBatch(row, batchAction.value) ||
-    (!!batchRows.value.length && scopeKey(batchRows.value[0]) !== scopeKey(row)) ||
-    (!batch.value.has(rowKey(row)) && batch.value.size >= batchLimit.value)
-  )
-}
-const batchCandidates = computed(() =>
-  groups.value
-    .flatMap((group) => (view.value === 'directory' && isCollapsed(group) ? [] : group.rows))
-    .filter((row) => eligibleForBatch(row, batchAction.value)),
-)
-const batchTarget = computed(
-  () => batchRows.value[0] ?? batchCandidates.value.find((row) => row.target === selectedEnvironment.value),
-)
-const selectableBatch = computed(() => {
-  const target = batchTarget.value
-  return target
-    ? batchCandidates.value.filter((row) => scopeKey(row) === scopeKey(target)).slice(0, batchLimit.value)
-    : []
-})
-function selectBatchRows() {
-  if (!batchBusy.value) batch.value = new Set(selectableBatch.value.map(rowKey))
-}
-const availableBatchTags = computed(() =>
-  batchRows.value.length ? customTags(prefs.data(batchRows.value[0])) : [],
-)
-const needsBatchTag = computed(() => batchAction.value === 'tag-add' || batchAction.value === 'tag-remove')
-const cannotCommitBatch = computed(() => {
-  const rows = batchRows.value
-  const action = batchAction.value
-  return (
-    batchBusy.value ||
-    lifecycleBusy.value ||
-    !rows.length ||
-    rows.some((row) => !eligibleForBatch(row, action)) ||
-    (!isLifecycleBatch(action) &&
-      ((needsBatchTag.value && !batchTag.value) || !!prefs.busy.value[scopeKey(rows[0])]))
-  )
-})
-watch(availableBatchTags, (tags) => {
-  if (!tags.some((tag) => tag.id === batchTag.value)) batchTag.value = ''
-})
-async function commitBatch() {
-  const rows = batchRows.value
-  const action = batchAction.value
-  if (!rows.length || rows.some((row) => scopeKey(row) !== scopeKey(rows[0]))) return
-  if (isLifecycleBatch(action)) {
-    if (batchBusy.value || lifecycleBusy.value) return
-    const scope = rows[0]
-    const wasArchived = archived.value
-    const selection = filterSelection.value
-    const originalQuery = query.value
-    const current = () =>
-      batchMode.value &&
-      batchAction.value === action &&
-      lifecycleScopeAvailable(scope) &&
-      filterSelection.value === selection &&
-      query.value === originalQuery
-    batchBusy.value = true
-    batchOutcome.value = null
-    preferenceError.value = ''
-    try {
-      const results = await lifecycle.submitBatch(rows, action, wasArchived, current, (ref) =>
-        batchCandidates.value.some((candidate) => rowKey(candidate) === rowKey(ref)),
-      )
-      if (!current()) return
-      const subjects = new Map(rows.map((row) => [row.threadId, row]))
-      const items = results.map((result) => ({
-        ...result,
-        title: subjects.get(result.threadId)!.thread.title,
-      }))
-      for (const result of results) {
-        if (result.state === 'confirmed') applyLifecycleResult(subjects.get(result.threadId)!, action)
-      }
-      batchOutcome.value = { scope: { target: scope.target, epoch: scope.epoch }, items }
-    } catch (error) {
-      if (current()) preferenceError.value = (error as Error).message
-    } finally {
-      batchBusy.value = false
-      batch.value.clear()
-      schedule()
-    }
-    return
-  }
-  if (
-    await changePreference(rows[0], (data) => {
-      const result = applyBatch(
-        { ...data, collapsed: [] },
-        rows.map((row) => row.thread),
-        action,
-        batchTag.value,
-      )
-      const { collapsed: _, ...updated } = result
-      Object.assign(data, updated)
-    })
-  )
-    batch.value.clear()
-}
 const { drag, reorderable, move, startDrag, moveDrag, endDrag } = useSessionReorder({
   batchMode,
   archived,
@@ -1327,11 +1081,6 @@ async function scan() {
     scanning.value = false
   }
 }
-watch([batchCandidates, batchLimit], ([candidates, limit]) => {
-  if (batchBusy.value) return
-  const visible = new Set(candidates.map(rowKey))
-  batch.value = new Set([...batch.value].filter((key) => visible.has(key)).slice(0, limit))
-})
 const {
   pageable,
   paginating,
@@ -1354,8 +1103,7 @@ const {
   refreshInProgress: () => !!refreshScope,
   report,
   denyTarget(target) {
-    pendingDeniedTargets.value.add(target)
-    pending.value = pending.value.filter((index) => index.target !== target)
+    denyPendingTarget(target)
     catalog.value = catalog.value.filter((item) =>
       item.kind === 'ready' ? item.page.target !== target : item.target !== target,
     )
@@ -1379,24 +1127,10 @@ watch(
   (isArchived) => {
     dismissOpenSession()
     reader.reset()
-    if (batchAction.value === 'archive' && isArchived) batchAction.value = 'unarchive'
-    if (batchAction.value === 'unarchive' && !isArchived) batchAction.value = 'archive'
+    changeArchiveMode(isArchived)
   },
   { flush: 'sync' },
 )
-watch([filter, targetFilter, query, tagFilter, directoryFilter], () => {
-  batch.value.clear()
-  batchOutcome.value = null
-})
-watch(batchMode, () => {
-  quickActionsRow.value = null
-  batch.value.clear()
-  batchOutcome.value = null
-})
-watch(batchAction, () => {
-  batchOutcome.value = null
-})
-const current = computed(() => (selected.value ? currentRow(selected.value) : undefined))
 const selectedPending = computed(() =>
   visiblePending.value.find((row) => selected.value && rowKey(row) === rowKey(selected.value)),
 )
@@ -1443,52 +1177,6 @@ function executeShortcut(id: QuickActionId) {
   }
 }
 const statusThread = computed(() => commands.control.value?.thread ?? current.value?.thread)
-const sessionEntry = computed(() => {
-  const row = current.value
-  if (!row || archived.value || !lifecycleCurrent(row)) return null
-  if (row.loaded === true && commands.control.value?.thread.attached === false)
-    return { row, action: 'attach' as const }
-  if (row.loaded === false && lifecycleEligible(row.thread, 'resume', false))
-    return { row, action: 'resume' as const }
-  return null
-})
-const lifecyclePending = computed(() => (selected.value ? lifecycle.pendingFor(selected.value) : []))
-watch([selected, archived], () => {
-  lifecycleError.value = ''
-})
-async function enterSession() {
-  const entry = sessionEntry.value
-  if (!entry || lifecycleBusy.value || lifecyclePending.value.length) return
-  const { row, action } = entry
-  lifecycleError.value = ''
-  const current = () => sameSelection(row) && lifecycleCurrent(row)
-  const eligible = () => {
-    const latest = sessionEntry.value
-    return !!latest && latest.action === action && rowKey(latest.row) === rowKey(row)
-  }
-  try {
-    const result = await lifecycle.submit({ kind: 'resume', scope: row }, current, eligible)
-    if (result && action === 'attach') await commands.refresh(true)
-    else if (result) openLifecycleResult(row, result, row.threadId)
-  } catch (e) {
-    if (sameSelection(row)) lifecycleError.value = (e as Error).message
-  } finally {
-    schedule()
-  }
-}
-async function checkLifecycle() {
-  const scope = selected.value
-  if (!scope || lifecycleBusy.value) return
-  lifecycleError.value = ''
-  try {
-    const results = await lifecycle.inspect(scope, () => sameSelection(scope) && lifecycleCurrent(scope))
-    const confirmed = results.find((item) => item.state === 'confirmed')
-    if (confirmed) openLifecycleResult(scope, confirmed, scope.threadId)
-    else schedule()
-  } catch (e) {
-    if (sameSelection(scope)) lifecycleError.value = (e as Error).message
-  }
-}
 const usage = useUsage(async (scope, signal) => {
   if (!identityCurrent(signal)) throw new Error('身份已变化。')
   const result = await props.adapter.readLimits(scope, signal)
@@ -1501,118 +1189,47 @@ function pullUsage() {
   if (scope && !archived.value && currentRowScope(scope)) void usage.pull(scope)
 }
 watch([selected, archived], pullUsage)
-const visiblePending = computed(() =>
-  pending.value.flatMap((index) =>
-    index.items.map((item) => ({
-      ...item,
-      target: index.target,
-      epoch: index.epoch,
-      revision: index.revision,
-      complete: index.complete,
-    })),
-  ),
-)
-const pendingOutsideList = computed(() => {
-  const visible = new Set(visibleRows.value.map(rowKey))
-  return visiblePending.value.filter((item) => !visible.has(rowKey(item)))
-})
-const interactionDock = ref<InstanceType<typeof InteractionDock> | null>(null)
-const pendingDeniedTargets = ref(new Set<string>())
-const inlinePresented = reactive(new Set<string>())
-const inlineTarget = ref<HTMLElement | null>(null)
-type PendingRow = (typeof visiblePending.value)[number]
-const pendingIdentity = (row: PendingRow, request: string) =>
-  JSON.stringify([row.target, row.epoch, row.threadId, request])
-const dockInteractions = computed(() => appearance.value.autoInteractionPopup)
-watch(dockInteractions, () => inlinePresented.clear())
-const activeInteraction = computed(() => {
-  if (dockInteractions.value || archived.value || !selected.value) return undefined
-  return visiblePending.value.find(
-    (row) =>
-      rowKey(row) === rowKey(selected.value!) &&
-      row.pendingKeys.some((key) => !inlinePresented.has(pendingIdentity(row, key))),
-  )
-})
-function pendingSource(row: PendingRow): RequestSource {
-  return {
-    scope: { target: row.target, epoch: row.epoch, threadId: row.threadId },
-    title: row.title,
-    environment: props.adapter.environmentLabels ? label(row.target) : undefined,
-    keys: row.pendingKeys,
-    revision: row.revision,
-    uncertain: row.pendingUncertain,
-  }
-}
-const pendingSources = computed(() => visiblePending.value.map(pendingSource))
-function chooseInteraction(row: PendingRow, event?: MouseEvent) {
-  if (dockInteractions.value)
-    interactionDock.value?.open(pendingSource(row), event?.currentTarget as HTMLElement | null)
-  else {
-    for (const key of row.pendingKeys) inlinePresented.delete(pendingIdentity(row, key))
-    void open(row)
-  }
-}
-function closeInlineInteraction() {
-  const row = activeInteraction.value
-  if (row) for (const key of row.pendingKeys) inlinePresented.add(pendingIdentity(row, key))
-  schedule()
-}
-function interactionConnected(row: EnvironmentScope) {
-  return (
-    environments.value.some(
-      (env) => env.target === row.target && env.manageable && env.connection === 'online',
-    ) &&
-    (!versions.value || versions.value[row.target]?.epoch === row.epoch)
-  )
-}
-function interactionStatus(scope: SessionRef): RequestScopeStatus {
-  const env = environments.value.find(({ target }) => target === scope.target)
-  const version = versions.value?.[scope.target]
-  if (
-    !active ||
-    (environmentLoaded.value && !env?.manageable) ||
-    pendingDeniedTargets.value.has(scope.target) ||
-    (version && version.epoch !== scope.epoch)
-  )
-    return 'gone'
-  const index = pending.value.find(({ target, epoch }) => target === scope.target && epoch === scope.epoch)
-  if (!interactionConnected(scope) || !writeReady() || !index?.complete) return 'waiting'
-  return index.items.some(({ threadId }) => threadId === scope.threadId) ? 'ready' : 'done'
-}
-async function readInteraction(
-  scope: SessionRef,
-  signal: AbortSignal,
-  current: () => boolean,
-): Promise<RequestWindowSnapshot> {
-  const view = await props.adapter.readInteractions(scope, signal)
-  const unsettled = await commands.inspectInteractions(scope, view.operations, signal, current)
-  return {
-    ...view,
-    permitted: view.attached && view.permitted,
-    complete: !view.pendingUncertain,
-    blocked: unsettled || view.pendingUncertain,
-  }
-}
-async function respondInteraction(
-  scope: SessionRef,
-  request: Pending,
-  answer: Answer,
-  current: () => boolean,
-) {
-  const result = await commands.respond(scope, request, answer, current)
-  // A small, scoped pending-index read can confirm disappearance before
-  // the next full catalog/detail refresh. It still checks the local identity,
-  // epoch, completeness and the native revision in refreshChangedPending.
-  void refreshChangedPending(scope)
-  return result
-}
-function interactionDenied(scope: SessionRef, error: ApiError) {
-  if (error.status === 401) expire()
-  else forgetForbidden(scope)
-}
-watch(visiblePending, (rows) => {
-  const live = new Set(rows.flatMap((row) => row.pendingKeys.map((key) => pendingIdentity(row, key))))
-  for (const key of inlinePresented) if (!live.has(key)) inlinePresented.delete(key)
+const {
+  visiblePending,
+  pendingOutsideList,
+  interactionDock,
+  inlineTarget,
+  dockInteractions,
+  activeInteraction,
+  pendingSources,
+  chooseInteraction,
+  closeInlineInteraction,
+  interactionConnected,
+  interactionStatus,
+  readInteraction,
+  respondInteraction,
+  interactionDenied,
+  refreshChangedPending,
+  publishIndex,
+  denyPendingTarget,
+  cancelPendingReads,
+  clearInteractionPresentation,
+} = useSessionInteractions({
+  pending,
+  visibleRows,
+  appearance,
+  archived,
+  selected,
+  environments,
+  environmentLoaded,
+  versions,
+  environmentLabels: () => props.adapter.environmentLabels,
+  label,
+  commands,
+  readInteractions: (scope, signal) => props.adapter.readInteractions(scope, signal),
+  readPendingIndex: (scope, signal) => props.adapter.readPendingIndex(scope, signal),
+  isActive: () => active,
+  identityCurrent,
+  writeReady,
+  expire,
+  forgetForbidden,
+  openSession: open,
+  schedule,
 })
 function label(target: string) {
   return environments.value.find((env) => env.target === target)?.label ?? target
@@ -1620,7 +1237,7 @@ function label(target: string) {
 function expire() {
   if (!active) return
   active = false
-  for (const ctl of pendingReads.values()) ctl.abort()
+  cancelPendingReads()
   refreshScope?.abort()
   cancelPagination()
   reader.reset()
@@ -1629,8 +1246,7 @@ function expire() {
   usage.prune([])
   drafts.clear()
   outgoing.value = []
-  interactionDock.value?.clear()
-  inlinePresented.clear()
+  clearInteractionPresentation()
   emit('expired')
 }
 function identityCurrent(signal?: AbortSignal) {
@@ -1815,35 +1431,9 @@ async function refresh() {
     }
     const scopeValid = (scope: EnvironmentScope) =>
       allowed.has(scope.target) && (!versions.value || versions.value[scope.target]?.epoch === scope.epoch)
-    function publishIndex(
-      target: string,
-      epoch: string | undefined,
-      snapshot: PendingIndexSnapshot | null | undefined,
-    ) {
-      pendingDeniedTargets.value.delete(target)
-      const previous = pending.value.find((item) => item.target === target && item.epoch === epoch)
-      const version = versions.value?.[target]
-      const index = snapshot
-      const accepted =
-        index?.complete &&
-        previous?.complete &&
-        previous.revision > index.revision &&
-        (!version || previous.revision >= version.revision)
-          ? previous
-          : index?.complete && (!version || index.revision >= version.revision)
-            ? index
-            : previous
-              ? { ...previous, complete: false }
-              : null
-      pending.value = [
-        ...pending.value.filter((item) => item.target !== target),
-        ...(accepted ? [accepted] : []),
-      ]
-    }
     function denyTarget(target: string) {
       deniedTargets.add(target)
-      pendingDeniedTargets.value.add(target)
-      pending.value = pending.value.filter((index) => index.target !== target)
+      denyPendingTarget(target)
       replaceCatalog(target, { kind: 'unavailable', target })
       if (selected.value?.target === target) reader.reset()
       if (rememberedSession?.target === target) dismissOpenSession()
@@ -2055,7 +1645,7 @@ async function refresh() {
         env.filter((item) => item.manageable && !deniedTargets.has(item.target)).map((item) => item.target),
       ),
     )
-    for (const key of batch.value) if (!refs.value.some((row) => rowKey(row) === key)) batch.value.delete(key)
+    pruneSelection()
     if (editor.value && !currentRow(editor.value.row)) editor.value = null
     const live = new Set(preferenceScopes.map(scopeKey))
     commitDepths(completedDepths, live)
@@ -2094,37 +1684,6 @@ function schedule() {
     refreshTimer = undefined
     void refresh()
   }, 250)
-}
-const pendingReads = new Map<string, AbortController>()
-async function refreshChangedPending(scope: EnvironmentScope) {
-  if (pendingReads.has(scope.target) || pendingReads.size >= 3) return
-  const ctl = new AbortController()
-  pendingReads.set(scope.target, ctl)
-  const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)])
-  try {
-    const index = await props.adapter.readPendingIndex(scope, signal)
-    if (!identityCurrent(signal)) return
-    const version = versions.value?.[scope.target]
-    if (!version || version.epoch !== scope.epoch || version.revision > index.revision || !index.complete)
-      return
-    if (pendingDeniedTargets.value.has(scope.target) || !interactionConnected(scope)) return
-    const existing = pending.value.find((item) => item.target === scope.target)
-    if (existing && existing.epoch === scope.epoch && existing.revision > index.revision) return
-    pending.value = [...pending.value.filter((item) => item.target !== scope.target), index]
-  } catch (error) {
-    if (!active || signal.aborted) return
-    if (error instanceof ApiError && error.status === 401) expire()
-    else if (
-      error instanceof ApiError &&
-      [403, 404].includes(error.status) &&
-      versions.value?.[scope.target]?.epoch === scope.epoch
-    ) {
-      pendingDeniedTargets.value.add(scope.target)
-      pending.value = pending.value.filter((item) => item.target !== scope.target)
-    }
-  } finally {
-    pendingReads.delete(scope.target)
-  }
 }
 function event(event: WorkspaceEvent) {
   if (!identityCurrent()) return
@@ -2172,7 +1731,7 @@ function event(event: WorkspaceEvent) {
     }
     if (coveredByInitialRead) return
   } else {
-    for (const ctl of pendingReads.values()) ctl.abort()
+    cancelPendingReads()
     versions.value = null
     emit('degraded')
     usage.disconnected()
@@ -2213,7 +1772,7 @@ onBeforeUnmount(() => {
   window.visualViewport?.removeEventListener('scroll', updateViewport)
   cancelAnimationFrame(viewportFrame)
   active = false
-  for (const ctl of pendingReads.values()) ctl.abort()
+  cancelPendingReads()
   refreshScope?.abort()
   cancelPagination()
   usage.prune([])
