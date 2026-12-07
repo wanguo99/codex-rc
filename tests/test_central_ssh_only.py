@@ -21,7 +21,7 @@ from codex_rc.central.registry import TargetRegistry
 from codex_rc.central.ssh_connector import ApprovedSSHBinding
 from codex_rc.central.web import COOKIE, create_central_app
 from codex_rc.domain import Conflict
-from test_central_catalog import FakeWire
+from central_catalog_fixture import FakeWire
 
 ORIGIN = "https://localhost:7002"
 

@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict'
+
+export async function runRegistration(context) {
+  const { page, origin, recoveryCode, adminRecoveryCode, ticketCode, openCode, controls } = context
+  {
+    assert.equal(await page.getByText('使用邀请或恢复码', { exact: true }).count(), 0)
+    const publicRegistrationLink = page.getByRole('link', { name: '注册账号', exact: true })
+    assert.equal(await publicRegistrationLink.getAttribute('href'), '/central/?register=1')
+    await page.goto(origin + '/central/?register=1')
+    await page.getByRole('heading', { name: '注册普通账号', exact: true }).waitFor()
+    await page.getByLabel('用户名', { exact: true }).fill('fixture-public')
+    await page.getByLabel('新密码', { exact: true }).fill('synthetic-public-password')
+    await page.getByLabel('确认新密码', { exact: true }).fill('synthetic-public-password')
+    await page.getByRole('button', { name: '创建账号', exact: true }).click()
+    await page.getByText('账号已创建。请保存这组单次恢复码，它只显示这一次。').waitFor()
+    assert.equal(await page.getByLabel('恢复码', { exact: true }).inputValue(), recoveryCode)
+    await page.getByRole('button', { name: '返回登录', exact: true }).click()
+    await page.getByRole('button', { name: '忘记密码', exact: true }).click()
+    await page.getByRole('button', { name: '使用管理员恢复码', exact: true }).click()
+    await page.getByRole('heading', { name: '管理员恢复码', exact: true }).waitFor()
+    await page.getByLabel('用户名', { exact: true }).fill('fixture-public')
+    await page.getByLabel('管理员恢复码', { exact: true }).fill(adminRecoveryCode)
+    await page.getByLabel('新密码', { exact: true }).fill('synthetic-admin-recovered-password')
+    await page.getByLabel('确认新密码', { exact: true }).fill('synthetic-admin-recovered-password')
+    await page.getByRole('button', { name: '设置密码', exact: true }).click()
+    await page.getByText('密码已设置，请登录。').waitFor()
+    await page.getByRole('button', { name: '忘记密码', exact: true }).click()
+    await page.getByLabel('恢复方式', { exact: true }).selectOption('both')
+    await page.getByLabel('恢复码', { exact: true }).fill(recoveryCode)
+    await page.getByLabel('辅助问题', { exact: true }).selectOption('imaginary-place')
+    await page.getByLabel('找回答案', { exact: true }).fill('synthetic memorable answer for testing')
+    await page.getByLabel('新密码', { exact: true }).fill('synthetic-reset-password')
+    await page.getByLabel('确认新密码', { exact: true }).fill('synthetic-reset-password')
+    await page.getByRole('button', { name: '设置密码', exact: true }).click()
+    await page.getByText('密码已设置，请登录。').waitFor()
+    await page.goto(
+      origin +
+        '/central/#' +
+        new URLSearchParams({ account: 'invite', username: 'fixture-invited', code: ticketCode }),
+    )
+    await page.getByRole('heading', { name: '接受注册邀请', exact: true }).waitFor()
+    assert.equal(new URL(page.url()).hash, '')
+    assert.equal(await page.getByLabel('用户名', { exact: true }).inputValue(), 'fixture-invited')
+    assert.equal(await page.getByLabel('一次性凭据', { exact: true }).inputValue(), ticketCode)
+    await page.getByLabel('新密码', { exact: true }).fill('synthetic-user-password')
+    await page.getByLabel('确认新密码', { exact: true }).fill('synthetic-user-password')
+    await page.getByRole('button', { name: '设置密码', exact: true }).click()
+    await page.getByText('密码已设置，请登录。').waitFor()
+    assert.equal(await page.getByLabel('用户名', { exact: true }).inputValue(), 'fixture-invited')
+    await page.goto(origin + '/central/#' + new URLSearchParams({ account: 'invite', code: openCode }))
+    await page.getByRole('heading', { name: '接受注册邀请', exact: true }).waitFor()
+    assert.equal(new URL(page.url()).hash, '')
+    assert.equal(await page.getByLabel('用户名', { exact: true }).inputValue(), '')
+    await page.getByLabel('用户名', { exact: true }).fill('fixture-open-user')
+    await page.getByLabel('新密码', { exact: true }).fill('synthetic-user-password')
+    await page.getByLabel('确认新密码', { exact: true }).fill('synthetic-user-password')
+    await page.getByRole('button', { name: '设置密码', exact: true }).click()
+    await page.getByText('密码已设置，请登录。').waitFor()
+    assert.equal(await page.getByLabel('用户名', { exact: true }).inputValue(), 'fixture-open-user')
+  }
+  assert.equal(controls.expireOnRead, '')
+  assert.equal(controls.mostSockets, 1, 'Only one event subscription is held by the active workspace')
+}

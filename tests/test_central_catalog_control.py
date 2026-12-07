@@ -1,0 +1,213 @@
+"""Central control integration regressions using an isolated synthetic App Server fixture."""
+
+from uuid import uuid4
+
+import httpx
+
+from test_sessions import T
+
+
+from central_catalog_fixture import CatalogFixture
+
+
+class CatalogControlTests(CatalogFixture):
+    async def test_explicit_control_scoped_resume_message_and_interrupt(self):
+        target = self.ids[0]
+        epoch = self.runtime.active[target].manager.epoch
+        base = f"/api/v2/targets/{target}/threads/{T}"
+
+        def op(**values):
+            return {"connectionEpoch": epoch, "operationId": str(uuid4()), **values}
+
+        catalog = (await self.a.get(f"/api/v2/targets/{target}/threads")).json()
+        self.assertIn(T, catalog["loadedIds"])
+        preview = (await self.a.get(base + "/control")).json()["thread"]
+        self.assertFalse(preview["attached"])
+        profiles = await self.a.get(base + "/permission-profiles")
+        self.assertEqual(profiles.status_code, 409)
+        self.assertEqual(profiles.json()["detail"], "请先接入此会话。")
+        self.assertFalse(any(method == "thread/resume" for method, _ in self.wires["alpha"].calls))
+        body = op()
+        self.assertEqual((await self.b.post(base + "/resume", json=body)).status_code, 404)
+        outdated = await self.a.post(base + "/resume", json={**body, "connectionEpoch": "stale"})
+        self.assertEqual(outdated.status_code, 409)
+        self.assertEqual(outdated.json()["code"], "STALE_SCOPE")
+        self.assertTrue(outdated.json()["requestId"])
+        response = await self.a.post(base + "/resume", json=body)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["state"], "confirmed", response.text)
+        self.assertEqual((await self.a.post(base + "/resume", json=body)).json(), response.json())
+        self.assertEqual(sum(method == "thread/resume" for method, _ in self.wires["alpha"].calls), 1)
+        control = (await self.a.get(base + "/control")).json()
+        self.assertTrue(control["thread"]["attached"])
+        self.assertTrue(control["thread"]["canSend"])
+        text = "synthetic manual fixture"
+        message = op(text=text, expectedTurnId=None)
+        result = await self.a.post(base + "/messages", json=message)
+        self.assertEqual(result.json()["state"], "confirmed", result.text)
+        self.assertEqual((await self.a.post(base + "/messages", json=message)).json(), result.json())
+        self.assertEqual(
+            (await self.a.post(base + "/messages", json={**message, "text": "different"})).status_code, 409
+        )
+        stale = await self.a.post(base + "/messages", json=op(text="fixture", expectedTurnId="stale-turn"))
+        self.assertEqual(stale.json()["state"], "rejected")
+        steered = await self.a.post(
+            base + "/messages", json=op(text="fixture follow-up", expectedTurnId="fixture-turn")
+        )
+        self.assertEqual(steered.json()["state"], "confirmed", steered.text)
+        stopped = await self.a.post(base + "/interrupt", json=op(expectedTurnId="fixture-turn"))
+        self.assertEqual(stopped.json()["state"], "confirmed", stopped.text)
+        self.assertEqual(
+            [m for m, _ in self.wires["alpha"].calls if m.startswith("turn/")],
+            ["turn/start", "turn/steer", "turn/interrupt"],
+        )
+        self.assertFalse(
+            any(m.startswith("turn/") or m == "thread/resume" for m, _ in self.wires["beta"].calls)
+        )
+        self.assertNotIn(text.encode(), self.runtime.registry.repo.path.read_bytes())
+
+    async def test_target_settings_details_and_image_inputs_without_queue(self):
+        from base64 import b64encode
+        from io import BytesIO
+        from PIL import Image
+
+        target = self.ids[0]
+        base = f"/api/v2/targets/{target}/threads/{T}"
+        wire = self.wires["alpha"]
+        epoch = self.runtime.active[target].manager.epoch
+
+        def op(**extra):
+            return {"operationId": str(uuid4()), "connectionEpoch": epoch, **extra}
+
+        # The expanded body budget is restricted to authenticated message uploads.
+        large = op(text="fixture", expectedTurnId=None, images=["data:image/png;base64," + "A" * 150000])
+        async with httpx.AsyncClient(
+            base_url=self.origin, transport=httpx.ASGITransport(app=self.app), headers={"origin": self.origin}
+        ) as anonymous:
+            self.assertEqual((await anonymous.post(base + "/messages", json=large)).status_code, 401)
+            self.assertEqual((await anonymous.patch(base + "/settings", json=large)).status_code, 413)
+        self.assertEqual((await self.a.get(base + "/queue")).status_code, 404)
+        self.assertEqual((await self.a.post(base + "/resume", json=op())).json()["state"], "confirmed")
+        profiles = (await self.a.get(base + "/permission-profiles")).json()
+        self.assertEqual([p["allowed"] for p in profiles["items"]], [True, False])
+        self.assertEqual(
+            (await self.b.patch(base + "/settings", json=op(permissions="fixture-safe"))).status_code, 404
+        )
+        self.assertEqual(
+            (await self.a.patch(base + "/settings", json=op(permissions="fixture-denied"))).json()["state"],
+            "rejected",
+        )
+        self.assertEqual(
+            (
+                await self.a.patch(base + "/settings", json=op(permissions="fixture-safe", model="fixture"))
+            ).status_code,
+            422,
+        )
+        changed = (await self.a.patch(base + "/settings", json=op(permissions="fixture-safe"))).json()
+        self.assertEqual(changed["state"], "confirmed")
+        self.assertEqual(wire.profile, "fixture-safe")
+        self.assertEqual(
+            (await self.a.get(base + "/control")).json()["thread"]["permissionProfile"], "fixture-safe"
+        )
+        self.assertEqual(
+            (
+                await self.a.patch(
+                    base + "/settings", json=op(model="fixture", effort="medium", serviceTier="priority")
+                )
+            ).json()["state"],
+            "confirmed",
+        )
+        details = (await self.a.get(base + "/details")).json()
+        self.assertEqual(details["goal"]["goal"]["objective"], "fixture goal")
+        self.assertEqual(details["children"]["items"], [])
+        self.assertEqual((await self.a.get(base + "/queue")).status_code, 404)
+        self.assertEqual((await self.a.post(base + "/queue", json=op(text="fixture"))).status_code, 404)
+        self.assertEqual(len(wire.queue_items), 1)
+        self.assertFalse(any(m.startswith("thread/queue/") for m, _ in wire.calls))
+        bad = (
+            await self.a.post(
+                base + "/messages",
+                json=op(text="fixture", expectedTurnId=None, images=["https://example.invalid/image.png"]),
+            )
+        ).json()
+        self.assertEqual(bad["state"], "rejected")
+        self.assertFalse(any(m == "turn/start" for m, _ in wire.calls))
+        stream = BytesIO()
+        Image.new("RGB", (2, 2), "white").save(stream, format="PNG")
+        image = "data:image/png;base64," + b64encode(stream.getvalue()).decode()
+        sent = (
+            await self.a.post(
+                base + "/messages", json=op(text="fixture image", expectedTurnId=None, images=[image])
+            )
+        ).json()
+        self.assertEqual(sent["state"], "confirmed")
+        inputs = next(p["input"] for m, p in wire.calls if m == "turn/start")
+        self.assertEqual(inputs[0], {"type": "text", "text": "fixture image"})
+        self.assertTrue(inputs[1]["url"].startswith("data:image/jpeg;base64,"))
+        self.assertFalse(
+            any(
+                m.startswith("thread/queue/") or m == "thread/settings/update" or m == "turn/start"
+                for m, _ in self.wires["beta"].calls
+            )
+        )
+
+    async def test_preferences_cas_target_account_and_revocation(self):
+        alpha, beta = self.ids
+        paths = [f"/api/v2/targets/{target}/preferences" for target in self.ids]
+        a, b = [(await self.a.get(path)).json() for path in paths]
+        self.assertTrue(a["writable"])
+        self.assertNotEqual(a["scope"], b["scope"])
+        body = {
+            "connectionEpoch": a["epoch"],
+            "scope": a["scope"],
+            "revision": 0,
+            "data": {
+                "pins": [T],
+                "hidden": [T],
+                "manualOrder": [T],
+                "seen": {T: "a" * 24},
+                "tags": [{"id": "project", "label": "Fixture", "color": "blue", "symbol": "★"}],
+                "tagAssignments": {T: ["project"]},
+            },
+        }
+        self.assertEqual((await self.b.patch(paths[0], json=body)).status_code, 404)
+        saved = (await self.a.patch(paths[0], json=body)).json()
+        self.assertEqual(saved["revision"], 1)
+        self.assertEqual(saved["data"]["pins"], [T])
+        self.assertEqual(saved["data"]["tagAssignments"], {T: ["project"]})
+        entry = self.runtime.active[alpha]
+        self.wires["alpha"].has_workspace_routing = False
+        entry.usage.cache.clear()
+        self.assertEqual((await self.a.get(paths[0])).json(), saved)
+        self.assertEqual((await self.a.get(paths[1])).json()["data"]["tagAssignments"], {})
+        self.assertEqual((await self.a.get(paths[1])).json()["data"]["pins"], [])
+        self.assertEqual((await self.a.patch(paths[0], json=body)).status_code, 409)
+        self.assertEqual(
+            (await self.a.patch(paths[1], json={**body, "connectionEpoch": b["epoch"]})).status_code, 409
+        )
+        invalid = {**body, "revision": 1, "data": {"pins": ["not-in-account"]}}
+        self.assertEqual((await self.a.patch(paths[0], json=invalid)).status_code, 409)
+        self.wires["alpha"].account_id = "other-synthetic-account"
+        entry.usage.cache.clear()
+        changed = (await self.a.get(paths[0])).json()
+        self.assertNotEqual(changed["scope"], saved["scope"])
+        self.assertEqual(changed["data"]["pins"], [])
+        self.assertEqual((await self.a.patch(paths[0], json={**body, "revision": 1})).status_code, 409)
+        self.wires["alpha"].account_id = "fixture-account"
+        entry.usage.cache.clear()
+        entry.manager.on_thread_deleted(T)
+        cleaned = (await self.a.get(paths[0])).json()["data"]
+        self.assertEqual(cleaned["pins"], [])
+        self.assertEqual(cleaned["tagAssignments"], {})
+        with self.runtime.registry.repo.db() as db:
+            approval = db.execute("SELECT id FROM approved_bindings WHERE target_id=?", (alpha,)).fetchone()[
+                0
+            ]
+        self.runtime.registry.revoke(approval)
+        with self.runtime.registry.repo.db() as db:
+            self.assertEqual(
+                db.execute("SELECT COUNT(*) FROM central_preferences WHERE target_id=?", (alpha,)).fetchone()[
+                    0
+                ],
+                0,
+            )

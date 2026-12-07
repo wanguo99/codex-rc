@@ -1,0 +1,250 @@
+import assert from 'node:assert/strict'
+import { assertClipboardImageDraft } from '../clipboard-images.mjs'
+
+export async function runPreferencesCommands(context) {
+  const {
+    managePreference,
+    sessionRow,
+    preferences,
+    a,
+    page,
+    promptDialog,
+    initialBanner,
+    preferenceWrites,
+    a2,
+    deviceFilter,
+    statusFilter,
+    writes,
+    api,
+    commandWrites,
+    assertPresence,
+    commandRecords,
+    menu,
+    shortcuts,
+    queueWrites,
+    reads,
+    controls,
+  } = context
+  const target = 'east'
+  await managePreference('项目 A', 'east', '置顶会话')
+  await sessionRow('项目 A').getByTitle('已置顶').waitFor()
+  assert.deepEqual(preferences[target].data.pins, [a.id])
+  assert.deepEqual(preferences.west.data.pins, [])
+  await managePreference('项目 A', 'east', '编辑标签')
+  await page.locator('.tag-editor-form input').first().fill('测试标签')
+  await page.getByRole('button', { name: '保存', exact: true }).click()
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  assert.equal(preferences[target].data.tags[0].label, '测试标签')
+  await page.reload()
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
+  await sessionRow('项目 A').getByTitle('已置顶').waitFor()
+  await page.getByRole('button', { name: '常用提示词', exact: true }).click()
+  await promptDialog.getByRole('button', { name: '新账号收藏', exact: true }).waitFor()
+  await promptDialog.getByRole('button', { name: '关闭常用提示词' }).click()
+  await initialBanner.getByRole('button', { name: '同意本次', exact: true }).waitFor()
+  await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
+  await initialBanner.waitFor({ state: 'detached' })
+  await page
+    .locator('.thread-entry')
+    .filter({ hasText: '项目 A' })
+    .getByRole('img', { name: '测试标签' })
+    .waitFor()
+  controls.conflict = true
+  const count = preferenceWrites.length
+  await managePreference('项目 A', 'east', '取消置顶')
+  await page.getByText('east · 其他设备已更新偏好，已刷新，请重新应用本次修改。', { exact: true }).waitFor()
+  assert.equal(preferenceWrites.length, count + 1)
+  assert.deepEqual(preferences[target].data.pins, [a.id])
+  await page.getByRole('button', { name: '批量管理', exact: true }).click()
+  await page.getByLabel('选择会话 项目 A', { exact: true }).check()
+  await page.getByLabel('批量操作').selectOption('unpin')
+  await page.getByRole('button', { name: '确认（1）' }).click()
+  await page.getByRole('button', { name: '确认（0）' }).waitFor()
+  assert.deepEqual(preferences[target].data.pins, [])
+  await page.getByLabel('选择会话 辅助项目', { exact: true }).check()
+  await page.getByLabel('批量操作').selectOption('tag-add')
+  const tag = preferences[target].data.tags[0]
+  await page.getByLabel('批量标签').selectOption(tag.id)
+  await page.getByRole('button', { name: '确认（1）' }).click()
+  await page.getByRole('button', { name: '确认（0）' }).waitFor()
+  assert.deepEqual(preferences[target].data.tagAssignments[a2.id], [tag.id])
+  await page.getByLabel('选择会话 辅助项目', { exact: true }).check()
+  await page.getByLabel('批量操作').selectOption('tag-remove')
+  await page.getByLabel('批量标签').selectOption(tag.id)
+  await page.getByRole('button', { name: '确认（1）' }).click()
+  await page.getByRole('button', { name: '确认（0）' }).waitFor()
+  assert.equal(preferences[target].data.tagAssignments[a2.id], undefined)
+  await page.getByRole('button', { name: '关闭批量管理', exact: true }).click()
+  await deviceFilter.selectOption('')
+  const dragHandle = sessionRow('项目 A').locator('.thread-row')
+  assert.equal(await dragHandle.locator('.reorder-avatar').count(), 1)
+  assert.equal(await page.locator('.session-drag-handle').count(), 0)
+  await dragHandle.dragTo(sessionRow('辅助项目'), { targetPosition: { x: 30, y: 45 } })
+  await page.getByLabel('会话排序').waitFor()
+  await page.waitForFunction(() => document.querySelector('select[aria-label="会话排序"]').value === 'manual')
+  assert.ok(
+    preferences[target].data.manualOrder.indexOf(a2.id) < preferences[target].data.manualOrder.indexOf(a.id),
+  )
+  await dragHandle.press('ArrowUp')
+  await page.waitForFunction(() => {
+    const rows = [...document.querySelectorAll('.thread-entry')].map((item) => item.textContent)
+    return (
+      rows.findIndex((text) => text.includes('项目 A')) < rows.findIndex((text) => text.includes('辅助项目'))
+    )
+  })
+  await sessionRow('辅助项目').locator('.avatar').click()
+  await page.getByRole('heading', { name: '辅助项目', exact: true }).waitFor()
+  a.lastAgentVersion = 'f'.repeat(24)
+  await page.reload()
+  await initialBanner.getByRole('button', { name: '同意本次', exact: true }).waitFor()
+  await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
+  await initialBanner.waitFor({ state: 'detached' })
+  await sessionRow('项目 A').waitFor()
+  await sessionRow('项目 A').getByTitle('已置顶').waitFor({ state: 'detached' })
+  await statusFilter.selectOption('unread')
+  const unreadA = page.locator('.thread-row').filter({ hasText: '项目 A' })
+  await unreadA.click()
+  await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+  await unreadA.waitFor({ state: 'detached' })
+  assert.equal(preferences[target].data.seen[a.id], a.lastAgentVersion)
+  await page
+    .getByRole('region', { name: '待处理交互列表' })
+    .getByText(/项目 B/)
+    .waitFor()
+  {
+    controls.westUnavailable = true
+    await statusFilter.selectOption('all')
+    const refresh = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/api/v2/targets/west/threads',
+    )
+    await page.getByRole('button', { name: '扫描会话', exact: true }).click()
+    await refresh
+    await page.getByText(/历史目录暂不可用/).waitFor()
+    await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor()
+  }
+  assert.ok(
+    writes.every(
+      (path) =>
+        [api + '/auth/login', api + '/auth/password', api + '/prompts'].includes(path) ||
+        path.endsWith('/preferences'),
+    ),
+  )
+  await statusFilter.selectOption('all')
+  await page.locator('.thread-row').filter({ hasText: '项目 A' }).click()
+  const sendButton = page.getByRole('button', { name: '发送', exact: true })
+  await page.getByLabel('会话消息输入').fill('合成发送测试')
+  await sendButton.click()
+  await page.getByText('合成发送测试', { exact: true }).waitFor()
+  assert.equal(commandWrites.length, 1)
+  assert.equal(commandWrites[0].body.expectedTurnId, null)
+  await page.getByRole('button', { name: '■ 停止', exact: true }).waitFor()
+  await assertPresence('项目 A', 'running', 'rgb(255, 211, 92)', 'rgb(202, 147, 0)')
+  await page.getByLabel('已运行时长', { exact: true }).waitFor()
+  assert.match(await page.getByLabel('已运行时长', { exact: true }).innerText(), /^3m \d+s$/)
+  const originalViewport = page.viewportSize()
+  for (const width of [1280, 1600, 390]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.waitForFunction(() => {
+      const indicator = document.querySelector('.working .processing-dot')?.getBoundingClientRect()
+      const transcript = document.querySelector('.transcript-content')?.getBoundingClientRect()
+      return !!indicator?.width && !!transcript?.width && Math.abs(indicator.left - transcript.left) < 1
+    })
+  }
+  await page.setViewportSize(originalViewport)
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: '■ 停止', exact: true }).click()
+  await page.getByRole('button', { name: '■ 停止', exact: true }).waitFor({ state: 'detached' })
+  assert.equal(commandWrites.length, 2)
+  assert.equal(commandWrites[1].body.expectedTurnId, 'fixture-active')
+  controls.loseNext = true
+  await page.getByLabel('会话消息输入').fill('合成未知结果')
+  await sendButton.click()
+  await page.getByRole('button', { name: '核对操作', exact: true }).waitFor()
+  assert.equal(commandWrites.length, 3)
+  assert.ok(await sendButton.isDisabled())
+  await page.getByRole('button', { name: '核对操作', exact: true }).click()
+  assert.equal(commandWrites.length, 3)
+  commandRecords.at(-1).state = 'confirmed'
+  await page.getByRole('button', { name: '核对操作', exact: true }).waitFor({ state: 'detached' })
+  assert.equal(commandWrites.length, 3)
+  assert.equal(await page.getByText('合成发送测试', { exact: true }).count(), 1)
+  controls.rejectNext = true
+  await page.getByLabel('会话消息输入').fill('合成拒绝恢复草稿')
+  const denied = page.waitForResponse(
+    (response) => new URL(response.url()).pathname.endsWith('/messages') && response.status() === 409,
+  )
+  await sendButton.click()
+  await denied
+  await page.waitForFunction(
+    () => document.querySelector('textarea[aria-label="会话消息输入"]').value === '合成拒绝恢复草稿',
+  )
+  assert.equal(commandWrites.length, 4)
+  assert.equal(await page.getByText('合成拒绝恢复草稿', { exact: true }).count(), 0)
+  assert.equal(await page.locator('.composer .queue-button').count(), 0)
+  await page.getByRole('button', { name: '当前会话更多操作', exact: true }).click()
+  await menu.getByRole('button', { name: '快捷动作', exact: true }).click()
+  await shortcuts.getByLabel('筛选快捷动作').fill('队列')
+  await shortcuts.getByText('无匹配的可用内置动作。').waitFor()
+  await shortcuts.getByRole('button', { name: '关闭快捷动作', exact: true }).click()
+  assert.equal(queueWrites.length, 0)
+  assert.ok(!reads.some((path) => /\/queue(?:\/[^/]+)?$/.test(path)))
+  assert.equal(controls.queueItems.length, 1, 'The existing native queue must remain untouched')
+  const picker = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: '添加图片', exact: true }).click()
+  await (
+    await picker
+  ).setFiles({
+    name: 'fixture.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/6X5xMsAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  })
+  await page.getByRole('button', { name: '预览图片 1', exact: true }).waitFor()
+  await page.locator('.attachment-preview').getByRole('button', { name: '移除', exact: true }).click()
+  await page.getByRole('button', { name: '预览图片 1', exact: true }).waitFor({ state: 'detached' })
+  await assertClipboardImageDraft(page)
+  assert.equal(commandWrites.length, 4, 'Pasting images must not send')
+  await page.getByLabel('会话消息输入').fill('合成图片发送')
+  const sentImage = page.waitForResponse(
+    (response) => new URL(response.url()).pathname.endsWith('/messages') && response.status() === 200,
+  )
+  await sendButton.click()
+  await sentImage
+  await page.getByRole('button', { name: '预览图片 1', exact: true }).waitFor({ state: 'detached' })
+  assert.equal(commandWrites.at(-1).body.text, '合成图片发送')
+  assert.equal(commandWrites.at(-1).body.images.length, 1)
+  assert.ok(commandWrites.at(-1).body.images[0].startsWith('data:image/png;base64,'))
+  controls.loseNext = true
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: '■ 停止', exact: true }).click()
+  await page.getByRole('button', { name: '核对操作', exact: true }).waitFor()
+  const unknown = commandRecords.at(-1)
+  assert.equal(unknown.state, 'unknown')
+  const sentCount = commandWrites.length
+  assert.equal(await page.getByRole('button', { name: '会话操作记录', exact: true }).count(), 0)
+  await page.getByRole('button', { name: '当前会话更多操作', exact: true }).click()
+  await menu.getByRole('button', { name: '查看操作记录', exact: true }).click()
+  const records = page.getByRole('dialog', { name: '会话操作记录' })
+  const unknownRecord = records.locator('.operation-history-item').filter({ hasText: unknown.operationId })
+  await unknownRecord.getByText('结果未知', { exact: true }).waitFor()
+  page.once('dialog', (dialog) => dialog.accept())
+  await unknownRecord.getByRole('button', { name: '已在原终端核对', exact: true }).click()
+  await unknownRecord.getByText('结果未知 · 已人工核对', { exact: true }).waitFor()
+  assert.equal(unknown.state, 'unknown')
+  assert.equal(unknown.reviewed, true)
+  assert.equal(commandWrites.length, sentCount)
+  await records.getByRole('button', { name: '关闭操作记录', exact: true }).click()
+  await page.getByRole('button', { name: '核对操作', exact: true }).waitFor({ state: 'detached' })
+  await page.getByLabel('会话消息输入').fill('保留原草稿')
+  await page.getByRole('button', { name: '常用提示词', exact: true }).click()
+  const templateSent = page.waitForResponse(
+    (response) => new URL(response.url()).pathname.endsWith('/messages') && response.status() === 200,
+  )
+  await promptDialog.getByRole('button', { name: '账号收藏', exact: true }).click()
+  await templateSent
+  assert.equal(commandWrites.at(-1).body.text, '账号收藏')
+  assert.equal(await page.getByLabel('会话消息输入').inputValue(), '保留原草稿')
+  assert.equal(commandWrites.at(-1).body.images, undefined)
+}

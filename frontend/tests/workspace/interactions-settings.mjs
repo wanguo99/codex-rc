@@ -1,0 +1,200 @@
+import assert from 'node:assert/strict'
+
+export async function runInteractionsSettings(context) {
+  const {
+    updateAttention,
+    page,
+    reads,
+    versions,
+    publish,
+    interactionWrites,
+    b,
+    a,
+    windowWrites,
+    sessionRow,
+    status,
+    settingsWrites,
+    controls,
+  } = context
+  // A’s editor stays focused while the independently indexed B request arrives.
+  updateAttention(false)
+  const banner = page.getByRole('region', { name: '待处理交互', exact: true })
+  await banner.waitFor({ state: 'detached' })
+  const activeEditor = page.getByLabel('会话消息输入')
+  await activeEditor.fill('跨会话草稿')
+  await activeEditor.focus()
+  updateAttention(true, 'cross-session-request')
+  const accept = banner.getByRole('button', { name: '同意本次', exact: true })
+  await accept.waitFor()
+  assert.equal(await activeEditor.evaluate((node) => node === document.activeElement), true)
+  assert.equal(
+    await banner.locator('.request-card').count(),
+    0,
+    'Collapsed banners must not mount approval forms',
+  )
+  const detailReads = () => reads.filter((path) => path.endsWith('/interactions')).length
+  const beforeBurst = detailReads()
+  // Simulate unrelated transcript revisions while the same request remains pending.
+  for (let i = 0; i < 12; i++) {
+    versions.west.revision++
+    publish()
+    await page.waitForTimeout(100)
+  }
+  await page.waitForTimeout(350)
+  assert.ok(detailReads() - beforeBurst <= 2, 'Revision burst must not repeatedly reload the same approval')
+  await banner
+    .locator('.interaction-banner-main')
+    .getByText(/项目 B/)
+    .waitFor()
+  await accept.click()
+  await banner.waitFor({ state: 'detached' })
+  assert.equal(interactionWrites.length, 1)
+  assert.equal(interactionWrites[0].id, b.id)
+  assert.equal(await activeEditor.inputValue(), '跨会话草稿')
+  updateAttention(true, 'terminal-first-request')
+  await accept.waitFor()
+  const terminalFirstButton = await accept.elementHandle()
+  // Upstream resolves before the old visible option is clicked. No write may follow.
+  updateAttention(false, 'terminal-first-request', false)
+  await terminalFirstButton.evaluate((node) => node.click())
+  await banner.waitFor({ state: 'detached' })
+  assert.equal(interactionWrites.length, 1)
+  assert.equal(await activeEditor.inputValue(), '跨会话草稿')
+  {
+    updateAttention(true, 'reused-request')
+    await accept.waitFor()
+    const oldButton = await accept.elementHandle()
+    versions.west.epoch = 'west-next-epoch'
+    updateAttention(true, 'reused-request')
+    await oldButton.waitForElementState('hidden')
+    await oldButton.evaluate((node) => node.click())
+    assert.equal(interactionWrites.length, 1)
+    await accept.waitFor()
+    await accept.click()
+    await banner.waitFor({ state: 'detached' })
+    assert.equal(interactionWrites.length, 2)
+    assert.equal(interactionWrites.at(-1).body.connectionEpoch, 'west-next-epoch')
+    assert.equal(await activeEditor.inputValue(), '跨会话草稿')
+  }
+  controls.questionMode = true
+  updateAttention(true, 'question-fixture')
+  await banner.getByRole('button', { name: '继续测试', exact: true }).click()
+  await banner.waitFor({ state: 'detached' })
+  assert.deepEqual(interactionWrites.at(-1).body.answers, { q1: ['继续测试'] })
+  assert.equal(await activeEditor.inputValue(), '跨会话草稿')
+  const requestKey = 'shared-window-key'
+  controls.windowFixtures = {
+    east: [
+      {
+        key: requestKey,
+        method: 'item/tool/requestUserInput',
+        title: '东区独立问答',
+        reason: '',
+        submitted: false,
+        options: [],
+        questions: [{ id: 'shared-q', header: '说明', question: '填写东区说明', isOther: true }],
+      },
+    ],
+    west: [
+      {
+        key: requestKey,
+        method: 'item/commandExecution/requestApproval',
+        title: '西区独立审批',
+        reason: '',
+        submitted: false,
+        options: ['accept', 'decline'],
+      },
+    ],
+  }
+  a.needsAttention = b.needsAttention = true
+  a.pendingKeys = b.pendingKeys = [requestKey]
+  a.pendingCount = b.pendingCount = 1
+  await activeEditor.focus()
+  versions.east.revision++
+  versions.west.revision++
+  publish()
+  const eastWindow = page.getByRole('region', { name: '东区独立问答 · 项目 A · east', exact: true })
+  const westWindow = page.getByRole('region', { name: '西区独立审批 · 项目 B · west', exact: true })
+  const draft = eastWindow.getByRole('textbox', { name: '说明：其他操作或答案' })
+  await draft.waitFor({ state: 'visible' })
+  await westWindow.getByRole('button', { name: '允许本次', exact: true }).waitFor()
+  assert.equal(await activeEditor.evaluate((node) => node === document.activeElement), true)
+  assert.equal(windowWrites.length, 0)
+  await draft.fill('东区待处理草稿')
+  await eastWindow.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
+  await eastWindow.waitFor({ state: 'detached' })
+  await sessionRow('项目 A').locator('.red-dot.big').waitFor()
+  await page.getByRole('button', { name: '快捷处理 项目 A', exact: true }).click()
+  assert.equal(await draft.inputValue(), '东区待处理草稿')
+  controls.incompletePending = true
+  versions.east.revision++
+  versions.west.revision++
+  publish()
+  await eastWindow.getByText('连接恢复后将重新核对请求。').waitFor()
+  assert.ok(await draft.isDisabled())
+  assert.equal(await draft.inputValue(), '东区待处理草稿')
+  controls.incompletePending = false
+  versions.east.revision++
+  versions.west.revision++
+  publish()
+  await eastWindow.getByRole('button', { name: '提交答案', exact: true }).waitFor()
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 690 })
+    await page.waitForFunction((expectedWidth) => {
+      const stack = document.querySelector('.interaction-window-stack')?.getBoundingClientRect()
+      const input = document.querySelector('.composer textarea')?.getBoundingClientRect()
+      return (
+        stack && input && stack.left >= 0 && stack.right <= expectedWidth + 1 && stack.bottom <= input.top + 1
+      )
+    }, width)
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await westWindow.getByRole('button', { name: '允许本次', exact: true }).click()
+  await page.getByText('西区独立审批', { exact: true }).waitFor({ state: 'detached' })
+  assert.equal(windowWrites.length, 1)
+  assert.equal(windowWrites[0].target, 'west')
+  assert.equal(windowWrites[0].key, requestKey)
+  const remaining = page.locator('.interaction-window-stack .request-card')
+  await remaining.getByText('东区独立问答').waitFor()
+  assert.equal(await remaining.getByLabel('说明：其他操作或答案').inputValue(), '东区待处理草稿')
+  controls.windowFixtures.east = []
+  a.needsAttention = b.needsAttention = false
+  a.pendingKeys = b.pendingKeys = []
+  a.pendingCount = b.pendingCount = 0
+  versions.east.revision++
+  versions.west.revision++
+  publish()
+  await remaining.waitFor({ state: 'detached' })
+  assert.equal(windowWrites.length, 1)
+  controls.windowFixtures = null
+  await status.getByRole('button', { name: '模型与权限', exact: true }).click()
+  const settings = page.getByRole('dialog', { name: '模型与权限设置', exact: true })
+  await settings.waitFor()
+  await settings.locator('select').first().selectOption('fixture-next')
+  await settings.getByRole('switch', { name: 'Fast', exact: true }).click()
+  assert.equal(settingsWrites.length, 0)
+  await settings.getByRole('button', { name: '应用模型', exact: true }).click()
+  await settings.waitFor({ state: 'detached' })
+  assert.equal(settingsWrites.length, 1)
+  assert.equal(settingsWrites[0].model, 'fixture-next')
+  assert.equal(settingsWrites[0].effort, 'high')
+  assert.equal(settingsWrites[0].serviceTier, 'fast')
+  await status.getByText('fixture-next', { exact: false }).waitFor()
+  await status.getByRole('button', { name: '模型与权限', exact: true }).click()
+  const permissions = settings.getByLabel('后续轮次权限模式')
+  await permissions.locator('option[value="restricted-fixture"]').waitFor({ state: 'attached' })
+  assert.ok(await permissions.locator('option[value="restricted-fixture"]').isDisabled())
+  await permissions.selectOption('fixture-narrow')
+  assert.equal(settingsWrites.length, 1)
+  await settings.getByRole('button', { name: '应用权限模式', exact: true }).click()
+  await settings.waitFor({ state: 'detached' })
+  assert.equal(settingsWrites.length, 2)
+  assert.equal(settingsWrites[1].permissions, 'fixture-narrow')
+  assert.equal(await activeEditor.inputValue(), '跨会话草稿')
+  {
+    controls.westUnavailable = controls.omitWestPage = false
+    versions.west.revision++
+    publish()
+    await page.locator('.thread-entry .thread-row').filter({ hasText: '项目 B' }).waitFor()
+  }
+}

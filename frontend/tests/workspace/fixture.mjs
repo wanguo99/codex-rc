@@ -1,0 +1,1623 @@
+import { engine, launchFixtureBrowser } from '../fixture-browser.mjs'
+import assert from 'node:assert/strict'
+import { sessionFilter } from '../session-filter.mjs'
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { resolve } from 'node:path'
+
+export async function withWorkspaceFixture(run) {
+  const root = fileURLToPath(new URL('../../dist/', import.meta.url))
+  const server = createServer(async (req, res) => {
+    const path = new URL(req.url, 'http://localhost').pathname
+    const file = resolve(root, path === '/' || path === '/central/' ? 'index.html' : path.slice(1))
+    if (!file.startsWith(root)) return res.writeHead(404).end()
+    try {
+      const bytes = await readFile(file)
+      res.setHeader(
+        'Content-Type',
+        file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html',
+      )
+      res.end(bytes)
+    } catch {
+      res.writeHead(404).end()
+    }
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const origin = 'http://127.0.0.1:' + server.address().port
+
+  let browser
+  try {
+    browser = await launchFixtureBrowser()
+    const mode = 'central'
+    const page = await browser.newPage({
+      serviceWorkers: 'block',
+      ...(engine === 'chromium' ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}),
+      viewport: { width: 1280, height: 800 },
+      colorScheme: 'light',
+    })
+    const legacyOperation = '00000000-0000-4000-8000-000000000078'
+    await page.addInitScript(
+      ({ mode, legacyOperation }) => {
+        localStorage.setItem(
+          'codex-rc.appearance.v1',
+          JSON.stringify({ theme: 'light', themePaletteVersion: 2, width: 372 }),
+        )
+      },
+      { mode, legacyOperation },
+    )
+    let authenticated = false
+    let expireOnRead = ''
+    let interruptRead = false
+    let denyTranscript = false
+    let mustChangePassword = true
+    let omitWestPage = false
+    let westUnavailable = false
+    let secondAccount = false
+    let enrolledTarget
+    let enrolledWindows
+    let recentCentralIdentity = false
+    let centralUserCreated = false
+    let newUserRole = 'user'
+    let roleRequests = 0
+    let rejectRoleChange = false
+    let newAdminCreated = false
+    let newAdminEnabled = true
+    let newAdminDeparted = false
+    let newAdminReset = false
+    let departed = false
+    let temporaryPassword = false
+    let pendingTicket
+    let pendingOpenInvitation
+    const openCode = 'synthetic-open-invitation-code-000000000001'
+    const ticketCode = 'synthetic-onboarding-code-000000000001'
+    const recoveryCode = 'synthetic-personal-recovery-00000000001'
+    const adminRecoveryCode = 'synthetic-admin-recovery-code-00000000001'
+    let recoveryMethod = null
+    const enrollmentAttempts = []
+    const environmentWrites = []
+    const savedPasswordRevision = '00000000-0000-4000-8000-000000000051'
+    const binding = { linuxUser: 'fixture-user', address: '192.0.2.42', port: 22, hostFingerprint: 'fixture' }
+    const promptLibraries = [
+      { revision: 0, items: ['账号收藏'] },
+      { revision: 0, items: ['另一账号收藏'] },
+    ]
+    const api = '/api/v2'
+    const writes = []
+    const scanWrites = []
+    const liveSockets = new Set()
+    let mostSockets = 0
+    const preferenceWrites = []
+    let conflict = false
+    const commandRecords = [
+      {
+        threadId: 'legacy-only',
+        operationId: legacyOperation,
+        state: 'unknown',
+        targetId: 'east',
+        action: 'message',
+        reviewed: false,
+      },
+    ]
+    const lifecycleWrites = []
+    const created = []
+    let loseCreation = false
+    let pendingCreation
+    let loseNext = false
+    let rejectNext = false
+    const echoed = []
+    const commandWrites = []
+    const interactionWrites = []
+    const settingsWrites = []
+    let questionMode = false
+    let finishedTiming = false
+    let windowFixtures = null
+    let incompletePending = false
+    const windowWrites = []
+    const queueWrites = []
+    let queueVersion = 1
+    let queueItems = [{ id: 'queue-first', text: '合成原生队列', editable: true, truncated: false }]
+    const queueSnapshot = () => queueVersion.toString(16).padStart(32, '0')
+    const preferences = Object.fromEntries(
+      ['east', 'west'].map((target) => [
+        target,
+        {
+          scope: target === 'west' ? 'b'.repeat(64) : 'a'.repeat(64),
+          revision: 0,
+          writable: true,
+          data: { pins: [], hidden: [], manualOrder: [], seen: {}, tags: [], tagAssignments: {} },
+        },
+      ]),
+    )
+    const reads = []
+    const row = (id, title, needsAttention = false) => ({
+      id,
+      title,
+      cwd: '/fixture/project',
+      source: 'cli',
+      model: null,
+      updatedAt: 10,
+      status: 'idle',
+      flags: [],
+      pendingCount: needsAttention ? 1 : 0,
+      pendingKeys: needsAttention ? ['same-request'] : [],
+      needsAttention,
+      blockingAttention: needsAttention,
+      pendingUncertain: false,
+      attached: true,
+      attachNote: '',
+      canSend: true,
+      activeTurnId: null,
+    })
+    const a = row('shared', '项目 A')
+    a.lastInputAt = 30
+    a.model = 'fixture-model'
+    a.contextRemainingPercent = 64
+    a.permissionProfile = 'fixture-profile'
+    const a2 = { ...row('auxiliary-id', '辅助项目'), lastInputAt: 10 }
+    const b = row('shared', '项目 B', true)
+    const older = {
+      ...row('older-id', '历史项目'),
+      cwd: '/fixture/archive',
+      status: 'notLoaded',
+      attached: false,
+    }
+    const state = {
+      connected: true,
+      revision: 1,
+      epoch: 'local-epoch',
+      restricted: false,
+      threads: [a, b, a2],
+    }
+    const targets = ['east', 'west'].map((id) => ({
+      id,
+      label: id,
+      kind: 'ssh',
+      status: 'unconfigured',
+      role: 'owner',
+      manageable: true,
+      connectionState: 'online',
+    }))
+    const versions = {
+      east: { epoch: 'east-epoch', revision: 1 },
+      west: { epoch: 'west-epoch', revision: 1 },
+    }
+    const epochOf = (target) => (target === 'local' ? state.epoch : versions[target].epoch)
+    const generatedRows = (target, archived = false) =>
+      created
+        .filter((item) => item.target === target && !!item.archived === archived)
+        .map((item) => item.thread)
+    const surfaceCreated = ({ target, thread, record }) => {
+      record.state = 'confirmed'
+      record.threadId = record.resourceId = thread.id
+      created.push({ target, thread })
+      versions[target].revision++
+    }
+    let eventSocket
+    let liveSelection = null
+    function publish() {
+      eventSocket?.send(JSON.stringify({ type: 'targets.changed', targets: versions }))
+    }
+    function updateAttention(active, key = 'same-request', notify = true) {
+      b.needsAttention = active
+      b.blockingAttention = active
+      b.pendingCount = active ? 1 : 0
+      b.pendingKeys = active ? [key] : []
+      state.revision++
+      versions.west.revision++
+      if (notify) publish()
+    }
+    await page.routeWebSocket('**' + api + '/events', (socket) => {
+      eventSocket = socket
+      liveSockets.add(socket)
+      mostSockets = Math.max(mostSockets, liveSockets.size)
+      socket.onClose(() => liveSockets.delete(socket))
+      socket.onMessage((raw) => {
+        const value = JSON.parse(raw)
+        assert.equal(value.type, 'transcript.subscribe')
+        liveSelection = value
+      })
+      publish()
+    })
+    await page.route('**/api/**', async (route) => {
+      const req = route.request(),
+        url = new URL(req.url()),
+        path = url.pathname
+      if (req.method() !== 'GET' && !path.endsWith('/scan')) writes.push(path)
+      else reads.push(path)
+      if (req.method() === 'GET' && path === expireOnRead) {
+        expireOnRead = ''
+        authenticated = false
+        await route.fulfill({ status: 401, json: { detail: 'Fixture device expired' } })
+        return
+      }
+      if (interruptRead && path === api + '/targets') {
+        await route.fulfill({ status: 502, body: 'Synthetic gateway interruption' })
+        return
+      }
+      if (
+        denyTranscript &&
+        req.method() === 'GET' &&
+        path === api + '/targets/west/threads/shared/transcript'
+      ) {
+        await route.fulfill({ status: 403, json: { detail: 'Fixture thread authorization removed' } })
+        return
+      }
+      let json
+      if (path === '/api/deployment') json = { mode, apiVersion: 2, stage: 'fixture' }
+      else if (path === api + '/auth/session') {
+        if (new URL(req.url()).searchParams.get('capabilities') === 'tab-sessions') {
+          return route.fulfill({ json: { authenticated: false, tabSessions: false } })
+        }
+        json = {
+          authenticated,
+          accountTickets: true,
+          accountRecovery: true,
+          publicRegistration: true,
+          canOffboard: secondAccount,
+          ...(authenticated
+            ? {
+                deviceId: secondAccount ? 'other-device' : 'fixture-device',
+                mustChangePassword,
+                user: {
+                  id: secondAccount ? 'other-user' : 'fixture-user',
+                  username: 'fixture',
+                  platformRole: secondAccount ? 'admin' : 'user',
+                },
+                workspace: {
+                  id: secondAccount ? 'other-workspace' : 'fixture-workspace',
+                  label: 'Fixture',
+                },
+              }
+            : {}),
+        }
+      } else if (path === api + '/auth/login' && req.method() === 'POST') {
+        assert.deepEqual(req.postDataJSON(), {
+          username: 'fixture',
+          password: 'synthetic-fixture',
+          remember: true,
+        })
+        authenticated = true
+        json = { authenticated: true }
+      } else if (path === api + '/auth/password' && req.method() === 'POST') {
+        assert.deepEqual(req.postDataJSON(), {
+          currentPassword: 'synthetic-fixture',
+          newPassword: 'synthetic-replacement',
+          remember: false,
+        })
+        assert.ok(authenticated && mustChangePassword)
+        mustChangePassword = false
+        json = { authenticated: true }
+      } else if (path === api + '/auth/logout' && req.method() === 'POST') {
+        authenticated = false
+        json = { authenticated: false }
+      } else if (path === api + '/auth/account-tickets/consume') {
+        const body = req.postDataJSON()
+        if (body.purpose === 'recovery') {
+          assert.deepEqual(body, {
+            purpose: 'recovery',
+            username: 'fixture-public',
+            code: adminRecoveryCode,
+            password: 'synthetic-admin-recovered-password',
+          })
+        } else
+          assert.deepEqual(body, {
+            purpose: 'invite',
+            username: body.code === openCode ? 'fixture-open-user' : 'fixture-invited',
+            code: body.code === openCode ? openCode : ticketCode,
+            password: 'synthetic-user-password',
+          })
+        json = { accepted: true }
+      } else if (path === api + '/auth/register') {
+        assert.deepEqual(req.postDataJSON(), {
+          username: 'fixture-public',
+          password: 'synthetic-public-password',
+        })
+        json = { method: 'code', code: recoveryCode }
+      } else if (path === api + '/auth/recover') {
+        assert.deepEqual(req.postDataJSON(), {
+          username: 'fixture-public',
+          password: 'synthetic-reset-password',
+          code: recoveryCode,
+          question: 'imaginary-place',
+          answer: 'synthetic memorable answer for testing',
+        })
+        json = { accepted: true }
+      } else if (!authenticated) {
+        await route.fulfill({ status: 401, json: { detail: 'Not authenticated' } })
+        return
+      } else if (mustChangePassword) {
+        await route.fulfill({ status: 403, json: { detail: 'Change password first' } })
+        return
+      } else if (path.endsWith('/scan') && req.method() === 'POST') {
+        assert.deepEqual(req.postDataJSON(), {})
+        scanWrites.push(path)
+        const target = path.split('/')[4]
+        json = {
+          total: 2,
+          added: 0,
+          removed: 0,
+          unreadable: 0,
+          ...{ targetId: target, epoch: versions[target].epoch },
+        }
+      } else if (secondAccount && path === api + '/auth/confirm') {
+        assert.deepEqual(req.postDataJSON(), { password: 'synthetic-fixture' })
+        recentCentralIdentity = true
+        json = { confirmed: true }
+      } else if (secondAccount && path === api + '/enrollment-policy') {
+        json = {
+          selfService: true,
+          canRememberPassword: true,
+          directOnly: true,
+          windowsAvailable: true,
+        }
+      } else if (
+        secondAccount &&
+        ['/approved-bindings', '/environment-requests'].some((suffix) => path === api + suffix)
+      ) {
+        assert.equal(req.method(), 'GET')
+        json = { items: [] }
+      } else if (secondAccount && path === api + '/enroll-ssh') {
+        const body = req.postDataJSON()
+        enrollmentAttempts.push(body)
+        assert.deepEqual(
+          [body.address, body.linuxUser, body.credential.password, body.credential.remember],
+          ['192.0.2.42', 'fixture-user', 'synthetic-ssh-secret', true],
+        )
+        if (!recentCentralIdentity) {
+          await route.fulfill({
+            status: 403,
+            json: { code: 'RECENT_AUTH_REQUIRED', detail: 'Confirm identity' },
+          })
+          return
+        }
+        enrolledTarget = {
+          id: 'explicit-environment',
+          label: '授权环境夹具',
+          kind: 'ssh',
+          status: 'unconfigured',
+          role: 'owner',
+          manageable: true,
+          connectionState: 'online',
+        }
+        json = { targetId: enrolledTarget.id, state: 'online', epoch: 'initial-epoch' }
+      } else if (secondAccount && path === api + '/enroll-windows-ssh') {
+        const body = req.postDataJSON()
+        assert.deepEqual(Object.keys(body).sort(), ['address', 'credential', 'label', 'port', 'windowsUser'])
+        assert.deepEqual(
+          [body.windowsUser, body.address, body.credential.password],
+          ['WindowsFixture', '192.0.2.79', 'synthetic-windows-secret'],
+        )
+        assert.equal(body.credential.remember, false)
+        enrolledWindows = {
+          id: 'windows-fixture',
+          label: 'Windows 夹具',
+          kind: 'ssh',
+          status: 'unconfigured',
+          role: 'owner',
+          manageable: true,
+          connectionState: 'online',
+        }
+        json = { targetId: enrolledWindows.id, state: 'online' }
+      } else if (secondAccount && path === api + '/targets/windows-fixture/status') {
+        json = {
+          targetId: enrolledWindows.id,
+          state: 'online',
+          binding: { ...binding, sshPlatform: 'windows' },
+        }
+      } else if (secondAccount && path === api + '/targets/windows-fixture/credentials') {
+        json = { candidate: null, active: null, canRememberPassword: true }
+      } else if (secondAccount && path.startsWith(api + '/targets/explicit-environment/')) {
+        assert.ok(enrolledTarget)
+        if (path.endsWith('/credentials')) {
+          json = {
+            candidate: null,
+            active: null,
+            canRememberPassword: true,
+            savedPassword: { revision: savedPasswordRevision, updatedAt: 1 },
+          }
+        } else if (path.endsWith('/status')) {
+          json = { targetId: enrolledTarget.id, state: enrolledTarget.connectionState, binding }
+        } else if (path.endsWith('/disconnect')) {
+          environmentWrites.push('disconnect')
+          enrolledTarget.connectionState = 'offline'
+          json = { targetId: enrolledTarget.id, state: 'offline', binding }
+        } else if (path.endsWith('/connect')) {
+          const body = req.postDataJSON()
+          assert.deepEqual(Object.keys(body).sort(), ['method', 'operationId', 'revision'])
+          assert.equal(body.method, 'saved_password')
+          assert.equal(body.revision, savedPasswordRevision)
+          environmentWrites.push('connect')
+          enrolledTarget.connectionState = 'online'
+          json = { targetId: enrolledTarget.id, state: 'online', binding }
+        } else {
+          json = {
+            targetId: enrolledTarget.id,
+            epoch: 'reconnected-epoch',
+            revision: 1,
+            items: [],
+            complete: true,
+          }
+        }
+      } else if (secondAccount && path === api + '/devices') {
+        json = {
+          currentDeviceId: 'other-device',
+          items: [{ id: 'other-device', active: true, createdAt: 1 }],
+        }
+      } else if (secondAccount && path === api + '/admin/open-invitations') {
+        if (req.method() === 'POST') {
+          assert.deepEqual(req.postDataJSON(), { expiresInSeconds: 3600 })
+          pendingOpenInvitation = { id: 'fixture-open-ticket', expiresAt: 2e9 }
+          json = { ...pendingOpenInvitation, code: openCode }
+        } else json = { items: pendingOpenInvitation ? [pendingOpenInvitation] : [] }
+      } else if (
+        secondAccount &&
+        path === api + '/admin/account-tickets/fixture-open-ticket' &&
+        req.method() === 'DELETE'
+      ) {
+        pendingOpenInvitation = undefined
+        json = { accepted: true }
+      } else if (secondAccount && path === api + '/admin/account-tickets') {
+        if (req.method() === 'POST') {
+          assert.deepEqual(req.postDataJSON(), {
+            purpose: 'invite',
+            username: 'fixture-invited',
+            expiresInSeconds: 3600,
+          })
+          pendingTicket = {
+            id: 'fixture-ticket',
+            purpose: 'invite',
+            username: 'fixture-invited',
+            expiresAt: 2e9,
+          }
+          json = { ...pendingTicket, code: ticketCode }
+        } else json = { items: pendingTicket ? [pendingTicket] : [] }
+      } else if (path === api + '/auth/recovery-settings') {
+        if (req.method() === 'POST') {
+          assert.deepEqual(req.postDataJSON(), {
+            method: 'both',
+            question: 'imaginary-place',
+            answer: 'synthetic memorable answer for testing',
+          })
+          recoveryMethod = { method: 'both', question: 'imaginary-place' }
+          json = { ...recoveryMethod, code: recoveryCode }
+        } else json = recoveryMethod ?? { method: null, question: null }
+      } else if (secondAccount && path === api + '/admin/users/new-admin' && req.method() === 'PATCH') {
+        newAdminEnabled = req.postDataJSON().enabled
+        json = {
+          id: 'new-admin',
+          username: 'new-admin-fixture',
+          platformRole: 'admin',
+          enabled: newAdminEnabled,
+          mustChangePassword: true,
+          createdAt: 1,
+        }
+      } else if (secondAccount && path === api + '/admin/users/new-admin/temporary-password') {
+        assert.deepEqual(req.postDataJSON(), { password: 'synthetic-admin-temporary-password' })
+        newAdminReset = true
+        json = { accepted: true }
+      } else if (secondAccount && path === api + '/admin/users/new-admin/offboard') {
+        newAdminDeparted = true
+        newAdminEnabled = false
+        json = {
+          id: 'new-admin',
+          username: 'new-admin-fixture',
+          platformRole: 'user',
+          enabled: false,
+          departed: true,
+          createdAt: 1,
+        }
+      } else if (secondAccount && path === api + '/admin/users/new-user/temporary-password') {
+        assert.deepEqual(req.postDataJSON(), { password: 'synthetic-temporary-password' })
+        temporaryPassword = true
+        json = { accepted: true }
+      } else if (
+        secondAccount &&
+        path === api + '/admin/account-tickets/fixture-ticket' &&
+        req.method() === 'DELETE'
+      ) {
+        pendingTicket = undefined
+        json = { accepted: true }
+      } else if (
+        secondAccount &&
+        path === api + '/admin/users/new-user/offboard' &&
+        req.method() === 'POST'
+      ) {
+        departed = true
+        json = { id: 'new-user', username: 'new-fixture', platformRole: 'user', enabled: false, departed }
+      } else if (secondAccount && path === api + '/admin/users/new-user/role') {
+        assert.equal(req.method(), 'PATCH')
+        roleRequests++
+        if (rejectRoleChange) {
+          rejectRoleChange = false
+          await route.fulfill({ status: 409, json: { detail: '角色变更未完成。' } })
+          return
+        }
+        newUserRole = req.postDataJSON().platformRole
+        assert.ok(['user', 'admin'].includes(newUserRole))
+        json = {
+          id: 'new-user',
+          username: 'new-fixture',
+          platformRole: newUserRole,
+          enabled: true,
+          createdAt: 1,
+        }
+      } else if (secondAccount && path === api + '/admin/users') {
+        if (req.method() === 'POST') {
+          const body = req.postDataJSON()
+          if (body.username === 'new-admin-fixture') {
+            assert.deepEqual(body, {
+              username: 'new-admin-fixture',
+              password: 'synthetic-admin-user',
+              platformRole: 'admin',
+            })
+            newAdminCreated = true
+            json = {
+              id: 'new-admin',
+              username: body.username,
+              platformRole: 'admin',
+              enabled: true,
+              mustChangePassword: true,
+              createdAt: 1,
+            }
+          } else {
+            assert.deepEqual(body, {
+              username: 'new-fixture',
+              password: 'synthetic-new-user',
+              platformRole: 'user',
+            })
+            centralUserCreated = true
+            json = {
+              id: 'new-user',
+              username: body.username,
+              platformRole: 'user',
+              enabled: true,
+              createdAt: 1,
+            }
+          }
+        } else
+          json = {
+            items: [
+              { id: 'other-user', username: 'fixture', platformRole: 'admin', enabled: true, createdAt: 1 },
+              ...(centralUserCreated
+                ? [
+                    {
+                      id: 'new-user',
+                      username: 'new-fixture',
+                      platformRole: newUserRole,
+                      enabled: !departed,
+                      mustChangePassword: temporaryPassword,
+                      departed,
+                      createdAt: 1,
+                    },
+                  ]
+                : []),
+              ...(newAdminCreated
+                ? [
+                    {
+                      id: 'new-admin',
+                      username: 'new-admin-fixture',
+                      platformRole: newAdminDeparted ? 'user' : 'admin',
+                      enabled: newAdminEnabled,
+                      departed: newAdminDeparted,
+                      mustChangePassword: true,
+                      createdAt: 1,
+                    },
+                  ]
+                : []),
+            ],
+          }
+      } else if (path === api + '/push') {
+        assert.equal(req.method(), 'GET')
+        json = {
+          available: false,
+          publicKey: null,
+          mutedThreads: [],
+          paused: false,
+          subscribed: false,
+        }
+      } else if (path === api + '/workspaces') {
+        json = {
+          items: [{ id: 'allowed-dir', name: 'local-project', cwd: '/fixture/local-project' }],
+          complete: true,
+        }
+      } else if (path.endsWith('/directories')) {
+        const target = path.split('/')[4]
+        const cursor = url.searchParams.get('cursor')
+        if (cursor) assert.equal(cursor, target + '-next')
+        json = {
+          targetId: target,
+          epoch: epochOf(target),
+          paths: [cursor ? '/fixture/' + target + '-page-two' : '/fixture/' + target + '-project'],
+          nextCursor: cursor ? null : target + '-next',
+        }
+      } else if (path.endsWith('/status')) {
+        const target = path.split('/')[4]
+        json = {
+          targetId: target,
+          binding: { targetId: target, socketPath: '/fixture/runtime/remote socket.sock' },
+        }
+      } else if (path.endsWith('/batch') && req.method() === 'POST') {
+        const target = path.split('/')[4]
+        const body = req.postDataJSON()
+        assert.equal(target, 'west')
+        assert.equal(body.connectionEpoch, epochOf(target))
+        assert.equal(body.confirmed, true)
+        assert.equal(new Set(body.items.map((item) => item.operationId)).size, body.items.length)
+        lifecycleWrites.push({ path, body, action: body.action, target })
+        const items = body.items.map(({ threadId, operationId, archived }) => {
+          assert.ok(operationId)
+          assert.equal(archived, body.action === 'unarchive')
+          const item = created.find((entry) => entry.target === target && entry.thread.id === threadId)
+          assert.ok(item)
+          const operationState = threadId.split('-').at(-1)
+          const state = operationState === 'accepted' ? 'confirmed' : operationState
+          if (state === 'confirmed') {
+            if (body.action === 'delete') created.splice(created.indexOf(item), 1)
+            else item.archived = body.action === 'archive'
+          }
+          if (state !== 'skipped')
+            commandRecords.push({
+              threadId,
+              operationId,
+              state,
+              targetId: target,
+              action: body.action,
+              reviewed: false,
+            })
+          return { threadId, operationId, state }
+        })
+        versions.west.revision++
+        json = { targetId: target, epoch: epochOf(target), items }
+      } else if (
+        /\/threads\/(?:created-\d+|batch-[a-z]+|delete-blocked)(?:\/(rename|archive|unarchive))?$/.test(
+          path,
+        ) &&
+        req.method() !== 'GET'
+      ) {
+        const target = path.split('/')[4]
+        const id = path.split('/')[6]
+        const item = created.find((entry) => entry.target === target && entry.thread.id === id)
+        assert.ok(item)
+        const action =
+          req.method() === 'DELETE' ? 'delete' : req.method() === 'PATCH' ? 'rename' : path.split('/').at(-1)
+        const body = req.postDataJSON()
+        assert.equal(body.connectionEpoch, epochOf(target))
+        assert.ok(body.operationId)
+        lifecycleWrites.push({ path, body, action, target })
+        if (id === 'delete-blocked') {
+          assert.equal(action, 'delete')
+          assert.equal(body.confirmId, id)
+          const result = {
+            targetId: target,
+            threadId: id,
+            operationId: body.operationId,
+            action,
+            state: 'rejected',
+            reviewed: false,
+            deleteBlock: { reason: 'active_references', activeReferenceCount: 2 },
+          }
+          commandRecords.push(result)
+          await route.fulfill({ json: result })
+          return
+        }
+        if (id === 'batch-rejected') {
+          await route.fulfill({ status: 422, json: { detail: 'Fixture rejection' } })
+          return
+        }
+        if (id === 'batch-unknown') {
+          commandRecords.push({
+            threadId: id,
+            targetId: target,
+            operationId: body.operationId,
+            action,
+            state: 'unknown',
+            reviewed: false,
+          })
+          await route.fulfill({ status: 503, json: { detail: 'Fixture result lost' } })
+          return
+        }
+        assert.notEqual(id, 'batch-skipped')
+        if (action === 'rename') {
+          assert.equal(body.archived, false)
+          item.thread.title = body.name
+        } else if (action === 'delete') {
+          assert.equal(body.confirmId, id)
+          assert.equal(body.archived, false)
+          created.splice(created.indexOf(item), 1)
+          preferences[target].data.pins = preferences[target].data.pins.filter((pin) => pin !== id)
+          preferences[target].revision++
+        } else item.archived = action === 'archive'
+        versions[target].revision++
+        json = {
+          accepted: true,
+          targetId: target,
+          threadId: id,
+          operationId: body.operationId,
+          action,
+          state: 'confirmed',
+          reviewed: false,
+        }
+        commandRecords.push(json)
+      } else if (path.endsWith('/threads') && req.method() === 'POST') {
+        const target = path.split('/')[4]
+        assert.equal(target, 'west')
+        const body = req.postDataJSON()
+        const expectedDirectory = { cwd: '/fixture/west-page-two' }
+        assert.deepEqual(body, {
+          ...expectedDirectory,
+          connectionEpoch: epochOf(target),
+          operationId: body.operationId,
+        })
+        assert.ok(body.operationId)
+        const thread = row('created-' + (created.length + 1), '空白会话 ' + (created.length + 1))
+        const record = {
+          accepted: true,
+          targetId: target,
+          threadId: null,
+          operationId: body.operationId,
+          action: 'create',
+          state: 'unknown',
+          reviewed: false,
+          updatedAt: 1,
+        }
+        lifecycleWrites.push({ path, body })
+        commandRecords.push(record)
+        if (loseCreation) {
+          pendingCreation = { target, thread, record }
+          await route.fulfill({ status: 503, json: { detail: 'Fixture response lost' } })
+          return
+        }
+        surfaceCreated({ target, thread, record })
+        json = record
+      } else if (path.endsWith('/resume') && req.method() === 'POST') {
+        const target = path.split('/')[4]
+        const thread = [a2, older].find((row) => path.endsWith('/threads/' + row.id + '/resume'))
+        assert.ok(thread)
+        assert.equal(target, thread === a2 ? 'east' : 'west')
+        const body = req.postDataJSON()
+        assert.deepEqual(body, { connectionEpoch: epochOf(target), operationId: body.operationId })
+        lifecycleWrites.push({ path, body })
+        thread.status = 'idle'
+        thread.attached = true
+        thread.canSend = true
+        json = {
+          accepted: true,
+          targetId: target,
+          threadId: thread.id,
+          resourceId: thread.id,
+          operationId: body.operationId,
+          action: 'resume',
+          state: 'confirmed',
+          reviewed: false,
+          thread,
+        }
+        commandRecords.push(json)
+      } else if (path.endsWith('/models')) {
+        json = {
+          available: true,
+          provider: 'fixture',
+          items: [
+            {
+              model: 'fixture-model',
+              displayName: '合成模型',
+              supportedReasoningEfforts: [{ reasoningEffort: 'medium' }],
+            },
+            {
+              model: 'fixture-next',
+              displayName: '第二模型',
+              defaultReasoningEffort: 'high',
+              supportedReasoningEfforts: [{ reasoningEffort: 'high' }],
+              serviceTiers: [{ id: 'fast', name: 'Fast' }],
+            },
+          ],
+        }
+      } else if (path.endsWith('/permission-profiles')) {
+        json = {
+          current: a.permissionProfile,
+          items: [
+            { id: 'fixture-profile', allowed: true },
+            { id: 'fixture-narrow', allowed: true },
+            { id: 'restricted-fixture', allowed: false },
+          ],
+        }
+      } else if (path.endsWith('/settings') && req.method() === 'PATCH') {
+        const target = path.split('/')[4]
+        const id = path.split('/')[6]
+        const body = req.postDataJSON()
+        assert.equal(target, 'east')
+        assert.equal(id, a.id)
+        assert.equal(body.connectionEpoch, versions.east.epoch)
+        const action = 'permissions' in body ? 'permissions' : 'settings'
+        const op = {
+          targetId: target,
+          threadId: id,
+          operationId: body.operationId,
+          action,
+          state: 'confirmed',
+          reviewed: false,
+          updatedAt: 1,
+          accepted: true,
+        }
+        assert.ok(body.operationId)
+        if (action === 'settings') {
+          a.model = body.model
+          a.reasoningEffort = body.effort
+          a.serviceTier = body.serviceTier
+        } else a.permissionProfile = body.permissions
+        commandRecords.push(op)
+        settingsWrites.push(body)
+        json = op
+      } else if (path.endsWith('/limits')) {
+        json = {
+          available: true,
+          updatedAt: Math.floor(Date.now() / 1000),
+          items: [
+            {
+              id: 'fixture-quota',
+              label: '合成额度',
+              windows: [
+                {
+                  kind: 'primary',
+                  durationMinutes: 300,
+                  usedPercent: path.includes('/west/') ? 70 : 25,
+                  resetsAt: path.includes('/west/') ? 2000003600 : 2000000000,
+                },
+                { kind: 'secondary', durationMinutes: 10080, usedPercent: 40, resetsAt: 2000600000 },
+              ],
+            },
+          ],
+        }
+      } else if (path.endsWith('/interactions')) {
+        const target = path.split('/')[4]
+        const id = path.split('/')[6]
+        const isB = target === 'west'
+        const requests = windowFixtures
+          ? windowFixtures[target]
+          : isB && b.needsAttention
+            ? [
+                {
+                  key: b.pendingKeys[0],
+                  method: questionMode
+                    ? 'item/tool/requestUserInput'
+                    : 'item/commandExecution/requestApproval',
+                  title: questionMode ? '合成问答' : '合成审批',
+                  reason: '模拟交互',
+                  submitted: false,
+                  options: questionMode ? [] : ['accept', 'decline'],
+                  ...(questionMode
+                    ? {
+                        questions: [
+                          {
+                            id: 'q1',
+                            header: '测试问题',
+                            question: '请选择合成选项',
+                            isOther: true,
+                            options: [
+                              { label: '继续测试', description: 'fixture' },
+                              { label: '结束测试', description: 'fixture' },
+                            ],
+                          },
+                        ],
+                      }
+                    : {}),
+                  command: 'echo fixture',
+                  cwd: '/fixture/project',
+                  contextIncomplete: false,
+                },
+              ]
+            : []
+        json = {
+          pending: requests,
+          needsAttention: requests.length > 0,
+          attached: true,
+          pendingUncertain: false,
+          ...{ targetId: target, threadId: id, epoch: versions[target].epoch },
+        }
+      } else if (/\/interactions\/[^/]+\/responses$/.test(path)) {
+        const target = path.split('/')[4]
+        const id = path.split('/')[6]
+        const body = req.postDataJSON()
+        if (windowFixtures) {
+          const key = path.split('/').at(-2)
+          assert.ok(windowFixtures[target].some((request) => request.key === key))
+          assert.equal(body.connectionEpoch, versions[target].epoch)
+          assert.equal(id, 'shared')
+          windowWrites.push({ target, key, body })
+          windowFixtures[target] = windowFixtures[target].filter((request) => request.key !== key)
+          versions[target].revision++
+          publish()
+        } else {
+          assert.equal(target, 'west')
+          assert.equal(id, b.id)
+          assert.equal(body.connectionEpoch, versions.west.epoch)
+          assert.equal(path.split('/').at(-2), b.pendingKeys[0])
+          if (questionMode) assert.deepEqual(body.answers, { q1: ['继续测试'] })
+          else assert.equal(body.choice, 'accept')
+          interactionWrites.push({ target, id, body })
+          updateAttention(false)
+        }
+        assert.ok(body.operationId)
+        const op = {
+          targetId: target,
+          threadId: id,
+          operationId: body.operationId,
+          action: 'interaction',
+          state: 'confirmed',
+          reviewed: false,
+          updatedAt: 1,
+          accepted: true,
+        }
+        commandRecords.push(op)
+        json = op
+      } else if (path.endsWith('/control')) {
+        const target = path.split('/')[4]
+        const id = path.split('/')[6]
+        json = {
+          targetId: target,
+          epoch: versions[target].epoch,
+          thread: [older, ...(target === 'east' ? [a, a2] : [b]), ...generatedRows(target)].find(
+            (thread) => thread.id === id,
+          ),
+        }
+      } else if (path.endsWith('/operation-history')) {
+        const target = path.split('/')[4]
+        const filterThread = url.searchParams.get('threadId')
+        const filterState = url.searchParams.get('state')
+        json = {
+          items: commandRecords.filter(
+            (item) =>
+              item.targetId === target &&
+              !item.lookupOnly &&
+              (!filterThread || filterThread === item.threadId) &&
+              (!filterState || filterState === item.state),
+          ),
+          nextCursor: null,
+        }
+      } else if (path.endsWith('/operations')) {
+        json = {
+          items: commandRecords.filter(
+            (op) => op.targetId === path.split('/')[4] && op.threadId === url.searchParams.get('threadId'),
+          ),
+        }
+      } else if (/\/operations\/[^/]+\/review$/.test(path) && req.method() === 'POST') {
+        const id = path.split('/').at(-2)
+        const op = commandRecords.find(
+          (item) => item.operationId === id && item.targetId === path.split('/')[4],
+        )
+        assert.equal(op.state, 'unknown')
+        assert.equal(op.targetId, path.split('/')[4])
+        op.reviewed = true
+        json = op
+      } else if (/\/operations\/[^/]+$/.test(path)) {
+        const id = path.split('/').at(-1)
+        const op = commandRecords.find((item) => item.operationId === id)
+        if (!op) {
+          await route.fulfill({ status: 404, json: { detail: 'Fixture unknown' } })
+          return
+        }
+        json = op
+      } else if (/\/queue(?:\/[^/]+)?$/.test(path)) {
+        const target = path.split('/')[4]
+        const id = path.split('/')[6]
+        assert.equal(target, 'east')
+        assert.equal(id, a.id)
+        if (req.method() === 'GET') {
+          json = { available: true, items: queueItems, snapshot: queueSnapshot() }
+        } else {
+          const body = req.postDataJSON()
+          assert.equal(body.connectionEpoch, versions.east.epoch)
+          assert.equal(body.expectedSnapshot, queueSnapshot())
+          assert.ok(body.operationId)
+          let action
+          if (path.endsWith('/reorder')) {
+            action = 'queue_reorder'
+            queueItems = body.order.map((itemId) => queueItems.find((item) => item.id === itemId))
+          } else if (path.endsWith('/start')) {
+            action = 'queue_start'
+            queueItems = queueItems.filter((item) => item.id !== body.itemId)
+          } else if (req.method() === 'PATCH') {
+            action = 'queue_update'
+            queueItems.find((item) => item.id === path.split('/').at(-1)).text = body.text
+          } else if (req.method() === 'DELETE') {
+            action = 'queue_delete'
+            queueItems = queueItems.filter((item) => item.id !== path.split('/').at(-1))
+          } else {
+            action = 'queue_add'
+            queueItems.push({ id: 'queue-second', text: body.text, editable: true, truncated: false })
+          }
+          queueVersion++
+          const op = {
+            targetId: target,
+            threadId: id,
+            operationId: body.operationId,
+            action,
+            state: 'confirmed',
+            reviewed: false,
+            updatedAt: 1,
+            accepted: true,
+          }
+          commandRecords.push(op)
+          queueWrites.push({ action, body })
+          json = op
+        }
+      } else if (req.method() === 'POST' && /\/(messages|interrupt)$/.test(path)) {
+        const target = path.split('/')[4]
+        const id = path.split('/')[6]
+        const action = path.endsWith('/messages') ? 'message' : 'interrupt'
+        const body = req.postDataJSON()
+        assert.equal(target, 'east')
+        assert.equal(id, a.id)
+        assert.equal(body.connectionEpoch, versions.east.epoch)
+        assert.equal(body.expectedTurnId, a.activeTurnId)
+        assert.ok(body.operationId)
+        const op = {
+          targetId: target,
+          threadId: id,
+          operationId: body.operationId,
+          action,
+          state: loseNext ? 'unknown' : rejectNext ? 'rejected' : 'confirmed',
+          reviewed: false,
+          updatedAt: 1,
+          accepted: true,
+        }
+        commandRecords.push(op)
+        commandWrites.push({ action, body })
+        if (rejectNext) {
+          rejectNext = false
+          await route.fulfill({ status: 409, json: { detail: 'Fixture rejected' } })
+          return
+        }
+        if (loseNext) {
+          loseNext = false
+          await route.fulfill({ status: 503, json: { detail: 'Fixture response lost' } })
+          return
+        }
+        if (action === 'message') {
+          echoed.push({
+            id: 'sent-' + body.operationId,
+            type: 'userMessage',
+            text: body.text + '\n[image]'.repeat(body.images?.length ?? 0),
+            clientId: body.operationId,
+            startedAtMs: Date.now(),
+          })
+          a.status = 'active'
+          a.activeTurnId = 'fixture-active'
+          a.activeTurnStartedAt = Math.floor(Date.now() / 1000) - 195
+        } else {
+          a.status = 'idle'
+          a.activeTurnId = null
+          a.activeTurnStartedAt = null
+        }
+        json = op
+      } else if (path === api + '/prompts') {
+        const current = promptLibraries[secondAccount ? 1 : 0]
+        if (req.method() === 'PUT') {
+          const body = req.postDataJSON()
+          assert.equal(body.revision, current.revision)
+          current.revision++
+          current.items = body.items
+        }
+        json = current
+      } else if (path.endsWith('/preferences')) {
+        const target = path.split('/')[4]
+        const current = preferences[target]
+        assert.ok(current)
+        if (req.method() === 'PATCH') {
+          const body = req.postDataJSON()
+          preferenceWrites.push({ target, body })
+          assert.equal(body.scope, current.scope)
+          assert.equal(body.connectionEpoch, versions[target].epoch)
+          if (conflict || body.revision !== current.revision) {
+            conflict = false
+            current.revision++
+            await route.fulfill({ status: 409, json: { detail: 'Fixture CAS conflict' } })
+            return
+          }
+          current.revision++
+          current.data = body.data
+        }
+        json = {
+          ...current,
+          ...{ targetId: target, epoch: versions[target].epoch },
+        }
+      } else if (path === api + '/targets')
+        json = {
+          items: secondAccount ? [enrolledTarget, enrolledWindows].filter(Boolean) : targets,
+        }
+      else if (/\/active-threads$/.test(path)) {
+        const target = path.split('/')[4]
+        if (secondAccount || !versions[target]) {
+          await route.fulfill({ status: 404, json: { detail: 'Fixture unavailable' } })
+          return
+        }
+        const rows =
+          target === 'east'
+            ? [a, a2]
+            : omitWestPage
+              ? []
+              : [b, ...generatedRows(target), ...(older.attached ? [older] : [])]
+        json = {
+          targetId: target,
+          epoch: versions[target].epoch,
+          loadedIds: rows.map((item) => item.id),
+          loadedComplete: true,
+          nextCursor: null,
+          threads: rows,
+        }
+      } else if (
+        path === api + '/threads' ||
+        (!url.searchParams.has('cursor') &&
+          (path === api + '/targets/west/threads' || path === api + '/targets/east/threads'))
+      ) {
+        json = {
+          items: (secondAccount ? [] : targets).map((t) => ({
+            targetId: t.id,
+            label: t.label,
+            available: !(westUnavailable && t.id === 'west'),
+            page: {
+              targetId: t.id,
+              epoch: versions[t.id].epoch,
+              loadedIds:
+                t.id === 'east'
+                  ? ['shared', a2.id]
+                  : [
+                      'shared',
+                      ...generatedRows(t.id).map((thread) => thread.id),
+                      ...(older.attached ? [older.id] : []),
+                    ],
+              loadedComplete: true,
+              nextCursor: t.id === 'west' ? 'older' : null,
+              threads: (url.searchParams.get('archived') === 'true'
+                ? generatedRows(t.id, true)
+                : t.id === 'west' && omitWestPage
+                  ? []
+                  : t.id === 'east'
+                    ? [a, a2]
+                    : [
+                        b,
+                        ...generatedRows(t.id),
+                        ...(url.searchParams.get('search') === older.id ? [older] : []),
+                      ]
+              ).filter(
+                (r) =>
+                  !url.searchParams.get('search') ||
+                  r.id === url.searchParams.get('search') ||
+                  r.title.includes(url.searchParams.get('search')),
+              ),
+            },
+          })),
+        }
+        if (path !== api + '/threads') {
+          const group = json.items.find((item) => item.targetId === path.split('/')[4])
+          if (!group?.available) {
+            await route.fulfill({
+              status: 503,
+              json: { code: 'TARGET_READ_UNAVAILABLE', detail: 'Fixture target offline' },
+            })
+            return
+          }
+          json = group.page
+        }
+      } else if (path === api + '/targets/west/threads') {
+        assert.equal(url.searchParams.get('cursor'), 'older')
+        json = {
+          targetId: 'west',
+          epoch: versions.west.epoch,
+          loadedIds: [],
+          loadedComplete: true,
+          nextCursor: null,
+          threads: [older],
+        }
+      } else if (/\/pending$/.test(path)) {
+        const target = path.split('/')[4]
+        const requests = windowFixtures?.[target]
+        const pendingKeys = requests
+          ? requests.map((request) => request.key)
+          : target === 'west' && b.needsAttention
+            ? b.pendingKeys
+            : []
+        json = {
+          targetId: target,
+          epoch: versions[target].epoch,
+          revision: versions[target].revision,
+          complete: !incompletePending,
+          items: pendingKeys.length
+            ? [
+                {
+                  threadId: 'shared',
+                  title: target === 'east' ? a.title : b.title,
+                  pendingKeys,
+                  pendingCount: pendingKeys.length,
+                  pendingUncertain: false,
+                  attached: true,
+                  blockingAttention: true,
+                },
+              ]
+            : [],
+        }
+      } else if (path.endsWith('/threads/older-id/history-search') && req.method() === 'POST') {
+        assert.equal(req.postDataJSON().query, '最近消息')
+        assert.equal(req.postDataJSON().archived, false)
+        assert.equal(req.postDataJSON().cursor, null)
+        json = {
+          matches: [{ turnId: 'turn', itemId: 'reply', role: 'assistant', excerpt: '合成历史匹配' }],
+          scanned: 12,
+          partialCount: 0,
+          nextCursor: null,
+          limitReached: false,
+        }
+      } else if (path.endsWith('/threads/older-id/items/reply')) {
+        assert.equal(url.searchParams.get('offset'), '0')
+        assert.equal(url.searchParams.get('turnId'), 'turn')
+        assert.equal(url.searchParams.get('field'), 'text')
+        json = { text: '合成历史原文', nextOffset: null }
+      } else if (path.endsWith('/threads/older-id/details')) {
+        const target = path.split('/')[4]
+        assert.equal(target, 'west')
+        json = {
+          targetId: target,
+          epoch: epochOf(target),
+          threadId: older.id,
+          thread: older,
+          children: {
+            items: [{ id: 'fixture-child', title: '合成子会话', role: 'worker', status: 'idle' }],
+            more: false,
+          },
+          goal: { goal: { objective: '合成任务目标', status: 'active' } },
+        }
+      } else if (path.endsWith('/threads/older-id/children')) {
+        json = {
+          items: [{ id: 'fixture-child', title: '合成子会话', role: 'worker', status: 'idle' }],
+          more: false,
+        }
+      } else if (path.endsWith('/threads/older-id/goal')) {
+        json = { goal: { objective: '合成任务目标', status: 'active' } }
+      } else if (path.endsWith('/activity')) {
+        json = {
+          items: [
+            {
+              id: 'command',
+              type: 'commandExecution',
+              text: '合成执行记录',
+              output: 'fixture output',
+              status: 'completed',
+              truncatedOutput: true,
+            },
+          ],
+          nextCursor: null,
+        }
+      } else if (path.endsWith('/items/command')) {
+        assert.equal(url.searchParams.get('turnId'), 'turn')
+        assert.equal(url.searchParams.get('field'), 'output')
+        json = { text: '完整合成输出', nextOffset: null }
+      } else if (path.endsWith('/transcript')) {
+        const target = path.split('/')[4]
+        const id = path.split('/')[6]
+        if (id.startsWith('created-')) {
+          await route.fulfill({ json: { turns: [], nextCursor: null } })
+          return
+        }
+        const name = target === 'east' ? 'A' : 'B'
+        const earlier = url.searchParams.get('cursor') === 'older-messages'
+        json = {
+          turns: [
+            {
+              id: earlier ? 'earlier-turn' : 'turn',
+              status: earlier || name !== 'A' || finishedTiming ? 'completed' : 'inProgress',
+              ...(name === 'A' && !earlier && finishedTiming
+                ? { startedAt: 1765100000, completedAt: 1765100330, durationMs: 330000 }
+                : {}),
+              hasActivity: !earlier,
+              items: earlier
+                ? Array.from({ length: 10 }, (_, i) => ({
+                    id: 'old-' + i,
+                    type: 'agentMessage',
+                    text: '历史消息 ' + name + ' ' + i,
+                  }))
+                : [
+                    { id: 'input', type: 'userMessage', text: '历史输入 ' + name },
+                    ...Array.from({ length: 10 }, (_, i) => ({
+                      id: 'recent-' + i,
+                      type: 'agentMessage',
+                      text: '最新片段 ' + name + ' ' + i + '。'.repeat(100),
+                    })),
+                    { id: 'reply', type: 'agentMessage', text: '项目 ' + name + ' 最近消息' },
+                    ...(name === 'A' ? echoed : []),
+                  ],
+            },
+          ],
+          nextCursor: earlier ? null : 'older-messages',
+          ...(target ? { targetId: target, epoch: versions[target].epoch, threadId: id } : {}),
+        }
+      } else {
+        await route.fulfill({ status: 404, json: { detail: 'Fixture endpoint unavailable' } })
+        return
+      }
+      await route.fulfill({ json })
+    })
+    const menu = page.getByRole('dialog', { name: '会话管理', exact: true })
+    const managementRow = (title, target = 'west') =>
+      page
+        .locator(`.thread-entry[data-session-key^='["${target}",']`)
+        .filter({ has: page.getByText(title, { exact: true }) })
+    async function openFullManagement(title, target = 'west') {
+      const thread = managementRow(title, target).locator('.thread-row')
+      const header = page.getByRole('button', { name: '当前会话更多操作', exact: true })
+      if (!(await header.isVisible()) || (await thread.getAttribute('aria-current')) !== 'true') {
+        await showSessionList()
+        await thread.click()
+      }
+      await header.click()
+    }
+    async function managePreference(title, target, action) {
+      if (action === '置顶会话' || action === '取消置顶') {
+        await showSessionList()
+        const row = managementRow(title, target)
+        await row.locator('.row-more').click()
+        await row
+          .locator('.row-quick-actions')
+          .getByRole('button', { name: action === '置顶会话' ? '置顶' : action, exact: true })
+          .click()
+      } else {
+        await openFullManagement(title, target)
+        await menu.getByRole('button', { name: action, exact: true }).click()
+      }
+    }
+    async function showSessionList() {
+      const back = page.getByTitle('返回会话列表', { exact: true })
+      if (await back.isVisible()) await back.click()
+      await page.getByRole('complementary', { name: '会话列表', exact: true }).waitFor()
+    }
+    const sessionRow = (title) =>
+      page.locator('.thread-entry').filter({ has: page.getByText(title, { exact: true }) })
+    const deviceFilter = sessionFilter(page, 'device')
+    const statusFilter = sessionFilter(page, 'status')
+    const directoryFilter = sessionFilter(page, 'directory')
+    async function assertCompactFilters() {
+      const group = page.getByRole('group', { name: '会话筛选', exact: true })
+      await group.waitFor()
+      const layout = await group.evaluate((element) => {
+        const selects = [...element.querySelectorAll('select')]
+        const bounds = selects.map((select) => select.getBoundingClientRect())
+        const rect = element.getBoundingClientRect()
+        return {
+          count: selects.length,
+          names: [...selects[0].options].map((option) => option.textContent.trim()),
+          defaultValue: selects[1].options[0].textContent.trim(),
+          row: bounds.every(
+            (r) => Math.abs(r.top - bounds[0].top) < 1 && Math.abs(r.height - bounds[0].height) < 1,
+          ),
+          fits: bounds.every((r) => r.left >= rect.left && r.right <= rect.right + 1),
+          nonzero: bounds.every((r) => r.width > 35 && r.height <= 38),
+        }
+      })
+      assert.equal(layout.count, 2)
+      assert.deepEqual(layout.names, ['设备', '状态', '目录', '标签'])
+      assert.equal(layout.defaultValue, '全部')
+      assert.ok(layout.row && layout.fits && layout.nonzero, JSON.stringify(layout))
+      assert.equal(await page.locator('.group-toolbar .session-view-toggle').count(), 0)
+      const tabs = page.getByRole('navigation', { name: '会话列表视图', exact: true })
+      assert.equal(await tabs.getByRole('button').count(), 3)
+      assert.ok(
+        await tabs.evaluate((el) => {
+          const bounds = el.getBoundingClientRect()
+          return [...el.querySelectorAll('button')].every((button) => {
+            const r = button.getBoundingClientRect()
+            return (
+              r.left >= bounds.left && r.right <= bounds.right && button.scrollWidth <= button.clientWidth + 1
+            )
+          })
+        }),
+      )
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
+      if (process.env.CODEX_RC_SCREENSHOT_DIR)
+        await group.screenshot({
+          path:
+            process.env.CODEX_RC_SCREENSHOT_DIR + '/workspace-filters-' + page.viewportSize().width + '.png',
+        })
+    }
+    const controls = {
+      get expireOnRead() {
+        return expireOnRead
+      },
+      set expireOnRead(value) {
+        expireOnRead = value
+      },
+      get interruptRead() {
+        return interruptRead
+      },
+      set interruptRead(value) {
+        interruptRead = value
+      },
+      get denyTranscript() {
+        return denyTranscript
+      },
+      set denyTranscript(value) {
+        denyTranscript = value
+      },
+      get omitWestPage() {
+        return omitWestPage
+      },
+      set omitWestPage(value) {
+        omitWestPage = value
+      },
+      get westUnavailable() {
+        return westUnavailable
+      },
+      set westUnavailable(value) {
+        westUnavailable = value
+      },
+      get secondAccount() {
+        return secondAccount
+      },
+      set secondAccount(value) {
+        secondAccount = value
+      },
+      get enrolledTarget() {
+        return enrolledTarget
+      },
+      set enrolledTarget(value) {
+        enrolledTarget = value
+      },
+      get newUserRole() {
+        return newUserRole
+      },
+      set newUserRole(value) {
+        newUserRole = value
+      },
+      get roleRequests() {
+        return roleRequests
+      },
+      set roleRequests(value) {
+        roleRequests = value
+      },
+      get rejectRoleChange() {
+        return rejectRoleChange
+      },
+      set rejectRoleChange(value) {
+        rejectRoleChange = value
+      },
+      get newAdminReset() {
+        return newAdminReset
+      },
+      set newAdminReset(value) {
+        newAdminReset = value
+      },
+      get departed() {
+        return departed
+      },
+      set departed(value) {
+        departed = value
+      },
+      get mostSockets() {
+        return mostSockets
+      },
+      set mostSockets(value) {
+        mostSockets = value
+      },
+      get conflict() {
+        return conflict
+      },
+      set conflict(value) {
+        conflict = value
+      },
+      get loseCreation() {
+        return loseCreation
+      },
+      set loseCreation(value) {
+        loseCreation = value
+      },
+      get pendingCreation() {
+        return pendingCreation
+      },
+      set pendingCreation(value) {
+        pendingCreation = value
+      },
+      get loseNext() {
+        return loseNext
+      },
+      set loseNext(value) {
+        loseNext = value
+      },
+      get rejectNext() {
+        return rejectNext
+      },
+      set rejectNext(value) {
+        rejectNext = value
+      },
+      get questionMode() {
+        return questionMode
+      },
+      set questionMode(value) {
+        questionMode = value
+      },
+      get finishedTiming() {
+        return finishedTiming
+      },
+      set finishedTiming(value) {
+        finishedTiming = value
+      },
+      get windowFixtures() {
+        return windowFixtures
+      },
+      set windowFixtures(value) {
+        windowFixtures = value
+      },
+      get incompletePending() {
+        return incompletePending
+      },
+      set incompletePending(value) {
+        incompletePending = value
+      },
+      get queueItems() {
+        return queueItems
+      },
+      set queueItems(value) {
+        queueItems = value
+      },
+      get eventSocket() {
+        return eventSocket
+      },
+      set eventSocket(value) {
+        eventSocket = value
+      },
+      get liveSelection() {
+        return liveSelection
+      },
+      set liveSelection(value) {
+        liveSelection = value
+      },
+    }
+    await run({
+      page,
+      legacyOperation,
+      openCode,
+      ticketCode,
+      recoveryCode,
+      adminRecoveryCode,
+      enrollmentAttempts,
+      environmentWrites,
+      promptLibraries,
+      api,
+      writes,
+      scanWrites,
+      preferenceWrites,
+      commandRecords,
+      lifecycleWrites,
+      created,
+      commandWrites,
+      interactionWrites,
+      settingsWrites,
+      windowWrites,
+      queueWrites,
+      preferences,
+      reads,
+      row,
+      a,
+      a2,
+      b,
+      state,
+      versions,
+      surfaceCreated,
+      publish,
+      updateAttention,
+      menu,
+      managementRow,
+      openFullManagement,
+      managePreference,
+      showSessionList,
+      sessionRow,
+      deviceFilter,
+      statusFilter,
+      directoryFilter,
+      assertCompactFilters,
+      mode,
+      origin,
+      controls,
+    })
+  } finally {
+    await browser?.close()
+    await new Promise((resolve) => server.close(resolve))
+  }
+}

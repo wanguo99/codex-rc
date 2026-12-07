@@ -54,7 +54,7 @@ A0 对 OpenAPI v2 的 **80 个路径、97 个 HTTP 方法** 逐项与 Python 路
 
 ### 2.2 新增运行时反例
 
-[CatalogTests](../tests/test_central_catalog.py) 新增两项：
+原 CatalogTests 新增两项（M6.2 后移至 [CatalogAuthorizationTests](../tests/test_central_catalog_authorization.py)）：
 
 1. 合成已授权账号在没有额外浏览器 auth/session 前置 GET 的情况下直接读取目录、pending、transcript、control、interactions、operation list、偏好及额度；有效同设备成功，设备标识不一致拒绝，另一所有者拒绝。错误设备的合成消息写入在到达原生前被拒绝。
 2. 暂停合成原生消息读取，在同一所有者另一合法 Web 设备仍在线、SSH 连接仍复用时撤销发起浏览器设备。释放迟到读取后原设备不得获得正文，后续请求 401；另一设备继续正常只读访问同一目标。

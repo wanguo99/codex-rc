@@ -21,6 +21,7 @@ PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -v
 npm --prefix frontend run test:domain
 npm --prefix frontend run test:session-list
 npm --prefix frontend run build
+npm --prefix frontend run test:workspace:domains
 npm --prefix frontend run test:browser
 PLAYWRIGHT_BROWSER=firefox npm --prefix frontend run test:browser
 PLAYWRIGHT_BROWSER=webkit npm --prefix frontend run test:browser

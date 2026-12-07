@@ -12,6 +12,7 @@
 - [Central 用户与环境设计](central-account-environments.md)、[本机 SSH 接入与直连退役](central-local-target.md)。
 - [运维手册](central-m7-operations.md)、[运行诊断](operational-monitoring.md)。
 - [工单系统](support-tickets.md)。
+- [测试体系与分域执行](testing.md)：独立夹具、浏览器场景、后端分域和回归命令。
 
 ## 架构与接口
 

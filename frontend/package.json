@@ -16,6 +16,7 @@
     "test:interaction-latency": "node tests/interaction-latency.mjs",
     "test:assets": "node --test tests/retained-assets.mjs",
     "test:workspace": "node tests/workspace-read.mjs",
+    "test:workspace:domains": "node --test tests/workspace-domains.mjs",
     "test:support": "node tests/support-tickets.mjs",
     "test:theme": "node tests/theme.mjs",
     "test:tabs": "node tests/tab-sessions.mjs",

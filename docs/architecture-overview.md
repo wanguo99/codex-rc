@@ -92,3 +92,5 @@ ${CODEX_HOME:-$HOME/.codex}/app-server-control/app-server-control.sock
 - `sessionManagementStore.ts` 负责单会话管理菜单、创建目录选择、归档/恢复/删除确认与操作核对的 UI 状态。复用 `useLifecycle` 的预检、操作 ID、待核对记录和写入准备门槛；会话 ID 和恢复命令的复制仍调用原身份核验回调，没有新增独立认证请求。工作台负责已确认结果的目录、草稿、选择和跨面板更新。
 - `sessionInteractionStore.ts` 维护按设备/epoch/会话/请求标识的待交互索引、横幅和会话内展示状态、拒绝范围及增量读取取消。完整刷新与独立待办读取保留原 revision/完整性/身份核验；展示和已读状态独立，关闭提示并不确认请求。原 `InteractionDock` / `InteractionCenter` 仍负责明确人工选择，`useCommands` 仍负责原生请求核对、操作幂等与提交，不新增自动应答机制。
 - 控制模块不直接获取用户凭据或构造原生 RPC。共享工作台仍是全局身份、连接、授权目录与事件的协调者。原 `test:session-list` 增加上述三个模块的隔离回归，所有写入使用合成端口。
+
+测试模块化入口、合成夹具与分域执行命令见[测试体系](testing.md)。

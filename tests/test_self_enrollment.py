@@ -31,7 +31,7 @@ from codex_rc.central.trusted_hosts import (
 from codex_rc.central.web import COOKIE, create_central_app
 from codex_rc.transport import TransportFailure
 from codex_rc.passwords import hash_password
-from test_central_catalog import FakeWire
+from central_catalog_fixture import FakeWire
 
 
 class TrustedHostsTests(unittest.TestCase):
