@@ -69,7 +69,10 @@ try {
       })
     if (suffix.endsWith('auth/login')) {
       assert.ok(!name)
-      identities.set(slot, request.postDataJSON().username)
+      const body = request.postDataJSON()
+      if (body.password !== 'fixture-password' || !['fixture-alice', 'fixture-bob'].includes(body.username))
+        return route.fulfill({ status: 401, json: { detail: '用户名或密码不正确。' } })
+      identities.set(slot, body.username)
       return route.fulfill({ json: { authenticated: true } })
     }
     assert.ok(name)
@@ -90,11 +93,22 @@ try {
     sockets.add(match[1] ?? 'default')
     ws.send(JSON.stringify({ schemaVersion: 2, type: 'targets.changed', targets: {} }))
   })
-  async function login(page, name) {
+  async function login(page, name, silentAutofill = false) {
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
+    assert.equal(await page.locator('form').getAttribute('method'), 'post')
     await page.getByLabel('用户名').fill(name)
     await page.getByLabel('密码', { exact: true }).fill('fixture-password')
+    if (silentAutofill) {
+      // Password managers can replace both visible field values without an input
+      // event. The previously typed reactive values must not be submitted.
+      await page.getByLabel('用户名').fill('stale-fixture-user')
+      await page.getByLabel('密码', { exact: true }).fill('stale-fixture-password')
+      await page.getByLabel('用户名').evaluate((field, value) => (field.value = value), name)
+      await page.getByLabel('密码', { exact: true }).evaluate((field) => (field.value = 'fixture-password'))
+    }
     await page.getByRole('button', { name: '登录', exact: true }).click()
+    if (silentAutofill)
+      await page.getByLabel('密码', { exact: true }).waitFor({ state: 'detached', timeout: 5000 })
     await page.getByText('尚未登记运行环境', { exact: true }).waitFor()
     await page.waitForFunction((value) => document.title === value + ' · Codex RC', name)
   }
@@ -121,7 +135,7 @@ try {
   assert.match(firstSlot, /^[0-9a-f]{32}$/)
   const second = await context.newPage()
   await second.goto(origin)
-  await login(second, 'fixture-bob')
+  await login(second, 'fixture-bob', true)
   const secondSlot = new URL(second.url()).searchParams.get('account-slot')
   assert.match(secondSlot, /^[0-9a-f]{32}$/)
   assert.notEqual(firstSlot, secondSlot)

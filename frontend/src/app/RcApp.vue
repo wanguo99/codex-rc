@@ -97,15 +97,24 @@ async function runAuth(action: () => Promise<void>) {
   }
 }
 const loadIdentity = () => runAuth(readIdentity)
-async function login() {
+async function login(event?: SubmitEvent) {
   if (busy.value) return
-  const value = password.value
+  const form = event?.currentTarget
+  // Password managers and browser form restoration can change live DOM fields
+  // without dispatching input events. Submit the displayed values, never stale refs.
+  if (!(form instanceof HTMLFormElement) && auth.value?.method !== 'ssh') return
+  const fields = form instanceof HTMLFormElement ? new FormData(form) : null
+  const name = String(fields?.get('username') ?? '').trim()
+  const value = String(fields?.get('password') ?? '')
+  username.value = name
   password.value = ''
+  const secretField = form instanceof HTMLFormElement ? form.elements.namedItem('password') : null
+  if (secretField instanceof HTMLInputElement) secretField.value = ''
   await runAuth(async () => {
     if (pairing.value && adapter.pair) await adapter.pair(value, remember.value)
     else
       await adapter.login({
-        username: username.value.trim(),
+        username: name,
         password: value,
         remember: auth.value?.rememberDays !== 0 && remember.value,
       })
@@ -383,14 +392,27 @@ onBeforeUnmount(() => {
         @cancel="ticketForm = null"
         @accepted="acceptedTicket"
       />
-      <form v-else-if="auth && !auth.authenticated" @submit.prevent="login">
+      <form v-else-if="auth && !auth.authenticated" method="post" @submit.prevent="login">
         <template v-if="auth.method !== 'ssh'">
           <label v-if="auth.method === 'password'"
-            >用户名<input v-model="username" autocomplete="username" required
+            >用户名<input
+              v-model="username"
+              name="username"
+              autocomplete="username"
+              autocapitalize="none"
+              :spellcheck="false"
+              maxlength="40"
+              required
           /></label>
           <label>
             {{ auth.method === 'password' ? '密码' : pairing ? '一次性配对码' : '访问口令' }}
-            <input v-model="password" type="password" autocomplete="current-password" required />
+            <input
+              v-model="password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required
+            />
           </label>
           <RememberLogin v-model="remember" :days="auth.rememberDays" />
         </template>

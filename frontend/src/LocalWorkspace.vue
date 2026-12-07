@@ -1365,7 +1365,13 @@ function setLoggedOut(redirect = true) {
   wsOnline.value = false
   if (redirect && props.sharedLogin) location.replace('/central/?shared-login=1')
 }
-async function login() {
+async function login(event: SubmitEvent) {
+  if (loginBusy.value || !(event.currentTarget instanceof HTMLFormElement)) return
+  const form = event.currentTarget
+  const fields = new FormData(form)
+  const name = String(fields.get('username') ?? '').trim()
+  const value = String(fields.get('password') ?? '')
+  username.value = name
   loginBusy.value = true
   error.value = ''
   let accepted = false
@@ -1373,15 +1379,17 @@ async function login() {
     await api(
       pairingLogin.value ? '/api/v1/auth/pair' : '/api/v1/auth/login',
       pairingLogin.value
-        ? { code: password.value, remember: rememberLogin.value }
+        ? { code: value, remember: rememberLogin.value }
         : {
-            ...(authMode.value === 'password' ? { username: username.value.trim() } : {}),
-            password: password.value,
+            ...(authMode.value === 'password' ? { username: name } : {}),
+            password: value,
             remember: rememberLogin.value,
           },
     )
     accepted = true
     password.value = ''
+    const secretField = form.elements.namedItem('password')
+    if (secretField instanceof HTMLInputElement) secretField.value = ''
     await loadIdentity()
     connect()
     await refresh()
@@ -2955,13 +2963,16 @@ function creationOperations() {
         </button>
         <p class="muted small">结束 SSH 隧道即可断开访问。</p>
       </div>
-      <form v-else @submit.prevent="login">
+      <form v-else method="post" @submit.prevent="login">
         <template v-if="authMode === 'password'">
           <label for="local-username">用户名</label>
           <input
             id="local-username"
             v-model.trim="username"
+            name="username"
             autocomplete="username"
+            autocapitalize="none"
+            :spellcheck="false"
             maxlength="40"
             required
           />
@@ -2971,15 +2982,13 @@ function creationOperations() {
         }}</label><input
           id="password"
           v-model="password"
+          name="password"
           type="password"
           autocomplete="current-password"
           :placeholder="authMode === 'password' ? '输入密码' : pairingLogin ? '输入配对码' : '输入访问口令'"
           required
         /><RememberLogin v-model="rememberLogin" />
-        <button
-          class="primary"
-          :disabled="loginBusy || !password || (authMode === 'password' && !username.trim())"
-        >
+        <button class="primary" :disabled="loginBusy">
           {{ loginBusy ? '登录中…' : '进入工作台' }}
         </button>
       </form>

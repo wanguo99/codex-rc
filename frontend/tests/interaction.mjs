@@ -4101,8 +4101,17 @@ try {
   fixtureAuthenticated = false
   fixtureMustChange = true
   await page.reload()
-  await page.getByLabel('用户名', { exact: true }).fill('fixture-admin')
-  await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture-password')
+  if (localOnly) {
+    await page.getByLabel('用户名', { exact: true }).fill('stale-fixture-user')
+    await page.getByLabel('密码', { exact: true }).fill('stale-fixture-password')
+    await page.getByLabel('用户名', { exact: true }).evaluate((field) => (field.value = 'fixture-admin'))
+    await page
+      .getByLabel('密码', { exact: true })
+      .evaluate((field) => (field.value = 'synthetic-fixture-password'))
+  } else {
+    await page.getByLabel('用户名', { exact: true }).fill('fixture-admin')
+    await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture-password')
+  }
   assert.equal(await page.getByRole('button', { name: '使用设备配对码' }).count(), 0)
   await page.getByRole('button', { name: '进入工作台' }).click()
   await page.getByRole('heading', { name: '设置新密码' }).waitFor()
