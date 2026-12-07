@@ -333,7 +333,7 @@ function offboard(user: Schema<'UserView'>) {
   if (!canDeleteAccount(user)) return
   if (
     window.prompt(
-      '删除账号（办理离职）将永久关闭账号、撤销设备与环境授权并移除已保存的目标凭据，不删除 Codex 会话历史。输入用户名确认。',
+      '删除账号将永久关闭账号、撤销设备与环境授权并移除已保存的目标凭据，不删除 Codex 会话历史。输入用户名确认。',
     ) !== user.username
   )
     return
@@ -638,7 +638,7 @@ onBeforeUnmount(() => {
                         {{ user.enabled ? '禁用' : '启用' }}
                       </option>
                       <option v-if="canOffboard" value="delete" :disabled="!canDeleteAccount(user)">
-                        删除账号（办理离职）
+                        删除账号
                       </option>
                       <option v-if="accountTickets" value="recovery" :disabled="!canIssueRecovery(user)">
                         签发恢复码

@@ -3160,6 +3160,7 @@ try {
       assert.equal(await roleSelect.inputValue(), 'admin')
       const actionSelect = newUserRow.getByRole('combobox', { name: 'new-fixture 的操作', exact: true })
       assert.equal(await actionSelect.inputValue(), '')
+      assert.equal((await actionSelect.locator('option[value="delete"]').textContent()).trim(), '删除账号')
       assert.equal(await actionSelect.locator('option[value="recovery"]').isDisabled(), true)
       assert.equal(await actionSelect.locator('option[value="reset"]').isDisabled(), false)
       page.once('dialog', (dialog) => dialog.accept())
