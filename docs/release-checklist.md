@@ -51,6 +51,7 @@ PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 259200 
 
 - [ ] 真实授权 Linux / Windows 目标只读与已明确授权测试会话专项；真实写入另行授权。
 - [x] iPhone Safari 普通标签页与主屏幕 Web App 的主题专项。2026-12-08 由所有者确认通过。[主题验收记录](theme-browser-compatibility-plan.md#45-theme-4-集成记录与接手点)
+- [x] 手机横屏软键盘专项。2026-12-08 由所有者确认键盘弹出后的输入区可见性和草稿保留通过。[前端实施记录](frontend-unification-progress.md#浏览器复查第三阶段2026-12-08)
 - [ ] 完整移动设备业务流程、人工无障碍检查和独立安全复核。
 - [ ] 24 小时基准及 72 小时长稳实际完整运行，不以短测代替。
 - [ ] 实际部署的可信 HTTPS、安装升级、备份和回退核对；保持现有 Codex/FRPC，不自动切换生产。
