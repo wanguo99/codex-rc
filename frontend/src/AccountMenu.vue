@@ -7,10 +7,9 @@ const props = defineProps<{
   roleLabel: string
   disabled?: boolean
   connectionState?: RailConnectionState
-  newAccountTab?: boolean
   switchMode?: 'local' | 'central'
 }>()
-const emit = defineEmits<{ profile: []; logout: []; newAccount: [] }>()
+const emit = defineEmits<{ profile: []; logout: [] }>()
 const trigger = ref<HTMLButtonElement | null>(null)
 const popup = ref<HTMLElement | null>(null)
 const open = ref(false)
@@ -67,10 +66,6 @@ function close(restore = false) {
 function manage() {
   close(true)
   emit('profile')
-}
-function openOtherAccount() {
-  close()
-  emit('newAccount')
 }
 function logout() {
   close()
@@ -189,19 +184,6 @@ onBeforeUnmount(() => {
       >
         切换到 {{ switchMode === 'local' ? 'Local' : 'Central' }}
       </a>
-      <button
-        v-if="newAccountTab"
-        type="button"
-        role="menuitem"
-        class="account-menu-item"
-        @click="openOtherAccount"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-          <rect x="3" y="5" width="13" height="15" rx="2" />
-          <path d="M9 2h12v12M15 8l6-6" />
-        </svg>
-        新标签页登录其他账号
-      </button>
       <button type="button" role="menuitem" class="account-menu-item danger-text" @click="logout">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
           <path d="M10 4H5v16h5m5-4 4-4-4-4M9 12h10" stroke-linecap="round" stroke-linejoin="round" />

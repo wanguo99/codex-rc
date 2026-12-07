@@ -3,6 +3,7 @@
 const slotParam = 'account-slot'
 const pendingKey = 'codexRcFreshAccountVisit'
 const legacyKey = 'codexRcLegacyAccountVisit'
+const entrySlotKey = 'codexRcAccountSlot'
 const requested = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get(slotParam)
 export let accountSlot = requested === null ? null : /^[0-9a-f]{32}$/.test(requested) ? requested : 'invalid'
 export let isolatedAccountTab = accountSlot !== null
@@ -19,38 +20,47 @@ function newSlot() {
   ).join('')
 }
 
-// Only a previously established legacy entry may retain the unscoped cookie.
-// A reload/back-forward navigation type alone is insufficient: boot.js may
-// reload a brand-new entry before this module ran, and mobile browsers can
-// restore new pages as reloads. Unknown entries must start isolated.
+// Login continuity belongs to the established history entry, not to a URL
+// that may have been copied into a new tab. Navigation Timing alone cannot
+// distinguish a new visit from boot.js's recovery reload.
 export function needsFreshAccountSlot() {
-  if (isolatedAccountTab) return false
   const state = history.state
+  if (isolatedAccountTab) {
+    if (
+      accountSlot !== 'invalid' &&
+      (state?.[entrySlotKey] === accountSlot ||
+        // Migrate entries initialized by older releases on their next reload.
+        (state?.[entrySlotKey] === undefined &&
+          state?.[pendingKey] === false &&
+          state?.[legacyKey] === false))
+    ) {
+      history.replaceState({ ...state, [entrySlotKey]: accountSlot }, '')
+      return false
+    }
+    // A fresh entry with a copied or invalid selector must not read its login.
+    history.replaceState({ ...state, [pendingKey]: true, [entrySlotKey]: null }, '')
+    return true
+  }
   if (state?.[pendingKey] === true) return true
-  // The prior release wrote pendingKey:false after a verified legacy visit.
-  // Keep those established entries compatible; explicit slot URLs return above.
+  // Compatibility with explicitly established legacy, unscoped entries.
   if (state?.[legacyKey] === true || state?.[pendingKey] === false) return false
   history.replaceState({ ...state, [pendingKey]: true }, '')
   return true
 }
 
 export function initializeFreshAccountSlot() {
-  if (isolatedAccountTab) return
   const slot = newSlot()
   const url = new URL(location.href)
   url.searchParams.set(slotParam, slot)
-  history.replaceState({ ...history.state, [pendingKey]: false, [legacyKey]: false }, '', url)
+  history.replaceState(
+    { ...history.state, [pendingKey]: false, [legacyKey]: false, [entrySlotKey]: slot },
+    '',
+    url,
+  )
   accountSlot = slot
   isolatedAccountTab = true
 }
 
 export function finishLegacyAccountVisit() {
-  history.replaceState({ ...history.state, [pendingKey]: false, [legacyKey]: true }, '')
-}
-
-export function openAccountTab() {
-  const slot = newSlot()
-  const url = new URL(location.pathname, location.origin)
-  url.searchParams.set(slotParam, slot)
-  window.open(url.href, '_blank', 'noopener,noreferrer')
+  history.replaceState({ ...history.state, [pendingKey]: false, [legacyKey]: true, [entrySlotKey]: null }, '')
 }

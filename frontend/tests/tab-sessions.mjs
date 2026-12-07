@@ -24,6 +24,7 @@ try {
   let legacy
   let unexpectedLegacyReads = 0
   const sockets = new Set()
+  const identityReads = new Map()
   await context.route('**/api/**', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -39,12 +40,12 @@ try {
     const match = /^\/api\/v2\/(?:tabs\/([0-9a-f]{32})\/)?(.*)$/.exec(path)
     assert.ok(match, `unexpected API path: ${path}`)
     const [_, slot = 'default', suffix] = match
-    assert.equal(new URL(request.frame().url()).searchParams.get('account-slot') ?? 'default', slot)
     if (suffix === 'auth/session' && url.searchParams.get('capabilities') === 'tab-sessions') {
       assert.equal(slot, 'default')
       if (capabilityUnavailable) return route.fulfill({ status: 404, json: { detail: 'fixture missing' } })
       return route.fulfill({ json: { authenticated: false, tabSessions: supported } })
     }
+    assert.equal(new URL(request.frame().url()).searchParams.get('account-slot') ?? 'default', slot)
     if (
       supported &&
       slot === 'default' &&
@@ -55,7 +56,11 @@ try {
       unexpectedLegacyReads++
     const name = identities.get(slot)
     const device = `${slot}-${name}`
-    if (suffix === 'auth/session')
+    if (suffix === 'auth/session') {
+      const page = request.frame().page()
+      const slots = identityReads.get(page) ?? new Set()
+      slots.add(slot)
+      identityReads.set(page, slots)
       return route.fulfill({
         json: name
           ? {
@@ -67,6 +72,7 @@ try {
             }
           : { authenticated: false, tabSessions: true },
       })
+    }
     if (suffix.endsWith('auth/login')) {
       assert.ok(!name)
       const body = request.postDataJSON()
@@ -187,20 +193,54 @@ try {
   await first.waitForFunction(() => document.title === 'fixture-alice · Codex RC')
   await second.reload()
   await second.waitForFunction(() => document.title === 'fixture-bob · Codex RC')
-  // A saved explicit address intentionally reopens that same workspace.
+  // Simulate an established slot from the previous release without the new
+  // exact-entry marker. Its existing login survives the upgrade.
+  await first.evaluate(() => {
+    const state = { ...history.state }
+    delete state.codexRcAccountSlot
+    history.replaceState(state, '')
+  })
+  await first.reload()
+  await first.waitForFunction(() => document.title === 'fixture-alice · Codex RC')
+  assert.equal(new URL(first.url()).searchParams.get('account-slot'), firstSlot)
+
+  // A copied/bookmarked address (even with a valid logged-in slot) is a fresh
+  // entry. Never consult Alice's identity or take over her workspace.
   const reopened = await context.newPage()
   await reopened.goto(first.url())
-  await reopened.waitForFunction(() => document.title === 'fixture-alice · Codex RC')
+  await reopened.getByRole('heading', { name: '登录工作台' }).waitFor()
+  const reopenedSlot = new URL(reopened.url()).searchParams.get('account-slot')
+  assert.match(reopenedSlot, /^[0-9a-f]{32}$/)
+  assert.notEqual(reopenedSlot, firstSlot)
+  assert.deepEqual([...identityReads.get(reopened)], [reopenedSlot])
+  await login(reopened, 'fixture-bob')
+  await reopened.reload()
+  await reopened.waitForFunction(() => document.title === 'fixture-bob · Codex RC')
+  assert.equal(new URL(reopened.url()).searchParams.get('account-slot'), reopenedSlot)
   await reopened.close()
-  await first.getByLabel('工作台工具', { exact: true }).getByRole('button', { name: '用户账户菜单' }).click()
-  const opened = context.waitForEvent('page')
-  await first.getByRole('menuitem', { name: '新标签页登录其他账号' }).click()
-  const third = await opened
-  await third.getByRole('heading', { name: '登录工作台' }).waitFor()
-  assert.equal(await third.evaluate(() => window.opener), null)
-  assert.notEqual(new URL(third.url()).searchParams.get('account-slot'), firstSlot)
-  await third.close()
-  await second.getByLabel('工作台工具', { exact: true }).getByRole('button', { name: '用户账户菜单' }).click()
+
+  // A refresh before capability discovery must not convert a copied URL into
+  // an established visit.
+  capabilityUnavailable = true
+  const copiedDuringFailure = await context.newPage()
+  await copiedDuringFailure.goto(first.url())
+  await copiedDuringFailure
+    .getByText('无法识别部署或 API 版本不兼容，请重新检测。', { exact: true })
+    .waitFor()
+  capabilityUnavailable = false
+  await copiedDuringFailure.reload()
+  await copiedDuringFailure.getByRole('heading', { name: '登录工作台' }).waitFor()
+  assert.notEqual(new URL(copiedDuringFailure.url()).searchParams.get('account-slot'), firstSlot)
+  assert.deepEqual(
+    [...identityReads.get(copiedDuringFailure)],
+    [new URL(copiedDuringFailure.url()).searchParams.get('account-slot')],
+  )
+  await copiedDuringFailure.close()
+
+  await first.getByRole('button', { name: '用户账户菜单', exact: true }).click()
+  assert.equal(await first.getByRole('menuitem', { name: '新标签页登录其他账号' }).count(), 0)
+  await first.keyboard.press('Escape')
+  await second.getByRole('button', { name: '用户账户菜单', exact: true }).click()
   await second.getByRole('menuitem', { name: '退出登录' }).click()
   await second.getByRole('heading', { name: '登录工作台' }).waitFor()
   assert.equal(identities.get('default'), 'fixture-legacy')
@@ -224,7 +264,8 @@ try {
   assert.equal(unexpectedLegacyReads, 0)
   await context.close()
   console.log(
-    'PASS fresh address tabs, legacy reload, explicit address, scoped HTTP/events and logout: ' + engine,
+    'PASS fresh address tabs, legacy reload, copied address isolation, scoped HTTP/events and logout: ' +
+      engine,
   )
 } finally {
   await browser?.close()

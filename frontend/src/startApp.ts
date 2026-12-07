@@ -67,6 +67,7 @@ export async function start() {
         freshAccountVisit
       ) {
         if (await supportsAccountTabs(controller.signal)) initializeFreshAccountSlot()
+        else if (isolatedAccountTab) throw new DeploymentIncompatible()
         else finishLegacyAccountVisit()
       }
       break

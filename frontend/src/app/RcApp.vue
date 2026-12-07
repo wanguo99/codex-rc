@@ -21,7 +21,7 @@ import { usePromptLibrary } from '../promptLibrary'
 import { useDialogFocus } from '../dialogFocus'
 import type { CentralPanel } from './CentralTools.vue'
 import { AUTH_EXPIRED, resetReadConnection } from '../api'
-import { isolatedAccountTab, openAccountTab } from '../tabSessions'
+import { isolatedAccountTab } from '../tabSessions'
 
 const props = defineProps<{ mode: DeploymentMode; combined?: boolean; sharedLogin?: boolean }>()
 const adapter: WorkspaceAdapter = props.mode === 'local' ? new LocalAdapter() : new CentralAdapter()
@@ -360,8 +360,6 @@ onBeforeUnmount(() => {
         :connection-state="connectionState"
         :disabled="busy"
         :switch-mode="switchMode"
-        :new-account-tab="auth?.tabSessions"
-        @new-account="openAccountTab"
         @profile="openProfile"
         @logout="logout"
       />
