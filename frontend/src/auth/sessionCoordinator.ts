@@ -59,13 +59,12 @@ export function createSessionCoordinator(
       (current && !state.value?.mustChangePassword && value.mustChangePassword)
     )
       invalidate(replaced ? null : expected)
-    if (replaced || (value.authenticated && !identity && !value.mustChangePassword)) {
+    if (replaced || !value.authenticated || !identity) {
       value = {
         ...value,
         authenticated: false,
         mustChangePassword: false,
         identity: null,
-        deviceId: undefined,
         account: undefined,
         promptLibraryAccess: false,
         manageThreads: false,
@@ -75,7 +74,7 @@ export function createSessionCoordinator(
     const accepted = value.identity
     const context = accepted ? (state.value?.identity ?? Object.freeze({ ...accepted, generation })) : null
     expected = context
-    bind(value.authenticated ? (context?.deviceId ?? value.deviceId ?? null) : null)
+    bind(context?.deviceId ?? null)
     state.value = Object.freeze({
       ...value,
       identity: context,
@@ -131,7 +130,7 @@ export function createSessionCoordinator(
     return phase.value === 'ready' && isCurrent(identity, signal)
   }
 
-  async function verify(identity: IdentityContext, signal: AbortSignal) {
+  async function verifySensitive(identity: IdentityContext, signal: AbortSignal) {
     if (!isCurrent(identity, signal)) return false
     const value = await restore(signal)
     return !!value && isCurrent(identity, signal)
@@ -141,7 +140,7 @@ export function createSessionCoordinator(
     if (!isCurrent(identity, signal)) return Promise.resolve(false)
     // Only a meaningful transport disruption needs an independent identity
     // read. Stable business reads never poll /auth/session.
-    return phase.value === 'degraded' ? verify(identity, signal) : Promise.resolve(true)
+    return phase.value === 'degraded' ? verifySensitive(identity, signal) : Promise.resolve(true)
   }
 
   async function login(input: LoginInput) {
@@ -166,7 +165,7 @@ export function createSessionCoordinator(
     state: readonly(state),
     phase: readonly(phase),
     restore,
-    verify,
+    verifySensitive,
     isCurrent,
     canWrite,
     revalidateRecovery,

@@ -11,13 +11,11 @@ const identity = (name = 'alice', device = 'device-a') => ({
 })
 const snapshot = (context = identity(), options = {}) => ({
   authenticated: !!context,
-  method: 'password',
   mustChangePassword: false,
   promptLibraryAccess: !!context,
   manageThreads: !!context,
   deleteThreads: !!context,
   identity: context,
-  deviceId: context?.deviceId,
   account: context ? { name: context.principalId, platformAdmin: true } : undefined,
   ...options,
 })
@@ -64,8 +62,8 @@ test('same generation shares one read; individual cancellation does not cancel i
   assert.ok(Object.isFrozen(state.identity))
   const a = new AbortController()
   const b = new AbortController()
-  const first = f.auth.verify(state.identity, a.signal)
-  const second = f.auth.verify(state.identity, b.signal)
+  const first = f.auth.verifySensitive(state.identity, a.signal)
+  const second = f.auth.verifySensitive(state.identity, b.signal)
   const read = await f.next()
   assert.equal(f.reads.length, 2)
   a.abort()
@@ -80,7 +78,7 @@ test('same generation shares one read; individual cancellation does not cancel i
 test('revocation and late old results cannot bind a new scope', async () => {
   const f = fixture()
   const a = await f.restore()
-  const first = f.auth.verify(a.identity, new AbortController().signal)
+  const first = f.auth.verifySensitive(a.identity, new AbortController().signal)
   const old = await f.next()
   f.auth.invalidate()
   const fresh = await f.restore(snapshot(identity('bob', 'device-b')))
@@ -90,14 +88,16 @@ test('revocation and late old results cannot bind a new scope', async () => {
   assert.notEqual(fresh.identity.generation, a.identity.generation)
   assert.equal(f.auth.state.value.identity.principalId, 'bob')
   assert.deepEqual(f.bindings.at(-1), ['device-b'])
-  assert.equal(await f.auth.verify(a.identity, new AbortController().signal), false)
+  assert.equal(await f.auth.verifySensitive(a.identity, new AbortController().signal), false)
 })
 
 test('unexpected changed cookie is not bound, including recovery after 401', async () => {
   for (const recovery of [false, true]) {
     const f = fixture()
     const a = await f.restore()
-    const pending = recovery ? f.auth.recover() : f.auth.verify(a.identity, new AbortController().signal)
+    const pending = recovery
+      ? f.auth.recover()
+      : f.auth.verifySensitive(a.identity, new AbortController().signal)
     ;(await f.next()).resolve(snapshot(identity('bob', 'device-b')))
     await pending
     assert.equal(f.auth.state.value.authenticated, false)
@@ -116,12 +116,12 @@ test('unexpected changed cookie is not bound, including recovery after 401', asy
 test('transient errors preserve scope; restriction and logout invalidate it', async () => {
   const f = fixture()
   const a = await f.restore()
-  const pending = f.auth.verify(a.identity, new AbortController().signal)
+  const pending = f.auth.verifySensitive(a.identity, new AbortController().signal)
   ;(await f.next()).reject(new Error('fixture offline'))
   await assert.rejects(pending, /fixture offline/)
   assert.equal(f.auth.phase.value, 'degraded')
   assert.equal(f.auth.state.value.identity, a.identity)
-  const restricted = f.auth.verify(a.identity, new AbortController().signal)
+  const restricted = f.auth.verifySensitive(a.identity, new AbortController().signal)
   ;(await f.next()).resolve(snapshot(identity(), { mustChangePassword: true }))
   assert.equal(await restricted, false)
   assert.equal(f.auth.phase.value, 'restricted')
@@ -192,4 +192,13 @@ test('write readiness is denied through degradation, cancellation and identity i
   assert.equal(f.auth.canWrite(a.identity), false)
   const b = await f.restore(snapshot(identity(), { mustChangePassword: true }))
   assert.equal(f.auth.canWrite(b.identity), false)
+})
+
+test('incomplete authenticated snapshots never bind a device, even for initial password setup', async () => {
+  const f = fixture()
+  const result = await f.restore(snapshot(null, { authenticated: true, mustChangePassword: true }))
+  assert.equal(result.authenticated, false)
+  assert.equal(result.identity, null)
+  assert.equal(f.auth.phase.value, 'signed-out')
+  assert.equal(f.bindings.at(-1)[0], null)
 })

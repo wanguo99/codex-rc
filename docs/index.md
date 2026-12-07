@@ -23,6 +23,7 @@
 - [AUTH-P0 A2 读取路径与身份恢复分离](auth-p0-a2-read-path.md)：健康普通读取零额外身份查询，恢复合并、作用域及性能对照。
 - [AUTH-P0 A3 写路径与待交互](auth-p0-a3-write-path.md)：普通写入零额外身份查询、未就绪禁止发送、审批/幂等保护及性能对照。
 - [AUTH-P0 A4 首屏及多目标调度](auth-p0-a4-startup.md)：统一启动壳、目标独立加载、慢设备隔离和性能对照。
+- [AUTH-P0 A5 综合验收及活跃优先分页](auth-p0-a5-final.md)：最终身份入口、历史限量与滚动、回归、协议及发布验收边界。
 - [Central SSH 传输](central-m2-transport.md)、[目标授权与基础数据](central-m3-foundation.md)。
 - API 契约：[Central v2](api-v2.json)；事件契约：[v2](events-v2.json)。旧 v1 契约保留于 Git 历史。
 

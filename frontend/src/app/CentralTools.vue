@@ -30,7 +30,7 @@ const props = defineProps<{
   accountRecovery: boolean
   canOffboard: boolean
   randomPassword: boolean
-  verify: (signal: AbortSignal) => Promise<boolean>
+  verifySensitive: (identity: IdentityContext, signal: AbortSignal) => Promise<boolean>
 }>()
 const emit = defineEmits<{
   select: [panel: CentralPanel]
@@ -225,7 +225,9 @@ function revokeTicket(id: string) {
 }
 async function showSecret(value: string, isLink = false, expiresAt: number | null = null) {
   const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(10000)])
-  if (props.admin && props.panel === 'users' && (await props.verify(signal)) && !signal.aborted) {
+  const identity = props.identity
+  const current = () => props.admin && props.panel === 'users' && props.identityCurrent(identity, signal)
+  if (current() && (await props.verifySensitive(identity, signal)) && current()) {
     secret.value = value
     secretIsLink.value = isLink
     secretExpiry.value = expiresAt

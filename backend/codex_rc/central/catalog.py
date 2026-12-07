@@ -174,7 +174,7 @@ def install_catalog_routes(app, connections, require, key):
     in_flight = {}
     readers = {}
 
-    async def page(owner, target, cursor, search, archived):
+    async def page(owner, target, cursor, search, archived, limit=30):
         async with read(owner, target) as entry:
             manager = entry.manager
             scope = (
@@ -186,10 +186,11 @@ def install_catalog_routes(app, connections, require, key):
                 cursor,
                 search,
                 archived,
+                limit,
             )
             task = in_flight.get(scope)
             if task is None:
-                task = asyncio.create_task(project(entry, owner, target, cursor, search, archived))
+                task = asyncio.create_task(project(entry, owner, target, cursor, search, archived, limit))
                 in_flight[scope] = task
             # Each reader retains its own authorization, read budget and deadline.
             # When the last reader leaves, stop any remaining native reads.
@@ -205,12 +206,14 @@ def install_catalog_routes(app, connections, require, key):
                         task.cancel()
                     await asyncio.gather(task, return_exceptions=True)
 
-    async def project(entry, owner, target, cursor, search, archived):
+    async def project(entry, owner, target, cursor, search, archived, limit):
         m = entry.manager
         scoped = ScopedCursor(
-            key, (owner.workspace_id, owner.user_id, target, m.epoch, "threads", search, archived)
+            key, (owner.workspace_id, owner.user_id, target, m.epoch, "threads", search, archived, limit)
         )
-        data = await m.saved_threads(scoped.unpack(cursor), search, archived=archived, catalog=True)
+        data = await m.saved_threads(
+            scoped.unpack(cursor), search, archived=archived, catalog=True, catalog_limit=limit
+        )
         created = set()
         if not archived and cursor is None:
             existing = {row["id"] for row in data["threads"]}
@@ -300,8 +303,31 @@ def install_catalog_routes(app, connections, require, key):
         cursor: str | None = Query(None, max_length=4200),
         search: str = Query("", max_length=160),
         archived: bool = False,
+        limit: int = Query(30, ge=1, le=100),
     ):
-        return await page(require(request), target_id, cursor, search.strip(), archived)
+        return await page(require(request), target_id, cursor, search.strip(), archived, limit)
+
+    @app.get("/api/v2/targets/{target_id}/active-threads", response_model=TargetPage)
+    async def active_threads(target_id: str, request: Request):
+        """The already-verified loaded projection; no historical scan or resume."""
+        async with read(require(request), target_id) as entry:
+            manager = entry.manager
+            rows = [
+                summary
+                for summary in manager.state()["threads"]
+                if summary["id"] in manager.verified
+                and (state := manager.states.get(summary["id"])) is not None
+                and manager.eligible(state.metadata)
+                and not state.metadata.get("ephemeral")
+            ]
+            return {
+                "targetId": target_id,
+                "epoch": manager.epoch,
+                "threads": rows,
+                "nextCursor": None,
+                "loadedIds": sorted(row["id"] for row in rows),
+                "loadedComplete": bool(manager.connected and manager.synchronized),
+            }
 
     @app.get("/api/v2/targets/{target_id}/pending", response_model=PendingIndex)
     async def pending_index(target_id: str, request: Request):

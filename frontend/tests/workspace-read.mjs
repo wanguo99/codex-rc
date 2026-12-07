@@ -1128,7 +1128,27 @@ try {
         json = {
           items: secondAccount ? [enrolledTarget, enrolledWindows].filter(Boolean) : targets,
         }
-      else if (
+      else if (/\/active-threads$/.test(path)) {
+        const target = path.split('/')[4]
+        if (secondAccount || !versions[target]) {
+          await route.fulfill({ status: 404, json: { detail: 'Fixture unavailable' } })
+          return
+        }
+        const rows =
+          target === 'east'
+            ? [a, a2]
+            : omitWestPage
+              ? []
+              : [b, ...generatedRows(target), ...(older.attached ? [older] : [])]
+        json = {
+          targetId: target,
+          epoch: versions[target].epoch,
+          loadedIds: rows.map((item) => item.id),
+          loadedComplete: true,
+          nextCursor: null,
+          threads: rows,
+        }
+      } else if (
         path === api + '/threads' ||
         (!url.searchParams.has('cursor') &&
           (path === api + '/targets/west/threads' || path === api + '/targets/east/threads'))
@@ -2184,7 +2204,7 @@ try {
       )
       await page.getByRole('button', { name: '扫描会话', exact: true }).click()
       await refresh
-      await page.getByText('会话暂不可用', { exact: true }).waitFor()
+      await page.getByText(/历史目录暂不可用/).waitFor()
       await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor()
     }
     assert.ok(

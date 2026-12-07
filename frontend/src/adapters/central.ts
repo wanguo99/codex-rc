@@ -8,7 +8,14 @@ import {
 } from '../types'
 import type { components } from '../generated-central-api'
 import { parseVersions, subscribeEvents } from './events'
-import type { InteractionSnapshot, WorkspaceAdapter, AuthState, LoginInput, WorkspaceEvent } from './ports'
+import type {
+  InteractionSnapshot,
+  WorkspaceAdapter,
+  AuthState,
+  IdentityPort,
+  LoginInput,
+  WorkspaceEvent,
+} from './ports'
 import type { CatalogQuery, CatalogPage } from '../domain/environment'
 import type { EnvironmentScope, SessionRef, IdentityContext } from '../domain/scope'
 import type { Organization, PreferenceSnapshot } from '../domain/preferences'
@@ -33,6 +40,7 @@ import {
 } from '../domain/lifecycle'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const get = <T>(path: string, signal: AbortSignal) => request<T>('/api/v2' + path, undefined, 'GET', signal)
+const CATALOG_PAGE_SIZE = 30
 const targetPath = (target: string) => '/targets/' + encodeURIComponent(target)
 function lifecycleRecord(
   value: Schema<'OperationView'>,
@@ -90,7 +98,7 @@ const centralPreferences = {
     )
   },
 }
-export class CentralAdapter implements WorkspaceAdapter {
+export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
   readonly environmentLabels = true
   readonly archivedHistorySearch = true
   readonly lifecycleBatchLimit = 20
@@ -102,7 +110,13 @@ export class CentralAdapter implements WorkspaceAdapter {
     const value = await get<Schema<'SessionView'>>('/auth/session', signal)
     signal.throwIfAborted()
     const identity =
-      value.authenticated && value.user && value.workspace && value.deviceId
+      value.authenticated === true &&
+      typeof value.user?.id === 'string' &&
+      !!value.user.id &&
+      typeof value.workspace?.id === 'string' &&
+      !!value.workspace.id &&
+      typeof value.deviceId === 'string' &&
+      !!value.deviceId
         ? {
             mode: 'central' as const,
             principalId: value.user.id,
@@ -113,8 +127,6 @@ export class CentralAdapter implements WorkspaceAdapter {
         : null
     return {
       authenticated: value.authenticated,
-      deviceId: value.deviceId ?? undefined,
-      method: 'password',
       mustChangePassword: !!value.mustChangePassword,
       promptLibraryAccess: !!identity,
       manageThreads: !!identity && !value.mustChangePassword,
@@ -158,7 +170,11 @@ export class CentralAdapter implements WorkspaceAdapter {
       throw new Error('扫描期间运行环境连接已变化。')
   }
   private async targetPage(target: string, query: CatalogQuery, cursor: string | null, signal: AbortSignal) {
-    const params = new URLSearchParams({ search: query.search, archived: String(query.archived) })
+    const params = new URLSearchParams({
+      search: query.search,
+      archived: String(query.archived),
+      limit: String(CATALOG_PAGE_SIZE),
+    })
     if (cursor !== null) params.set('cursor', cursor)
     const page = await get<Schema<'TargetPage'>>(targetPath(target) + '/threads?' + params, signal)
     if (page.targetId !== target || !page.epoch) throw new Error('会话连接已变化。')
@@ -169,6 +185,22 @@ export class CentralAdapter implements WorkspaceAdapter {
       nextCursor: page.nextCursor ?? null,
       loadedIds: page.loadedIds,
       loadedComplete: page.loadedComplete,
+    }
+  }
+  async readActiveCatalog(target: string, signal: AbortSignal): Promise<CatalogPage> {
+    const page = await get<Schema<'TargetPage'>>(targetPath(target) + '/active-threads', signal)
+    if (page.targetId !== target || !page.epoch || page.nextCursor !== null)
+      throw new Error('活跃会话范围已变化。')
+    const loaded = new Set(page.loadedIds)
+    if (page.threads.some((row) => !loaded.has(row.id)) || loaded.size !== page.threads.length)
+      throw new Error('活跃会话目录不完整。')
+    return {
+      target,
+      epoch: page.epoch,
+      rows: page.threads.map(normalizeThread),
+      loadedIds: page.loadedIds,
+      loadedComplete: page.loadedComplete,
+      nextCursor: null,
     }
   }
   readTargetCatalog(target: string, query: CatalogQuery, signal: AbortSignal): Promise<CatalogPage> {

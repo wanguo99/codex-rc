@@ -27,12 +27,6 @@ METHODS = {
     "account/read",
     "account/rateLimits/read",
     "account/usage/read",
-    "thread/queue/list",
-    "thread/queue/add",
-    "thread/queue/update",
-    "thread/queue/delete",
-    "thread/queue/reorder",
-    "thread/queue/start",
     "thread/start",
     "fs/getMetadata",
     "thread/goal/get",
@@ -42,7 +36,6 @@ NOTIFICATIONS = {
     "thread/settings/updated",
     "thread/tokenUsage/updated",
     "account/rateLimits/updated",
-    "thread/queue/changed",
     "thread/deleted",
     "thread/archived",
     "thread/unarchived",
@@ -67,7 +60,6 @@ FIELDS = {
     "FsGetMetadataResponse": {"isDirectory", "isFile", "isSymlink"},
     "ThreadItemsReadParams": {"threadId", "turnId", "itemIds"},
     "ThreadItemsListParams": {"threadId", "turnId", "deferOutput", "cursor", "limit", "sortDirection"},
-    "ThreadQueueAddParams": {"threadId", "clientUserMessageId", "input"},
     "ThreadStartParams": {"cwd"},
     "TurnStartParams": {"clientUserMessageId"},
     "TurnSteerParams": {"clientUserMessageId"},
@@ -76,7 +68,6 @@ FIELDS = {
     "ItemStartedNotification": {"threadId", "turnId", "item", "startedAtMs"},
     "ItemCompletedNotification": {"threadId", "turnId", "item", "completedAtMs"},
     "ModelReroutedNotification": {"threadId", "turnId", "toModel"},
-    "ThreadQueueReorderParams": {"threadId", "queuedSubmissionIds"},
 }
 
 

@@ -55,9 +55,11 @@ Object.assign(window, {
     start: () => (sources.value = [source]),
     finish: () => (sources.value = []),
     degrade: auth.degrade,
-    async blockedWrite() {
+    async blockedWrite(cancel = false) {
       try {
-        await request('/api/v2/prompts', { revision: 0, items: [] }, 'PUT')
+        const ctl = new AbortController()
+        if (cancel) ctl.abort()
+        await request('/api/v2/prompts', { revision: 0, items: [] }, 'PUT', ctl.signal)
         throw new Error('Unexpected write')
       } catch (error) {
         return error instanceof ApiError ? error.code : null

@@ -543,7 +543,13 @@ class SessionManager:
         return params
 
     async def saved_threads(
-        self, cursor: str | None, search: str, archived: bool = False, *, catalog: bool = False
+        self,
+        cursor: str | None,
+        search: str,
+        archived: bool = False,
+        *,
+        catalog: bool = False,
+        catalog_limit: int = 100,
     ) -> dict:
         rpc = self.ensure_connected()
         search = search.strip()
@@ -560,7 +566,7 @@ class SessionManager:
         if catalog:
             # Match the native Agents overview's indexed metadata, without
             # replaying rollouts or attaching every persisted thread.
-            params.update(sortKey="recency_at", useStateDbOnly=True, limit=100)
+            params.update(sortKey="recency_at", useStateDbOnly=True, limit=catalog_limit)
         epoch = self.epoch
         result = await rpc.call("thread/list", params)
         if epoch != self.epoch:

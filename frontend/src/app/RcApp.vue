@@ -3,7 +3,6 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 import type { SessionLink } from '../domain/scope'
 import { identityKey } from '../domain/scope'
 import { CentralAdapter } from '../adapters/central'
-import type { WorkspaceAdapter } from '../adapters/ports'
 import AccountTicketForm from './AccountTicketForm.vue'
 import StartupShell from './StartupShell.vue'
 import RecoverySettings from './RecoverySettings.vue'
@@ -24,7 +23,7 @@ import { isolatedAccountTab } from '../tabSessions'
 import { createSessionCoordinator } from '../auth/sessionCoordinator'
 
 // The shell is exclusively the Central workspace.
-const adapter: WorkspaceAdapter = new CentralAdapter()
+const adapter = new CentralAdapter()
 const authSession = createSessionCoordinator(adapter, bindCentralDevice, clearScope)
 const auth = authSession.state
 bindMutationReadiness(() => !!auth.value?.identity && authSession.canWrite(auth.value.identity))
@@ -63,7 +62,7 @@ watch(
 )
 const accountAuth = '用户名 / 密码'
 const canDevices = computed(() => !!account.value?.canDevices)
-const canChangePassword = computed(() => auth.value?.method === 'password' && !!account.value?.canDevices)
+const canChangePassword = computed(() => !!account.value?.canDevices)
 const promptScope = computed(() =>
   workspace.value && auth.value?.identity && auth.value.promptLibraryAccess && !auth.value.mustChangePassword
     ? identityKey(auth.value.identity)
@@ -182,10 +181,6 @@ watch([workspace, notification], ([pane, link]) => {
   notification.value = null
   pane.openNotification(link)
 })
-async function verifyCentral(signal: AbortSignal) {
-  const expected = auth.value?.identity
-  return !!expected && (await authSession.verify(expected, signal))
-}
 watch(account, (value) => {
   if (!value?.platformAdmin && centralPanel.value === 'users') centralPanel.value = null
 })
@@ -214,7 +209,7 @@ const {
 )
 
 function logout() {
-  const device = auth.value?.identity?.deviceId ?? auth.value?.deviceId
+  const device = auth.value?.identity?.deviceId
   if (device && !busy.value) beginLogout(device)
 }
 async function passwordChanged() {
@@ -310,7 +305,7 @@ onBeforeUnmount(() => {
     ref="workspace"
     :identity="auth.identity"
     :adapter="adapter"
-    :verify-identity="authSession.verify"
+    :verify-sensitive="authSession.verifySensitive"
     :identity-current="authSession.isCurrent"
     :identity-write-ready="authSession.canWrite"
     :revalidate-recovery="authSession.revalidateRecovery"
@@ -369,7 +364,7 @@ onBeforeUnmount(() => {
         :account-recovery="!!auth.accountRecovery"
         :can-offboard="!!auth.canOffboard"
         :random-password="!!auth.randomInitialPassword"
-        :verify="verifyCentral"
+        :verify-sensitive="authSession.verifySensitive"
         @select="centralPanel = $event"
         @locked="centralToolsLocked = $event"
         @close="closeCentralTools"

@@ -484,6 +484,39 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.gather(feed.task, return_exceptions=True)
         self.assertNotIn(feed.changed, manager.watchers)
 
+    async def test_active_projection_precedes_history_and_bounded_page_scopes_limit(self):
+        target = self.ids[0]
+        base = f"/api/v2/targets/{target}"
+        wire = self.wires["alpha"]
+        manager = self.runtime.active[target].manager
+        await manager.scan()
+        wire.calls.clear()
+        active = await self.a.get(base + "/active-threads")
+        self.assertEqual(active.status_code, 200)
+        self.assertEqual(active.json()["loadedIds"], [T])
+        self.assertEqual(active.json()["threads"][0]["title"], "alpha")
+        self.assertIsNone(active.json()["nextCursor"])
+        self.assertEqual(wire.calls, [])
+        self.assertEqual((await self.b.get(base + "/active-threads")).status_code, 404)
+        self.assertEqual(
+            (await self.a.get(base + "/active-threads", headers={"X-RC-Device": "foreign"})).status_code,
+            401,
+        )
+        history = await self.a.get(base + "/threads")
+        self.assertEqual(history.status_code, 200)
+        native = next(params for method, params in wire.calls if method == "thread/list")
+        self.assertEqual(native["limit"], 30)
+        self.assertTrue(native["currentAccountOnly"])
+        cursor = history.json()["nextCursor"]
+        self.assertEqual(
+            (await self.a.get(base + "/threads", params={"cursor": cursor, "limit": 20})).status_code, 409
+        )
+        self.assertEqual((await self.a.get(base + "/threads", params={"limit": 101})).status_code, 422)
+        self.assertFalse(any(method == "thread/resume" for method, _ in wire.calls))
+        manager = self.runtime.active[target].manager
+        manager.verified.discard(T)
+        self.assertEqual((await self.a.get(base + "/active-threads")).json()["threads"], [])
+
     async def test_aggregate_same_thread_ids_scoped_cursors_and_history(self):
         paths = ["/api/v2/targets/" + t for t in self.ids]
         result = await self.a.get("/api/v2/threads")

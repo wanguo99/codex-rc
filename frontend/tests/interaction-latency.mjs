@@ -142,6 +142,8 @@ try {
     if (outcome === 'confirmed') {
       await accept.waitFor({ state: 'detached' })
       assert.ok(operation)
+      assert.equal(await page.evaluate(() => window.fixture.blockedWrite(true)), 'WEB_SCOPE_NOT_READY')
+      assert.ok(!requests.some((item) => item.path.endsWith('/prompts')))
       const closeAfterPostMs = Math.round(performance.now() - postAt)
       assert.ok(closeAfterPostMs < 1000, 'Confirmed closure must not wait for slow read')
       const dom = await page.evaluate(() => {

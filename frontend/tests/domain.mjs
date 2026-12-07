@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { scopeKey, sessionKey, interactionKey, identityKey, currentScope } from '../src/domain/scope.ts'
+import { mergeActiveCatalog } from '../src/domain/environment.ts'
 import { operationBlocked } from '../src/domain/operation.ts'
 import { reuseInteractionSnapshot, sameRequestKeys } from '../src/interactionWindows.ts'
 import { useSessionFilters } from '../src/sessionFilters.ts'
@@ -354,4 +355,33 @@ test('selected live transcript appends only native suffixes and preserves older 
   const final = { ...turn, status: 'completed', items: [{ ...turn.items[0], text: '第一行\n第二行\n完成' }] }
   assert.equal(overlayLiveTurns([past, final], updated)[1], final)
   assert.deepEqual(applyLivePatch(updated, { reset: true, turns: [] }), [])
+})
+
+test('active projection merges only within the same target epoch and retains history cursor', () => {
+  const active = {
+    target: 'east',
+    epoch: 'one',
+    rows: [{ id: 'live' }, { id: 'overlap', status: 'active' }],
+    loadedIds: ['live', 'overlap'],
+    loadedComplete: true,
+    nextCursor: null,
+  }
+  const history = {
+    target: 'east',
+    epoch: 'one',
+    rows: [{ id: 'overlap', status: 'notLoaded' }, { id: 'cold' }],
+    loadedIds: [],
+    loadedComplete: true,
+    nextCursor: 'next',
+  }
+  const merged = mergeActiveCatalog(active, history)
+  assert.deepEqual(
+    merged.rows.map((r) => r.id),
+    ['live', 'overlap', 'cold'],
+  )
+  assert.deepEqual(merged.loadedIds, ['live'])
+  assert.equal(merged.rows[1].status, 'notLoaded')
+  assert.equal(merged.nextCursor, 'next')
+  assert.throws(() => mergeActiveCatalog(active, { ...history, epoch: 'two' }))
+  assert.throws(() => mergeActiveCatalog(active, { ...history, target: 'west' }))
 })

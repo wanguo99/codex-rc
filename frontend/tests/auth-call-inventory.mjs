@@ -55,6 +55,9 @@ async function scan(directory) {
           const callee = node.expression.getText(file)
           if (/(?:^|\.)identity$/.test(callee)) add(node, 'identity-call')
           else if (callee === 'props.revalidateRecovery') add(node, 'recovery-call')
+          else if (/(?:^|\.)verifySensitive$/.test(callee) || callee === 'verifyClipboard')
+            add(node, 'sensitive-recheck')
+          else if (/^authSession\.(restore|recover|login)$/.test(callee)) add(node, 'public-auth-call')
           else if (
             [
               'verified',

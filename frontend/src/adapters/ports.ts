@@ -31,9 +31,7 @@ import type {
 } from '../domain/lifecycle'
 
 export type AuthState = {
-  deviceId?: string
   authenticated: boolean
-  method: 'password' | 'token' | 'ssh'
   mustChangePassword: boolean
   promptLibraryAccess: boolean
   manageThreads: boolean
@@ -109,7 +107,6 @@ export interface IdentityPort {
   readonly promptEndpoint: '/api/v2/prompts'
   identity(signal: AbortSignal): Promise<AuthState>
   login(input: LoginInput): Promise<void>
-  pair?(code: string, remember: boolean): Promise<void>
 }
 
 export interface WorkspaceReadPort {
@@ -117,6 +114,7 @@ export interface WorkspaceReadPort {
   readonly archivedHistorySearch: boolean
   listEnvironments(signal: AbortSignal): Promise<EnvironmentSummary[]>
   scanCatalog(scope: EnvironmentScope): Promise<void>
+  readActiveCatalog(target: string, signal: AbortSignal): Promise<CatalogPage>
   readTargetCatalog(target: string, query: CatalogQuery, signal: AbortSignal): Promise<CatalogPage>
   readCatalogPage(
     scope: EnvironmentScope,
@@ -174,4 +172,4 @@ export interface CommandPort extends Pick<WorkspaceReadPort, 'readInteractions'>
   submitCommand(ref: SessionRef, command: SessionCommand, onId: (id: string) => void): Promise<CommandRecord>
 }
 
-export type WorkspaceAdapter = IdentityPort & WorkspaceReadPort & CommandPort & PreferencePort & LifecyclePort
+export type WorkspaceAdapter = WorkspaceReadPort & CommandPort & PreferencePort & LifecyclePort

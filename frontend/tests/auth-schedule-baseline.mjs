@@ -20,6 +20,7 @@ const scenarios = [
   { name: '120ms', delay: 120, slowPending: 0 },
   { name: '150ms', delay: 150, slowPending: 0 },
   { name: '150ms-slow-peer', delay: 150, slowPending: 1500 },
+  { name: 'active-first', delay: 150, slowPending: 0, slowHistory: 1500 },
 ]
 const samples = Number(process.env.RC_AUTH_BASELINE_SAMPLES || 3)
 assert.ok(Number.isInteger(samples) && samples >= 1 && samples <= 10)
@@ -80,6 +81,9 @@ async function run(scenario, sample) {
   let measured = false
   let slowPeerStarted = false
   let slowPeerCompleted = false
+  let slowHistoryStarted = false
+  let slowHistoryCompleted = false
+  const requestedHistoryPages = []
   let approval = false
   const publish = () => socket?.send(JSON.stringify({ type: 'targets.changed', targets: versions }))
   await page.routeWebSocket('**/events', (stream) => {
@@ -129,7 +133,15 @@ async function run(scenario, sample) {
     const path = url.pathname
     if (measured) {
       if (scenario.slowPending && path.endsWith('/west/pending')) slowPeerStarted = true
-      await sleep(scenario.delay + (path.endsWith('/west/pending') ? scenario.slowPending : 0))
+      const slowHistory =
+        scenario.slowHistory && path.endsWith('/east/threads') && !url.searchParams.has('cursor')
+      if (slowHistory) slowHistoryStarted = true
+      await sleep(
+        scenario.delay +
+          (path.endsWith('/west/pending') ? scenario.slowPending : 0) +
+          (slowHistory ? scenario.slowHistory : 0),
+      )
+      if (slowHistory) slowHistoryCompleted = true
       if (scenario.slowPending && path.endsWith('/west/pending')) slowPeerCompleted = true
     }
     const reply = (json) => route.fulfill({ json })
@@ -184,7 +196,30 @@ async function run(scenario, sample) {
     const target = suffix.split('/')[1]
     assert.ok(rows[target], suffix)
     const scope = { targetId: target, epoch: versions[target].epoch }
-    if (suffix.endsWith('/threads')) return reply(catalogPage(target))
+    if (suffix.endsWith('/active-threads')) return reply(catalogPage(target))
+    if (suffix.endsWith('/threads')) {
+      assert.equal(url.searchParams.get('limit'), '30')
+      const page = catalogPage(target)
+      if (scenario.slowHistory && target === 'east') {
+        const cursor = url.searchParams.get('cursor')
+        if (measured) requestedHistoryPages.push(cursor)
+        const cold = (n) => ({
+          ...row(target),
+          id: 'cold-' + n,
+          title: '合成历史 east-' + n,
+          status: 'notLoaded',
+          attached: false,
+          canSend: false,
+          updatedAt: -n,
+          lastInputAt: -n,
+        })
+        page.threads = cursor
+          ? [cold(30), cold(31), cold(32)]
+          : [rows.east, ...Array.from({ length: 29 }, (_, n) => cold(n + 1))]
+        page.nextCursor = cursor ? null : 'cold-2'
+      }
+      return reply(page)
+    }
     if (suffix.endsWith('/pending')) {
       const pendingKeys = target === 'west' && approval ? [syntheticApproval.key] : []
       return reply({
@@ -316,6 +351,10 @@ async function run(scenario, sample) {
     measured = true
     await page.reload({ waitUntil: 'domcontentloaded' })
     await page.getByText(expectedMessage, { exact: true }).waitFor({ timeout: 20000 })
+    if (scenario.slowHistory) {
+      assert.equal(slowHistoryStarted, true)
+      assert.equal(slowHistoryCompleted, false, 'Active transcript must not wait for native history')
+    }
     if (scenario.slowPending) {
       assert.equal(slowPeerStarted, true, 'Slow peer request must already be in flight')
       assert.equal(
@@ -397,6 +436,16 @@ async function run(scenario, sample) {
       assert.equal(ordinaryReads.startedIdentity, 0, 'Ordinary cross-target reads require no identity GET')
       assert.equal(writes.length, 0)
       result.ordinaryReads = ordinaryReads
+    }
+    if (scenario.slowHistory) {
+      await page.locator('.thread-row').filter({ hasText: '合成历史 east-29' }).waitFor()
+      assert.equal(slowHistoryCompleted, true)
+      const firstPageRequests = requestedHistoryPages.filter((cursor) => cursor === null).length
+      await page.locator('.thread-list').evaluate((el) => (el.scrollTop = el.scrollHeight))
+      await page.locator('.thread-row').filter({ hasText: '合成历史 east-32' }).waitFor()
+      assert.equal(requestedHistoryPages.filter((cursor) => cursor === 'cold-2').length, 1)
+      assert.equal(requestedHistoryPages.filter((cursor) => cursor === null).length, firstPageRequests)
+      assert.equal(writes.length, 0)
     }
     if (scenario.slowPending) {
       await page.locator('.thread-row').filter({ hasText: '合成项目 west' }).waitFor()

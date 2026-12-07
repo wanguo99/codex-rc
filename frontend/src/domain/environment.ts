@@ -16,3 +16,14 @@ export type CatalogPage = EnvironmentScope & {
 export type EnvironmentCatalogResult =
   (EnvironmentRef & { kind: 'loading' | 'unavailable' }) | { kind: 'ready'; page: CatalogPage }
 export type CatalogQuery = { search: string; archived: boolean }
+
+export function mergeActiveCatalog(active: CatalogPage, history: CatalogPage): CatalogPage {
+  if (active.target !== history.target || active.epoch !== history.epoch) throw new Error('会话连接已变化。')
+  const historical = new Set(history.rows.map((row) => row.id))
+  return {
+    ...history,
+    rows: [...active.rows.filter((row) => !historical.has(row.id)), ...history.rows],
+    loadedIds: [...new Set([...active.loadedIds.filter((id) => !historical.has(id)), ...history.loadedIds])],
+    loadedComplete: active.loadedComplete && history.loadedComplete,
+  }
+}
