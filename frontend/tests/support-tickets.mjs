@@ -160,6 +160,7 @@ try {
     assert.equal(await repositoryLink.getAttribute('target'), '_blank')
     assert.equal(await repositoryLink.getAttribute('rel'), 'noopener noreferrer')
     assert.ok(await repositoryLink.isVisible())
+    const githubPath = await repositoryLink.locator('svg path').first().getAttribute('d')
     assert.ok(await repositoryLink.evaluate((link) => link.closest('.rail-footer') !== null))
     if (!mobile) {
       assert.equal(await repositoryLink.getByText('GitHub 仓库', { exact: true }).count(), 0)
@@ -196,6 +197,9 @@ try {
     assert.equal(await issueLink.getAttribute('target'), '_blank')
     assert.equal(await issueLink.getAttribute('rel'), 'noopener noreferrer')
     assert.ok(await issueLink.isVisible())
+    assert.equal(await issueLink.locator('svg').count(), 2)
+    assert.equal(await issueLink.locator('svg path').first().getAttribute('d'), githubPath)
+    assert.equal(await issueLink.evaluate((link) => link.firstElementChild?.tagName.toLowerCase()), 'svg')
     // Exercise the real navigation contract without contacting GitHub or filing an issue.
     if (!admin) {
       await context.route('https://github.com/wanguo99/codex-rc/issues/new/choose', (route) =>

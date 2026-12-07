@@ -4,6 +4,7 @@ import { opaqueId, request } from '../api'
 import type { components } from '../generated-central-api'
 import WorkspacePanel from '../workspace/WorkspacePanel.vue'
 import WorkspaceTabs from '../workspace/WorkspaceTabs.vue'
+import GitHubIcon from '../GitHubIcon.vue'
 
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 type Ticket = Schema<'SupportSummary'>
@@ -270,6 +271,7 @@ onBeforeUnmount(() => {
           rel="noopener noreferrer"
           aria-label="GitHub 提 Issue（新标签页）"
         >
+          <GitHubIcon />
           GitHub 提 Issue
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
             <path d="M13 5h6v6M19 5l-9 9M10 5H5v14h14v-5" stroke-linecap="round" stroke-linejoin="round" />
@@ -484,6 +486,7 @@ onBeforeUnmount(() => {
 .support-github-link svg {
   width: 15px;
   height: 15px;
+  flex: 0 0 auto;
 }
 @media (max-width: 760px) {
   .support-github-link {
