@@ -12,10 +12,6 @@ export type IdentityContext = {
   workspaceId: string | null
   generation: number
 }
-export type OperationRef = EnvironmentRef & {
-  operationId: string
-  threadId: string | null
-}
 export type EnvironmentVersions = Record<
   string,
   { epoch: string; revision: number; preferencesRevision?: number; catalogRevision?: number }

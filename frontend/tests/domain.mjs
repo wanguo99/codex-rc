@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { scopeKey, sessionKey, interactionKey, identityKey, currentScope } from '../src/domain/scope.ts'
-import { availability } from '../src/domain/capabilities.ts'
 import { operationBlocked } from '../src/domain/operation.ts'
 import { reuseInteractionSnapshot, sameRequestKeys } from '../src/interactionWindows.ts'
 import { useSessionFilters } from '../src/sessionFilters.ts'
@@ -45,13 +44,6 @@ test('identity key changes across users, workspaces, devices and reauthenticatio
     { ...identity, mode: 'local' },
   ].map(identityKey)
   assert.equal(new Set(keys).size, keys.length)
-})
-
-test('capability is hidden without verified support or permission and disabled while unavailable', () => {
-  assert.deepEqual(availability(false, true), { kind: 'hidden' })
-  assert.deepEqual(availability(true, false, '连接断开'), { kind: 'hidden' })
-  assert.deepEqual(availability(true, true, '连接断开'), { kind: 'disabled', reason: '连接断开' })
-  assert.deepEqual(availability(true, true), { kind: 'enabled' })
 })
 
 test('unknown and unconfirmed operations continue blocking until explicitly resolved or reviewed', () => {
