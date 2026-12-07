@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { INTERACTION_REFRESH_MS, reusePendingRequests, sameRequestKeys } from '../interactionWindows'
 import InteractionPanel from '../InteractionPanel.vue'
 import PendingCard from '../PendingCard.vue'
 import type { Answer, Pending } from '../domain/session'
@@ -11,6 +12,7 @@ const props = defineProps<{
   title: string
   environment: string
   revision: number
+  pendingKeys: readonly string[]
   complete: boolean
   connected: boolean
   busy: boolean
@@ -24,7 +26,8 @@ const props = defineProps<{
   respond: (scope: SessionRef, request: Pending, answer: Answer, current: () => boolean) => Promise<void>
 }>()
 const emit = defineEmits<{ close: [] }>()
-const view = ref<InteractionSnapshot | null>(null)
+const view = shallowRef<InteractionSnapshot | null>(null)
+const verifiedKeys = shallowRef<readonly string[] | null>(null)
 const error = ref('')
 const loading = ref(false)
 const blocked = ref(false)
@@ -32,6 +35,7 @@ const answering = ref(false)
 let active = true
 let request: AbortController | undefined
 let timer: number | undefined
+let lastReadAt = 0
 const pending = computed(() => view.value?.pending ?? [])
 function current() {
   return active && props.connected && props.complete
@@ -39,6 +43,8 @@ function current() {
 const canAnswer = computed(
   () =>
     current() &&
+    !!verifiedKeys.value &&
+    sameRequestKeys(verifiedKeys.value, props.pendingKeys) &&
     !!view.value?.attached &&
     !!view.value.permitted &&
     !view.value.pendingUncertain &&
@@ -49,36 +55,47 @@ const canAnswer = computed(
 function allowed(item: Pending) {
   return canAnswer.value && (item.method !== 'agentMessage/asyncQuestion' || !!view.value?.messagePermitted)
 }
-async function load() {
-  if (!active || !props.connected || request || answering.value) return
+function schedule() {
+  clearTimeout(timer)
+  if (!current() || answering.value) return
+  timer = window.setTimeout(() => void load(), Math.max(1, lastReadAt + INTERACTION_REFRESH_MS - Date.now()))
+}
+async function load(urgent = false) {
+  if (!current() || request || answering.value) return
+  if (!urgent && Date.now() - lastReadAt < INTERACTION_REFRESH_MS) {
+    schedule()
+    return
+  }
+  clearTimeout(timer)
   const ctl = (request = new AbortController())
   const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(15000)])
+  const startedKeys = [...props.pendingKeys]
+  lastReadAt = Date.now()
   loading.value = true
+  const valid = () =>
+    current() && request === ctl && !signal.aborted && sameRequestKeys(startedKeys, props.pendingKeys)
   try {
     const next = await props.adapter.readInteractions(props.scope, signal)
-    const unsettled = await props.inspect(
-      props.scope,
-      next.operations,
-      signal,
-      () => active && props.connected && !signal.aborted,
-    )
-    if (!active || signal.aborted || !props.connected) return
-    view.value = next
+    if (!valid()) return
+    const unsettled = await props.inspect(props.scope, next.operations, signal, valid)
+    if (!valid()) return
+    view.value = { ...next, pending: reusePendingRequests(view.value?.pending ?? [], next.pending) }
+    verifiedKeys.value = startedKeys
     blocked.value = unsettled
     error.value = ''
-    if (props.complete && !next.needsAttention && !next.pending.length) {
-      emit('close')
-      return
-    }
+    if (props.complete && !next.needsAttention && !next.pending.length) emit('close')
   } catch (e) {
-    if (active && !ctl.signal.aborted) {
-      view.value = null
+    if (active && request === ctl && !ctl.signal.aborted) {
+      // Keep the last card and typed answers visible, but not actionable.
+      verifiedKeys.value = null
+      blocked.value = true
       error.value = (e as Error).message
     }
   } finally {
     if (request === ctl) {
       request = undefined
       loading.value = false
+      schedule()
     }
   }
 }
@@ -91,35 +108,42 @@ async function answer(key: string, value: Answer) {
   request = undefined
   loading.value = false
   try {
-    await props.respond(props.scope, item, value, current)
+    const startedKeys = [...props.pendingKeys]
+    await props.respond(
+      props.scope,
+      item,
+      value,
+      () => current() && sameRequestKeys(startedKeys, props.pendingKeys),
+    )
   } catch (e) {
     if (active) error.value = (e as Error).message
   } finally {
     if (active) {
       answering.value = false
-      view.value = null
-      void load()
+      verifiedKeys.value = null
+      void load(true)
     }
   }
 }
-watch(
-  () => [props.revision, props.complete, props.connected],
-  () => {
-    request?.abort()
-    request = undefined
-    loading.value = false
-    if (!props.connected || !props.complete) view.value = null
-    void load()
-  },
-)
-onMounted(() => {
-  void load()
-  timer = window.setInterval(() => void load(), 3000)
+// Membership/connection changes invalidate immediately; unrelated version
+// changes do not abort an in-flight read or replace the active form.
+watch([() => props.connected, () => props.complete, () => JSON.stringify(props.pendingKeys)], () => {
+  request?.abort()
+  request = undefined
+  loading.value = false
+  verifiedKeys.value = null
+  clearTimeout(timer)
+  if (current()) void load(true)
 })
+watch(
+  () => props.revision,
+  () => void load(),
+)
+onMounted(() => void load(true))
 onBeforeUnmount(() => {
   active = false
   request?.abort()
-  clearInterval(timer)
+  clearTimeout(timer)
 })
 </script>
 <template>

@@ -39,4 +39,5 @@ jobs:
       - run: npm --prefix frontend run test:assets
       - run: npm --prefix frontend run build
       - run: cd frontend && npx playwright install --with-deps chromium
+      - run: npm --prefix frontend run test:interaction-performance
       - run: npm --prefix frontend run test:browser

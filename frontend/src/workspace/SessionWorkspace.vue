@@ -2947,6 +2947,16 @@ onBeforeUnmount(() => {
     <InteractionDock
       ref="interactionDock"
       :sources="pendingSources"
+      :layout-key="
+        [
+          selected ? rowKey(selected) : '',
+          archived,
+          mobile,
+          mobileChat,
+          appearance.railExpanded,
+          appearance.width,
+        ].join(':')
+      "
       :status="interactionStatus"
       :read="readInteraction"
       :respond="commands.respond"
@@ -2964,6 +2974,7 @@ onBeforeUnmount(() => {
         :title="activeInteraction.title"
         :environment="adapter.environmentLabels ? label(activeInteraction.target) : ''"
         :revision="versions?.[activeInteraction.target]?.revision ?? 0"
+        :pending-keys="activeInteraction.pendingKeys"
         :complete="activeInteraction.complete"
         :connected="interactionConnected(activeInteraction)"
         :busy="commandBusy"

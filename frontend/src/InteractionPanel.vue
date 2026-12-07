@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { focusPendingAction } from './interactionFocus'
 import { interactionTone } from './interactionTone'
+import { approvalSummary, isApprovalRequest } from './approvalPresentation'
 import type { Pending, Answer } from './types'
 
 const props = withDefaults(
@@ -27,20 +28,9 @@ const emit = defineEmits<{ close: []; quickAnswer: [key: string, answer: Answer]
 const element = ref<HTMLElement | null>(null)
 const banner = ref<HTMLButtonElement | null>(null)
 const expanded = ref(!props.automatic || !!props.stacked)
+const detailsRequested = ref(false)
 const contentId = useId()
-const approval = computed(() => {
-  const r = props.quickRequest
-  if (
-    !r ||
-    ![
-      'item/commandExecution/requestApproval',
-      'item/fileChange/requestApproval',
-      'item/permissions/requestApproval',
-    ].includes(r.method)
-  )
-    return null
-  return r
-})
+const approval = computed(() => (isApprovalRequest(props.quickRequest) ? props.quickRequest : null))
 const rejection = computed(() =>
   approval.value?.options.includes('decline')
     ? 'decline'
@@ -54,39 +44,7 @@ const tone = computed(() => interactionTone(props.quickRequest))
 const toneLabel = computed(() =>
   tone.value === 'danger' ? '高风险' : tone.value === 'permission' ? '权限' : '常规',
 )
-const approvalPreview = computed(() => {
-  const r = approval.value
-  if (!r) return ''
-  if (r.contextIncomplete) return '审批上下文不完整，不能同意。'
-  let truncated = false
-  const parts: string[] = []
-  let remaining = 440
-  function append(prefix: string, value?: string) {
-    if (!value) return
-    if (remaining <= 0) {
-      truncated = true
-      return
-    }
-    const fragment = (prefix + value.slice(0, remaining)).slice(0, remaining)
-    if (prefix.length + value.length > remaining) truncated = true
-    parts.push(fragment)
-    remaining -= fragment.length
-  }
-  append('命令：', r.command)
-  append('文件：', r.fileChanges)
-  append('写入范围：', r.grantRoot)
-  if (r.networkContext && remaining > 0) append('网络：', JSON.stringify(r.networkContext))
-  else if (r.networkContext) truncated = true
-  if (r.permissions && remaining > 0) append('权限：', JSON.stringify(r.permissions))
-  else if (r.permissions) truncated = true
-  append('目录：', r.cwd)
-  append('原因：', r.reason)
-  // Bound the work before whitespace normalization and Unicode iteration.
-  const chars = Array.from(parts.join(' · ').replace(/\s+/g, ' '))
-  return truncated || chars.length > 110 || r.diff
-    ? chars.slice(0, 110).join('') + '… · 展开查看详情'
-    : chars.join('')
-})
+const approvalPreview = computed(() => approvalSummary(approval.value ?? undefined))
 // A single question may be answered directly with an actual upstream option.
 const quickQuestion = computed(() => {
   const r = props.quickRequest
@@ -159,7 +117,15 @@ async function expand(focus = true) {
     focusPendingAction(element.value, false)
   }
 }
+async function expandDetails() {
+  detailsRequested.value = true
+  await expand(false)
+  element.value
+    ?.querySelector<HTMLElement>('.request-approval-details summary')
+    ?.focus({ preventScroll: true })
+}
 async function collapse(restore = true) {
+  detailsRequested.value = false
   expanded.value = false
   if (!restore) return
   await nextTick()
@@ -256,12 +222,10 @@ defineExpose({ element, expand })
           ×
         </button>
       </div>
-      <div
-        v-if="dock && !expanded && approval && (hasAccept || rejection)"
-        class="interaction-banner-actions"
-      >
+      <div v-if="dock && !expanded && approval" class="interaction-banner-actions">
         <p v-if="approvalPreview" class="interaction-banner-context">{{ approvalPreview }}</p>
         <div class="interaction-banner-buttons">
+          <button type="button" class="outline" @click="expandDetails">查看详情</button>
           <button
             v-if="rejection"
             type="button"
@@ -340,7 +304,7 @@ defineExpose({ element, expand })
         :id="contentId"
         :class="dock ? 'dialog-body' : 'central-interaction-content'"
       >
-        <slot v-if="!dock || expanded" />
+        <slot v-if="!dock || expanded" :open-details="detailsRequested" />
       </div>
       <footer v-if="dock && expanded" class="dialog-footer">
         <small class="muted">仅手动操作才会提交响应 · 面板内 Esc 关闭</small>

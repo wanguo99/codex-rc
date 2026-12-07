@@ -798,6 +798,20 @@ pre {
   max-height: 180px;
   overflow: auto;
 }
+.request-approval-details summary {
+  font-size: 12px;
+  color: var(--chat-link);
+  cursor: pointer;
+  padding: 6px 0;
+}
+.request-code-long {
+  /* Preserve every character and line. Horizontal scrolling avoids expensive
+     wrapping of huge commands, file lists and diffs on narrow screens. */
+  white-space: pre;
+  overflow-wrap: normal;
+  max-width: 100%;
+  contain: layout paint;
+}
 .option-list,
 .question-list {
   display: grid;

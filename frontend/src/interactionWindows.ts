@@ -20,6 +20,9 @@ export type RequestWindowSnapshot = {
   blocked: boolean
 }
 
+export const APPROVAL_EAGER_TEXT_CHARS = 8192
+export const INTERACTION_REFRESH_MS = 3000
+
 export type PendingDraft = {
   values: Record<string, string>
   candidates: Record<string, string>
@@ -43,16 +46,20 @@ function samePayload(a: unknown, b: unknown): boolean {
   )
 }
 
+export function reusePendingRequests(previous: readonly Pending[], next: Pending[]): Pending[] {
+  const byKey = new Map(previous.map((request) => [request.key, request]))
+  return next.map((request) => {
+    const old = byKey.get(request.key)
+    return old && samePayload(old, request) ? old : request
+  })
+}
+
 export function reuseInteractionSnapshot(
   previous: RequestWindowSnapshot | null,
   next: RequestWindowSnapshot,
 ): RequestWindowSnapshot {
   if (!previous) return next
-  const byKey = new Map(previous.pending.map((request) => [request.key, request]))
-  const pending = next.pending.map((request) => {
-    const old = byKey.get(request.key)
-    return old && samePayload(old, request) ? old : request
-  })
+  const pending = reusePendingRequests(previous.pending, next.pending)
   if (
     previous.needsAttention === next.needsAttention &&
     previous.permitted === next.permitted &&

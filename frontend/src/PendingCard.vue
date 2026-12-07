@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import InteractionOptions from './InteractionOptions.vue'
+import ApprovalBody from './ApprovalBody.vue'
+import { approvalSummary, isApprovalRequest } from './approvalPresentation'
 import type { Answer, Pending, Question } from './types'
-import type { PendingDraft } from './interactionWindows'
+import { type PendingDraft } from './interactionWindows'
 const props = defineProps<{
   request: Pending
   disabled: boolean
   draft?: PendingDraft
+  openDetails?: boolean
   index?: number
   total?: number
   sourceSession?: string
@@ -15,7 +18,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ answer: [Answer] }>()
 const collapsed = ref(false)
-const diffOpen = ref(false)
 function defaultChoice() {
   return !props.request.contextIncomplete && props.request.options.includes('accept') ? 'accept' : ''
 }
@@ -58,6 +60,15 @@ const labels: Record<string, string> = {
 }
 const ready = computed(() => !props.disabled && !props.request.submitted && !props.request.responseDisabled)
 const questions = computed(() => props.request.questions ?? [])
+const approval = computed(() => isApprovalRequest(props.request))
+const preview = computed(() => approvalSummary(props.request))
+const detailsOpen = ref(!!props.openDetails)
+watch(
+  () => props.openDetails,
+  (value) => {
+    if (value) detailsOpen.value = true
+  },
+)
 const approvalOptions = computed(() =>
   props.request.options.map((value) => ({ value, label: labels[value] ?? value })),
 )
@@ -184,29 +195,18 @@ function submitQuestions() {
               : '尚未取得完整审批上下文，请稍后刷新或在原终端核对。'
         }}
       </p>
-      <p v-if="request.environmentId" class="mono muted small">执行环境：{{ request.environmentId }}</p>
-      <p v-if="request.grantRoot" class="mono small">请求写入范围：{{ request.grantRoot }}</p>
-      <p v-if="request.reason" class="request-reason">{{ request.reason }}</p>
-      <p v-if="request.cwd" class="mono muted small">{{ request.cwd }}</p>
-      <pre v-if="request.command" class="request-code">{{ request.command }}</pre>
-      <pre v-if="request.networkContext" class="request-code">{{
-        JSON.stringify(request.networkContext, null, 2)
-      }}</pre>
-      <pre v-if="request.permissions" class="request-code">{{
-        JSON.stringify(request.permissions, null, 2)
-      }}</pre>
-      <div v-if="request.fileChanges" class="request-files">
-        <b>待修改文件</b>
-        <pre class="request-code">{{ request.fileChanges }}</pre>
-      </div>
-      <details
-        v-if="request.diff"
-        class="request-diff"
-        @toggle="diffOpen = ($event.currentTarget as HTMLDetailsElement).open"
-      >
-        <summary>查看修改 Diff</summary>
-        <pre v-if="diffOpen" class="request-code">{{ request.diff }}</pre>
-      </details>
+      <template v-if="approval">
+        <p v-if="preview && !request.contextIncomplete" class="request-preview muted">{{ preview }}</p>
+        <details
+          class="request-approval-details"
+          :open="detailsOpen"
+          @toggle="detailsOpen = ($event.currentTarget as HTMLDetailsElement).open"
+        >
+          <summary>{{ detailsOpen ? '收起详情' : '查看详情' }}</summary>
+          <ApprovalBody v-if="detailsOpen" :request="request" />
+        </details>
+      </template>
+      <ApprovalBody v-else :request="request" />
       <InteractionOptions
         v-if="request.options.length"
         v-model:active="selectedOption"

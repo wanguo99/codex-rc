@@ -85,6 +85,7 @@ npm --prefix frontend run test:domain
 npm --prefix frontend run test:assets
 npm --prefix frontend run format:check
 npm --prefix frontend run build
+npm --prefix frontend run test:interaction-performance
 npm --prefix frontend run test:browser
 # API 发生变化时
 PYTHONPATH=backend .venv/bin/python -B scripts/export-openapi.py

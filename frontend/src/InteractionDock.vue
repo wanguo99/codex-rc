@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, reactive, ref, watch, markRaw } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, markRaw } from 'vue'
 import InteractionPanel from './InteractionPanel.vue'
 import PendingCard from './PendingCard.vue'
 import { ApiError } from './api'
 import { interactionKey, sessionKey, type SessionRef } from './domain/scope'
 import type { Answer, Pending } from './domain/session'
 import { focusPendingAction } from './interactionFocus'
-import { reuseInteractionSnapshot, sameRequestKeys } from './interactionWindows'
+import { INTERACTION_REFRESH_MS, reuseInteractionSnapshot, sameRequestKeys } from './interactionWindows'
 import type {
   PendingDraft,
   RequestScopeStatus,
@@ -24,6 +24,7 @@ const props = defineProps<{
   hostClass: string
   manualTitle: string
   closeLabel: string
+  layoutKey?: string
 }>()
 const emit = defineEmits<{ resolved: []; denied: [scope: SessionRef, error: ApiError] }>()
 
@@ -51,7 +52,6 @@ let stopped = false
 // Environment revisions also advance for unrelated transcript and quota
 // events. Coalesce unchanged-request refreshes; key changes and reconnects
 // still bypass the interval, and submit always performs a fresh verification.
-const BACKGROUND_REFRESH_MS = 3000
 let refreshTimer = 0
 
 const stack = ref<HTMLElement | null>(null)
@@ -150,12 +150,12 @@ function remove(group: Group, resolved = false) {
   groups.delete(key)
   if (resolved && group.snapshot?.pending.length) emit('resolved')
 }
-function allowed(group: Group, request: Pending) {
+function allowed(group: Group, request: Pending, status = group.lastStatus) {
   return (
     !submitting.value &&
     !props.busy &&
     !group.mustVerify &&
-    props.status(group.source.scope) === 'ready' &&
+    status === 'ready' &&
     !!group.snapshot?.permitted &&
     !group.snapshot.blocked &&
     !request.submitted &&
@@ -169,7 +169,7 @@ async function answer(group: Group, key: string, value: Answer) {
   const groupKey = keyOf(scope)
   const request = group.snapshot?.pending.find((item) => item.key === key)
   const id = interactionKey(scope, key)
-  if (!request || hidden.has(id) || !allowed(group, request)) return
+  if (!request || hidden.has(id) || !allowed(group, request, props.status(scope))) return
   const current = () => !stopped && groups.get(groupKey) === group && props.status(scope) === 'ready'
   submitting.value = id
   group.windowErrors.delete(key)
@@ -203,7 +203,7 @@ function pump() {
   for (const [key, group] of groups) {
     if (reads.size >= 4) break
     if (!group.refresh || reads.has(key) || props.status(group.source.scope) !== 'ready') continue
-    const due = group.urgent ? now : group.lastReadAt + BACKGROUND_REFRESH_MS
+    const due = group.urgent ? now : group.lastReadAt + INTERACTION_REFRESH_MS
     if (due > now) {
       next = Math.min(next, due)
       continue
@@ -346,18 +346,22 @@ function sync() {
       if (group.source.environment !== source.environment) group.source.environment = source.environment
     }
   }
-  if (
-    props.automatic &&
-    document.visibilityState === 'visible' &&
-    ![...document.querySelectorAll('.modal-scrim, .rail-drawer')].some((item) => item.getClientRects().length)
-  ) {
-    for (const source of props.sources) {
-      if (
+  if (props.automatic && document.visibilityState === 'visible') {
+    const candidates = props.sources.filter(
+      (source) =>
         !groups.has(keyOf(source.scope)) &&
         props.status(source.scope) === 'ready' &&
-        source.keys.some((key) => !hidden.has(interactionKey(source.scope, key)))
+        source.keys.some((key) => !hidden.has(interactionKey(source.scope, key))),
+    )
+    // A modal layout query is necessary only before opening a new window,
+    // not on every unrelated transcript or usage revision.
+    if (
+      candidates.length &&
+      ![...document.querySelectorAll('.modal-scrim, .rail-drawer')].some(
+        (item) => item.getClientRects().length,
       )
-        add(source, true)
+    ) {
+      for (const source of candidates) add(source, true)
     }
   }
   pump()
@@ -394,6 +398,7 @@ const overlayStyle = ref<Record<string, string>>()
 let observer: ResizeObserver | undefined
 let observedEditor: HTMLElement | null = null
 let observedComposer: HTMLElement | null = null
+let observedLayout: HTMLElement | null = null
 let frame = 0
 let timer = 0
 function updateBounds() {
@@ -409,10 +414,13 @@ function updateBounds() {
   if (observedEditor !== editor) {
     if (observedEditor) observer?.unobserve(observedEditor)
     if (observedComposer) observer?.unobserve(observedComposer)
+    if (observedLayout) observer?.unobserve(observedLayout)
     observedEditor = editor
     observedComposer = editor?.closest<HTMLElement>('.composer, .catalog-chat') ?? null
+    observedLayout = editor?.closest<HTMLElement>('.chat, .catalog-chat') ?? null
     if (editor) observer?.observe(editor)
     if (observedComposer && observedComposer !== editor) observer?.observe(observedComposer)
+    if (observedLayout && observedLayout !== observedComposer) observer?.observe(observedLayout)
   }
   const vp = window.visualViewport
   const visual = vp && Math.abs(vp.scale - 1) < 0.01 ? vp : null
@@ -439,9 +447,17 @@ function scheduleBounds() {
     updateBounds()
   })
 }
-watch(() => [props.sources, ...[...groups.values()].map(({ source }) => props.status(source.scope))], sync, {
-  flush: 'post',
-})
+watch(
+  [
+    () => props.sources,
+    () => JSON.stringify([...groups.values()].map(({ source }) => props.status(source.scope))),
+  ],
+  sync,
+  { flush: 'post' },
+)
+// Geometry is a layout concern, not a request-content concern. Do not measure
+// the composer on every card render or every unrelated native revision.
+watch([() => windows.value.length, () => props.layoutKey], scheduleBounds, { flush: 'post' })
 watch(
   () => props.automatic,
   () => {
@@ -464,11 +480,10 @@ onMounted(() => {
   timer = window.setInterval(() => {
     for (const group of groups.values()) if (activeRequests(group) || !group.snapshot) group.refresh = true
     sync()
-  }, BACKGROUND_REFRESH_MS)
+  }, INTERACTION_REFRESH_MS)
   sync()
   scheduleBounds()
 })
-onUpdated(scheduleBounds)
 onBeforeUnmount(() => {
   stopped = true
   clear()
@@ -528,31 +543,34 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
       @keydown.esc.stop.prevent="close(entry)"
       @quick-answer="(key, value) => answer(entry.group, key, value)"
     >
-      <p v-if="entry.group.error" class="error" role="alert">{{ entry.group.error }}</p>
-      <p v-if="entry.group.loading && !entry.group.snapshot" class="muted">正在核对请求…</p>
-      <p v-if="status(entry.group.source.scope) === 'waiting'" class="muted">连接恢复后将重新核对请求。</p>
-      <p v-if="entry.group.snapshot?.blocked" class="muted">请求或操作结果待核对。</p>
-      <template v-if="entry.request">
-        <p v-if="entry.group.windowErrors.get(entry.request.key)" class="error" role="alert">
-          {{ entry.group.windowErrors.get(entry.request.key) }}
+      <template #default="{ openDetails }">
+        <p v-if="entry.group.error" class="error" role="alert">{{ entry.group.error }}</p>
+        <p v-if="!entry.group.snapshot && entry.group.loading" class="muted">正在核对请求…</p>
+        <p v-if="entry.group.lastStatus === 'waiting'" class="muted">连接恢复后将重新核对请求。</p>
+        <p v-if="entry.group.snapshot?.blocked" class="muted">请求或操作结果待核对。</p>
+        <template v-if="entry.request">
+          <p v-if="entry.group.windowErrors.get(entry.request.key)" class="error" role="alert">
+            {{ entry.group.windowErrors.get(entry.request.key) }}
+          </p>
+          <PendingCard
+            :request="
+              entry.group.acknowledged.has(entry.request.key)
+                ? { ...entry.request, submitted: true }
+                : entry.request
+            "
+            :draft="entry.group.drafts.get(entry.request.key)"
+            :open-details="openDetails"
+            :disabled="!allowed(entry.group, entry.request)"
+            :source-session="entry.group.source.title"
+            :source-environment="entry.group.source.environment"
+            :source-thread-id="entry.group.source.scope.threadId"
+            @answer="answer(entry.group, entry.request!.key, $event)"
+          />
+        </template>
+        <p v-else-if="entry.group.snapshot && !entry.group.loading" class="dialog-empty">
+          后台尚未提供可响应请求，请稍候或在原终端处理。
         </p>
-        <PendingCard
-          :request="
-            entry.group.acknowledged.has(entry.request.key)
-              ? { ...entry.request, submitted: true }
-              : entry.request
-          "
-          :draft="entry.group.drafts.get(entry.request.key)"
-          :disabled="!allowed(entry.group, entry.request)"
-          :source-session="entry.group.source.title"
-          :source-environment="entry.group.source.environment"
-          :source-thread-id="entry.group.source.scope.threadId"
-          @answer="answer(entry.group, entry.request!.key, $event)"
-        />
       </template>
-      <p v-else-if="entry.group.snapshot && !entry.group.loading" class="dialog-empty">
-        后台尚未提供可响应请求，请稍候或在原终端处理。
-      </p>
     </InteractionPanel>
   </div>
 </template>
