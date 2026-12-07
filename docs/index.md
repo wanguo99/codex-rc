@@ -9,6 +9,7 @@
 - [快速开始与部署指南](getting-started.md)：Central、HTTPS、Linux / Windows 接入、日常使用。
 - [用户功能手册](user-guide.md)：工作台、交互、会话与账号完整操作行为。
 - [部署与运维参考](deployment-reference.md)：配置字段、可信主机、备份和恢复。
+- [统一 Central 发布入口](shared-release.md)：两个受信任维护账号共用固定发布入口、无重启静态更新、完整更新与回退。
 - [Central 用户与环境设计](central-account-environments.md)、[本机 SSH 接入与直连退役](central-local-target.md)。
 - [运维手册](central-m7-operations.md)、[运行诊断](operational-monitoring.md)。
 - [工单系统](support-tickets.md)。

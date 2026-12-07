@@ -122,6 +122,7 @@ codex resume --remote 'unix://' SESSION_ID
 | [快速开始与部署指南](docs/getting-started.md) | 安装、模式选择、Linux/Windows 接入、HTTPS 和用户服务 |
 | [用户功能手册](docs/user-guide.md) | 会话、交互、账号、布局及功能限制 |
 | [配置与运维参考](docs/deployment-reference.md) | 完整配置、凭据、迁移、备份及回退 |
+| [统一发布入口](docs/shared-release.md) | 受信任维护账号共用构建、发布及失败回退 |
 | [架构与协议参考](docs/architecture-overview.md) | App Server、API 及事件契约 |
 | [工单中心](docs/support-tickets.md) | 工单工作流及 API |
 | [完整文档索引](docs/index.md) | 开发计划、架构设计、验证及维护记录 |
