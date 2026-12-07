@@ -50,7 +50,8 @@ PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 259200 
 ## 正式发布门槛（单独验收）
 
 - [ ] 真实授权 Linux / Windows 目标只读与已明确授权测试会话专项；真实写入另行授权。
-- [ ] 真实移动设备、完整无障碍和独立安全复核。依赖扫描及合成回归不代替正式复核。
+- [x] iPhone Safari 普通标签页与主屏幕 Web App 的主题专项。2026-12-08 由所有者确认通过。[主题验收记录](theme-browser-compatibility-plan.md#45-theme-4-集成记录与接手点)
+- [ ] 完整移动设备业务流程、人工无障碍检查和独立安全复核。
 - [ ] 24 小时基准及 72 小时长稳实际完整运行，不以短测代替。
 - [ ] 实际部署的可信 HTTPS、安装升级、备份和回退核对；保持现有 Codex/FRPC，不自动切换生产。
 - [ ] 项目许可证由所有者明确选择。
