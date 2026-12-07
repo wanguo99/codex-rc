@@ -123,7 +123,7 @@ onMounted(refresh)
   justify-content: space-between;
   align-items: center;
   padding: 12px 0;
-  border-bottom: 1px solid var(--line, #dce3ee);
+  border-bottom: 1px solid var(--border);
 }
 .pair-form {
   display: grid;
@@ -137,7 +137,7 @@ onMounted(refresh)
 .pair-form input,
 .pair-form select {
   padding: 10px;
-  border: 1px solid #c6d1e0;
+  border: 1px solid var(--field-border);
   border-radius: 8px;
 }
 .pair-result {

@@ -2929,6 +2929,8 @@ try {
     'Dark selected row must not use a light background',
   )
   await auditAccessibility('desktop dark')
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-chat-dark.png' })
   if (localOnly) {
     assert.equal(await page.locator('.composer .queue-button').count(), 0)
     await openFullMenu('Session one')

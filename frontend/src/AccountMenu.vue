@@ -229,7 +229,7 @@ onBeforeUnmount(() => {
   border-color: var(--panel);
 }
 .account-connection-dot.reconnecting {
-  background: #e6b353;
+  background: var(--status-connecting);
 }
 .account-connection-text {
   position: absolute;
@@ -241,7 +241,7 @@ onBeforeUnmount(() => {
 }
 
 .account-trigger .account-avatar {
-  background: #426184;
+  background: var(--action-bg);
   color: #fff;
 }
 .account-avatar.large {
@@ -258,7 +258,7 @@ onBeforeUnmount(() => {
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 12px;
-  box-shadow: 0 12px 36px #16212e26;
+  box-shadow: var(--shadow-popup);
 }
 .account-popup-heading {
   display: flex;

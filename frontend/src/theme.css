@@ -1,45 +1,76 @@
 /* Theme and responsive navigation tokens; component-specific layout stays in style.css. */
+/* Sage/teal design system: calm, layered surfaces for sustained reading.
+   Attention, warning, success and running states remain independent of accent. */
 :root {
-  /* Codex RC's own graphite/slate palette: calm surfaces, reserved blue
-     actions, and semantically distinct status colors in both themes. */
   color-scheme: light;
-  --panel: #fafbfc;
-  --surface: #f3f5f7;
-  --surface-soft: #e9edf1;
-  --text: #26313e;
-  --muted: #596675;
-  --border: #d9e0e6;
-  --rail: #202936;
-  --accent: #355d98;
-  --accent-bg: #e1e9f4;
-  --action-bg: #355d98;
-  --action-hover: #294c82;
-  --radius: 12px;
-  --focus: #527fc2;
+  --panel: #f8faf9;
+  --surface: #edf3f0;
+  --surface-soft: #e1ebe7;
+  --text: #243731;
+  --muted: #526963;
+  --border: #cbdad4;
+  --rail: #17302d;
+  --accent: #1a6a5e;
+  --accent-bg: #d8ebe4;
+  --action-bg: #17675a;
+  --action-hover: #115449;
+  --focus: #217c6d;
+  --radius: 10px;
   --touch: 44px;
-  --chat-agent-bg: #f3f5f7;
-  --chat-agent-text: #293746;
-  --chat-agent-border: #d9e0e6;
-  --chat-user-bg: #e0e9f5;
-  --chat-user-text: #254263;
-  --chat-user-border: #cad7e7;
-  --chat-heading: #273443;
-  --chat-muted: #586a7c;
-  --chat-inset-bg: #e3e9ef;
-  --chat-inset-text: #344b61;
-  --chat-link: #315c98;
-  --chat-table-bg: #e2e7ed;
-  --chat-tool-bg: #e9edf1;
-  --chat-tool-text: #394b5d;
-  --chat-diff-add-bg: #dceee2;
-  --chat-diff-add-text: #145c38;
-  --chat-diff-del-bg: #f5e3e3;
-  --chat-diff-del-text: #922f37;
-  --chat-code-bg: #222b35;
-  --chat-code-header: #303b48;
-  --chat-code-text: #d5e1ef;
-  --chat-code-muted: #bac7d5;
-  --chat-code-border: #465362;
+  --chat-agent-bg: #edf3f0;
+  --chat-agent-text: #293c36;
+  --chat-agent-border: #cbdad4;
+  --chat-user-bg: #d8ebe4;
+  --chat-user-text: #234b40;
+  --chat-user-border: #bed9cf;
+  --chat-heading: #203a31;
+  --chat-muted: #526963;
+  --chat-inset-bg: #dfebe6;
+  --chat-inset-text: #2e5045;
+  --chat-link: #17675a;
+  --chat-table-bg: #dae8e1;
+  --chat-tool-bg: #e3ece7;
+  --chat-tool-text: #39584d;
+  --chat-diff-add-bg: #daeee1;
+  --chat-diff-add-text: #145b39;
+  --chat-diff-del-bg: #f4e4e3;
+  --chat-diff-del-text: #8d3038;
+  --chat-code-bg: #1c2c2a;
+  --chat-code-header: #273b37;
+  --chat-code-text: #d9e7e1;
+  --chat-code-muted: #b3c9be;
+  --chat-code-border: #405a50;
+  --field-bg: #f3f7f5;
+  --field-border: #a3bab0;
+  --on-action: #f8fcfa;
+  --brand-bg: #8cd9c3;
+  --brand-text: #143b30;
+  --rail-text: #aec8be;
+  --rail-active: #264940;
+  --rail-active-text: #c0f4df;
+  --rail-indicator: #76d9bc;
+  --rail-divider: #ffffff1a;
+  --rail-heading: #e6f4ed;
+  --success: #246d49;
+  --success-bg: #dceee3;
+  --success-border: #b9d9c5;
+  --warning: #805710;
+  --warning-bg: #fbefd5;
+  --warning-border: #e2cb95;
+  --danger: #a52f42;
+  --danger-bg: #f8e6e8;
+  --danger-border: #e5b9c1;
+  --danger-solid: #b32d43;
+  --danger-hover: #a12639;
+  --info: #3a6eb1;
+  --status-idle: #879d97;
+  --status-online: #268c61;
+  --status-connecting: #bb8124;
+  --status-running: #467cb7;
+  --backdrop: #142c2866;
+  --shadow-popup: 0 10px 32px #17302d25;
+  --shadow-dialog: 0 24px 70px #17302d32;
+  --shadow-card: 0 12px 48px #17302d15;
   background: var(--surface);
   color: var(--text);
 }
@@ -69,41 +100,64 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --panel: #202833;
-  --surface: #171e27;
-  --surface-soft: #27313d;
-  --text: #e1e7ef;
-  --muted: #b1becb;
-  --border: #394655;
-  --rail: #141b24;
-  --accent: #99b7e5;
-  --accent-bg: #2c3e55;
-  --action-bg: #416b9d;
-  --action-hover: #365c8c;
-  --focus: #8eade1;
-  --chat-agent-bg: #171e27;
-  --chat-agent-text: #d7e0e9;
-  --chat-agent-border: #394655;
-  --chat-user-bg: #2b3e54;
-  --chat-user-text: #dbe7f6;
-  --chat-user-border: #40566e;
-  --chat-heading: #e0e8f3;
-  --chat-muted: #a9b8c8;
-  --chat-inset-bg: #2b3745;
-  --chat-inset-text: #d0ddec;
-  --chat-link: #a2bfee;
-  --chat-table-bg: #2b3745;
-  --chat-tool-bg: #242e3a;
-  --chat-tool-text: #c5d3e3;
-  --chat-diff-add-bg: #203d31;
-  --chat-diff-add-text: #9ddbb0;
-  --chat-diff-del-bg: #452c34;
-  --chat-diff-del-text: #f0a5ac;
-  --chat-code-bg: #18212c;
-  --chat-code-header: #283442;
-  --chat-code-text: #cbd8e8;
-  --chat-code-muted: #aabbd0;
-  --chat-code-border: #3b495b;
+  --panel: #192725;
+  --surface: #111e1c;
+  --surface-soft: #233632;
+  --text: #d9e9e2;
+  --muted: #a7beb5;
+  --border: #364d45;
+  --rail: #0d1918;
+  --accent: #85d6ba;
+  --accent-bg: #24443a;
+  --action-bg: #216e58;
+  --action-hover: #195f4c;
+  --focus: #83cfb7;
+  --chat-agent-bg: #111e1c;
+  --chat-agent-text: #d4e4dc;
+  --chat-agent-border: #364d45;
+  --chat-user-bg: #24443a;
+  --chat-user-text: #e0f1e8;
+  --chat-user-border: #3d6254;
+  --chat-heading: #e0eee7;
+  --chat-muted: #a7beb5;
+  --chat-inset-bg: #293b35;
+  --chat-inset-text: #c6ded2;
+  --chat-link: #8edcbe;
+  --chat-table-bg: #293b35;
+  --chat-tool-bg: #20312c;
+  --chat-tool-text: #c3dacd;
+  --chat-diff-add-bg: #1d3b2c;
+  --chat-diff-add-text: #9ee0b6;
+  --chat-diff-del-bg: #442d35;
+  --chat-diff-del-text: #f5b0b7;
+  --chat-code-bg: #14221f;
+  --chat-code-header: #22362f;
+  --chat-code-text: #d3e5da;
+  --chat-code-muted: #adc5b8;
+  --chat-code-border: #3b5448;
+  --field-bg: #14221e;
+  --field-border: #49685b;
+  --rail-text: #aac8bb;
+  --rail-active: #234237;
+  --rail-divider: #ffffff16;
+  --success: #8bdcb0;
+  --success-bg: #203a2c;
+  --success-border: #3b6a4f;
+  --warning: #f1cb80;
+  --warning-bg: #3d331f;
+  --warning-border: #6f5730;
+  --danger: #ffabb5;
+  --danger-bg: #402b33;
+  --danger-border: #764350;
+  --info: #94bced;
+  --status-idle: #718980;
+  --status-online: #73ca9b;
+  --status-connecting: #e0b566;
+  --status-running: #8cb6eb;
+  --backdrop: #07120fd0;
+  --shadow-popup: 0 12px 36px #030c0a66;
+  --shadow-dialog: 0 24px 76px #030c0a80;
+  --shadow-card: 0 12px 48px #030c0a50;
   background: var(--surface);
   color: var(--text);
 }
@@ -151,7 +205,7 @@
   color: var(--text);
 }
 [data-theme='dark'] .option.chosen {
-  background: #263c5e;
+  background: var(--accent-bg);
   color: var(--text);
 }
 [data-theme='dark'] .thread-title,
@@ -168,14 +222,14 @@
   color: var(--muted);
 }
 [data-theme='dark'] .primary {
-  background: #456fd1;
+  background: var(--action-bg);
   color: white;
 }
 [data-theme='dark'] .error {
-  color: #ff9ca8;
+  color: var(--danger);
 }
 [data-theme='dark'] .danger-text {
-  color: #ff9ca8 !important;
+  color: var(--danger) !important;
 }
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -241,7 +295,7 @@
 }
 .usage-day progress {
   width: 100%;
-  accent-color: #4785d7;
+  accent-color: var(--action-bg);
 }
 
 /* Keep every transcript child on the same theme palette; never leave light text on a white bubble. */
@@ -355,7 +409,7 @@
 [data-theme='dark'] .interaction-label,
 [data-theme='dark'] .interaction-label span:last-child,
 [data-theme='dark'] .tool-item .tool-state.tool-failed {
-  color: #e5a3a8;
+  color: var(--danger);
 }
 [data-theme='dark'] .jump-bottom,
 [data-theme='dark'] .history-more {
@@ -378,21 +432,21 @@
   color: var(--muted);
 }
 :root:not([data-theme='dark']) .avatar {
-  color: #294e78;
+  color: var(--chat-link);
 }
 :root:not([data-theme='dark']) .avatar-attention {
-  color: #922f3e;
+  color: var(--danger);
 }
 :root:not([data-theme='dark']) .row-more,
 :root:not([data-theme='dark']) .header-more,
 :root:not([data-theme='dark']) .header-copy-id {
-  color: #345b91;
+  color: var(--chat-link);
 }
 :root:not([data-theme='dark']) .history-more {
-  color: #315aa1;
+  color: var(--chat-link);
 }
 :root:not([data-theme='dark']) .request-caption {
-  color: #90454a;
+  color: var(--danger);
 }
 [data-theme='dark'] .avatar,
 [data-theme='dark'] .chat-avatar {
@@ -400,8 +454,8 @@
   color: var(--chat-link);
 }
 [data-theme='dark'] .avatar-attention {
-  background: #422d35;
-  color: #ffadb4;
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 [data-theme='dark'] .row-more,
 [data-theme='dark'] .header-more {
@@ -422,10 +476,10 @@
   color: var(--text);
 }
 [data-theme='dark'] .session-statusbar .status-link {
-  color: #8bd3ab;
+  color: var(--success);
 }
 [data-theme='dark'] .session-statusbar .status-link.offline {
-  color: #ffadb4;
+  color: var(--danger);
 }
 
 /* Message-local timing and search, independent of turn separators. */
@@ -902,7 +956,7 @@
     position: fixed;
     inset: 0;
     z-index: 28;
-    background: #10203580;
+    background: var(--backdrop);
   }
   .workspace.rail-open-mobile .rail.rail-drawer {
     display: flex;
@@ -1072,7 +1126,7 @@
 }
 .avatar-status.cold {
   background: var(--panel);
-  border-color: #8694a5;
+  border-color: var(--field-border);
   box-shadow: none;
 }
 @media (max-width: 760px) {
@@ -1201,7 +1255,7 @@
   font-size: 13px;
 }
 .batch-action-row .batch-delete-button {
-  background: #b82435;
+  background: var(--danger-solid);
   color: white;
   font-weight: 600;
 }

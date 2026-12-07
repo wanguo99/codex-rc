@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { defaults, loadAppearance, saveAppearance } from '../appearance'
+import { applyDocumentTheme, defaults, loadAppearance, saveAppearance } from '../appearance'
 import type { IdentityContext } from '../domain/scope'
 import { isSortMode } from '../sessionSorting'
 
@@ -47,7 +47,7 @@ export function useWorkspaceAppearance(identity: IdentityContext) {
     systemDark.value = event.matches
   }
   system.addEventListener('change', systemChanged)
-  watch(theme, (value) => (document.documentElement.dataset.theme = value), { immediate: true })
+  watch(theme, applyDocumentTheme, { immediate: true })
   watch(appearance, (value) => saveAppearance(value, key), { deep: true, immediate: true, flush: 'sync' })
   watch(
     () => [...collapsed.value],
@@ -60,7 +60,10 @@ export function useWorkspaceAppearance(identity: IdentityContext) {
     },
     { immediate: true, flush: 'sync' },
   )
-  onBeforeUnmount(() => system.removeEventListener('change', systemChanged))
+  onBeforeUnmount(() => {
+    system.removeEventListener('change', systemChanged)
+    applyDocumentTheme(system.matches ? 'dark' : 'light')
+  })
   function clearDevice() {
     appearance.value = defaults()
     collapsed.value = new Set()

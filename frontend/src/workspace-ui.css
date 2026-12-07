@@ -10,6 +10,9 @@
 .rail {
   background: var(--rail);
 }
+.rail :focus-visible {
+  outline-color: var(--rail-indicator);
+}
 
 .sessions,
 [data-theme='dark'] .sessions {
@@ -37,6 +40,7 @@
 [data-theme='dark'] .thread-entry.selected {
   background: var(--accent-bg);
   border-color: var(--chat-user-border);
+  box-shadow: inset 3px 0 var(--accent);
 }
 
 .thread-entry .thread-row {
@@ -171,19 +175,19 @@
 
 .composer-input {
   border: 1px solid var(--border);
-  border-radius: 13px;
-  background: var(--panel);
+  border-radius: var(--radius);
+  background: var(--field-bg);
   padding: 7px 10px;
 }
 
 .composer-input:focus-within {
-  border-color: var(--chat-user-border);
+  border-color: var(--focus);
 }
 
 .composer .composer-input textarea,
 .central-control .composer-input textarea {
   color: var(--text);
-  background: var(--panel);
+  background: transparent;
 }
 
 .composer-bottom > .outline {
@@ -199,7 +203,7 @@
 .primary,
 [data-theme='dark'] .primary {
   background: var(--action-bg);
-  color: #f8fafc;
+  color: var(--on-action);
   box-shadow: none;
 }
 
@@ -232,7 +236,7 @@
   background: var(--panel);
   color: var(--text);
   border-color: var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
 }
 
 .dialog-header,
@@ -257,7 +261,7 @@
 }
 
 .modal-scrim {
-  background: #12192366;
+  background: var(--backdrop);
   backdrop-filter: blur(1px);
 }
 
@@ -528,4 +532,91 @@ select:focus-visible,
     width: 30px;
     min-height: 36px;
   }
+}
+
+/* Common controls and layered surfaces across the workbench and support pages. */
+:where(
+  input:not([type]),
+  input[type='text'],
+  input[type='search'],
+  input[type='password'],
+  input[type='email'],
+  input[type='number'],
+  input[type='url'],
+  select,
+  textarea
+) {
+  color: var(--text);
+  background-color: var(--field-bg);
+  border: 1px solid var(--field-border);
+  border-radius: 7px;
+}
+:where(input, textarea)::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+:where(input[type='checkbox'], input[type='radio'], input[type='range'], progress) {
+  accent-color: var(--action-bg);
+}
+:is(.dialog, .login-card)
+  :where(
+    input:not([type]),
+    input[type='text'],
+    input[type='password'],
+    input[type='email'],
+    input[type='number'],
+    select,
+    textarea
+  ) {
+  color: var(--text);
+  background-color: var(--field-bg);
+  border-color: var(--field-border);
+}
+.login-card input:focus-visible,
+:is(.dialog, .login-card) :where(input, textarea, select):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.login-card {
+  border-top: 3px solid var(--accent);
+}
+.login-brand strong {
+  color: var(--text);
+}
+[data-theme='dark'] .login-shell,
+.login-shell {
+  background: radial-gradient(ellipse at 18% 0%, var(--accent-bg), transparent 55%), var(--surface);
+}
+.secondary {
+  padding: 7px 12px;
+  min-height: 34px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 550;
+}
+.secondary:hover:not(:disabled) {
+  background: var(--accent-bg);
+  border-color: var(--field-border);
+}
+.dialog-header,
+[data-theme='dark'] .dialog-header,
+.dialog-footer,
+[data-theme='dark'] .dialog-footer {
+  background: var(--surface-soft);
+}
+.dialog,
+.login-card {
+  box-shadow: var(--shadow-dialog);
+}
+.row-menu,
+.account-popup {
+  box-shadow: var(--shadow-popup);
+}
+.icon-btn:hover:not(:disabled),
+.scan-button:hover:not(:disabled) {
+  color: var(--chat-link);
+  background: var(--accent-bg);
 }

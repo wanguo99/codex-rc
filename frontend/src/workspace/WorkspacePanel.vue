@@ -54,14 +54,14 @@ function close() {
   display: grid;
   place-items: center;
   padding: clamp(18px, 4vw, 56px);
-  background: #12192338;
+  background: var(--backdrop);
 }
 .workspace-panel {
   width: min(100%, 1120px);
   height: min(100%, 780px);
   min-width: 0;
   max-height: 100%;
-  box-shadow: 0 18px 60px #12192345;
+  box-shadow: var(--shadow-dialog);
 }
 .workspace-panel-header {
   flex: none;

@@ -33,10 +33,20 @@ function move(key: StatusField, delta: number) {
         主题
         <select v-model="value.theme" aria-label="主题">
           <option value="system">跟随系统</option>
-          <option value="light">浅色</option>
-          <option value="dark">深色</option>
+          <option value="light">浅色 · 青瓷</option>
+          <option value="dark">深色 · 墨青</option>
         </select>
       </label>
+      <div class="theme-previews" aria-hidden="true">
+        <div class="theme-preview theme-preview-light">
+          <span class="theme-preview-rail"><i></i><i></i><i></i></span>
+          <span class="theme-preview-pane"><strong>浅色 · 青瓷</strong><i></i><i></i><span></span></span>
+        </div>
+        <div class="theme-preview theme-preview-dark">
+          <span class="theme-preview-rail"><i></i><i></i><i></i></span>
+          <span class="theme-preview-pane"><strong>深色 · 墨青</strong><i></i><i></i><span></span></span>
+        </div>
+      </div>
       <label class="appearance-control">
         桌面会话列表宽度 · {{ value.width }}px
         <input type="range" min="276" max="480" step="12" v-model.number="value.width" />
@@ -125,6 +135,77 @@ function move(key: StatusField, delta: number) {
   border-radius: 7px;
   background: var(--panel);
   color: var(--text);
+}
+.theme-previews {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.theme-preview {
+  --preview-surface: #edf3f0;
+  --preview-accent: #17675a;
+  --preview-text: #243731;
+  --preview-rail: #17302d;
+  display: flex;
+  min-width: 0;
+  height: 76px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--preview-surface);
+  color: var(--preview-text);
+}
+.theme-preview-dark {
+  --preview-surface: #111e1c;
+  --preview-accent: #85d6ba;
+  --preview-text: #d9e9e2;
+  --preview-rail: #0d1918;
+}
+.theme-preview-rail {
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  width: 25px;
+  flex: none;
+  padding: 5px;
+  background: var(--preview-rail);
+}
+.theme-preview-rail i {
+  height: 8px;
+  background: #8cd9c3;
+  border-radius: 2px;
+  opacity: 0.65;
+}
+.theme-preview-pane {
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  padding: 8px;
+  min-width: 0;
+  flex: 1;
+  font-size: 11px;
+}
+.theme-preview-pane strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.theme-preview-pane i {
+  height: 4px;
+  width: 80%;
+  background: var(--preview-accent);
+  opacity: 0.35;
+  border-radius: 2px;
+}
+.theme-preview-pane i:nth-of-type(2) {
+  width: 55%;
+}
+.theme-preview-pane span {
+  height: 10px;
+  width: 32%;
+  border-radius: 3px;
+  background: var(--preview-accent);
+  justify-self: end;
 }
 .status-preference,
 .appearance-checkbox {

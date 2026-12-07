@@ -71,7 +71,7 @@ const emit = defineEmits<{ select: [view: 'all' | 'directory' | 'attention'] }>(
   padding: 0 4px;
   line-height: 13px;
   color: #fff;
-  background: #a33648;
+  background: var(--danger-solid);
   border-radius: 8px;
   font-size: 10px;
   font-variant-numeric: tabular-nums;

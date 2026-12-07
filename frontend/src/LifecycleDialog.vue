@@ -108,7 +108,7 @@ async function submit() {
 }
 .lifecycle-form input {
   padding: 12px;
-  border: 1px solid #c6d1e0;
+  border: 1px solid var(--field-border);
   border-radius: 8px;
 }
 .lifecycle-review {
@@ -123,7 +123,7 @@ async function submit() {
 .danger-button {
   border: 0;
   border-radius: 8px;
-  background: #b82435;
+  background: var(--danger-solid);
   color: white;
   padding: 10px 15px;
   font-weight: 600;

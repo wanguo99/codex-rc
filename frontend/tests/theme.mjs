@@ -1,0 +1,112 @@
+// Verify the public login shell follows system appearance, and the shared
+// semantic color pairs remain readable before any account preference loads.
+import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
+import { preview } from 'vite'
+import { launchFixtureBrowser, engine } from './fixture-browser.mjs'
+
+const server = await preview({
+  root: fileURLToPath(new URL('../', import.meta.url)),
+  configFile: false,
+  preview: { host: '127.0.0.1', port: 0 },
+  logLevel: 'silent',
+})
+let browser
+try {
+  browser = await launchFixtureBrowser()
+  const origin = 'http://127.0.0.1:' + server.httpServer.address().port
+  for (const colorScheme of ['light', 'dark']) {
+    const context = await browser.newContext({
+      colorScheme,
+      serviceWorkers: 'block',
+      viewport: { width: 320, height: 720 },
+    })
+    await context.route('**/api/**', (route) => {
+      const path = new URL(route.request().url()).pathname
+      if (path === '/api/deployment') return route.fulfill({ json: { mode: 'central', apiVersion: 2 } })
+      if (path.endsWith('/auth/session'))
+        return route.fulfill({ json: { authenticated: false, tabSessions: true } })
+      return route.fulfill({ status: 404, json: {} })
+    })
+    const page = await context.newPage()
+    await page.goto(origin)
+    await page.getByRole('heading', { name: '登录工作台' }).waitFor()
+    assert.equal(await page.locator('html').getAttribute('data-theme'), colorScheme)
+    const results = await page.evaluate(() => {
+      const root = getComputedStyle(document.documentElement)
+      function token(role) {
+        const probe = document.createElement('span')
+        probe.style.color = root.getPropertyValue('--' + role).trim()
+        document.body.append(probe)
+        const color = getComputedStyle(probe).color
+        probe.remove()
+        return color
+      }
+      function luminance(value) {
+        return value
+          .match(/\d+(?:\.\d+)?/g)
+          .slice(0, 3)
+          .map((n) => Number(n) / 255)
+          .map((n) => (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4))
+          .reduce((sum, n, i) => sum + n * [0.2126, 0.7152, 0.0722][i], 0)
+      }
+      function contrast(a, b) {
+        const values = [luminance(a), luminance(b)].sort((x, y) => y - x)
+        return (values[0] + 0.05) / (values[1] + 0.05)
+      }
+      const pairs = [
+        ['text', 'panel'],
+        ['text', 'surface'],
+        ['muted', 'panel'],
+        ['muted', 'surface-soft'],
+        ['text', 'field-bg'],
+        ['chat-link', 'panel'],
+        ['on-action', 'action-bg'],
+        ['on-action', 'action-hover'],
+        ['rail-text', 'rail'],
+        ['rail-active-text', 'rail-active'],
+        ['brand-text', 'brand-bg'],
+        ['chat-agent-text', 'chat-agent-bg'],
+        ['chat-user-text', 'chat-user-bg'],
+        ['chat-heading', 'chat-agent-bg'],
+        ['chat-code-text', 'chat-code-bg'],
+        ['chat-code-muted', 'chat-code-header'],
+        ['chat-diff-add-text', 'chat-diff-add-bg'],
+        ['chat-diff-del-text', 'chat-diff-del-bg'],
+        ['success', 'success-bg'],
+        ['warning', 'warning-bg'],
+        ['danger', 'danger-bg'],
+        ['success', 'surface-soft'],
+        ['warning', 'surface-soft'],
+        ['danger', 'surface-soft'],
+      ]
+      const card = getComputedStyle(document.querySelector('.login-card'))
+      const button = getComputedStyle(document.querySelector('.login-card .primary'))
+      return {
+        contrasts: pairs.map(([f, b]) => ({ pair: f + '/' + b, ratio: contrast(token(f), token(b)) })),
+        card: contrast(card.color, card.backgroundColor),
+        button: contrast(button.color, button.backgroundColor),
+        agent: token('chat-agent-bg'),
+        login: card.backgroundColor,
+        themeColor: document.querySelector('meta[name="theme-color"]').content,
+        rail: root.getPropertyValue('--rail').trim(),
+        fits: document.documentElement.scrollWidth <= innerWidth + 1,
+      }
+    })
+    for (const pair of results.contrasts) assert.ok(pair.ratio >= 4.5, JSON.stringify(pair))
+    assert.ok(results.card >= 4.5 && results.button >= 4.5)
+    assert.notEqual(results.agent, 'rgb(255, 255, 255)')
+    assert.notEqual(results.login, 'rgb(255, 255, 255)')
+    assert.equal(results.themeColor, results.rail)
+    assert.ok(results.fits)
+    if (process.env.CODEX_RC_SCREENSHOT_DIR)
+      await page.screenshot({
+        path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-login-' + colorScheme + '.png',
+      })
+    await context.close()
+  }
+  console.log('PASS light/dark login, mobile fit and 24 semantic color contrast pairs: ' + engine)
+} finally {
+  await browser?.close()
+  await server.close()
+}

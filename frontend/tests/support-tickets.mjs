@@ -21,6 +21,7 @@ try {
   async function client(name, admin, mobile = false) {
     const context = await browser.newContext({
       serviceWorkers: 'block',
+      colorScheme: admin ? 'dark' : 'light',
       ...(mobile
         ? {
             viewport: { width: 320, height: 720 },
@@ -144,6 +145,8 @@ try {
     const panel = page.getByRole('dialog', { name: '工单中心' })
     await panel.waitFor()
     await panel.getByRole('tab', { name: '我的工单' }).waitFor()
+    assert.equal(await page.locator('html').getAttribute('data-theme'), admin ? 'dark' : 'light')
+
     return { context, page, panel }
   }
   const user = await client('fixture-user', false, true)
@@ -155,6 +158,10 @@ try {
   await user.panel.getByLabel('问题描述').fill('Synthetic issue only')
   await user.panel.getByRole('button', { name: '提交工单' }).click()
   await user.panel.getByRole('heading', { name: 'Fixture connection issue' }).waitFor()
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await user.page.screenshot({
+      path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-support-light-mobile.png',
+    })
   assert.equal(await user.panel.getByRole('button', { name: '受理工单' }).count(), 0)
   assert.ok(await user.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
   await user.panel.getByLabel('补充说明').fill('Fixture additional details')
@@ -173,6 +180,8 @@ try {
   await admin.panel.getByText('Fixture solution', { exact: true }).waitFor()
   await admin.panel.getByRole('button', { name: '标记已解决' }).click()
   await admin.panel.getByText('已解决', { exact: true }).waitFor()
+  if (process.env.CODEX_RC_SCREENSHOT_DIR)
+    await admin.page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-support-dark.png' })
   assert.equal(lastRevision, 4)
 
   await user.panel.getByRole('button', { name: '刷新' }).click()

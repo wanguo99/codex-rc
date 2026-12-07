@@ -479,10 +479,10 @@ onBeforeUnmount(() => clearInterval(timer))
 </template>
 <style scoped>
 .status-link {
-  color: #28684e;
+  color: var(--success);
 }
 .status-link.offline {
-  color: #9b4c43;
+  color: var(--danger);
 }
 .status-details {
   display: grid;
@@ -494,7 +494,7 @@ onBeforeUnmount(() => clearInterval(timer))
 }
 .status-details select {
   padding: 10px;
-  border: 1px solid #c6d1e0;
+  border: 1px solid var(--field-border);
   border-radius: 8px;
   max-width: 100%;
 }
@@ -518,7 +518,7 @@ onBeforeUnmount(() => clearInterval(timer))
   width: 44px;
   height: 26px;
   border-radius: 99px;
-  background: #7d8b9d;
+  background: var(--status-idle);
   padding: 3px;
   transition: background 0.15s;
 }
@@ -541,7 +541,7 @@ onBeforeUnmount(() => clearInterval(timer))
   display: grid;
   gap: 9px;
   padding: 12px;
-  border: 1px solid #dce3ee;
+  border: 1px solid var(--border);
   border-radius: 10px;
 }
 .quota-window {
@@ -551,6 +551,6 @@ onBeforeUnmount(() => clearInterval(timer))
 .quota-window progress {
   width: 100%;
   height: 10px;
-  accent-color: #4282d0;
+  accent-color: var(--action-bg);
 }
 </style>

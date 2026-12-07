@@ -190,7 +190,7 @@ function selected(id: (typeof primary)[number]['id']) {
   text-align: left;
 }
 .rail-brand-name {
-  color: #ecf2fa;
+  color: var(--rail-heading);
   font-size: 14px;
   font-weight: 650;
   white-space: nowrap;
@@ -218,7 +218,7 @@ function selected(id: (typeof primary)[number]['id']) {
   inset: 7px auto 7px 0;
   width: 3px;
   border-radius: 2px;
-  background: #adc9f5;
+  background: var(--rail-indicator);
   content: '';
 }
 .rail-tool svg {
@@ -227,7 +227,7 @@ function selected(id: (typeof primary)[number]['id']) {
   flex: none;
 }
 .tool-rail .rail-badge {
-  background: #b93344;
+  background: var(--danger-solid);
   padding: 1px 4px;
   font-variant-numeric: tabular-nums;
 }
@@ -243,7 +243,7 @@ function selected(id: (typeof primary)[number]['id']) {
 }
 .rail-notice {
   padding: 0 10px;
-  color: #c3d1e2;
+  color: var(--rail-text);
   font-size: 11px;
   overflow-wrap: anywhere;
 }
@@ -268,11 +268,11 @@ function selected(id: (typeof primary)[number]['id']) {
   text-align: left;
   gap: 10px;
   padding: 10px;
-  color: #c3d1e2;
+  color: var(--rail-text);
 }
 .is-expanded .rail-tool.active,
 .is-expanded .rail-tool:hover {
-  color: #fff;
+  color: var(--rail-active-text);
 }
 .rail-label {
   flex: 1;

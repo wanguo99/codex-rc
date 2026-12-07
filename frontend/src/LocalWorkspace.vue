@@ -49,7 +49,14 @@ import ThreadDetails from './ThreadDetails.vue'
 import OperationsPanel from './OperationsPanel.vue'
 import TurnActivity from './TurnActivity.vue'
 import TranscriptBlock from './TranscriptBlock.vue'
-import { defaults, loadAppearance, saveAppearance, type Appearance, type ReadingMode } from './appearance'
+import {
+  applyDocumentTheme,
+  defaults,
+  loadAppearance,
+  saveAppearance,
+  type Appearance,
+  type ReadingMode,
+} from './appearance'
 import { usePreferencesSync } from './preferencesSync'
 import { useSessionCatalog } from './sessionCatalog'
 import {
@@ -242,8 +249,9 @@ const listSearchOpen = ref(false),
 const listSearchVisible = computed(() => listSearchOpen.value || !!search.value)
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
 function applyTheme() {
-  document.documentElement.dataset.theme =
-    appearance.value.theme === 'system' ? (systemTheme.matches ? 'dark' : 'light') : appearance.value.theme
+  applyDocumentTheme(
+    appearance.value.theme === 'system' ? (systemTheme.matches ? 'dark' : 'light') : appearance.value.theme,
+  )
   saveAppearance(appearance.value)
 }
 watch(appearance, applyTheme, { deep: true, immediate: true })

@@ -68,3 +68,12 @@ export function saveAppearance(value: Appearance, key = KEY) {
     /* storage unavailable */
   }
 }
+
+// Theme preference stays with the existing scoped appearance store. This only
+// applies the resolved palette and matching mobile browser chrome.
+export function applyDocumentTheme(theme: 'light' | 'dark') {
+  document.documentElement.dataset.theme = theme
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute('content', theme === 'dark' ? '#0d1918' : '#17302d')
+}
