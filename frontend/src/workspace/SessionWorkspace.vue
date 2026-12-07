@@ -406,6 +406,7 @@ const {
   historySearchRef,
   messageSearchOpen,
   messageQuery,
+  messageMatch,
   messageMatches,
   messageIndex,
   canSearchHistory,
@@ -2182,6 +2183,7 @@ onBeforeUnmount(() => {
           :connected="currentRowScope(selected)"
           :summary="appearance.readingMode === 'summary'"
           :render-all-messages="appearance.renderAllMessages"
+          :message-match="messageMatch"
           :outgoing="visibleOutgoing"
           :active-turn-id="statusThread?.activeTurnId"
           :active-turn-started-at="statusThread?.activeTurnStartedAt"

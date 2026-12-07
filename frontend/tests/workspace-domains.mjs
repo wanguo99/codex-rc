@@ -340,6 +340,95 @@ test('accessibility: session inspection dialogs contain focus and return it to t
   })
 })
 
+test('chat: searching loaded messages reveals offscreen blocks and keeps the selected scope', async () => {
+  await loggedIn(async ({ page, sessionRow, commandWrites }) => {
+    const turnId = 'long-loaded-turn'
+    let paginatedTranscriptReads = 0
+    await page.route('**/targets/east/threads/shared/transcript?*', (route) => {
+      if (new URL(route.request().url()).searchParams.has('cursor')) paginatedTranscriptReads++
+      return route.fulfill({
+        json: {
+          targetId: 'east',
+          epoch: 'east-epoch',
+          threadId: 'shared',
+          turns: [
+            {
+              id: turnId,
+              status: 'completed',
+              items: Array.from({ length: 150 }, (_, index) => ({
+                id: String(index),
+                type: 'agentMessage',
+                text:
+                  (index === 0 || index === 149 ? '合成唯一标记 ' + index : '合成消息 ' + index) +
+                  '。'.repeat(140),
+              })),
+            },
+          ],
+          nextCursor: null,
+        },
+      })
+    })
+    await page.route('**/targets/east/threads/shared/history-search', (route) =>
+      route.fulfill({
+        json: {
+          matches: [{ turnId, itemId: '0', role: 'assistant', excerpt: '合成历史查找记录' }],
+          scanned: 150,
+          partialCount: 0,
+          nextCursor: null,
+          limitReached: false,
+        },
+      }),
+    )
+    await sessionRow('项目 A').locator('.thread-row').click()
+    const first = page.getByText(/^合成唯一标记 0/)
+    const last = page.getByText(/^合成唯一标记 149/)
+    await last.waitFor()
+    await first.waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: '查找消息', exact: true }).click()
+    const query = page.getByRole('textbox', { name: '查找已加载消息', exact: true })
+    await query.fill('合成唯一标记')
+    const position = page.locator('.message-search').getByRole('status')
+    await position.getByText('2 / 2', { exact: true }).waitFor()
+    await page.getByRole('button', { name: '下一个匹配' }).click()
+    async function assertVisible(index) {
+      await page.waitForFunction(
+        (key) => {
+          const viewport = document.querySelector('.transcript')
+          const message = Array.from(viewport.querySelectorAll('[data-message-key]')).find(
+            (node) => node.getAttribute('data-message-key') === key,
+          )
+          const box = message?.getBoundingClientRect()
+          const area = viewport.getBoundingClientRect()
+          return (
+            box &&
+            box.bottom > area.top &&
+            box.top < area.bottom &&
+            message.classList.contains('message-match')
+          )
+        },
+        JSON.stringify([turnId, String(index)]),
+      )
+      assert.ok(await page.locator('.turn-placeholder').count())
+    }
+    await assertVisible(0)
+    await position.getByText('1 / 2', { exact: true }).waitFor()
+    await page.getByRole('button', { name: '上一个匹配' }).click()
+    await assertVisible(149)
+    await first.waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: '搜索更早历史', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '搜索会话历史', exact: true })
+    await dialog.getByRole('button', { name: '开始搜索', exact: true }).click()
+    await dialog.getByRole('button', { name: '定位已加载消息', exact: true }).click()
+    await assertVisible(0)
+    assert.equal(paginatedTranscriptReads, 0)
+    await sessionRow('项目 B').locator('.thread-row').click()
+    await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
+    assert.equal(await query.count(), 0)
+    assert.equal(await first.count(), 0)
+    assert.equal(commandWrites.length, 0)
+  })
+})
+
 test('chat: same native thread ID is scoped to the selected environment', async () => {
   await loggedIn(async ({ page, sessionRow, reads, commandWrites }) => {
     await sessionRow('项目 A').locator('.thread-row').click()

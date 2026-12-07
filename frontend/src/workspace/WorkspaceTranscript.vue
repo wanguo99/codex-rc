@@ -5,7 +5,7 @@ import TurnActivity from '../TurnActivity.vue'
 import TranscriptBlock from '../TranscriptBlock.vue'
 import WorkingIndicator from '../WorkingIndicator.vue'
 import TurnCompletion from '../TurnCompletion.vue'
-import { messageKey } from '../messageSearch'
+import { messageKey, type MessageMatch } from '../messageSearch'
 import { transcriptBlocks, recordCount, VIRTUALIZE_AFTER } from '../transcript'
 import { sessionKey, type SessionRef } from '../domain/scope'
 import type { ActivityPage, ItemContentPage } from '../domain/session'
@@ -33,6 +33,7 @@ const props = defineProps<{
   connected: boolean
   summary: boolean
   renderAllMessages: boolean
+  messageMatch: MessageMatch | null
   outgoing: { id: string; text: string; startedAtMs: number }[]
   activeTurnId?: string | null
   activeTurnStartedAt?: number | null
@@ -52,6 +53,14 @@ const blocks = computed(() => transcriptBlocks(transcript.value?.turns ?? []))
 const virtualize = computed(
   () => !props.renderAllMessages && recordCount(transcript.value?.turns ?? []) > VIRTUALIZE_AFTER,
 )
+const matchedBlock = computed(() => {
+  const match = props.messageMatch
+  return match
+    ? blocks.value.find(
+        (block) => block.turn.id === match.turnId && block.items.some((item) => item.id === match.itemId),
+      )?.key
+    : undefined
+})
 </script>
 
 <template>
@@ -82,13 +91,15 @@ const virtualize = computed(
             :key="scopeKey + block.key"
             :root="chat"
             :enabled="virtualize"
+            :pinned="block.key === matchedBlock"
             :signature="block.signature"
           >
             <ChatItem
               v-for="item in block.items"
               :key="item.id"
               :item="item"
-              :data-message-key="messageKey(block.turn.id, item.id)"
+              :message-anchor="messageKey(block.turn.id, item.id)"
+              :match="block.key === matchedBlock && item.id === messageMatch?.itemId"
               :actual-model="block.turn.actualModel"
               :load-content="itemLoader(scope, block.turn.id, item.id)"
             />

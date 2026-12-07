@@ -1,18 +1,24 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
-const props = defineProps<{ root: HTMLElement | null; enabled: boolean; signature: string }>()
+const props = defineProps<{
+  root: HTMLElement | null
+  enabled: boolean
+  pinned?: boolean
+  signature: string
+}>()
 const element = ref<HTMLElement | null>(null),
   rendered = ref(true),
   measured = ref(0)
 let width = 0,
   intersects = true
 let intersection: IntersectionObserver | undefined, resize: ResizeObserver | undefined
-const placeholderStyle = computed(() => (rendered.value ? undefined : { height: `${measured.value}px` }))
+const showContent = computed(() => props.pinned || rendered.value)
+const placeholderStyle = computed(() => (showContent.value ? undefined : { height: `${measured.value}px` }))
 
 function measure() {
   const rect = element.value?.getBoundingClientRect()
-  if (rendered.value && rect && rect.width > 0 && rect.height > 0) {
+  if (showContent.value && rect && rect.width > 0 && rect.height > 0) {
     width = rect.width
     measured.value = rect.height
   }
@@ -20,7 +26,7 @@ function measure() {
 
 function evaluate() {
   const el = element.value
-  if (!el || !props.enabled || intersects || !measured.value) {
+  if (!el || !props.enabled || props.pinned || intersects || !measured.value) {
     rendered.value = true
     return
   }
@@ -92,6 +98,7 @@ watch(
     if (!rendered.value) void remeasure()
   },
 )
+watch(() => props.pinned, evaluate, { flush: 'post' })
 onBeforeUnmount(disconnect)
 </script>
 
@@ -99,10 +106,10 @@ onBeforeUnmount(disconnect)
   <section
     ref="element"
     class="turn"
-    :class="{ 'turn-placeholder': !rendered }"
+    :class="{ 'turn-placeholder': !showContent }"
     :style="placeholderStyle"
-    :aria-hidden="rendered ? undefined : true"
+    :aria-hidden="showContent ? undefined : true"
   >
-    <slot v-if="rendered" />
+    <slot v-if="showContent" />
   </section>
 </template>
