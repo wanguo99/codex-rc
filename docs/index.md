@@ -18,6 +18,7 @@
 
 - [架构与协议参考](architecture-overview.md)、[系统设计](design.md)、[Central 架构决策](central-m0-adr.md)。
 - [会话工作台设计](ui-workspace-design.md)、[共享前端重构方案](frontend-unification-plan.md)、[Central 工作台](central-m6-workspace.md)。
+- [主题管理与移动浏览器配色适配方案](theme-browser-compatibility-plan.md)：深浅色、跟随系统、首次渲染、Safari 视口边缘取色、分阶段开发及真机验收（待实施）。
 - [持久认证上下文与工作台请求调度重构](session-authentication-refactor.md)：**当前 P0 专项**，一次登录、复用 SSH 长连接、请求范围与身份失效、A0–A5 及性能/安全验收。
 - [AUTH-P0 A0 审计与性能基线](auth-p0-a0-audit.md)：现有调用预算、HTTP/WSS 安全门槛、固定合成夹具、实测数据及 A1 迁移条件。
 - [AUTH-P0 A1 页面级身份协调器](auth-p0-a1-coordinator.md)：身份快照、设备及代次、合并读取、替换阻断和固定夹具对照。
