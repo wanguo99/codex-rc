@@ -115,6 +115,73 @@ class AccountTicketTests(CombinedFixture):
             409,
         )
 
+    def test_invitation_duration_bounds_and_public_recovery_unchanged(self):
+        for index, duration in enumerate((300, 3600, 30 * 86400)):
+            started = time()
+            response = self.admin.post(
+                TICKETS,
+                headers=HEADERS,
+                json={
+                    "username": f"fixture-duration-{index}",
+                    "purpose": "invite",
+                    "expiresInSeconds": duration,
+                },
+            )
+            self.assertEqual(response.status_code, 201, response.text)
+            ticket = response.json()
+            self.assertGreaterEqual(ticket["expiresAt"], started + duration)
+            self.assertLessEqual(ticket["expiresAt"], time() + duration)
+            with self.repository.db() as db:
+                self.assertEqual(
+                    db.execute("SELECT expires FROM account_tickets WHERE id=?", (ticket["id"],)).fetchone()[
+                        0
+                    ],
+                    ticket["expiresAt"],
+                )
+        for duration in (0, 299, 30 * 86400 + 1, True, "3600", 300.5):
+            self.assertEqual(
+                self.admin.post(
+                    TICKETS,
+                    headers=HEADERS,
+                    json={
+                        "username": "fixture-invalid-duration",
+                        "purpose": "invite",
+                        "expiresInSeconds": duration,
+                    },
+                ).status_code,
+                422,
+            )
+        self.assertEqual(
+            self.admin.post(
+                TICKETS,
+                headers=HEADERS,
+                json={
+                    "username": "fixture-recovery",
+                    "purpose": "recovery",
+                    "expiresInSeconds": 3600,
+                },
+            ).status_code,
+            422,
+        )
+        self.assertEqual(
+            self.admin.post(
+                TICKETS,
+                headers=HEADERS,
+                json={
+                    "username": "fixture-no-admin-invite",
+                    "purpose": "invite",
+                    "platformRole": "admin",
+                },
+            ).status_code,
+            422,
+        )
+        default = self.issue(name="fixture-default-duration")
+        self.assertAlmostEqual(default["expiresAt"] - time(), 86400, delta=3)
+        expired = self.issue(name="fixture-expired-duration")
+        with self.repository.db(write=True) as db:
+            db.execute("UPDATE account_tickets SET expires=? WHERE id=?", (time() - 1, expired["id"]))
+        self.assertEqual(self.browser.post(USE, headers=HEADERS, json=self.body(expired)).status_code, 403)
+
     def test_login_policy_old_hash_and_device_metadata(self):
         name = "fixture-legacy"
         encoded = Argon2id(
@@ -159,9 +226,12 @@ class AccountTicketTests(CombinedFixture):
                 422,
             )
             result = client.post(
-                "/api/v2/admin/users/generated", json={"username": "fixture-random"}, headers=HEADERS
+                "/api/v2/admin/users/generated",
+                json={"username": "fixture-random", "platformRole": "admin"},
+                headers=HEADERS,
             )
             self.assertEqual(result.status_code, 201, result.text)
+            self.assertEqual(result.json()["user"]["platformRole"], "admin")
             self.login(client, "fixture-random", result.json()["initialPassword"])
             self.assertTrue(client.get("/api/v2/auth/session").json()["mustChangePassword"])
             self.assertTrue(client.cookies.get(COOKIE))

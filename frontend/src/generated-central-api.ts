@@ -108,6 +108,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v2/admin/users/{user_id}/role': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /** Change Role */
+    patch: operations['change_role_api_v2_admin_users__user_id__role_patch']
+    trace?: never
+  }
   '/api/v2/admin/users/{user_id}/temporary-password': {
     parameters: {
       query?: never
@@ -1740,6 +1757,12 @@ export interface components {
        * Format: password
        */
       password: string
+      /**
+       * Platformrole
+       * @default user
+       * @enum {string}
+       */
+      platformRole: 'admin' | 'user'
       /** Username */
       username: string
     }
@@ -1978,6 +2001,12 @@ export interface components {
     }
     /** GeneratedUserBody */
     GeneratedUserBody: {
+      /**
+       * Platformrole
+       * @default user
+       * @enum {string}
+       */
+      platformRole: 'admin' | 'user'
       /** Username */
       username: string
     }
@@ -2097,6 +2126,18 @@ export interface components {
        * Format: uuid
        */
       operationId: string
+    }
+    /** IssueTicketBody */
+    IssueTicketBody: {
+      /** Expiresinseconds */
+      expiresInSeconds?: number | null
+      /**
+       * Purpose
+       * @enum {string}
+       */
+      purpose: 'invite' | 'recovery'
+      /** Username */
+      username: string
     }
     /** IssuedTicket */
     IssuedTicket: {
@@ -2792,6 +2833,14 @@ export interface components {
       user?: components['schemas']['SessionUser'] | null
       workspace?: components['schemas']['WorkspaceView'] | null
     }
+    /** SetPlatformRoleBody */
+    SetPlatformRoleBody: {
+      /**
+       * Platformrole
+       * @enum {string}
+       */
+      platformRole: 'admin' | 'user'
+    }
     /** SetUserBody */
     SetUserBody: {
       /** Enabled */
@@ -3049,16 +3098,6 @@ export interface components {
       /** Updatedat */
       updatedAt: number
     }
-    /** TicketBody */
-    TicketBody: {
-      /**
-       * Purpose
-       * @enum {string}
-       */
-      purpose: 'invite' | 'recovery'
-      /** Username */
-      username: string
-    }
     /** TicketList */
     TicketList: {
       /** Items */
@@ -3294,7 +3333,7 @@ export interface operations {
     }
     requestBody: {
       content: {
-        'application/json': components['schemas']['TicketBody']
+        'application/json': components['schemas']['IssueTicketBody']
       }
     }
     responses: {
@@ -4003,6 +4042,127 @@ export interface operations {
       cookie?: never
     }
     requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['UserView']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  change_role_api_v2_admin_users__user_id__role_patch: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
+      path: {
+        user_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetPlatformRoleBody']
+      }
+    }
     responses: {
       /** @description Successful Response */
       200: {

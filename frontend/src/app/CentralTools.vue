@@ -46,10 +46,23 @@ const tickets = ref<Schema<'TicketView'>[]>([])
 const ticketPath = '/api/v2/admin/account-tickets'
 const secret = ref('')
 const secretIsLink = ref(false)
+const secretExpiry = ref<number | null>(null)
 const copied = ref(false)
 const resetUser = ref<Schema<'UserView'> | null>(null)
 const temporaryPassword = ref('')
 const createMode = ref<'manual' | 'random' | 'invite'>('manual')
+const createRole = ref<'admin' | 'user'>('user')
+const inviteDuration = ref(86400)
+const inviteDurations = [
+  { seconds: 300, label: '5 分钟' },
+  { seconds: 900, label: '15 分钟' },
+  { seconds: 3600, label: '1 小时' },
+  { seconds: 21600, label: '6 小时' },
+  { seconds: 86400, label: '24 小时' },
+  { seconds: 259200, label: '3 天' },
+  { seconds: 604800, label: '7 天' },
+  { seconds: 2592000, label: '30 天' },
+]
 const username = ref('')
 const password = ref('')
 const error = ref('')
@@ -159,6 +172,7 @@ async function mutate(work: () => Promise<unknown>, revokeCurrent = false) {
 }
 function clearCredentials() {
   password.value = secret.value = ''
+  if (createMode.value === 'invite') createRole.value = 'user'
 }
 function revokeTicket(id: string) {
   void mutate(async () => {
@@ -166,19 +180,25 @@ function revokeTicket(id: string) {
     secret.value = ''
   })
 }
-async function showSecret(value: string, isLink = false) {
+async function showSecret(value: string, isLink = false, expiresAt: number | null = null) {
   const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(10000)])
   if (props.admin && props.panel === 'users' && (await props.verify(signal)) && !signal.aborted) {
     secret.value = value
     secretIsLink.value = isLink
+    secretExpiry.value = expiresAt
     copied.value = false
   }
 }
 async function issueTicket(name: string, purpose: 'invite' | 'recovery') {
-  const result = await request<Schema<'IssuedTicket'>>(ticketPath, { username: name, purpose })
+  const result = await request<Schema<'IssuedTicket'>>(ticketPath, {
+    username: name,
+    purpose,
+    ...(purpose === 'invite' ? { expiresInSeconds: inviteDuration.value } : {}),
+  })
   await showSecret(
     purpose === 'invite' ? invitationLink(result.username, result.code) : result.code,
     purpose === 'invite',
+    result.expiresAt,
   )
 }
 async function shareLink() {
@@ -223,17 +243,27 @@ function renameDevice(device: Schema<'DeviceView'>) {
 async function createUser() {
   const name = username.value.trim()
   const value = password.value
+  const role = createMode.value === 'invite' ? 'user' : createRole.value
   if (busy.value || !props.admin || !name || (createMode.value === 'manual' && value.length < 12)) return
+  if (
+    role === 'admin' &&
+    !window.confirm('创建新的平台管理员？该账号可管理 Web 用户，但不会获得他人的运行环境权限。')
+  )
+    return
   password.value = ''
   await mutate(async () => {
     if (!props.admin || props.panel !== 'users') return
     secret.value = ''
     if (createMode.value === 'invite') await issueTicket(name, 'invite')
     else if (createMode.value === 'random') {
-      const result = await request<Schema<'GeneratedUser'>>(paths.users + '/generated', { username: name })
+      const result = await request<Schema<'GeneratedUser'>>(paths.users + '/generated', {
+        username: name,
+        platformRole: role,
+      })
       await showSecret(result.initialPassword)
-    } else await request(paths.users, { username: name, password: value })
+    } else await request(paths.users, { username: name, password: value, platformRole: role })
     username.value = ''
+    createRole.value = 'user'
   })
 }
 function offboard(user: Schema<'UserView'>) {
@@ -244,6 +274,29 @@ function offboard(user: Schema<'UserView'>) {
   )
     return
   void mutate(() => request(paths.users + '/' + encodeURIComponent(user.id) + '/offboard', {}))
+}
+function canChangeRole(user: Schema<'UserView'>) {
+  if (user.departed || !user.enabled) return false
+  if (user.platformRole === 'user') return !user.mustChangePassword
+  return users.value.some(
+    (other) =>
+      other.id !== user.id && other.enabled && other.platformRole === 'admin' && !other.mustChangePassword,
+  )
+}
+function changeRole(user: Schema<'UserView'>) {
+  if (busy.value || !props.admin || !canChangeRole(user)) return
+  const role = user.platformRole === 'admin' ? 'user' : 'admin'
+  const label = role === 'admin' ? '平台管理员' : '普通用户'
+  if (
+    !window.confirm(
+      `将 ${user.username} 设为${label}？该账号需重新登录和设置找回方式，原邀请及恢复码将失效；运行环境归属不变。`,
+    )
+  )
+    return
+  void mutate(
+    () => request(paths.users + '/' + encodeURIComponent(user.id) + '/role', { platformRole: role }, 'PATCH'),
+    user.username === props.name,
+  )
 }
 function changeUser(user: Schema<'UserView'>) {
   if (busy.value || !props.admin || user.platformRole === 'admin') return
@@ -422,6 +475,21 @@ onBeforeUnmount(() => {
             </p>
           </div>
           <button
+            v-if="user.enabled && !user.departed"
+            class="outline"
+            :disabled="busy || !canChangeRole(user)"
+            :title="
+              canChangeRole(user)
+                ? undefined
+                : user.platformRole === 'admin'
+                  ? '至少保留一名已完成密码设置的启用管理员'
+                  : '该用户须先完成初始密码设置'
+            "
+            @click="changeRole(user)"
+          >
+            {{ user.platformRole === 'admin' ? '设为普通用户' : '设为管理员' }}
+          </button>
+          <button
             v-if="user.platformRole !== 'admin' && !user.departed"
             class="outline"
             :disabled="busy"
@@ -470,7 +538,7 @@ onBeforeUnmount(() => {
           <button type="button" class="outline" :disabled="busy" @click="startReset(null)">取消</button>
         </form>
         <form class="central-user-form" @submit.prevent="createUser">
-          <h3>创建普通用户</h3>
+          <h3>创建用户</h3>
           <label v-if="accountTickets"
             >开户方式<select v-model="createMode" @change="clearCredentials">
               <option v-if="!randomPassword" value="manual">指定初始密码</option>
@@ -478,6 +546,22 @@ onBeforeUnmount(() => {
               <option value="invite">定向邀请</option>
             </select></label
           >
+          <label v-if="createMode !== 'invite'"
+            >用户角色<select v-model="createRole">
+              <option value="user">普通用户</option>
+              <option value="admin">平台管理员</option>
+            </select></label
+          >
+          <template v-else>
+            <label
+              >邀请有效时长<select v-model="inviteDuration">
+                <option v-for="duration in inviteDurations" :key="duration.seconds" :value="duration.seconds">
+                  {{ duration.label }}
+                </option>
+              </select></label
+            >
+            <p class="muted small">邀请仅用于普通账号开户，注册完成后可由管理员调整角色。</p>
+          </template>
           <label>用户名<input v-model="username" autocomplete="off" required maxlength="40" /></label>
           <label v-if="createMode === 'manual'">
             初始密码<input
@@ -498,9 +582,12 @@ onBeforeUnmount(() => {
         </form>
         <div v-if="secret" class="central-user-form">
           <label
-            >{{ secretIsLink ? '单次注册链接（24 小时有效）' : '请私下交给该用户（仅显示一次）' }}
+            >{{ secretIsLink ? '单次注册链接' : '请私下交给该用户（仅显示一次）' }}
             <input readonly :value="secret" @focus="($event.target as HTMLInputElement).select()" />
           </label>
+          <p v-if="secretExpiry" class="muted small">
+            有效至 {{ new Date(secretExpiry * 1000).toLocaleString() }}
+          </p>
           <div class="central-tool-actions">
             <button v-if="secretIsLink" class="outline" @click="shareLink">分享注册链接</button>
             <button

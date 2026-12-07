@@ -457,16 +457,21 @@ class CentralRepository:
         actor: CentralIdentity | None = None,
         *,
         must_change_password=False,
+        role="user",
     ):
+        if role not in {"user", "admin"} or (role == "admin" and actor is None):
+            raise ValueError("Invalid platform role.")
         with self.db(write=True) as conn:
             if actor is not None:
                 self.require_admin(conn, actor)
             if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] >= 1000:
                 raise ValueError("Central user capacity reached.")
             user = self.insert_user(
-                conn, username, password_hash, "user", must_change_password=must_change_password
+                conn, username, password_hash, role, must_change_password=must_change_password
             )
             self.audit_event(conn, actor, "user.create", "success", user["id"])
+            if role == "admin":
+                self.audit_event(conn, actor, "platform.promote", "success", user["id"])
             return self.user_view(user)
 
     def login_record(self, username: str):

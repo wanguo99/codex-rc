@@ -901,6 +901,15 @@
             "type": "string",
             "writeOnly": true
           },
+          "platformRole": {
+            "default": "user",
+            "enum": [
+              "admin",
+              "user"
+            ],
+            "title": "Platformrole",
+            "type": "string"
+          },
           "username": {
             "maxLength": 40,
             "minLength": 3,
@@ -1527,6 +1536,15 @@
       "GeneratedUserBody": {
         "additionalProperties": false,
         "properties": {
+          "platformRole": {
+            "default": "user",
+            "enum": [
+              "admin",
+              "user"
+            ],
+            "title": "Platformrole",
+            "type": "string"
+          },
           "username": {
             "maxLength": 40,
             "minLength": 3,
@@ -1902,6 +1920,44 @@
           "expectedTurnId"
         ],
         "title": "InterruptBody",
+        "type": "object"
+      },
+      "IssueTicketBody": {
+        "additionalProperties": false,
+        "properties": {
+          "expiresInSeconds": {
+            "anyOf": [
+              {
+                "maximum": 2592000.0,
+                "minimum": 300.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiresinseconds"
+          },
+          "purpose": {
+            "enum": [
+              "invite",
+              "recovery"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 40,
+            "minLength": 3,
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "purpose"
+        ],
+        "title": "IssueTicketBody",
         "type": "object"
       },
       "IssuedTicket": {
@@ -3836,6 +3892,24 @@
         "title": "SessionView",
         "type": "object"
       },
+      "SetPlatformRoleBody": {
+        "additionalProperties": false,
+        "properties": {
+          "platformRole": {
+            "enum": [
+              "admin",
+              "user"
+            ],
+            "title": "Platformrole",
+            "type": "string"
+          }
+        },
+        "required": [
+          "platformRole"
+        ],
+        "title": "SetPlatformRoleBody",
+        "type": "object"
+      },
       "SetUserBody": {
         "additionalProperties": false,
         "properties": {
@@ -4708,31 +4782,6 @@
         "title": "ThreadSummary",
         "type": "object"
       },
-      "TicketBody": {
-        "additionalProperties": false,
-        "properties": {
-          "purpose": {
-            "enum": [
-              "invite",
-              "recovery"
-            ],
-            "title": "Purpose",
-            "type": "string"
-          },
-          "username": {
-            "maxLength": 40,
-            "minLength": 3,
-            "title": "Username",
-            "type": "string"
-          }
-        },
-        "required": [
-          "username",
-          "purpose"
-        ],
-        "title": "TicketBody",
-        "type": "object"
-      },
       "TicketList": {
         "properties": {
           "items": {
@@ -5193,7 +5242,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TicketBody"
+                "$ref": "#/components/schemas/IssueTicketBody"
               }
             }
           },
@@ -6227,6 +6276,169 @@
           }
         ],
         "summary": "Offboard User",
+        "x-authorization-scope": "platform-admin"
+      }
+    },
+    "/api/v2/admin/users/{user_id}/role": {
+      "patch": {
+        "operationId": "change_role_api_v2_admin_users__user_id__role_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPlatformRoleBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebSession": []
+          }
+        ],
+        "summary": "Change Role",
         "x-authorization-scope": "platform-admin"
       }
     },

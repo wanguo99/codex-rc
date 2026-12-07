@@ -29,7 +29,7 @@ from ..static_assets import PublicAssets
 from .budget import ReadBudget
 from .auth import CentralAuth, RecentAuthRequired, RECENT_SECONDS
 from .accounts import install_account_routes
-from .offboarding import depart
+from .offboarding import depart, set_platform_role
 from .config import CentralConfig
 from .environments import install_environment_routes
 from .registry import TargetRegistry
@@ -46,6 +46,7 @@ from .schemas import (
     ConfirmIdentityBody,
     CreateUserBody,
     SetUserBody,
+    SetPlatformRoleBody,
     SessionView,
     UserView,
     UserList,
@@ -489,7 +490,9 @@ def create_central_app(
         if config.initial_password_policy == "random":
             raise HTTPException(422, "当前策略要求生成随机初始密码。")
         try:
-            result = await auth.new_user(body.username, body.password.get_secret_value(), identity)
+            result = await auth.new_user(
+                body.username, body.password.get_secret_value(), identity, role=body.platformRole
+            )
         except PermissionError:
             raise HTTPException(403, "管理员授权已变化。") from None
         except sqlite3.IntegrityError:
@@ -508,6 +511,25 @@ def create_central_app(
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
         if not body.enabled:
+            await connections.stop_user(user_id)
+        return result
+
+    @app.patch("/api/v2/admin/users/{user_id}/role", response_model=UserView)
+    async def change_role(user_id: str, body: SetPlatformRoleBody, request: Request):
+        actor = require(request, admin=True, recent=True)
+        try:
+            result, changed = set_platform_role(
+                repo,
+                user_id,
+                body.platformRole,
+                actor,
+                protected_owner=config.local_target.owner if config.local_target else None,
+            )
+        except KeyError:
+            raise HTTPException(404, "用户不可用。") from None
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        if changed:
             await connections.stop_user(user_id)
         return result
 

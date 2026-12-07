@@ -46,6 +46,40 @@ def depart(repo, user, actor):
         return repo.user_view(db.execute("SELECT * FROM users WHERE id=?", (user,)).fetchone())
 
 
+def set_platform_role(repo, user, role, actor, *, protected_owner=None):
+    """Change only platform privileges; preserve explicitly owned environments."""
+    if role not in {"admin", "user"}:
+        raise ValueError("无效的用户角色。")
+    with repo.db(write=True) as db:
+        repo.require_admin(db, actor)
+        row = db.execute("SELECT * FROM users WHERE id=?", (user,)).fetchone()
+        if row is None:
+            raise KeyError(user)
+        if not row["enabled"] or row["departed_at"] is not None:
+            raise ValueError("仅可调整已启用且未离职的账号。")
+        if row["platform_role"] == role:
+            return repo.user_view(row), False
+        if role == "admin" and row["must_change_password"]:
+            raise ValueError("该用户须先完成初始密码设置。")
+        if role == "user":
+            if user == protected_owner:
+                raise ValueError("请先由部署者调整本机管理员绑定。")
+            if not db.execute(
+                """SELECT 1 FROM users WHERE id!=? AND enabled=1
+                AND platform_role='admin' AND must_change_password=0 LIMIT 1""",
+                (user,),
+            ).fetchone():
+                raise ValueError("至少保留一名已完成密码设置的启用管理员。")
+        db.execute("UPDATE users SET platform_role=? WHERE id=?", (role, user))
+        revoke_devices(db, user)
+        db.execute("DELETE FROM account_tickets WHERE issuer=? OR subject=?", (user, user))
+        db.execute("DELETE FROM account_recovery WHERE user_id=?", (user,))
+        repo.audit_event(
+            db, actor, "platform.promote" if role == "admin" else "platform.demote", "success", user
+        )
+        return repo.user_view(db.execute("SELECT * FROM users WHERE id=?", (user,)).fetchone()), True
+
+
 def transfer_platform_admin(repo, former, successor):
     if former == successor:
         raise ValueError("Select two distinct Web accounts.")

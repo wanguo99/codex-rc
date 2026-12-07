@@ -30,6 +30,10 @@ class TicketBody(StrictBody):
     purpose: Purpose
 
 
+class IssueTicketBody(TicketBody):
+    expiresInSeconds: int | None = Field(default=None, strict=True, ge=300, le=30 * 86400)
+
+
 class ConsumeTicket(TicketBody):
     code: SecretStr = Field(min_length=32, max_length=128)
     password: SecretStr = Field(min_length=12, max_length=256)
@@ -50,6 +54,7 @@ class TicketList(BaseModel):
 
 class GeneratedUserBody(StrictBody):
     username: str = Field(min_length=3, max_length=40)
+    platformRole: Literal["admin", "user"] = "user"
 
 
 class GeneratedUser(BaseModel):
@@ -300,11 +305,14 @@ def install_account_routes(app, repo, auth, config, require, stop_user):
             return {"items": [dict(row) for row in rows]}
 
     @app.post("/api/v2/admin/account-tickets", response_model=IssuedTicket, status_code=201)
-    async def issue(body: TicketBody, request: Request):
+    async def issue(body: IssueTicketBody, request: Request):
         actor = require(request, admin=True, recent=True)
         name = canonical(body.username)
         code, ident = secrets.token_urlsafe(32), str(uuid4())
-        expires = time() + (86400 if body.purpose == "invite" else 900)
+        if body.purpose == "recovery" and body.expiresInSeconds is not None:
+            raise HTTPException(422, "恢复码固定有效 15 分钟。")
+        duration = (body.expiresInSeconds or 86400) if body.purpose == "invite" else 900
+        expires = time() + duration
         with repo.db(write=True) as db:
             repo.require_admin(db, actor)
             db.execute("DELETE FROM account_tickets WHERE expires<=?", (time(),))
@@ -383,7 +391,7 @@ def install_account_routes(app, repo, auth, config, require, stop_user):
         actor = require(request, admin=True, recent=True)
         password = secrets.token_urlsafe(24)
         try:
-            user = await auth.new_user(canonical(body.username), password, actor)
+            user = await auth.new_user(canonical(body.username), password, actor, role=body.platformRole)
         except sqlite3.IntegrityError:
             raise HTTPException(409, "用户名已存在。") from None
         except ValueError as exc:

@@ -589,7 +589,7 @@ class CentralWebTests(unittest.TestCase):
         self.assertEqual(admin.post("/api/v2/admin/users", json=body).status_code, 403)
         self.assertEqual(
             admin.post(
-                "/api/v2/admin/users", json=body | {"platformRole": "admin"}, headers=HEADERS
+                "/api/v2/admin/users", json=body | {"platformRole": "invalid"}, headers=HEADERS
             ).status_code,
             422,
         )
@@ -617,6 +617,98 @@ class CentralWebTests(unittest.TestCase):
         self.repo.revoke(identity.user_id, identity.device_id)
         with self.assertRaises(PermissionError):
             self.repo.create_user("stale-admin", hash_password(OTHER), identity)
+
+    def test_web_role_changes_are_transactional_and_revoke_old_authority(self):
+        admin, alice, bob = self.client(), self.client(), self.client()
+        self.login(admin)
+        self.login(alice, "fixture-alice")
+        self.login(bob, "fixture-bob")
+        base = "/api/v2/admin/users/"
+        alice_role = base + self.alice["id"] + "/role"
+        admin_role = base + self.admin["id"] + "/role"
+        role = {"platformRole": "admin"}
+        ordinary = {"platformRole": "user"}
+        self.assertEqual(alice.patch(alice_role, json=role, headers=HEADERS).status_code, 403)
+        self.assertEqual(admin.patch(alice_role, json=role).status_code, 403)
+        self.assertEqual(admin.patch(admin_role, json=ordinary, headers=HEADERS).status_code, 409)
+        new = admin.post(
+            base.rstrip("/"),
+            json={
+                "username": "fixture-new-admin",
+                "password": OTHER,
+                **role,
+            },
+            headers=HEADERS,
+        )
+        self.assertEqual(new.status_code, 201, new.text)
+        self.assertEqual(new.json()["platformRole"], "admin")
+        self.assertTrue(new.json()["mustChangePassword"])
+        self.assertEqual(admin.patch(admin_role, json=ordinary, headers=HEADERS).status_code, 409)
+        recovery = admin.post(
+            "/api/v2/admin/account-tickets",
+            json={
+                "username": "fixture-alice",
+                "purpose": "recovery",
+            },
+            headers=HEADERS,
+        )
+        self.assertEqual(recovery.status_code, 201, recovery.text)
+        with self.repo.db(write=True) as db:
+            db.execute(
+                "INSERT INTO account_recovery VALUES (?, 'fixture-digest', NULL, NULL)", (self.alice["id"],)
+            )
+        promoted = admin.patch(alice_role, json=role, headers=HEADERS)
+        self.assertEqual(promoted.status_code, 200, promoted.text)
+        self.assertEqual(promoted.json()["platformRole"], "admin")
+        self.assertEqual(alice.get("/api/v2/targets").status_code, 401)
+        self.assertEqual(bob.get("/api/v2/targets").status_code, 200)
+        with self.repo.db() as db:
+            self.assertEqual(
+                db.execute(
+                    "SELECT COUNT(*) FROM account_recovery WHERE user_id=?", (self.alice["id"],)
+                ).fetchone()[0],
+                0,
+            )
+            self.assertEqual(
+                db.execute(
+                    "SELECT COUNT(*) FROM account_tickets WHERE subject=?", (self.alice["id"],)
+                ).fetchone()[0],
+                0,
+            )
+        self.login(alice, "fixture-alice")
+        self.assertEqual(alice.get(base.rstrip("/")).status_code, 200)
+        self.assertEqual({t["id"] for t in alice.get("/api/v2/targets").json()["items"]}, {self.target_a})
+        issued = alice.post(
+            "/api/v2/admin/account-tickets",
+            json={
+                "username": "fixture-invited",
+                "purpose": "invite",
+            },
+            headers=HEADERS,
+        )
+        self.assertEqual(issued.status_code, 201, issued.text)
+        self.assertEqual(admin.patch(admin_role, json=ordinary, headers=HEADERS).status_code, 200)
+        self.assertEqual(admin.get(base.rstrip("/")).status_code, 401)
+        self.login(admin)
+        self.assertEqual(admin.get(base.rstrip("/")).status_code, 403)
+        self.assertEqual(alice.patch(alice_role, json=ordinary, headers=HEADERS).status_code, 409)
+        # A stale client and a bad role cannot modify the remaining administrator.
+        self.assertEqual(admin.patch(alice_role, json=ordinary, headers=HEADERS).status_code, 403)
+        self.assertEqual(
+            alice.patch(alice_role, json={"platformRole": "owner"}, headers=HEADERS).status_code, 422
+        )
+        self.assertEqual(
+            alice.patch(base + self.bob["id"] + "/role", json=role, headers=HEADERS).status_code, 200
+        )
+        self.assertEqual(alice.patch(alice_role, json=ordinary, headers=HEADERS).status_code, 200)
+        self.assertEqual(alice.get(base.rstrip("/")).status_code, 401)
+        with self.repo.db() as db:
+            self.assertEqual(
+                db.execute(
+                    "SELECT COUNT(*) FROM account_tickets WHERE issuer=?", (self.alice["id"],)
+                ).fetchone()[0],
+                0,
+            )
 
     def test_confirm_refreshes_only_current_device_and_preserves_absolute_deadline(self):
         c = self.client()

@@ -236,11 +236,11 @@ class CentralAuth:
         self.repo.audit(identity, "password.change", "success")
         return token
 
-    async def new_user(self, username: str, password: str, actor: CentralIdentity):
+    async def new_user(self, username: str, password: str, actor: CentralIdentity, *, role="user"):
         username = normalize_username(username)
         async with self.kdf_slots:
             encoded = await asyncio.to_thread(hash_password, password)
-        return self.repo.create_user(username, encoded, actor, must_change_password=True)
+        return self.repo.create_user(username, encoded, actor, must_change_password=True, role=role)
 
     @staticmethod
     def require_recent(identity: CentralIdentity):

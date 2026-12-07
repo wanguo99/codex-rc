@@ -64,6 +64,8 @@ try {
     const localEnvironmentWrites = []
     let recentCentralIdentity = false
     let centralUserCreated = false
+    let newUserRole = 'user'
+    let newAdminCreated = false
     let departed = false
     let temporaryPassword = false
     let pendingTicket
@@ -492,7 +494,11 @@ try {
         }
       } else if (mode === 'central' && secondAccount && path === api + '/admin/account-tickets') {
         if (req.method() === 'POST') {
-          assert.deepEqual(req.postDataJSON(), { purpose: 'invite', username: 'fixture-invited' })
+          assert.deepEqual(req.postDataJSON(), {
+            purpose: 'invite',
+            username: 'fixture-invited',
+            expiresInSeconds: 3600,
+          })
           pendingTicket = {
             id: 'fixture-ticket',
             purpose: 'invite',
@@ -535,25 +541,81 @@ try {
       ) {
         departed = true
         json = { id: 'new-user', username: 'new-fixture', platformRole: 'user', enabled: false, departed }
+      } else if (mode === 'central' && secondAccount && path === api + '/admin/users/new-user/role') {
+        assert.equal(req.method(), 'PATCH')
+        newUserRole = req.postDataJSON().platformRole
+        assert.ok(['user', 'admin'].includes(newUserRole))
+        json = {
+          id: 'new-user',
+          username: 'new-fixture',
+          platformRole: newUserRole,
+          enabled: true,
+          createdAt: 1,
+        }
       } else if (mode === 'central' && secondAccount && path === api + '/admin/users') {
         if (req.method() === 'POST') {
-          assert.deepEqual(req.postDataJSON(), { username: 'new-fixture', password: 'synthetic-new-user' })
-          centralUserCreated = true
-        }
-        json = {
-          items: centralUserCreated
-            ? [
-                {
-                  id: 'new-user',
-                  username: 'new-fixture',
-                  platformRole: 'user',
-                  enabled: !departed,
-                  mustChangePassword: temporaryPassword,
-                  departed,
-                },
-              ]
-            : [],
-        }
+          const body = req.postDataJSON()
+          if (body.username === 'new-admin-fixture') {
+            assert.deepEqual(body, {
+              username: 'new-admin-fixture',
+              password: 'synthetic-admin-user',
+              platformRole: 'admin',
+            })
+            newAdminCreated = true
+            json = {
+              id: 'new-admin',
+              username: body.username,
+              platformRole: 'admin',
+              enabled: true,
+              mustChangePassword: true,
+              createdAt: 1,
+            }
+          } else {
+            assert.deepEqual(body, {
+              username: 'new-fixture',
+              password: 'synthetic-new-user',
+              platformRole: 'user',
+            })
+            centralUserCreated = true
+            json = {
+              id: 'new-user',
+              username: body.username,
+              platformRole: 'user',
+              enabled: true,
+              createdAt: 1,
+            }
+          }
+        } else
+          json = {
+            items: [
+              { id: 'other-user', username: 'fixture', platformRole: 'admin', enabled: true, createdAt: 1 },
+              ...(centralUserCreated
+                ? [
+                    {
+                      id: 'new-user',
+                      username: 'new-fixture',
+                      platformRole: newUserRole,
+                      enabled: !departed,
+                      mustChangePassword: temporaryPassword,
+                      departed,
+                      createdAt: 1,
+                    },
+                  ]
+                : []),
+              ...(newAdminCreated
+                ? [
+                    {
+                      id: 'new-admin',
+                      username: 'new-admin-fixture',
+                      platformRole: 'admin',
+                      enabled: true,
+                      mustChangePassword: true,
+                      createdAt: 1,
+                    },
+                  ]
+                : []),
+            ],
+          }
       } else if (path === api + '/push') {
         assert.equal(req.method(), 'GET')
         json = {
@@ -2987,12 +3049,37 @@ try {
       await platform.getByLabel('初始密码', { exact: true }).fill('synthetic-new-user')
       await platform.getByRole('button', { name: '创建用户', exact: true }).click()
       await platform.getByText('new-fixture', { exact: true }).waitFor()
-      await platform.getByRole('button', { name: '重设临时密码', exact: true }).click()
+      const newUserRow = platform
+        .locator('article')
+        .filter({ has: page.getByText('new-fixture', { exact: true }) })
+      page.once('dialog', (dialog) => dialog.accept())
+      await newUserRow.getByRole('button', { name: '设为管理员', exact: true }).click()
+      await newUserRow.getByText(/平台管理员/).waitFor()
+      assert.equal(await newUserRow.getByRole('button', { name: '重设临时密码' }).count(), 0)
+      page.once('dialog', (dialog) => dialog.accept())
+      await newUserRow.getByRole('button', { name: '设为普通用户', exact: true }).click()
+      await newUserRow.getByText(/普通用户/).waitFor()
+      assert.equal(
+        await platform
+          .locator('article')
+          .filter({ has: page.getByText('fixture', { exact: true }) })
+          .getByRole('button', { name: '设为普通用户' })
+          .isDisabled(),
+        true,
+      )
+      await platform.getByLabel('用户角色').selectOption('admin')
+      await platform.getByLabel('用户名', { exact: true }).fill('new-admin-fixture')
+      await platform.getByLabel('初始密码', { exact: true }).fill('synthetic-admin-user')
+      page.once('dialog', (dialog) => dialog.accept())
+      await platform.getByRole('button', { name: '创建用户', exact: true }).click()
+      await platform.getByText('new-admin-fixture', { exact: true }).waitFor()
+      await newUserRow.getByRole('button', { name: '重设临时密码', exact: true }).click()
       await platform.getByLabel('新临时密码', { exact: true }).fill('synthetic-temporary-password')
       page.once('dialog', (dialog) => dialog.accept())
       await platform.getByRole('button', { name: '重设密码', exact: true }).click()
-      await platform.getByText(/下次登录须改密/).waitFor()
+      await newUserRow.getByText(/下次登录须改密/).waitFor()
       await platform.getByLabel('开户方式').selectOption('invite')
+      await platform.getByLabel('邀请有效时长').selectOption('3600')
       await platform.getByLabel('用户名', { exact: true }).fill('fixture-invited')
       await platform.getByRole('button', { name: '创建邀请' }).click()
       await platform.locator('input[readonly]').waitFor()

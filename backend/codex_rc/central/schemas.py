@@ -23,6 +23,11 @@ class ConfirmIdentityBody(StrictBody):
 class CreateUserBody(StrictBody):
     username: str = Field(min_length=3, max_length=40)
     password: SecretStr = Field(min_length=12, max_length=256)
+    platformRole: Literal["admin", "user"] = "user"
+
+
+class SetPlatformRoleBody(StrictBody):
+    platformRole: Literal["admin", "user"]
 
 
 class SetUserBody(StrictBody):
