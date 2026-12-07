@@ -1,12 +1,29 @@
 <script setup lang="ts">
-defineProps<{ view: 'all' | 'directory' | 'attention'; pendingCount: number; disabled?: boolean }>()
-const emit = defineEmits<{ select: [view: 'all' | 'directory' | 'attention'] }>()
+defineProps<{ view: 'all' | 'active' | 'directory'; pendingCount: number; disabled?: boolean }>()
+const emit = defineEmits<{ select: [view: 'all' | 'active' | 'directory'] }>()
 </script>
 
 <template>
   <nav class="session-view-tabs" aria-label="会话列表视图">
     <button type="button" :disabled="disabled" :aria-pressed="view === 'all'" @click="emit('select', 'all')">
-      所有会话
+      全部会话
+    </button>
+    <button
+      type="button"
+      aria-label="活跃会话"
+      :aria-description="pendingCount ? pendingCount + ' 个待处理会话' : undefined"
+      :aria-pressed="view === 'active'"
+      :disabled="disabled"
+      @click="emit('select', 'active')"
+    >
+      活跃会话
+      <span
+        v-if="pendingCount"
+        class="session-view-count"
+        :title="pendingCount + ' 个待处理会话'"
+        aria-hidden="true"
+        >{{ pendingCount > 99 ? '99+' : pendingCount }}</span
+      >
     </button>
     <button
       type="button"
@@ -15,19 +32,6 @@ const emit = defineEmits<{ select: [view: 'all' | 'directory' | 'attention'] }>(
       @click="emit('select', 'directory')"
     >
       目录列表
-    </button>
-    <button
-      type="button"
-      aria-label="待处理会话"
-      :aria-description="pendingCount ? pendingCount + ' 个待处理会话' : undefined"
-      :aria-pressed="view === 'attention'"
-      :disabled="disabled"
-      @click="emit('select', 'attention')"
-    >
-      待处理会话
-      <span v-if="pendingCount" class="session-view-count" aria-hidden="true">{{
-        pendingCount > 99 ? '99+' : pendingCount
-      }}</span>
     </button>
   </nav>
 </template>

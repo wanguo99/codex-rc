@@ -268,6 +268,7 @@ function closeSettings(restoreFocus = true) {
 type LocalFilter =
   | 'all'
   | 'attention'
+  | 'loaded'
   | 'running'
   | 'idle'
   | 'unread'
@@ -655,6 +656,7 @@ const attentionCount = computed(() => state.value.threads.filter((t) => t.needsA
 const statusOptions = [
   { id: 'all', label: '全部' },
   { id: 'attention', label: '待处理' },
+  { id: 'loaded', label: '活跃会话' },
   { id: 'running', label: '运行中' },
   { id: 'unread', label: '未读' },
   { id: 'idle', label: '空闲' },
@@ -778,6 +780,7 @@ const filtered = computed(() =>
       if (kind === 'hidden' ? !isHidden(t.id) : isHidden(t.id) && !t.needsAttention) return false
       if (kind === 'todo' && !isTodo(t.id)) return false
       if (kind === 'attention' && !t.needsAttention) return false
+      if (kind === 'loaded' && !liveIds.value.has(t.id)) return false
       if (
         (kind === 'history' && t.status !== 'notLoaded') ||
         (kind === 'running' && t.status !== 'active') ||
@@ -2908,10 +2911,10 @@ const filterGroups = computed<SessionFilterGroup[]>(() => [
     ],
   },
 ])
-function selectSessionTab(tab: 'all' | 'directory' | 'attention') {
+function selectSessionTab(tab: 'all' | 'active' | 'directory') {
   if (libraryBusy.value) return
-  if (tab !== 'attention') changeSessionLayout(tab === 'directory' ? 'directory' : 'flat')
-  selectFilter(tab === 'attention' ? 'attention' : 'all', true)
+  if (tab !== 'active') changeSessionLayout(tab === 'directory' ? 'directory' : 'flat')
+  selectFilter(tab === 'active' ? 'loaded' : 'all', true)
 }
 watch(directoryFilter, () => {
   sessionDrag.value = null
@@ -3038,13 +3041,15 @@ function creationOperations() {
       <WorkspaceListHeader
         ref="listHeader"
         :title="
-          filter === 'attention'
-            ? '待处理中心'
-            : filter === 'archived'
-              ? '归档会话'
-              : filter === 'history'
-                ? '未加载会话'
-                : '会话'
+          filter === 'loaded'
+            ? '活跃会话'
+            : filter === 'attention'
+              ? '待处理中心'
+              : filter === 'archived'
+                ? '归档会话'
+                : filter === 'history'
+                  ? '未加载会话'
+                  : '会话'
         "
         :mobile="isMobile"
         :rail-open="mobileRailOpen"
@@ -3302,11 +3307,7 @@ function creationOperations() {
       <WorkspaceSessionTabs
         :disabled="libraryBusy"
         :view="
-          filter === 'attention'
-            ? 'attention'
-            : appearance.sessionLayout === 'directory'
-              ? 'directory'
-              : 'all'
+          filter === 'loaded' ? 'active' : appearance.sessionLayout === 'directory' ? 'directory' : 'all'
         "
         :pending-count="attentionCount"
         @select="selectSessionTab"

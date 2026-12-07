@@ -1680,13 +1680,27 @@ try {
     await assertAccountPlacement(rail)
     assert.equal(await connections.count(), 1)
     assert.equal(await page.getByRole('button', { name: '连接管理', exact: true }).count(), 1)
-    assert.equal(await rail.getByRole('button', { name: '待处理会话', exact: true }).count(), 0)
+    assert.equal(await rail.getByRole('button', { name: '活跃会话', exact: true }).count(), 0)
     assert.equal(await rail.getByRole('button', { name: '用户管理', exact: true }).count(), 0)
     assert.ok(!reads.some((path) => path === api + '/admin/users'))
     const listViews = page.getByRole('navigation', { name: '会话列表视图', exact: true })
-    await listViews.getByRole('button', { name: '待处理会话', exact: true }).click()
-    await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
-    await listViews.getByRole('button', { name: '所有会话', exact: true }).click()
+    assert.deepEqual(
+      await listViews
+        .getByRole('button')
+        .evaluateAll((buttons) =>
+          buttons.map((button) => button.getAttribute('aria-label') || button.textContent.trim()),
+        ),
+      ['全部会话', '活跃会话', '目录列表'],
+    )
+    await listViews.getByRole('button', { name: '活跃会话', exact: true }).click()
+    assert.equal(await statusFilter.inputValue(), 'loaded')
+    await page.locator('.thread-row').filter({ hasText: '项目 A' }).first().waitFor()
+    await page.locator('.thread-row').filter({ hasText: '项目 B' }).waitFor()
+    assert.equal(
+      await listViews.getByRole('button', { name: '活跃会话', exact: true }).getAttribute('aria-pressed'),
+      'true',
+    )
+    await listViews.getByRole('button', { name: '全部会话', exact: true }).click()
     await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor()
     assert.equal(await rail.getByRole('button', { name: '通知设置', exact: true }).count(), 0)
     assert.equal(await rail.getByRole('button', { name: '界面设置', exact: true }).count(), 0)
@@ -1786,7 +1800,7 @@ try {
     await assertListActionRow()
     await page.getByRole('button', { name: '目录列表', exact: true }).click()
     await assertListActionRow()
-    await page.getByRole('button', { name: '所有会话', exact: true }).click()
+    await page.getByRole('button', { name: '全部会话', exact: true }).click()
     await page.setViewportSize({ width: 390, height: 800 })
     await assertListActionRow()
     const mobileCreate = page.locator('.group-toolbar').getByRole('button', { name: '新建会话', exact: true })
@@ -1870,8 +1884,14 @@ try {
     await page.getByRole('button', { name: '折叠全部目录', exact: true }).click()
     await page.locator('.thread-entry .thread-row').first().waitFor({ state: 'detached' })
     await page.getByRole('button', { name: '展开全部目录', exact: true }).click()
-    await page.getByRole('button', { name: '所有会话', exact: true }).click()
+    await page.getByRole('button', { name: '全部会话', exact: true }).click()
     await page.getByRole('button', { name: /加载更多会话/ }).click()
+    await page.locator('.thread-row').filter({ hasText: '历史项目' }).waitFor()
+    await listViews.getByRole('button', { name: '活跃会话', exact: true }).click()
+    await page.locator('.thread-row').filter({ hasText: '历史项目' }).waitFor({ state: 'detached' })
+    await page.locator('.thread-row').filter({ hasText: '项目 A' }).first().waitFor()
+    await page.locator('.thread-row').filter({ hasText: '项目 B' }).waitFor()
+    await listViews.getByRole('button', { name: '全部会话', exact: true }).click()
     await page.locator('.thread-row').filter({ hasText: '历史项目' }).waitFor()
     await directoryFilter.selectOption('/fixture/archive')
     await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor({ state: 'detached' })
@@ -1927,7 +1947,7 @@ try {
     assert.equal(await accountMenu.evaluate((el) => el === document.activeElement), true)
     await page.getByRole('button', { name: '目录列表', exact: true }).click()
     await page.locator('.folder-header').first().waitFor()
-    await page.getByRole('button', { name: '所有会话', exact: true }).click()
+    await page.getByRole('button', { name: '全部会话', exact: true }).click()
     await page.setViewportSize({ width: 1280, height: 800 })
     const aLimitPath = mode === 'local' ? api + '/account/limits' : api + '/targets/east/limits'
     const priorLimitReads = reads.filter((path) => path === aLimitPath).length

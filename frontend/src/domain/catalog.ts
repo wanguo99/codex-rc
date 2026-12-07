@@ -33,6 +33,7 @@ export type Filter =
   | 'attention'
   | 'archived'
   | 'active'
+  | 'loaded'
   | 'idle'
   | 'unloaded'
   | 'unread'
@@ -70,6 +71,7 @@ export function filterAndSortRows<T extends CatalogRow>(
     if (filter === 'hidden') return hidden
     if (hidden && !r.thread.needsAttention) return false
     if (filter === 'todo') return hasSessionMark(pref(r), r.thread.id, 'todo')
+    if (filter === 'loaded') return r.loaded === true
     if (filter === 'active' || filter === 'idle') return r.thread.status === filter
     if (filter === 'unloaded') return r.loaded === false
     if (filter === 'pinned') return pref(r).pins.includes(r.thread.id)

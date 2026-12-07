@@ -1253,14 +1253,21 @@ try {
   const layoutToggle = localOnly
     ? page.getByRole('navigation', { name: '会话列表视图', exact: true })
     : page.getByRole('group', { name: '会话显示方式' })
-  const allTab = layoutToggle.getByRole('button', { name: localOnly ? '所有会话' : '不分组', exact: true })
+  const allTab = layoutToggle.getByRole('button', { name: localOnly ? '全部会话' : '不分组', exact: true })
   const directoryTab = layoutToggle.getByRole('button', {
     name: localOnly ? '目录列表' : '按目录',
     exact: true,
   })
   if (localOnly) {
     assert.equal(await layoutToggle.getByRole('button').count(), 3)
-    await layoutToggle.getByRole('button', { name: '待处理会话', exact: true }).waitFor()
+    assert.deepEqual(
+      await layoutToggle
+        .getByRole('button')
+        .evaluateAll((buttons) =>
+          buttons.map((button) => button.getAttribute('aria-label') || button.textContent.trim()),
+        ),
+      ['全部会话', '活跃会话', '目录列表'],
+    )
     assert.equal(await page.locator('.group-toolbar .session-view-toggle').count(), 0)
   } else {
     assert.deepEqual(
@@ -1677,9 +1684,14 @@ try {
   await rail.getByRole('button', { name: '收起侧栏' }).click()
   assert.equal(await rail.locator('.rail-label').count(), 0)
   await (localOnly ? page.getByRole('navigation', { name: '会话列表视图' }) : rail)
-    .getByRole('button', { name: '待处理会话', exact: true })
+    .getByRole('button', { name: localOnly ? '活跃会话' : '待处理会话', exact: true })
     .click()
   await row('Session two').waitFor()
+  if (localOnly) {
+    await row('Session one').waitFor()
+    await row('Saved session alpha').waitFor({ state: 'detached' })
+    assert.equal(await statusFilter.inputValue(), 'loaded')
+  }
   await rail.getByRole('button', { name: '会话列表', exact: true }).click()
   await row('Session one').waitFor()
 
@@ -2132,7 +2144,7 @@ try {
   await groupFilterSelect.selectOption('cwd:' + teamPath)
   await row('Session two').waitFor({ state: 'detached' })
   await (localOnly ? page.getByRole('navigation', { name: '会话列表视图' }) : rail)
-    .getByRole('button', { name: '待处理会话', exact: true })
+    .getByRole('button', { name: localOnly ? '活跃会话' : '待处理会话', exact: true })
     .click()
   assert.equal(await groupFilterSelect.inputValue(), '')
   await row('Session two').waitFor()

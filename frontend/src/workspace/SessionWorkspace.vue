@@ -315,7 +315,8 @@ const sort = computed<SortMode>({
   set: (value) => (appearance.value.sessionSort = value),
 })
 const view = computed<Appearance['sessionLayout']>({
-  get: () => (filter.value === 'attention' ? 'flat' : appearance.value.sessionLayout),
+  get: () =>
+    filter.value === 'attention' || filter.value === 'loaded' ? 'flat' : appearance.value.sessionLayout,
   set: (value) => {
     appearance.value.sessionLayout = value
     if (appearance.value.sessionSort === 'recent' || appearance.value.sessionSort === 'directory')
@@ -1508,6 +1509,7 @@ const filterGroups = computed<SessionFilterGroup[]>(() => [
     options: [
       { value: 'all', label: '全部' },
       { value: 'attention', label: '待交互' },
+      { value: 'loaded', label: '活跃会话' },
       { value: 'active', label: '运行中' },
       { value: 'idle', label: '空闲' },
       { value: 'unloaded', label: '未加载' },
@@ -1540,10 +1542,10 @@ const filterGroups = computed<SessionFilterGroup[]>(() => [
     ],
   },
 ])
-function selectSessionTab(tab: 'all' | 'directory' | 'attention') {
+function selectSessionTab(tab: 'all' | 'active' | 'directory') {
   if (batchBusy.value || lifecycleBusy.value) return
-  if (tab !== 'attention') view.value = tab === 'directory' ? 'directory' : 'flat'
-  filter.value = tab === 'attention' ? 'attention' : 'all'
+  if (tab !== 'active') view.value = tab === 'directory' ? 'directory' : 'flat'
+  filter.value = tab === 'active' ? 'loaded' : 'all'
 }
 const allFolded = computed(() => groups.value.length > 0 && groups.value.every(isCollapsed))
 function toggleAllSections() {
@@ -2426,13 +2428,15 @@ onBeforeUnmount(() => {
       <WorkspaceListHeader
         ref="listHeader"
         :title="
-          filter === 'attention'
-            ? '待处理中心'
-            : filter === 'archived'
-              ? '归档会话'
-              : filter === 'unloaded'
-                ? '未加载会话'
-                : '会话'
+          filter === 'loaded'
+            ? '活跃会话'
+            : filter === 'attention'
+              ? '待处理中心'
+              : filter === 'archived'
+                ? '归档会话'
+                : filter === 'unloaded'
+                  ? '未加载会话'
+                  : '会话'
         "
         :mobile="mobile"
         :rail-open="mobileRailOpen"
@@ -2686,7 +2690,7 @@ onBeforeUnmount(() => {
       </div>
       <WorkspaceSessionTabs
         :disabled="batchBusy || lifecycleBusy"
-        :view="filter === 'attention' ? 'attention' : view === 'directory' ? 'directory' : 'all'"
+        :view="filter === 'loaded' ? 'active' : view === 'directory' ? 'directory' : 'all'"
         :pending-count="visiblePending.length"
         @select="selectSessionTab"
       />
