@@ -4,7 +4,9 @@ import type { WorkspaceAdapter, PendingIndexSnapshot, WorkspaceEvent } from '../
 import {
   mergeActiveCatalog,
   mergeCatalogPage,
+  summarizeDeviceConnections,
   type CatalogPage,
+  type DeviceConnectionState,
   type EnvironmentCatalogResult,
   type EnvironmentSummary,
 } from '../domain/environment'
@@ -67,7 +69,7 @@ import HistorySearchPanel from '../HistorySearchPanel.vue'
 import { useSessionInspector } from './sessionInspector'
 import OperationHistoryPanel from './OperationHistoryPanel.vue'
 import type { OperationHistoryItem, OperationHistoryQuery } from '../domain/operation'
-import ToolRail, { type RailAction, type RailConnectionState } from '../ToolRail.vue'
+import ToolRail, { type RailAction } from '../ToolRail.vue'
 import SettingsDialog from '../SettingsDialog.vue'
 import CentralNotificationPanel from '../CentralNotificationPanel.vue'
 import { useWorkspaceAppearance } from './appearanceStore'
@@ -122,7 +124,7 @@ const emit = defineEmits<{
   closeConnections: []
 }>()
 defineSlots<{
-  account(props: { connectionState: RailConnectionState }): unknown
+  account(props: { connectionState: DeviceConnectionState }): unknown
   connections(props: { mobile: boolean }): unknown
 }>()
 const { appearance, collapsed, clearDevice: clearAppearance } = useWorkspaceAppearance(props.identity)
@@ -168,13 +170,8 @@ const listSearchInput = ref<HTMLInputElement | null>(null)
 const listSearchOpen = ref(false)
 const listSearchVisible = computed(() => listSearchOpen.value || !!search.value || !!query.value)
 const connected = computed(() => environments.value.some((env) => env.connection === 'online'))
-const accountConnectionState = computed<RailConnectionState>(() =>
-  recovering.value || (refreshing.value && !environmentLoaded.value)
-    ? 'reconnecting'
-    : connected.value
-      ? 'online'
-      : 'offline',
-)
+// The avatar describes the last verified device overview, not browser transport health.
+const accountConnectionState = computed(() => summarizeDeviceConnections(environments.value))
 const usableHeight = ref(0)
 const usableTop = ref(0)
 let requestedNotification: SessionLink | null = null

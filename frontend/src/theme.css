@@ -66,7 +66,7 @@
   --info: #3263a3;
   --status-idle: #86a5b5;
   --status-online: #248754;
-  --status-connecting: #a57706;
+  --status-error: #d3323e;
   --status-running: #477cbd;
   --session-status-waiting: #d3323e;
   --session-status-running: #ca9300;
@@ -167,7 +167,7 @@
   --info: #72a8ff;
   --status-idle: #91a0aa;
   --status-online: #56ffad;
-  --status-connecting: #ffd35c;
+  --status-error: #ff6074;
   --status-running: #72a8ff;
   --session-status-waiting: #ff6074;
   --session-status-running: #ffd35c;

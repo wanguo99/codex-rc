@@ -21,7 +21,7 @@ export async function assertAccountConnection(page, state) {
     colors,
     {
       online: ['rgb(86, 255, 173)', 'rgb(36, 135, 84)'],
-      reconnecting: ['rgb(255, 211, 92)', 'rgb(165, 119, 6)'],
+      failed: ['rgb(255, 96, 116)', 'rgb(211, 50, 62)'],
       offline: ['rgb(145, 160, 170)', 'rgb(134, 165, 181)'],
     }[state],
   )

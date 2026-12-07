@@ -1408,6 +1408,13 @@ export async function withWorkspaceFixture(run) {
         })
     }
     const controls = {
+      setTargetConnection(targetId, connectionState) {
+        const target = targets.find((item) => item.id === targetId)
+        assert.ok(target)
+        target.connectionState = connectionState
+        versions[targetId].revision++
+        publish()
+      },
       set controlStatusOverride(value) {
         controlStatusOverride = value
       },

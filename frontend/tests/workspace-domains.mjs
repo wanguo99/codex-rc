@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { withWorkspaceFixture } from './workspace/fixture.mjs'
 import { loginWorkspace } from './workspace/login.mjs'
+import { assertAccountConnection } from './workspace/connection-status.mjs'
 
 async function loggedIn(run) {
   await withWorkspaceFixture(async (context) => {
@@ -25,6 +26,32 @@ test('catalog: active rows and paginated saved rows remain distinct', async () =
     await sessionRow('项目 B').waitFor()
     await deviceFilter.selectOption('east')
     await sessionRow('项目 B').waitFor({ state: 'detached' })
+    assert.equal(lifecycleWrites.length, 0)
+  })
+})
+
+test('account: device badge summarizes failures, available devices and disconnected devices', async () => {
+  await loggedIn(async ({ page, controls, commandWrites, lifecycleWrites }) => {
+    const account = page.getByRole('button', { name: '用户账户菜单', exact: true })
+    const verify = async (state, title) => {
+      await assertAccountConnection(page, state)
+      assert.match(await account.getAttribute('title'), title)
+    }
+    await verify('online', /有可用设备已连接/)
+    controls.setTargetConnection('west', 'failed')
+    await verify('failed', /存在设备连接异常/)
+    controls.setTargetConnection('east', 'offline')
+    await verify('failed', /存在设备连接异常/)
+    controls.setTargetConnection('west', 'offline')
+    await verify('offline', /暂无可用设备已连接/)
+    controls.setTargetConnection('west', 'connecting')
+    // A connecting target alone is not a successfully connected device.
+    await page.locator('.thread-entry').first().waitFor({ state: 'detached' })
+    await verify('offline', /暂无可用设备已连接/)
+    await page.setViewportSize({ width: 390, height: 844 })
+    controls.setTargetConnection('east', 'online')
+    await verify('online', /有可用设备已连接/)
+    assert.equal(commandWrites.length, 0)
     assert.equal(lifecycleWrites.length, 0)
   })
 })

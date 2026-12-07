@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
-import type { RailConnectionState } from './ToolRail.vue'
+import type { DeviceConnectionState } from './domain/environment'
 
 const props = defineProps<{
   name: string
   roleLabel: string
   disabled?: boolean
-  connectionState?: RailConnectionState
+  connectionState?: DeviceConnectionState
 }>()
 const emit = defineEmits<{ profile: []; logout: [] }>()
 const trigger = ref<HTMLButtonElement | null>(null)
@@ -16,11 +16,11 @@ const position = ref({ left: 0, top: 0, width: 260, maxHeight: 300 })
 const id = useId()
 const statusLabel = computed(() =>
   props.connectionState === 'online'
-    ? '后台已连接'
-    : props.connectionState === 'reconnecting'
-      ? '后台自动重连中'
+    ? '有可用设备已连接'
+    : props.connectionState === 'failed'
+      ? '存在设备连接异常'
       : props.connectionState === 'offline'
-        ? '后台断开'
+        ? '暂无可用设备已连接'
         : '',
 )
 const statusId = id + '-connection'
@@ -222,8 +222,8 @@ onBeforeUnmount(() => {
 .account-connection-dot[data-state='online'] {
   background: var(--status-online);
 }
-.account-connection-dot[data-state='reconnecting'] {
-  background: var(--status-connecting);
+.account-connection-dot[data-state='failed'] {
+  background: var(--status-error);
 }
 .account-connection-dot[data-state='offline'] {
   background: var(--status-idle);

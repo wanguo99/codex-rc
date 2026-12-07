@@ -7,6 +7,17 @@ export type EnvironmentSummary = EnvironmentRef & {
   creationRestricted?: boolean
   connection: 'offline' | 'connecting' | 'online' | 'failed' | 'unknown'
 }
+export type DeviceConnectionState = 'online' | 'offline' | 'failed'
+
+/** Aggregate only the current owner's usable targets; an explicit failure wins over online peers. */
+export function summarizeDeviceConnections(
+  environments: readonly Pick<EnvironmentSummary, 'manageable' | 'connection'>[],
+): DeviceConnectionState {
+  const usable = environments.filter((environment) => environment.manageable)
+  if (usable.some((environment) => environment.connection === 'failed')) return 'failed'
+  if (usable.some((environment) => environment.connection === 'online')) return 'online'
+  return 'offline'
+}
 export type CatalogPage = EnvironmentScope & {
   rows: ThreadSummary[]
   nextCursor: string | null

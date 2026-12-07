@@ -27,7 +27,7 @@ export async function runShell(context) {
     const account = header.locator('.account-trigger')
     await account.locator('.account-connection-dot[data-state="online"]').waitFor()
     await assertAccountConnection(page, 'online')
-    assert.match(await account.getAttribute('title'), /后台已连接/)
+    assert.match(await account.getAttribute('title'), /有可用设备已连接/)
     assert.ok(
       await header.evaluate((el, mobile) => {
         const bounds = el.getBoundingClientRect()

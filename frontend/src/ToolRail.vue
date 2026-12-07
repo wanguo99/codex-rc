@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import GitHubIcon from './GitHubIcon.vue'
 export type RailAction = 'sessions' | 'connections' | 'devices' | 'users' | 'support' | 'settings'
-export type RailConnectionState = 'online' | 'reconnecting' | 'offline'
 const props = defineProps<{
   expanded: boolean
   drawer: boolean

@@ -2,7 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { scopeKey, sessionKey, interactionKey, identityKey, currentScope } from '../src/domain/scope.ts'
 import { sessionStatusTone } from '../src/domain/sessionStatus.ts'
-import { mergeActiveCatalog, mergeCatalogPage } from '../src/domain/environment.ts'
+import {
+  mergeActiveCatalog,
+  mergeCatalogPage,
+  summarizeDeviceConnections,
+} from '../src/domain/environment.ts'
 import { operationBlocked } from '../src/domain/operation.ts'
 import { reuseInteractionSnapshot, sameRequestKeys } from '../src/interactionWindows.ts'
 import { useSessionFilters } from '../src/sessionFilters.ts'
@@ -17,6 +21,21 @@ import {
   lifecycleSubject,
   deleteBlockMessage,
 } from '../src/domain/lifecycle.ts'
+
+test('account device summary prioritizes a verified failed device over online peers', () => {
+  const device = (connection, manageable = true) => ({ connection, manageable })
+  assert.equal(summarizeDeviceConnections([]), 'offline')
+  assert.equal(
+    summarizeDeviceConnections([device('offline'), device('connecting'), device('unknown')]),
+    'offline',
+  )
+  assert.equal(summarizeDeviceConnections([device('online'), device('offline')]), 'online')
+  assert.equal(summarizeDeviceConnections([device('online'), device('connecting')]), 'online')
+  assert.equal(summarizeDeviceConnections([device('failed')]), 'failed')
+  assert.equal(summarizeDeviceConnections([device('online'), device('failed')]), 'failed')
+  assert.equal(summarizeDeviceConnections([device('failed', false), device('online')]), 'online')
+  assert.equal(summarizeDeviceConnections([device('online', false)]), 'offline')
+})
 
 test('same thread and request IDs stay distinct across environments and epochs', () => {
   const east = { target: 'east', epoch: 'first', threadId: 'shared' }
