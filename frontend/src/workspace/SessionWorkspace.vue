@@ -81,6 +81,7 @@ import { project, initials, statusText } from './sessionPresentation'
 import type { ThreadSummary } from '../domain/session'
 import { sessionStatusTone } from '../domain/sessionStatus'
 import WorkspaceFrame from './WorkspaceFrame.vue'
+import WorkspaceModal from './WorkspaceModal.vue'
 import WorkspaceListActions from './WorkspaceListActions.vue'
 import WorkspaceListHeader from './WorkspaceListHeader.vue'
 import WorkspaceSessionFilters from './WorkspaceSessionFilters.vue'
@@ -179,10 +180,19 @@ const listSearchVisible = computed(() => listSearchOpen.value || !!search.value 
 const connected = computed(() => environments.value.some((env) => env.connection === 'online'))
 // The avatar describes the last verified device overview, not browser transport health.
 const accountConnectionState = computed(() => summarizeDeviceConnections(environments.value))
-const usableHeight = ref(0)
-const usableTop = ref(0)
 let requestedNotification: SessionLink | null = null
 let viewportFrame = 0
+function fitViewport(height = 0, top = 0) {
+  const root = document.documentElement
+  root.classList.toggle('rc-mobile-viewport', height > 0)
+  if (height > 0) {
+    root.style.setProperty('--app-height', height + 'px')
+    root.style.setProperty('--app-top', top + 'px')
+  } else {
+    root.style.removeProperty('--app-height')
+    root.style.removeProperty('--app-top')
+  }
+}
 function updateViewport() {
   mobile.value = narrow.matches
   if (!mobile.value) mobileRailOpen.value = false
@@ -190,9 +200,12 @@ function updateViewport() {
   viewportFrame = requestAnimationFrame(() => {
     viewportFrame = 0
     const viewport = window.visualViewport
-    const fit = viewport && Math.abs(viewport.scale - 1) < 0.01
-    usableHeight.value = mobile.value && fit ? Math.round(viewport.height) : 0
-    usableTop.value = mobile.value && fit ? Math.max(0, Math.round(viewport.offsetTop)) : 0
+    const fit =
+      viewport &&
+      Math.abs(viewport.scale - 1) < 0.01 &&
+      (mobile.value || viewport.height < window.innerHeight - 1 || viewport.offsetTop > 1)
+    if (fit) fitViewport(Math.round(viewport.height), Math.max(0, Math.round(viewport.offsetTop)))
+    else fitViewport()
   })
 }
 function toggleRail() {
@@ -904,6 +917,12 @@ const lifecycleModal = computed(
     !!historySearchRef.value ||
     !!recordContext.value,
 )
+let inspectionOrigin: HTMLElement | null = null
+function openInspection(kind: 'details' | 'history', origin: EventTarget | null) {
+  inspectionOrigin = origin instanceof HTMLElement ? origin : null
+  if (kind === 'details') detailRef.value = selected.value
+  else historySearchRef.value = selected.value
+}
 function editManagedPreference(action: SessionQuickAction | 'tags' | 'shortcuts') {
   const row = managedRow.value
   if (!row) return
@@ -1159,7 +1178,7 @@ function executeShortcut(id: QuickActionId) {
       messageSearchOpen.value = true
       break
     case 'details':
-      detailRef.value = row
+      openInspection('details', chatHeader.value?.menuButton() ?? null)
       break
     case 'operations':
       openCommandRecords()
@@ -1791,6 +1810,7 @@ onBeforeUnmount(() => {
   window.visualViewport?.removeEventListener('resize', updateViewport)
   window.visualViewport?.removeEventListener('scroll', updateViewport)
   cancelAnimationFrame(viewportFrame)
+  fitViewport()
   active = false
   cancelPendingReads()
   refreshScope?.abort()
@@ -1814,10 +1834,6 @@ onBeforeUnmount(() => {
     :mobile-chat="mobileChat"
     :mobile-rail-open="mobileRailOpen"
     :content-inactive="lifecycleModal || !!activePanel || !!editor || shortcutsOpen"
-    :style="{
-      '--app-height': usableHeight ? usableHeight + 'px' : '100dvh',
-      '--app-top': usableTop + 'px',
-    }"
     @close-rail="closeRail"
   >
     <template #rail>
@@ -2133,7 +2149,7 @@ onBeforeUnmount(() => {
         @quick="selectedPending && chooseInteraction(selectedPending, $event)"
         @copy="copyCurrentId"
         @search="messageSearchOpen ? closeMessageSearch() : (messageSearchOpen = true)"
-        @info="detailRef = detailRef ? null : selected"
+        @info="openInspection('details', $event.currentTarget)"
         @menu="current && openManagement(current, $event)"
       >
         <template v-if="current && adapter.environmentLabels" #source>
@@ -2157,7 +2173,7 @@ onBeforeUnmount(() => {
           :history-available="canSearchHistory"
           @step="stepMessage"
           @close="closeMessageSearch"
-          @history="historySearchRef = selected"
+          @history="openInspection('history', $event.currentTarget)"
         />
         <WorkspaceTranscript
           :reader="reader"
@@ -2323,6 +2339,7 @@ onBeforeUnmount(() => {
       v-if="historySearchRef"
       :thread-id="historySearchRef.threadId"
       :initial-query="messageQuery"
+      :return-to="inspectionOrigin"
       :connected="currentRowScope(historySearchRef)"
       :can-locate="canLocateMessage"
       :search-page="searchHistoryPage"
@@ -2330,41 +2347,38 @@ onBeforeUnmount(() => {
       @close="historySearchRef = null"
       @locate="locateHistoryMessage"
     />
-    <div v-if="detailRef && statusThread" class="modal-scrim" @click.self="detailRef = null">
-      <section
-        class="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="会话详情"
-        @keydown.esc.stop="detailRef = null"
-      >
-        <header class="dialog-header">
-          <h2>会话详情</h2>
-          <button class="dialog-close icon-btn" aria-label="关闭会话详情" @click="detailRef = null">×</button>
-        </header>
-        <div class="dialog-body">
-          <strong>{{ statusThread.title }}</strong>
-          <p class="muted small">
-            {{ adapter.environmentLabels ? label(detailRef.target) + ' · ' : '' }}{{ statusThread.cwd }}
-          </p>
-          <ThreadDetails
-            :thread="statusThread"
-            :connected="currentRowScope(detailRef)"
-            :read-only="archived || !statusThread.attached"
-            :turns="transcript?.turns"
-            :load-details="loadDetails"
-            :activity-page="detailActivity"
-          />
-          <button
-            class="outline"
-            :disabled="!transcript"
-            @click="exportLoadedTranscript(statusThread, transcript?.turns ?? [])"
-          >
-            导出已加载消息
-          </button>
-        </div>
-      </section>
-    </div>
+    <WorkspaceModal
+      v-if="detailRef && statusThread"
+      label="会话详情"
+      :return-to="inspectionOrigin"
+      @close="detailRef = null"
+    >
+      <header class="dialog-header">
+        <h2>会话详情</h2>
+        <button class="dialog-close icon-btn" aria-label="关闭会话详情" @click="detailRef = null">×</button>
+      </header>
+      <div class="dialog-body">
+        <strong>{{ statusThread.title }}</strong>
+        <p class="muted small">
+          {{ adapter.environmentLabels ? label(detailRef.target) + ' · ' : '' }}{{ statusThread.cwd }}
+        </p>
+        <ThreadDetails
+          :thread="statusThread"
+          :connected="currentRowScope(detailRef)"
+          :read-only="archived || !statusThread.attached"
+          :turns="transcript?.turns"
+          :load-details="loadDetails"
+          :activity-page="detailActivity"
+        />
+        <button
+          class="outline"
+          :disabled="!transcript"
+          @click="exportLoadedTranscript(statusThread, transcript?.turns ?? [])"
+        >
+          导出已加载消息
+        </button>
+      </div>
+    </WorkspaceModal>
     <WorkspaceDialog
       v-if="creationOpen"
       :scoped="directorySource"
@@ -2437,6 +2451,8 @@ onBeforeUnmount(() => {
     />
     <InteractionDock
       :ref="bindInteractionDock"
+      :inert="lifecycleModal || !!editor || shortcutsOpen"
+      :above-list-navigation="mobile && !mobileChat"
       :sources="pendingSources"
       :layout-key="
         [

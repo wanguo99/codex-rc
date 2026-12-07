@@ -663,10 +663,6 @@
   margin-right: auto;
 }
 @media (max-width: 760px) {
-  .rc-mobile-viewport .template-scrim {
-    inset: var(--app-top, 0px) 0 auto;
-    height: var(--app-height, 100dvh);
-  }
   .template-dialog .dialog-header,
   .template-dialog .dialog-body {
     padding: 12px;
@@ -1227,25 +1223,27 @@
   .quick-dialog .dialog-footer {
     padding: 8px 10px;
   }
-  html.rc-mobile-viewport,
-  html.rc-mobile-viewport body {
-    height: 100%;
-    overflow: hidden;
-    overscroll-behavior: none;
-  }
-  .rc-mobile-viewport .workspace {
-    position: fixed;
-    inset: var(--app-top, 0px) 0 auto;
-    height: var(--app-height, 100dvh);
-  }
-  .rc-mobile-viewport .composer .composer-input textarea {
-    max-height: min(160px, max(34px, calc(var(--app-height, 100dvh) * 0.3)));
-  }
-  .rc-mobile-viewport .interaction-panel {
-    flex: 0 1 auto;
-    min-height: 0;
-    max-height: min(45vh, calc(var(--app-height, 100dvh) * 0.45));
-  }
+}
+html.rc-mobile-viewport,
+html.rc-mobile-viewport body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.rc-mobile-viewport .workspace {
+  position: fixed;
+}
+.rc-mobile-viewport :is(.workspace, .modal-scrim) {
+  inset: var(--app-top, 0px) 0 auto;
+  height: var(--app-height, 100dvh);
+}
+.rc-mobile-viewport .composer .composer-input textarea {
+  max-height: min(160px, max(34px, calc(var(--app-height, 100dvh) * 0.3)));
+}
+.rc-mobile-viewport .interaction-panel {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: min(45vh, calc(var(--app-height, 100dvh) * 0.45));
 }
 
 /* Shared inline selection operation bar, independent of the chat editor. */

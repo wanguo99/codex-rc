@@ -260,6 +260,86 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
   })
 })
 
+test('layout: pending approvals leave mobile navigation and the visible composer usable', async () => {
+  await loggedIn(async ({ page, sessionRow, interactionWrites, commandWrites }) => {
+    const stack = page.locator('.interaction-window-stack')
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      await stack.getByText('合成审批', { exact: true }).waitFor()
+      await page.waitForFunction(() => {
+        const footer = document.querySelector('.session-view-tabs')
+        const dock = document.querySelector('.interaction-window-stack')
+        return dock && footer && dock.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top
+      })
+      for (const label of ['目录列表', '全部会话']) {
+        const tab = page.getByRole('button', { name: label, exact: true })
+        await tab.click()
+        assert.equal(await tab.getAttribute('aria-pressed'), 'true')
+      }
+    }
+    await page.setViewportSize({ width: 844, height: 390 })
+    await sessionRow('项目 A').locator('.thread-row').click()
+    const composer = page.getByRole('textbox', { name: '会话消息输入', exact: true })
+    await composer.fill('横屏未发送草稿')
+    await page.evaluate(() => {
+      const viewport = window.visualViewport
+      Object.defineProperties(viewport, {
+        height: { value: 225, configurable: true },
+        offsetTop: { value: 12, configurable: true },
+      })
+      viewport.dispatchEvent(new Event('resize'))
+    })
+    await page.waitForFunction(() => {
+      const rect = document.querySelector('.workspace').getBoundingClientRect()
+      return Math.abs(rect.height - 225) < 2 && Math.abs(rect.top - 12) < 2
+    })
+    assert.equal(await composer.inputValue(), '横屏未发送草稿')
+    assert.ok(
+      await composer.evaluate((node) => {
+        const rect = node.getBoundingClientRect()
+        return node === document.activeElement && rect.top >= 12 && rect.bottom <= 237
+      }),
+    )
+    assert.equal(interactionWrites.length, 0)
+    assert.equal(commandWrites.length, 0)
+  })
+})
+
+test('accessibility: session inspection dialogs contain focus and return it to the opening control', async () => {
+  await loggedIn(async ({ page, sessionRow, interactionWrites }) => {
+    await sessionRow('项目 A').locator('.thread-row').click()
+    await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    const details = page.getByRole('button', { name: '详情', exact: true })
+    async function checkDialog(trigger, title, first, last) {
+      await trigger.press('Enter')
+      const dialog = page.getByRole('dialog', { name: title, exact: true })
+      const close = dialog.getByRole('button', { name: first, exact: true })
+      await page.waitForFunction(
+        (label) => document.activeElement?.getAttribute('aria-label') === label,
+        first,
+      )
+      const end = dialog.getByRole(last.role, { name: last.name, exact: true })
+      await close.press('Shift+Tab')
+      assert.ok(await end.evaluate((node) => node === document.activeElement))
+      await end.press('Tab')
+      assert.ok(await close.evaluate((node) => node === document.activeElement))
+      await close.press('Escape')
+      await dialog.waitFor({ state: 'detached' })
+      assert.ok(await trigger.evaluate((node) => node === document.activeElement))
+    }
+    await checkDialog(details, '会话详情', '关闭会话详情', { role: 'button', name: '导出已加载消息' })
+    await page.getByRole('button', { name: '查找消息', exact: true }).click()
+    await page.getByRole('textbox', { name: '查找已加载消息', exact: true }).fill('合成')
+    await checkDialog(
+      page.getByRole('button', { name: '搜索更早历史', exact: true }),
+      '搜索会话历史',
+      '关闭历史搜索',
+      { role: 'button', name: '开始搜索' },
+    )
+    assert.equal(interactionWrites.length, 0)
+  })
+})
+
 test('chat: same native thread ID is scoped to the selected environment', async () => {
   await loggedIn(async ({ page, sessionRow, reads, commandWrites }) => {
     await sessionRow('项目 A').locator('.thread-row').click()

@@ -31,6 +31,7 @@ const props = defineProps<{
   manualTitle: string
   closeLabel: string
   layoutKey?: string
+  aboveListNavigation?: boolean
 }>()
 const emit = defineEmits<{ resolved: []; denied: [scope: SessionRef, error: ApiError] }>()
 
@@ -436,6 +437,7 @@ let observer: ResizeObserver | undefined
 let observedEditor: HTMLElement | null = null
 let observedComposer: HTMLElement | null = null
 let observedLayout: HTMLElement | null = null
+let observedNavigation: HTMLElement | null = null
 let frame = 0
 let timer = 0
 function updateBounds() {
@@ -459,11 +461,20 @@ function updateBounds() {
     if (observedComposer && observedComposer !== editor) observer?.observe(observedComposer)
     if (observedLayout && observedLayout !== observedComposer) observer?.observe(observedLayout)
   }
+  const navigation =
+    (props.aboveListNavigation &&
+      stack.value.closest('.workspace')?.querySelector<HTMLElement>('.session-view-tabs')) ||
+    null
+  if (observedNavigation !== navigation) {
+    if (observedNavigation) observer?.unobserve(observedNavigation)
+    observedNavigation = navigation
+    if (navigation) observer?.observe(navigation)
+  }
   const vp = window.visualViewport
   const visual = vp && Math.abs(vp.scale - 1) < 0.01 ? vp : null
   const top = visual?.offsetTop ?? 0
   const left = visual?.offsetLeft ?? 0
-  const rect = editor?.getBoundingClientRect()
+  const rect = (navigation ?? editor)?.getBoundingClientRect()
   const bottom = Math.min(top + (visual?.height ?? innerHeight), rect?.top ?? innerHeight) - 8
   const start = Math.max(left + 8, rect?.left ?? left + 8)
   const end = Math.min(left + (visual?.width ?? innerWidth) - 8, rect?.right ?? innerWidth - 8)

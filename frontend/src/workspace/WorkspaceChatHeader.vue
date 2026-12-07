@@ -22,7 +22,7 @@ const emit = defineEmits<{
   quick: [MouseEvent]
   copy: [MouseEvent]
   search: []
-  info: []
+  info: [MouseEvent]
   menu: [MouseEvent]
 }>()
 const back = ref<HTMLButtonElement | null>(null)
@@ -97,7 +97,12 @@ defineExpose({
       >
         查找
       </button>
-      <button v-if="thread" class="outline header-info" :aria-expanded="infoOpen" @click="emit('info')">
+      <button
+        v-if="thread"
+        class="outline header-info"
+        :aria-expanded="infoOpen"
+        @click="emit('info', $event)"
+      >
         详情
       </button>
       <button

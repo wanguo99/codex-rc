@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
 import MessageTimestamp from './MessageTimestamp.vue'
+import WorkspaceModal from './workspace/WorkspaceModal.vue'
 import type { HistorySearchPage, ItemContentPage } from './domain/session'
 type Match = HistorySearchPage['matches'][number]
 const props = defineProps<{
   threadId: string
   initialQuery: string
+  returnTo?: HTMLElement | null
   connected: boolean
   canLocate?: (turnId: string, itemId: string) => boolean
   searchPage: (query: string, cursor: string | null, signal: AbortSignal) => Promise<HistorySearchPage>
@@ -108,78 +110,70 @@ async function read(match: Match, more = false) {
 }
 </script>
 <template>
-  <div class="modal-scrim" @click.self="emit('close')">
-    <section
-      class="dialog history-search-dialog"
-      role="dialog"
-      aria-modal="true"
-      aria-label="搜索会话历史"
-      @keydown.esc.stop.prevent="emit('close')"
-    >
-      <header class="dialog-header">
-        <div>
-          <h2>搜索会话历史</h2>
-          <p class="muted small">仅当前会话；逐页读取，不建立全文索引。</p>
-        </div>
-        <button class="dialog-close icon-btn" aria-label="关闭历史搜索" @click="emit('close')">×</button>
-      </header>
-      <div class="dialog-body">
-        <div class="history-search-controls">
-          <input
-            v-model="query"
-            maxlength="300"
-            aria-label="历史搜索词"
-            placeholder="搜索更早的文字消息"
-          /><button class="primary" :disabled="busy || !connected || !query.trim()" @click="search()">
-            开始搜索</button
-          ><button v-if="busy" class="outline" @click="stop">停止</button>
-        </div>
-        <p class="muted small" role="status">
-          已扫描 {{ scanned }} 项，匹配 {{ matches.length }} 条{{ complete ? ' · 已结束' : '' }}。<span
-            v-if="partial"
-          >
-            {{ partial }} 项过长，仅匹配前 100000 字。</span
-          >
-        </p>
-        <p v-if="error" class="error">{{ error }}</p>
-        <div class="history-search-results">
-          <article v-for="item in matches" :key="JSON.stringify([item.turnId, item.itemId])">
-            <div class="muted small">
-              {{ item.role === 'user' ? '你' : 'Codex' }}
-              <MessageTimestamp :started-at-ms="item.startedAtMs" :completed-at-ms="item.completedAtMs" />
-            </div>
-            <p>{{ item.excerpt }}</p>
-            <button class="outline" @click="read(item)">查看原消息</button>
-            <button
-              class="outline"
-              :disabled="canLocate && !canLocate(item.turnId, item.itemId)"
-              @click="emit('locate', item.turnId, item.itemId, searched)"
-            >
-              {{ canLocate && !canLocate(item.turnId, item.itemId) ? '未加载到聊天区' : '定位已加载消息' }}
-            </button>
-          </article>
-        </div>
-        <button
-          v-if="cursor && !complete"
-          class="outline"
-          :disabled="busy || !connected || query.trim() !== searched"
-          @click="search(true)"
-        >
-          继续搜索更早历史
-        </button>
-        <div v-if="preview" class="history-search-preview">
-          <header>
-            <strong>原消息（独立阅读，不改变当前历史）</strong
-            ><button class="outline" @click="closePreview">关闭</button>
-          </header>
-          <pre>{{ preview.text }}</pre>
-          <button v-if="preview.next != null" class="outline" @click="read(preview.target, true)">
-            加载更多原文
-          </button>
-        </div>
+  <WorkspaceModal label="搜索会话历史" :return-to="returnTo" @close="emit('close')">
+    <header class="dialog-header">
+      <div>
+        <h2>搜索会话历史</h2>
+        <p class="muted small">仅当前会话；逐页读取，不建立全文索引。</p>
       </div>
-    </section>
-  </div>
+      <button class="dialog-close icon-btn" aria-label="关闭历史搜索" @click="emit('close')">×</button>
+    </header>
+    <div class="dialog-body">
+      <div class="history-search-controls">
+        <input
+          v-model="query"
+          maxlength="300"
+          aria-label="历史搜索词"
+          placeholder="搜索更早的文字消息"
+        /><button class="primary" :disabled="busy || !connected || !query.trim()" @click="search()">
+          开始搜索</button
+        ><button v-if="busy" class="outline" @click="stop">停止</button>
+      </div>
+      <p class="muted small" role="status">
+        已扫描 {{ scanned }} 项，匹配 {{ matches.length }} 条{{ complete ? ' · 已结束' : '' }}。<span
+          v-if="partial"
+        >
+          {{ partial }} 项过长，仅匹配前 100000 字。</span
+        >
+      </p>
+      <p v-if="error" class="error">{{ error }}</p>
+      <div class="history-search-results">
+        <article v-for="item in matches" :key="JSON.stringify([item.turnId, item.itemId])">
+          <div class="muted small">
+            {{ item.role === 'user' ? '你' : 'Codex' }}
+            <MessageTimestamp :started-at-ms="item.startedAtMs" :completed-at-ms="item.completedAtMs" />
+          </div>
+          <p>{{ item.excerpt }}</p>
+          <button class="outline" @click="read(item)">查看原消息</button>
+          <button
+            class="outline"
+            :disabled="canLocate && !canLocate(item.turnId, item.itemId)"
+            @click="emit('locate', item.turnId, item.itemId, searched)"
+          >
+            {{ canLocate && !canLocate(item.turnId, item.itemId) ? '未加载到聊天区' : '定位已加载消息' }}
+          </button>
+        </article>
+      </div>
+      <button
+        v-if="cursor && !complete"
+        class="outline"
+        :disabled="busy || !connected || query.trim() !== searched"
+        @click="search(true)"
+      >
+        继续搜索更早历史
+      </button>
+      <div v-if="preview" class="history-search-preview">
+        <header>
+          <strong>原消息（独立阅读，不改变当前历史）</strong
+          ><button class="outline" @click="closePreview">关闭</button>
+        </header>
+        <pre>{{ preview.text }}</pre>
+        <button v-if="preview.next != null" class="outline" @click="read(preview.target, true)">
+          加载更多原文
+        </button>
+      </div>
+    </div>
+  </WorkspaceModal>
 </template>
 <style scoped>
 .history-search-controls {
