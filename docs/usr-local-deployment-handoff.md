@@ -114,3 +114,7 @@ systemd 用户单元放在新服务账号的 `~/.config/systemd/user/`，引向�
 ## 13. 审批浮窗性能专项静态上线（2026-12-07）
 
 按自动发布授权将 7002 的前端更新至 `e82386beacb8`，后端仍为 `ccf37220b9a9`。231 项后端测试（87.084 秒）、Ruff 与 API 合约核对、14 项领域/5 项静态保留、交互性能、Chromium 完整浏览器回归和 Firefox/WebKit 工作台/标签页验证通过。独立存档构建的 Git tree 与已提交 tree 相同，类型及产物逐文件一致。发布前数据库只读完整性检查通过、RC 在途操作为零。静态发布保持 75 项当前构建指纹、425 项旧指纹（49,387,710 原始逻辑字节）；同文件系统原子交换静态目录，并保留前一完整目录与私有检查点 `state/static-release-checkpoints/pre-e82386beacb8`。三入口可信 HTTPS readiness、匿名 HTTP/WSS、退役接口、21 项新旧 JS/CSS、压缩资源与 SW 逐字节核验，以及证书公钥限定的匿名 Chromium 登录页通过。生产配置及 RC、FRPC 进程均保持不变，没有操作真实会话。新静态版本以当前发布目录 `frontend/.frontend-release` 为准，而非后端 `.ready`；前一完整静态目录保存在对应 `static-releases` 内，可独立回退。
+
+## 14. 审批网络关键路径及确认关闭专项静态上线（2026-12-07）
+
+7002 静态前端版本 `622448bf7cfc`，后端保持 `ccf37220b9a9`。独立存档构建与提交 tree、工作树构建逐文件一致；域测试 14 项、保留测试 5 项、两类交互性能专项、Chromium 全套浏览器回归及最终源码 Chromium/Firefox/WebKit 工作台回归通过（并行测试期间 Firefox 原有 revision burst 时序断言曾失败，串行重新验证最终源码通过，未放宽断言）。后端未改动，Ruff、API 合约一致及原生交互确认专项通过。发布前数据库只读检查完整、在途 RC 操作为零。原子静态切换保留 75 项当前指纹及 436 项旧指纹（50,423,083 原始逻辑字节），保留前端 `e82386beacb8` 的完整静态目录与检查点 `state/static-release-checkpoints/pre-622448bf7cfc`。三入口可信 HTTPS readiness、匿名 HTTP/WSS 边界、退役接口、21 项新旧 JS/CSS 和 gzip、SW、匿名浏览器登录页验收通过；配置、RC 与 FRPC 进程未变化。所有审批测试均为合成，未执行实际 Codex 会话操作。
