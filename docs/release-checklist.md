@@ -22,6 +22,7 @@ npm --prefix frontend run test:domain
 npm --prefix frontend run test:session-list
 npm --prefix frontend run build
 npm --prefix frontend run test:workspace:domains
+npm --prefix frontend run test:accessibility
 npm --prefix frontend run test:browser
 PLAYWRIGHT_BROWSER=firefox npm --prefix frontend run test:browser
 PLAYWRIGHT_BROWSER=webkit npm --prefix frontend run test:browser
@@ -35,8 +36,12 @@ npm --prefix frontend run api:generate
 ```bash
 PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 90 --fault-interval 30 --restart-every 1 --result .local/central-smoke.json
 PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 86400 --result .local/central-24h.json
-PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 259200 --result .local/central-72h.json
+PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 259200 --after-baseline .local/central-24h.json --result .local/central-72h.json
 ```
+
+重启故障为独立 ASGI 应用重建：不重用已关闭的连接运行时，同一合成数据库、签名密钥及客户端凭据，事件流在重启后重新连接。短测必须出现至少一次目标断线和一次运行时重启且无错误。正式 72 小时测试只在完整 24 小时基准通过后开始，固定同一候选源码。
+
+本地无障碍自动扫描覆盖登录、桌面列表、桌面聊天及 390px 移动视口聊天；报告未自动判断的颜色与名称项仍需要人工核对。命令和限制见[测试指南](testing.md)。
 
 ## 正式发布门槛（单独验收）
 

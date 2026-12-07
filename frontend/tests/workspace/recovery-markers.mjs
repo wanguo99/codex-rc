@@ -38,7 +38,7 @@ export async function runRecoveryMarkers(context) {
   const attach = page.getByRole('button', { name: '接入会话', exact: true })
   await attach.waitFor()
   assert.equal(await page.getByRole('button', { name: '恢复会话', exact: true }).count(), 0)
-  const modelOptions = status.getByRole('button', { name: '模型与权限', exact: true })
+  const modelOptions = status.getByRole('button', { name: /^模型与权限：.+/ })
   assert.equal(await modelOptions.isEnabled(), false)
   assert.equal(lifecycleWrites.length, 10)
   await attach.click()

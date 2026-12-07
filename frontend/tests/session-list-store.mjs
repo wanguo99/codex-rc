@@ -553,7 +553,7 @@ test('a click arriving during refresh is applied once, only after a healthy same
   await p.loadMore(initial)
   await p.loadMore(initial)
   assert.equal(requests.length, 0)
-  assert.equal(p.takeRefreshDepth(east), 2)
+  assert.equal(p.requestedDepth(east), 1, 'New explicit continuation does not block the current refresh')
   p.commitDepths(new Map([[scopeKey(east), 2]]), new Set([scopeKey(east)]))
   refreshing = false
   p.finishPaginationRefresh(true)
@@ -563,7 +563,7 @@ test('a click arriving during refresh is applied once, only after a healthy same
   refreshing = true
   s.catalog.value = [ready(initial)]
   // The target's refresh already consumed its depth, then the click arrived.
-  assert.equal(p.takeRefreshDepth(east), 1)
+  assert.equal(p.requestedDepth(east), 1)
   await p.loadMore(initial)
   const updated = { ...initial, nextCursor: 'fresh-cursor' }
   s.catalog.value = [ready(updated)]

@@ -70,7 +70,7 @@ defineExpose({
         v-if="thread"
         class="outline header-copy-id"
         title="复制当前会话 ID"
-        aria-label="复制当前会话 ID"
+        aria-label="复制 ID（当前会话）"
         @click="emit('copy', $event)"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">

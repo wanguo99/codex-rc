@@ -167,7 +167,7 @@ export async function runInteractionsSettings(context) {
   await remaining.waitFor({ state: 'detached' })
   assert.equal(windowWrites.length, 1)
   controls.windowFixtures = null
-  await status.getByRole('button', { name: '模型与权限', exact: true }).click()
+  await status.getByRole('button', { name: /^模型与权限：.+/ }).click()
   const settings = page.getByRole('dialog', { name: '模型与权限设置', exact: true })
   await settings.waitFor()
   await settings.locator('select').first().selectOption('fixture-next')
@@ -180,7 +180,7 @@ export async function runInteractionsSettings(context) {
   assert.equal(settingsWrites[0].effort, 'high')
   assert.equal(settingsWrites[0].serviceTier, 'fast')
   await status.getByText('fixture-next', { exact: false }).waitFor()
-  await status.getByRole('button', { name: '模型与权限', exact: true }).click()
+  await status.getByRole('button', { name: /^模型与权限：.+/ }).click()
   const permissions = settings.getByLabel('后续轮次权限模式')
   await permissions.locator('option[value="restricted-fixture"]').waitFor({ state: 'attached' })
   assert.ok(await permissions.locator('option[value="restricted-fixture"]').isDisabled())

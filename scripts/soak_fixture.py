@@ -125,7 +125,7 @@ class SyntheticWire:
         await self.queue.put(json.dumps({"id": msg["id"], "result": result}))
 
 
-async def central_targets(app, origin, users, threads, seconds, slow_ms=0, observe=None):
+async def central_targets(app, origin, users, threads, seconds, slow_ms=0, observe=None, dispatch=None):
     repo = app.state.repository
     auth = app.state.auth
     runtime = app.state.connections
@@ -156,7 +156,7 @@ async def central_targets(app, origin, users, threads, seconds, slow_ms=0, obser
                 base_url=origin,
                 headers={"origin": origin, "x-rc-device": identity.device_id},
                 cookies={COOKIE: token},
-                transport=httpx.ASGITransport(app=app),
+                transport=httpx.ASGITransport(app=dispatch or app),
                 event_hooks={"response": [observe]} if observe else {},
             )
             devices.append((web, token, identity))

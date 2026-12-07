@@ -27,7 +27,8 @@
     "test:browser": "node tests/tab-sessions.mjs && node tests/theme.mjs && node tests/support-tickets.mjs && node tests/logout.mjs && node tests/workspace-read.mjs",
     "format:check": "prettier --check src tests scripts public/sw.js public/assets/boot.js index.html vite.config.ts",
     "format": "prettier --write src tests scripts public/sw.js public/assets/boot.js index.html vite.config.ts",
-    "api:generate": "openapi-typescript ../docs/api-v2.json -o src/generated-central-api.ts && prettier --write src/generated-central-api.ts"
+    "api:generate": "openapi-typescript ../docs/api-v2.json -o src/generated-central-api.ts && prettier --write src/generated-central-api.ts",
+    "test:accessibility": "node tests/workspace-accessibility.mjs"
   },
   "dependencies": {
     "dompurify": "3.5.0",

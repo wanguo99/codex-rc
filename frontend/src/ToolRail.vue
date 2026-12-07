@@ -35,7 +35,7 @@ function selected(id: (typeof primary)[number]['id']) {
     :aria-modal="drawer ? true : undefined"
     :aria-label="drawer ? '导航侧栏' : '工作台工具'"
   >
-    <div class="rail-head" aria-label="Codex RC">
+    <div class="rail-head" role="group" aria-label="Codex RC">
       <span class="brandmark" aria-hidden="true">&gt;_</span>
       <strong v-if="expanded" class="rail-brand-name">Codex RC</strong>
     </div>
@@ -52,7 +52,14 @@ function selected(id: (typeof primary)[number]['id']) {
         class="rail-tool"
         :class="{ active: selected(item.id) }"
         :title="item.label"
-        :aria-label="item.label"
+        :aria-label="
+          item.id === 'sessions' && attentionCount
+            ? item.label + ' ' + (attentionCount > 99 ? '99+' : attentionCount)
+            : item.label
+        "
+        :aria-description="
+          item.id === 'sessions' && attentionCount ? attentionCount + ' 个待处理会话' : undefined
+        "
         :aria-current="selected(item.id) ? 'page' : undefined"
         :aria-haspopup="item.id === 'sessions' ? undefined : 'dialog'"
         :aria-expanded="item.id === 'sessions' ? undefined : selected(item.id)"

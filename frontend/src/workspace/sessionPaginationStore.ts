@@ -184,17 +184,11 @@ export function useSessionPagination(options: Options) {
   function requestedDepth(scope: EnvironmentScope) {
     const key = scopeKey(scope)
     const completed = pageCounts.get(key) ?? 1
-    const intents = [interruptedDepths.get(key), queuedDuringRefresh.get(key)]
-    return Math.max(
-      completed,
-      ...intents.flatMap((request) => (request && visibleRequest(request) ? [request.depth] : [])),
-    )
-  }
-  function takeRefreshDepth(scope: EnvironmentScope) {
-    const depth = requestedDepth(scope)
-    // An intent consumed by the current refresh must not be retried on an error.
-    queuedDuringRefresh.delete(scopeKey(scope))
-    return depth
+    // A new click during the refresh is not part of its snapshot. Let that
+    // refresh finish first; otherwise a slow continuation holds refreshScope
+    // open and a newer revision cannot interrupt the explicit read.
+    const intent = interruptedDepths.get(key)
+    return intent && visibleRequest(intent) ? Math.max(completed, intent.depth) : completed
   }
   function clearDepths() {
     pageCounts.clear()
@@ -214,7 +208,6 @@ export function useSessionPagination(options: Options) {
     pausePaginationForRefresh,
     finishPaginationRefresh,
     requestedDepth,
-    takeRefreshDepth,
     clearDepths,
     commitDepths,
   }

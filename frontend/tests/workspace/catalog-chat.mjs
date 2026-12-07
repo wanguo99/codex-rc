@@ -70,7 +70,7 @@ export async function runCatalogChat(context) {
   await page.getByRole('button', { name: /加载更多会话/ }).click()
   await page.locator('.thread-row').filter({ hasText: '历史项目' }).waitFor()
   await assertPresence('历史项目', 'cold', 'rgb(145, 160, 170)', 'rgb(124, 135, 147)')
-  await listViews.getByRole('button', { name: '活跃会话', exact: true }).click()
+  await listViews.getByRole('button', { name: /^活跃会话(?: \d+\+?)?$/ }).click()
   await page.locator('.thread-row').filter({ hasText: '历史项目' }).waitFor({ state: 'detached' })
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).first().waitFor()
   await page.locator('.thread-row').filter({ hasText: '项目 B' }).waitFor()

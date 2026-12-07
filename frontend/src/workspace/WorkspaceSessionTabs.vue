@@ -10,7 +10,7 @@ const emit = defineEmits<{ select: [view: 'all' | 'active' | 'directory'] }>()
     </button>
     <button
       type="button"
-      aria-label="活跃会话"
+      :aria-label="pendingCount ? '活跃会话 ' + (pendingCount > 99 ? '99+' : pendingCount) : '活跃会话'"
       :aria-description="pendingCount ? pendingCount + ' 个待处理会话' : undefined"
       :aria-pressed="view === 'active'"
       :disabled="disabled"

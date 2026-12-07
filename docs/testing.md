@@ -88,3 +88,18 @@ npm run quality:performance
 - 工作台模拟静态服务启动时冻结当前 public dist，测试中的 reload 不受后续本地构建覆盖影响；仍建议先构建完再开始验证。新增独立测试冻结文件与后续变更，以及会话目录刷新中断显式续页时同范围保留一页深度，以及按钮点击恰好与刷新事件重叠时只在健康刷新后完成该次请求。错误或撤权、查询改变及连接代次改变仍丢弃旧读取；不自动重放操作，不唤醒历史会话。
 
 性能、浏览器故障与实际发布证据见[维护计划](maintenance-refactor-plan.md)，所有测试仍在回环独立模拟环境执行。
+
+
+## M7 局部自动无障碍与合成重启验收
+
+构建后运行独立合成工作台（只使用夹具数据和回环端口）：
+
+```bash
+npm --prefix frontend run build
+npm --prefix frontend run test:accessibility
+PLAYWRIGHT_BROWSER=firefox npm --prefix frontend run test:accessibility
+PLAYWRIGHT_BROWSER=webkit npm --prefix frontend run test:accessibility
+PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 90 --fault-interval 30 --restart-every 1 --result .local/central-smoke.json
+```
+
+axe-core 使用 WCAG 2.0/2.1 A/AA 标签扫描登录、列表、聊天及移动视口。任何明确违规导致失败；`incomplete` 单独报告，不计为通过，也不代表真机、屏幕阅读器或正式无障碍复核。合成重启重新创建同一隔离数据库的应用、HTTP 路由及 WSS 连接，不复活已关闭运行时，不修改真实服务。检查短测 `complete=true`、`errors=[]` 且 `faults`、`runtimeRestarts`、`staleWrites`、`revocations` 均非零。长稳仍按[正式发布清单](release-checklist.md)执行。此本地入口未接入 CI，按所有者要求暂缓流水线变更。

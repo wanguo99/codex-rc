@@ -45,7 +45,7 @@ const quotaText = computed(() => quotaPercentSummary(props.limits))
           v-if="field === 'model'"
           class="status-control model-control"
           :title="modelText"
-          aria-label="模型与权限"
+          :aria-label="'模型与权限：' + modelText"
           :disabled="!canOpenSettings"
           @click="emit('settings')"
         >
@@ -79,7 +79,7 @@ const quotaText = computed(() => quotaPercentSummary(props.limits))
       </template>
       <button
         class="status-control permission-control"
-        aria-label="选择权限模式"
+        :aria-label="'权限 ' + (thread.permissionProfile ?? '未知') + '，选择权限模式'"
         :disabled="!canOpenSettings"
         :title="'权限 ' + (thread.permissionProfile ?? '未知')"
         @click="emit('settings')"

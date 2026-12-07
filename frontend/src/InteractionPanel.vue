@@ -187,8 +187,11 @@ defineExpose({ element, expand })
           ref="banner"
           type="button"
           class="interaction-banner-main"
-          aria-label="展开待处理交互"
-          :aria-describedby="contentId + '-summary'"
+          :aria-label="
+            [notificationTitle || title, notificationSource || subtitle, toneLabel, '展开待处理交互']
+              .filter(Boolean)
+              .join(' ')
+          "
           :aria-controls="contentId"
           aria-expanded="false"
           @click="expand()"

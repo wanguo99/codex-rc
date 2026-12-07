@@ -1089,7 +1089,7 @@ const {
   cancelPagination,
   pausePaginationForRefresh,
   finishPaginationRefresh,
-  takeRefreshDepth,
+  requestedDepth,
   clearDepths,
   commitDepths,
 } = useSessionPagination({
@@ -1524,7 +1524,7 @@ async function refresh() {
           indexScope = { target, epoch: page.epoch }
           indexRead = settledIndex(indexScope, signal)
         }
-        const count = takeRefreshDepth(page)
+        const count = requestedDepth(page)
         const seen = new Set<string>()
         try {
           for (let i = 1; i < count && page.nextCursor; i++) {

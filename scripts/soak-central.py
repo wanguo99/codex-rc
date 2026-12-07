@@ -96,12 +96,21 @@ async def run(args):
 
     with tempfile.TemporaryDirectory(prefix="codex-rc-central-soak-") as directory:
         root = Path(directory)
-        app = create_central_app(
-            CentralConfig(root / "central.sqlite3", os.urandom(32), frozenset({ORIGIN}), root, root, root)
+        config = CentralConfig(
+            root / "central.sqlite3", os.urandom(32), frozenset({ORIGIN}), root, root, root
         )
+        app = create_central_app(config)
+        ready = asyncio.Event()
+        ready.set()
+        restarting = asyncio.Event()
+
+        async def dispatch(scope, receive, send):
+            await ready.wait()
+            await app(scope, receive, send)
+
         repo, auth, runtime = app.state.repository, app.state.auth, app.state.connections
         owners, clients, target_names, wires = await central_targets(
-            app, ORIGIN, args.users, args.threads, args.seconds, args.slow_target_ms, obs.response
+            app, ORIGIN, args.users, args.threads, args.seconds, args.slow_target_ms, obs.response, dispatch
         )
 
         started = time.monotonic()
@@ -163,6 +172,12 @@ async def run(args):
                 fail(f"HTTP fixture: {type(exc).__name__}: {str(exc)[:160]}")
 
         async def browser_events(token, identity, ids):
+            while not stop.is_set():
+                await ready.wait()
+                if not stop.is_set():
+                    await event_connection(token, identity, ids, restarting)
+
+        async def event_connection(token, identity, ids, generation):
             incoming = asyncio.Queue()
             await incoming.put({"type": "websocket.connect"})
 
@@ -176,7 +191,7 @@ async def run(args):
                         begin = revision_times.get((target, value["epoch"], value["revision"]))
                         if begin is not None:
                             metrics["events"].append((now - begin) * 1000)
-                elif message["type"] == "websocket.close" and not stop.is_set():
+                elif message["type"] == "websocket.close" and not (stop.is_set() or generation.is_set()):
                     raise RuntimeError("unexpected websocket close")
 
             scope = {
@@ -198,18 +213,21 @@ async def run(args):
             }
             task = asyncio.create_task(app(scope, incoming.get, send))
             done = asyncio.create_task(stop.wait())
+            reset = asyncio.create_task(generation.wait())
             try:
-                completed, _ = await asyncio.wait({done, task}, return_when=asyncio.FIRST_COMPLETED)
-                if task in completed and not stop.is_set():
+                completed, _ = await asyncio.wait({done, reset, task}, return_when=asyncio.FIRST_COMPLETED)
+                if task in completed:
                     task.result()
-                    raise RuntimeError("fixture event stream ended early")
+                    if not (stop.is_set() or generation.is_set()):
+                        raise RuntimeError("fixture event stream ended early")
                 await incoming.put({"type": "websocket.disconnect", "code": 1000})
                 await asyncio.wait_for(task, 10)
             except Exception as exc:
                 fail(f"WebSocket fixture: {type(exc).__name__}: {str(exc)[:160]}")
             finally:
                 done.cancel()
-                await asyncio.gather(done, return_exceptions=True)
+                reset.cancel()
+                await asyncio.gather(done, reset, return_exceptions=True)
                 if not task.done():
                     task.cancel()
                     await asyncio.gather(task, return_exceptions=True)
@@ -257,6 +275,7 @@ async def run(args):
                 repo.revoke(owner.user_id, device)
 
         async def faults():
+            nonlocal app, repo, auth, runtime, restarting
             n = 0
             while not stop.is_set():
                 await asyncio.sleep(args.fault_interval)
@@ -276,12 +295,24 @@ async def run(args):
                 obs.fault("runtimeRestart" if n and n % args.restart_every == 0 else "targetDisconnect")
                 if n and n % args.restart_every == 0:
                     epochs = {t: e.manager.epoch for t, e in runtime.active.items()}
-                    await runtime.close()
-                    assert not runtime.active
-                    for group, targets in owners:
-                        for t in targets:
-                            await reconnect(group, t, epochs[t])
-                    counts["runtimeRestarts"] += 1
+                    # Shutdown is terminal. Recreate the ASGI application over the
+                    # same isolated database and signing key, not a closed runtime.
+                    ready.clear()
+                    restarting.set()
+                    try:
+                        factory = runtime.transport_factory
+                        await runtime.close()
+                        assert not runtime.active
+                        app = create_central_app(config)
+                        repo, auth, runtime = app.state.repository, app.state.auth, app.state.connections
+                        runtime.transport_factory = factory
+                        for group, targets in owners:
+                            for t in targets:
+                                await reconnect(group, t, epochs[t])
+                        counts["runtimeRestarts"] += 1
+                    finally:
+                        restarting = asyncio.Event()
+                        ready.set()
                 elif old := runtime.active.get(target):
                     epoch = old.manager.epoch
                     await wires[target_names[target]].close()
