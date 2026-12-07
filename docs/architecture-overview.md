@@ -71,4 +71,5 @@ Unix Socket 上使用 WebSocket 承载 JSON-RPC 消息；代理对浏览器提�
 - `SessionManager` 统一持有连接、状态、请求生命周期及读取授权；`session_history.SessionHistory` 通过该管理器完成只读分页、消息与执行记录投影、时间补齐及分段内容。历史与实时文本共享原生完成耗时计算，不引入新的传输或授权入口。
 - Central 的 `central/catalog.py` 负责 HTTP 只读视图与游标，`central/events.py` 单独负责设备绑定 WSS、所有者/工作区共享事件源、连接代次及释放。每次投递仍独立验证身份、设备和目标；实时投影模块不持有额外权限。
 - Web 工作台持有一份 `useTranscriptReader`（选择范围、分页、实时尾部和滚动状态）。`WorkspaceTranscript.vue` 只负责渲染该读取器及当前会话上下文，原 DOM 滚动引用仍归读取器所有；消息、执行记录及工作耗时组件不直接创建网络连接。
-- 后端历史读取专项测试位于 `tests/test_session_history.py`；实时文本浏览器断言位于 `frontend/tests/live-transcript.mjs`，由完整工作台回归调用。
+- `sessionInspector.ts` 封装消息查找、历史定位、详情及分段执行内容加载，只接收 `WorkspaceReadPort` 与既有读取器。切换 Thread 或归档视图清除检查窗口和查找状态，所有远端读取仍经该读取器的 `scopedRead` 核对当前会话与连接代次；不建立独立缓存或连接。
+- 后端历史读取专项测试位于 `tests/test_session_history.py`；实时文本及检查/查找浏览器断言分别位于 `frontend/tests/live-transcript.mjs`、`frontend/tests/session-inspection.mjs`，由完整工作台回归调用。
