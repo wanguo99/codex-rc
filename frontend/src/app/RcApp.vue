@@ -5,6 +5,7 @@ import { identityKey } from '../domain/scope'
 import { CentralAdapter } from '../adapters/central'
 import type { WorkspaceAdapter } from '../adapters/ports'
 import AccountTicketForm from './AccountTicketForm.vue'
+import StartupShell from './StartupShell.vue'
 import RecoverySettings from './RecoverySettings.vue'
 import type { AccountSeed } from './accountRecovery'
 import RememberLogin from '../RememberLogin.vue'
@@ -38,7 +39,12 @@ const ticketAccepted = ref(false)
 const accountPanel = ref<'profile' | 'password' | 'recovery' | null>(null)
 const centralPanel = ref<CentralPanel | 'support' | null>(null)
 const centralToolsLocked = ref(false)
-const SessionWorkspace = defineAsyncComponent(() => import('../workspace/SessionWorkspace.vue'))
+const SessionWorkspace = defineAsyncComponent({
+  loader: () => import('../workspace/SessionWorkspace.vue'),
+  loadingComponent: StartupShell,
+  errorComponent: StartupShell,
+  delay: 0,
+})
 const CentralTools = defineAsyncComponent(() => import('./CentralTools.vue'))
 const SupportTickets = defineAsyncComponent(() => import('./SupportTickets.vue'))
 const workspace = ref<InstanceType<typeof WorkspaceComponent> | null>(null)
@@ -59,7 +65,7 @@ const accountAuth = '用户名 / 密码'
 const canDevices = computed(() => !!account.value?.canDevices)
 const canChangePassword = computed(() => auth.value?.method === 'password' && !!account.value?.canDevices)
 const promptScope = computed(() =>
-  auth.value?.identity && auth.value.promptLibraryAccess && !auth.value.mustChangePassword
+  workspace.value && auth.value?.identity && auth.value.promptLibraryAccess && !auth.value.mustChangePassword
     ? identityKey(auth.value.identity)
     : null,
 )
@@ -373,6 +379,7 @@ onBeforeUnmount(() => {
       />
     </template>
   </SessionWorkspace>
+  <StartupShell v-else-if="!auth && !error" />
   <div v-else class="login-shell">
     <section class="login-card">
       <div class="login-brand">

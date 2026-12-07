@@ -8,6 +8,7 @@
   "useLogout.ts :: exchange :: session-route-reference": 1,
   "workspace/SessionWorkspace.vue :: copyCurrentId :: legacy-verify-call": 1,
   "workspace/SessionWorkspace.vue :: copyManaged :: legacy-verify-call": 2,
+  "workspace/SessionWorkspace.vue :: readTarget :: recovery-call": 1,
   "workspace/SessionWorkspace.vue :: refresh :: recovery-call": 2,
   "workspace/SessionWorkspace.vue :: verified :: legacy-verify-call": 1
 }

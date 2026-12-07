@@ -2065,7 +2065,7 @@ try {
       await page.getByRole('textbox', { name: '搜索会话', exact: true }).fill('')
       const reloaded = page.waitForResponse((response) => {
         const url = new URL(response.url())
-        return url.pathname === '/api/v2/threads' && url.searchParams.get('search') === ''
+        return url.pathname === '/api/v2/targets/west/threads' && url.searchParams.get('search') === ''
       })
       await page.getByRole('textbox', { name: '搜索会话', exact: true }).press('Enter')
       await reloaded
@@ -2073,7 +2073,7 @@ try {
         .getByRole('region', { name: '待处理交互列表' })
         .getByText(/项目 B/)
         .waitFor()
-      assert.equal(await page.locator('.thread-row').filter({ hasText: '项目 B' }).count(), 0)
+      await page.locator('.thread-row').filter({ hasText: '项目 B' }).waitFor({ state: 'detached' })
     }
     await page.getByRole('textbox', { name: '搜索会话', exact: true }).fill('')
     await page.getByRole('textbox', { name: '搜索会话', exact: true }).press('Enter')
@@ -2180,7 +2180,7 @@ try {
       westUnavailable = true
       await statusFilter.selectOption('all')
       const refresh = page.waitForResponse(
-        (response) => new URL(response.url()).pathname === '/api/v2/threads',
+        (response) => new URL(response.url()).pathname === '/api/v2/targets/west/threads',
       )
       await page.getByRole('button', { name: '扫描会话', exact: true }).click()
       await refresh

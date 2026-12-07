@@ -78,6 +78,8 @@ async function run(scenario, sample) {
   let activeSlot
   let socket
   let measured = false
+  let slowPeerStarted = false
+  let slowPeerCompleted = false
   let approval = false
   const publish = () => socket?.send(JSON.stringify({ type: 'targets.changed', targets: versions }))
   await page.routeWebSocket('**/events', (stream) => {
@@ -109,6 +111,8 @@ async function run(scenario, sample) {
     function inspect() {
       if (document.querySelector('[data-codex-startup]')) mark('html')
       if (document.querySelector('.unified-reader')) mark('workspace')
+      if ([...document.querySelectorAll('h1')].some((e) => e.textContent?.trim() === '登录工作台'))
+        mark('login')
       if ([...document.querySelectorAll('.thread-row')].some((e) => e.textContent.includes('合成项目 east')))
         mark('healthyRow')
       if (document.body?.textContent.includes('合成消息 east')) mark('message')
@@ -123,7 +127,11 @@ async function run(scenario, sample) {
     const req = route.request()
     const url = new URL(req.url())
     const path = url.pathname
-    if (measured) await sleep(scenario.delay + (path.endsWith('/west/pending') ? scenario.slowPending : 0))
+    if (measured) {
+      if (scenario.slowPending && path.endsWith('/west/pending')) slowPeerStarted = true
+      await sleep(scenario.delay + (path.endsWith('/west/pending') ? scenario.slowPending : 0))
+      if (scenario.slowPending && path.endsWith('/west/pending')) slowPeerCompleted = true
+    }
     const reply = (json) => route.fulfill({ json })
     if (path === '/api/deployment') return reply({ mode: 'central', apiVersion: 2 })
     const match = /^\/api\/v2\/(?:tabs\/([a-f0-9]{32})\/)?(.*)$/.exec(path)
@@ -308,12 +316,21 @@ async function run(scenario, sample) {
     measured = true
     await page.reload({ waitUntil: 'domcontentloaded' })
     await page.getByText(expectedMessage, { exact: true }).waitFor({ timeout: 20000 })
+    if (scenario.slowPending) {
+      assert.equal(slowPeerStarted, true, 'Slow peer request must already be in flight')
+      assert.equal(
+        slowPeerCompleted,
+        false,
+        'Healthy transcript must mount before slow peer pending response',
+      )
+    }
     await page.waitForTimeout(600)
     const marks = await page.evaluate(() => window.fixtureMarks)
     assert.ok(
       marks.workspace && marks.healthyRow && marks.message,
       'All startup milestones must be observable',
     )
+    assert.equal(marks.login, undefined, 'Authenticated refresh never displays a transient login screen')
     const startup = await stats()
     assert.ok(
       startup.startedIdentity === 1,
@@ -381,13 +398,21 @@ async function run(scenario, sample) {
       assert.equal(writes.length, 0)
       result.ordinaryReads = ordinaryReads
     }
+    if (scenario.slowPending) {
+      await page.locator('.thread-row').filter({ hasText: '合成项目 west' }).waitFor()
+      assert.equal(slowPeerCompleted, true, 'Slow peer still finishes independently')
+      assert.equal(writes.length, 0)
+    }
     console.log(JSON.stringify(result))
   } finally {
     await page.close()
   }
 }
 try {
-  for (const scenario of scenarios) for (let i = 1; i <= samples; i++) await run(scenario, i)
+  const selectedScenario = process.env.RC_AUTH_BASELINE_SCENARIO
+  const scheduled = scenarios.filter((scenario) => !selectedScenario || scenario.name === selectedScenario)
+  assert.ok(scheduled.length, 'Unknown baseline scenario')
+  for (const scenario of scheduled) for (let i = 1; i <= samples; i++) await run(scenario, i)
   console.log('PASS bounded identity/startup baseline and synthetic business operations: ' + engine)
 } finally {
   await browser.close()

@@ -9,7 +9,7 @@ import {
 import type { components } from '../generated-central-api'
 import { parseVersions, subscribeEvents } from './events'
 import type { InteractionSnapshot, WorkspaceAdapter, AuthState, LoginInput, WorkspaceEvent } from './ports'
-import type { CatalogQuery, CatalogPage, EnvironmentCatalogResult } from '../domain/environment'
+import type { CatalogQuery, CatalogPage } from '../domain/environment'
 import type { EnvironmentScope, SessionRef, IdentityContext } from '../domain/scope'
 import type { Organization, PreferenceSnapshot } from '../domain/preferences'
 import { normalizeTagPreferences } from '../sessionTags'
@@ -157,26 +157,6 @@ export class CentralAdapter implements WorkspaceAdapter {
     if (result.targetId !== scope.target || result.epoch !== scope.epoch)
       throw new Error('扫描期间运行环境连接已变化。')
   }
-  async loadCatalog(query: CatalogQuery, signal: AbortSignal): Promise<EnvironmentCatalogResult[]> {
-    const params = new URLSearchParams({ search: query.search, archived: String(query.archived) })
-    const result = await get<Schema<'CatalogView'>>('/threads?' + params, signal)
-    return result.items.map((group) => {
-      const page = group.page
-      if (!group.available || !page || page.targetId !== group.targetId || !page.epoch)
-        return { kind: 'unavailable', target: group.targetId }
-      return {
-        kind: 'ready',
-        page: {
-          target: group.targetId,
-          epoch: page.epoch,
-          rows: page.threads.map(normalizeThread),
-          nextCursor: page.nextCursor ?? null,
-          loadedIds: page.loadedIds,
-          loadedComplete: page.loadedComplete,
-        },
-      }
-    })
-  }
   private async targetPage(target: string, query: CatalogQuery, cursor: string | null, signal: AbortSignal) {
     const params = new URLSearchParams({ search: query.search, archived: String(query.archived) })
     if (cursor !== null) params.set('cursor', cursor)
@@ -191,31 +171,8 @@ export class CentralAdapter implements WorkspaceAdapter {
       loadedComplete: page.loadedComplete,
     }
   }
-  async loadInitialCatalog(
-    targets: string[],
-    query: CatalogQuery,
-    signal: AbortSignal,
-    ready: (page: CatalogPage) => Promise<void>,
-  ): Promise<EnvironmentCatalogResult[]> {
-    const queue = targets.values()
-    const results: EnvironmentCatalogResult[] = []
-    const read = async () => {
-      for (const target of queue) {
-        signal.throwIfAborted()
-        let page: CatalogPage
-        try {
-          page = await this.targetPage(target, query, null, signal)
-        } catch (error) {
-          if (signal.aborted || (error instanceof ApiError && error.status === 401)) throw error
-          results.push({ target, kind: 'unavailable' })
-          continue
-        }
-        await ready(page)
-        results.push({ kind: 'ready', page })
-      }
-    }
-    await Promise.all(Array.from({ length: Math.min(3, targets.length) }, read))
-    return results
+  readTargetCatalog(target: string, query: CatalogQuery, signal: AbortSignal): Promise<CatalogPage> {
+    return this.targetPage(target, query, null, signal)
   }
   async readCatalogPage(
     scope: EnvironmentScope,

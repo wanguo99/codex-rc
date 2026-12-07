@@ -36,14 +36,23 @@ export async function start() {
     const worker = location.pathname === '/central/' ? '/central/sw.js' : '/sw.js'
     void navigator.serviceWorker.register(worker).catch(() => {})
   }
+  // Load the public shell while compatibility is checked, but never mount
+  // it or start private reads until the account slot is resolved.
+  const app = import('./app/RcApp.vue').then(
+    (value) => ({ value }),
+    (error: unknown) => ({ error }),
+  )
   let delay = 500
   for (;;) {
     const controller = new AbortController()
     const timeout = window.setTimeout(() => controller.abort(), 12000)
     try {
-      await discoverDeployment(controller.signal)
+      const [, tabs] = await Promise.all([
+        discoverDeployment(controller.signal),
+        freshAccountVisit ? supportsAccountTabs(controller.signal) : Promise.resolve(false),
+      ])
       if (freshAccountVisit) {
-        if (await supportsAccountTabs(controller.signal)) initializeFreshAccountSlot()
+        if (tabs) initializeFreshAccountSlot()
         else if (isolatedAccountTab) throw new DeploymentIncompatible()
         else finishLegacyAccountVisit()
       }
@@ -51,11 +60,13 @@ export async function start() {
     } catch (error) {
       reconnecting(error instanceof DeploymentIncompatible ? error.message : undefined)
     } finally {
+      controller.abort()
       clearTimeout(timeout)
     }
     await new Promise<void>((resolve) => setTimeout(resolve, delay))
     delay = Math.min(5000, delay * 2)
   }
-  const { default: RcApp } = await import('./app/RcApp.vue')
-  createApp(RcApp).mount('#app')
+  const loaded = await app
+  if ('error' in loaded) throw loaded.error
+  createApp(loaded.value.default).mount('#app')
 }

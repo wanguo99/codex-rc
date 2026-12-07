@@ -1,9 +1,4 @@
-import type {
-  EnvironmentSummary,
-  EnvironmentCatalogResult,
-  CatalogQuery,
-  CatalogPage,
-} from '../domain/environment'
+import type { EnvironmentSummary, CatalogQuery, CatalogPage } from '../domain/environment'
 import type { IdentityContext, SessionRef, EnvironmentScope, EnvironmentVersions } from '../domain/scope'
 import type { LiveTranscript } from '../liveTranscript'
 import type {
@@ -122,13 +117,7 @@ export interface WorkspaceReadPort {
   readonly archivedHistorySearch: boolean
   listEnvironments(signal: AbortSignal): Promise<EnvironmentSummary[]>
   scanCatalog(scope: EnvironmentScope): Promise<void>
-  loadCatalog(query: CatalogQuery, signal: AbortSignal): Promise<EnvironmentCatalogResult[]>
-  loadInitialCatalog?(
-    targets: string[],
-    query: CatalogQuery,
-    signal: AbortSignal,
-    ready: (page: CatalogPage) => Promise<void>,
-  ): Promise<EnvironmentCatalogResult[]>
+  readTargetCatalog(target: string, query: CatalogQuery, signal: AbortSignal): Promise<CatalogPage>
   readCatalogPage(
     scope: EnvironmentScope,
     query: CatalogQuery,

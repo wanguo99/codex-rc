@@ -1577,6 +1577,7 @@ watch(
   () => {
     pageCounts.clear()
     catalog.value = []
+    refreshScope?.abort()
     schedule()
   },
   { flush: 'sync' },
@@ -1939,6 +1940,7 @@ async function restoreOpenSession(scope: EnvironmentScope, signal: AbortSignal) 
         restoredRow.value = row
       }
     }
+    if (rememberedSession !== saved || !identityCurrent(signal) || !currentRowScope(saved)) return
     if (row) void open(row)
     else dismissOpenSession()
   } catch (e) {
@@ -1972,60 +1974,85 @@ async function refresh() {
   const ctl = (refreshScope = new AbortController())
   refreshing.value = true
   const requested = catalogQuery.value
-  const queryStillCurrent = () =>
-    requested.search === catalogQuery.value.search && requested.archived === catalogQuery.value.archived
+  const initial = !environmentLoaded.value
+  const currentRefresh = () =>
+    identityCurrent(ctl.signal) &&
+    requested.search === catalogQuery.value.search &&
+    requested.archived === catalogQuery.value.archived
+  const completedDepths = new Map<string, number>()
+  const pageFailures: string[] = []
+  const indexFailures = new Set<string>()
+  const deniedTargets = new Set<string>()
+  const resultTarget = (result: EnvironmentCatalogResult) =>
+    result.kind === 'ready' ? result.page.target : result.target
+  const replaceCatalog = (target: string, result: EnvironmentCatalogResult) => {
+    catalog.value = [...catalog.value.filter((item) => resultTarget(item) !== target), result]
+  }
   try {
-    if (!(await props.revalidateRecovery(props.identity, ctl.signal)) || !identityCurrent(ctl.signal)) return
-    let env = await props.adapter.listEnvironments(ctl.signal)
-    if (!active || ctl.signal.aborted) return
+    if (!(await props.revalidateRecovery(props.identity, ctl.signal)) || !currentRefresh()) return
+    const env = await props.adapter.listEnvironments(ctl.signal)
+    if (!(await props.revalidateRecovery(props.identity, ctl.signal)) || !currentRefresh()) return
     const allowed = new Set(env.filter((e) => e.manageable && e.connection === 'online').map((e) => e.target))
-    const deniedTargets = new Set<string>()
-    let catalogError = ''
-    let data: EnvironmentCatalogResult[]
-    const progressive = !environmentLoaded.value && allowed.size > 1 && props.adapter.loadInitialCatalog
-    const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)])
-    try {
-      if (progressive) {
-        data = await progressive.call(props.adapter, [...allowed], requested, signal, async (page) => {
-          if (!identityCurrent(signal) || !queryStillCurrent()) return
-          if (versions.value && versions.value[page.target]?.epoch !== page.epoch) return
-          environments.value = env
-          catalog.value = [
-            ...catalog.value.filter((r) => r.kind !== 'ready' || r.page.target !== page.target),
-            { kind: 'ready', page: { ...page, nextCursor: null } },
-          ]
-          loading.value = false
-        })
-        env = await props.adapter.listEnvironments(signal)
-        const live = new Set(
-          env.filter((e) => e.manageable && e.connection === 'online').map((e) => e.target),
-        )
-        for (const target of allowed) if (!live.has(target)) allowed.delete(target)
-      } else data = await props.adapter.loadCatalog(requested, signal)
-    } catch (e) {
-      if (ctl.signal.aborted) return
-      if (e instanceof ApiError && [401, 403].includes(e.status)) throw e
-      catalogError = (e as Error).message || '会话目录暂不可用'
-      data = [...allowed].map((target) => ({ target, kind: 'unavailable' }))
-    }
-    if (!active || ctl.signal.aborted || !queryStillCurrent()) return
-    let pages = data.filter((result) =>
-      result.kind === 'ready' ? allowed.has(result.page.target) : allowed.has(result.target),
+    if (
+      initial &&
+      Object.keys(versions.value ?? {}).some((target) => !env.some((item) => item.target === target))
     )
-    // Read only the depth explicitly requested for each environment.
-    const pageFailures: string[] = []
-    const completedDepths = new Map<string, number>()
-    pages = await Promise.all(
-      pages.map(async (result): Promise<EnvironmentCatalogResult> => {
-        if (result.kind !== 'ready') return result
-        let page = result.page
+      refreshAgain = true
+    environments.value = env
+    environmentLoaded.value = true
+    catalog.value = catalog.value.filter((item) => allowed.has(resultTarget(item)))
+    pending.value = pending.value.filter((index) => allowed.has(index.target))
+    const chosen = selected.value
+    if (chosen && !allowed.has(chosen.target)) reader.reset()
+    if (
+      rememberedSession &&
+      !env.some((item) => item.target === rememberedSession!.target && item.manageable)
+    )
+      dismissOpenSession()
+    if (targetFilter.value && !env.some((item) => item.target === targetFilter.value)) targetFilter.value = ''
+    for (const target of allowed) {
+      if (!catalog.value.some((item) => resultTarget(item) === target))
+        replaceCatalog(target, { kind: 'loading', target })
+    }
+    // A fresh authorized environment list confirms the Web connection. Device
+    // failures are independent and never wait on a peer's native request.
+    confirmReadConnection()
+    const priority = rememberedSession?.target ?? requestedNotification?.target ?? selected.value?.target
+    const queue = [...allowed].sort((a, b) => Number(b === priority) - Number(a === priority)).values()
+    const settledIndex = async (scope: EnvironmentScope, signal: AbortSignal) => {
+      try {
+        return { index: await props.adapter.readPendingIndex(scope, signal), error: null }
+      } catch (error) {
+        return { index: null, error }
+      }
+    }
+    const scopeValid = (scope: EnvironmentScope) =>
+      allowed.has(scope.target) && (!versions.value || versions.value[scope.target]?.epoch === scope.epoch)
+    async function readTarget(target: string) {
+      const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)])
+      const known = versions.value?.[target]
+      let indexScope = known ? { target, epoch: known.epoch } : null
+      // Known epochs allow pending state and first page to be fetched in
+      // parallel. Both endpoints independently authorize the current owner.
+      let indexRead = indexScope ? settledIndex(indexScope, signal) : null
+      let page: CatalogPage | null = null
+      let depth = 1
+      try {
+        page = await props.adapter.readTargetCatalog(target, requested, signal)
+        if (!currentRefresh()) return
+        if (!scopeValid(page)) {
+          schedule()
+          return
+        }
+        if (!indexScope || indexScope.epoch !== page.epoch) {
+          indexScope = { target, epoch: page.epoch }
+          indexRead = settledIndex(indexScope, signal)
+        }
         const count = pageCounts.get(scopeKey(page)) ?? 1
-        let depth = 1
         const seen = new Set<string>()
-        const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)])
         try {
           for (let i = 1; i < count && page.nextCursor; i++) {
-            const cursor = page.nextCursor
+            const cursor: string = page.nextCursor
             if (seen.has(cursor)) throw new Error('会话分页未推进')
             seen.add(cursor)
             const next = await props.adapter.readCatalogPage(page, requested, cursor, signal)
@@ -2040,65 +2067,116 @@ async function refresh() {
             }
             depth++
           }
-        } catch (e) {
-          if (e instanceof ApiError && e.status === 401) throw e
-          pageFailures.push(label(page.target) + '：历史目录暂不可用')
-          if (e instanceof ApiError && e.status === 403) {
-            deniedTargets.add(page.target)
-            return { kind: 'unavailable', target: page.target }
-          }
+        } catch (error) {
+          if (error instanceof ApiError && [401, 403, 404].includes(error.status)) throw error
+          pageFailures.push(label(target) + '：历史目录暂不可用')
         }
-        completedDepths.set(scopeKey(page), depth)
-        return { kind: 'ready', page }
-      }),
-    )
-    if (!active || ctl.signal.aborted || !queryStillCurrent()) return
-    const scopes = new Map(
-      pages.flatMap((r) =>
-        r.kind === 'ready' ? [[r.page.target, { target: r.page.target, epoch: r.page.epoch }] as const] : [],
-      ),
-    )
-    for (const [target, version] of Object.entries(versions.value ?? {}))
-      if (allowed.has(target)) scopes.set(target, { target, epoch: version.epoch })
-    const indexedScopes = [...scopes.values()]
-    const indexes = await Promise.allSettled(
-      indexedScopes.map((scope) => props.adapter.readPendingIndex(scope, ctl.signal)),
-    )
-    if (!queryStillCurrent() || !(await props.revalidateRecovery(props.identity, ctl.signal))) return
-    if (!identityCurrent(ctl.signal) || !queryStillCurrent()) return
-    indexes.forEach((result, index) => {
-      if (
-        result.status === 'rejected' &&
-        (progressive || (result.reason instanceof ApiError && [403, 404].includes(result.reason.status)))
+      } catch (error) {
+        if (ctl.signal.aborted || !currentRefresh()) return
+        if (error instanceof ApiError && error.status === 401) throw error
+        if (error instanceof ApiError && [403, 404].includes(error.status)) deniedTargets.add(target)
+        page = null
+      }
+      const result = indexRead ? await indexRead : null
+      if (!currentRefresh()) return
+      if (result?.error instanceof ApiError && result.error.status === 401) throw result.error
+      if (result?.error || !result) {
+        indexFailures.add(target)
+        if (
+          (result?.error instanceof ApiError && [403, 404].includes(result.error.status)) ||
+          (initial && allowed.size > 1)
+        )
+          deniedTargets.add(target)
+      }
+      if (!(await props.revalidateRecovery(props.identity, ctl.signal)) || !currentRefresh()) return
+      if (deniedTargets.has(target)) {
+        pendingDeniedTargets.value.add(target)
+        pending.value = pending.value.filter((index) => index.target !== target)
+        replaceCatalog(target, { kind: 'unavailable', target })
+        if (selected.value?.target === target) reader.reset()
+        if (rememberedSession?.target === target) dismissOpenSession()
+        loading.value = false
+        return
+      }
+      if (page && !scopeValid(page)) {
+        schedule()
+        return
+      }
+      if (indexScope && !scopeValid(indexScope)) {
+        schedule()
+        return
+      }
+      pendingDeniedTargets.value.delete(target)
+      const previous = pending.value.find(
+        (item) => item.target === target && item.epoch === indexScope?.epoch,
       )
-        deniedTargets.add(indexedScopes[index].target)
-    })
-    for (const target of deniedTargets) {
-      allowed.delete(target)
-      scopes.delete(target)
+      const version = versions.value?.[target]
+      const index = result?.index
+      const accepted =
+        index?.complete &&
+        previous?.complete &&
+        previous.revision > index.revision &&
+        (!version || previous.revision >= version.revision)
+          ? previous
+          : index?.complete && (!version || index.revision >= version.revision)
+            ? index
+            : previous
+              ? { ...previous, complete: false }
+              : null
+      pending.value = [
+        ...pending.value.filter((item) => item.target !== target),
+        ...(accepted ? [accepted] : []),
+      ]
+      const before = selected.value
+      if (!page) {
+        replaceCatalog(target, { kind: 'unavailable', target })
+        if (before?.target === target && !indexScope) reader.reset()
+        loading.value = false
+        return
+      }
+      replaceCatalog(target, { kind: 'ready', page })
+      completedDepths.set(scopeKey(page), depth)
+      loading.value = false
+      void prefs.pull(page, versions.value?.[target]?.preferencesRevision ?? 0)
+      confirmReadConnection()
+      const notification = requestedNotification
+      if (notification?.target === target && !requested.archived && !requested.search) {
+        requestedNotification = null
+        if (props.adapter.environmentLabels) targetFilter.value = target
+        const row = refs.value.find(
+          (entry) =>
+            entry.target === target && entry.threadId === notification.threadId && entry.loaded === true,
+        )
+        if (row && currentRowScope(row)) {
+          void open(row)
+          return
+        }
+      }
+      // Only the selected target's own authorized page/index is needed to
+      // restore its history. A slow peer cannot hold this operation open.
+      if (rememberedSession?.target === target) await restoreOpenSession(page, signal)
+      if (!currentRefresh()) return
+      if (before?.target === target && selected.value && rowKey(selected.value) === rowKey(before)) {
+        if (before.epoch !== page.epoch) reader.reset()
+        else if (current.value) {
+          void open(before, true)
+          void commands.refresh()
+          pullUsage()
+        }
+      }
     }
-    pendingDeniedTargets.value = deniedTargets
-    environments.value = env
-    environmentLoaded.value = true
-    catalog.value = pages
-      .map((result): EnvironmentCatalogResult =>
-        result.kind === 'ready' && deniedTargets.has(result.page.target)
-          ? { kind: 'unavailable', target: result.page.target }
-          : result,
-      )
-      .filter(
-        (result) =>
-          result.kind !== 'ready' ||
-          !versions.value ||
-          versions.value[result.page.target]?.epoch === result.page.epoch,
-      )
+    const worker = async () => {
+      for (const target of queue) {
+        if (!currentRefresh()) return
+        await readTarget(target)
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(3, allowed.size) }, worker))
+    if (!currentRefresh()) return
+    for (const target of deniedTargets) allowed.delete(target)
     const preferenceScopes = catalog.value.flatMap((result) => (result.kind === 'ready' ? [result.page] : []))
     prefs.prune(preferenceScopes)
-    usage.prune(
-      [...scopes.values()].filter(
-        (scope) => !versions.value || versions.value[scope.target]?.epoch === scope.epoch,
-      ),
-    )
+    usage.prune([...preferenceScopes, ...pending.value].filter(scopeValid))
     const authorizedVersions: EnvironmentVersions = Object.fromEntries(
       Object.entries(versions.value ?? {}).filter(([target]) => allowed.has(target)),
     )
@@ -2116,12 +2194,9 @@ async function refresh() {
         env.filter((item) => item.manageable && !deniedTargets.has(item.target)).map((item) => item.target),
       ),
     )
-    for (const scope of preferenceScopes)
-      void prefs.pull(scope, versions.value?.[scope.target]?.preferencesRevision ?? 0)
     for (const key of batch.value) if (!refs.value.some((row) => rowKey(row) === key)) batch.value.delete(key)
     if (editor.value && !currentRow(editor.value.row)) editor.value = null
-    if (targetFilter.value && !env.some((item) => item.target === targetFilter.value)) targetFilter.value = ''
-    const live = new Set(catalog.value.flatMap((r) => (r.kind === 'ready' ? [scopeKey(r.page)] : [])))
+    const live = new Set(preferenceScopes.map(scopeKey))
     pageCounts.clear()
     for (const [key, depth] of completedDepths) if (live.has(key)) pageCounts.set(key, depth)
     for (const row of refs.value)
@@ -2130,72 +2205,20 @@ async function refresh() {
       const [target, epoch] = JSON.parse(key) as [string, string, string]
       if (!live.has(scopeKey({ target, epoch }))) inputTimes.delete(key)
     }
-    pending.value = indexedScopes.flatMap((scope, index) => {
-      if (deniedTargets.has(scope.target)) return []
-      const version = versions.value?.[scope.target]
-      if (versions.value && version?.epoch !== scope.epoch) return []
-      const result = indexes[index]
-      const previous = pending.value.find(
-        (item) => item.target === scope.target && item.epoch === scope.epoch,
-      )
-      if (
-        result.status === 'fulfilled' &&
-        result.value.complete &&
-        previous?.complete &&
-        previous.revision > result.value.revision &&
-        (!version || previous.revision >= version.revision)
-      )
-        return [previous]
-      if (
-        result.status === 'fulfilled' &&
-        result.value.complete &&
-        (!version || result.value.revision >= version.revision)
-      )
-        return [result.value]
-      return previous ? [{ ...previous, complete: false }] : []
-    })
-    error.value = [
-      catalogError,
-      ...pageFailures,
-      indexes.some((result) => result.status === 'rejected') ? '部分待办暂不可用' : '',
-    ]
-      .filter(Boolean)
-      .join(' · ')
-    if (!catalogError && !pageFailures.length) confirmReadConnection()
-    const chosen = selected.value
-    const notification = requestedNotification
-    if (notification && !catalogError && !requested.archived && !requested.search && queryStillCurrent()) {
+    error.value = [...pageFailures, indexFailures.size ? '部分待办暂不可用' : ''].filter(Boolean).join(' · ')
+    if (
+      requestedNotification &&
+      !env.some((item) => item.target === requestedNotification?.target && item.manageable)
+    )
       requestedNotification = null
-      if (env.some((item) => item.target === notification.target)) {
-        if (props.adapter.environmentLabels) targetFilter.value = notification.target
-        const row = refs.value.find(
-          (entry) =>
-            entry.target === notification.target &&
-            entry.threadId === notification.threadId &&
-            entry.loaded === true,
-        )
-        if (row && currentRowScope(row)) {
-          void open(row)
-          return
-        }
-      }
-    }
-    if (rememberedSession) {
-      const target = rememberedSession.target
-      const scope = preferenceScopes.find((entry) => entry.target === target)
-      if (scope) await restoreOpenSession(scope, AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)]))
-      else if (deniedTargets.has(target) || !env.some((env) => env.target === target && env.manageable))
-        dismissOpenSession()
-    }
-    if (chosen) {
-      if (!allowed.has(chosen.target) || scopes.get(chosen.target)?.epoch !== chosen.epoch) {
-        reader.reset()
-      } else if (current.value) {
-        void open(chosen, true)
-        void commands.refresh()
-        pullUsage()
-      }
-    }
+    if (
+      chosen &&
+      selected.value &&
+      rowKey(chosen) === rowKey(selected.value) &&
+      (!allowed.has(chosen.target) ||
+        (authorizedVersions[chosen.target] && authorizedVersions[chosen.target].epoch !== chosen.epoch))
+    )
+      reader.reset()
   } catch (e) {
     if (active && !ctl.signal.aborted) report(e)
   } finally {
@@ -2259,6 +2282,7 @@ function event(event: WorkspaceEvent) {
   }
   if (event.kind === 'versions') {
     const previous = versions.value
+    const coveredByInitialRead = !previous && !environmentLoaded.value && !!refreshScope
     versions.value = event.versions
     outgoing.value = outgoing.value.filter(
       (item) =>
@@ -2291,6 +2315,7 @@ function event(event: WorkspaceEvent) {
       )
         void refreshChangedPending(scope)
     }
+    if (coveredByInitialRead) return
   } else {
     for (const ctl of pendingReads.values()) ctl.abort()
     versions.value = null
@@ -2525,6 +2550,9 @@ onBeforeUnmount(() => {
             <small>{{ env.label }}</small>
             <p>运行环境暂不可用</p>
           </template>
+          <p v-else-if="catalog.some((r) => r.kind === 'loading' && r.target === env.target)" role="status">
+            {{ env.label }} · 正在加载会话…
+          </p>
           <p v-else-if="catalog.some((r) => r.kind === 'unavailable' && r.target === env.target)">
             会话暂不可用
           </p>
