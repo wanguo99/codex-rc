@@ -65,6 +65,8 @@ try {
     let recentCentralIdentity = false
     let centralUserCreated = false
     let newUserRole = 'user'
+    let roleRequests = 0
+    let rejectRoleChange = false
     let newAdminCreated = false
     let departed = false
     let temporaryPassword = false
@@ -73,6 +75,7 @@ try {
     const openCode = 'synthetic-open-invitation-code-000000000001'
     const ticketCode = 'synthetic-onboarding-code-000000000001'
     const recoveryCode = 'synthetic-personal-recovery-00000000001'
+    const adminRecoveryCode = 'synthetic-admin-recovery-code-00000000001'
     let recoveryMethod = null
     const enrollmentAttempts = []
     const environmentWrites = []
@@ -317,12 +320,20 @@ try {
         json = { authenticated: false }
       } else if (mode === 'central' && path === api + '/auth/account-tickets/consume') {
         const body = req.postDataJSON()
-        assert.deepEqual(body, {
-          purpose: 'invite',
-          username: body.code === openCode ? 'fixture-open-user' : 'fixture-invited',
-          code: body.code === openCode ? openCode : ticketCode,
-          password: 'synthetic-user-password',
-        })
+        if (body.purpose === 'recovery') {
+          assert.deepEqual(body, {
+            purpose: 'recovery',
+            username: 'fixture-public',
+            code: adminRecoveryCode,
+            password: 'synthetic-admin-recovered-password',
+          })
+        } else
+          assert.deepEqual(body, {
+            purpose: 'invite',
+            username: body.code === openCode ? 'fixture-open-user' : 'fixture-invited',
+            code: body.code === openCode ? openCode : ticketCode,
+            password: 'synthetic-user-password',
+          })
         json = { accepted: true }
       } else if (mode === 'central' && path === api + '/auth/register') {
         assert.deepEqual(req.postDataJSON(), {
@@ -560,6 +571,12 @@ try {
         json = { id: 'new-user', username: 'new-fixture', platformRole: 'user', enabled: false, departed }
       } else if (mode === 'central' && secondAccount && path === api + '/admin/users/new-user/role') {
         assert.equal(req.method(), 'PATCH')
+        roleRequests++
+        if (rejectRoleChange) {
+          rejectRoleChange = false
+          await route.fulfill({ status: 409, json: { detail: '角色变更未完成。' } })
+          return
+        }
         newUserRole = req.postDataJSON().platformRole
         assert.ok(['user', 'admin'].includes(newUserRole))
         json = {
@@ -3077,24 +3094,45 @@ try {
       await platform.getByRole('button', { name: '创建用户', exact: true }).click()
       await platform.getByRole('tab', { name: '用户列表' }).click()
       await platform.getByText('new-fixture', { exact: true }).waitFor()
-      const newUserRow = platform
-        .locator('article')
+      const userTable = platform.getByRole('table')
+      assert.deepEqual(await userTable.getByRole('columnheader').allTextContents(), [
+        '用户名',
+        '权限',
+        '操作',
+      ])
+      const newUserRow = userTable
+        .getByRole('row')
         .filter({ has: page.getByText('new-fixture', { exact: true }) })
+      const roleSelect = newUserRow.getByRole('combobox', { name: 'new-fixture 的权限' })
+      assert.equal(await roleSelect.inputValue(), 'user')
+      const beforeRoleRequests = roleRequests
+      page.once('dialog', (dialog) => dialog.dismiss())
+      await roleSelect.selectOption('admin')
+      assert.equal(await roleSelect.inputValue(), 'user')
+      assert.equal(roleRequests, beforeRoleRequests)
+      rejectRoleChange = true
       page.once('dialog', (dialog) => dialog.accept())
-      await newUserRow.getByRole('button', { name: '设为管理员', exact: true }).click()
-      await newUserRow.getByText(/平台管理员/).waitFor()
-      assert.equal(await newUserRow.getByRole('button', { name: '重设临时密码' }).count(), 0)
+      await roleSelect.selectOption('admin')
+      await platform.getByText('角色变更未完成。', { exact: true }).waitFor()
+      assert.equal(await roleSelect.inputValue(), 'user')
+      assert.equal(newUserRole, 'user')
       page.once('dialog', (dialog) => dialog.accept())
-      await newUserRow.getByRole('button', { name: '设为普通用户', exact: true }).click()
-      await newUserRow.getByText(/普通用户/).waitFor()
+      await roleSelect.selectOption('admin')
+      await newUserRow.getByRole('button', { name: '重设临时密码' }).waitFor({ state: 'detached' })
+      assert.equal(await roleSelect.inputValue(), 'admin')
+      page.once('dialog', (dialog) => dialog.accept())
+      await roleSelect.selectOption('user')
+      await newUserRow.getByRole('button', { name: '重设临时密码' }).waitFor()
+      assert.equal(await roleSelect.inputValue(), 'user')
       assert.equal(
-        await platform
-          .locator('article')
-          .filter({ has: page.getByText('fixture', { exact: true }) })
-          .getByRole('button', { name: '设为普通用户' })
-          .isDisabled(),
+        await userTable.getByRole('combobox', { name: 'fixture 的权限', exact: true }).isDisabled(),
         true,
       )
+      const desktopViewport = page.viewportSize()
+      await page.setViewportSize({ width: 320, height: 700 })
+      await userTable.waitFor()
+      assert.equal(await userTable.evaluate((table) => table.scrollWidth <= table.clientWidth + 1), true)
+      await page.setViewportSize(desktopViewport)
       await platform.getByRole('tab', { name: '创建用户' }).click()
       await platform.getByLabel('用户角色').selectOption('admin')
       await platform.getByLabel('用户名', { exact: true }).fill('new-admin-fixture')
@@ -3182,6 +3220,7 @@ try {
     }
     await page.getByRole('heading', { name: '登录工作台', exact: true }).waitFor()
     if (mode === 'central') {
+      assert.equal(await page.getByText('使用邀请或恢复码', { exact: true }).count(), 0)
       const publicRegistrationLink = page.getByRole('link', { name: '注册账号', exact: true })
       assert.equal(await publicRegistrationLink.getAttribute('href'), '/central/?register=1')
       await page.goto(origin + '/central/?register=1')
@@ -3193,6 +3232,15 @@ try {
       await page.getByText('账号已创建。请保存这组单次恢复码，它只显示这一次。').waitFor()
       assert.equal(await page.getByLabel('恢复码', { exact: true }).inputValue(), recoveryCode)
       await page.getByRole('button', { name: '返回登录', exact: true }).click()
+      await page.getByRole('button', { name: '忘记密码', exact: true }).click()
+      await page.getByRole('button', { name: '使用管理员恢复码', exact: true }).click()
+      await page.getByRole('heading', { name: '管理员恢复码', exact: true }).waitFor()
+      await page.getByLabel('用户名', { exact: true }).fill('fixture-public')
+      await page.getByLabel('管理员恢复码', { exact: true }).fill(adminRecoveryCode)
+      await page.getByLabel('新密码', { exact: true }).fill('synthetic-admin-recovered-password')
+      await page.getByLabel('确认新密码', { exact: true }).fill('synthetic-admin-recovered-password')
+      await page.getByRole('button', { name: '设置密码', exact: true }).click()
+      await page.getByText('密码已设置，请登录。').waitFor()
       await page.getByRole('button', { name: '忘记密码', exact: true }).click()
       await page.getByLabel('恢复方式', { exact: true }).selectOption('both')
       await page.getByLabel('恢复码', { exact: true }).fill(recoveryCode)

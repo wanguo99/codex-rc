@@ -12,7 +12,7 @@ import {
 } from './accountRecovery'
 
 const props = defineProps<{ seed: AccountSeed }>()
-const emit = defineEmits<{ accepted: [username: string]; cancel: [] }>()
+const emit = defineEmits<{ accepted: [username: string]; cancel: []; adminRecovery: [username: string] }>()
 const username = ref(props.seed.username ?? '')
 const code = ref(props.seed.code ?? '')
 const password = ref('')
@@ -20,7 +20,6 @@ const confirm = ref('')
 const question = ref<RecoveryQuestion | ''>('')
 const answer = ref('')
 const method = ref<RecoveryMethod>('code')
-const purpose = ref<'invite' | 'recovery'>('invite')
 const busy = ref(false)
 const error = ref('')
 const newCode = ref('')
@@ -68,7 +67,7 @@ async function submit() {
         '/api/v2/auth/account-tickets/consume',
         {
           ...credentials,
-          purpose: props.seed.flow === 'invite' ? 'invite' : purpose.value,
+          purpose: props.seed.flow === 'invite' ? 'invite' : 'recovery',
           code: code.value.trim(),
         },
         'POST',
@@ -86,13 +85,6 @@ async function submit() {
 </script>
 <template>
   <form v-if="!newCode" @submit.prevent="submit">
-    <label v-if="seed.flow === 'ticket'">
-      凭据用途
-      <select v-model="purpose">
-        <option value="invite">接受邀请</option>
-        <option value="recovery">管理员恢复码</option>
-      </select>
-    </label>
     <label>
       用户名<input
         v-model="username"
@@ -111,7 +103,9 @@ async function submit() {
       </select>
     </label>
     <label v-if="usesCode">
-      {{ seed.flow === 'recover' ? '恢复码' : '一次性凭据' }}
+      {{
+        seed.flow === 'recover' ? '恢复码' : seed.flow === 'admin-recovery' ? '管理员恢复码' : '一次性凭据'
+      }}
       <input v-model="code" type="password" autocomplete="one-time-code" required maxlength="128" />
     </label>
     <RecoveryQuestionFields
@@ -144,6 +138,15 @@ async function submit() {
     <p v-if="seed.flow === 'recover'" class="muted small">请选择你在用户资料中设置的找回方式。</p>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <button class="primary" :disabled="busy">{{ seed.flow === 'register' ? '创建账号' : '设置密码' }}</button>
+    <button
+      v-if="seed.flow === 'recover'"
+      type="button"
+      class="outline"
+      :disabled="busy"
+      @click="emit('adminRecovery', username.trim())"
+    >
+      使用管理员恢复码
+    </button>
     <button type="button" class="outline" :disabled="busy" @click="emit('cancel')">返回登录</button>
   </form>
   <div v-else class="login-recovery-result">

@@ -14,7 +14,7 @@ export const recoveryQuestions: Record<RecoveryQuestion, string> = {
   'personal-phrase': '我为找回账号写下的私密短语是什么？',
 }
 
-export type AccountFlow = 'invite' | 'ticket' | 'register' | 'recover'
+export type AccountFlow = 'invite' | 'admin-recovery' | 'register' | 'recover'
 export type AccountSeed = { flow: AccountFlow; username?: string; code?: string }
 
 export function invitationLink(username: string, code: string) {

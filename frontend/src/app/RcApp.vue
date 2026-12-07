@@ -407,7 +407,7 @@ onBeforeUnmount(() => {
                 : ticketForm?.flow === 'invite'
                   ? '接受注册邀请'
                   : ticketForm
-                    ? '使用一次性凭据'
+                    ? '管理员恢复码'
                     : '登录工作台'
         }}
       </h1>
@@ -426,6 +426,7 @@ onBeforeUnmount(() => {
         :key="ticketFormVersion"
         :seed="ticketForm"
         @cancel="ticketForm = null"
+        @admin-recovery="openTicket({ flow: 'admin-recovery', username: $event })"
         @accepted="acceptedTicket"
       />
       <form v-else-if="auth && !auth.authenticated" method="post" @submit.prevent="login">
@@ -466,14 +467,6 @@ onBeforeUnmount(() => {
       >
         {{ pairing ? '使用访问口令' : '使用设备配对码' }}
       </button>
-      <button
-        v-if="auth?.accountTickets && !auth.authenticated && !ticketForm"
-        type="button"
-        class="outline"
-        @click="openTicket({ flow: 'ticket', username })"
-      >
-        使用邀请或恢复码
-      </button>
       <a
         v-if="auth?.publicRegistration && !auth.authenticated && !ticketForm"
         class="outline registration-link"
@@ -483,10 +476,10 @@ onBeforeUnmount(() => {
         注册账号
       </a>
       <button
-        v-if="auth?.accountRecovery && !auth.authenticated && !ticketForm"
+        v-if="(auth?.accountRecovery || auth?.accountTickets) && !auth.authenticated && !ticketForm"
         type="button"
         class="outline"
-        @click="openTicket({ flow: 'recover', username })"
+        @click="openTicket({ flow: auth?.accountRecovery ? 'recover' : 'admin-recovery', username })"
       >
         忘记密码
       </button>

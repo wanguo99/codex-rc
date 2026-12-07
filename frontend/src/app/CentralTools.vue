@@ -325,9 +325,20 @@ function canChangeRole(user: Schema<'UserView'>) {
       other.id !== user.id && other.enabled && other.platformRole === 'admin' && !other.mustChangePassword,
   )
 }
-function changeRole(user: Schema<'UserView'>) {
-  if (busy.value || !props.admin || !canChangeRole(user)) return
-  const role = user.platformRole === 'admin' ? 'user' : 'admin'
+function changeRole(user: Schema<'UserView'>, event: Event) {
+  const select = event.currentTarget as HTMLSelectElement
+  const role = select.value
+  // Keep the server-confirmed role visible until a successful refresh. A
+  // cancelled confirmation or rejected update must not look like success.
+  select.value = user.platformRole
+  if (
+    busy.value ||
+    !props.admin ||
+    !canChangeRole(user) ||
+    (role !== 'admin' && role !== 'user') ||
+    role === user.platformRole
+  )
+    return
   const label = role === 'admin' ? '平台管理员' : '普通用户'
   if (
     !window.confirm(
@@ -520,63 +531,91 @@ onBeforeUnmount(() => {
       <template v-else-if="admin">
         <template v-if="userTab === 'list'">
           <p v-if="!loading && !users.length" class="muted">暂无用户。</p>
-          <article v-for="user in users" :key="user.id" class="central-tool-row">
-            <div>
-              <strong>{{ user.username }}</strong>
-              <p class="muted small">
-                {{ user.platformRole === 'admin' ? '平台管理员' : '普通用户' }} ·
-                {{ user.departed ? '已离职' : user.enabled ? '已启用' : '已禁用' }}
-                <template v-if="user.enabled && user.mustChangePassword"> · 下次登录须改密</template>
-              </p>
-            </div>
-            <button
-              v-if="user.enabled && !user.departed"
-              class="outline"
-              :disabled="busy || !canChangeRole(user)"
-              :title="
-                canChangeRole(user)
-                  ? undefined
-                  : user.platformRole === 'admin'
-                    ? '至少保留一名已完成密码设置的启用管理员'
-                    : '该用户须先完成初始密码设置'
-              "
-              @click="changeRole(user)"
-            >
-              {{ user.platformRole === 'admin' ? '设为普通用户' : '设为管理员' }}
-            </button>
-            <button
-              v-if="user.platformRole !== 'admin' && !user.departed"
-              class="outline"
-              :disabled="busy"
-              @click="changeUser(user)"
-            >
-              {{ user.enabled ? '禁用' : '启用' }}
-            </button>
-            <button
-              v-if="canOffboard && !user.departed && user.platformRole === 'user'"
-              class="outline"
-              :disabled="busy"
-              @click="offboard(user)"
-            >
-              办理离职
-            </button>
-            <button
-              v-if="accountTickets && user.enabled && user.platformRole === 'user'"
-              class="outline"
-              :disabled="busy"
-              @click="recovery(user)"
-            >
-              签发恢复码
-            </button>
-            <button
-              v-if="accountRecovery && user.enabled && user.platformRole === 'user'"
-              class="outline"
-              :disabled="busy"
-              @click="startReset(user)"
-            >
-              重设临时密码
-            </button>
-          </article>
+          <div v-if="users.length" class="central-user-table-wrap">
+            <table class="central-user-table">
+              <colgroup>
+                <col class="user-name-column" />
+                <col class="user-role-column" />
+                <col />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">用户名</th>
+                  <th scope="col">权限</th>
+                  <th scope="col">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="user in users" :key="user.id">
+                  <th scope="row">
+                    <strong>{{ user.username }}</strong>
+                    <p class="muted small user-state">
+                      {{ user.departed ? '已离职' : user.enabled ? '已启用' : '已禁用' }}
+                      <template v-if="user.enabled && user.mustChangePassword"> · 下次登录须改密</template>
+                    </p>
+                  </th>
+                  <td>
+                    <select
+                      class="user-role-select"
+                      :aria-label="user.username + ' 的权限'"
+                      :value="user.platformRole"
+                      :disabled="locked || !canChangeRole(user)"
+                      :title="
+                        canChangeRole(user)
+                          ? undefined
+                          : !user.enabled || user.departed
+                            ? '账号未启用'
+                            : user.platformRole === 'admin'
+                              ? '至少保留一名已完成密码设置的启用管理员'
+                              : '该用户须先完成初始密码设置'
+                      "
+                      @change="changeRole(user, $event)"
+                    >
+                      <option value="user">普通用户</option>
+                      <option value="admin">平台管理员</option>
+                    </select>
+                  </td>
+                  <td>
+                    <div class="user-row-actions">
+                      <span v-if="user.platformRole === 'admin' || user.departed" class="muted small">—</span>
+                      <button
+                        v-if="user.platformRole !== 'admin' && !user.departed"
+                        class="outline"
+                        :disabled="busy"
+                        @click="changeUser(user)"
+                      >
+                        {{ user.enabled ? '禁用' : '启用' }}
+                      </button>
+                      <button
+                        v-if="canOffboard && !user.departed && user.platformRole === 'user'"
+                        class="outline"
+                        :disabled="busy"
+                        @click="offboard(user)"
+                      >
+                        办理离职
+                      </button>
+                      <button
+                        v-if="accountTickets && user.enabled && user.platformRole === 'user'"
+                        class="outline"
+                        :disabled="busy"
+                        @click="recovery(user)"
+                      >
+                        签发恢复码
+                      </button>
+                      <button
+                        v-if="accountRecovery && user.enabled && user.platformRole === 'user'"
+                        class="outline"
+                        :disabled="busy"
+                        @click="startReset(user)"
+                      >
+                        重设临时密码
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
           <form v-if="resetUser" class="central-user-form" @submit.prevent="forceTemporaryPassword">
             <h3>重设 {{ resetUser.username }} 的临时密码</h3>
             <label
@@ -720,6 +759,74 @@ onBeforeUnmount(() => {
   border-radius: 9px;
   background: var(--surface);
   overflow-wrap: anywhere;
+}
+.central-user-table-wrap {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.central-user-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+  background: var(--surface);
+}
+.user-name-column {
+  width: 27%;
+}
+.user-role-column {
+  width: 27%;
+}
+.central-user-table th,
+.central-user-table td {
+  padding: 9px 10px;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.central-user-table thead th {
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--panel, var(--surface));
+  border-bottom: 1px solid var(--border);
+}
+.central-user-table tbody tr + tr {
+  border-top: 1px solid var(--border);
+}
+.central-user-table tbody th {
+  font-weight: normal;
+}
+.user-state {
+  margin: 4px 0 0;
+}
+.user-role-select {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 3px;
+  font-size: 12px;
+}
+.user-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.user-row-actions .outline {
+  padding: 5px 6px;
+  font-size: 11px;
+  max-width: 100%;
+}
+@media (max-width: 520px) {
+  .user-name-column {
+    width: 29%;
+  }
+  .user-role-column {
+    width: 34%;
+  }
+  .central-user-table th,
+  .central-user-table td {
+    padding: 7px 4px;
+  }
 }
 .central-user-form {
   max-width: 360px;
