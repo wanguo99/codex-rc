@@ -29,6 +29,7 @@ from ..static_assets import PublicAssets
 from .budget import ReadBudget
 from .auth import CentralAuth, RecentAuthRequired, RECENT_SECONDS
 from .accounts import install_account_routes
+from .support_tickets import install_support_routes
 from .offboarding import depart, set_platform_role
 from .config import CentralConfig
 from .environments import install_environment_routes
@@ -330,7 +331,12 @@ def create_central_app(
     @app.get("/api/v2/auth/session", response_model=SessionView, response_model_exclude_unset=True)
     async def session(request: Request):
         identity = auth.identity(session_token(request))
-        policy = {"accountTickets": True, "accountRecovery": True, "tabSessions": True}
+        policy = {
+            "accountTickets": True,
+            "accountRecovery": True,
+            "tabSessions": True,
+            "supportTickets": True,
+        }
         if config.public_registration:
             policy["publicRegistration"] = True
         if config.remember_days != 30:
@@ -478,6 +484,7 @@ def create_central_app(
         return {"accepted": True}
 
     install_account_routes(app, repo, auth, config, require, connections.stop_user)
+    install_support_routes(app, repo, require)
 
     @app.get("/api/v2/admin/users", response_model=UserList)
     async def users(request: Request):

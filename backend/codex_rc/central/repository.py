@@ -21,7 +21,7 @@ APPLICATION_ID = 0x43524332
 
 BASE_SCHEMA_VERSION = 18
 LOCAL_TARGET_SCHEMA_VERSION = 19
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 21
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -314,6 +314,31 @@ MIGRATIONS = {
            CHECK (code_digest IS NOT NULL OR answer_hash IS NOT NULL))""",
         """CREATE TRIGGER discard_disabled_recovery AFTER UPDATE OF enabled ON users
            WHEN NEW.enabled=0 BEGIN DELETE FROM account_recovery WHERE user_id=NEW.id; END""",
+    ),
+    21: (
+        """CREATE TABLE support_tickets (
+            number INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+            requester_id TEXT NOT NULL REFERENCES users(id), request_id TEXT NOT NULL,
+            title TEXT NOT NULL CHECK(length(trim(title)) BETWEEN 1 AND 160),
+            description TEXT NOT NULL CHECK(length(trim(description)) BETWEEN 1 AND 5000),
+            category TEXT NOT NULL CHECK(category IN ('account','connection','session','feature','other')),
+            priority TEXT NOT NULL CHECK(priority IN ('low','normal','high','urgent')),
+            status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','in_progress','resolved','closed')),
+            handler_id TEXT REFERENCES users(id), revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>=1),
+            created_at REAL NOT NULL, updated_at REAL NOT NULL,
+            UNIQUE(requester_id,request_id),
+            CHECK(status NOT IN ('in_progress','resolved') OR handler_id IS NOT NULL))""",
+        "CREATE INDEX support_tickets_owner ON support_tickets(requester_id,updated_at DESC,number DESC)",
+        "CREATE INDEX support_tickets_status ON support_tickets(status,updated_at DESC,number DESC)",
+        """CREATE TABLE support_ticket_events (
+            ticket_id TEXT NOT NULL REFERENCES support_tickets(id), revision INTEGER NOT NULL,
+            actor_id TEXT NOT NULL REFERENCES users(id),
+            side TEXT NOT NULL CHECK(side IN ('requester','support')),
+            kind TEXT NOT NULL CHECK(kind IN ('reply','claim','resolve','close','reopen')),
+            body TEXT CHECK(body IS NULL OR length(trim(body)) BETWEEN 1 AND 5000),
+            created_at REAL NOT NULL,
+            PRIMARY KEY(ticket_id,revision),
+            CHECK((kind='reply')=(body IS NOT NULL)))""",
     ),
 }
 

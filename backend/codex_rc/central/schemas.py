@@ -75,6 +75,7 @@ class SessionUser(BaseModel):
 
 class SessionView(BaseModel):
     tabSessions: bool = False
+    supportTickets: bool = False
     accountTickets: bool = False
     accountRecovery: bool = False
     publicRegistration: bool = False

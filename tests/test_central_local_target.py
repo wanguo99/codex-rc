@@ -22,7 +22,7 @@ from websockets.asyncio.server import unix_serve
 
 from codex_rc.auth import Auth
 from codex_rc.central.config import CentralConfig, LocalTargetConfig, SelfSSHConfig
-from codex_rc.central.repository import CentralRepository
+from codex_rc.central.repository import CentralRepository, SCHEMA_VERSION
 from codex_rc.central.registry import TargetRegistry
 from codex_rc.central.ssh_connector import ApprovedSSHBinding
 from codex_rc.central.web import COOKIE, create_central_app
@@ -73,7 +73,7 @@ class LocalTargetTests(unittest.IsolatedAsyncioTestCase):
         )
         self.runtime = self.app.state.connections
         with repo.db() as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 20)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
         self.wires = []
         server = await unix_serve(self.handle, path=str(socket))
         socket.chmod(0o600)

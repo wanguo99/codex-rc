@@ -107,13 +107,22 @@ const props = defineProps<{
   canDevices: boolean
   canManageConnections?: boolean
   canManageUsers?: boolean
+  canSupport?: boolean
+  supportOpen?: boolean
   usersOpen?: boolean
   connectionsOpen?: boolean
   connectionsLocked?: boolean
   shellModal?: boolean
   switchMode?: DeploymentMode
 }>()
-const emit = defineEmits<{ expired: []; devices: []; connections: []; users: []; closeConnections: [] }>()
+const emit = defineEmits<{
+  expired: []
+  devices: []
+  connections: []
+  users: []
+  support: []
+  closeConnections: []
+}>()
 defineSlots<{
   account(props: { connectionState: RailConnectionState }): unknown
   connections(props: { mobile: boolean }): unknown
@@ -126,9 +135,11 @@ const activePanel = computed(() =>
     ? 'settings'
     : props.usersOpen
       ? 'users'
-      : props.connectionsOpen
-        ? 'connections'
-        : undefined,
+      : props.supportOpen
+        ? 'support'
+        : props.connectionsOpen
+          ? 'connections'
+          : undefined,
 )
 function restoreRailFocus() {
   if (mobile.value) void nextTick(() => listHeader.value?.focusRail())
@@ -256,8 +267,9 @@ function navigate(action: RailAction) {
     return
   }
   if (settingsOpen.value) closeSettings(false)
-  if (props.connectionsOpen && action !== 'connections' && action !== 'users') emit('closeConnections')
-  closeRail(action !== 'settings' && action !== 'connections' && action !== 'users')
+  if (props.connectionsOpen && action !== 'connections' && action !== 'users' && action !== 'support')
+    emit('closeConnections')
+  closeRail(action !== 'settings' && action !== 'connections' && action !== 'users' && action !== 'support')
   switch (action) {
     case 'sessions':
       if (mobile.value || rememberedSession) dismissOpenSession()
@@ -272,6 +284,9 @@ function navigate(action: RailAction) {
       break
     case 'users':
       if (props.canManageUsers) emit('users')
+      break
+    case 'support':
+      if (props.canSupport) emit('support')
       break
     case 'settings':
       settingsOpen.value = true
@@ -2399,6 +2414,7 @@ onBeforeUnmount(() => {
         :can-devices="canDevices"
         :can-manage-connections="canManageConnections"
         :can-manage-users="canManageUsers"
+        :can-support="canSupport"
         :restricted="false"
         :preference-notice="''"
         :active-panel="activePanel"

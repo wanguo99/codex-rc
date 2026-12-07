@@ -41,9 +41,10 @@ const ticketFormVersion = ref(0)
 const ticketAccepted = ref(false)
 const pairing = ref(false)
 const accountPanel = ref<'profile' | 'password' | 'devices' | 'recovery' | null>(null)
-const centralPanel = ref<CentralPanel | null>(null)
+const centralPanel = ref<CentralPanel | 'support' | null>(null)
 const centralToolsLocked = ref(false)
 const CentralTools = defineAsyncComponent(() => import('./CentralTools.vue'))
+const SupportTickets = defineAsyncComponent(() => import('./SupportTickets.vue'))
 const workspace = ref<InstanceType<typeof SessionWorkspace> | null>(null)
 const notification = ref<SessionLink | null>(null)
 const { dialog: passwordDialog, trap: trapPassword } = useDialogFocus()
@@ -160,6 +161,14 @@ function toggleUsers() {
   else {
     closeAccount()
     centralPanel.value = 'users'
+  }
+}
+function toggleSupport() {
+  if (props.mode !== 'central' || !auth.value?.supportTickets || centralToolsLocked.value) return
+  if (centralPanel.value === 'support') closeCentralTools()
+  else {
+    closeAccount()
+    centralPanel.value = 'support'
   }
 }
 function openProfile() {
@@ -343,6 +352,8 @@ onBeforeUnmount(() => {
     :can-manage-connections="mode === 'central'"
     :can-manage-users="mode === 'central' && !!account?.platformAdmin"
     :users-open="centralPanel === 'users'"
+    :support-open="centralPanel === 'support'"
+    :can-support="mode === 'central' && !!auth.supportTickets"
     :connections-open="!!centralPanel"
     :connections-locked="centralToolsLocked"
     :shell-modal="!!accountPanel"
@@ -350,6 +361,7 @@ onBeforeUnmount(() => {
     @devices="openDevices"
     @connections="toggleConnections"
     @users="toggleUsers"
+    @support="toggleSupport"
     @close-connections="closeCentralTools"
   >
     <template #account="{ connectionState }">
@@ -365,8 +377,17 @@ onBeforeUnmount(() => {
       />
     </template>
     <template #connections="{ mobile }">
+      <SupportTickets
+        v-if="centralPanel === 'support' && auth?.supportTickets && account"
+        :key="account.platformAdmin ? 'support-admin' : 'support-user'"
+        :mobile="mobile"
+        :username="account.name"
+        :admin="!!account.platformAdmin"
+        @close="closeCentralTools"
+        @locked="centralToolsLocked = $event"
+      />
       <CentralTools
-        v-if="mode === 'central' && auth?.identity && account"
+        v-else-if="mode === 'central' && auth?.identity && account && centralPanel !== 'support'"
         :panel="centralPanel"
         :mobile="mobile"
         :device-id="auth.identity.deviceId"
