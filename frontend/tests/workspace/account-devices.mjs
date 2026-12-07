@@ -105,6 +105,25 @@ export async function runAccountDevices(context) {
     assert.equal(enrollmentAttempts[0].credential.operationId, enrollmentAttempts[1].credential.operationId)
     await environments.getByRole('button', { name: '管理连接', exact: true }).click()
     const connection = environments.getByRole('region', { name: '授权环境夹具 SSH 连接' })
+    await connection.getByRole('button', { name: '断开连接', exact: true }).waitFor()
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 800 })
+      assert.ok(
+        await connection.evaluate((el) => {
+          const card = el.closest('.environment-card')
+          return (
+            !!card &&
+            el.getBoundingClientRect().width >= card.getBoundingClientRect().width - 32 &&
+            el.scrollWidth <= el.clientWidth + 1
+          )
+        }),
+      )
+      if (process.env.CODEX_RC_SCREENSHOT_DIR)
+        await environments.screenshot({
+          path: process.env.CODEX_RC_SCREENSHOT_DIR + `/connection-detail-${width}.png`,
+        })
+    }
+    await page.setViewportSize({ width: 1280, height: 800 })
     await connection.getByRole('button', { name: '断开连接', exact: true }).click()
     await connection.getByText('使用服务端已加密保存的密码，无需重新输入。', { exact: true }).waitFor()
     assert.equal(await connection.getByLabel('SSH 密码', { exact: true }).count(), 0)
@@ -277,7 +296,7 @@ export async function runAccountDevices(context) {
     await page.getByRole('menuitem', { name: '用户资料', exact: true }).click()
     await profile.getByRole('button', { name: '设备管理', exact: true }).click()
     const devices = page.getByRole('dialog', { name: '可信设备', exact: true })
-    await devices.getByText(/当前设备 ·/).waitFor()
+    await devices.getByText('当前设备', { exact: true }).waitFor()
     assert.ok([...reads, ...writes].every((path) => !path.startsWith('/api/v1/')))
     controls.expireOnRead = api + '/admin/users'
     assert.equal(await devices.getByRole('tab', { name: '用户管理', exact: true }).count(), 0)

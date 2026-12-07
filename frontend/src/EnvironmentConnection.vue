@@ -278,42 +278,80 @@ function remove() {
 }
 </script>
 <template>
-  <button class="outline" :aria-expanded="open" @click="show">{{ open ? '收起' : '管理连接' }}</button>
+  <div class="environment-card-actions">
+    <slot name="actions" />
+    <button class="outline" type="button" :aria-expanded="open" @click="show">
+      {{ open ? '收起' : '管理连接' }}
+      <svg
+        class="connection-chevron"
+        :class="{ expanded: open }"
+        viewBox="0 0 20 20"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.7"
+        aria-hidden="true"
+      >
+        <path d="m5 8 5 5 5-5" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </button>
+  </div>
   <section v-if="open" class="environment-controls" :aria-label="target.label + ' SSH 连接'">
+    <p v-if="!status && !readError && !error" class="muted small" role="status">正在读取连接信息…</p>
     <p v-if="readError" class="muted" role="status">{{ readError }}</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <template v-if="status">
-      <p>
-        <strong>{{
-          status.state === 'connecting' && status.errorCode === 'codex_connection_lost'
-            ? '正在自动恢复'
-            : { online: '已连接', offline: '未连接', connecting: '正在连接', failed: '连接失败' }[
-                status.state
-              ]
-        }}</strong>
-        · {{ status.binding.linuxUser }}@{{ status.binding.address }} · {{ status.binding.port }}
-        <template v-if="status.binding.sshPlatform === 'windows'"> · Windows 原生</template>
-      </p>
-      <p class="muted small">主机指纹 {{ status.binding.hostFingerprint }}</p>
-      <p v-if="status.lastVerifiedAt" class="muted small">
-        上次验证 {{ new Date(status.lastVerifiedAt * 1000).toLocaleString() }}
-      </p>
+      <div class="connection-detail-head">
+        <h4>连接详情</h4>
+        <span class="connection-detail-state" :data-state="status.state">
+          <strong>{{
+            status.state === 'connecting' && status.errorCode === 'codex_connection_lost'
+              ? '正在自动恢复'
+              : { online: '已连接', offline: '未连接', connecting: '正在连接', failed: '连接失败' }[
+                  status.state
+                ]
+          }}</strong></span
+        >
+      </div>
+      <dl class="connection-details">
+        <div>
+          <dt>SSH 地址</dt>
+          <dd>
+            {{ status.binding.linuxUser }}@{{ status.binding.address }} · {{ status.binding.port
+            }}<template v-if="status.binding.sshPlatform === 'windows'"> · Windows 原生</template>
+          </dd>
+        </div>
+        <div>
+          <dt>上次验证</dt>
+          <dd>
+            {{ status.lastVerifiedAt ? new Date(status.lastVerifiedAt * 1000).toLocaleString() : '尚未验证' }}
+          </dd>
+        </div>
+        <div class="connection-fingerprint">
+          <dt>主机指纹</dt>
+          <dd>{{ status.binding.hostFingerprint }}</dd>
+        </div>
+      </dl>
       <p v-if="status.state === 'connecting' && status.errorCode === 'codex_connection_lost'" role="status">
         正在使用此前验证并保存的凭据恢复连接。
       </p>
       <p v-else-if="status.errorCode" role="status">
         {{ errors[status.errorCode] ?? '连接已结束，请重新验证。' }}
       </p>
-      <button
-        v-if="status.state === 'online' || status.state === 'connecting'"
-        class="outline"
-        :disabled="busy"
-        @click="disconnect"
-      >
-        {{ status.state === 'online' ? '断开连接' : '取消连接' }}
-      </button>
-      <form v-else @submit.prevent="connect">
-        <p class="muted small">使用目标服务器 Linux 用户的 SSH 凭据。Web 账号确认需要单独验证。</p>
+      <div v-if="status.state === 'online' || status.state === 'connecting'" class="connection-operation-row">
+        <p class="muted small">
+          {{
+            status.state === 'online'
+              ? '当前连接可用于管理该设备上的 Codex 会话。'
+              : '等待 SSH 与 Codex 验证完成。'
+          }}
+        </p>
+        <button class="outline" :disabled="busy" @click="disconnect">
+          {{ status.state === 'online' ? '断开连接' : '取消连接' }}
+        </button>
+      </div>
+      <form v-else class="connection-auth-form" @submit.prevent="connect">
+        <h4>SSH 身份验证</h4>
+        <p class="muted small">使用目标设备的 SSH 凭据。Web 账号确认需要单独验证。</p>
         <label
           >SSH 认证方式<select v-model="method" @change="clearSecrets()">
             <option v-if="savedPassword && canRememberPassword" value="saved_password">
@@ -403,37 +441,156 @@ function remove() {
         </template>
         <button v-else class="outline" :disabled="busy" @click="prepare">更换专用密钥</button>
       </template>
-      <div v-if="savedPassword" class="saved-password-info">
-        <span class="muted small"
-          >已加密保存 SSH 密码{{ canRememberPassword ? '' : '（凭据库当前不可用）' }}</span
-        >
-        <button class="outline" :disabled="busy" @click="forgetPassword">忘记密码</button>
+      <div class="connection-settings">
+        <h4>连接设置</h4>
+        <div v-if="savedPassword" class="saved-password-info">
+          <span class="muted small"
+            >已加密保存 SSH 密码{{ canRememberPassword ? '' : '（凭据库当前不可用）' }}</span
+          >
+          <button class="outline" :disabled="busy" @click="forgetPassword">忘记密码</button>
+        </div>
+        <form v-if="newLabel !== null" class="connection-rename-form" @submit.prevent="rename">
+          <label>环境显示名<input v-model.trim="newLabel" maxlength="120" required /></label>
+          <button class="outline" :disabled="busy || !newLabel">保存名称</button>
+        </form>
+        <div class="connection-settings-actions">
+          <button v-if="newLabel === null" class="outline" :disabled="busy" @click="newLabel = target.label">
+            改名
+          </button>
+          <button class="outline connection-remove" :disabled="busy" @click="remove">移除环境</button>
+        </div>
       </div>
-      <form v-if="newLabel !== null" @submit.prevent="rename">
-        <label>环境显示名<input v-model.trim="newLabel" maxlength="120" required /></label>
-        <button class="outline" :disabled="busy || !newLabel">保存名称</button>
-      </form>
-      <button v-else class="outline" :disabled="busy" @click="newLabel = target.label">改名</button>
-      <button class="outline" :disabled="busy" @click="remove">移除环境</button>
     </template>
   </section>
 </template>
 <style scoped>
+.environment-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.environment-card-actions button,
+.environment-card-actions :slotted(button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+.connection-chevron {
+  width: 14px;
+  height: 14px;
+}
+.connection-chevron.expanded {
+  transform: rotate(180deg);
+}
 .environment-controls {
   grid-column: 1/-1;
-  flex-basis: 100%;
+  min-width: 0;
   overflow-wrap: anywhere;
-  padding-block: 0.5rem;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  display: grid;
+  gap: 10px;
 }
 .environment-controls p {
-  margin: 0.35rem 0;
+  margin: 0;
 }
-.environment-controls form,
+.connection-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.environment-controls h4 {
+  margin: 0;
+  font-size: 13px;
+}
+.connection-detail-state {
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--surface-soft);
+}
+.connection-detail-state[data-state='online'] {
+  color: var(--success);
+  background: var(--success-bg);
+}
+.connection-detail-state[data-state='failed'] {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+.connection-detail-state[data-state='connecting'] {
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+.connection-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+.connection-details dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.connection-details dd {
+  margin: 3px 0 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.connection-fingerprint {
+  grid-column: 1/-1;
+}
+.connection-fingerprint dd {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+.connection-operation-row,
+.connection-settings-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.connection-operation-row p {
+  flex: 1 1 160px;
+}
+.connection-settings {
+  border-top: 1px solid var(--border);
+  padding-top: 11px;
+  display: grid;
+  gap: 10px;
+}
+.connection-remove {
+  color: var(--danger);
+  border-color: var(--danger-border);
+}
+.connection-auth-form,
+.connection-rename-form,
 .environment-controls label {
   display: grid;
-  gap: 0.4rem;
-  max-width: 28rem;
-  margin: 0.6rem 0;
+  gap: 6px;
+  min-width: 0;
+}
+.connection-auth-form,
+.connection-rename-form {
+  gap: 10px;
+  width: min(100%, 580px);
+}
+.connection-auth-form > button,
+.connection-rename-form > button {
+  justify-self: end;
+  min-height: 36px;
 }
 .environment-controls input,
 .environment-controls select,
@@ -456,10 +613,18 @@ function remove() {
   align-items: center;
   gap: 7px;
   flex-wrap: wrap;
-  border-top: 1px solid var(--border);
-  padding-top: 7px;
+  justify-content: space-between;
+  background: var(--surface-soft);
+  border-radius: 7px;
+  padding: 8px 10px;
 }
-.environment-controls button {
-  margin: 0.25rem 0.5rem 0.25rem 0;
+@media (max-width: 620px) {
+  .connection-details {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 10px;
+  }
+  .environment-card-actions {
+    justify-content: flex-end;
+  }
 }
 </style>

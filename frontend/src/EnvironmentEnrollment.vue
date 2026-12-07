@@ -181,7 +181,7 @@ onMounted(refresh)
 <template>
   <div class="central-actions">
     <div class="enrollment-intro">
-      <strong>{{ selfService || windowsAvailable ? 'SSH 连接' : '运行环境登记' }}</strong>
+      <strong>{{ selfService || windowsAvailable ? 'SSH 运行环境' : '运行环境登记' }}</strong>
       <p class="muted small">
         {{
           selfService || windowsAvailable
@@ -202,6 +202,7 @@ onMounted(refresh)
     <button v-if="pending.length || open || !policyReady" class="outline" :disabled="busy" @click="refresh">
       刷新登记状态
     </button>
+    <slot name="actions" />
   </div>
   <p v-if="notice" class="enrollment-notice" role="status">{{ notice }}</p>
   <p v-if="formError && !open" class="error enrollment-error" role="alert">{{ formError }}</p>
@@ -255,7 +256,7 @@ onMounted(refresh)
           >SSH 密码<input v-model="password" type="password" required maxlength="1024" autocomplete="off"
         /></label>
         <template v-else>
-          <label
+          <label class="enrollment-wide"
             >OpenSSH Ed25519 私钥<textarea
               v-model="privateKey"
               rows="4"
@@ -302,7 +303,7 @@ onMounted(refresh)
           使用默认名称
         </button>
       </div>
-      <div v-if="platform === 'linux'" class="enrollment-field">
+      <div v-if="platform === 'linux'" class="enrollment-field enrollment-wide">
         <label
           >Codex Socket 绝对路径<input
             :value="selfService ? defaultSocket(form.linuxUser) : form.socketPath"
@@ -377,10 +378,15 @@ onMounted(refresh)
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 11px;
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  background: var(--surface-soft);
+  padding: 2px 0 4px;
+}
+.central-actions button {
+  min-height: 36px;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+.enrollment-intro strong {
+  font-size: 17px;
 }
 .enrollment-intro {
   flex: 1 1 160px;
@@ -405,7 +411,8 @@ onMounted(refresh)
   gap: 10px;
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 13px;
+  background: var(--panel);
+  padding: 16px;
   min-width: 0;
 }
 .enrollment-section-head h3,
@@ -426,9 +433,11 @@ onMounted(refresh)
 .enrollment-fields h4 {
   grid-column: 1/-1;
   font-size: 13px;
-  margin: 6px 0 0;
-  padding-top: 9px;
-  border-top: 1px solid var(--border);
+  margin: 4px 0 0;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--surface-soft);
+  color: var(--text);
 }
 .enrollment-wide {
   grid-column: 1/-1;
@@ -447,6 +456,10 @@ onMounted(refresh)
   font-size: 16px;
   min-width: 0;
   width: 100%;
+}
+.central-enroll-form input:not([type='checkbox']),
+.central-enroll-form select {
+  min-height: 38px;
 }
 .central-enroll-form .remember-ssh {
   display: flex;
@@ -476,7 +489,14 @@ onMounted(refresh)
   overflow-wrap: anywhere;
 }
 .central-row {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 13px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 9px;
 }
 .central-row > div {
   flex: 1 1 160px;
@@ -487,6 +507,9 @@ onMounted(refresh)
   margin: 4px 0 0;
 }
 @media (max-width: 600px) {
+  .enrollment-intro {
+    flex-basis: 100%;
+  }
   .enrollment-fields {
     grid-template-columns: minmax(0, 1fr);
   }

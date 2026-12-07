@@ -5,9 +5,8 @@ export type CentralPanel = 'targets' | 'devices' | 'tutorial' | 'users'
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import CentralIdentityDialog from '../CentralIdentityDialog.vue'
-import EnvironmentEnrollment from '../EnvironmentEnrollment.vue'
+import EnvironmentManager from './EnvironmentManager.vue'
 import ConnectionTutorial from './ConnectionTutorial.vue'
-import EnvironmentConnection from '../EnvironmentConnection.vue'
 import { ApiError, bindRecentConfirmation, IdentityConfirmationCancelled, request } from '../api'
 import type { components } from '../generated-central-api'
 import WorkspacePanel from '../workspace/WorkspacePanel.vue'
@@ -90,7 +89,6 @@ const tabs = [
   { id: 'devices', label: '可信设备' },
   { id: 'tutorial', label: '使用教程' },
 ] as const
-const connectionLabels = { online: '已连接', connecting: '连接中', failed: '连接失败', offline: '未连接' }
 const paths = { targets: '/api/v2/targets', devices: '/api/v2/devices', users: '/api/v2/admin/users' }
 
 function actionLabel(path: string, method: string) {
@@ -504,53 +502,54 @@ onBeforeUnmount(() => {
     >
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="loading" class="muted" role="status">正在读取…</p>
-      <template v-if="panel === 'targets'">
-        <div id="workspace-connections" class="central-tools-body">
-          <EnvironmentEnrollment @changed="environmentChanged" @fail="environmentFailure" />
-          <p v-if="!loading && !targets.length" class="muted">还没有 SSH 运行环境</p>
-          <article v-for="target in targets" :key="target.id" class="central-tool-row">
-            <div>
-              <strong>{{ target.label }}</strong>
-              <p class="muted small">
-                {{
-                  target.status === 'disabled'
-                    ? '已停用'
-                    : connectionLabels[target.connectionState ?? 'offline']
-                }}
-              </p>
-            </div>
-            <div class="central-tool-actions">
-              <button
-                v-if="target.connectionState === 'online'"
-                class="primary"
-                @click="emit('view', target.id)"
-              >
-                查看会话
-              </button>
-              <EnvironmentConnection
-                v-if="target.manageable && target.status !== 'disabled'"
-                :target="target"
-                @changed="environmentChanged"
-                @fail="environmentFailure"
-              />
-            </div>
-          </article>
-        </div>
-      </template>
+      <EnvironmentManager
+        v-if="panel === 'targets'"
+        :targets="targets"
+        :loading="loading"
+        :locked="locked"
+        @refresh="refresh"
+        @changed="environmentChanged"
+        @fail="environmentFailure"
+        @view="emit('view', $event)"
+      />
       <ConnectionTutorial v-else-if="panel === 'tutorial'" />
       <template v-else-if="panel === 'devices'">
-        <article v-for="device in devices" :key="device.id" class="central-tool-row">
+        <div class="trusted-devices-heading">
           <div>
-            <strong>{{ device.name || '浏览器设备' }}</strong>
-            <p class="muted small">
-              {{ device.id === deviceId ? '当前设备' : device.active ? '已登录' : '已过期' }} · 最近活动
-              {{ new Date((device.lastActiveAt ?? device.createdAt) * 1000).toLocaleString() }}
-            </p>
+            <h3>浏览器登录设备</h3>
+            <p class="muted small">管理已授权的网页登录设备，与 SSH 运行环境相互独立。</p>
           </div>
-          <button v-if="accountTickets" class="outline" :disabled="busy" @click="renameDevice(device)">
-            命名
-          </button>
-          <button class="outline" :disabled="busy" @click="revoke(device)">撤销</button>
+          <button class="outline" type="button" :disabled="loading || locked" @click="refresh">刷新</button>
+        </div>
+        <p v-if="!loading && !devices.length" class="trusted-devices-empty muted">暂无登录设备。</p>
+        <article v-for="device in devices" :key="device.id" class="central-tool-row trusted-device-card">
+          <div class="trusted-device-main">
+            <span class="trusted-device-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                <rect x="3" y="4" width="18" height="12" rx="2" />
+                <path d="M8 20h8m-4-4v4" stroke-linecap="round" />
+              </svg>
+            </span>
+            <div class="trusted-device-info">
+              <div class="trusted-device-title">
+                <strong>{{ device.name || '浏览器设备' }}</strong>
+                <span class="trusted-device-state" :class="{ online: device.active }">{{
+                  device.id === deviceId ? '当前设备' : device.active ? '已登录' : '已过期'
+                }}</span>
+              </div>
+              <p class="muted small">
+                最近活动 {{ new Date((device.lastActiveAt ?? device.createdAt) * 1000).toLocaleString() }}
+              </p>
+            </div>
+          </div>
+          <div class="central-tool-actions">
+            <button v-if="accountTickets" class="outline" :disabled="busy" @click="renameDevice(device)">
+              命名
+            </button>
+            <button class="outline trusted-device-revoke" :disabled="busy" @click="revoke(device)">
+              撤销
+            </button>
+          </div>
         </article>
       </template>
       <template v-else-if="admin">
@@ -772,6 +771,78 @@ onBeforeUnmount(() => {
   border-radius: 9px;
   background: var(--surface);
   overflow-wrap: anywhere;
+}
+.trusted-devices-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.trusted-devices-heading h3 {
+  font-size: 17px;
+  margin: 0 0 4px;
+}
+.trusted-devices-heading > button {
+  flex: none;
+  min-height: 36px;
+}
+.trusted-device-card {
+  background: var(--panel);
+  border-radius: 10px;
+}
+.trusted-device-main {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  flex: 1 1 190px;
+  min-width: 0;
+}
+.trusted-device-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 9px;
+  color: var(--chat-link);
+  background: var(--accent-bg);
+  border: 1px solid var(--border);
+}
+.trusted-device-info {
+  min-width: 0;
+}
+.trusted-device-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+}
+.trusted-device-title strong {
+  font-size: 14px;
+}
+.trusted-device-state {
+  font-size: 11px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  color: var(--muted);
+  background: var(--surface-soft);
+}
+.trusted-device-state.online {
+  color: var(--success);
+  background: var(--success-bg);
+}
+.trusted-device-info p {
+  margin: 4px 0 0;
+}
+.trusted-device-revoke {
+  color: var(--danger);
+  border-color: var(--danger-border);
+}
+.trusted-devices-empty {
+  padding: 20px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  text-align: center;
 }
 .central-user-table-wrap {
   min-width: 0;

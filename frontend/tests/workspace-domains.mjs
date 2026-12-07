@@ -56,6 +56,50 @@ test('account: device badge summarizes failures, available devices and disconnec
   })
 })
 
+test('connections: manager summary, search, state filters and narrow layout stay consistent', async () => {
+  await loggedIn(async ({ page, controls, enrollmentAttempts, environmentWrites }) => {
+    await page.getByRole('button', { name: '连接管理', exact: true }).click()
+    const panel = page.getByRole('dialog', { name: '连接管理', exact: true })
+    const all = panel.locator('.device-summary-tile[data-state="all"]')
+    const online = panel.locator('.device-summary-tile[data-state="online"]')
+    const failed = panel.locator('.device-summary-tile[data-state="failed"]')
+    const rows = panel.locator('.environment-card:visible')
+    const search = panel.getByLabel('搜索设备', { exact: true })
+    await all.getByText('2', { exact: true }).waitFor()
+    assert.equal(await rows.count(), 2)
+    await online.click()
+    assert.equal(await rows.count(), 2)
+    await search.fill('east')
+    assert.equal(await rows.count(), 1)
+    assert.match(await rows.first().innerText(), /east/)
+    await search.fill('unmatched-device')
+    await panel.getByText('没有符合条件的设备。', { exact: true }).waitFor()
+    await search.fill('')
+    controls.setTargetConnection('west', 'failed')
+    await panel.getByRole('button', { name: '刷新设备列表' }).click()
+    await failed.getByText('1', { exact: true }).waitFor()
+    assert.equal(await rows.count(), 1)
+    await failed.click()
+    assert.match(await rows.first().innerText(), /west/)
+    assert.equal(await rows.getByRole('button', { name: '查看会话', exact: true }).count(), 0)
+    await all.click()
+    assert.equal(await rows.count(), 2)
+    for (const width of [1280, 390, 320]) {
+      await page.setViewportSize({ width, height: 800 })
+      assert.ok(
+        await panel.evaluate((el) => {
+          const body = el.querySelector('.workspace-panel-body')
+          return body.scrollWidth <= body.clientWidth + 1 && el.scrollWidth <= el.clientWidth + 1
+        }),
+      )
+      if (process.env.CODEX_RC_SCREENSHOT_DIR)
+        await panel.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + `/connections-${width}.png` })
+    }
+    assert.equal(enrollmentAttempts.length, 0)
+    assert.equal(environmentWrites.length, 0)
+  })
+})
+
 test('chat: same native thread ID is scoped to the selected environment', async () => {
   await loggedIn(async ({ page, sessionRow, reads, commandWrites }) => {
     await sessionRow('项目 A').locator('.thread-row').click()
