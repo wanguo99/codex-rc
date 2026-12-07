@@ -69,6 +69,7 @@
 - 优先编写可模拟 App Server 的单元及集成测试。真实环境验证使用隔离的测试会话，不干扰用户已运行的会话。永久删除仅进行合成或模拟验收。独立安装、备份及恢复测试使用临时私有目录和隔离夹具；不得覆盖实际配置、停止共享 Daemon 或擅自迁移公网。长稳结果以实际运行时长为准，不以短测替代。
 - 首先验证双客户端在同一个运行中 Thread 上的接入、事件订阅、待审批重放和请求完成同步；未验证的能力在文档中明确标记。
 - 修改功能后运行相应测试、类型检查和构建（以仓库实际工具链为准），不声称未实际通过的验证结果。
+- AUTH-P0 迁移沿用 [A0 审计及调用预算](docs/auth-p0-a0-audit.md)。业务组件不得新增分散的身份网络查询；协调器等新增合理入口需显式审查。逐阶段运行身份预算与固定性能夹具，保留真实服务端身份、对象权限及原生状态检查，不将静态审计当作运行时安全证明。
 - 控制修改范围，不引入无关依赖，不修改用户全局 Codex 配置，不提交运行时数据、构建产物、凭证及独立参考项目源码。提交前检查 Git 状态及差异；不覆盖其他未提交修改。
 - 对 API、架构、部署或项目状态的重要变更同步更新相关文档及 README 摘要。文档仅记录实际实现、验证与限制；模拟、真实专项及长稳证据分开。
 
@@ -83,11 +84,13 @@ PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -v
 .venv/bin/ruff format --check backend tests scripts
 # 前端
 npm --prefix frontend run test:domain
+npm --prefix frontend run test:auth-inventory
 npm --prefix frontend run test:assets
 npm --prefix frontend run format:check
 npm --prefix frontend run build
 npm --prefix frontend run test:interaction-performance
 npm --prefix frontend run test:interaction-latency
+npm --prefix frontend run test:auth-baseline
 npm --prefix frontend run test:browser
 # API 发生变化时
 PYTHONPATH=backend .venv/bin/python -B scripts/export-openapi.py

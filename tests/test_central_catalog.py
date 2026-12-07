@@ -566,6 +566,75 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
             [g["targetId"] for g in (await self.a.get("/api/v2/threads")).json()["items"]], [self.ids[1]]
         )
 
+    async def test_private_business_requests_authorize_without_frontend_identity_preflight(self):
+        """Each business endpoint is its own authority, not a prior browser GET."""
+        target = self.ids[0]
+        base = f"/api/v2/targets/{target}"
+        thread = base + f"/threads/{T}"
+        headers = {"X-RC-Device": self.identity.device_id}
+        paths = (
+            base + "/threads",
+            base + "/pending",
+            thread + "/transcript",
+            thread + "/control",
+            thread + "/interactions",
+            base + "/operations?threadId=" + T,
+            base + "/preferences",
+            base + "/limits",
+        )
+        for path in paths:
+            with self.subTest(path=path.rsplit("/", 1)[-1]):
+                self.assertEqual((await self.a.get(path, headers=headers)).status_code, 200)
+                self.assertEqual(
+                    (await self.a.get(path, headers={"X-RC-Device": "fixture-other-device"})).status_code,
+                    401,
+                )
+                self.assertEqual((await self.b.get(path)).status_code, 404)
+        wire = self.wires["alpha"]
+        before = len(wire.calls)
+        response = await self.a.post(
+            thread + "/messages",
+            headers={"X-RC-Device": "fixture-other-device"},
+            json={
+                "connectionEpoch": self.runtime.active[target].manager.epoch,
+                "operationId": str(uuid4()),
+                "text": "synthetic-only",
+                "expectedTurnId": None,
+            },
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(len(wire.calls), before)
+
+    async def test_revoked_device_cannot_receive_late_read_even_with_owner_peer_online(self):
+        target = self.ids[0]
+        path = f"/api/v2/targets/{target}/threads/{T}/transcript"
+        entry = self.runtime.active[target]
+        repo = self.app.state.repository
+        token = "fixture-second-owner-device"
+        repo.issue(self.identity.user_id, "hash", self.app.state.auth.digest(token), time() + 600)
+        peer = self.app.state.auth.identity(token)
+        wire = self.wires["alpha"]
+        wire.pause = asyncio.Event()
+        observed = len(wire.calls)
+        task = asyncio.create_task(self.a.get(path, headers={"X-RC-Device": self.identity.device_id}))
+        async with asyncio.timeout(2):
+            while not any(method == "thread/items/list" for method, _ in wire.calls[observed:]):
+                await asyncio.sleep(0.01)
+        repo.revoke(self.identity.user_id, self.identity.device_id)
+        wire.pause.set()
+        reply = await task
+        self.assertIn(reply.status_code, (401, 403))
+        self.assertNotIn("turns", reply.json())
+        self.assertEqual((await self.a.get(path)).status_code, 401)
+        async with httpx.AsyncClient(
+            base_url=self.origin,
+            transport=httpx.ASGITransport(app=self.app),
+            headers={"origin": self.origin, "X-RC-Device": peer.device_id},
+            cookies={COOKIE: token},
+        ) as web:
+            self.assertEqual((await web.get(path)).status_code, 200)
+        self.assertIs(self.runtime.active[target], entry)
+
     async def test_changed_account_invalidates_slow_read_cursor_and_queued_notifications(self):
         from codex_rc.central.notifications import Notice
 

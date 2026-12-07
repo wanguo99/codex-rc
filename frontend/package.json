@@ -8,6 +8,8 @@
     "dev": "vite",
     "typecheck": "vue-tsc --noEmit",
     "test:domain": "node --experimental-strip-types --test tests/domain.mjs",
+    "test:auth-inventory": "node tests/auth-call-inventory.mjs",
+    "test:auth-baseline": "node tests/auth-schedule-baseline.mjs",
     "test:interaction-performance": "node tests/interaction-performance.mjs",
     "test:interaction-latency": "node tests/interaction-latency.mjs",
     "test:assets": "node --test tests/retained-assets.mjs",

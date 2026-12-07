@@ -36,9 +36,11 @@ jobs:
       - run: npm --prefix frontend audit --omit=dev
       - run: npm --prefix frontend run format:check
       - run: npm --prefix frontend run test:domain
+      - run: npm --prefix frontend run test:auth-inventory
       - run: npm --prefix frontend run test:assets
       - run: npm --prefix frontend run build
       - run: cd frontend && npx playwright install --with-deps chromium
+      - run: npm --prefix frontend run test:auth-baseline
       - run: npm --prefix frontend run test:interaction-performance
       - run: npm --prefix frontend run test:interaction-latency
       - run: npm --prefix frontend run test:browser
