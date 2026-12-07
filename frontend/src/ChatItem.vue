@@ -4,12 +4,10 @@ import type { Item, ItemContentPage } from './types'
 import MessageContent from './MessageContent.vue'
 import MessageTimestamp from './MessageTimestamp.vue'
 import { copyText } from './markdown'
-import { request } from './api'
 const props = defineProps<{
   item: Item
   time?: string
   archived?: boolean
-  threadApiBase?: string
   threadId?: string
   turnId?: string
   actualModel?: string | null
@@ -42,21 +40,14 @@ const diffLines = computed(() => shownOutput.value.split('\n'))
 let contentRequest: AbortController | undefined
 onBeforeUnmount(() => contentRequest?.abort())
 async function more(field: 'text' | 'output') {
-  if ((!props.loadContent && (!props.threadId || !props.turnId)) || loading.value) return
+  if (!props.loadContent || loading.value) return
   loading.value = true
   const ctl = (contentRequest = new AbortController())
   contentError.value = ''
   try {
     const prior = extra.value[field]
     const offset = prior?.nextOffset ?? 0
-    const r = props.loadContent
-      ? await props.loadContent(field, offset, ctl.signal)
-      : await request<{ text: string; nextOffset: number | null }>(
-          `${props.threadApiBase ?? `/api/v1/threads/${encodeURIComponent(props.threadId!)}`}/items/${encodeURIComponent(props.item.id)}?turnId=${encodeURIComponent(props.turnId!)}&field=${field}&offset=${offset}${props.archived ? '&archived=true' : ''}`,
-          undefined,
-          'GET',
-          ctl.signal,
-        )
+    const r = await props.loadContent(field, offset, ctl.signal)
     if (ctl.signal.aborted) return
     extra.value[field] = { text: (prior?.text ?? '') + r.text, nextOffset: r.nextOffset }
   } catch (e) {
@@ -68,7 +59,7 @@ async function more(field: 'text' | 'output') {
 function canMore(field: 'text' | 'output') {
   return (
     props.item.status !== 'inProgress' &&
-    (!!props.loadContent || (!!props.threadId && !!props.turnId)) &&
+    !!props.loadContent &&
     Boolean(field === 'text' ? props.item.truncatedText : props.item.truncatedOutput) &&
     (!extra.value[field] || extra.value[field].nextOffset !== null)
   )

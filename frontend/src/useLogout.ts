@@ -1,31 +1,21 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import type { DeploymentMode } from './domain/scope'
 import { accountSlot, tabApiPath } from './tabSessions'
 
-type Attempt = { mode: DeploymentMode; device: string }
+type Attempt = { mode: 'central'; device: string }
 type Phase = 'sending' | 'unknown' | 'active' | 'replaced'
 
 function valid(value: unknown): value is Attempt {
   if (!value || typeof value !== 'object') return false
   const { mode, device } = value as Partial<Attempt>
-  return (
-    (mode === 'local' || mode === 'central') &&
-    typeof device === 'string' &&
-    /^[a-zA-Z0-9:_-]{1,128}$/.test(device)
-  )
+  return mode === 'central' && typeof device === 'string' && /^[a-zA-Z0-9:_-]{1,128}$/.test(device)
 }
 
-export function useLogout(
-  mode: DeploymentMode,
-  shared: boolean,
-  lock: () => void,
-  finish: (replaced: boolean) => void,
-) {
-  const key = 'codex-rc.logout.v1.' + (shared ? 'shared' : mode) + (accountSlot ? '.' + accountSlot : '')
+export function useLogout(mode: 'central', lock: () => void, finish: (replaced: boolean) => void) {
+  const key = 'codex-rc.logout.v1.' + mode + (accountSlot ? '.' + accountSlot : '')
   let saved: Attempt | null = null
   try {
     const value: unknown = JSON.parse(sessionStorage.getItem(key) ?? 'null')
-    if (valid(value) && (shared || value.mode === mode)) saved = value
+    if (valid(value) && value.mode === mode) saved = value
   } catch {
     /* Private browsing can disable storage. */
   }
@@ -46,10 +36,8 @@ export function useLogout(
   }
 
   async function exchange(attempt: Attempt, write: boolean) {
-    const linked = shared && attempt.mode === 'local' && attempt.device.startsWith('central:')
-    const version = attempt.mode === 'central' || (linked && !write) ? 'v2' : 'v1'
-    const device = linked && !write ? attempt.device.slice('central:'.length) : attempt.device
-    const endpoint = '/api/' + version + '/auth/' + (write ? 'logout' : 'session')
+    const device = attempt.device
+    const endpoint = '/api/v2/auth/' + (write ? 'logout' : 'session')
     const response = await fetch(tabApiPath(endpoint), {
       method: write ? 'POST' : 'GET',
       credentials: 'same-origin',

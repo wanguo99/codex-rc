@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import type { ThreadSummary } from './types'
-import { changeThread } from './threadLifecycle'
 import { useDialogFocus } from './dialogFocus'
 const props = defineProps<{
   thread: ThreadSummary
@@ -10,7 +9,7 @@ const props = defineProps<{
   environment?: string
   blocked?: boolean
   reviewRequired?: boolean
-  perform?: (name: string) => Promise<boolean>
+  perform: (name: string) => Promise<boolean>
 }>()
 const emit = defineEmits<{ close: []; done: []; records: [] }>()
 const { dialog, trap } = useDialogFocus()
@@ -27,9 +26,7 @@ async function submit() {
   busy.value = true
   error.value = ''
   try {
-    if (props.perform) {
-      if (!(await props.perform(name.value))) return
-    } else await changeThread(props.thread, props.action, props.archived, name.value)
+    if (!(await props.perform(name.value))) return
     emit('done')
   } catch (e) {
     error.value = (e as Error).message

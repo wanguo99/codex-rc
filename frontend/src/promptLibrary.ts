@@ -2,10 +2,7 @@ import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import { READ_CONNECTION_RESTORED, request } from './api'
 
 type Snapshot = { revision: number; items: string[] }
-export function usePromptLibrary(
-  endpoint: '/api/v1/prompts' | '/api/v2/prompts',
-  scope: Readonly<Ref<string | null>>,
-) {
+export function usePromptLibrary(endpoint: '/api/v2/prompts', scope: Readonly<Ref<string | null>>) {
   const items = ref<string[]>([])
   const ready = ref(false)
   const busy = ref(false)

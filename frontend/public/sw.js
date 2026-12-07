@@ -146,7 +146,7 @@ self.addEventListener('notificationclick', (event) => {
         await client.focus()
       } else
         await self.clients.openWindow(
-          (centralScope || target ? shellPath : '/?mode=local') +
+          shellPath +
             (target
               ? '#target=' + encodeURIComponent(target) + (id ? '&thread=' + encodeURIComponent(id) : '')
               : id

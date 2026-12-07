@@ -56,7 +56,7 @@ import {
 } from '../sessionTags'
 import { useScopedPreferences } from './preferencesStore'
 import { applyBatch, isLifecycleBatch, type BatchAction, MAX_BATCH } from '../sessionSelection'
-import type { DeploymentMode, EnvironmentScope } from '../domain/scope'
+import type { EnvironmentScope } from '../domain/scope'
 import type { Organization } from '../domain/preferences'
 import {
   lifecycleEligible,
@@ -79,7 +79,6 @@ import OperationHistoryPanel from './OperationHistoryPanel.vue'
 import type { OperationHistoryItem, OperationHistoryQuery } from '../domain/operation'
 import ToolRail, { type RailAction, type RailConnectionState } from '../ToolRail.vue'
 import SettingsDialog from '../SettingsDialog.vue'
-import NotificationPanel from '../NotificationPanel.vue'
 import CentralNotificationPanel from '../CentralNotificationPanel.vue'
 import { collapseKey, directoryId, directoryPath } from '../sessionGroups'
 import { useWorkspaceAppearance } from './appearanceStore'
@@ -96,7 +95,6 @@ import WorkspaceSessionFilters from './WorkspaceSessionFilters.vue'
 import { useSessionFilters, type SessionFilterGroup } from '../sessionFilters'
 import WorkspaceSessionTabs from './WorkspaceSessionTabs.vue'
 import WorkspaceChatHeader from './WorkspaceChatHeader.vue'
-import ModeSwitchLink from '../ModeSwitchLink.vue'
 
 const props = defineProps<{
   adapter: WorkspaceAdapter
@@ -113,7 +111,6 @@ const props = defineProps<{
   connectionsOpen?: boolean
   connectionsLocked?: boolean
   shellModal?: boolean
-  switchMode?: DeploymentMode
 }>()
 const emit = defineEmits<{
   expired: []
@@ -2446,7 +2443,6 @@ onBeforeUnmount(() => {
           <slot name="account" :connection-state="accountConnectionState" />
         </template>
       </WorkspaceListHeader>
-      <ModeSwitchLink v-if="switchMode" :to="switchMode" />
       <form
         v-if="listSearchVisible"
         class="search"
@@ -2714,9 +2710,6 @@ onBeforeUnmount(() => {
         @info="detailRef = detailRef ? null : selected"
         @menu="current && openManagement(current, $event)"
       >
-        <template v-if="switchMode && mobile" #mode>
-          <ModeSwitchLink :to="switchMode" compact />
-        </template>
         <template v-if="!mobile || mobileChat" #account>
           <slot name="account" :connection-state="accountConnectionState" />
         </template>
@@ -3105,8 +3098,7 @@ onBeforeUnmount(() => {
       @close="closeSettings()"
     >
       <template #notifications="{ setBusy }">
-        <CentralNotificationPanel v-if="adapter.environmentLabels" :rows="refs" @busy="setBusy" />
-        <NotificationPanel v-else :threads="refs.map((row) => row.thread)" @busy="setBusy" />
+        <CentralNotificationPanel :rows="refs" @busy="setBusy" />
       </template>
     </SettingsDialog>
     <slot name="connections" :mobile="mobile" />

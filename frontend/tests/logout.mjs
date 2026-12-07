@@ -15,7 +15,7 @@ let browser
 try {
   browser = await launchFixtureBrowser()
   const origin = 'http://127.0.0.1:' + server.httpServer.address().port
-  for (const mode of ['local', 'central']) {
+  for (const mode of ['central']) {
     for (const failure of ['lost reply', 'never arrived', 'new login']) {
       const page = await browser.newPage({ serviceWorkers: 'block' })
       const version = mode === 'local' ? 'v1' : 'v2'

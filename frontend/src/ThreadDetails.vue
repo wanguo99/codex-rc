@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
 import TurnActivity from './TurnActivity.vue'
-import { request, type ApiSchema } from './api'
 import type { ThreadSummary, Turn } from './types'
 import type { ActivityPage, SessionDetails } from './domain/session'
 const props = defineProps<{
@@ -9,8 +8,8 @@ const props = defineProps<{
   connected: boolean
   readOnly?: boolean
   turns?: Turn[]
-  loadDetails?: (signal: AbortSignal) => Promise<SessionDetails>
-  activityPage?: (turnId: string, cursor: string | null, signal: AbortSignal) => Promise<ActivityPage>
+  loadDetails: (signal: AbortSignal) => Promise<SessionDetails>
+  activityPage: (turnId: string, cursor: string | null, signal: AbortSignal) => Promise<ActivityPage>
 }>()
 const children = ref<SessionDetails['children']>([]),
   goal = ref<SessionDetails['goal']>(null),
@@ -27,31 +26,17 @@ async function load() {
   const id = props.thread.id
   loading.value = true
   error.value = ''
-  if (props.loadDetails) {
-    try {
-      const result = await props.loadDetails(active.signal)
-      if (active.signal.aborted) return
-      children.value = result.children
-      goal.value = result.goal
-      if (result.unavailable) error.value = '部分详情在当前后台不可用。'
-    } catch (e) {
-      if (!active.signal.aborted) error.value = (e as Error).message
-    } finally {
-      if (!active.signal.aborted) loading.value = false
-    }
-    return
+  try {
+    const result = await props.loadDetails(active.signal)
+    if (active.signal.aborted) return
+    children.value = result.children
+    goal.value = result.goal
+    if (result.unavailable) error.value = '部分详情在当前后台不可用。'
+  } catch (e) {
+    if (!active.signal.aborted) error.value = (e as Error).message
+  } finally {
+    if (!active.signal.aborted) loading.value = false
   }
-  const prefix = `/api/v1/threads/${encodeURIComponent(id)}`
-  const [childResult, goalResult] = await Promise.allSettled([
-    request<ApiSchema<'ChildrenResponse'>>(prefix + '/children', undefined, 'GET', active.signal),
-    request<ApiSchema<'GoalResponse'>>(prefix + '/goal', undefined, 'GET', active.signal),
-  ])
-  if (props.thread.id !== id || active.signal.aborted) return
-  children.value = childResult.status === 'fulfilled' ? (childResult.value.items ?? []) : []
-  goal.value = goalResult.status === 'fulfilled' ? goalResult.value.goal : null
-  if (childResult.status === 'rejected' || goalResult.status === 'rejected')
-    error.value = '部分详情在当前后台不可用。'
-  loading.value = false
 }
 watch(
   [() => props.thread.id, () => props.connected, () => props.readOnly],
@@ -96,7 +81,7 @@ watch(
         :turn-id="turn.id"
         :connected="connected"
         :summary="true"
-        :load-page="activityPage ? (cursor, signal) => activityPage!(turn.id, cursor, signal) : undefined"
+        :load-page="(cursor, signal) => activityPage(turn.id, cursor, signal)"
         :cached-count="turn.cachedActivityCount"
       />
       <p v-if="!(turns ?? []).some((t) => t.hasActivity)" class="muted small">当前加载范围没有执行记录。</p>

@@ -7,7 +7,6 @@ const props = defineProps<{
   roleLabel: string
   disabled?: boolean
   connectionState?: RailConnectionState
-  switchMode?: 'local' | 'central'
 }>()
 const emit = defineEmits<{ profile: []; logout: [] }>()
 const trigger = ref<HTMLButtonElement | null>(null)
@@ -176,14 +175,7 @@ onBeforeUnmount(() => {
         </svg>
         用户资料
       </button>
-      <a
-        v-if="switchMode"
-        :href="switchMode === 'local' ? '/?mode=local' : '/central/?shared-login=1'"
-        role="menuitem"
-        class="account-menu-item"
-      >
-        切换到 {{ switchMode === 'local' ? 'Local' : 'Central' }}
-      </a>
+
       <button type="button" role="menuitem" class="account-menu-item danger-text" @click="logout">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
           <path d="M10 4H5v16h5m5-4 4-4-4-4M9 12h10" stroke-linecap="round" stroke-linejoin="round" />

@@ -1,17 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { request } from './api'
-import type { components } from './generated-api'
 import type { DirectoryPage } from './domain/lifecycle'
 import { scopeKey, type EnvironmentScope } from './domain/scope'
 import { useDialogFocus } from './dialogFocus'
-type Workspace = components['schemas']['WorkspaceView']
-type Catalog = components['schemas']['WorkspaceCatalog']
-type Operation = components['schemas']['OperationResponse']
+type Workspace = { id: string; cwd: string; name: string }
 const props = defineProps<{
   connected: boolean
   revision: string
-  scoped?: {
+  scoped: {
     targets: (EnvironmentScope & { label: string })[]
     initialTarget: string
     showTarget: boolean
@@ -21,7 +17,7 @@ const props = defineProps<{
     check: (scope: EnvironmentScope, current: () => boolean) => Promise<void>
   }
 }>()
-const emit = defineEmits<{ close: []; created: [string]; records: [target?: string] }>()
+const emit = defineEmits<{ close: []; records: [target?: string] }>()
 const { dialog, trap } = useDialogFocus()
 const targetId = ref(
   props.scoped?.initialTarget || (props.scoped?.targets.length === 1 ? props.scoped.targets[0].target : ''),
@@ -48,7 +44,7 @@ const filtered = computed(() =>
 )
 async function load(more = false) {
   const scope = target.value
-  if (!props.connected || (props.scoped && !scope)) {
+  if (!props.connected || !scope) {
     loading.value = false
     return
   }
@@ -65,16 +61,14 @@ async function load(more = false) {
   }
   readError.value = ''
   try {
-    const page = props.scoped && scope ? await props.scoped.read(scope, cursor, controller.signal) : null
-    const result = page
-      ? {
-          ...page,
-          items: page.items.map((entry) => ({
-            ...entry,
-            name: entry.cwd.split('/').filter(Boolean).at(-1) ?? entry.cwd,
-          })),
-        }
-      : await request<Catalog>('/api/v1/workspaces', undefined, 'GET', controller.signal)
+    const page = await props.scoped.read(scope, cursor, controller.signal)
+    const result = {
+      ...page,
+      items: page.items.map((entry) => ({
+        ...entry,
+        name: entry.cwd.split('/').filter(Boolean).at(-1) ?? entry.cwd,
+      })),
+    }
     if (current !== generation) return
     if (cursor && page?.nextCursor === cursor) throw new Error('目录分页未推进。')
     if (cursor) seen.add(cursor)
@@ -103,7 +97,7 @@ async function create() {
     !props.connected ||
     !filtered.value.some((i) => i.id === selected.value) ||
     unresolved.value.length ||
-    (props.scoped && !scope)
+    !scope
   )
     return
   busy.value = true
@@ -111,17 +105,11 @@ async function create() {
   const key = targetKey.value
   const generationAtClick = generation
   try {
-    if (props.scoped && scope) {
-      await props.scoped.create(
-        scope,
-        selected.value,
-        () => key === targetKey.value && generation === generationAtClick,
-      )
-      return
-    }
-    const r = await request<Operation>('/api/v1/threads', { workspaceId: selected.value })
-    if (r.state !== 'confirmed' || !r.resourceId) throw new Error('创建结果尚未确认，请刷新会话列表核对。')
-    emit('created', r.resourceId)
+    await props.scoped.create(
+      scope,
+      selected.value,
+      () => key === targetKey.value && generation === generationAtClick,
+    )
   } catch (e) {
     if (key === targetKey.value && generation === generationAtClick) error.value = (e as Error).message
   } finally {

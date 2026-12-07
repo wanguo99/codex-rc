@@ -94,7 +94,7 @@ test('lifecycle subjects retain the target of a duplicate native ID and creation
   assert.equal(lifecyclePermission('delete'), 'delete')
 })
 
-test('deployment discovery validates versions and legacy Local only from confirmed markers', async (t) => {
+test('deployment discovery accepts Central v2 and refuses retired modes', async (t) => {
   const { discoverDeployment, DeploymentIncompatible, supportsAccountTabs } =
     await import('../src/adapters/deployment.ts')
   const calls = []
@@ -111,33 +111,14 @@ test('deployment discovery validates versions and legacy Local only from confirm
   const signal = new AbortController().signal
   replies = { '/api/deployment': { mode: 'central', apiVersion: 2 } }
   assert.deepEqual(await discoverDeployment(signal), { mode: 'central' })
-  replies = { '/api/deployment': { mode: 'local', apiVersion: 1, modes: ['local', 'central'] } }
-  assert.deepEqual(await discoverDeployment(signal), { mode: 'central', combined: true })
-  replies['/api/deployment'].sharedLogin = true
-  assert.deepEqual(await discoverDeployment(signal), { mode: 'central', combined: true, sharedLogin: true })
   replies = { '/api/deployment': { mode: 'local', apiVersion: 1 } }
-  assert.deepEqual(await discoverDeployment(signal), { mode: 'local', combined: false })
+  await assert.rejects(discoverDeployment(signal), DeploymentIncompatible)
+  replies = { '/api/deployment': { mode: 'local', apiVersion: 1, modes: ['local', 'central'] } }
+  await assert.rejects(discoverDeployment(signal), DeploymentIncompatible)
   replies = { '/api/deployment': { mode: 'central', apiVersion: 1 } }
   await assert.rejects(discoverDeployment(signal), DeploymentIncompatible)
-  replies = { '/api/v2/deployment': { mode: 'central', apiVersion: 2 } }
-  assert.deepEqual(await discoverDeployment(signal), { mode: 'central' })
-  replies = {
-    '/api/health': { service: 'codex-rc', status: 'ok' },
-    '/api/v1/auth/session': { authenticated: false, authMode: 'token' },
-  }
-  calls.length = 0
-  assert.deepEqual(await discoverDeployment(signal), { mode: 'local' })
-  assert.deepEqual(
-    calls.slice(1).map(([, credentials]) => credentials),
-    ['omit', 'omit', 'omit'],
-  )
-  replies = {
-    '/api/health': { service: 'codex-rc', status: 'ok' },
-    '/api/v1/auth/session': { authenticated: false, authMode: 'password' },
-  }
+  replies = {}
   await assert.rejects(discoverDeployment(signal), DeploymentIncompatible)
-  replies = { '/api/deployment': new Response('Gateway', { status: 502 }) }
-  await assert.rejects(discoverDeployment(signal), (e) => !(e instanceof DeploymentIncompatible))
   const capability = '/api/v2/auth/session?capabilities=tab-sessions'
   replies = { [capability]: { authenticated: false, tabSessions: true } }
   assert.equal(await supportsAccountTabs(signal), true)

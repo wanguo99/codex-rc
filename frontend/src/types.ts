@@ -1,12 +1,10 @@
-import type { components } from './generated-api'
+import type { components } from './generated-central-api'
 
-import type { ThreadSummary, State, ThreadDetail, Turn, Pending, HistoryPage } from './domain/session'
+import type { ThreadSummary, Turn, HistoryPage } from './domain/session'
 export * from './domain/session'
 
-export type WireState = components['schemas']['StateResponse']
 export type WireThread = components['schemas']['ThreadSummary']
-export type WireDetail = components['schemas']['ThreadDetail']
-export function normalizeHistoryPage(wire: components['schemas']['TranscriptPage']): HistoryPage {
+export function normalizeHistoryPage(wire: components['schemas']['TargetTranscript']): HistoryPage {
   if (
     !Array.isArray(wire?.turns) ||
     wire.turns.some(
@@ -104,31 +102,5 @@ export function normalizeThread(wire: WireThread): ThreadSummary {
       preview && (preview.role === 'user' || preview.role === 'agent')
         ? { role: preview.role, preview: preview.preview }
         : null,
-  }
-}
-export function normalizeState(wire: WireState): State {
-  if (
-    !wire ||
-    typeof wire.epoch !== 'string' ||
-    !Number.isInteger(wire.revision) ||
-    wire.revision < 0 ||
-    typeof wire.connected !== 'boolean' ||
-    typeof wire.restricted !== 'boolean' ||
-    !Array.isArray(wire.threads)
-  )
-    throw new Error('后台状态格式不兼容。')
-  const threads = wire.threads.map(normalizeThread)
-  if (new Set(threads.map((thread) => thread.id)).size !== threads.length)
-    throw new Error('会话快照标识重复。')
-  return { ...wire, threads }
-}
-export function normalizeDetail(wire: WireDetail): ThreadDetail {
-  if (!Array.isArray(wire.turns) || !Array.isArray(wire.pending)) throw new Error('会话详情格式不兼容。')
-  return {
-    ...normalizeThread(wire),
-    turns: wire.turns as unknown as Turn[],
-    pending: wire.pending as unknown as Pending[],
-    historyCursor: wire.historyCursor ?? null,
-    historyTruncated: wire.historyTruncated,
   }
 }

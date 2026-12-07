@@ -1,37 +1,5 @@
-import { ApiError, outstandingOperations, request } from './api'
-import type { components } from './generated-api'
-import type { ThreadSummary } from './types'
-
-import type { LifecycleAction } from './domain/lifecycle'
-export { lifecycleEligible } from './domain/lifecycle'
+import { ApiError } from './api'
 export type { LifecycleAction, BatchLifecycleAction } from './domain/lifecycle'
-export type BatchResult = {
-  id: string
-  title: string
-  state: 'confirmed' | 'rejected' | 'unknown' | 'skipped'
-  message: string
-}
-
-export async function changeThread(
-  thread: ThreadSummary,
-  action: LifecycleAction,
-  archived: boolean,
-  name?: string,
-) {
-  const path = '/api/v1/threads/' + encodeURIComponent(thread.id)
-  const body: components['schemas']['LifecycleBody'] = {
-    archived,
-    ...(action === 'rename' ? { name: name?.trim() } : action === 'delete' ? { confirmId: thread.id } : {}),
-  }
-  const result = await request<components['schemas']['OperationResponse']>(
-    action === 'rename' || action === 'delete' ? path : path + '/' + action,
-    body,
-    action === 'rename' ? 'PATCH' : action === 'delete' ? 'DELETE' : 'POST',
-  )
-  if (!result.accepted || result.state !== 'confirmed')
-    throw new ApiError('后台尚未确认操作，请核对操作记录。', 503, result.operationId)
-}
-
 // Only explicit server rejections may be followed by another selected operation.
 // Stop after transport errors, stale identity or any uncertain operation.
 export function lifecycleFailure(error: unknown): {
@@ -41,9 +9,7 @@ export function lifecycleFailure(error: unknown): {
 } {
   const message = error instanceof Error ? error.message : '操作失败'
   if (error instanceof ApiError) {
-    const unresolved =
-      error.operationId && outstandingOperations().some((record) => record.id === error.operationId)
-    if (!unresolved && [400, 401, 403, 404, 409, 422, 429].includes(error.status))
+    if ([400, 401, 403, 404, 409, 422, 429].includes(error.status))
       return { state: 'rejected', stop: [401, 403, 429].includes(error.status), message }
   }
   return { state: 'unknown', stop: true, message }

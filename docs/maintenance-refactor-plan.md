@@ -1,7 +1,7 @@
 # Central-only 架构精简与重构开发计划
 
 - 文档日期：2026-12-07
-- 范围：最终只保留 Central（本机获授权运行环境、Linux / Windows 原生 SSH）。独立 Local 与 combined 仅在迁移过渡期保留，验收后退出。
+- 范围：最终只保留 Central（本机获授权运行环境、Linux / Windows 原生 SSH）。独立 Local 与 combined 彻底退役，不新增兼容层或迁移功能；旧版本保留在 Git 历史。仅现有 Central 授权与数据继续使用。
 - 基线：整理前源码 `3de0629`；本轮仅移除确认无生产调用的代码，不改变运行时行为。
 - 状态：M0 已完成；所有者于 2026-12-07 确定 Central-only，后续阶段按本次新方案执行。估算和目标不是已经完成的验收结果。
 
@@ -115,7 +115,7 @@ flowchart TD
 | --- | --- | --- | --- | --- |
 | M0 | 无生产引用代码清理 | 盘点 | 0.5 | 已通过 |
 | M1 | Central-only 依赖、迁移及本机功能基线 | M0 | 1–2 | 待完成 |
-| M2 | 统一入口、Central UI、移除 Local UI 分支 | M1 | 2–4 | 部分实施 |
+| M2 | 统一入口、Central UI、移除 Local UI 分支 | M1 | 2–4 | 前端退役已验证 |
 | M3 | 后端仅 v2、旧模式退出及迁移 | M1–M2 | 3–5 | 待开发 |
 | M4 | Central 内部模块与队列精简 | M3 | 3–5 | 待开发 |
 | M5 | 构建及发布产物治理 | M1，可独立 | 2–3 | 待开发 |
@@ -214,3 +214,8 @@ git diff --check
 - 本文是待开发工作清单，不替代已发布版本、原安全约束或[当前交接](enterprise-refactor-work-plan.md)。
 - 后续按 Central-only 的 M1 基线及迁移边界推进；旧独立模式在迁移与回退验收后退出。M5 实际目录清理需明确授权及复核。
 - 后续每阶段在[实施记录](frontend-unification-progress.md)或当前交接中记录 commit、测试结果、产物、部署状态和未完成项。失败阶段停在修复/复验，不将未验证项目标为完成。
+
+
+### 2026-12-07 第一阶段：前端 Central-only
+
+所有者明确不再开发 Local/combined 兼容层，直接退役，旧版本通过 Git 历史追溯。已删独立 LocalWorkspace、LocalAdapter、Local 组件、v1 前端访问路径、旧生成类型与独立 Local 浏览器套件（历史 Git 保留），保留 Central 本机目标。Central v2 工作台、标签页、主题、工单、退出、12 项领域、类型构建和格式检查均通过。后端退役为下一阶段；不改变实际服务和数据。

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
-import { request } from './api'
 import MessageTimestamp from './MessageTimestamp.vue'
 import type { HistorySearchPage, ItemContentPage } from './domain/session'
 type Match = HistorySearchPage['matches'][number]
@@ -8,13 +7,10 @@ const props = defineProps<{
   threadId: string
   initialQuery: string
   connected: boolean
-  threadApiBase?: string
-  archived?: boolean
   canLocate?: (turnId: string, itemId: string) => boolean
-  searchPage?: (query: string, cursor: string | null, signal: AbortSignal) => Promise<HistorySearchPage>
-  readItem?: (turnId: string, itemId: string, offset: number, signal: AbortSignal) => Promise<ItemContentPage>
+  searchPage: (query: string, cursor: string | null, signal: AbortSignal) => Promise<HistorySearchPage>
+  readItem: (turnId: string, itemId: string, offset: number, signal: AbortSignal) => Promise<ItemContentPage>
 }>()
-const base = () => props.threadApiBase ?? '/api/v1/threads/' + encodeURIComponent(props.threadId)
 const emit = defineEmits<{ close: []; locate: [turnId: string, itemId: string, query: string] }>()
 const query = ref(props.initialQuery),
   searched = ref(''),
@@ -59,18 +55,7 @@ async function search(continueSearch = false) {
   error.value = ''
   try {
     const requestedCursor = cursor.value
-    const page = props.searchPage
-      ? await props.searchPage(searched.value, requestedCursor, current.signal)
-      : await request<HistorySearchPage>(
-          base() + '/history-search',
-          {
-            query: searched.value,
-            cursor: cursor.value,
-            ...(props.threadApiBase ? { archived: !!props.archived } : {}),
-          },
-          'POST',
-          current.signal,
-        )
+    const page = await props.searchPage(searched.value, requestedCursor, current.signal)
     if (current.signal.aborted) return
     if (requestedCursor && page.nextCursor === requestedCursor) throw new Error('历史搜索分页未推进。')
     const seen = new Set(matches.value.map((m) => JSON.stringify([m.turnId, m.itemId])))
@@ -110,20 +95,7 @@ async function read(match: Match, more = false) {
       ? (preview.value.next ?? 0)
       : 0
   try {
-    const params = new URLSearchParams({
-      turnId: match.turnId,
-      field: 'text',
-      offset: String(offset),
-      ...(props.threadApiBase ? { archived: String(!!props.archived) } : {}),
-    })
-    const data = props.readItem
-      ? await props.readItem(match.turnId, match.itemId, offset, current.signal)
-      : await request<ItemContentPage>(
-          base() + '/items/' + encodeURIComponent(match.itemId) + '?' + params,
-          undefined,
-          'GET',
-          current.signal,
-        )
+    const data = await props.readItem(match.turnId, match.itemId, offset, current.signal)
     if (current.signal.aborted) return
     preview.value = {
       target: match,

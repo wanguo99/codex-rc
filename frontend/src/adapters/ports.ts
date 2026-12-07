@@ -105,7 +105,7 @@ export interface LifecyclePort {
 
 export interface IdentityPort {
   readonly passwordEndpoint: string
-  readonly promptEndpoint: '/api/v1/prompts' | '/api/v2/prompts'
+  readonly promptEndpoint: '/api/v2/prompts'
   identity(signal: AbortSignal): Promise<AuthState>
   login(input: LoginInput): Promise<void>
   pair?(code: string, remember: boolean): Promise<void>

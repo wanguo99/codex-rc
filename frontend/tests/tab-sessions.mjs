@@ -19,8 +19,6 @@ try {
   let supported = false
   let deploymentUnavailable = false
   let capabilityUnavailable = false
-  let combined = false
-  let sharedEntry
   let legacy
   let unexpectedLegacyReads = 0
   const sockets = new Set()
@@ -33,9 +31,7 @@ try {
       return deploymentUnavailable
         ? route.fulfill({ status: 502 })
         : route.fulfill({
-            json: combined
-              ? { mode: 'local', apiVersion: 1, modes: ['local', 'central'], sharedLogin: true }
-              : { mode: 'central', apiVersion: 2 },
+            json: { mode: 'central', apiVersion: 2 },
           })
     const match = /^\/api\/v2\/(?:tabs\/([0-9a-f]{32})\/)?(.*)$/.exec(path)
     assert.ok(match, `unexpected API path: ${path}`)
@@ -46,13 +42,7 @@ try {
       return route.fulfill({ json: { authenticated: false, tabSessions: supported } })
     }
     assert.equal(new URL(request.frame().url()).searchParams.get('account-slot') ?? 'default', slot)
-    if (
-      supported &&
-      slot === 'default' &&
-      suffix === 'auth/session' &&
-      request.frame().page() !== legacy &&
-      request.frame().page() !== sharedEntry
-    )
+    if (supported && slot === 'default' && suffix === 'auth/session' && request.frame().page() !== legacy)
       unexpectedLegacyReads++
     const name = identities.get(slot)
     const device = `${slot}-${name}`
@@ -249,18 +239,6 @@ try {
   await first.reload()
   await first.waitForFunction(() => document.title === 'fixture-alice · Codex RC')
   assert.ok(sockets.has(firstSlot) && sockets.has(secondSlot))
-  // The legacy combined Local owner can explicitly return to the shared login;
-  // a plain Central address in the same deployment still creates a fresh account tab.
-  combined = true
-  sharedEntry = await context.newPage()
-  await sharedEntry.goto(origin + '/central/?shared-login=1')
-  await sharedEntry.waitForFunction(() => document.title === 'fixture-legacy · Codex RC')
-  assert.equal(new URL(sharedEntry.url()).search, '')
-  const combinedFresh = await context.newPage()
-  await combinedFresh.goto(origin)
-  await combinedFresh.getByRole('heading', { name: '登录工作台' }).waitFor()
-  assert.equal(new URL(combinedFresh.url()).pathname, '/central/')
-  assert.match(new URL(combinedFresh.url()).searchParams.get('account-slot'), /^[0-9a-f]{32}$/)
   assert.equal(unexpectedLegacyReads, 0)
   await context.close()
   console.log(

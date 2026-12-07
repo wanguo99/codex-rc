@@ -1,19 +1,17 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
 import ChatItem from './ChatItem.vue'
-import { request } from './api'
 import type { Item, ActivityPage, ItemContentPage } from './types'
 
 const props = defineProps<{
   archived?: boolean
-  threadApiBase?: string
   threadId: string
   turnId: string
   time?: string
   connected: boolean
   summary?: boolean
   cachedCount?: number | null
-  loadPage?: (cursor: string | null, signal: AbortSignal) => Promise<ActivityPage>
+  loadPage: (cursor: string | null, signal: AbortSignal) => Promise<ActivityPage>
   loadContent?: (
     itemId: string,
     field: 'text' | 'output',
@@ -37,18 +35,8 @@ async function load(earlier = false) {
   controller = current
   error.value = ''
   try {
-    const params = new URLSearchParams({ limit: '30' })
-    if (props.archived) params.set('archived', 'true')
     const previous = earlier ? cursor.value : null
-    if (previous) params.set('cursor', previous)
-    const page = props.loadPage
-      ? await props.loadPage(previous, current.signal)
-      : await request<{ items: Item[]; nextCursor: string | null }>(
-          `${props.threadApiBase ?? `/api/v1/threads/${encodeURIComponent(props.threadId)}`}/turns/${encodeURIComponent(props.turnId)}/activity?${params}`,
-          undefined,
-          'GET',
-          current.signal,
-        )
+    const page = await props.loadPage(previous, current.signal)
     if (current.signal.aborted) return
     if (previous && page.nextCursor === previous) throw new Error('执行记录分页游标未推进。')
     const merged = new Map<string, Item>()
@@ -95,7 +83,6 @@ function toggle() {
           :key="item.id"
           :item="item"
           :thread-id="threadId"
-          :thread-api-base="threadApiBase"
           :archived="archived"
           :turn-id="turnId"
           :time="time"

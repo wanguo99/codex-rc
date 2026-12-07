@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { DeploymentMode, SessionLink } from '../domain/scope'
+import type { SessionLink } from '../domain/scope'
 import { identityKey } from '../domain/scope'
 import { CentralAdapter } from '../adapters/central'
 import type { AuthState, WorkspaceAdapter } from '../adapters/ports'
@@ -21,14 +21,9 @@ import type { CentralPanel } from './CentralTools.vue'
 import { AUTH_EXPIRED, resetReadConnection } from '../api'
 import { isolatedAccountTab } from '../tabSessions'
 
-const props = defineProps<{ combined?: boolean; sharedLogin?: boolean }>()
 // The Local entry is separate; this shell is exclusively the Central workspace.
 const adapter: WorkspaceAdapter = new CentralAdapter()
 const auth = ref<AuthState | null>(null)
-const switchMode = computed<DeploymentMode | undefined>(() => {
-  if (!props.combined || isolatedAccountTab) return
-  if (!props.sharedLogin || auth.value?.canUseLocal) return 'local'
-})
 const busy = ref(false)
 const error = ref('')
 const username = ref('')
@@ -205,7 +200,6 @@ const {
   acceptNewIdentity,
 } = useLogout(
   'central',
-  !!props.sharedLogin,
   () => {
     clearOpenSession()
     closeAccount()
@@ -334,7 +328,6 @@ onBeforeUnmount(() => {
     :connections-open="!!centralPanel"
     :connections-locked="centralToolsLocked"
     :shell-modal="!!accountPanel"
-    :switch-mode="switchMode"
     @devices="openDevices"
     @connections="toggleConnections"
     @users="toggleUsers"
@@ -348,7 +341,6 @@ onBeforeUnmount(() => {
         :role-label="account.roleLabel"
         :connection-state="connectionState"
         :disabled="busy"
-        :switch-mode="switchMode"
         @profile="openProfile"
         @logout="logout"
       />
@@ -373,7 +365,7 @@ onBeforeUnmount(() => {
         :account-tickets="!!auth.accountTickets"
         :account-recovery="!!auth.accountRecovery"
         :can-offboard="!!auth.canOffboard"
-        :can-use-local="!combined && !!auth.canUseLocal"
+        :can-use-local="!!auth.canUseLocal"
         :random-password="!!auth.randomInitialPassword"
         :verify="verifyCentral"
         @select="centralPanel = $event"

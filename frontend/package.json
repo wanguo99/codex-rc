@@ -12,11 +12,10 @@
     "test:support": "node tests/support-tickets.mjs",
     "test:theme": "node tests/theme.mjs",
     "test:tabs": "node tests/tab-sessions.mjs",
-    "test:browser": "node tests/tab-sessions.mjs && node tests/theme.mjs && node tests/support-tickets.mjs && node tests/logout.mjs && node tests/interaction.mjs --local && node tests/workspace-read.mjs",
-    "test:legacy": "node tests/interaction.mjs",
+    "test:browser": "node tests/tab-sessions.mjs && node tests/theme.mjs && node tests/support-tickets.mjs && node tests/logout.mjs && node tests/workspace-read.mjs",
     "format:check": "prettier --check src tests scripts public/sw.js public/assets/boot.js index.html vite.config.ts",
     "format": "prettier --write src tests scripts public/sw.js public/assets/boot.js index.html vite.config.ts",
-    "api:generate": "openapi-typescript ../docs/api-v1.json -o src/generated-api.ts && openapi-typescript ../docs/api-v2.json -o src/generated-central-api.ts && prettier --write src/generated-api.ts src/generated-central-api.ts"
+    "api:generate": "openapi-typescript ../docs/api-v2.json -o src/generated-central-api.ts && prettier --write src/generated-central-api.ts"
   },
   "dependencies": {
     "dompurify": "3.5.0",

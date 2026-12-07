@@ -32,7 +32,7 @@ jobs:
       - run: git diff --exit-code docs/api-v1.json docs/api-v2.json docs/events-v1.json docs/events-v2.json
       - run: npm --prefix frontend ci
       - run: npm --prefix frontend run api:generate
-      - run: git diff --exit-code frontend/src/generated-api.ts frontend/src/generated-central-api.ts
+      - run: git diff --exit-code frontend/src/generated-central-api.ts
       - run: npm --prefix frontend audit --omit=dev
       - run: npm --prefix frontend run format:check
       - run: npm --prefix frontend run test:domain
