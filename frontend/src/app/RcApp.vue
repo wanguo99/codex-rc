@@ -142,7 +142,7 @@ function closeAccount() {
 }
 function closeAccountProfile() {
   closeAccount()
-  workspace.value?.restoreRailFocus()
+  workspace.value?.restoreAccountFocus()
 }
 function closeCentralTools() {
   if (centralToolsLocked.value) return
@@ -352,12 +352,11 @@ onBeforeUnmount(() => {
     @users="toggleUsers"
     @close-connections="closeCentralTools"
   >
-    <template #account="{ expanded, connectionState }">
+    <template #account="{ connectionState }">
       <AccountMenu
         v-if="account"
         :name="account.name"
         :role-label="account.roleLabel"
-        :expanded="expanded"
         :connection-state="connectionState"
         :disabled="busy"
         :switch-mode="switchMode"

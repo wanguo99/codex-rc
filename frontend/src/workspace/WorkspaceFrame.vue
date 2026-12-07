@@ -29,8 +29,15 @@ const emit = defineEmits<{ closeRail: []; chatBackground: [] }>()
       @click="emit('closeRail')"
     />
     <slot name="rail" />
-    <aside class="sessions" :inert="contentInactive" aria-label="会话列表"><slot name="sessions" /></aside>
-    <main class="chat" :inert="contentInactive" aria-label="会话聊天" @click.self="emit('chatBackground')">
+    <aside class="sessions" :inert="contentInactive || (mobile && mobileRailOpen)" aria-label="会话列表">
+      <slot name="sessions" />
+    </aside>
+    <main
+      class="chat"
+      :inert="contentInactive || (mobile && mobileRailOpen)"
+      aria-label="会话聊天"
+      @click.self="emit('chatBackground')"
+    >
       <slot name="chat" />
     </main>
     <slot />

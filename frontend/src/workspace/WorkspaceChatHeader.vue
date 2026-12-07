@@ -22,16 +22,19 @@ const emit = defineEmits<{
   info: []
   menu: [MouseEvent]
 }>()
+const header = ref<HTMLElement | null>(null)
 const search = ref<HTMLButtonElement | null>(null)
 const menu = ref<HTMLButtonElement | null>(null)
 defineExpose({
   focusSearch: () => search.value?.focus({ preventScroll: true }),
+  focusAccount: () =>
+    header.value?.querySelector<HTMLButtonElement>('.account-trigger')?.focus({ preventScroll: true }),
   menuButton: () => menu.value,
 })
 </script>
 
 <template>
-  <header class="chat-header">
+  <header ref="header" class="chat-header">
     <button class="back icon-btn" title="返回会话列表" @click="emit('back')">‹</button>
     <div v-if="thread" class="chat-avatar avatar">{{ initials }}</div>
     <div class="chat-heading">
@@ -102,6 +105,30 @@ defineExpose({
       >
         <MoreDots />
       </button>
+      <slot name="account" />
     </div>
   </header>
 </template>
+
+<style scoped>
+/* Keep the account control visible when the two-pane desktop gets narrow. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .chat-header {
+    padding-inline: 10px;
+    gap: 6px;
+  }
+  .header-actions {
+    gap: 4px;
+  }
+  .chat-header .chat-avatar,
+  .live-label,
+  .header-copy-id span {
+    display: none;
+  }
+  .header-copy-id,
+  .header-info,
+  .header-search {
+    padding: 6px;
+  }
+}
+</style>

@@ -115,7 +115,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ expired: []; devices: []; connections: []; users: []; closeConnections: [] }>()
 defineSlots<{
-  account(props: { expanded: boolean; connectionState: RailConnectionState }): unknown
+  account(props: { connectionState: RailConnectionState }): unknown
   connections(props: { mobile: boolean }): unknown
 }>()
 const { appearance, collapsed, clearDevice: clearAppearance } = useWorkspaceAppearance(props.identity)
@@ -132,6 +132,11 @@ const activePanel = computed(() =>
 )
 function restoreRailFocus() {
   if (mobile.value) void nextTick(() => listHeader.value?.focusRail())
+}
+function restoreAccountFocus() {
+  void nextTick(() =>
+    (mobile.value && !mobileChat.value ? listHeader.value : chatHeader.value)?.focusAccount(),
+  )
 }
 function closeSettings(restoreFocus = true) {
   if (settingsBusy.value) return false
@@ -154,6 +159,13 @@ const listSearchInput = ref<HTMLInputElement | null>(null)
 const listSearchOpen = ref(false)
 const listSearchVisible = computed(() => listSearchOpen.value || !!search.value || !!query.value)
 const connected = computed(() => environments.value.some((env) => env.connection === 'online'))
+const accountConnectionState = computed<RailConnectionState>(() =>
+  recovering.value || (refreshing.value && !environmentLoaded.value)
+    ? 'reconnecting'
+    : connected.value
+      ? 'online'
+      : 'offline',
+)
 const usableHeight = ref(0)
 const usableTop = ref(0)
 let requestedNotification: SessionLink | null = null
@@ -220,6 +232,7 @@ defineExpose({
   closeSettings,
   closeRail,
   restoreRailFocus,
+  restoreAccountFocus,
 })
 function openCreate() {
   if (
@@ -2383,8 +2396,6 @@ onBeforeUnmount(() => {
         :drawer="mobile && mobileRailOpen"
         :mobile="mobile"
         :attention-count="visiblePending.length"
-        :connected="connected && !recovering"
-        :recovering="recovering || (refreshing && !environmentLoaded)"
         :can-devices="canDevices"
         :can-manage-connections="canManageConnections"
         :can-manage-users="canManageUsers"
@@ -2393,15 +2404,7 @@ onBeforeUnmount(() => {
         :active-panel="activePanel"
         @toggle="toggleRail"
         @action="navigate"
-      >
-        <template #account="{ connectionState }">
-          <slot
-            name="account"
-            :expanded="mobile ? mobileRailOpen : appearance.railExpanded"
-            :connection-state="connectionState"
-          />
-        </template>
-      </ToolRail>
+      />
     </template>
     <template #sessions>
       <WorkspaceListHeader
@@ -2417,13 +2420,12 @@ onBeforeUnmount(() => {
         "
         :mobile="mobile"
         :rail-open="mobileRailOpen"
-        :connected="connected"
-        :recovering="recovering"
-        :connection-title="
-          recovering ? '后台自动重连中' : connected ? 'Codex 后台已连接' : 'Codex 后台未连接'
-        "
         @open-rail="openRail"
-      />
+      >
+        <template v-if="mobile && !mobileChat" #account>
+          <slot name="account" :connection-state="accountConnectionState" />
+        </template>
+      </WorkspaceListHeader>
       <ModeSwitchLink v-if="switchMode" :to="switchMode" />
       <form
         v-if="listSearchVisible"
@@ -2694,6 +2696,9 @@ onBeforeUnmount(() => {
       >
         <template v-if="switchMode && mobile" #mode>
           <ModeSwitchLink :to="switchMode" compact />
+        </template>
+        <template v-if="!mobile || mobileChat" #account>
+          <slot name="account" :connection-state="accountConnectionState" />
         </template>
         <template v-if="current && adapter.environmentLabels" #source>
           <span class="divider">·</span><span class="path">{{ current.label }}</span>

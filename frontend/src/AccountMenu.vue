@@ -5,7 +5,6 @@ import type { RailConnectionState } from './ToolRail.vue'
 const props = defineProps<{
   name: string
   roleLabel: string
-  expanded?: boolean
   disabled?: boolean
   connectionState?: RailConnectionState
   newAccountTab?: boolean
@@ -42,8 +41,8 @@ function place() {
   const width = Math.min(260, rightEdge - leftEdge - 16)
   const maxHeight = Math.max(80, bottomEdge - topEdge - 16)
   const height = Math.min(popup.value?.offsetHeight ?? 172, maxHeight)
-  const wantedLeft = rect.right + 8
-  const wantedTop = rect.bottom - height
+  const wantedLeft = rect.right - width
+  const wantedTop = rect.bottom + 8 + height <= bottomEdge ? rect.bottom + 8 : rect.top - height - 8
   position.value = {
     width,
     maxHeight,
@@ -129,7 +128,6 @@ onBeforeUnmount(() => {
     ref="trigger"
     type="button"
     class="account-trigger"
-    :class="{ 'account-expanded': expanded }"
     aria-label="用户账户菜单"
     :title="name + ' · 用户账户' + (statusLabel ? ' · ' + statusLabel : '')"
     :aria-describedby="statusLabel ? statusId : undefined"
@@ -149,7 +147,6 @@ onBeforeUnmount(() => {
         :data-state="connectionState"
       ></span>
     </span>
-    <span v-if="expanded" class="account-trigger-name">{{ name }}</span>
   </button>
   <span v-if="statusLabel" :id="statusId" class="account-connection-text" role="status">{{
     statusLabel
@@ -227,23 +224,11 @@ onBeforeUnmount(() => {
   min-width: 36px;
   width: 40px;
   min-height: 40px;
-  color: #ecf2fa;
+  color: var(--text);
 }
 .account-trigger:hover:not(:disabled),
 .account-trigger[aria-expanded='true'] {
-  background: #ffffff18;
-}
-.account-expanded {
-  width: 100%;
-  justify-content: flex-start;
-  padding: 5px 7px;
-}
-.account-trigger-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 13px;
-  white-space: nowrap;
+  background: var(--surface-soft);
 }
 .account-avatar {
   display: grid;
@@ -259,7 +244,7 @@ onBeforeUnmount(() => {
   position: relative;
 }
 .account-connection-dot {
-  border-color: var(--rail);
+  border-color: var(--panel);
 }
 .account-connection-dot.reconnecting {
   background: #e6b353;

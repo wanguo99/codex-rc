@@ -806,8 +806,8 @@
 .rail-scrim {
   display: none;
 }
-/* One compact list header on both desktop and mobile. The tool rail
-   owns creation, devices and connection status. */
+/* One compact list header on both desktop and mobile. The account avatar
+   carries connection status; mobile navigation stays on the opposite edge. */
 .list-header {
   flex: none;
   gap: 6px;
@@ -887,18 +887,6 @@
   }
   .list-header {
     padding: 7px var(--session-control-gutter) 6px;
-  }
-  .mobile-list-status {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    flex: none;
-    white-space: nowrap;
-    font-size: 11px;
-    color: var(--muted);
-  }
-  .mobile-list-status .status-light.waiting {
-    background: #b78123;
   }
   .list-search-toggle,
   .list-create-toggle,

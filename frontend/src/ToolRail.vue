@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-
 export type RailAction = 'sessions' | 'connections' | 'devices' | 'users' | 'settings'
 export type RailConnectionState = 'online' | 'reconnecting' | 'offline'
 const props = defineProps<{
@@ -8,8 +6,6 @@ const props = defineProps<{
   drawer: boolean
   mobile: boolean
   attentionCount: number
-  connected: boolean
-  recovering: boolean
   canDevices: boolean
   canManageConnections?: boolean
   canManageUsers?: boolean
@@ -18,11 +14,6 @@ const props = defineProps<{
   activePanel?: 'settings' | 'connections' | 'users'
 }>()
 const emit = defineEmits<{ toggle: []; action: [RailAction] }>()
-defineSlots<{ account(props: { connectionState: RailConnectionState }): unknown }>()
-const connectionState = computed<RailConnectionState>(() =>
-  props.recovering ? 'reconnecting' : props.connected ? 'online' : 'offline',
-)
-
 const primary = [
   { id: 'sessions', label: '会话' },
   { id: 'connections', label: '连接管理' },
@@ -146,21 +137,6 @@ function selected(id: (typeof primary)[number]['id']) {
     </nav>
     <p v-if="drawer && restricted" class="rail-notice">测试范围</p>
     <p v-if="drawer && preferenceNotice" class="rail-notice">{{ preferenceNotice }}</p>
-    <div class="rail-footer">
-      <slot name="account" :connection-state="connectionState">
-        <div
-          class="rail-connection"
-          role="status"
-          :aria-label="recovering ? '后台自动重连中' : connected ? '后台已连接' : '后台断开'"
-          :title="recovering ? '后台自动重连中' : connected ? '后台已连接' : '后台断开'"
-        >
-          <span class="rail-dot" :class="{ connected, recovering }"></span
-          ><span v-if="expanded">{{
-            recovering ? '后台自动重连中' : connected ? '后台已连接' : '后台断开'
-          }}</span>
-        </div>
-      </slot>
-    </div>
   </aside>
 </template>
 <style scoped>
@@ -234,22 +210,6 @@ function selected(id: (typeof primary)[number]['id']) {
 .tool-rail .rail-spacer {
   min-height: 8px;
 }
-.rail-connection {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #c3d1e2;
-  gap: 9px;
-  padding: 8px 0 0;
-  font-size: 11px;
-  white-space: nowrap;
-}
-.rail-connection .rail-dot {
-  margin: 0;
-}
-.rail-connection .rail-dot.recovering {
-  background: #e6b353;
-}
 .rail-notice {
   padding: 0 10px;
   color: #c3d1e2;
@@ -269,15 +229,6 @@ function selected(id: (typeof primary)[number]['id']) {
   width: 32px;
   height: 32px;
   font-size: 18px;
-}
-.rail-footer {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  margin-top: auto;
-  flex: none;
 }
 .is-expanded .rail-tool {
   width: 100%;
@@ -303,10 +254,5 @@ function selected(id: (typeof primary)[number]['id']) {
   position: static;
   margin-left: auto;
   font-size: 10px;
-}
-.is-expanded .rail-connection {
-  justify-content: flex-start;
-  padding: 10px;
-  border-top: 1px solid #ffffff19;
 }
 </style>

@@ -240,9 +240,6 @@ const listActions = ref<InstanceType<typeof WorkspaceListActions> | null>(null)
 const listSearchOpen = ref(false),
   listSearchInput = ref<HTMLInputElement | null>(null)
 const listSearchVisible = computed(() => listSearchOpen.value || !!search.value)
-const connectionText = computed(() =>
-  linkRecovering.value ? '后台自动重连中' : state.value.connected ? 'Codex 后台已连接' : 'Codex 后台未连接',
-)
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
 function applyTheme() {
   document.documentElement.dataset.theme =
@@ -1408,7 +1405,9 @@ function openAccountProfile() {
 }
 function closeAccountProfile() {
   showAccountProfile.value = false
-  if (isMobile.value) void nextTick(() => listHeader.value?.focusRail())
+  void nextTick(() =>
+    (isMobile.value && !mobileChat.value ? listHeader.value : chatHeader.value)?.focusAccount(),
+  )
 }
 function openAccountDevices() {
   showAccountProfile.value = false
@@ -3019,27 +3018,13 @@ function creationOperations() {
         :drawer="isMobile && mobileRailOpen"
         :mobile="isMobile"
         :attention-count="attentionCount"
-        :connected="state.connected && !linkRecovering"
-        :recovering="linkRecovering"
         :can-devices="permitted('devices')"
         :restricted="state.restricted"
         :preference-notice="preferenceSync.notice.value"
         :active-panel="showSettings ? 'settings' : undefined"
         @toggle="toggleRail"
         @action="railAction"
-      >
-        <template #account="{ connectionState }">
-          <AccountMenu
-            :name="accountName"
-            :role-label="accountRole"
-            :connection-state="connectionState"
-            :expanded="isMobile ? mobileRailOpen : appearance.railExpanded"
-            :switch-mode="combined ? 'central' : undefined"
-            @profile="openAccountProfile"
-            @logout="logout"
-          />
-        </template>
-      </ToolRail>
+      />
     </template>
     <template #sessions>
       <WorkspaceListHeader
@@ -3055,11 +3040,19 @@ function creationOperations() {
         "
         :mobile="isMobile"
         :rail-open="mobileRailOpen"
-        :connected="state.connected"
-        :recovering="linkRecovering"
-        :connection-title="connectionText"
         @open-rail="openMobileRail"
-      />
+      >
+        <template v-if="isMobile && !mobileChat" #account>
+          <AccountMenu
+            :name="accountName"
+            :role-label="accountRole"
+            :connection-state="linkRecovering ? 'reconnecting' : state.connected ? 'online' : 'offline'"
+            :switch-mode="combined ? 'central' : undefined"
+            @profile="openAccountProfile"
+            @logout="logout"
+          />
+        </template>
+      </WorkspaceListHeader>
       <ModeSwitchLink v-if="combined" to="central" />
       <p
         v-if="!isMobile && (state.restricted || preferenceSync.notice.value)"
@@ -3332,6 +3325,16 @@ function creationOperations() {
       >
         <template v-if="combined && isMobile" #mode>
           <ModeSwitchLink to="central" compact />
+        </template>
+        <template v-if="!isMobile || mobileChat" #account>
+          <AccountMenu
+            :name="accountName"
+            :role-label="accountRole"
+            :connection-state="linkRecovering ? 'reconnecting' : state.connected ? 'online' : 'offline'"
+            :switch-mode="combined ? 'central' : undefined"
+            @profile="openAccountProfile"
+            @logout="logout"
+          />
         </template>
       </WorkspaceChatHeader>
       <div v-if="current && showInfo" class="session-info">
