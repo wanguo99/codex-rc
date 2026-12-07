@@ -83,6 +83,13 @@ export function saveAppearance(value: Appearance, key = KEY) {
 // Theme preference stays with the existing scoped appearance store. This only
 // applies the resolved palette and matching mobile browser chrome.
 export function applyDocumentTheme(theme: 'light' | 'dark') {
-  document.documentElement.dataset.theme = theme
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#030a11')
+  const root = document.documentElement
+  root.dataset.theme = theme
+  // Keep the browser tint and exposed page background on the same palette.
+  // The navigation rail intentionally stays dark even in the light theme.
+  const chrome =
+    getComputedStyle(root).getPropertyValue('--browser-chrome').trim() ||
+    (theme === 'light' ? '#f5fbff' : '#030a11')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', chrome)
+  document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', theme)
 }

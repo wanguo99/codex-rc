@@ -41,6 +41,8 @@ try {
     await page.goto(origin)
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
+    assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'), '#030a11')
+    assert.equal(await page.locator('meta[name="color-scheme"]').getAttribute('content'), 'dark')
     const manifest = await page.evaluate(() =>
       fetch('/manifest.webmanifest').then((response) => response.json()),
     )
@@ -164,8 +166,9 @@ try {
         button: contrast(button.color, button.backgroundColor),
         agent: token('chat-agent-bg'),
         login: card.backgroundColor,
-        themeColor: document.querySelector('meta[name="theme-color"]').content,
-        rail: root.getPropertyValue('--rail').trim(),
+        rootBackground: root.backgroundColor,
+        bodyBackground: getComputedStyle(document.body).backgroundColor,
+        browserChrome: root.getPropertyValue('--browser-chrome').trim(),
         fits: document.documentElement.scrollWidth <= innerWidth + 1,
       }
     })
@@ -173,7 +176,11 @@ try {
     assert.ok(results.card >= 4.5 && results.button >= 4.5)
     assert.notEqual(results.agent, 'rgb(255, 255, 255)')
     assert.notEqual(results.login, 'rgb(255, 255, 255)')
-    assert.equal(results.themeColor, results.rail)
+    const expectedChrome = colorScheme === 'light' ? '#f5fbff' : '#030a11'
+    const expectedBackground = colorScheme === 'light' ? 'rgb(245, 251, 255)' : 'rgb(3, 10, 17)'
+    assert.equal(results.browserChrome, expectedChrome)
+    assert.equal(results.rootBackground, expectedBackground)
+    assert.equal(results.bodyBackground, expectedBackground)
     assert.ok(results.fits)
     if (process.env.CODEX_RC_SCREENSHOT_DIR)
       await page.screenshot({

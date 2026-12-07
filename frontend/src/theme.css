@@ -4,6 +4,7 @@
   color-scheme: light;
   --panel: #f5fbff;
   --surface: #e7f0f6;
+  --browser-chrome: var(--panel);
   --surface-soft: #d3e6ef;
   --text: #07121b;
   --muted: #36576a;
@@ -85,8 +86,11 @@
   --button-bg: #d3e6ef;
   --button-hover: #b9d8e5;
   --button-border: #9bbfd0;
-  background: var(--surface);
+  background: var(--browser-chrome);
   color: var(--text);
+}
+body {
+  background-color: var(--browser-chrome);
 }
 @media (min-width: 761px) {
   .workspace {
@@ -116,6 +120,7 @@
   color-scheme: dark;
   --panel: #07121b;
   --surface: #03070d;
+  --browser-chrome: var(--rail);
   --surface-soft: #102330;
   --text: #f4fbff;
   --muted: #a9c4d2;
@@ -186,7 +191,7 @@
   --button-bg: #102330;
   --button-hover: #142b39;
   --button-border: #2d5d70;
-  background: var(--surface);
+  background: var(--browser-chrome);
   color: var(--text);
 }
 [data-theme='dark'] .workspace,

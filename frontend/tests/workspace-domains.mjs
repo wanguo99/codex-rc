@@ -100,6 +100,52 @@ test('connections: manager summary, search, state filters and narrow layout stay
   })
 })
 
+test('appearance: browser chrome follows actual light, dark and system theme changes', async () => {
+  await loggedIn(async ({ page, sessionRow }) => {
+    async function assertTheme(theme) {
+      await page.waitForFunction((value) => document.documentElement.dataset.theme === value, theme)
+      const actual = await page.evaluate(() => ({
+        tint: document.querySelector('meta[name="theme-color"]').content,
+        scheme: document.querySelector('meta[name="color-scheme"]').content,
+        cssScheme: getComputedStyle(document.documentElement).colorScheme,
+        root: getComputedStyle(document.documentElement).backgroundColor,
+        body: getComputedStyle(document.body).backgroundColor,
+      }))
+      const light = theme === 'light'
+      const background = light ? 'rgb(245, 251, 255)' : 'rgb(3, 10, 17)'
+      assert.deepEqual(actual, {
+        tint: light ? '#f5fbff' : '#030a11',
+        scheme: theme,
+        cssScheme: theme,
+        root: background,
+        body: background,
+      })
+    }
+    async function selectTheme(value) {
+      await page.getByRole('button', { name: '系统设置', exact: true }).click()
+      const settings = page.getByRole('dialog', { name: '系统设置', exact: true })
+      await settings.getByLabel('主题', { exact: true }).selectOption(value)
+      await settings.getByRole('button', { name: '保存设置', exact: true }).click()
+      await settings.waitFor({ state: 'detached' })
+    }
+    await assertTheme('light')
+    await selectTheme('dark')
+    await assertTheme('dark')
+    await selectTheme('light')
+    await assertTheme('light')
+    await page.reload()
+    await sessionRow('项目 A').waitFor()
+    await assertTheme('light')
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await selectTheme('system')
+    await assertTheme('dark')
+    await page.emulateMedia({ colorScheme: 'light' })
+    await assertTheme('light')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await assertTheme('light')
+  })
+})
+
 test('chat: same native thread ID is scoped to the selected environment', async () => {
   await loggedIn(async ({ page, sessionRow, reads, commandWrites }) => {
     await sessionRow('项目 A').locator('.thread-row').click()
