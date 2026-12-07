@@ -11,7 +11,7 @@ import { assertStatusTextAlignment } from './status-geometry.mjs'
 import { assertClipboardImageDraft } from './clipboard-images.mjs'
 import { sessionFilter } from './session-filter.mjs'
 const localOnly = process.argv.includes('--local')
-const localSettingsLabel = localOnly ? '设置' : '界面设置'
+const localSettingsLabel = localOnly ? '系统设置' : '界面设置'
 assert.ok(
   localOnly || process.env.CODEX_RC_LEGACY_DIST,
   'Set CODEX_RC_LEGACY_DIST to the archived original workspace build',
@@ -1606,8 +1606,17 @@ try {
   assert.ok(await promptToggle.evaluate((el) => el === document.activeElement))
   // Desktop navigation labels expand without losing the conversation, and the preference is stored.
   const rail = page.getByRole('complementary', { name: '工作台工具' })
-  if (localOnly) await rail.locator('button.rail-logo-toggle').press('Enter')
-  else await rail.getByRole('button', { name: '展开侧栏' }).click()
+  if (localOnly) {
+    const toggle = rail.locator('.rail-footer button.rail-toggle')
+    assert.equal(await rail.locator('button.rail-head').count(), 0)
+    assert.ok(
+      await toggle.evaluate(
+        (node) =>
+          node.getBoundingClientRect().bottom > node.closest('.rail').getBoundingClientRect().bottom - 30,
+      ),
+    )
+    await toggle.press('Enter')
+  } else await rail.getByRole('button', { name: '展开侧栏' }).click()
   assert.equal(await rail.getByRole('button', { name: '操作记录', exact: true }).count(), 0)
   if (localOnly) {
     assert.equal(await rail.locator('.account-trigger').count(), 0)
@@ -1623,7 +1632,7 @@ try {
     assert.ok(
       await rail.evaluate((el, legacy) => {
         const account = el.querySelector('.account-trigger').getBoundingClientRect()
-        const toggle = el.querySelector(legacy ? '.rail-toggle' : 'button.rail-logo-toggle')
+        const toggle = el.querySelector(legacy ? '.rail-toggle' : 'button.rail-toggle')
         const bounds = el.getBoundingClientRect()
         const toggleBounds = toggle.getBoundingClientRect()
         const validPosition = legacy
@@ -1671,7 +1680,7 @@ try {
     .getByRole('button', { name: '待处理会话', exact: true })
     .click()
   await row('Session two').waitFor()
-  await rail.getByRole('button', { name: '会话', exact: true }).click()
+  await rail.getByRole('button', { name: '会话列表', exact: true }).click()
   await row('Session one').waitFor()
 
   // Read-side connection notices automatically clear on a fresh healthy snapshot.
@@ -2127,7 +2136,7 @@ try {
     .click()
   assert.equal(await groupFilterSelect.inputValue(), '')
   await row('Session two').waitFor()
-  await rail.getByRole('button', { name: '会话', exact: true }).click()
+  await rail.getByRole('button', { name: '会话列表', exact: true }).click()
   await waitingFolder.waitFor()
   const folderSearch = await openListSearch()
   await folderSearch.fill(longGroup)
@@ -3903,7 +3912,7 @@ try {
   await railTrigger.click()
   await mobileRail.getByText(localSettingsLabel, { exact: true }).waitFor()
   if (localOnly) {
-    const logo = mobileRail.locator('button.rail-logo-toggle')
+    const logo = mobileRail.locator('button.rail-toggle')
     assert.equal(await logo.evaluate((node) => node === document.activeElement), true)
     await logo.click()
     await mobileRail.waitFor({ state: 'hidden' })
@@ -3919,7 +3928,7 @@ try {
   await mobileRail.waitFor({ state: 'hidden' })
   assert.equal(await railTrigger.evaluate((el) => document.activeElement === el), true)
   await railTrigger.click()
-  await mobileRail.getByRole('button', { name: '会话', exact: true }).click()
+  await mobileRail.getByRole('button', { name: '会话列表', exact: true }).click()
   await mobileRail.waitFor({ state: 'hidden' })
   assert.equal(await page.locator('.list-header .account-trigger').count(), localOnly ? 1 : 0)
   assert.equal(await page.locator('.account-trigger').count(), 1)
@@ -5102,7 +5111,7 @@ async function archivedCentral(auditAccessibility, assertCompactMore, inspectSta
   assert.equal(remoteAttempts, 1)
   needsConfirmation = true
   assert.equal(await identityDialog.count(), 0)
-  await centralPage.getByRole('button', { name: '会话', exact: true }).click()
+  await centralPage.getByRole('button', { name: '会话列表', exact: true }).click()
   await centralPage.getByRole('button', { name: /共享 ID 会话.*west/ }).waitFor()
   await auditAccessibility('central mobile catalog', centralPage)
   await assertCompactMore(centralPage.locator('.central-row-more').first())

@@ -1663,7 +1663,14 @@ try {
     const connections = rail
       .getByRole('navigation', { name: '会话导航', exact: true })
       .getByRole('button', { name: '连接管理', exact: true })
-    const logoToggle = rail.locator('button.rail-logo-toggle')
+    const logoToggle = rail.locator('.rail-footer button.rail-toggle')
+    assert.equal(await rail.locator('button.rail-head').count(), 0)
+    assert.ok(
+      await logoToggle.evaluate(
+        (node) =>
+          node.getBoundingClientRect().bottom > node.closest('.rail').getBoundingClientRect().bottom - 30,
+      ),
+    )
     assert.equal(await logoToggle.getAttribute('aria-expanded'), 'false')
     await logoToggle.press('Enter')
     assert.equal(await logoToggle.getAttribute('aria-expanded'), 'true')
@@ -1706,12 +1713,12 @@ try {
     await legacyHistory.getByRole('button', { name: '关闭操作记录', exact: true }).click()
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'light')
     assert.equal(await page.locator('.sessions').evaluate((node) => node.offsetWidth), 372)
-    const appearance = page.getByRole('dialog', { name: '设置', exact: true })
-    const editAppearance = () => rail.getByRole('button', { name: '设置', exact: true }).click()
+    const appearance = page.getByRole('dialog', { name: '系统设置', exact: true })
+    const editAppearance = () => rail.getByRole('button', { name: '系统设置', exact: true }).click()
     const saveAppearance = () => appearance.getByRole('button', { name: '保存设置', exact: true }).click()
     await editAppearance()
     await appearance.waitFor()
-    const settingsEntry = rail.getByRole('button', { name: '设置', exact: true })
+    const settingsEntry = rail.getByRole('button', { name: '系统设置', exact: true })
     assert.equal(await settingsEntry.getAttribute('aria-expanded'), 'true')
     const railBounds = await rail.boundingBox()
     const panelBounds = await appearance.boundingBox()
@@ -1793,7 +1800,7 @@ try {
     await page.getByRole('button', { name: '展开导航侧栏' }).click()
     const mobileRail = page.getByRole('dialog', { name: '导航侧栏' })
     await assertAccountPlacement(mobileRail, true)
-    const mobileLogo = mobileRail.locator('button.rail-logo-toggle')
+    const mobileLogo = mobileRail.locator('button.rail-toggle')
     assert.equal(await mobileLogo.evaluate((node) => node === document.activeElement), true)
     await mobileLogo.click()
     await mobileRail.waitFor({ state: 'hidden' })
@@ -1809,7 +1816,7 @@ try {
     const mobileConnections = page.getByRole('dialog', { name: '连接管理', exact: true })
     await mobileConnections.getByRole('button', { name: '关闭管理面板' }).click()
     await page.getByRole('button', { name: '展开导航侧栏' }).click()
-    await mobileRail.getByRole('button', { name: '设置', exact: true }).click()
+    await mobileRail.getByRole('button', { name: '系统设置', exact: true }).click()
     await appearance.getByRole('tab', { name: '通知设置', exact: true }).click()
     await appearance.getByText(/尚未配置/).waitFor()
     assert.equal(await appearance.getAttribute('aria-modal'), 'true')
@@ -3036,7 +3043,7 @@ try {
     if (mode === 'central') {
       const adminUsers = rail.getByRole('button', { name: '用户管理', exact: true })
       const adminPanel = page.getByRole('dialog', { name: '用户管理', exact: true })
-      const settingsNav = rail.getByRole('button', { name: '设置', exact: true })
+      const settingsNav = rail.getByRole('button', { name: '系统设置', exact: true })
       await adminUsers.click()
       await adminPanel.waitFor()
       assert.equal(await adminUsers.getAttribute('aria-current'), 'page')

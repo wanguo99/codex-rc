@@ -128,7 +128,19 @@ try {
     await page.goto(origin)
     await page.getByText('尚未登记运行环境', { exact: true }).waitFor()
     if (mobile) await page.getByRole('button', { name: '展开导航侧栏' }).click()
-    await page.getByRole('button', { name: '工单', exact: true }).click()
+    const rail = mobile
+      ? page.getByRole('dialog', { name: '导航侧栏' })
+      : page.getByRole('complementary', { name: '工作台工具' })
+    assert.deepEqual(
+      await rail
+        .getByRole('navigation', { name: '会话导航' })
+        .getByRole('button')
+        .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))),
+      ['会话列表', '连接管理', ...(admin ? ['用户管理'] : []), '工单系统', '系统设置'],
+    )
+    assert.equal(await rail.locator('button.rail-head').count(), 0)
+    assert.equal(await rail.locator('.rail-footer button.rail-toggle').count(), 1)
+    await page.getByRole('button', { name: '工单系统', exact: true }).click()
     const panel = page.getByRole('dialog', { name: '工单中心' })
     await panel.waitFor()
     await panel.getByRole('tab', { name: '我的工单' }).waitFor()

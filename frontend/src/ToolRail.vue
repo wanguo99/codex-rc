@@ -16,11 +16,11 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ toggle: []; action: [RailAction] }>()
 const primary = [
-  { id: 'sessions', label: '会话' },
+  { id: 'sessions', label: '会话列表' },
   { id: 'connections', label: '连接管理' },
   { id: 'users', label: '用户管理' },
-  { id: 'support', label: '工单' },
-  { id: 'settings', label: '设置' },
+  { id: 'support', label: '工单系统' },
+  { id: 'settings', label: '系统设置' },
 ] as const
 function selected(id: (typeof primary)[number]['id']) {
   return id === (props.activePanel ?? 'sessions')
@@ -34,17 +34,10 @@ function selected(id: (typeof primary)[number]['id']) {
     :aria-modal="drawer ? true : undefined"
     :aria-label="drawer ? '导航侧栏' : '工作台工具'"
   >
-    <button
-      type="button"
-      class="rail-head rail-logo-toggle"
-      :aria-expanded="expanded"
-      :aria-label="expanded ? '收起侧栏' : '展开侧栏'"
-      :title="expanded ? '收起侧栏' : '展开侧栏'"
-      @click="emit('toggle')"
-    >
+    <div class="rail-head" aria-label="Codex RC">
       <span class="brandmark" aria-hidden="true">&gt;_</span>
       <strong v-if="expanded" class="rail-brand-name">Codex RC</strong>
-    </button>
+    </div>
     <nav class="rail-primary" aria-label="会话导航">
       <button
         v-for="item in primary.filter(
@@ -153,6 +146,27 @@ function selected(id: (typeof primary)[number]['id']) {
     </nav>
     <p v-if="drawer && restricted" class="rail-notice">测试范围</p>
     <p v-if="drawer && preferenceNotice" class="rail-notice">{{ preferenceNotice }}</p>
+    <div class="rail-footer">
+      <button
+        type="button"
+        class="rail-tool rail-toggle"
+        :aria-expanded="expanded"
+        :aria-label="expanded ? '收起侧栏' : '展开侧栏'"
+        :title="expanded ? '收起侧栏' : '展开侧栏'"
+        @click="emit('toggle')"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="3" />
+          <path d="M9 4v16" />
+          <path
+            :d="expanded ? 'm16 9-3 3 3 3' : 'm13 9 3 3-3 3'"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span v-if="expanded" class="rail-label">收起侧栏</span>
+      </button>
+    </div>
   </aside>
 </template>
 <style scoped>
@@ -180,12 +194,6 @@ function selected(id: (typeof primary)[number]['id']) {
   font-size: 14px;
   font-weight: 650;
   white-space: nowrap;
-}
-.rail-head:hover {
-  background: #ffffff14;
-}
-.rail-head:hover .brandmark {
-  filter: brightness(1.12);
 }
 .rail-drawer .rail-head {
   min-height: 44px;
@@ -225,6 +233,13 @@ function selected(id: (typeof primary)[number]['id']) {
 }
 .tool-rail .rail-spacer {
   min-height: 8px;
+}
+.rail-footer {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  padding-top: 8px;
+  border-top: 1px solid var(--rail-divider, #ffffff1a);
 }
 .rail-notice {
   padding: 0 10px;

@@ -28,7 +28,13 @@ function setBusy(value: boolean) {
 </script>
 
 <template>
-  <WorkspacePanel title="设置" close-label="关闭设置" :mobile="mobile" :busy="busy" @close="emit('close')">
+  <WorkspacePanel
+    title="系统设置"
+    close-label="关闭设置"
+    :mobile="mobile"
+    :busy="busy"
+    @close="emit('close')"
+  >
     <template #tabs>
       <WorkspaceTabs
         label="设置分类"

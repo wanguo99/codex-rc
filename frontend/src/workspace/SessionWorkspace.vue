@@ -201,7 +201,7 @@ function toggleRail() {
 function openRail() {
   mobileRailOpen.value = true
   void nextTick(() =>
-    document.querySelector<HTMLElement>('.rail-drawer .rail-logo-toggle')?.focus({ preventScroll: true }),
+    document.querySelector<HTMLElement>('.rail-drawer .rail-toggle')?.focus({ preventScroll: true }),
   )
 }
 function closeRail(restoreFocus = true) {
