@@ -294,11 +294,11 @@ def install_account_routes(app, repo, auth, config, require, stop_user):
     @app.post("/api/v2/admin/users/{user_id}/temporary-password", response_model=AcceptedResponse)
     async def temporary_password(user_id: str, body: TemporaryPassword, request: Request):
         actor = require(request, admin=True, recent=True)
-        query = "SELECT username,password_hash FROM users WHERE id=? AND enabled=1 AND platform_role='user'"
+        query = "SELECT username,password_hash,platform_role FROM users WHERE id=? AND enabled=1 AND departed_at IS NULL"
         with repo.db() as db:
             row = db.execute(query, (user_id,)).fetchone()
         if row is None:
-            raise HTTPException(404, "仅可重设已启用普通账号的密码。")
+            raise HTTPException(404, "仅可重设已启用账号的密码。")
         async with auth.kdf_slots:
             encoded = await encode_password(
                 row["username"], body.password.get_secret_value(), row["password_hash"]
@@ -307,6 +307,12 @@ def install_account_routes(app, repo, auth, config, require, stop_user):
             repo.require_admin(db, actor)
             if db.execute(query, (user_id,)).fetchone() != row:
                 raise HTTPException(409, "账号状态已变化，请刷新后再试。")
+            if row["platform_role"] == "admin":
+                try:
+                    repo.require_other_ready_admin(db, user_id)
+                except ValueError as exc:
+                    raise HTTPException(409, str(exc)) from None
+                db.execute("DELETE FROM account_tickets WHERE issuer=?", (user_id,))
             replace_password(db, user_id, encoded, temporary=True)
             repo.audit_event(db, actor, "account.password.temporary", "success", user_id)
         await stop_user(user_id)

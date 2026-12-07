@@ -710,6 +710,94 @@ class CentralWebTests(unittest.TestCase):
                 0,
             )
 
+    def test_manage_administrator_accounts_with_ready_admin_protection(self):
+        admin, alice, bob = self.client(), self.client(), self.client()
+        self.login(admin)
+        self.login(alice, "fixture-alice")
+        self.login(bob, "fixture-bob")
+        base = "/api/v2/admin/users/"
+        primary = base + self.admin["id"]
+        peer = base + self.alice["id"]
+        for endpoint, method, body in (
+            (primary, "PATCH", {"enabled": False}),
+            (primary + "/offboard", "POST", {}),
+            (primary + "/temporary-password", "POST", {"password": OTHER}),
+        ):
+            self.assertEqual(admin.request(method, endpoint, json=body, headers=HEADERS).status_code, 409)
+        pending = admin.post(
+            base.rstrip("/"),
+            headers=HEADERS,
+            json={
+                "username": "fixture-pending-admin",
+                "password": OTHER,
+                "platformRole": "admin",
+            },
+        )
+        self.assertEqual(pending.status_code, 201)
+        self.assertEqual(admin.patch(primary, headers=HEADERS, json={"enabled": False}).status_code, 409)
+        self.assertEqual(
+            admin.patch(peer + "/role", headers=HEADERS, json={"platformRole": "admin"}).status_code, 200
+        )
+        self.login(alice, "fixture-alice")
+        proof = alice.post("/api/v2/admin/open-invitations", headers=HEADERS, json={})
+        self.assertEqual(proof.status_code, 201)
+        self.assertEqual(
+            bob.post(peer + "/temporary-password", headers=HEADERS, json={"password": OTHER}).status_code, 403
+        )
+        self.assertEqual(
+            admin.post(peer + "/temporary-password", headers=HEADERS, json={"password": OTHER}).status_code,
+            200,
+        )
+        self.assertEqual(alice.get("/api/v2/admin/users").status_code, 401)
+        self.assertEqual(admin.patch(primary, headers=HEADERS, json={"enabled": False}).status_code, 409)
+        with self.repo.db() as db:
+            self.assertEqual(
+                db.execute(
+                    "SELECT COUNT(*) FROM account_tickets WHERE issuer=?", (self.alice["id"],)
+                ).fetchone()[0],
+                0,
+            )
+        self.login(alice, "fixture-alice", password=OTHER)
+        self.assertTrue(alice.get("/api/v2/auth/session").json()["mustChangePassword"])
+        self.assertEqual(alice.get("/api/v2/admin/users").status_code, 403)
+        response = alice.post(
+            "/api/v2/auth/password",
+            headers=HEADERS,
+            json={
+                "currentPassword": OTHER,
+                "newPassword": OTHER + "-changed",
+                "remember": False,
+            },
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(alice.get("/api/v2/admin/users").status_code, 200)
+        disabled = admin.patch(peer, headers=HEADERS, json={"enabled": False})
+        self.assertEqual(disabled.status_code, 200)
+        self.assertEqual(disabled.json()["platformRole"], "admin")
+        self.assertFalse(disabled.json()["enabled"])
+        self.assertEqual(alice.get("/api/v2/admin/users").status_code, 401)
+        self.assertEqual(admin.patch(peer, headers=HEADERS, json={"enabled": True}).status_code, 200)
+        self.login(alice, "fixture-alice", password=OTHER + "-changed")
+        self.assertEqual(alice.get("/api/v2/admin/users").status_code, 200)
+        removed = admin.post(peer + "/offboard", headers=HEADERS, json={})
+        self.assertEqual(removed.status_code, 200, removed.text)
+        self.assertTrue(removed.json()["departed"])
+        self.assertFalse(removed.json()["enabled"])
+        self.assertEqual(alice.get("/api/v2/admin/users").status_code, 401)
+        self.assertEqual(admin.patch(peer, headers=HEADERS, json={"enabled": True}).status_code, 409)
+        self.assertEqual({t["id"] for t in bob.get("/api/v2/targets").json()["items"]}, {self.target_b})
+        with self.repo.db() as db:
+            self.assertEqual(
+                db.execute("SELECT status FROM targets WHERE id=?", (self.target_a,)).fetchone()[0],
+                "disabled",
+            )
+            self.assertEqual(
+                db.execute(
+                    "SELECT COUNT(*) FROM target_grants WHERE user_id=?", (self.alice["id"],)
+                ).fetchone()[0],
+                0,
+            )
+
     def test_confirm_refreshes_only_current_device_and_preserves_absolute_deadline(self):
         c = self.client()
         self.login(c, "fixture-alice", remember=True)

@@ -68,6 +68,9 @@ try {
     let roleRequests = 0
     let rejectRoleChange = false
     let newAdminCreated = false
+    let newAdminEnabled = true
+    let newAdminDeparted = false
+    let newAdminReset = false
     let departed = false
     let temporaryPassword = false
     let pendingTicket
@@ -548,6 +551,40 @@ try {
       } else if (
         mode === 'central' &&
         secondAccount &&
+        path === api + '/admin/users/new-admin' &&
+        req.method() === 'PATCH'
+      ) {
+        newAdminEnabled = req.postDataJSON().enabled
+        json = {
+          id: 'new-admin',
+          username: 'new-admin-fixture',
+          platformRole: 'admin',
+          enabled: newAdminEnabled,
+          mustChangePassword: true,
+          createdAt: 1,
+        }
+      } else if (
+        mode === 'central' &&
+        secondAccount &&
+        path === api + '/admin/users/new-admin/temporary-password'
+      ) {
+        assert.deepEqual(req.postDataJSON(), { password: 'synthetic-admin-temporary-password' })
+        newAdminReset = true
+        json = { accepted: true }
+      } else if (mode === 'central' && secondAccount && path === api + '/admin/users/new-admin/offboard') {
+        newAdminDeparted = true
+        newAdminEnabled = false
+        json = {
+          id: 'new-admin',
+          username: 'new-admin-fixture',
+          platformRole: 'user',
+          enabled: false,
+          departed: true,
+          createdAt: 1,
+        }
+      } else if (
+        mode === 'central' &&
+        secondAccount &&
         path === api + '/admin/users/new-user/temporary-password'
       ) {
         assert.deepEqual(req.postDataJSON(), { password: 'synthetic-temporary-password' })
@@ -641,8 +678,9 @@ try {
                     {
                       id: 'new-admin',
                       username: 'new-admin-fixture',
-                      platformRole: 'admin',
-                      enabled: true,
+                      platformRole: newAdminDeparted ? 'user' : 'admin',
+                      enabled: newAdminEnabled,
+                      departed: newAdminDeparted,
                       mustChangePassword: true,
                       createdAt: 1,
                     },
@@ -3118,12 +3156,17 @@ try {
       assert.equal(newUserRole, 'user')
       page.once('dialog', (dialog) => dialog.accept())
       await roleSelect.selectOption('admin')
-      await newUserRow.getByRole('button', { name: '重设临时密码' }).waitFor({ state: 'detached' })
+      await roleSelect.locator('option[value="admin"]:checked').waitFor({ state: 'attached' })
       assert.equal(await roleSelect.inputValue(), 'admin')
+      const actionSelect = newUserRow.getByRole('combobox', { name: 'new-fixture 的操作', exact: true })
+      assert.equal(await actionSelect.inputValue(), '')
+      assert.equal(await actionSelect.locator('option[value="recovery"]').isDisabled(), true)
+      assert.equal(await actionSelect.locator('option[value="reset"]').isDisabled(), false)
       page.once('dialog', (dialog) => dialog.accept())
       await roleSelect.selectOption('user')
-      await newUserRow.getByRole('button', { name: '重设临时密码' }).waitFor()
+      await roleSelect.locator('option[value="user"]:checked').waitFor({ state: 'attached' })
       assert.equal(await roleSelect.inputValue(), 'user')
+      assert.equal(await actionSelect.locator('option[value="recovery"]').isDisabled(), false)
       assert.equal(
         await userTable.getByRole('combobox', { name: 'fixture 的权限', exact: true }).isDisabled(),
         true,
@@ -3141,7 +3184,33 @@ try {
       await platform.getByRole('button', { name: '创建用户', exact: true }).click()
       await platform.getByRole('tab', { name: '用户列表' }).click()
       await platform.getByText('new-admin-fixture', { exact: true }).waitFor()
-      await newUserRow.getByRole('button', { name: '重设临时密码', exact: true }).click()
+      const protectedActions = userTable.getByRole('combobox', { name: 'fixture 的操作', exact: true })
+      for (const action of ['toggle', 'delete', 'reset'])
+        assert.equal(await protectedActions.locator('option[value="' + action + '"]').isDisabled(), true)
+      const adminRow = userTable
+        .getByRole('row')
+        .filter({ has: page.getByText('new-admin-fixture', { exact: true }) })
+      const adminActions = adminRow.getByRole('combobox', { name: 'new-admin-fixture 的操作', exact: true })
+      for (const action of ['toggle', 'delete', 'reset'])
+        assert.equal(await adminActions.locator('option[value="' + action + '"]').isDisabled(), false)
+      page.once('dialog', (dialog) => dialog.accept())
+      await adminActions.selectOption('toggle')
+      await adminRow.getByText('已禁用', { exact: true }).waitFor()
+      assert.equal(await adminActions.inputValue(), '')
+      page.once('dialog', (dialog) => dialog.accept())
+      await adminActions.selectOption('toggle')
+      await adminRow.getByText(/已启用/).waitFor()
+      await adminActions.selectOption('reset')
+      await platform.getByLabel('新临时密码', { exact: true }).fill('synthetic-admin-temporary-password')
+      page.once('dialog', (dialog) => dialog.accept())
+      await platform.getByRole('button', { name: '重设密码', exact: true }).click()
+      await platform.getByLabel('新临时密码', { exact: true }).waitFor({ state: 'detached' })
+      assert.equal(newAdminReset, true)
+      page.once('dialog', (dialog) => dialog.accept('new-admin-fixture'))
+      await adminActions.selectOption('delete')
+      await adminRow.getByText('已离职', { exact: true }).waitFor()
+      assert.equal(await adminActions.isDisabled(), true)
+      await actionSelect.selectOption('reset')
       await platform.getByLabel('新临时密码', { exact: true }).fill('synthetic-temporary-password')
       page.once('dialog', (dialog) => dialog.accept())
       await platform.getByRole('button', { name: '重设密码', exact: true }).click()
@@ -3175,12 +3244,12 @@ try {
       await platform.locator('input[readonly]').waitFor({ state: 'hidden' })
       await platform.getByRole('tab', { name: '用户列表' }).click()
       page.once('dialog', (d) => d.accept('wrong'))
-      await platform.getByRole('button', { name: '办理离职' }).click()
+      await actionSelect.selectOption('delete')
       assert.equal(departed, false)
       page.once('dialog', (d) => d.accept('new-fixture'))
-      await platform.getByRole('button', { name: '办理离职' }).click()
-      await platform.getByText(/已离职/).waitFor()
-      assert.equal(await platform.getByRole('button', { name: '启用', exact: true }).count(), 0)
+      await actionSelect.selectOption('delete')
+      await newUserRow.getByText(/已离职/).waitFor()
+      assert.equal(await actionSelect.isDisabled(), true)
       await platform.getByRole('button', { name: '关闭管理面板', exact: true }).click()
       await accountMenu.click()
       await page.getByRole('menuitem', { name: '用户资料', exact: true }).click()

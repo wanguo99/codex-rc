@@ -262,7 +262,7 @@ async function forceTemporaryPassword() {
       password: value,
     })
     startReset(null)
-  })
+  }, user.username === props.name)
 }
 function recovery(user: Schema<'UserView'>) {
   if (window.confirm('为此账号签发 15 分钟有效的恢复码？'))
@@ -308,22 +308,64 @@ async function createUser() {
     createRole.value = 'user'
   })
 }
-function offboard(user: Schema<'UserView'>) {
-  if (!props.canOffboard || user.departed || user.platformRole === 'admin') return
-  if (
-    window.prompt('离职处理将关闭账号、撤销设备与环境授权并移除已保存的目标凭据。输入用户名确认。') !==
-    user.username
-  )
-    return
-  void mutate(() => request(paths.users + '/' + encodeURIComponent(user.id) + '/offboard', {}))
-}
-function canChangeRole(user: Schema<'UserView'>) {
-  if (user.departed || !user.enabled) return false
-  if (user.platformRole === 'user') return !user.mustChangePassword
+function hasOtherReadyAdmin(user: Schema<'UserView'>) {
   return users.value.some(
     (other) =>
       other.id !== user.id && other.enabled && other.platformRole === 'admin' && !other.mustChangePassword,
   )
+}
+function canDisruptAccount(user: Schema<'UserView'>) {
+  return user.platformRole === 'user' || hasOtherReadyAdmin(user)
+}
+function canToggleAccount(user: Schema<'UserView'>) {
+  return !user.departed && (!user.enabled || canDisruptAccount(user))
+}
+function canDeleteAccount(user: Schema<'UserView'>) {
+  return props.canOffboard && !user.departed && canDisruptAccount(user)
+}
+function canResetAccount(user: Schema<'UserView'>) {
+  return props.accountRecovery && user.enabled && !user.departed && canDisruptAccount(user)
+}
+function canIssueRecovery(user: Schema<'UserView'>) {
+  return props.accountTickets && user.enabled && !user.departed && user.platformRole === 'user'
+}
+function offboard(user: Schema<'UserView'>) {
+  if (!canDeleteAccount(user)) return
+  if (
+    window.prompt(
+      '删除账号（办理离职）将永久关闭账号、撤销设备与环境授权并移除已保存的目标凭据，不删除 Codex 会话历史。输入用户名确认。',
+    ) !== user.username
+  )
+    return
+  void mutate(
+    () => request(paths.users + '/' + encodeURIComponent(user.id) + '/offboard', {}),
+    user.username === props.name,
+  )
+}
+function canChangeRole(user: Schema<'UserView'>) {
+  if (user.departed || !user.enabled) return false
+  if (user.platformRole === 'user') return !user.mustChangePassword
+  return hasOtherReadyAdmin(user)
+}
+function selectUserAction(user: Schema<'UserView'>, event: Event) {
+  const select = event.currentTarget as HTMLSelectElement
+  const action = select.value
+  select.value = ''
+  if (locked.value || !props.admin || user.departed) return
+  switch (action) {
+    case 'toggle':
+      if (canToggleAccount(user)) changeUser(user)
+      break
+    case 'delete':
+      if (canDeleteAccount(user)) offboard(user)
+      break
+    case 'recovery':
+      if (canIssueRecovery(user)) recovery(user)
+      break
+    case 'reset':
+      if (canResetAccount(user)) startReset(user)
+      break
+  }
 }
 function changeRole(user: Schema<'UserView'>, event: Event) {
   const select = event.currentTarget as HTMLSelectElement
@@ -352,12 +394,15 @@ function changeRole(user: Schema<'UserView'>, event: Event) {
   )
 }
 function changeUser(user: Schema<'UserView'>) {
-  if (busy.value || !props.admin || user.platformRole === 'admin') return
+  if (busy.value || !props.admin || !canToggleAccount(user)) return
   if (!window.confirm(user.enabled ? '禁用此账号并撤销其登录设备？' : '重新启用此账号？')) return
-  void mutate(() => {
-    if (!props.admin || props.panel !== 'users') return Promise.resolve()
-    return request(paths.users + '/' + encodeURIComponent(user.id), { enabled: !user.enabled }, 'PATCH')
-  })
+  void mutate(
+    () => {
+      if (!props.admin || props.panel !== 'users') return Promise.resolve()
+      return request(paths.users + '/' + encodeURIComponent(user.id), { enabled: !user.enabled }, 'PATCH')
+    },
+    user.enabled && user.username === props.name,
+  )
 }
 function revoke(device: Schema<'DeviceView'>) {
   if (busy.value || !window.confirm('撤销此浏览器设备的访问授权？')) return
@@ -576,41 +621,32 @@ onBeforeUnmount(() => {
                     </select>
                   </td>
                   <td>
-                    <div class="user-row-actions">
-                      <span v-if="user.platformRole === 'admin' || user.departed" class="muted small">—</span>
-                      <button
-                        v-if="user.platformRole !== 'admin' && !user.departed"
-                        class="outline"
-                        :disabled="busy"
-                        @click="changeUser(user)"
-                      >
+                    <select
+                      class="user-role-select user-action-select"
+                      :aria-label="user.username + ' 的操作'"
+                      :value="''"
+                      :disabled="locked || user.departed"
+                      :title="
+                        user.platformRole === 'admin' && !hasOtherReadyAdmin(user)
+                          ? '至少保留一名已完成密码设置的启用管理员'
+                          : undefined
+                      "
+                      @change="selectUserAction(user, $event)"
+                    >
+                      <option value="">操作</option>
+                      <option value="toggle" :disabled="!canToggleAccount(user)">
                         {{ user.enabled ? '禁用' : '启用' }}
-                      </button>
-                      <button
-                        v-if="canOffboard && !user.departed && user.platformRole === 'user'"
-                        class="outline"
-                        :disabled="busy"
-                        @click="offboard(user)"
-                      >
-                        办理离职
-                      </button>
-                      <button
-                        v-if="accountTickets && user.enabled && user.platformRole === 'user'"
-                        class="outline"
-                        :disabled="busy"
-                        @click="recovery(user)"
-                      >
+                      </option>
+                      <option v-if="canOffboard" value="delete" :disabled="!canDeleteAccount(user)">
+                        删除账号（办理离职）
+                      </option>
+                      <option v-if="accountTickets" value="recovery" :disabled="!canIssueRecovery(user)">
                         签发恢复码
-                      </button>
-                      <button
-                        v-if="accountRecovery && user.enabled && user.platformRole === 'user'"
-                        class="outline"
-                        :disabled="busy"
-                        @click="startReset(user)"
-                      >
+                      </option>
+                      <option v-if="accountRecovery" value="reset" :disabled="!canResetAccount(user)">
                         重设临时密码
-                      </button>
-                    </div>
+                      </option>
+                    </select>
                   </td>
                 </tr>
               </tbody>
@@ -806,15 +842,8 @@ onBeforeUnmount(() => {
   padding: 6px 3px;
   font-size: 12px;
 }
-.user-row-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.user-row-actions .outline {
-  padding: 5px 6px;
-  font-size: 11px;
-  max-width: 100%;
+.user-action-select {
+  max-width: 160px;
 }
 @media (max-width: 520px) {
   .user-name-column {

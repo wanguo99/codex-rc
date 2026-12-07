@@ -416,7 +416,7 @@ class AccountTicketTests(CombinedFixture):
                 headers=HEADERS,
                 json={"password": NEW + "3"},
             ).status_code,
-            404,
+            409,
         )
         reset = self.admin.post(endpoint, headers=HEADERS, json={"password": NEW + "3"})
         self.assertEqual(reset.status_code, 200, reset.text)

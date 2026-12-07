@@ -12,19 +12,22 @@ def revoke_devices(db, user):
     db.execute("DELETE FROM web_sessions WHERE user_id=?", (user,))
 
 
-def depart(repo, user, actor):
+def depart(repo, user, actor, *, protected_owner=None):
     with repo.db(write=True) as db:
         repo.require_admin(db, actor)
         row = db.execute("SELECT * FROM users WHERE id=?", (user,)).fetchone()
         if row is None:
             raise KeyError(user)
-        if row["platform_role"] == "admin":
-            raise ValueError("请先由部署者完成平台管理员交接。")
         if row["departed_at"] is not None:
             return repo.user_view(row)
+        if user == protected_owner:
+            raise ValueError("请先由部署者调整本机账号绑定。")
+        if row["platform_role"] == "admin":
+            repo.require_other_ready_admin(db, user)
         now = time()
         db.execute(
-            "UPDATE users SET enabled=0,departed_at=?,password_hash=? WHERE id=?", (now, "!departed", user)
+            "UPDATE users SET enabled=0,departed_at=?,password_hash=?,platform_role='user' WHERE id=?",
+            (now, "!departed", user),
         )
         revoke_devices(db, user)
         db.execute("DELETE FROM account_tickets WHERE issuer=? OR subject=?", (user, user))
@@ -64,12 +67,7 @@ def set_platform_role(repo, user, role, actor, *, protected_owner=None):
         if role == "user":
             if user == protected_owner:
                 raise ValueError("请先由部署者调整本机管理员绑定。")
-            if not db.execute(
-                """SELECT 1 FROM users WHERE id!=? AND enabled=1
-                AND platform_role='admin' AND must_change_password=0 LIMIT 1""",
-                (user,),
-            ).fetchone():
-                raise ValueError("至少保留一名已完成密码设置的启用管理员。")
+            repo.require_other_ready_admin(db, user)
         db.execute("UPDATE users SET platform_role=? WHERE id=?", (role, user))
         revoke_devices(db, user)
         db.execute("DELETE FROM account_tickets WHERE issuer=? OR subject=?", (user, user))

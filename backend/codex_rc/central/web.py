@@ -537,7 +537,12 @@ def create_central_app(
     async def offboard_user(user_id: str, request: Request):
         actor = require(request, admin=True, recent=True)
         try:
-            result = depart(repo, user_id, actor)
+            result = depart(
+                repo,
+                user_id,
+                actor,
+                protected_owner=config.local_target.owner if config.local_target else local_owner_id,
+            )
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
         await connections.stop_user(user_id)

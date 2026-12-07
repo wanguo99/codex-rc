@@ -513,6 +513,15 @@ class CentralRepository:
                 for row in conn.execute("SELECT * FROM users ORDER BY username LIMIT 1000")
             ]
 
+    @staticmethod
+    def require_other_ready_admin(conn, user_id):
+        if not conn.execute(
+            """SELECT 1 FROM users WHERE id!=? AND enabled=1
+            AND platform_role='admin' AND must_change_password=0 LIMIT 1""",
+            (user_id,),
+        ).fetchone():
+            raise ValueError("至少保留一名已完成密码设置的启用管理员。")
+
     def set_enabled(self, ident: str, enabled: bool, actor: CentralIdentity | None = None):
         with self.db(write=True) as conn:
             if actor is not None:
@@ -520,12 +529,12 @@ class CentralRepository:
             row = conn.execute("SELECT * FROM users WHERE id=?", (ident,)).fetchone()
             if not row:
                 raise KeyError(ident)
-            if row["platform_role"] == "admin":
-                raise ValueError("Platform administrator cannot be disabled through this endpoint.")
             if enabled and row["departed_at"] is not None:
                 raise ValueError("离职账号已关闭。")
             if bool(row["enabled"]) == enabled:
                 return self.user_view(row)
+            if not enabled and row["platform_role"] == "admin":
+                self.require_other_ready_admin(conn, ident)
             conn.execute("UPDATE users SET enabled=? WHERE id=?", (int(enabled), ident))
             self.audit_event(conn, actor, "user.enabled" if enabled else "user.disabled", "success", ident)
             if not enabled:
