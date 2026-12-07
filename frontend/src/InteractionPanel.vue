@@ -58,20 +58,34 @@ const approvalPreview = computed(() => {
   const r = approval.value
   if (!r) return ''
   if (r.contextIncomplete) return '审批上下文不完整，不能同意。'
-  const text = [
-    r.command && '命令：' + r.command,
-    r.fileChanges && '文件：' + r.fileChanges,
-    r.grantRoot && '写入范围：' + r.grantRoot,
-    r.networkContext && '网络：' + JSON.stringify(r.networkContext),
-    r.permissions && '权限：' + JSON.stringify(r.permissions),
-    r.cwd && '目录：' + r.cwd,
-    r.reason && '原因：' + r.reason,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-    .replace(/\s+/g, ' ')
-  const chars = Array.from(text)
-  return chars.length > 110 || r.diff ? chars.slice(0, 110).join('') + '… · 展开查看详情' : text
+  let truncated = false
+  const parts: string[] = []
+  let remaining = 440
+  function append(prefix: string, value?: string) {
+    if (!value) return
+    if (remaining <= 0) {
+      truncated = true
+      return
+    }
+    const fragment = (prefix + value.slice(0, remaining)).slice(0, remaining)
+    if (prefix.length + value.length > remaining) truncated = true
+    parts.push(fragment)
+    remaining -= fragment.length
+  }
+  append('命令：', r.command)
+  append('文件：', r.fileChanges)
+  append('写入范围：', r.grantRoot)
+  if (r.networkContext && remaining > 0) append('网络：', JSON.stringify(r.networkContext))
+  else if (r.networkContext) truncated = true
+  if (r.permissions && remaining > 0) append('权限：', JSON.stringify(r.permissions))
+  else if (r.permissions) truncated = true
+  append('目录：', r.cwd)
+  append('原因：', r.reason)
+  // Bound the work before whitespace normalization and Unicode iteration.
+  const chars = Array.from(parts.join(' · ').replace(/\s+/g, ' '))
+  return truncated || chars.length > 110 || r.diff
+    ? chars.slice(0, 110).join('') + '… · 展开查看详情'
+    : chars.join('')
 })
 // A single question may be answered directly with an actual upstream option.
 const quickQuestion = computed(() => {
@@ -93,8 +107,8 @@ const quickQuestion = computed(() => {
 })
 const questionPreview = computed(() => {
   const text = quickQuestion.value?.question ?? ''
-  const chars = Array.from(text)
-  return chars.length > 140 ? chars.slice(0, 140).join('') + '… · 展开查看详情' : text
+  const chars = Array.from(text.slice(0, 560))
+  return text.length > 560 || chars.length > 140 ? chars.slice(0, 140).join('') + '… · 展开查看详情' : text
 })
 function optionIcon(label: string) {
   const normalized = label.trim().toLowerCase()
@@ -326,7 +340,7 @@ defineExpose({ element, expand })
         :id="contentId"
         :class="dock ? 'dialog-body' : 'central-interaction-content'"
       >
-        <slot />
+        <slot v-if="!dock || expanded" />
       </div>
       <footer v-if="dock && expanded" class="dialog-footer">
         <small class="muted">仅手动操作才会提交响应 · 面板内 Esc 关闭</small>

@@ -15,10 +15,18 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ answer: [Answer] }>()
 const collapsed = ref(false)
+const diffOpen = ref(false)
 function defaultChoice() {
   return !props.request.contextIncomplete && props.request.options.includes('accept') ? 'accept' : ''
 }
-const selectedOption = ref(props.draft?.choice ?? defaultChoice())
+const savedChoice = props.draft?.choice
+const selectedOption = ref(
+  savedChoice &&
+    props.request.options.includes(savedChoice) &&
+    !(props.request.contextIncomplete && savedChoice === 'accept')
+    ? savedChoice
+    : defaultChoice(),
+)
 watch(
   selectedOption,
   (choice) => {
@@ -191,9 +199,13 @@ function submitQuestions() {
         <b>待修改文件</b>
         <pre class="request-code">{{ request.fileChanges }}</pre>
       </div>
-      <details v-if="request.diff" class="request-diff">
+      <details
+        v-if="request.diff"
+        class="request-diff"
+        @toggle="diffOpen = ($event.currentTarget as HTMLDetailsElement).open"
+      >
         <summary>查看修改 Diff</summary>
-        <pre class="request-code">{{ request.diff }}</pre>
+        <pre v-if="diffOpen" class="request-code">{{ request.diff }}</pre>
       </details>
       <InteractionOptions
         v-if="request.options.length"

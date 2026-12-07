@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, reactive, ref, watch, markRaw } from 'vue'
 import InteractionPanel from './InteractionPanel.vue'
 import PendingCard from './PendingCard.vue'
 import { ApiError } from './api'
 import { interactionKey, sessionKey, type SessionRef } from './domain/scope'
 import type { Answer, Pending } from './domain/session'
 import { focusPendingAction } from './interactionFocus'
+import { reuseInteractionSnapshot, sameRequestKeys } from './interactionWindows'
 import type {
   PendingDraft,
   RequestScopeStatus,
@@ -36,6 +37,10 @@ type Group = {
   acknowledged: Set<string>
   loading: boolean
   refresh: boolean
+  urgent: boolean
+  mustVerify: boolean
+  lastReadAt: number
+  lastStatus: RequestScopeStatus
 }
 const keyOf = ({ target, epoch, threadId }: SessionRef) => sessionKey(target, epoch, threadId)
 const groups = reactive(new Map<string, Group>())
@@ -43,6 +48,11 @@ const hidden = reactive(new Set<string>())
 const reads = new Map<string, AbortController>()
 const submitting = ref<string | null>(null)
 let stopped = false
+// Environment revisions also advance for unrelated transcript and quota
+// events. Coalesce unchanged-request refreshes; key changes and reconnects
+// still bypass the interval, and submit always performs a fresh verification.
+const BACKGROUND_REFRESH_MS = 3000
+let refreshTimer = 0
 
 const stack = ref<HTMLElement | null>(null)
 type Entry = { group: Group; key: string; request?: Pending }
@@ -144,6 +154,7 @@ function allowed(group: Group, request: Pending) {
   return (
     !submitting.value &&
     !props.busy &&
+    !group.mustVerify &&
     props.status(group.source.scope) === 'ready' &&
     !!group.snapshot?.permitted &&
     !group.snapshot.blocked &&
@@ -169,7 +180,10 @@ async function answer(group: Group, key: string, value: Answer) {
     if (groups.get(groupKey) === group) group.windowErrors.set(key, (error as Error).message)
   } finally {
     submitting.value = null
-    if (groups.get(groupKey) === group) group.refresh = true
+    if (groups.get(groupKey) === group) {
+      group.refresh = true
+      group.urgent = true
+    }
     pump()
   }
 }
@@ -181,32 +195,60 @@ function activeRequests(group: Group) {
   )
 }
 function pump() {
+  clearTimeout(refreshTimer)
+  refreshTimer = 0
   if (stopped || submitting.value) return
+  let next = Infinity
+  const now = Date.now()
   for (const [key, group] of groups) {
     if (reads.size >= 4) break
     if (!group.refresh || reads.has(key) || props.status(group.source.scope) !== 'ready') continue
+    const due = group.urgent ? now : group.lastReadAt + BACKGROUND_REFRESH_MS
+    if (due > now) {
+      next = Math.min(next, due)
+      continue
+    }
     void load(key, group)
   }
+  if (Number.isFinite(next)) refreshTimer = window.setTimeout(pump, Math.max(1, next - Date.now()))
+}
+function updateSnapshot(group: Group, snapshot: RequestWindowSnapshot) {
+  const next = reuseInteractionSnapshot(group.snapshot, snapshot)
+  if (next !== group.snapshot) group.snapshot = markRaw(next)
 }
 async function load(key: string, group: Group) {
   const scope = group.source.scope
   const controller = new AbortController()
   const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)])
   reads.set(key, controller)
+  const startedKeys = [...group.source.keys]
   group.refresh = false
+  group.urgent = false
+  group.lastReadAt = Date.now()
   group.loading = true
   const current = () =>
     !stopped && !signal.aborted && groups.get(key) === group && props.status(scope) === 'ready'
   try {
     const snapshot = await props.read(scope, signal, current)
     if (!current()) return
+    if (!sameRequestKeys(startedKeys, group.source.keys)) {
+      // The result belongs to an earlier pending index; never re-enable a
+      // request from that snapshot. A new read is already queued.
+      group.refresh = true
+      group.urgent = true
+      return
+    }
     group.error = ''
     if (
       !snapshot.complete ||
       (snapshot.needsAttention && !snapshot.pending.length && group.snapshot?.pending.length)
     ) {
       // Keep the last verified requests and drafts through an incomplete view.
-      group.snapshot = { ...snapshot, pending: group.snapshot?.pending ?? snapshot.pending, blocked: true }
+      updateSnapshot(group, {
+        ...snapshot,
+        pending: group.snapshot?.pending ?? snapshot.pending,
+        blocked: true,
+      })
       return
     }
     const actual = new Set(snapshot.pending.map((item) => item.key))
@@ -228,12 +270,13 @@ async function load(key: string, group: Group) {
         if (!group.drafts.has(item.key))
           group.drafts.set(item.key, { values: Object.create(null), candidates: Object.create(null) })
       }
-      group.snapshot = snapshot
+      updateSnapshot(group, snapshot)
+      group.mustVerify = false
     }
   } catch (error) {
     if (controller.signal.aborted || stopped || groups.get(key) !== group) return
     group.error = (error as Error).message
-    if (group.snapshot) group.snapshot = { ...group.snapshot, blocked: true }
+    if (group.snapshot) updateSnapshot(group, { ...group.snapshot, blocked: true })
     if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
       for (const requestKey of group.source.keys) hide(interactionKey(scope, requestKey))
       hide(keyOf(scope))
@@ -249,7 +292,7 @@ async function load(key: string, group: Group) {
 }
 function add(source: RequestSource, automatic: boolean) {
   groups.set(keyOf(source.scope), {
-    source,
+    source: { ...source, keys: [...source.keys] },
     automatic,
     snapshot: null,
     error: '',
@@ -258,6 +301,10 @@ function add(source: RequestSource, automatic: boolean) {
     acknowledged: new Set(),
     loading: false,
     refresh: true,
+    urgent: true,
+    mustVerify: true,
+    lastReadAt: 0,
+    lastStatus: props.status(source.scope),
   })
 }
 function sync() {
@@ -271,17 +318,32 @@ function sync() {
     if (status === 'waiting') {
       reads.get(key)?.abort()
       group.refresh = true
+      group.mustVerify = true
+    } else if (group.lastStatus === 'waiting') {
+      group.refresh = true
+      group.urgent = true
     }
+    group.lastStatus = status
     const source = byKey.get(key)
     if (source) {
-      if (
-        source.revision !== group.source.revision &&
-        (activeRequests(group) ||
-          (!hidden.has(keyOf(source.scope)) && !group.snapshot?.pending.length) ||
-          source.keys.some((key) => !hidden.has(interactionKey(source.scope, key))))
-      )
+      const keysChanged = !sameRequestKeys(source.keys, group.source.keys)
+      const visible =
+        activeRequests(group) ||
+        (!hidden.has(keyOf(source.scope)) && !group.snapshot?.pending.length) ||
+        source.keys.some((requestKey) => !hidden.has(interactionKey(source.scope, requestKey)))
+      if ((keysChanged || source.revision !== group.source.revision) && visible) {
         group.refresh = true
-      group.source = source
+        if (keysChanged) {
+          group.urgent = true
+          group.mustVerify = true
+        }
+      }
+      // Only update presentation fields if they actually changed. Mutating
+      // our own revision marker does not invalidate the rendered cards.
+      group.source.revision = source.revision
+      if (keysChanged) group.source.keys = [...source.keys]
+      if (group.source.title !== source.title) group.source.title = source.title
+      if (group.source.environment !== source.environment) group.source.environment = source.environment
     }
   }
   if (
@@ -312,6 +374,7 @@ function open(source: RequestSource, trigger?: HTMLElement | null) {
   if (group) {
     group.automatic = false
     group.refresh = true
+    group.urgent = true
   } else add(source, false)
   pump()
   focusManual()
@@ -320,6 +383,8 @@ function clear() {
   manualFocus = null
   for (const controller of reads.values()) controller.abort()
   reads.clear()
+  clearTimeout(refreshTimer)
+  refreshTimer = 0
   origins.clear()
   groups.clear()
   hidden.clear()
@@ -328,18 +393,26 @@ function clear() {
 const overlayStyle = ref<Record<string, string>>()
 let observer: ResizeObserver | undefined
 let observedEditor: HTMLElement | null = null
+let observedComposer: HTMLElement | null = null
 let frame = 0
 let timer = 0
 function updateBounds() {
   if (!stack.value) return
   const editor =
-    [
-      ...document.querySelectorAll<HTMLElement>('.composer .composer-input, .catalog-chat .composer-input'),
-    ].find((element) => element.getClientRects().length) ?? null
+    observedEditor?.isConnected && observedEditor.getClientRects().length
+      ? observedEditor
+      : ([
+          ...document.querySelectorAll<HTMLElement>(
+            '.composer .composer-input, .catalog-chat .composer-input',
+          ),
+        ].find((element) => element.getClientRects().length) ?? null)
   if (observedEditor !== editor) {
     if (observedEditor) observer?.unobserve(observedEditor)
+    if (observedComposer) observer?.unobserve(observedComposer)
     observedEditor = editor
+    observedComposer = editor?.closest<HTMLElement>('.composer, .catalog-chat') ?? null
     if (editor) observer?.observe(editor)
+    if (observedComposer && observedComposer !== editor) observer?.observe(observedComposer)
   }
   const vp = window.visualViewport
   const visual = vp && Math.abs(vp.scale - 1) < 0.01 ? vp : null
@@ -356,10 +429,11 @@ function updateBounds() {
     '--interaction-left': Math.round(start + (end - start - width) / 2) + 'px',
     '--interaction-width': Math.floor(width) + 'px',
   }
-  if (JSON.stringify(next) !== JSON.stringify(overlayStyle.value)) overlayStyle.value = next
+  if (!overlayStyle.value || Object.entries(next).some(([key, value]) => overlayStyle.value?.[key] !== value))
+    overlayStyle.value = next
 }
 function scheduleBounds() {
-  if (frame) return
+  if (frame || !windows.value.length) return
   frame = requestAnimationFrame(() => {
     frame = 0
     updateBounds()
@@ -382,13 +456,15 @@ onMounted(() => {
   document.addEventListener('focusin', scheduleBounds)
   document.addEventListener('visibilitychange', sync)
   window.addEventListener('resize', scheduleBounds)
-  window.addEventListener('scroll', scheduleBounds, true)
+  // Transcript and dialog scrolling cannot move the fixed composer. Only
+  // observe viewport scrolling and actual layout/size changes.
+  window.addEventListener('scroll', scheduleBounds, { passive: true })
   window.visualViewport?.addEventListener('resize', scheduleBounds)
   window.visualViewport?.addEventListener('scroll', scheduleBounds)
   timer = window.setInterval(() => {
     for (const group of groups.values()) if (activeRequests(group) || !group.snapshot) group.refresh = true
     sync()
-  }, 3000)
+  }, BACKGROUND_REFRESH_MS)
   sync()
   scheduleBounds()
 })
@@ -402,7 +478,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('focusin', scheduleBounds)
   document.removeEventListener('visibilitychange', sync)
   window.removeEventListener('resize', scheduleBounds)
-  window.removeEventListener('scroll', scheduleBounds, true)
+  window.removeEventListener('scroll', scheduleBounds)
   window.visualViewport?.removeEventListener('resize', scheduleBounds)
   window.visualViewport?.removeEventListener('scroll', scheduleBounds)
 })

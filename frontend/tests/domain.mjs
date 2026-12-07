@@ -3,6 +3,7 @@ import test from 'node:test'
 import { scopeKey, sessionKey, interactionKey, identityKey, currentScope } from '../src/domain/scope.ts'
 import { availability } from '../src/domain/capabilities.ts'
 import { operationBlocked } from '../src/domain/operation.ts'
+import { reuseInteractionSnapshot, sameRequestKeys } from '../src/interactionWindows.ts'
 import { useSessionFilters } from '../src/sessionFilters.ts'
 import { applyScopedManualOrder } from '../src/domain/manualOrder.ts'
 import { quotaPercentSummary, quotaResetSummary } from '../src/domain/usage.ts'
@@ -278,4 +279,36 @@ test('manual order permutes only the slots of the same target, epoch and priorit
     ['pending', 'west-pin', 'east-b', 'west-a', 'east-a', 'east-old', 'west-b'],
   )
   assert.equal(rows[2].id, 'east-a')
+})
+
+test('unchanged interaction snapshots keep card identity but never reuse changed approval fields', () => {
+  const request = {
+    key: 'fixture',
+    method: 'item/commandExecution/requestApproval',
+    title: 'Fixture',
+    reason: '',
+    submitted: false,
+    options: ['accept', 'decline'],
+    command: 'echo fixture',
+    diff: 'x'.repeat(80000),
+  }
+  const first = {
+    pending: [request],
+    needsAttention: true,
+    permitted: true,
+    messagePermitted: true,
+    complete: true,
+    blocked: false,
+  }
+  const identical = structuredClone(first)
+  assert.equal(reuseInteractionSnapshot(first, identical), first)
+  const changed = structuredClone(first)
+  changed.pending[0].contextIncomplete = true
+  assert.notEqual(reuseInteractionSnapshot(first, changed).pending[0], request)
+  const blocked = reuseInteractionSnapshot(first, { ...identical, blocked: true })
+  assert.notEqual(blocked, first)
+  assert.equal(blocked.pending[0], request)
+  assert.equal(blocked.blocked, true)
+  assert.equal(sameRequestKeys(['a', 'b'], ['a', 'b']), true)
+  assert.equal(sameRequestKeys(['a', 'b'], ['a', 'c']), false)
 })

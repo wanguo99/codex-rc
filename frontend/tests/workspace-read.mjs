@@ -2358,6 +2358,22 @@ try {
     const accept = banner.getByRole('button', { name: '同意本次', exact: true })
     await accept.waitFor()
     assert.equal(await activeEditor.evaluate((node) => node === document.activeElement), true)
+    assert.equal(
+      await banner.locator('.request-card').count(),
+      0,
+      'Collapsed banners must not mount approval forms',
+    )
+    const detailReads = () => reads.filter((path) => path.endsWith('/interactions')).length
+    const beforeBurst = detailReads()
+    // Simulate unrelated transcript revisions while the same request remains pending.
+    for (let i = 0; i < 12; i++) {
+      if (mode === 'central') versions.west.revision++
+      else state.revision++
+      publish()
+      await page.waitForTimeout(100)
+    }
+    await page.waitForTimeout(350)
+    assert.ok(detailReads() - beforeBurst <= 2, 'Revision burst must not repeatedly reload the same approval')
     await banner
       .locator('.interaction-banner-main')
       .getByText(/项目 B/)
