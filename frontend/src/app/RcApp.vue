@@ -2,7 +2,6 @@
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { DeploymentMode, SessionLink } from '../domain/scope'
 import { identityKey } from '../domain/scope'
-import { LocalAdapter } from '../adapters/local'
 import { CentralAdapter } from '../adapters/central'
 import type { AuthState, WorkspaceAdapter } from '../adapters/ports'
 import AccountTicketForm from './AccountTicketForm.vue'
@@ -14,7 +13,6 @@ import { useLogout } from '../useLogout'
 import PasswordChangeForm from '../PasswordChangeForm.vue'
 import AccountMenu from '../AccountMenu.vue'
 import AccountProfile from '../AccountProfile.vue'
-import DevicesPanel from '../DevicesPanel.vue'
 import SessionWorkspace from '../workspace/SessionWorkspace.vue'
 import { clearOpenSession } from '../workspace/openSessionHistory'
 import { usePromptLibrary } from '../promptLibrary'
@@ -23,12 +21,12 @@ import type { CentralPanel } from './CentralTools.vue'
 import { AUTH_EXPIRED, resetReadConnection } from '../api'
 import { isolatedAccountTab } from '../tabSessions'
 
-const props = defineProps<{ mode: DeploymentMode; combined?: boolean; sharedLogin?: boolean }>()
-const adapter: WorkspaceAdapter = props.mode === 'local' ? new LocalAdapter() : new CentralAdapter()
+const props = defineProps<{ combined?: boolean; sharedLogin?: boolean }>()
+// The Local entry is separate; this shell is exclusively the Central workspace.
+const adapter: WorkspaceAdapter = new CentralAdapter()
 const auth = ref<AuthState | null>(null)
 const switchMode = computed<DeploymentMode | undefined>(() => {
   if (!props.combined || isolatedAccountTab) return
-  if (props.mode === 'local') return 'central'
   if (!props.sharedLogin || auth.value?.canUseLocal) return 'local'
 })
 const busy = ref(false)
@@ -39,8 +37,7 @@ const remember = ref(true)
 const ticketForm = ref<AccountSeed | null>(null)
 const ticketFormVersion = ref(0)
 const ticketAccepted = ref(false)
-const pairing = ref(false)
-const accountPanel = ref<'profile' | 'password' | 'devices' | 'recovery' | null>(null)
+const accountPanel = ref<'profile' | 'password' | 'recovery' | null>(null)
 const centralPanel = ref<CentralPanel | 'support' | null>(null)
 const centralToolsLocked = ref(false)
 const CentralTools = defineAsyncComponent(() => import('./CentralTools.vue'))
@@ -59,16 +56,7 @@ watch(
   },
   { immediate: true },
 )
-const accountAuth = computed(() => {
-  switch (auth.value?.method) {
-    case 'ssh':
-      return 'SSH 私有通道'
-    case 'token':
-      return '访问口令 / 设备认证'
-    default:
-      return '用户名 / 密码'
-  }
-})
+const accountAuth = '用户名 / 密码'
 const canDevices = computed(() => !!account.value?.canDevices)
 const canChangePassword = computed(() => auth.value?.method === 'password' && !!account.value?.canDevices)
 const promptScope = computed(() =>
@@ -104,7 +92,7 @@ async function login(event?: SubmitEvent) {
   const form = event?.currentTarget
   // Password managers and browser form restoration can change live DOM fields
   // without dispatching input events. Submit the displayed values, never stale refs.
-  if (!(form instanceof HTMLFormElement) && auth.value?.method !== 'ssh') return
+  if (!(form instanceof HTMLFormElement)) return
   const fields = form instanceof HTMLFormElement ? new FormData(form) : null
   const name = String(fields?.get('username') ?? '').trim()
   const value = String(fields?.get('password') ?? '')
@@ -113,13 +101,11 @@ async function login(event?: SubmitEvent) {
   const secretField = form instanceof HTMLFormElement ? form.elements.namedItem('password') : null
   if (secretField instanceof HTMLInputElement) secretField.value = ''
   await runAuth(async () => {
-    if (pairing.value && adapter.pair) await adapter.pair(value, remember.value)
-    else
-      await adapter.login({
-        username: name,
-        password: value,
-        remember: auth.value?.rememberDays !== 0 && remember.value,
-      })
+    await adapter.login({
+      username: name,
+      password: value,
+      remember: auth.value?.rememberDays !== 0 && remember.value,
+    })
     if (!lifetime.signal.aborted) await readIdentity()
   })
 }
@@ -133,10 +119,6 @@ function acceptedTicket(name: string) {
   username.value = name
   ticketAccepted.value = true
   ticketForm.value = null
-}
-function togglePairing() {
-  pairing.value = !pairing.value
-  password.value = ''
 }
 function closeAccount() {
   accountPanel.value = null
@@ -156,7 +138,7 @@ function toggleConnections() {
   else centralPanel.value = 'targets'
 }
 function toggleUsers() {
-  if (props.mode !== 'central' || !account.value?.platformAdmin || centralToolsLocked.value) return
+  if (!account.value?.platformAdmin || centralToolsLocked.value) return
   if (centralPanel.value === 'users') closeCentralTools()
   else {
     closeAccount()
@@ -164,7 +146,7 @@ function toggleUsers() {
   }
 }
 function toggleSupport() {
-  if (props.mode !== 'central' || !auth.value?.supportTickets || centralToolsLocked.value) return
+  if (!auth.value?.supportTickets || centralToolsLocked.value) return
   if (centralPanel.value === 'support') closeCentralTools()
   else {
     closeAccount()
@@ -179,10 +161,8 @@ function openProfile() {
 }
 function openDevices() {
   if (!canDevices.value || centralToolsLocked.value || workspace.value?.closeSettings(false) === false) return
-  if (props.mode === 'central') {
-    closeAccount()
-    centralPanel.value = 'devices'
-  } else accountPanel.value = 'devices'
+  closeAccount()
+  centralPanel.value = 'devices'
 }
 function viewEnvironment(target: string) {
   closeCentralTools()
@@ -190,7 +170,6 @@ function viewEnvironment(target: string) {
 }
 function notificationLink(target: unknown, thread: unknown): SessionLink | null {
   const threadId = typeof thread === 'string' && thread.length > 0 && thread.length <= 128 ? thread : null
-  if (props.mode === 'local') return target == null && threadId ? { target: 'local', threadId } : null
   return typeof target === 'string' && target.length > 0 && target.length <= 128 ? { target, threadId } : null
 }
 function notificationMessage(event: MessageEvent) {
@@ -205,7 +184,7 @@ watch([workspace, notification], ([pane, link]) => {
 })
 async function verifyCentral(signal: AbortSignal) {
   const expected = workspaceKey.value
-  if (props.mode !== 'central' || !expected) return false
+  if (!expected) return false
   const state = await adapter.identity(signal)
   if (signal.aborted || workspaceKey.value !== expected) return false
   if (!state.identity || state.mustChangePassword || identityKey(state.identity) !== expected) {
@@ -225,7 +204,7 @@ const {
   check,
   acceptNewIdentity,
 } = useLogout(
-  props.mode,
+  'central',
   !!props.sharedLogin,
   () => {
     clearOpenSession()
@@ -267,7 +246,7 @@ function expired() {
 // page. Handle that navigation as well as a fresh page load, without retaining
 // the bearer code in browser history.
 function openInvitationFromHash() {
-  if (props.mode !== 'central' || !auth.value) return
+  if (!auth.value) return
   const hash = new URLSearchParams(location.hash.slice(1))
   if (hash.get('account') !== 'invite') return
   const inviteName = hash.get('username') ?? ''
@@ -288,9 +267,8 @@ onMounted(async () => {
   const hash = new URLSearchParams(location.hash.slice(1))
   const inviteName = hash.get('username') ?? ''
   const inviteCode = hash.get('code') ?? ''
-  const inviteLink = props.mode === 'central' && hash.get('account') === 'invite'
-  const registrationRequested =
-    props.mode === 'central' && new URLSearchParams(location.search).get('register') === '1'
+  const inviteLink = hash.get('account') === 'invite'
+  const registrationRequested = new URLSearchParams(location.search).get('register') === '1'
   if (inviteLink) history.replaceState(history.state, '', location.pathname + location.search)
   const link = notificationLink(hash.get('target'), hash.get('thread'))
   if (link && !inviteLink) {
@@ -319,7 +297,6 @@ onMounted(async () => {
     history.replaceState(history.state, '', url)
     openTicket({ flow: 'register' })
   }
-  if (auth.value?.method === 'ssh' && !auth.value.authenticated) await login()
 })
 onBeforeUnmount(() => {
   lifetime.abort()
@@ -348,12 +325,12 @@ onBeforeUnmount(() => {
     :delete-threads="auth.deleteThreads"
     :prompt-library="auth.promptLibraryAccess ? promptLibrary : undefined"
     @expired="expired"
-    :can-devices="mode === 'local' && canDevices"
-    :can-manage-connections="mode === 'central'"
-    :can-manage-users="mode === 'central' && !!account?.platformAdmin"
+    :can-devices="false"
+    :can-manage-connections="true"
+    :can-manage-users="!!account?.platformAdmin"
     :users-open="centralPanel === 'users'"
     :support-open="centralPanel === 'support'"
-    :can-support="mode === 'central' && !!auth.supportTickets"
+    :can-support="!!auth.supportTickets"
     :connections-open="!!centralPanel"
     :connections-locked="centralToolsLocked"
     :shell-modal="!!accountPanel"
@@ -387,7 +364,7 @@ onBeforeUnmount(() => {
         @locked="centralToolsLocked = $event"
       />
       <CentralTools
-        v-else-if="mode === 'central' && auth?.identity && account && centralPanel !== 'support'"
+        v-else-if="auth?.identity && account && centralPanel !== 'support'"
         :panel="centralPanel"
         :mobile="mobile"
         :device-id="auth.identity.deviceId"
@@ -448,43 +425,30 @@ onBeforeUnmount(() => {
         @accepted="acceptedTicket"
       />
       <form v-else-if="auth && !auth.authenticated" method="post" @submit.prevent="login">
-        <template v-if="auth.method !== 'ssh'">
-          <label v-if="auth.method === 'password'"
-            >用户名<input
-              v-model="username"
-              name="username"
-              autocomplete="username"
-              autocapitalize="none"
-              :spellcheck="false"
-              maxlength="40"
-              required
-          /></label>
-          <label>
-            {{ auth.method === 'password' ? '密码' : pairing ? '一次性配对码' : '访问口令' }}
-            <input
-              v-model="password"
-              name="password"
-              type="password"
-              autocomplete="current-password"
-              required
-            />
-          </label>
-          <RememberLogin v-model="remember" :days="auth.rememberDays" />
-        </template>
-        <button class="primary" :disabled="busy">
-          {{ auth.method === 'ssh' ? '验证 SSH 通道' : '登录' }}
-        </button>
+        <label
+          >用户名<input
+            v-model="username"
+            name="username"
+            autocomplete="username"
+            autocapitalize="none"
+            :spellcheck="false"
+            maxlength="40"
+            required
+        /></label>
+        <label>
+          密码
+          <input
+            v-model="password"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            required
+          />
+        </label>
+        <RememberLogin v-model="remember" :days="auth.rememberDays" />
+        <button class="primary" :disabled="busy">登录</button>
       </form>
       <button v-else class="outline" :disabled="busy" @click="loadIdentity">重新读取登录状态</button>
-      <button
-        v-if="auth?.method === 'token' && !auth.authenticated && adapter.pair"
-        type="button"
-        class="outline"
-        :disabled="busy"
-        @click="togglePairing"
-      >
-        {{ pairing ? '使用访问口令' : '使用设备配对码' }}
-      </button>
       <a
         v-if="auth?.publicRegistration && !auth.authenticated && !ticketForm"
         class="outline registration-link"
@@ -510,7 +474,7 @@ onBeforeUnmount(() => {
     :role-label="account.roleLabel"
     :workspace="account.workspace"
     :auth-label="accountAuth"
-    :mode-label="mode === 'local' ? '本机直连' : '中心服务'"
+    mode-label="中心服务"
     :can-change-password="canChangePassword"
     :can-devices="canDevices"
     :can-recover="auth?.accountRecovery"
@@ -567,14 +531,6 @@ onBeforeUnmount(() => {
       </div>
     </section>
   </div>
-  <DevicesPanel
-    v-if="mode === 'local' && accountPanel === 'devices' && canDevices"
-    :ssh-only="auth?.method === 'ssh'"
-    :pairing-enabled="auth?.method === 'token'"
-    :password-mode="auth?.method === 'password'"
-    @change-password="accountPanel = 'password'"
-    @close="closeAccount"
-  />
 </template>
 
 <style scoped>

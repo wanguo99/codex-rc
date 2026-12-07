@@ -107,6 +107,6 @@ export async function start() {
     createApp(LocalWorkspace, { combined, sharedLogin }).mount('#app')
   } else {
     const { default: RcApp } = await import('./app/RcApp.vue')
-    createApp(RcApp, { mode, combined, sharedLogin }).mount('#app')
+    createApp(RcApp, { combined, sharedLogin }).mount('#app')
   }
 }

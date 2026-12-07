@@ -33,7 +33,7 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 | 默认 HTTPS 地址 | `https://127.0.0.1:6201` | `https://127.0.0.1:6202` |
 | 账号 | 本机 Web 账号 | 独立 Web 用户与独立 SSH 身份 |
 
-多设备场景推荐 Central；单机且不需要 SSH 接入时可选择 Local。旧 combined 模式仍保留迁移与兼容用途。默认不需要以 root 运行 RC。
+**后续架构方向：仅保留 Central。** 单机可通过获授权的 Central 本机目标管理同一用户的共享后台，无需 sudo 或额外的 RC 客户端。表中的独立 Local、combined 是当前候选源码的迁移期兼容能力，尚未移除；新安装建议使用 Central。详见 [Central-only 重构计划](docs/maintenance-refactor-plan.md)。
 
 ## 工作原理
 
