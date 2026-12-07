@@ -23,6 +23,7 @@ const props = defineProps<{
   deviceId: string
   identity: IdentityContext
   identityCurrent: (identity: IdentityContext, signal?: AbortSignal) => boolean
+  identityWriteReady: (identity: IdentityContext, signal?: AbortSignal) => boolean
   name: string
   admin: boolean
   accountTickets: boolean
@@ -193,9 +194,10 @@ async function mutate(work: () => Promise<unknown>, revokeCurrent = false) {
   error.value = ''
   try {
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
-    if (!(await props.verify(signal)) || signal.aborted) return
+    const identity = props.identity
+    if (!props.identityWriteReady(identity, signal)) throw new Error('连接状态待核对，请恢复后重新操作。')
     await work()
-    if (lifetime.signal.aborted) return
+    if (!props.identityCurrent(identity, lifetime.signal)) return
     if (revokeCurrent) emit('expired')
     else await refresh()
   } catch (e) {

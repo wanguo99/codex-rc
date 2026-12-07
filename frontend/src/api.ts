@@ -23,6 +23,10 @@ export class ApiError extends Error {
 
 let scopeGeneration = 0
 let centralDevice: string | null = null
+let mutationReady: (() => boolean) | null = null
+export function bindMutationReadiness(handler: typeof mutationReady) {
+  mutationReady = handler
+}
 let confirmRecent: ((path: string, method: string) => Promise<boolean>) | null = null
 export function bindRecentConfirmation(handler: typeof confirmRecent) {
   confirmRecent = handler
@@ -114,6 +118,8 @@ export async function request<T>(
   let result: Record<string, unknown>
   async function attempt(): Promise<{ response: Response; result: Record<string, unknown> }> {
     if (started !== scopeGeneration) throw new ApiError('登录会话已变化。', 409)
+    if (!readOnly && !publicRequest && path !== '/api/v2/auth/password' && mutationReady && !mutationReady())
+      throw new ApiError('连接状态待核对，请恢复后重新操作。', 403, undefined, false, 'WEB_SCOPE_NOT_READY')
     if (signal?.aborted && readOnly) throw signal.reason ?? new DOMException('Read cancelled', 'AbortError')
     const controller = readOnly ? new AbortController() : undefined
     const abort = () => controller?.abort(signal?.reason)

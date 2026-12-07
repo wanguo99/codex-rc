@@ -8,7 +8,7 @@ import '../../src/style.css'
 import '../../src/theme.css'
 import '../../src/workspace-ui.css'
 import { createSessionCoordinator } from '../../src/auth/sessionCoordinator'
-import { bindCentralDevice } from '../../src/api'
+import { ApiError, bindCentralDevice, bindMutationReadiness, request } from '../../src/api'
 
 const adapter = new CentralAdapter()
 const auth = createSessionCoordinator(adapter, bindCentralDevice)
@@ -18,7 +18,8 @@ const sources = ref<RequestSource[]>([])
 const source = { scope, title: 'fixture', keys: ['request'], revision: 1 }
 const selected = ref<SessionRef | null>(null)
 const archived = ref(false)
-const verified = (signal: AbortSignal) => auth.verify(identity, signal)
+const writeReady = (signal?: AbortSignal) => auth.canWrite(identity, signal)
+bindMutationReadiness(writeReady)
 createApp({
   setup() {
     const commands = useCommands(
@@ -26,7 +27,7 @@ createApp({
       identity,
       selected,
       archived,
-      verified,
+      writeReady,
       (signal) => auth.isCurrent(identity, signal),
       () => {},
       () => {},
@@ -53,5 +54,14 @@ Object.assign(window, {
   fixture: {
     start: () => (sources.value = [source]),
     finish: () => (sources.value = []),
+    degrade: auth.degrade,
+    async blockedWrite() {
+      try {
+        await request('/api/v2/prompts', { revision: 0, items: [] }, 'PUT')
+        throw new Error('Unexpected write')
+      } catch (error) {
+        return error instanceof ApiError ? error.code : null
+      }
+    },
   },
 })

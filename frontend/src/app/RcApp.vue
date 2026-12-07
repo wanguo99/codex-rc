@@ -18,7 +18,7 @@ import { clearOpenSession } from '../workspace/openSessionHistory'
 import { usePromptLibrary } from '../promptLibrary'
 import { useDialogFocus } from '../dialogFocus'
 import type { CentralPanel } from './CentralTools.vue'
-import { AUTH_EXPIRED, bindCentralDevice, resetReadConnection } from '../api'
+import { AUTH_EXPIRED, bindCentralDevice, bindMutationReadiness, resetReadConnection } from '../api'
 import { isolatedAccountTab } from '../tabSessions'
 import { createSessionCoordinator } from '../auth/sessionCoordinator'
 
@@ -26,6 +26,7 @@ import { createSessionCoordinator } from '../auth/sessionCoordinator'
 const adapter: WorkspaceAdapter = new CentralAdapter()
 const authSession = createSessionCoordinator(adapter, bindCentralDevice, clearScope)
 const auth = authSession.state
+bindMutationReadiness(() => !!auth.value?.identity && authSession.canWrite(auth.value.identity))
 const busy = ref(false)
 const error = ref('')
 const username = ref('')
@@ -281,6 +282,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   lifetime.abort()
   authSession.dispose()
+  bindMutationReadiness(null)
   window.removeEventListener(AUTH_EXPIRED, expired)
   window.removeEventListener('hashchange', openInvitationFromHash)
   navigator.serviceWorker?.removeEventListener('message', notificationMessage)
@@ -304,6 +306,7 @@ onBeforeUnmount(() => {
     :adapter="adapter"
     :verify-identity="authSession.verify"
     :identity-current="authSession.isCurrent"
+    :identity-write-ready="authSession.canWrite"
     :revalidate-recovery="authSession.revalidateRecovery"
     @degraded="authSession.degrade"
     :manage-threads="auth.manageThreads"
@@ -353,6 +356,7 @@ onBeforeUnmount(() => {
         :device-id="auth.identity.deviceId"
         :identity="auth.identity"
         :identity-current="authSession.isCurrent"
+        :identity-write-ready="authSession.canWrite"
         :name="account.name"
         :admin="!!account.platformAdmin"
         :account-tickets="!!auth.accountTickets"

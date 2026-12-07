@@ -11,7 +11,7 @@ const server = await createServer({
 await server.listen()
 const browser = await launchFixtureBrowser()
 try {
-  for (const outcome of ['confirmed', 'awaiting_confirmation', 'unknown', 'changed']) {
+  for (const outcome of ['confirmed', 'awaiting_confirmation', 'unknown', 'changed', 'degraded']) {
     const page = await browser.newPage({ viewport: { width: 390, height: 720 } })
     const pending = {
       key: 'request',
@@ -32,6 +32,8 @@ try {
     const requests = []
     let operation = null
     let changed = false
+    let submitting = false
+    let degraded = false
     let stageStart = 0
     let postAt = 0
     const delay = 120
@@ -61,7 +63,11 @@ try {
         }
       else if (path.endsWith('/operations')) json = { items: operation ? [operation] : [] }
       else if (/\/operations\/[^/]+$/.test(path)) json = operation
-      else if (path.endsWith('/interactions'))
+      else if (path.endsWith('/interactions')) {
+        if (outcome === 'degraded' && submitting && !degraded) {
+          degraded = true
+          await page.evaluate(() => window.fixture.degrade())
+        }
         json = {
           ...scope,
           attached: true,
@@ -69,8 +75,8 @@ try {
           pendingUncertain: false,
           pending: [{ ...pending, command: changed ? 'changed context' : pending.command }],
         }
-      else if (path.endsWith('/responses')) {
-        assert.notEqual(outcome, 'changed', 'Changed complete approval context must not be sent')
+      } else if (path.endsWith('/responses')) {
+        assert.ok(!['changed', 'degraded'].includes(outcome), 'Changed or degraded context must not be sent')
         assert.equal(operation, null, 'Never send duplicate response')
         const body = route.request().postDataJSON()
         assert.equal(body.choice, 'accept')
@@ -125,8 +131,9 @@ try {
     const start = (suffix) => requests.find((item) => item.path.endsWith(suffix))?.at
     assert.ok(start('/operations') < start('/control'))
     assert.ok(start('/targets') < start('/control'))
-    assert.ok(start('/auth/session') >= start('/control'))
+    assert.equal(start('/auth/session'), undefined, 'Ordinary approval reads must not poll identity')
     if (outcome === 'changed') changed = true
+    submitting = true
     requests.length = 0
     stageStart = performance.now()
     await accept.click()
@@ -179,11 +186,17 @@ try {
     } else {
       await page.getByText('请求已处理或内容已变化，请重新核对。', { exact: true }).waitFor()
       assert.equal(operation, null)
+      if (outcome === 'degraded') {
+        assert.equal(degraded, true)
+        assert.equal(await page.evaluate(() => window.fixture.blockedWrite()), 'WEB_SCOPE_NOT_READY')
+        assert.ok(!requests.some((item) => item.path.endsWith('/prompts')))
+      }
     }
+    assert.ok(!requests.some((item) => item.path.endsWith('/auth/session')))
     await page.close()
   }
   console.log(
-    'PASS atomic approval presentation, parallel preflight, confirmed closure, pending and unknown safety, context mismatch: ' +
+    'PASS atomic approval presentation, parallel preflight, confirmed closure, pending and unknown safety, context mismatch and degradation: ' +
       engine,
   )
 } finally {

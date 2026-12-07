@@ -97,6 +97,7 @@ const props = defineProps<{
   identity: IdentityContext
   verifyIdentity: (identity: IdentityContext, signal: AbortSignal) => Promise<boolean>
   identityCurrent: (identity: IdentityContext, signal?: AbortSignal) => boolean
+  identityWriteReady: (identity: IdentityContext, signal?: AbortSignal) => boolean
   revalidateRecovery: (identity: IdentityContext, signal: AbortSignal) => Promise<boolean>
   manageThreads: boolean
   deleteThreads: boolean
@@ -343,10 +344,9 @@ const prefs = useScopedPreferences({
     return snapshot
   },
   async writePreferences(current, data) {
-    if (!(await verified(AbortSignal.timeout(12000))) || !currentRowScope(current))
-      throw new Error('身份或连接已变化。')
+    if (!writeReady() || !currentRowScope(current)) throw new Error('身份或连接已变化。')
     const result = await props.adapter.writePreferences(current, data)
-    if (!(await verified(AbortSignal.timeout(12000)))) throw new Error('身份已变化，请重新登录。')
+    if (!identityCurrent() || !currentRowScope(current)) throw new Error('身份或连接已变化。')
     return result
   },
 })
@@ -428,7 +428,7 @@ const commands = useCommands(
   props.identity,
   selected,
   archived,
-  verified,
+  writeReady,
   identityCurrent,
   schedule,
   (record, subject) => {
@@ -652,10 +652,10 @@ async function loadOperationHistory(target: string, query: OperationHistoryQuery
   return page
 }
 async function reviewHistoryOperation(item: OperationHistoryItem, signal: AbortSignal) {
-  if (!authorizedOperationTarget(item.target) || !(await verified(signal)))
+  if (!authorizedOperationTarget(item.target) || !writeReady(signal))
     throw new Error('运行环境或登录身份已变化。')
   const result = await props.adapter.reviewOperation(item, item.id, signal)
-  if (!(await verified(signal)) || !authorizedOperationTarget(item.target))
+  if (!identityCurrent(signal) || !authorizedOperationTarget(item.target))
     throw new Error('运行环境或登录身份已变化。')
   lifecycle.reviewKnown(item, result)
   if (item.threadId !== null) commands.reviewKnown({ target: item.target, threadId: item.threadId }, result)
@@ -816,7 +816,7 @@ const preferenceNotices = computed(() =>
   }),
 )
 const creationOpen = ref(false)
-const lifecycle = useLifecycle(props.adapter, props.identity, verified, identityCurrent)
+const lifecycle = useLifecycle(props.adapter, props.identity, writeReady, identityCurrent)
 const { busy: lifecycleBusy } = lifecycle
 const lifecycleError = ref('')
 const management = ref<{ scope: SessionRef; archived: boolean } | null>(null)
@@ -1529,8 +1529,7 @@ async function scan() {
   try {
     const results = await Promise.allSettled(
       scopes.map(async (scope) => {
-        if (!(await verified(AbortSignal.timeout(12000))) || !currentRowScope(scope))
-          throw new Error('当前登录或运行环境已变化。')
+        if (!writeReady() || !currentRowScope(scope)) throw new Error('当前登录或运行环境已变化。')
         await props.adapter.scanCatalog(scope)
       }),
     )
@@ -1791,7 +1790,7 @@ function interactionStatus(scope: SessionRef): RequestScopeStatus {
   )
     return 'gone'
   const index = pending.value.find(({ target, epoch }) => target === scope.target && epoch === scope.epoch)
-  if (!interactionConnected(scope) || recovering.value || !index?.complete) return 'waiting'
+  if (!interactionConnected(scope) || !writeReady() || !index?.complete) return 'waiting'
   return index.items.some(({ threadId }) => threadId === scope.threadId) ? 'ready' : 'done'
 }
 async function readInteraction(
@@ -1816,7 +1815,7 @@ async function respondInteraction(
 ) {
   const result = await commands.respond(scope, request, answer, current)
   // A small, scoped pending-index read can confirm disappearance before
-  // the next full catalog/detail refresh. It still verifies identity,
+  // the next full catalog/detail refresh. It still checks the local identity,
   // epoch, completeness and the native revision in refreshChangedPending.
   void refreshChangedPending(scope)
   return result
@@ -1849,6 +1848,9 @@ function expire() {
 }
 function identityCurrent(signal?: AbortSignal) {
   return active && props.identityCurrent(props.identity, signal)
+}
+function writeReady(signal?: AbortSignal) {
+  return active && !recovering.value && props.identityWriteReady(props.identity, signal)
 }
 async function verified(signal: AbortSignal) {
   if (!active || signal.aborted) return false

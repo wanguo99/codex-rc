@@ -363,6 +363,8 @@ async function run(scenario, sample) {
       assert.ok(Number.isFinite(result.approvalOpen.ms) && result.approvalOpen.ms >= 0)
       assert.ok(Number.isFinite(result.approvalSubmit.ms) && result.approvalSubmit.ms >= 0)
       assert.deepEqual(writes, ['message', 'interaction'])
+      for (const phase of [result.message, result.approvalOpen, result.approvalSubmit])
+        assert.equal(phase.startedIdentity, 0, 'Healthy operations must not independently query identity')
     }
     if (scenario.name === 'fast' && sample === 1) {
       // Exercise the non-mutating ordinary read path after the measured

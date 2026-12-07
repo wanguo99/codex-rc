@@ -127,6 +127,10 @@ export function createSessionCoordinator(
     )
   }
 
+  function canWrite(identity: IdentityContext, signal?: AbortSignal) {
+    return phase.value === 'ready' && isCurrent(identity, signal)
+  }
+
   async function verify(identity: IdentityContext, signal: AbortSignal) {
     if (!isCurrent(identity, signal)) return false
     const value = await restore(signal)
@@ -164,6 +168,7 @@ export function createSessionCoordinator(
     restore,
     verify,
     isCurrent,
+    canWrite,
     revalidateRecovery,
     login,
     recover,

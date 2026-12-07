@@ -44,7 +44,7 @@ export function useCommands(
   identity: IdentityContext,
   selected: Ref<SessionRef | null>,
   archived: Ref<boolean>,
-  verified: (signal: AbortSignal) => Promise<boolean>,
+  writeReady: (signal?: AbortSignal) => boolean,
   identityCurrent: (signal: AbortSignal) => boolean,
   changed: () => void,
   resolved: (record: CommandRecord, subject: CommandSubject) => void,
@@ -154,7 +154,7 @@ export function useCommands(
   )
   const thread = computed(() => control.value?.thread)
   const available = computed(
-    () => !!control.value?.permitted && !archived.value && !busy.value && !blocked.value,
+    () => writeReady() && !!control.value?.permitted && !archived.value && !busy.value && !blocked.value,
   )
   const canSend = computed(
     () =>
@@ -175,6 +175,7 @@ export function useCommands(
   )
   const canSettings = computed(
     () =>
+      writeReady() &&
       !!control.value?.settingsPermitted &&
       !archived.value &&
       !busy.value &&
@@ -248,8 +249,9 @@ export function useCommands(
     let id: string | undefined
     let confirmed = false
     try {
+      if (!writeReady(signal)) return
       const fresh = await adapter.readCommandControl(scope, signal)
-      if (!same(scope) || !(await verified(signal)) || !same(scope)) return
+      if (!same(scope) || !writeReady(signal)) throw new Error('连接或会话状态已变化，请重新操作。')
       const t = fresh.thread
       const settings = command.kind === 'settings' || command.kind === 'permissions'
       const common =
@@ -322,8 +324,7 @@ export function useCommands(
         }
       }),
     )
-    if (!active || signal.aborted || !stillCurrent() || !(await verified(signal)) || !stillCurrent())
-      throw new Error('交互请求作用域已变化。')
+    if (!active || !identityCurrent(signal) || !stillCurrent()) throw new Error('交互请求作用域已变化。')
     for (const result of [...operations, ...records]) resolve(scope, result)
     return (
       operationBlocked([...operations, ...records], null) ||
@@ -331,7 +332,7 @@ export function useCommands(
     )
   }
   async function respond(scope: SessionRef, displayed: Pending, answer: Answer, stillCurrent: () => boolean) {
-    if (!active || busy.value || unresolved.value.length >= 100 || !stillCurrent())
+    if (!active || !writeReady() || busy.value || unresolved.value.length >= 100 || !stillCurrent())
       throw new Error('请先核对当前操作。')
     read?.abort()
     read = undefined
@@ -348,7 +349,7 @@ export function useCommands(
         answer,
         fresh.pending,
         fresh.messagePermitted,
-        stillCurrent() && fresh.permitted && fresh.attached && !fresh.pendingUncertain,
+        writeReady(signal) && stillCurrent() && fresh.permitted && fresh.attached && !fresh.pendingUncertain,
       )
       const result = await adapter.submitInteraction(scope, displayed.key, answer, (operationId) => {
         id = operationId

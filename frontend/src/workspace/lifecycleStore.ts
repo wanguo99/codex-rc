@@ -29,7 +29,7 @@ const terminal = (record: LifecycleRecord) =>
 export function useLifecycle(
   adapter: LifecyclePort,
   identity: IdentityContext,
-  verified: (signal: AbortSignal) => Promise<boolean>,
+  writeReady: (signal?: AbortSignal) => boolean,
   identityCurrent: (signal: AbortSignal) => boolean,
 ) {
   const storageKey =
@@ -104,7 +104,7 @@ export function useLifecycle(
     )
       record(subject, result)
   }
-  async function reconcile(subject: LifecycleSubject, signal: AbortSignal) {
+  async function reconcile(subject: LifecycleSubject, signal: AbortSignal, current: () => boolean) {
     const records = await adapter.readLifecycleOperations(subject, signal)
     const known = new Map(records.map((record) => [record.id.replaceAll('-', ''), record]))
     const pending = await Promise.all(
@@ -119,7 +119,7 @@ export function useLifecycle(
         }
       }),
     )
-    signal.throwIfAborted()
+    if (!identityCurrent(signal) || !current()) throw new Error('运行环境或登录身份已变化。')
     for (const result of pending) record(subject, result)
     return { records, pending }
   }
@@ -129,7 +129,7 @@ export function useLifecycle(
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
     try {
       if (!current() || !identityCurrent(signal)) throw new Error('运行环境或登录身份已变化。')
-      const result = await reconcile(subject, signal)
+      const result = await reconcile(subject, signal, current)
       if (!current() || !identityCurrent(signal)) throw new Error('运行环境或登录身份已变化。')
       return result.pending
     } finally {
@@ -143,14 +143,14 @@ export function useLifecycle(
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
     let id: string | undefined
     try {
-      if (!current() || !eligible() || !(await verified(signal)))
+      if (!current() || !eligible() || !writeReady(signal))
         throw new Error('运行环境、会话或登录身份已变化。')
       const allowed = await adapter.readLifecyclePermissions(command.scope, signal)
       if (!allowed[lifecyclePermission(command.kind)]) throw new Error('当前设备没有此操作权限。')
-      const { records, pending } = await reconcile(subject, signal)
+      const { records, pending } = await reconcile(subject, signal, current)
       if (operationBlocked([...records, ...pending], null)) throw new PriorLifecycleOperationError()
       if (waiting.value.length >= 100) throw new Error('待核对操作过多。')
-      if (!(await verified(signal)) || !current() || !eligible())
+      if (!writeReady(signal) || !current() || !eligible())
         throw new Error('运行环境、会话或登录身份已变化。')
       const result = await adapter.submitLifecycle(command, (operationId) => {
         id = operationId
@@ -203,11 +203,11 @@ export function useLifecycle(
       const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
       try {
         if (waiting.value.length + rows.length > 100) throw new Error('待核对操作过多。')
-        if (!(await verified(signal)) || !current()) throw new Error('运行环境或登录身份已变化。')
+        if (!writeReady(signal) || !current()) throw new Error('运行环境或登录身份已变化。')
         const allowed = await adapter.readLifecyclePermissions(first, signal)
         if (
           !allowed[lifecyclePermission(action)] ||
-          !(await verified(signal)) ||
+          !writeReady(signal) ||
           !current() ||
           rows.some((row) => !eligible(row))
         )
