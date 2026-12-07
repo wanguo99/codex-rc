@@ -82,6 +82,7 @@ PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -v
 .venv/bin/ruff format --check backend tests scripts
 # 前端
 npm --prefix frontend run test:domain
+npm --prefix frontend run test:assets
 npm --prefix frontend run format:check
 npm --prefix frontend run build
 npm --prefix frontend run test:browser
@@ -94,7 +95,7 @@ npm --prefix frontend run api:generate
 ## 发布与文档维护
 
 - 前端静态修改与后端发布分开验证；仅在获得相应部署授权后发布，更新前准备可回退版本；不要为了静态页面或纯文档修改重启后端、SSH、FRPC 或原生 Codex Daemon。
-- 在相应阶段测试通过后按用户授权提交和推送，实际部署版本、验证方式及未完成事项写入交接记录。文档修改无需更新线上程序静态资源。
+- 所有者已明确授权现有维护部署的 7002 服务：后续每个功能/重构阶段验证通过、提交并推送后，自动更新该服务并进行线上验收，无需重复询问常规发布许可。使用已提交源码独立构建、核对生产配置、验证私有备份和回退点、检查 RC 在途操作；失败时停止发布并核对回退。该授权不包括迁移端口/FRP、清理真实发布或数据、操作真实 Codex 会话、重启共享后台、扩大 SSH 权限或创建正式稳定发行。实际版本和验证结果写入交接记录；纯文档更改无需重启。
 - README 面向首次访问项目的用户，保留功能、模式、环境要求、快速开始、文档链接、安全、贡献和许可证状态；使用通用示例而非开发机身份、真实地址和私有目录。详细命令、内部运维及阶段说明移入对应 docs 文件。维护指向被移动内容的链接或兼容锚点。
 - 各类历史记录标记对应版本与时间；不把旧设计、计划或历史部署写成当前产品承诺。正式发布按 [release-checklist.md](docs/release-checklist.md)；不得擅自选择许可证、创建稳定发布标签或宣称未经验证的能力。
 - 安全报告遵循 [SECURITY.md](SECURITY.md)；公开示例、Issue 及测试使用合成数据，不包含用户真实 SSH、Codex 或 Web 凭据。

@@ -242,6 +242,26 @@ def install(source: Path, dry_run=False, build_only=False, mode="central"):
         verify_unit(unit_text(root, release, mode), mode)
         print("Verified build of release", commit[:12], "without service registration or activation.")
         return
+    # Stage public immutable assets before registering or switching the service.
+    # Existing browser tabs may still request a lazy chunk from the prior shell.
+    current = root / "current"
+    if current.is_symlink():
+        old = current.resolve(strict=True)
+        if old.parent != (root / "releases").resolve():
+            raise ValueError("Current release is outside the release directory.")
+        if old != release.resolve():
+            helper = Path(__file__).resolve().parents[2] / "frontend/scripts/retain-assets.mjs"
+            run(
+                [
+                    "node",
+                    str(helper),
+                    str(old / "frontend/dist"),
+                    str(release / "frontend/dist"),
+                    "--apply",
+                ]
+            )
+    elif current.exists():
+        raise ValueError("Refusing to overwrite a non-managed current directory.")
     unit_dir = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "systemd/user"
     unit_dir.mkdir(parents=True, exist_ok=True)
     unit = unit_dir / unit_id

@@ -148,6 +148,7 @@ codex resume --remote 'unix://' SESSION_ID
 PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -v
 .venv/bin/ruff check backend tests scripts
 npm --prefix frontend run test:domain
+npm --prefix frontend run test:assets
 npm --prefix frontend run build
 # 首次浏览器测试需要安装 Playwright Chromium
 (cd frontend && npx playwright install chromium)

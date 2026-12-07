@@ -71,6 +71,11 @@ class CentralManagementTests(unittest.TestCase):
             release = root / "releases" / commit[:12]
             release.mkdir(parents=True)
             (release / ".ready").write_text(commit + "\n")
+            assets = release / "frontend/dist/assets"
+            assets.mkdir(parents=True)
+            (assets.parent / "index.html").write_text(name)
+            (assets / f"chunk-{commit[:8]}.js").write_text(name)
+            (assets / "boot.js").write_text(name)
             return release
 
         one = build("one")
@@ -98,6 +103,10 @@ class CentralManagementTests(unittest.TestCase):
         self.assertEqual(install("update"), 0)
         self.assertEqual((root / "current").resolve(), two)
         self.assertEqual((root / "previous").resolve(), one)
+        retained = two / "frontend/dist/assets" / f"chunk-{one.name[:8]}.js"
+        self.assertEqual(retained.read_text(), "one")
+        self.assertEqual((two / "frontend/dist/assets/boot.js").read_text(), "two")
+        self.assertTrue((two / "frontend/.static-asset-retention.json").is_file())
         build("broken")
         probe.side_effect = [False, True]
         self.assertEqual(install("update"), 1)

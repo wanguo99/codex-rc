@@ -151,3 +151,15 @@ scripts/codex-rc -c /private/central.toml
 - 显式环境变量优先于 TOML，后者优先于默认值；未知字段与旧模式拒绝启动。相对路径基于 TOML 所在目录。
 - TOML 不包含明文密码、令牌或私钥内容。首次初始化使用相应的 `CODEX_RC_CENTRAL_DIR`。
 - `--check` 检查配置与 TLS，不连接目标、不启动服务。已有 Central 发布及配置不需要改变端口，启动、更新和回退使用同一个私有配置。
+
+
+### 静态指纹保留（发布前）
+
+安装器在更新切换前将原发布的公共指纹资源合入尚未运行的新候选目录。自定义维护部署也可单独使用以下命令，默认仅预览；路径应分别指向已核对的真实原版与独立候选 `dist` 目录，不使用 `current` 符号链接：
+
+```bash
+node frontend/scripts/retain-assets.mjs "$PREVIOUS_DIST" "$CANDIDATE_DIST"
+node frontend/scripts/retain-assets.mjs "$PREVIOUS_DIST" "$CANDIDATE_DIST" --apply
+```
+
+只允许公共 Vite 指纹文件；旧 HTML、boot.js、Service Worker、API 内容及私有文件不会复制。指纹同名但内容不一致时拒绝发布；旧 gzip/Brotli 文件仅在解码与原始文件完全一致时保留。候选部署的 `frontend/.static-asset-retention.json`（在公开 dist 外）记录原始构建和保留资源的名称、SHA256 及逻辑字节，便于后续核对；重复执行验证现有记录。应用仅增加经过核对的文件，不改写原版或现有候选文件。暂不自动淘汰保留资源，也不删除历史发布。实际回收须独立验证旧页面/Service Worker 使用窗口和回退需求并获得授权；回退至旧版后浏览器必要时刷新。
