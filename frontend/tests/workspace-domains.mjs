@@ -101,19 +101,52 @@ test('connections: manager summary, search, state filters and narrow layout stay
 })
 
 test('appearance: browser chrome follows actual light, dark and system theme changes', async () => {
-  await loggedIn(async ({ page, sessionRow }) => {
+  await loggedIn(async ({ page, sessionRow, commandWrites }) => {
+    async function assertEdges(theme, top, bottom) {
+      const edges = await page.evaluate(
+        ([top, bottom]) => {
+          const workspace = document.querySelector('.workspace').getBoundingClientRect()
+          return [top, bottom].map((selector, i) => {
+            const element = document.querySelector(selector)
+            const style = getComputedStyle(element)
+            const rect = element.getBoundingClientRect()
+            return {
+              position: style.position,
+              color: style.backgroundColor,
+              fillsWidth: Math.abs(rect.width - workspace.width) < 2,
+              touchesEdge: Math.abs(i === 0 ? rect.top - workspace.top : rect.bottom - workspace.bottom) < 2,
+            }
+          })
+        },
+        [top, bottom],
+      )
+      assert.deepEqual(
+        edges,
+        Array(2).fill({
+          position: 'sticky',
+          color: theme === 'light' ? 'rgb(245, 251, 255)' : 'rgb(3, 10, 17)',
+          fillsWidth: true,
+          touchesEdge: true,
+        }),
+      )
+      assert.equal(await page.locator('.browser-chrome-edge').count(), 0)
+    }
     async function assertTheme(theme) {
       await page.waitForFunction((value) => document.documentElement.dataset.theme === value, theme)
-      const actual = await page.evaluate(() => ({
-        tint: document.querySelector('meta[name="theme-color"]').content,
-        scheme: document.querySelector('meta[name="color-scheme"]').content,
-        cssScheme: getComputedStyle(document.documentElement).colorScheme,
-        root: getComputedStyle(document.documentElement).backgroundColor,
-        body: getComputedStyle(document.body).backgroundColor,
-        rail: getComputedStyle(document.querySelector('.tool-rail')).backgroundColor,
-        railActive: getComputedStyle(document.querySelector('.rail-tool.active')).backgroundColor,
-        railActiveText: getComputedStyle(document.querySelector('.rail-tool.active')).color,
-      }))
+      const actual = await page.evaluate(() => {
+        const rail = document.querySelector('.tool-rail')
+        const active = getComputedStyle(rail.querySelector('.rail-tool.active'))
+        return {
+          tint: document.querySelector('meta[name="theme-color"]').content,
+          scheme: document.querySelector('meta[name="color-scheme"]').content,
+          cssScheme: getComputedStyle(document.documentElement).colorScheme,
+          root: getComputedStyle(document.documentElement).backgroundColor,
+          body: getComputedStyle(document.body).backgroundColor,
+          rail: rail.getClientRects().length
+            ? [getComputedStyle(rail).backgroundColor, active.backgroundColor, active.color]
+            : null,
+        }
+      })
       const light = theme === 'light'
       const background = light ? 'rgb(245, 251, 255)' : 'rgb(3, 10, 17)'
       assert.deepEqual(actual, {
@@ -122,46 +155,12 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
         cssScheme: theme,
         root: background,
         body: background,
-        rail: light ? 'rgb(231, 240, 246)' : 'rgb(3, 10, 17)',
-        railActive: light ? 'rgb(185, 216, 229)' : 'rgb(15, 41, 54)',
-        railActiveText: light ? 'rgb(21, 63, 77)' : 'rgb(244, 251, 255)',
+        rail: (await page.locator('.tool-rail').isVisible())
+          ? light
+            ? ['rgb(231, 240, 246)', 'rgb(185, 216, 229)', 'rgb(21, 63, 77)']
+            : ['rgb(3, 10, 17)', 'rgb(15, 41, 54)', 'rgb(244, 251, 255)']
+          : null,
       })
-      const edges = await page.evaluate(() =>
-        [...document.querySelectorAll('.browser-chrome-edge')].map((element) => {
-          const style = getComputedStyle(element)
-          const rect = element.getBoundingClientRect()
-          return {
-            display: style.display,
-            position: style.position,
-            color: style.backgroundColor,
-            pointerEvents: style.pointerEvents,
-            width: rect.width,
-            height: rect.height,
-            offset: element.classList.contains('browser-chrome-top') ? rect.top : innerHeight - rect.bottom,
-            hidden: element.getAttribute('aria-hidden'),
-          }
-        }),
-      )
-      if (page.viewportSize().width <= 760) {
-        assert.deepEqual(
-          edges,
-          Array(2).fill({
-            display: 'block',
-            position: 'fixed',
-            color: background,
-            pointerEvents: 'none',
-            width: page.viewportSize().width,
-            height: 6,
-            offset: 0,
-            hidden: 'true',
-          }),
-        )
-      } else {
-        assert.deepEqual(
-          edges.map((edge) => edge.display),
-          ['none', 'none'],
-        )
-      }
     }
     async function selectTheme(value) {
       await page.getByRole('button', { name: '系统设置', exact: true }).click()
@@ -200,12 +199,14 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
     await assertTheme('light')
     await page.setViewportSize({ width: 390, height: 844 })
     await assertTheme('light')
+    await assertEdges('light', '.list-header', '.session-view-tabs')
     await page.getByRole('button', { name: '展开导航侧栏', exact: true }).click()
     const drawer = page.getByRole('dialog', { name: '导航侧栏', exact: true })
     const mobilePicker = drawer.locator('.rail-theme-picker').getByRole('combobox')
     assert.equal(await mobilePicker.inputValue(), 'system')
     await mobilePicker.selectOption('dark')
     await assertTheme('dark')
+    await assertEdges('dark', '.list-header', '.session-view-tabs')
     assert.equal(await mobilePicker.inputValue(), 'dark')
     await mobilePicker.selectOption('light')
     await assertTheme('light')
@@ -219,6 +220,43 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
     await drawer.getByRole('button', { name: '系统设置', exact: true }).click()
     const settings = page.getByRole('dialog', { name: '系统设置', exact: true })
     assert.equal(await settings.getByLabel('主题', { exact: true }).inputValue(), 'dark')
+    await settings.getByLabel('主题', { exact: true }).selectOption('system')
+    await settings.getByRole('button', { name: '保存设置', exact: true }).click()
+    await settings.waitFor({ state: 'detached' })
+    await sessionRow('项目 A').locator('.thread-row').click()
+    const composer = page.locator('.chat .composer textarea')
+    await composer.fill('保留的合成草稿')
+    assert.equal(await page.locator('.account-trigger').count(), 0)
+    for (const [width, height, theme] of [
+      [390, 844, 'light'],
+      [320, 720, 'dark'],
+      [650, 390, 'light'],
+      [390, 420, 'dark'],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await page.emulateMedia({ colorScheme: theme })
+      await assertTheme(theme)
+      await page.waitForFunction((value) => {
+        const height = document.querySelector('.workspace').getBoundingClientRect().height
+        return Math.abs(height - value) < 2
+      }, height)
+      await assertEdges(theme, '.chat-header', '.status-strip')
+      assert.equal(await composer.inputValue(), '保留的合成草稿')
+      assert.ok(
+        await composer.evaluate((node) => {
+          const bounds = node.getBoundingClientRect()
+          const visible = window.visualViewport
+          return (
+            node === document.activeElement &&
+            bounds.top >= (visible?.offsetTop ?? 0) &&
+            bounds.bottom <= (visible?.offsetTop ?? 0) + (visible?.height ?? innerHeight)
+          )
+        }),
+      )
+    }
+    await page.getByRole('button', { name: '返回会话列表', exact: true }).click()
+    await page.locator('.list-header .account-trigger').waitFor()
+    assert.equal(commandWrites.length, 0)
   })
 })
 

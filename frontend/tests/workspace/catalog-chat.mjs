@@ -106,8 +106,7 @@ export async function runCatalogChat(context) {
   assert.equal(await page.locator('.workspace.mobile-chat').count(), 0)
   await sessionRow('项目 B').locator('.thread-row').click()
   await bMessage.waitFor()
-  assert.equal(await page.locator('.chat-header .account-trigger').count(), 1)
-  assert.equal(await page.locator('.account-trigger').count(), 1)
+  assert.equal(await page.locator('.account-trigger').count(), 0)
   assert.ok(await page.locator('.chat-header').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
   versions.west.epoch = 'west-replaced-epoch'
   await page.reload()
@@ -137,6 +136,8 @@ export async function runCatalogChat(context) {
   const priorLimitReads = reads.filter((path) => path === aLimitPath).length
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).click()
   await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+  assert.equal(await page.locator('.chat-header .account-trigger').count(), 0)
+  assert.equal(await page.locator('.list-header .account-trigger').count(), 1)
   await assertLiveTranscript(page, controls.liveSelection, controls.eventSocket)
   controls.finishedTiming = true
   versions.east.revision++

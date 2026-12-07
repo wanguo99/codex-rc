@@ -649,3 +649,31 @@ select:focus-visible,
   background: var(--field-bg);
   border-color: var(--field-border);
 }
+
+@media (max-width: 760px) {
+  /* The actual viewport edges provide a solid background as the list or
+     transcript scrolls. Keep drawers, dialogs and the editor's sizing separate. */
+  .workspace .list-header,
+  .workspace .chat-header {
+    position: sticky;
+    top: 0;
+    background-color: var(--browser-chrome);
+  }
+  .workspace .list-header {
+    padding-top: max(7px, env(safe-area-inset-top));
+    padding-inline: max(var(--session-control-gutter), env(safe-area-inset-left))
+      max(var(--session-control-gutter), env(safe-area-inset-right));
+  }
+  .workspace .sessions .session-view-tabs,
+  .workspace .chat :is(.status-strip, .composer:last-child, .cold-composer:last-child) {
+    position: sticky;
+    bottom: 0;
+    background-color: var(--browser-chrome);
+  }
+  .workspace .sessions .session-view-tabs {
+    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+  }
+  .workspace .chat .status-strip {
+    padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right));
+  }
+}

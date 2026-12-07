@@ -1184,7 +1184,8 @@
   /* Keep the conversation, rather than its chrome, in the visible viewport. */
   .chat .chat-header {
     min-height: 52px;
-    padding: 5px max(7px, env(safe-area-inset-right)) 5px max(7px, env(safe-area-inset-left));
+    padding: max(5px, env(safe-area-inset-top)) max(7px, env(safe-area-inset-right)) 5px
+      max(7px, env(safe-area-inset-left));
   }
   .chat .transcript {
     padding-block: 8px 10px;

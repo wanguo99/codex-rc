@@ -14,28 +14,3 @@
 body {
   background-color: var(--browser-chrome);
 }
-.browser-chrome-edge {
-  display: none;
-}
-@media (max-width: 760px), (hover: none) and (pointer: coarse) {
-  /* Safari 26 extends the color of viewport-constrained surfaces into its
-     toolbar areas. The workspace itself is a fixed, internally scrolling
-     layout. Give both edges their own opaque theme-colored sampling surface
-     instead of depending on meta theme-color or the workspace's contents.
-     Keep these out of layout and hit testing, below floating dialogs. */
-  .browser-chrome-edge {
-    display: block;
-    position: fixed;
-    inset-inline: 0;
-    height: 6px;
-    background-color: var(--browser-chrome);
-    pointer-events: none;
-    z-index: 3;
-  }
-  .browser-chrome-top {
-    top: 0;
-  }
-  .browser-chrome-bottom {
-    bottom: 0;
-  }
-}

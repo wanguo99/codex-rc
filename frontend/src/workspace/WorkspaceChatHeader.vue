@@ -25,20 +25,27 @@ const emit = defineEmits<{
   info: []
   menu: [MouseEvent]
 }>()
-const header = ref<HTMLElement | null>(null)
+const back = ref<HTMLButtonElement | null>(null)
 const search = ref<HTMLButtonElement | null>(null)
 const menu = ref<HTMLButtonElement | null>(null)
 defineExpose({
   focusSearch: () => search.value?.focus({ preventScroll: true }),
-  focusAccount: () =>
-    header.value?.querySelector<HTMLButtonElement>('.account-trigger')?.focus({ preventScroll: true }),
+  focusBack: () => back.value?.focus({ preventScroll: true }),
   menuButton: () => menu.value,
 })
 </script>
 
 <template>
-  <header ref="header" class="chat-header">
-    <button class="back icon-btn" title="返回会话列表" @click="emit('back')">‹</button>
+  <header class="chat-header">
+    <button
+      ref="back"
+      class="back icon-btn"
+      title="返回会话列表"
+      aria-label="返回会话列表"
+      @click="emit('back')"
+    >
+      ‹
+    </button>
     <div v-if="thread" class="chat-avatar avatar">{{ initials }}</div>
     <div class="chat-heading">
       <h2>{{ thread?.title ?? 'Codex RC' }}</h2>
@@ -105,13 +112,12 @@ defineExpose({
       >
         <MoreDots />
       </button>
-      <slot name="account" />
     </div>
   </header>
 </template>
 
 <style scoped>
-/* Keep the account control visible when the two-pane desktop gets narrow. */
+/* Leave room for the session title on a narrow two-pane desktop. */
 @media (min-width: 761px) and (max-width: 1100px) {
   .chat-header {
     padding-inline: 10px;

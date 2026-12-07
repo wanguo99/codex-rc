@@ -26,11 +26,9 @@ try {
     const page = await startup.newPage()
     await page.goto(origin)
     const firstPaint = await page.evaluate(() =>
-      [document.documentElement, document.body, ...document.querySelectorAll('.browser-chrome-edge')].map(
-        (element) => getComputedStyle(element).backgroundColor,
-      ),
+      [document.documentElement, document.body].map((element) => getComputedStyle(element).backgroundColor),
     )
-    assert.deepEqual(firstPaint, Array(4).fill('rgb(3, 10, 17)'))
+    assert.deepEqual(firstPaint, Array(2).fill('rgb(3, 10, 17)'))
   } finally {
     await startup.close()
   }

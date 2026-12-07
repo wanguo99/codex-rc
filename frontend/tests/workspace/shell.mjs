@@ -22,8 +22,9 @@ export async function runShell(context) {
   const rail = page.getByLabel('工作台工具', { exact: true })
   async function assertAccountPlacement(sidebar, mobile = false) {
     assert.equal(await page.locator('.account-trigger').count(), 1)
+    assert.equal(await page.locator('.chat-header .account-trigger').count(), 0)
     assert.equal(await sidebar.locator('.account-trigger, .rail-connection').count(), 0)
-    const header = page.locator(mobile ? '.list-header' : '.chat-header')
+    const header = page.locator('.list-header')
     const account = header.locator('.account-trigger')
     await account.locator('.account-connection-dot[data-state="online"]').waitFor()
     await assertAccountConnection(page, 'online')

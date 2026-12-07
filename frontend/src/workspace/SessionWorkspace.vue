@@ -151,9 +151,10 @@ function restoreRailFocus() {
   if (mobile.value) void nextTick(() => listHeader.value?.focusRail())
 }
 function restoreAccountFocus() {
-  void nextTick(() =>
-    (mobile.value && !mobileChat.value ? listHeader.value : chatHeader.value)?.focusAccount(),
-  )
+  void nextTick(() => {
+    if (mobile.value && mobileChat.value) chatHeader.value?.focusBack()
+    else listHeader.value?.focusAccount()
+  })
 }
 function closeSettings(restoreFocus = true) {
   if (settingsBusy.value) return false
@@ -1858,7 +1859,7 @@ onBeforeUnmount(() => {
         :rail-open="mobileRailOpen"
         @open-rail="openRail"
       >
-        <template v-if="mobile && !mobileChat" #account>
+        <template v-if="!mobile || !mobileChat" #account>
           <slot name="account" :connection-state="accountConnectionState" />
         </template>
       </WorkspaceListHeader>
@@ -2135,9 +2136,6 @@ onBeforeUnmount(() => {
         @info="detailRef = detailRef ? null : selected"
         @menu="current && openManagement(current, $event)"
       >
-        <template v-if="!mobile || mobileChat" #account>
-          <slot name="account" :connection-state="accountConnectionState" />
-        </template>
         <template v-if="current && adapter.environmentLabels" #source>
           <span class="divider">·</span><span class="path">{{ current.label }}</span>
         </template>
