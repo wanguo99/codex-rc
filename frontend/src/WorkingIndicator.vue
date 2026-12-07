@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { formatDuration } from './turnTiming'
 const props = defineProps<{ startedAt?: number | null }>()
 const now = ref(Date.now())
 let timer: number | undefined
@@ -7,14 +8,7 @@ const elapsed = computed(() => {
   if (typeof props.startedAt !== 'number' || !Number.isFinite(props.startedAt) || props.startedAt <= 0)
     return null
   const seconds = Math.max(0, Math.floor((now.value - props.startedAt * 1000) / 1000))
-  const hours = Math.floor(seconds / 3600),
-    minutes = Math.floor((seconds % 3600) / 60),
-    remainder = seconds % 60
-  return hours > 0
-    ? `${hours}h ${minutes}m ${remainder}s`
-    : minutes > 0
-      ? `${minutes}m ${remainder}s`
-      : `${remainder}s`
+  return formatDuration(seconds)
 })
 onMounted(() => {
   timer = window.setInterval(() => {

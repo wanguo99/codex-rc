@@ -5142,6 +5142,28 @@
             ],
             "title": "Cachedactivitycount"
           },
+          "completedAt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completedat"
+          },
+          "durationMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Durationms"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -5152,6 +5174,17 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedat"
           }
         },
         "required": [

@@ -75,6 +75,20 @@ class SyntheticWire:
             result = {"data": list(self.index)}
         elif method == "thread/read":
             result = {"thread": self.index[params["threadId"]]}
+        elif method == "thread/turns/list":
+            assert params["itemsView"] == "notLoaded"
+            result = {
+                "data": [
+                    {
+                        "id": "synthetic-turn",
+                        "status": "completed",
+                        "startedAt": 1,
+                        "completedAt": 2,
+                        "durationMs": 1000,
+                        "items": [],
+                    }
+                ]
+            }
         elif method == "thread/items/list":
             ident = params["threadId"]
             assert ident in self.index

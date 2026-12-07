@@ -56,6 +56,7 @@ export interface Turn {
   actualModel?: string | null
   startedAt?: number | null
   completedAt?: number | null
+  durationMs?: number | null
   items: Item[]
   truncatedItems?: boolean
   hasActivity?: boolean

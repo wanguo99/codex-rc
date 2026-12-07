@@ -182,6 +182,20 @@ class FakeWire:
                     if ident not in self.archived and ident not in self.deleted and ident not in self.unloaded
                 ]
             }
+        elif method == "thread/turns/list":
+            assert params["itemsView"] == "notLoaded"
+            data = {
+                "data": [
+                    {
+                        "id": "turn",
+                        "status": "completed",
+                        "startedAt": 1000,
+                        "completedAt": 1330,
+                        "durationMs": 330000,
+                        "items": [],
+                    }
+                ]
+            }
         elif method == "thread/items/list":
             if self.pause:
                 await self.pause.wait()
@@ -503,7 +517,10 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         for path, name in zip(paths, ("alpha", "beta")):
             url = path + f"/threads/{T}/transcript"
             self.assertEqual((await self.b.get(url)).status_code, 404)
-            self.assertEqual((await self.a.get(url)).json()["turns"][0]["items"][0]["text"], name)
+            turn = (await self.a.get(url)).json()["turns"][0]
+            self.assertEqual(turn["items"][0]["text"], name)
+            self.assertEqual(turn["durationMs"], 330000)
+            self.assertEqual(turn["completedAt"], 1330)
             self.assertEqual((await self.a.get(path + "/threads/foreign/transcript")).status_code, 404)
             for _ in range(2):
                 self.assertEqual((await self.a.get(path + "/limits")).status_code, 200)

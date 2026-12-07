@@ -33,6 +33,7 @@ import CentralStatusBar from '../CentralStatusBar.vue'
 import CentralSettings from '../CentralSettings.vue'
 import type { SettingsCommand } from '../domain/usage'
 import WorkingIndicator from '../WorkingIndicator.vue'
+import TurnCompletion from '../TurnCompletion.vue'
 import { useUsage } from './usageStore'
 import type { PromptLibrary } from '../promptLibrary'
 import { useCommands } from './commandStore'
@@ -2781,6 +2782,7 @@ onBeforeUnmount(() => {
                     :load-page="activityLoader(selected, block.turn.id)"
                     :load-content="contentLoader(selected, block.turn.id)"
                   />
+                  <TurnCompletion v-if="block.last" :turn="block.turn" />
                 </TranscriptBlock>
               </template>
               <ChatItem

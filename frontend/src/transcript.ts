@@ -32,6 +32,8 @@ export function transcriptBlocks(turns: Turn[]) {
         signature: JSON.stringify([
           turn.status,
           turn.startedAt,
+          turn.completedAt,
+          turn.durationMs,
           turn.hasActivity,
           items.map((item) => [
             item.id,
@@ -85,6 +87,8 @@ export function mergePages(older: Turn[], newer: Turn[]): Turn[] {
       ...previous,
       ...turn,
       startedAt: previous?.startedAt ?? turn.startedAt,
+      completedAt: turn.completedAt ?? previous?.completedAt,
+      durationMs: turn.durationMs ?? previous?.durationMs,
       actualModel: turn.actualModel ?? previous?.actualModel,
       status: turn.status === 'unknown' ? (previous?.status ?? turn.status) : turn.status,
       hasActivity: Boolean(previous?.hasActivity || turn.hasActivity),
@@ -108,6 +112,12 @@ export function mergeLive(loaded: Turn[], recent: Turn[]): Turn[] | null {
   const updated = loaded.map((turn) => ({
     ...turn,
     ...metadata.get(turn.id),
+    completedAt: metadata.get(turn.id)?.completedAt ?? turn.completedAt,
+    durationMs: metadata.get(turn.id)?.durationMs ?? turn.durationMs,
+    status:
+      metadata.get(turn.id)?.status === 'unknown'
+        ? turn.status
+        : (metadata.get(turn.id)?.status ?? turn.status),
     hasActivity: Boolean(turn.hasActivity || metadata.get(turn.id)?.hasActivity),
     actualModel: metadata.get(turn.id)?.actualModel ?? turn.actualModel,
     items: turn.items.map((item) => {

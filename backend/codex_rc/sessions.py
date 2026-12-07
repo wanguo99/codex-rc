@@ -799,6 +799,55 @@ class SessionManager:
             seen.add(cursor)
         return {"lastMessageAt": None}
 
+    async def read_turn_timings(self, scope: ReadScope, turn_ids: set[str]) -> dict[str, dict]:
+        """Fetch only native turn metadata for visible messages, without loading activity."""
+        rpc = self.ensure_connected()
+        found = {}
+        cursor = None
+        seen = set()
+        # Metadata-only requests are bounded even for very old histories. Never
+        # manufacture a completion time from an item or the browser clock.
+        for _ in range(3):
+            try:
+                page = await rpc.call(
+                    "thread/turns/list",
+                    {
+                        "threadId": scope.state.id,
+                        "cursor": cursor,
+                        "limit": 100,
+                        "itemsView": "notLoaded",
+                        "sortDirection": "desc",
+                    },
+                    timeout=3,
+                )
+            except (RpcError, TimeoutError):
+                self.validate_read(scope)
+                break
+            self.validate_read(scope)
+            for turn in page.get("data", [])[:100]:
+                if turn.get("id") in turn_ids:
+                    found[turn["id"]] = {
+                        key: turn.get(key) for key in ("status", "startedAt", "completedAt", "durationMs")
+                    }
+            cursor = page.get("nextCursor")
+            if turn_ids <= found.keys() or not cursor or cursor in seen:
+                break
+            seen.add(cursor)
+        return found
+
+    @staticmethod
+    def completed_duration(turn: dict) -> int | None:
+        if turn.get("status") != "completed":
+            return None
+        end, start, duration = turn.get("completedAt"), turn.get("startedAt"), turn.get("durationMs")
+        if type(end) is not int or end <= 0:
+            return None
+        if type(duration) is int and duration >= 0:
+            return duration
+        if type(start) is int and 0 < start <= end:
+            return (end - start) * 1000
+        return None
+
     async def transcript(
         self,
         ident: str,
@@ -862,24 +911,39 @@ class SessionManager:
                 seen_items.add((entry_turn, item["id"]))
                 if entry.get("outputDeferred"):
                     item["truncatedOutput"] = True
-                entries.append((entry_turn, item, entry.get("startedAtMs")))
+                entries.append((entry_turn, item))
             next_cursor = result.get("nextCursor")
             if next_cursor in seen_cursors:
                 raise Conflict("历史记录分页游标未推进，请重新打开会话。")
             if len(entries) >= limit or not next_cursor:
                 break
             seen_cursors.add(next_cursor)
+        timings = {}
+        if view == "messages" and turn_id is None:
+            missing = {
+                ident
+                for ident, _ in entries
+                if ident != state.active_turn and self.completed_duration(state.turns.get(ident, {})) is None
+            }
+            if missing:
+                timings = await self.read_turn_timings(scope, missing)
+        self.validate_read(scope)
         turns = {}
-        for entry_turn, item, started_ms in reversed(entries):
+        for entry_turn, item in reversed(entries):
             cached = state.turns.get(entry_turn, {})
+            native = (
+                cached
+                if self.completed_duration(cached) is not None or entry_turn == state.active_turn
+                else timings.get(entry_turn, cached)
+            )
             turn = turns.setdefault(
                 entry_turn,
                 {
                     "id": entry_turn,
-                    "status": cached.get("status") or "unknown",
-                    "startedAt": cached.get("startedAt")
-                    or (started_ms / 1000 if isinstance(started_ms, (int, float)) else None),
-                    "completedAt": cached.get("completedAt"),
+                    "status": native.get("status") or "unknown",
+                    "startedAt": native.get("startedAt"),
+                    "completedAt": native.get("completedAt"),
+                    "durationMs": self.completed_duration(native),
                     "actualModel": cached.get("actualModel"),
                     "items": [],
                     **(

@@ -3272,10 +3272,16 @@ export interface components {
       actualModel?: string | null
       /** Cachedactivitycount */
       cachedActivityCount?: number | null
+      /** Completedat */
+      completedAt?: number | null
+      /** Durationms */
+      durationMs?: number | null
       /** Id */
       id: string
       /** Items */
       items: components['schemas']['ItemView'][]
+      /** Startedat */
+      startedAt?: number | null
     } & {
       [key: string]: unknown
     }

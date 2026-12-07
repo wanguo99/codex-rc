@@ -798,7 +798,10 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
             {"turnId": "older", "item": {"type": "agentMessage", "id": "older", "text": "Earlier fixture"}},
         ]
 
-        async def page(method, params):
+        async def page(method, params, **kwargs):
+            if method == "thread/turns/list":
+                self.assertEqual(params["itemsView"], "notLoaded")
+                return {"data": []}
             self.assertEqual(method, "thread/items/list")
             records = [
                 entry for entry in rows if not params.get("turnId") or entry["turnId"] == params["turnId"]
@@ -843,6 +846,46 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(items["next"]["completedAtMs"], FIXTURE_TIME + 4000)
         self.assertNotIn("startedAtMs", items["unknown"])
 
+    async def test_live_turn_completion_retains_native_duration_and_timestamp(self):
+        from unittest.mock import AsyncMock
+
+        m = SessionManager(Path("/unused"), frozenset({T}))
+        state = m.states[T] = ThreadState(T, metadata())
+        m.connected = True
+        m.rpc = AsyncMock()
+        m.rpc.call.return_value = {
+            "data": [{"turnId": "turn", "item": {"type": "agentMessage", "id": "reply", "text": "Fixture"}}]
+        }
+        state.absorb_turn({"id": "turn", "status": "inProgress", "startedAt": 1000, "items": []})
+        running = (await m.transcript(T, None, view="messages"))["turns"][0]
+        self.assertEqual(running["status"], "inProgress")
+        self.assertIsNone(running["durationMs"])
+        state.apply(
+            {
+                "method": "turn/completed",
+                "params": {
+                    "threadId": T,
+                    "turn": {
+                        "id": "turn",
+                        "status": "completed",
+                        "completedAt": 1330,
+                        "durationMs": 330250,
+                        "items": [],
+                    },
+                },
+            }
+        )
+        for _ in range(2):
+            done = (await m.transcript(T, None, view="messages"))["turns"][0]
+            self.assertEqual(done["status"], "completed")
+            self.assertEqual(done["completedAt"], 1330)
+            self.assertEqual(done["durationMs"], 330250)
+        self.assertTrue(all(call.args[0] == "thread/items/list" for call in m.rpc.call.call_args_list))
+        self.assertIsNone(m.completed_duration({"status": "completed", "completedAt": 1330}))
+        self.assertIsNone(
+            m.completed_duration({"status": "interrupted", "completedAt": 1330, "durationMs": 1000})
+        )
+
     async def test_fresh_thread_history_is_empty_until_first_message(self):
         from unittest.mock import AsyncMock
 
@@ -852,7 +895,7 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
         m.rpc = AsyncMock()
         materialized = False
 
-        async def call(method, params):
+        async def call(method, params, **kwargs):
             self.assertEqual(params["threadId"], T)
             if method == "thread/items/list":
                 if params.get("turnId"):
@@ -963,7 +1006,9 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
             for n in reversed(range(40))
         ]
 
-        async def page(method, params):
+        async def page(method, params, **kwargs):
+            if method == "thread/turns/list":
+                return {"data": []}
             offset = int(params.get("cursor") or 0)
             end = offset + params["limit"]
             return {"data": raw[offset:end], "nextCursor": str(end) if end < len(raw) else None}
@@ -1165,7 +1210,7 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
         saved = metadata(OTHER, {"type": "notLoaded"}) | {"recencyAt": 123}
         calls = []
 
-        async def rpc(method, params):
+        async def rpc(method, params, **kwargs):
             calls.append((method, params))
             if method == "thread/list":
                 return {
@@ -1182,6 +1227,19 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
                         {
                             "turnId": "cold-turn",
                             "item": {"id": "msg", "type": "agentMessage", "text": "Fixture"},
+                        }
+                    ]
+                }
+            if method == "thread/turns/list":
+                self.assertEqual(params["itemsView"], "notLoaded")
+                return {
+                    "data": [
+                        {
+                            "id": "cold-turn",
+                            "status": "completed",
+                            "startedAt": 1000,
+                            "completedAt": 1330,
+                            "items": [],
                         }
                     ]
                 }
@@ -1212,6 +1270,8 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(scope.state.summary()["canSend"])
         page = await m.transcript(OTHER, None, view="messages")
         self.assertEqual(page["turns"][0]["items"][0]["text"], "Fixture")
+        self.assertEqual(page["turns"][0]["durationMs"], 330000)
+        self.assertEqual(page["turns"][0]["completedAt"], 1330)
         item = await m.item_content(OTHER, "cold-turn", "msg", "text", 0)
         self.assertEqual(item["text"], "Fixture")
         from codex_rc.history_search import HistorySearch
@@ -1230,7 +1290,10 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
             m.validate_read(scope)
         m.rpc.request.assert_not_awaited()
         self.assertTrue(
-            all(method in {"thread/list", "thread/items/list", "thread/items/read"} for method, _ in calls)
+            all(
+                method in {"thread/list", "thread/items/list", "thread/items/read", "thread/turns/list"}
+                for method, _ in calls
+            )
         )
 
     async def test_resume_cold_thread_reuses_id_and_never_starts_a_turn(self):

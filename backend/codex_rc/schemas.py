@@ -68,6 +68,9 @@ class TurnView(BaseModel):
     id: str
     items: list[ItemView]
     actualModel: str | None = None
+    startedAt: int | None = None
+    completedAt: int | None = None
+    durationMs: int | None = None
     cachedActivityCount: int | None = None
 
 

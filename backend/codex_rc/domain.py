@@ -198,6 +198,7 @@ def display_turn(turn: dict) -> dict:
         "status": turn.get("status"),
         "startedAt": turn.get("startedAt"),
         "completedAt": turn.get("completedAt"),
+        "durationMs": turn.get("durationMs"),
         "items": items[-250:],
         "truncatedItems": len(items) > 250,
     }

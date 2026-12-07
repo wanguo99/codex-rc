@@ -113,6 +113,7 @@ try {
     const interactionWrites = []
     const settingsWrites = []
     let questionMode = false
+    let finishedTiming = false
     let windowFixtures = null
     let incompletePending = false
     const windowWrites = []
@@ -1305,7 +1306,10 @@ try {
           turns: [
             {
               id: earlier ? 'earlier-turn' : 'turn',
-              status: 'completed',
+              status: earlier || name !== 'A' || finishedTiming ? 'completed' : 'inProgress',
+              ...(name === 'A' && !earlier && finishedTiming
+                ? { startedAt: 1765100000, completedAt: 1765100330, durationMs: 330000 }
+                : {}),
               hasActivity: !earlier,
               items: earlier
                 ? Array.from({ length: 10 }, (_, i) => ({
@@ -1926,6 +1930,14 @@ try {
     const priorLimitReads = reads.filter((path) => path === aLimitPath).length
     await page.locator('.thread-row').filter({ hasText: '项目 A' }).click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    assert.equal(await page.locator('.turn-completion').count(), 0)
+    finishedTiming = true
+    versions.east.revision++
+    publish()
+    const worked = page.locator('.turn-completion').filter({ hasText: 'Worked for 5m 30s' })
+    await worked.waitFor()
+    assert.match(await worked.innerText(), /Worked for 5m 30s[\s\S]*•[\s\S]*\d{1,2}:\d{2} [AP]M/)
+    assert.equal(await worked.count(), 1)
     if (process.env.CODEX_RC_SCREENSHOT_DIR)
       await page.screenshot({ path: resolve(process.env.CODEX_RC_SCREENSHOT_DIR, 'central-desktop.png') })
     await page.getByRole('button', { name: '当前会话更多操作', exact: true }).click()
@@ -2039,6 +2051,8 @@ try {
     await composer.fill('测试草稿 B')
     await page.locator('.thread-row').filter({ hasText: '项目 A' }).click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    await worked.waitFor()
+    assert.equal(await worked.count(), 1)
     assert.equal(await composer.inputValue(), '测试草稿 A')
     await status.getByRole('button', { name: /额度 75% · 60%/ }).waitFor()
     assert.equal(await reset.getAttribute('title'), eastReset)

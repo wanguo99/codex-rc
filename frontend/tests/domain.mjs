@@ -6,6 +6,8 @@ import { reuseInteractionSnapshot, sameRequestKeys } from '../src/interactionWin
 import { useSessionFilters } from '../src/sessionFilters.ts'
 import { applyScopedManualOrder } from '../src/domain/manualOrder.ts'
 import { quotaPercentSummary, quotaResetSummary } from '../src/domain/usage.ts'
+import { completedTiming, formatDuration } from '../src/turnTiming.ts'
+import { mergeLive, mergePages, transcriptBlocks } from '../src/transcript.ts'
 import {
   lifecycleEligible,
   lifecyclePermission,
@@ -283,4 +285,26 @@ test('unchanged interaction snapshots keep card identity but never reuse changed
   assert.equal(blocked.blocked, true)
   assert.equal(sameRequestKeys(['a', 'b'], ['a', 'b']), true)
   assert.equal(sameRequestKeys(['a', 'b'], ['a', 'c']), false)
+})
+
+test('completed turn retains native duration through transcript updates and pagination', () => {
+  const turn = {
+    id: 'turn',
+    status: 'inProgress',
+    startedAt: 1000,
+    items: [{ id: 'reply', type: 'agentMessage' }],
+  }
+  const done = { ...turn, status: 'completed', completedAt: 1330, durationMs: 330250 }
+  assert.equal(completedTiming(turn), null)
+  assert.equal(completedTiming(done).duration, '5m 30s')
+  assert.equal(completedTiming(done).date.getTime(), 1330000)
+  assert.equal(completedTiming({ ...done, status: 'interrupted' }), null)
+  assert.equal(completedTiming({ ...done, durationMs: null }), null)
+  assert.equal(formatDuration(3630), '1h 0m 30s')
+  const merged = mergeLive([turn], [done])
+  assert.equal(completedTiming(merged[0]).duration, '5m 30s')
+  const incomplete = { ...done, status: 'unknown', durationMs: null, completedAt: null }
+  assert.equal(completedTiming(mergeLive(merged, [incomplete])[0]).duration, '5m 30s')
+  assert.equal(completedTiming(mergePages([done], [incomplete])[0]).duration, '5m 30s')
+  assert.notEqual(transcriptBlocks([turn])[0].signature, transcriptBlocks([done])[0].signature)
 })
