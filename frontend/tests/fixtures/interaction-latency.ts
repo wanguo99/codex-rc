@@ -1,0 +1,56 @@
+import { createApp, h, ref } from 'vue'
+import { CentralAdapter } from '../../src/adapters/central'
+import { identityKey, type SessionRef } from '../../src/domain/scope'
+import InteractionDock from '../../src/InteractionDock.vue'
+import { useCommands } from '../../src/workspace/commandStore'
+import type { RequestSource } from '../../src/interactionWindows'
+import '../../src/style.css'
+import '../../src/theme.css'
+import '../../src/workspace-ui.css'
+
+const adapter = new CentralAdapter()
+const identity = (await adapter.identity(AbortSignal.timeout(10000))).identity!
+const scope = { target: 'fixture', epoch: 'epoch', threadId: 'thread' }
+const sources = ref<RequestSource[]>([])
+const source = { scope, title: 'fixture', keys: ['request'], revision: 1 }
+const selected = ref<SessionRef | null>(null)
+const archived = ref(false)
+const verified = async (signal: AbortSignal) => {
+  const next = await adapter.identity(signal)
+  return !!next.identity && identityKey(next.identity) === identityKey(identity)
+}
+createApp({
+  setup() {
+    const commands = useCommands(
+      adapter,
+      identity,
+      selected,
+      archived,
+      verified,
+      () => {},
+      () => {},
+    )
+    return () =>
+      h(InteractionDock, {
+        sources: sources.value,
+        status: () => (sources.value.length ? 'ready' : 'done'),
+        async read(ref, signal, current) {
+          const view = await adapter.readInteractions(ref, signal)
+          const blocked = await commands.inspectInteractions(ref, view.operations, signal, current)
+          return { ...view, complete: !view.pendingUncertain, blocked }
+        },
+        respond: commands.respond,
+        automatic: true,
+        busy: commands.busy.value,
+        hostClass: 'fixture-host',
+        manualTitle: 'fixture',
+        closeLabel: 'close fixture',
+      })
+  },
+}).mount('#app')
+Object.assign(window, {
+  fixture: {
+    start: () => (sources.value = [source]),
+    finish: () => (sources.value = []),
+  },
+})

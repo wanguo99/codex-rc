@@ -459,21 +459,34 @@ export class CentralAdapter implements WorkspaceAdapter {
     return normalizeItemContent(page)
   }
   async readInteractions(ref: SessionRef, signal: AbortSignal): Promise<InteractionSnapshot> {
-    const result = await get<Schema<'InteractionView'>>(
-      targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/interactions',
-      signal,
+    // Keep the two target-budgeted reads sequential, but fetch the independent
+    // operation journal and environment authorization concurrently.
+    const read = async () => {
+      const result = await get<Schema<'InteractionView'>>(
+        targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/interactions',
+        signal,
+      )
+      if (result.targetId !== ref.target || result.epoch !== ref.epoch || result.threadId !== ref.threadId)
+        throw new Error('交互请求归属已变化。')
+      await this.readThreadControl(ref, signal)
+      return result
+    }
+    const [result, operations, environments] = await Promise.all([
+      read(),
+      this.readThreadOperations(ref, signal),
+      this.listEnvironments(signal),
+    ])
+    const permitted = environments.some(
+      (env) => env.target === ref.target && env.manageable && env.connection === 'online',
     )
-    if (result.targetId !== ref.target || result.epoch !== ref.epoch || result.threadId !== ref.threadId)
-      throw new Error('交互请求归属已变化。')
-    const control = await this.readCommandControl(ref, signal)
     return {
       attached: result.attached,
       pendingUncertain: result.pendingUncertain,
       needsAttention: result.needsAttention,
-      permitted: control.approvalPermitted,
-      messagePermitted: control.permitted,
+      permitted,
+      messagePermitted: permitted,
       pending: normalizePendingRequests(result.pending),
-      operations: control.operations,
+      operations,
     }
   }
   async submitInteraction(
@@ -503,7 +516,7 @@ export class CentralAdapter implements WorkspaceAdapter {
       throw new Error('交互操作归属不匹配。')
     return { id, state: parseOperationState(result.state), reviewed: result.reviewed }
   }
-  async readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl> {
+  private async readThreadControl(ref: SessionRef, signal: AbortSignal) {
     const base = targetPath(ref.target)
     const value = await get<Schema<'ControlView'>>(
       base + '/threads/' + encodeURIComponent(ref.threadId) + '/control',
@@ -511,13 +524,27 @@ export class CentralAdapter implements WorkspaceAdapter {
     )
     if (value.targetId !== ref.target || value.epoch !== ref.epoch || value.thread.id !== ref.threadId)
       throw new Error('会话连接已变化。')
+    return normalizeThread(value.thread)
+  }
+  private async readThreadOperations(ref: SessionRef, signal: AbortSignal) {
     const records = await get<Schema<'OperationList'>>(
-      base + '/operations?' + new URLSearchParams({ threadId: ref.threadId }),
+      targetPath(ref.target) + '/operations?' + new URLSearchParams({ threadId: ref.threadId }),
       signal,
     )
+    return records.items
+      .filter((item) => item.targetId === ref.target && item.threadId === ref.threadId)
+      .map((item) => ({
+        id: item.operationId,
+        state: parseOperationState(item.state),
+        reviewed: item.reviewed,
+      }))
+  }
+  async readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl> {
+    const thread = await this.readThreadControl(ref, signal)
+    const operations = await this.readThreadOperations(ref, signal)
     const environments = await this.listEnvironments(signal)
     return {
-      thread: normalizeThread(value.thread),
+      thread,
       settingsPermitted: environments.some(
         (env) => env.target === ref.target && env.manageable && env.connection === 'online',
       ),
@@ -527,13 +554,7 @@ export class CentralAdapter implements WorkspaceAdapter {
       permitted: environments.some(
         (env) => env.target === ref.target && env.manageable && env.connection === 'online',
       ),
-      operations: records.items
-        .filter((item) => item.targetId === ref.target && item.threadId === ref.threadId)
-        .map((item) => ({
-          id: item.operationId,
-          state: parseOperationState(item.state),
-          reviewed: item.reviewed,
-        })),
+      operations,
     }
   }
   async reviewOperation(ref: LifecycleSubject, id: string, signal: AbortSignal): Promise<CommandRecord> {

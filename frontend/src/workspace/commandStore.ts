@@ -306,7 +306,10 @@ export function useCommands(
     stillCurrent: () => boolean,
   ) {
     const entries = unresolved.value.filter(
-      (item) => item.target === scope.target && item.threadId === scope.threadId,
+      (item) =>
+        item.target === scope.target &&
+        item.threadId === scope.threadId &&
+        !operations.some((record) => record.id === item.id),
     )
     const records = await Promise.all(
       entries.map(async (entry) => {
@@ -351,6 +354,7 @@ export function useCommands(
       })
       if (active) resolve(scope, result)
       if (result.state === 'rejected') throw new Error('交互请求未执行。')
+      return result
     } catch (e) {
       if (
         active &&

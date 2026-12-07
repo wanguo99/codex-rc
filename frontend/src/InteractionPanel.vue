@@ -21,6 +21,7 @@ const props = withDefaults(
     notificationSource?: string
     quickRequest?: Pending
     quickAnswerDisabled?: boolean
+    statusText?: string
   }>(),
   { dock: true, automatic: false },
 )
@@ -222,6 +223,9 @@ defineExpose({ element, expand })
           ×
         </button>
       </div>
+      <p v-if="dock && !expanded && statusText" class="interaction-submit-status muted small" role="status">
+        {{ statusText }}
+      </p>
       <div v-if="dock && !expanded && approval" class="interaction-banner-actions">
         <p v-if="approvalPreview" class="interaction-banner-context">{{ approvalPreview }}</p>
         <div class="interaction-banner-buttons">
@@ -304,6 +308,7 @@ defineExpose({ element, expand })
         :id="contentId"
         :class="dock ? 'dialog-body' : 'central-interaction-content'"
       >
+        <p v-if="dock && expanded && disabled" class="muted small" role="status">正在提交…</p>
         <slot v-if="!dock || expanded" :open-details="detailsRequested" />
       </div>
       <footer v-if="dock && expanded" class="dialog-footer">

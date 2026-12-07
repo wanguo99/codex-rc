@@ -1432,6 +1432,11 @@
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+.interaction-submit-status {
+  margin: 0;
+  padding: 0 10px 5px;
+  overflow-wrap: anywhere;
+}
 .interaction-banner-buttons {
   display: flex;
   justify-content: flex-end;

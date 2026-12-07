@@ -84,7 +84,7 @@ import QuickActions from '../QuickActions.vue'
 import type { QuickActionId } from '../quickActions'
 import { interruptShortcut } from '../interruptShortcut'
 import { project, initials, statusText } from './sessionPresentation'
-import type { ThreadSummary } from '../domain/session'
+import type { Answer, Pending, ThreadSummary } from '../domain/session'
 import WorkspaceFrame from './WorkspaceFrame.vue'
 import WorkspaceListActions from './WorkspaceListActions.vue'
 import WorkspaceListHeader from './WorkspaceListHeader.vue'
@@ -1742,6 +1742,7 @@ function pendingSource(row: PendingRow): RequestSource {
     environment: props.adapter.environmentLabels ? label(row.target) : undefined,
     keys: row.pendingKeys,
     revision: row.revision,
+    uncertain: row.pendingUncertain,
   }
 }
 const pendingSources = computed(() => visiblePending.value.map(pendingSource))
@@ -1793,6 +1794,19 @@ async function readInteraction(
     complete: !view.pendingUncertain,
     blocked: unsettled || view.pendingUncertain,
   }
+}
+async function respondInteraction(
+  scope: SessionRef,
+  request: Pending,
+  answer: Answer,
+  current: () => boolean,
+) {
+  const result = await commands.respond(scope, request, answer, current)
+  // A small, scoped pending-index read can confirm disappearance before
+  // the next full catalog/detail refresh. It still verifies identity,
+  // epoch, completeness and the native revision in refreshChangedPending.
+  void refreshChangedPending(scope)
+  return result
 }
 function interactionDenied(scope: SessionRef, error: ApiError) {
   if (error.status === 401) expire()
@@ -2959,7 +2973,7 @@ onBeforeUnmount(() => {
       "
       :status="interactionStatus"
       :read="readInteraction"
-      :respond="commands.respond"
+      :respond="respondInteraction"
       :automatic="dockInteractions"
       :busy="commandBusy"
       host-class="central-interaction-dock"
@@ -2980,7 +2994,7 @@ onBeforeUnmount(() => {
         :busy="commandBusy"
         :adapter="adapter"
         :inspect="commands.inspectInteractions"
-        :respond="commands.respond"
+        :respond="respondInteraction"
         @close="closeInlineInteraction"
       />
     </Teleport>

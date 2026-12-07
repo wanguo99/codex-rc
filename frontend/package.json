@@ -9,6 +9,7 @@
     "typecheck": "vue-tsc --noEmit",
     "test:domain": "node --experimental-strip-types --test tests/domain.mjs",
     "test:interaction-performance": "node tests/interaction-performance.mjs",
+    "test:interaction-latency": "node tests/interaction-latency.mjs",
     "test:assets": "node --test tests/retained-assets.mjs",
     "test:workspace": "node tests/workspace-read.mjs",
     "test:support": "node tests/support-tickets.mjs",

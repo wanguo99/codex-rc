@@ -9,6 +9,7 @@ export type RequestSource = {
   environment?: string
   keys: readonly string[]
   revision: number
+  uncertain?: boolean
 }
 
 export type RequestWindowSnapshot = {

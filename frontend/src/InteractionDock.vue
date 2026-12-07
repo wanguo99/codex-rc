@@ -5,6 +5,7 @@ import PendingCard from './PendingCard.vue'
 import { ApiError } from './api'
 import { interactionKey, sessionKey, type SessionRef } from './domain/scope'
 import type { Answer, Pending } from './domain/session'
+import type { CommandRecord } from './domain/operation'
 import { focusPendingAction } from './interactionFocus'
 import { INTERACTION_REFRESH_MS, reuseInteractionSnapshot, sameRequestKeys } from './interactionWindows'
 import type {
@@ -18,7 +19,12 @@ const props = defineProps<{
   sources: RequestSource[]
   status: (scope: SessionRef) => RequestScopeStatus
   read: (scope: SessionRef, signal: AbortSignal, current: () => boolean) => Promise<RequestWindowSnapshot>
-  respond: (scope: SessionRef, request: Pending, answer: Answer, current: () => boolean) => Promise<void>
+  respond: (
+    scope: SessionRef,
+    request: Pending,
+    answer: Answer,
+    current: () => boolean,
+  ) => Promise<CommandRecord>
   automatic: boolean
   busy: boolean
   hostClass: string
@@ -61,6 +67,9 @@ const windows = computed(() =>
     const requests = group.snapshot?.pending
     if (!requests?.length) {
       const key = keyOf(group.source.scope)
+      // Automatic banners appear as a complete card, not a temporary header
+      // followed by another mounted panel when the verified snapshot arrives.
+      if (!group.snapshot && group.automatic && !group.error) return []
       return hidden.has(key) ? [] : [{ group, key, request: undefined }]
     }
     return requests.flatMap((request) => {
@@ -172,17 +181,35 @@ async function answer(group: Group, key: string, value: Answer) {
   if (!request || hidden.has(id) || !allowed(group, request, props.status(scope))) return
   const current = () => !stopped && groups.get(groupKey) === group && props.status(scope) === 'ready'
   submitting.value = id
+  reads.get(groupKey)?.abort()
+  group.mustVerify = true
   group.windowErrors.delete(key)
+  let confirmed = false
   try {
-    await props.respond(scope, request, value, current)
-    if (groups.get(groupKey) === group) group.acknowledged.add(key)
+    const result = await props.respond(scope, request, value, current)
+    if (groups.get(groupKey) === group) {
+      group.acknowledged.add(key)
+      // Only the backend's terminal confirmation can close immediately.
+      // awaiting_confirmation/unknown are not success.
+      if (result.state === 'confirmed') {
+        confirmed = true
+        restoreFocus(id)
+        hide(id)
+        emit('resolved')
+      } else if (result.state === 'unknown') {
+        group.windowErrors.set(key, '操作结果待核对，请勿重复提交。')
+      }
+    }
   } catch (error) {
     if (groups.get(groupKey) === group) group.windowErrors.set(key, (error as Error).message)
   } finally {
     submitting.value = null
     if (groups.get(groupKey) === group) {
-      group.refresh = true
-      group.urgent = true
+      group.refresh =
+        !confirmed ||
+        activeRequests(group) ||
+        group.source.keys.some((requestKey) => !hidden.has(interactionKey(scope, requestKey)))
+      group.urgent = group.refresh
     }
     pump()
   }
@@ -327,6 +354,16 @@ function sync() {
     const source = byKey.get(key)
     if (source) {
       const keysChanged = !sameRequestKeys(source.keys, group.source.keys)
+      if (keysChanged && status === 'ready' && !source.uncertain) {
+        // An authoritative complete pending index can retire an individual
+        // request even while other requests in the same thread remain.
+        for (const requestKey of group.source.keys) {
+          if (source.keys.includes(requestKey)) continue
+          const id = interactionKey(source.scope, requestKey)
+          restoreFocus(id)
+          hide(id)
+        }
+      }
       const visible =
         activeRequests(group) ||
         (!hidden.has(keyOf(source.scope)) && !group.snapshot?.pending.length) ||
@@ -536,6 +573,13 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
       "
       :quick-request="entry.request"
       :quick-answer-disabled="!entry.request || !allowed(entry.group, entry.request)"
+      :status-text="
+        submitting === entry.key
+          ? '正在提交…'
+          : (entry.request && entry.group.windowErrors.get(entry.request.key)) ||
+            entry.group.error ||
+            (entry.request && entry.group.acknowledged.has(entry.request.key) ? '已提交，等待确认' : '')
+      "
       :disabled="submitting === entry.key"
       :close-label="closeLabel"
       @close="close(entry)"

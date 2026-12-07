@@ -4,6 +4,7 @@ import { INTERACTION_REFRESH_MS, reusePendingRequests, sameRequestKeys } from '.
 import InteractionPanel from '../InteractionPanel.vue'
 import PendingCard from '../PendingCard.vue'
 import type { Answer, Pending } from '../domain/session'
+import type { CommandRecord } from '../domain/operation'
 import type { SessionRef } from '../domain/scope'
 import type { InteractionSnapshot, WorkspaceReadPort } from '../adapters/ports'
 
@@ -23,7 +24,12 @@ const props = defineProps<{
     signal: AbortSignal,
     current: () => boolean,
   ) => Promise<boolean>
-  respond: (scope: SessionRef, request: Pending, answer: Answer, current: () => boolean) => Promise<void>
+  respond: (
+    scope: SessionRef,
+    request: Pending,
+    answer: Answer,
+    current: () => boolean,
+  ) => Promise<CommandRecord>
 }>()
 const emit = defineEmits<{ close: [] }>()
 const view = shallowRef<InteractionSnapshot | null>(null)
@@ -32,11 +38,12 @@ const error = ref('')
 const loading = ref(false)
 const blocked = ref(false)
 const answering = ref(false)
+const confirmed = ref(new Set<string>())
 let active = true
 let request: AbortController | undefined
 let timer: number | undefined
 let lastReadAt = 0
-const pending = computed(() => view.value?.pending ?? [])
+const pending = computed(() => (view.value?.pending ?? []).filter((item) => !confirmed.value.has(item.key)))
 function current() {
   return active && props.connected && props.complete
 }
@@ -107,21 +114,31 @@ async function answer(key: string, value: Answer) {
   request?.abort()
   request = undefined
   loading.value = false
+  let closed = false
   try {
     const startedKeys = [...props.pendingKeys]
-    await props.respond(
+    const result = await props.respond(
       props.scope,
       item,
       value,
       () => current() && sameRequestKeys(startedKeys, props.pendingKeys),
     )
+    if (active && result.state === 'confirmed') {
+      confirmed.value.add(key)
+      if (props.pendingKeys.every((item) => confirmed.value.has(item))) {
+        closed = true
+        emit('close')
+      }
+    } else if (active && result.state === 'unknown') {
+      error.value = '操作结果待核对，请勿重复提交。'
+    }
   } catch (e) {
     if (active) error.value = (e as Error).message
   } finally {
     if (active) {
       answering.value = false
       verifiedKeys.value = null
-      void load(true)
+      if (!closed) void load(true)
     }
   }
 }
@@ -157,6 +174,7 @@ onBeforeUnmount(() => {
   >
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="loading && !view" class="muted">正在核对请求…</p>
+    <p v-if="answering" class="muted small" role="status">正在提交…</p>
     <p v-if="!connected || !complete" class="muted">请求状态待核对。</p>
     <p v-if="blocked" class="muted">存在待核对操作，请先核对原操作结果。</p>
     <template v-if="view">
