@@ -126,6 +126,42 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
         railActive: light ? 'rgb(185, 216, 229)' : 'rgb(15, 41, 54)',
         railActiveText: light ? 'rgb(21, 63, 77)' : 'rgb(244, 251, 255)',
       })
+      const edges = await page.evaluate(() =>
+        [...document.querySelectorAll('.browser-chrome-edge')].map((element) => {
+          const style = getComputedStyle(element)
+          const rect = element.getBoundingClientRect()
+          return {
+            display: style.display,
+            position: style.position,
+            color: style.backgroundColor,
+            pointerEvents: style.pointerEvents,
+            width: rect.width,
+            height: rect.height,
+            offset: element.classList.contains('browser-chrome-top') ? rect.top : innerHeight - rect.bottom,
+            hidden: element.getAttribute('aria-hidden'),
+          }
+        }),
+      )
+      if (page.viewportSize().width <= 760) {
+        assert.deepEqual(
+          edges,
+          Array(2).fill({
+            display: 'block',
+            position: 'fixed',
+            color: background,
+            pointerEvents: 'none',
+            width: page.viewportSize().width,
+            height: 6,
+            offset: 0,
+            hidden: 'true',
+          }),
+        )
+      } else {
+        assert.deepEqual(
+          edges.map((edge) => edge.display),
+          ['none', 'none'],
+        )
+      }
     }
     async function selectTheme(value) {
       await page.getByRole('button', { name: '系统设置', exact: true }).click()
@@ -171,6 +207,15 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
     await mobilePicker.selectOption('dark')
     await assertTheme('dark')
     assert.equal(await mobilePicker.inputValue(), 'dark')
+    await mobilePicker.selectOption('light')
+    await assertTheme('light')
+    await mobilePicker.selectOption('system')
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await assertTheme('dark')
+    await page.emulateMedia({ colorScheme: 'light' })
+    await assertTheme('light')
+    await mobilePicker.selectOption('dark')
+    await assertTheme('dark')
     await drawer.getByRole('button', { name: '系统设置', exact: true }).click()
     const settings = page.getByRole('dialog', { name: '系统设置', exact: true })
     assert.equal(await settings.getByLabel('主题', { exact: true }).inputValue(), 'dark')

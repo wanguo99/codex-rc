@@ -15,6 +15,25 @@ let browser
 try {
   browser = await launchFixtureBrowser()
   const origin = 'http://127.0.0.1:' + server.httpServer.address().port
+  // The browser can sample the first HTML paint before the JS bundles load.
+  const startup = await browser.newContext({
+    javaScriptEnabled: false,
+    colorScheme: 'light',
+    serviceWorkers: 'block',
+    viewport: { width: 390, height: 844 },
+  })
+  try {
+    const page = await startup.newPage()
+    await page.goto(origin)
+    const firstPaint = await page.evaluate(() =>
+      [document.documentElement, document.body, ...document.querySelectorAll('.browser-chrome-edge')].map(
+        (element) => getComputedStyle(element).backgroundColor,
+      ),
+    )
+    assert.deepEqual(firstPaint, Array(4).fill('rgb(3, 10, 17)'))
+  } finally {
+    await startup.close()
+  }
   for (const colorScheme of ['light', 'dark']) {
     const context = await browser.newContext({
       colorScheme,
