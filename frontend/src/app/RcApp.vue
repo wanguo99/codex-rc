@@ -152,7 +152,7 @@ function closeCentralTools() {
 }
 function toggleConnections() {
   if (centralToolsLocked.value) return
-  if (centralPanel.value === 'targets') closeCentralTools()
+  if (centralPanel.value === 'targets' || centralPanel.value === 'tutorial') closeCentralTools()
   else centralPanel.value = 'targets'
 }
 function toggleUsers() {

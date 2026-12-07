@@ -1,11 +1,12 @@
 <script lang="ts">
-export type CentralPanel = 'targets' | 'devices' | 'users'
+export type CentralPanel = 'targets' | 'devices' | 'tutorial' | 'users'
 </script>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import CentralIdentityDialog from '../CentralIdentityDialog.vue'
 import EnvironmentEnrollment from '../EnvironmentEnrollment.vue'
+import ConnectionTutorial from './ConnectionTutorial.vue'
 import EnvironmentConnection from '../EnvironmentConnection.vue'
 import LocalEnvironmentConnection from '../LocalEnvironmentConnection.vue'
 import { ApiError, bindRecentConfirmation, IdentityConfirmationCancelled, opaqueId, request } from '../api'
@@ -83,10 +84,11 @@ const pending = ref<{ action: string; resolve: (accepted: boolean) => void } | n
 const locked = computed(() => busy.value || !!pending.value)
 const lifetime = new AbortController()
 let read: AbortController | undefined
-const labels = { targets: '连接管理', devices: '可信设备', users: '用户管理' }
+const labels = { targets: '连接管理', devices: '可信设备', tutorial: '连接管理', users: '用户管理' }
 const tabs = [
   { id: 'targets', label: '运行环境' },
   { id: 'devices', label: '可信设备' },
+  { id: 'tutorial', label: '使用教程' },
 ] as const
 const connectionTabs = [
   { id: 'local', label: '本机（Local）' },
@@ -128,7 +130,10 @@ async function refresh() {
   read?.abort()
   error.value = ''
   const panel = props.panel
-  if (!panel || (panel === 'users' && !props.admin)) return
+  if (!panel || panel === 'tutorial' || (panel === 'users' && !props.admin)) {
+    loading.value = false
+    return
+  }
   const controller = (read = new AbortController())
   const signal = AbortSignal.any([lifetime.signal, controller.signal, AbortSignal.timeout(15000)])
   const current = () => !signal.aborted && panel === props.panel && (panel !== 'users' || props.admin)
@@ -558,6 +563,7 @@ onBeforeUnmount(() => {
           </article>
         </div>
       </template>
+      <ConnectionTutorial v-else-if="panel === 'tutorial'" />
       <template v-else-if="panel === 'devices'">
         <article v-for="device in devices" :key="device.id" class="central-tool-row">
           <div>

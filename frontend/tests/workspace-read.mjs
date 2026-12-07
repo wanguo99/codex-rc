@@ -1774,6 +1774,56 @@ try {
     await desktopConnections.waitFor()
     await appearance.waitFor({ state: 'detached' })
     assert.equal(await connections.getAttribute('aria-expanded'), 'true')
+    const tutorialTab = desktopConnections.getByRole('tab', { name: '使用教程', exact: true })
+    const writeCountBeforeTutorial = writes.length
+    await tutorialTab.click()
+    await desktopConnections.getByRole('heading', { name: /安装与启动 SSH/ }).waitFor()
+    const tutorial = desktopConnections.locator('.connection-tutorial')
+    const platformTabs = tutorial.getByRole('tablist', { name: '教程平台' })
+    assert.equal(
+      await platformTabs.getByRole('tab', { name: 'Linux 平台' }).getAttribute('aria-selected'),
+      'true',
+    )
+    assert.ok((await tutorial.innerText()).includes('sudo apt install openssh-server'))
+    assert.ok((await tutorial.innerText()).includes('codex app-server daemon start'))
+    assert.ok((await tutorial.innerText()).includes('ssh_known_hosts'))
+    const installCommand = tutorial.locator('.tutorial-command').filter({ hasText: 'Ubuntu / Debian' })
+    assert.equal(
+      await installCommand.locator('pre').textContent(),
+      'sudo apt update\nsudo apt install openssh-server\nsudo systemctl enable --now ssh\nsystemctl status ssh',
+    )
+    // Clipboard uses a synthetic browser stub, never executes the command.
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async (text) => {
+            window.__tutorialCopied = text
+          },
+        },
+      })
+    })
+    await installCommand.getByRole('button', { name: '复制Ubuntu / Debian命令' }).click()
+    assert.equal(
+      await page.evaluate(() => window.__tutorialCopied),
+      await installCommand.locator('pre').textContent(),
+    )
+    await page.evaluate(() => {
+      delete navigator.clipboard
+      delete window.__tutorialCopied
+    })
+    await platformTabs.getByRole('tab', { name: 'Linux 平台' }).press('ArrowRight')
+    await tutorial.getByText('管理员 PowerShell', { exact: true }).waitFor()
+    assert.ok((await tutorial.innerText()).includes('OpenSSH.Server~~~~0.0.1.0'))
+    assert.ok((await tutorial.innerText()).includes('windows_ssh_known_hosts'))
+    assert.ok((await tutorial.innerText()).includes('cmd.exe /d /c codex --version'))
+    assert.equal(
+      await desktopConnections.getByRole('button', { name: '添加运行环境', exact: true }).count(),
+      0,
+    )
+    assert.equal(writes.length, writeCountBeforeTutorial)
+    await desktopConnections.getByRole('tab', { name: '运行环境', exact: true }).click()
+    await desktopConnections.getByRole('button', { name: '添加运行环境', exact: true }).waitFor()
     if (process.env.CODEX_RC_SCREENSHOT_DIR)
       await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/workspace-connections.png' })
     await editAppearance()
@@ -1831,6 +1881,16 @@ try {
     assert.equal(await mobileRail.getByRole('button', { name: '操作记录', exact: true }).count(), 0)
     await mobileRail.getByRole('button', { name: '连接管理', exact: true }).click()
     const mobileConnections = page.getByRole('dialog', { name: '连接管理', exact: true })
+    await mobileConnections.getByRole('tab', { name: '使用教程', exact: true }).click()
+    await mobileConnections.getByRole('tab', { name: 'Windows 平台', exact: true }).click()
+    await mobileConnections.getByText('管理员 PowerShell', { exact: true }).waitFor()
+    await page.setViewportSize({ width: 320, height: 720 })
+    assert.ok(
+      await mobileConnections
+        .locator('.connection-tutorial')
+        .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    )
+    await page.setViewportSize({ width: 390, height: 800 })
     await mobileConnections.getByRole('button', { name: '关闭管理面板' }).click()
     await page.getByRole('button', { name: '展开导航侧栏' }).click()
     await mobileRail.getByRole('button', { name: '系统设置', exact: true }).click()
