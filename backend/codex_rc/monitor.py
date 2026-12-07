@@ -80,15 +80,9 @@ def unknown_operations(database):
     with closing(sqlite3.connect(database.absolute().as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
         db.execute("PRAGMA query_only=ON")
         count, oldest = db.execute(
-            "SELECT COUNT(*), MIN(updated_at) FROM central_operations WHERE state='unknown' AND reviewed_at IS NULL"
+            """SELECT COUNT(*), MIN(o.updated_at) FROM central_operations o JOIN targets t ON t.id=o.target_id
+               WHERE t.kind='ssh' AND o.state='unknown' AND o.reviewed_at IS NULL"""
         ).fetchone()
-        # Older compatible databases may not yet have the legacy ledger.
-        if db.execute("SELECT 1 FROM sqlite_master WHERE name='local_legacy_operations'").fetchone():
-            extra, stamp = db.execute(
-                "SELECT COUNT(*), MIN(updated) FROM local_legacy_operations WHERE unresolved=1 AND reviewed_at IS NULL"
-            ).fetchone()
-            count += extra
-            oldest = min((v for v in (oldest, stamp) if v is not None), default=None)
     return {"count": count, "oldestAgeSeconds": max(0, int(time.time() - oldest)) if oldest else None}
 
 
@@ -99,7 +93,7 @@ def failed_targets(database):
         db.execute("PRAGMA query_only=ON")
         return db.execute(
             """SELECT COUNT(*) FROM targets t
-               WHERE t.status!='disabled'
+               WHERE t.kind='ssh' AND t.status!='disabled'
                  AND (SELECT a.error_code FROM connection_attempts a
                       WHERE a.target_id=t.id ORDER BY a.created_at DESC, a.operation_id DESC LIMIT 1)
                      NOT IN ('manual_disconnect','authorization_changed')"""
@@ -206,10 +200,6 @@ def report(config, mode, *, backup_dir=None, backup_hours=24, cert_days=30):
     data["instanceLock"] = "held" if owner else "not_observed"
     if bool(owner) != data["live"]:
         alerts.append("instance_lock_mismatch")
-    if config.local_target and config.local_target.legacy_db:
-        legacy_owner = check("legacy_lock", lambda: lock_owner(config.local_target.legacy_db.parent))
-        if owner != legacy_owner or not legacy_owner:
-            alerts.append("legacy_lock_mismatch")
     data["runtime"] = check("runtime_observation", lambda: runtime_status(database, mode, owner))
     if runtime := data["runtime"]:
         if runtime["degradedTargets"]:

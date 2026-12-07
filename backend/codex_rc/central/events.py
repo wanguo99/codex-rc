@@ -44,7 +44,7 @@ class OwnerEvents:
                 # Only an authenticated, device-bound workbench enables automatic
                 # subscription. The existing manager scan verifies account and
                 # loaded membership before attaching; history remains read-only.
-                wanted = {entry.target: entry for entry in entries if self.auto_attach and not entry.local}
+                wanted = {entry.target: entry for entry in entries if self.auto_attach}
                 for target, (entry, task) in list(scans.items()):
                     if wanted.get(target) is not entry:
                         task.cancel()

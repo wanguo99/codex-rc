@@ -366,7 +366,6 @@ onBeforeUnmount(() => {
         :account-tickets="!!auth.accountTickets"
         :account-recovery="!!auth.accountRecovery"
         :can-offboard="!!auth.canOffboard"
-        :can-use-local="!!auth.canUseLocal"
         :random-password="!!auth.randomInitialPassword"
         :verify="verifyCentral"
         @select="centralPanel = $event"

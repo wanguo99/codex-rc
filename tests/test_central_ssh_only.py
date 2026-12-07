@@ -1,0 +1,282 @@
+"""SSH-only Central: local records are inert and same-account access requires SSH."""
+
+import asyncio
+import os
+from os import geteuid
+import pwd
+import socket
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import time
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+import httpx
+import asyncssh
+
+from codex_rc.central.config import CentralConfig, SelfSSHConfig
+from codex_rc.central.repository import CentralRepository, SCHEMA_VERSION
+from codex_rc.central.registry import TargetRegistry
+from codex_rc.central.ssh_connector import ApprovedSSHBinding
+from codex_rc.central.web import COOKIE, create_central_app
+from codex_rc.domain import Conflict
+from test_central_catalog import FakeWire
+
+ORIGIN = "https://localhost:7002"
+
+
+class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        scratch = TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        root = Path(scratch.name)
+        database = root / "central.sqlite3"
+        self.repo = CentralRepository(database)
+        self.owner = self.repo.bootstrap_admin("fixture-owner", "hash")
+        self.viewer = self.repo.create_user("fixture-remote-user", "hash")
+        host_key = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
+        known_hosts = root / "known_hosts"
+        known_hosts.write_text(f"192.0.2.2 {host_key}")
+        known_hosts.chmod(0o600)
+        # A socket node for policy validation only; no direct connection accepts it.
+        self.socket = root / "fixture.sock"
+        native = socket.socket(socket.AF_UNIX)
+        native.bind(str(self.socket))
+        self.socket.chmod(0o600)
+        self.addCleanup(native.close)
+        self.app = create_central_app(
+            CentralConfig(
+                database,
+                b"l" * 32,
+                frozenset({ORIGIN}),
+                root,
+                root,
+                root,
+                ssh_hosts={("127.0.0.1", 22): host_key},
+                ssh_direct_only=True,
+                ssh_user_known_hosts=known_hosts,
+            )
+        )
+        self.runtime = self.app.state.connections
+        self.addAsyncCleanup(self.runtime.close)
+        self.a, _ = self.client(self.owner)
+        self.b, _ = self.client(self.viewer)
+        with self.repo.db() as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+
+    def client(self, user):
+        token = str(uuid4())
+        auth = self.app.state.auth
+        device = self.repo.issue(user["id"], "hash", auth.digest(token), time() + 600)
+        client = httpx.AsyncClient(
+            base_url=ORIGIN,
+            headers={"Origin": ORIGIN, "X-RC-Device": device},
+            cookies={COOKIE: token},
+            transport=httpx.ASGITransport(app=self.app),
+        )
+        self.addAsyncCleanup(client.aclose)
+        return client, device
+
+    async def test_retired_local_record_is_preserved_but_never_listed_or_connected(self):
+        identity = self.app.state.auth.identity(self.a.cookies.get(COOKIE))
+        retired = str(uuid4())
+        with self.repo.db(write=True) as db:
+            db.execute(
+                "INSERT INTO targets(id,workspace_id,label,kind,status,created_at) VALUES (?,?,?,'local','unconfigured',?)",
+                (retired, identity.workspace_id, "Retired fixture", time()),
+            )
+            db.execute(
+                "INSERT INTO target_grants VALUES (?,?,?,'owner')",
+                (identity.workspace_id, retired, identity.user_id),
+            )
+            db.execute(
+                "INSERT INTO local_bindings VALUES (?,?,?,?)",
+                (retired, identity.workspace_id, identity.user_id, "fixture-old-socket"),
+            )
+        self.assertEqual((await self.a.get("/api/v2/targets")).json()["items"], [])
+        self.assertEqual((await self.a.get(f"/api/v2/targets/{retired}")).status_code, 404)
+        self.assertEqual((await self.a.get(f"/api/v2/targets/{retired}/threads")).status_code, 404)
+        self.assertEqual(
+            (
+                await self.a.post(
+                    f"/api/v2/targets/{retired}/connect",
+                    json={"method": "password", "password": "fixture", "operationId": str(uuid4())},
+                )
+            ).status_code,
+            404,
+        )
+        for suffix, method in (
+            ("connect", "POST"),
+            ("disconnect", "POST"),
+            ("legacy-operations", "GET"),
+            ("legacy-operations/" + str(uuid4()) + "/review", "POST"),
+        ):
+            self.assertEqual(
+                (await self.a.request(method, "/api/v2/local-target/" + suffix)).status_code, 404
+            )
+        self.assertNotIn("canUseLocal", (await self.a.get("/api/v2/auth/session")).json())
+        self.assertNotIn("localAvailable", (await self.a.get("/api/v2/enrollment-policy")).json())
+        self.assertFalse(self.runtime.active)
+        with self.repo.db() as db:
+            self.assertEqual(
+                db.execute("SELECT kind FROM targets WHERE id=?", (retired,)).fetchone()[0], "local"
+            )
+
+    async def test_shared_session_manager_has_no_default_direct_transport(self):
+        from codex_rc.sessions import SessionManager
+
+        manager = SessionManager(self.socket)
+        with self.assertRaisesRegex(RuntimeError, "explicit transport"):
+            await manager.run()
+
+    async def test_retired_environment_settings_fail_closed(self):
+        with patch.dict(os.environ, {"CODEX_RC_LOCAL_ENABLED": "0"}, clear=True):
+            with self.assertRaisesRegex(ValueError, "Direct Local targets are retired"):
+                CentralConfig.from_env()
+
+    async def test_ssh_does_not_implicitly_grant_service_account(self):
+        direct_hosts = self.runtime.registry.direct_hosts
+        registry = TargetRegistry(self.repo, direct_hosts=direct_hosts)
+        identity = self.app.state.auth.identity(self.b.cookies.get(COOKIE))
+        linux_user = pwd.getpwuid(geteuid()).pw_name
+        endpoint = ("127.0.0.1", 22)
+        binding = ApprovedSSHBinding(
+            *endpoint, linux_user, f"/home/{linux_user}/fixture.sock", direct_hosts.get(endpoint)
+        )
+        with self.assertRaises(Conflict):
+            registry.check_enrollment(identity, binding)
+
+    async def test_explicit_self_ssh_grant_is_owner_pin_and_socket_scoped(self):
+        from dataclasses import replace
+
+        direct_hosts = self.runtime.registry.direct_hosts
+        identity = self.app.state.auth.identity(self.b.cookies.get(COOKIE))
+        other = self.app.state.auth.identity(self.a.cookies.get(COOKIE))
+        socket = self.socket
+        alias = socket.with_name("fixture-link.sock")
+        alias.symlink_to(socket)
+        endpoint = ("127.0.0.1", 22)
+        binding = ApprovedSSHBinding(
+            *endpoint, pwd.getpwuid(geteuid()).pw_name, str(alias), direct_hosts.get(endpoint)
+        )
+        grant = SelfSSHConfig(identity.user_id, endpoint, alias)
+        registry = TargetRegistry(self.repo, direct_hosts=direct_hosts, self_ssh=grant)
+        with self.assertRaises(Conflict):
+            registry.check_enrollment(other, binding)
+        with self.assertRaises(Conflict):
+            registry.check_enrollment(identity, replace(binding, socket_path=str(socket)))
+        with self.assertRaises(Conflict):
+            registry.check_enrollment(identity, replace(binding, address="192.0.2.2"))
+        self.assertIsNone(registry.check_enrollment(identity, binding))
+        # Populate a verified synthetic binding; canonicalization changes only
+        # the transport, not the persisted original binding or ownership.
+        target = registry.enroll_verified(identity, "Fixture self SSH", binding, str(uuid4()))
+        resolved = registry.resolve(identity, target)
+        self.assertEqual(resolved.socket_path, str(socket))
+        with self.assertRaises(KeyError):
+            registry.resolve(other, target)
+        with self.repo.db() as db:
+            self.assertEqual(registry.owned_ssh(db, identity, target)["socket_path"], str(alias))
+        # An alias cannot be repointed to another socket after deployment.
+        alias.unlink()
+        alias.symlink_to(socket.with_name("other.sock"))
+        with self.assertRaises(Conflict):
+            registry.resolve(identity, target)
+        alias.unlink()
+        alias.symlink_to(socket)
+        socket.chmod(0o622)
+        try:
+            with self.assertRaises(Conflict):
+                registry.resolve(identity, target)
+        finally:
+            socket.chmod(0o600)
+        self.assertEqual(registry.resolve(identity, target).socket_path, str(socket))
+        socket.parent.chmod(0o722)
+        try:
+            with self.assertRaises(Conflict):
+                registry.resolve(identity, target)
+        finally:
+            socket.parent.chmod(0o700)
+        with self.assertRaises(ValueError):
+            TargetRegistry(self.repo, self_ssh=grant)
+
+    async def test_self_ssh_configuration_requires_all_fields(self):
+        with patch.dict(os.environ, {"CODEX_RC_SELF_SSH_OWNER_USER_ID": self.viewer["id"]}, clear=True):
+            with self.assertRaises(ValueError):
+                SelfSSHConfig.from_env()
+        with patch.dict(
+            os.environ,
+            {
+                "CODEX_RC_SELF_SSH_OWNER_USER_ID": self.viewer["id"],
+                "CODEX_RC_SELF_SSH_ENDPOINT": "127.0.0.1",
+                "CODEX_RC_SELF_SSH_SOCKET": str(self.socket),
+            },
+            clear=True,
+        ):
+            grant = SelfSSHConfig.from_env()
+            self.assertEqual(grant.owner, self.viewer["id"])
+            self.assertEqual(grant.endpoint, ("127.0.0.1", 22))
+
+    async def test_explicit_self_ssh_connect_uses_existing_authorization_and_canonical_socket(self):
+        direct = self.runtime.registry.direct_hosts
+        socket = self.socket
+        alias = socket.with_name("fixture-ssh.sock")
+        alias.symlink_to(socket)
+        owner = self.app.state.auth.identity(self.b.cookies.get(COOKIE))
+        root = socket.parent
+        config = CentralConfig(
+            self.repo.path,
+            b"l" * 32,
+            frozenset({ORIGIN}),
+            root,
+            root,
+            root,
+            ssh_hosts=direct.pins,
+            ssh_direct_only=True,
+            self_ssh=SelfSSHConfig(owner.user_id, ("127.0.0.1", 22), alias),
+        )
+        app = create_central_app(config)
+        runtime = app.state.connections
+        self.addAsyncCleanup(runtime.close)
+        binding = ApprovedSSHBinding(
+            "127.0.0.1", 22, pwd.getpwuid(geteuid()).pw_name, str(alias), direct.get(("127.0.0.1", 22))
+        )
+        target = runtime.registry.enroll_verified(owner, "Fixture self SSH", binding, str(uuid4()))
+        wires = []
+
+        def transport(resolved, credential):
+            self.assertEqual(resolved.socket_path, str(socket))
+            wire = FakeWire("Self SSH fixture")
+            wires.append(wire)
+            return wire
+
+        runtime.transport_factory = transport
+        async with (
+            httpx.AsyncClient(
+                base_url=ORIGIN,
+                headers={"Origin": ORIGIN},
+                cookies={COOKIE: self.a.cookies.get(COOKIE)},
+                transport=httpx.ASGITransport(app=app),
+            ) as other,
+            httpx.AsyncClient(
+                base_url=ORIGIN,
+                headers={"Origin": ORIGIN},
+                cookies={COOKIE: self.b.cookies.get(COOKIE)},
+                transport=httpx.ASGITransport(app=app),
+            ) as web,
+        ):
+            path = f"/api/v2/targets/{target}"
+            body = {"method": "password", "password": "synthetic", "operationId": str(uuid4())}
+            self.assertEqual((await other.post(path + "/connect", json=body)).status_code, 404)
+            self.assertFalse(wires)
+            response = await web.post(path + "/connect", json=body)
+            self.assertEqual(response.status_code, 202, response.text)
+            async with asyncio.timeout(3):
+                while not runtime.active[target].online:
+                    await asyncio.sleep(0.01)
+            self.assertEqual((await web.get(path + "/status")).json()["state"], "online")
+            self.assertEqual((await other.get(path + "/threads")).status_code, 404)
+            self.assertNotIn("localAvailable", (await web.get("/api/v2/enrollment-policy")).json())
+            self.assertEqual(len(wires), 1)
+            self.assertFalse(any(method.startswith("turn/") for method, _ in wires[0].calls))

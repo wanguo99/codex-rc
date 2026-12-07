@@ -25,7 +25,8 @@ from codex_rc.central.vault import initialize_vault_key
 from codex_rc.central.ssh_connector import ApprovedSSHBinding, KeyAuth, PasswordAuth, SSHAppServerTransport
 from codex_rc.rpc import AppServer
 from codex_rc.sessions import SessionManager
-from codex_rc.transport import LocalUnixTransport, TransportFailure
+from codex_rc.transport import TransportFailure
+from unix_transport_fixture import LocalUnixTransport
 from test_sessions import APPROVAL, T, metadata
 
 PASSWORD = "synthetic-ssh-fixture-only"
@@ -438,7 +439,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             await local.connect()
         self.assertEqual(caught.exception.code, "socket_identity")
         local = LocalUnixTransport(self.path)
-        with patch("codex_rc.transport.struct") as credentials:
+        with patch("unix_transport_fixture.struct") as credentials:
             credentials.calcsize.return_value = 12
             credentials.unpack.return_value = (1, os.geteuid() + 1, 1)
             with self.assertRaises(TransportFailure) as peer:

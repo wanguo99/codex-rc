@@ -1,5 +1,7 @@
 # M0 架构决策记录（ADR）
 
+> 历史设计/实施记录：2026-12-07 已进一步决定 Central 所有目标仅通过 SSH，旧本机 Unix Socket 直连及独立 Local/combined 均已退役。当前规范以 [README](../README.md)、[维护重构计划](maintenance-refactor-plan.md) 及[本机 SSH 接入](central-local-target.md)为准。
+
 基线 Git 6865ca0，Codex CLI 协议目标 0.173.0，当前实际 6201 为单用户 HTTPS 口令服务。以下为后续实施约束，不是已开放多环境能力声明。
 
 ## ADR-01：显式双部署形态

@@ -10,7 +10,7 @@
 flowchart TB
     Browser["Codex RC 工作台"]
     Browser -->|"HTTPS / WSS · v2"| Central["Central · 独立 Web 身份"]
-    Central -->|"已绑定的本机 Unix Socket"| LocalDaemon["本机共享 Codex App Server"]
+    Central -->|"经核验的本机 SSH · 固定 Unix Socket"| LocalDaemon["本机共享 Codex App Server"]
     Central -->|"经核验的 SSH · 固定 Unix Socket"| RemoteDaemon["Linux 共享 Codex App Server"]
     Central -->|"经核验的 SSH · 固定官方代理"| WindowsDaemon["Windows 原生共享 Codex App Server"]
 ```
@@ -23,13 +23,13 @@ HTTP 契约标注公开路由、会话 Cookie、设备头、可信 Origin 及授
 
 Central 每次连接发送当前可用目标的完整版本表，删除缺席目标的缓存，代次改变时重新读取目标。协商 `codex-rc-v2` 的客户端同时发送设备子协议；原有无子协议的 Central 客户端仍接收原格式。设备绑定连接可发送唯一的 `transcript.subscribe` 选择当前会话；服务在每次投递前独立核验该设备、目标归属及连接代次，只从已加载的原生缓存发送有限快照和文本后缀。切换或重连时建立新快照，纯文本增量不刷新整份 HTTP 目录。[Central 事件契约](events-v2.json)
 
-Central 本机目标作为共享 App Server 的额外客户端，以运行 Codex CLI 的同一 Linux 用户身份接入现有控制 Socket：
+Central 的所有目标包括本机均须先完成 SSH 主机身份核验与用户认证。Linux 通过 SSH StreamLocal 打开目标用户已有的控制 Socket：
 
 ```text
 ${CODEX_HOME:-$HOME/.codex}/app-server-control/app-server-control.sock
 ```
 
-Unix Socket 上使用 WebSocket 承载 JSON-RPC 消息；代理对浏览器提供经过认证的 HTTP 和 WebSocket 接口，不直接暴露 Codex 内部协议。
+在 SSH 通道内使用 WebSocket 承载 JSON-RPC 消息；RC 进程不直接连接本机 Codex Socket。代理对浏览器提供经过认证的 HTTP 和 WebSocket 接口，不直接暴露 Codex 内部协议。
 
 第一阶段优先支持共享 Daemon 中的会话。其他独立 App Server 或 `--no-daemon` 进程不能假定可以实时接管；未来可考虑对已经纳入 tmux/PTY 管理的终端提供兼容模式。
 

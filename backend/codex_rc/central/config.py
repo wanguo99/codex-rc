@@ -63,42 +63,8 @@ def read_key(path: Path) -> bytes:
 
 
 @dataclass(frozen=True)
-class LocalTargetConfig:
-    owner: str
-    socket: Path
-    legacy_db: Path | None = None
-    allowlist: frozenset[str] = frozenset()
-
-    def __post_init__(self):
-        if str(UUID(self.owner)) != self.owner or not self.socket.is_absolute():
-            raise ValueError("Local target requires a Central user ID and an absolute Unix Socket path.")
-        if self.legacy_db is not None:
-            if not self.legacy_db.is_absolute():
-                raise ValueError("Legacy Local database path must be absolute.")
-            validate_private_dir(self.legacy_db.parent)
-            private_file(self.legacy_db)
-
-    @classmethod
-    def from_env(cls):
-        enabled = os.environ.get("CODEX_RC_LOCAL_ENABLED")
-        if enabled == "0":
-            return None
-        if enabled not in (None, "1"):
-            raise ValueError("CODEX_RC_LOCAL_ENABLED must be 0 or 1.")
-        owner = os.environ.get("CODEX_RC_LOCAL_OWNER_USER_ID")
-        path = os.environ.get("CODEX_RC_LOCAL_TARGET_SOCKET")
-        legacy = os.environ.get("CODEX_RC_LOCAL_LEGACY_DB")
-        allowlist = frozenset(filter(None, os.environ.get("CODEX_RC_LOCAL_TARGET_ALLOWLIST", "").split(",")))
-        if enabled is None and not any((owner, path, legacy, allowlist)):
-            return None
-        if not owner or not path:
-            raise ValueError("Configure local_owner_user_id and local_socket together.")
-        return cls(owner, Path(path), Path(legacy) if legacy else None, allowlist)
-
-
-@dataclass(frozen=True)
 class SelfSSHConfig:
-    """An explicit owner, endpoint and fixed service-owned Socket, without Local."""
+    """An explicit owner, endpoint and fixed service-owned Socket via SSH."""
 
     owner: str
     endpoint: tuple[str, int]
@@ -147,7 +113,6 @@ class CentralConfig:
     audit_policy: AuditPolicy = AuditPolicy()
     remember_days: int = 30
     initial_password_policy: str = "manual"
-    local_target: LocalTargetConfig | None = None
     ssh_direct_only: bool = False
     ssh_user_known_hosts: Path | None = None
     public_registration: bool = False
@@ -157,10 +122,8 @@ class CentralConfig:
     def __post_init__(self):
         if not 0 <= self.remember_days <= 30 or self.initial_password_policy not in {"manual", "random"}:
             raise ValueError("Invalid Central login policy.")
-        if self.local_target and self.local_target.legacy_db == self.database:
-            raise ValueError("Central and legacy Local state must use different databases.")
-        if self.self_ssh and (not self.ssh_direct_only or self.local_target):
-            raise ValueError("Self SSH requires direct pinned SSH and Local disabled.")
+        if self.self_ssh and not self.ssh_direct_only:
+            raise ValueError("Self SSH requires direct pinned SSH.")
         if self.ssh_direct_only and not self.ssh_hosts:
             raise ValueError("Direct SSH enrollment requires a trusted host list.")
 
@@ -168,6 +131,18 @@ class CentralConfig:
     def from_env(cls) -> CentralConfig:
         if os.geteuid() == 0:
             raise ValueError("Central deployment must use an unprivileged user.")
+        # Retired direct-target configuration must not silently enable or redirect a transport.
+        if any(
+            name in os.environ
+            for name in (
+                "CODEX_RC_LOCAL_ENABLED",
+                "CODEX_RC_LOCAL_OWNER_USER_ID",
+                "CODEX_RC_LOCAL_TARGET_SOCKET",
+                "CODEX_RC_LOCAL_LEGACY_DB",
+                "CODEX_RC_LOCAL_TARGET_ALLOWLIST",
+            )
+        ):
+            raise ValueError("Direct Local targets are retired; configure an SSH environment instead.")
         directory = central_directory()
         validate_private_dir(directory)
         # The central Web identity is independent of the old local access token.
@@ -231,7 +206,6 @@ class CentralConfig:
             remember_days=int(os.environ.get("CODEX_RC_REMEMBER_DAYS", "30")),
             initial_password_policy=os.environ.get("CODEX_RC_INITIAL_PASSWORD_POLICY", "manual"),
             audit_policy=AuditPolicy.from_env(),
-            local_target=LocalTargetConfig.from_env(),
             self_ssh=SelfSSHConfig.from_env(),
             ssh_direct_only=direct,
             ssh_user_known_hosts=Path.home() / ".ssh/known_hosts" if direct else None,

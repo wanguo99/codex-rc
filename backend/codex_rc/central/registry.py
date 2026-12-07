@@ -15,7 +15,6 @@ import asyncssh
 from ..domain import Conflict
 from .trusted_hosts import canonical_host_key
 from .ownership import active_inventory, has_policy
-from .local_target import active_bindings
 
 from .repository import CentralIdentity, CentralRepository
 from .ssh_connector import ApprovedSSHBinding, SSHEndpoint, WINDOWS_DEFAULT_SOCKET
@@ -25,7 +24,6 @@ class TargetRegistry:
     def __init__(
         self,
         repo: CentralRepository,
-        local=None,
         *,
         direct_hosts=None,
         windows_hosts=None,
@@ -33,9 +31,8 @@ class TargetRegistry:
         self_ssh=None,
     ):
         self.repo = repo
-        self.local = local
-        if self_ssh and (local is not None or direct_hosts is None):
-            raise ValueError("Self SSH cannot coexist with Local or unpinned SSH.")
+        if self_ssh and direct_hosts is None:
+            raise ValueError("Self SSH requires pinned SSH.")
         if self_ssh and direct_hosts.get(self_ssh.endpoint) not in direct_hosts.loopback_keys:
             raise ValueError("Self SSH must pin the deployment host's SSH identity.")
         self.self_ssh = self_ssh
@@ -160,23 +157,17 @@ class TargetRegistry:
         if self.direct_hosts is not None:
             if self.direct_hosts.get(endpoint) != key:
                 raise ValueError("The SSH endpoint is outside the trusted direct-enrollment boundary.")
-            allowed = (
-                self.local.permits_ssh(binding) if self.local else self.direct_hosts.allows_account(binding)
-            )
+            allowed = self.direct_hosts.allows_account(binding)
             if not allowed and not self.permits_self_ssh(conn, binding, user, workspace):
-                raise Conflict("服务账号的 Codex 仅向获得本机权限或明确同账号 SSH 授权的用户开放。")
+                raise Conflict("服务账号的 Codex 仅向获得明确同账号 SSH 授权的用户开放。")
         inventory = active_inventory(conn)
         if not inventory:
             if self.direct_hosts is not None:
                 return None
-            if active_bindings(conn):
-                raise ValueError("An active Local target requires verified SSH ownership.")
             return None
         status, _, owner = inventory.assess(binding, user, workspace)
         if status != "confirmed":
             raise ValueError("Socket ownership has not been verified for this workspace.")
-        if inventory.local == owner and active_bindings(conn):
-            raise ValueError("This Socket is already registered as the Local target.")
         return owner.socket_id
 
     @staticmethod
@@ -403,7 +394,9 @@ class TargetRegistry:
             return [
                 self.view(row)
                 for row in conn.execute(
-                    "SELECT * FROM approved_bindings WHERE workspace_id=? AND user_id=? AND enabled=1 ORDER BY label,id",
+                    """SELECT b.* FROM approved_bindings b LEFT JOIN targets t ON t.id=b.target_id AND t.workspace_id=b.workspace_id
+                       WHERE b.workspace_id=? AND b.user_id=? AND b.enabled=1
+                       AND (b.target_id IS NULL OR t.kind='ssh') ORDER BY b.label,b.id""",
                     (identity.workspace_id, identity.user_id),
                 )
                 if self.verified_claim(conn, row["id"])
@@ -427,7 +420,8 @@ class TargetRegistry:
             return row["target_id"]
         if (
             conn.execute(
-                "SELECT COUNT(*) FROM target_grants WHERE workspace_id=? AND user_id=?",
+                """SELECT COUNT(*) FROM target_grants g JOIN targets t ON t.id=g.target_id AND t.workspace_id=g.workspace_id
+                   WHERE g.workspace_id=? AND g.user_id=? AND t.kind='ssh'""",
                 (identity.workspace_id, identity.user_id),
             ).fetchone()[0]
             >= 100
@@ -446,13 +440,6 @@ class TargetRegistry:
         return target
 
     def owned(self, conn, identity: CentralIdentity, target_id: str):
-        if self.local:
-            try:
-                local = self.local.owned(conn, identity, target_id)
-            except Conflict:
-                raise KeyError("Local target unavailable") from None
-            if local:
-                return local
         return self.owned_ssh(conn, identity, target_id)
 
     @staticmethod
@@ -460,7 +447,7 @@ class TargetRegistry:
         row = conn.execute(
             """SELECT b.* FROM approved_bindings b JOIN targets t ON t.id=b.target_id AND t.workspace_id=b.workspace_id
             JOIN target_grants g ON g.target_id=t.id AND g.workspace_id=t.workspace_id AND g.user_id=b.user_id
-            WHERE t.id=? AND b.workspace_id=? AND b.user_id=? AND b.enabled=1 AND t.status!='disabled' AND g.role='owner'""",
+            WHERE t.id=? AND t.kind='ssh' AND b.workspace_id=? AND b.user_id=? AND b.enabled=1 AND t.status!='disabled' AND g.role='owner'""",
             (target_id, identity.workspace_id, identity.user_id),
         ).fetchone()
         if not row or not TargetRegistry.verified_claim(conn, row["id"]):

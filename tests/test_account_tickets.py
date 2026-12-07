@@ -58,7 +58,7 @@ class AccountTicketTests(CentralFixture):
         self.assertEqual(sorted(outcomes), [200, 403])
         self.login(self.browser, ticket["username"], NEW)
         session = self.browser.get("/api/v2/auth/session").json()
-        self.assertFalse(session.get("canUseLocal", False))
+        self.assertNotIn("canUseLocal", session)
         self.assertEqual(self.browser.get("/api/v2/targets").json()["items"], [])
         self.assertEqual(self.browser.get(TICKETS).status_code, 403)
         with self.repository.db(write=True) as db:
@@ -321,7 +321,7 @@ class AccountTicketTests(CentralFixture):
         session = client.get("/api/v2/auth/session").json()
         self.assertEqual(session["user"]["platformRole"], "user")
         self.assertFalse(session["mustChangePassword"])
-        self.assertFalse(session.get("canUseLocal", False))
+        self.assertNotIn("canUseLocal", session)
         self.assertEqual(client.get("/api/v2/targets").json()["items"], [])
         self.assertEqual(client.get("/api/v2/admin/users").status_code, 403)
         self.assertNotIn(code, client.get(RECOVERY_SETTINGS).text)

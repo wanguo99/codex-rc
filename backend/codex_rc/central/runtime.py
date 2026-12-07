@@ -14,7 +14,7 @@ from ..rpc import AppServer, RpcError
 from ..sessions import SessionManager
 from ..usage import Usage
 from ..history_search import HistorySearch
-from ..transport import LocalUnixTransport, TransportFailure
+from ..transport import TransportFailure
 from .registry import TargetRegistry
 from .vault import CredentialVault, PreparedPassword, VaultUnavailable, read_vault_key
 from .repository import CentralIdentity
@@ -43,7 +43,6 @@ class ActiveConnection:
     task: asyncio.Task | None = None
     password_save: PreparedPassword | None = None
     password_revision: str | None = None
-    local: bool = False
     windows: bool = False
 
 
@@ -108,19 +107,6 @@ class TargetConnections:
 
     def target_views(self, owner, target=None):
         rows = self.registry.repo.targets(owner, target)
-        local = self.registry.local
-        if any(row["kind"] == "local" for row in rows):
-            with self.registry.repo.db() as db:
-                self.registry.require_active(db, owner)
-                if local and local.enabled_for(owner, db):
-                    for row in rows:
-                        if row["kind"] == "local":
-                            try:
-                                row["manageable"] = local.owned(db, owner, row["id"]) is not None
-                            except Conflict:
-                                row["manageable"] = False
-                else:
-                    rows = [row for row in rows if row["kind"] != "local"]
         if target is not None and not rows:
             raise KeyError("Target unavailable")
         for row in rows:
@@ -162,10 +148,6 @@ class TargetConnections:
             ):
                 break
             try:
-                if row["kind"] == "local":
-                    if not saved_restore:
-                        self.start(owner, target, str(uuid4()), None, local=True)
-                    continue
                 with repo.db() as db:
                     self.registry.require_saved_restore(db, owner, target)
                     saved = CredentialVault.password_info(db, target)
@@ -210,23 +192,17 @@ class TargetConnections:
         *,
         password_save=None,
         password_revision=None,
-        local=False,
         saved_restore=False,
     ):
-        if saved_restore and (
-            local or candidate_id or password_save or not (password_revision or key_revision)
-        ):
+        if saved_restore and (candidate_id or password_save or not (password_revision or key_revision)):
             raise PermissionError("Only existing saved credentials may be restored")
-        local_target = self.registry.local if local else None
-        binding = None if local_target else self.registry.resolve(owner, target, saved_restore=saved_restore)
+        binding = self.registry.resolve(owner, target, saved_restore=saved_restore)
         with self.registry.repo.db(write=True) as db:
             if saved_restore:
                 self.registry.require_saved_restore(db, owner, target)
             else:
                 self.registry.require_active(db, owner, recent=True)
-            owned = self.registry.owned(db, owner, target)
-            if local_target and "kind" not in owned.keys():
-                raise KeyError("Local target unavailable")
+            self.registry.owned(db, owner, target)
             if password_revision:
                 saved = CredentialVault.password_info(db, target)
                 if not saved or saved["revision"] != password_revision:
@@ -263,15 +239,12 @@ class TargetConnections:
                 (verified_at IS NULL OR verified_at < (SELECT MAX(verified_at) FROM connection_attempts WHERE target_id=?))""",
                 (target, time() - 86400, target),
             )
-        socket = local_target.socket if local_target else Path(binding.socket_path)
-        transport = (
-            LocalUnixTransport(socket) if local_target else self.transport_factory(binding, credential)
-        )
+        socket = Path(binding.socket_path)
+        transport = self.transport_factory(binding, credential)
         # A directory query never wakes a persisted thread. Use the common
         # account-scoped catalog and transcript projections on this SSH RPC.
         manager = SessionManager(
             socket,
-            local_target.config.allowlist if local_target else frozenset(),
             transport_factory=lambda: transport,
             reconnect=False,
         )
@@ -293,8 +266,7 @@ class TargetConnections:
             monotonic(),
             password_save=password_save,
             password_revision=password_revision,
-            local=local,
-            windows=not local and binding.windows,
+            windows=binding.windows,
         )
         self.active[target] = entry
         entry.task = asyncio.create_task(self._serve(entry))
@@ -464,7 +436,6 @@ class TargetConnections:
     async def _serve(self, entry, *, already_verified=False):
         verification = None if already_verified else asyncio.create_task(self._verify(entry))
         closed = None
-        scan = None
         error = None
         try:
             if verification:
@@ -474,12 +445,10 @@ class TargetConnections:
                 await verification
             self.registry.repo.audit(entry.owner, "target.connect", "success", entry.target)
             closed = asyncio.create_task(entry.rpc.closed.wait())
-            if entry.local:
-                scan = asyncio.create_task(self.scan_loaded(entry))
             while (
                 not entry.rpc.closed.is_set()
                 and entry.manager.synchronized
-                and (entry.local or monotonic() - entry.touched < 900)
+                and monotonic() - entry.touched < 900
             ):
                 self.permitted(entry)
                 # Keep heartbeat timeouts distinct from an explicit stop of entry.task.
@@ -498,9 +467,6 @@ class TargetConnections:
             if closed:
                 closed.cancel()
                 await asyncio.gather(closed, return_exceptions=True)
-            if scan:
-                scan.cancel()
-                await asyncio.gather(scan, return_exceptions=True)
             if verification:
                 verification.cancel()
                 await asyncio.gather(verification, return_exceptions=True)

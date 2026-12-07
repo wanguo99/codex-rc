@@ -33,7 +33,7 @@ PYTHONPATH=backend .venv/bin/python scripts/probe-event-delivery.py
 | service_unreachable / service_not_ready | 服务运维 | 先核对 systemd 用户服务、监听端口、可信证书与 FRPC 状态；Central 不因单目标断开自动重启。 |
 | target_connection_failed / target_degraded | 目标所有者、连接维护者 | 在该所有者的连接管理核对失败目标、授权和凭据、主机指纹、Codex Socket；由所有者重新验证或连接。不要自动尝试不同账号或主机。 |
 | runtime_observation_unavailable / event_delivery_stalled | 服务运维 | 确认可写私有目录、实例锁及采样是否更新，检查服务负载和 WSS 断线，重新运行隔离探针。先核对是否有未决操作，再按已授权恢复流程处理服务。 |
-| unknown_operations_pending / operations_unavailable | 会话所有者、数据维护者 | 当前所有者通过操作记录同原终端核对，结果未确认时保持 unknown，禁止重放或批量清除；只读报告不提供跨用户对象。 |
+| unknown_operations_pending / operations_unavailable | 会话所有者、数据维护者 | 仅统计 SSH 目标的现行操作；历史直连账本保留，不进入运行告警。当前所有者通过操作记录同原终端核对，结果未确认时保持 unknown，禁止重放或批量清除；只读报告不提供跨用户对象。 |
 | backup_missing_or_stale / backup_unavailable | 备份维护者 | 检查计划任务和私有目录，生成对应模式的备份并按现有工具验证，独立目录恢复演练；不能把告警消除视为已成功恢复。 |
 | certificate_expiring_or_invalid / certificate_unavailable | TLS 维护者 | 核对当前证书有效期与所有入口信任链，提前准备替换；证书切换需要明确授权。 |
 | instance_lock_mismatch / instance_lock_unavailable / legacy_lock_mismatch | 部署维护者 | 确认仅一个服务使用同一数据库目录，核对进程/发布版本及启动锁；若 /proc/locks 在当前 PID 命名空间不可观察，应视为未核验。不得删除锁、杀进程或启动第二实例来消除告警。 |

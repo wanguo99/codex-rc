@@ -84,7 +84,6 @@ def create_central_app(
     if require_bootstrap and not repo.has_admin():
         raise ValueError("Initialize the central administrator using codex-rc init-central first.")
     auth = CentralAuth(repo, config.session_key, remember_days=config.remember_days)
-    from .local_target import LocalTarget, install_local_target_routes
 
     direct_hosts = None
     local_addresses = (config.host, config.lan_host) if config.lan_host else (config.host,)
@@ -99,10 +98,8 @@ def create_central_app(
         local_guard = DirectSSHHosts(
             {("127.0.0.1", 22): loopback} if loopback else {}, local_addresses=local_addresses
         )
-    local = LocalTarget(config.local_target, repo, direct_hosts=direct_hosts) if config.local_target else None
     registry = TargetRegistry(
         repo,
-        local,
         direct_hosts=direct_hosts,
         windows_hosts=config.windows_ssh_hosts,
         local_guard=local_guard,
@@ -355,7 +352,6 @@ def create_central_app(
             },
             "workspace": repo.workspace(identity),
             "deviceId": identity.device_id,
-            **({"canUseLocal": local.enabled_for(identity)} if local else {}),
         }
 
     def restore_saved_environments(token):
@@ -515,7 +511,6 @@ def create_central_app(
                 user_id,
                 body.platformRole,
                 actor,
-                protected_owner=config.local_target.owner if config.local_target else None,
             )
         except KeyError:
             raise HTTPException(404, "用户不可用。") from None
@@ -533,7 +528,6 @@ def create_central_app(
                 repo,
                 user_id,
                 actor,
-                protected_owner=config.local_target.owner if config.local_target else None,
             )
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
@@ -568,7 +562,6 @@ def create_central_app(
         app, registry, require, connections, direct_hosts or config.ssh_hosts, config.database.parent
     )
     install_connection_routes(app, connections, require, config.database.parent)
-    install_local_target_routes(app, connections, require)
     install_catalog_routes(app, connections, require, config.session_key)
     install_catalog_events(app, connections, auth, config.origins, config.database.parent)
     install_control_routes(app, connections, require, config.session_key)

@@ -24,24 +24,25 @@ class MonitorTests(unittest.TestCase):
         self.db = self.root / "central.sqlite3"
         with closing(sqlite3.connect(self.db)) as db, db:
             db.executescript("""
-                CREATE TABLE central_operations(state, updated_at, reviewed_at);
+                CREATE TABLE central_operations(target_id, state, updated_at, reviewed_at);
                 CREATE TABLE local_legacy_operations(unresolved, updated, reviewed_at);
-                CREATE TABLE targets(id, status);
+                CREATE TABLE targets(id, status, kind);
                 CREATE TABLE connection_attempts(target_id, operation_id, created_at, error_code);
-                INSERT INTO targets VALUES ('failed','unconfigured'), ('manual','unconfigured'),
-                    ('recovered','unconfigured'), ('revoked','disabled'), ('never','unconfigured');
+                INSERT INTO targets VALUES ('failed','unconfigured','ssh'), ('manual','unconfigured','ssh'),
+                    ('recovered','unconfigured','ssh'), ('revoked','disabled','ssh'), ('never','unconfigured','ssh'), ('retired','unconfigured','local');
                 INSERT INTO connection_attempts VALUES ('failed','1',1,'codex_connection_lost'),
                     ('manual','1',1,'manual_disconnect'), ('recovered','1',1,'codex_connection_lost'),
-                    ('recovered','2',2,NULL), ('revoked','1',1,'codex_connection_lost');
+                    ('recovered','2',2,NULL), ('revoked','1',1,'codex_connection_lost'), ('retired','1',1,'codex_connection_lost');
                 """)
             now = time.time()
             db.executemany(
-                "INSERT INTO central_operations VALUES (?,?,?)",
+                "INSERT INTO central_operations VALUES (?,?,?,?)",
                 [
-                    ("unknown", now - 90, None),
-                    ("unknown", now - 1000, now),
-                    ("confirmed", now - 300, None),
-                    ("submitting", now - 5, None),
+                    ("failed", "unknown", now - 90, None),
+                    ("failed", "unknown", now - 1000, now),
+                    ("failed", "confirmed", now - 300, None),
+                    ("failed", "submitting", now - 5, None),
+                    ("retired", "unknown", now - 200, None),
                 ],
             )
             db.executemany(
@@ -82,8 +83,8 @@ class MonitorTests(unittest.TestCase):
     def test_ledger_aggregation_never_writes_and_excludes_reviewed(self):
         digest = hashlib.sha256(self.db.read_bytes()).digest()
         result = monitor.unknown_operations(self.db)
-        self.assertEqual(result["count"], 2)
-        self.assertGreaterEqual(result["oldestAgeSeconds"], 179)
+        self.assertEqual(result["count"], 1)
+        self.assertGreaterEqual(result["oldestAgeSeconds"], 89)
         self.assertEqual(monitor.failed_targets(self.db), 1)
         self.assertEqual(hashlib.sha256(self.db.read_bytes()).digest(), digest)
         self.assertFalse((self.root / "central.sqlite3-journal").exists())
@@ -119,7 +120,7 @@ class MonitorTests(unittest.TestCase):
         self.assertGreaterEqual(monitor.backup_age(directory), 86399)
 
     def test_alerts_distinguish_readiness_and_degraded_target(self):
-        cfg = SimpleNamespace(database=self.db, tls_cert=self.root / "certificate", local_target=None)
+        cfg = SimpleNamespace(database=self.db, tls_cert=self.root / "certificate")
         with (
             instance_locks(self.db),
             patch("codex_rc.cli.probe", return_value=True),
@@ -150,7 +151,7 @@ class MonitorTests(unittest.TestCase):
         path = monitor.snapshot_path(self.db, "central")
         path.write_text("[]")
         path.chmod(0o600)
-        cfg = SimpleNamespace(database=self.db, tls_cert=self.root / "certificate", local_target=None)
+        cfg = SimpleNamespace(database=self.db, tls_cert=self.root / "certificate")
         with instance_locks(self.db), patch("codex_rc.cli.probe", return_value=True):
             report = monitor.report(cfg, "central")
         self.assertIn("runtime_observation_unavailable", report["alerts"])

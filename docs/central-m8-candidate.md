@@ -1,5 +1,7 @@
 # 1.0.0-rc.5 双模式候选验收与发布边界
 
+> 历史设计/验收记录：现行 Central 仅通过 SSH 管理本机及远端会话；旧独立模式及本机 Unix Socket 直连已退役。当前行为见 [README](../README.md) 和 [本机 SSH 接入](central-local-target.md)。
+
 这是一份开发候选，不是稳定版或正式迁移授权。原 local 6201 与 central 6202 并行，继续使用 HTTPS 的局域网及 FRP 映射。不得改变共享 Codex Daemon、sshd、FRPC 或用户实际会话。
 
 ## 1. 阶段追踪

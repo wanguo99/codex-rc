@@ -1,5 +1,7 @@
 # Codex RC 多用户隔离与工程重构方案
 
+> 历史设计/验收记录：现行 Central 仅通过 SSH 管理本机及远端会话；旧独立模式及本机 Unix Socket 直连已退役。当前行为见 [README](../README.md) 和 [本机 SSH 接入](central-local-target.md)。
+
 2026-12-05，设计提案。源码基线为 `main@d24e834`，最近记录的 7002 应用发布为 `a3ab2c9`。开发顺序、测试矩阵和发布步骤见[开发工作计划](enterprise-refactor-work-plan.md)。本轮以公司内部多人各自管理 Codex 环境为交付目标。
 
 ## 1. 当前边界与交付目标

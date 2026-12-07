@@ -132,15 +132,38 @@ def main():
     after = json.loads((ROOT / path).read_bytes())
     queue = "/api/v2/targets/{target_id}/threads/{thread_id}/queue"
     retired = {queue, queue + "/reorder", queue + "/start", queue + "/{item_id}"}
+    retired |= {
+        "/api/v2/local-target/connect",
+        "/api/v2/local-target/disconnect",
+        "/api/v2/local-target/legacy-operations",
+        "/api/v2/local-target/legacy-operations/{operation_id}/review",
+    }
     for route in retired:
         before["paths"].pop(route, None)
+    # The only authorized response shape changes are the removed direct-target
+    # flags and the narrowed SSH-only target discriminator.
+    retired_fields = {"SessionView": "canUseLocal", "EnrollmentPolicy": "localAvailable"}
+    for name, field in retired_fields.items():
+        schema = before["components"]["schemas"].get(name, {})
+        schema.get("properties", {}).pop(field, None)
+        if field in schema.get("required", []):
+            schema["required"].remove(field)
+    kind = before["components"]["schemas"]["TargetView"]["properties"]["kind"]
+    kind.pop("enum", None)
+    kind["const"] = "ssh"
     findings = compatible(before, after)
+    for name, field in retired_fields.items():
+        if field in after["components"]["schemas"].get(name, {}).get("properties", {}):
+            findings.append(name + "." + field + " unexpectedly restored")
+    if after["components"]["schemas"]["TargetView"]["properties"]["kind"].get("const") != "ssh":
+        findings.append("TargetView.kind must be SSH only")
+
     findings += [route + " unexpectedly restored" for route in retired & after["paths"].keys()]
     for message in findings:
         print(message, file=sys.stderr)
     if not findings:
         print(
-            "Central HTTP contract retains the baseline shapes except the four explicitly retired queue routes."
+            "Central HTTP contract retains baseline shapes except explicitly retired queue and direct Local target contracts."
         )
     return int(bool(findings))
 

@@ -20,7 +20,6 @@ from .. import audit as audit_log
 APPLICATION_ID = 0x43524332
 
 BASE_SCHEMA_VERSION = 18
-LOCAL_TARGET_SCHEMA_VERSION = 19
 SCHEMA_VERSION = 21
 MIGRATIONS = {
     1: (
@@ -689,7 +688,7 @@ class CentralRepository:
                      JOIN target_grants g ON g.target_id=t.id AND g.workspace_id=t.workspace_id
                      JOIN memberships m ON m.workspace_id=t.workspace_id AND m.user_id=g.user_id
                      JOIN users u ON u.id=g.user_id
-                     WHERE t.workspace_id=? AND g.user_id=? AND u.enabled=1"""
+                     WHERE t.workspace_id=? AND g.user_id=? AND u.enabled=1 AND t.kind='ssh'"""
             params = [identity.workspace_id, identity.user_id]
             if ident is not None:
                 sql += " AND t.id=?"
@@ -699,8 +698,10 @@ class CentralRepository:
                 raise KeyError(ident)
             return rows
 
-    def add_placeholder(self, user_id: str, label: str, kind="local"):
-        """Internal metadata fixture/bootstrap helper; does not bind any connection."""
+    def add_placeholder(self, user_id: str, label: str, kind="ssh"):
+        """Internal SSH metadata fixture/bootstrap helper; does not bind any connection."""
+        if kind != "ssh":
+            raise ValueError("Only SSH targets are supported.")
         ident = str(uuid4())
         with self.db(write=True) as conn:
             row = conn.execute("SELECT id FROM workspaces WHERE owner_id=?", (user_id,)).fetchone()

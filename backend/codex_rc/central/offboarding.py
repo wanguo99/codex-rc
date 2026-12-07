@@ -12,7 +12,7 @@ def revoke_devices(db, user):
     db.execute("DELETE FROM web_sessions WHERE user_id=?", (user,))
 
 
-def depart(repo, user, actor, *, protected_owner=None):
+def depart(repo, user, actor):
     with repo.db(write=True) as db:
         repo.require_admin(db, actor)
         row = db.execute("SELECT * FROM users WHERE id=?", (user,)).fetchone()
@@ -20,8 +20,6 @@ def depart(repo, user, actor, *, protected_owner=None):
             raise KeyError(user)
         if row["departed_at"] is not None:
             return repo.user_view(row)
-        if user == protected_owner:
-            raise ValueError("请先由部署者调整本机账号绑定。")
         if row["platform_role"] == "admin":
             repo.require_other_ready_admin(db, user)
         now = time()
@@ -49,7 +47,7 @@ def depart(repo, user, actor, *, protected_owner=None):
         return repo.user_view(db.execute("SELECT * FROM users WHERE id=?", (user,)).fetchone())
 
 
-def set_platform_role(repo, user, role, actor, *, protected_owner=None):
+def set_platform_role(repo, user, role, actor):
     """Change only platform privileges; preserve explicitly owned environments."""
     if role not in {"admin", "user"}:
         raise ValueError("无效的用户角色。")
@@ -65,8 +63,6 @@ def set_platform_role(repo, user, role, actor, *, protected_owner=None):
         if role == "admin" and row["must_change_password"]:
             raise ValueError("该用户须先完成初始密码设置。")
         if role == "user":
-            if user == protected_owner:
-                raise ValueError("请先由部署者调整本机管理员绑定。")
             repo.require_other_ready_admin(db, user)
         db.execute("UPDATE users SET platform_role=? WHERE id=?", (role, user))
         revoke_devices(db, user)

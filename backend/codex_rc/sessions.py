@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 from .rpc import AppServer, RpcError
 from .session_history import SessionHistory
 from .async_questions import AsyncQuestion
-from .transport import AppServerTransport, LocalUnixTransport, TransportFailure
+from .transport import AppServerTransport, TransportFailure
 from .domain import (
     MAX_TURNS,
     approval_item,
@@ -65,7 +65,7 @@ class SessionManager:
     ):
         self.socket = socket
         self.history = SessionHistory(self)
-        self.transport_factory = transport_factory or (lambda: LocalUnixTransport(socket))
+        self.transport_factory = transport_factory
         self.reconnect = reconnect
         self.allowlist = allowlist
         self.states: dict[str, ThreadState] = {}
@@ -633,6 +633,8 @@ class SessionManager:
                 raise
 
     async def run(self) -> None:
+        if self.transport_factory is None:
+            raise RuntimeError("An explicit transport is required.")
         delay = 1.0
         while True:
             self.epoch = str(uuid4())

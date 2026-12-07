@@ -1,5 +1,7 @@
 # Codex RC 商用级优化设计方案
 
+> 历史设计/验收记录：现行 Central 仅通过 SSH 管理本机及远端会话；旧独立模式及本机 Unix Socket 直连已退役。当前行为见 [README](../README.md) 和 [本机 SSH 接入](central-local-target.md)。
+
 - 文档状态：待实施设计（不代表功能已上线）
 - 更新日期：2026-12-02
 - 当前基线：Codex RC 0.1.0 / Codex CLI 0.173.0

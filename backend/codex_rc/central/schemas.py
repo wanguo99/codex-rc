@@ -88,7 +88,6 @@ class SessionView(BaseModel):
     user: SessionUser | None = None
     workspace: WorkspaceView | None = None
     deviceId: str | None = None
-    canUseLocal: bool | None = None
 
 
 class DeviceView(BaseModel):
@@ -111,7 +110,7 @@ class TargetView(BaseModel):
     configRevision: int = 1
     id: str
     label: str
-    kind: Literal["local", "ssh"]
+    kind: Literal["ssh"]
     status: Literal["unconfigured", "disabled"]
     role: Literal["owner", "read"]
 
@@ -198,26 +197,8 @@ class WindowsEnrollment(SSHEnrollment):
 class EnrollmentPolicy(BaseModel):
     selfService: bool
     canRememberPassword: bool = False
-    localAvailable: bool = False
     directOnly: bool = False
     windowsAvailable: bool = False
-
-
-class LocalConnect(StrictBody):
-    operationId: UUID
-
-
-class LegacyOperation(BaseModel):
-    operationId: str
-    updatedAt: float
-
-
-class LocalLegacyOperations(BaseModel):
-    items: list[LegacyOperation]
-
-
-class LocalOperationReview(StrictBody):
-    confirmed: Literal[True]
 
 
 class SavedPasswordConnect(StrictBody):

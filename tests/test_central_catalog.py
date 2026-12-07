@@ -1219,7 +1219,23 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.wires["alpha"].responses or self.wires["beta"].responses)
         result = (await self.a.post(url, json=body)).json()
         self.assertEqual(result["state"], "awaiting_confirmation")
-        self.assertEqual((await self.a.post(url, json=body)).json(), result)
+        # The retired direct-target suite also exercised two devices. Preserve
+        # this invariant against the actual shared SSH-target runtime.
+        token = "second-approval-fixture-device"
+        self.app.state.repository.issue(
+            self.identity.user_id, "hash", self.app.state.auth.digest(token), time() + 600
+        )
+        async with httpx.AsyncClient(
+            base_url=self.origin,
+            transport=httpx.ASGITransport(app=self.app),
+            headers={"origin": self.origin},
+            cookies={COOKIE: token},
+        ) as other_device:
+            self.assertEqual(
+                (await other_device.get(bases[0] + "/interactions")).json()["pending"][0]["key"], key
+            )
+            replies = await asyncio.gather(self.a.post(url, json=body), other_device.post(url, json=body))
+            self.assertTrue(all(reply.status_code == 200 and reply.json() == result for reply in replies))
         self.assertEqual(self.wires["alpha"].responses, [{"id": 42, "result": {"decision": "decline"}}])
         self.assertFalse(self.wires["beta"].responses)
         self.assertEqual((await self.a.post(url, json={**body, "choice": "accept"})).status_code, 409)

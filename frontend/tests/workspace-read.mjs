@@ -59,8 +59,6 @@ try {
     let secondAccount = false
     let enrolledTarget
     let enrolledWindows
-    let enrolledLocal
-    const localEnvironmentWrites = []
     let recentCentralIdentity = false
     let centralUserCreated = false
     let newUserRole = 'user'
@@ -260,7 +258,6 @@ try {
           accountRecovery: true,
           publicRegistration: true,
           canOffboard: secondAccount,
-          canUseLocal: secondAccount,
           ...(authenticated
             ? {
                 deviceId: secondAccount ? 'other-device' : 'fixture-device',
@@ -354,33 +351,9 @@ try {
         json = {
           selfService: true,
           canRememberPassword: true,
-          localAvailable: true,
           directOnly: true,
           windowsAvailable: true,
         }
-      } else if (secondAccount && path === api + '/local-target/connect') {
-        assert.deepEqual(Object.keys(req.postDataJSON()), ['operationId'])
-        localEnvironmentWrites.push('connect')
-        enrolledLocal = {
-          id: 'local-fixture',
-          label: '本机（Local）',
-          kind: 'local',
-          status: 'unconfigured',
-          role: 'owner',
-          manageable: true,
-          connectionState: 'online',
-        }
-        json = enrolledLocal
-      } else if (secondAccount && path === api + '/local-target/disconnect') {
-        localEnvironmentWrites.push('disconnect')
-        enrolledLocal.connectionState = 'offline'
-        json = { accepted: true }
-      } else if (secondAccount && path === api + '/targets/local-fixture') {
-        if (req.method() === 'DELETE') {
-          localEnvironmentWrites.push('remove')
-          enrolledLocal = undefined
-          json = { accepted: true }
-        } else json = enrolledLocal
       } else if (
         secondAccount &&
         ['/approved-bindings', '/environment-requests'].some((suffix) => path === api + suffix)
@@ -1153,7 +1126,7 @@ try {
         }
       } else if (path === api + '/targets')
         json = {
-          items: secondAccount ? [enrolledTarget, enrolledLocal, enrolledWindows].filter(Boolean) : targets,
+          items: secondAccount ? [enrolledTarget, enrolledWindows].filter(Boolean) : targets,
         }
       else if (
         path === api + '/threads' ||
@@ -3046,9 +3019,9 @@ try {
       assert.equal(enrollmentAttempts.length, 0)
       await connections.click()
       const environments = page.getByRole('dialog', { name: '连接管理', exact: true })
-      await environments.getByRole('button', { name: '连接本机', exact: true }).waitFor()
-      await environments.getByRole('tab', { name: '远程（SSH）', exact: true }).click()
-      await environments.getByText('还没有远程环境', { exact: true }).waitFor()
+      await environments.getByText('还没有 SSH 运行环境', { exact: true }).waitFor()
+      assert.equal(await environments.getByRole('tab', { name: '本机（Local）', exact: true }).count(), 0)
+      assert.equal(await environments.getByRole('button', { name: '连接本机', exact: true }).count(), 0)
       await environments.getByRole('button', { name: '添加运行环境', exact: true }).click()
       await environments.getByLabel('主机 IP', { exact: true }).fill('192.0.2.42')
       await environments.getByLabel('Linux 用户', { exact: true }).fill('fixture-user')
@@ -3082,24 +3055,8 @@ try {
       const windowsRow = environments.locator('article').filter({ hasText: 'Windows 夹具' })
       await windowsRow.getByRole('button', { name: '管理连接', exact: true }).click()
       await windowsRow.getByText(/· Windows 原生/).waitFor()
-      await environments.getByRole('tab', { name: '本机（Local）', exact: true }).click()
-      assert.equal(await environments.getByLabel('SSH 密码', { exact: true }).count(), 0)
-      await environments.getByRole('button', { name: '连接本机', exact: true }).click()
-      const localRow = environments.locator('article').filter({ hasText: '本机（Local）' })
-      await localRow.getByRole('button', { name: '查看会话' }).waitFor()
-      await localRow.getByRole('button', { name: '断开本机' }).click()
-      await localRow.getByRole('button', { name: '连接本机', exact: true }).click()
-      await localRow.getByRole('button', { name: '断开本机' }).waitFor()
-      page.once('dialog', (dialog) => dialog.accept())
-      await localRow.getByRole('button', { name: '移除', exact: true }).click()
-      await localRow.waitFor({ state: 'detached' })
-      assert.deepEqual(localEnvironmentWrites, ['connect', 'disconnect', 'connect', 'remove'])
-      await environments.getByRole('button', { name: '关闭管理面板', exact: true }).click()
-      assert.equal(await rail.getByRole('button', { name: '本机（Local）', exact: true }).count(), 0)
-      await connections.click()
-      await environments.getByRole('button', { name: '连接本机', exact: true }).click()
-      await localRow.getByRole('button', { name: '查看会话' }).waitFor()
-      assert.equal(localEnvironmentWrites.at(-1), 'connect')
+      assert.equal(await environments.getByRole('tab', { name: '本机（Local）', exact: true }).count(), 0)
+      assert.equal(await environments.getByRole('button', { name: '连接本机', exact: true }).count(), 0)
       assert.equal(await environments.getByRole('tab', { name: '用户管理', exact: true }).count(), 0)
       await adminUsers.click()
       const platform = page.getByRole('dialog', { name: '用户管理', exact: true })

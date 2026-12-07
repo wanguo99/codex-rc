@@ -254,19 +254,7 @@ class CentralOperations:
         ).hexdigest()
         with self.repo.db(write=True) as db:
             self.registry.require_active(db, owner)
-            binding = self.registry.owned(db, owner, target)
-            if "kind" in binding.keys():
-                if db.execute(
-                    "SELECT 1 FROM local_legacy_operations WHERE user_id=? AND operation_id=?",
-                    (owner.user_id, operation),
-                ).fetchone():
-                    raise HTTPException(409, "此操作 ID 来自旧 Local 入口，请在原记录核对。")
-                if db.execute(
-                    """SELECT 1 FROM local_legacy_operations WHERE user_id=?
-                       AND unresolved=1 AND reviewed_at IS NULL LIMIT 1""",
-                    (owner.user_id,),
-                ).fetchone():
-                    raise HTTPException(409, "请先在运行环境中核对旧 Local 入口的未决操作。")
+            self.registry.owned(db, owner, target)
             row = db.execute(
                 "SELECT * FROM central_operations WHERE target_id=? AND operation_id=?", (target, operation)
             ).fetchone()

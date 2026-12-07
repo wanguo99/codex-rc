@@ -19,8 +19,8 @@ const startCodex = 'codex app-server daemon start\ncodex app-server daemon versi
 <template>
   <div class="connection-tutorial">
     <p class="tutorial-intro">
-      Codex RC Central 通过 SSH 接入目标设备上同一用户的 Codex 共享后台。无需在目标设备安装 RC 客户端或 FRPC。
-      以下操作仅适用于你拥有授权的设备，请按实际系统选择教程。
+      Codex RC Central 仅通过 SSH 接入本机及远程设备上同一用户的 Codex 共享后台。无需在目标设备安装 RC
+      客户端或 FRPC。 以下操作仅适用于你拥有授权的设备，请按实际系统选择教程。
     </p>
     <WorkspaceTabs
       class="tutorial-tabs"
@@ -230,7 +230,7 @@ const startCodex = 'codex app-server daemon start\ncodex app-server daemon versi
           可信主机配置。没有授权时请联系部署者，不要跳过主机身份校验。
         </p>
         <ol>
-          <li>切换本页面上方的「运行环境」，如有连接类型选择，进入「远程（SSH）」，点击「添加运行环境」。</li>
+          <li>切换本页面上方的「运行环境」，点击「添加运行环境」。本机与远端均使用 SSH 登记。</li>
           <li>
             运行环境类型选择
             <strong>{{ platform === 'linux' ? 'Linux' : 'Windows 原生' }}</strong>，输入目标设备的真实数字

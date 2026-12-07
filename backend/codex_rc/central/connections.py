@@ -229,8 +229,7 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
         with repo.db(write=True) as db:
             registry.require_active(db, identity, recent=True)
             binding = registry.owned(db, identity, target_id)
-            if "kind" not in binding.keys():
-                db.execute("UPDATE approved_bindings SET enabled=0 WHERE id=?", (binding["id"],))
+            db.execute("UPDATE approved_bindings SET enabled=0 WHERE id=?", (binding["id"],))
             db.execute("UPDATE targets SET status='disabled' WHERE id=?", (target_id,))
             db.execute("DELETE FROM target_credentials WHERE target_id=?", (target_id,))
             db.execute("DELETE FROM target_grants WHERE target_id=?", (target_id,))

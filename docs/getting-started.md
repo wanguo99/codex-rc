@@ -6,7 +6,7 @@
 
 ## 1. 构建
 
-只运行 Central。可在无 sudo 的普通 Linux 用户下运行服务，通过明确授权的本机私有 Socket 或受信任的 SSH 环境管理 Codex。独立 Local/combined 已退役，不提供自动迁移或兼容服务。
+只运行 Central。可在无 sudo 的普通 Linux 用户下运行服务，所有运行环境（含本机）均通过受信任的 SSH 接入 Codex。本机 Unix Socket 直连及独立 Local/combined 已退役，不提供自动迁移或兼容服务。
 
 服务端需要 Python 3.11+、Node.js 20.19+ / 22.12+、OpenSSL 和 Git。源码构建后由同一后端托管前端，不需要额外 Node.js Web 服务。
 
@@ -45,9 +45,9 @@ scripts/codex-rc -c "$CODEX_RC_CENTRAL_DIR/central.toml"
 
 首次本机登录访问 `https://127.0.0.1:6202`。验证开发证书的真实指纹并在受信任客户端显式信任后，用初始化时设置的账号登录。首次登录必须修改密码；请立即完成，不在不可信网络暴露初始凭据。默认 `admin/admin` 只用于受限制的直接首次设置，不允许通过 FRP 公网入口使用。
 
-## 3. 本机接入（可选）
+## 3. 本机 SSH 接入
 
-Central 也能直接接入服务账号自身的私有共享后台。由部署者在配置中明确指定本机 Web 管理员与固定 Socket，管理员在连接管理中连接本机。不要开启任意用户或任意 Socket 接入。
+本机和远程 Linux 采用同一 SSH 接入方式：启用目标机 OpenSSH Server，核验主机公钥，以实际运行 Codex 的 Linux 用户认证，使用固定目标控制 Socket。可以登记已核验的回环 SSH 地址；同服务 Linux 账号需要部署者额外配置 [显式同账号 SSH 授权](central-local-target.md)。不再提供直接打开本机 Unix Socket 的选项。
 
 ## 4. 连接目标设备
 
@@ -150,7 +150,7 @@ mode = "central"
 4. 点击「验证并连接」；如果要求确认 Web 身份，使用 RC Web 账号密码。未启用 Linux 自助登记的场景先提交申请并联系部署者核准。
 5. 已连接后点击「查看会话」。已加载会话自动接入，未加载的历史仅在用户明确恢复时启用。此前已验证且保存可用凭据的环境支持登录后自动连接。
 
-主机授权、非常规 Socket 以及本机绑定的完整规则见[部署与运维参考](deployment-reference.md)。不要为了连接成功而关闭主机验证或使用其他用户的凭据。
+主机授权、非常规 Socket 以及本机 SSH 授权的完整规则见[部署与运维参考](deployment-reference.md)。不要为了连接成功而关闭主机验证或使用其他用户的凭据。
 
 ## 5. 日常使用 Codex
 

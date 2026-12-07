@@ -15,7 +15,7 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 ## 功能特性
 
 - **统一会话工作台**：实时发现已加载会话、浏览历史、手动恢复、新建会话及查看消息时间；保留原始 Thread ID。
-- **跨设备管理**：通过授权 SSH 接入多台 Linux 或 Windows 原生设备；支持保存加密 SSH 密码、登录后自动重连及会话自动订阅。
+- **SSH 统一接入**：本机和远端的 Linux、Windows 原生设备均通过授权 SSH 接入；支持保存加密 SSH 密码、登录后自动重连及会话自动订阅。
 - **人工交互**：待审批红点和非模态交互横幅、原生权限选项、结构化问答、自定义答案及键盘确认。收到审批不会自动批准。
 - **聊天体验**：原生文本增量实时输出、消息分页、Markdown、按需查看执行记录和 Diff、图片粘贴、历史输入、常用提示词、任务计时、完成耗时记录及显式停止。
 - **会话整理**：搜索、筛选、目录视图、活跃视图、置顶、标签、待办、隐藏、排序和受保护的批量管理。
@@ -25,22 +25,22 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 ## 部署方式
 
-Codex RC 采用唯一 Central 架构。在 Linux 运行 RC 服务，通过 Web 账户管理明确授权的运行环境：
+Codex RC 采用唯一 Central 架构。在 Linux 运行 RC 服务，通过 Web 账户管理明确授权的 SSH 运行环境。**所有会话都通过 SSH 接入，包括运行 RC 的本机**，不再提供代理直接连接本机 Unix Socket 的方式：
 
 | 运行环境 | 接入方式 |
 | --- | --- |
-| 本机 Linux | 明确绑定的私有 Unix Socket（无需 sudo） |
+| 本机 Linux | 经核验的 SSH 连接（可使用本机回环地址），固定目标 Socket |
 | 远程 Linux | 经核验的 SSH 用户及固定 Socket |
 | Windows 原生 | 经核验的 SSH 用户及官方 Codex 代理 |
 
-默认 HTTPS 地址为 https://127.0.0.1:6202。独立 Local 和 combined 已退役；旧版本可从 Git 历史追溯，不提供旧模式运行入口。
+默认 HTTPS 地址为 https://127.0.0.1:6202。独立 Local、combined 以及 Central 本机 Unix Socket 直连均已退役；旧版本可从 Git 历史追溯，不提供旧模式运行入口。
 
 ## 工作原理
 
 ```mermaid
 flowchart LR
     Client["桌面 / 手机浏览器"] <-->|"HTTPS / WSS"| RC["Codex RC · Linux"]
-    RC -->|"已授权本机 Unix Socket"| Local["本机 Codex 共享后台"]
+    RC -->|"经核验的本机 SSH / 固定 Socket"| Local["本机 Codex 共享后台"]
     RC -->|"已授权 SSH"| Linux["Linux Codex 共享后台"]
     RC -->|"已授权 SSH"| Windows["Windows Codex 共享后台"]
     TUI["原生 Codex CLI"] <--> Local
@@ -106,7 +106,7 @@ codex app-server daemon version
 codex app-server daemon start
 ```
 
-Central 中打开 **连接管理 → 使用教程**，按 Linux 或 Windows 平台完成 OpenSSH 安装、认证和主机身份核验，再在「运行环境」添加设备。用户只能访问经授权的设备及账号，不能添加任意未核验目标。
+本机也须启用 SSH 服务并通过相同登记流程；同服务 Linux 账号须由部署者明确授予同账号 SSH 权限。Central 中打开 **连接管理 → 使用教程**，按 Linux 或 Windows 平台完成 OpenSSH 安装、认证和主机身份核验，再在「运行环境」添加设备。用户只能访问经授权的设备及账号，不能添加任意未核验目标。
 
 终端可通过共享后台继续使用会话：
 

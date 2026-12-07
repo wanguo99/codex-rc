@@ -21,7 +21,7 @@ class SocketOwner:
     workspace: str
     linux_user: str
     paths: tuple[str, ...]
-    local_socket: str | None
+    legacy_local_socket: str | None
 
 
 def fields(row, required, optional=()):
@@ -56,7 +56,7 @@ class SocketInventory:
         self.hosts = {}
         self.owners = {}
         self.paths = {}
-        self.local = None
+        legacy_marker_seen = False
         host_ids = set()
         keys = {}
         for host in data["hosts"]:
@@ -94,11 +94,13 @@ class SocketInventory:
                 if (owner.host, path) in self.paths:
                     raise ValueError("A host socket path has multiple inventory entries.")
                 self.paths[owner.host, path] = owner
-            if owner.local_socket is not None:
-                if self.local or not isinstance(owner.local_socket, str):
-                    raise ValueError("Invalid or ambiguous local socket reservation.")
-                SSHEndpoint("127.0.0.1", 22, owner.linux_user, owner.local_socket)
-                self.local = owner
+            # Historical signed inventories may include a retired direct marker.
+            # Validate it for backup integrity, never use it to authorize a transport.
+            if owner.legacy_local_socket is not None:
+                if legacy_marker_seen or not isinstance(owner.legacy_local_socket, str):
+                    raise ValueError("Invalid or ambiguous historical socket marker.")
+                SSHEndpoint("127.0.0.1", 22, owner.linux_user, owner.legacy_local_socket)
+                legacy_marker_seen = True
             self.owners[owner.socket_id] = owner
 
     @classmethod

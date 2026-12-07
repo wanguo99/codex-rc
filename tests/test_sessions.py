@@ -8,6 +8,7 @@ from pathlib import Path
 
 from websockets.asyncio.server import unix_serve
 
+from unix_transport_fixture import LocalUnixTransport
 from codex_rc.sessions import QUESTION, PERMISSION, Conflict, Pending, SessionManager, ThreadState
 from codex_rc.rpc import RpcError
 from extension_fixtures import FIXTURE_TIME, chat_entries
@@ -536,7 +537,9 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.ws = None
         self.account_notice = False
         self.server = await unix_serve(self.handle, path=str(self.socket))
-        self.m = SessionManager(self.socket, frozenset({T}))
+        self.m = SessionManager(
+            self.socket, frozenset({T}), transport_factory=lambda: LocalUnixTransport(self.socket)
+        )
         self.task = asyncio.create_task(self.m.run())
 
     async def asyncTearDown(self):

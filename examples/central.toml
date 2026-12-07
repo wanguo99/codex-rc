@@ -7,15 +7,10 @@
 # 路径支持 ~；相对路径以本文件所在目录为基准。
 
 # ==================== 部署与监听 ====================
-# Central 工作台支持独立 Web 用户、本机和授权 SSH 环境。
+# Central 工作台支持独立 Web 用户、已授权 SSH 环境（含本机 SSH）。
 # mode = "central"
 
-# 本机接入可选。指定获授权的 Central Web 用户和固定 Unix Socket。
-# local_enabled = false
-# local_owner_user_id = "00000000-0000-4000-8000-000000000001"
-# local_socket = "/run/user/1000/codex/app-server-control.sock"
-# local_session_db = "./legacy-local/remember-sessions.sqlite3"
-# local_thread_allowlist = []
+# 本机与远端均通过 SSH；不提供本机 Unix Socket 直连。
 
 # HTTPS 服务端口，默认 6202。仅监听回环 127.0.0.1。
 # port = 6202
@@ -73,7 +68,7 @@
 # Show self-registration for ordinary accounts on the Central login page.
 # public_registration = false
 
-# 可选：仅在 standalone Central、local_enabled=false、ssh_direct_only=true 时启用。
+# 可选：仅在 Central、ssh_direct_only=true 时启用。
 # 三项须同时指定，Web 所有者和固定 Socket 必须经部署者明确授权。
 # self_ssh_owner_user_id = "00000000-0000-4000-8000-000000000001"
 # self_ssh_endpoint = "127.0.0.1"

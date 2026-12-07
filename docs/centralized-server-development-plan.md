@@ -1,5 +1,7 @@
 # Codex RC 中心服务化、多运行环境与多用户开发方案
 
+> 历史设计/实施记录：2026-12-07 已进一步决定 Central 所有目标仅通过 SSH，旧本机 Unix Socket 直连及独立 Local/combined 均已退役。当前规范以 [README](../README.md)、[维护重构计划](maintenance-refactor-plan.md) 及[本机 SSH 接入](central-local-target.md)为准。
+
 > 状态：**M0–M1 已通过、M2 隔离开发验收通过；M3-01/02 内部基础已开发；实际远端部署及 M3–M8 总体待验收**。未通过验收的能力不是已实现功能声明。
 > 源码基线：Git 7ff99bb（SSH-only 私有 Unix 传输认证），现有 1.0.0-rc.4 开发代码，Codex CLI 0.173.0 协议基线。当前 6201 开发部署为单环境 HTTPS 口令模式。本文不切换服务、不修改 SSH/FRPC 配置、不接触真实 SSH 凭证。
 

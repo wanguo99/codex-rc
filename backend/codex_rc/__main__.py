@@ -51,10 +51,7 @@ def serve(*, check=False):
     if check:
         check_tls(config, "central")
         return
-    databases = [config.database]
-    if config.local_target and config.local_target.legacy_db:
-        databases.append(config.local_target.legacy_db)
-    with instance_locks(*databases):
+    with instance_locks(config.database):
         serve_https(
             config, lambda: create_central_app(config, require_bootstrap=True, operational_metrics=True)
         )

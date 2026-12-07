@@ -33,13 +33,12 @@ log = logging.getLogger(__name__)
 def install_environment_routes(app, registry: TargetRegistry, require, connections, trusted_hosts, directory):
     @app.get("/api/v2/enrollment-policy", response_model=EnrollmentPolicy)
     async def policy(request: Request):
-        owner = require(request)
+        require(request)
         with registry.repo.db() as db:
             windows_available = bool(registry.windows_hosts) and not has_policy(db)
         return {
             "selfService": bool(trusted_hosts),
             "canRememberPassword": vault_available(directory, registry.repo),
-            "localAvailable": registry.local is not None and registry.local.enabled_for(owner),
             "directOnly": registry.direct_hosts is not None,
             "windowsAvailable": windows_available,
         }

@@ -99,6 +99,11 @@ class ConfigFileTests(unittest.TestCase):
             'mode = "local"\n[environment]\nUNSUPPORTED = "x"',
             'mode = "central"\nauth_mode = "token"',
             'mode = "central"\nsocket = "/fixture.sock"',
+            'mode = "central"\nlocal_enabled = false',
+            'mode = "central"\nlocal_socket = "/fixture.sock"',
+            'mode = "central"\nlocal_owner_user_id = "fixture"',
+            'mode = "central"\nlocal_session_db = "/fixture.sqlite3"',
+            'mode = "central"\nlocal_thread_allowlist = []',
         )
         for content in cases:
             with self.subTest(content=content):

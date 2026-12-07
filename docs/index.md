@@ -9,7 +9,7 @@
 - [快速开始与部署指南](getting-started.md)：Central、HTTPS、Linux / Windows 接入、日常使用。
 - [用户功能手册](user-guide.md)：工作台、交互、会话与账号完整操作行为。
 - [部署与运维参考](deployment-reference.md)：配置字段、可信主机、备份和恢复。
-- [Central 用户与环境设计](central-account-environments.md)、[本机环境接入](central-local-target.md)。
+- [Central 用户与环境设计](central-account-environments.md)、[本机 SSH 接入与直连退役](central-local-target.md)。
 - [运维手册](central-m7-operations.md)、[运行诊断](operational-monitoring.md)。
 - [工单系统](support-tickets.md)。
 
@@ -24,7 +24,7 @@
 
 - [开发约束](../AGENTS.md)、[CI 工作流](../.github/workflows/ci.yml)。
 - [开发计划](development-plan.md)、[扩展计划](extension-development-plan.md)、[中心服务化计划](centralized-server-development-plan.md)。
-- [Central-only 架构精简与重构开发计划](maintenance-refactor-plan.md)：Local/combined 直接退役、单一工作台、v2 API、测试及发布产物治理。
+- [Central-only 架构精简与重构开发计划](maintenance-refactor-plan.md)：Local/combined 和本机直连退役、SSH 统一接入、单一工作台、v2 API、测试及发布产物治理。
 - [企业级重构设计](enterprise-refactor-design.md)、[实施与交接](enterprise-refactor-work-plan.md)、[前端实施记录](frontend-unification-progress.md)。
 - [功能矩阵](central-feature-matrix.md)、[数据一致性](data-consistency-audit.md)、[性能验证](enterprise-performance.md)。
 - [发布验收清单](release-checklist.md)、[安全复核](security-review.md)、[基础验证](validation.md)、[扩展验证](extension-validation.md)、[中心开发验证](central-development-validation.md)、[rc.5 候选验收](central-m8-candidate.md)。

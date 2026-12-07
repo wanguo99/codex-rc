@@ -1,5 +1,7 @@
 # 前端统一重构实施记录
 
+> 历史设计/验收记录：现行 Central 仅通过 SSH 管理本机及远端会话；旧独立模式及本机 Unix Socket 直连已退役。当前行为见 [README](../README.md) 和 [本机 SSH 接入](central-local-target.md)。
+
 实施依据为 [v1.2 方案](frontend-unification-plan.md)。各阶段记录实际测试与上线状态。旧端口、两套登录和模式切换的记录对应当时的发布。[当前交接](#当前交接)汇总现在的部署。永久删除验收使用合成夹具。
 
 ## U0：基线与夹具

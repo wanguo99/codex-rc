@@ -8,8 +8,7 @@ import CentralIdentityDialog from '../CentralIdentityDialog.vue'
 import EnvironmentEnrollment from '../EnvironmentEnrollment.vue'
 import ConnectionTutorial from './ConnectionTutorial.vue'
 import EnvironmentConnection from '../EnvironmentConnection.vue'
-import LocalEnvironmentConnection from '../LocalEnvironmentConnection.vue'
-import { ApiError, bindRecentConfirmation, IdentityConfirmationCancelled, opaqueId, request } from '../api'
+import { ApiError, bindRecentConfirmation, IdentityConfirmationCancelled, request } from '../api'
 import type { components } from '../generated-central-api'
 import WorkspacePanel from '../workspace/WorkspacePanel.vue'
 import WorkspaceTabs from '../workspace/WorkspaceTabs.vue'
@@ -26,7 +25,6 @@ const props = defineProps<{
   accountTickets: boolean
   accountRecovery: boolean
   canOffboard: boolean
-  canUseLocal: boolean
   randomPassword: boolean
   verify: (signal: AbortSignal) => Promise<boolean>
 }>()
@@ -39,8 +37,6 @@ const emit = defineEmits<{
   locked: [value: boolean]
 }>()
 const targets = ref<Schema<'TargetView'>[]>([])
-const connectionKind = ref<'local' | 'ssh'>('ssh')
-const visibleTargets = computed(() => targets.value.filter((target) => target.kind === connectionKind.value))
 const devices = ref<Schema<'DeviceView'>[]>([])
 const users = ref<Schema<'UserView'>[]>([])
 const userTab = ref<'list' | 'create'>('list')
@@ -89,10 +85,6 @@ const tabs = [
   { id: 'targets', label: '运行环境' },
   { id: 'devices', label: '可信设备' },
   { id: 'tutorial', label: '使用教程' },
-] as const
-const connectionTabs = [
-  { id: 'local', label: '本机（Local）' },
-  { id: 'ssh', label: '远程（SSH）' },
 ] as const
 const connectionLabels = { online: '已连接', connecting: '验证中', failed: '连接失败', offline: '未连接' }
 const paths = { targets: '/api/v2/targets', devices: '/api/v2/devices', users: '/api/v2/admin/users' }
@@ -420,12 +412,6 @@ function environmentChanged() {
   void refresh()
   emit('changed')
 }
-function connectLocal() {
-  void mutate(async () => {
-    await request('/api/v2/local-target/connect', { operationId: opaqueId() })
-    emit('changed')
-  })
-}
 function environmentFailure(value: unknown) {
   if (value instanceof ApiError && value.status === 404) environmentChanged()
   else failure(value)
@@ -435,10 +421,9 @@ function close() {
 }
 watch(locked, (value) => emit('locked', value), { flush: 'sync' })
 watch(
-  () => [props.panel, props.admin, props.canUseLocal],
+  () => [props.panel, props.admin],
   () => {
     targets.value = []
-    connectionKind.value = props.canUseLocal ? 'local' : 'ssh'
     devices.value = []
     users.value = []
     tickets.value = []
@@ -500,35 +485,10 @@ onBeforeUnmount(() => {
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="loading" class="muted" role="status">正在读取…</p>
       <template v-if="panel === 'targets'">
-        <WorkspaceTabs
-          v-if="canUseLocal"
-          class="connection-tabs"
-          label="连接类型"
-          :tabs="connectionTabs"
-          :active="connectionKind"
-          controls="workspace-connections"
-          :disabled="locked"
-          @select="connectionKind = $event"
-        />
-        <div
-          id="workspace-connections"
-          class="central-tools-body"
-          :role="canUseLocal ? 'tabpanel' : undefined"
-          :aria-labelledby="canUseLocal ? 'workspace-connections-tab-' + connectionKind : undefined"
-        >
-          <EnvironmentEnrollment
-            v-if="connectionKind === 'ssh'"
-            @changed="environmentChanged"
-            @fail="environmentFailure"
-          />
-          <div v-else-if="!loading && !visibleTargets.length" class="central-tool-row">
-            <p class="muted">使用当前服务账号接入本机已有的 Codex 会话。</p>
-            <button type="button" class="primary" :disabled="busy" @click="connectLocal">连接本机</button>
-          </div>
-          <p v-if="connectionKind === 'ssh' && !loading && !visibleTargets.length" class="muted">
-            还没有远程环境
-          </p>
-          <article v-for="target in visibleTargets" :key="target.id" class="central-tool-row">
+        <div id="workspace-connections" class="central-tools-body">
+          <EnvironmentEnrollment @changed="environmentChanged" @fail="environmentFailure" />
+          <p v-if="!loading && !targets.length" class="muted">还没有 SSH 运行环境</p>
+          <article v-for="target in targets" :key="target.id" class="central-tool-row">
             <div>
               <strong>{{ target.label }}</strong>
               <p class="muted small">
@@ -548,13 +508,7 @@ onBeforeUnmount(() => {
                 查看会话
               </button>
               <EnvironmentConnection
-                v-if="target.kind === 'ssh' && target.manageable && target.status !== 'disabled'"
-                :target="target"
-                @changed="environmentChanged"
-                @fail="environmentFailure"
-              />
-              <LocalEnvironmentConnection
-                v-else-if="target.kind === 'local' && target.manageable && target.status !== 'disabled'"
+                v-if="target.manageable && target.status !== 'disabled'"
                 :target="target"
                 @changed="environmentChanged"
                 @fail="environmentFailure"
@@ -781,9 +735,6 @@ onBeforeUnmount(() => {
 .central-user-form {
   display: grid;
   gap: 12px;
-}
-.connection-tabs {
-  padding-inline: 0;
 }
 .central-tool-actions {
   display: flex;
