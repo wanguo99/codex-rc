@@ -1767,6 +1767,11 @@ try {
     assert.equal(await appearance.getByLabel('主题', { exact: true }).isVisible(), false)
     await appearance.getByRole('tab', { name: '界面设置', exact: true }).click()
     assert.equal(await appearance.getByLabel('主题', { exact: true }).inputValue(), 'light')
+    assert.equal(
+      await appearance.getByLabel('主题', { exact: true }).locator('option[value=dark]').textContent(),
+      '深色（默认）',
+    )
+    assert.equal(await appearance.locator('.theme-preview-dark strong').textContent(), '深色（默认）')
     if (process.env.CODEX_RC_SCREENSHOT_DIR)
       await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/workspace-settings.png' })
     await connections.click()

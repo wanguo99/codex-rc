@@ -34,7 +34,7 @@ function move(key: StatusField, delta: number) {
         <select v-model="value.theme" aria-label="主题">
           <option value="system">跟随系统</option>
           <option value="light">浅色（备用）</option>
-          <option value="dark">Smart Alarm（默认）</option>
+          <option value="dark">深色（默认）</option>
         </select>
       </label>
       <div class="theme-previews" aria-hidden="true">
@@ -44,9 +44,7 @@ function move(key: StatusField, delta: number) {
         </div>
         <div class="theme-preview theme-preview-dark">
           <span class="theme-preview-rail"><i></i><i></i><i></i></span>
-          <span class="theme-preview-pane"
-            ><strong>Smart Alarm（默认）</strong><i></i><i></i><span></span
-          ></span>
+          <span class="theme-preview-pane"><strong>深色（默认）</strong><i></i><i></i><span></span></span>
         </div>
       </div>
       <label class="appearance-control">
