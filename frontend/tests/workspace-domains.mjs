@@ -110,6 +110,9 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
         cssScheme: getComputedStyle(document.documentElement).colorScheme,
         root: getComputedStyle(document.documentElement).backgroundColor,
         body: getComputedStyle(document.body).backgroundColor,
+        rail: getComputedStyle(document.querySelector('.tool-rail')).backgroundColor,
+        railActive: getComputedStyle(document.querySelector('.rail-tool.active')).backgroundColor,
+        railActiveText: getComputedStyle(document.querySelector('.rail-tool.active')).color,
       }))
       const light = theme === 'light'
       const background = light ? 'rgb(245, 251, 255)' : 'rgb(3, 10, 17)'
@@ -119,6 +122,9 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
         cssScheme: theme,
         root: background,
         body: background,
+        rail: light ? 'rgb(231, 240, 246)' : 'rgb(3, 10, 17)',
+        railActive: light ? 'rgb(185, 216, 229)' : 'rgb(15, 41, 54)',
+        railActiveText: light ? 'rgb(21, 63, 77)' : 'rgb(244, 251, 255)',
       })
     }
     async function selectTheme(value) {
@@ -130,15 +136,18 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
     }
     await assertTheme('light')
     const rail = page.getByRole('complementary', { name: '工作台工具', exact: true })
-    const toggle = rail.locator('.rail-footer .rail-theme-toggle')
-    await rail.getByRole('button', { name: '切换深色模式', exact: true }).waitFor()
-    assert.equal(await toggle.locator('.rail-theme-moon').count(), 1)
-    await toggle.press('Enter')
+    const picker = rail.locator('.rail-footer .rail-theme-picker')
+    const select = picker.getByRole('combobox')
+    await select.waitFor()
+    assert.equal(await picker.locator('.rail-theme-sun').count(), 1)
+    assert.deepEqual(await select.locator('option').allTextContents(), ['深色', '浅色', '跟随系统'])
+    assert.equal(await select.inputValue(), 'light')
+    await select.selectOption('dark')
     await assertTheme('dark')
-    assert.equal(await toggle.locator('.rail-theme-sun').count(), 1)
+    assert.equal(await picker.locator('.rail-theme-moon').count(), 1)
     await rail.getByRole('button', { name: '展开侧栏', exact: true }).click()
-    await toggle.getByText('切换浅色模式', { exact: true }).waitFor()
-    await toggle.click()
+    await picker.getByText('主题 · 深色', { exact: true }).waitFor()
+    await select.selectOption('light')
     await assertTheme('light')
     await rail.getByRole('button', { name: '收起侧栏', exact: true }).click()
     await selectTheme('dark')
@@ -149,7 +158,7 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
     await sessionRow('项目 A').waitFor()
     await assertTheme('light')
     await page.emulateMedia({ colorScheme: 'dark' })
-    await selectTheme('system')
+    await select.selectOption('system')
     await assertTheme('dark')
     await page.emulateMedia({ colorScheme: 'light' })
     await assertTheme('light')
@@ -157,9 +166,11 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
     await assertTheme('light')
     await page.getByRole('button', { name: '展开导航侧栏', exact: true }).click()
     const drawer = page.getByRole('dialog', { name: '导航侧栏', exact: true })
-    await drawer.getByRole('button', { name: '切换深色模式', exact: true }).click()
+    const mobilePicker = drawer.locator('.rail-theme-picker').getByRole('combobox')
+    assert.equal(await mobilePicker.inputValue(), 'system')
+    await mobilePicker.selectOption('dark')
     await assertTheme('dark')
-    await drawer.getByRole('button', { name: '切换浅色模式', exact: true }).waitFor()
+    assert.equal(await mobilePicker.inputValue(), 'dark')
     await drawer.getByRole('button', { name: '系统设置', exact: true }).click()
     const settings = page.getByRole('dialog', { name: '系统设置', exact: true })
     assert.equal(await settings.getByLabel('主题', { exact: true }).inputValue(), 'dark')

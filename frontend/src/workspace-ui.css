@@ -636,6 +636,9 @@ select:focus-visible,
 [data-theme='dark'] .rail {
   box-shadow: inset -1px 0 rgba(62, 244, 255, 0.42);
 }
+[data-theme='light'] .rail:not(.rail-drawer) {
+  box-shadow: inset -1px 0 var(--rail-divider);
+}
 [data-theme='dark'] .login-card,
 [data-theme='dark'] .dialog {
   background: var(--dialog-bg);

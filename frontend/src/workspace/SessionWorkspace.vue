@@ -131,7 +131,7 @@ const {
   appearance,
   collapsed,
   theme: resolvedTheme,
-  toggleTheme,
+  setTheme,
   clearDevice: clearAppearance,
 } = useWorkspaceAppearance(props.identity)
 const settingsOpen = ref(false)
@@ -1834,8 +1834,9 @@ onBeforeUnmount(() => {
         :preference-notice="''"
         :active-panel="activePanel"
         :theme="resolvedTheme"
+        :theme-preference="appearance.theme"
         @toggle="toggleRail"
-        @toggle-theme="toggleTheme"
+        @select-theme="setTheme"
         @action="navigate"
       />
     </template>

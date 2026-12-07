@@ -142,10 +142,11 @@ function move(key: StatusField, delta: number) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .theme-preview {
-  --preview-surface: #e7f0f6;
+  --preview-surface: #f5fbff;
   --preview-accent: #3ef4ff;
   --preview-text: #07121b;
-  --preview-rail: #030a11;
+  --preview-rail: #e7f0f6;
+  --preview-rail-icon: #1b5968;
   display: flex;
   min-width: 0;
   height: 76px;
@@ -160,6 +161,7 @@ function move(key: StatusField, delta: number) {
   --preview-accent: #3ef4ff;
   --preview-text: #f4fbff;
   --preview-rail: #030a11;
+  --preview-rail-icon: #3ef4ff;
 }
 .theme-preview-rail {
   display: grid;
@@ -172,7 +174,7 @@ function move(key: StatusField, delta: number) {
 }
 .theme-preview-rail i {
   height: 8px;
-  background: #3ef4ff;
+  background: var(--preview-rail-icon);
   border-radius: 2px;
   opacity: 0.65;
 }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import GitHubIcon from './GitHubIcon.vue'
+import type { Appearance } from './appearance'
 export type RailAction = 'sessions' | 'connections' | 'devices' | 'users' | 'support' | 'settings'
 const props = defineProps<{
   expanded: boolean
@@ -14,8 +15,14 @@ const props = defineProps<{
   preferenceNotice: string
   activePanel?: 'settings' | 'connections' | 'users' | 'support'
   theme: 'light' | 'dark'
+  themePreference: Appearance['theme']
 }>()
-const emit = defineEmits<{ toggle: []; toggleTheme: []; action: [RailAction] }>()
+const emit = defineEmits<{ toggle: []; selectTheme: [value: Appearance['theme']]; action: [RailAction] }>()
+const themeLabels = { dark: '深色', light: '浅色', system: '跟随系统' }
+function changeTheme(event: Event) {
+  const value = (event.target as HTMLSelectElement).value
+  if (value === 'dark' || value === 'light' || value === 'system') emit('selectTheme', value)
+}
 const primary = [
   { id: 'sessions', label: '会话列表' },
   { id: 'connections', label: '连接管理' },
@@ -155,16 +162,13 @@ function selected(id: (typeof primary)[number]['id']) {
     <p v-if="drawer && restricted" class="rail-notice">测试范围</p>
     <p v-if="drawer && preferenceNotice" class="rail-notice">{{ preferenceNotice }}</p>
     <div class="rail-footer">
-      <button
-        type="button"
-        class="rail-tool rail-theme-toggle"
-        :aria-label="theme === 'dark' ? '切换浅色模式' : '切换深色模式'"
-        :title="theme === 'dark' ? '切换浅色模式' : '切换深色模式'"
-        :disabled="activePanel === 'settings'"
-        @click="emit('toggleTheme')"
+      <label
+        class="rail-tool rail-theme-picker"
+        :class="{ 'theme-picker-disabled': activePanel === 'settings' }"
+        :title="'主题：' + themeLabels[themePreference]"
       >
         <svg
-          v-if="theme === 'dark'"
+          v-if="theme === 'light'"
           class="rail-theme-sun"
           viewBox="0 0 24 24"
           fill="none"
@@ -191,10 +195,32 @@ function selected(id: (typeof primary)[number]['id']) {
         >
           <path d="M20.8 14.2A9 9 0 0 1 9.8 3.2a9 9 0 1 0 11 11Z" />
         </svg>
-        <span v-if="expanded" class="rail-label">{{
-          theme === 'dark' ? '切换浅色模式' : '切换深色模式'
-        }}</span>
-      </button>
+        <span v-if="expanded" class="rail-label">主题 · {{ themeLabels[themePreference] }}</span>
+        <svg
+          v-if="expanded"
+          class="rail-theme-chevron"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m5 8 5 5 5-5" />
+        </svg>
+        <select
+          class="rail-theme-select"
+          :aria-label="'主题 · ' + themeLabels[themePreference]"
+          :value="themePreference"
+          :disabled="activePanel === 'settings'"
+          @change="changeTheme"
+        >
+          <option value="dark">深色</option>
+          <option value="light">浅色</option>
+          <option value="system">跟随系统</option>
+        </select>
+      </label>
       <a
         class="rail-tool rail-repository"
         href="https://github.com/wanguo99/codex-rc"
@@ -302,6 +328,33 @@ function selected(id: (typeof primary)[number]['id']) {
   justify-content: center;
   padding-top: 8px;
   border-top: 1px solid var(--rail-divider, #ffffff1a);
+}
+.rail-theme-picker {
+  cursor: pointer;
+}
+.rail-theme-select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
+}
+.rail-theme-picker:focus-within {
+  outline: 2px solid var(--rail-indicator);
+  outline-offset: 2px;
+}
+.rail-theme-picker .rail-theme-chevron {
+  width: 14px;
+  height: 14px;
+}
+.theme-picker-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.theme-picker-disabled .rail-theme-select {
+  cursor: not-allowed;
 }
 .rail-repository {
   color: var(--rail-text);

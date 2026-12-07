@@ -1712,8 +1712,8 @@ pre {
   bottom: 26px;
   left: 50%;
   transform: translateX(-50%);
-  background: var(--rail);
-  color: var(--rail-heading);
+  background: var(--toast-bg);
+  color: var(--toast-text);
   border-radius: 12px;
   padding: 10px 17px;
   font-size: 13px;

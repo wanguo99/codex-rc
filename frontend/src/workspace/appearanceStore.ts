@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { applyDocumentTheme, defaults, loadAppearance, saveAppearance } from '../appearance'
+import { applyDocumentTheme, defaults, loadAppearance, saveAppearance, type Appearance } from '../appearance'
 import type { IdentityContext } from '../domain/scope'
 import { isSortMode } from '../sessionSorting'
 
@@ -46,8 +46,8 @@ export function useWorkspaceAppearance(identity: IdentityContext) {
   function systemChanged(event: MediaQueryListEvent) {
     systemDark.value = event.matches
   }
-  function toggleTheme() {
-    appearance.value.theme = theme.value === 'dark' ? 'light' : 'dark'
+  function setTheme(value: Appearance['theme']) {
+    appearance.value.theme = value
   }
   system.addEventListener('change', systemChanged)
   watch(theme, applyDocumentTheme, { immediate: true })
@@ -77,5 +77,5 @@ export function useWorkspaceAppearance(identity: IdentityContext) {
       // The in-memory layout has already been cleared.
     }
   }
-  return { appearance, collapsed, theme, toggleTheme, clearDevice }
+  return { appearance, collapsed, theme, setTheme, clearDevice }
 }

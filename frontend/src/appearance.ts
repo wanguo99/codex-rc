@@ -86,7 +86,7 @@ export function applyDocumentTheme(theme: 'light' | 'dark') {
   const root = document.documentElement
   root.dataset.theme = theme
   // Keep the browser tint and exposed page background on the same palette.
-  // The navigation rail intentionally stays dark even in the light theme.
+  // The browser chrome remains independent from the navigation rail surface.
   const chrome =
     getComputedStyle(root).getPropertyValue('--browser-chrome').trim() ||
     (theme === 'light' ? '#f5fbff' : '#030a11')
