@@ -6,7 +6,6 @@ import {
   isolatedAccountTab,
   needsFreshAccountSlot,
 } from './tabSessions'
-import { applyDocumentTheme } from './appearance'
 import './style.css'
 import './theme.css'
 import './workspace-ui.css'
@@ -28,7 +27,6 @@ function reconnecting(message = '暂时无法连接 Codex RC，正在自动重�
   root.replaceChildren(shell)
 }
 export async function start() {
-  applyDocumentTheme('dark')
   const freshAccountVisit = needsFreshAccountSlot()
   // The public offline shell can install before the deployment API responds.
   // The Central page has its own PushManager subscription on a shared origin.

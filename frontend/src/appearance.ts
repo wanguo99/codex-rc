@@ -1,8 +1,9 @@
 import { isSortMode, type SortMode } from './sessionSorting'
+import { isThemePreference, PUBLIC_THEME, type ThemePreference } from './documentTheme'
 export type StatusField = 'model' | 'git' | 'context' | 'quota' | 'connection'
 export type ReadingMode = 'text' | 'summary' | 'manual'
 export interface Appearance {
-  theme: 'system' | 'light' | 'dark'
+  theme: ThemePreference
   width: number
   statusFields: StatusField[]
   renderAllMessages: boolean
@@ -18,7 +19,7 @@ const LAYOUT_VERSION = 2
 const PALETTE_VERSION = 2
 export function defaults(): Appearance {
   return {
-    theme: 'dark',
+    theme: PUBLIC_THEME,
     width: 348,
     statusFields: [...STATUS_FIELDS],
     renderAllMessages: false,
@@ -36,9 +37,9 @@ export function loadAppearance(hasManualOrder = false, key = KEY): Appearance {
       // The previous custom green palette is retired. Apply the reference
       // dark theme once, without changing other saved layout preferences.
       theme:
-        data.themePaletteVersion === PALETTE_VERSION && ['system', 'light', 'dark'].includes(data.theme)
+        data.themePaletteVersion === PALETTE_VERSION && isThemePreference(data.theme)
           ? data.theme
-          : 'dark',
+          : PUBLIC_THEME,
       width: typeof data.width === 'number' ? Math.max(276, Math.min(480, data.width)) : 348,
       statusFields: Array.isArray(data.statusFields)
         ? [...new Set<StatusField>(data.statusFields.filter((x: StatusField) => STATUS_FIELDS.includes(x)))]
@@ -78,18 +79,4 @@ export function saveAppearance(value: Appearance, key = KEY) {
   } catch {
     /* storage unavailable */
   }
-}
-
-// Theme preference stays with the existing scoped appearance store. This only
-// applies the resolved palette and matching mobile browser chrome.
-export function applyDocumentTheme(theme: 'light' | 'dark') {
-  const root = document.documentElement
-  root.dataset.theme = theme
-  // Keep the browser tint and exposed page background on the same palette.
-  // The browser chrome remains independent from the navigation rail surface.
-  const chrome =
-    getComputedStyle(root).getPropertyValue('--browser-chrome').trim() ||
-    (theme === 'light' ? '#f5fbff' : '#030a11')
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', chrome)
-  document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', theme)
 }

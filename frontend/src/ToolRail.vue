@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import GitHubIcon from './GitHubIcon.vue'
-import type { Appearance } from './appearance'
+import { isThemePreference, type ResolvedTheme, type ThemePreference } from './documentTheme'
 export type RailAction = 'sessions' | 'connections' | 'devices' | 'users' | 'support' | 'settings'
 const props = defineProps<{
   expanded: boolean
@@ -14,14 +14,14 @@ const props = defineProps<{
   restricted: boolean
   preferenceNotice: string
   activePanel?: 'settings' | 'connections' | 'users' | 'support'
-  theme: 'light' | 'dark'
-  themePreference: Appearance['theme']
+  theme: ResolvedTheme
+  themePreference: ThemePreference
 }>()
-const emit = defineEmits<{ toggle: []; selectTheme: [value: Appearance['theme']]; action: [RailAction] }>()
+const emit = defineEmits<{ toggle: []; selectTheme: [value: ThemePreference]; action: [RailAction] }>()
 const themeLabels = { dark: '深色', light: '浅色', system: '跟随系统' }
 function changeTheme(event: Event) {
   const value = (event.target as HTMLSelectElement).value
-  if (value === 'dark' || value === 'light' || value === 'system') emit('selectTheme', value)
+  if (isThemePreference(value)) emit('selectTheme', value)
 }
 const primary = [
   { id: 'sessions', label: '会话列表' },

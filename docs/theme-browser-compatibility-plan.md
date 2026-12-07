@@ -1,7 +1,7 @@
 # Codex RC 主题管理与移动浏览器配色适配方案
 
 - 日期：2026-12-07
-- 状态：**已建立 THEME-0 网页基线。iPhone Safari 原生工具栏待真机复现及验收。**
+- 状态：**THEME-0 网页基线和 THEME-1 主题内核已验收。iPhone Safari 原生工具栏待真机复现及验收。**
 - 当前基线：7002 Central 静态前端 `cddf202edbcf`、后端 `a2d0c27eb954`，见[线上部署交接](usr-local-deployment-handoff.md)。
 - 目标：统一深色、浅色、跟随系统的解析、首次渲染、页面配色与浏览器取色提示，避免反复修复单一颜色造成反向回归。保留现有界面配色、侧栏选择器、登录隔离、手机输入体验和运行中的 Codex 会话。
 - 关联：[工作台设计](ui-workspace-design.md) · [前端重构与实施](frontend-unification-progress.md) · [开发与交接](enterprise-refactor-work-plan.md) · [发布验收](release-checklist.md)。
@@ -117,6 +117,12 @@ flowchart TD
 - 7002 的回环、LAN、FRP 均通过可信 HTTPS 就绪检查，三入口 HTML 与当前源码构建逐字节一致。项目原有主题回归在 Chromium、Firefox、WebKit 均通过，公开壳在关闭 JavaScript 时绘制深色背景。
 - [取色对照页](../frontend/tests/fixtures/browser-theme-sampling.html)作为单文件夹具独立打开或通过测试站点托管。可分别选择首屏与目标主题是否相反、是否提供 `theme-color`、使用页面背景、真实顶栏和底栏或 6px 固定色条。打开对照后先观察首屏，再通过底栏按钮应用目标主题和往返切换。三个引擎在 390px 视口各验证 12 种组合及双向切换。
 - 当前缺少有问题的 iPhone/iOS/Safari 版本和原生界面记录。真机验收时同时记下系统主题、网页主题和原生界面状态，分别记录首屏、稳定态和动态切换。
+
+### 4.2 THEME-1 主题内核
+
+- [文档主题](../frontend/src/documentTheme.ts)统一解析三档偏好，使用首屏样式定义的浏览器背景和文字令牌，同步根属性与元数据。快捷切换和设置继续写入同一作用域的外观偏好。
+- 同一身份恢复期间保持主题，明确退出、身份失效及强制改密时恢复默认深色。身份协调器、API 和会话协议保持原有流程。
+- Chromium、Firefox、WebKit 通过主题及标签页回归，包含系统主题双向变化、手动模式优先、同身份恢复期间保留浅色和替换身份后恢复默认。18 项领域、严格类型、构建与体积预算、格式及身份调用清单通过。
 
 ## 5. 验收矩阵
 

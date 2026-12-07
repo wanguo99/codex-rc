@@ -1,13 +1,18 @@
-/* Load before the asynchronous application bundle, so the first paint (and
-   Safari's initial browser tint sample) cannot pick up a white canvas. The
-   resolved theme supplies --browser-chrome once the workspace has mounted. */
+/* Shared by the startup shell, application palettes and browser metadata. */
 :root {
+  --browser-chrome: #030a11;
+  --document-text: #f4fbff;
   color-scheme: dark;
-  background-color: var(--browser-chrome, #030a11);
-  color: var(--text, #f4fbff);
+  background-color: var(--browser-chrome);
+  color: var(--document-text);
+}
+:root[data-theme='light'] {
+  --browser-chrome: #f5fbff;
+  --document-text: #07121b;
+  color-scheme: light;
 }
 body {
-  background-color: var(--browser-chrome, #030a11);
+  background-color: var(--browser-chrome);
 }
 .browser-chrome-edge {
   display: none;
@@ -23,7 +28,7 @@ body {
     position: fixed;
     inset-inline: 0;
     height: 6px;
-    background-color: var(--browser-chrome, #030a11);
+    background-color: var(--browser-chrome);
     pointer-events: none;
     z-index: 3;
   }

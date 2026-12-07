@@ -21,6 +21,7 @@ import type { CentralPanel } from './CentralTools.vue'
 import { AUTH_EXPIRED, bindCentralDevice, bindMutationReadiness, resetReadConnection } from '../api'
 import { isolatedAccountTab } from '../tabSessions'
 import { createSessionCoordinator } from '../auth/sessionCoordinator'
+import { applyDocumentTheme, PUBLIC_THEME } from '../documentTheme'
 
 // The shell is exclusively the Central workspace.
 const adapter = new CentralAdapter()
@@ -206,6 +207,13 @@ const {
   () => {
     void loadIdentity()
   },
+)
+watch(
+  [authSession.phase, logoutPending],
+  ([phase, pending]) => {
+    if (pending || phase === 'signed-out' || phase === 'restricted') applyDocumentTheme(PUBLIC_THEME)
+  },
+  { immediate: true, flush: 'sync' },
 )
 
 function logout() {

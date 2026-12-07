@@ -23,6 +23,8 @@ try {
   let unexpectedLegacyReads = 0
   let replacedSlot = null
   let replacementRequests = 0
+  let pauseIdentity
+  let identityPaused
   const sockets = new Set()
   const identityReads = new Map()
   await context.route('**/api/**', async (route) => {
@@ -53,6 +55,10 @@ try {
       const slots = identityReads.get(page) ?? new Set()
       slots.add(slot)
       identityReads.set(page, slots)
+      if (pauseIdentity?.slot === slot) {
+        identityPaused()
+        await pauseIdentity.until
+      }
       return route.fulfill({
         json: name
           ? {
@@ -155,6 +161,43 @@ try {
   assert.match(secondSlot, /^[0-9a-f]{32}$/)
   assert.notEqual(firstSlot, secondSlot)
   assert.equal(unexpectedLegacyReads, 0)
+  const theme = (page) => page.getByRole('combobox', { name: /^主题 · / })
+  const assertTheme = async (page, expected) => {
+    await page.waitForFunction((value) => document.documentElement.dataset.theme === value, expected)
+    assert.equal(await page.locator('meta[name="color-scheme"]').getAttribute('content'), expected)
+    assert.equal(
+      await page.locator('meta[name="theme-color"]').getAttribute('content'),
+      expected === 'light' ? '#f5fbff' : '#030a11',
+    )
+  }
+  await first.emulateMedia({ colorScheme: 'dark' })
+  await theme(first).selectOption('system')
+  await assertTheme(first, 'dark')
+  await first.emulateMedia({ colorScheme: 'light' })
+  await assertTheme(first, 'light')
+  await first.emulateMedia({ colorScheme: 'dark' })
+  await assertTheme(first, 'dark')
+  await theme(first).selectOption('light')
+  await first.emulateMedia({ colorScheme: 'light' })
+  await first.emulateMedia({ colorScheme: 'dark' })
+  await assertTheme(first, 'light')
+  await assertTheme(second, 'dark')
+
+  // Same-identity recovery briefly removes the workspace while the request is
+  // in flight. Its last verified theme must remain visible in that interval.
+  let finishRecovery
+  const recovering = new Promise((resolve) => (identityPaused = resolve))
+  pauseIdentity = { slot: firstSlot, until: new Promise((resolve) => (finishRecovery = resolve)) }
+  try {
+    await first.evaluate(() => window.dispatchEvent(new Event('codex-rc:auth-expired')))
+    await Promise.all([recovering, theme(first).waitFor({ state: 'detached', timeout: 5000 })])
+    await assertTheme(first, 'light')
+  } finally {
+    finishRecovery()
+    pauseIdentity = undefined
+  }
+  await theme(first).waitFor()
+  await assertTheme(first, 'light')
   // Failure before the fingerprinted entry has executed must not turn a
   // brand-new tab into a legacy logged-in tab on boot.js's automatic reload.
   const earlyFailure = await context.newPage()
@@ -218,6 +261,7 @@ try {
   const reopened = await context.newPage()
   await reopened.goto(first.url())
   await reopened.getByRole('heading', { name: '登录工作台' }).waitFor()
+  await assertTheme(reopened, 'dark')
   const reopenedSlot = new URL(reopened.url()).searchParams.get('account-slot')
   assert.match(reopenedSlot, /^[0-9a-f]{32}$/)
   assert.notEqual(reopenedSlot, firstSlot)
@@ -252,6 +296,7 @@ try {
   await second.getByRole('button', { name: '用户账户菜单', exact: true }).click()
   await second.getByRole('menuitem', { name: '退出登录' }).click()
   await second.getByRole('heading', { name: '登录工作台' }).waitFor()
+  await assertTheme(second, 'dark')
   assert.equal(identities.get('default'), 'fixture-legacy')
   assert.equal(identities.get(firstSlot), 'fixture-alice')
   assert.equal(identities.has(secondSlot), false)
@@ -265,6 +310,7 @@ try {
   identities.set(firstSlot, 'fixture-replacement')
   await first.evaluate(() => window.dispatchEvent(new Event('codex-rc:auth-expired')))
   await first.getByRole('button', { name: '登录', exact: true }).waitFor()
+  await assertTheme(first, 'dark')
   assert.equal(await first.title(), 'Codex RC')
   assert.equal(replacementRequests, 0)
   assert.equal(await second.getByRole('button', { name: '登录', exact: true }).count(), 1)

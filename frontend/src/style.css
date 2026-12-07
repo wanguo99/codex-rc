@@ -7,8 +7,6 @@
     'PingFang SC',
     'Microsoft YaHei',
     sans-serif;
-  color: var(--text);
-  background: var(--surface);
   font-synthesis: none;
   line-height: 1.5;
 }

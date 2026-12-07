@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { applyDocumentTheme, defaults, loadAppearance, saveAppearance, type Appearance } from '../appearance'
+import { defaults, loadAppearance, saveAppearance, type Appearance } from '../appearance'
+import { applyDocumentTheme, resolveTheme, SYSTEM_THEME_QUERY } from '../documentTheme'
 import type { IdentityContext } from '../domain/scope'
 import { isSortMode } from '../sessionSorting'
 
@@ -38,11 +39,9 @@ export function useWorkspaceAppearance(identity: IdentityContext) {
   }
   const appearance = ref(initial)
   const collapsed = ref(new Set(folds))
-  const system = window.matchMedia('(prefers-color-scheme: dark)')
+  const system = window.matchMedia(SYSTEM_THEME_QUERY)
   const systemDark = ref(system.matches)
-  const theme = computed(() =>
-    appearance.value.theme === 'system' ? (systemDark.value ? 'dark' : 'light') : appearance.value.theme,
-  )
+  const theme = computed(() => resolveTheme(appearance.value.theme, systemDark.value))
   function systemChanged(event: MediaQueryListEvent) {
     systemDark.value = event.matches
   }
@@ -50,7 +49,7 @@ export function useWorkspaceAppearance(identity: IdentityContext) {
     appearance.value.theme = value
   }
   system.addEventListener('change', systemChanged)
-  watch(theme, applyDocumentTheme, { immediate: true })
+  watch(theme, applyDocumentTheme, { immediate: true, flush: 'sync' })
   watch(appearance, (value) => saveAppearance(value, key), { deep: true, immediate: true, flush: 'sync' })
   watch(
     () => [...collapsed.value],
@@ -63,10 +62,7 @@ export function useWorkspaceAppearance(identity: IdentityContext) {
     },
     { immediate: true, flush: 'sync' },
   )
-  onBeforeUnmount(() => {
-    system.removeEventListener('change', systemChanged)
-    applyDocumentTheme('dark')
-  })
+  onBeforeUnmount(() => system.removeEventListener('change', systemChanged))
   function clearDevice() {
     appearance.value = defaults()
     collapsed.value = new Set()
