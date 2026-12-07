@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { assertAccountConnection } from './connection-status.mjs'
 
 export async function runAccountDevices(context) {
   const {
@@ -49,7 +50,7 @@ export async function runAccountDevices(context) {
   {
     await page.getByText('尚未登记运行环境', { exact: true }).waitFor()
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
-    await page.locator('.account-connection-dot[data-state="offline"]').waitFor()
+    await assertAccountConnection(page, 'offline')
     assert.equal(await page.locator('.thread-entry').count(), 0)
   }
   await page.getByRole('button', { name: '常用提示词', exact: true }).click()

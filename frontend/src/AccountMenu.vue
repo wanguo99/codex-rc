@@ -137,7 +137,6 @@ onBeforeUnmount(() => {
       <span
         v-if="connectionState"
         class="avatar-status account-connection-dot"
-        :class="{ running: connectionState === 'online', reconnecting: connectionState === 'reconnecting' }"
         :data-state="connectionState"
       ></span>
     </span>
@@ -220,8 +219,14 @@ onBeforeUnmount(() => {
 .account-connection-dot {
   border-color: var(--panel);
 }
-.account-connection-dot.reconnecting {
+.account-connection-dot[data-state='online'] {
+  background: var(--status-online);
+}
+.account-connection-dot[data-state='reconnecting'] {
   background: var(--status-connecting);
+}
+.account-connection-dot[data-state='offline'] {
+  background: var(--status-idle);
 }
 .account-connection-text {
   position: absolute;

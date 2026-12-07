@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { assertAccountConnection } from './connection-status.mjs'
 
 export async function runShell(context) {
   const {
@@ -25,6 +26,7 @@ export async function runShell(context) {
     const header = page.locator(mobile ? '.list-header' : '.chat-header')
     const account = header.locator('.account-trigger')
     await account.locator('.account-connection-dot[data-state="online"]').waitFor()
+    await assertAccountConnection(page, 'online')
     assert.match(await account.getAttribute('title'), /后台已连接/)
     assert.ok(
       await header.evaluate((el, mobile) => {

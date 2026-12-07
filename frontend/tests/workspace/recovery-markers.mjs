@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { assertAccountConnection } from './connection-status.mjs'
 
 export async function runRecoveryMarkers(context) {
   const {
@@ -28,10 +29,10 @@ export async function runRecoveryMarkers(context) {
   publish()
   const recovery = page.getByText('连接异常，正在自动重连…', { exact: true })
   await recovery.waitFor()
-  await page.locator('.account-connection-dot[data-state="reconnecting"]').waitFor()
+  await assertAccountConnection(page, 'reconnecting')
   controls.interruptRead = false
   await recovery.waitFor({ state: 'detached' })
-  await page.locator('.account-connection-dot[data-state="online"]').waitFor()
+  await assertAccountConnection(page, 'online')
   await page.getByRole('button', { name: '关闭批量管理', exact: true }).click()
   a2.attached = a2.canSend = false
   await sessionRow('辅助项目').locator('.thread-row').click()
