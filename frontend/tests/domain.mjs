@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { scopeKey, sessionKey, interactionKey, identityKey, currentScope } from '../src/domain/scope.ts'
 import { sessionStatusTone } from '../src/domain/sessionStatus.ts'
-import { mergeActiveCatalog } from '../src/domain/environment.ts'
+import { mergeActiveCatalog, mergeCatalogPage } from '../src/domain/environment.ts'
 import { operationBlocked } from '../src/domain/operation.ts'
 import { reuseInteractionSnapshot, sameRequestKeys } from '../src/interactionWindows.ts'
 import { useSessionFilters } from '../src/sessionFilters.ts'
@@ -400,4 +400,31 @@ test('session avatar presence prioritizes pending and requires verified loaded s
   }
   assert.equal(sessionStatusTone({ ...idle, status: 'notLoaded' }, true), 'cold')
   assert.equal(sessionStatusTone({ ...idle, status: 'unknown' }, true), 'cold')
+})
+
+test('catalog continuation keeps prior row values and rejects mismatched or repeated cursors', () => {
+  const first = {
+    target: 'east',
+    epoch: 'one',
+    rows: [{ id: 'same', status: 'active' }],
+    loadedIds: ['same'],
+    loadedComplete: true,
+    nextCursor: 'second',
+  }
+  const next = {
+    ...first,
+    rows: [{ id: 'same', status: 'idle' }, { id: 'cold' }],
+    loadedIds: [],
+    loadedComplete: false,
+    nextCursor: null,
+  }
+  const merged = mergeCatalogPage(first, next)
+  assert.deepEqual(merged.rows, [first.rows[0], next.rows[1]])
+  assert.deepEqual(merged.loadedIds, ['same'])
+  assert.equal(merged.loadedComplete, false)
+  assert.equal(merged.nextCursor, null)
+  assert.throws(() => mergeCatalogPage(first, { ...next, target: 'west' }))
+  assert.throws(() => mergeCatalogPage(first, { ...next, epoch: 'two' }))
+  assert.throws(() => mergeCatalogPage(first, { ...next, nextCursor: 'second' }))
+  assert.throws(() => mergeCatalogPage(merged, next))
 })

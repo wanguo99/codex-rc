@@ -7,6 +7,7 @@
     "build": "vue-tsc --noEmit && vite build && node scripts/compress-assets.mjs",
     "dev": "vite",
     "typecheck": "vue-tsc --noEmit",
+    "test:session-list": "node --test tests/session-list-store.mjs",
     "test:domain": "node --experimental-strip-types --test tests/domain.mjs",
     "test:auth-coordinator": "node --experimental-strip-types --test tests/auth-coordinator.mjs",
     "test:auth-inventory": "node tests/auth-call-inventory.mjs",

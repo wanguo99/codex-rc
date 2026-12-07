@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import type { WorkspaceAdapter, PendingIndexSnapshot, WorkspaceEvent } from '../adapters/ports'
 import {
   mergeActiveCatalog,
+  mergeCatalogPage,
   type CatalogPage,
   type EnvironmentCatalogResult,
   type EnvironmentSummary,
@@ -40,8 +41,7 @@ import { useCommands } from './commandStore'
 import { useSessionDrafts } from './draftsStore'
 import { recentInputs, extendInputs } from '../composerHistory'
 import { ApiError, confirmReadConnection, READ_CONNECTION_LOST, READ_CONNECTION_RESTORED } from '../api'
-import { filterAndSortRows, sections, sectionKey, type Filter, type Section } from '../domain/catalog'
-import { compareDirectories, SORT_OPTIONS, type SortMode } from '../sessionSorting'
+import { SORT_OPTIONS, type SortMode } from '../sessionSorting'
 import GroupHeader from '../GroupHeader.vue'
 import SessionRow from '../SessionRow.vue'
 import TagEditor from '../TagEditor.vue'
@@ -50,7 +50,6 @@ import {
   editTags,
   hasSessionMark,
   tagsFor,
-  matchesTag,
   toggleSessionMark,
   type SessionQuickAction,
   type SessionTag,
@@ -81,7 +80,6 @@ import type { OperationHistoryItem, OperationHistoryQuery } from '../domain/oper
 import ToolRail, { type RailAction, type RailConnectionState } from '../ToolRail.vue'
 import SettingsDialog from '../SettingsDialog.vue'
 import CentralNotificationPanel from '../CentralNotificationPanel.vue'
-import { collapseKey, directoryId, directoryPath } from '../sessionGroups'
 import { useWorkspaceAppearance } from './appearanceStore'
 import type { Appearance } from '../appearance'
 import QuickActions from '../QuickActions.vue'
@@ -93,9 +91,12 @@ import WorkspaceFrame from './WorkspaceFrame.vue'
 import WorkspaceListActions from './WorkspaceListActions.vue'
 import WorkspaceListHeader from './WorkspaceListHeader.vue'
 import WorkspaceSessionFilters from './WorkspaceSessionFilters.vue'
-import { useSessionFilters, type SessionFilterGroup } from '../sessionFilters'
 import WorkspaceSessionTabs from './WorkspaceSessionTabs.vue'
 import WorkspaceChatHeader from './WorkspaceChatHeader.vue'
+import { useSessionCatalog, rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
+import { useSessionList } from './sessionListStore'
+import { useSessionPagination } from './sessionPaginationStore'
+import { useSessionReorder } from './sessionReorderStore'
 
 const props = defineProps<{
   adapter: WorkspaceAdapter
@@ -297,53 +298,13 @@ function navigate(action: RailAction) {
   }
 }
 const environments = ref<EnvironmentSummary[]>([])
-const catalog = ref<EnvironmentCatalogResult[]>([])
+const { catalog, refs, restoredRow, currentRowScope, currentRow, rememberInputTimes, inputTime } =
+  useSessionCatalog(label)
 const pending = ref<PendingIndexSnapshot[]>([])
 const versions = ref<EnvironmentVersions | null>(null)
-const search = ref('')
-const query = ref('')
 let rememberedSession = readOpenSession(props.identity)
-const sessionFilters = useSessionFilters<Filter>(rememberedSession?.archived ? 'archived' : 'all', 'all')
-const {
-  status: filter,
-  device: targetFilter,
-  directory: directoryFilter,
-  tag: tagFilter,
-  selection: filterSelection,
-} = sessionFilters
 const scanning = ref(false)
 const scanNotice = ref('')
-const sort = computed<SortMode>({
-  get: () => appearance.value.sessionSort,
-  set: (value) => (appearance.value.sessionSort = value),
-})
-const view = computed<Appearance['sessionLayout']>({
-  get: () =>
-    filter.value === 'attention' || filter.value === 'loaded' ? 'flat' : appearance.value.sessionLayout,
-  set: (value) => {
-    appearance.value.sessionLayout = value
-    if (appearance.value.sessionSort === 'recent' || appearance.value.sessionSort === 'directory')
-      sort.value = value === 'directory' ? 'directory' : 'recent'
-  },
-})
-function sectionFoldKeys(group: Section<unknown>) {
-  const key = sectionKey(group.id)
-  return [key]
-}
-function isCollapsed(group: Section<unknown>) {
-  return sectionFoldKeys(group).some((key) => collapsed.value.has(key))
-}
-function toggleSection(group: Section<unknown>) {
-  const keys = sectionFoldKeys(group)
-  if (keys.some((key) => collapsed.value.has(key))) for (const key of keys) collapsed.value.delete(key)
-  else collapsed.value.add(keys[0])
-}
-const list = ref<HTMLElement | null>(null)
-const pageCounts = new Map<string, number>()
-const paginationReads = new Map<string, AbortController>()
-const paginating = ref(new Set<string>())
-let previousListTop = 0
-const inputTimes = new Map<string, number>()
 const prefs = useScopedPreferences({
   async readPreferences(scope, signal) {
     if (!identityCurrent(signal)) throw new Error('身份已变化，请重新登录。')
@@ -357,6 +318,42 @@ const prefs = useScopedPreferences({
     if (!identityCurrent() || !currentRowScope(current)) throw new Error('身份或连接已变化。')
     return result
   },
+})
+const {
+  search,
+  query,
+  sessionFilters,
+  filter,
+  targetFilter,
+  directoryFilter,
+  tagFilter,
+  filterSelection,
+  sort,
+  view,
+  list,
+  archived,
+  catalogQuery,
+  selectedEnvironment,
+  visibleRows,
+  groups,
+  reorderPeers,
+  filterGroups,
+  isCollapsed,
+  toggleSection,
+  allFolded,
+  toggleAllSections,
+  clearSearch,
+  submitSearch,
+  rowIsUnread,
+} = useSessionList({
+  appearance,
+  collapsed,
+  environments,
+  refs,
+  initialArchived: !!rememberedSession?.archived,
+  environmentLabels: props.adapter.environmentLabels,
+  preference: prefs.data,
+  inputTime,
 })
 const quickActionsRow = ref<string | null>(null)
 function closeQuickActionsOutside(event: PointerEvent) {
@@ -377,14 +374,10 @@ const batchOutcome = ref<{
   scope: EnvironmentScope
   items: (LifecycleBatchResult & { title: string })[]
 } | null>(null)
-const drag = ref<{ source: Row; pointer: number; target?: Row; after: boolean } | null>(null)
-let searchTimer = 0
 let toastTimer = 0
 const toast = ref('')
 const editor = ref<{ row: SessionRef; version: string } | null>(null)
 const preferenceError = ref('')
-const archived = computed(() => filter.value === 'archived')
-const catalogQuery = computed(() => ({ search: query.value, archived: archived.value }))
 const loading = ref(true)
 const refreshing = ref(false)
 const recovering = ref(false)
@@ -778,38 +771,6 @@ let refreshTimer: number | undefined
 let interval: number | undefined
 let stream: ReturnType<typeof props.adapter.subscribe> | undefined
 let refreshAgain = false
-const refs = computed(() =>
-  catalog.value.flatMap((result) =>
-    result.kind === 'ready'
-      ? result.page.rows.map((thread) => ({
-          target: result.page.target,
-          epoch: result.page.epoch,
-          threadId: thread.id,
-          thread,
-          label: label(result.page.target),
-          loaded: result.page.loadedIds.includes(thread.id)
-            ? true
-            : result.page.loadedComplete
-              ? false
-              : null,
-        }))
-      : [],
-  ),
-)
-type Row = (typeof refs.value)[number]
-const restoredRow = ref<Row | null>(null)
-const rowKey = (row: SessionRef) => sessionKey(row.target, row.epoch, row.threadId)
-function currentRowScope(scope: EnvironmentScope) {
-  return catalog.value.some((r) => r.kind === 'ready' && scopeKey(r.page) === scopeKey(scope))
-}
-function currentRow(ref: SessionRef) {
-  const fallback = restoredRow.value
-  return (
-    refs.value.find((row) => rowKey(row) === rowKey(ref)) ??
-    (fallback && rowKey(fallback) === rowKey(ref) && currentRowScope(ref) ? fallback : undefined)
-  )
-}
-const selectedEnvironment = computed(() => targetFilter.value || '')
 const temporaryPreferenceNotice = '会话偏好仅在本次连接中保留。'
 const preferenceNotices = computed(() =>
   catalog.value.flatMap((result) => {
@@ -1116,24 +1077,6 @@ function openLifecycleResult(scope: EnvironmentScope, result: LifecycleRecord, t
   void open({ target: scope.target, epoch: scope.epoch, threadId })
   schedule()
 }
-const tagOptions = computed(() => {
-  const tags = new Map<string, string>()
-  for (const row of refs.value) {
-    if (selectedEnvironment.value && row.target !== selectedEnvironment.value) continue
-    for (const tag of customTags(prefs.data(row)))
-      tags.set(
-        JSON.stringify([row.target, tag.id]),
-        (props.adapter.environmentLabels ? row.label + ' · ' : '') + tag.label,
-      )
-  }
-  return [...tags].map(([id, label]) => ({ id, label }))
-})
-function tagMatches(row: Row) {
-  if (!tagFilter.value) return true
-  if (tagFilter.value === 'untagged') return matchesTag(prefs.data(row), row.threadId, 'untagged')
-  const [target, tag] = JSON.parse(tagFilter.value) as [string, string]
-  return row.target === target && matchesTag(prefs.data(row), row.threadId, 'tag:' + tag)
-}
 async function changePreference(row: SessionRef, apply: (data: Organization) => void) {
   preferenceError.value = ''
   if (!currentRow(row) || !prefs.editable(row) || !active) return false
@@ -1325,195 +1268,29 @@ async function commitBatch() {
   )
     batch.value.clear()
 }
-function reorderable(row: Row) {
-  return (
-    !batchMode.value &&
-    !archived.value &&
-    !row.thread.needsAttention &&
-    prefs.editable(row) &&
-    !prefs.busy.value[scopeKey(row)] &&
-    siblingsOf(row).length > 1
-  )
-}
-function siblingsOf(row: Row) {
-  return reorderPeers.value.get(rowKey(row)) ?? []
-}
-async function reorder(row: Row, target: Row, after?: boolean) {
-  if (!reorderable(row) || scopeKey(row) !== scopeKey(target)) return
-  const siblings = siblingsOf(row)
-  const from = siblings.findIndex((candidate) => rowKey(candidate) === rowKey(row))
-  const to = siblings.findIndex((candidate) => rowKey(candidate) === rowKey(target))
-  if (from < 0 || to < 0 || from === to) return
-  const order = siblings.map((candidate) => candidate.threadId)
-  order.splice(from, 1)
-  const destination = after === undefined ? to : order.indexOf(target.threadId) + Number(after)
-  order.splice(destination, 0, row.threadId)
-  if (
-    await changePreference(row, (data) => {
-      data.manualOrder = [...order, ...data.manualOrder.filter((id) => !order.includes(id))]
-    })
-  ) {
-    sort.value = 'manual'
-    if (prefs.temporary(row)) showToast('手动排序仅在本次连接中保留。')
-  }
-}
-function move(row: Row, offset: number) {
-  const siblings = siblingsOf(row)
-  const index = siblings.findIndex((candidate) => rowKey(candidate) === rowKey(row))
-  if (index < 0 || !siblings[index + offset]) return
-  void reorder(row, siblings[index + offset])
-}
-function startDrag(row: Row, event: PointerEvent) {
-  if (!event.isPrimary || drag.value || !reorderable(row)) return
-  drag.value = { source: row, pointer: event.pointerId, after: false }
-}
-function moveDrag(event: PointerEvent) {
-  const state = drag.value
-  if (!state || state.pointer !== event.pointerId) return
-  const entry = document
-    .elementFromPoint(event.clientX, event.clientY)
-    ?.closest<HTMLElement>('.thread-entry[data-session-key]')
-  state.target = siblingsOf(state.source).find(
-    (row) => rowKey(row) !== rowKey(state.source) && rowKey(row) === entry?.dataset.sessionKey,
-  )
-  if (entry && state.target) {
-    const bounds = entry.getBoundingClientRect()
-    state.after = event.clientY > bounds.top + bounds.height / 2
-  }
-  const bounds = list.value?.getBoundingClientRect()
-  if (bounds && event.clientY < bounds.top + 24) list.value?.scrollBy(0, -14)
-  else if (bounds && event.clientY > bounds.bottom - 24) list.value?.scrollBy(0, 14)
-}
-function endDrag(event: PointerEvent, cancel = false) {
-  const state = drag.value
-  if (!state || state.pointer !== event.pointerId) return
-  drag.value = null
-  const row = currentRow(state.source)
-  if (row && !cancel && state.target) void reorder(row, state.target, state.after)
-}
+const { drag, reorderable, move, startDrag, moveDrag, endDrag } = useSessionReorder({
+  batchMode,
+  archived,
+  reorderPeers,
+  list,
+  sort,
+  prefs,
+  currentRow,
+  changePreference,
+  showToast,
+  resetOn: [filter, targetFilter, query, tagFilter, directoryFilter, view, batchMode],
+})
 async function lookupRowTime(thread: ThreadSummary) {
   return thread.lastMessageAt ?? null
-}
-function rowIsUnread(row: Row) {
-  return !!row.thread.lastAgentVersion && prefs.data(row).seen[row.threadId] !== row.thread.lastAgentVersion
 }
 function openRowInteraction(row: Row, event: MouseEvent) {
   const item = visiblePending.value.find((item) => rowKey(item) === rowKey(row))
   if (item) chooseInteraction(item, event)
 }
-function inputTime(row: (typeof refs.value)[number]) {
-  return (
-    row.thread.lastInputAt ??
-    inputTimes.get(sessionKey(row.target, row.epoch, row.threadId)) ??
-    row.thread.recencyAt ??
-    0
-  )
-}
-const visibleRows = computed(() =>
-  filterAndSortRows(
-    refs.value.filter(
-      (row) =>
-        tagMatches(row) &&
-        (!directoryFilter.value || directoryPath(row.thread.cwd) === directoryFilter.value),
-    ),
-    filter.value,
-    selectedEnvironment.value,
-    prefs.data,
-    inputTime,
-    sort.value,
-  ),
-)
-const groups = computed(() => sections(visibleRows.value, view.value, sort.value, inputTime))
-const reorderPeers = computed(() => {
-  const peers = new Map<string, Row[]>()
-  for (const group of groups.value) {
-    const tiers = new Map<string, Row[]>()
-    for (const row of group.rows) {
-      if (row.thread.needsAttention) continue
-      const key = JSON.stringify([scopeKey(row), prefs.data(row).pins.includes(row.threadId)])
-      const tier = tiers.get(key) ?? []
-      tier.push(row)
-      tiers.set(key, tier)
-    }
-    for (const tier of tiers.values()) {
-      for (const row of tier) peers.set(rowKey(row), tier)
-    }
-  }
-  return peers
-})
-const directories = computed(() =>
-  [
-    ...new Set(
-      refs.value
-        .filter((row) => !selectedEnvironment.value || row.target === selectedEnvironment.value)
-        .map((row) => directoryPath(row.thread.cwd))
-        .filter(Boolean),
-    ),
-  ].sort(compareDirectories),
-)
-const filterGroups = computed<SessionFilterGroup[]>(() => [
-  ...(props.adapter.environmentLabels
-    ? [
-        {
-          kind: 'device' as const,
-          label: '设备',
-          options: [
-            { value: '', label: '全部' },
-            ...environments.value.map((env) => ({ value: env.target, label: env.label })),
-          ],
-        },
-      ]
-    : []),
-  {
-    kind: 'status',
-    label: '状态',
-    options: [
-      { value: 'all', label: '全部' },
-      { value: 'attention', label: '待交互' },
-      { value: 'loaded', label: '活跃会话' },
-      { value: 'active', label: '运行中' },
-      { value: 'idle', label: '空闲' },
-      { value: 'unloaded', label: '未加载' },
-      { value: 'attached', label: '已连接' },
-      { value: 'pinned', label: '已置顶' },
-      { value: 'todo', label: '待办' },
-      { value: 'hidden', label: '已隐藏' },
-      { value: 'unread', label: '未读' },
-      { value: 'error', label: '异常' },
-      { value: 'source-cli', label: 'CLI' },
-      { value: 'source-other', label: '其他来源' },
-      { value: 'archived', label: '已归档' },
-    ],
-  },
-  {
-    kind: 'directory',
-    label: '目录',
-    options: [
-      { value: '', label: '全部' },
-      ...directories.value.map((directory) => ({ value: directory, label: directory })),
-    ],
-  },
-  {
-    kind: 'tag',
-    label: '标签',
-    options: [
-      { value: '', label: '全部' },
-      { value: 'untagged', label: '无标签' },
-      ...tagOptions.value.map((tag) => ({ value: tag.id, label: tag.label })),
-    ],
-  },
-])
 function selectSessionTab(tab: 'all' | 'active' | 'directory') {
   if (batchBusy.value || lifecycleBusy.value) return
   if (tab !== 'active') view.value = tab === 'directory' ? 'directory' : 'flat'
   filter.value = tab === 'active' ? 'loaded' : 'all'
-}
-const allFolded = computed(() => groups.value.length > 0 && groups.value.every(isCollapsed))
-function toggleAllSections() {
-  const fold = !allFolded.value
-  for (const group of groups.value) {
-    if (isCollapsed(group) !== fold) toggleSection(group)
-  }
 }
 const scanScopes = computed(() =>
   catalog.value.flatMap((result) =>
@@ -1555,103 +1332,41 @@ watch([batchCandidates, batchLimit], ([candidates, limit]) => {
   const visible = new Set(candidates.map(rowKey))
   batch.value = new Set([...batch.value].filter((key) => visible.has(key)).slice(0, limit))
 })
-const pageable = computed(() =>
-  filter.value === 'loaded'
-    ? []
-    : catalog.value.flatMap((r) =>
-        r.kind === 'ready' &&
-        r.page.nextCursor &&
-        (!targetFilter.value || targetFilter.value === r.page.target)
-          ? [r.page]
-          : [],
-      ),
-)
-function clearSearch() {
-  search.value = ''
-  submitSearch()
-}
-function submitSearch() {
-  clearTimeout(searchTimer)
-  query.value = search.value.trim()
-}
-watch(search, () => {
-  clearTimeout(searchTimer)
-  searchTimer = window.setTimeout(submitSearch, 300)
+const {
+  pageable,
+  paginating,
+  loadMore,
+  scrollSessionList,
+  cancelPagination,
+  requestedDepth,
+  clearDepths,
+  commitDepths,
+} = useSessionPagination({
+  catalog,
+  catalogQuery,
+  filter,
+  targetFilter,
+  list,
+  readCatalogPage: (scope, query, cursor, signal) =>
+    props.adapter.readCatalogPage(scope, query, cursor, signal),
+  currentRowScope,
+  identityCurrent,
+  refreshInProgress: () => !!refreshScope,
+  report,
+  denyTarget(target) {
+    pendingDeniedTargets.value.add(target)
+    pending.value = pending.value.filter((index) => index.target !== target)
+    catalog.value = catalog.value.filter((item) =>
+      item.kind === 'ready' ? item.page.target !== target : item.target !== target,
+    )
+    if (selected.value?.target === target) reader.reset()
+    schedule()
+  },
 })
-async function loadMore(page: CatalogPage) {
-  if (refreshScope || !page.nextCursor || paginationReads.has(page.target) || !identityCurrent()) return
-  const key = scopeKey(page)
-  const cursor = page.nextCursor
-  const requested = catalogQuery.value
-  const ctl = new AbortController()
-  paginationReads.set(page.target, ctl)
-  paginating.value.add(page.target)
-  const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)])
-  const current = () =>
-    identityCurrent(signal) &&
-    requested.search === catalogQuery.value.search &&
-    requested.archived === catalogQuery.value.archived &&
-    currentRowScope(page)
-  try {
-    const next = await props.adapter.readCatalogPage(page, requested, cursor, signal)
-    if (!current()) return
-    const existing = catalog.value.find(
-      (item) => item.kind === 'ready' && scopeKey(item.page) === key && item.page.nextCursor === cursor,
-    )
-    if (!existing || existing.kind !== 'ready' || next.target !== page.target || next.epoch !== page.epoch)
-      return
-    if (next.nextCursor === cursor) throw new Error('会话分页未推进。')
-    catalog.value = catalog.value.map((item) =>
-      item === existing
-        ? {
-            kind: 'ready',
-            page: {
-              ...existing.page,
-              rows: [...new Map([...next.rows, ...existing.page.rows].map((row) => [row.id, row])).values()],
-              nextCursor: next.nextCursor,
-              loadedIds: [...new Set([...existing.page.loadedIds, ...next.loadedIds])],
-              loadedComplete: existing.page.loadedComplete && next.loadedComplete,
-            },
-          }
-        : item,
-    )
-    pageCounts.set(key, (pageCounts.get(key) ?? 1) + 1)
-  } catch (e) {
-    if (!current()) return
-    if (e instanceof ApiError && [403, 404].includes(e.status)) {
-      pendingDeniedTargets.value.add(page.target)
-      pending.value = pending.value.filter((index) => index.target !== page.target)
-      catalog.value = catalog.value.filter((item) =>
-        item.kind === 'ready' ? item.page.target !== page.target : item.target !== page.target,
-      )
-      if (selected.value?.target === page.target) reader.reset()
-      schedule()
-    } else report(e)
-  } finally {
-    if (paginationReads.get(page.target) === ctl) {
-      paginationReads.delete(page.target)
-      paginating.value.delete(page.target)
-    }
-  }
-}
-function scrollSessionList() {
-  const el = list.value
-  if (!el) return
-  const down = el.scrollTop > previousListTop
-  previousListTop = el.scrollTop
-  if (!down || refreshScope || el.scrollHeight - el.scrollTop - el.clientHeight > 120) return
-  const next = pageable.value.find((item) => !paginationReads.has(item.target))
-  if (next) void loadMore(next)
-}
-function cancelPagination() {
-  for (const ctl of paginationReads.values()) ctl.abort()
-  paginationReads.clear()
-  paginating.value.clear()
-}
 watch(
   [query, archived],
   () => {
-    pageCounts.clear()
+    clearDepths()
     catalog.value = []
     cancelPagination()
     refreshScope?.abort()
@@ -1669,13 +1384,9 @@ watch(
   },
   { flush: 'sync' },
 )
-watch([view, sort, filterSelection], () => list.value?.scrollTo(0, 0))
 watch([filter, targetFilter, query, tagFilter, directoryFilter], () => {
   batch.value.clear()
   batchOutcome.value = null
-})
-watch([filter, targetFilter, query, tagFilter, directoryFilter, view, batchMode], () => {
-  drag.value = null
 })
 watch(batchMode, () => {
   quickActionsRow.value = null
@@ -1684,9 +1395,6 @@ watch(batchMode, () => {
 })
 watch(batchAction, () => {
   batchOutcome.value = null
-})
-watch(directories, (items) => {
-  if (directoryFilter.value && !items.includes(directoryFilter.value)) directoryFilter.value = ''
 })
 const current = computed(() => (selected.value ? currentRow(selected.value) : undefined))
 const selectedPending = computed(() =>
@@ -2220,7 +1928,7 @@ async function refresh() {
           indexScope = { target, epoch: page.epoch }
           indexRead = settledIndex(indexScope, signal)
         }
-        const count = pageCounts.get(scopeKey(page)) ?? 1
+        const count = requestedDepth(page)
         const seen = new Set<string>()
         try {
           for (let i = 1; i < count && page.nextCursor; i++) {
@@ -2230,13 +1938,7 @@ async function refresh() {
             const next = await props.adapter.readCatalogPage(page, requested, cursor, signal)
             if (next.target !== page.target || next.epoch !== page.epoch || next.nextCursor === cursor)
               throw new Error('会话分页已变化')
-            page = {
-              ...page,
-              rows: [...new Map([...next.rows, ...page.rows].map((row) => [row.id, row])).values()],
-              nextCursor: next.nextCursor,
-              loadedIds: [...new Set([...page.loadedIds, ...next.loadedIds])],
-              loadedComplete: page.loadedComplete && next.loadedComplete,
-            }
+            page = mergeCatalogPage(page, next)
             depth++
           }
         } catch (error) {
@@ -2356,14 +2058,8 @@ async function refresh() {
     for (const key of batch.value) if (!refs.value.some((row) => rowKey(row) === key)) batch.value.delete(key)
     if (editor.value && !currentRow(editor.value.row)) editor.value = null
     const live = new Set(preferenceScopes.map(scopeKey))
-    pageCounts.clear()
-    for (const [key, depth] of completedDepths) if (live.has(key)) pageCounts.set(key, depth)
-    for (const row of refs.value)
-      inputTimes.set(sessionKey(row.target, row.epoch, row.threadId), inputTime(row))
-    for (const key of inputTimes.keys()) {
-      const [target, epoch] = JSON.parse(key) as [string, string, string]
-      if (!live.has(scopeKey({ target, epoch }))) inputTimes.delete(key)
-    }
+    commitDepths(completedDepths, live)
+    rememberInputTimes(live)
     error.value = [...pageFailures, indexFailures.size ? '部分待办暂不可用' : ''].filter(Boolean).join(' · ')
     if (
       requestedNotification &&
@@ -2524,7 +2220,6 @@ onBeforeUnmount(() => {
   reader.reset()
   stream?.close()
   clearTimeout(refreshTimer)
-  clearTimeout(searchTimer)
   clearTimeout(toastTimer)
   clearInterval(interval)
 })

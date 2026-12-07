@@ -4,7 +4,7 @@
 
 本页说明原生 App Server 接入、HTTP/WS 契约和数据边界。官方协议随版本变化；以当前源码及目标 Codex 版本为准。
 
-下一阶段拟议架构：[持久认证上下文与工作台请求调度](session-authentication-refactor.md)（AUTH-P0、待实施）。仅减少前端独立身份查询及启动阻塞，不改变每次业务请求的服务端授权或 SSH 信任边界；本页现有契约仍描述当前实现。
+[持久认证上下文与工作台请求调度](session-authentication-refactor.md)（AUTH-P0 A0–A5）已完成工程验收及上线。减少前端独立身份查询及启动阻塞，不改变每次业务请求的服务端授权或 SSH 信任边界。真实设备和长稳另列 M7。
 
 ## 架构
 
@@ -75,3 +75,13 @@ ${CODEX_HOME:-$HOME/.codex}/app-server-control/app-server-control.sock
 - Web 工作台持有一份 `useTranscriptReader`（选择范围、分页、实时尾部和滚动状态）。`WorkspaceTranscript.vue` 只负责渲染该读取器及当前会话上下文，原 DOM 滚动引用仍归读取器所有；消息、执行记录及工作耗时组件不直接创建网络连接。
 - `sessionInspector.ts` 封装消息查找、历史定位、详情及分段执行内容加载，只接收 `WorkspaceReadPort` 与既有读取器。切换 Thread 或归档视图清除检查窗口和查找状态，所有远端读取仍经该读取器的 `scopedRead` 核对当前会话与连接代次；不建立独立缓存或连接。
 - 后端历史读取专项测试位于 `tests/test_session_history.py`；实时文本及检查/查找浏览器断言分别位于 `frontend/tests/live-transcript.mjs`、`frontend/tests/session-inspection.mjs`，由完整工作台回归调用。
+
+
+## 会话列表与分页的职责边界
+
+- `sessionCatalogStore.ts` 将当前授权目录投影为以目标、epoch、threadId 标识的会话行，集中保管恢复项及输入时间缓存，按存活连接作用域回收缓存。
+- `sessionListStore.ts` 维护唯一筛选项、搜索防抖、排序、目录分组、折叠、未读与拖动候选，不发出 API 请求。
+- `sessionPaginationStore.ts` 拥有每目标游标请求、在途取消及已加载页深度；只通过工作台注入的只读页端口获取数据，通过既有身份与连接范围判断后合并。刷新、查询变化、身份失效与卸载仍取消旧请求；明确拒绝交给工作台清除目标及待办。原活跃优先策略和默认历史页大小不变。
+- `sessionReorderStore.ts` 统一鼠标、触屏及方向键排序控制，仅允许同一目标/epoch/目录分组和置顶层级的候选之间排序；通过既有偏好写入回调执行，不增加原生写入入口。待交互项仍不参与手动排序。
+- `SessionWorkspace.vue` 继续负责全局刷新、事件、身份、作用域撤销及跨组件协调；续页与周期刷新共享 `mergeCatalogPage`，重复 ID 保留前页内容，拒绝不同连接代次或未推进的游标。无 API、事件、数据库及安全策略变化。
+- `frontend/tests/session-list-store.mjs` 独立模拟上述控制模块，保留原完整浏览器回归与 AUTH-P0 性能基准。CI 运行 `npm --prefix frontend run test:session-list`。

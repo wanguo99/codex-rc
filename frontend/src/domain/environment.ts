@@ -27,3 +27,21 @@ export function mergeActiveCatalog(active: CatalogPage, history: CatalogPage): C
     loadedComplete: active.loadedComplete && history.loadedComplete,
   }
 }
+
+/** Append a continuation while retaining the earlier snapshot for duplicate IDs. */
+export function mergeCatalogPage(page: CatalogPage, next: CatalogPage): CatalogPage {
+  if (
+    page.target !== next.target ||
+    page.epoch !== next.epoch ||
+    !page.nextCursor ||
+    page.nextCursor === next.nextCursor
+  )
+    throw new Error('会话分页已变化')
+  return {
+    ...page,
+    rows: [...new Map([...next.rows, ...page.rows].map((row) => [row.id, row])).values()],
+    nextCursor: next.nextCursor,
+    loadedIds: [...new Set([...page.loadedIds, ...next.loadedIds])],
+    loadedComplete: page.loadedComplete && next.loadedComplete,
+  }
+}
