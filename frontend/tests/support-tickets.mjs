@@ -155,6 +155,34 @@ try {
     )
     assert.equal(await rail.locator('button.rail-head').count(), 0)
     assert.equal(await rail.locator('.rail-footer button.rail-toggle').count(), 1)
+    const repositoryLink = rail.getByRole('link', { name: 'GitHub 仓库（新标签页）' })
+    assert.equal(await repositoryLink.getAttribute('href'), 'https://github.com/wanguo99/codex-rc')
+    assert.equal(await repositoryLink.getAttribute('target'), '_blank')
+    assert.equal(await repositoryLink.getAttribute('rel'), 'noopener noreferrer')
+    assert.ok(await repositoryLink.isVisible())
+    assert.ok(await repositoryLink.evaluate((link) => link.closest('.rail-footer') !== null))
+    if (!mobile) {
+      assert.equal(await repositoryLink.getByText('GitHub 仓库', { exact: true }).count(), 0)
+      await rail.getByRole('button', { name: '展开侧栏', exact: true }).click()
+      await repositoryLink.getByText('GitHub 仓库', { exact: true }).waitFor()
+      await rail.getByRole('button', { name: '收起侧栏', exact: true }).click()
+    } else {
+      await repositoryLink.getByText('GitHub 仓库', { exact: true }).waitFor()
+      await context.route('https://github.com/wanguo99/codex-rc', (route) =>
+        route.fulfill({
+          contentType: 'text/html',
+          body: '<title>Fixture Repository</title><h1>Fixture Repository</h1>',
+        }),
+      )
+      const opened = context.waitForEvent('page')
+      await repositoryLink.click()
+      const repository = await opened
+      await repository.getByRole('heading', { name: 'Fixture Repository' }).waitFor()
+      assert.equal(new URL(repository.url()).pathname, '/wanguo99/codex-rc')
+      assert.equal(await repository.evaluate(() => window.opener), null)
+      await repository.close()
+    }
+
     await page.getByRole('button', { name: '工单系统', exact: true }).click()
     const panel = page.getByRole('dialog', { name: '工单中心' })
     await panel.waitFor()
