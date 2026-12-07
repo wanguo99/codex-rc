@@ -84,7 +84,7 @@ scripts/codex-rc init-vault
 cp -n examples/central.toml "$CODEX_RC_CENTRAL_DIR/central.toml"
 ```
 
-编辑该 TOML，取消 `mode = "central"` 前的注释，其他选项按需填写。然后校验并启动：
+编辑该 TOML，按需填写选项（mode 可省略）。然后校验并启动：
 
 ```bash
 scripts/codex-rc -c "$CODEX_RC_CENTRAL_DIR/central.toml" --check

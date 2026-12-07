@@ -90,6 +90,19 @@ class SyntheticWire:
             }
         elif method == "account/read":
             result = {"account": {"type": "chatgpt"}, "userId": self.name}
+        elif method == "accountSession/list":
+            assert params == {"refreshWorkspaceMetadata": False}
+            result = {
+                "activeSessionId": "synthetic-session",
+                "sessions": [
+                    {
+                        "sessionId": "synthetic-session",
+                        "isActive": True,
+                        "userId": self.name,
+                        "selectedWorkspaceAccountId": self.name + "-workspace",
+                    }
+                ],
+            }
         elif method == "account/rateLimits/read":
             result = {"rateLimits": {"limitId": "synthetic", "primary": {"usedPercent": 12}}}
         elif method != "initialize":
