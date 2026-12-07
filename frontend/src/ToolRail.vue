@@ -13,8 +13,9 @@ const props = defineProps<{
   restricted: boolean
   preferenceNotice: string
   activePanel?: 'settings' | 'connections' | 'users' | 'support'
+  theme: 'light' | 'dark'
 }>()
-const emit = defineEmits<{ toggle: []; action: [RailAction] }>()
+const emit = defineEmits<{ toggle: []; toggleTheme: []; action: [RailAction] }>()
 const primary = [
   { id: 'sessions', label: '会话列表' },
   { id: 'connections', label: '连接管理' },
@@ -154,6 +155,46 @@ function selected(id: (typeof primary)[number]['id']) {
     <p v-if="drawer && restricted" class="rail-notice">测试范围</p>
     <p v-if="drawer && preferenceNotice" class="rail-notice">{{ preferenceNotice }}</p>
     <div class="rail-footer">
+      <button
+        type="button"
+        class="rail-tool rail-theme-toggle"
+        :aria-label="theme === 'dark' ? '切换浅色模式' : '切换深色模式'"
+        :title="theme === 'dark' ? '切换浅色模式' : '切换深色模式'"
+        :disabled="activePanel === 'settings'"
+        @click="emit('toggleTheme')"
+      >
+        <svg
+          v-if="theme === 'dark'"
+          class="rail-theme-sun"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="4" />
+          <path
+            d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+          />
+        </svg>
+        <svg
+          v-else
+          class="rail-theme-moon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M20.8 14.2A9 9 0 0 1 9.8 3.2a9 9 0 1 0 11 11Z" />
+        </svg>
+        <span v-if="expanded" class="rail-label">{{
+          theme === 'dark' ? '切换浅色模式' : '切换深色模式'
+        }}</span>
+      </button>
       <a
         class="rail-tool rail-repository"
         href="https://github.com/wanguo99/codex-rc"

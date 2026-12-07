@@ -46,6 +46,9 @@ export function useWorkspaceAppearance(identity: IdentityContext) {
   function systemChanged(event: MediaQueryListEvent) {
     systemDark.value = event.matches
   }
+  function toggleTheme() {
+    appearance.value.theme = theme.value === 'dark' ? 'light' : 'dark'
+  }
   system.addEventListener('change', systemChanged)
   watch(theme, applyDocumentTheme, { immediate: true })
   watch(appearance, (value) => saveAppearance(value, key), { deep: true, immediate: true, flush: 'sync' })
@@ -74,5 +77,5 @@ export function useWorkspaceAppearance(identity: IdentityContext) {
       // The in-memory layout has already been cleared.
     }
   }
-  return { appearance, collapsed, clearDevice }
+  return { appearance, collapsed, theme, toggleTheme, clearDevice }
 }

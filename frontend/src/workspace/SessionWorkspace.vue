@@ -127,7 +127,13 @@ defineSlots<{
   account(props: { connectionState: DeviceConnectionState }): unknown
   connections(props: { mobile: boolean }): unknown
 }>()
-const { appearance, collapsed, clearDevice: clearAppearance } = useWorkspaceAppearance(props.identity)
+const {
+  appearance,
+  collapsed,
+  theme: resolvedTheme,
+  toggleTheme,
+  clearDevice: clearAppearance,
+} = useWorkspaceAppearance(props.identity)
 const settingsOpen = ref(false)
 const settingsBusy = ref(false)
 const activePanel = computed(() =>
@@ -1827,7 +1833,9 @@ onBeforeUnmount(() => {
         :restricted="false"
         :preference-notice="''"
         :active-panel="activePanel"
+        :theme="resolvedTheme"
         @toggle="toggleRail"
+        @toggle-theme="toggleTheme"
         @action="navigate"
       />
     </template>
