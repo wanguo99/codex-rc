@@ -7,7 +7,7 @@
 
 [文档索引](index.md) · [原共享前端重构方案](frontend-unification-plan.md) · [实施交接](enterprise-refactor-work-plan.md) · [发布验收清单](release-checklist.md)
 
-> **当前开发优先级（2026-12-07）：AUTH-P0。** 所有者要求优先重构前端重复身份核验，采用一次 Web 登录、已授权 SSH 长连接、持续会话管理的体验。完整设计、A0–A5 任务、性能与安全验收见 [持久认证上下文与工作台请求调度重构方案](session-authentication-refactor.md)。先执行 A0；其余 M6 非相关工作及 M7 发布候选暂排在本专项之后。本文早期实施记录保持原历史含义。
+> **当前开发优先级（2026-12-07）：AUTH-P0。** 所有者要求先完成 SSH 长连接专项 SSH-L1，再重构前端重复身份核验，采用一次 Web 登录、已授权 SSH 长连接、持续会话管理的体验。完整设计、SSH-L1 与 A0–A5 任务、性能与安全验收见 [持久认证上下文与工作台请求调度重构方案](session-authentication-refactor.md)。SSH-L1 验证发布后执行 A0；其余 M6 非相关工作及 M7 发布候选暂排在本专项之后。本文早期实施记录保持原历史含义。
 
 ## 1. 目标和范围
 

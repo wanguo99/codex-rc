@@ -58,8 +58,8 @@ const errors: Record<string, string> = {
   codex_initialize_failed: 'SSH 已连接，但 Codex 初始化失败。',
   codex_catalog_timeout: 'Codex 已初始化，但读取目录超时。',
   codex_catalog_rejected: '目标 Codex 未接受会话目录查询。',
-  codex_account_changed: '目标 Codex 账号状态持续变化，请稍后重试。',
-  codex_connection_lost: '验证期间 Codex 连接断开。',
+  codex_account_changed: '目标 Codex 账号已变化，请核对账号后重新连接。',
+  codex_connection_lost: 'Codex 连接已断开，请核对设备及凭据后重新连接。',
   authorization_changed: '环境授权已变化，请刷新。',
 }
 let version = 0
@@ -285,7 +285,11 @@ function remove() {
     <template v-if="status">
       <p>
         <strong>{{
-          { online: '已连接', offline: '未连接', connecting: '正在验证', failed: '验证失败' }[status.state]
+          status.state === 'connecting' && status.errorCode === 'codex_connection_lost'
+            ? '正在自动恢复'
+            : { online: '已连接', offline: '未连接', connecting: '正在连接', failed: '连接失败' }[
+                status.state
+              ]
         }}</strong>
         · {{ status.binding.linuxUser }}@{{ status.binding.address }} · {{ status.binding.port }}
         <template v-if="status.binding.sshPlatform === 'windows'"> · Windows 原生</template>
@@ -294,7 +298,10 @@ function remove() {
       <p v-if="status.lastVerifiedAt" class="muted small">
         上次验证 {{ new Date(status.lastVerifiedAt * 1000).toLocaleString() }}
       </p>
-      <p v-if="status.errorCode" role="status">
+      <p v-if="status.state === 'connecting' && status.errorCode === 'codex_connection_lost'" role="status">
+        正在使用此前验证并保存的凭据恢复连接。
+      </p>
+      <p v-else-if="status.errorCode" role="status">
         {{ errors[status.errorCode] ?? '连接已结束，请重新验证。' }}
       </p>
       <button
@@ -303,7 +310,7 @@ function remove() {
         :disabled="busy"
         @click="disconnect"
       >
-        {{ status.state === 'online' ? '断开连接' : '取消验证' }}
+        {{ status.state === 'online' ? '断开连接' : '取消连接' }}
       </button>
       <form v-else @submit.prevent="connect">
         <p class="muted small">使用目标服务器 Linux 用户的 SSH 凭据。Web 账号确认需要单独验证。</p>

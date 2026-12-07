@@ -462,12 +462,20 @@ class TargetRegistry:
             "SELECT MAX(verified_at) FROM connection_attempts WHERE target_id=?", (target_id,)
         ).fetchone()[0]
         latest = conn.execute(
-            """SELECT created_at,error_code FROM connection_attempts
+            """SELECT created_at,error_code,verified_at FROM connection_attempts
                WHERE target_id=? ORDER BY created_at DESC LIMIT 1""",
             (target_id,),
         ).fetchone()
+        # Only a disconnect of an already verified transport can be recovered
+        # during the same login. A failed new handshake is not a transport loss.
+        verified_loss = bool(
+            latest and latest["verified_at"] is not None and latest["error_code"] == "codex_connection_lost"
+        )
         if verified is None or (
-            latest and latest["error_code"] and latest["created_at"] >= identity.issued_at
+            latest
+            and latest["error_code"]
+            and latest["created_at"] >= identity.issued_at
+            and not verified_loss
         ):
             raise PermissionError("Saved environment restoration unavailable")
         return verified

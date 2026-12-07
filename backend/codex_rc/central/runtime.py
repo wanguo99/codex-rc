@@ -27,6 +27,9 @@ class ConnectionLimit(Exception):
     pass
 
 
+RECOVERY_DELAY = 2.0
+
+
 @dataclass
 class ActiveConnection:
     owner: CentralIdentity
@@ -38,7 +41,6 @@ class ActiveConnection:
     search: HistorySearch
     key_revision: int | None
     candidate_id: str | None
-    touched: float
     online: bool = False
     task: asyncio.Task | None = None
     password_save: PreparedPassword | None = None
@@ -51,6 +53,9 @@ class TargetConnections:
         self.registry = registry
         self.transport_factory = transport_factory
         self.active: dict[str, ActiveConnection] = {}
+        # At most one delayed recovery, tied to the exact verified attempt.
+        self.recovering: dict[str, tuple[str, asyncio.Task]] = {}
+        self.closing = False
         self.enrolling: dict[tuple[str, str], tuple[str, asyncio.Task]] = {}
         self.enrollment_attempts: list[tuple[float, str, str]] = []
         self.key_attempts: list[tuple[float, str]] = []
@@ -98,11 +103,19 @@ class TargetConnections:
     def connection_state(self, owner, target, error):
         entry = self.active.get(target)
         state = "failed" if error and error != "manual_disconnect" else "offline"
-        if entry and entry.owner.user_id == owner.user_id and entry.task and not entry.task.cancelling():
+        if (
+            entry
+            and (entry.owner.user_id, entry.owner.workspace_id) == (owner.user_id, owner.workspace_id)
+            and entry.task
+            and not entry.task.done()
+            and not entry.task.cancelling()
+        ):
             if entry.online and not entry.rpc.closed.is_set() and entry.manager.synchronized:
                 state = "online"
             elif not entry.online:
                 state = "connecting"
+        elif target in self.recovering and self.recovering[target][0] == owner.user_id:
+            state = "connecting"
         return state
 
     def target_views(self, owner, target=None):
@@ -136,7 +149,12 @@ class TargetConnections:
         for row in targets:
             target = row["id"]
             verified = row["lastVerifiedAt"]
-            if not row["manageable"] or verified is None or target in self.active:
+            if (
+                not row["manageable"]
+                or verified is None
+                or target in self.active
+                or target in self.recovering
+            ):
                 continue
             # Keep login work bounded by the same capacity as interactive
             # connections; never displace an existing transport.
@@ -147,39 +165,41 @@ class TargetConnections:
                 >= 4
             ):
                 break
-            try:
-                with repo.db() as db:
-                    self.registry.require_saved_restore(db, owner, target)
-                    saved = CredentialVault.password_info(db, target)
-                    key = db.execute(
-                        """SELECT revision FROM target_credentials
-                        WHERE target_id=? AND kind='dedicated' AND updated_at<=?""",
-                        (target, verified),
-                    ).fetchone()
-                if not saved and not key:
-                    continue
-                vault = CredentialVault(self.registry, read_vault_key(directory))
-                if saved and saved["updatedAt"] <= verified:
-                    revision = saved["revision"]
-                    credential = vault.load_password(owner, target, revision, saved_restore=True)
-                    self.start(
-                        owner,
-                        target,
-                        str(uuid4()),
-                        credential,
-                        password_revision=revision,
-                        saved_restore=True,
-                    )
-                elif key:
-                    revision = key["revision"]
-                    credential = vault.load_for_connection(owner, target, revision, saved_restore=True)
-                    self.start(
-                        owner, target, str(uuid4()), credential, key_revision=revision, saved_restore=True
-                    )
-            except (Conflict, ConnectionLimit, KeyError, PermissionError, VaultUnavailable, sqlite3.Error):
-                # An unavailable credential or target must not fail login, open
-                # a confirmation dialog, or retry with another credential.
-                continue
+            self.restore_target(owner, target, directory)
+
+    def saved_restore_choices(self, db, owner, target):
+        verified = self.registry.require_saved_restore(db, owner, target)
+        saved = CredentialVault.password_info(db, target)
+        key = db.execute(
+            """SELECT revision FROM target_credentials
+            WHERE target_id=? AND kind='dedicated' AND updated_at<=?""",
+            (target, verified),
+        ).fetchone()
+        return (saved if saved and saved["updatedAt"] <= verified else None, key)
+
+    def restore_target(self, owner, target, directory):
+        """One authorized attempt; never retain credentials for a retry."""
+        if self.closing or target in self.active:
+            return
+        try:
+            with self.registry.repo.db() as db:
+                saved, key = self.saved_restore_choices(db, owner, target)
+            if not saved and not key:
+                return
+            vault = CredentialVault(self.registry, read_vault_key(directory))
+            if saved:
+                revision = saved["revision"]
+                credential = vault.load_password(owner, target, revision, saved_restore=True)
+                self.start(
+                    owner, target, str(uuid4()), credential, password_revision=revision, saved_restore=True
+                )
+            elif key:
+                revision = key["revision"]
+                credential = vault.load_for_connection(owner, target, revision, saved_restore=True)
+                self.start(owner, target, str(uuid4()), credential, key_revision=revision, saved_restore=True)
+        except (Conflict, ConnectionLimit, KeyError, PermissionError, VaultUnavailable, sqlite3.Error):
+            # Not a retry loop: failure requires an explicit subsequent action.
+            return
 
     def start(
         self,
@@ -194,6 +214,8 @@ class TargetConnections:
         password_revision=None,
         saved_restore=False,
     ):
+        if self.closing:
+            raise Conflict("运行环境服务正在停止。")
         if saved_restore and (candidate_id or password_save or not (password_revision or key_revision)):
             raise PermissionError("Only existing saved credentials may be restored")
         binding = self.registry.resolve(owner, target, saved_restore=saved_restore)
@@ -263,7 +285,6 @@ class TargetConnections:
             HistorySearch(manager),
             key_revision,
             candidate_id,
-            monotonic(),
             password_save=password_save,
             password_revision=password_revision,
             windows=binding.windows,
@@ -322,7 +343,6 @@ class TargetConnections:
                 HistorySearch(manager),
                 None,
                 None,
-                monotonic(),
                 online=True,
                 windows=binding.windows,
             )
@@ -385,12 +405,7 @@ class TargetConnections:
                         raise PermissionError("Saved SSH password changed")
             else:
                 # Another device belonging to this owner can keep using the environment.
-                if not db.execute(
-                    """SELECT 1 FROM users u JOIN web_sessions s ON s.user_id=u.id
-                    JOIN devices d ON d.id=s.device_id AND d.user_id=u.id
-                    WHERE u.id=? AND u.enabled=1 AND u.must_change_password=0 AND d.revoked_at IS NULL AND s.expires_at>? LIMIT 1""",
-                    (entry.owner.user_id, time()),
-                ).fetchone():
+                if self.active_owner(db, entry.owner) is None:
                     raise PermissionError()
             if entry.candidate_id:
                 valid = db.execute(
@@ -409,6 +424,79 @@ class TargetConnections:
                 ).fetchone()
             ):
                 raise PermissionError()
+
+    @staticmethod
+    def active_owner(db, previous):
+        """Select a currently valid device of the SAME owner/workspace.
+
+        Only used internally to maintain an already authorized target. No
+        session token or credential is synthesized or exposed.
+        """
+        row = db.execute(
+            """SELECT u.id,u.username,u.platform_role,m.workspace_id,d.id,s.issued_at
+            FROM users u JOIN memberships m ON m.user_id=u.id
+            JOIN web_sessions s ON s.user_id=u.id
+            JOIN devices d ON d.id=s.device_id AND d.user_id=u.id
+            WHERE u.id=? AND m.workspace_id=? AND u.enabled=1 AND u.must_change_password=0
+            AND d.revoked_at IS NULL AND s.expires_at>?
+            ORDER BY (d.id=?) DESC,s.issued_at DESC LIMIT 1""",
+            (previous.user_id, previous.workspace_id, time(), previous.device_id),
+        ).fetchone()
+        return CentralIdentity(*row) if row else None
+
+    def schedule_recovery(self, entry):
+        if self.closing or entry.target in self.recovering:
+            return
+        try:
+            with self.registry.repo.db() as db:
+                if not self.current_verified_loss(db, entry):
+                    return
+                owner = self.active_owner(db, entry.owner)
+                if owner is None:
+                    return
+                saved, key = self.saved_restore_choices(db, owner, entry.target)
+                if not saved and not key:
+                    return
+        except (PermissionError, KeyError, sqlite3.Error):
+            return
+        task = asyncio.create_task(self.recover_verified_loss(entry))
+        self.recovering[entry.target] = (entry.owner.user_id, task)
+
+    @staticmethod
+    def current_verified_loss(db, entry):
+        row = db.execute(
+            """SELECT operation_id,error_code,verified_at FROM connection_attempts
+            WHERE target_id=? ORDER BY created_at DESC LIMIT 1""",
+            (entry.target,),
+        ).fetchone()
+        return bool(
+            row
+            and row["operation_id"] == entry.operation
+            and row["error_code"] == "codex_connection_lost"
+            and row["verified_at"] is not None
+        )
+
+    async def recover_verified_loss(self, entry):
+        target = entry.target
+        try:
+            await asyncio.sleep(RECOVERY_DELAY)
+            if self.closing or target in self.active:
+                return
+            with self.registry.repo.db() as db:
+                # Never race an explicit disconnect, removal or replacement.
+                # A failed *new* verification has no verified_at and cannot
+                # schedule another recovery.
+                if not self.current_verified_loss(db, entry):
+                    return
+                owner = self.active_owner(db, entry.owner)
+            if owner:
+                self.restore_target(owner, target, self.registry.repo.path.parent)
+        except (PermissionError, KeyError, sqlite3.Error):
+            return
+        finally:
+            record = self.recovering.get(target)
+            if record and record[1] is asyncio.current_task():
+                self.recovering.pop(target, None)
 
     async def _verify(self, entry):
         self.permitted(entry)
@@ -445,15 +533,16 @@ class TargetConnections:
                 await verification
             self.registry.repo.audit(entry.owner, "target.connect", "success", entry.target)
             closed = asyncio.create_task(entry.rpc.closed.wait())
-            while (
-                not entry.rpc.closed.is_set()
-                and entry.manager.synchronized
-                and monotonic() - entry.touched < 900
-            ):
+            # A healthy SSH connection belongs to the authorized target, not
+            # a browser tab or a recent HTTP read. Only health, grants and an
+            # actual valid owner session govern its lifetime.
+            while not entry.rpc.closed.is_set() and entry.manager.synchronized:
                 self.permitted(entry)
                 # Keep heartbeat timeouts distinct from an explicit stop of entry.task.
                 await asyncio.wait({closed}, timeout=1)
-            if entry.rpc.closed.is_set() or not entry.manager.synchronized:
+            if not entry.manager.synchronized:
+                error = "codex_account_changed"
+            elif entry.rpc.closed.is_set():
                 error = "codex_connection_lost"
         except asyncio.CancelledError:
             raise
@@ -464,12 +553,14 @@ class TargetConnections:
         except Exception:
             error = "codex_verification"
         finally:
+            recover = entry.online and error == "codex_connection_lost"
             if closed:
                 closed.cancel()
                 await asyncio.gather(closed, return_exceptions=True)
             if verification:
                 verification.cancel()
                 await asyncio.gather(verification, return_exceptions=True)
+            cleaned = False
             try:
                 entry.online = entry.manager.connected = entry.manager.synchronized = False
                 try:
@@ -483,8 +574,12 @@ class TargetConnections:
                             (error, entry.target, entry.operation),
                         )
                     self.registry.repo.audit(entry.owner, "target.connect", error, entry.target)
+                cleaned = True
             finally:
-                self.active.pop(entry.target, None)
+                if self.active.get(entry.target) is entry:
+                    self.active.pop(entry.target, None)
+                    if recover and cleaned and entry.task and not entry.task.cancelling():
+                        self.schedule_recovery(entry)
 
     async def scan_loaded(self, entry):
         manager = entry.manager
@@ -507,6 +602,10 @@ class TargetConnections:
                 pass
 
     async def stop(self, target):
+        recovery = self.recovering.pop(target, None)
+        if recovery:
+            recovery[1].cancel()
+            await asyncio.gather(recovery[1], return_exceptions=True)
         entry = self.active.get(target)
         if entry and entry.task:
             if not entry.task.cancelling():
@@ -524,6 +623,9 @@ class TargetConnections:
             task.cancel()
         await asyncio.gather(*pending, return_exceptions=True)
         await asyncio.gather(
+            *(self.stop(target) for target, (user, _) in tuple(self.recovering.items()) if user == user_id)
+        )
+        await asyncio.gather(
             *(
                 self.stop(entry.target)
                 for entry in tuple(self.active.values())
@@ -532,11 +634,12 @@ class TargetConnections:
         )
 
     async def close(self):
+        self.closing = True
         tasks = [task for _, task in self.enrolling.values()]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        await asyncio.gather(*(self.stop(t) for t in tuple(self.active)))
+        await asyncio.gather(*(self.stop(t) for t in set(self.active) | set(self.recovering)))
 
     def reader(self, owner, target):
         with self.registry.repo.db() as db:
@@ -555,5 +658,4 @@ class TargetConnections:
         ):
             raise Conflict("请先连接此运行环境。")
         self.permitted(entry)
-        entry.touched = monotonic()
         return entry

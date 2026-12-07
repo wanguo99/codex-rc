@@ -86,7 +86,7 @@ const tabs = [
   { id: 'devices', label: '可信设备' },
   { id: 'tutorial', label: '使用教程' },
 ] as const
-const connectionLabels = { online: '已连接', connecting: '验证中', failed: '连接失败', offline: '未连接' }
+const connectionLabels = { online: '已连接', connecting: '连接中', failed: '连接失败', offline: '未连接' }
 const paths = { targets: '/api/v2/targets', devices: '/api/v2/devices', users: '/api/v2/admin/users' }
 
 function actionLabel(path: string, method: string) {

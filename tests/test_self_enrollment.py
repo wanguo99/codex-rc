@@ -6,6 +6,7 @@ import hmac
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from time import time
 from uuid import uuid4
@@ -568,6 +569,96 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(set(self.runtime.active), {targets["healthy"]})
             await login.get("/api/v2/auth/session")
             await login.get("/api/v2/targets")
+            self.assertEqual(len(self.wires), 2)
+
+    async def test_verified_loss_recovery_respects_manual_disconnect_and_failed_handshake(self):
+        initialize_vault_key(self.runtime.registry, self.root)
+
+        async def enroll(name, remember):
+            body = self.body(user=name)
+            body["credential"]["remember"] = remember
+            response = await self.a.post("/api/v2/enroll-ssh", json=body)
+            self.assertEqual(response.status_code, 201, response.text)
+            return response.json()["targetId"], self.wires[-1][1]
+
+        async def until(predicate):
+            async with asyncio.timeout(4):
+                while not predicate():
+                    await asyncio.sleep(0.01)
+
+        cancelled, cancelled_wire = await enroll("cancelled", True)
+        unsaved, unsaved_wire = await enroll("unsaved", False)
+        failed, failed_wire = await enroll("failed", True)
+        changed, changed_wire = await enroll("changed", True)
+        healthy_count = len(self.wires)
+        with patch("codex_rc.central.runtime.RECOVERY_DELAY", 0.3):
+            await cancelled_wire.q.put(None)
+            await until(lambda: cancelled in self.runtime.recovering)
+            path = f"/api/v2/targets/{cancelled}"
+            self.assertEqual((await self.a.get(path + "/status")).json()["state"], "connecting")
+            self.assertEqual((await self.a.post(path + "/disconnect")).json()["state"], "offline")
+            await unsaved_wire.q.put(None)
+            await until(lambda: unsaved not in self.runtime.active)
+            self.assertNotIn(unsaved, self.runtime.recovering)
+            await changed_wire.q.put(json.dumps({"method": "account/updated", "params": {}}))
+            await until(lambda: changed not in self.runtime.active)
+            self.assertNotIn(changed, self.runtime.recovering)
+            self.assertEqual(
+                (await self.a.get(f"/api/v2/targets/{changed}/status")).json()["errorCode"],
+                "codex_account_changed",
+            )
+            self.fail_catalog = True
+            await failed_wire.q.put(None)
+            await until(lambda: len(self.wires) == healthy_count + 1)
+            await until(lambda: failed not in self.runtime.active and failed not in self.runtime.recovering)
+            await asyncio.sleep(0.4)
+            self.assertEqual(len(self.wires), healthy_count + 1)
+            # Refreshing this still-valid login must not retry a failed new
+            # verification, wake a history, or undo its explicit disconnect.
+            self.runtime.restore_after_login(self.ida, self.root, saved_restore=True)
+            await asyncio.sleep(0.1)
+            self.assertEqual(len(self.wires), healthy_count + 1)
+            self.assertFalse(self.runtime.active)
+
+    async def test_verified_loss_does_not_restore_forgotten_or_revoked_credentials(self):
+        initialize_vault_key(self.runtime.registry, self.root)
+
+        async def enroll(name):
+            body = self.body(user=name)
+            body["credential"]["remember"] = True
+            response = await self.a.post("/api/v2/enroll-ssh", json=body)
+            self.assertEqual(response.status_code, 201, response.text)
+            return response.json()["targetId"], self.wires[-1][1]
+
+        forgotten, forgotten_wire = await enroll("forgotten")
+        revoked, revoked_wire = await enroll("revoked")
+        with patch("codex_rc.central.runtime.RECOVERY_DELAY", 0.5):
+            await forgotten_wire.q.put(None)
+            async with asyncio.timeout(3):
+                while forgotten not in self.runtime.recovering:
+                    await asyncio.sleep(0.01)
+            root = f"/api/v2/targets/{forgotten}"
+            saved = (await self.a.get(root + "/credentials")).json()["savedPassword"]
+            self.assertEqual(
+                (
+                    await self.a.delete(root + "/saved-password", params={"revision": saved["revision"]})
+                ).status_code,
+                200,
+            )
+            async with asyncio.timeout(3):
+                while forgotten in self.runtime.recovering:
+                    await asyncio.sleep(0.01)
+            self.assertNotIn(forgotten, self.runtime.active)
+            self.assertEqual(len(self.wires), 2)
+            self.assertTrue(self.runtime.active[revoked].online)
+            await revoked_wire.q.put(None)
+            async with asyncio.timeout(3):
+                while revoked not in self.runtime.recovering:
+                    await asyncio.sleep(0.01)
+            self.repo.revoke(self.ida.user_id, self.ida.device_id)
+            async with asyncio.timeout(3):
+                while self.runtime.recovering or self.runtime.active:
+                    await asyncio.sleep(0.01)
             self.assertEqual(len(self.wires), 2)
 
     async def test_remember_password_encrypted_reconnect_forget_and_owner_scope(self):

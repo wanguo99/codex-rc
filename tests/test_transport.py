@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
-from time import time
+from time import monotonic, time
 from uuid import uuid4
 
 import httpx
@@ -260,6 +260,57 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await client.get(path + "/status")).status_code, 404)
         self.assertEqual((await client.get("/api/v2/targets")).json()["items"], [])
         self.assertNotIn(PASSWORD.encode(), connections.registry.repo.path.read_bytes())
+
+    async def test_verified_ssh_survives_idle_and_other_valid_owner_device(self):
+        client, connections, owner, _, target = await self.central_environment()
+        path = "/api/v2/targets/" + target
+        body = dict(method="password", operationId=str(uuid4()), password=PASSWORD)
+        self.assertEqual((await client.post(path + "/connect", json=body)).status_code, 202)
+        await self.until(lambda: connections.active[target].online)
+        original = connections.active[target]
+        # Advance only the runtime's inactivity clock, not the Web expiry
+        # clock or SSH server. No HTTP heartbeat is needed to maintain SSH.
+        with patch("codex_rc.central.runtime.monotonic", return_value=monotonic() + 3600):
+            await asyncio.sleep(1.1)
+            self.assertIs(connections.active.get(target), original)
+            self.assertEqual((await client.get(path + "/status")).json()["state"], "online")
+        repo = connections.registry.repo
+        repo.issue(owner.user_id, "hash", "fixture-second-device-digest", time() + 3600)
+        second = repo.identity("fixture-second-device-digest")
+        repo.revoke(owner.user_id, owner.device_id)
+        await asyncio.sleep(1.1)
+        self.assertIs(connections.reader(second, target), original)
+        self.assertEqual(len(self.authentications), 1)
+        repo.revoke(second.user_id, second.device_id)
+        await self.until(lambda: target not in connections.active)
+        self.assertEqual(len(self.authentications), 1)
+        self.assertFalse(connections.recovering)
+
+    async def test_verified_ssh_loss_reconnects_once_with_saved_credential_and_new_epoch(self):
+        client, connections, owner, _, target = await self.central_environment()
+        initialize_vault_key(connections.registry, Path(self.tmp.name))
+        path = "/api/v2/targets/" + target
+        body = dict(method="password", operationId=str(uuid4()), password=PASSWORD, remember=True)
+        self.assertEqual((await client.post(path + "/connect", json=body)).status_code, 202)
+        await self.until(lambda: connections.active[target].online)
+        original = connections.active[target]
+        with patch("codex_rc.central.runtime.RECOVERY_DELAY", 0.05):
+            for conn in list(self.ssh_clients):
+                conn.abort()
+            await self.until(
+                lambda: (
+                    target in connections.active
+                    and connections.active[target] is not original
+                    and connections.active[target].online
+                )
+            )
+        replacement = connections.reader(owner, target)
+        self.assertNotEqual(original.manager.epoch, replacement.manager.epoch)
+        self.assertEqual(len(self.authentications), 2)
+        self.assertEqual(self.requests, ["initialize", "thread/list"] * 2)
+        await client.post(path + "/disconnect")
+        self.assertFalse(connections.active)
+        self.assertFalse(connections.recovering)
 
     async def test_environment_rename_revision_and_public_metadata(self):
         client, connections, _, _, target = await self.central_environment()

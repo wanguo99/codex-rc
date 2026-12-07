@@ -139,6 +139,10 @@ class SSHAppServerTransport:
                 "host_based_auth": False,
                 "login_timeout": 5,
                 "connect_timeout": 5,
+                # Keep the authenticated transport alive through idle NATs
+                # and bound detection of a half-open SSH connection.
+                "keepalive_interval": 15,
+                "keepalive_count_max": 3,
             }
             if isinstance(credential, PasswordAuth):
                 options.update(password=credential.secret, preferred_auth=["password"], public_key_auth=False)
