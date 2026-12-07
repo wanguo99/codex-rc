@@ -1,30 +1,13 @@
 import { engine, launchFixtureBrowser } from '../fixture-browser.mjs'
 import assert from 'node:assert/strict'
 import { sessionFilter } from '../session-filter.mjs'
-import { createServer } from 'node:http'
-import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { resolve } from 'node:path'
+import { createFixtureAssetServer } from './fixture-assets.mjs'
 
 export async function withWorkspaceFixture(run) {
   const root = fileURLToPath(new URL('../../dist/', import.meta.url))
-  const server = createServer(async (req, res) => {
-    const path = new URL(req.url, 'http://localhost').pathname
-    const file = resolve(root, path === '/' || path === '/central/' ? 'index.html' : path.slice(1))
-    if (!file.startsWith(root)) return res.writeHead(404).end()
-    try {
-      const bytes = await readFile(file)
-      res.setHeader(
-        'Content-Type',
-        file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html',
-      )
-      res.end(bytes)
-    } catch {
-      res.writeHead(404).end()
-    }
-  })
-  await new Promise((r) => server.listen(0, '127.0.0.1', r))
-  const origin = 'http://127.0.0.1:' + server.address().port
+  const server = await createFixtureAssetServer(root)
+  const { origin } = server
 
   let browser
   try {
@@ -130,6 +113,7 @@ export async function withWorkspaceFixture(run) {
       ]),
     )
     const reads = []
+    let historyContinuationHook
     const row = (id, title, needsAttention = false) => ({
       id,
       title,
@@ -1201,6 +1185,10 @@ export async function withWorkspaceFixture(run) {
         }
       } else if (path === api + '/targets/west/threads') {
         assert.equal(url.searchParams.get('cursor'), 'older')
+        if (historyContinuationHook && !(await historyContinuationHook())) {
+          await route.abort('aborted').catch(() => {})
+          return
+        }
         json = {
           targetId: 'west',
           epoch: versions.west.epoch,
@@ -1418,6 +1406,10 @@ export async function withWorkspaceFixture(run) {
         })
     }
     const controls = {
+      set historyContinuationHook(value) {
+        historyContinuationHook = value
+      },
+
       get expireOnRead() {
         return expireOnRead
       },
@@ -1617,7 +1609,10 @@ export async function withWorkspaceFixture(run) {
       controls,
     })
   } finally {
-    await browser?.close()
-    await new Promise((resolve) => server.close(resolve))
+    try {
+      await browser?.close()
+    } finally {
+      await server.close()
+    }
   }
 }

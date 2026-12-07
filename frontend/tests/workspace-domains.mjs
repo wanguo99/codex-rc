@@ -117,3 +117,48 @@ test('registration: public registration does not provision any environment', asy
     },
   )
 })
+
+test('catalog: refresh preserves a single explicitly requested continuation', async () => {
+  await loggedIn(
+    async ({ page, sessionRow, controls, versions, publish, lifecycleWrites, commandWrites }) => {
+      let firstStarted, releaseFirst
+      const started = new Promise((resolve) => {
+        firstStarted = resolve
+      })
+      const held = new Promise((resolve) => {
+        releaseFirst = resolve
+      })
+      let attempts = 0
+      controls.historyContinuationHook = async () => {
+        attempts++
+        if (attempts !== 1) return true
+        firstStarted()
+        await held
+        return false
+      }
+      try {
+        await page.getByRole('button', { name: /加载更多会话/ }).click()
+        let timeout
+        try {
+          await Promise.race([
+            started,
+            new Promise((_, reject) => {
+              timeout = setTimeout(() => reject(new Error('Continuation did not start')), 12000)
+            }),
+          ])
+        } finally {
+          clearTimeout(timeout)
+        }
+        versions.west.revision++
+        publish()
+        await sessionRow('历史项目').waitFor()
+        assert.equal(attempts, 2)
+        assert.equal(lifecycleWrites.length, 0)
+        assert.equal(commandWrites.length, 0)
+      } finally {
+        releaseFirst()
+        controls.historyContinuationHook = undefined
+      }
+    },
+  )
+})

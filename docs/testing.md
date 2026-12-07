@@ -20,7 +20,7 @@ npm run build
 | `npm run test:domain` | 无浏览器的领域纯函数 |
 | `npm run test:session-list` | 会话控制模块、分页、排序、批量及交互状态 |
 | `npm run test:auth-coordinator` / `test:auth-inventory` | 身份恢复与调用预算 |
-| `npm run test:workspace:domains` | 七个全新浏览器/账号/服务夹具的独立功能验证 |
+| `npm run test:workspace:domains` | 八个全新浏览器/账号/服务夹具的独立功能验证 |
 | `npm run test:workspace` | 九阶段完整有状态工作台回归 |
 | `npm run test:browser` | 标签页、主题、工单、注销及完整工作台 |
 | `npm run test:auth-baseline` / `test:interaction-performance` / `test:interaction-latency` | 固定网络、读取、几何与交互延迟基准 |
@@ -34,7 +34,7 @@ PLAYWRIGHT_BROWSER=firefox npm run test:workspace:domains
 PLAYWRIGHT_BROWSER=webkit npm run test:workspace:domains
 ```
 
-七个领域分别为 `catalog`（活跃/历史分页）、`chat`（同 ID 环境隔离）、`preferences`、`lifecycle`（显式恢复）、`interactions`（关闭而非应答）、`accounts and devices`（身份及数据隔离）、`registration`。每个用例通过 `withWorkspaceFixture` 创建独立回环静态服务、浏览器上下文和合成 HTTP/WSS 状态，退出释放资源；`loginWorkspace` 明确核对强制改密前不读取私有目录。CI 默认运行全部七项及完整工作台，独立短测试不替代完整回归。
+七个领域（目录另增加一项刷新/分页竞态，共八项）分别为 `catalog`（活跃/历史分页）、`chat`（同 ID 环境隔离）、`preferences`、`lifecycle`（显式恢复）、`interactions`（关闭而非应答）、`accounts and devices`（身份及数据隔离）、`registration`。每个用例通过 `withWorkspaceFixture` 创建独立回环静态服务、浏览器上下文和合成 HTTP/WSS 状态，退出释放资源；`loginWorkspace` 明确核对强制改密前不读取私有目录。CI 默认运行全部独立项及完整工作台，独立短测试不替代完整回归。
 
 完整工作台有状态流程拆为 `tests/workspace/` 下的九个阶段：`session-list` → `shell` → `catalog-chat` → `preferences-commands` → `interactions-settings` → `lifecycle` → `recovery-markers` → `account-devices` → `registration`。各场景接收显式公共上下文；模拟状态通过同一夹具管理。原完整流程、操作次数、安全及未知结果核对断言继续按原顺序执行；如需定位阶段，可通过以下命令运行指定阶段及必要的前序阶段：
 
@@ -68,3 +68,23 @@ PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -v
 ```
 
 单域测试用于调试；提交和发布验收保留全量发现、Ruff、构建及契约检查。测试拆分不改变运行 API、配置、数据库或依赖。
+
+## 本地工程质量检查（M6.3）
+
+本轮按所有者要求暂不改 CI；以下命令均是本地显式执行入口，现有 CI 配置保持原样。
+
+```bash
+cd frontend
+npm run quality:types
+npm run build
+npm run quality:budget
+npm run test:fixture-assets
+npm run quality:performance
+```
+
+- `quality:types` 使用 Vue TypeScript 的两个未使用项检查选项，模板引用通过命名 `useTemplateRef` 或明确的绑定函数接入原焦点及滚动逻辑，不通过忽略诊断或关闭类型检查消除误报。
+- `quality:budget` 仅统计干净 dist（不能用于包含旧版本指纹的线上目录），基础启动 10,000 B、登录相关独立 chunk gzip 合计 90,000 B、工作台 190,000 B、数学渲染 100,000 B、单 JS 原始 500,000 B、所有 JS/CSS 原始 1,300,000 B、干净构建合计 3,400,000 B；小于压缩门槛的文件按原始大小计。该门槛用于控制继续开发的体积增长，不是实际全部首屏网络开销；不能通过合并或移除独立 chunk 规避检查。
+- `quality:performance` 执行固定五场景各三次，保留原强制身份、请求顺序、授权、原生写入及分页断言，再核对每个样本请求预算：启动最多 24、发送最多 10、审批打开最多 20、确认最多 22、普通跨目标读取最多 16；健康启动身份一次，普通读写额外零次。报告中位和最大耗时，不将主机调度/公网页面等待时间作为固定硬阈值。交互几何与延迟仍用既有两个专项，保留 12 次无关 revision 变化最多 2 次详情读取的门槛。
+- 工作台模拟静态服务启动时冻结当前 public dist，测试中的 reload 不受后续本地构建覆盖影响；仍建议先构建完再开始验证。新增独立测试冻结文件与后续变更，以及会话目录刷新中断显式续页时同范围保留一页深度，以及按钮点击恰好与刷新事件重叠时只在健康刷新后完成该次请求。错误或撤权、查询改变及连接代次改变仍丢弃旧读取；不自动重放操作，不唤醒历史会话。
+
+性能、浏览器故障与实际发布证据见[维护计划](maintenance-refactor-plan.md)，所有测试仍在回环独立模拟环境执行。

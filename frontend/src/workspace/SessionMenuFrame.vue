@@ -3,7 +3,7 @@ import { useDialogFocus } from '../dialogFocus'
 
 defineProps<{ title: string; busy?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
-const { dialog, trap } = useDialogFocus()
+const { trap } = useDialogFocus()
 </script>
 
 <template>

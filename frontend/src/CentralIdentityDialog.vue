@@ -5,7 +5,7 @@ import { useDialogFocus } from './dialogFocus'
 
 defineProps<{ username: string; action: string }>()
 const emit = defineEmits<{ confirmed: []; cancel: []; expired: [] }>()
-const { dialog, trap } = useDialogFocus()
+const { trap } = useDialogFocus()
 const field = ref<HTMLInputElement | null>(null)
 const password = ref('')
 const error = ref('')

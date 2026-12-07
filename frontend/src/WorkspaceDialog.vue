@@ -18,7 +18,7 @@ const props = defineProps<{
   }
 }>()
 const emit = defineEmits<{ close: []; records: [target?: string] }>()
-const { dialog, trap } = useDialogFocus()
+const { trap } = useDialogFocus()
 const targetId = ref(
   props.scoped?.initialTarget || (props.scoped?.targets.length === 1 ? props.scoped.targets[0].target : ''),
 )

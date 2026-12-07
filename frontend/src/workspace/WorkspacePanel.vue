@@ -9,7 +9,7 @@ const props = defineProps<{
   blocked?: boolean
 }>()
 const emit = defineEmits<{ close: [] }>()
-const { dialog, trap } = useDialogFocus()
+const { trap } = useDialogFocus()
 
 function close() {
   if (!props.busy && !props.blocked) emit('close')

@@ -3,7 +3,7 @@ import { useDialogFocus } from './dialogFocus'
 import type { Limits, QuotaWindow } from './domain/usage'
 defineProps<{ limits: Limits | null; stale: boolean }>()
 const emit = defineEmits<{ close: [] }>()
-const { dialog, trap } = useDialogFocus()
+const { trap } = useDialogFocus()
 const remaining = (w: QuotaWindow) => Math.max(0, Math.min(100, 100 - w.usedPercent))
 function duration(w: QuotaWindow) {
   const d = w.durationMinutes

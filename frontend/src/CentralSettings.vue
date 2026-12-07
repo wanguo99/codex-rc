@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useDialogFocus } from './dialogFocus'
-const { dialog, trap } = useDialogFocus()
+const { trap } = useDialogFocus()
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { request } from './api'
 import type { ModelOption, ModelCatalog, PermissionCatalog, SettingsCommand } from './domain/usage'

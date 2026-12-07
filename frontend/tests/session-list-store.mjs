@@ -469,3 +469,117 @@ test('pending presentation keeps revisions and environments separate; cancellati
   assert.equal(expires, 1)
   assert.equal(writes, 0)
 })
+
+test('catalog refresh preserves only the interrupted explicit page depth in the same scope', async (t) => {
+  const s = state(t)
+  const initial = page(east, [thread('same', 20)], { nextCursor: 'second' })
+  const peer = page(west, [thread('same', 10)], { nextCursor: 'peer-second' })
+  s.catalog.value = [ready(initial), ready(peer)]
+  let allowed = true
+  const requests = []
+  const p = s.scope.run(() =>
+    useSessionPagination({
+      ...s,
+      readCatalogPage(scope, query, cursor, signal) {
+        return new Promise((resolve) => requests.push({ scope, signal, resolve }))
+      },
+      identityCurrent: (signal) => allowed && !signal?.aborted,
+      refreshInProgress: () => false,
+      denyTarget() {
+        assert.fail('unexpected denial')
+      },
+      report(error) {
+        assert.fail(error.message)
+      },
+    }),
+  )
+  const first = p.loadMore(initial)
+  p.pausePaginationForRefresh()
+  assert.equal(requests[0].signal.aborted, true)
+  assert.equal(p.requestedDepth(east), 2)
+  assert.equal(p.requestedDepth(west), 1)
+  assert.equal(p.requestedDepth({ ...east, epoch: 'next' }), 1)
+  allowed = false
+  assert.equal(p.requestedDepth(east), 1)
+  allowed = true
+  s.filter.value = 'loaded'
+  assert.equal(p.requestedDepth(east), 1)
+  s.filter.value = 'all'
+  s.query.value = 'different'
+  assert.equal(p.requestedDepth(east), 1)
+  s.query.value = ''
+  requests[0].resolve(page(east, [thread('late', 1)]))
+  await first
+  assert.deepEqual(
+    s.refs.value.map((row) => row.threadId),
+    ['same', 'same'],
+  )
+  p.finishPaginationRefresh()
+  assert.equal(p.requestedDepth(east), 1)
+  const second = p.loadMore(initial)
+  p.pausePaginationForRefresh()
+  p.commitDepths(new Map([[scopeKey(east), 2]]), new Set([scopeKey(east)]))
+  requests[1].resolve(page(east, [thread('also-late', 1)]))
+  await second
+  assert.equal(p.requestedDepth(east), 2)
+  assert.equal(p.requestedDepth(west), 1)
+})
+
+test('a click arriving during refresh is applied once, only after a healthy same-scope refresh', async (t) => {
+  const s = state(t)
+  const initial = page(east, [thread('same', 20)], { nextCursor: 'second' })
+  s.catalog.value = [ready(initial)]
+  let refreshing = true
+  const requests = []
+  const p = s.scope.run(() =>
+    useSessionPagination({
+      ...s,
+      readCatalogPage(scope, query, cursor, signal) {
+        return new Promise((resolve) => requests.push({ scope, cursor, signal, resolve }))
+      },
+      identityCurrent: (signal) => !signal?.aborted,
+      refreshInProgress: () => refreshing,
+      denyTarget() {
+        assert.fail('unexpected denial')
+      },
+      report(error) {
+        assert.fail(error.message)
+      },
+    }),
+  )
+  p.pausePaginationForRefresh()
+  s.catalog.value = [ready({ ...initial, nextCursor: null })]
+  assert.equal(p.pageable.value[0].nextCursor, 'second', 'Active-only projection retains the button')
+  await p.loadMore(initial)
+  await p.loadMore(initial)
+  assert.equal(requests.length, 0)
+  assert.equal(p.takeRefreshDepth(east), 2)
+  p.commitDepths(new Map([[scopeKey(east), 2]]), new Set([scopeKey(east)]))
+  refreshing = false
+  p.finishPaginationRefresh(true)
+  assert.equal(requests.length, 0)
+  assert.equal(p.pageable.value.length, 0, 'Old cursor not retained after refresh')
+  p.clearDepths()
+  refreshing = true
+  s.catalog.value = [ready(initial)]
+  // The target's refresh already consumed its depth, then the click arrived.
+  assert.equal(p.takeRefreshDepth(east), 1)
+  await p.loadMore(initial)
+  const updated = { ...initial, nextCursor: 'fresh-cursor' }
+  s.catalog.value = [ready(updated)]
+  p.commitDepths(new Map([[scopeKey(east), 1]]), new Set([scopeKey(east)]))
+  refreshing = false
+  p.finishPaginationRefresh(true)
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].cursor, 'fresh-cursor')
+  requests[0].resolve(page(east, [thread('history', 1)]))
+  await nextTick()
+  assert.equal(p.requestedDepth(east), 2)
+  p.clearDepths()
+  s.catalog.value = [ready(initial)]
+  refreshing = true
+  await p.loadMore(initial)
+  refreshing = false
+  p.finishPaginationRefresh(false)
+  assert.equal(requests.length, 1)
+})

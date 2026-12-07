@@ -1087,7 +1087,9 @@ const {
   loadMore,
   scrollSessionList,
   cancelPagination,
-  requestedDepth,
+  pausePaginationForRefresh,
+  finishPaginationRefresh,
+  takeRefreshDepth,
   clearDepths,
   commitDepths,
 } = useSessionPagination({
@@ -1231,6 +1233,9 @@ const {
   openSession: open,
   schedule,
 })
+function bindInteractionDock(node: unknown) {
+  interactionDock.value = node as typeof interactionDock.value
+}
 function label(target: string) {
   return environments.value.find((env) => env.target === target)?.label ?? target
 }
@@ -1373,7 +1378,7 @@ async function refresh() {
     refreshAgain = true
     return
   }
-  cancelPagination()
+  pausePaginationForRefresh()
   const ctl = (refreshScope = new AbortController())
   refreshing.value = true
   const requested = catalogQuery.value
@@ -1383,6 +1388,7 @@ async function refresh() {
     requested.search === catalogQuery.value.search &&
     requested.archived === catalogQuery.value.archived
   const completedDepths = new Map<string, number>()
+  let catalogRefreshSucceeded = false
   const pageFailures: string[] = []
   const indexFailures = new Set<string>()
   const deniedTargets = new Set<string>()
@@ -1518,7 +1524,7 @@ async function refresh() {
           indexScope = { target, epoch: page.epoch }
           indexRead = settledIndex(indexScope, signal)
         }
-        const count = requestedDepth(page)
+        const count = takeRefreshDepth(page)
         const seen = new Set<string>()
         try {
           for (let i = 1; i < count && page.nextCursor; i++) {
@@ -1649,6 +1655,7 @@ async function refresh() {
     if (editor.value && !currentRow(editor.value.row)) editor.value = null
     const live = new Set(preferenceScopes.map(scopeKey))
     commitDepths(completedDepths, live)
+    catalogRefreshSucceeded = pageFailures.length === 0
     rememberInputTimes(live)
     error.value = [...pageFailures, indexFailures.size ? '部分待办暂不可用' : ''].filter(Boolean).join(' · ')
     if (
@@ -1670,6 +1677,7 @@ async function refresh() {
     if (refreshScope === ctl) {
       refreshScope = undefined
       refreshing.value = false
+      finishPaginationRefresh(catalogRefreshSucceeded && currentRefresh())
       loading.value = false
       if (refreshAgain) {
         refreshAgain = false
@@ -2079,7 +2087,8 @@ onBeforeUnmount(() => {
           v-for="page in pageable"
           :key="scopeKey(page)"
           class="outline reader-row"
-          :disabled="refreshing || paginating.has(page.target)"
+          :disabled="paginating.has(page.target)"
+          :aria-busy="paginating.has(page.target)"
           @click="loadMore(page)"
         >
           加载更多会话<span v-if="adapter.environmentLabels"> · {{ label(page.target) }}</span>
@@ -2414,7 +2423,7 @@ onBeforeUnmount(() => {
       @save="saveTags"
     />
     <InteractionDock
-      ref="interactionDock"
+      :ref="bindInteractionDock"
       :sources="pendingSources"
       :layout-key="
         [

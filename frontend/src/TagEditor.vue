@@ -13,7 +13,7 @@ const props = defineProps<{
   notice?: string
 }>()
 const emit = defineEmits<{ close: []; save: [tags: SessionTag[], selected: string[]] }>()
-const { dialog, trap } = useDialogFocus()
+const { trap } = useDialogFocus()
 const tags = ref(props.tags.map((tag) => ({ ...tag })))
 const chosen = ref([...(props.selected ?? [])])
 const editableTags = computed(() => tags.value.filter((tag) => !isSystemMarkId(tag.id)))

@@ -12,7 +12,7 @@ const props = defineProps<{
   perform: (name: string) => Promise<boolean>
 }>()
 const emit = defineEmits<{ close: []; done: []; records: [] }>()
-const { dialog, trap } = useDialogFocus()
+const { trap } = useDialogFocus()
 const labels = { rename: '重命名会话', archive: '归档会话', unarchive: '恢复归档', delete: '永久删除会话' }
 const name = ref(props.thread.title),
   busy = ref(false),

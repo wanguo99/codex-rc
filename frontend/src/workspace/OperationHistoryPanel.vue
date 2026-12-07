@@ -23,7 +23,7 @@ const props = defineProps<{
   review: (item: OperationHistoryItem, signal: AbortSignal) => Promise<CommandRecord>
 }>()
 const emit = defineEmits<{ close: [] }>()
-const { dialog, trap } = useDialogFocus()
+const { trap } = useDialogFocus()
 const target = ref(props.initialTarget || (props.targets.length === 1 ? props.targets[0].target : ''))
 const threadOnly = ref(!!props.initialThread)
 const threadId = computed(() =>

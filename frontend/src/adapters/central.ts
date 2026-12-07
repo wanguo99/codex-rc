@@ -1,4 +1,4 @@
-import { ApiError, request, opaqueId } from '../api'
+import { request, opaqueId } from '../api'
 import {
   normalizeThread,
   normalizeHistoryPage,

@@ -1,0 +1,57 @@
+// Local engineering guard. Only inspect a clean Vite dist, not retained
+// production assets from older clients.
+import assert from 'node:assert/strict'
+import { readdir, stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = fileURLToPath(new URL('../dist/', import.meta.url))
+const assetDir = join(root, 'assets')
+const names = await readdir(assetDir)
+const groups = new Map()
+let jsCssRaw = 0
+for (const name of names.filter((name) => /\.(?:js|css)$/.test(name))) {
+  const raw = (await stat(join(assetDir, name))).size
+  const encoded = name + '.gz'
+  const wire = names.includes(encoded) ? (await stat(join(assetDir, encoded))).size : raw
+  const known = ['index', 'startApp', 'RcApp', 'SessionWorkspace', 'mathRenderer']
+  const group = name === 'boot.js' ? 'boot' : (known.find((key) => name.startsWith(key + '-')) ?? name)
+  const entry = groups.get(group) ?? { raw: 0, gzip: 0, js: 0 }
+  entry.raw += raw
+  entry.gzip += wire
+  if (name.endsWith('.js')) {
+    assert.ok(raw <= 500_000, name + ' exceeds the 500 kB raw JS chunk budget')
+    entry.js++
+  }
+  groups.set(group, entry)
+  jsCssRaw += raw
+}
+// Ensure the login shell, main workspace and math renderer remain separately
+// budgeted chunks. Any additional chunk still counts in the total budget.
+for (const key of ['boot', 'index', 'startApp', 'RcApp', 'SessionWorkspace', 'mathRenderer']) {
+  assert.equal(groups.get(key)?.js, 1, 'Expected one script for ' + key)
+}
+const sum = (keys) => keys.reduce((total, key) => total + groups.get(key).gzip, 0)
+const checks = {
+  bootstrap: { actual: sum(['boot', 'index']), max: 10_000 },
+  loginShell: { actual: sum(['boot', 'index', 'startApp', 'RcApp']), max: 90_000 },
+  workspace: { actual: sum(['SessionWorkspace']), max: 190_000 },
+  mathRenderer: { actual: sum(['mathRenderer']), max: 100_000 },
+  jsCssRaw: { actual: jsCssRaw, max: 1_300_000 },
+}
+async function countBytes(dir) {
+  let total = 0
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name)
+    if (entry.isDirectory()) total += await countBytes(path)
+    else if (entry.isFile()) total += (await stat(path)).size
+    else throw new Error('Unexpected build entry: ' + entry.name)
+  }
+  return total
+}
+checks.cleanDist = { actual: await countBytes(root), max: 3_400_000 }
+console.log(JSON.stringify(checks, null, 2))
+for (const [name, { actual, max }] of Object.entries(checks)) {
+  assert.ok(actual <= max, name + ' exceeds its local build budget')
+}
+console.log('PASS local clean-build size budgets')

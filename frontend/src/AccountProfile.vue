@@ -20,7 +20,7 @@ function clearDevice() {
   emit('clearDevice')
   cleared.value = true
 }
-const { dialog, trap } = useDialogFocus()
+const { trap } = useDialogFocus()
 const avatar = computed(() => Array.from(props.name.trim())[0]?.toLocaleUpperCase() || '·')
 </script>
 <template>

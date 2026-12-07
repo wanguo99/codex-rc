@@ -1,8 +1,8 @@
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 
 // Dialog keyboard behavior without changing the explicit approval decision.
-export function useDialogFocus() {
-  const dialog = ref<HTMLElement | null>(null)
+export function useDialogFocus(refName = 'dialog') {
+  const dialog = useTemplateRef<HTMLElement>(refName)
   const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
   const focusable = () =>
     Array.from(

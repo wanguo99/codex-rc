@@ -23,7 +23,6 @@ async function load() {
   controller?.abort()
   const active = new AbortController()
   controller = active
-  const id = props.thread.id
   loading.value = true
   error.value = ''
   try {

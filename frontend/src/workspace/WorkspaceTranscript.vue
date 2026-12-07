@@ -44,6 +44,9 @@ const props = defineProps<{
 // The reader is owned by the workbench for the entire component lifetime.
 // Bind its DOM refs here without creating a second scroll or history store.
 const { transcript, chat, content, error: transcriptError, busy: transcriptBusy } = props.reader
+function bindContent(node: unknown) {
+  content.value = node instanceof HTMLElement ? node : null
+}
 const scopeKey = computed(() => sessionKey(props.scope.target, props.scope.epoch, props.scope.threadId))
 const blocks = computed(() => transcriptBlocks(transcript.value?.turns ?? []))
 const virtualize = computed(
@@ -62,7 +65,7 @@ const virtualize = computed(
       tabindex="0"
       @scroll.passive="reader.scroll"
     >
-      <div ref="content" class="transcript-content">
+      <div :ref="bindContent" class="transcript-content">
         <p v-if="transcriptError" class="error" role="alert">{{ transcriptError }}</p>
         <button
           v-if="transcript?.nextCursor"
