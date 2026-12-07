@@ -32,8 +32,8 @@ export class IdentityConfirmationCancelled extends Error {
     super('已取消身份确认，本次操作未执行。')
   }
 }
-export function bindCentralDevice(id: string | null) {
-  if (centralDevice !== id) scopeGeneration++
+export function bindCentralDevice(id: string | null, invalidate = false) {
+  if (invalidate || centralDevice !== id) scopeGeneration++
   centralDevice = id
 }
 export const AUTH_EXPIRED = 'codex-rc:auth-expired'
@@ -88,7 +88,20 @@ export async function request<T>(
 ): Promise<T> {
   if (!path.startsWith('/api/v2/')) throw new ApiError('不支持的 API 路径。', 400)
   const started = scopeGeneration
-  const expectedDevice = !['/api/v2/auth/session', '/api/v2/auth/login'].includes(path) ? centralDevice : null
+  const publicRequest =
+    (method === 'GET' && path === '/api/v2/auth/session') ||
+    (method === 'POST' &&
+      [
+        '/api/v2/auth/login',
+        '/api/v2/auth/register',
+        '/api/v2/auth/recover',
+        '/api/v2/auth/account-tickets/consume',
+      ].includes(path))
+  const expectedDevice = publicRequest ? null : centralDevice
+  // Do not let a stale component run a private request in the gap between
+  // invalidation and unmount. In particular, never send it with a new cookie
+  // but without its verified device binding.
+  if (!publicRequest && !expectedDevice) throw new ApiError('登录会话已变化。', 409)
   const readOnly =
     method === 'GET' ||
     (method === 'POST' && /^\/api\/v2\/targets\/[^/]+\/threads\/[^/]+\/history-search$/.test(path))
@@ -128,8 +141,7 @@ export async function request<T>(
         throw new ApiError('网络连接异常，请核对操作结果。', 0)
       }
       if (started !== scopeGeneration) throw new ApiError('登录会话已变化。', 409)
-      if (response.status === 401 && expectedDevice && !/^\/api\/v2\/auth\//.test(path))
-        window.dispatchEvent(new Event(AUTH_EXPIRED))
+      if (signal?.aborted && readOnly) throw signal.reason
       let result: Record<string, unknown>
       try {
         result = await response.json()
@@ -190,7 +202,11 @@ export async function request<T>(
     if (started !== scopeGeneration) throw new IdentityConfirmationCancelled()
     ;({ response, result } = await attempt())
   }
+  if (started !== scopeGeneration) throw new ApiError('登录会话已变化。', 409)
+  if (signal?.aborted && readOnly) throw signal.reason
   if (!response.ok) {
+    if (response.status === 401 && expectedDevice && !/^\/api\/v2\/auth\//.test(path))
+      window.dispatchEvent(new Event(AUTH_EXPIRED))
     const sentId = body && typeof body === 'object' && 'operationId' in body ? body.operationId : undefined
     const reportedId = typeof sentId === 'string' ? sentId : undefined
     throw new ApiError(

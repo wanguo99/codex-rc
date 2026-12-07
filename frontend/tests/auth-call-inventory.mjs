@@ -1,4 +1,4 @@
-// A0: inventory the existing network identity call sites without permitting
+// AUTH-P0: inventory the existing network identity call sites without permitting
 // a new, scattered dependency. This is a migration guard, not authorization.
 import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
@@ -54,7 +54,15 @@ async function scan(directory) {
         if (ts.isCallExpression(node)) {
           const callee = node.expression.getText(file)
           if (/(?:^|\.)identity$/.test(callee)) add(node, 'identity-call')
-          else if (callee === 'verified' || callee === 'props.verify' || callee === 'verifyCentral')
+          else if (
+            [
+              'verified',
+              'props.verify',
+              'verifyCentral',
+              'props.verifyIdentity',
+              'authSession.verify',
+            ].includes(callee)
+          )
             add(node, 'legacy-verify-call')
         }
         // Include direct session endpoint and the conditional logout/session

@@ -115,7 +115,6 @@ export interface IdentityPort {
   identity(signal: AbortSignal): Promise<AuthState>
   login(input: LoginInput): Promise<void>
   pair?(code: string, remember: boolean): Promise<void>
-  clearIdentity(): void
 }
 
 export interface WorkspaceReadPort {

@@ -3,7 +3,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import type { WorkspaceAdapter, PendingIndexSnapshot, WorkspaceEvent } from '../adapters/ports'
 import type { CatalogPage, EnvironmentCatalogResult, EnvironmentSummary } from '../domain/environment'
 import {
-  identityKey,
   scopeKey,
   sessionKey,
   type IdentityContext,
@@ -96,6 +95,7 @@ import WorkspaceChatHeader from './WorkspaceChatHeader.vue'
 const props = defineProps<{
   adapter: WorkspaceAdapter
   identity: IdentityContext
+  verifyIdentity: (identity: IdentityContext, signal: AbortSignal) => Promise<boolean>
   manageThreads: boolean
   deleteThreads: boolean
   promptLibrary?: PromptLibrary
@@ -111,6 +111,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   expired: []
+  degraded: []
   devices: []
   connections: []
   users: []
@@ -377,6 +378,7 @@ const loading = ref(true)
 const refreshing = ref(false)
 const recovering = ref(false)
 function connectionLost() {
+  emit('degraded')
   recovering.value = true
 }
 function connectionRestored() {
@@ -1835,17 +1837,9 @@ function expire() {
   emit('expired')
 }
 async function verified(signal: AbortSignal) {
-  const auth = await props.adapter.identity(signal)
   if (!active || signal.aborted) return false
-  if (
-    !auth.identity ||
-    auth.mustChangePassword ||
-    identityKey(auth.identity) !== identityKey(props.identity)
-  ) {
-    expire()
-    return false
-  }
-  return true
+  const verified = await props.verifyIdentity(props.identity, signal)
+  return active && !signal.aborted && verified
 }
 function report(e: unknown) {
   if (e instanceof ApiError && e.status === 401) expire()
@@ -2283,6 +2277,7 @@ function event(event: WorkspaceEvent) {
   } else {
     for (const ctl of pendingReads.values()) ctl.abort()
     versions.value = null
+    emit('degraded')
     usage.disconnected()
     pending.value = pending.value.map((index) => ({ ...index, complete: false }))
   }

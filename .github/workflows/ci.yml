@@ -36,6 +36,7 @@ jobs:
       - run: npm --prefix frontend audit --omit=dev
       - run: npm --prefix frontend run format:check
       - run: npm --prefix frontend run test:domain
+      - run: npm --prefix frontend run test:auth-coordinator
       - run: npm --prefix frontend run test:auth-inventory
       - run: npm --prefix frontend run test:assets
       - run: npm --prefix frontend run build

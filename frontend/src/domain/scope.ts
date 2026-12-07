@@ -5,13 +5,13 @@ export type EnvironmentRef = { target: string }
 export type EnvironmentScope = EnvironmentRef & { epoch: string }
 export type SessionRef = EnvironmentScope & { threadId: string }
 export type SessionLink = EnvironmentRef & { threadId: string | null }
-export type IdentityContext = {
+export type IdentityContext = Readonly<{
   mode: DeploymentMode
   principalId: string
   deviceId: string
   workspaceId: string | null
   generation: number
-}
+}>
 export type EnvironmentVersions = Record<
   string,
   { epoch: string; revision: number; preferencesRevision?: number; catalogRevision?: number }

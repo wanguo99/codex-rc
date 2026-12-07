@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createSessionCoordinator } from '../src/auth/sessionCoordinator.ts'
+
+const identity = (name = 'alice', device = 'device-a') => ({
+  mode: 'central',
+  principalId: name,
+  workspaceId: 'workspace-' + name,
+  deviceId: device,
+  generation: 0,
+})
+const snapshot = (context = identity(), options = {}) => ({
+  authenticated: !!context,
+  method: 'password',
+  mustChangePassword: false,
+  promptLibraryAccess: !!context,
+  manageThreads: !!context,
+  deleteThreads: !!context,
+  identity: context,
+  deviceId: context?.deviceId,
+  account: context ? { name: context.principalId, platformAdmin: true } : undefined,
+  ...options,
+})
+function fixture() {
+  const reads = []
+  const bindings = []
+  let invalidations = 0
+  let loginError
+  const auth = createSessionCoordinator(
+    {
+      identity(signal) {
+        return new Promise((resolve, reject) => reads.push({ signal, resolve, reject }))
+      },
+      async login() {
+        if (loginError) throw loginError
+      },
+    },
+    (...args) => bindings.push(args),
+    () => invalidations++,
+  )
+  async function next() {
+    await Promise.resolve()
+    return reads.at(-1)
+  }
+  async function restore(value = snapshot()) {
+    const pending = auth.restore()
+    ;(await next()).resolve(value)
+    return pending
+  }
+  return {
+    auth,
+    reads,
+    bindings,
+    next,
+    restore,
+    invalidations: () => invalidations,
+    failLogin: (e) => (loginError = e),
+  }
+}
+
+test('same generation shares one read; individual cancellation does not cancel it', async () => {
+  const f = fixture()
+  const state = await f.restore()
+  assert.ok(Object.isFrozen(state.identity))
+  const a = new AbortController()
+  const b = new AbortController()
+  const first = f.auth.verify(state.identity, a.signal)
+  const second = f.auth.verify(state.identity, b.signal)
+  const read = await f.next()
+  assert.equal(f.reads.length, 2)
+  a.abort()
+  await assert.rejects(first, { name: 'AbortError' })
+  assert.equal(read.signal.aborted, false)
+  read.resolve(snapshot(identity(), { account: { name: 'alice', platformAdmin: false } }))
+  assert.equal(await second, true)
+  assert.equal(f.auth.state.value.account.platformAdmin, false)
+  assert.equal(f.auth.state.value.identity, state.identity)
+})
+
+test('revocation and late old results cannot bind a new scope', async () => {
+  const f = fixture()
+  const a = await f.restore()
+  const first = f.auth.verify(a.identity, new AbortController().signal)
+  const old = await f.next()
+  f.auth.invalidate()
+  const fresh = await f.restore(snapshot(identity('bob', 'device-b')))
+  assert.equal(old.signal.aborted, true)
+  old.resolve(snapshot())
+  assert.equal(await first, false)
+  assert.notEqual(fresh.identity.generation, a.identity.generation)
+  assert.equal(f.auth.state.value.identity.principalId, 'bob')
+  assert.deepEqual(f.bindings.at(-1), ['device-b'])
+  assert.equal(await f.auth.verify(a.identity, new AbortController().signal), false)
+})
+
+test('unexpected changed cookie is not bound, including recovery after 401', async () => {
+  for (const recovery of [false, true]) {
+    const f = fixture()
+    const a = await f.restore()
+    const pending = recovery ? f.auth.recover() : f.auth.verify(a.identity, new AbortController().signal)
+    ;(await f.next()).resolve(snapshot(identity('bob', 'device-b')))
+    await pending
+    assert.equal(f.auth.state.value.authenticated, false)
+    assert.equal(f.auth.state.value.identity, null)
+    assert.equal(f.auth.phase.value, 'signed-out')
+    assert.ok(f.bindings.every(([device]) => device !== 'device-b'))
+    assert.ok(f.invalidations() >= 1)
+    const login = f.auth.login({ username: 'bob', password: 'fixture', remember: false })
+    await Promise.resolve()
+    ;(await f.next()).resolve(snapshot(identity('bob', 'device-b')))
+    await login
+    assert.equal(f.auth.state.value.identity.principalId, 'bob')
+  }
+})
+
+test('transient errors preserve scope; restriction and logout invalidate it', async () => {
+  const f = fixture()
+  const a = await f.restore()
+  const pending = f.auth.verify(a.identity, new AbortController().signal)
+  ;(await f.next()).reject(new Error('fixture offline'))
+  await assert.rejects(pending, /fixture offline/)
+  assert.equal(f.auth.phase.value, 'degraded')
+  assert.equal(f.auth.state.value.identity, a.identity)
+  const restricted = f.auth.verify(a.identity, new AbortController().signal)
+  ;(await f.next()).resolve(snapshot(identity(), { mustChangePassword: true }))
+  assert.equal(await restricted, false)
+  assert.equal(f.auth.phase.value, 'restricted')
+  assert.notEqual(f.auth.state.value.identity.generation, a.identity.generation)
+  f.auth.invalidate()
+  await f.restore(snapshot(null))
+  f.failLogin(new Error('fixture incorrect password'))
+  await assert.rejects(f.auth.login({ username: 'alice', password: 'fixture', remember: false }), /incorrect/)
+  assert.equal(f.auth.state.value.authenticated, false)
+  assert.equal(f.auth.phase.value, 'signed-out')
+})
+
+test('recovery failure retains the expected identity until explicitly replaced', async () => {
+  const f = fixture()
+  await f.restore()
+  const recovery = f.auth.recover()
+  ;(await f.next()).reject(new Error('offline'))
+  await assert.rejects(recovery, /offline/)
+  assert.equal(f.auth.state.value, null)
+  await f.restore(snapshot(identity('bob', 'device-b')))
+  assert.equal(f.auth.state.value.authenticated, false)
+  assert.ok(f.bindings.every(([device]) => device !== 'device-b'))
+})

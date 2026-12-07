@@ -1,24 +1,24 @@
 import { createApp, h, ref } from 'vue'
 import { CentralAdapter } from '../../src/adapters/central'
-import { identityKey, type SessionRef } from '../../src/domain/scope'
+import { type SessionRef } from '../../src/domain/scope'
 import InteractionDock from '../../src/InteractionDock.vue'
 import { useCommands } from '../../src/workspace/commandStore'
 import type { RequestSource } from '../../src/interactionWindows'
 import '../../src/style.css'
 import '../../src/theme.css'
 import '../../src/workspace-ui.css'
+import { createSessionCoordinator } from '../../src/auth/sessionCoordinator'
+import { bindCentralDevice } from '../../src/api'
 
 const adapter = new CentralAdapter()
-const identity = (await adapter.identity(AbortSignal.timeout(10000))).identity!
+const auth = createSessionCoordinator(adapter, bindCentralDevice)
+const identity = (await auth.restore(AbortSignal.timeout(10000)))!.identity!
 const scope = { target: 'fixture', epoch: 'epoch', threadId: 'thread' }
 const sources = ref<RequestSource[]>([])
 const source = { scope, title: 'fixture', keys: ['request'], revision: 1 }
 const selected = ref<SessionRef | null>(null)
 const archived = ref(false)
-const verified = async (signal: AbortSignal) => {
-  const next = await adapter.identity(signal)
-  return !!next.identity && identityKey(next.identity) === identityKey(identity)
-}
+const verified = (signal: AbortSignal) => auth.verify(identity, signal)
 createApp({
   setup() {
     const commands = useCommands(

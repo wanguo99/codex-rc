@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 import type { SessionLink } from '../domain/scope'
 import { identityKey } from '../domain/scope'
 import { CentralAdapter } from '../adapters/central'
-import type { AuthState, WorkspaceAdapter } from '../adapters/ports'
+import type { WorkspaceAdapter } from '../adapters/ports'
 import AccountTicketForm from './AccountTicketForm.vue'
 import RecoverySettings from './RecoverySettings.vue'
 import type { AccountSeed } from './accountRecovery'
@@ -18,12 +18,14 @@ import { clearOpenSession } from '../workspace/openSessionHistory'
 import { usePromptLibrary } from '../promptLibrary'
 import { useDialogFocus } from '../dialogFocus'
 import type { CentralPanel } from './CentralTools.vue'
-import { AUTH_EXPIRED, resetReadConnection } from '../api'
+import { AUTH_EXPIRED, bindCentralDevice, resetReadConnection } from '../api'
 import { isolatedAccountTab } from '../tabSessions'
+import { createSessionCoordinator } from '../auth/sessionCoordinator'
 
 // The shell is exclusively the Central workspace.
 const adapter: WorkspaceAdapter = new CentralAdapter()
-const auth = ref<AuthState | null>(null)
+const authSession = createSessionCoordinator(adapter, bindCentralDevice, clearScope)
+const auth = authSession.state
 const busy = ref(false)
 const error = ref('')
 const username = ref('')
@@ -63,12 +65,8 @@ const promptScope = computed(() =>
 const promptLibrary = usePromptLibrary(adapter.promptEndpoint, promptScope)
 const workspaceKey = computed(() => (auth.value?.identity ? identityKey(auth.value.identity) : ''))
 async function readIdentity() {
-  const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
-  const state = await adapter.identity(signal)
-  if (!signal.aborted && !logoutPending.value) {
-    if (!state.identity || state.mustChangePassword) clearOpenSession()
-    auth.value = state
-  }
+  const state = await authSession.restore(lifetime.signal)
+  if (state && (!state.identity || state.mustChangePassword)) clearOpenSession()
 }
 async function runAuth(action: () => Promise<void>) {
   if (busy.value) return
@@ -97,12 +95,11 @@ async function login(event?: SubmitEvent) {
   const secretField = form instanceof HTMLFormElement ? form.elements.namedItem('password') : null
   if (secretField instanceof HTMLInputElement) secretField.value = ''
   await runAuth(async () => {
-    await adapter.login({
+    await authSession.login({
       username: name,
       password: value,
       remember: auth.value?.rememberDays !== 0 && remember.value,
     })
-    if (!lifetime.signal.aborted) await readIdentity()
   })
 }
 function openTicket(seed: AccountSeed) {
@@ -179,17 +176,19 @@ watch([workspace, notification], ([pane, link]) => {
   pane.openNotification(link)
 })
 async function verifyCentral(signal: AbortSignal) {
-  const expected = workspaceKey.value
-  if (!expected) return false
-  const state = await adapter.identity(signal)
-  if (signal.aborted || workspaceKey.value !== expected) return false
-  if (!state.identity || state.mustChangePassword || identityKey(state.identity) !== expected) {
-    expired()
-    return false
-  }
-  auth.value = state
-  if (!state.account?.platformAdmin && centralPanel.value === 'users') centralPanel.value = null
-  return true
+  const expected = auth.value?.identity
+  return !!expected && (await authSession.verify(expected, signal))
+}
+watch(account, (value) => {
+  if (!value?.platformAdmin && centralPanel.value === 'users') centralPanel.value = null
+})
+function clearScope() {
+  clearOpenSession()
+  closeAccount()
+  centralPanel.value = null
+  centralToolsLocked.value = false
+  notification.value = null
+  resetReadConnection()
 }
 const {
   pending: logoutPending,
@@ -201,16 +200,7 @@ const {
   acceptNewIdentity,
 } = useLogout(
   'central',
-  () => {
-    clearOpenSession()
-    closeAccount()
-    centralPanel.value = null
-    centralToolsLocked.value = false
-    notification.value = null
-    resetReadConnection()
-    adapter.clearIdentity()
-    auth.value = null
-  },
+  () => authSession.invalidate(),
   () => {
     void loadIdentity()
   },
@@ -222,20 +212,15 @@ function logout() {
 }
 async function passwordChanged() {
   closeAccount()
-  auth.value = null
+  authSession.invalidate()
   await nextTick()
   await loadIdentity()
 }
 function expired() {
   if (!auth.value?.authenticated) return
-  clearOpenSession()
-  closeAccount()
-  centralPanel.value = null
-  centralToolsLocked.value = false
-  notification.value = null
-  resetReadConnection()
-  auth.value = null
-  void loadIdentity()
+  void authSession.recover().catch((e) => {
+    if (!lifetime.signal.aborted) error.value = (e as Error).message
+  })
 }
 // A copied invitation may change only the fragment of an already open login
 // page. Handle that navigation as well as a fresh page load, without retaining
@@ -295,6 +280,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   lifetime.abort()
+  authSession.dispose()
   window.removeEventListener(AUTH_EXPIRED, expired)
   window.removeEventListener('hashchange', openInvitationFromHash)
   navigator.serviceWorker?.removeEventListener('message', notificationMessage)
@@ -316,6 +302,8 @@ onBeforeUnmount(() => {
     ref="workspace"
     :identity="auth.identity"
     :adapter="adapter"
+    :verify-identity="authSession.verify"
+    @degraded="authSession.degrade"
     :manage-threads="auth.manageThreads"
     :delete-threads="auth.deleteThreads"
     :prompt-library="auth.promptLibraryAccess ? promptLibrary : undefined"

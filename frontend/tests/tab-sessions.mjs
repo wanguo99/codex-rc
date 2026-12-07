@@ -21,6 +21,8 @@ try {
   let capabilityUnavailable = false
   let legacy
   let unexpectedLegacyReads = 0
+  let replacedSlot = null
+  let replacementRequests = 0
   const sockets = new Set()
   const identityReads = new Map()
   await context.route('**/api/**', async (route) => {
@@ -72,6 +74,10 @@ try {
       return route.fulfill({ json: { authenticated: true } })
     }
     assert.ok(name)
+    if (slot === replacedSlot) {
+      if (request.headers()['x-rc-device'] !== `${slot}-fixture-alice`) replacementRequests++
+      return route.fulfill({ status: 401, json: { detail: 'Fixture identity changed' } })
+    }
     assert.equal(request.headers()['x-rc-device'], device)
     if (suffix === 'auth/logout') {
       identities.delete(slot)
@@ -134,6 +140,11 @@ try {
   // Directly typing the plain address in a new tab must never load the default login.
   const first = await context.newPage()
   await first.goto(origin)
+  await first.getByLabel('用户名').fill('fixture-alice')
+  await first.getByLabel('密码', { exact: true }).fill('wrong-fixture-password')
+  await first.getByRole('button', { name: '登录', exact: true }).click()
+  await first.getByText('用户名或密码不正确。', { exact: true }).waitFor()
+  assert.equal(await first.getByRole('button', { name: '登录', exact: true }).isEnabled(), true)
   await login(first, 'fixture-alice')
   const firstSlot = new URL(first.url()).searchParams.get('account-slot')
   assert.match(firstSlot, /^[0-9a-f]{32}$/)
@@ -248,6 +259,15 @@ try {
   await first.waitForFunction(() => document.title === 'fixture-alice · Codex RC')
   assert.ok(sockets.has(firstSlot) && sockets.has(secondSlot))
   assert.equal(unexpectedLegacyReads, 0)
+  // A replacement cookie during current-page recovery must not attach the
+  // replacement identity or send private requests with its device binding.
+  replacedSlot = firstSlot
+  identities.set(firstSlot, 'fixture-replacement')
+  await first.evaluate(() => window.dispatchEvent(new Event('codex-rc:auth-expired')))
+  await first.getByRole('button', { name: '登录', exact: true }).waitFor()
+  assert.equal(await first.title(), 'Codex RC')
+  assert.equal(replacementRequests, 0)
+  assert.equal(await second.getByRole('button', { name: '登录', exact: true }).count(), 1)
   await context.close()
   console.log(
     'PASS fresh address tabs, legacy reload, copied address isolation, scoped HTTP/events and logout: ' +

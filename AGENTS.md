@@ -84,6 +84,7 @@ PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -v
 .venv/bin/ruff format --check backend tests scripts
 # 前端
 npm --prefix frontend run test:domain
+npm --prefix frontend run test:auth-coordinator
 npm --prefix frontend run test:auth-inventory
 npm --prefix frontend run test:assets
 npm --prefix frontend run format:check

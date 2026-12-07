@@ -1,4 +1,4 @@
-import { ApiError, bindCentralDevice, request, opaqueId } from '../api'
+import { ApiError, request, opaqueId } from '../api'
 import {
   normalizeThread,
   normalizeHistoryPage,
@@ -96,14 +96,11 @@ export class CentralAdapter implements WorkspaceAdapter {
   readonly lifecycleBatchLimit = 20
   readonly passwordEndpoint = '/api/v2/auth/password'
   readonly promptEndpoint = '/api/v2/prompts' as const
-  private generation = 0
   readPreferences = centralPreferences.readPreferences
   writePreferences = centralPreferences.writePreferences
   async identity(signal: AbortSignal): Promise<AuthState> {
-    const generation = this.generation
     const value = await get<Schema<'SessionView'>>('/auth/session', signal)
     signal.throwIfAborted()
-    if (generation !== this.generation) throw new Error('登录会话已变化。')
     const identity =
       value.authenticated && value.user && value.workspace && value.deviceId
         ? {
@@ -111,12 +108,12 @@ export class CentralAdapter implements WorkspaceAdapter {
             principalId: value.user.id,
             workspaceId: value.workspace.id,
             deviceId: value.deviceId,
-            generation,
+            generation: 0,
           }
         : null
-    bindCentralDevice(value.deviceId ?? null)
     return {
       authenticated: value.authenticated,
+      deviceId: value.deviceId ?? undefined,
       method: 'password',
       mustChangePassword: !!value.mustChangePassword,
       promptLibraryAccess: !!identity,
@@ -144,12 +141,7 @@ export class CentralAdapter implements WorkspaceAdapter {
     }
   }
   async login(input: LoginInput) {
-    this.generation++
     await request('/api/v2/auth/login', input)
-  }
-  clearIdentity() {
-    this.generation++
-    bindCentralDevice(null)
   }
   async listEnvironments(signal: AbortSignal) {
     const result = await get<Schema<'TargetList'>>('/targets', signal)
