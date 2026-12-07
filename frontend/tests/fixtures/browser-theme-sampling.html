@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Codex RC 主题取色对照</title>
+    <style>
+      :root {
+        --tint: #030a11;
+        --surface: #03070d;
+        --text: #f4fbff;
+        color-scheme: dark;
+      }
+      :root[data-theme='light'] {
+        --tint: #f5fbff;
+        --surface: #e7f0f6;
+        --text: #07121b;
+        color-scheme: light;
+      }
+      html,
+      body {
+        margin: 0;
+        background: var(--tint);
+        color: var(--text);
+        font: 1rem system-ui;
+      }
+      main {
+        background: var(--surface);
+        min-height: 130vh;
+        padding: 16px;
+      }
+      header,
+      footer {
+        background: var(--tint);
+        padding: 12px;
+      }
+      [data-edge='surface'] header,
+      [data-edge='surface'] footer {
+        position: sticky;
+      }
+      header {
+        top: 0;
+        padding-top: max(12px, env(safe-area-inset-top));
+      }
+      footer {
+        bottom: 0;
+        padding-bottom: max(12px, env(safe-area-inset-bottom));
+      }
+      [data-edge='strip'] body::before,
+      [data-edge='strip'] body::after {
+        content: '';
+        position: fixed;
+        inset-inline: 0;
+        height: 6px;
+        background: var(--tint);
+        pointer-events: none;
+      }
+      body::before {
+        top: 0;
+      }
+      body::after {
+        bottom: 0;
+      }
+    </style>
+    <script>
+      const options = new URLSearchParams(location.search)
+      const target = options.get('theme') === 'light' ? 'light' : 'dark'
+      const edge = options.get('edge')
+      const root = document.documentElement
+      const chrome = options.get('meta') === '1' && document.createElement('meta')
+      if (chrome) {
+        chrome.name = 'theme-color'
+        document.head.append(chrome)
+      }
+      root.dataset.edge = edge === 'surface' || edge === 'strip' ? edge : 'none'
+      function apply(theme) {
+        root.dataset.theme = theme
+        if (chrome) chrome.content = theme === 'light' ? '#f5fbff' : '#030a11'
+      }
+      apply(options.get('late') === '1' ? (target === 'light' ? 'dark' : 'light') : target)
+    </script>
+  </head>
+  <body>
+    <header>Codex RC 主题取色对照</header>
+    <main>
+      <form>
+        <label
+          >目标主题
+          <select name="theme">
+            <option value="dark">深色</option>
+            <option value="light">浅色</option>
+          </select></label
+        >
+        <label
+          >视口边缘
+          <select name="edge">
+            <option value="none">页面背景</option>
+            <option value="surface">真实顶栏与底栏</option>
+            <option value="strip">6px 色条</option>
+          </select></label
+        >
+        <p>
+          <label><input type="checkbox" name="meta" value="1" /> 提供 theme-color</label>
+        </p>
+        <p>
+          <label><input type="checkbox" name="late" value="1" /> 使用相反的首屏主题</label>
+        </p>
+        <button type="submit">打开对照</button>
+      </form>
+      <p>
+        <label>移动键盘检查 <input type="text" /></label>
+      </p>
+    </main>
+    <footer>
+      <button type="button" id="apply">应用目标主题</button>
+      <button type="button" id="toggle">切换深浅色</button>
+      <output aria-live="polite"></output>
+    </footer>
+    <script>
+      const form = document.querySelector('form')
+      const output = document.querySelector('output')
+      form.elements.theme.value = target
+      form.elements.edge.value = root.dataset.edge
+      form.elements.meta.checked = !!chrome
+      form.elements.late.checked = options.get('late') === '1'
+      function report() {
+        output.value = root.dataset.theme
+      }
+      document.querySelector('#apply').onclick = () => {
+        apply(target)
+        report()
+      }
+      document.querySelector('#toggle').onclick = () => {
+        apply(root.dataset.theme === 'light' ? 'dark' : 'light')
+        report()
+      }
+      report()
+    </script>
+  </body>
+</html>
