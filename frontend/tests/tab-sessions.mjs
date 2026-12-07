@@ -91,6 +91,13 @@ try {
   })
   async function login(page, name, silentAutofill = false) {
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
+    const workspaceLoaded = () =>
+      page.evaluate(() =>
+        performance
+          .getEntriesByType('resource')
+          .some((entry) => /\/assets\/SessionWorkspace-[^/]+\.js$/.test(entry.name)),
+      )
+    assert.equal(await workspaceLoaded(), false, 'Login must not load the full session workspace')
     assert.equal(await page.locator('form').getAttribute('method'), 'post')
     await page.getByLabel('用户名').fill(name)
     await page.getByLabel('密码', { exact: true }).fill('fixture-password')
@@ -106,6 +113,7 @@ try {
     if (silentAutofill)
       await page.getByLabel('密码', { exact: true }).waitFor({ state: 'detached', timeout: 5000 })
     await page.getByText('尚未登记运行环境', { exact: true }).waitFor()
+    assert.equal(await workspaceLoaded(), true, 'The session workspace loads after authentication')
     await page.waitForFunction((value) => document.title === value + ' · Codex RC', name)
   }
   // An already open pre-upgrade tab can refresh with its old login.

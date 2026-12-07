@@ -13,7 +13,7 @@ import { ApiError, bindRecentConfirmation, IdentityConfirmationCancelled, opaque
 import type { components } from '../generated-central-api'
 import WorkspacePanel from '../workspace/WorkspacePanel.vue'
 import WorkspaceTabs from '../workspace/WorkspaceTabs.vue'
-import { copyText } from '../markdown'
+import { copyText } from '../clipboard'
 import { invitationLink } from './accountRecovery'
 
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]

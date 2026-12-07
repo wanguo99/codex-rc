@@ -11,9 +11,12 @@ async function pasteImage(input, type = 'image/png', tooLarge = false) {
         const data = tooLarge ? new Uint8Array(1_000_001) : Uint8Array.from(atob(png), (c) => c.charCodeAt(0))
         files.items.add(new File([data], 'fixture-image', { type }))
         files.items.add('clipboard image metadata', 'text/plain')
-        return element.dispatchEvent(
-          new ClipboardEvent('paste', { clipboardData: files, bubbles: true, cancelable: true }),
-        )
+        const event = new ClipboardEvent('paste', { clipboardData: files, bubbles: true, cancelable: true })
+        // Firefox strips synthetic files from the native ClipboardEvent constructor.
+        // Supply the same isolated DataTransfer explicitly to exercise the handler.
+        if (!event.clipboardData?.files.length)
+          Object.defineProperty(event, 'clipboardData', { value: files })
+        return element.dispatchEvent(event)
       },
       { png, type, tooLarge },
     ),
@@ -22,7 +25,7 @@ async function pasteImage(input, type = 'image/png', tooLarge = false) {
   )
 }
 
-// Both workspaces must preserve the draft and keep images local until a send.
+// The workspace must preserve the draft and keep images local until a send.
 export async function assertClipboardImageDraft(page) {
   const input = page.getByLabel('会话消息输入')
   const attachment = page.locator('.attachment-preview')

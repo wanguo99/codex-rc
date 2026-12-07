@@ -126,17 +126,22 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--baseline", default=BASELINE)
     args = parser.parse_args()
-    findings = []
-    for version in ("v2",):
-        path = f"docs/api-{version}.json"
-        old = subprocess.check_output(["git", "show", f"{args.baseline}:{path}"], cwd=ROOT)
-        before = json.loads(old)
-        before["paths"] = {k: v for k, v in before["paths"].items() if "/threads/{thread_id}/queue" not in k}
-        findings += compatible(before, json.loads((ROOT / path).read_bytes()))
+    path = "docs/api-v2.json"
+    old = subprocess.check_output(["git", "show", f"{args.baseline}:{path}"], cwd=ROOT)
+    before = json.loads(old)
+    after = json.loads((ROOT / path).read_bytes())
+    queue = "/api/v2/targets/{target_id}/threads/{thread_id}/queue"
+    retired = {queue, queue + "/reorder", queue + "/start", queue + "/{item_id}"}
+    for route in retired:
+        before["paths"].pop(route, None)
+    findings = compatible(before, after)
+    findings += [route + " unexpectedly restored" for route in retired & after["paths"].keys()]
     for message in findings:
         print(message, file=sys.stderr)
     if not findings:
-        print("Central HTTP contract retains the baseline request and response shapes.")
+        print(
+            "Central HTTP contract retains the baseline shapes except the four explicitly retired queue routes."
+        )
     return int(bool(findings))
 
 

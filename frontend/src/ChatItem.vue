@@ -3,7 +3,7 @@ import { computed, ref, onBeforeUnmount } from 'vue'
 import type { Item, ItemContentPage } from './types'
 import MessageContent from './MessageContent.vue'
 import MessageTimestamp from './MessageTimestamp.vue'
-import { copyText } from './markdown'
+import { copyText } from './clipboard'
 const props = defineProps<{
   item: Item
   time?: string

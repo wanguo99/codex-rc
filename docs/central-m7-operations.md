@@ -1,4 +1,4 @@
-# M7 安全、容量及双模式运维
+# M7 安全、容量及 Central 运维
 
 ## 1. 安全边界与诊断
 
@@ -14,27 +14,15 @@
 
 依赖检查：本次锁定版本的 `npm audit` 与 `pip-audit -r requirements.lock --no-deps` 均没有返回已知漏洞，`pip check` 通过。依赖数据库不是完整安全保证；独立第三方复核仍是正式发布门槛，不以开发者自查代替。
 
-## 2. 两种安装模式
-
-默认仍是 local，central 必须显式指定：
+## 2. Central 安装
 
 ```sh
-scripts/codex-rc install --mode local --dry-run
 scripts/codex-rc install --mode central --dry-run
 scripts/codex-rc install --mode central --build-only
 scripts/codex-rc doctor --mode central
 ```
 
-| 项目 | local | central |
-| --- | --- | --- |
-| 默认端口 | 6201 | 6202 |
-| 用户服务 | codex-rc.service | codex-rc-central.service |
-| 发布目录（相对 XDG_DATA_HOME） | codex-rc | codex-rc-central |
-| 可选 systemd 配置文件 | ~/.config/codex-rc/service.env | ~/.config/codex-rc/central/service.env |
-| 启动参数 | --mode local | --mode central |
-| 健康接口 | /api/v1/health/ready | /api/v2/health/ready |
-
-安装从已提交的 Git 源码构建并测试，不修改现有 Codex Daemon、sshd 或 FRPC。构建验证不会注册或启动服务；生产安装、更新及回滚以同一模式独立进行。启动前核对端口和 TLS，模式冲突拒绝启动。doctor 检查当前进程环境指定的配置；若服务使用独立 EnvironmentFile，应在相同配置环境核对。禁止两个实例争用同一端口或数据库。
+默认端口 6202，用户服务 codex-rc-central.service，发布目录为 XDG_DATA_HOME 下的 codex-rc-central。可选环境配置为 ~/.config/codex-rc/central/service.env；健康接口 /api/v2/health/ready。mode 可省略。安装从已提交的 Git 源码构建，不修改 Codex Daemon、sshd 或 FRPC。构建验证不注册服务；已有自定义部署按其已核实配置进行更新。禁止两个实例争用同一端口或数据库。
 
 ## 3. 私有备份与恢复
 

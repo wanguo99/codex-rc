@@ -9,7 +9,6 @@ import { assertStableLongDraft } from './composer-geometry.mjs'
 import { assertStatusTextAlignment } from './status-geometry.mjs'
 import { assertClipboardImageDraft } from './clipboard-images.mjs'
 import { sessionFilter } from './session-filter.mjs'
-
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname
@@ -45,11 +44,6 @@ try {
           'codex-rc.appearance.v1',
           JSON.stringify({ theme: 'light', themePaletteVersion: 2, width: 372 }),
         )
-        if (mode === 'local' && !sessionStorage.getItem('codex-rc.operations.v1.fixture-device'))
-          sessionStorage.setItem(
-            'codex-rc.operations.v1.fixture-device',
-            JSON.stringify([['/api/threads/legacy-only/message', { id: legacyOperation }]]),
-          )
       },
       { mode, legacyOperation },
     )
@@ -91,7 +85,7 @@ try {
       { revision: 0, items: ['账号收藏'] },
       { revision: 0, items: ['另一账号收藏'] },
     ]
-    const api = mode === 'local' ? '/api/v1' : '/api/v2'
+    const api = '/api/v2'
     const writes = []
     const scanWrites = []
     const liveSockets = new Set()
@@ -103,7 +97,7 @@ try {
         threadId: 'legacy-only',
         operationId: legacyOperation,
         state: 'unknown',
-        targetId: mode === 'central' ? 'east' : 'local',
+        targetId: 'east',
         action: 'message',
         reviewed: false,
       },
@@ -127,7 +121,7 @@ try {
     let queueItems = [{ id: 'queue-first', text: '合成原生队列', editable: true, truncated: false }]
     const queueSnapshot = () => queueVersion.toString(16).padStart(32, '0')
     const preferences = Object.fromEntries(
-      (mode === 'local' ? ['local'] : ['east', 'west']).map((target) => [
+      ['east', 'west'].map((target) => [
         target,
         {
           scope: target === 'west' ? 'b'.repeat(64) : 'a'.repeat(64),
@@ -137,7 +131,6 @@ try {
         },
       ]),
     )
-
     const reads = []
     const row = (id, title, needsAttention = false) => ({
       id,
@@ -158,13 +151,13 @@ try {
       canSend: true,
       activeTurnId: null,
     })
-    const a = row(mode === 'local' ? 'a' : 'shared', '项目 A')
+    const a = row('shared', '项目 A')
     a.lastInputAt = 30
     a.model = 'fixture-model'
     a.contextRemainingPercent = 64
     a.permissionProfile = 'fixture-profile'
     const a2 = { ...row('auxiliary-id', '辅助项目'), lastInputAt: 10 }
-    const b = row(mode === 'local' ? 'b' : 'shared', '项目 B', true)
+    const b = row('shared', '项目 B', true)
     const older = {
       ...row('older-id', '历史项目'),
       cwd: '/fixture/archive',
@@ -200,24 +193,11 @@ try {
       record.state = 'confirmed'
       record.threadId = record.resourceId = thread.id
       created.push({ target, thread })
-      if (mode === 'local') state.threads = [...state.threads, thread]
-      else versions[target].revision++
+      versions[target].revision++
     }
     let eventSocket
     function publish() {
-      eventSocket?.send(
-        JSON.stringify(
-          mode === 'local'
-            ? {
-                type: 'state.snapshot',
-                schemaVersion: 1,
-                epoch: state.epoch,
-                revision: state.revision,
-                data: state,
-              }
-            : { type: 'targets.changed', targets: versions },
-        ),
-      )
+      eventSocket?.send(JSON.stringify({ type: 'targets.changed', targets: versions }))
     }
     function updateAttention(active, key = 'same-request', notify = true) {
       b.needsAttention = active
@@ -254,56 +234,40 @@ try {
       if (
         denyTranscript &&
         req.method() === 'GET' &&
-        path ===
-          (mode === 'local' ? api + '/threads/b/transcript' : api + '/targets/west/threads/shared/transcript')
+        path === api + '/targets/west/threads/shared/transcript'
       ) {
         await route.fulfill({ status: 403, json: { detail: 'Fixture thread authorization removed' } })
         return
       }
       let json
-      if (path === '/api/deployment') json = { mode, apiVersion: mode === 'local' ? 1 : 2, stage: 'fixture' }
+      if (path === '/api/deployment') json = { mode, apiVersion: 2, stage: 'fixture' }
       else if (path === api + '/auth/session') {
         if (new URL(req.url()).searchParams.get('capabilities') === 'tab-sessions') {
           return route.fulfill({ json: { authenticated: false, tabSessions: false } })
         }
-        if (mode === 'local')
-          json = {
-            authenticated,
-            authMode: 'password',
-            ...(authenticated
-              ? {
-                  deviceId: secondAccount ? 'other-device' : 'fixture-device',
+        json = {
+          authenticated,
+          accountTickets: true,
+          accountRecovery: true,
+          publicRegistration: true,
+          canOffboard: secondAccount,
+          canUseLocal: secondAccount,
+          ...(authenticated
+            ? {
+                deviceId: secondAccount ? 'other-device' : 'fixture-device',
+                mustChangePassword,
+                user: {
+                  id: secondAccount ? 'other-user' : 'fixture-user',
                   username: 'fixture',
-                  mustChangePassword,
-                  permissions: ['read', 'message', 'manage', 'delete', 'approve', 'model', 'devices'],
-                  role: 'owner',
-                }
-              : {}),
-          }
-        else
-          json = {
-            authenticated,
-            accountTickets: true,
-            accountRecovery: true,
-            publicRegistration: true,
-            canOffboard: secondAccount,
-            canUseLocal: secondAccount,
-            ...(authenticated
-              ? {
-                  deviceId: secondAccount ? 'other-device' : 'fixture-device',
-                  mustChangePassword,
-                  user: {
-                    id: secondAccount ? 'other-user' : 'fixture-user',
-                    username: 'fixture',
-                    platformRole: secondAccount ? 'admin' : 'user',
-                  },
-                  workspace: {
-                    id: secondAccount ? 'other-workspace' : 'fixture-workspace',
-                    label: 'Fixture',
-                  },
-                }
-              : {}),
-          }
+                  platformRole: secondAccount ? 'admin' : 'user',
+                },
+                workspace: {
+                  id: secondAccount ? 'other-workspace' : 'fixture-workspace',
+                  label: 'Fixture',
+                },
+              }
+            : {}),
+        }
       } else if (path === api + '/auth/login' && req.method() === 'POST') {
         assert.deepEqual(req.postDataJSON(), {
           username: 'fixture',
@@ -324,7 +288,7 @@ try {
       } else if (path === api + '/auth/logout' && req.method() === 'POST') {
         authenticated = false
         json = { authenticated: false }
-      } else if (mode === 'central' && path === api + '/auth/account-tickets/consume') {
+      } else if (path === api + '/auth/account-tickets/consume') {
         const body = req.postDataJSON()
         if (body.purpose === 'recovery') {
           assert.deepEqual(body, {
@@ -341,13 +305,13 @@ try {
             password: 'synthetic-user-password',
           })
         json = { accepted: true }
-      } else if (mode === 'central' && path === api + '/auth/register') {
+      } else if (path === api + '/auth/register') {
         assert.deepEqual(req.postDataJSON(), {
           username: 'fixture-public',
           password: 'synthetic-public-password',
         })
         json = { method: 'code', code: recoveryCode }
-      } else if (mode === 'central' && path === api + '/auth/recover') {
+      } else if (path === api + '/auth/recover') {
         assert.deepEqual(req.postDataJSON(), {
           username: 'fixture-public',
           password: 'synthetic-reset-password',
@@ -362,8 +326,6 @@ try {
       } else if (mustChangePassword) {
         await route.fulfill({ status: 403, json: { detail: 'Change password first' } })
         return
-      } else if (mode === 'local' && path === api + '/devices') {
-        json = { currentDeviceId: 'fixture-device', items: [] }
       } else if (path.endsWith('/scan') && req.method() === 'POST') {
         assert.deepEqual(req.postDataJSON(), {})
         scanWrites.push(path)
@@ -373,13 +335,13 @@ try {
           added: 0,
           removed: 0,
           unreadable: 0,
-          ...(mode === 'central' ? { targetId: target, epoch: versions[target].epoch } : {}),
+          ...{ targetId: target, epoch: versions[target].epoch },
         }
-      } else if (mode === 'central' && secondAccount && path === api + '/auth/confirm') {
+      } else if (secondAccount && path === api + '/auth/confirm') {
         assert.deepEqual(req.postDataJSON(), { password: 'synthetic-fixture' })
         recentCentralIdentity = true
         json = { confirmed: true }
-      } else if (mode === 'central' && secondAccount && path === api + '/enrollment-policy') {
+      } else if (secondAccount && path === api + '/enrollment-policy') {
         json = {
           selfService: true,
           canRememberPassword: true,
@@ -387,7 +349,7 @@ try {
           directOnly: true,
           windowsAvailable: true,
         }
-      } else if (mode === 'central' && secondAccount && path === api + '/local-target/connect') {
+      } else if (secondAccount && path === api + '/local-target/connect') {
         assert.deepEqual(Object.keys(req.postDataJSON()), ['operationId'])
         localEnvironmentWrites.push('connect')
         enrolledLocal = {
@@ -400,24 +362,23 @@ try {
           connectionState: 'online',
         }
         json = enrolledLocal
-      } else if (mode === 'central' && secondAccount && path === api + '/local-target/disconnect') {
+      } else if (secondAccount && path === api + '/local-target/disconnect') {
         localEnvironmentWrites.push('disconnect')
         enrolledLocal.connectionState = 'offline'
         json = { accepted: true }
-      } else if (mode === 'central' && secondAccount && path === api + '/targets/local-fixture') {
+      } else if (secondAccount && path === api + '/targets/local-fixture') {
         if (req.method() === 'DELETE') {
           localEnvironmentWrites.push('remove')
           enrolledLocal = undefined
           json = { accepted: true }
         } else json = enrolledLocal
       } else if (
-        mode === 'central' &&
         secondAccount &&
         ['/approved-bindings', '/environment-requests'].some((suffix) => path === api + suffix)
       ) {
         assert.equal(req.method(), 'GET')
         json = { items: [] }
-      } else if (mode === 'central' && secondAccount && path === api + '/enroll-ssh') {
+      } else if (secondAccount && path === api + '/enroll-ssh') {
         const body = req.postDataJSON()
         enrollmentAttempts.push(body)
         assert.deepEqual(
@@ -441,7 +402,7 @@ try {
           connectionState: 'online',
         }
         json = { targetId: enrolledTarget.id, state: 'online', epoch: 'initial-epoch' }
-      } else if (mode === 'central' && secondAccount && path === api + '/enroll-windows-ssh') {
+      } else if (secondAccount && path === api + '/enroll-windows-ssh') {
         const body = req.postDataJSON()
         assert.deepEqual(Object.keys(body).sort(), ['address', 'credential', 'label', 'port', 'windowsUser'])
         assert.deepEqual(
@@ -459,23 +420,15 @@ try {
           connectionState: 'online',
         }
         json = { targetId: enrolledWindows.id, state: 'online' }
-      } else if (mode === 'central' && secondAccount && path === api + '/targets/windows-fixture/status') {
+      } else if (secondAccount && path === api + '/targets/windows-fixture/status') {
         json = {
           targetId: enrolledWindows.id,
           state: 'online',
           binding: { ...binding, sshPlatform: 'windows' },
         }
-      } else if (
-        mode === 'central' &&
-        secondAccount &&
-        path === api + '/targets/windows-fixture/credentials'
-      ) {
+      } else if (secondAccount && path === api + '/targets/windows-fixture/credentials') {
         json = { candidate: null, active: null, canRememberPassword: true }
-      } else if (
-        mode === 'central' &&
-        secondAccount &&
-        path.startsWith(api + '/targets/explicit-environment/')
-      ) {
+      } else if (secondAccount && path.startsWith(api + '/targets/explicit-environment/')) {
         assert.ok(enrolledTarget)
         if (path.endsWith('/credentials')) {
           json = {
@@ -507,26 +460,25 @@ try {
             complete: true,
           }
         }
-      } else if (mode === 'central' && secondAccount && path === api + '/devices') {
+      } else if (secondAccount && path === api + '/devices') {
         json = {
           currentDeviceId: 'other-device',
           items: [{ id: 'other-device', active: true, createdAt: 1 }],
         }
-      } else if (mode === 'central' && secondAccount && path === api + '/admin/open-invitations') {
+      } else if (secondAccount && path === api + '/admin/open-invitations') {
         if (req.method() === 'POST') {
           assert.deepEqual(req.postDataJSON(), { expiresInSeconds: 3600 })
           pendingOpenInvitation = { id: 'fixture-open-ticket', expiresAt: 2e9 }
           json = { ...pendingOpenInvitation, code: openCode }
         } else json = { items: pendingOpenInvitation ? [pendingOpenInvitation] : [] }
       } else if (
-        mode === 'central' &&
         secondAccount &&
         path === api + '/admin/account-tickets/fixture-open-ticket' &&
         req.method() === 'DELETE'
       ) {
         pendingOpenInvitation = undefined
         json = { accepted: true }
-      } else if (mode === 'central' && secondAccount && path === api + '/admin/account-tickets') {
+      } else if (secondAccount && path === api + '/admin/account-tickets') {
         if (req.method() === 'POST') {
           assert.deepEqual(req.postDataJSON(), {
             purpose: 'invite',
@@ -541,7 +493,7 @@ try {
           }
           json = { ...pendingTicket, code: ticketCode }
         } else json = { items: pendingTicket ? [pendingTicket] : [] }
-      } else if (mode === 'central' && path === api + '/auth/recovery-settings') {
+      } else if (path === api + '/auth/recovery-settings') {
         if (req.method() === 'POST') {
           assert.deepEqual(req.postDataJSON(), {
             method: 'both',
@@ -551,12 +503,7 @@ try {
           recoveryMethod = { method: 'both', question: 'imaginary-place' }
           json = { ...recoveryMethod, code: recoveryCode }
         } else json = recoveryMethod ?? { method: null, question: null }
-      } else if (
-        mode === 'central' &&
-        secondAccount &&
-        path === api + '/admin/users/new-admin' &&
-        req.method() === 'PATCH'
-      ) {
+      } else if (secondAccount && path === api + '/admin/users/new-admin' && req.method() === 'PATCH') {
         newAdminEnabled = req.postDataJSON().enabled
         json = {
           id: 'new-admin',
@@ -566,15 +513,11 @@ try {
           mustChangePassword: true,
           createdAt: 1,
         }
-      } else if (
-        mode === 'central' &&
-        secondAccount &&
-        path === api + '/admin/users/new-admin/temporary-password'
-      ) {
+      } else if (secondAccount && path === api + '/admin/users/new-admin/temporary-password') {
         assert.deepEqual(req.postDataJSON(), { password: 'synthetic-admin-temporary-password' })
         newAdminReset = true
         json = { accepted: true }
-      } else if (mode === 'central' && secondAccount && path === api + '/admin/users/new-admin/offboard') {
+      } else if (secondAccount && path === api + '/admin/users/new-admin/offboard') {
         newAdminDeparted = true
         newAdminEnabled = false
         json = {
@@ -585,16 +528,11 @@ try {
           departed: true,
           createdAt: 1,
         }
-      } else if (
-        mode === 'central' &&
-        secondAccount &&
-        path === api + '/admin/users/new-user/temporary-password'
-      ) {
+      } else if (secondAccount && path === api + '/admin/users/new-user/temporary-password') {
         assert.deepEqual(req.postDataJSON(), { password: 'synthetic-temporary-password' })
         temporaryPassword = true
         json = { accepted: true }
       } else if (
-        mode === 'central' &&
         secondAccount &&
         path === api + '/admin/account-tickets/fixture-ticket' &&
         req.method() === 'DELETE'
@@ -602,14 +540,13 @@ try {
         pendingTicket = undefined
         json = { accepted: true }
       } else if (
-        mode === 'central' &&
         secondAccount &&
         path === api + '/admin/users/new-user/offboard' &&
         req.method() === 'POST'
       ) {
         departed = true
         json = { id: 'new-user', username: 'new-fixture', platformRole: 'user', enabled: false, departed }
-      } else if (mode === 'central' && secondAccount && path === api + '/admin/users/new-user/role') {
+      } else if (secondAccount && path === api + '/admin/users/new-user/role') {
         assert.equal(req.method(), 'PATCH')
         roleRequests++
         if (rejectRoleChange) {
@@ -626,7 +563,7 @@ try {
           enabled: true,
           createdAt: 1,
         }
-      } else if (mode === 'central' && secondAccount && path === api + '/admin/users') {
+      } else if (secondAccount && path === api + '/admin/users') {
         if (req.method() === 'POST') {
           const body = req.postDataJSON()
           if (body.username === 'new-admin-fixture') {
@@ -715,13 +652,13 @@ try {
           paths: [cursor ? '/fixture/' + target + '-page-two' : '/fixture/' + target + '-project'],
           nextCursor: cursor ? null : target + '-next',
         }
-      } else if (mode === 'central' && path.endsWith('/status')) {
+      } else if (path.endsWith('/status')) {
         const target = path.split('/')[4]
         json = {
           targetId: target,
           binding: { targetId: target, socketPath: '/fixture/runtime/remote socket.sock' },
         }
-      } else if (mode === 'central' && path.endsWith('/batch') && req.method() === 'POST') {
+      } else if (path.endsWith('/batch') && req.method() === 'POST') {
         const target = path.split('/')[4]
         const body = req.postDataJSON()
         assert.equal(target, 'west')
@@ -759,8 +696,8 @@ try {
         ) &&
         req.method() !== 'GET'
       ) {
-        const target = mode === 'local' ? 'local' : path.split('/')[4]
-        const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
+        const target = path.split('/')[4]
+        const id = path.split('/')[6]
         const item = created.find((entry) => entry.target === target && entry.thread.id === id)
         assert.ok(item)
         const action =
@@ -812,11 +749,7 @@ try {
           preferences[target].data.pins = preferences[target].data.pins.filter((pin) => pin !== id)
           preferences[target].revision++
         } else item.archived = action === 'archive'
-        if (mode === 'local') {
-          state.threads = state.threads.filter((thread) => thread.id !== id)
-          if (action === 'rename') state.threads.push(item.thread)
-          state.revision++
-        } else versions[target].revision++
+        versions[target].revision++
         json = {
           accepted: true,
           targetId: target,
@@ -828,11 +761,10 @@ try {
         }
         commandRecords.push(json)
       } else if (path.endsWith('/threads') && req.method() === 'POST') {
-        const target = mode === 'local' ? 'local' : path.split('/')[4]
-        assert.equal(target, mode === 'local' ? 'local' : 'west')
+        const target = path.split('/')[4]
+        assert.equal(target, 'west')
         const body = req.postDataJSON()
-        const expectedDirectory =
-          mode === 'local' ? { workspaceId: 'allowed-dir' } : { cwd: '/fixture/west-page-two' }
+        const expectedDirectory = { cwd: '/fixture/west-page-two' }
         assert.deepEqual(body, {
           ...expectedDirectory,
           connectionEpoch: epochOf(target),
@@ -860,17 +792,16 @@ try {
         surfaceCreated({ target, thread, record })
         json = record
       } else if (path.endsWith('/resume') && req.method() === 'POST') {
-        const target = mode === 'local' ? 'local' : path.split('/')[4]
+        const target = path.split('/')[4]
         const thread = [a2, older].find((row) => path.endsWith('/threads/' + row.id + '/resume'))
         assert.ok(thread)
-        assert.equal(target, mode === 'local' ? 'local' : thread === a2 ? 'east' : 'west')
+        assert.equal(target, thread === a2 ? 'east' : 'west')
         const body = req.postDataJSON()
         assert.deepEqual(body, { connectionEpoch: epochOf(target), operationId: body.operationId })
         lifecycleWrites.push({ path, body })
         thread.status = 'idle'
         thread.attached = true
         thread.canSend = true
-        if (mode === 'local') state.threads = [...state.threads, thread]
         json = {
           accepted: true,
           targetId: target,
@@ -912,12 +843,12 @@ try {
           ],
         }
       } else if (path.endsWith('/settings') && req.method() === 'PATCH') {
-        const target = mode === 'local' ? 'local' : path.split('/')[4]
-        const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
+        const target = path.split('/')[4]
+        const id = path.split('/')[6]
         const body = req.postDataJSON()
-        assert.equal(target, mode === 'local' ? 'local' : 'east')
+        assert.equal(target, 'east')
         assert.equal(id, a.id)
-        assert.equal(body.connectionEpoch, mode === 'local' ? state.epoch : versions.east.epoch)
+        assert.equal(body.connectionEpoch, versions.east.epoch)
         const action = 'permissions' in body ? 'permissions' : 'settings'
         const op = {
           targetId: target,
@@ -959,9 +890,9 @@ try {
           ],
         }
       } else if (path.endsWith('/interactions')) {
-        const target = mode === 'local' ? 'local' : path.split('/')[4]
-        const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
-        const isB = mode === 'local' ? id === b.id : target === 'west'
+        const target = path.split('/')[4]
+        const id = path.split('/')[6]
+        const isB = target === 'west'
         const requests = windowFixtures
           ? windowFixtures[target]
           : isB && b.needsAttention
@@ -1002,11 +933,11 @@ try {
           needsAttention: requests.length > 0,
           attached: true,
           pendingUncertain: false,
-          ...(mode === 'central' ? { targetId: target, threadId: id, epoch: versions[target].epoch } : {}),
+          ...{ targetId: target, threadId: id, epoch: versions[target].epoch },
         }
       } else if (/\/interactions\/[^/]+\/responses$/.test(path)) {
-        const target = mode === 'local' ? 'local' : path.split('/')[4]
-        const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
+        const target = path.split('/')[4]
+        const id = path.split('/')[6]
         const body = req.postDataJSON()
         if (windowFixtures) {
           const key = path.split('/').at(-2)
@@ -1018,9 +949,9 @@ try {
           versions[target].revision++
           publish()
         } else {
-          assert.equal(target, mode === 'local' ? 'local' : 'west')
+          assert.equal(target, 'west')
           assert.equal(id, b.id)
-          assert.equal(body.connectionEpoch, mode === 'local' ? state.epoch : versions.west.epoch)
+          assert.equal(body.connectionEpoch, versions.west.epoch)
           assert.equal(path.split('/').at(-2), b.pendingKeys[0])
           if (questionMode) assert.deepEqual(body.answers, { q1: ['继续测试'] })
           else assert.equal(body.choice, 'accept')
@@ -1050,7 +981,7 @@ try {
             (thread) => thread.id === id,
           ),
         }
-      } else if (mode === 'central' && path.endsWith('/operation-history')) {
+      } else if (path.endsWith('/operation-history')) {
         const target = path.split('/')[4]
         const filterThread = url.searchParams.get('threadId')
         const filterState = url.searchParams.get('state')
@@ -1073,7 +1004,7 @@ try {
       } else if (/\/operations\/[^/]+\/review$/.test(path) && req.method() === 'POST') {
         const id = path.split('/').at(-2)
         const op = commandRecords.find(
-          (item) => item.operationId === id && (mode === 'local' || item.targetId === path.split('/')[4]),
+          (item) => item.operationId === id && item.targetId === path.split('/')[4],
         )
         assert.equal(op.state, 'unknown')
         assert.equal(op.targetId, path.split('/')[4])
@@ -1088,15 +1019,15 @@ try {
         }
         json = op
       } else if (/\/queue(?:\/[^/]+)?$/.test(path)) {
-        const target = mode === 'local' ? 'local' : path.split('/')[4]
-        const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
-        assert.equal(target, mode === 'local' ? 'local' : 'east')
+        const target = path.split('/')[4]
+        const id = path.split('/')[6]
+        assert.equal(target, 'east')
         assert.equal(id, a.id)
         if (req.method() === 'GET') {
           json = { available: true, items: queueItems, snapshot: queueSnapshot() }
         } else {
           const body = req.postDataJSON()
-          assert.equal(body.connectionEpoch, mode === 'local' ? state.epoch : versions.east.epoch)
+          assert.equal(body.connectionEpoch, versions.east.epoch)
           assert.equal(body.expectedSnapshot, queueSnapshot())
           assert.ok(body.operationId)
           let action
@@ -1132,13 +1063,13 @@ try {
           json = op
         }
       } else if (req.method() === 'POST' && /\/(messages|interrupt)$/.test(path)) {
-        const target = mode === 'local' ? 'local' : path.split('/')[4]
-        const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
+        const target = path.split('/')[4]
+        const id = path.split('/')[6]
         const action = path.endsWith('/messages') ? 'message' : 'interrupt'
         const body = req.postDataJSON()
-        assert.equal(target, mode === 'local' ? 'local' : 'east')
+        assert.equal(target, 'east')
         assert.equal(id, a.id)
-        assert.equal(body.connectionEpoch, mode === 'local' ? state.epoch : versions.east.epoch)
+        assert.equal(body.connectionEpoch, versions.east.epoch)
         assert.equal(body.expectedTurnId, a.activeTurnId)
         assert.ok(body.operationId)
         const op = {
@@ -1190,14 +1121,14 @@ try {
         }
         json = current
       } else if (path.endsWith('/preferences')) {
-        const target = mode === 'local' ? 'local' : path.split('/')[4]
+        const target = path.split('/')[4]
         const current = preferences[target]
         assert.ok(current)
         if (req.method() === 'PATCH') {
           const body = req.postDataJSON()
           preferenceWrites.push({ target, body })
           assert.equal(body.scope, current.scope)
-          assert.equal(body.connectionEpoch, mode === 'local' ? state.epoch : versions[target].epoch)
+          assert.equal(body.connectionEpoch, versions[target].epoch)
           if (conflict || body.revision !== current.revision) {
             conflict = false
             current.revision++
@@ -1209,30 +1140,16 @@ try {
         }
         json = {
           ...current,
-          ...(mode === 'central' ? { targetId: target, epoch: versions[target].epoch } : {}),
+          ...{ targetId: target, epoch: versions[target].epoch },
         }
-      } else if (mode === 'local' && path === api + '/state') json = state
-      else if (mode === 'local' && path === api + '/threads')
-        json = {
-          threads: (url.searchParams.get('kind') === 'archived'
-            ? generatedRows('local', true)
-            : url.searchParams.get('cursor') === 'older'
-              ? [older]
-              : [a, b, a2, ...generatedRows('local')]
-          ).filter(
-            (r) => !url.searchParams.get('search') || r.title.includes(url.searchParams.get('search')),
-          ),
-          nextCursor: !url.searchParams.get('cursor') && !url.searchParams.get('search') ? 'older' : null,
-        }
-      else if (mode === 'central' && path === api + '/targets')
+      } else if (path === api + '/targets')
         json = {
           items: secondAccount ? [enrolledTarget, enrolledLocal, enrolledWindows].filter(Boolean) : targets,
         }
       else if (
-        mode === 'central' &&
-        (path === api + '/threads' ||
-          (!url.searchParams.has('cursor') &&
-            (path === api + '/targets/west/threads' || path === api + '/targets/east/threads')))
+        path === api + '/threads' ||
+        (!url.searchParams.has('cursor') &&
+          (path === api + '/targets/west/threads' || path === api + '/targets/east/threads'))
       ) {
         json = {
           items: (secondAccount ? [] : targets).map((t) => ({
@@ -1283,7 +1200,7 @@ try {
           }
           json = group.page
         }
-      } else if (mode === 'central' && path === api + '/targets/west/threads') {
+      } else if (path === api + '/targets/west/threads') {
         assert.equal(url.searchParams.get('cursor'), 'older')
         json = {
           targetId: 'west',
@@ -1293,7 +1210,7 @@ try {
           nextCursor: null,
           threads: [older],
         }
-      } else if (mode === 'central' && /\/pending$/.test(path)) {
+      } else if (/\/pending$/.test(path)) {
         const target = path.split('/')[4]
         const requests = windowFixtures?.[target]
         const pendingKeys = requests
@@ -1322,7 +1239,7 @@ try {
         }
       } else if (path.endsWith('/threads/older-id/history-search') && req.method() === 'POST') {
         assert.equal(req.postDataJSON().query, '最近消息')
-        assert.equal(req.postDataJSON().archived, mode === 'central' ? false : undefined)
+        assert.equal(req.postDataJSON().archived, false)
         assert.equal(req.postDataJSON().cursor, null)
         json = {
           matches: [{ turnId: 'turn', itemId: 'reply', role: 'assistant', excerpt: '合成历史匹配' }],
@@ -1376,13 +1293,13 @@ try {
         assert.equal(url.searchParams.get('field'), 'output')
         json = { text: '完整合成输出', nextOffset: null }
       } else if (path.endsWith('/transcript')) {
-        const target = mode === 'local' ? null : path.split('/')[4]
-        const id = mode === 'local' ? path.split('/')[4] : path.split('/')[6]
+        const target = path.split('/')[4]
+        const id = path.split('/')[6]
         if (id.startsWith('created-')) {
           await route.fulfill({ json: { turns: [], nextCursor: null } })
           return
         }
-        const name = mode === 'local' ? (id === 'a' ? 'A' : 'B') : target === 'east' ? 'A' : 'B'
+        const name = target === 'east' ? 'A' : 'B'
         const earlier = url.searchParams.get('cursor') === 'older-messages'
         json = {
           turns: [
@@ -1420,7 +1337,7 @@ try {
     const menu = page.getByRole('dialog', { name: '会话管理', exact: true })
     const managementRow = (title, target = 'west') =>
       page
-        .locator(`.thread-entry[data-session-key^='["${mode === 'local' ? 'local' : target}",']`)
+        .locator(`.thread-entry[data-session-key^='["${target}",']`)
         .filter({ has: page.getByText(title, { exact: true }) })
     async function openFullManagement(title, target = 'west') {
       const thread = managementRow(title, target).locator('.thread-row')
@@ -1474,10 +1391,7 @@ try {
         }
       })
       assert.equal(layout.count, 2)
-      assert.deepEqual(
-        layout.names,
-        mode === 'central' ? ['设备', '状态', '目录', '标签'] : ['状态', '目录', '标签'],
-      )
+      assert.deepEqual(layout.names, ['设备', '状态', '目录', '标签'])
       assert.equal(layout.defaultValue, '全部')
       assert.ok(layout.row && layout.fits && layout.nonzero, JSON.stringify(layout))
       assert.equal(await page.locator('.group-toolbar .session-view-toggle').count(), 0)
@@ -1600,7 +1514,7 @@ try {
     assert.equal(await batchToggle.getAttribute('aria-pressed'), 'false')
     const sessionSort = page.getByLabel('会话排序', { exact: true })
     const initialSort = await sessionSort.inputValue()
-    if (mode === 'central') {
+    {
       await deviceFilter.selectOption('')
       const source = sessionRow('项目 A').locator('.thread-row')
       await sessionRow('项目 B').waitFor()
@@ -1706,14 +1620,10 @@ try {
     assert.equal(await rail.getByRole('button', { name: '界面设置', exact: true }).count(), 0)
     await accountMenu.click()
     await page.getByRole('menuitem', { name: '用户资料', exact: true }).click()
-    await profile.getByText(mode === 'central' ? '中心服务' : '本机直连', { exact: true }).waitFor()
+    await profile.getByText('中心服务', { exact: true }).waitFor()
     await profile.getByRole('button', { name: '修改密码', exact: true }).click()
     const changePassword = page.getByRole('dialog', { name: '修改密码', exact: true })
     await changePassword.getByRole('button', { name: '取消', exact: true }).click()
-    if (mode === 'local') {
-      await rail.getByRole('button', { name: '设备', exact: true }).click()
-      await page.getByRole('dialog', { name: '设备授权', exact: true }).getByTitle('关闭').click()
-    }
     assert.equal(await rail.getByRole('button', { name: '操作记录', exact: true }).count(), 0)
     await logoToggle.click()
     assert.equal(await logoToggle.getAttribute('aria-expanded'), 'false')
@@ -1754,6 +1664,7 @@ try {
     await appearance.getByLabel('待处理交互', { exact: true }).selectOption('true')
     await saveAppearance()
     await inlineRequest.waitFor({ state: 'detached' })
+    await initialBanner.getByRole('button', { name: '同意本次', exact: true }).waitFor()
     await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
     await editAppearance()
     await appearance.getByLabel('主题', { exact: true }).selectOption('light')
@@ -1909,10 +1820,7 @@ try {
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.getByRole('button', { name: '扫描会话', exact: true }).click()
     await page.getByText('扫描完成', { exact: true }).waitFor()
-    assert.deepEqual(
-      scanWrites.sort(),
-      mode === 'central' ? [api + '/targets/east/scan', api + '/targets/west/scan'] : [api + '/threads/scan'],
-    )
+    assert.deepEqual(scanWrites.sort(), [api + '/targets/east/scan', api + '/targets/west/scan'])
     await page.locator('.thread-row').filter({ hasText: '项目 A' }).click()
     await page.getByRole('heading', { name: '项目 A', exact: true }).waitFor()
     await page.evaluate(
@@ -1920,11 +1828,11 @@ try {
       {
         type: 'open-thread',
         threadId: b.id,
-        targetId: mode === 'central' ? 'west' : null,
+        targetId: 'west',
       },
     )
     await page.getByRole('heading', { name: '项目 B', exact: true }).waitFor()
-    if (mode === 'central') {
+    {
       await page.waitForFunction(
         () =>
           document.querySelector('select[aria-label="筛选类型"]').value === 'device' &&
@@ -1932,7 +1840,6 @@ try {
       )
       await deviceFilter.selectOption('')
     }
-
     assert.equal(
       await page.locator('.thread-row').first().locator('.session-title-text').innerText(),
       '项目 B',
@@ -1942,7 +1849,7 @@ try {
     await statusFilter.selectOption('all')
     await page.getByRole('button', { name: '目录列表', exact: true }).click()
     await page.locator('.folder-header').first().waitFor()
-    assert.equal(await page.locator('.folder-header').count(), mode === 'central' ? 2 : 1)
+    assert.equal(await page.locator('.folder-header').count(), 2)
     await page.locator('.folder-header button').first().click()
     await page.locator('.thread-row').filter({ hasText: '项目 B' }).waitFor({ state: 'detached' })
     await page.locator('.folder-header button').first().click()
@@ -1996,6 +1903,7 @@ try {
     await sessionRow('项目 B').waitFor()
     await page.waitForFunction(() => !history.state?.codexRcOpenSession)
     assert.equal(await page.locator('.workspace.mobile-chat').count(), 0)
+    await initialBanner.getByRole('button', { name: '同意本次', exact: true }).waitFor()
     await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
     await initialBanner.waitFor({ state: 'detached' })
     await accountMenu.click()
@@ -2014,7 +1922,7 @@ try {
     await page.locator('.folder-header').first().waitFor()
     await page.getByRole('button', { name: '全部会话', exact: true }).click()
     await page.setViewportSize({ width: 1280, height: 800 })
-    const aLimitPath = mode === 'local' ? api + '/account/limits' : api + '/targets/east/limits'
+    const aLimitPath = api + '/targets/east/limits'
     const priorLimitReads = reads.filter((path) => path === aLimitPath).length
     await page.locator('.thread-row').filter({ hasText: '项目 A' }).click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
@@ -2126,9 +2034,7 @@ try {
     await page.locator('.thread-row').filter({ hasText: '项目 B' }).click()
     await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
     assert.equal(await composer.inputValue(), '')
-    await status
-      .getByRole('button', { name: mode === 'central' ? /额度 30% · 60%/ : /额度 75% · 60%/ })
-      .waitFor()
+    await status.getByRole('button', { name: /额度 30% · 60%/ }).waitFor()
     assert.notEqual(await reset.getAttribute('title'), eastReset)
     await composer.fill('测试草稿 B')
     await page.locator('.thread-row').filter({ hasText: '项目 A' }).click()
@@ -2156,8 +2062,7 @@ try {
       .getByText(/项目 B/)
       .waitFor()
     assert.deepEqual(writes, [api + '/auth/login', api + '/auth/password'])
-    if (mode === 'local') assert.ok(!reads.some((path) => path.includes('/targets/')))
-    else {
+    {
       assert.ok(reads.includes('/api/v2/targets/east/threads/shared/transcript'))
       assert.ok(reads.includes('/api/v2/targets/west/threads/shared/transcript'))
       assert.ok(reads.includes('/api/v2/targets/west/pending'))
@@ -2186,11 +2091,11 @@ try {
     await promptDialog.getByRole('button', { name: '新账号收藏', exact: true }).waitFor()
     assert.ok(promptLibraries[0].items.includes('新账号收藏'))
     await promptDialog.getByRole('button', { name: '关闭常用提示词' }).click()
-    const target = mode === 'local' ? 'local' : 'east'
+    const target = 'east'
     await managePreference('项目 A', 'east', '置顶会话')
     await sessionRow('项目 A').getByTitle('已置顶').waitFor()
     assert.deepEqual(preferences[target].data.pins, [a.id])
-    if (mode === 'central') assert.deepEqual(preferences.west.data.pins, [])
+    assert.deepEqual(preferences.west.data.pins, [])
     await managePreference('项目 A', 'east', '编辑标签')
     await page.locator('.tag-editor-form input').first().fill('测试标签')
     await page.getByRole('button', { name: '保存', exact: true }).click()
@@ -2202,9 +2107,9 @@ try {
     await page.getByRole('button', { name: '常用提示词', exact: true }).click()
     await promptDialog.getByRole('button', { name: '新账号收藏', exact: true }).waitFor()
     await promptDialog.getByRole('button', { name: '关闭常用提示词' }).click()
+    await initialBanner.getByRole('button', { name: '同意本次', exact: true }).waitFor()
     await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
     await initialBanner.waitFor({ state: 'detached' })
-
     await page
       .locator('.thread-entry')
       .filter({ hasText: '项目 A' })
@@ -2236,8 +2141,7 @@ try {
     await page.getByRole('button', { name: '确认（0）' }).waitFor()
     assert.equal(preferences[target].data.tagAssignments[a2.id], undefined)
     await page.getByRole('button', { name: '关闭批量管理', exact: true }).click()
-    // Reorder in the default multi-device view, without requiring a device filter.
-    if (mode === 'central') await deviceFilter.selectOption('')
+    await deviceFilter.selectOption('')
     const dragHandle = sessionRow('项目 A').locator('.thread-row')
     assert.equal(await dragHandle.locator('.reorder-avatar').count(), 1)
     assert.equal(await page.locator('.session-drag-handle').count(), 0)
@@ -2262,6 +2166,7 @@ try {
     await page.getByRole('heading', { name: '辅助项目', exact: true }).waitFor()
     a.lastAgentVersion = 'f'.repeat(24)
     await page.reload()
+    await initialBanner.getByRole('button', { name: '同意本次', exact: true }).waitFor()
     await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
     await initialBanner.waitFor({ state: 'detached' })
     await sessionRow('项目 A').waitFor()
@@ -2276,7 +2181,7 @@ try {
       .getByRole('region', { name: '待处理交互列表' })
       .getByText(/项目 B/)
       .waitFor()
-    if (mode === 'central') {
+    {
       westUnavailable = true
       await statusFilter.selectOption('all')
       const refresh = page.waitForResponse(
@@ -2344,7 +2249,6 @@ try {
     )
     assert.equal(commandWrites.length, 4)
     assert.equal(await page.getByText('合成拒绝恢复草稿', { exact: true }).count(), 0)
-
     assert.equal(await page.locator('.composer .queue-button').count(), 0)
     await page.getByRole('button', { name: '当前会话更多操作', exact: true }).click()
     await menu.getByRole('button', { name: '快捷动作', exact: true }).click()
@@ -2398,7 +2302,7 @@ try {
     await unknownRecord.getByRole('button', { name: '已在原终端核对', exact: true }).click()
     await unknownRecord.getByText('结果未知 · 已人工核对', { exact: true }).waitFor()
     assert.equal(unknown.state, 'unknown')
-    if (mode === 'central') assert.equal(unknown.reviewed, true)
+    assert.equal(unknown.reviewed, true)
     assert.equal(commandWrites.length, sentCount)
     await records.getByRole('button', { name: '关闭操作记录', exact: true }).click()
     await page.getByRole('button', { name: '核对操作', exact: true }).waitFor({ state: 'detached' })
@@ -2432,8 +2336,7 @@ try {
     const beforeBurst = detailReads()
     // Simulate unrelated transcript revisions while the same request remains pending.
     for (let i = 0; i < 12; i++) {
-      if (mode === 'central') versions.west.revision++
-      else state.revision++
+      versions.west.revision++
       publish()
       await page.waitForTimeout(100)
     }
@@ -2457,7 +2360,7 @@ try {
     await banner.waitFor({ state: 'detached' })
     assert.equal(interactionWrites.length, 1)
     assert.equal(await activeEditor.inputValue(), '跨会话草稿')
-    if (mode === 'central') {
+    {
       updateAttention(true, 'reused-request')
       await accept.waitFor()
       const oldButton = await accept.elementHandle()
@@ -2523,7 +2426,6 @@ try {
     await sessionRow('项目 A').locator('.red-dot.big').waitFor()
     await page.getByRole('button', { name: '快捷处理 项目 A', exact: true }).click()
     assert.equal(await draft.inputValue(), '东区待处理草稿')
-
     incompletePending = true
     versions.east.revision++
     versions.west.revision++
@@ -2593,8 +2495,7 @@ try {
     assert.equal(settingsWrites.length, 2)
     assert.equal(settingsWrites[1].permissions, 'fixture-narrow')
     assert.equal(await activeEditor.inputValue(), '跨会话草稿')
-
-    if (mode === 'central') {
+    {
       westUnavailable = omitWestPage = false
       versions.west.revision++
       publish()
@@ -2605,11 +2506,11 @@ try {
     const createBlank = directoryDialog.getByRole('button', { name: '创建空白会话', exact: true })
     const directoryTarget = directoryDialog.getByLabel('新建会话运行环境')
     const chosenDirectory = directoryDialog.getByRole('radio', {
-      name: mode === 'local' ? /local-project/ : /west-page-two/,
+      name: /west-page-two/,
     })
     async function pickDirectory() {
       await createControl.click()
-      if (mode === 'central') {
+      {
         await directoryTarget.selectOption('west')
         await directoryDialog.getByRole('button', { name: '加载更多目录', exact: true }).click()
       }
@@ -2617,7 +2518,7 @@ try {
     }
     await pickDirectory()
     assert.equal(lifecycleWrites.length, 0)
-    if (mode === 'central') {
+    {
       await directoryTarget.selectOption('east')
       await directoryDialog.getByRole('radio', { name: /east-project/ }).waitFor()
       assert.equal(await chosenDirectory.count(), 0)
@@ -2636,7 +2537,6 @@ try {
     await directoryDialog.waitFor({ state: 'detached' })
     await page.getByRole('heading', { name: '空白会话 1', exact: true }).waitFor()
     assert.equal(lifecycleWrites.length, 1)
-
     loseCreation = true
     await pickDirectory()
     await createBlank.click()
@@ -2652,7 +2552,7 @@ try {
     await creationHistory.getByRole('button', { name: '关闭操作记录', exact: true }).click()
     await page.reload()
     await createControl.click()
-    if (mode === 'central') await directoryTarget.selectOption('west')
+    await directoryTarget.selectOption('west')
     await directoryDialog.getByText(unknownId, { exact: true }).waitFor()
     assert.equal(await createBlank.isEnabled(), false)
     const checkCreation = directoryDialog.getByRole('button', { name: '核对新建操作', exact: true })
@@ -2667,10 +2567,7 @@ try {
     await checkCreation.click()
     await page.getByRole('heading', { name: '空白会话 2', exact: true }).waitFor()
     assert.equal(lifecycleWrites.length, 2)
-
-    await page
-      .getByRole('button', { name: mode === 'local' ? '加载更多会话' : '加载更多会话 · west', exact: true })
-      .click()
+    await page.getByRole('button', { name: '加载更多会话 · west', exact: true }).click()
     await page.locator('.thread-entry .thread-row').filter({ hasText: '历史项目' }).click()
     const restore = page.getByRole('button', { name: '恢复会话', exact: true })
     await restore.waitFor()
@@ -2680,7 +2577,6 @@ try {
     await page.getByRole('heading', { name: '历史项目', exact: true }).waitFor()
     assert.equal(lifecycleWrites.length, 3)
     assert.ok(lifecycleWrites[2].path.endsWith('/older-id/resume'))
-
     await page.getByRole('button', { name: '详情', exact: true }).click()
     const details = page.getByRole('dialog', { name: '会话详情', exact: true })
     await details.getByText('合成任务目标', { exact: true }).waitFor()
@@ -2709,7 +2605,6 @@ try {
     await historyDialog.getByRole('button', { name: '定位已加载消息', exact: true }).click()
     await historyDialog.waitFor({ state: 'detached' })
     await page.getByRole('button', { name: '关闭消息查找', exact: true }).click()
-
     await managePreference('空白会话 1', 'west', '置顶会话')
     await sessionRow('空白会话 1').getByTitle('已置顶').waitFor()
     await page.setViewportSize({ width: 390, height: 760 })
@@ -2736,9 +2631,7 @@ try {
     await menu.getByText('已复制终端恢复命令', { exact: true }).waitFor()
     assert.equal(
       await page.evaluate(() => navigator.clipboard.readText()),
-      mode === 'local'
-        ? 'codex resume --remote unix:// created-1'
-        : "codex resume --remote 'unix:///fixture/runtime/remote socket.sock' created-1",
+      "codex resume --remote 'unix:///fixture/runtime/remote socket.sock' created-1",
     )
     if (engine !== 'chromium') await page.evaluate(() => delete navigator.clipboard)
     assert.equal(lifecycleWrites.length, 3)
@@ -2787,10 +2680,9 @@ try {
       lifecycleWrites.slice(3).map((item) => item.action),
       ['rename', 'archive', 'unarchive', 'delete'],
     )
-    assert.ok(!preferences[mode === 'local' ? 'local' : 'west'].data.pins.includes('created-1'))
+    assert.ok(!preferences['west'].data.pins.includes('created-1'))
     await page.setViewportSize({ width: 1280, height: 800 })
-
-    const fixtureTarget = mode === 'local' ? 'local' : 'west'
+    const fixtureTarget = 'west'
     const fixtures = [
       ['accepted', '批量成功'],
       ['rejected', '批量拒绝'],
@@ -2800,7 +2692,6 @@ try {
     for (const [id, title] of fixtures) {
       const thread = row('batch-' + id, title)
       created.push({ target: fixtureTarget, thread })
-      if (mode === 'local') state.threads.push(thread)
     }
     state.revision++
     versions.west.revision++
@@ -2812,15 +2703,14 @@ try {
     const resultRegion = page.getByRole('region', { name: '批量操作结果', exact: true })
     assert.equal(await page.locator('.thread-entry input:checked').count(), 0)
     for (const [, title] of fixtures) await page.getByLabel('选择会话 ' + title, { exact: true }).check()
-    if (mode === 'central')
-      assert.equal(await page.getByLabel('选择会话 项目 A', { exact: true }).isEnabled(), false)
+    assert.equal(await page.getByLabel('选择会话 项目 A', { exact: true }).isEnabled(), false)
     assert.equal(lifecycleWrites.length, 7)
     await page.getByRole('button', { name: '确认归档 4 项', exact: true }).click()
     await resultRegion.getByText(/批量成功 · 已确认/).waitFor()
     await resultRegion.getByText(/批量拒绝 · 已拒绝/).waitFor()
     await resultRegion.getByText(/批量未知 · 结果未知/).waitFor()
     await resultRegion.getByText(/批量跳过 · 已跳过/).waitFor()
-    assert.equal(lifecycleWrites.length, mode === 'central' ? 8 : 10)
+    assert.equal(lifecycleWrites.length, 8)
     assert.equal(await page.getByLabel('选择会话 批量未知', { exact: true }).isEnabled(), false)
     await statusFilter.selectOption('archived')
     assert.equal(await batchAction.inputValue(), 'unarchive')
@@ -2831,10 +2721,10 @@ try {
     await batchAction.selectOption('delete')
     await page.getByLabel('选择会话 批量成功', { exact: true }).check()
     const batchDelete = page.getByRole('button', { name: '确认永久删除 1 项', exact: true })
-    assert.equal(lifecycleWrites.length, mode === 'central' ? 9 : 11)
+    assert.equal(lifecycleWrites.length, 9)
     await batchDelete.click()
     await resultRegion.getByText(/批量成功 · 已确认/).waitFor()
-    assert.equal(lifecycleWrites.length, mode === 'central' ? 10 : 12)
+    assert.equal(lifecycleWrites.length, 10)
     const closeBatch = page.getByRole('button', { name: '关闭批量管理', exact: true })
     if (await closeBatch.count()) await closeBatch.click()
     await openFullManagement('批量未知')
@@ -2842,7 +2732,7 @@ try {
     const scopedRecords = page.getByRole('dialog', { name: '会话操作记录', exact: true })
     const unknownIdFromBatch = commandRecords.find((item) => item.threadId === 'batch-unknown').operationId
     await scopedRecords.locator('.operation-history-item').filter({ hasText: unknownIdFromBatch }).waitFor()
-    assert.equal(lifecycleWrites.length, mode === 'central' ? 10 : 12)
+    assert.equal(lifecycleWrites.length, 10)
     await scopedRecords.getByLabel('仅当前会话', { exact: true }).uncheck()
     const globalOperations = scopedRecords
     const batchUnknown = commandRecords.find((item) => item.threadId === 'batch-unknown')
@@ -2853,8 +2743,8 @@ try {
     page.once('dialog', (dialog) => dialog.accept())
     await pendingRecord.getByRole('button', { name: '已在原终端核对', exact: true }).click()
     await pendingRecord.getByText('结果未知 · 已人工核对', { exact: true }).waitFor()
-    assert.equal(lifecycleWrites.length, mode === 'central' ? 10 : 12)
-    if (mode === 'central') {
+    assert.equal(lifecycleWrites.length, 10)
+    {
       const legacy = {
         targetId: 'west',
         threadId: null,
@@ -3118,34 +3008,21 @@ try {
     assert.equal(queueWrites.length, 0)
     assert.ok(!reads.some((path) => /\/queue(?:\/[^/]+)?$/.test(path)))
     secondAccount = true
-    if (mode === 'local') {
-      state.epoch = 'other-local-epoch'
-      preferences.local = {
-        scope: 'c'.repeat(64),
-        revision: 0,
-        writable: true,
-        data: { pins: [], hidden: [], manualOrder: [], seen: {}, tags: [], tagAssignments: {} },
-      }
-    }
     await page.getByLabel('用户名', { exact: true }).fill('fixture')
     await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture')
     await page.getByRole('button', { name: '登录', exact: true }).click()
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
-    if (mode === 'central') {
+    {
       await page.getByText('尚未登记运行环境', { exact: true }).waitFor()
       assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
       await page.locator('.account-connection-dot[data-state="offline"]').waitFor()
       assert.equal(await page.locator('.thread-entry').count(), 0)
-    } else {
-      await page.getByRole('button', { name: '编辑标签 项目 A', exact: true }).waitFor()
-      assert.equal(await page.getByRole('img', { name: '测试标签' }).count(), 0)
-      assert.equal(await page.getByRole('button', { name: '取消置顶 项目 A', exact: true }).count(), 0)
     }
     await page.getByRole('button', { name: '常用提示词', exact: true }).click()
     await promptDialog.getByRole('button', { name: '另一账号收藏', exact: true }).waitFor()
     assert.equal(await promptDialog.getByRole('button', { name: '新账号收藏', exact: true }).count(), 0)
     await promptDialog.getByRole('button', { name: '关闭常用提示词' }).click()
-    if (mode === 'central') {
+    {
       const adminUsers = rail.getByRole('button', { name: '用户管理', exact: true })
       const adminPanel = page.getByRole('dialog', { name: '用户管理', exact: true })
       const settingsNav = rail.getByRole('button', { name: '系统设置', exact: true })
@@ -3396,14 +3273,9 @@ try {
       expireOnRead = api + '/admin/users'
       assert.equal(await devices.getByRole('tab', { name: '用户管理', exact: true }).count(), 0)
       await adminUsers.click()
-    } else {
-      assert.equal(await page.getByRole('button', { name: '连接管理', exact: true }).count(), 0)
-      assert.ok([...reads, ...writes].every((path) => !path.startsWith('/api/v2/')))
-      expireOnRead = api + '/devices'
-      await rail.getByRole('button', { name: '设备', exact: true }).click()
     }
     await page.getByRole('heading', { name: '登录工作台', exact: true }).waitFor()
-    if (mode === 'central') {
+    {
       assert.equal(await page.getByText('使用邀请或恢复码', { exact: true }).count(), 0)
       const publicRegistrationLink = page.getByRole('link', { name: '注册账号', exact: true })
       assert.equal(await publicRegistrationLink.getAttribute('href'), '/central/?register=1')

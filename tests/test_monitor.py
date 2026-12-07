@@ -81,7 +81,7 @@ class MonitorTests(unittest.TestCase):
 
     def test_ledger_aggregation_never_writes_and_excludes_reviewed(self):
         digest = hashlib.sha256(self.db.read_bytes()).digest()
-        result = monitor.unknown_operations(self.db, "central")
+        result = monitor.unknown_operations(self.db)
         self.assertEqual(result["count"], 2)
         self.assertGreaterEqual(result["oldestAgeSeconds"], 179)
         self.assertEqual(monitor.failed_targets(self.db), 1)
@@ -90,7 +90,7 @@ class MonitorTests(unittest.TestCase):
         alias = self.root / "alias"
         alias.symlink_to(self.db)
         with self.assertRaises(ValueError):
-            monitor.unknown_operations(alias, "central")
+            monitor.unknown_operations(alias)
 
     def test_event_progress_is_not_native_traffic(self):
         with patch.object(monitor.time, "monotonic", return_value=100) as clock:
@@ -115,8 +115,8 @@ class MonitorTests(unittest.TestCase):
             (old / name).touch(mode=0o600)
         (directory / f"central-{now}").mkdir(mode=0o700)
         (directory / f"central-{now + 10**12}").symlink_to(old, target_is_directory=True)
-        self.assertGreaterEqual(monitor.backup_age(directory, "central"), 86399)
-        self.assertIsNone(monitor.backup_age(directory, "combined"))
+        (directory / f"combined-{now}.rcb").touch(mode=0o600)
+        self.assertGreaterEqual(monitor.backup_age(directory), 86399)
 
     def test_alerts_distinguish_readiness_and_degraded_target(self):
         cfg = SimpleNamespace(database=self.db, tls_cert=self.root / "certificate", local_target=None)

@@ -64,11 +64,6 @@ def configure(db, clock, policy):
 _OPERATIONS = set(
     "resume message interrupt interaction create rename archive unarchive delete settings permissions queue_add queue_update queue_delete queue_reorder queue_start".split()
 )
-_LOCAL_OPERATIONS = (
-    _OPERATIONS
-    | {"answer", "operation"}
-    | {"queue." + verb for verb in ("add", "update", "delete", "reorder", "start")}
-)
 _ACTIONS = (
     _OPERATIONS
     | {"thread." + name for name in _OPERATIONS}
@@ -89,7 +84,7 @@ _OUTCOMES = set(
 
 
 def export_page(db, mode, *, after=0, limit=100, stream=None, last_event=None):
-    if mode not in {"central", "local"} or not 0 <= after <= 2**63 - 1 or not 1 <= limit <= 1000:
+    if mode != "central" or not 0 <= after <= 2**63 - 1 or not 1 <= limit <= 1000:
         raise ValueError("Invalid audit mode, event sequence or page size.")
     info = db.execute("SELECT * FROM audit_stream WHERE id=1").fetchone()
     if stream is not None and stream != info["stream"] or after > info["high"]:
@@ -103,22 +98,17 @@ def export_page(db, mode, *, after=0, limit=100, stream=None, last_event=None):
             gap = True
         elif anchor[0] != last_event:
             raise ValueError("Audit checkpoint changed after recovery.")
-    if mode == "central":
-        fields = "created_at AS at,user_id AS actor,device_id AS device,object_id AS object,operation_id AS operation"
-        unresolved = db.execute(
-            "SELECT COUNT(*) FROM central_operations WHERE state='unknown' AND reviewed_at IS NULL"
-        ).fetchone()[0]
-        operations_capacity = 10000
-        peak = db.execute(
-            "SELECT COALESCE(MAX(n),0) FROM (SELECT count(*) AS n FROM central_operations GROUP BY target_id)"
-        ).fetchone()[0]
-        shared = db.execute("SELECT COUNT(*) FROM native_interaction_claims").fetchone()[0]
-    else:
-        fields = "at,NULL AS actor,device,object,NULL AS operation"
-        unresolved = db.execute("SELECT COUNT(*) FROM operations WHERE state='unknown'").fetchone()[0]
-        operations_capacity = 20000
-        peak = db.execute("SELECT COUNT(*) FROM operations").fetchone()[0]
-        shared = 0
+    fields = (
+        "created_at AS at,user_id AS actor,device_id AS device,object_id AS object,operation_id AS operation"
+    )
+    unresolved = db.execute(
+        "SELECT COUNT(*) FROM central_operations WHERE state='unknown' AND reviewed_at IS NULL"
+    ).fetchone()[0]
+    operations_capacity = 10000
+    peak = db.execute(
+        "SELECT COALESCE(MAX(n),0) FROM (SELECT count(*) AS n FROM central_operations GROUP BY target_id)"
+    ).fetchone()[0]
+    shared = db.execute("SELECT COUNT(*) FROM native_interaction_claims").fetchone()[0]
     events = db.execute(
         "SELECT seq,event_key,action,outcome," + fields + " FROM audit WHERE seq>? ORDER BY seq LIMIT ?",
         (after, limit + 1),
@@ -132,13 +122,7 @@ def export_page(db, mode, *, after=0, limit=100, stream=None, last_event=None):
     items = []
     for row in events[:limit]:
         action = row["action"] if row["action"] in _ACTIONS else "other"
-        operation = (
-            row["object"]
-            if mode == "local"
-            and row["outcome"] in {"submitting", "awaiting_confirmation", "unknown", "confirmed", "rejected"}
-            and action in _LOCAL_OPERATIONS
-            else row["operation"]
-        )
+        operation = row["operation"]
         items.append(
             {
                 "sequence": row["seq"],
@@ -175,7 +159,7 @@ def export_page(db, mode, *, after=0, limit=100, stream=None, last_event=None):
 
 def audit_cli(argv):
     parser = argparse.ArgumentParser(prog="codex-rc export-audit")
-    parser.add_argument("--mode", choices=["local", "central"], required=True)
+    parser.add_argument("--mode", choices=["central"], default="central")
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--after", type=int, default=0)
     parser.add_argument("--limit", type=int, default=100)

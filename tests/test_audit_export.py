@@ -72,13 +72,10 @@ class AuditExportTests(unittest.TestCase):
                 run("--stream", "another", success=False)
                 self.assertEqual(path.stat().st_mtime_ns, before)
                 with sqlite3.connect(path) as db:
-                    clock = "at" if mode == "local" else "created_at"
+                    clock = "created_at"
                     audit.configure(db, clock, audit.AuditPolicy(1, 100))
                     db.execute(f"UPDATE audit SET {clock}=0")
-                    if mode == "central":
-                        query = "INSERT INTO audit(created_at,action,outcome) VALUES (?,'login','success')"
-                    else:
-                        query = "INSERT INTO audit(at,action,outcome) VALUES (?,'login','success')"
+                    query = "INSERT INTO audit(created_at,action,outcome) VALUES (?,'login','success')"
                     db.executemany(query, [(time(),)] * 105)
                 page = run()
                 self.assertTrue(page["retentionGap"])

@@ -2,26 +2,11 @@
 
 [项目首页](../README.md) · [快速开始](getting-started.md) · [运维手册](central-m7-operations.md)
 
-本页保留详细配置、迁移与回退参考，包括历史开发部署和旧版兼容方式。新装服务请优先按快速开始操作；历史端口、维护时间和服务名不是新部署的强制设置。涉及真实服务、数据库和公网映射的操作必须先核验授权、备份及回退方案。
+本页适用于当前 Central-only 服务。独立 Local 与 combined 已退役，旧版说明在 [Git 历史](https://github.com/wanguo99/codex-rc/blob/3de0629/docs/deployment-reference.md) 中查阅。实际配置以 [Central 模板](../examples/central.toml) 为准；不自动迁移旧服务或数据。
 
 ## 开发验证端口
 
-默认 Linux 开发验证监听地址为 local `127.0.0.1:6201`、central `127.0.0.1:6202`。FRP 公网映射分别使用 `6201`、`6202`；端口冲突时应明确报错，不自动切换端口。
-
-local 模式的受认证 TCP 部署可显式设置 `CODEX_RC_LAN_HOST=<本机可信局域网IPv4>`：同一个服务同时监听 `127.0.0.1:6201`（供 FRP 使用）和指定的局域网地址（访问 `https://<局域网IPv4>:6201`），不监听其他网卡或通配地址。只接受 RFC1918 私有 IPv4；局域网 HTTPS 来源自动精确加入白名单，既有公网来源和鉴权规则保持不变。必须使用包含该 IP SAN 的证书；任一监听失败均停止启动，不默默降级。SSH-only 私有 Unix 通道不启用此选项；central 使用独立端口配置相同的 HTTPS 双监听机制。
-
-旧双端口开发验证可使用共享 FRPC 用户服务 `frpc.service`。例如在 `~/.config/frp/conf.d/` 中添加 `codex-rc.toml`：
-
-```toml
-[[proxies]]
-name = "codex-rc-6201"
-type = "tcp"
-localIP = "127.0.0.1"
-localPort = 6201
-remotePort = 6201
-```
-
-central 对应独立的 `codex-rc-central.toml` 子配置：
+默认 HTTPS 监听 `127.0.0.1:6202`。可设置 `lan_host` 为明确的可信私有 IPv4，在同端口同时监听回环与该地址，证书必须包含该 IP SAN。端口占用时拒绝启动，不自动回退。部署已使用的自定义端口可保留。公网 FRP 示例：
 
 ```toml
 [[proxies]]
@@ -32,52 +17,7 @@ localPort = 6202
 remotePort = 6202
 ```
 
-2026-12-02 已完成 6201 临时 HTTP 探针验证，随后使用真正的 HTTPS Web 服务替换探针。开发机 FRPC 断线后恢复注册，公网 HTTPS 健康检查、登录和指定测试会话查询均通过。
-
-实际会话页面与控制接口必须启用认证，并通过可信私网或 HTTPS 访问。FRP 传输层 TLS 不等于浏览器端 HTTPS，不允许通过未加密的公网 HTTP 传输 Codex 会话和交互数据。
-
-需要在隔离环境验证自定义端口时，在相应的私有 TOML 中设置 `port`，并更新精确的 HTTPS `origins`。FRPC 的 `localIP` 使用回环地址，`localPort` 指向该 HTTPS 监听，`remotePort` 与外部访问入口对应。局域网继续使用 `lan_host`，证书覆盖实际 LAN 和公网主机名或 IP。原部署迁移时沿用相应的 `config_dir` 和账号数据，浏览器偏好按 Origin 隔离。
-
-使用独立配置文件时，可在项目检出目录之外保存 `.frpc.toml`，由 `auth.tokenSource.file.path` 引用私有 token 文件。使用支持文件 token 的 FRPC（v0.64.0 或更新版本），先运行 `frpc verify -c <私有配置路径>`，再通过现有用户服务加载。确认两种应用通过新端口提供受认证的 HTTPS 后验证 FRP 映射。 [FRP 文件认证说明](https://gofrp.org/en/docs/features/common/authentication/)
-
-### 旧 combined 部署与回退
-
-旧 combined 模式可在同一个 HTTPS 入口提供两种工作台。以下命令用于兼容与回退。升级到统一工作台时采用 [Central 本机运行环境迁移流程](central-local-target.md)。
-
-点击退出后，工作台立即清除当前视图。连接中断时显示“退出结果未确认”；恢复连接后会核对原设备。服务端已处理退出时回到登录页，原设备仍登录时可手动重试。若其他标签页已登录另一个设备，则提示身份已切换，需手动选择继续。v1/v2 退出接口均支持可选请求头 `X-RC-Device` 绑定原设备，后台在投递时复核该身份。
-
-以两个独立的私有 TOML 启动共享入口。两个配置使用相同的端口、可信 LAN 监听、HTTPS Origin、TLS 证书和密钥以及 HSTS 设置。各自的配置目录沿用各模式的账号和数据。共享端口上的 Local 使用 Web 账号或访问口令。SSH 私有通道仍可独立运行。
-
-```sh
-codex-rc serve --mode combined --config local.toml --central-config central.toml --check
-codex-rc serve --mode combined --config local.toml --central-config central.toml
-```
-
-需要共享登录时，为以上命令添加 `--local-owner-user-id "$central_account_id"`。使用拟授权账号的 `/api/v2/auth/session` 响应中的 `user.id`，并在服务启动配置中固定该 ID。Local 的账号管理权限只授予该 ID 对应的 Central 浏览器会话，仍遵守 Local 的会话允许列表与操作策略。Central 中的改密、退出和设备撤销会同步限制共享 Local 访问。未配置该参数的共享入口仍使用各自的登录。
-
-systemd 用户服务可将第二条命令用作启动入口。将同一份配置和数据库用于共享部署之前，先停止使用它的旧单模式 RC 服务。FRPC 将一条 TCP 映射指向共享 HTTPS 入口的回环端口。Central 的工作台和浏览器通知使用 `/central/`，Local 链接为 `/?mode=local`。从旧 Central 端口迁移后，如需浏览器推送，在新入口重新开启。当前发布、回退点及隔离候选构建见[阶段验证](frontend-unification-progress.md)。
-
-### 管理共享入口的发布
-
-新装共享入口可使用独立的 systemd 用户单元 `codex-rc-combined.service`。先按两种模式的步骤初始化私有配置、Web 账号和 TLS。在 `$XDG_CONFIG_HOME/codex-rc/combined.toml`（默认 `~/.config/codex-rc/combined.toml`）引用两个配置文件，设置为当前用户所有、权限 `0600`。相对路径基于这个文件的目录。用已核实的账号 UUID 替换示例最后一行的占位值；分开登录的部署可以省略这一行。
-
-```toml
-local = "shared-local.toml"
-central = "shared-central.toml"
-local_owner_user_id = "<已核实的 Central 账号 UUID>"
-```
-
-```sh
-codex-rc install --mode combined
-codex-rc start --mode combined
-codex-rc doctor --mode combined
-codex-rc update --mode combined
-codex-rc rollback --mode combined
-```
-
-更新前按两个配置中的数据目录分别备份。运行中的共享入口切换发布后检查 Local 与 Central 两个 readiness；失败时恢复之前的发布和回退指针，再检查服务。Local readiness 依赖已配置的 Codex Socket 可用。诊断只读检查绑定、TLS、Central 数据库、凭据库密钥和两个 HTTP 探针。
-
-已有自定义 combined 单元的首次升级沿用原单元及显式双配置启动参数。先确认所有使用这两份私有状态的旧 RC 实例和监听地址，构建候选并备份，再由原单元串行停止旧 RC、启动候选。不同端口上的旧版本可能仍在使用同一目录，升级前也需完成交接。升级后的三种启动模式在建库与操作恢复之前持有状态目录锁，HTTPS 先占用所有配置端口。隔离演练可运行 `scripts/verify-dual-mode.py --local-release . --central-release . --combined`，需使用已构建的工作树及项目 Python 环境。
+FRP 传输层 TLS 不等于浏览器端 HTTPS。配置精确 HTTPS Origin 和可信证书，在授权维护窗口使用 `frpc verify -c <私有配置路径>` 校验后才加载。真实配置、凭据和已运行服务不随源码清理而删除或替换。
 
 ### 只读盘点 Central Socket 归属
 
@@ -95,13 +35,11 @@ linux_user = "alice"
 paths = ["/fixture/alice/control.sock", "/fixture/alias/control.sock"]
 user_id = "00000000-0000-4000-8000-000000000001"
 workspace_id = "00000000-0000-4000-8000-000000000002"
-# combined 部署中，可声明与该环境对应的真实本机控制 Socket 路径。
-# local_socket = "/fixture/local/control.sock"
 ```
 
 同一主机可列出多个 Linux 用户的私有 Socket。每个主机和路径只能对应一份归属。已核准绑定可得到 `confirmed`、`conflict` 或 `unverified`；申请的地址、路径和所有者即使与清单吻合，仍保留待核准状态。命令在同一个 SQLite 只读快照中检查数据，无需 SSH 连接。
 
-**在已授权的部署上启用严格归属。** 核对盘点结果并备份后，在使用该私有库的 RC 服务停止期间，运行 `codex-rc activate-socket-owners --inventory owners.toml --known-hosts ssh_known_hosts`。命令将已核验主机与归属清单写入该 Central 库。CLI 和 Web 共用同一策略。现有冲突绑定会被撤销；未能匹配的旧绑定保留待核验，待批准申请保留。使用新版清单再次执行可更新策略。同一已核验环境的别名共享一份有效绑定，所有者再次使用原有环境即可。启用后 combined 还会在启动时检查 `local_socket`、当前 Linux 用户和固定的 Local 所有者 UUID。
+**在已授权的部署上启用严格归属。** 核对盘点结果并备份后，在使用该私有库的 RC 服务停止期间，运行 `codex-rc activate-socket-owners --inventory owners.toml --known-hosts ssh_known_hosts`。命令将已核验主机与归属清单写入该 Central 库。CLI 和 Web 共用同一策略。现有冲突绑定会被撤销；未能匹配的旧绑定保留待核验，待批准申请保留。使用新版清单再次执行可更新策略。同一已核验环境的别名共享一份有效绑定，所有者再次使用原有环境即可。
 
 启用严格归属后，目录会保留原所有者可见的待核验环境标签，并将其标记为不可管理。账户或连接变化会使旧目录游标失效。通知投递前复核授权、订阅设备及连接代次，较早连接的离线通知在新连接开始后失效。
 
@@ -109,7 +47,7 @@ Socket 策略需要部署者显式启用。v12 引入策略和认领表，v13 �
 
 Central 的操作历史按 Web 所有者、环境和 Codex 账户展示。同一 Codex 账户可在重连或更换已登录设备后查看记录。缺少稳定账户标识时仅展示当前连接的记录。旧库里的未知操作仍会阻止重复发送，原 Web 所有者可凭原操作 ID 在目标内核对状态。
 
-在已核验 Local 与 Central 指向同一 Socket 的组合部署中，两个入口在发送审批或问题答案之前共同认领原生项目。首次提交和断线后的未知结果均可按原操作 ID 核对。历史终端请求缺少可跨连接识别的项目 ID 时，需在原终端处理。独立运行的 Local 仍只使用本机数据库。
+Central 各浏览器客户端在发送审批或问题答案之前共同认领原生项目。首次提交和断线后的未知结果均可按原操作 ID 核对。历史终端请求缺少可跨连接识别的项目 ID 时，需在原终端处理。
 
 **开户。** 平台管理员可在「用户管理」选择普通用户或平台管理员，通过指定或随机初始密码创建账号。初始密码开户必须先改密。定向邀请的单次注册链接支持 5 分钟至 30 天的有效期（默认 24 小时，网页提供常用预设），展示服务端实际截止时间，可复制或分享。指定用户名的邀请预留该名称；留空生成独立的单次邀请，受邀者自行选取尚未使用且未被其他邀请预留的用户名。邀请和公开注册仅创建普通账号，由收件人自行设密，不能通过注册链接取得管理员角色。部署者可在 Central TOML 设置 `public_registration = true` 开放公开注册；默认关闭。启用后登录页提供「注册账号」链接，也可直接访问 `/central/?register=1`，不需要邀请码或管理员审批。自助注册成功后保存一次性恢复码。所有新账号具有个人空工作区，平台管理员也不隐含他人环境或会话访问权。
 
@@ -125,26 +63,17 @@ Central TOML 的 `initial_password_policy = "random"` 要求管理员开户时�
 
 离线平台管理员交接由部署者在 Central 数据目录所属 Linux 账号下进行。先备份，停止使用该库的 RC 服务，执行 `scripts/codex-rc transfer-platform-admin --from-user 原管理员 --to-user 接任用户`，再启动 RC。接任者须已设置自己的密码，双方设备会失效，工作区授权保持原归属。仅有一个管理员且无法登录时，可在独立交互终端执行 `scripts/codex-rc recover-platform-admin --new-user 新管理员`；使用一次性显示的初始密码登录并改密。应急账号有自己的空工作区。两个命令均支持通过 `CODEX_RC_CENTRAL_DIR` 指向已确认的私有数据目录，并要求实例锁。
 
-**组合部署备份与恢复。** 已配置 combined 服务可运行 `scripts/codex-rc backup --mode combined`。程序短暂同时保留两个 RC 库的写锁，检查在途操作后取得同一时间点的双库快照，释放写锁后整包加密、校验并发布一个 `.rcb` 文件。在途提交或等待原生确认时备份会停止，可在核对后重试。归档含两库、运行所需的私有凭据材料、TLS 和配置引用。实际 Codex 历史及会话文件由原运行环境管理。用 `--backup-dir` 指定私有归档目录，`--recovery-key` 指定存放在该目录以外的独立恢复密钥。默认恢复密钥为 Central 私有目录下的 `combined-recovery.key`，异地保存时应与归档分别保管。
-
-在部署账号的私有目录中执行下列操作。离机核验及暂存只需要归档和对应密钥。传入 `--compare-current` 时另会只读比对当前部署的撤权、未知操作及双入口提交记录。发现差异后须先对账，暂存不会覆盖它们。新目录保留原目标、所有者、提示词及未知操作，对原设备和浏览器会话执行撤销。配置引用保存在 `references/`，恢复后须核对目标归属、主机公钥、TLS、地址和恢复点以来的变更，再由部署者启用。已有 Central 私有目录快照仍用原 `--mode central` 命令恢复。
-
-```bash
-scripts/codex-rc verify-backup --mode combined --backup-dir "$ARCHIVE" --recovery-key "$RECOVERY_KEY"
-scripts/codex-rc stage-restore --mode combined --backup-dir "$ARCHIVE" --recovery-key "$RECOVERY_KEY" --restore-dir "$NEW_PRIVATE_DIR"
-```
-
-Central 和 combined 新暂存副本均处于隔离状态。先核对原授权来源，combined 使用部署者受信的最新组合配置；独立 Central 使用 `CODEX_RC_CENTRAL_DIR` 指定最新权威库（v18 或更高）。缺少该来源时，仅可查看副本的隔离状态。使用以下命令预览并逐项处理冲突。
+**Central 备份与恢复。** 在私有环境中使用独立恢复密钥与快照，详见 [运维手册](central-m7-operations.md#3-私有备份与恢复)。暂存副本保持隔离，使用当前权威 Central 私有目录对账：
 
 ```sh
+scripts/codex-rc backup --mode central
+scripts/codex-rc verify-backup --mode central --backup-dir "$ARCHIVE" --recovery-key "$RECOVERY_KEY"
+scripts/codex-rc stage-restore --mode central --backup-dir "$ARCHIVE" --recovery-key "$RECOVERY_KEY" --restore-dir "$NEW_PRIVATE_DIR"
 scripts/codex-rc reconcile-restore --restore-dir "$NEW_PRIVATE_DIR" --inspect
-scripts/codex-rc reconcile-restore --restore-dir "$NEW_PRIVATE_DIR" --current-profile "$TRUSTED_COMBINED_TOML"
+scripts/codex-rc reconcile-restore --restore-dir "$NEW_PRIVATE_DIR"
 ```
 
-在已授权的切换窗口内停止原 RC 和使用暂存库的 RC，保持权威库静止，复核配置后为第二条命令加上 `--apply`。独立 Central 省略 `--current-profile`。工具收回快照后撤销的目标和授权，保留账号离职状态及旧设备撤销。账号角色或密码、Socket 所有权策略、关键密钥版本或操作结果存在未解差异时，会返回脱敏的冲突类别并保持隔离。应从受信来源补齐最新备份或解决冲突后重试。成功对账只解除该副本的启动限制，服务切换仍由部署者执行。切换前若原服务重新开放过写入，须再次对账。
-
-
-报告给出快照时间、快照距今秒数、校验或暂存秒数。停机恢复时间还包括部署者对账和启用时间。可恢复的数据截至快照时刻，备份间隔与异地复制延迟需按业务可接受丢失窗口确定。
+最后一条命令默认只预览。核对权威 Central 数据目录（`CODEX_RC_CENTRAL_DIR`），仅在已授权的维护窗口、源库和暂存服务均停止写入时追加 `--apply`。有关键身份、权限或未知操作差异时保持隔离。真实服务切换须另行核对。
 
 **密钥轮换。** 部署账号运行 `scripts/codex-rc key-status --database /private/central/central.sqlite3` 可只读查看主密钥版本、待迁移条数、旧密钥解密期限和 Web 会话密钥版本。以下操作只应针对已备份的目标实例，在授权维护窗口停止使用该库的 RC 服务后执行。
 
@@ -155,25 +84,21 @@ scripts/codex-rc reconcile-restore --restore-dir "$NEW_PRIVATE_DIR" --current-pr
 | Web 会话摘要密钥 | `scripts/codex-rc rotate-web-sessions --database /private/central/central.sqlite3 --from-version 1`。在单事务中登记新密钥、撤销全部 Central 设备与会话、移除关联 Central 推送订阅并记录审计。共享登录需要重新认证、设备重新订阅。操作、Web 账户、环境、偏好和推送公钥保留。新的摘要密钥由部署根密钥认证加密，原 `session-key` 仍参与持久数据保护，应连同备份妥善保管。部署根密钥泄露时须另行处置所有受保护数据及备份。 |
 | 备份恢复密钥 | `backup-key` 用于解开备份的密钥封装。异地副本与其恢复密钥分开保管，退役旧恢复密钥前先核对所有仍在保留期的备份并演练恢复。 |
 
-**Local 后台推送资料。** 已启用推送的新安装在私有状态目录创建独立的 `local-push.key`。VAPID 私钥与每台设备的订阅、静音设置分别使用带认证的加密保存。恢复到新目录时应同时恢复该库和原推送密钥。
+**审计导出。** 部署账号可用 `scripts/codex-rc export-audit --mode central --database "$CODEX_RC_CENTRAL_DIR/central.sqlite3" --after 0 --limit 100` 读取一个事件页。命令以只读方式打开当前 Linux 用户的私有目录和库。Web 用户和平台管理员的会话权限不提供此导出权限。主体、设备和对象仅导出库内稳定的脱敏标识。
 
-旧安装已保存过推送订阅时，先备份私有目录，在维护窗口停止使用此库的 RC 实例，执行 `scripts/codex-rc migrate-local-push --database /private/state/remember-sessions.sqlite3`。命令获取实例锁，在库旁的 `push-migration-snapshots` 私有目录保存迁移前快照，核验 VAPID 与各设备订阅，再事务迁移。重复运行可复核密文并完成 WAL 截断。密钥缺失、内容损坏或部分迁移时先保全原件并从已核验备份恢复；应用的其余功能仍可用。原快照、旧备份及文件系统快照可能保留明文，仅由部署者在私有存储中按恢复期限保管，恢复演练完成后按既定留存策略清理。加密库回退须使用可读该格式的构建。该命令仅操作 RC 自身数据。
-
-**审计导出。** 部署账号可用 `scripts/codex-rc export-audit --mode central --database "$CODEX_RC_CENTRAL_DIR/central.sqlite3" --after 0 --limit 100` 读取一个事件页。Local 使用 `--mode local` 和自己的 `remember-sessions.sqlite3` 路径。命令以只读方式打开当前 Linux 用户的私有目录和库。Web 用户和平台管理员的会话权限不提供此导出权限。主体、设备和对象仅导出库内稳定的脱敏标识。
-
-消费端按 `stream` 和 `eventId` 去重，保存 `nextAfter` 及最后一个事件 ID。下次传入 `--stream`、`--after`、`--last-event` 校验检查点。出现 `retentionGap` 表示部分事件已超出保留范围，检查点冲突时需核对恢复点。每页的 `diagnostics` 列出审计容量、未核对数量和操作记录容量告警。Local 和 Central 均可在各自 TOML 中设置 `audit_retention_days`（默认 30）和 `audit_capacity`（默认 10000）。审计清理只作用于事件表，未知操作与跨模式的发送认领继续保留。Central 的操作记录面板支持按原操作 ID 核对。
+消费端按 `stream` 和 `eventId` 去重，保存 `nextAfter` 及最后一个事件 ID。下次传入 `--stream`、`--after`、`--last-event` 校验检查点。出现 `retentionGap` 表示部分事件已超出保留范围，检查点冲突时需核对恢复点。每页的 `diagnostics` 列出审计容量、未核对数量和操作记录容量告警。Central TOML 可设置 `audit_retention_days`（默认 30）和 `audit_capacity`（默认 10000）。审计清理只作用于事件表，未知操作与原生交互发送认领继续保留。Central 的操作记录面板支持按原操作 ID 核对。
 
 ## 中心模式（开发预览）
 
 个人工作区、手动添加 SSH 环境、连接验证与会话隔离的目标规格见[账户与运行环境设计](central-account-environments.md)。
 
-中心模式必须显式指定 `--mode central` 或使用包含 `mode = "central"` 的 TOML 配置文件；无参数旧入口仍是 local。配置文件、`CODEX_RC_MODE` 与命令行模式冲突时拒绝启动。中心模式使用当前非 root 服务账户的独立私有目录（默认 `~/.config/codex-rc/central`，可通过 `CODEX_RC_CENTRAL_DIR` 指定），从本机以交互方式初始化首个管理员：
+Central 是唯一模式，启动可省略 mode。配置文件、`CODEX_RC_MODE` 与命令行模式冲突时拒绝启动。中心模式使用当前非 root 服务账户的独立私有目录（默认 `~/.config/codex-rc/central`，可通过 `CODEX_RC_CENTRAL_DIR` 指定），从本机以交互方式初始化首个管理员：
 
 ```bash
 scripts/codex-rc init-central
 ```
 
-首次初始化默认用户名和初始密码均为 `admin`（交互提示直接回车），也可以指定自定义用户名和至少 12 字符的初始密码。中心会话摘要密钥与 local 口令独立。使用受信任 HTTPS 证书及私有密钥文件（`CODEX_RC_TLS_CERT`、`CODEX_RC_TLS_KEY`，缺省为中心目录中的 `tls.crt`、`tls.key`），配置 `CODEX_RC_ORIGINS` 后，可在独立部署环境运行 `PYTHONPATH=backend .venv/bin/python -m codex_rc --mode central`。中心模式不接受 local 的 `CODEX_RC_AUTH_MODE` 配置，不自动导入旧登录设备或原生 Codex 数据。默认监听 `127.0.0.1:6202`，与 local 6201 并行；也可通过 `CODEX_RC_PORT` 显式指定端口，使用 `CODEX_RC_CENTRAL_DIR` 指定专属配置目录。设置 `CODEX_RC_LAN_HOST` 为明确的私有 IPv4 地址可在相同 HTTPS 端口提供局域网访问，同时保留回环监听。TLS 证书必须包含该 IP 的 SAN；FRP 可独立映射中心回环，公网入口需配置对应 HTTPS Origin。
+首次初始化默认用户名和初始密码均为 `admin`（交互提示直接回车），也可以指定自定义用户名和至少 12 字符的初始密码。中心会话摘要密钥存放在私有目录。使用受信任 HTTPS 证书及私有密钥文件（`CODEX_RC_TLS_CERT`、`CODEX_RC_TLS_KEY`，缺省为中心目录中的 `tls.crt`、`tls.key`），配置 `CODEX_RC_ORIGINS` 后，可在独立部署环境运行 `PYTHONPATH=backend .venv/bin/python -m codex_rc --mode central`。中心模式不接受 local 的 `CODEX_RC_AUTH_MODE` 配置，不自动导入旧登录设备或原生 Codex 数据。默认监听 `127.0.0.1:6202`，；也可通过 `CODEX_RC_PORT` 显式指定端口，使用 `CODEX_RC_CENTRAL_DIR` 指定专属配置目录。设置 `CODEX_RC_LAN_HOST` 为明确的私有 IPv4 地址可在相同 HTTPS 端口提供局域网访问，同时保留回环监听。TLS 证书必须包含该 IP 的 SAN；FRP 可独立映射中心回环，公网入口需配置对应 HTTPS Origin。
 
 中心账户使用 Argon2id 密码哈希、HTTPS Cookie、登录限流和可撤销的浏览器设备。初始管理员和新建账号必须先修改密码，才可访问工作区及管理设备；已有账户升级时保留其密码。登录后的页头提供“修改密码”。默认 `admin/admin` 的首次设置仅允许直连指定的可信局域网 HTTPS 监听地址（纯回环部署则仅开放回环）。FRP 公网入口不接受默认凭据，密码更新后才能通过该入口登录。新用户完成密码设置后可以在“运行环境 → 添加运行环境”填写主机 IP、端口和 Linux 用户，默认生成 `user@hostname` 环境名称及 `/home/<Linux用户>/.codex/app-server-control/app-server-control.sock`，两项均可手动修改并恢复默认值。启用可信 SSH 主机表后，用户直接选择密码或上传 OpenSSH Ed25519 私钥（可选解密口令，受限 bcrypt 参数），点击“验证并连接”。Central 对精确 IP/端口和已核验主机公钥进行约束，使用用户自己的 SSH 凭据打开该 Linux 用户的固定 Codex 控制 Socket，只读验证目录后才把运行环境登记到当前 Web 用户的工作区，并保持此次 SSH 连接。无需目标服务器额外安装 RC Client；目标 Linux 用户须能通过 SSH 访问已有的共享 Codex 后台。不同 Web 用户不能共享同一控制 Socket。密码默认不保存；显式勾选“记住 SSH 密码”时，仅在 SSH 和 Codex 验证成功后由服务端 AES-GCM 加密保存，绑定所属 Web 用户、环境、固定主机、Socket 和凭据版本。下次手动连接可选择已保存密码，不再次输入；上传私钥和解密口令仍仅用于本次验证。可随时忘记保存的密码（不影响已建立的连接），移除/撤销环境时清除对应的凭据；密码不返回网页，不写入浏览器存储。需预先初始化私有 vault-key，仍遵循近期 Web 身份确认及连接限流。运行环境页提供连接状态卡片、分步 SSH 登记表和就地错误提示，连接成功后可直接进入会话页。敏感环境/账号操作需要最近 15 分钟内的 Web 身份验证：超时后弹出独立的 Web 密码确认窗口，不退出当前工作台，也不改变聊天布局；仅在服务明确返回尚未执行的身份确认拒绝且用户点击“验证并继续”后重新提交一次原操作。取消则不执行，未知结果或普通失败不自动重试。初始化阶段若收到正常的 Codex 账号更新通知，在同一授权连接内有界重新查询当前账号目录，持续变化时停止验证。未启用可信主机表时保留原来的待核准申请流程，提交申请本身不联系目标地址。
 
@@ -213,103 +138,16 @@ scripts/codex-rc revoke-target APPROVAL_ID
 
 ## 开发与运行
 
-需要 Python 3.11+、Node.js 20.19+/22.12+ 和现有 Codex CLI 共享后台。安装依赖并构建前端：
-
-```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-npm --prefix frontend ci
-npm --prefix frontend run build
-```
-
-初始化独立私有配置（不会覆盖已有证书或签名密钥），再设置 local 的 Web 用户名和密码：
-
-```bash
-.venv/bin/python scripts/init-dev-config.py --public-host <浏览器访问的IP或域名>
-scripts/codex-rc set-local-account
-```
-
-`set-local-account` 默认用户名和初始密码均为 `admin`。首次登录后必须设置至少 12 字符、不同于原密码及用户名的新密码，才可进入工作台。常规密码修改入口在“设备 → 修改密码”。local 与 central 均在修改成功后撤销此前全部浏览器登录，并重新签发当前浏览器凭证。密码以带随机盐的不可逆 Argon2id 哈希保存，不保存明文。默认凭据只可从实际直连的可信 LAN HTTPS 监听地址首次设置，纯回环且无外部 Origin 的部署可从回环设置；FRP 不支持使用默认密码首次登录。请立即完成首次设置，避免在不可信局域网暴露初始账号。
-
-首次初始化时可重复指定 `--public-host`，将公网域名/IP 和局域网 IP 一并纳入证书 SAN；已有证书不会被覆盖。对已有部署启用局域网时，应使用原信任链签发包含所有访问地址的新证书，或明确向客户端分发新信任证书；通过 `CODEX_RC_TLS_CERT`、`CODEX_RC_TLS_KEY` 选择新文件。
-
-内部随机会话签名密钥保存在 `~/.config/codex-rc/access-token`，用户账号及 Argon2id 密码哈希保存在私有 `local-account.json` 中。开发证书为同目录下的 `tls.crt`。请通过可信渠道获取并验证证书指纹或将证书导入受信任的客户端；正式部署应换成经过可信 CA 验证的证书。**开发证书为自签名，不应无条件忽略浏览器证书警告。**
-
-启动开发服务（将 `PUBLIC_HOST` 和 `TEST_THREAD` 替换为相应值）：
-
-```bash
-export CODEX_RC_ORIGINS="https://127.0.0.1:6201,https://localhost:6201,https://${PUBLIC_HOST}:6201"
-# 可选：在可信局域网中同时监听本机指定的私有 IPv4。
-# export CODEX_RC_LAN_HOST="${LAN_IP}"
-export CODEX_RC_THREAD_ALLOWLIST="${TEST_THREAD}"
-PYTHONPATH=backend .venv/bin/python -m codex_rc --mode local
-```
-
-访问 `https://<浏览器访问的IP或域名>:6201/`，使用 local Web 用户名与密码登录。配置文件存在时自动选择密码认证模式，旧版口令登录与一次性配对在此模式中禁用。登录有效期默认选中“记住登录 30 天”，在同一浏览器、同一 HTTPS 主机使用持久化安全 Cookie（局域网 IP 与公网 IP 各自登录一次）；刷新、关闭浏览器或重启代理不需要重新输入密码（首次密码设置完成后）。主动退出、密码轮换或过期会使凭证失效。浏览器不在 LocalStorage 中保存密码，服务端只在私有 `remember-sessions.sqlite3`（0600）中保存登录凭证摘要和过期时间。
-
-若要管理当前 Linux 用户的所有已加载独立会话，在明确授权后将 `CODEX_RC_THREAD_ALLOWLIST` 设为空。点击“扫描会话”会扫描共享 Daemon 的 `thread/loaded/list`（包含分页）并刷新统一元数据目录。已保存历史会加入主列表但保持未加载状态，绝不因为扫描自动订阅或恢复。子代理和附属线程不作为独立会话加入。测试允许列表仍然有效，扫描接口不能绕过它。代理不启动新的 Codex 后台，也不改变已加载会话的执行配置。
-
-主列表采用原生 Agents Overview 的同类索引查询：`GET /api/v1/threads?kind=catalog` 按官方目录时间分页（每页最多 100 个元数据，初次自动加载两页，更多显式加载），与实时活动快照按 Thread ID 合并；同 ID 的实时状态优先。状态下拉“未加载”（手机“历史”快捷入口）筛选未加载会话。搜索本地已读取目录并补充服务器标题或完整 UUID 查询，工作目录匹配基于已读取目录。每 60 秒或活动会话集合变化时刷新目录，支持按工作目录归组和不分组平铺，保留置顶、标签、输入时间排序以及手动排序。点击未加载行即可通过受账户/授权范围约束的 `thread/list` 成员核验和官方项目分页只读查看最近消息、加载更早历史及按需执行记录，不加入后台活动状态，也不触发恢复。点击“恢复会话”才会通过 `thread/resume` 唤醒原 Thread、进入同一聊天并启用输入；仅恢复不会自动执行 `turn/start`，不指定新模型、工作目录、沙箱或审批策略。已经加载的同一 ID 不重复创建会话。历史卡片、会话管理菜单和聊天顶部均可复制原始 ID。电脑和手机客户端的列表右侧 `···` 展开待办、置顶、隐藏、删除快捷操作；删除需权限及明确确认，不进入聊天即可操作。聊天页右上角的 `···` 打开完整管理菜单，保留复制 ID、复制终端恢复命令、标签、重命名、按状态恢复、归档、永久删除、快捷动作及会话详情等功能；手机使用底部浮窗。恢复命令只复制，不自动执行；central 使用当前授权目标的实际 Socket 路径，请在对应运行环境的终端中执行。终端可使用：
-
-列表时间使用 `ThreadSummary.lastMessageAt`（Unix 秒）。用户消息优先发送开始时间，Codex 回复优先完成时间、生成中使用已知开始时间。历史目录保持元数据查询；只有进入可视范围的未加载/归档会话才串行请求 `/api/v1/threads/{id}/message-time`（归档加 `archived=true`），仅返回时间，后端通过官方降序 item cursor 最多读取 3 页×20 项并忽略工具记录，不唤醒会话。原生协议未提供时间或有界读取无法找到聊天消息时显示 `—`，不以目录排序或工具活动时间冒充。
-
-```bash
-codex resume <会话ID>
-# 显式接入与 Codex RC 相同的共享后台
-codex resume --remote unix:// <会话ID>
-```
-
-恢复的是已保存的对话与运行配置，不保证重新启动已被取消的命令、已退出的工具进程或未保存的输入。归档会话不自动恢复；其他账户、未授权会话或由其他执行后台占用的会话不可强行接管。
-
-界面整理（标签、置顶、手动排序及已读标记）在可验证账户作用域及所有者权限下同步至 RC SQLite；旧浏览器偏好首次迁移时过滤未验证的会话 ID。设备主题、列表宽度、工具侧栏展开状态、折叠和状态栏布局独立保存在本机。账号作用域未知或代理受限时保守降级为本地偏好，不覆盖完整账户设置。不会写入 Codex 会话数据。目录折叠和标签只调整界面，不关闭或归档会话。会话列表参考 CLI Agents Overview 的 Directory 模式，按照会话的完整 cwd 自动归组；最近/最早输入排序同时控制目录和目录内会话：目录按各组最新/最早已知输入时间排序，有待交互的目录优先，同时间按目录名及完整路径稳定排序；目录筛选项仍按目录名自然升序。手动切换时间排序或恢复自动排序后，会话列表回到顶部，不改变当前聊天会话。目录标题及筛选项显示完整路径，长目录标题在窄屏换行；缺失目录单独归组，按目录名称排序时置底。移除自定义分组、创建/编辑/删除、移动与批量移动入口，旧分组数据不再影响归组，仅保留旧 API 兼容记录；有权限时，点击搜索按钮左侧「＋」打开新建会话选择器。保留按需展开的会话搜索框及筛选类型和值两个下拉框（状态、工作目录、标签，Central 另有设备），搜索与筛选共享对齐边距；细分割线下方提供批量管理、统一排序下拉菜单和目录折叠按钮，目录显示切换已放入底部三栏。显示方式和所选排序规则保存在本机并在刷新后恢复。目录视图默认按目录名称，平铺默认按最近输入；切换视图时保留非默认排序。删除重复状态标签按钮；一次选择一个筛选类型，切换类型自动清除旧条件，搜索也可匹配工作目录、标题及摘要。活动列表各目录内（或筛选后的平铺列表）优先显示待交互会话，再尊重手动置顶，其他会话默认按最后一次用户输入时间倒序，可切换为最早输入优先，未知时间始终置底，并以 ID 稳定打破同时间并列；默认输入时间排序下，未读和 Codex 输出、任务结束、用量刷新均不改变排序。另可显式选择最近/最早消息（仅使用已有真实消息时间，未知置底，不为排序读取完整历史）、标题升降序、目录名或手动排序；目录视图采用组内最早/最新时间或相应方向的标题作为目录排序依据。全部状态且无搜索时，可拖动会话行（电脑全行、手机头像，或聚焦行后使用上下方向键）在同目录（目录模式）或全列表（不分组模式）、同置顶层级的非待交互会话之间手动排列；Central 的排序按授权设备、连接及置顶层级独立保存，不改变其他设备顺序；手动排序使用共享组织偏好（受限范围降级本机），不会改变待交互优先级或实际工作目录。新发现的会话按输入时间排在手动项之后；点击“恢复自动排序”回到默认规则。行尾时间显示最近用户输入；活动会话历史时间不完整时使用已知用户消息所在轮次的开始时间，无法确定则不显示；未加载会话可显示目录时间。全部状态/全部目录且无搜索时默认不分组平铺，“按目录”位于其后作为可选显示方式；筛选结果保持平铺。旧版本自动保存的目录布局在升级时一次性迁移为平铺，之后的显式切换正常记住。切换不清除目录折叠偏好，不受折叠状态影响。未加载/归档筛选作用于已读取的目录页，更多结果可继续加载。未加载会话在没有已知用户输入时间时使用官方 recencyAt 目录排序时间，不把 Codex 执行更新时间作为活动会话排序依据。目录折叠保留会话数与待交互红点，可一键全部展开/折叠。折叠偏好使用本机目录标识散列保存，不将原工作目录路径写入浏览器偏好。聊天内容和未发送草稿不写入浏览器持久存储。点击发送或补充指令后立即在对话区显示带时间的本地消息并清空本会话输入框，异步发送无成功提示；优先以官方 userMessage.clientId 对应的 clientUserMessageId 合并服务端回显；对于缺失标识的旧记录，仅在操作确认成功后，用新增的同轮同文用户项目撤销本地临时气泡，不删除任何正式记录。已确认但长期未同步的临时气泡不永久滞留。失败或结果未知保留提醒及幂等操作保护，不自动重试。
-
-| 环境变量 | 用途 |
-| --- | --- |
-| `CODEX_RC_THREAD_ALLOWLIST` | 逗号分隔的可访问会话 ID；联调限定测试会话，明确授权后可设为空以扫描当前用户的全部已加载独立会话 |
-| `CODEX_RC_ORIGINS` | 精确允许的 HTTPS 浏览器来源，逗号分隔 |
-| `CODEX_RC_CONFIG_DIR` | 私有配置目录，默认 `~/.config/codex-rc` |
-| `CODEX_RC_TOKEN_FILE` | 内部会话摘要密钥文件（0600）；仅在显式旧版 token 模式中用作访问口令 |
-| `CODEX_RC_ACCOUNT_FILE` | local 用户名和密码哈希私有文件，默认配置目录中的 `local-account.json` |
-| `CODEX_RC_AUTH_MODE` | `password`：Web 账号密码（存在账号文件时自动启用）；`ssh`：仅 SSH 私有 Unix 通道；`token`：兼容旧版部署 |
-| `CODEX_RC_SSH_WEB_SOCKET` | SSH-only 模式的绝对私有 Web Socket 路径，默认配置目录的 `web-6201.sock` |
-| `CODEX_RC_TLS_CERT`、`CODEX_RC_TLS_KEY` | TLS 证书及私钥文件 |
-| `CODEX_RC_SOCKET` | 共享后台 Unix Socket；默认根据 `CODEX_HOME` 查找 |
-| `CODEX_RC_PORT` | 服务监听端口，local 默认 6201，central 默认 6202 |
-| `CODEX_RC_LAN_HOST` | local 受认证 TCP 模式额外监听的本机私有 IPv4，默认不启用；保留 FRP 本机回环端口 |
-| `CODEX_RC_HSTS_SECONDS` | 默认为 0（开发证书不强制 HSTS）；正式可信 HTTPS 域名部署并确认信任链后按需设置，例如 `31536000` |
+完整安装与 Linux / Windows 接入步骤参见 [快速开始](getting-started.md)。本机可选显式授权的 [Central 本机环境](central-local-target.md)，不需要单独的服务。
 
 ## TOML 启动配置
 
-可像 FRP 一样通过 `-c`（`--config`）指定一份 TOML 配置文件。Local 和 Central 各自使用独立配置；文件中的 `mode` 必填，不再需要额外传入 `--mode`：
-
 ```bash
-# 复制模板到用户私有配置目录，然后取消 mode 注释，并按需启用其他配置项
-cp examples/local.toml ~/.config/codex-rc/local.toml
-cp examples/central.toml ~/.config/codex-rc/central.toml
-# 校验配置及证书/私钥是否能正常加载和匹配，不启动服务
-scripts/codex-rc -c ~/.config/codex-rc/local.toml --check
-scripts/codex-rc -c ~/.config/codex-rc/central.toml --check
-# 前台启动（已安装时可直接使用 codex-rc）
-scripts/codex-rc -c ~/.config/codex-rc/local.toml
-scripts/codex-rc -c ~/.config/codex-rc/central.toml
+scripts/codex-rc -c /private/central.toml --check
+scripts/codex-rc -c /private/central.toml
 ```
 
-完整模板：[local.toml](https://github.com/wanguo99/codex-rc/blob/e8a64f1/examples/local.toml)、[central.toml](../examples/central.toml)。模板按用途分段，所有字段均默认注释，并提供默认值及中文说明；复制后首先取消必填的 `mode` 注释，其余字段按需启用。最小配置如下（使用现有私有配置与证书）：
-
-```toml
-mode = "local" # 或 "central"
-# 省略 port 和 origins 时使用相应模式的默认端口及 HTTPS Origin。
-# config_dir = "~/.config/codex-rc"
-```
-
-- 通用字段：`mode`、`port`、`config_dir`（对应各自的私有目录）、`origins`（字符串数组）、`lan_host`、`tls_cert`、`tls_key`、`hsts_seconds`、`push_contact`。
-- Central 专属：`ssh_known_hosts`（自助登记的可信主机公钥文件）。
-- Local 专属：`codex_home`、`socket`、`token_file`、`account_file`、`auth_mode`、`ssh_web_socket`、`thread_allowlist`、`workspaces`（后两项为字符串数组）。
-- 普通配置的优先级为**显式环境变量 > TOML > 内置默认值**；模式必须一致，不采用覆盖规则。未知字段、模式不适用字段、格式错误及无效类型均拒绝启动。路径支持 `~`，文件中的相对路径以 TOML 文件所在目录为基准，不展开 shell 变量。
-- TOML 仅接受凭据文件路径，不接受密码、令牌或私钥内容。继续使用现有独立私有账号及会话密钥；不改变 HTTPS、会话授权及认证约束。模板不能代替首次初始化。自定义私有目录时，初始化账户仍需使用相应的 `CODEX_RC_CONFIG_DIR` 或 `CODEX_RC_CENTRAL_DIR`。
-- `python -m codex_rc -c 文件`、`codex-rc serve -c 文件` 与 `codex-rc -c 文件` 等价。`--check` 验证启动配置与 TLS 文件，不连接 Codex、初始化数据库或监听端口。已有启动参数及环境变量方式保持兼容。
-- 自定义 systemd 用户服务可在 `ExecStart` 中直接使用绝对路径 `/path/to/codex-rc -c /path/to/local.toml`；修改配置后重启对应 RC 服务即可生效。现有安装/更新/备份等管理命令仍使用原环境变量配置体系，不将 `-c` 悄悄应用到不相关的已注册服务。已有服务不会被自动迁移，避免变更端口、凭据和数据目录。
-
-## SSH 私网连接
-
-支持显式 `CODEX_RC_AUTH_MODE=ssh` 的 SSH-only 模式：SSH 通过服务器原有密码或密钥策略认证，随后经同 UID 的私有 Unix Web Socket 直接打开 HTTPS 页面，不需要网页口令、一次性挑战或配对码，不上传私钥。该模式不监听服务器 TCP 6201，核验 Linux 内核 peer UID 与 Codex Socket 所有权；旧认证 API 及旧 Cookie 在此模式不可用。详见 [SSH-only 认证与访问](ssh-access.md)。既有 `token` 部署保留原有安全认证，不会在升级时自动切换或开放未认证的公网入口。
+- 完整配置见 [examples/central.toml](../examples/central.toml)，默认端口 6202；mode 可省略或设置为 central。
+- 显式环境变量优先于 TOML，后者优先于默认值；未知字段与旧模式拒绝启动。相对路径基于 TOML 所在目录。
+- TOML 不包含明文密码、令牌或私钥内容。首次初始化使用相应的 `CODEX_RC_CENTRAL_DIR`。
+- `--check` 检查配置与 TLS，不连接目标、不启动服务。已有 Central 发布及配置不需要改变端口，启动、更新和回退使用同一个私有配置。

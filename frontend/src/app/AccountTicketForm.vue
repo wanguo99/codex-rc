@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { request } from '../api'
-import { copyText } from '../markdown'
+import { copyText } from '../clipboard'
 import type { components } from '../generated-central-api'
 import RecoveryQuestionFields from './RecoveryQuestionFields.vue'
 import {

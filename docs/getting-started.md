@@ -36,7 +36,7 @@ cp -n examples/central.toml "$CODEX_RC_CENTRAL_DIR/central.toml"
 
 初始化会提示设置 Web 管理员和初始密码。凭据库用于保护目标 SSH 密码和专用凭据。默认配置目录须由服务账号所有、权限为 0700。
 
-打开 `$CODEX_RC_CENTRAL_DIR/central.toml`，取消 `mode = "central"` 的注释，其他配置按实际需求启用；模板中相对路径以该配置文件所在目录为基准。
+打开 `$CODEX_RC_CENTRAL_DIR/central.toml`，按实际需求启用配置项（mode 可省略）；模板中相对路径以该配置文件所在目录为基准。
 
 ```bash
 scripts/codex-rc -c "$CODEX_RC_CENTRAL_DIR/central.toml" --check

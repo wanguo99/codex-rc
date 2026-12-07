@@ -80,7 +80,7 @@ ssh -T windows-user@windows-host 'cmd.exe /d /c codex app-server daemon version'
 
 若网页显示「额度 —」，可在 Windows 本机用后台所属账号和 Node.js 22 或更新版本运行 `node scripts/codex-daemon-limits-check.cjs`。脚本只输出共享后台的认证状态、错误分类和可读取的额度窗口数量。当结果为 `account-auth-required` 且 `requiresOpenaiAuth` 为 `true` 时，可用上述登录脚本给共享后台完成授权。后台账户变更后，Central 作废旧连接代次。到「连接管理」重新连接该 SSH 环境，选择「查看会话」，再打开会话查看目录和额度。登录和重连期间可保持共享 Codex Daemon 运行。
 
-旧 Local 和 combined 配置继续用于迁移期兼容与回退。它们共用页面布局、会话行、列表工具、聊天页头和管理菜单，以及输入、消息与人工交互组件。旧 Local 保留本机直连、Token 和 SSH 认证能力。
+当前版本仅提供 Central 工作台，本机目标与远程目标共用会话列表、聊天、管理菜单和人工交互组件。旧独立模式不再提供运行入口。
 
 设计、逐阶段验收及回退记录见 [前端统一架构实施计划](frontend-unification-plan.md) 和 [阶段验证](frontend-unification-progress.md)。正式发布按最终候选单独验收。
 

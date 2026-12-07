@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import TableReader from './TableReader.vue'
-import { copyText, renderMarkdown } from './markdown'
+import { copyText } from './clipboard'
+import { renderMarkdown } from './markdown'
 const props = defineProps<{ text: string }>()
 const html = computed(() => renderMarkdown(props.text))
 const reader = ref<{ rows: string[][]; header: boolean; truncated: boolean } | null>(null)

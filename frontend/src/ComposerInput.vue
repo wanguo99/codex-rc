@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { copyText } from './markdown'
+import { copyText } from './clipboard'
 import { INPUT_HISTORY_LIMIT, mergeInputHistory } from './composerHistory'
 import type { PromptLibrary } from './promptLibrary'
 import { pastedImages, readComposerClipboard } from './composerImages'

@@ -13,7 +13,7 @@ import { useLogout } from '../useLogout'
 import PasswordChangeForm from '../PasswordChangeForm.vue'
 import AccountMenu from '../AccountMenu.vue'
 import AccountProfile from '../AccountProfile.vue'
-import SessionWorkspace from '../workspace/SessionWorkspace.vue'
+import type WorkspaceComponent from '../workspace/SessionWorkspace.vue'
 import { clearOpenSession } from '../workspace/openSessionHistory'
 import { usePromptLibrary } from '../promptLibrary'
 import { useDialogFocus } from '../dialogFocus'
@@ -21,7 +21,7 @@ import type { CentralPanel } from './CentralTools.vue'
 import { AUTH_EXPIRED, resetReadConnection } from '../api'
 import { isolatedAccountTab } from '../tabSessions'
 
-// The Local entry is separate; this shell is exclusively the Central workspace.
+// The shell is exclusively the Central workspace.
 const adapter: WorkspaceAdapter = new CentralAdapter()
 const auth = ref<AuthState | null>(null)
 const busy = ref(false)
@@ -35,9 +35,10 @@ const ticketAccepted = ref(false)
 const accountPanel = ref<'profile' | 'password' | 'recovery' | null>(null)
 const centralPanel = ref<CentralPanel | 'support' | null>(null)
 const centralToolsLocked = ref(false)
+const SessionWorkspace = defineAsyncComponent(() => import('../workspace/SessionWorkspace.vue'))
 const CentralTools = defineAsyncComponent(() => import('./CentralTools.vue'))
 const SupportTickets = defineAsyncComponent(() => import('./SupportTickets.vue'))
-const workspace = ref<InstanceType<typeof SessionWorkspace> | null>(null)
+const workspace = ref<InstanceType<typeof WorkspaceComponent> | null>(null)
 const notification = ref<SessionLink | null>(null)
 const { dialog: passwordDialog, trap: trapPassword } = useDialogFocus()
 const { dialog: recoveryDialog, trap: trapRecovery } = useDialogFocus()

@@ -81,6 +81,28 @@ class PrivateBackupTests(unittest.TestCase):
         with self.repo.db() as db:
             self.assertIsNotNone(db.execute("SELECT * FROM account_recovery").fetchone())
 
+    def test_restore_reconciles_against_current_authority_without_reenabling_users(self):
+        from codex_rc.recovery import inspect_restore, reconcile
+
+        with self.repo.db(write=True) as db:
+            self.repo.upgrade(db, SCHEMA_VERSION)
+        user = self.repo.create_user("fixture-member", "synthetic-hash")
+        snapshot = backup_central(self.root)
+        recovered = self.root / "staged-reconciliation"
+        stage_restore(snapshot, recovered, self.root / "backup-key")
+        self.repo.set_enabled(user["id"], False)
+        self.assertEqual(inspect_restore(recovered)["authorization"], "isolated")
+        preview = reconcile(recovered, self.root / "central.sqlite3")
+        self.assertEqual(preview["conflicts"], [])
+        self.assertEqual(preview["changes"]["disabledUsers"], 1)
+        self.assertEqual(inspect_restore(recovered)["authorization"], "isolated")
+        result = reconcile(recovered, self.root / "central.sqlite3", apply=True)
+        self.assertEqual(result["authorization"], "released")
+        with CentralRepository(recovered / "central.sqlite3").db() as db:
+            self.assertFalse(db.execute("SELECT enabled FROM users WHERE id=?", (user["id"],)).fetchone()[0])
+        with self.repo.db() as db:
+            self.assertFalse(db.execute("SELECT enabled FROM users WHERE id=?", (user["id"],)).fetchone()[0])
+
     def test_missing_tampered_and_nonprivate_keys_fail_closed(self):
         snapshot = backup_central(self.root)
         key = self.root / "backup-key"

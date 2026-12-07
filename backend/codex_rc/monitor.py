@@ -75,25 +75,20 @@ async def observe_runtime(database, mode, collect):
         await asyncio.sleep(INTERVAL)
 
 
-def unknown_operations(database, mode):
+def unknown_operations(database):
     private_file(database)
     with closing(sqlite3.connect(database.absolute().as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
         db.execute("PRAGMA query_only=ON")
-        if mode == "central":
-            count, oldest = db.execute(
-                "SELECT COUNT(*), MIN(updated_at) FROM central_operations WHERE state='unknown' AND reviewed_at IS NULL"
+        count, oldest = db.execute(
+            "SELECT COUNT(*), MIN(updated_at) FROM central_operations WHERE state='unknown' AND reviewed_at IS NULL"
+        ).fetchone()
+        # Older compatible databases may not yet have the legacy ledger.
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='local_legacy_operations'").fetchone():
+            extra, stamp = db.execute(
+                "SELECT COUNT(*), MIN(updated) FROM local_legacy_operations WHERE unresolved=1 AND reviewed_at IS NULL"
             ).fetchone()
-            # Older compatible databases may not yet have the legacy ledger.
-            if db.execute("SELECT 1 FROM sqlite_master WHERE name='local_legacy_operations'").fetchone():
-                extra, stamp = db.execute(
-                    "SELECT COUNT(*), MIN(updated) FROM local_legacy_operations WHERE unresolved=1 AND reviewed_at IS NULL"
-                ).fetchone()
-                count += extra
-                oldest = min((v for v in (oldest, stamp) if v is not None), default=None)
-        else:
-            count, oldest = db.execute(
-                "SELECT COUNT(*), MIN(updated) FROM operations WHERE state='unknown'"
-            ).fetchone()
+            count += extra
+            oldest = min((v for v in (oldest, stamp) if v is not None), default=None)
     return {"count": count, "oldestAgeSeconds": max(0, int(time.time() - oldest)) if oldest else None}
 
 
@@ -122,28 +117,20 @@ def certificate_seconds(path):
     ), certificate.not_valid_before_utc.timestamp() <= now
 
 
-def backup_age(directory, mode):
+def backup_age(directory):
     """Freshness of published artifacts, NOT proof of recoverability."""
     if not directory.exists():
         return None
     validate_private_dir(directory)
     newest = None
-    patterns = {
-        "central": r"central-(\d{16,20})",
-        "local": r"state-(\d{16,20})\.sqlite3",
-        "combined": r"combined-(\d{16,20})\.rcb",
-    }
     for item in directory.iterdir():
-        match = re.fullmatch(patterns[mode], item.name)
+        match = re.fullmatch(r"central-(\d{16,20})", item.name)
         if not match:
             continue
         try:
-            if mode == "central":
-                validate_private_dir(item)
-                for filename in ("manifest.json", "central.sqlite3", "key-envelope"):
-                    private_file(item / filename)
-            else:
-                private_file(item)
+            validate_private_dir(item)
+            for filename in ("manifest.json", "central.sqlite3", "key-envelope"):
+                private_file(item / filename)
             stamp = int(match[1]) / 1e9
             if stamp <= time.time() + 60:
                 newest = max(newest or 0, stamp)
@@ -194,10 +181,10 @@ def runtime_status(database, mode, owner):
     return {"ageSeconds": int(age), **result}
 
 
-def report(config, mode, *, backup_dir=None, backup_hours=24, cert_days=30, combined=False):
+def report(config, mode, *, backup_dir=None, backup_hours=24, cert_days=30):
     from .cli import probe
 
-    database = config.database if mode == "central" else config.session_db
+    database = config.database
     alerts = []
     data = {"mode": mode, "alerts": alerts}
 
@@ -219,7 +206,7 @@ def report(config, mode, *, backup_dir=None, backup_hours=24, cert_days=30, comb
     data["instanceLock"] = "held" if owner else "not_observed"
     if bool(owner) != data["live"]:
         alerts.append("instance_lock_mismatch")
-    if mode == "central" and config.local_target and config.local_target.legacy_db:
+    if config.local_target and config.local_target.legacy_db:
         legacy_owner = check("legacy_lock", lambda: lock_owner(config.local_target.legacy_db.parent))
         if owner != legacy_owner or not legacy_owner:
             alerts.append("legacy_lock_mismatch")
@@ -229,20 +216,18 @@ def report(config, mode, *, backup_dir=None, backup_hours=24, cert_days=30, comb
             alerts.append("target_degraded")
         if runtime.get("stalledFeeds") or runtime["stalledStreams"]:
             alerts.append("event_delivery_stalled")
-    if mode == "central":
-        data["failedTargets"] = check("target_failures", lambda: failed_targets(database))
-        if data["failedTargets"]:
-            alerts.append("target_connection_failed")
-    data["unknownOperations"] = check("operations", lambda: unknown_operations(database, mode))
+    data["failedTargets"] = check("target_failures", lambda: failed_targets(database))
+    if data["failedTargets"]:
+        alerts.append("target_connection_failed")
+    data["unknownOperations"] = check("operations", lambda: unknown_operations(database))
     if data["unknownOperations"] and data["unknownOperations"]["count"]:
         alerts.append("unknown_operations_pending")
     cert = check("certificate", lambda: certificate_seconds(config.tls_cert))
     data["certificateRemainingSeconds"] = cert[0] if cert else None
     if cert and (not cert[1] or cert[0] < cert_days * 86400):
         alerts.append("certificate_expiring_or_invalid")
-    kind = "combined" if combined else mode
-    directory = backup_dir or database.parent / ("combined-backups" if combined else "backups")
-    data["backupAgeSeconds"] = check("backup", lambda: backup_age(directory, kind))
+    directory = backup_dir or database.parent / "backups"
+    data["backupAgeSeconds"] = check("backup", lambda: backup_age(directory))
     if data["backupAgeSeconds"] is None or data["backupAgeSeconds"] > backup_hours * 3600:
         alerts.append("backup_missing_or_stale")
     return data

@@ -56,42 +56,18 @@ def rows(db, sql, params=()):
 
 def layout(directory):
     validate_private_dir(directory)
-    combined = (directory / "manifest.json").is_file()
-    central = (directory / "central" if combined else directory) / "central.sqlite3"
-    local = directory / "local/remember-sessions.sqlite3" if combined else None
-    return central, local
+    return directory / "central.sqlite3"
 
 
 def inspect_restore(directory):
-    central, local = layout(directory)
-    results = []
-    for path in (central, local):
-        if path:
-            with closing(connect(path, "ro")) as db:
-                record = marker(db)
-                if not record:
-                    raise ValueError("Expected a staged recovery with a quarantine checkpoint.")
-                results.append(record)
-    if len(set(results)) != 1:
-        raise ValueError("Recovery stores have different checkpoints.")
-    return {"mode": "combined" if local else "central", "authorization": results[0][1]}
+    with closing(connect(layout(directory), "ro")) as db:
+        record = marker(db)
+        if not record:
+            raise ValueError("Expected a staged recovery with a quarantine checkpoint.")
+    return {"mode": "central", "authorization": record[1]}
 
 
-def compare_history(src, dst, local_source, conflicts):
-    if local_source:
-        original = local_source
-        for label, table, cols in (
-            (
-                "local_credentials",
-                "rc_metadata",
-                "value FROM rc_metadata WHERE key='credential_generation'",
-            ),
-            ("local_operations", "operations", "id,fingerprint,state FROM operations ORDER BY id"),
-        ):
-            if rows(original, "SELECT " + cols) != rows(
-                dst, "SELECT " + cols.replace("FROM " + table, "FROM local." + table)
-            ):
-                conflicts.append(label)
+def compare_history(src, dst, conflicts):
     for table, sort in (
         ("socket_policy", "id"),
         ("web_auth_key", "id"),
@@ -116,9 +92,7 @@ def compare_history(src, dst, local_source, conflicts):
 
         if recorded(src) != recorded(dst):
             conflicts.append(table)
-    if dst.execute("SELECT 1 FROM web_sessions LIMIT 1").fetchone() or (
-        local_source and dst.execute("SELECT 1 FROM local.devices WHERE revoked=0 LIMIT 1").fetchone()
-    ):
+    if dst.execute("SELECT 1 FROM web_sessions LIMIT 1").fetchone():
         conflicts.append("restored_devices_active")
 
 
@@ -208,23 +182,9 @@ def reconcile_targets(src, dst, blocked_users, counts, apply):
                     )
 
 
-def reconcile(
-    directory,
-    current_central,
-    *,
-    current_local=None,
-    current_owner=None,
-    local_token=None,
-    local_account=None,
-    apply=False,
-):
-    central, local = layout(directory)
-    if bool(local) != bool(current_local):
-        raise ValueError("Supply an authoritative configuration for the same deployment mode.")
-    paths = [(central, current_central)]
-    if local:
-        paths.append((local, current_local))
-    all_files = [p for pair in paths for p in pair]
+def reconcile(directory, current_central, *, apply=False):
+    central = layout(directory)
+    all_files = [central, current_central]
     if len({(p.stat().st_dev, p.stat().st_ino) for p in all_files}) != len(all_files):
         raise ValueError("Reconciliation requires distinct source and restored databases.")
     conflicts = []
@@ -232,23 +192,6 @@ def reconcile(
         read_key(central.parent / "session-key"), read_key(current_central.parent / "session-key")
     ):
         raise ValueError("Current and staged Central identities differ.")
-    if local:
-        manifest = json.loads((directory / "manifest.json").read_bytes())
-        if manifest["localAuth"] == "password":
-            saved_account = local.parent / "web-account.json"
-            if local_account is None:
-                conflicts.append("local_credentials")
-            else:
-                private_file(local_account)
-                private_file(saved_account)
-                if not hmac.compare_digest(saved_account.read_bytes(), local_account.read_bytes()):
-                    conflicts.append("local_credentials")
-        elif local_account is not None:
-            conflicts.append("local_credentials")
-        if manifest["localOwner"] != current_owner or not hmac.compare_digest(
-            (local.parent / "access-token").read_bytes(), local_token.encode()
-        ):
-            conflicts.append("local_identity")
     counts = {
         "disabledUsers": 0,
         "departedUsers": 0,
@@ -257,45 +200,30 @@ def reconcile(
         "removedGrants": 0,
     }
     with ExitStack() as stack:
-        lock_paths = all_files if apply else [p[0] for p in paths]
+        lock_paths = all_files if apply else [central]
         stack.enter_context(instance_locks(*lock_paths))
         status = inspect_restore(directory)
-        sources = {}
-        for path in sorted([p[1] for p in paths]):
-            db = stack.enter_context(closing(connect(path, "rw" if apply else "ro")))
-            # Hold both authorization watermarks through publication. Never commit source changes.
-            db.execute("BEGIN IMMEDIATE" if apply else "BEGIN")
-            source_marker = marker(db)
-            if source_marker and source_marker[1] != "released":
-                raise ValueError("An isolated recovery cannot be the current authority.")
-            sources[path] = db
-        src = sources[current_central]
+        src = stack.enter_context(closing(connect(current_central, "rw" if apply else "ro")))
+        # Hold the source authorization watermark through publication; never commit source changes.
+        src.execute("BEGIN IMMEDIATE" if apply else "BEGIN")
+        source_marker = marker(src)
+        if source_marker and source_marker[1] != "released":
+            raise ValueError("An isolated recovery cannot be the current authority.")
         if src.execute("PRAGMA user_version").fetchone()[0] < 18:
             raise ValueError("Current authorization requires the v18 revocation ledger.")
         dst = stack.enter_context(closing(connect(central, "rw" if apply else "ro")))
-        if local:
-            private_file(local)
-            dst.execute(
-                "ATTACH DATABASE ? AS local",
-                (local.absolute().as_uri() + ("?mode=rw" if apply else "?mode=ro"),),
-            )
         if apply:
-            # Rollback journals on the same filesystem make the two-store release atomic.
-            if local and central.stat().st_dev != local.stat().st_dev:
-                raise ValueError("Stage combined databases on one filesystem.")
-            for schema in ("main", "local") if local else ("main",):
-                if dst.execute(f"PRAGMA {schema}.journal_mode=DELETE").fetchone()[0] != "delete":
-                    raise ValueError("Cannot enable atomic recovery journaling.")
-                dst.execute(f"PRAGMA {schema}.synchronous=FULL")
+            if dst.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
+                raise ValueError("Cannot enable atomic recovery journaling.")
+            dst.execute("PRAGMA synchronous=FULL")
         dst.execute("BEGIN IMMEDIATE" if apply else "BEGIN")
-        compare_history(src, dst, sources.get(current_local), conflicts)
+        compare_history(src, dst, conflicts)
         blocked_users = reconcile_users(src, dst, counts, conflicts, apply)
         reconcile_targets(src, dst, blocked_users, counts, apply)
         if apply and conflicts:
             dst.rollback()
             dst.execute("BEGIN IMMEDIATE")
-            for schema in ("main", "local") if local else ("main",):
-                dst.execute(f"UPDATE {schema}.restore_checkpoint SET state='isolated' WHERE id=1")
+            dst.execute("UPDATE restore_checkpoint SET state='isolated' WHERE id=1")
             dst.commit()
             status["authorization"] = "isolated"
         if apply and not conflicts:
@@ -304,8 +232,7 @@ def reconcile(
                     "INSERT INTO revocations VALUES(?,?,?) ON CONFLICT(kind,object_id) DO UPDATE SET revoked=MAX(revoked,excluded.revoked)",
                     tuple(row),
                 )
-            for schema in ("main", "local") if local else ("main",):
-                dst.execute(f"UPDATE {schema}.restore_checkpoint SET state='released' WHERE id=1")
+            dst.execute("UPDATE restore_checkpoint SET state='released' WHERE id=1")
             dst.commit()
             status["authorization"] = "released"
     return status | {"conflicts": sorted(set(conflicts)), "changes": counts}
@@ -318,18 +245,13 @@ def recovery_cli(argv):
     parser.add_argument("--restore-dir", required=True, type=Path)
     parser.add_argument("--inspect", action="store_true")
     parser.add_argument("--apply", action="store_true")
-    parser.add_argument("--current-profile", type=Path, help="Trusted current combined profile.")
     args = parser.parse_args(argv)
     directory = args.restore_dir.absolute()
     if args.inspect:
-        if args.apply or args.current_profile:
+        if args.apply:
             parser.error("--inspect only reads the staged checkpoint.")
         result = inspect_restore(directory)
-    elif layout(directory)[1]:
-        parser.error("Combined restore is not supported; use the original release.")
     else:
-        if args.current_profile:
-            parser.error("Use CODEX_RC_CENTRAL_DIR for the current standalone authority.")
         result = reconcile(directory, central_directory() / "central.sqlite3", apply=args.apply)
     print(json.dumps(result, separators=(",", ":")))
     return 1 if result.get("conflicts") else 0

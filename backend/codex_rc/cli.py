@@ -451,11 +451,6 @@ def main(argv=None):
     parser.add_argument("--check", action="store_true", help="Validate foreground configuration.")
     parser.add_argument("--backup-dir", type=Path)
     parser.add_argument("--recovery-key", type=Path)
-    parser.add_argument(
-        "--compare-current",
-        action="store_true",
-        help="Compare a combined archive with the currently configured authorization and unknown-operation checkpoints.",
-    )
     parser.add_argument("--restore-dir", type=Path)
     parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--dry-run", action="store_true")

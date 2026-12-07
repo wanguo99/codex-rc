@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { copyText } from './markdown'
+import { copyText } from './clipboard'
 const props = defineProps<{ rows: string[][]; header: boolean; truncated: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const closeButton = ref<HTMLButtonElement | null>(null)
