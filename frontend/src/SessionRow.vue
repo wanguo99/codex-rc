@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId } from 'vue'
+import { nextTick, ref, useId } from 'vue'
 import type { ThreadSummary } from './types'
-import { sessionStatusTone } from './domain/sessionStatus'
+import type { SessionStatusTone } from './domain/sessionStatus'
+import SessionStatusDot from './SessionStatusDot.vue'
 import SessionClock from './SessionClock.vue'
 import MoreDots from './MoreDots.vue'
 import TagDots from './TagDots.vue'
 import type { SessionQuickAction, SessionTag } from './sessionTags'
 const props = defineProps<{
   thread: ThreadSummary
-  loaded: boolean | null
+  statusTone: SessionStatusTone
   selected: boolean
   batch?: { checked: boolean; disabled: boolean }
   pinned: boolean
@@ -43,8 +44,6 @@ const emit = defineEmits<{
   delete: [HTMLElement | null]
 }>()
 
-const statusTone = computed(() => sessionStatusTone(props.thread, props.loaded))
-const statusLabel = { waiting: '待交互', running: '工作中', idle: '活跃且空闲', cold: '非活跃或状态未知' }
 const actionsId = useId()
 const actionsButton = ref<HTMLButtonElement | null>(null)
 let pointer: { id: number; x: number; y: number; started: boolean } | null = null
@@ -188,14 +187,9 @@ function escapeActions(event: KeyboardEvent) {
         class="avatar"
         :class="{ 'avatar-attention': thread.needsAttention, 'reorder-avatar': reorderable && !batch }"
         :title="reorderable && !batch ? '拖动头像排序' : undefined"
-        >{{ initials
-        }}<span
-          class="avatar-status session-avatar-status"
-          :class="statusTone"
-          :title="statusLabel[statusTone]"
-          aria-hidden="true"
-        ></span
-      ></span>
+      >
+        {{ initials }}<SessionStatusDot class="avatar-status session-avatar-status" :tone="statusTone" />
+      </span>
       <span class="thread-text"
         ><span class="thread-title session-title-line"
           ><span v-if="pinned" class="pin-mark" title="已置顶">◆</span
@@ -203,7 +197,7 @@ function escapeActions(event: KeyboardEvent) {
           <span v-if="hidden" class="session-mark hidden" title="已隐藏">隐藏</span>
           <span class="session-title-text" :title="thread.title">{{ thread.title }}</span>
           <TagDots :tags="tags" /></span
-        ><span class="thread-project" :title="thread.cwd || project">{{ project }} · {{ statusText }}</span
+        ><span class="thread-project" :title="thread.cwd || project">{{ statusText }} · {{ project }}</span
         ><span v-if="thread.lastMessage?.preview" class="thread-preview"
           >{{ thread.lastMessage.role === 'user' ? '你：' : '' }}{{ thread.lastMessage.preview }}</span
         ></span

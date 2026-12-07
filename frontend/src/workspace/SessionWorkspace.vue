@@ -77,6 +77,7 @@ import type { QuickActionId } from '../quickActions'
 import { interruptShortcut } from '../interruptShortcut'
 import { project, initials, statusText } from './sessionPresentation'
 import type { ThreadSummary } from '../domain/session'
+import { sessionStatusTone } from '../domain/sessionStatus'
 import WorkspaceFrame from './WorkspaceFrame.vue'
 import WorkspaceListActions from './WorkspaceListActions.vue'
 import WorkspaceListHeader from './WorkspaceListHeader.vue'
@@ -1179,6 +1180,13 @@ function executeShortcut(id: QuickActionId) {
   }
 }
 const statusThread = computed(() => commands.control.value?.thread ?? current.value?.thread)
+// Both visible status indicators follow the same authorized catalog row.
+// An independent control snapshot remains available for command eligibility,
+// but must not override a newer catalog status in the header.
+const headerThread = computed(() => current.value?.thread ?? statusThread.value)
+const headerStatusTone = computed(() =>
+  current.value ? sessionStatusTone(current.value.thread, current.value.loaded) : 'cold',
+)
 const usage = useUsage(async (scope, signal) => {
   if (!identityCurrent(signal)) throw new Error('身份已变化。')
   const result = await props.adapter.readLimits(scope, signal)
@@ -2024,7 +2032,7 @@ onBeforeUnmount(() => {
               :key="rowKey(row)"
               :scoped-key="rowKey(row)"
               :thread="row.thread"
-              :loaded="row.loaded"
+              :status-tone="sessionStatusTone(row.thread, row.loaded)"
               :selected="!!selected && rowKey(selected) === rowKey(row)"
               :batch="
                 batchMode ? { checked: batch.has(rowKey(row)), disabled: batchDisabled(row) } : undefined
@@ -2104,9 +2112,10 @@ onBeforeUnmount(() => {
     <template #chat>
       <WorkspaceChatHeader
         ref="chatHeader"
-        :thread="statusThread"
-        :initials="statusThread ? initials(statusThread) : ''"
-        :status="statusThread ? statusText(statusThread) : ''"
+        :thread="headerThread"
+        :initials="headerThread ? initials(headerThread) : ''"
+        :status="current ? statusText(current.thread) : '状态未知'"
+        :status-tone="headerStatusTone"
         :quick="!!(dockInteractions && selectedPending)"
         :cold="archived || current?.loaded === false"
         :live="!!versions && connected"

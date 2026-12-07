@@ -114,6 +114,7 @@ export async function withWorkspaceFixture(run) {
     )
     const reads = []
     let historyContinuationHook
+    let controlStatusOverride
     const row = (id, title, needsAttention = false) => ({
       id,
       title,
@@ -937,12 +938,13 @@ export async function withWorkspaceFixture(run) {
       } else if (path.endsWith('/control')) {
         const target = path.split('/')[4]
         const id = path.split('/')[6]
+        const thread = [older, ...(target === 'east' ? [a, a2] : [b]), ...generatedRows(target)].find(
+          (thread) => thread.id === id,
+        )
         json = {
           targetId: target,
           epoch: versions[target].epoch,
-          thread: [older, ...(target === 'east' ? [a, a2] : [b]), ...generatedRows(target)].find(
-            (thread) => thread.id === id,
-          ),
+          thread: thread && controlStatusOverride ? { ...thread, ...controlStatusOverride } : thread,
         }
       } else if (path.endsWith('/operation-history')) {
         const target = path.split('/')[4]
@@ -1406,6 +1408,9 @@ export async function withWorkspaceFixture(run) {
         })
     }
     const controls = {
+      set controlStatusOverride(value) {
+        controlStatusOverride = value
+      },
       set historyContinuationHook(value) {
         historyContinuationHook = value
       },

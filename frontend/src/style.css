@@ -99,7 +99,6 @@ pre {
 .rail-dot.connected {
   background: var(--status-online);
 }
-.status-light.waiting,
 .red-dot {
   background: var(--danger);
 }
@@ -415,16 +414,16 @@ pre {
   background: var(--status-idle);
   border-radius: 50%;
 }
-.session-avatar-status.running {
+.session-status-dot.running {
   background: var(--session-status-running);
 }
-.session-avatar-status.waiting {
+.session-status-dot.waiting {
   background: var(--session-status-waiting);
 }
-.session-avatar-status.idle {
+.session-status-dot.idle {
   background: var(--session-status-idle);
 }
-.session-avatar-status.cold {
+.session-status-dot.cold {
   background: var(--session-status-cold);
 }
 .thread-text {

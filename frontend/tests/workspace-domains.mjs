@@ -42,6 +42,64 @@ test('chat: same native thread ID is scoped to the selected environment', async 
   })
 })
 
+test('chat: header and list status follow the same scoped catalog despite stale control data', async () => {
+  await loggedIn(
+    async ({ page, sessionRow, a, versions, publish, controls, updateAttention, commandWrites }) => {
+      controls.controlStatusOverride = { status: 'idle', needsAttention: false, pendingCount: 0 }
+      const header = page.locator('.session-header-status')
+      async function assertStatus(title, tone, dark, light) {
+        const dot = sessionRow(title).locator('.session-avatar-status.' + tone)
+        await dot.waitFor()
+        await page.locator('.session-header-status.' + tone).waitFor()
+        const text = { idle: '空闲', running: '正在执行', waiting: '等待交互', cold: '未加载' }[tone]
+        const directory = title === '历史项目' ? 'archive' : 'project'
+        const device = title === '项目 A' ? 'east' : 'west'
+        assert.equal(
+          await sessionRow(title).locator('.thread-project').innerText(),
+          `${text} · ${directory} · ${device}`,
+        )
+        await page.locator('.chat-sub').getByText(text, { exact: true }).waitFor()
+        const colors = await header.evaluate((el, selector) => {
+          const selectedDot = document.querySelector(selector)
+          const root = document.documentElement
+          const previous = root.dataset.theme
+          try {
+            return ['dark', 'light'].map((theme) => {
+              root.dataset.theme = theme
+              return [getComputedStyle(el).backgroundColor, getComputedStyle(selectedDot).backgroundColor]
+            })
+          } finally {
+            if (previous === undefined) delete root.dataset.theme
+            else root.dataset.theme = previous
+          }
+        }, '.thread-entry.selected .session-avatar-status')
+        assert.deepEqual(colors, [
+          [dark, dark],
+          [light, light],
+        ])
+      }
+      await sessionRow('项目 A').locator('.thread-row').click()
+      await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+      await assertStatus('项目 A', 'idle', 'rgb(86, 255, 173)', 'rgb(36, 135, 84)')
+      a.status = 'active'
+      versions.east.revision++
+      publish()
+      await assertStatus('项目 A', 'running', 'rgb(255, 211, 92)', 'rgb(202, 147, 0)')
+      await sessionRow('项目 B').locator('.thread-row').click()
+      await page.getByText('项目 B 最近消息', { exact: true }).waitFor()
+      await assertStatus('项目 B', 'waiting', 'rgb(255, 96, 116)', 'rgb(211, 50, 62)')
+      updateAttention(false)
+      await assertStatus('项目 B', 'idle', 'rgb(86, 255, 173)', 'rgb(36, 135, 84)')
+      await page.getByRole('button', { name: /加载更多会话/ }).click()
+      await sessionRow('历史项目').locator('.thread-row').click()
+      await assertStatus('历史项目', 'cold', 'rgb(145, 160, 170)', 'rgb(124, 135, 147)')
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.locator('.session-header-status.cold').waitFor()
+      assert.equal(commandWrites.length, 0)
+    },
+  )
+})
+
 test('preferences: pin applies only to the chosen target', async () => {
   await loggedIn(async ({ sessionRow, managePreference, preferences, lifecycleWrites, a }) => {
     await managePreference('项目 A', 'east', '置顶会话')

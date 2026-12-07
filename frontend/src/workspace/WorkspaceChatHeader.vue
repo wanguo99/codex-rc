@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import MoreDots from '../MoreDots.vue'
+import SessionStatusDot from '../SessionStatusDot.vue'
 import type { ThreadSummary } from '../domain/session'
+import type { SessionStatusTone } from '../domain/sessionStatus'
 
 defineProps<{
-  thread?: Pick<ThreadSummary, 'title' | 'status' | 'cwd' | 'needsAttention'>
+  thread?: Pick<ThreadSummary, 'title' | 'cwd'>
   initials: string
   status: string
+  statusTone: SessionStatusTone
   quick: boolean
   cold: boolean
   live: boolean
@@ -40,10 +43,7 @@ defineExpose({
     <div class="chat-heading">
       <h2>{{ thread?.title ?? 'Codex RC' }}</h2>
       <div v-if="thread" class="chat-sub">
-        <span
-          class="status-light"
-          :class="{ online: thread.status === 'active', waiting: thread.needsAttention }"
-        ></span>
+        <SessionStatusDot class="status-light session-header-status" :tone="statusTone" />
         <button
           v-if="quick"
           type="button"
