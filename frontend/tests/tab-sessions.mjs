@@ -7,7 +7,11 @@ import { launchFixtureBrowser, engine } from './fixture-browser.mjs'
 const server = await preview({
   root: fileURLToPath(new URL('../', import.meta.url)),
   configFile: false,
-  preview: { host: '127.0.0.1', port: 0 },
+  preview: {
+    host: '127.0.0.1',
+    port: 0,
+    headers: { 'Content-Security-Policy': "script-src 'self'; style-src 'self' 'unsafe-inline'" },
+  },
   logLevel: 'silent',
 })
 let browser
@@ -170,11 +174,42 @@ try {
       expected === 'light' ? '#f5fbff' : '#030a11',
     )
   }
+  async function assertStartupTheme(page, expected, url) {
+    const entry = '**/assets/index-*.js'
+    let resume
+    const delayed = new Promise((resolve) => (resume = resolve))
+    const delayEntry = async (route) => {
+      await delayed
+      await route.continue()
+    }
+    await page.route(entry, delayEntry)
+    try {
+      if (url) await page.goto(url, { waitUntil: 'commit' })
+      else await page.reload({ waitUntil: 'commit' })
+      await page.locator('[data-codex-startup] > strong').waitFor({ state: 'attached' })
+      assert.equal(await page.title(), 'Codex RC')
+      await assertTheme(page, expected)
+      const backgrounds = await page.evaluate(() =>
+        [document.documentElement, document.body].map((node) => getComputedStyle(node).backgroundColor),
+      )
+      assert.deepEqual(
+        backgrounds,
+        Array(2).fill(expected === 'light' ? 'rgb(245, 251, 255)' : 'rgb(3, 10, 17)'),
+      )
+    } finally {
+      resume()
+      await page.waitForLoadState('load')
+      await page.unroute(entry, delayEntry)
+    }
+  }
   await first.emulateMedia({ colorScheme: 'dark' })
   await theme(first).selectOption('system')
   await assertTheme(first, 'dark')
   await first.emulateMedia({ colorScheme: 'light' })
   await assertTheme(first, 'light')
+  assert.equal(await first.evaluate(() => history.state.codexRcThemePreference), 'system')
+  await assertStartupTheme(first, 'light')
+  await theme(first).waitFor()
   await first.emulateMedia({ colorScheme: 'dark' })
   await assertTheme(first, 'dark')
   await theme(first).selectOption('light')
@@ -182,6 +217,35 @@ try {
   await first.emulateMedia({ colorScheme: 'dark' })
   await assertTheme(first, 'light')
   await assertTheme(second, 'dark')
+  await assertStartupTheme(first, 'light')
+  await assertStartupTheme(second, 'dark')
+  await Promise.all([theme(first).waitFor(), theme(second).waitFor()])
+  deploymentUnavailable = true
+  try {
+    await first.reload()
+    await first.getByText('暂时无法连接 Codex RC，正在自动重连…', { exact: true }).waitFor()
+    await assertTheme(first, 'light')
+  } finally {
+    deploymentUnavailable = false
+  }
+  await theme(first).waitFor()
+  // Corrupted hints and hints attached to a different slot cannot affect the
+  // public shell. The verified account's actual preference still corrects it.
+  for (const fields of [{ codexRcThemePreference: 'invalid' }, { codexRcAccountSlot: '0'.repeat(32) }]) {
+    await first.evaluate((patch) => history.replaceState({ ...history.state, ...patch }, ''), fields)
+    await assertStartupTheme(first, 'dark')
+    if ('codexRcAccountSlot' in fields) {
+      await first.getByRole('heading', { name: '登录工作台' }).waitFor()
+      await first.evaluate((slot) => {
+        const url = new URL(location.href)
+        url.searchParams.set('account-slot', slot)
+        history.replaceState({ ...history.state, codexRcAccountSlot: slot }, '', url)
+      }, firstSlot)
+      await first.reload()
+    }
+    await theme(first).waitFor()
+    await assertTheme(first, 'light')
+  }
 
   // Same-identity recovery briefly removes the workspace while the request is
   // in flight. Its last verified theme must remain visible in that interval.
@@ -233,6 +297,14 @@ try {
   // Reloading a new visit during a gateway outage must still be a fresh login.
   deploymentUnavailable = true
   const interrupted = await context.newPage()
+  await interrupted.addInitScript(() => {
+    for (const name of ['localStorage', 'sessionStorage'])
+      Object.defineProperty(window, name, {
+        get() {
+          throw new DOMException('Fixture storage unavailable', 'SecurityError')
+        },
+      })
+  })
   await interrupted.goto(origin)
   await interrupted.getByText('暂时无法连接 Codex RC，正在自动重连…', { exact: true }).waitFor()
   deploymentUnavailable = false
@@ -259,7 +331,7 @@ try {
   // A copied/bookmarked address (even with a valid logged-in slot) is a fresh
   // entry. Never consult Alice's identity or take over her workspace.
   const reopened = await context.newPage()
-  await reopened.goto(first.url())
+  await assertStartupTheme(reopened, 'dark', first.url())
   await reopened.getByRole('heading', { name: '登录工作台' }).waitFor()
   await assertTheme(reopened, 'dark')
   const reopenedSlot = new URL(reopened.url()).searchParams.get('account-slot')
@@ -297,6 +369,7 @@ try {
   await second.getByRole('menuitem', { name: '退出登录' }).click()
   await second.getByRole('heading', { name: '登录工作台' }).waitFor()
   await assertTheme(second, 'dark')
+  assert.equal(await second.evaluate(() => history.state.codexRcThemePreference), undefined)
   assert.equal(identities.get('default'), 'fixture-legacy')
   assert.equal(identities.get(firstSlot), 'fixture-alice')
   assert.equal(identities.has(secondSlot), false)
@@ -311,6 +384,7 @@ try {
   await first.evaluate(() => window.dispatchEvent(new Event('codex-rc:auth-expired')))
   await first.getByRole('button', { name: '登录', exact: true }).waitFor()
   await assertTheme(first, 'dark')
+  assert.equal(await first.evaluate(() => history.state.codexRcThemePreference), undefined)
   assert.equal(await first.title(), 'Codex RC')
   assert.equal(replacementRequests, 0)
   assert.equal(await second.getByRole('button', { name: '登录', exact: true }).count(), 1)

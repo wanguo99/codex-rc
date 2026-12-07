@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { defaults, loadAppearance, saveAppearance, type Appearance } from '../appearance'
-import { applyDocumentTheme, resolveTheme, SYSTEM_THEME_QUERY } from '../documentTheme'
+import { applyDocumentTheme, rememberDocumentTheme, resolveTheme, SYSTEM_THEME_QUERY } from '../documentTheme'
 import type { IdentityContext } from '../domain/scope'
 import { isSortMode } from '../sessionSorting'
 
@@ -50,6 +50,7 @@ export function useWorkspaceAppearance(identity: IdentityContext) {
   }
   system.addEventListener('change', systemChanged)
   watch(theme, applyDocumentTheme, { immediate: true, flush: 'sync' })
+  watch(() => appearance.value.theme, rememberDocumentTheme, { immediate: true, flush: 'sync' })
   watch(appearance, (value) => saveAppearance(value, key), { deep: true, immediate: true, flush: 'sync' })
   watch(
     () => [...collapsed.value],

@@ -1,3 +1,51 @@
-import { defineConfig } from 'vite'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { defineConfig, transformWithEsbuild, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
-export default defineConfig({ plugins: [vue()], build: { sourcemap: false } })
+
+function themeBootstrap(): Plugin {
+  const filename = fileURLToPath(new URL('./src/documentTheme.ts', import.meta.url))
+  const devPath = '/assets/theme-bootstrap.js'
+  const scriptTag = (url: string) => `<script src="${url}"></script>\n</head>`
+  async function compile() {
+    // Compile the same module used by Vue as a classic script so it executes
+    // in the head after the canvas stylesheet and before the body can paint.
+    const source = await readFile(filename, 'utf8')
+    const { code } = await transformWithEsbuild(source + '\nbootstrapDocumentTheme()', filename, {
+      format: 'iife',
+      minify: true,
+      treeShaking: true,
+    })
+    return code
+  }
+  return {
+    name: 'codex-rc-theme-bootstrap',
+    configureServer(server) {
+      server.middlewares.use(devPath, async (_request, response, next) => {
+        try {
+          response.setHeader('Content-Type', 'text/javascript')
+          response.setHeader('Cache-Control', 'no-store')
+          response.end(await compile())
+        } catch (error) {
+          next(error)
+        }
+      })
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler: (html, { server }) => (server ? html.replace('</head>', scriptTag(devPath)) : html),
+    },
+    generateBundle: {
+      order: 'post',
+      async handler(_options, bundle) {
+        const html = bundle['index.html']
+        if (html?.type !== 'asset' || typeof html.source !== 'string')
+          throw new Error('Theme bootstrap requires the public index.html')
+        const asset = this.emitFile({ type: 'asset', name: 'theme-bootstrap.js', source: await compile() })
+        html.source = html.source.replace('</head>', scriptTag('/' + this.getFileName(asset)))
+      },
+    },
+  }
+}
+
+export default defineConfig({ plugins: [vue(), themeBootstrap()], build: { sourcemap: false } })

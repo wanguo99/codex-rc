@@ -21,7 +21,7 @@ import type { CentralPanel } from './CentralTools.vue'
 import { AUTH_EXPIRED, bindCentralDevice, bindMutationReadiness, resetReadConnection } from '../api'
 import { isolatedAccountTab } from '../tabSessions'
 import { createSessionCoordinator } from '../auth/sessionCoordinator'
-import { applyDocumentTheme, PUBLIC_THEME } from '../documentTheme'
+import { resetDocumentTheme } from '../documentTheme'
 
 // The shell is exclusively the Central workspace.
 const adapter = new CentralAdapter()
@@ -101,6 +101,7 @@ async function login(event?: SubmitEvent) {
   password.value = ''
   const secretField = form instanceof HTMLFormElement ? form.elements.namedItem('password') : null
   if (secretField instanceof HTMLInputElement) secretField.value = ''
+  resetDocumentTheme()
   await runAuth(async () => {
     await authSession.login({
       username: name,
@@ -211,7 +212,7 @@ const {
 watch(
   [authSession.phase, logoutPending],
   ([phase, pending]) => {
-    if (pending || phase === 'signed-out' || phase === 'restricted') applyDocumentTheme(PUBLIC_THEME)
+    if (pending || phase === 'signed-out' || phase === 'restricted') resetDocumentTheme()
   },
   { immediate: true, flush: 'sync' },
 )
