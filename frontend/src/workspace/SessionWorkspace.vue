@@ -322,7 +322,7 @@ const view = computed<Appearance['sessionLayout']>({
 })
 function sectionFoldKeys(group: Section<unknown>) {
   const key = sectionKey(group.id)
-  return props.identity.mode === 'local' ? [key, collapseKey(directoryId(group.cwd))] : [key]
+  return [key]
 }
 function isCollapsed(group: Section<unknown>) {
   return sectionFoldKeys(group).some((key) => collapsed.value.has(key))
@@ -843,9 +843,7 @@ function currentRow(ref: SessionRef) {
     (fallback && rowKey(fallback) === rowKey(ref) && currentRowScope(ref) ? fallback : undefined)
   )
 }
-const selectedEnvironment = computed(
-  () => targetFilter.value || (!props.adapter.environmentLabels ? 'local' : ''),
-)
+const selectedEnvironment = computed(() => targetFilter.value || '')
 const temporaryPreferenceNotice = '会话偏好仅在本次连接中保留。'
 const preferenceNotices = computed(() =>
   catalog.value.flatMap((result) => {

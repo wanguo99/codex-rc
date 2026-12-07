@@ -41,7 +41,6 @@ test('identity key changes across users, workspaces, devices and reauthenticatio
     { ...identity, workspaceId: 'another' },
     { ...identity, deviceId: 'new' },
     { ...identity, generation: 1 },
-    { ...identity, mode: 'local' },
   ].map(identityKey)
   assert.equal(new Set(keys).size, keys.length)
 })

@@ -15,7 +15,6 @@ export function operationBlocked(
 }
 
 export type SessionCommand =
-  | import('./queue').QueueCommand
   | import('./usage').SettingsCommand
   | { kind: 'message'; text: string; expectedTurnId: string | null; images?: string[] }
   | { kind: 'interrupt'; expectedTurnId: string }

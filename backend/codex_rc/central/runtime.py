@@ -13,7 +13,6 @@ from ..domain import Conflict
 from ..rpc import AppServer, RpcError
 from ..sessions import SessionManager
 from ..usage import Usage
-from ..queue import NativeQueue
 from ..history_search import HistorySearch
 from ..transport import LocalUnixTransport, TransportFailure
 from .registry import TargetRegistry
@@ -36,7 +35,6 @@ class ActiveConnection:
     manager: SessionManager
     rpc: AppServer
     usage: Usage
-    queue: NativeQueue
     search: HistorySearch
     key_revision: int | None
     candidate_id: str | None
@@ -289,7 +287,6 @@ class TargetConnections:
             manager,
             rpc,
             Usage(manager),
-            NativeQueue(manager),
             HistorySearch(manager),
             key_revision,
             candidate_id,
@@ -350,7 +347,6 @@ class TargetConnections:
                 manager,
                 rpc,
                 Usage(manager),
-                NativeQueue(manager),
                 HistorySearch(manager),
                 None,
                 None,

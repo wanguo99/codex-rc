@@ -4,7 +4,6 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock
 
-from codex_rc.advanced_lifecycle import AdvancedLifecycle
 from codex_rc.domain import Conflict, ThreadState
 from codex_rc.history_search import HistorySearch
 from codex_rc.sessions import SessionManager
@@ -46,49 +45,3 @@ class ReferenceTests(unittest.IsolatedAsyncioTestCase):
         self.m.epoch = "new-generation"
         with self.assertRaises(Conflict):
             await service.page("fixture", "needle", page["nextCursor"])
-
-    async def test_disabled_advanced_actions_make_no_rpc(self):
-        service = AdvancedLifecycle(self.m)
-        with self.assertRaises(Conflict):
-            await service.fork("fixture", "turn")
-        with self.assertRaises(Conflict):
-            await service.compact("fixture")
-        self.m.rpc.call.assert_not_awaited()
-
-    async def test_simulated_advanced_contract_never_starts_turn(self):
-        calls = []
-
-        async def rpc(method, params):
-            calls.append((method, params))
-            if method == "thread/read":
-                return {"thread": self.meta}
-            if method == "thread/turns/list":
-                return {"data": [{"id": "turn", "status": "completed"}]}
-            if method == "thread/fork":
-                return {"thread": self.meta | {"id": "forked"}}
-            return {}
-
-        self.m.rpc.call.side_effect = rpc
-        service = AdvancedLifecycle(self.m, enabled=True)
-        with self.assertRaises(Conflict):
-            await service.fork("fixture", "not-completed")
-        self.assertEqual(await service.fork("fixture", "turn"), "forked")
-        self.assertIs(self.m.states["fixture"], self.state)
-        self.assertIn(
-            (
-                "thread/fork",
-                {
-                    "threadId": "fixture",
-                    "lastTurnId": "turn",
-                    "deferGoalContinuation": True,
-                    "attachToSource": False,
-                },
-            ),
-            calls,
-        )
-        await service.compact("fixture")
-        self.assertIn(("thread/compact/start", {"threadId": "fixture"}), calls)
-        self.state.active_turn = "active"
-        with self.assertRaises(Conflict):
-            await service.compact("fixture")
-        self.assertFalse(any(method == "turn/start" for method, _ in calls))

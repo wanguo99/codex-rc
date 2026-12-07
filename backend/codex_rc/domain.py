@@ -436,7 +436,6 @@ class ThreadState:
     attach_retry: float = 0
     pending_uncertain: bool = False
     event_seq: int = 0
-    queue_revision: int = 0
     settings: dict = field(default_factory=dict)
     token_usage: dict | None = None
     rerouted_model: str | None = None
@@ -818,8 +817,6 @@ class ThreadState:
                 item["truncated" + field_name.title()] = True
                 item["truncated"] = True
             self.put_item(turn_id, item)
-        elif method == "thread/queue/changed":
-            self.queue_revision += 1
         elif method == "thread/settings/updated":
             settings = p.get("threadSettings") or {}
             self.settings.update(

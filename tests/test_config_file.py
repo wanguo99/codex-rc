@@ -16,7 +16,6 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 from codex_rc.central.config import initialize_private_directory
-from codex_rc.local_account import write_local_account
 from codex_rc.__main__ import main as server_main
 from codex_rc.cli import main as cli_main
 from codex_rc.config_file import CENTRAL, COMMON, configuration_environment, read_config_file
@@ -138,7 +137,6 @@ class ConfigFileTests(unittest.TestCase):
         token = directory / "access-token"
         token.write_text("synthetic-config-test-token-only")
         token.chmod(0o600)
-        write_local_account(directory / "local-account.json", "fixture", "synthetic-test-password")
         private = ec.generate_private_key(ec.SECP256R1())
         name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "config test")])
         now = datetime.now(timezone.utc)

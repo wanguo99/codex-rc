@@ -1251,7 +1251,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         record_url = f"/api/v2/targets/{alpha}/operations/{answer_body['operationId']}"
         self.assertEqual((await self.a.get(record_url)).json()["state"], "unknown")
 
-    async def test_target_settings_queue_details_and_image_inputs(self):
+    async def test_target_settings_details_and_image_inputs_without_queue(self):
         from base64 import b64encode
         from io import BytesIO
         from PIL import Image
@@ -1271,7 +1271,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         ) as anonymous:
             self.assertEqual((await anonymous.post(base + "/messages", json=large)).status_code, 401)
             self.assertEqual((await anonymous.patch(base + "/settings", json=large)).status_code, 413)
-        self.assertFalse((await self.a.get(base + "/queue")).json()["available"])
+        self.assertEqual((await self.a.get(base + "/queue")).status_code, 404)
         self.assertEqual((await self.a.post(base + "/resume", json=op())).json()["state"], "confirmed")
         profiles = (await self.a.get(base + "/permission-profiles")).json()
         self.assertEqual([p["allowed"] for p in profiles["items"]], [True, False])
@@ -1305,59 +1305,10 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         details = (await self.a.get(base + "/details")).json()
         self.assertEqual(details["goal"]["goal"]["objective"], "fixture goal")
         self.assertEqual(details["children"]["items"], [])
-        queue = (await self.a.get(base + "/queue")).json()
-        self.assertTrue(queue["available"])
-        snapshot = queue["snapshot"]
-        self.assertEqual(
-            (await self.a.post(base + "/queue", json=op(text="fixture", expectedSnapshot="0" * 32))).json()[
-                "state"
-            ],
-            "rejected",
-        )
-        add = op(text="second fixture", expectedSnapshot=snapshot)
-        result = (await self.a.post(base + "/queue", json=add)).json()
-        self.assertEqual(result["state"], "confirmed")
-        self.assertEqual((await self.a.post(base + "/queue", json=add)).json(), result)
-        self.assertEqual(sum(method == "thread/queue/add" for method, _ in wire.calls), 1)
-        queue = (await self.a.get(base + "/queue")).json()
-        self.assertEqual(len(queue["items"]), 2)
-        self.assertEqual(
-            (
-                await self.a.patch(
-                    base + "/queue/q2", json=op(text="edited fixture", expectedSnapshot=queue["snapshot"])
-                )
-            ).json()["state"],
-            "confirmed",
-        )
-        queue = (await self.a.get(base + "/queue")).json()
-        self.assertEqual(
-            (
-                await self.a.post(
-                    base + "/queue/reorder", json=op(order=["q2", "q1"], expectedSnapshot=queue["snapshot"])
-                )
-            ).json()["state"],
-            "confirmed",
-        )
-        queue = (await self.a.get(base + "/queue")).json()
-        self.assertEqual([i["id"] for i in queue["items"]], ["q2", "q1"])
-        self.assertEqual(
-            (
-                await self.a.request(
-                    "DELETE", base + "/queue/q2", json=op(expectedSnapshot=queue["snapshot"])
-                )
-            ).json()["state"],
-            "confirmed",
-        )
-        queue = (await self.a.get(base + "/queue")).json()
-        self.assertEqual(
-            (
-                await self.a.post(
-                    base + "/queue/start", json=op(itemId="q1", expectedSnapshot=queue["snapshot"])
-                )
-            ).json()["state"],
-            "confirmed",
-        )
-        self.assertFalse(any(m == "turn/start" for m, _ in wire.calls))
+        self.assertEqual((await self.a.get(base + "/queue")).status_code, 404)
+        self.assertEqual((await self.a.post(base + "/queue", json=op(text="fixture"))).status_code, 404)
+        self.assertEqual(len(wire.queue_items), 1)
+        self.assertFalse(any(m.startswith("thread/queue/") for m, _ in wire.calls))
         bad = (
             await self.a.post(
                 base + "/messages",

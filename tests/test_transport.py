@@ -24,7 +24,6 @@ from codex_rc.central.web import COOKIE, create_central_app
 from codex_rc.central.vault import initialize_vault_key
 from codex_rc.central.ssh_connector import ApprovedSSHBinding, KeyAuth, PasswordAuth, SSHAppServerTransport
 from codex_rc.rpc import AppServer
-from codex_rc.config import Config
 from codex_rc.sessions import SessionManager
 from codex_rc.transport import LocalUnixTransport, TransportFailure
 from test_sessions import APPROVAL, T, metadata
@@ -429,9 +428,9 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                 replace(self.binding, socket_path=invalid)
 
     async def test_local_peer_validation_and_cancelled_connection(self):
-        with patch("codex_rc.config.os.geteuid", return_value=0):
+        with patch("codex_rc.central.config.os.geteuid", return_value=0):
             with self.assertRaises(ValueError):
-                Config.from_env()
+                CentralConfig.from_env()
         regular = self.path.with_name("regular")
         regular.write_text("fixture")
         local = LocalUnixTransport(regular)

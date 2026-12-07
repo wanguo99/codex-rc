@@ -1,6 +1,6 @@
 // These keys are confined to the authenticated workspace instance. The native
-// IDs are preserved separately for the version-specific HTTP adapters.
-export type DeploymentMode = 'local' | 'central'
+// IDs are preserved separately for the Central HTTP adapter.
+export type DeploymentMode = 'central'
 export type EnvironmentRef = { target: string }
 export type EnvironmentScope = EnvironmentRef & { epoch: string }
 export type SessionRef = EnvironmentScope & { threadId: string }

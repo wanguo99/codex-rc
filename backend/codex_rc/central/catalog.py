@@ -29,7 +29,6 @@ from ..schemas import (
     ChildrenResponse,
     GoalResponse,
     PermissionProfilesResponse,
-    QueueResponse,
     ThreadSummary,
     ItemContentResponse,
     ModelsResponse,
@@ -527,16 +526,6 @@ def install_catalog_routes(app, connections, require, key):
         async with read(require(request), target_id) as entry:
             scope = await entry.manager.read_scope(thread_id, archived=archived)
             result = await entry.usage.provider_models(scope.state.metadata.get("modelProvider"))
-            entry.manager.validate_read(scope)
-            return result
-
-    @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/queue", response_model=QueueResponse)
-    async def native_queue(target_id: str, thread_id: str, request: Request):
-        async with read(require(request), target_id) as entry:
-            scope = await entry.manager.read_scope(thread_id)
-            if not scope.live or not scope.state.attached:
-                return {"available": False, "items": []}
-            result = await entry.queue.list(thread_id)
             entry.manager.validate_read(scope)
             return result
 

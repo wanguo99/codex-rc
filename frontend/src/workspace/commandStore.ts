@@ -172,9 +172,6 @@ export function useCommands(
       thread.value.status === 'active' &&
       !!thread.value.activeTurnId,
   )
-  const canQueue = computed(
-    () => available.value && !!thread.value?.attached && !thread.value.pendingUncertain,
-  )
   const canSettings = computed(
     () =>
       !!control.value?.settingsPermitted &&
@@ -191,9 +188,7 @@ export function useCommands(
       ? canSend.value
       : command.kind === 'interrupt'
         ? canInterrupt.value
-        : command.kind === 'settings' || command.kind === 'permissions'
-          ? canSettings.value
-          : canQueue.value
+        : canSettings.value
   }
   function same(scope: SessionRef) {
     return active && !!selected.value && key(selected.value) === key(scope) && !archived.value
@@ -269,11 +264,7 @@ export function useCommands(
             (t.status === 'idle' || (t.status === 'active' && !!t.activeTurnId))
           : command.kind === 'interrupt'
             ? t.activeTurnId === command.expectedTurnId && t.status === 'active'
-            : command.kind === 'queue_start'
-              ? t.status === 'idle' && !t.needsAttention
-              : settings
-                ? !t.needsAttention && ['idle', 'active'].includes(t.status)
-                : true)
+            : settings && !t.needsAttention && ['idle', 'active'].includes(t.status))
       if (!valid) throw new Error('会话状态已变化，请刷新后重新操作。')
       const result = await adapter.submitCommand(scope, command, (operationId) => {
         id = operationId
@@ -400,7 +391,6 @@ export function useCommands(
     blocked,
     canSend,
     canInterrupt,
-    canQueue,
     canSettings,
     refresh,
     operationHistory,

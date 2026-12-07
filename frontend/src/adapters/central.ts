@@ -20,7 +20,6 @@ import {
   type SessionCommand,
   type OperationHistoryQuery,
 } from '../domain/operation'
-import { queueRequest, type QueueSnapshot } from '../domain/queue'
 import type { HistoryPage, Answer } from '../domain/session'
 import {
   lifecycleSubject,
@@ -505,14 +504,6 @@ export class CentralAdapter implements WorkspaceAdapter {
       throw new Error('交互操作归属不匹配。')
     return { id, state: parseOperationState(result.state), reviewed: result.reviewed }
   }
-  async readQueue(ref: SessionRef, signal: AbortSignal): Promise<QueueSnapshot> {
-    const page = await get<Schema<'QueueResponse'>>(
-      targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/queue',
-      signal,
-    )
-    await this.readPendingIndex(ref, signal)
-    return { available: page.available, items: page.items, snapshot: page.snapshot ?? null }
-  }
   async readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl> {
     const base = targetPath(ref.target)
     const value = await get<Schema<'ControlView'>>(
@@ -588,13 +579,11 @@ export class CentralAdapter implements WorkspaceAdapter {
             method: 'POST',
             body: Object.fromEntries(Object.entries(command).filter(([key]) => key !== 'kind')),
           }
-        : command.kind === 'settings' || command.kind === 'permissions'
-          ? {
-              path: base + '/settings',
-              method: 'PATCH',
-              body: Object.fromEntries(Object.entries(command).filter(([key]) => key !== 'kind')),
-            }
-          : queueRequest(base + '/queue', command)
+        : {
+            path: base + '/settings',
+            method: 'PATCH',
+            body: Object.fromEntries(Object.entries(command).filter(([key]) => key !== 'kind')),
+          }
     const result = await request<Schema<'OperationView'>>(
       wire.path,
       { ...wire.body, operationId: id, connectionEpoch: ref.epoch },

@@ -91,22 +91,6 @@ class SettingsBody(OperationBody):
     serviceTier: str | None = Field(default=None, max_length=80)
 
 
-class QueueBody(OperationBody):
-    expectedSnapshot: str = Field(pattern="^[0-9a-f]{32}$")
-
-
-class QueueTextBody(QueueBody):
-    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=16000)]
-
-
-class QueueReorderBody(QueueBody):
-    order: list[Annotated[str, StringConstraints(min_length=1, max_length=128)]] = Field(max_length=500)
-
-
-class QueueStartBody(QueueBody):
-    itemId: str = Field(min_length=1, max_length=128)
-
-
 class DeleteBlockView(BaseModel):
     reason: Literal[
         "active_references", "occupied_elsewhere", "attached_dependency", "fork_dependency", "unverifiable"
@@ -616,17 +600,6 @@ def install_control_routes(app, connections, require, key):
                         await entry.usage.change(thread, fields, before_send=before_send)
                     elif action == "permissions":
                         await entry.usage.change_profile(thread, body.permissions, before_send=before_send)
-                    elif action.startswith("queue_"):
-                        await entry.queue.change(
-                            thread,
-                            action.removeprefix("queue_"),
-                            operation,
-                            text=getattr(body, "text", None),
-                            item_id=request_key or getattr(body, "itemId", None),
-                            order=getattr(body, "order", None),
-                            expected_snapshot=body.expectedSnapshot,
-                            before_send=before_send,
-                        )
                     elif action == "interrupt":
                         latest = (
                             await entry.rpc.call("thread/read", {"threadId": thread, "includeTurns": False})
@@ -760,36 +733,6 @@ def install_control_routes(app, connections, require, key):
                 raise HTTPException(422, "请选择有效的模型设置。")
             action = "settings"
         return await execute(owner, target_id, thread_id, action, body)
-
-    @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/queue", response_model=OperationView)
-    async def queue_add(target_id: str, thread_id: str, body: QueueTextBody, request: Request):
-        return await execute(require(request), target_id, thread_id, "queue_add", body)
-
-    @app.patch(
-        "/api/v2/targets/{target_id}/threads/{thread_id}/queue/{item_id}", response_model=OperationView
-    )
-    async def queue_update(
-        target_id: str, thread_id: str, item_id: str, body: QueueTextBody, request: Request
-    ):
-        if not 1 <= len(item_id) <= 128:
-            raise HTTPException(422, "队列项 ID 无效。")
-        return await execute(require(request), target_id, thread_id, "queue_update", body, item_id)
-
-    @app.delete(
-        "/api/v2/targets/{target_id}/threads/{thread_id}/queue/{item_id}", response_model=OperationView
-    )
-    async def queue_delete(target_id: str, thread_id: str, item_id: str, body: QueueBody, request: Request):
-        if not 1 <= len(item_id) <= 128:
-            raise HTTPException(422, "队列项 ID 无效。")
-        return await execute(require(request), target_id, thread_id, "queue_delete", body, item_id)
-
-    @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/queue/reorder", response_model=OperationView)
-    async def queue_reorder(target_id: str, thread_id: str, body: QueueReorderBody, request: Request):
-        return await execute(require(request), target_id, thread_id, "queue_reorder", body)
-
-    @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/queue/start", response_model=OperationView)
-    async def queue_start(target_id: str, thread_id: str, body: QueueStartBody, request: Request):
-        return await execute(require(request), target_id, thread_id, "queue_start", body)
 
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/interactions", response_model=InteractionView)
     async def interactions(target_id: str, thread_id: str, request: Request):

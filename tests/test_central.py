@@ -16,7 +16,6 @@ from codex_rc.central.repository import CentralRepository, APPLICATION_ID, MIGRA
 from codex_rc.central.web import create_central_app, COOKIE
 from codex_rc.mode import resolve_mode
 from codex_rc.cli import unit_text
-from codex_rc.auth import Auth
 
 ORIGIN = "https://localhost:6201"
 HEADERS = {"Origin": ORIGIN}
@@ -291,8 +290,10 @@ class ModeAndStorageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             old = root / "old.db"
-            legacy = Auth("synthetic-local-only-secret", old)
-            legacy.close()
+            with closing(sqlite3.connect(old)) as legacy, legacy:
+                legacy.execute("CREATE TABLE schema_migrations (version INTEGER)")
+                legacy.execute("INSERT INTO schema_migrations VALUES (1)")
+            old.chmod(0o600)
             before = old.read_bytes()
             with self.assertRaises(ValueError):
                 CentralRepository(old)

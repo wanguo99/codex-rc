@@ -265,19 +265,6 @@ class ItemContentResponse(BaseModel):
     totalLength: int
 
 
-class QueueItemView(BaseModel):
-    id: str
-    text: str
-    editable: bool
-    truncated: bool
-
-
-class QueueResponse(BaseModel):
-    available: bool
-    items: list[QueueItemView]
-    snapshot: str | None = None
-
-
 class InteractionsResponse(BaseModel):
     pending: list[dict[str, Any]]
     needsAttention: bool

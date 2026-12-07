@@ -13,7 +13,6 @@ import type {
   OperationHistoryPage,
 } from '../domain/operation'
 import type { Limits, ModelCatalog, PermissionCatalog } from '../domain/usage'
-import type { QueueSnapshot } from '../domain/queue'
 import type { PreferencePort } from '../domain/preferences'
 import type {
   HistoryPage,
@@ -155,7 +154,6 @@ export interface WorkspaceReadPort {
     signal: AbortSignal,
   ): Promise<ItemContentPage>
   readInteractions(ref: SessionRef, signal: AbortSignal): Promise<InteractionSnapshot>
-  readQueue(ref: SessionRef, signal: AbortSignal): Promise<QueueSnapshot>
   readOperationHistory(
     target: string,
     query: OperationHistoryQuery,

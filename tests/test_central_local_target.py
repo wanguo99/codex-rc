@@ -1,6 +1,8 @@
 """Exercise Central Local enrollment through an owned, synthetic Unix App Server."""
 
 import asyncio
+import sqlite3
+from contextlib import closing
 import hashlib
 import hmac
 import json
@@ -20,14 +22,12 @@ import httpx
 import asyncssh
 from websockets.asyncio.server import unix_serve
 
-from codex_rc.auth import Auth
 from codex_rc.central.config import CentralConfig, LocalTargetConfig, SelfSSHConfig
 from codex_rc.central.repository import CentralRepository, SCHEMA_VERSION
 from codex_rc.central.registry import TargetRegistry
 from codex_rc.central.ssh_connector import ApprovedSSHBinding
 from codex_rc.central.web import COOKIE, create_central_app
 from codex_rc.domain import Conflict
-from codex_rc.preferences import Preferences
 from test_central_catalog import FakeWire, T
 
 ORIGIN = "https://localhost:7002"
@@ -83,7 +83,7 @@ class LocalTargetTests(unittest.IsolatedAsyncioTestCase):
         self.a, device = self.client(self.owner)
         self.b, _ = self.client(self.viewer)
         self.legacy_id = str(uuid4())
-        with self.legacy_auth.db() as db:
+        with closing(sqlite3.connect(legacy)) as db, db:
             db.execute(
                 "INSERT INTO operations(id,device,fingerprint,state,updated) VALUES (?,?,?,'unknown',?)",
                 (self.legacy_id, "central:" + device, "synthetic-fingerprint", time()),
@@ -92,12 +92,19 @@ class LocalTargetTests(unittest.IsolatedAsyncioTestCase):
         self.legacy = legacy
 
     def seed_auth(self, path):
-        self.legacy_auth = Auth("synthetic-fixture-secret", path)
-        self.addCleanup(self.legacy_auth.close)
-        prefs = Preferences(self.legacy_auth, None, None)
-        with self.legacy_auth.db() as db:
-            scope = hmac.digest(prefs.scope_key, b"synthetic-native-user:fixture-account", "sha256").hex()
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("CREATE TABLE schema_migrations (version INTEGER)")
+            db.execute("INSERT INTO schema_migrations VALUES (1)")
+            db.execute(
+                "CREATE TABLE operations (id TEXT, device TEXT, fingerprint TEXT, state TEXT, updated REAL)"
+            )
+            db.execute("CREATE TABLE rc_metadata (key TEXT, value TEXT)")
+            db.execute("CREATE TABLE preferences (scope TEXT, revision INTEGER, data TEXT)")
+            key = bytes.fromhex("ab" * 32)
+            db.execute("INSERT INTO rc_metadata VALUES (?,?)", ("preference_scope_secret", key.hex()))
+            scope = hmac.digest(key, b"synthetic-native-user:fixture-account", "sha256").hex()
             db.execute("INSERT INTO preferences VALUES (?,?,?)", (scope, 2, '{"pins":["' + T + '"]}'))
+        path.chmod(0o600)
         return path
 
     def client(self, user):
