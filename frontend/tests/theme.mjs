@@ -21,11 +21,20 @@ try {
       serviceWorkers: 'block',
       viewport: { width: 320, height: 720 },
     })
+    let linksEnabled = true
     await context.route('**/api/**', (route) => {
       const path = new URL(route.request().url()).pathname
       if (path === '/api/deployment') return route.fulfill({ json: { mode: 'central', apiVersion: 2 } })
       if (path.endsWith('/auth/session'))
-        return route.fulfill({ json: { authenticated: false, tabSessions: true } })
+        return route.fulfill({
+          json: {
+            authenticated: false,
+            tabSessions: true,
+            accountTickets: linksEnabled,
+            accountRecovery: linksEnabled,
+            publicRegistration: linksEnabled,
+          },
+        })
       return route.fulfill({ status: 404, json: {} })
     })
     const page = await context.newPage()
@@ -170,10 +179,39 @@ try {
       await page.screenshot({
         path: process.env.CODEX_RC_SCREENSHOT_DIR + '/fixture-login-' + colorScheme + '.png',
       })
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 720 })
+      const password = await page.getByLabel('密码', { exact: true }).boundingBox()
+      const label = await page.locator('label[for="login-password"]').boundingBox()
+      const recover = page.getByRole('button', { name: '忘记密码', exact: true })
+      const forgot = await recover.boundingBox()
+      const login = await page.getByRole('button', { name: '登录', exact: true }).boundingBox()
+      const register = page.getByRole('link', { name: '注册账号', exact: true })
+      const signup = await register.boundingBox()
+      assert.ok(password && label && forgot && login && signup)
+      assert.equal(await recover.getAttribute('type'), 'button')
+      assert.equal(await register.getAttribute('href'), '/central/?register=1')
+      assert.ok(label.x < forgot.x && Math.abs(forgot.x + forgot.width - password.x - password.width) < 2)
+      assert.ok(forgot.y <= password.y && forgot.y + forgot.height <= password.y + 1)
+      assert.ok(signup.y >= login.y + login.height && signup.width < login.width / 2)
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+    }
+    await page.getByLabel('用户名', { exact: true }).focus()
+    await page.keyboard.press('Tab')
+    assert.equal(
+      await page.getByLabel('密码', { exact: true }).evaluate((node) => node === document.activeElement),
+      true,
+    )
+    linksEnabled = false
+    await page.reload()
+    await page.getByRole('heading', { name: '登录工作台', exact: true }).waitFor()
+    assert.equal(await page.getByRole('link', { name: '注册账号', exact: true }).count(), 0)
+    assert.equal(await page.getByRole('button', { name: '忘记密码', exact: true }).count(), 0)
     await context.close()
   }
   console.log(
-    'PASS light/dark login, mobile fit and 25 semantic color contrast pairs and reference palette: ' + engine,
+    'PASS light/dark login, responsive account links, capabilities, 25 semantic color pairs and reference palette: ' +
+      engine,
   )
 } finally {
   await browser?.close()

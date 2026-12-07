@@ -425,37 +425,40 @@ onBeforeUnmount(() => {
             maxlength="40"
             required
         /></label>
-        <label>
-          密码
+        <div class="login-password-field">
+          <label for="login-password">密码</label>
           <input
+            id="login-password"
             v-model="password"
             name="password"
             type="password"
             autocomplete="current-password"
             required
           />
-        </label>
+          <button
+            v-if="(auth.accountRecovery || auth.accountTickets) && !ticketForm"
+            type="button"
+            class="login-text-action"
+            @click="openTicket({ flow: auth.accountRecovery ? 'recover' : 'admin-recovery', username })"
+          >
+            忘记密码
+          </button>
+        </div>
         <RememberLogin v-model="remember" :days="auth.rememberDays" />
         <button class="primary" :disabled="busy">登录</button>
       </form>
       <button v-else class="outline" :disabled="busy" @click="loadIdentity">重新读取登录状态</button>
-      <a
-        v-if="auth?.publicRegistration && !auth.authenticated && !ticketForm"
-        class="outline registration-link"
-        href="/central/?register=1"
-        @click.exact.prevent="openTicket({ flow: 'register', username })"
-      >
-        注册账号
-      </a>
-      <button
-        v-if="(auth?.accountRecovery || auth?.accountTickets) && !auth.authenticated && !ticketForm"
-        type="button"
-        class="outline"
-        @click="openTicket({ flow: auth?.accountRecovery ? 'recover' : 'admin-recovery', username })"
-      >
-        忘记密码
-      </button>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <div v-if="auth?.publicRegistration && !auth.authenticated && !ticketForm" class="login-registration">
+        <span>还没有账号？</span>
+        <a
+          class="login-text-action"
+          href="/central/?register=1"
+          @click.exact.prevent="openTicket({ flow: 'register', username })"
+        >
+          注册账号
+        </a>
+      </div>
     </section>
   </div>
   <AccountProfile
@@ -524,9 +527,49 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.registration-link {
-  display: inline-block;
-  color: inherit;
+.login-password-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'label recovery' 'input input';
+  align-items: center;
+  column-gap: 8px;
+}
+.login-password-field label {
+  grid-area: label;
+}
+.login-password-field input {
+  grid-area: input;
+}
+.login-password-field button {
+  grid-area: recovery;
+}
+.login-text-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--chat-link);
   text-decoration: none;
+}
+.login-text-action:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.login-text-action:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+.login-registration {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--muted);
 }
 </style>
