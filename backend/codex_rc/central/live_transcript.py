@@ -1,5 +1,6 @@
 """Bounded, selected-thread text projection and in-order websocket patches."""
 
+from ..session_history import completed_duration
 from ..domain import CHAT_ITEM_TYPES, MAX_TEXT, TRANSCRIPT_PAGE_BYTES, has_activity, json_bytes
 
 
@@ -73,7 +74,7 @@ def live_projection(manager, thread_id):
                     "status": native.get("status") or "unknown",
                     "startedAt": native.get("startedAt"),
                     "completedAt": native.get("completedAt"),
-                    "durationMs": manager.completed_duration(native),
+                    "durationMs": completed_duration(native),
                     "actualModel": native.get("actualModel"),
                     "hasActivity": has_activity(native),
                     "items": items[::-1],

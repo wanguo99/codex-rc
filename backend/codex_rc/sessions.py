@@ -10,21 +10,15 @@ from time import monotonic
 from uuid import UUID, uuid4
 
 from .rpc import AppServer, RpcError
+from .session_history import SessionHistory
 from .async_questions import AsyncQuestion
 from .transport import AppServerTransport, LocalUnixTransport, TransportFailure
 from .domain import (
     MAX_TURNS,
-    HISTORY_PAGE_SIZE,
-    TRANSCRIPT_PAGE_SIZE,
-    TRANSCRIPT_PAGE_BYTES,
-    budget_item,
     approval_item,
-    json_bytes,
     CHAT_ITEM_TYPES,
-    ACTIVITY_ITEM_TYPES,
     SAVED_PAGE_SIZE,
     SAVED_SOURCES,
-    MAX_TEXT,
     APPROVALS,
     QUESTION,
     PERMISSION,
@@ -33,13 +27,8 @@ from .domain import (
     Pending,
     ThreadState,
     trim,
-    display_item,
-    merge_item_timing,
-    display_turn,
-    has_activity,
     item_field,
     item_timing,
-    message_time,
 )
 
 __all__ = [
@@ -75,6 +64,7 @@ class SessionManager:
         reconnect: bool = True,
     ):
         self.socket = socket
+        self.history = SessionHistory(self)
         self.transport_factory = transport_factory or (lambda: LocalUnixTransport(socket))
         self.reconnect = reconnect
         self.allowlist = allowlist
@@ -716,293 +706,6 @@ class SessionManager:
         ):
             raise Conflict("Codex 后台未连接，请稍后重试。")
         return self.rpc
-
-    async def history(self, ident: str, cursor: str | None) -> dict:
-        """Read-only pagination of one authorized live or stored thread."""
-        scope = await self.read_scope(ident)
-        rpc = self.ensure_connected()
-
-        async def page(anchor: str | None, limit: int) -> dict:
-            try:
-                return await rpc.call(
-                    "thread/turns/list",
-                    {
-                        "threadId": ident,
-                        "cursor": anchor,
-                        "limit": limit,
-                        "itemsView": "full",
-                        "sortDirection": "desc",
-                    },
-                )
-            except RpcError as exc:
-                if anchor is not None or not self.confirm_unmaterialized(scope, exc):
-                    raise
-                return {"data": [], "nextCursor": None}
-
-        if cursor is None:
-            # Rebase the first older page on today's newest turns, rather than a possibly stale
-            # cursor from the initial attachment before additional live turns arrived.
-            latest = await page(None, MAX_TURNS)
-            entries = latest.get("data", [])
-            next_cursor = latest.get("nextCursor")
-            if next_cursor:
-                older = await page(next_cursor, HISTORY_PAGE_SIZE)
-                entries = entries + older.get("data", [])
-                next_cursor = older.get("nextCursor")
-        else:
-            older = await page(cursor, HISTORY_PAGE_SIZE)
-            entries, next_cursor = older.get("data", []), older.get("nextCursor")
-        # Keep chronological order and tolerate a repeated anchor item.
-        self.validate_read(scope)
-        normalized = {turn["id"]: display_turn(turn) for turn in reversed(entries)}
-        return {"turns": list(normalized.values()), "nextCursor": next_cursor}
-
-    async def earlier_items(self, ident: str, turn_id: str, anchor: str | None, cursor: str | None):
-        scope = await self.read_scope(ident)
-        rpc = self.ensure_connected()
-        params = {"threadId": ident, "turnId": turn_id, "sortDirection": "desc", "limit": 50}
-        if cursor:
-            params["cursor"] = cursor
-        elif anchor:
-            params["cursor"] = {"type": "item", "itemId": anchor}
-        result = await rpc.call("thread/items/list", params)
-        self.validate_read(scope)
-        items = []
-        for entry in reversed(result.get("data", [])):
-            if entry.get("turnId") != turn_id:
-                continue
-            item = display_item(entry.get("item") or {}, entry)
-            if item:
-                if entry.get("outputDeferred"):
-                    item["truncatedOutput"] = True
-                items.append(budget_item(item, 50))
-        return {"items": items, "nextCursor": result.get("nextCursor")}
-
-    async def last_message_time(self, ident: str, *, archived: bool = False) -> dict:
-        """Bounded timestamp-only history lookup; never attach or resume a thread."""
-        scope = await self.read_scope(ident, archived=archived)
-        if scope.live:
-            known = scope.state.summary()["lastMessageAt"]
-            if known is not None:
-                return {"lastMessageAt": known}
-        cursor = None
-        seen = set()
-        for _ in range(3):
-            params = {"threadId": ident, "sortDirection": "desc", "limit": 20}
-            if cursor:
-                params["cursor"] = cursor
-            result = await self.read_item_page(scope, params)
-            self.validate_read(scope)
-            for entry in result.get("data", []):
-                item = entry.get("item") or {}
-                if item.get("type") in CHAT_ITEM_TYPES and item_field(item, "text"):
-                    return {"lastMessageAt": message_time(item, entry)}
-            cursor = result.get("nextCursor")
-            if not cursor or cursor in seen:
-                break
-            seen.add(cursor)
-        return {"lastMessageAt": None}
-
-    async def read_turn_timings(self, scope: ReadScope, turn_ids: set[str]) -> dict[str, dict]:
-        """Fetch only native turn metadata for visible messages, without loading activity."""
-        rpc = self.ensure_connected()
-        found = {}
-        cursor = None
-        seen = set()
-        # Metadata-only requests are bounded even for very old histories. Never
-        # manufacture a completion time from an item or the browser clock.
-        for _ in range(3):
-            try:
-                page = await rpc.call(
-                    "thread/turns/list",
-                    {
-                        "threadId": scope.state.id,
-                        "cursor": cursor,
-                        "limit": 100,
-                        "itemsView": "notLoaded",
-                        "sortDirection": "desc",
-                    },
-                    timeout=3,
-                )
-            except (RpcError, TimeoutError):
-                self.validate_read(scope)
-                break
-            self.validate_read(scope)
-            for turn in page.get("data", [])[:100]:
-                if turn.get("id") in turn_ids:
-                    found[turn["id"]] = {
-                        key: turn.get(key) for key in ("status", "startedAt", "completedAt", "durationMs")
-                    }
-            cursor = page.get("nextCursor")
-            if turn_ids <= found.keys() or not cursor or cursor in seen:
-                break
-            seen.add(cursor)
-        return found
-
-    @staticmethod
-    def completed_duration(turn: dict) -> int | None:
-        if turn.get("status") != "completed":
-            return None
-        end, start, duration = turn.get("completedAt"), turn.get("startedAt"), turn.get("durationMs")
-        if type(end) is not int or end <= 0:
-            return None
-        if type(duration) is int and duration >= 0:
-            return duration
-        if type(start) is int and 0 < start <= end:
-            return (end - start) * 1000
-        return None
-
-    async def transcript(
-        self,
-        ident: str,
-        cursor: str | None,
-        limit: int = TRANSCRIPT_PAGE_SIZE,
-        view: str = "all",
-        turn_id: str | None = None,
-        *,
-        archived: bool = False,
-    ) -> dict:
-        """A bounded visible-item page across turns, using the official opaque item cursor."""
-        scope = await self.read_scope(ident, archived=archived)
-        state = scope.state
-        entries = []
-        seen_items = set()
-        seen_cursors = {cursor} if cursor else set()
-        activity_turns = set()
-        next_cursor = cursor
-        # Upstream also includes items that this UI does not render (e.g. reasoning).
-        # Request only the remaining slots per call, so no visible item is lost at a page boundary.
-        # Bound calls for histories dominated by unsupported item types.
-        for _ in range(24 if view == "messages" else 12):
-            result = await self.read_item_page(
-                scope,
-                {
-                    "threadId": ident,
-                    "cursor": next_cursor,
-                    "limit": limit - len(entries),
-                    "sortDirection": "desc",
-                    **(
-                        {"deferOutput": {"commandExecution": True, "mcpToolCall": True}}
-                        if view == "messages" and turn_id
-                        else {}
-                    ),
-                    **({"turnId": turn_id} if turn_id else {}),
-                },
-            )
-            self.validate_read(scope)
-            raw = result.get("data", [])
-            if len(raw) > limit - len(entries):
-                raise Conflict("后台返回的历史分页大小异常。")
-            for entry in raw:
-                entry_turn = entry.get("turnId")
-                if not entry_turn or (turn_id and entry_turn != turn_id):
-                    continue
-                raw_item = entry.get("item") or {}
-                typ = raw_item.get("type")
-                if typ in ACTIVITY_ITEM_TYPES:
-                    activity_turns.add(entry_turn)
-                if view == "messages" and typ not in CHAT_ITEM_TYPES:
-                    continue
-                if view == "activity" and typ not in ACTIVITY_ITEM_TYPES:
-                    continue
-                item = display_item(raw_item, entry)
-                if (
-                    item is None
-                    or (view == "messages" and not item.get("text"))
-                    or (entry_turn, item["id"]) in seen_items
-                ):
-                    continue
-                seen_items.add((entry_turn, item["id"]))
-                if entry.get("outputDeferred"):
-                    item["truncatedOutput"] = True
-                entries.append((entry_turn, item))
-            next_cursor = result.get("nextCursor")
-            if next_cursor in seen_cursors:
-                raise Conflict("历史记录分页游标未推进，请重新打开会话。")
-            if len(entries) >= limit or not next_cursor:
-                break
-            seen_cursors.add(next_cursor)
-        timings = {}
-        if view == "messages" and turn_id is None:
-            missing = {
-                ident
-                for ident, _ in entries
-                if ident != state.active_turn and self.completed_duration(state.turns.get(ident, {})) is None
-            }
-            if missing:
-                timings = await self.read_turn_timings(scope, missing)
-        self.validate_read(scope)
-        turns = {}
-        for entry_turn, item in reversed(entries):
-            cached = state.turns.get(entry_turn, {})
-            native = (
-                cached
-                if self.completed_duration(cached) is not None or entry_turn == state.active_turn
-                else timings.get(entry_turn, cached)
-            )
-            turn = turns.setdefault(
-                entry_turn,
-                {
-                    "id": entry_turn,
-                    "status": native.get("status") or "unknown",
-                    "startedAt": native.get("startedAt"),
-                    "completedAt": native.get("completedAt"),
-                    "durationMs": self.completed_duration(native),
-                    "actualModel": cached.get("actualModel"),
-                    "items": [],
-                    **(
-                        {
-                            "hasActivity": entry_turn in activity_turns or not cached or has_activity(cached),
-                            "cachedActivityCount": sum(
-                                i["type"] in ACTIVITY_ITEM_TYPES for i in cached.get("items", [])
-                            )
-                            if cached
-                            else None,
-                        }
-                        if view == "messages"
-                        else {}
-                    ),
-                },
-            )
-            # Live items may contain more recent streaming content than the stored history.
-            latest = next((i for i in cached.get("items", []) if i["id"] == item["id"]), None)
-            turn["items"].append(budget_item(merge_item_timing(item, latest) if latest else item, limit))
-        page = {"turns": list(turns.values()), "nextCursor": next_cursor}
-        if json_bytes(page) > TRANSCRIPT_PAGE_BYTES:
-            raise Conflict("历史记录超出响应预算，请降低页大小。")
-        return page
-
-    async def turn_activity(
-        self, ident: str, turn_id: str, cursor: str | None, limit: int, *, archived=False
-    ) -> dict:
-        page = await self.transcript(ident, cursor, limit, "activity", turn_id, archived=archived)
-        return {
-            "items": [item for turn in page["turns"] for item in turn["items"]],
-            "nextCursor": page["nextCursor"],
-        }
-
-    async def item_content(
-        self, ident: str, turn_id: str, item_id: str, field: str, offset: int, *, archived=False
-    ):
-        scope = await self.read_scope(ident, archived=archived)
-        rpc = self.ensure_connected()
-        result = await rpc.call(
-            "thread/items/read", {"threadId": ident, "turnId": turn_id, "itemIds": [item_id]}
-        )
-        self.validate_read(scope)
-        for entry in result.get("data", []):
-            item = entry.get("item") or {}
-            if entry.get("turnId") == turn_id and item.get("id") == item_id:
-                text = item_field(item, field)
-                if text is None:
-                    raise KeyError(item_id)
-                end = min(len(text), offset + MAX_TEXT)
-                return {
-                    "text": text[offset:end],
-                    "nextOffset": end if end < len(text) else None,
-                    "totalLength": len(text),
-                }
-        raise KeyError(item_id)
 
     async def send_message(
         self,

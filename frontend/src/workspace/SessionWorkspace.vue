@@ -11,10 +11,8 @@ import {
   type SessionLink,
   type SessionRef,
 } from '../domain/scope'
-import ChatItem from '../ChatItem.vue'
-import TurnActivity from '../TurnActivity.vue'
-import TranscriptBlock from '../TranscriptBlock.vue'
-import { transcriptBlocks, recordCount, VIRTUALIZE_AFTER, exportLoadedTranscript } from '../transcript'
+import { exportLoadedTranscript } from '../transcript'
+import WorkspaceTranscript from './WorkspaceTranscript.vue'
 import { useTranscriptReader } from './transcriptStore'
 import { clearOpenSession, readOpenSession, saveOpenSession } from './openSessionHistory'
 import ComposerInput from '../ComposerInput.vue'
@@ -32,8 +30,6 @@ import type { RequestScopeStatus, RequestSource, RequestWindowSnapshot } from '.
 import CentralStatusBar from '../CentralStatusBar.vue'
 import CentralSettings from '../CentralSettings.vue'
 import type { SettingsCommand } from '../domain/usage'
-import WorkingIndicator from '../WorkingIndicator.vue'
-import TurnCompletion from '../TurnCompletion.vue'
 import { useUsage } from './usageStore'
 import type { PromptLibrary } from '../promptLibrary'
 import { useCommands } from './commandStore'
@@ -389,7 +385,7 @@ function connectionRestored() {
 const environmentLoaded = ref(false)
 const error = ref('')
 const reader = useTranscriptReader(props.adapter, archived, verified, expire, forgetForbidden, markSeen)
-const { selected, transcript, chat, content, error: transcriptError, busy: transcriptBusy } = reader
+const { selected, transcript, chat } = reader
 const detailRef = ref<SessionRef | null>(null)
 const historySearchRef = ref<SessionRef | null>(null)
 const messageSearchOpen = ref(false)
@@ -803,10 +799,6 @@ function loadInputHistory(initial: readonly string[], signal: AbortSignal) {
     ),
   )
 }
-const blocks = computed(() => transcriptBlocks(transcript.value?.turns ?? []))
-const virtualize = computed(
-  () => !appearance.value.renderAllMessages && recordCount(transcript.value?.turns ?? []) > VIRTUALIZE_AFTER,
-)
 let active = true
 let refreshScope: AbortController | undefined
 let refreshTimer: number | undefined
@@ -2747,68 +2739,19 @@ onBeforeUnmount(() => {
           @close="closeMessageSearch"
           @history="historySearchRef = selected"
         />
-        <div class="transcript-wrap">
-          <div
-            ref="chat"
-            class="transcript"
-            :class="{ 'follow-latest': reader.following.value }"
-            role="region"
-            aria-label="会话消息"
-            tabindex="0"
-            @scroll.passive="reader.scroll"
-          >
-            <div ref="content" class="transcript-content">
-              <p v-if="transcriptError" class="error" role="alert">{{ transcriptError }}</p>
-              <button
-                v-if="transcript?.nextCursor"
-                class="outline"
-                :disabled="transcriptBusy"
-                @click="reader.older"
-              >
-                加载更早消息
-              </button>
-              <p v-if="transcriptBusy && !transcript" class="muted" role="status">正在读取消息…</p>
-              <template v-if="selected">
-                <TranscriptBlock
-                  v-for="block in blocks"
-                  :key="rowKey(selected) + block.key"
-                  :root="chat"
-                  :enabled="virtualize"
-                  :signature="block.signature"
-                >
-                  <ChatItem
-                    v-for="item in block.items"
-                    :key="item.id"
-                    :item="item"
-                    :data-message-key="messageKey(block.turn.id, item.id)"
-                    :actual-model="block.turn.actualModel"
-                    :load-content="itemLoader(selected, block.turn.id, item.id)"
-                  />
-                  <TurnActivity
-                    v-if="block.last && block.turn.hasActivity"
-                    :thread-id="selected.threadId"
-                    :turn-id="block.turn.id"
-                    :connected="currentRowScope(selected)"
-                    :summary="appearance.readingMode === 'summary'"
-                    :archived="archived"
-                    :load-page="activityLoader(selected, block.turn.id)"
-                    :load-content="contentLoader(selected, block.turn.id)"
-                  />
-                  <TurnCompletion v-if="block.last" :turn="block.turn" />
-                </TranscriptBlock>
-              </template>
-              <ChatItem
-                v-for="item in visibleOutgoing"
-                :key="item.id"
-                :item="{ id: item.id, type: 'userMessage', text: item.text, startedAtMs: item.startedAtMs }"
-              />
-            </div>
-          </div>
-        </div>
-        <WorkingIndicator
-          v-if="selected && !archived && statusThread?.activeTurnId"
-          class="transcript-status"
-          :started-at="statusThread.activeTurnStartedAt"
+        <WorkspaceTranscript
+          :reader="reader"
+          :scope="selected"
+          :archived="archived"
+          :connected="currentRowScope(selected)"
+          :summary="appearance.readingMode === 'summary'"
+          :render-all-messages="appearance.renderAllMessages"
+          :outgoing="visibleOutgoing"
+          :active-turn-id="statusThread?.activeTurnId"
+          :active-turn-started-at="statusThread?.activeTurnStartedAt"
+          :activity-loader="activityLoader"
+          :content-loader="contentLoader"
+          :item-loader="itemLoader"
         />
         <div v-if="sessionEntry || lifecyclePending.length || lifecycleError" class="reader-lifecycle">
           <button

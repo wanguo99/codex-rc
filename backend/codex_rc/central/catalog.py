@@ -5,18 +5,14 @@ from __future__ import annotations
 import asyncio
 import hashlib
 from pathlib import PurePosixPath
-from time import monotonic
-from ..monitor import EventHealth, EVENT_STALL_SECONDS
 import hmac
 import json
 from base64 import urlsafe_b64encode
 from contextlib import asynccontextmanager
 
-from anyio import move_on_after
-from fastapi import HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from .schemas import StrictBody
-from .live_transcript import live_patch, live_projection, subscription_message
 from ..domain import StaleScope, Conflict, ThreadState
 from ..rpc import RpcError
 from ..workspaces import Workspaces, windows_workspace
@@ -395,7 +391,9 @@ def install_catalog_routes(app, connections, require, key):
                 key,
                 (owner.workspace_id, owner.user_id, target_id, m.epoch, "transcript", thread_id, archived),
             )
-            result = await m.transcript(thread_id, scoped.unpack(cursor), view="messages", archived=archived)
+            result = await m.history.transcript(
+                thread_id, scoped.unpack(cursor), view="messages", archived=archived
+            )
             return {
                 **result,
                 "epoch": m.epoch,
@@ -433,7 +431,7 @@ def install_catalog_routes(app, connections, require, key):
                     archived,
                 ),
             )
-            result = await m.turn_activity(
+            result = await m.history.turn_activity(
                 thread_id, turn_id, scoped.unpack(cursor), limit, archived=archived
             )
             return {**result, "nextCursor": scoped.pack(result["nextCursor"])}
@@ -452,7 +450,7 @@ def install_catalog_routes(app, connections, require, key):
         offset: int = Query(0, ge=0, le=10000000),
     ):
         async with read(require(request), target_id) as entry:
-            return await entry.manager.item_content(
+            return await entry.manager.history.item_content(
                 thread_id, turnId, item_id, field, offset, archived=archived
             )
 
@@ -583,267 +581,3 @@ def install_catalog_routes(app, connections, require, key):
     async def limits(target_id: str, request: Request):
         async with read(require(request), target_id) as entry:
             return await entry.usage.limits()
-
-
-class OwnerEvents:
-    """Coalesce native version changes once per active owner and workspace."""
-
-    def __init__(self, connections, owner):
-        self.connections = connections
-        self.owner = (owner.user_id, owner.workspace_id)
-        self.listeners = set()
-        self.ready = asyncio.Event()
-        self.changed = asyncio.Queue(maxsize=1)
-        self.versions = {}
-        self.auto_attach = False
-        self.last_tick = monotonic()
-        self.task = asyncio.create_task(self.run())
-
-    async def run(self):
-        subscribed = set()
-        scans = {}
-        try:
-            while True:
-                entries = [
-                    entry
-                    for entry in self.connections.active.values()
-                    if (entry.owner.user_id, entry.owner.workspace_id) == self.owner
-                    and entry.online
-                    and entry.manager.synchronized
-                    and not entry.rpc.closed.is_set()
-                ]
-                managers = {entry.manager for entry in entries}
-                # Only an authenticated, device-bound workbench enables automatic
-                # subscription. The existing manager scan verifies account and
-                # loaded membership before attaching; history remains read-only.
-                wanted = {entry.target: entry for entry in entries if self.auto_attach and not entry.local}
-                for target, (entry, task) in list(scans.items()):
-                    if wanted.get(target) is not entry:
-                        task.cancel()
-                        await asyncio.gather(task, return_exceptions=True)
-                        del scans[target]
-                for target, entry in wanted.items():
-                    if target not in scans:
-                        scans[target] = (entry, asyncio.create_task(self.connections.scan_loaded(entry)))
-                for m in subscribed - managers:
-                    m.watchers.discard(self.changed)
-                for m in managers - subscribed:
-                    m.watchers.add(self.changed)
-                subscribed = managers
-                self.versions = {
-                    entry.target: {
-                        "epoch": entry.manager.epoch,
-                        "revision": entry.manager.last_control_seq,
-                        "catalogRevision": entry.manager.catalog_revision,
-                        "preferencesRevision": entry.manager.preferences_revision,
-                    }
-                    for entry in entries
-                }
-                self.last_tick = monotonic()
-                self.ready.set()
-                for listener in self.listeners:
-                    listener.set()
-                try:
-                    async with asyncio.timeout(2):
-                        await self.changed.get()
-                    await asyncio.sleep(0.1)
-                except TimeoutError:
-                    pass
-        finally:
-            for m in subscribed:
-                m.watchers.discard(self.changed)
-            for _, task in scans.values():
-                task.cancel()
-            await asyncio.gather(*(task for _, task in scans.values()), return_exceptions=True)
-
-
-def install_catalog_events(app, connections, auth, origins, directory):
-    """Coalesced target invalidations. Browser reads each private HTTP view afresh."""
-    feeds = {}
-    watchers = {}
-    user_watchers = {}
-    app.state.central_user_watchers = user_watchers
-    health = EventHealth()
-
-    def observe():
-        entries = list(connections.active.values())
-        online = sum(e.online and e.manager.synchronized and not e.rpc.closed.is_set() for e in entries)
-        connecting = sum(not e.online and not e.rpc.closed.is_set() for e in entries)
-        return {
-            **health.summary(),
-            "onlineTargets": online,
-            "connectingTargets": connecting,
-            "degradedTargets": len(entries) - online - connecting,
-            "stalledFeeds": sum(
-                f.task.done() or monotonic() - f.last_tick > EVENT_STALL_SECONDS for f in feeds.values()
-            ),
-            "inFlightReads": sum(app.state.read_budget.owners.values()),
-        }
-
-    app.state.operational_counts = observe
-
-    @app.websocket("/api/v2/events")
-    async def events(ws: WebSocket):
-        from .tab_sessions import session_token, tab_slot
-
-        token = session_token(ws)
-        owner = auth.identity(token)
-        if ws.headers.get("origin") not in origins or not owner or auth.requires_password_change(owner):
-            await ws.close(code=1008)
-            return
-        device = owner.device_id
-        protocols = ws.scope.get("subprotocols", [])
-        if (tab_slot(ws) or protocols) and protocols != ["codex-rc-v2", "device." + device]:
-            await ws.close(code=1008)
-            return
-        user_id = owner.user_id
-        if (
-            sum(watchers.values()) >= 64
-            or watchers.get(device, 0) >= 4
-            or user_watchers.get(user_id, 0) >= 12
-        ):
-            await ws.close(code=1013)
-            return
-        watchers[device] = watchers.get(device, 0) + 1
-        user_watchers[user_id] = user_watchers.get(user_id, 0) + 1
-        group = (user_id, owner.workspace_id)
-        feed = feeds.get(group)
-        if feed is None:
-            feed = feeds[group] = OwnerEvents(connections, owner)
-        wake = asyncio.Event()
-        feed.listeners.add(wake)
-        incoming = waiting = None
-        stream = health.opened()
-        try:
-            await ws.accept(subprotocol="codex-rc-v2" if protocols else None)
-            if protocols:
-                connections.restore_after_login(owner, directory, saved_restore=True)
-                feed.auto_attach = True
-            incoming = asyncio.create_task(ws.receive())
-            previous = None
-            subscription = None
-            previous_live = None
-            await feed.ready.wait()
-            while True:
-                current_identity = auth.identity(token)
-                if not current_identity or auth.requires_password_change(current_identity):
-                    await ws.close(code=1008)
-                    break
-                current = {}
-                # Shared versions contain no private transcript. Recheck object and device
-                # authorization on this stream immediately before each delivery.
-                with connections.registry.repo.db() as db:
-                    connections.registry.require_active(db, current_identity)
-                    for target, version in feed.versions.items():
-                        entry = connections.active.get(target)
-                        if (
-                            not entry
-                            or not entry.online
-                            or entry.manager.epoch != version["epoch"]
-                            or not entry.manager.synchronized
-                            or entry.rpc.closed.is_set()
-                        ):
-                            continue
-                        try:
-                            connections.registry.owned(db, current_identity, target)
-                            connections.permitted(entry)
-                        except (PermissionError, KeyError):
-                            continue
-                        current[target] = version
-                if current != previous:
-                    async with asyncio.timeout(5):
-                        await ws.send_json(
-                            {
-                                "type": "targets.changed",
-                                "targets": current,
-                                **({"schemaVersion": 2} if protocols else {}),
-                            }
-                        )
-                    previous = current
-                if subscription is not None and subscription[1] is not None:
-                    number, scope = subscription
-                    # This is the only transcript scope on this device-bound
-                    # stream. Recheck identity and target immediately before
-                    # reading cached text, independently of shared metadata.
-                    latest_identity = auth.identity(token)
-                    if (
-                        not latest_identity
-                        or latest_identity != current_identity
-                        or auth.requires_password_change(latest_identity)
-                    ):
-                        await ws.close(code=1008)
-                        break
-                    projection = []
-                    target = scope["target"]
-                    if current.get(target, {}).get("epoch") == scope["epoch"]:
-                        try:
-                            entry = connections.reader(latest_identity, target)
-                            if entry.manager.epoch == scope["epoch"]:
-                                projection = live_projection(entry.manager, scope["threadId"])
-                        except (PermissionError, KeyError, Conflict):
-                            pass
-                    patch = live_patch(previous_live, projection)
-                    if patch is not None:
-                        async with asyncio.timeout(5):
-                            await ws.send_json(
-                                {
-                                    "type": "transcript.live",
-                                    "schemaVersion": 2,
-                                    "subscription": number,
-                                    "targetId": target,
-                                    "epoch": scope["epoch"],
-                                    "threadId": scope["threadId"],
-                                    **patch,
-                                }
-                            )
-                        previous_live = projection
-                health.progress(stream)
-                waiting = asyncio.create_task(wake.wait())
-                done, _ = await asyncio.wait(
-                    {incoming, waiting}, timeout=2, return_when=asyncio.FIRST_COMPLETED
-                )
-                waiting.cancel()
-                await asyncio.gather(waiting, return_exceptions=True)
-                waiting = None
-                wake.clear()
-                if incoming in done:
-                    message = incoming.result()
-                    if message.get("type") == "websocket.disconnect" or not protocols:
-                        break
-                    try:
-                        next_subscription = subscription_message(message.get("text"))
-                        auth.limit(current_identity)
-                    except HTTPException:
-                        await ws.close(code=1013)
-                        break
-                    except (ValueError, TypeError):
-                        await ws.close(code=1008)
-                        break
-                    subscription = next_subscription
-                    previous_live = None
-                    incoming = asyncio.create_task(ws.receive())
-        except PermissionError:
-            await ws.close(code=1008)
-        except (TimeoutError, OSError):
-            health.send_failures += 1
-        except (WebSocketDisconnect, RuntimeError):
-            pass
-        finally:
-            health.closed(stream)
-            tasks = [task for task in (waiting, incoming) if task is not None]
-            feed.listeners.discard(wake)
-            if not feed.listeners:
-                feeds.pop(group, None)
-                tasks.append(feed.task)
-            watchers[device] -= 1
-            if not watchers[device]:
-                del watchers[device]
-            user_watchers[user_id] -= 1
-            if not user_watchers[user_id]:
-                del user_watchers[user_id]
-            # Release registrations before awaiting cancelled tasks, including when
-            # the server cancels this WebSocket as it is disconnecting.
-            for task in tasks:
-                task.cancel()
-            with move_on_after(2, shield=True):
-                await asyncio.gather(*tasks, return_exceptions=True)

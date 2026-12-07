@@ -57,7 +57,7 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
                 RpcError(-32600, "RPC error", reason="history_not_materialized"),
             ]
             self.assertEqual(
-                await m.transcript(ident, None, 30, "messages"),
+                await m.history.transcript(ident, None, 30, "messages"),
                 {"turns": [], "nextCursor": None},
             )
             self.assertEqual(

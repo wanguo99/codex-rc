@@ -36,7 +36,8 @@ from .environments import install_environment_routes
 from .registry import TargetRegistry
 from .runtime import TargetConnections
 from .connections import install_connection_routes
-from .catalog import TargetReadUnavailable, install_catalog_routes, install_catalog_events
+from .catalog import TargetReadUnavailable, install_catalog_routes
+from .events import install_catalog_events
 from .controls import install_control_routes
 from .preferences import install_preference_routes
 from .notifications import CentralPush, install_push_routes

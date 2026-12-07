@@ -464,7 +464,7 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(self.app.state.read_budget.targets)
 
     async def test_owner_feed_delivers_native_changes_to_each_listener(self):
-        from codex_rc.central.catalog import OwnerEvents
+        from codex_rc.central.events import OwnerEvents
 
         target = self.ids[0]
         manager = self.runtime.active[target].manager
