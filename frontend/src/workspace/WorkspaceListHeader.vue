@@ -18,10 +18,6 @@ defineExpose({
 
 <template>
   <header ref="header" class="list-header">
-    <slot name="account" />
-    <div class="list-heading">
-      <h2>{{ title }}</h2>
-    </div>
     <button
       v-if="mobile"
       ref="rail"
@@ -35,5 +31,9 @@ defineExpose({
         <path d="M4 6h16M4 12h16M4 18h16" stroke-linecap="round" />
       </svg>
     </button>
+    <div class="list-heading">
+      <h2>{{ title }}</h2>
+    </div>
+    <slot name="account" />
   </header>
 </template>

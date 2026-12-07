@@ -1647,7 +1647,10 @@ try {
             account.top >= bounds.top &&
             account.bottom <= bounds.bottom &&
             (mobile
-              ? account.left < bounds.left + 25 && nav && account.right < nav.left
+              ? account.right > bounds.right - 25 &&
+                nav &&
+                nav.left < bounds.left + 25 &&
+                nav.right < account.left
               : account.right > bounds.right - 30) &&
             Math.abs(status.right - avatar.right) <= 2 &&
             Math.abs(status.bottom - avatar.bottom) <= 2 &&

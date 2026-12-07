@@ -3930,8 +3930,8 @@ try {
         const rect = el.getBoundingClientRect()
         const account = el.querySelector('.account-trigger').getBoundingClientRect()
         return (
-          account.left < rect.left + 25 &&
-          account.right < el.querySelector('.mobile-rail-trigger').getBoundingClientRect().left
+          account.right > rect.right - 25 &&
+          el.querySelector('.mobile-rail-trigger').getBoundingClientRect().right < account.left
         )
       }),
     )
