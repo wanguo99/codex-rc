@@ -333,3 +333,4 @@ python3 scripts/inspect-build-artifacts.py --release-root /path/to/deployment --
 - 保留历史 v21 schema、审计与恢复数据校验；当前目录、授权查询、连接、配额及运行监控只处理 SSH 类型目标。旧直连操作与绑定不再成为在线目标。原生共享内核不再默认构造本机传输；用于隔离协议验证的 Unix 传输仅在 tests 夹具中存在。
 - 删除 `/api/v2/local-target/*` 四条路由及会话/登记策略的直连能力字段，目标类型收窄为 ssh；重新生成 OpenAPI 与前端类型，契约检查只豁免明确的退役变化。旧直连 TOML 和环境变量拒绝启动，并非静默忽略。
 - 231 项后端全量回归（96.412 秒）、14 项前端领域、5 项静态保留、三浏览器工作台及标签页、Chromium 全套功能、配置严格检查、同账号 SSH 作用域、两设备审批去重、真实安装版隔离 SSH StreamLocal/Codex 双客户端只读测试均通过。Firefox 首次命中既有审批读取预算时序断言，单独完整复验通过，未放宽断言。没有操作用户真实会话。
+- SSH-only 候选 `ccf3722` 已按自动阶段发布规则上线 7002；独立后端 231 项通过，生产配置仅移除已禁用直连开关，旧记录、SSH 绑定及同账号授权不变。三入口在线验证、旧直连接口 404 和匿名浏览器通过。README 工作原理图只保留 Linux 与 Windows 两种 SSH 目标，不单列本机。详见[部署交接](usr-local-deployment-handoff.md#12-ssh-only-目标架构上线2026-12-07)。

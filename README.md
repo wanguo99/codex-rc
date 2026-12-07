@@ -39,13 +39,11 @@ Codex RC 采用唯一 Central 架构。在 Linux 运行 RC 服务，通过 Web �
 
 ```mermaid
 flowchart LR
-    Client["桌面 / 手机浏览器"] <-->|"HTTPS / WSS"| RC["Codex RC · Linux"]
-    RC -->|"经核验的本机 SSH / 固定 Socket"| Local["本机 Codex 共享后台"]
-    RC -->|"已授权 SSH"| Linux["Linux Codex 共享后台"]
-    RC -->|"已授权 SSH"| Windows["Windows Codex 共享后台"]
-    TUI["原生 Codex CLI"] <--> Local
-    TUI2["原生 Codex CLI"] <--> Linux
-    TUI3["原生 Codex CLI"] <--> Windows
+    Client["桌面 / 手机浏览器"] <-->|"HTTPS / WSS"| RC["Codex RC · Central"]
+    RC -->|"SSH · 固定控制 Socket"| Linux["Linux · Codex App Server"]
+    RC -->|"SSH · 官方 Codex 代理"| Windows["Windows · Codex App Server"]
+    LinuxTUI["Linux Codex CLI"] <--> Linux
+    WindowsTUI["Windows Codex CLI"] <--> Windows
 ```
 
 前端采用 Vue 3 / TypeScript，后端采用 Python / FastAPI；通过官方 App Server JSON-RPC 订阅和控制会话。SQLite 只保存 RC 自身的账号、授权、偏好和操作状态，不直接修改 Codex 历史数据库。
