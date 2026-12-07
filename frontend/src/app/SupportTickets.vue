@@ -254,14 +254,28 @@ onBeforeUnmount(() => {
     @close="emit('close')"
   >
     <template #tabs>
-      <WorkspaceTabs
-        label="工单导航"
-        :tabs="tabs"
-        :active="scope"
-        controls="support-panel"
-        :disabled="busy"
-        @select="selectTab"
-      />
+      <div class="support-navigation">
+        <WorkspaceTabs
+          label="工单导航"
+          :tabs="tabs"
+          :active="scope"
+          controls="support-panel"
+          :disabled="busy"
+          @select="selectTab"
+        />
+        <a
+          class="support-github-link"
+          href="https://github.com/wanguo99/codex-rc/issues/new/choose"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="GitHub 提 Issue（新标签页）"
+        >
+          GitHub 提 Issue
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <path d="M13 5h6v6M19 5l-9 9M10 5H5v14h14v-5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </a>
+      </div>
     </template>
     <div
       id="support-panel"
@@ -435,6 +449,47 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.support-navigation {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+}
+.support-navigation :deep(.workspace-tabs) {
+  flex: 1 1 280px;
+  min-width: 0;
+  border-bottom: 0;
+}
+.support-github-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 5px 10px;
+  margin: 4px 24px 4px auto;
+  border: 1px solid var(--button-border);
+  border-radius: 7px;
+  background: var(--button-bg);
+  color: var(--chat-link);
+  font-size: 13px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.support-github-link:hover {
+  background: var(--button-hover);
+  border-color: var(--accent);
+}
+.support-github-link svg {
+  width: 15px;
+  height: 15px;
+}
+@media (max-width: 760px) {
+  .support-github-link {
+    margin-inline-end: 14px;
+  }
+}
 .support-panel {
   display: grid;
   gap: 14px;

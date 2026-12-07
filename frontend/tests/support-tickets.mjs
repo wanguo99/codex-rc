@@ -160,6 +160,30 @@ try {
     await panel.waitFor()
     await panel.getByRole('tab', { name: '我的工单' }).waitFor()
     assert.equal(await page.locator('html').getAttribute('data-theme'), admin ? 'dark' : 'light')
+    const issueLink = panel.getByRole('link', { name: 'GitHub 提 Issue（新标签页）' })
+    assert.equal(
+      await issueLink.getAttribute('href'),
+      'https://github.com/wanguo99/codex-rc/issues/new/choose',
+    )
+    assert.equal(await issueLink.getAttribute('target'), '_blank')
+    assert.equal(await issueLink.getAttribute('rel'), 'noopener noreferrer')
+    assert.ok(await issueLink.isVisible())
+    // Exercise the real navigation contract without contacting GitHub or filing an issue.
+    if (!admin) {
+      await context.route('https://github.com/wanguo99/codex-rc/issues/new/choose', (route) =>
+        route.fulfill({
+          contentType: 'text/html',
+          body: '<title>Fixture Issue</title><h1>Fixture Issue</h1>',
+        }),
+      )
+      const opened = context.waitForEvent('page')
+      await issueLink.click()
+      const issue = await opened
+      await issue.getByRole('heading', { name: 'Fixture Issue' }).waitFor()
+      assert.equal(new URL(issue.url()).pathname, '/wanguo99/codex-rc/issues/new/choose')
+      assert.equal(await issue.evaluate(() => window.opener), null)
+      await issue.close()
+    }
 
     return { context, page, panel }
   }
