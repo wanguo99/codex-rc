@@ -174,6 +174,25 @@ try {
       expected === 'light' ? '#f5fbff' : '#030a11',
     )
   }
+  async function assertStartupCanvas(page, expected) {
+    const canvas = await page.evaluate(() => ({
+      theme: document.documentElement.dataset.theme,
+      tint: document.querySelector('meta[name="theme-color"]').content,
+      scheme: document.querySelector('meta[name="color-scheme"]').content,
+      inlinePalette: !!document.querySelector('style#document-palette')?.sheet,
+      backgrounds: [document.documentElement, document.body].map(
+        (node) => getComputedStyle(node).backgroundColor,
+      ),
+    }))
+    const light = expected === 'light'
+    assert.deepEqual(canvas, {
+      theme: expected,
+      tint: light ? '#f5fbff' : '#030a11',
+      scheme: expected,
+      inlinePalette: true,
+      backgrounds: Array(2).fill(light ? 'rgb(245, 251, 255)' : 'rgb(3, 10, 17)'),
+    })
+  }
   async function assertStartupTheme(page, expected, url) {
     const entry = '**/assets/index-*.js'
     let resume
@@ -184,18 +203,13 @@ try {
     }
     await page.route(entry, delayEntry)
     try {
-      if (url) await page.goto(url, { waitUntil: 'commit' })
-      else await page.reload({ waitUntil: 'commit' })
+      await Promise.all([
+        page.waitForRequest(entry),
+        url ? page.goto(url, { waitUntil: 'commit' }) : page.reload({ waitUntil: 'commit' }),
+      ])
       await page.locator('[data-codex-startup] > strong').waitFor({ state: 'attached' })
       assert.equal(await page.title(), 'Codex RC')
-      await assertTheme(page, expected)
-      const backgrounds = await page.evaluate(() =>
-        [document.documentElement, document.body].map((node) => getComputedStyle(node).backgroundColor),
-      )
-      assert.deepEqual(
-        backgrounds,
-        Array(2).fill(expected === 'light' ? 'rgb(245, 251, 255)' : 'rgb(3, 10, 17)'),
-      )
+      await assertStartupCanvas(page, expected)
     } finally {
       resume()
       await page.waitForLoadState('load')
@@ -220,6 +234,20 @@ try {
   await assertStartupTheme(first, 'light')
   await assertStartupTheme(second, 'dark')
   await Promise.all([theme(first).waitFor(), theme(second).waitFor()])
+  const appStylesheet = '**/assets/startApp-*.css'
+  const failStylesheet = (route) => route.abort('failed')
+  await first.route(appStylesheet, failStylesheet)
+  try {
+    await first.reload()
+    await first.getByRole('status').filter({ hasText: '工作台资源未加载' }).waitFor()
+    await assertStartupCanvas(first, 'light')
+    await first.getByRole('link', { name: '重新加载', exact: true }).waitFor()
+  } finally {
+    await first.unroute(appStylesheet, failStylesheet)
+  }
+  await first.reload()
+  await theme(first).waitFor()
+  await assertTheme(first, 'light')
   deploymentUnavailable = true
   try {
     await first.reload()

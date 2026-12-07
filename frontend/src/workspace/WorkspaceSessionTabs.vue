@@ -46,6 +46,14 @@ const emit = defineEmits<{ select: [view: 'all' | 'active' | 'directory'] }>()
   border-top: 1px solid var(--border);
   background: var(--panel);
 }
+@media (max-width: 760px) {
+  .session-view-tabs {
+    position: sticky;
+    bottom: 0;
+    background: var(--browser-chrome);
+    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+  }
+}
 .session-view-tabs button {
   display: flex;
   position: relative;

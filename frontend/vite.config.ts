@@ -5,11 +5,17 @@ import vue from '@vitejs/plugin-vue'
 
 function themeBootstrap(): Plugin {
   const filename = fileURLToPath(new URL('./src/documentTheme.ts', import.meta.url))
+  const palette = new URL('./src/browser-chrome.css', import.meta.url)
   const devPath = '/assets/theme-bootstrap.js'
-  const scriptTag = (url: string) => `<script src="${url}"></script>\n</head>`
+  async function themeHead(url: string) {
+    // Keep the canvas and both palettes available with the HTML recovery shell
+    // even if a stylesheet or the asynchronous application entry is missing.
+    const css = (await readFile(palette, 'utf8')).trim()
+    return `<style id="document-palette">\n${css}\n</style>\n<script src="${url}"></script>\n</head>`
+  }
   async function compile() {
     // Compile the same module used by Vue as a classic script so it executes
-    // in the head after the canvas stylesheet and before the body can paint.
+    // in the head after the inline canvas palette and before the body can paint.
     const source = await readFile(filename, 'utf8')
     const { code } = await transformWithEsbuild(source + '\nbootstrapDocumentTheme()', filename, {
       format: 'iife',
@@ -33,7 +39,8 @@ function themeBootstrap(): Plugin {
     },
     transformIndexHtml: {
       order: 'post',
-      handler: (html, { server }) => (server ? html.replace('</head>', scriptTag(devPath)) : html),
+      handler: async (html, { server }) =>
+        server ? html.replace('</head>', await themeHead(devPath)) : html,
     },
     generateBundle: {
       order: 'post',
@@ -42,7 +49,7 @@ function themeBootstrap(): Plugin {
         if (html?.type !== 'asset' || typeof html.source !== 'string')
           throw new Error('Theme bootstrap requires the public index.html')
         const asset = this.emitFile({ type: 'asset', name: 'theme-bootstrap.js', source: await compile() })
-        html.source = html.source.replace('</head>', scriptTag('/' + this.getFileName(asset)))
+        html.source = html.source.replace('</head>', await themeHead('/' + this.getFileName(asset)))
       },
     },
   }

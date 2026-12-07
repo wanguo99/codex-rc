@@ -17,8 +17,7 @@ export function applyDocumentTheme(theme: ResolvedTheme) {
   const root = document.documentElement
   root.dataset.theme = theme
   const chrome = getComputedStyle(root).getPropertyValue('--browser-chrome').trim()
-  // The synchronous theme stylesheet supplies the same value for the canvas
-  // and metadata. Leave the HTML fallback in place if that stylesheet failed.
+  // The inline document palette supplies the same value for canvas and metadata.
   if (chrome) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', chrome)
   document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', theme)
 }

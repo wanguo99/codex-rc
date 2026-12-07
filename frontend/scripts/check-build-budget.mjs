@@ -40,9 +40,10 @@ for (const key of [
   assert.equal(groups.get(key)?.js, 1, 'Expected one script for ' + key)
 }
 const sum = (keys) => keys.reduce((total, key) => total + groups.get(key).gzip, 0)
+const html = (await stat(join(root, 'index.html'))).size
 const checks = {
-  bootstrap: { actual: sum(['boot', 'index', 'theme-bootstrap']), max: 10_000 },
-  loginShell: { actual: sum(['boot', 'index', 'theme-bootstrap', 'startApp', 'RcApp']), max: 90_000 },
+  bootstrap: { actual: html + sum(['boot', 'index', 'theme-bootstrap']), max: 10_000 },
+  loginShell: { actual: html + sum(['boot', 'index', 'theme-bootstrap', 'startApp', 'RcApp']), max: 90_000 },
   workspace: { actual: sum(['SessionWorkspace']), max: 190_000 },
   mathRenderer: { actual: sum(['mathRenderer']), max: 100_000 },
   jsCssRaw: { actual: jsCssRaw, max: 1_300_000 },

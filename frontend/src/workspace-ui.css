@@ -664,14 +664,10 @@ select:focus-visible,
     padding-inline: max(var(--session-control-gutter), env(safe-area-inset-left))
       max(var(--session-control-gutter), env(safe-area-inset-right));
   }
-  .workspace .sessions .session-view-tabs,
   .workspace .chat :is(.status-strip, .composer:last-child, .cold-composer:last-child) {
     position: sticky;
     bottom: 0;
     background-color: var(--browser-chrome);
-  }
-  .workspace .sessions .session-view-tabs {
-    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
   }
   .workspace .chat .status-strip {
     padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right));
