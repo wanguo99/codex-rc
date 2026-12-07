@@ -154,6 +154,8 @@ npm --prefix frontend run build
 npm --prefix frontend run test:browser
 ```
 
+维护人员可使用 `python3 scripts/inspect-build-artifacts.py --root .local` 或 `python3 scripts/inspect-build-artifacts.py --release-root /path/to/deployment` 只读预览历史依赖和发布版本保留情况；详见[维护重构计划](docs/maintenance-refactor-plan.md)。
+
 请在 PR 中说明修改原因、影响范围、测试结果和兼容性；UI 修改可附脱敏截图。[完整开发与验证流程](docs/index.md#开发与验收)；[GitHub Issues](https://github.com/wanguo99/codex-rc/issues)。
 
 ## 许可证与声明
