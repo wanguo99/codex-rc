@@ -62,7 +62,7 @@ export function useWorkspaceAppearance(identity: IdentityContext) {
   )
   onBeforeUnmount(() => {
     system.removeEventListener('change', systemChanged)
-    applyDocumentTheme(system.matches ? 'dark' : 'light')
+    applyDocumentTheme('dark')
   })
   function clearDevice() {
     appearance.value = defaults()

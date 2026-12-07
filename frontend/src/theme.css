@@ -1,76 +1,86 @@
-/* Theme and responsive navigation tokens; component-specific layout stays in style.css. */
-/* Sage/teal design system: calm, layered surfaces for sustained reading.
-   Attention, warning, success and running states remain independent of accent. */
+/* Smart Alarm color scheme: match the final sci-fi palette and Element theme
+   in smart_alarm_system/web/src; the light palette is an optional reading mode. */
 :root {
   color-scheme: light;
-  --panel: #f8faf9;
-  --surface: #edf3f0;
-  --surface-soft: #e1ebe7;
-  --text: #243731;
-  --muted: #526963;
-  --border: #cbdad4;
-  --rail: #17302d;
-  --accent: #1a6a5e;
-  --accent-bg: #d8ebe4;
-  --action-bg: #17675a;
-  --action-hover: #115449;
-  --focus: #217c6d;
+  --panel: #f5fbff;
+  --surface: #e7f0f6;
+  --surface-soft: #d3e6ef;
+  --text: #07121b;
+  --muted: #36576a;
+  --border: #b9d8e5;
+  --rail: #030a11;
+  --accent: #1b5968;
+  --accent-bg: #b9d8e5;
+  --action-bg: #3ef4ff;
+  --action-hover: #70f7ff;
+  --focus: #278b99;
   --radius: 10px;
   --touch: 44px;
-  --chat-agent-bg: #edf3f0;
-  --chat-agent-text: #293c36;
-  --chat-agent-border: #cbdad4;
-  --chat-user-bg: #d8ebe4;
-  --chat-user-text: #234b40;
-  --chat-user-border: #bed9cf;
-  --chat-heading: #203a31;
-  --chat-muted: #526963;
-  --chat-inset-bg: #dfebe6;
-  --chat-inset-text: #2e5045;
-  --chat-link: #17675a;
-  --chat-table-bg: #dae8e1;
-  --chat-tool-bg: #e3ece7;
-  --chat-tool-text: #39584d;
-  --chat-diff-add-bg: #daeee1;
-  --chat-diff-add-text: #145b39;
-  --chat-diff-del-bg: #f4e4e3;
-  --chat-diff-del-text: #8d3038;
-  --chat-code-bg: #1c2c2a;
-  --chat-code-header: #273b37;
-  --chat-code-text: #d9e7e1;
-  --chat-code-muted: #b3c9be;
-  --chat-code-border: #405a50;
-  --field-bg: #f3f7f5;
-  --field-border: #a3bab0;
-  --on-action: #f8fcfa;
-  --brand-bg: #8cd9c3;
-  --brand-text: #143b30;
-  --rail-text: #aec8be;
-  --rail-active: #264940;
-  --rail-active-text: #c0f4df;
-  --rail-indicator: #76d9bc;
-  --rail-divider: #ffffff1a;
-  --rail-heading: #e6f4ed;
-  --success: #246d49;
-  --success-bg: #dceee3;
-  --success-border: #b9d9c5;
-  --warning: #805710;
-  --warning-bg: #fbefd5;
-  --warning-border: #e2cb95;
-  --danger: #a52f42;
-  --danger-bg: #f8e6e8;
-  --danger-border: #e5b9c1;
-  --danger-solid: #b32d43;
-  --danger-hover: #a12639;
-  --info: #3a6eb1;
-  --status-idle: #879d97;
-  --status-online: #268c61;
-  --status-connecting: #bb8124;
-  --status-running: #467cb7;
-  --backdrop: #142c2866;
-  --shadow-popup: 0 10px 32px #17302d25;
-  --shadow-dialog: 0 24px 70px #17302d32;
-  --shadow-card: 0 12px 48px #17302d15;
+  --chat-agent-bg: #e7f0f6;
+  --chat-agent-text: #0f2936;
+  --chat-agent-border: #b9d8e5;
+  --chat-user-bg: #d3e6ef;
+  --chat-user-text: #0a1822;
+  --chat-user-border: #9bbfd0;
+  --chat-heading: #07121b;
+  --chat-muted: #36576a;
+  --chat-inset-bg: #d3e6ef;
+  --chat-inset-text: #153f4d;
+  --chat-link: #1b5968;
+  --chat-table-bg: #b9d8e5;
+  --chat-tool-bg: #d3e6ef;
+  --chat-tool-text: #153f4d;
+  --chat-diff-add-bg: #dcf6e9;
+  --chat-diff-add-text: #195e3d;
+  --chat-diff-del-bg: #fbe3e7;
+  --chat-diff-del-text: #922c43;
+  --chat-code-bg: #030f19;
+  --chat-code-header: #081f2c;
+  --chat-code-text: #d3e6ef;
+  --chat-code-muted: #a9c4d2;
+  --chat-code-border: #2d5d70;
+  --field-bg: #f4fbff;
+  --field-border: #86a5b5;
+  --field-text: #07121b;
+  --on-action: #031217;
+  --brand-bg: #3ef4ff;
+  --brand-text: #031217;
+  --rail-text: #b4cfdb;
+  --rail-active: #0f2936;
+  --rail-active-text: #f4fbff;
+  --rail-indicator: #3ef4ff;
+  --rail-divider: #3d7890;
+  --rail-heading: #f4fbff;
+  --success: #195e3d;
+  --success-bg: #dcf6e9;
+  --success-border: #94c9ab;
+  --warning: #795609;
+  --warning-bg: #fef0cc;
+  --warning-border: #dfc27a;
+  --danger: #922c43;
+  --danger-bg: #fbe3e7;
+  --danger-border: #e8a9b7;
+  --danger-solid: #ff6074;
+  --danger-hover: #ff8292;
+  --on-danger: #031217;
+  --info: #3263a3;
+  --status-idle: #86a5b5;
+  --status-online: #248754;
+  --status-connecting: #a57706;
+  --status-running: #477cbd;
+  --backdrop: rgba(1, 6, 13, 0.48);
+  --shadow-popup: 0 14px 38px rgba(0, 0, 0, 0.24);
+  --shadow-dialog: 0 24px 72px rgba(0, 0, 0, 0.24);
+  --shadow-card: 0 18px 52px rgba(0, 0, 0, 0.16);
+  --chrome: #f4fbff;
+  --dialog-bg: #f4fbff;
+  --dialog-header-bg: #d3e6ef;
+  --dialog-footer-bg: #e7f0f6;
+  --dialog-border: #9bbfd0;
+  --floating-bg: #f4fbff;
+  --button-bg: #d3e6ef;
+  --button-hover: #b9d8e5;
+  --button-border: #9bbfd0;
   background: var(--surface);
   color: var(--text);
 }
@@ -98,66 +108,76 @@
     min-width: 36px;
   }
 }
-:root[data-theme='dark'] {
+:root:not([data-theme='light']) {
   color-scheme: dark;
-  --panel: #192725;
-  --surface: #111e1c;
-  --surface-soft: #233632;
-  --text: #d9e9e2;
-  --muted: #a7beb5;
-  --border: #364d45;
-  --rail: #0d1918;
-  --accent: #85d6ba;
-  --accent-bg: #24443a;
-  --action-bg: #216e58;
-  --action-hover: #195f4c;
-  --focus: #83cfb7;
-  --chat-agent-bg: #111e1c;
-  --chat-agent-text: #d4e4dc;
-  --chat-agent-border: #364d45;
-  --chat-user-bg: #24443a;
-  --chat-user-text: #e0f1e8;
-  --chat-user-border: #3d6254;
-  --chat-heading: #e0eee7;
-  --chat-muted: #a7beb5;
-  --chat-inset-bg: #293b35;
-  --chat-inset-text: #c6ded2;
-  --chat-link: #8edcbe;
-  --chat-table-bg: #293b35;
-  --chat-tool-bg: #20312c;
-  --chat-tool-text: #c3dacd;
-  --chat-diff-add-bg: #1d3b2c;
-  --chat-diff-add-text: #9ee0b6;
-  --chat-diff-del-bg: #442d35;
-  --chat-diff-del-text: #f5b0b7;
-  --chat-code-bg: #14221f;
-  --chat-code-header: #22362f;
-  --chat-code-text: #d3e5da;
-  --chat-code-muted: #adc5b8;
-  --chat-code-border: #3b5448;
-  --field-bg: #14221e;
-  --field-border: #49685b;
-  --rail-text: #aac8bb;
-  --rail-active: #234237;
-  --rail-divider: #ffffff16;
-  --success: #8bdcb0;
-  --success-bg: #203a2c;
-  --success-border: #3b6a4f;
-  --warning: #f1cb80;
-  --warning-bg: #3d331f;
-  --warning-border: #6f5730;
-  --danger: #ffabb5;
-  --danger-bg: #402b33;
-  --danger-border: #764350;
-  --info: #94bced;
-  --status-idle: #718980;
-  --status-online: #73ca9b;
-  --status-connecting: #e0b566;
-  --status-running: #8cb6eb;
-  --backdrop: #07120fd0;
-  --shadow-popup: 0 12px 36px #030c0a66;
-  --shadow-dialog: 0 24px 76px #030c0a80;
-  --shadow-card: 0 12px 48px #030c0a50;
+  --panel: #07121b;
+  --surface: #03070d;
+  --surface-soft: #102330;
+  --text: #f4fbff;
+  --muted: #a9c4d2;
+  --border: #2d5d70;
+  --rail: #030a11;
+  --accent: #3ef4ff;
+  --accent-bg: #102936;
+  --action-bg: #3ef4ff;
+  --action-hover: #70f7ff;
+  --focus: #3ef4ff;
+  --chat-agent-bg: #03070d;
+  --chat-agent-text: #d3e6ef;
+  --chat-agent-border: #234657;
+  --chat-user-bg: #0f2936;
+  --chat-user-text: #e9f8fb;
+  --chat-user-border: #2d5d70;
+  --chat-heading: #f4fbff;
+  --chat-muted: #a9c4d2;
+  --chat-inset-bg: #0a1924;
+  --chat-inset-text: #d3e6ef;
+  --chat-link: #3ef4ff;
+  --chat-table-bg: #0b1c27;
+  --chat-tool-bg: #0a1822;
+  --chat-tool-text: #d3e6ef;
+  --chat-diff-add-bg: #0b2b24;
+  --chat-diff-add-text: #56ffad;
+  --chat-diff-del-bg: #321b26;
+  --chat-diff-del-text: #ff6074;
+  --chat-code-bg: #030f19;
+  --chat-code-header: #081f2c;
+  --chat-code-text: #d3e6ef;
+  --chat-code-muted: #a9c4d2;
+  --chat-code-border: #2d5d70;
+  --field-bg: #030f19;
+  --field-border: rgba(118, 185, 197, 0.3);
+  --field-text: #e9f8fb;
+  --rail-text: #b4cfdb;
+  --rail-active: #0f2936;
+  --rail-divider: rgba(62, 244, 255, 0.16);
+  --success: #56ffad;
+  --success-bg: #0b2b24;
+  --success-border: #286e52;
+  --warning: #ffd35c;
+  --warning-bg: #2b2415;
+  --warning-border: #806728;
+  --danger: #ff6074;
+  --danger-bg: #321b26;
+  --danger-border: #8d3a51;
+  --info: #72a8ff;
+  --status-idle: #91a0aa;
+  --status-online: #56ffad;
+  --status-connecting: #ffd35c;
+  --status-running: #72a8ff;
+  --backdrop: rgba(1, 6, 13, 0.78);
+  --shadow-popup: 0 14px 38px rgba(0, 0, 0, 0.5);
+  --shadow-dialog: 0 24px 72px rgba(0, 0, 0, 0.68);
+  --shadow-card: 0 18px 52px rgba(0, 0, 0, 0.58);
+  --chrome: #030a10;
+  --dialog-bg: #05121d;
+  --dialog-header-bg: #081f2c;
+  --dialog-footer-bg: #04101a;
+  --dialog-border: rgba(62, 244, 255, 0.38);
+  --floating-bg: #071621;
+  --button-bg: #102330;
+  --button-hover: #142b39;
+  --button-border: #2d5d70;
   background: var(--surface);
   color: var(--text);
 }
@@ -185,12 +205,16 @@
 }
 [data-theme='dark'] input,
 [data-theme='dark'] textarea,
-[data-theme='dark'] select,
+[data-theme='dark'] select {
+  background: var(--field-bg);
+  color: var(--field-text);
+  border-color: var(--field-border);
+}
 [data-theme='dark'] .outline,
 [data-theme='dark'] .option {
-  background: var(--surface-soft);
+  background: var(--button-bg);
   color: var(--text);
-  border-color: var(--border);
+  border-color: var(--button-border);
 }
 [data-theme='dark'] .thread-entry:hover {
   background: var(--surface-soft);
@@ -223,7 +247,7 @@
 }
 [data-theme='dark'] .primary {
   background: var(--action-bg);
-  color: white;
+  color: var(--on-action);
 }
 [data-theme='dark'] .error {
   color: var(--danger);
@@ -1256,7 +1280,7 @@
 }
 .batch-action-row .batch-delete-button {
   background: var(--danger-solid);
-  color: white;
+  color: var(--on-danger);
   font-weight: 600;
 }
 @media (max-width: 760px) {
@@ -1292,26 +1316,26 @@
   overscroll-behavior: contain;
 }
 .interaction-dock-host {
-  --interaction-accent: #216746;
+  --interaction-accent: var(--success);
   --interaction-tint: color-mix(in srgb, var(--panel) 94%, var(--interaction-accent) 6%);
   display: flex;
   flex: none;
   min-width: 0;
 }
 [data-theme='dark'] .interaction-dock-host {
-  --interaction-accent: #6bc89a;
+  --interaction-accent: var(--success);
 }
 .interaction-dock-host[data-tone='permission'] {
-  --interaction-accent: #865a09;
+  --interaction-accent: var(--warning);
 }
 [data-theme='dark'] .interaction-dock-host[data-tone='permission'] {
-  --interaction-accent: #e4b35c;
+  --interaction-accent: var(--warning);
 }
 .interaction-dock-host[data-tone='danger'] {
-  --interaction-accent: #ad303b;
+  --interaction-accent: var(--danger);
 }
 [data-theme='dark'] .interaction-dock-host[data-tone='danger'] {
-  --interaction-accent: #f18a8e;
+  --interaction-accent: var(--danger);
 }
 .interaction-dock-host .interaction-dock {
   border: 1px solid var(--interaction-accent);

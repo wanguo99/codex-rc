@@ -41,7 +41,10 @@ try {
     const legacyOperation = '00000000-0000-4000-8000-000000000078'
     await page.addInitScript(
       ({ mode, legacyOperation }) => {
-        localStorage.setItem('codex-rc.appearance.v1', JSON.stringify({ theme: 'light', width: 372 }))
+        localStorage.setItem(
+          'codex-rc.appearance.v1',
+          JSON.stringify({ theme: 'light', themePaletteVersion: 2, width: 372 }),
+        )
         if (mode === 'local' && !sessionStorage.getItem('codex-rc.operations.v1.fixture-device'))
           sessionStorage.setItem(
             'codex-rc.operations.v1.fixture-device',
@@ -3026,9 +3029,10 @@ try {
     await page.getByLabel('用户名', { exact: true }).fill('fixture')
     await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture')
     await page.getByRole('button', { name: '登录', exact: true }).click()
-    await page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
     if (mode === 'central') {
       await page.getByText('尚未登记运行环境', { exact: true }).waitFor()
+      assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
       await page.locator('.account-connection-dot[data-state="offline"]').waitFor()
       assert.equal(await page.locator('.thread-entry').count(), 0)
     } else {

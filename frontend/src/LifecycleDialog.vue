@@ -124,7 +124,7 @@ async function submit() {
   border: 0;
   border-radius: 8px;
   background: var(--danger-solid);
-  color: white;
+  color: var(--on-danger);
   padding: 10px 15px;
   font-weight: 600;
 }

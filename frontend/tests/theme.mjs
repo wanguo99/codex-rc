@@ -1,4 +1,4 @@
-// Verify the public login shell follows system appearance, and the shared
+// Verify the public login shell always starts in the reference palette, and the shared
 // semantic color pairs remain readable before any account preference loads.
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
@@ -31,7 +31,73 @@ try {
     const page = await context.newPage()
     await page.goto(origin)
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
-    assert.equal(await page.locator('html').getAttribute('data-theme'), colorScheme)
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
+    const manifest = await page.evaluate(() =>
+      fetch('/manifest.webmanifest').then((response) => response.json()),
+    )
+    assert.equal(manifest.theme_color, '#030a11')
+    assert.equal(manifest.background_color, '#03070d')
+    const reference = await page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement)
+      return Object.fromEntries(
+        [
+          'surface',
+          'panel',
+          'rail',
+          'accent',
+          'action-bg',
+          'action-hover',
+          'dialog-bg',
+          'dialog-header-bg',
+          'field-bg',
+          'floating-bg',
+          'text',
+          'muted',
+          'success',
+          'warning',
+          'danger',
+          'status-running',
+        ].map((role) => [role, style.getPropertyValue('--' + role).trim()]),
+      )
+    })
+    assert.deepEqual(reference, {
+      surface: '#03070d',
+      panel: '#07121b',
+      rail: '#030a11',
+      accent: '#3ef4ff',
+      'action-bg': '#3ef4ff',
+      'action-hover': '#70f7ff',
+      'dialog-bg': '#05121d',
+      'dialog-header-bg': '#081f2c',
+      'field-bg': '#030f19',
+      'floating-bg': '#071621',
+      text: '#f4fbff',
+      muted: '#a9c4d2',
+      success: '#56ffad',
+      warning: '#ffd35c',
+      danger: '#ff6074',
+      'status-running': '#72a8ff',
+    })
+    const loginColors = await page.evaluate(() => {
+      const card = getComputedStyle(document.querySelector('.login-card'))
+      const field = getComputedStyle(document.querySelector('.login-card input'))
+      const primary = getComputedStyle(document.querySelector('.login-card .primary'))
+      return {
+        card: card.backgroundColor,
+        field: field.backgroundColor,
+        primary: primary.backgroundColor,
+        text: primary.color,
+      }
+    })
+    assert.deepEqual(loginColors, {
+      card: 'rgb(5, 18, 29)',
+      field: 'rgb(3, 15, 25)',
+      primary: 'rgb(62, 244, 255)',
+      text: 'rgb(3, 18, 23)',
+    })
+    // Check the optional light palette too; actual preference selection is
+    // exercised by the workspace browser fixture.
+    if (colorScheme === 'light') await page.locator('html').evaluate((el) => (el.dataset.theme = 'light'))
     const results = await page.evaluate(() => {
       const root = getComputedStyle(document.documentElement)
       function token(role) {
@@ -63,6 +129,7 @@ try {
         ['chat-link', 'panel'],
         ['on-action', 'action-bg'],
         ['on-action', 'action-hover'],
+        ['on-danger', 'danger-solid'],
         ['rail-text', 'rail'],
         ['rail-active-text', 'rail-active'],
         ['brand-text', 'brand-bg'],
@@ -105,7 +172,9 @@ try {
       })
     await context.close()
   }
-  console.log('PASS light/dark login, mobile fit and 24 semantic color contrast pairs: ' + engine)
+  console.log(
+    'PASS light/dark login, mobile fit and 25 semantic color contrast pairs and reference palette: ' + engine,
+  )
 } finally {
   await browser?.close()
   await server.close()

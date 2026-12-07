@@ -242,7 +242,7 @@ onBeforeUnmount(() => {
 
 .account-trigger .account-avatar {
   background: var(--action-bg);
-  color: #fff;
+  color: var(--on-action);
 }
 .account-avatar.large {
   width: 38px;
@@ -254,9 +254,9 @@ onBeforeUnmount(() => {
   z-index: 65;
   padding: 6px;
   overflow: auto;
-  background: var(--panel);
+  background: var(--floating-bg);
   color: var(--text);
-  border: 1px solid var(--border);
+  border: 1px solid var(--dialog-border);
   border-radius: 12px;
   box-shadow: var(--shadow-popup);
 }

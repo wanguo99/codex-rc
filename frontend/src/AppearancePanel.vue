@@ -33,18 +33,20 @@ function move(key: StatusField, delta: number) {
         主题
         <select v-model="value.theme" aria-label="主题">
           <option value="system">跟随系统</option>
-          <option value="light">浅色 · 青瓷</option>
-          <option value="dark">深色 · 墨青</option>
+          <option value="light">浅色（备用）</option>
+          <option value="dark">Smart Alarm（默认）</option>
         </select>
       </label>
       <div class="theme-previews" aria-hidden="true">
         <div class="theme-preview theme-preview-light">
           <span class="theme-preview-rail"><i></i><i></i><i></i></span>
-          <span class="theme-preview-pane"><strong>浅色 · 青瓷</strong><i></i><i></i><span></span></span>
+          <span class="theme-preview-pane"><strong>浅色（备用）</strong><i></i><i></i><span></span></span>
         </div>
         <div class="theme-preview theme-preview-dark">
           <span class="theme-preview-rail"><i></i><i></i><i></i></span>
-          <span class="theme-preview-pane"><strong>深色 · 墨青</strong><i></i><i></i><span></span></span>
+          <span class="theme-preview-pane"
+            ><strong>Smart Alarm（默认）</strong><i></i><i></i><span></span
+          ></span>
         </div>
       </div>
       <label class="appearance-control">
@@ -131,10 +133,10 @@ function move(key: StatusField, delta: number) {
   width: 100%;
   min-width: 0;
   padding: 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: 7px;
-  background: var(--panel);
-  color: var(--text);
+  background: var(--field-bg);
+  color: var(--field-text);
 }
 .theme-previews {
   display: grid;
@@ -142,10 +144,10 @@ function move(key: StatusField, delta: number) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .theme-preview {
-  --preview-surface: #edf3f0;
-  --preview-accent: #17675a;
-  --preview-text: #243731;
-  --preview-rail: #17302d;
+  --preview-surface: #e7f0f6;
+  --preview-accent: #3ef4ff;
+  --preview-text: #07121b;
+  --preview-rail: #030a11;
   display: flex;
   min-width: 0;
   height: 76px;
@@ -156,10 +158,10 @@ function move(key: StatusField, delta: number) {
   color: var(--preview-text);
 }
 .theme-preview-dark {
-  --preview-surface: #111e1c;
-  --preview-accent: #85d6ba;
-  --preview-text: #d9e9e2;
-  --preview-rail: #0d1918;
+  --preview-surface: #03070d;
+  --preview-accent: #3ef4ff;
+  --preview-text: #f4fbff;
+  --preview-rail: #030a11;
 }
 .theme-preview-rail {
   display: grid;
@@ -172,7 +174,7 @@ function move(key: StatusField, delta: number) {
 }
 .theme-preview-rail i {
   height: 8px;
-  background: #8cd9c3;
+  background: #3ef4ff;
   border-radius: 2px;
   opacity: 0.65;
 }

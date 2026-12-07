@@ -70,7 +70,7 @@ const emit = defineEmits<{ select: [view: 'all' | 'directory' | 'attention'] }>(
   right: 2px;
   padding: 0 4px;
   line-height: 13px;
-  color: #fff;
+  color: var(--on-danger);
   background: var(--danger-solid);
   border-radius: 8px;
   font-size: 10px;

@@ -29,6 +29,20 @@ try {
           }
         : {}),
     })
+    // A legacy, unversioned light setting migrates to Smart Alarm dark;
+    // a newly chosen alternate light setting continues to be honored.
+    await context.addInitScript(
+      ({ admin }) => {
+        localStorage.setItem(
+          'codex-rc.appearance.v1',
+          JSON.stringify({
+            theme: 'light',
+            ...(admin ? {} : { themePaletteVersion: 2 }),
+          }),
+        )
+      },
+      { admin },
+    )
     const device = name + '-device'
     await context.route('**/api/**', async (route) => {
       const req = route.request()

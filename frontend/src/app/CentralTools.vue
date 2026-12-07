@@ -807,7 +807,7 @@ onBeforeUnmount(() => {
   border-collapse: collapse;
   table-layout: fixed;
   text-align: left;
-  background: var(--surface);
+  background: var(--panel);
 }
 .user-name-column {
   width: 27%;
@@ -824,11 +824,14 @@ onBeforeUnmount(() => {
 .central-user-table thead th {
   font-size: 12px;
   color: var(--muted);
-  background: var(--panel, var(--surface));
+  background: var(--chat-table-bg);
   border-bottom: 1px solid var(--border);
 }
 .central-user-table tbody tr + tr {
   border-top: 1px solid var(--border);
+}
+.central-user-table tbody tr:hover {
+  background: var(--accent-bg);
 }
 .central-user-table tbody th {
   font-weight: normal;

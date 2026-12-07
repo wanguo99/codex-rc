@@ -216,11 +216,11 @@ function save() {
 .tag-editor-form select {
   min-width: 0;
   width: 100%;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: 7px;
   padding: 7px;
-  background: var(--panel);
-  color: var(--text);
+  background: var(--field-bg);
+  color: var(--field-text);
   font-size: 16px;
 }
 .tag-form-grid {

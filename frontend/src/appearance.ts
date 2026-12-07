@@ -15,9 +15,10 @@ export interface Appearance {
 export const STATUS_FIELDS: StatusField[] = ['model', 'git', 'context', 'quota', 'connection']
 const KEY = 'codex-rc.appearance.v1'
 const LAYOUT_VERSION = 2
+const PALETTE_VERSION = 2
 export function defaults(): Appearance {
   return {
-    theme: 'system',
+    theme: 'dark',
     width: 348,
     statusFields: [...STATUS_FIELDS],
     renderAllMessages: false,
@@ -32,7 +33,12 @@ export function loadAppearance(hasManualOrder = false, key = KEY): Appearance {
   try {
     const data = JSON.parse(localStorage.getItem(key) || '{}')
     return {
-      theme: ['system', 'light', 'dark'].includes(data.theme) ? data.theme : 'system',
+      // The previous custom green palette is retired. Apply the reference
+      // dark theme once, without changing other saved layout preferences.
+      theme:
+        data.themePaletteVersion === PALETTE_VERSION && ['system', 'light', 'dark'].includes(data.theme)
+          ? data.theme
+          : 'dark',
       width: typeof data.width === 'number' ? Math.max(276, Math.min(480, data.width)) : 348,
       statusFields: Array.isArray(data.statusFields)
         ? [...new Set<StatusField>(data.statusFields.filter((x: StatusField) => STATUS_FIELDS.includes(x)))]
@@ -62,7 +68,12 @@ export function saveAppearance(value: Appearance, key = KEY) {
   try {
     localStorage.setItem(
       key,
-      JSON.stringify({ ...value, sessionLayoutVersion: LAYOUT_VERSION, sessionSortVersion: 2 }),
+      JSON.stringify({
+        ...value,
+        sessionLayoutVersion: LAYOUT_VERSION,
+        sessionSortVersion: 2,
+        themePaletteVersion: PALETTE_VERSION,
+      }),
     )
   } catch {
     /* storage unavailable */
@@ -73,7 +84,5 @@ export function saveAppearance(value: Appearance, key = KEY) {
 // applies the resolved palette and matching mobile browser chrome.
 export function applyDocumentTheme(theme: 'light' | 'dark') {
   document.documentElement.dataset.theme = theme
-  document
-    .querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', theme === 'dark' ? '#0d1918' : '#17302d')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#030a11')
 }
