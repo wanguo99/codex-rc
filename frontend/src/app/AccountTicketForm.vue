@@ -94,7 +94,15 @@ async function submit() {
       </select>
     </label>
     <label>
-      用户名<input v-model="username" required autocomplete="username" minlength="3" maxlength="40" />
+      用户名<input
+        v-model="username"
+        required
+        autocomplete="username"
+        minlength="3"
+        maxlength="40"
+        :readonly="seed.flow === 'invite' && !!seed.username"
+        :placeholder="seed.flow === 'invite' && !seed.username ? '请设置自己的用户名' : undefined"
+      />
     </label>
     <label v-if="seed.flow === 'recover'">
       <span id="recovery-form-method">恢复方式</span>

@@ -89,6 +89,67 @@ class AccountTicketTests(CombinedFixture):
         self.login(self.browser, ticket["username"], NEW + "2")
         self.assertTrue(self.admin.get("/api/v2/auth/session").json()["authenticated"])
 
+    def test_open_invitation_unique_unreserved_name_and_single_use(self):
+        path = "/api/v2/admin/open-invitations"
+        first = self.admin.post(path, headers=HEADERS, json={"expiresInSeconds": 3600})
+        second = self.admin.post(path, headers=HEADERS, json={})
+        self.assertEqual(first.status_code, 201, first.text)
+        self.assertEqual(second.status_code, 201, second.text)
+        one, two = first.json(), second.json()
+        self.assertNotEqual(one["id"], two["id"])
+        self.assertNotIn("username", one)
+        self.assertNotIn(one["code"], self.admin.get(path).text)
+        self.assertEqual(len(self.admin.get(path).json()["items"]), 2)
+        reserved = self.issue(name="fixture-reserved")
+        self.assertEqual({t["id"] for t in self.admin.get(TICKETS).json()["items"]}, {reserved["id"]})
+        base = {"purpose": "invite", "code": one["code"], "password": NEW}
+        for name in (USERNAME, reserved["username"]):
+            self.assertEqual(
+                self.browser.post(USE, headers=HEADERS, json=base | {"username": name}).status_code, 409
+            )
+        self.assertEqual(
+            self.browser.post(
+                USE, headers=HEADERS, json=base | {"username": "fixture-open-a", "platformRole": "admin"}
+            ).status_code,
+            422,
+        )
+        names = ["fixture-open-a", "fixture-open-b"]
+        with ThreadPoolExecutor(2) as pool:
+            outcomes = list(
+                pool.map(
+                    lambda name: (
+                        self.browser.post(USE, headers=HEADERS, json=base | {"username": name}).status_code
+                    ),
+                    names,
+                )
+            )
+        self.assertEqual(sorted(outcomes), [200, 403])
+        winner = names[outcomes.index(200)]
+        self.login(self.browser, winner, NEW)
+        self.assertEqual(self.browser.get("/api/v2/auth/session").json()["user"]["platformRole"], "user")
+        self.assertEqual(self.browser.get("/api/v2/targets").json()["items"], [])
+        self.assertEqual(self.browser.get(path).status_code, 403)
+        self.assertEqual(self.browser.post(path, headers=HEADERS, json={}).status_code, 403)
+        self.assertEqual(self.admin.delete(TICKETS + "/" + two["id"], headers=HEADERS).status_code, 200)
+        self.assertEqual(
+            self.browser.post(
+                USE, headers=HEADERS, json=base | {"code": two["code"], "username": "fixture-revoked-name"}
+            ).status_code,
+            403,
+        )
+        expired = self.admin.post(path, headers=HEADERS, json={}).json()
+        with self.repository.db(write=True) as db:
+            db.execute("UPDATE account_tickets SET expires=? WHERE id=?", (time() - 1, expired["id"]))
+        self.assertEqual(
+            self.browser.post(
+                USE,
+                headers=HEADERS,
+                json=base | {"code": expired["code"], "username": "fixture-expired-name"},
+            ).status_code,
+            403,
+        )
+        self.assertEqual(self.admin.get(path).json()["items"], [])
+
     def test_expiry_revocation_and_occupied_name(self):
         for outcome in ("revoke", "expire", "occupied"):
             name = "fixture-" + outcome

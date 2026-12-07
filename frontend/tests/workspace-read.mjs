@@ -69,6 +69,8 @@ try {
     let departed = false
     let temporaryPassword = false
     let pendingTicket
+    let pendingOpenInvitation
+    const openCode = 'synthetic-open-invitation-code-000000000001'
     const ticketCode = 'synthetic-onboarding-code-000000000001'
     const recoveryCode = 'synthetic-personal-recovery-00000000001'
     let recoveryMethod = null
@@ -314,10 +316,11 @@ try {
         authenticated = false
         json = { authenticated: false }
       } else if (mode === 'central' && path === api + '/auth/account-tickets/consume') {
-        assert.deepEqual(req.postDataJSON(), {
+        const body = req.postDataJSON()
+        assert.deepEqual(body, {
           purpose: 'invite',
-          username: 'fixture-invited',
-          code: ticketCode,
+          username: body.code === openCode ? 'fixture-open-user' : 'fixture-invited',
+          code: body.code === openCode ? openCode : ticketCode,
           password: 'synthetic-user-password',
         })
         json = { accepted: true }
@@ -492,6 +495,20 @@ try {
           currentDeviceId: 'other-device',
           items: [{ id: 'other-device', active: true, createdAt: 1 }],
         }
+      } else if (mode === 'central' && secondAccount && path === api + '/admin/open-invitations') {
+        if (req.method() === 'POST') {
+          assert.deepEqual(req.postDataJSON(), { expiresInSeconds: 3600 })
+          pendingOpenInvitation = { id: 'fixture-open-ticket', expiresAt: 2e9 }
+          json = { ...pendingOpenInvitation, code: openCode }
+        } else json = { items: pendingOpenInvitation ? [pendingOpenInvitation] : [] }
+      } else if (
+        mode === 'central' &&
+        secondAccount &&
+        path === api + '/admin/account-tickets/fixture-open-ticket' &&
+        req.method() === 'DELETE'
+      ) {
+        pendingOpenInvitation = undefined
+        json = { accepted: true }
       } else if (mode === 'central' && secondAccount && path === api + '/admin/account-tickets') {
         if (req.method() === 'POST') {
           assert.deepEqual(req.postDataJSON(), {
@@ -2966,7 +2983,7 @@ try {
       await adminUsers.click()
       await adminPanel.waitFor()
       assert.equal(await adminUsers.getAttribute('aria-current'), 'page')
-      assert.equal(await adminPanel.getByRole('tab').count(), 0)
+      assert.equal(await adminPanel.getByRole('tab').count(), 2)
       await settingsNav.click()
       await adminPanel.waitFor({ state: 'detached' })
       await appearance.waitFor()
@@ -3045,9 +3062,20 @@ try {
       assert.equal(await environments.getByRole('tab', { name: '用户管理', exact: true }).count(), 0)
       await adminUsers.click()
       const platform = page.getByRole('dialog', { name: '用户管理', exact: true })
+      assert.equal(
+        await platform.getByRole('tab', { name: '用户列表' }).getAttribute('aria-selected'),
+        'true',
+      )
+      assert.equal(await platform.getByLabel('用户名', { exact: true }).count(), 0)
+      await platform.getByRole('tab', { name: '创建用户' }).click()
+      assert.equal(
+        await platform.getByRole('tab', { name: '创建用户' }).getAttribute('aria-selected'),
+        'true',
+      )
       await platform.getByLabel('用户名', { exact: true }).fill('new-fixture')
       await platform.getByLabel('初始密码', { exact: true }).fill('synthetic-new-user')
       await platform.getByRole('button', { name: '创建用户', exact: true }).click()
+      await platform.getByRole('tab', { name: '用户列表' }).click()
       await platform.getByText('new-fixture', { exact: true }).waitFor()
       const newUserRow = platform
         .locator('article')
@@ -3067,17 +3095,20 @@ try {
           .isDisabled(),
         true,
       )
+      await platform.getByRole('tab', { name: '创建用户' }).click()
       await platform.getByLabel('用户角色').selectOption('admin')
       await platform.getByLabel('用户名', { exact: true }).fill('new-admin-fixture')
       await platform.getByLabel('初始密码', { exact: true }).fill('synthetic-admin-user')
       page.once('dialog', (dialog) => dialog.accept())
       await platform.getByRole('button', { name: '创建用户', exact: true }).click()
+      await platform.getByRole('tab', { name: '用户列表' }).click()
       await platform.getByText('new-admin-fixture', { exact: true }).waitFor()
       await newUserRow.getByRole('button', { name: '重设临时密码', exact: true }).click()
       await platform.getByLabel('新临时密码', { exact: true }).fill('synthetic-temporary-password')
       page.once('dialog', (dialog) => dialog.accept())
       await platform.getByRole('button', { name: '重设密码', exact: true }).click()
       await newUserRow.getByText(/下次登录须改密/).waitFor()
+      await platform.getByRole('tab', { name: '创建用户' }).click()
       await platform.getByLabel('开户方式').selectOption('invite')
       await platform.getByLabel('邀请有效时长').selectOption('3600')
       await platform.getByLabel('用户名', { exact: true }).fill('fixture-invited')
@@ -3093,6 +3124,18 @@ try {
       })
       await platform.getByRole('button', { name: '撤销凭据' }).click()
       await platform.locator('input[readonly]').waitFor({ state: 'hidden' })
+      await platform.getByLabel('用户名', { exact: true }).fill('')
+      await platform.getByRole('button', { name: '创建邀请' }).click()
+      await platform.locator('input[readonly]').waitFor()
+      const openLink = new URL(await platform.locator('input[readonly]').inputValue())
+      assert.deepEqual(Object.fromEntries(new URLSearchParams(openLink.hash.slice(1))), {
+        account: 'invite',
+        code: openCode,
+      })
+      await platform.getByText(/由受邀者设置用户名/).waitFor()
+      await platform.getByRole('button', { name: '撤销凭据' }).click()
+      await platform.locator('input[readonly]').waitFor({ state: 'hidden' })
+      await platform.getByRole('tab', { name: '用户列表' }).click()
       page.once('dialog', (d) => d.accept('wrong'))
       await platform.getByRole('button', { name: '办理离职' }).click()
       assert.equal(departed, false)
@@ -3139,7 +3182,10 @@ try {
     }
     await page.getByRole('heading', { name: '登录工作台', exact: true }).waitFor()
     if (mode === 'central') {
-      await page.getByRole('button', { name: '注册账号', exact: true }).click()
+      const publicRegistrationLink = page.getByRole('link', { name: '注册账号', exact: true })
+      assert.equal(await publicRegistrationLink.getAttribute('href'), '/central/?register=1')
+      await page.goto(origin + '/central/?register=1')
+      await page.getByRole('heading', { name: '注册普通账号', exact: true }).waitFor()
       await page.getByLabel('用户名', { exact: true }).fill('fixture-public')
       await page.getByLabel('新密码', { exact: true }).fill('synthetic-public-password')
       await page.getByLabel('确认新密码', { exact: true }).fill('synthetic-public-password')
@@ -3170,6 +3216,16 @@ try {
       await page.getByRole('button', { name: '设置密码', exact: true }).click()
       await page.getByText('密码已设置，请登录。').waitFor()
       assert.equal(await page.getByLabel('用户名', { exact: true }).inputValue(), 'fixture-invited')
+      await page.goto(origin + '/central/#' + new URLSearchParams({ account: 'invite', code: openCode }))
+      await page.getByRole('heading', { name: '接受注册邀请', exact: true }).waitFor()
+      assert.equal(new URL(page.url()).hash, '')
+      assert.equal(await page.getByLabel('用户名', { exact: true }).inputValue(), '')
+      await page.getByLabel('用户名', { exact: true }).fill('fixture-open-user')
+      await page.getByLabel('新密码', { exact: true }).fill('synthetic-user-password')
+      await page.getByLabel('确认新密码', { exact: true }).fill('synthetic-user-password')
+      await page.getByRole('button', { name: '设置密码', exact: true }).click()
+      await page.getByText('密码已设置，请登录。').waitFor()
+      assert.equal(await page.getByLabel('用户名', { exact: true }).inputValue(), 'fixture-open-user')
     }
     assert.equal(expireOnRead, '')
     assert.equal(mostSockets, 1, 'Only one event subscription is held by the active workspace')

@@ -34,6 +34,23 @@ class IssueTicketBody(TicketBody):
     expiresInSeconds: int | None = Field(default=None, strict=True, ge=300, le=30 * 86400)
 
 
+class OpenInvitationBody(StrictBody):
+    expiresInSeconds: int | None = Field(default=None, strict=True, ge=300, le=30 * 86400)
+
+
+class OpenInvitationView(BaseModel):
+    id: str
+    expiresAt: float
+
+
+class IssuedOpenInvitation(OpenInvitationView):
+    code: str
+
+
+class OpenInvitationList(BaseModel):
+    items: list[OpenInvitationView]
+
+
 class ConsumeTicket(TicketBody):
     code: SecretStr = Field(min_length=32, max_length=128)
     password: SecretStr = Field(min_length=12, max_length=256)
@@ -151,7 +168,8 @@ def install_account_routes(app, repo, auth, config, require, stop_user):
             """SELECT t.*,u.password_hash FROM account_tickets t
                JOIN users a ON a.id=t.issuer AND a.enabled=1 AND a.platform_role='admin'
                LEFT JOIN users u ON u.id=t.subject AND u.enabled=1
-               WHERE t.username=? AND t.kind=? AND t.digest=? AND t.expires>?
+               WHERE (t.username=? OR (t.kind='invite' AND t.username='!o:' || t.id))
+               AND t.kind=? AND t.digest=? AND t.expires>?
                AND (t.kind='invite' OR (u.username=t.username AND u.platform_role='user'))""",
             (name, kind, proof, time()),
         ).fetchone()
@@ -299,19 +317,17 @@ def install_account_routes(app, repo, auth, config, require, stop_user):
         actor = require(request, admin=True)
         with repo.db() as db:
             rows = db.execute(
-                "SELECT id,username,kind AS purpose,expires AS expiresAt FROM account_tickets WHERE issuer=? AND expires>? ORDER BY expires",
+                """SELECT id,username,kind AS purpose,expires AS expiresAt FROM account_tickets
+                WHERE issuer=? AND expires>? AND username!='!o:' || id ORDER BY expires""",
                 (actor.user_id, time()),
             )
             return {"items": [dict(row) for row in rows]}
 
-    @app.post("/api/v2/admin/account-tickets", response_model=IssuedTicket, status_code=201)
-    async def issue(body: IssueTicketBody, request: Request):
-        actor = require(request, admin=True, recent=True)
-        name = canonical(body.username)
+    def issue_ticket(actor, name, purpose, duration):
         code, ident = secrets.token_urlsafe(32), str(uuid4())
-        if body.purpose == "recovery" and body.expiresInSeconds is not None:
-            raise HTTPException(422, "恢复码固定有效 15 分钟。")
-        duration = (body.expiresInSeconds or 86400) if body.purpose == "invite" else 900
+        # Canonical usernames can never contain '!'. A unique internal key permits
+        # multiple open invitations with the existing NOT NULL/UNIQUE schema.
+        reserved_name = name or "!o:" + ident
         expires = time() + duration
         with repo.db(write=True) as db:
             repo.require_admin(db, actor)
@@ -319,14 +335,12 @@ def install_account_routes(app, repo, auth, config, require, stop_user):
             user = db.execute(
                 "SELECT id,enabled,platform_role FROM users WHERE username=?", (name,)
             ).fetchone()
-            if body.purpose == "invite" and user:
+            if purpose == "invite" and user:
                 raise HTTPException(409, "用户名已存在。")
-            if body.purpose == "recovery" and (
-                not user or not user["enabled"] or user["platform_role"] != "user"
-            ):
+            if purpose == "recovery" and (not user or not user["enabled"] or user["platform_role"] != "user"):
                 raise HTTPException(409, "仅可恢复已启用的普通账号。")
             if db.execute(
-                "SELECT 1 FROM account_tickets WHERE kind=? AND username=?", (body.purpose, name)
+                "SELECT 1 FROM account_tickets WHERE kind=? AND username=?", (purpose, reserved_name)
             ).fetchone():
                 raise HTTPException(409, "该账号已有待使用凭据，请先撤销或等待过期。")
             if db.execute("SELECT COUNT(*) FROM account_tickets").fetchone()[0] >= 1000:
@@ -335,16 +349,41 @@ def install_account_routes(app, repo, auth, config, require, stop_user):
                 "INSERT INTO account_tickets VALUES(?,?,?,?,?,?,?)",
                 (
                     ident,
-                    body.purpose,
-                    name,
+                    purpose,
+                    reserved_name,
                     user["id"] if user else None,
                     actor.user_id,
-                    digest(body.purpose, code),
+                    digest(purpose, code),
                     expires,
                 ),
             )
-            repo.audit_event(db, actor, f"account.{body.purpose}.issue", "success", ident)
-        return dict(id=ident, username=name, purpose=body.purpose, expiresAt=expires, code=code)
+            repo.audit_event(db, actor, f"account.{purpose}.issue", "success", ident)
+        return dict(id=ident, username=name, purpose=purpose, expiresAt=expires, code=code)
+
+    @app.post("/api/v2/admin/account-tickets", response_model=IssuedTicket, status_code=201)
+    async def issue(body: IssueTicketBody, request: Request):
+        actor = require(request, admin=True, recent=True)
+        name = canonical(body.username)
+        if body.purpose == "recovery" and body.expiresInSeconds is not None:
+            raise HTTPException(422, "恢复码固定有效 15 分钟。")
+        duration = (body.expiresInSeconds or 86400) if body.purpose == "invite" else 900
+        return issue_ticket(actor, name, body.purpose, duration)
+
+    @app.get("/api/v2/admin/open-invitations", response_model=OpenInvitationList)
+    async def open_invitations(request: Request):
+        actor = require(request, admin=True)
+        with repo.db() as db:
+            rows = db.execute(
+                """SELECT id,expires AS expiresAt FROM account_tickets
+                WHERE issuer=? AND expires>? AND kind='invite' AND username='!o:' || id ORDER BY expires""",
+                (actor.user_id, time()),
+            )
+            return {"items": [dict(row) for row in rows]}
+
+    @app.post("/api/v2/admin/open-invitations", response_model=IssuedOpenInvitation, status_code=201)
+    async def issue_open_invitation(body: OpenInvitationBody, request: Request):
+        actor = require(request, admin=True, recent=True)
+        return issue_ticket(actor, "", "invite", body.expiresInSeconds or 86400)
 
     @app.delete("/api/v2/admin/account-tickets/{ticket_id}", response_model=AcceptedResponse)
     async def revoke(ticket_id: str, request: Request):
@@ -376,6 +415,15 @@ def install_account_routes(app, repo, auth, config, require, stop_user):
                 if body.purpose == "invite":
                     if db.execute("SELECT COUNT(*) FROM users").fetchone()[0] >= 1000:
                         raise HTTPException(409, "用户数量已达上限。")
+                    # Do not consume an open invitation when the requested name
+                    # belongs to an existing user or a different directed invitation.
+                    if db.execute(
+                        """SELECT 1 FROM users WHERE username=? UNION ALL
+                        SELECT 1 FROM account_tickets WHERE kind='invite' AND username=?
+                        AND id!=? AND expires>? LIMIT 1""",
+                        (name, name, row["id"], time()),
+                    ).fetchone():
+                        raise HTTPException(409, "此用户名不可用，请选择其他用户名。")
                     subject = repo.insert_user(db, name, encoded, "user")["id"]
                 else:
                     subject = row["subject"]

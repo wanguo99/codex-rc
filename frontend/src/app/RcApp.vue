@@ -37,6 +37,7 @@ const username = ref('')
 const password = ref('')
 const remember = ref(true)
 const ticketForm = ref<AccountSeed | null>(null)
+const ticketFormVersion = ref(0)
 const ticketAccepted = ref(false)
 const pairing = ref(false)
 const accountPanel = ref<'profile' | 'password' | 'devices' | 'recovery' | null>(null)
@@ -122,6 +123,7 @@ async function login(event?: SubmitEvent) {
   })
 }
 function openTicket(seed: AccountSeed) {
+  ticketFormVersion.value++
   ticketForm.value = seed
   ticketAccepted.value = false
   error.value = password.value = ''
@@ -252,12 +254,34 @@ function expired() {
   auth.value = null
   void loadIdentity()
 }
+// A copied invitation may change only the fragment of an already open login
+// page. Handle that navigation as well as a fresh page load, without retaining
+// the bearer code in browser history.
+function openInvitationFromHash() {
+  if (props.mode !== 'central' || !auth.value) return
+  const hash = new URLSearchParams(location.hash.slice(1))
+  if (hash.get('account') !== 'invite') return
+  const inviteName = hash.get('username') ?? ''
+  const inviteCode = hash.get('code') ?? ''
+  history.replaceState(history.state, '', location.pathname + location.search)
+  if (
+    auth.value.accountTickets &&
+    !auth.value.authenticated &&
+    (!inviteName || /^[a-z0-9][a-z0-9._-]{2,39}$/.test(inviteName)) &&
+    /^[a-zA-Z0-9_-]{32,128}$/.test(inviteCode)
+  ) {
+    openTicket({ flow: 'invite', username: inviteName, code: inviteCode })
+  }
+}
 onMounted(async () => {
   window.addEventListener(AUTH_EXPIRED, expired)
+  window.addEventListener('hashchange', openInvitationFromHash)
   const hash = new URLSearchParams(location.hash.slice(1))
   const inviteName = hash.get('username') ?? ''
   const inviteCode = hash.get('code') ?? ''
   const inviteLink = props.mode === 'central' && hash.get('account') === 'invite'
+  const registrationRequested =
+    props.mode === 'central' && new URLSearchParams(location.search).get('register') === '1'
   if (inviteLink) history.replaceState(history.state, '', location.pathname + location.search)
   const link = notificationLink(hash.get('target'), hash.get('thread'))
   if (link && !inviteLink) {
@@ -271,16 +295,27 @@ onMounted(async () => {
     inviteLink &&
     auth.value?.accountTickets &&
     !auth.value.authenticated &&
-    /^[a-z0-9][a-z0-9._-]{2,39}$/.test(inviteName) &&
+    (!inviteName || /^[a-z0-9][a-z0-9._-]{2,39}$/.test(inviteName)) &&
     /^[a-zA-Z0-9_-]{32,128}$/.test(inviteCode)
   ) {
     openTicket({ flow: 'invite', username: inviteName, code: inviteCode })
+  } else if (
+    registrationRequested &&
+    !inviteLink &&
+    auth.value?.publicRegistration &&
+    !auth.value.authenticated
+  ) {
+    const url = new URL(location.href)
+    url.searchParams.delete('register')
+    history.replaceState(history.state, '', url)
+    openTicket({ flow: 'register' })
   }
   if (auth.value?.method === 'ssh' && !auth.value.authenticated) await login()
 })
 onBeforeUnmount(() => {
   lifetime.abort()
   window.removeEventListener(AUTH_EXPIRED, expired)
+  window.removeEventListener('hashchange', openInvitationFromHash)
   navigator.serviceWorker?.removeEventListener('message', notificationMessage)
 })
 </script>
@@ -388,6 +423,7 @@ onBeforeUnmount(() => {
       />
       <AccountTicketForm
         v-else-if="ticketForm && auth?.accountTickets && !auth.authenticated"
+        :key="ticketFormVersion"
         :seed="ticketForm"
         @cancel="ticketForm = null"
         @accepted="acceptedTicket"
@@ -438,14 +474,14 @@ onBeforeUnmount(() => {
       >
         使用邀请或恢复码
       </button>
-      <button
+      <a
         v-if="auth?.publicRegistration && !auth.authenticated && !ticketForm"
-        type="button"
-        class="outline"
-        @click="openTicket({ flow: 'register', username })"
+        class="outline registration-link"
+        href="/central/?register=1"
+        @click.exact.prevent="openTicket({ flow: 'register', username })"
       >
         注册账号
-      </button>
+      </a>
       <button
         v-if="auth?.accountRecovery && !auth.authenticated && !ticketForm"
         type="button"
@@ -529,3 +565,11 @@ onBeforeUnmount(() => {
     @close="closeAccount"
   />
 </template>
+
+<style scoped>
+.registration-link {
+  display: inline-block;
+  color: inherit;
+  text-decoration: none;
+}
+</style>

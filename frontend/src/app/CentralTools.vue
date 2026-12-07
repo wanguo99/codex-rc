@@ -42,8 +42,19 @@ const connectionKind = ref<'local' | 'ssh'>('ssh')
 const visibleTargets = computed(() => targets.value.filter((target) => target.kind === connectionKind.value))
 const devices = ref<Schema<'DeviceView'>[]>([])
 const users = ref<Schema<'UserView'>[]>([])
+const userTab = ref<'list' | 'create'>('list')
+const userTabs = [
+  { id: 'list', label: '用户列表' },
+  { id: 'create', label: '创建用户' },
+] as const
 const tickets = ref<Schema<'TicketView'>[]>([])
 const ticketPath = '/api/v2/admin/account-tickets'
+const openInvitationPath = '/api/v2/admin/open-invitations'
+const visibleTickets = computed(() =>
+  tickets.value.filter((ticket) =>
+    userTab.value === 'create' ? ticket.purpose === 'invite' : ticket.purpose === 'recovery',
+  ),
+)
 const secret = ref('')
 const secretIsLink = ref(false)
 const secretExpiry = ref<number | null>(null)
@@ -140,9 +151,19 @@ async function refresh() {
         const issued = props.accountTickets
           ? await request<Schema<'TicketList'>>(ticketPath, undefined, 'GET', signal)
           : undefined
+        const openInvites = props.accountTickets
+          ? await request<Schema<'OpenInvitationList'>>(openInvitationPath, undefined, 'GET', signal)
+          : undefined
         if ((await props.verify(signal)) && current()) {
           users.value = result.items
-          tickets.value = issued?.items ?? []
+          tickets.value = [
+            ...(issued?.items ?? []),
+            ...(openInvites?.items ?? []).map((ticket) => ({
+              ...ticket,
+              username: '',
+              purpose: 'invite' as const,
+            })),
+          ].sort((a, b) => a.expiresAt - b.expiresAt)
         }
         break
       }
@@ -170,6 +191,13 @@ async function mutate(work: () => Promise<unknown>, revokeCurrent = false) {
     busy.value = false
   }
 }
+function selectUserTab(tab: 'list' | 'create') {
+  if (tab === userTab.value || locked.value) return
+  userTab.value = tab
+  secret.value = password.value = ''
+  startReset(null)
+  error.value = ''
+}
 function clearCredentials() {
   password.value = secret.value = ''
   if (createMode.value === 'invite') createRole.value = 'user'
@@ -190,6 +218,13 @@ async function showSecret(value: string, isLink = false, expiresAt: number | nul
   }
 }
 async function issueTicket(name: string, purpose: 'invite' | 'recovery') {
+  if (purpose === 'invite' && !name) {
+    const result = await request<Schema<'IssuedOpenInvitation'>>(openInvitationPath, {
+      expiresInSeconds: inviteDuration.value,
+    })
+    await showSecret(invitationLink('', result.code), true, result.expiresAt)
+    return
+  }
   const result = await request<Schema<'IssuedTicket'>>(ticketPath, {
     username: name,
     purpose,
@@ -244,7 +279,14 @@ async function createUser() {
   const name = username.value.trim()
   const value = password.value
   const role = createMode.value === 'invite' ? 'user' : createRole.value
-  if (busy.value || !props.admin || !name || (createMode.value === 'manual' && value.length < 12)) return
+  if (
+    busy.value ||
+    !props.admin ||
+    userTab.value !== 'create' ||
+    (createMode.value !== 'invite' && !name) ||
+    (createMode.value === 'manual' && value.length < 12)
+  )
+    return
   if (
     role === 'admin' &&
     !window.confirm('创建新的平台管理员？该账号可管理 Web 用户，但不会获得他人的运行环境权限。')
@@ -341,7 +383,10 @@ watch(
     tickets.value = []
     secret.value = ''
     startReset(null)
+    userTab.value = 'list'
     createMode.value = props.randomPassword ? 'random' : 'manual'
+    createRole.value = 'user'
+    inviteDuration.value = 86400
     username.value = password.value = ''
     settle(false)
     void refresh()
@@ -375,13 +420,21 @@ onBeforeUnmount(() => {
         :disabled="locked"
         @select="emit('select', $event)"
       />
+      <WorkspaceTabs
+        v-else
+        label="用户管理"
+        :tabs="userTabs"
+        :active="userTab"
+        controls="workspace-central-tools"
+        :disabled="locked"
+        @select="selectUserTab"
+      />
     </template>
     <div
       id="workspace-central-tools"
       class="central-tools-body"
-      :role="panel === 'users' ? 'region' : 'tabpanel'"
-      :aria-label="panel === 'users' ? '用户管理内容' : undefined"
-      :aria-labelledby="panel !== 'users' ? 'workspace-central-tools-tab-' + panel : undefined"
+      role="tabpanel"
+      :aria-labelledby="'workspace-central-tools-tab-' + (panel === 'users' ? userTab : panel)"
     >
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="loading" class="muted" role="status">正在读取…</p>
@@ -465,94 +518,100 @@ onBeforeUnmount(() => {
         </article>
       </template>
       <template v-else-if="admin">
-        <article v-for="user in users" :key="user.id" class="central-tool-row">
-          <div>
-            <strong>{{ user.username }}</strong>
-            <p class="muted small">
-              {{ user.platformRole === 'admin' ? '平台管理员' : '普通用户' }} ·
-              {{ user.departed ? '已离职' : user.enabled ? '已启用' : '已禁用' }}
-              <template v-if="user.enabled && user.mustChangePassword"> · 下次登录须改密</template>
-            </p>
-          </div>
-          <button
-            v-if="user.enabled && !user.departed"
-            class="outline"
-            :disabled="busy || !canChangeRole(user)"
-            :title="
-              canChangeRole(user)
-                ? undefined
-                : user.platformRole === 'admin'
-                  ? '至少保留一名已完成密码设置的启用管理员'
-                  : '该用户须先完成初始密码设置'
-            "
-            @click="changeRole(user)"
-          >
-            {{ user.platformRole === 'admin' ? '设为普通用户' : '设为管理员' }}
-          </button>
-          <button
-            v-if="user.platformRole !== 'admin' && !user.departed"
-            class="outline"
-            :disabled="busy"
-            @click="changeUser(user)"
-          >
-            {{ user.enabled ? '禁用' : '启用' }}
-          </button>
-          <button
-            v-if="canOffboard && !user.departed && user.platformRole === 'user'"
-            class="outline"
-            :disabled="busy"
-            @click="offboard(user)"
-          >
-            办理离职
-          </button>
-          <button
-            v-if="accountTickets && user.enabled && user.platformRole === 'user'"
-            class="outline"
-            :disabled="busy"
-            @click="recovery(user)"
-          >
-            签发恢复码
-          </button>
-          <button
-            v-if="accountRecovery && user.enabled && user.platformRole === 'user'"
-            class="outline"
-            :disabled="busy"
-            @click="startReset(user)"
-          >
-            重设临时密码
-          </button>
-        </article>
-        <form v-if="resetUser" class="central-user-form" @submit.prevent="forceTemporaryPassword">
-          <h3>重设 {{ resetUser.username }} 的临时密码</h3>
+        <template v-if="userTab === 'list'">
+          <p v-if="!loading && !users.length" class="muted">暂无用户。</p>
+          <article v-for="user in users" :key="user.id" class="central-tool-row">
+            <div>
+              <strong>{{ user.username }}</strong>
+              <p class="muted small">
+                {{ user.platformRole === 'admin' ? '平台管理员' : '普通用户' }} ·
+                {{ user.departed ? '已离职' : user.enabled ? '已启用' : '已禁用' }}
+                <template v-if="user.enabled && user.mustChangePassword"> · 下次登录须改密</template>
+              </p>
+            </div>
+            <button
+              v-if="user.enabled && !user.departed"
+              class="outline"
+              :disabled="busy || !canChangeRole(user)"
+              :title="
+                canChangeRole(user)
+                  ? undefined
+                  : user.platformRole === 'admin'
+                    ? '至少保留一名已完成密码设置的启用管理员'
+                    : '该用户须先完成初始密码设置'
+              "
+              @click="changeRole(user)"
+            >
+              {{ user.platformRole === 'admin' ? '设为普通用户' : '设为管理员' }}
+            </button>
+            <button
+              v-if="user.platformRole !== 'admin' && !user.departed"
+              class="outline"
+              :disabled="busy"
+              @click="changeUser(user)"
+            >
+              {{ user.enabled ? '禁用' : '启用' }}
+            </button>
+            <button
+              v-if="canOffboard && !user.departed && user.platformRole === 'user'"
+              class="outline"
+              :disabled="busy"
+              @click="offboard(user)"
+            >
+              办理离职
+            </button>
+            <button
+              v-if="accountTickets && user.enabled && user.platformRole === 'user'"
+              class="outline"
+              :disabled="busy"
+              @click="recovery(user)"
+            >
+              签发恢复码
+            </button>
+            <button
+              v-if="accountRecovery && user.enabled && user.platformRole === 'user'"
+              class="outline"
+              :disabled="busy"
+              @click="startReset(user)"
+            >
+              重设临时密码
+            </button>
+          </article>
+          <form v-if="resetUser" class="central-user-form" @submit.prevent="forceTemporaryPassword">
+            <h3>重设 {{ resetUser.username }} 的临时密码</h3>
+            <label
+              >新临时密码<input
+                v-model="temporaryPassword"
+                type="password"
+                autocomplete="new-password"
+                required
+                minlength="12"
+                maxlength="256"
+            /></label>
+            <p class="muted small">重设会撤销旧设备登录和找回凭据。用户下次登录必须修改密码。</p>
+            <button class="primary" :disabled="busy">重设密码</button>
+            <button type="button" class="outline" :disabled="busy" @click="startReset(null)">取消</button>
+          </form>
+        </template>
+        <form v-else class="central-user-form" @submit.prevent="createUser">
           <label
-            >新临时密码<input
-              v-model="temporaryPassword"
-              type="password"
-              autocomplete="new-password"
-              required
-              minlength="12"
-              maxlength="256"
-          /></label>
-          <p class="muted small">重设会撤销旧设备登录和找回凭据。用户下次登录必须修改密码。</p>
-          <button class="primary" :disabled="busy">重设密码</button>
-          <button type="button" class="outline" :disabled="busy" @click="startReset(null)">取消</button>
-        </form>
-        <form class="central-user-form" @submit.prevent="createUser">
-          <h3>创建用户</h3>
-          <label v-if="accountTickets"
-            >开户方式<select v-model="createMode" @change="clearCredentials">
-              <option v-if="!randomPassword" value="manual">指定初始密码</option>
-              <option value="random">随机初始密码</option>
-              <option value="invite">定向邀请</option>
-            </select></label
-          >
-          <label v-if="createMode !== 'invite'"
-            >用户角色<select v-model="createRole">
+            >用户角色<select
+              v-model="createRole"
+              :disabled="createMode === 'invite'"
+              @change="clearCredentials"
+            >
               <option value="user">普通用户</option>
               <option value="admin">平台管理员</option>
             </select></label
           >
-          <template v-else>
+          <label v-if="accountTickets"
+            >开户方式<select v-model="createMode" @change="clearCredentials">
+              <option v-if="!randomPassword" value="manual">指定初始密码</option>
+              <option value="random">随机初始密码</option>
+              <option value="invite" :disabled="createRole === 'admin'">定向邀请</option>
+            </select></label
+          >
+          <template v-if="createMode === 'invite'">
             <label
               >邀请有效时长<select v-model="inviteDuration">
                 <option v-for="duration in inviteDurations" :key="duration.seconds" :value="duration.seconds">
@@ -562,7 +621,14 @@ onBeforeUnmount(() => {
             >
             <p class="muted small">邀请仅用于普通账号开户，注册完成后可由管理员调整角色。</p>
           </template>
-          <label>用户名<input v-model="username" autocomplete="off" required maxlength="40" /></label>
+          <label
+            >用户名<input
+              v-model="username"
+              autocomplete="off"
+              :required="createMode !== 'invite'"
+              maxlength="40"
+              :placeholder="createMode === 'invite' ? '留空则由受邀者自行设置' : '输入用户名'"
+          /></label>
           <label v-if="createMode === 'manual'">
             初始密码<input
               v-model="password"
@@ -575,7 +641,11 @@ onBeforeUnmount(() => {
           </label>
           <button
             class="primary"
-            :disabled="busy || !username.trim() || (createMode === 'manual' && password.length < 12)"
+            :disabled="
+              busy ||
+              (createMode !== 'invite' && !username.trim()) ||
+              (createMode === 'manual' && password.length < 12)
+            "
           >
             {{ createMode === 'invite' ? '创建邀请' : '创建用户' }}
           </button>
@@ -603,9 +673,11 @@ onBeforeUnmount(() => {
             <button class="outline" @click="secret = ''">隐藏</button>
           </div>
         </div>
-        <article v-for="ticket in tickets" :key="ticket.id" class="central-tool-row">
+        <h3 v-if="visibleTickets.length">{{ userTab === 'create' ? '待使用邀请' : '待使用恢复码' }}</h3>
+        <article v-for="ticket in visibleTickets" :key="ticket.id" class="central-tool-row">
           <div>
-            {{ ticket.username }} · {{ ticket.purpose === 'invite' ? '邀请' : '恢复' }} · 有效至
+            {{ ticket.username || '由受邀者设置用户名' }} ·
+            {{ ticket.purpose === 'invite' ? '邀请' : '恢复' }} · 有效至
             {{ new Date(ticket.expiresAt * 1000).toLocaleString() }}
           </div>
           <button class="outline" :disabled="busy" @click="revokeTicket(ticket.id)">撤销凭据</button>

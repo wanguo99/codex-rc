@@ -19,6 +19,6 @@ export type AccountSeed = { flow: AccountFlow; username?: string; code?: string 
 
 export function invitationLink(username: string, code: string) {
   const url = new URL('/central/', location.origin)
-  url.hash = new URLSearchParams({ account: 'invite', username, code }).toString()
+  url.hash = new URLSearchParams({ account: 'invite', ...(username ? { username } : {}), code }).toString()
   return url.href
 }
