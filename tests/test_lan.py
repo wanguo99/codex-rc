@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from threading import Event
 from unittest.mock import patch
 
 from cryptography import x509
@@ -96,7 +97,14 @@ class LANConfigTests(unittest.TestCase):
             self.assertEqual(config.origins, {"https://127.0.0.1:6901", origin})
             app = create_central_app(config)
             app.state.repository.bootstrap_admin("fixture-admin", hash_password(PASSWORD))
-            with TestClient(app, base_url=origin) as web:
+            disconnected = Event()
+
+            async def observe_disconnect(scope, receive, send):
+                await app(scope, receive, send)
+                if scope["type"] == "websocket":
+                    disconnected.set()
+
+            with TestClient(observe_disconnect, base_url=origin) as web:
                 self.assertEqual(web.get("/api/v2/targets").status_code, 401)
                 with (
                     self.assertRaises(WebSocketDisconnect),
@@ -113,10 +121,14 @@ class LANConfigTests(unittest.TestCase):
 
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(web.get("/api/v2/targets").json()["items"], [])
+                disconnected.clear()
                 with web.websocket_connect(
                     origin.replace("https:", "wss:") + "/api/v2/events", headers={"Origin": origin}
                 ) as stream:
                     self.assertEqual(stream.receive_json()["targets"], {})
+                    # Let the ASGI handler finish disconnect cleanup before TestClient cancels its task.
+                    stream.close()
+                    self.assertTrue(disconnected.wait(timeout=5))
             self.certificate(["127.0.0.1"])
             with self.assertRaisesRegex(ValueError, "IP SAN"):
                 CentralConfig.from_env()
