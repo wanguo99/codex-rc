@@ -18,6 +18,7 @@
 ## 架构与接口
 
 - [架构与协议参考](architecture-overview.md)、[系统设计](design.md)、[Central 架构决策](central-m0-adr.md)。
+- Linux 与 Windows 跨平台从 P0 原生单文件打包试验开始，涵盖单 Central 宿主适配、首启、在线备份、跨机接替和旧聊天页升级验收。[跨平台系统抽象方案](os-platform-abstraction-plan.md)
 - [会话工作台设计](ui-workspace-design.md)、[共享前端重构方案](frontend-unification-plan.md)、[Central 工作台](central-m6-workspace.md)。
 - [主题管理与移动浏览器配色适配方案](theme-browser-compatibility-plan.md)：深浅色、跟随系统、首次渲染、Safari 视口边缘取色、实施记录及真机验收。
 - [持久认证上下文与工作台请求调度重构](session-authentication-refactor.md)：**当前 P0 专项**，一次登录、复用 SSH 长连接、请求范围与身份失效、A0–A5 及性能/安全验收。
