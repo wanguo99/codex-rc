@@ -165,6 +165,7 @@ async def check_ssh():
                 server_factory=FixtureSSH,
                 server_host_keys=[key],
                 config=None,
+                gss_host=None,
                 process_factory=proxy,
                 encoding=None,
             )

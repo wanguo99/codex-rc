@@ -134,6 +134,7 @@ class SSHAppServerTransport:
                 "agent_path": None,
                 "client_keys": None,
                 "kbdint_auth": False,
+                "gss_host": None,
                 "gss_auth": False,
                 "gss_kex": False,
                 "host_based_auth": False,

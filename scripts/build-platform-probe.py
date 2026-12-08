@@ -30,8 +30,8 @@ def main():
         else ("codex-rc-platform-probe", "platform-package-probe.py")
     )
     hidden_imports = []
-    if args.central and sys.platform == "win32":
-        # pywin32 loads this helper when it converts native file timestamps.
+    if sys.platform == "win32":
+        # Native file metadata and Windows SSH dependencies can load this helper dynamically.
         hidden_imports = ["--hidden-import", "win32timezone"]
     subprocess.run(
         [
