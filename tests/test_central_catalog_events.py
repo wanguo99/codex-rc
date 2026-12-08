@@ -7,8 +7,6 @@ from unittest.mock import patch as mock_patch
 from uuid import uuid4
 
 import httpx
-from fastapi.testclient import TestClient
-from starlette.websockets import WebSocketDisconnect
 
 from codex_rc.central.web import COOKIE
 from test_sessions import metadata, T
@@ -18,6 +16,27 @@ from central_catalog_fixture import CatalogFixture
 
 
 class CatalogEventTests(CatalogFixture):
+    def events_scope(self, client, *, origin=None, subprotocols=()):
+        token = client.cookies.get(COOKIE)
+        return {
+            "type": "websocket",
+            "asgi": {"version": "3.0", "spec_version": "2.3"},
+            "scheme": "wss",
+            "path": "/api/v2/events",
+            "raw_path": b"/api/v2/events",
+            "query_string": b"",
+            "root_path": "",
+            "http_version": "1.1",
+            "headers": [
+                (b"host", b"localhost:6201"),
+                (b"origin", (origin or self.origin).encode()),
+                (b"cookie", f"{COOKIE}={token}".encode()),
+            ],
+            "client": ("127.0.0.1", 12345),
+            "server": ("localhost", 6201),
+            "subprotocols": list(subprotocols),
+        }
+
     async def test_owner_feed_delivers_native_changes_to_each_listener(self):
         from codex_rc.central.events import OwnerEvents
 
@@ -305,24 +324,7 @@ class CatalogEventTests(CatalogFixture):
             device = self.app.state.auth.identity(token).device_id
             incoming, outgoing = asyncio.Queue(), asyncio.Queue()
             await incoming.put({"type": "websocket.connect"})
-            scope = {
-                "type": "websocket",
-                "asgi": {"version": "3.0", "spec_version": "2.3"},
-                "scheme": "wss",
-                "path": "/api/v2/events",
-                "raw_path": b"/api/v2/events",
-                "query_string": b"",
-                "root_path": "",
-                "http_version": "1.1",
-                "headers": [
-                    (b"host", b"localhost:6201"),
-                    (b"origin", self.origin.encode()),
-                    (b"cookie", f"{COOKIE}={token}".encode()),
-                ],
-                "client": ("127.0.0.1", 12345),
-                "server": ("localhost", 6201),
-                "subprotocols": ["codex-rc-v2", "device." + device],
-            }
+            scope = self.events_scope(web, subprotocols=["codex-rc-v2", "device." + device])
             pause_catalog_send = False
             continue_catalog_send = asyncio.Event()
 
@@ -419,32 +421,32 @@ class CatalogEventTests(CatalogFixture):
                 await asyncio.wait_for(task, 5)
 
     async def test_ws_origin_and_owner_isolation(self):
-        from contextlib import closing
+        async def first_frame(web, **options):
+            incoming, outgoing = asyncio.Queue(), asyncio.Queue()
+            await incoming.put({"type": "websocket.connect"})
+            # The shared owner feed uses managers attached to this fixture's
+            # asyncio loop. TestClient would create a different loop per socket.
+            task = asyncio.create_task(
+                self.app(self.events_scope(web, **options), incoming.get, outgoing.put)
+            )
+            try:
+                async with asyncio.timeout(5):
+                    frame = await outgoing.get()
+                    if frame["type"] == "websocket.close":
+                        return frame
+                    self.assertEqual(frame["type"], "websocket.accept")
+                    message = await outgoing.get()
+                    self.assertEqual(message["type"], "websocket.send")
+                    return json.loads(message["text"])
+            finally:
+                await incoming.put({"type": "websocket.disconnect", "code": 1000})
+                await asyncio.wait_for(task, 5)
 
-        with closing(TestClient(self.app, base_url=self.origin)) as c:
-            c.cookies.set(COOKIE, self.b.cookies.get(COOKIE))
-            with (
-                self.assertRaises(WebSocketDisconnect),
-                c.websocket_connect(
-                    "wss://localhost:6201/api/v2/events", headers={"Origin": "https://elsewhere.invalid"}
-                ),
-            ):
-                pass
-            with c.websocket_connect(
-                "wss://localhost:6201/api/v2/events", headers={"Origin": self.origin}
-            ) as ws:
-                self.assertEqual(ws.receive_json(), {"type": "targets.changed", "targets": {}})
-            with (
-                self.assertRaises(WebSocketDisconnect),
-                c.websocket_connect(
-                    "wss://localhost:6201/api/v2/events",
-                    headers={"Origin": self.origin},
-                    subprotocols=["codex-rc-v2", "device.foreign"],
-                ),
-            ):
-                pass
-            c.cookies.set(COOKIE, self.a.cookies.get(COOKIE))
-            with c.websocket_connect(
-                "wss://localhost:6201/api/v2/events", headers={"Origin": self.origin}
-            ) as ws:
-                self.assertEqual(set(ws.receive_json()["targets"]), set(self.ids))
+        rejected_origin = await first_frame(self.b, origin="https://elsewhere.invalid")
+        self.assertEqual((rejected_origin["type"], rejected_origin["code"]), ("websocket.close", 1008))
+        self.assertEqual(await first_frame(self.b), {"type": "targets.changed", "targets": {}})
+        rejected_device = await first_frame(self.b, subprotocols=["codex-rc-v2", "device.foreign"])
+        self.assertEqual((rejected_device["type"], rejected_device["code"]), ("websocket.close", 1008))
+        owner = await first_frame(self.a)
+        self.assertEqual(owner["type"], "targets.changed")
+        self.assertEqual(set(owner["targets"]), set(self.ids))
