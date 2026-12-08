@@ -163,13 +163,21 @@ function closeSettings(restoreFocus = true) {
   return true
 }
 function saveWorkspaceAppearance(value: Appearance) {
-  appearance.value = value
+  appearance.value = { ...value, width: appearance.value.width }
   closeSettings()
 }
 const narrow = window.matchMedia('(max-width: 760px)')
 const mobile = ref(narrow.matches)
 const mobileChat = ref(false)
-const railOpen = ref(false)
+const desktopRailOpen = ref(false)
+const mobileRailOpen = ref(false)
+const railOpen = computed({
+  get: () => (mobile.value ? mobileRailOpen.value : desktopRailOpen.value),
+  set(value: boolean) {
+    if (mobile.value) mobileRailOpen.value = value
+    else desktopRailOpen.value = value
+  },
+})
 const railId = useId()
 const drawerOpen = computed(() => mobile.value && railOpen.value)
 const railNavigation = computed(() => ({ id: railId, expanded: railOpen.value, drawer: mobile.value }))
@@ -219,6 +227,7 @@ const viewportFrame = createFrameScheduler(() => {
 })
 function updateViewport() {
   mobile.value = narrow.matches
+  if (!mobile.value) mobileRailOpen.value = false
   viewportFrame.schedule()
 }
 function toggleRail() {
@@ -235,6 +244,9 @@ function closeRail(restoreFocus = true) {
   railOpen.value = false
   railViewportStyle.value = undefined
   if (restoreFocus) restoreAccountFocus()
+}
+function closeDrawer(restoreFocus = true) {
+  if (mobile.value) closeRail(restoreFocus)
 }
 function toggleListSearch() {
   if (listSearchVisible.value) {
@@ -257,7 +269,7 @@ function showEnvironment(target: string) {
 function openEnvironmentConnection(env: EnvironmentSummary, event: MouseEvent) {
   if (!props.canManageConnections || !env.manageable || props.connectionsLocked || settingsBusy.value) return
   connectionTrigger = event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : null
-  closeRail(false)
+  closeDrawer(false)
   emit('manageConnection', env.target)
 }
 function restoreConnectionFocus() {
@@ -284,7 +296,7 @@ defineExpose({
   openNotification,
   clearDeviceData,
   closeSettings,
-  closeRail,
+  closeDrawer,
   restoreRailFocus,
   restoreAccountFocus,
   restoreConnectionFocus,
@@ -313,8 +325,7 @@ function navigate(action: RailAction) {
   if (settingsOpen.value) closeSettings(false)
   if (props.connectionsOpen && action !== 'connections' && action !== 'users' && action !== 'support')
     emit('closeConnections')
-  if (mobile.value)
-    closeRail(action !== 'settings' && action !== 'connections' && action !== 'users' && action !== 'support')
+  closeDrawer(action !== 'settings' && action !== 'connections' && action !== 'users' && action !== 'support')
   switch (action) {
     case 'sessions':
       if (mobile.value || rememberedSession) dismissOpenSession()
@@ -1827,11 +1838,13 @@ onBeforeUnmount(() => {
     class="unified-reader"
     :inert="shellModal"
     :list-width="appearance.width"
+    :chat-margin="appearance.chatMargin"
     :mobile="mobile"
     :mobile-chat="mobileChat"
     :rail-open="railOpen"
     :content-inactive="lifecycleModal || !!activePanel || shortcutsOpen"
     @close-rail="closeRail"
+    @update:list-width="appearance.width = $event"
   >
     <template #rail>
       <ToolRail
@@ -2466,7 +2479,15 @@ onBeforeUnmount(() => {
       :above-list-navigation="mobile && !mobileChat"
       :sources="pendingSources"
       :layout-key="
-        [selected ? rowKey(selected) : '', archived, mobile, mobileChat, railOpen, appearance.width].join(':')
+        [
+          selected ? rowKey(selected) : '',
+          archived,
+          mobile,
+          mobileChat,
+          railOpen,
+          appearance.width,
+          appearance.chatMargin,
+        ].join(':')
       "
       :status="interactionStatus"
       :read="readInteraction"

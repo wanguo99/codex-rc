@@ -118,6 +118,15 @@
 .chat :is(.transcript, .transcript-status) {
   padding-inline: var(--transcript-inline-start) var(--transcript-inline-end);
 }
+@media (min-width: 761px) {
+  .workspace .chat {
+    --chat-inline-gutter: min(var(--chat-page-margin), 12%);
+    --transcript-inline-start: var(--chat-inline-gutter);
+  }
+  .workspace .chat :is(.chat-header, .message-search, .composer, .cold-composer, .status-strip) {
+    padding-inline: var(--chat-inline-gutter);
+  }
+}
 .transcript {
   background: var(--surface);
   padding-top: 16px;

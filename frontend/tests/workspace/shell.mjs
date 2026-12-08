@@ -21,7 +21,7 @@ export async function runShell(context) {
   const mobileRail = page.getByRole('dialog', { name: '导航侧栏' })
   const railAccount = page.getByRole('button', { name: '用户账户菜单', exact: true })
   async function openAccountMenu() {
-    await accountMenu.click()
+    if (await accountMenu.isVisible()) await accountMenu.click()
     await railAccount.click()
   }
   const profile = page.getByRole('dialog', { name: '用户资料', exact: true })
@@ -82,6 +82,9 @@ export async function runShell(context) {
   await list.getByRole('button', { name: '全部会话', exact: true }).click()
   assert.equal(await footerToggle.getAttribute('aria-expanded'), 'true')
   await page.locator('.chat :is(.chat-empty, .transcript)').click({ position: { x: 5, y: 5 } })
+  assert.equal(await footerToggle.getAttribute('aria-expanded'), 'true')
+  assert.equal((await list.boundingBox()).x, listBounds.x)
+  await footerToggle.click()
   await accountMenu.waitFor()
   assert.ok(await accountMenu.evaluate((node) => node === document.activeElement))
   assert.equal(await connections.count(), 1)
@@ -116,6 +119,7 @@ export async function runShell(context) {
   await profile.getByRole('button', { name: '修改密码', exact: true }).click()
   const changePassword = page.getByRole('dialog', { name: '修改密码', exact: true })
   await changePassword.getByRole('button', { name: '取消', exact: true }).click()
+  assert.equal(await footerToggle.getAttribute('aria-expanded'), 'true')
   assert.equal(await rail.getByRole('button', { name: '操作记录', exact: true }).count(), 0)
   await openFullManagement('项目 A', 'east')
   await menu.getByRole('button', { name: '查看操作记录', exact: true }).click()
@@ -128,10 +132,28 @@ export async function runShell(context) {
     .waitFor()
   await legacyHistory.getByRole('button', { name: '关闭操作记录', exact: true }).click()
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'light')
-  assert.equal(await page.locator('.sessions').evaluate((node) => node.offsetWidth), 372)
+  const listWidth = () => list.evaluate((node) => node.offsetWidth)
+  assert.equal(await listWidth(), 372)
+  const separator = page.getByRole('separator', { name: '调整会话列表宽度' })
+  const divider = await separator.boundingBox()
+  const x = divider.x + divider.width / 2
+  const y = divider.y + divider.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 36, y, { steps: 4 })
+  assert.equal(await listWidth(), 408)
+  await page.mouse.up()
+  await separator.press('ArrowRight')
+  assert.equal(await listWidth(), 420)
+  assert.equal(await separator.getAttribute('aria-valuenow'), '420')
+  await page.setViewportSize({ width: 800, height: 800 })
+  assert.equal(await listWidth(), 294)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  assert.equal(await listWidth(), 420)
   const appearance = page.getByRole('dialog', { name: '系统设置', exact: true })
   const editAppearance = () => rail.getByRole('button', { name: '系统设置', exact: true }).click()
   const saveAppearance = () => appearance.getByRole('button', { name: '保存设置', exact: true }).click()
+  const margin = appearance.getByRole('slider', { name: '桌面聊天区左右页边距' })
   await editAppearance()
   await appearance.waitFor()
   const settingsEntry = rail.getByRole('button', { name: '系统设置', exact: true })
@@ -140,16 +162,41 @@ export async function runShell(context) {
   const panelBounds = await appearance.boundingBox()
   assert.ok(panelBounds.x > railBounds.x + railBounds.width && panelBounds.width > 750)
   await appearance.getByLabel('主题', { exact: true }).selectOption('dark')
+  assert.equal(await margin.inputValue(), '24')
+  await margin.fill('48')
   await appearance.getByLabel('默认阅读模式', { exact: true }).selectOption('summary')
   await appearance.getByLabel('待处理交互', { exact: true }).selectOption('false')
   await saveAppearance()
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
   assert.equal(await initialBanner.count(), 0)
   await page.locator('.thread-row').filter({ hasText: '项目 B' }).click()
+  const transcript = page.locator('.chat .transcript')
+  await transcript.waitFor()
+  for (const region of [transcript, page.locator('.chat .chat-header'), page.locator('.chat .composer')]) {
+    assert.deepEqual(
+      await region.evaluate((node) => {
+        const style = getComputedStyle(node)
+        return [style.paddingLeft, style.paddingRight]
+      }),
+      ['48px', '48px'],
+    )
+  }
+  assert.equal(await listWidth(), 420)
+  assert.ok(
+    await page.evaluate(() =>
+      Object.keys(localStorage)
+        .filter((key) => key.startsWith('codex-rc.workspace.appearance.v1:'))
+        .some((key) => {
+          const value = JSON.parse(localStorage.getItem(key))
+          return value.width === 420 && value.chatMargin === 48
+        }),
+    ),
+  )
   const inlineRequest = page.getByRole('group', { name: '待处理交互', exact: true })
   await inlineRequest.getByText('合成审批', { exact: true }).waitFor()
   assert.equal(interactionWrites.length, 0)
   await editAppearance()
+  assert.equal(await margin.inputValue(), '48')
   await appearance.getByLabel('待处理交互', { exact: true }).selectOption('true')
   await saveAppearance()
   await inlineRequest.waitFor({ state: 'detached' })
@@ -235,6 +282,7 @@ export async function runShell(context) {
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
   await page.setViewportSize({ width: 390, height: 800 })
   await page.getByTitle('返回会话列表', { exact: true }).click()
+  assert.equal(await separator.count(), 0)
   await page.mouse.move(0, 0)
   assert.ok(
     await batchToggle.evaluate((button) => {

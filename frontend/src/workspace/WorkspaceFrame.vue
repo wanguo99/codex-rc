@@ -1,33 +1,77 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
+import { LIST_WIDTH } from '../appearance'
 
 const props = defineProps<{
   listWidth: number
+  chatMargin: number
   mobile: boolean
   mobileChat: boolean
   railOpen: boolean
   contentInactive?: boolean
 }>()
-const emit = defineEmits<{ closeRail: [] }>()
+const emit = defineEmits<{ closeRail: []; 'update:listWidth': [width: number] }>()
 const drawerOpen = computed(() => props.mobile && props.railOpen)
 const railExpanded = computed(() => !props.mobile && props.railOpen)
-function clickChatBackground(event: MouseEvent) {
-  if (
-    railExpanded.value &&
-    event.target instanceof HTMLElement &&
-    event.target.matches('.chat, .chat-empty, .transcript, .transcript-content')
-  )
-    emit('closeRail')
+const sessions = ref<HTMLElement | null>(null)
+const listId = useId()
+const dragWidth = ref<number | null>(null)
+let drag: { pointer: number; x: number; width: number } | undefined
+
+function boundedWidth(width: number) {
+  return Math.min(LIST_WIDTH.max, Math.max(LIST_WIDTH.min, Math.round(width)))
 }
+function beginResize(event: PointerEvent) {
+  if (!event.isPrimary || event.button !== 0 || !sessions.value) return
+  const separator = event.currentTarget as HTMLElement
+  const width = sessions.value.offsetWidth
+  separator.focus({ preventScroll: true })
+  separator.setPointerCapture(event.pointerId)
+  drag = { pointer: event.pointerId, x: event.clientX, width }
+}
+function resizeList(event: PointerEvent) {
+  if (drag?.pointer !== event.pointerId) return
+  dragWidth.value = boundedWidth(drag.width + event.clientX - drag.x)
+}
+function cancelResize() {
+  drag = undefined
+  dragWidth.value = null
+}
+function finishResize(event: PointerEvent) {
+  if (drag?.pointer !== event.pointerId) return
+  const width = sessions.value?.offsetWidth
+  if (dragWidth.value !== null && width !== undefined && width !== drag.width) emit('update:listWidth', width)
+  cancelResize()
+}
+function resizeByKey(event: KeyboardEvent) {
+  if (!sessions.value || drag) return
+  const width = sessions.value.offsetWidth
+  const widths: Record<string, number | undefined> = {
+    ArrowLeft: width - 12,
+    ArrowRight: width + 12,
+    Home: LIST_WIDTH.min,
+    End: LIST_WIDTH.max,
+  }
+  const nextWidth = widths[event.key]
+  if (nextWidth === undefined) return
+  event.preventDefault()
+  emit('update:listWidth', boundedWidth(nextWidth))
+}
+watch(() => props.mobile, cancelResize)
 </script>
 
 <template>
   <div
     class="workspace"
-    :style="{ '--list-width': listWidth + 'px' }"
+    :style="{
+      '--list-width': (dragWidth ?? listWidth) + 'px',
+      '--list-min-width': LIST_WIDTH.min + 'px',
+      '--chat-page-margin': chatMargin + 'px',
+    }"
     :class="{
       'mobile-chat': mobileChat,
       'rail-expanded': railExpanded,
+      'resizing-list': dragWidth !== null,
     }"
   >
     <button
@@ -39,15 +83,34 @@ function clickChatBackground(event: MouseEvent) {
       @click="emit('closeRail')"
     />
     <slot name="rail" />
-    <aside class="sessions" :inert="contentInactive || drawerOpen" aria-label="会话列表">
-      <slot name="sessions" />
-    </aside>
-    <main
-      class="chat"
+    <aside
+      :id="listId"
+      ref="sessions"
+      class="sessions"
       :inert="contentInactive || drawerOpen"
-      aria-label="会话聊天"
-      @click="clickChatBackground"
+      aria-label="会话列表"
     >
+      <slot name="sessions" />
+      <div
+        v-if="!mobile"
+        class="list-resize-handle"
+        role="separator"
+        tabindex="0"
+        aria-label="调整会话列表宽度"
+        aria-orientation="vertical"
+        :aria-controls="listId"
+        :aria-valuemin="LIST_WIDTH.min"
+        :aria-valuemax="LIST_WIDTH.max"
+        :aria-valuenow="dragWidth ?? listWidth"
+        @pointerdown.prevent="beginResize"
+        @pointermove="resizeList"
+        @pointerup="finishResize"
+        @pointercancel="cancelResize"
+        @lostpointercapture="cancelResize"
+        @keydown="resizeByKey"
+      />
+    </aside>
+    <main class="chat" :inert="contentInactive || drawerOpen" aria-label="会话聊天">
       <slot name="chat" />
     </main>
     <slot />

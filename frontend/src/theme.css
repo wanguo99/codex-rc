@@ -864,15 +864,38 @@
     grid-template-columns:
       var(--rail-width) minmax(
         0,
-        clamp(240px, calc(100vw - var(--rail-width) - 310px), var(--list-width, 348px))
+        clamp(var(--list-min-width), calc(100% - var(--rail-width) - 310px), var(--list-width))
       )
       minmax(0, 1fr);
   }
   .workspace > .sessions {
     grid-column: 2;
+    position: relative;
   }
   .workspace > .chat {
     grid-column: 3;
+  }
+  .list-resize-handle {
+    position: absolute;
+    inset: 0 -6px 0 auto;
+    z-index: 2;
+    width: 11px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .list-resize-handle:hover,
+  .list-resize-handle:focus-visible,
+  .resizing-list .list-resize-handle {
+    background: linear-gradient(
+      to right,
+      transparent calc(50% - 1px),
+      var(--rail-indicator) calc(50% - 1px) calc(50% + 1px),
+      transparent calc(50% + 1px)
+    );
+  }
+  .resizing-list {
+    cursor: col-resize;
+    user-select: none;
   }
 }
 .workspace > .rail-scrim {

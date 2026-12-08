@@ -173,7 +173,7 @@ function toggleSupport() {
 function openProfile() {
   if (centralToolsLocked.value || workspace.value?.closeSettings(false) === false) return
   centralPanel.value = null
-  workspace.value?.closeRail(false)
+  workspace.value?.closeDrawer(false)
   accountPanel.value = 'profile'
 }
 function openDevices() {

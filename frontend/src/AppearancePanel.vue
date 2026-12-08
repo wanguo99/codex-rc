@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { defaults, STATUS_FIELDS, type Appearance, type StatusField } from './appearance'
+import { CHAT_MARGIN, defaults, STATUS_FIELDS, type Appearance, type StatusField } from './appearance'
 const props = defineProps<{ appearance: Appearance }>()
 const emit = defineEmits<{ save: [Appearance] }>()
 const value = ref<Appearance>({ ...props.appearance, statusFields: [...props.appearance.statusFields] })
@@ -48,8 +48,15 @@ function move(key: StatusField, delta: number) {
         </div>
       </div>
       <label class="appearance-control">
-        桌面会话列表宽度 · {{ value.width }}px
-        <input type="range" min="276" max="480" step="12" v-model.number="value.width" />
+        桌面聊天区左右页边距 · {{ value.chatMargin }}px
+        <input
+          v-model.number="value.chatMargin"
+          type="range"
+          :min="CHAT_MARGIN.min"
+          :max="CHAT_MARGIN.max"
+          step="4"
+          aria-label="桌面聊天区左右页边距"
+        />
       </label>
     </section>
     <section class="appearance-group" aria-labelledby="appearance-reading">

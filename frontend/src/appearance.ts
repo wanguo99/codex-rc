@@ -5,6 +5,7 @@ export type ReadingMode = 'text' | 'summary' | 'manual'
 export interface Appearance {
   theme: ThemePreference
   width: number
+  chatMargin: number
   statusFields: StatusField[]
   renderAllMessages: boolean
   readingMode: ReadingMode
@@ -13,13 +14,16 @@ export interface Appearance {
   autoInteractionPopup: boolean
 }
 export const STATUS_FIELDS: StatusField[] = ['model', 'git', 'context', 'quota', 'connection']
+export const LIST_WIDTH = { min: 240, max: 480, default: 348 }
+export const CHAT_MARGIN = { min: 8, max: 96, default: 24 }
 const KEY = 'codex-rc.appearance.v1'
 const LAYOUT_VERSION = 2
 const PALETTE_VERSION = 2
 export function defaults(): Appearance {
   return {
     theme: PUBLIC_THEME,
-    width: 348,
+    width: LIST_WIDTH.default,
+    chatMargin: CHAT_MARGIN.default,
     statusFields: [...STATUS_FIELDS],
     renderAllMessages: false,
     readingMode: 'text',
@@ -27,6 +31,11 @@ export function defaults(): Appearance {
     sessionSort: 'recent',
     autoInteractionPopup: true,
   }
+}
+function layoutPreference(value: unknown, range: typeof LIST_WIDTH): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(range.min, Math.min(range.max, Math.round(value)))
+    : range.default
 }
 export function loadAppearance(hasManualOrder = false, key = KEY): Appearance {
   try {
@@ -38,7 +47,8 @@ export function loadAppearance(hasManualOrder = false, key = KEY): Appearance {
         data.themePaletteVersion === PALETTE_VERSION && isThemePreference(data.theme)
           ? data.theme
           : PUBLIC_THEME,
-      width: typeof data.width === 'number' ? Math.max(276, Math.min(480, data.width)) : 348,
+      width: layoutPreference(data.width, LIST_WIDTH),
+      chatMargin: layoutPreference(data.chatMargin, CHAT_MARGIN),
       statusFields: Array.isArray(data.statusFields)
         ? [...new Set<StatusField>(data.statusFields.filter((x: StatusField) => STATUS_FIELDS.includes(x)))]
         : [...STATUS_FIELDS],
