@@ -62,14 +62,17 @@ def server_options(config):
 
 
 def serve_https(config, app_factory):
-    options = server_options(config)
     hosts = (config.host, config.lan_host) if config.lan_host else (config.host,)
     # A legacy release may own the port without holding an instance lock.
-    with tcp_listeners(hosts, config.port, options["backlog"]) as listeners:
-        app = app_factory()
-        for listener in listeners:
-            logging.info("Codex RC HTTPS listening on %s:%d", *listener.getsockname())
-        uvicorn.Server(uvicorn.Config(app, **options)).run(sockets=listeners)
+    with tcp_listeners(hosts, config.port, server_options(config)["backlog"]) as listeners:
+        serve_bound(config, app_factory, listeners)
+
+
+def serve_bound(config, app_factory, listeners):
+    app = app_factory()
+    for listener in listeners:
+        logging.info("Codex RC HTTPS listening on %s:%d", *listener.getsockname())
+    uvicorn.Server(uvicorn.Config(app, **server_options(config))).run(sockets=listeners)
 
 
 if __name__ == "__main__":

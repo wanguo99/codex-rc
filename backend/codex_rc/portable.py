@@ -1,0 +1,186 @@
+"""Single-file Central startup with interactive, restartable initialization."""
+
+import argparse
+import ipaddress
+import os
+import secrets
+import sqlite3
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from uuid import uuid4
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
+
+from .__main__ import check_tls, serve_bound
+from .central.backup import verify_vault_key
+from .central.config import CentralConfig, central_directory, listen_from_env, read_key
+from .central.registry import TargetRegistry
+from .central.repository import SCHEMA_VERSION, CentralRepository
+from .central.vault import CredentialVault
+from .central.web import create_central_app
+from .config_file import configuration_environment
+from .passwords import initial_password_hash
+from .platform import host
+from .recovery import require_released
+
+
+_INITIALIZING = b"codex-rc-portable-v1\n"
+
+
+def _write_new(path: Path, value: bytes):
+    stage = path.with_name(f".portable-write-{uuid4().hex}")
+    try:
+        with host.create_private_exclusive(stage) as stream:
+            stream.write(value)
+            stream.flush()
+            os.fsync(stream.fileno())
+        host.publish_new_private_file(stage, path)
+    finally:
+        stage.unlink(missing_ok=True)
+
+
+def _prepare_tls(directory: Path):
+    configured_cert = os.environ.get("CODEX_RC_TLS_CERT")
+    configured_key = os.environ.get("CODEX_RC_TLS_KEY")
+    if configured_cert or configured_key:
+        if not (configured_cert and configured_key):
+            raise ValueError("Configure both TLS paths for a custom certificate.")
+        return
+    if os.environ.get("CODEX_RC_LAN_HOST", "").strip():
+        raise ValueError("An explicit TLS certificate and key are required for the LAN address.")
+    key_path, certificate_path = directory / "tls.key", directory / "tls.crt"
+    if certificate_path.exists():
+        host.private_file(certificate_path)
+        host.private_file(key_path)
+        return
+    if key_path.exists():
+        with host.open_private_read(key_path) as stream:
+            key = serialization.load_pem_private_key(stream.read(8192), password=None)
+        if not isinstance(key, ec.EllipticCurvePrivateKey):
+            raise ValueError("Unexpected key in unfinished first run.")
+    else:
+        key = ec.generate_private_key(ec.SECP256R1())
+        _write_new(
+            key_path,
+            key.private_bytes(
+                serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+            ),
+        )
+    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Codex RC localhost")])
+    now = datetime.now(timezone.utc)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(subject)
+        .issuer_name(subject)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=5))
+        .not_valid_after(now + timedelta(days=365))
+        .add_extension(
+            x509.SubjectAlternativeName(
+                [x509.DNSName("localhost"), x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]
+            ),
+            critical=False,
+        )
+        .sign(key, hashes.SHA256())
+    )
+    _write_new(certificate_path, cert.public_bytes(serialization.Encoding.PEM))
+
+
+def _check_installed(config: CentralConfig):
+    database = config.database
+    require_released(database)
+    with CentralRepository.inspect(database) as db:
+        exists = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='vault_metadata'"
+        ).fetchone()
+        has_vault = exists and db.execute("SELECT 1 FROM vault_metadata WHERE id=1").fetchone()
+    if has_vault:
+        verify_vault_key(database, database.parent)
+    return config
+
+
+def _prepare_instance(directory: Path, interactive: bool):
+    database, marker = directory / "central.sqlite3", directory / ".portable-init"
+    if database.exists() and not marker.exists():
+        return _check_installed(CentralConfig.from_env())
+    if not interactive:
+        raise ValueError("Run the first-time setup in an interactive terminal.")
+    require_released(database)
+    if marker.exists():
+        with host.open_private_read(marker) as stream:
+            if stream.read(len(_INITIALIZING) + 1) != _INITIALIZING:
+                raise ValueError("Cannot verify the unfinished first run.")
+    else:
+        for item in directory.iterdir():
+            if item.name not in {"central.toml", ".instance.lock"} and not item.name.startswith(
+                ".portable-write-"
+            ):
+                raise ValueError("The existing state directory requires explicit setup or recovery.")
+        _write_new(marker, _INITIALIZING)
+
+    for name in ("session-key", "vault-key"):
+        path = directory / name
+        if not path.exists():
+            if database.exists():
+                raise ValueError("Restore the original private keys for the existing database.")
+            _write_new(path, secrets.token_bytes(32))
+        read_key(path)
+    _prepare_tls(directory)
+    config = CentralConfig.from_env()
+    check_tls(config, "central")
+    repo = CentralRepository(database)
+    with repo.db(write=True) as db:
+        repo.upgrade(db, SCHEMA_VERSION)
+    CredentialVault(TargetRegistry(repo), read_key(directory / "vault-key"))
+    if repo.has_admin():
+        print("Initial account already exists. Use offline administrator recovery if needed.", flush=True)
+    else:
+        password = secrets.token_urlsafe(24)
+        repo.bootstrap_admin("admin", initial_password_hash("admin", password), must_change_password=True)
+        print("Initial password for admin (shown once):", password, flush=True)
+    cert = x509.load_pem_x509_certificate(config.tls_cert.read_bytes())
+    print("HTTPS certificate SHA-256:", cert.fingerprint(hashes.SHA256()).hex(), flush=True)
+    marker.unlink()
+    return config
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="codex-rc")
+    parser.add_argument("-c", "--config", type=Path)
+    parser.add_argument("--data-dir", type=Path)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args(argv)
+    profile = args.config
+    if profile is None:
+        default_profile = (args.data_dir or central_directory()).expanduser() / "central.toml"
+        if default_profile.exists():
+            profile = default_profile
+    try:
+        with configuration_environment(profile, "central", data_dir=args.data_dir):
+            host.require_unprivileged()
+            directory = central_directory()
+            if args.check:
+                check_tls(CentralConfig.from_env(), "central")
+                return
+            interactive = sys.stdin.isatty() and sys.stdout.isatty()
+            if not directory.exists() and not interactive:
+                raise ValueError("Run the first-time setup in an interactive terminal.")
+            host.ensure_private_directory(directory, parents=True, exist_ok=True)
+            with host.lock_state_directories(directory):
+                lan_host, port = listen_from_env()
+                addresses = ("127.0.0.1", lan_host) if lan_host else ("127.0.0.1",)
+                with host.bind_listeners(addresses, port, 128) as listeners:
+                    config = _prepare_instance(directory, interactive)
+                    print(f"Codex RC is available at https://127.0.0.1:{port}", flush=True)
+                    serve_bound(config, lambda: create_central_app(config, require_bootstrap=True), listeners)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

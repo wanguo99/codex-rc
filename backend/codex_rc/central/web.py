@@ -7,6 +7,7 @@ import asyncio
 import re
 
 import sqlite3
+import sys
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -25,6 +26,7 @@ from ..monitor import observe_runtime
 from ..schemas import ErrorResponse, AuthResponse, AcceptedResponse, PasswordChangeBody
 from ..prompt_library import PromptLibraryView, read_prompts, write_prompts
 from ..passwords import trusted_bootstrap_listener
+from ..platform import host
 from ..static_assets import PublicAssets
 from .budget import ReadBudget
 from .auth import CentralAuth, RecentAuthRequired
@@ -43,7 +45,7 @@ from .controls import install_control_routes
 from .preferences import install_preference_routes
 from .notifications import CentralPush, install_push_routes
 from .repository import SCHEMA_VERSION, CentralRepository, CentralIdentity
-from .trusted_hosts import DirectSSHHosts, load_user_known_hosts, load_system_loopback_key
+from .trusted_hosts import DirectSSHHosts, RemoteOnlySSHHosts, load_user_known_hosts, load_system_loopback_key
 from .schemas import (
     LoginBody,
     ConfirmIdentityBody,
@@ -99,12 +101,21 @@ def create_central_app(
         local_guard = DirectSSHHosts(
             {("127.0.0.1", 22): loopback} if loopback else {}, local_addresses=local_addresses
         )
+    remote_guard = None
+    if sys.platform == "win32":
+        remote_guard = RemoteOnlySSHHosts(
+            config.ssh_hosts,
+            config.windows_ssh_hosts,
+            local_addresses=host.local_addresses,
+            local_public_key=host.local_ssh_public_key,
+        )
     registry = TargetRegistry(
         repo,
         direct_hosts=direct_hosts,
         windows_hosts=config.windows_ssh_hosts,
         local_guard=local_guard,
         self_ssh=config.self_ssh,
+        remote_guard=remote_guard,
     )
     connections = TargetConnections(registry)
     push = CentralPush(connections, config.session_key, config.push_contact)

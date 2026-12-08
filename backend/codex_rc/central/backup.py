@@ -222,7 +222,8 @@ def backup_central(directory: Path | None = None) -> Path:
     stage = Path(tempfile.mkdtemp(prefix=".snapshot-", dir=backups))
     try:
         dest = stage / "central.sqlite3"
-        host.create_private_exclusive(dest).close()
+        with host.create_private_exclusive(dest):
+            pass
         deadline = monotonic() + 60
 
         def progress(status, remaining, total):

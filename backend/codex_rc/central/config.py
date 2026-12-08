@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import secrets
+import sys
 from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
@@ -28,10 +29,8 @@ def central_directory() -> Path:
 
 
 def initialize_private_directory(path: Path) -> bytes:
-    if os.geteuid() == 0:
-        raise ValueError("Central deployment must use an unprivileged user.")
-    path.mkdir(mode=0o700, parents=True, exist_ok=True)
-    validate_private_dir(path)
+    host.require_unprivileged()
+    host.ensure_private_directory(path, parents=True, exist_ok=True)
     key = path / "session-key"
     if not key.exists():
         if (path / "central.sqlite3").exists():
@@ -49,6 +48,15 @@ def read_key(path: Path) -> bytes:
     if len(value) != 32:
         raise ValueError("Central session key is invalid.")
     return value
+
+
+def listen_from_env():
+    lan_value = os.environ.get("CODEX_RC_LAN_HOST", "").strip()
+    lan_host = parse_lan_host(lan_value) if lan_value else None
+    port = int(os.environ.get("CODEX_RC_PORT", "6202"))
+    if not 1024 <= port <= 65535:
+        raise ValueError("Central service port must be unprivileged and valid.")
+    return lan_host, port
 
 
 @dataclass(frozen=True)
@@ -94,6 +102,8 @@ class SelfSSHConfig:
             raise ValueError(
                 "Configure self_ssh_owner_user_id, self_ssh_endpoint and self_ssh_socket together."
             )
+        if sys.platform == "win32":
+            raise ValueError("Windows Central currently requires independently verified remote SSH targets.")
         return cls(owner, parse_endpoint(endpoint), Path(socket))
 
 
@@ -131,8 +141,7 @@ class CentralConfig:
 
     @classmethod
     def from_env(cls) -> CentralConfig:
-        if os.geteuid() == 0:
-            raise ValueError("Central deployment must use an unprivileged user.")
+        host.require_unprivileged()
         # Retired direct-target configuration must not silently enable or redirect a transport.
         if any(
             name in os.environ
@@ -150,11 +159,7 @@ class CentralConfig:
         # The central Web identity is independent of the old local access token.
         if os.environ.get("CODEX_RC_AUTH_MODE") is not None:
             raise ValueError("Local CODEX_RC_AUTH_MODE is not applicable to central deployment.")
-        lan_value = os.environ.get("CODEX_RC_LAN_HOST", "").strip()
-        lan_host = parse_lan_host(lan_value) if lan_value else None
-        port = int(os.environ.get("CODEX_RC_PORT", "6202"))
-        if not 1024 <= port <= 65535:
-            raise ValueError("Central service port must be unprivileged and valid.")
+        lan_host, port = listen_from_env()
         origins = frozenset(
             x.strip().rstrip("/")
             for x in os.environ.get(
@@ -193,7 +198,7 @@ class CentralConfig:
         hosts = os.environ.get("CODEX_RC_SSH_KNOWN_HOSTS")
         windows_hosts = os.environ.get("CODEX_RC_WINDOWS_SSH_KNOWN_HOSTS")
         pins = load_trusted_hosts(Path(hosts).expanduser()) if hosts else {}
-        if direct and (loopback := load_system_loopback_key()):
+        if sys.platform != "win32" and direct and (loopback := load_system_loopback_key()):
             pins["127.0.0.1", 22] = loopback
         return cls(
             directory / "central.sqlite3",
@@ -201,7 +206,9 @@ class CentralConfig:
             origins,
             cert,
             key,
-            Path(__file__).resolve().parents[3] / "frontend/dist",
+            Path(sys._MEIPASS) / "web"
+            if getattr(sys, "frozen", False)
+            else Path(__file__).resolve().parents[3] / "frontend/dist",
             port=port,
             hsts_seconds=hsts,
             lan_host=lan_host,
@@ -210,7 +217,9 @@ class CentralConfig:
             audit_policy=AuditPolicy.from_env(),
             self_ssh=SelfSSHConfig.from_env(),
             ssh_direct_only=direct,
-            ssh_user_known_hosts=Path.home() / ".ssh/known_hosts" if direct else None,
+            ssh_user_known_hosts=Path.home() / ".ssh/known_hosts"
+            if direct and sys.platform != "win32"
+            else None,
             public_registration=os.environ.get("CODEX_RC_PUBLIC_REGISTRATION") == "1",
             push_contact=os.environ.get("CODEX_RC_CENTRAL_PUSH_CONTACT") or None,
             ssh_hosts=pins,

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import secrets
 from pathlib import Path
 from dataclasses import dataclass
@@ -50,8 +49,10 @@ def initialize_vault_key(registry: TargetRegistry, directory: Path) -> bytes:
     """Explicit local initialization; do not silently create a key for ciphertext."""
     validate_private_dir(directory)
     path = directory / "vault-key"
-    if os.geteuid() == 0:
-        raise VaultUnavailable("Vault requires an unprivileged service user")
+    try:
+        host.require_unprivileged()
+    except ValueError as exc:
+        raise VaultUnavailable("Vault requires an unprivileged service user") from exc
     if not path.exists():
         with registry.repo.db(write=True) as conn:
             if (

@@ -21,6 +21,7 @@ from win32com.shell import shell, shellcon
 
 _SYSTEM = "S-1-5-18"
 _ADMINISTRATORS = "S-1-5-32-544"
+_OWNER_RIGHTS = "S-1-3-4"
 _TRUSTED_INSTALLER = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
 _SHARE = win32con.FILE_SHARE_READ | win32con.FILE_SHARE_WRITE
 _OPEN_FLAGS = win32file.FILE_FLAG_OPEN_REPARSE_POINT | win32file.FILE_FLAG_BACKUP_SEMANTICS
@@ -107,6 +108,12 @@ def default_state_directory() -> Path:
     return Path(local) / "codex-rc" / "central"
 
 
+def require_unprivileged():
+    administrators = win32security.ConvertStringSidToSid(_ADMINISTRATORS)
+    if win32security.CheckTokenMembership(None, administrators) or _service_sid() == _SYSTEM:
+        raise ValueError("Central must run under an ordinary Windows user token.")
+
+
 def _service_sid() -> str:
     with closing(win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_QUERY)) as token:
         sid, _ = win32security.GetTokenInformation(token, win32security.TokenUser)
@@ -170,6 +177,8 @@ def _validate_handle(handle, user: str, *, directory: bool, private: bool):
     owner_sid = win32security.ConvertSidToStringSid(owner)
     if dacl is None or (owner_sid != user if private else owner_sid not in trusted):
         raise ValueError("Central state has an unexpected owner or unrestricted permissions.")
+    # OWNER RIGHTS applies only to the verified owner, including Python's private temporary directories.
+    trusted.add(_OWNER_RIGHTS)
     for index in range(dacl.GetAceCount()):
         ace = dacl.GetAce(index)
         kind, flags = ace[0]
@@ -185,14 +194,16 @@ def _validate_handle(handle, user: str, *, directory: bool, private: bool):
 
 
 def local_ssh_public_key() -> str | None:
-    data = shell.SHGetKnownFolderPath(shellcon.FOLDERID_ProgramData)
-    path, user = _local_path(Path(data) / "ssh" / "ssh_host_ed25519_key.pub"), _service_sid()
     try:
+        data = shell.SHGetKnownFolderPath(shellcon.FOLDERID_ProgramData)
+        path, user = _local_path(Path(data) / "ssh" / "ssh_host_ed25519_key.pub"), _service_sid()
         with _parent_handles(path, user), _open_handle(path, win32con.GENERIC_READ) as handle:
             _validate_handle(handle, user, directory=False, private=False)
             _, raw = win32file.ReadFile(handle, 4097)
     except FileNotFoundError:
         return None
+    except (pywintypes.error, pywintypes.com_error) as exc:
+        raise OSError("Cannot verify the Windows local SSH host identity.") from exc
     if len(raw) > 4096:
         raise ValueError("The Windows local SSH host key file is too large.")
     return raw.decode("ascii")
@@ -278,6 +289,13 @@ def open_private_read(path: Path):
 
 def create_private_exclusive(path: Path):
     return _private_stream(path, create=True)
+
+
+def publish_new_private_file(staged: Path, destination: Path) -> None:
+    try:
+        win32file.MoveFileEx(str(staged), str(destination), win32con.MOVEFILE_WRITE_THROUGH)
+    except pywintypes.error as exc:
+        raise OSError(f"Cannot publish the new private file ({exc.winerror}).") from exc
 
 
 @contextmanager

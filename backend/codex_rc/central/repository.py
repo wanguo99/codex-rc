@@ -354,7 +354,8 @@ class CentralRepository:
         self.lock = RLock()
         validate_private_dir(path.parent)
         if not path.exists():
-            host.create_private_exclusive(path).close()
+            with host.create_private_exclusive(path):
+                pass
         private_file(path)
         self.migrate()
 

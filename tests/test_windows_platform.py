@@ -90,6 +90,9 @@ class WindowsPlatformTests(unittest.TestCase):
         with windows.lock_state_directories(alias):
             pass
 
+
+@unittest.skipUnless(sys.platform == "win32", "Requires Windows Winsock")
+class WindowsNetworkTests(unittest.TestCase):
     def test_listener_exclusive_and_partial_failure_releases_open_sockets(self):
         host = "127.0.0.1"
         with windows.bind_listeners((host,), 0, 5) as opened:

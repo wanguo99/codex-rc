@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import pwd
 import stat
 from dataclasses import replace
 from pathlib import Path
@@ -38,6 +37,7 @@ class TargetRegistry:
         windows_hosts=None,
         local_guard=None,
         self_ssh=None,
+        remote_guard=None,
     ):
         self.repo = repo
         if self_ssh and direct_hosts is None:
@@ -45,6 +45,7 @@ class TargetRegistry:
         if self_ssh and direct_hosts.get(self_ssh.endpoint) not in direct_hosts.loopback_keys:
             raise ValueError("Self SSH must pin the deployment host's SSH identity.")
         self.self_ssh = self_ssh
+        self.remote_guard = remote_guard
         self.direct_hosts = direct_hosts
         self.local_guard = local_guard or direct_hosts
         self.windows_hosts = {
@@ -92,6 +93,8 @@ class TargetRegistry:
             ).fetchone()
         ):
             return False
+        import pwd
+
         try:
             return (
                 binding.username == pwd.getpwuid(os.geteuid()).pw_name
@@ -160,6 +163,8 @@ class TargetRegistry:
     def policy_socket(self, conn, binding, user, workspace):
         endpoint = binding.address, binding.port
         key = self.canonical_key(binding)
+        if self.remote_guard is not None and not self.remote_guard.allows(binding):
+            raise Conflict("Windows 宿主仅允许连接可核验的远程 SSH 目标。请检查主机公钥和地址。")
         if binding.windows:
             if (
                 self.windows_hosts.get(endpoint) != key
@@ -218,6 +223,8 @@ class TargetRegistry:
         label = self.label(label)
         with self.repo.db(write=True) as conn:
             self.require_active(conn, identity, recent=True)
+            if self.remote_guard is not None:
+                raise ValueError("Windows hosts require a verified SSH pin for direct enrollment.")
             inventory = active_inventory(conn)
             if (
                 inventory
@@ -508,7 +515,12 @@ class TargetRegistry:
             else:
                 self.require_active(conn, identity, recent=True)
             binding = self.binding(self.owned_ssh(conn, identity, target_id))
-            if self.direct_hosts is not None or binding.windows or self.windows_hosts:
+            if (
+                self.direct_hosts is not None
+                or binding.windows
+                or self.windows_hosts
+                or self.remote_guard is not None
+            ):
                 try:
                     self.policy_socket(conn, binding, identity.user_id, identity.workspace_id)
                 except ValueError:
