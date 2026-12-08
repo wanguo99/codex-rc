@@ -124,6 +124,22 @@ export async function assertLiveTranscript(page, controls, reads) {
   assert.equal(await output.count(), 1)
   assert.equal(activityReads(), 1)
   assert.equal(outputReads(), 2)
+  const panel = page.getByRole('region', { name: '执行输出', exact: true })
+  const longOutput = Array.from({ length: 40 }, (_, index) => '合成输出 ' + index).join('\n')
+  streamReply(false, [], activity(longOutput))
+  await panel.getByText(/合成输出 39/).waitFor()
+  const geometry = await panel.evaluate((view) => ({
+    height: view.clientHeight,
+    content: view.scrollHeight,
+    remaining: view.scrollHeight - view.clientHeight - view.scrollTop,
+  }))
+  assert.ok(geometry.height <= 320 && geometry.content > geometry.height && geometry.remaining <= 2)
+  await panel.focus()
+  await panel.press('Home')
+  await page.waitForFunction(() => document.querySelector('.activity-scroll')?.scrollTop === 0)
+  streamReply(false, [], activity(longOutput + '\n查看旧输出时的新行'))
+  await panel.getByText(/查看旧输出时的新行/).waitFor({ state: 'attached' })
+  assert.equal(await panel.evaluate((view) => view.scrollTop), 0)
   streamReply(false, [
     {
       ...liveTurn,
@@ -139,7 +155,7 @@ export async function assertLiveTranscript(page, controls, reads) {
   assert.equal(await page.locator('.execution-switch + .turn-completion').count(), 1)
   assert.equal(await execution.getAttribute('aria-checked'), 'true')
   await execution.click()
-  await output.waitFor({ state: 'detached' })
+  await panel.waitFor({ state: 'detached' })
   for (let attempt = 0; controls.liveSelection.activity && attempt < 40; attempt++)
     await page.waitForTimeout(50)
   assert.ok(!controls.liveSelection.activity && controls.liveSelection.subscription > enabledSubscription)

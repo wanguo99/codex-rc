@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import ChatItem from './ChatItem.vue'
 import type { Item, ActivityPage, ItemContentPage } from './types'
 
@@ -61,6 +61,15 @@ const renderedItems = computed(() =>
     return output === undefined ? item : { ...item, output, truncatedOutput: false }
   }),
 )
+const outputView = ref<HTMLElement | null>(null)
+watch(renderedItems, async () => {
+  if (!props.inlineOutput) return
+  const before = outputView.value
+  if (before && before.scrollHeight - before.clientHeight - before.scrollTop > 16) return
+  await nextTick()
+  const view = outputView.value
+  if (view) view.scrollTop = view.scrollHeight
+})
 
 let outputRequest: AbortController | null = null
 function stopOutputs() {
@@ -169,15 +178,24 @@ watch(
     <p v-if="error" class="error small" role="alert">{{ error }}</p>
     <p v-if="!connected && !loaded" class="muted small">后台未连接，暂时无法加载。</p>
     <p v-if="loaded && !visibleItems.length && !cursor" class="muted small">本轮暂无可用执行记录。</p>
-    <ChatItem
-      v-for="item in renderedItems"
-      :key="item.id"
-      :item="item"
-      :inline-activity="inlineOutput"
-      :output-error="outputErrors.get(item.id)"
-      :load-content="
-        loadContent ? (field, offset, signal) => loadContent!(item.id, field, offset, signal) : undefined
-      "
-    />
+    <div
+      v-if="renderedItems.length"
+      ref="outputView"
+      :class="{ 'activity-scroll': inlineOutput }"
+      :role="inlineOutput ? 'region' : undefined"
+      :aria-label="inlineOutput ? '执行输出' : undefined"
+      :tabindex="inlineOutput ? 0 : undefined"
+    >
+      <ChatItem
+        v-for="item in renderedItems"
+        :key="item.id"
+        :item="item"
+        :inline-activity="inlineOutput"
+        :output-error="outputErrors.get(item.id)"
+        :load-content="
+          loadContent ? (field, offset, signal) => loadContent!(item.id, field, offset, signal) : undefined
+        "
+      />
+    </div>
   </div>
 </template>

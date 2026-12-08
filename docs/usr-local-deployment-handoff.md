@@ -370,3 +370,7 @@ systemd 用户单元放在新服务账号的 `~/.config/systemd/user/`，引向�
 7002 后端和静态前端均切换为 `695fb836f5fc`。三浏览器验证轮末位置、默认关闭、命令输出原位更新及关闭后的文本显示。发布器独立通过 259 项后端、完整 Chromium 工作台、21 项分域、主题、账号标签页和 5 个自动无障碍视图。实时执行记录使用模拟 App Server 验收。
 
 发布前核验生产配置及 SQLite v21 私有备份。回退检查点为 `state/release-checkpoints/pre-695fb836f5fc`，前一后端和静态前端均为 `64823dc6cdba`。切换仅重启 RC，FRPC 和共享 Codex Daemon 持续运行。回环、LAN、FRP 各通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝及 20 项静态资源检查。
+
+## 71. 执行动作与输出直接展示（2026-12-08）
+
+7002 后端和静态前端均更新为 `7de60d3d53b0`。发布器独立通过 259 项后端、完整 Chromium 工作台、21 项分域及 5 个自动无障碍视图。回环、LAN、FRP 各通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝及 20 项静态资源检查。生产配置及 SQLite v21 私有备份核验通过，回退检查点为 `state/release-checkpoints/pre-7de60d3d53b0`。上一构建为 `695fb836f5fc`，切换只重启 RC。

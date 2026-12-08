@@ -728,6 +728,16 @@ pre {
   border: 0;
   padding: 0;
 }
+.activity-scroll {
+  max-height: min(36vh, 320px);
+  max-height: min(36dvh, 320px);
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
 .turn-activity .tool-item-inline {
   border: 0;
   border-radius: 0;
@@ -735,6 +745,9 @@ pre {
   background: transparent;
   margin: 0 0 12px;
   padding-inline-start: 12px;
+}
+.activity-scroll .tool-item-inline:last-child {
+  margin-bottom: 0;
 }
 .tool-item-inline .tool-content {
   border: 1px solid var(--border);
