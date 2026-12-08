@@ -185,8 +185,14 @@ async def verify(assets):
     with TemporaryDirectory(prefix="codex-rc-probe-中文 ") as temp:
         root = Path(temp)
         check_database(root)
-        await check_browser(root, assets)
-        await check_ssh()
+        try:
+            await asyncio.wait_for(check_browser(root, assets), 20)
+        except TimeoutError as exc:
+            raise RuntimeError("Bundled browser/TLS probe timed out.") from exc
+        try:
+            await asyncio.wait_for(check_ssh(), 23)
+        except TimeoutError as exc:
+            raise RuntimeError("Bundled SSH transport probe timed out.") from exc
 
 
 if __name__ == "__main__":

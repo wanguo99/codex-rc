@@ -86,7 +86,7 @@ jobs:
           $code = $LASTEXITCODE
           $output | Write-Output
           if ($code -ne 0) {
-            $summary = (($output | Select-Object -Last 24) -join "`n").Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+            $summary = (($output | Select-Object -Last 45) -join "`n").Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
             Write-Output "::error::$summary"
           }
           exit $code
