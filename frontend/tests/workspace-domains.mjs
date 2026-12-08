@@ -153,11 +153,14 @@ test('connections: manager summary, search, state filters and narrow layout stay
       const header = panel.locator('.enrollment-header')
       const titleRect = await header.getByRole('heading', { name: 'SSH 连接', exact: true }).boundingBox()
       const refreshRect = await header.getByRole('button', { name: '刷新连接列表' }).boundingBox()
-      const addRect = await header.getByRole('button', { name: '添加连接', exact: true }).boundingBox()
+      const add = header.getByRole('button', { name: '添加连接', exact: true })
+      assert.equal((await add.textContent()).trim(), '＋')
+      const addRect = await add.boundingBox()
       assert.ok(titleRect && refreshRect && addRect)
       assert.ok(
         titleRect.x + titleRect.width <= refreshRect.x && refreshRect.x + refreshRect.width <= addRect.x,
       )
+      if (width <= 600) assert.ok(addRect.width >= 44 && addRect.height >= 44)
       for (const action of [refreshRect, addRect]) {
         assert.ok(Math.abs(titleRect.y + titleRect.height / 2 - action.y - action.height / 2) <= 1)
       }

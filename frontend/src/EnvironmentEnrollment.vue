@@ -177,13 +177,14 @@ onMounted(refresh)
       <slot name="actions" :refresh-enrollment="refresh" :busy="busy" />
       <button
         type="button"
-        class="primary"
+        class="primary enrollment-toggle"
         :aria-expanded="open"
         :aria-label="open ? '收起登记表' : '添加连接'"
+        :title="open ? '收起登记表' : '添加连接'"
         :disabled="!policyReady || busy"
         @click="toggleForm"
       >
-        <span v-if="!open" aria-hidden="true">＋</span>{{ open ? '收起' : '添加' }}
+        <span aria-hidden="true">{{ open ? '−' : '＋' }}</span>
       </button>
     </div>
   </div>
@@ -381,10 +382,13 @@ onMounted(refresh)
   font-size: 13px;
   white-space: nowrap;
 }
-.central-actions .primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
+.central-actions .enrollment-toggle {
+  display: inline-grid;
+  place-items: center;
+  min-width: 36px;
+  padding: 0;
+  font-size: 21px;
+  line-height: 1;
 }
 .enrollment-section-head p,
 .enrollment-footer p {
@@ -504,6 +508,9 @@ onMounted(refresh)
   .central-actions button,
   .central-actions :slotted(button) {
     min-height: 44px;
+  }
+  .central-actions .enrollment-toggle {
+    min-width: 44px;
   }
   .enrollment-fields {
     grid-template-columns: minmax(0, 1fr);

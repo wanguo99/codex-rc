@@ -117,7 +117,7 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
           <path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6" stroke-linecap="round" /></svg
       ></span>
       <strong>还没有 SSH 连接</strong>
-      <p class="muted small">点击上方「添加连接」，通过 SSH 验证后即可管理设备上的 Codex 会话。</p>
+      <p class="muted small">点击上方的加号，通过 SSH 验证后即可管理设备上的 Codex 会话。</p>
     </div>
     <p v-else-if="!loading && !filtered.length" class="environment-empty muted">没有符合条件的连接。</p>
     <div class="environment-list">
