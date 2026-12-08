@@ -1,7 +1,9 @@
 """Single-file Central startup with interactive, restartable initialization."""
 
 import argparse
+import hashlib
 import ipaddress
+import json
 import os
 import secrets
 import sqlite3
@@ -25,6 +27,7 @@ from .config_file import configuration_environment
 from .passwords import initial_password_hash
 from .platform import host, write_new_private_file
 from .recovery import require_released
+from .static_assets import asset_tree_digest
 
 
 _INITIALIZING = b"codex-rc-portable-v1\n"
@@ -160,7 +163,33 @@ def main(argv=None):
     parser.add_argument("-c", "--config", type=Path)
     parser.add_argument("--data-dir", type=Path)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument(
+        "--package-info", action="store_true", help="Print built-in release verification data."
+    )
     args = parser.parse_args(argv)
+    if args.package_info:
+        if args.config or args.data_dir or args.check:
+            parser.error("--package-info is independent of the service configuration.")
+        bundle = getattr(sys, "_MEIPASS", None)
+        if bundle is None:
+            parser.error("No portable package is running.")
+        resources = Path(bundle)
+        assets = resources / "web"
+        manifest = assets / "portable-release.json"
+        example = resources / "examples" / "central.toml"
+        if not manifest.is_file() or not example.is_file():
+            parser.error("This executable has no portable release manifest.")
+        print(
+            json.dumps(
+                {
+                    **json.loads(manifest.read_text(encoding="utf-8")),
+                    "frontendSha256": asset_tree_digest(assets),
+                    "exampleSha256": hashlib.sha256(example.read_bytes()).hexdigest(),
+                },
+                sort_keys=True,
+            )
+        )
+        return 0
     profile = args.config
     if profile is None:
         default_profile = (args.data_dir or central_directory()).expanduser() / "central.toml"

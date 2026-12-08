@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import platform
 import subprocess
 import sys
 from importlib.metadata import version
@@ -18,21 +19,30 @@ def main():
     parser.add_argument(
         "--central", action="store_true", help="Build the complete portable Central entry point"
     )
+    parser.add_argument(
+        "--candidate", action="store_true", help="Build Central with the staged portable release assets"
+    )
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     output = args.output.resolve()
     assets = root / "frontend" / "dist"
     if not (assets / "index.html").is_file():
         parser.error("Build frontend/dist before packaging")
+    central = args.central or args.candidate
     name, entry = (
         ("codex-rc", "platform-central-entry.py")
-        if args.central
+        if central
         else ("codex-rc-platform-probe", "platform-package-probe.py")
     )
+    if args.candidate:
+        if not (assets / "portable-release.json").is_file():
+            parser.error("Prepare the portable release assets before packaging")
+        name += "-windows-amd64" if sys.platform == "win32" else "-linux-amd64"
     hidden_imports = []
     if sys.platform == "win32":
         # Native file metadata and Windows SSH dependencies can load this helper dynamically.
         hidden_imports = ["--hidden-import", "win32timezone"]
+    extras = ["--add-data", f"{root / 'examples' / 'central.toml'}:examples"] if args.candidate else []
     subprocess.run(
         [
             sys.executable,
@@ -52,6 +62,7 @@ def main():
             str(root / "backend"),
             "--add-data",
             f"{assets}:web",
+            *extras,
             *hidden_imports,
             str(root / "scripts" / entry),
         ],
@@ -69,12 +80,12 @@ def main():
         if sys.platform == "win32":
             environment["TMP"] = temp
         start = perf_counter()
-        command = [executable, "--help"] if args.central else [executable]
+        command = [executable, "--help"] if central else [executable]
         result = subprocess.run(command, cwd=temp, env=environment, capture_output=True, timeout=70)
         if result.returncode:
             sys.stderr.buffer.write(result.stderr)
             result.check_returncode()
-        if args.central:
+        if central:
             if b"--data-dir" not in result.stdout or b"--check" not in result.stdout:
                 raise RuntimeError("The packaged Central command did not start.")
             maintenance = subprocess.run(
@@ -87,6 +98,16 @@ def main():
             if maintenance.returncode != 1 or b"Recovery state unavailable." not in maintenance.stderr:
                 raise RuntimeError("The packaged maintenance command did not preserve its failure status.")
             evidence = {"entry": "central", "help": True, "maintenanceExitStatus": True}
+            if args.candidate:
+                report = subprocess.run(
+                    [executable, "--package-info"],
+                    cwd=temp,
+                    env=environment,
+                    capture_output=True,
+                    timeout=70,
+                    check=True,
+                )
+                evidence["resources"] = json.loads(report.stdout)
         else:
             evidence = json.loads(result.stdout)
         evidence["coldRunSeconds"] = round(perf_counter() - start, 3)
@@ -104,10 +125,20 @@ def main():
             "websockets",
         )
     }
+    if args.candidate:
+        evidence["buildPlatform"] = {
+            "system": platform.system(),
+            "machine": platform.machine(),
+            "libc": platform.libc_ver(),
+        }
     evidence["commit"] = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
     evidence["trackedSourceModified"] = bool(
         subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=root, text=True)
     )
+    if args.candidate and (
+        evidence["trackedSourceModified"] or evidence["resources"]["commit"] != evidence["commit"]
+    ):
+        raise RuntimeError("A candidate must use its clean, committed source and matching frontend.")
     report = json.dumps(evidence, indent=2, sort_keys=True)
     (output / "evidence.json").write_text(report + "\n", encoding="utf-8")
     print(report)

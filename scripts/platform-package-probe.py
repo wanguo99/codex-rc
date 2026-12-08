@@ -1,7 +1,6 @@
 """Exercise the native one-file runtime with loopback fixtures and bundled Vue assets."""
 
 import asyncio
-import hashlib
 import json
 import platform
 import socket
@@ -26,7 +25,7 @@ from codex_rc.central.ssh_connector import (
     PasswordAuth,
     SSHAppServerTransport,
 )
-from codex_rc.static_assets import PublicAssets
+from codex_rc.static_assets import PublicAssets, asset_tree_digest
 from fixture_tls import certificate
 
 LOOPBACK = "127.0.0.1"
@@ -46,16 +45,6 @@ def check_database(root):
         db.execute("INSERT INTO probe VALUES (?)", ("你好",))
     with closing(sqlite3.connect(root / "probe.sqlite3")) as db:
         require(db.execute("SELECT message FROM probe").fetchone() == ("你好",), "SQLite reopen failed")
-
-
-def asset_digest(assets):
-    digest = hashlib.sha256()
-    for path in sorted(assets.rglob("*"), key=lambda item: item.relative_to(assets).as_posix()):
-        if path.is_file():
-            with path.open("rb") as stream:
-                content = hashlib.file_digest(stream, "sha256").digest()
-            digest.update(path.relative_to(assets).as_posix().encode("utf-8") + b"\0" + content)
-    return digest.hexdigest()
 
 
 async def check_browser(root, assets):
@@ -229,7 +218,7 @@ if __name__ == "__main__":
                 "libc": platform.libc_ver(),
                 "sqlite": sqlite3.sqlite_version,
                 "tls": ssl.OPENSSL_VERSION,
-                "frontendSha256": asset_digest(assets),
+                "frontendSha256": asset_tree_digest(assets),
                 "unpackedBytes": sum(item.stat().st_size for item in bundle.rglob("*") if item.is_file()),
                 "checks": ["vue", "https", "wss", "sqlite-reopen", "ssh-streamlocal", "ssh-windows-proxy"],
             },

@@ -4,8 +4,8 @@ import { sessionFilter } from '../session-filter.mjs'
 import { fileURLToPath } from 'node:url'
 import { createFixtureAssetServer } from './fixture-assets.mjs'
 
-export async function withWorkspaceFixture(run) {
-  const root = fileURLToPath(new URL('../../dist/', import.meta.url))
+export async function withWorkspaceFixture(run, options = {}) {
+  const root = options.assets ?? fileURLToPath(new URL('../../dist/', import.meta.url))
   const server = await createFixtureAssetServer(root)
   const { origin } = server
 
@@ -13,12 +13,13 @@ export async function withWorkspaceFixture(run) {
   try {
     browser = await launchFixtureBrowser()
     const mode = 'central'
-    const page = await browser.newPage({
-      serviceWorkers: 'block',
+    const browserContext = await browser.newContext({
+      serviceWorkers: options.serviceWorkers ? 'allow' : 'block',
       ...(engine === 'chromium' ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}),
       viewport: { width: 1280, height: 800 },
       colorScheme: 'light',
     })
+    const page = await browserContext.newPage()
     const legacyOperation = '00000000-0000-4000-8000-000000000078'
     await page.addInitScript(
       ({ mode, legacyOperation }) => {
@@ -237,6 +238,7 @@ export async function withWorkspaceFixture(run) {
         }
         json = {
           authenticated,
+          supportTickets: !!options.supportTickets,
           accountTickets: true,
           accountRecovery: true,
           publicRegistration: true,
@@ -277,6 +279,9 @@ export async function withWorkspaceFixture(run) {
       } else if (path === api + '/auth/logout' && req.method() === 'POST') {
         authenticated = false
         json = { authenticated: false }
+      } else if (path === api + '/support/tickets' && options.supportTickets) {
+        assert.equal(req.method(), 'GET')
+        json = { items: [], nextCursor: null }
       } else if (path === api + '/auth/account-tickets/consume') {
         const body = req.postDataJSON()
         if (body.purpose === 'recovery') {
@@ -1594,6 +1599,7 @@ export async function withWorkspaceFixture(run) {
     }
     await run({
       page,
+      assetServer: server,
       legacyOperation,
       openCode,
       ticketCode,

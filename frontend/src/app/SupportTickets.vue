@@ -21,6 +21,7 @@ const tabs = computed<{ id: Tab; label: string }[]>(() => [
   { id: 'create', label: '提交工单' },
 ])
 const endpoint = '/api/v2/support/tickets'
+const packageBuild = import.meta.env.VITE_CODEX_RC_BUILD
 const statuses = { open: '待受理', in_progress: '处理中', resolved: '已解决', closed: '已关闭' }
 const categories = {
   account: '账号',
@@ -249,6 +250,7 @@ onBeforeUnmount(() => {
 <template>
   <WorkspacePanel
     title="工单中心"
+    :data-package-build="packageBuild"
     close-label="关闭工单中心"
     :mobile="mobile"
     :busy="writing"

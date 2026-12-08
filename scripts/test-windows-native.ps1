@@ -1,5 +1,7 @@
 param(
     [string]$Executable,
+    [string]$Replacement,
+    [string]$ReleaseManifest,
     [ValidateSet('source', 'destination')][string]$RecoveryPhase,
     [string]$Transfer
 )
@@ -74,7 +76,14 @@ exit /b %ERRORLEVEL%
     Copy-Item scripts/windows-state-isolation.py -Destination $fixture
     if ($Executable) {
         Copy-Item -LiteralPath $Executable -Destination (Join-Path $fixture 'codex-rc.exe')
-        Copy-Item scripts/windows-bundle-smoke.py -Destination $fixture
+        Copy-Item scripts/portable-bundle-smoke.py -Destination $fixture
+    }
+    $upgradeArguments = ''
+    if ($Replacement) {
+        if (-not $Executable -or -not $ReleaseManifest) { throw 'Both builds and the release manifest are required.' }
+        Copy-Item -LiteralPath $Replacement -Destination (Join-Path $fixture 'codex-rc-new.exe')
+        Copy-Item -LiteralPath $ReleaseManifest -Destination (Join-Path $fixture 'release.json')
+        $upgradeArguments = '--replacement codex-rc-new.exe --manifest release.json'
     }
     $scriptPath = Join-Path $fixture 'native-tests.cmd'
     @"
@@ -91,7 +100,7 @@ exit /b %ERRORLEVEL%
         @"
 @echo off
 set "PYTHONPATH=%CD%\backend"
-"$python" -W ignore -B windows-bundle-smoke.py codex-rc.exe
+"$python" -W ignore -B portable-bundle-smoke.py codex-rc.exe $upgradeArguments
 exit /b %ERRORLEVEL%
 "@ | Set-Content -LiteralPath (Join-Path $fixture 'bundle-smoke.cmd') -Encoding ASCII
         Wait-FixtureProcess (Start-FixtureProcess 'bundle-smoke.cmd' $credential) 180000
