@@ -176,6 +176,9 @@ async def check_ssh():
             ssh.close()
             for connection in tuple(fixture_connections):
                 connection.abort()
+            abort_clients = getattr(ssh, "abort_clients", None)
+            if abort_clients is not None:
+                abort_clients()
 
         stack.callback(close_fixture_connections)
         public_key = key.export_public_key().decode()
