@@ -303,7 +303,7 @@ def create_private_exclusive(path: Path):
 
 def publish_new_private_file(staged: Path, destination: Path) -> None:
     try:
-        win32file.MoveFileEx(str(staged), str(destination), win32con.MOVEFILE_WRITE_THROUGH)
+        win32file.MoveFileEx(str(staged), str(destination), win32file.MOVEFILE_WRITE_THROUGH)
     except pywintypes.error as exc:
         raise OSError(f"Cannot publish the new private file ({exc.winerror}).") from exc
 
