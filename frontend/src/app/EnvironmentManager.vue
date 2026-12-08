@@ -189,14 +189,17 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
 .device-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 9px;
+  gap: 6px;
 }
 .device-summary-tile {
-  display: grid;
-  gap: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
   min-width: 0;
   text-align: left;
-  padding: 12px 14px;
+  padding: 5px 10px;
   border: 1px solid var(--border);
   border-radius: 9px;
   background: var(--surface-soft);
@@ -211,13 +214,14 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
 .device-summary-label {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   color: var(--muted);
   font-size: 12px;
 }
 .device-summary-count {
+  flex: none;
   color: var(--text);
-  font-size: 23px;
+  font-size: 17px;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
@@ -385,14 +389,10 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
   }
   .device-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
   }
   .device-summary-tile {
-    padding: 9px 11px;
-    gap: 4px;
-  }
-  .device-summary-count {
-    font-size: 20px;
+    min-height: 44px;
+    padding-inline: 8px;
   }
   .environment-list-head {
     flex-wrap: wrap;

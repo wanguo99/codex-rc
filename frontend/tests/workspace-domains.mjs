@@ -144,6 +144,23 @@ test('connections: manager summary, search, state filters and narrow layout stay
     ])
     for (const width of [1280, 390, 320]) {
       await page.setViewportSize({ width, height: 800 })
+      const tiles = await panel.locator('.device-summary-tile').evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const { y, height } = button.getBoundingClientRect()
+          const label = button.querySelector('.device-summary-label').getBoundingClientRect()
+          const count = button.querySelector('.device-summary-count').getBoundingClientRect()
+          return {
+            y,
+            height,
+            inline:
+              label.right <= count.left &&
+              Math.abs(label.y + label.height / 2 - count.y - count.height / 2) <= 1,
+          }
+        }),
+      )
+      assert.equal(new Set(tiles.map((tile) => tile.y)).size, width <= 760 ? 2 : 1)
+      assert.ok(tiles.every((tile) => tile.inline && tile.height <= 44))
+      if (width <= 760) assert.ok(tiles.every((tile) => tile.height >= 44))
       assert.ok(
         await panel.evaluate((el) => {
           const body = el.querySelector('.workspace-panel-body')
