@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 import os
 from time import time
+from unittest.mock import patch
 
 from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 from fastapi.testclient import TestClient
@@ -390,6 +391,28 @@ class AccountTicketTests(CentralFixture):
             ).status_code,
             200,
         )
+
+    def test_password_change_and_revocation_commit_if_new_session_cannot_be_issued(self):
+        self.login(self.browser, USERNAME, CENTRAL)
+        repo = self.app.state.repository
+        identity = self.app.state.auth.identity(self.browser.cookies.get(COOKIE))
+        with patch.object(repo, "issue", side_effect=ValueError("fixture session capacity")):
+            changed = self.browser.post(
+                "/api/v2/auth/password",
+                headers=HEADERS,
+                json={"currentPassword": CENTRAL, "newPassword": NEW},
+            )
+        self.assertEqual(changed.status_code, 409, changed.text)
+        self.assertIn("密码已更新", changed.json()["detail"])
+        self.assertEqual(self.browser.get("/api/v2/targets").status_code, 401)
+        self.assertEqual(self.admin.get("/api/v2/targets").status_code, 401)
+        with repo.db() as db:
+            recorded = db.execute(
+                "SELECT outcome FROM audit WHERE user_id=? AND device_id=? AND action='password.change'",
+                (identity.user_id, identity.device_id),
+            ).fetchall()
+            self.assertEqual([record["outcome"] for record in recorded], ["success"])
+        self.login(self.browser, USERNAME, NEW)
 
     def test_temporary_password_revokes_old_proofs_and_requires_first_change(self):
         result = self.admin.post(

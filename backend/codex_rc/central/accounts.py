@@ -16,8 +16,8 @@ from pydantic import BaseModel, Field, SecretStr
 
 from ..passwords import hash_password, normalize_username, replacement_password_hash, verify_password
 from ..schemas import AcceptedResponse
-from .offboarding import revoke_devices
 from .registry import TargetRegistry
+from .repository import revoke_user_devices
 from .schemas import StrictBody, UserView
 
 Purpose = Literal["invite", "recovery"]
@@ -148,7 +148,7 @@ def replace_password(db, subject, encoded, *, temporary=False):
         "UPDATE users SET password_hash=?,must_change_password=? WHERE id=?",
         (encoded, int(temporary), subject),
     )
-    revoke_devices(db, subject)
+    revoke_user_devices(db, subject)
 
 
 def install_account_routes(app, repo, auth, config, require, stop_user):

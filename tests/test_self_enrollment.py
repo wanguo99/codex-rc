@@ -164,6 +164,50 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             while not (self.runtime.active.get(target) and self.runtime.active[target].online):
                 await asyncio.sleep(0.01)
 
+    async def test_user_cleanup_only_stops_preexisting_connection_attempts(self):
+        previous = await self.a.post("/api/v2/enroll-ssh", json=self.body())
+        self.assertEqual(previous.status_code, 201, previous.text)
+        previous_target = previous.json()["targetId"]
+        reservation = ("inventory", "fixture-retiring-enrollment")
+        started, cancelled, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+        async def old_enrollment():
+            try:
+                started.set()
+                await asyncio.Future()
+            finally:
+                cancelled.set()
+                await release.wait()
+                self.runtime.enrolling.pop(reservation, None)
+
+        pending = asyncio.create_task(old_enrollment())
+        self.runtime.enrolling[reservation] = (self.ida.user_id, pending)
+        await started.wait()
+        self.repo.revoke(self.ida.user_id, self.ida.device_id)
+        cleanup = asyncio.create_task(self.runtime.stop_user(self.ida.user_id))
+        try:
+            await asyncio.wait_for(cancelled.wait(), 3)
+            token = "replacement-login-fixture"
+            auth = self.app.state.auth
+            device = self.repo.issue(self.ida.user_id, "hash", auth.digest(token), time() + 600)
+            async with httpx.AsyncClient(
+                base_url=self.origin,
+                transport=httpx.ASGITransport(app=self.app),
+                headers={"origin": self.origin, "X-RC-Device": device},
+                cookies={COOKIE: token},
+            ) as web:
+                replacement = await web.post("/api/v2/enroll-ssh", json=self.body(user="beta"))
+                self.assertEqual(replacement.status_code, 201, replacement.text)
+                target = replacement.json()["targetId"]
+                entry = self.runtime.active[target]
+        finally:
+            release.set()
+            await asyncio.wait_for(cleanup, 3)
+        self.assertNotIn(previous_target, self.runtime.active)
+        self.assertIs(self.runtime.active.get(target), entry)
+        self.assertTrue(entry.online)
+        self.assertFalse(entry.rpc.closed.is_set())
+
     async def test_windows_enrollment_uses_pins_and_one_owner_across_aliases(self):
         endpoint = "/api/v2/enroll-windows-ssh"
 

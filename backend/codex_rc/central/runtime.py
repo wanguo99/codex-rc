@@ -603,35 +603,32 @@ class TargetConnections:
 
     async def stop(self, target):
         recovery = self.recovering.pop(target, None)
-        if recovery:
-            recovery[1].cancel()
-            await asyncio.gather(recovery[1], return_exceptions=True)
         entry = self.active.get(target)
-        if entry and entry.task:
-            if not entry.task.cancelling():
-                entry.task.cancel()
-            await asyncio.gather(entry.task, return_exceptions=True)
+        await self._stop_connections([entry] if entry else [], [recovery[1]] if recovery else [])
+
+    async def _stop_connections(self, entries, pending):
+        tasks = pending + [entry.task for entry in entries if entry.task]
+        for task in tasks:
+            if not task.cancelling():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        for entry in entries:
             # A just-created task may have been cancelled before its first line.
-            if self.active.get(target) is entry:
+            if self.active.get(entry.target) is entry:
                 await entry.rpc.close()
-                if self.active.get(target) is entry:
-                    self.active.pop(target, None)
+                if self.active.get(entry.target) is entry:
+                    self.active.pop(entry.target, None)
 
     async def stop_user(self, user_id):
+        # Capture the runtime instances before yielding: a new login can
+        # establish an authorized connection while an old transport closes.
+        entries = [entry for entry in self.active.values() if entry.owner.user_id == user_id]
         pending = [task for user, task in self.enrolling.values() if user == user_id]
-        for task in pending:
-            task.cancel()
-        await asyncio.gather(*pending, return_exceptions=True)
-        await asyncio.gather(
-            *(self.stop(target) for target, (user, _) in tuple(self.recovering.items()) if user == user_id)
-        )
-        await asyncio.gather(
-            *(
-                self.stop(entry.target)
-                for entry in tuple(self.active.values())
-                if entry.owner.user_id == user_id
-            )
-        )
+        for target, (user, task) in tuple(self.recovering.items()):
+            if user == user_id:
+                self.recovering.pop(target)
+                pending.append(task)
+        await self._stop_connections(entries, pending)
 
     async def close(self):
         self.closing = True

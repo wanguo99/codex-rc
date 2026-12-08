@@ -342,6 +342,12 @@ MIGRATIONS = {
 }
 
 
+def revoke_user_devices(conn, user_id: str) -> None:
+    """Revoke all current Web devices in the caller's account transaction."""
+    conn.execute("UPDATE devices SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL", (time(), user_id))
+    conn.execute("DELETE FROM web_sessions WHERE user_id=?", (user_id,))
+
+
 class CentralRepository:
     def __init__(self, path: Path):
         self.path = path
@@ -502,11 +508,8 @@ class CentralRepository:
             )
             if not result.rowcount:
                 raise PermissionError("Web authorization changed")
-            conn.execute(
-                "UPDATE devices SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL",
-                (time(), identity.user_id),
-            )
-            conn.execute("DELETE FROM web_sessions WHERE user_id=?", (identity.user_id,))
+            revoke_user_devices(conn, identity.user_id)
+            self.audit_event(conn, identity, "password.change", "success")
 
     def list_users(self):
         with self.db() as conn:
@@ -540,10 +543,7 @@ class CentralRepository:
             conn.execute("UPDATE users SET enabled=? WHERE id=?", (int(enabled), ident))
             self.audit_event(conn, actor, "user.enabled" if enabled else "user.disabled", "success", ident)
             if not enabled:
-                conn.execute(
-                    "UPDATE devices SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL", (time(), ident)
-                )
-                conn.execute("DELETE FROM web_sessions WHERE user_id=?", (ident,))
+                revoke_user_devices(conn, ident)
             return self.user_view(conn.execute("SELECT * FROM users WHERE id=?", (ident,)).fetchone())
 
     def issue(self, user_id: str, expected_hash: str, digest: str, expires_at: float, *, upgraded_hash=None):

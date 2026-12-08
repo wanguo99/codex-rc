@@ -5,11 +5,7 @@ import sys
 from time import time
 
 from ..passwords import hash_password
-
-
-def revoke_devices(db, user):
-    db.execute("UPDATE devices SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL", (time(), user))
-    db.execute("DELETE FROM web_sessions WHERE user_id=?", (user,))
+from .repository import revoke_user_devices
 
 
 def depart(repo, user, actor):
@@ -27,7 +23,7 @@ def depart(repo, user, actor):
             "UPDATE users SET enabled=0,departed_at=?,password_hash=?,platform_role='user' WHERE id=?",
             (now, "!departed", user),
         )
-        revoke_devices(db, user)
+        revoke_user_devices(db, user)
         db.execute("DELETE FROM account_tickets WHERE issuer=? OR subject=?", (user, user))
         db.execute("DELETE FROM environment_requests WHERE user_id=?", (user,))
         db.execute(
@@ -65,7 +61,7 @@ def set_platform_role(repo, user, role, actor):
         if role == "user":
             repo.require_other_ready_admin(db, user)
         db.execute("UPDATE users SET platform_role=? WHERE id=?", (role, user))
-        revoke_devices(db, user)
+        revoke_user_devices(db, user)
         db.execute("DELETE FROM account_tickets WHERE issuer=? OR subject=?", (user, user))
         db.execute("DELETE FROM account_recovery WHERE user_id=?", (user,))
         repo.audit_event(
@@ -91,7 +87,7 @@ def transfer_platform_admin(repo, former, successor):
         db.execute("UPDATE users SET platform_role='admin' WHERE id=?", (dst["id"],))
         db.execute("UPDATE users SET platform_role='user' WHERE id=?", (src["id"],))
         for row in (src, dst):
-            revoke_devices(db, row["id"])
+            revoke_user_devices(db, row["id"])
             db.execute("DELETE FROM account_tickets WHERE issuer=? OR subject=?", (row["id"], row["id"]))
         repo.audit_event(db, None, "platform.demote", "success", src["id"])
         repo.audit_event(db, None, "platform.promote", "success", dst["id"])

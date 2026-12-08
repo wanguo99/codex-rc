@@ -234,7 +234,6 @@ class CentralAuth:
                 )
             except ValueError:
                 raise HTTPException(409, "密码已更新，请使用新密码重新登录。") from None
-        self.repo.audit(identity, "password.change", "success")
         return token
 
     async def new_user(self, username: str, password: str, actor: CentralIdentity, *, role="user"):
