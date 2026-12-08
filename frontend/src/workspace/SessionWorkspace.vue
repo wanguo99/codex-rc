@@ -22,6 +22,7 @@ import { exportLoadedTranscript } from '../transcript'
 import WorkspaceTranscript from './WorkspaceTranscript.vue'
 import { useTranscriptReader } from './transcriptStore'
 import { createWorkspaceEventHandler } from './workspaceSync'
+import { createFrameScheduler, observeViewport, viewportBounds } from '../viewport'
 import { clearOpenSession, readOpenSession, saveOpenSession } from './openSessionHistory'
 import ComposerInput from '../ComposerInput.vue'
 import {
@@ -184,7 +185,7 @@ const connected = computed(() => environments.value.some((env) => env.connection
 // The avatar describes the last verified device overview, not browser transport health.
 const accountConnectionState = computed(() => summarizeDeviceConnections(environments.value))
 let requestedNotification: SessionLink | null = null
-let viewportFrame = 0
+let stopObservingViewport: (() => void) | undefined
 function fitViewport(height = 0, top = 0) {
   const root = document.documentElement
   root.classList.toggle('rc-mobile-viewport', height > 0)
@@ -196,20 +197,17 @@ function fitViewport(height = 0, top = 0) {
     root.style.removeProperty('--app-top')
   }
 }
+const viewportFrame = createFrameScheduler(() => {
+  const viewport = viewportBounds('layout-scale')
+  const fit =
+    viewport.visual && (mobile.value || viewport.height < window.innerHeight - 1 || viewport.top > 1)
+  if (fit) fitViewport(Math.round(viewport.height), Math.max(0, Math.round(viewport.top)))
+  else fitViewport()
+})
 function updateViewport() {
   mobile.value = narrow.matches
   if (!mobile.value) mobileRailOpen.value = false
-  if (viewportFrame) return
-  viewportFrame = requestAnimationFrame(() => {
-    viewportFrame = 0
-    const viewport = window.visualViewport
-    const fit =
-      viewport &&
-      Math.abs(viewport.scale - 1) < 0.01 &&
-      (mobile.value || viewport.height < window.innerHeight - 1 || viewport.offsetTop > 1)
-    if (fit) fitViewport(Math.round(viewport.height), Math.max(0, Math.round(viewport.offsetTop)))
-    else fitViewport()
-  })
+  viewportFrame.schedule()
 }
 function toggleRail() {
   if (!mobile.value) appearance.value.railExpanded = !appearance.value.railExpanded
@@ -1816,9 +1814,7 @@ onMounted(() => {
   window.addEventListener('keydown', stopShortcut)
   window.addEventListener(READ_CONNECTION_LOST, connectionLost)
   window.addEventListener(READ_CONNECTION_RESTORED, connectionRestored)
-  window.addEventListener('resize', updateViewport)
-  window.visualViewport?.addEventListener('resize', updateViewport)
-  window.visualViewport?.addEventListener('scroll', updateViewport)
+  stopObservingViewport = observeViewport(updateViewport)
   updateViewport()
   stream = props.adapter.subscribe(props.identity, event)
   syncLiveSelection()
@@ -1835,10 +1831,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', stopShortcut)
   window.removeEventListener(READ_CONNECTION_LOST, connectionLost)
   window.removeEventListener(READ_CONNECTION_RESTORED, connectionRestored)
-  window.removeEventListener('resize', updateViewport)
-  window.visualViewport?.removeEventListener('resize', updateViewport)
-  window.visualViewport?.removeEventListener('scroll', updateViewport)
-  cancelAnimationFrame(viewportFrame)
+  stopObservingViewport?.()
+  viewportFrame.cancel()
   fitViewport()
   active = false
   cancelPendingReads()

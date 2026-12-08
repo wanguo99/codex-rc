@@ -7,6 +7,7 @@ import { interactionKey, sessionKey, type SessionRef } from './domain/scope'
 import type { Answer, Pending } from './domain/session'
 import type { CommandRecord, OperationState } from './domain/operation'
 import { focusPendingAction } from './interactionFocus'
+import { createFrameScheduler, observeViewport, viewportBounds } from './viewport'
 import { INTERACTION_REFRESH_MS, reuseInteractionSnapshot, sameRequestKeys } from './interactionWindows'
 import type {
   PendingDraft,
@@ -453,7 +454,7 @@ let observedEditor: HTMLElement | null = null
 let observedComposer: HTMLElement | null = null
 let observedLayout: HTMLElement | null = null
 let observedNavigation: HTMLElement | null = null
-let frame = 0
+let stopObservingViewport: (() => void) | undefined
 let timer = 0
 let boundsPointer: number | null = null
 function updateBounds() {
@@ -486,14 +487,12 @@ function updateBounds() {
     observedNavigation = navigation
     if (navigation) observer?.observe(navigation)
   }
-  const vp = window.visualViewport
-  const visual = vp && Math.abs(vp.scale - 1) < 0.01 ? vp : null
-  const top = visual?.offsetTop ?? 0
-  const left = visual?.offsetLeft ?? 0
+  const viewport = viewportBounds('layout-scale')
+  const { top, left } = viewport
   const rect = (navigation ?? editor)?.getBoundingClientRect()
-  const bottom = Math.min(top + (visual?.height ?? innerHeight), rect?.top ?? innerHeight) - 8
+  const bottom = Math.min(top + viewport.height, rect?.top ?? innerHeight) - 8
   const start = Math.max(left + 8, rect?.left ?? left + 8)
-  const end = Math.min(left + (visual?.width ?? innerWidth) - 8, rect?.right ?? innerWidth - 8)
+  const end = Math.min(left + viewport.width - 8, rect?.right ?? innerWidth - 8)
   const width = Math.max(0, Math.min(560, end - start))
   const next = {
     '--interaction-max-height': Math.max(0, Math.min(500, Math.floor(bottom - top - 8))) + 'px',
@@ -504,12 +503,11 @@ function updateBounds() {
   if (!overlayStyle.value || Object.entries(next).some(([key, value]) => overlayStyle.value?.[key] !== value))
     overlayStyle.value = next
 }
+const boundsFrame = createFrameScheduler(() => {
+  if (boundsPointer === null) updateBounds()
+})
 function scheduleBounds() {
-  if (frame || boundsPointer !== null || !windows.value.length) return
-  frame = requestAnimationFrame(() => {
-    frame = 0
-    if (boundsPointer === null) updateBounds()
-  })
+  if (boundsPointer === null && windows.value.length) boundsFrame.schedule()
 }
 function holdBounds(event: PointerEvent) {
   if (event.isPrimary && event.button === 0) boundsPointer = event.pointerId
@@ -547,12 +545,9 @@ onMounted(() => {
   document.addEventListener('pointercancel', releaseBounds, true)
   document.addEventListener('visibilitychange', sync)
   window.addEventListener('blur', releaseBounds)
-  window.addEventListener('resize', scheduleBounds)
   // Transcript and dialog scrolling cannot move the fixed composer. Only
   // observe viewport scrolling and actual layout/size changes.
-  window.addEventListener('scroll', scheduleBounds, { passive: true })
-  window.visualViewport?.addEventListener('resize', scheduleBounds)
-  window.visualViewport?.addEventListener('scroll', scheduleBounds)
+  stopObservingViewport = observeViewport(scheduleBounds, 'window')
   timer = window.setInterval(() => {
     for (const group of groups.values()) if (activeRequests(group) || !group.snapshot) group.refresh = true
     sync()
@@ -565,16 +560,13 @@ onBeforeUnmount(() => {
   clear()
   observer?.disconnect()
   clearInterval(timer)
-  cancelAnimationFrame(frame)
+  boundsFrame.cancel()
   document.removeEventListener('focusin', scheduleBounds)
   document.removeEventListener('pointerup', releaseBounds, true)
   document.removeEventListener('pointercancel', releaseBounds, true)
   document.removeEventListener('visibilitychange', sync)
   window.removeEventListener('blur', releaseBounds)
-  window.removeEventListener('resize', scheduleBounds)
-  window.removeEventListener('scroll', scheduleBounds)
-  window.visualViewport?.removeEventListener('resize', scheduleBounds)
-  window.visualViewport?.removeEventListener('scroll', scheduleBounds)
+  stopObservingViewport?.()
 })
 defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
 </script>

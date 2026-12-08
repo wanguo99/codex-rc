@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import type { DeviceConnectionState } from './domain/environment'
+import { createFrameScheduler, observeViewport, viewportBounds } from './viewport'
 
 const props = defineProps<{
   name: string
@@ -27,15 +28,15 @@ const statusId = id + '-connection'
 const avatar = computed(() => Array.from(props.name.trim())[0]?.toLocaleUpperCase() || '·')
 const menuItems = () =>
   Array.from(popup.value?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])
+let stopObservingViewport: (() => void) | undefined
 
 function place() {
   if (!open.value || !trigger.value) return
   const rect = trigger.value.getBoundingClientRect()
-  const vp = window.visualViewport
-  const leftEdge = vp?.offsetLeft ?? 0,
-    topEdge = vp?.offsetTop ?? 0
-  const rightEdge = leftEdge + (vp?.width ?? innerWidth),
-    bottomEdge = topEdge + (vp?.height ?? innerHeight)
+  const viewport = viewportBounds()
+  const { left: leftEdge, top: topEdge } = viewport
+  const rightEdge = leftEdge + viewport.width
+  const bottomEdge = topEdge + viewport.height
   const width = Math.min(260, rightEdge - leftEdge - 16)
   const maxHeight = Math.max(80, bottomEdge - topEdge - 16)
   const height = Math.min(popup.value?.offsetHeight ?? 172, maxHeight)
@@ -48,6 +49,7 @@ function place() {
     top: Math.max(topEdge + 8, Math.min(wantedTop, bottomEdge - height - 8)),
   }
 }
+const placeFrame = createFrameScheduler(place)
 async function toggle() {
   if (props.disabled) return
   if (open.value) return close(true)
@@ -103,18 +105,15 @@ function menuKey(event: KeyboardEvent) {
 onMounted(() => {
   document.addEventListener('pointerdown', outside, true)
   document.addEventListener('focusin', outside)
-  window.addEventListener('resize', place)
-  window.addEventListener('scroll', place, true)
-  window.visualViewport?.addEventListener('resize', place)
-  window.visualViewport?.addEventListener('scroll', place)
+  stopObservingViewport = observeViewport(() => {
+    if (open.value) placeFrame.schedule()
+  }, 'capture')
 })
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', outside, true)
   document.removeEventListener('focusin', outside)
-  window.removeEventListener('resize', place)
-  window.removeEventListener('scroll', place, true)
-  window.visualViewport?.removeEventListener('resize', place)
-  window.visualViewport?.removeEventListener('scroll', place)
+  stopObservingViewport?.()
+  placeFrame.cancel()
 })
 </script>
 <template>

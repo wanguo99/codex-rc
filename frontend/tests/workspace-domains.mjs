@@ -422,7 +422,29 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
       )
     }
     await page.getByRole('button', { name: '返回会话列表', exact: true }).click()
-    await page.locator('.list-header .account-trigger').waitFor()
+    const account = page.locator('.list-header .account-trigger')
+    await account.click()
+    const menu = page.getByRole('menu', { name: '用户账户菜单', exact: true })
+    await menu.waitFor()
+    await page.evaluate(() => {
+      const viewport = window.visualViewport
+      Object.defineProperties(viewport, {
+        scale: { value: 1.25, configurable: true },
+        width: { value: 290, configurable: true },
+        height: { value: 350, configurable: true },
+        offsetLeft: { value: 24, configurable: true },
+        offsetTop: { value: 16, configurable: true },
+      })
+      viewport.dispatchEvent(new Event('resize'))
+      viewport.dispatchEvent(new Event('scroll'))
+    })
+    await page.waitForFunction(() => {
+      const menu = document.querySelector('.account-popup')?.getBoundingClientRect()
+      return menu && menu.left >= 24 && menu.right <= 314 && menu.top >= 16 && menu.bottom <= 366
+    })
+    await page.keyboard.press('Escape')
+    await menu.waitFor({ state: 'detached' })
+    assert.ok(await account.evaluate((node) => node === document.activeElement))
     assert.equal(commandWrites.length, 0)
   })
 })
@@ -467,6 +489,12 @@ test('layout: pending approvals leave mobile navigation and the visible composer
         return node === document.activeElement && rect.top >= 12 && rect.bottom <= 237
       }),
     )
+    await page.evaluate(() => {
+      Object.defineProperty(window.visualViewport, 'scale', { value: 1.3, configurable: true })
+      window.visualViewport.dispatchEvent(new Event('resize'))
+    })
+    await page.waitForFunction(() => !document.documentElement.classList.contains('rc-mobile-viewport'))
+    assert.equal(await composer.inputValue(), '横屏未发送草稿')
     assert.equal(interactionWrites.length, 0)
     assert.equal(commandWrites.length, 0)
   })
