@@ -316,3 +316,7 @@ systemd 用户单元放在新服务账号的 `~/.config/systemd/user/`，引向�
 ## 58. 会话列表快捷操作（2026-12-08）
 
 7002 静态前端切换为 `b0602cc83989`，继续使用后端构建 `2e44f31c5d1f`。发布器独立构建并通过完整 Chromium 工作台、19 项分域、标签页、主题和 5 个自动无障碍视图。回环、LAN、FRP 各通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝及 20 项静态资源检查。静态回退检查点为 `state/static-release-checkpoints/pre-b0602cc83989`，上一静态构建为 `d462356343f4`。本次仅切换静态资源，RC、FRPC 和共享 Codex Daemon 继续运行。重命名及永久删除保护使用合成夹具验证。
+
+## 59. 会话列表头像与导航侧栏（2026-12-08）
+
+7002 静态前端切换为 `d36b27977238`，继续使用后端构建 `2e44f31c5d1f`。发布器独立复跑完整 Chromium 工作台、19 项分域、标签页、主题及 5 个自动无障碍视图。回环、LAN、FRP 各通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝及 20 项静态资源检查。静态回退检查点为 `state/static-release-checkpoints/pre-d36b27977238`，上一静态构建为 `b0602cc83989`。RC、FRPC 和共享 Codex Daemon 持续运行。移动端窄屏和缩放验证使用浏览器模拟。
