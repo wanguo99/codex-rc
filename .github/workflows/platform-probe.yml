@@ -14,8 +14,10 @@ on:
       - 'requirements.lock'
       - 'requirements-package-probe.txt'
       - 'scripts/*platform*probe.py'
+      - 'scripts/platform-central-entry.py'
       - 'scripts/fixture_tls.py'
       - 'tests/test_windows_*.py'
+      - 'tests/test_portable.py'
 permissions:
   contents: read
 
@@ -94,6 +96,17 @@ jobs:
           path: |
             ${{ runner.temp }}/platform-probe/codex-rc-platform-probe*
             ${{ runner.temp }}/platform-probe/evidence.json
+          if-no-files-found: error
+      - if: startsWith(github.ref, 'refs/heads/verify/platform-p2')
+        name: Build and load the complete portable Central entry point
+        run: python scripts/build-platform-probe.py "${{ runner.temp }}/platform-central" --central
+      - if: startsWith(github.ref, 'refs/heads/verify/platform-p2')
+        uses: actions/upload-artifact@v4
+        with:
+          name: central-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/platform-central/codex-rc*
+            ${{ runner.temp }}/platform-central/evidence.json
           if-no-files-found: error
 
   compare:

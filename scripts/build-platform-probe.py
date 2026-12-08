@@ -15,12 +15,20 @@ from time import perf_counter
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--central", action="store_true", help="Build the complete portable Central entry point"
+    )
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     output = args.output.resolve()
     assets = root / "frontend" / "dist"
     if not (assets / "index.html").is_file():
         parser.error("Build frontend/dist before packaging")
+    name, entry = (
+        ("codex-rc", "platform-central-entry.py")
+        if args.central
+        else ("codex-rc-platform-probe", "platform-package-probe.py")
+    )
     subprocess.run(
         [
             sys.executable,
@@ -29,7 +37,7 @@ def main():
             "--noconfirm",
             "--onefile",
             "--name",
-            "codex-rc-platform-probe",
+            name,
             "--distpath",
             str(output),
             "--workpath",
@@ -40,13 +48,13 @@ def main():
             str(root / "backend"),
             "--add-data",
             f"{assets}:web",
-            str(root / "scripts" / "platform-package-probe.py"),
+            str(root / "scripts" / entry),
         ],
         cwd=root,
         check=True,
     )
     suffix = ".exe" if sys.platform == "win32" else ""
-    executable = output / ("codex-rc-platform-probe" + suffix)
+    executable = output / (name + suffix)
     environment = os.environ.copy()
     for key in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV"):
         environment.pop(key, None)
@@ -56,11 +64,17 @@ def main():
         if sys.platform == "win32":
             environment["TMP"] = temp
         start = perf_counter()
-        result = subprocess.run([executable], cwd=temp, env=environment, capture_output=True, timeout=70)
+        command = [executable, "--help"] if args.central else [executable]
+        result = subprocess.run(command, cwd=temp, env=environment, capture_output=True, timeout=70)
         if result.returncode:
             sys.stderr.buffer.write(result.stderr)
             result.check_returncode()
-        evidence = json.loads(result.stdout)
+        if args.central:
+            if b"--data-dir" not in result.stdout or b"--check" not in result.stdout:
+                raise RuntimeError("The packaged Central command did not start.")
+            evidence = {"entry": "central", "help": True}
+        else:
+            evidence = json.loads(result.stdout)
         evidence["coldRunSeconds"] = round(perf_counter() - start, 3)
     with executable.open("rb") as stream:
         evidence["packageSha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
