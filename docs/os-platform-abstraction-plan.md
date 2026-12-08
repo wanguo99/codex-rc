@@ -304,7 +304,7 @@ Windows RC 当前允许已核验的远端目标。未来的同机能力单独启
 
 #### Windows 服务托管
 
-服务使用已创建的专用普通账户和显式私有状态目录；在该账户的交互终端先完成首启、改密和 TLS 校验。Windows 服务控制管理器负责授予服务登录和保存宿主凭据。运行程序复用前台入口的配置解析、HTTPS 监听、私有目录及实例锁，校验运行令牌与目录所有者。服务状态在监听和就绪完成后进入 `RUNNING`，收到停止请求后进入 `STOP_PENDING` 并触发现有服务的优雅退出，释放监听和实例锁后报告 `STOPPED`。安装与删除只作用于独立的 RC 服务条目。 [Windows 服务状态迁移](https://learn.microsoft.com/en-us/windows/win32/services/service-status-transitions)
+服务使用已创建的专用普通账户和显式私有状态目录；在该账户的交互终端先完成首启、改密和 TLS 校验。部署者为该账户授予服务登录权，由 Windows 服务控制管理器保存宿主凭据。运行程序复用前台入口的配置解析、HTTPS 监听、私有目录及实例锁，校验运行令牌与目录所有者。服务状态在监听和就绪完成后进入 `RUNNING`，收到停止请求后进入 `STOP_PENDING` 并触发现有服务的优雅退出，释放监听和实例锁后报告 `STOPPED`。安装与删除只作用于独立的 RC 服务条目。 [Windows 服务状态迁移](https://learn.microsoft.com/en-us/windows/win32/services/service-status-transitions)
 
 | 验收项 | 自动覆盖与启用门槛 |
 | --- | --- |
@@ -312,3 +312,5 @@ Windows RC 当前允许已核验的远端目标。未来的同机能力单独启
 | Windows 托管基础 | 普通令牌、NTFS 私有 ACL、同目录互斥、退出与重启由原生作业验证。令牌负例包含管理员组和系统 SID。 |
 | 同机专项 | 待在授权 Windows 宿主验证系统本地账户 SID、SSH 登录令牌和共享后台联合证据，随后单独启用。 |
 | 服务专项 | 待在授权 Windows 宿主验收 SCM 服务身份、开机恢复、显式目录、停止状态机、文件句柄与数据库一致性，再决定是否交付该选项。 |
+
+候选 `99e243e640aa` 通过 Windows Server 2025 普通账户的令牌 SID 与本地账户 SID 核对。管理员组及系统 SID 的拒绝用例、已保存凭据迁移至本机后禁止拨号的用例通过。Linux 全量回归收录 284 项，执行 275 项。P6 已交付设计和现有边界的自动验收。Windows 同机 SSH 和 SCM 托管为待实现及实机验收项，当前候选以普通账户前台启动。 [Windows 宿主策略流水线](https://github.com/wanguo99/codex-rc/actions/runs/48189010523)
