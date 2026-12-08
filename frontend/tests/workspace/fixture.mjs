@@ -1283,7 +1283,9 @@ export async function withWorkspaceFixture(run) {
       } else if (path.endsWith('/items/command')) {
         assert.equal(url.searchParams.get('turnId'), 'turn')
         assert.equal(url.searchParams.get('field'), 'output')
-        json = { text: '完整合成输出', nextOffset: null }
+        const offset = Number(url.searchParams.get('offset'))
+        assert.ok(offset === 0 || offset === 4)
+        json = offset === 0 ? { text: '完整合成', nextOffset: 4 } : { text: '输出', nextOffset: null }
       } else if (path.endsWith('/transcript')) {
         const target = path.split('/')[4]
         const id = path.split('/')[6]

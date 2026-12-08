@@ -54,6 +54,11 @@ class StateResponse(BaseModel):
     threads: list[ThreadSummary]
 
 
+class CommandActivity(BaseModel):
+    type: Literal["read", "search", "listFiles"]
+    text: str = Field(max_length=100)
+
+
 class ItemView(BaseModel):
     model_config = ConfigDict(extra="allow")
     id: str
@@ -61,6 +66,7 @@ class ItemView(BaseModel):
     clientId: str | None = None
     startedAtMs: int | None = None
     completedAtMs: int | None = None
+    activityActions: list[CommandActivity] | None = Field(default=None, max_length=6)
 
 
 class TurnView(BaseModel):

@@ -49,6 +49,7 @@ export interface Item {
   completedAtMs?: number | null
   truncatedText?: boolean
   truncatedOutput?: boolean
+  activityActions?: { type: 'read' | 'search' | 'listFiles'; text: string }[] | null
 }
 export interface Turn {
   id: string

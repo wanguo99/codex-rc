@@ -280,6 +280,23 @@ class CatalogEventTests(CatalogFixture):
             )
 
         delta("first line")
+        manager.event(
+            {
+                "method": "item/started",
+                "params": {
+                    "threadId": T,
+                    "turnId": "live-turn",
+                    "item": {
+                        "id": "command",
+                        "type": "commandExecution",
+                        "status": "inProgress",
+                        "command": "fixture read",
+                        "commandActions": [{"type": "read", "name": "fixture.txt"}],
+                    },
+                },
+            },
+            manager.last_seq + 1,
+        )
         command_delta("first command output")
         # The app and all native connection tasks run on the same event loop.
         # No real network, credentials or shared daemon are used.
@@ -377,6 +394,10 @@ class CatalogEventTests(CatalogFixture):
                 enabled = await subscribe(8, activity=True)
                 self.assertEqual(enabled["activity"]["turnId"], "live-turn")
                 self.assertEqual(enabled["activity"]["items"][0]["output"], "first command output")
+                self.assertEqual(
+                    enabled["activity"]["items"][0]["activityActions"],
+                    [{"type": "read", "text": "fixture.txt"}],
+                )
                 control_revision = manager.last_control_seq
                 command_delta("\nnext command output")
                 command_patch = await next_event("transcript.live")

@@ -36,6 +36,15 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
                     "id": "command",
                     "command": "fixture command",
                     "aggregatedOutput": "fixture output",
+                    "commandActions": [
+                        {
+                            "type": "read",
+                            "command": "fixture command",
+                            "name": "fixture.py",
+                            "path": "/fixture/fixture.py",
+                        },
+                        {"type": "unknown", "command": "fixture extra"},
+                    ],
                 },
             },
             {
@@ -73,6 +82,7 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
         activity = await m.history.turn_activity(T, "turn", None, 2)
         self.assertEqual([i["id"] for i in activity["items"]], ["command", "diff"])
         self.assertEqual(activity["items"][0]["output"], "fixture output")
+        self.assertEqual(activity["items"][0]["activityActions"], [{"type": "read", "text": "fixture.py"}])
         self.assertEqual(m.rpc.call.call_args_list[-1].args[1]["turnId"], "turn")
         with self.assertRaises(KeyError):
             await m.history.turn_activity(OTHER, "turn", None, 2)

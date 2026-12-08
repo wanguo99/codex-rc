@@ -188,6 +188,15 @@ def display_item(item: dict, envelope: dict | None = None) -> dict | None:
         base["truncated"] = True
     if typ == "commandExecution":
         base.update(exitCode=item.get("exitCode"), durationMs=item.get("durationMs"))
+        labels = {"read": "name", "search": "query", "listFiles": "path"}
+        raw_actions = item.get("commandActions")
+        actions = [
+            {"type": action["type"], "text": trim(action.get(labels[action["type"]]), 100)}
+            for action in (raw_actions[:6] if isinstance(raw_actions, list) else [])
+            if isinstance(action, dict) and isinstance(action.get("type"), str) and action["type"] in labels
+        ]
+        if actions:
+            base["activityActions"] = actions
     return base
 
 

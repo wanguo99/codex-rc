@@ -63,7 +63,9 @@ export async function assertLiveTranscript(page, controls, reads) {
   assert.equal(await execution.getAttribute('aria-checked'), 'false')
   assert.equal(await page.getByText('查看本轮执行记录', { exact: true }).count(), 0)
   const activityReads = () => reads.filter((path) => path.endsWith('/activity')).length
+  const outputReads = () => reads.filter((path) => path.endsWith('/items/command')).length
   assert.equal(activityReads(), 0)
+  assert.equal(outputReads(), 0)
   const priorSubscription = controls.liveSelection.subscription
   await execution.focus()
   await execution.press('Space')
@@ -72,9 +74,28 @@ export async function assertLiveTranscript(page, controls, reads) {
   const enabledSubscription = controls.liveSelection.subscription
   assert.ok(controls.liveSelection.activity && enabledSubscription > priorSubscription)
   assert.equal(await execution.getAttribute('aria-checked'), 'true')
-  await page.locator('.tool-preview').getByText('合成执行记录', { exact: true }).waitFor()
-  const command = { id: 'running', type: 'commandExecution', text: '合成运行命令', status: 'inProgress' }
-  const activity = (output) => ({ turnId: 'turn', items: [{ ...command, output }] })
+  await page.locator('.tool-content pre').getByText('完整合成输出', { exact: true }).waitFor()
+  assert.equal(outputReads(), 2)
+  assert.equal(await page.getByRole('button', { name: '加载更多输出', exact: true }).count(), 0)
+  assert.equal(await page.locator('details.tool-item').count(), 0)
+  const command = {
+    id: 'running',
+    type: 'commandExecution',
+    text: '合成运行命令',
+    status: 'inProgress',
+    activityActions: [
+      { type: 'read', text: 'fixture.txt' },
+      { type: 'search', text: 'fixture query' },
+    ],
+  }
+  const fileChange = {
+    id: 'diff',
+    type: 'fileChange',
+    text: 'fixture.txt',
+    status: 'completed',
+    output: '@@ -1 +1 @@\n-old fixture\n+new fixture',
+  }
+  const activity = (output) => ({ turnId: 'turn', items: [{ ...command, output }, fileChange] })
   streamReply(
     true,
     [
@@ -93,11 +114,16 @@ export async function assertLiveTranscript(page, controls, reads) {
     activity('命令实时输出第一行'),
   )
   await page.getByText('命令实时输出第一行', { exact: true }).waitFor()
+  await page.getByText('读取 fixture.txt', { exact: true }).waitFor()
+  await page.getByText('搜索 fixture query', { exact: true }).waitFor()
+  await page.locator('.tool-change-add').getByText('+1', { exact: true }).waitFor()
+  await page.locator('.diff-add').getByText('+new fixture', { exact: true }).waitFor()
   streamReply(false, [], activity('命令实时输出第一行\n命令实时输出第二行'))
   const output = page.locator('.tool-content pre').filter({ hasText: '命令实时输出第二行' })
   await output.waitFor()
   assert.equal(await output.count(), 1)
   assert.equal(activityReads(), 1)
+  assert.equal(outputReads(), 2)
   streamReply(false, [
     {
       ...liveTurn,

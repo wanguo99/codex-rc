@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import ChatItem from './ChatItem.vue'
 import type { Item, ActivityPage, ItemContentPage } from './types'
 
 const props = defineProps<{
   connected: boolean
-  running?: boolean
+  inlineOutput?: boolean
   liveItems?: Item[]
   loadPage: (cursor: string | null, signal: AbortSignal) => Promise<ActivityPage>
   loadContent?: (
@@ -21,6 +21,8 @@ const error = ref('')
 const items = ref<Item[]>([])
 const cursor = ref<string | null>(null)
 const recent = ref<Item[]>([])
+const completeOutputs = ref(new Map<string, string>())
+const outputErrors = ref(new Map<string, string>())
 watch(
   () => props.liveItems,
   (snapshot) => {
@@ -53,6 +55,66 @@ const visibleItems = computed(() => {
   }
   return [...merged.values()]
 })
+const renderedItems = computed(() =>
+  visibleItems.value.map((item) => {
+    const output = completeOutputs.value.get(item.id)
+    return output === undefined ? item : { ...item, output, truncatedOutput: false }
+  }),
+)
+
+let outputRequest: AbortController | null = null
+function stopOutputs() {
+  outputRequest?.abort()
+  outputRequest = null
+}
+async function fillOutputs() {
+  const read = props.loadContent
+  if (!props.inlineOutput || !read || !props.connected || outputRequest) return
+  const current = new AbortController()
+  outputRequest = current
+  try {
+    // Read one output page at a time within the original turn/connection scope.
+    while (!current.signal.aborted) {
+      const next = visibleItems.value.find(
+        (item) =>
+          item.truncatedOutput &&
+          item.status !== 'inProgress' &&
+          item.status !== 'pending' &&
+          !completeOutputs.value.has(item.id) &&
+          !outputErrors.value.has(item.id),
+      )
+      if (!next) break
+      try {
+        let offset: number | null = 0
+        const parts: string[] = []
+        while (offset !== null) {
+          const page = await read(next.id, 'output', offset, current.signal)
+          if (current.signal.aborted) return
+          if (page.nextOffset !== null && page.nextOffset <= offset) throw new Error('输出分页位置未推进。')
+          parts.push(page.text)
+          offset = page.nextOffset
+        }
+        completeOutputs.value.set(next.id, parts.join(''))
+      } catch (e) {
+        if (!current.signal.aborted) outputErrors.value.set(next.id, (e as Error).message)
+      }
+    }
+  } finally {
+    if (outputRequest === current) outputRequest = null
+  }
+}
+watch(
+  [visibleItems, () => props.connected],
+  ([, connected]) => {
+    if (connected) void fillOutputs()
+    else {
+      stopOutputs()
+      outputErrors.value.clear()
+    }
+  },
+  { immediate: true },
+)
+onBeforeUnmount(stopOutputs)
 
 let controller: AbortController | null = null
 function cancel() {
@@ -96,7 +158,7 @@ watch(
 </script>
 
 <template>
-  <div class="turn-activity activity-body">
+  <div class="turn-activity activity-body" :class="{ 'activity-body-inline': inlineOutput }">
     <div v-if="cursor || error" class="activity-actions">
       <button v-if="cursor" class="outline" :disabled="loading || !connected" @click="load(true)">
         加载更早执行记录
@@ -108,10 +170,11 @@ watch(
     <p v-if="!connected && !loaded" class="muted small">后台未连接，暂时无法加载。</p>
     <p v-if="loaded && !visibleItems.length && !cursor" class="muted small">本轮暂无可用执行记录。</p>
     <ChatItem
-      v-for="item in visibleItems"
+      v-for="item in renderedItems"
       :key="item.id"
       :item="item"
-      :live="running"
+      :inline-activity="inlineOutput"
+      :output-error="outputErrors.get(item.id)"
       :load-content="
         loadContent ? (field, offset, signal) => loadContent!(item.id, field, offset, signal) : undefined
       "

@@ -6,6 +6,7 @@ from __future__ import annotations
 def event_contract(version):
     from typing import Literal
     from pydantic import BaseModel, Field, TypeAdapter
+    from .schemas import CommandActivity
 
     class TargetVersion(BaseModel):
         epoch: str
@@ -51,6 +52,7 @@ def event_contract(version):
         completedAtMs: int | None = None
         truncatedText: bool | None = None
         truncatedOutput: bool | None = None
+        activityActions: list[CommandActivity] | None = Field(default=None, max_length=6)
 
     class LiveActivity(BaseModel):
         turnId: str

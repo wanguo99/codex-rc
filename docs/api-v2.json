@@ -664,6 +664,30 @@
         "title": "ClaimBody",
         "type": "object"
       },
+      "CommandActivity": {
+        "properties": {
+          "text": {
+            "maxLength": 100,
+            "title": "Text",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "read",
+              "search",
+              "listFiles"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "text"
+        ],
+        "title": "CommandActivity",
+        "type": "object"
+      },
       "ConfigureRecovery": {
         "additionalProperties": false,
         "properties": {
@@ -2051,6 +2075,21 @@
       "ItemView": {
         "additionalProperties": true,
         "properties": {
+          "activityActions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CommandActivity"
+                },
+                "maxItems": 6,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activityactions"
+          },
           "clientId": {
             "anyOf": [
               {

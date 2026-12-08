@@ -1659,6 +1659,16 @@ export interface components {
       /** Approvalid */
       approvalId: string
     }
+    /** CommandActivity */
+    CommandActivity: {
+      /** Text */
+      text: string
+      /**
+       * Type
+       * @enum {string}
+       */
+      type: 'read' | 'search' | 'listFiles'
+    }
     /** ConfigureRecovery */
     ConfigureRecovery: {
       /** Answer */
@@ -2156,6 +2166,8 @@ export interface components {
     }
     /** ItemView */
     ItemView: {
+      /** Activityactions */
+      activityActions?: components['schemas']['CommandActivity'][] | null
       /** Clientid */
       clientId?: string | null
       /** Completedatms */

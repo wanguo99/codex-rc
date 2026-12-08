@@ -63,7 +63,17 @@ export function parseLiveTranscript(
           !['commandExecution', 'fileChange', 'plan', 'mcpToolCall'].includes(item.type) ||
           typeof item.text !== 'string' ||
           item.text.length > 6000 ||
-          (item.output != null && (typeof item.output !== 'string' || item.output.length > 6000)),
+          (item.output != null && (typeof item.output !== 'string' || item.output.length > 6000)) ||
+          (item.activityActions != null &&
+            (!Array.isArray(item.activityActions) ||
+              item.activityActions.length > 6 ||
+              item.activityActions.some(
+                (action) =>
+                  !action ||
+                  !['read', 'search', 'listFiles'].includes(action.type) ||
+                  typeof action.text !== 'string' ||
+                  Array.from(action.text).length > 100,
+              ))),
       ))
   )
     return null

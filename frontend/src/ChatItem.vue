@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onBeforeUnmount, watch } from 'vue'
+import { computed, ref, onBeforeUnmount } from 'vue'
 import type { Item, ItemContentPage } from './types'
 import MessageContent from './MessageContent.vue'
 import MessageTimestamp from './MessageTimestamp.vue'
@@ -13,24 +13,18 @@ const props = defineProps<{
   actualModel?: string | null
   match?: boolean
   messageAnchor?: string
-  live?: boolean
+  inlineActivity?: boolean
+  outputError?: string
   loadContent?: (field: 'text' | 'output', offset: number, signal: AbortSignal) => Promise<ItemContentPage>
 }>()
 const copied = ref(false)
-const tool = ref<HTMLDetailsElement | null>(null)
-watch(
-  [tool, () => props.live && props.item.type === 'commandExecution' && props.item.status === 'inProgress'],
-  ([element, running]) => {
-    if (element && running) element.open = true
-  },
-  { flush: 'post' },
-)
 const labels: Record<string, string> = {
   commandExecution: '命令执行',
   fileChange: '文件修改',
   plan: '计划',
   mcpToolCall: '工具调用',
 }
+const actionLabels = { read: '读取', search: '搜索', listFiles: '列出文件' }
 const statuses: Record<string, string> = {
   inProgress: '执行中',
   completed: '已完成',
@@ -40,39 +34,54 @@ const statuses: Record<string, string> = {
   pending: '等待中',
 }
 const status = computed(() => statuses[props.item.status ?? ''] ?? props.item.status ?? '')
-const extra = ref<Record<string, { text: string; nextOffset: number | null }>>({}),
+const extra = ref<{ text: string; nextOffset: number | null }>(),
   contentError = ref(''),
   loading = ref(false)
-const shownText = computed(() => extra.value.text?.text ?? props.item.text ?? '')
-const shownOutput = computed(() => extra.value.output?.text ?? props.item.output ?? '')
+const shownText = computed(() => extra.value?.text ?? props.item.text ?? '')
+const shownOutput = computed(() => props.item.output ?? '')
 const diffLines = computed(() => shownOutput.value.split('\n'))
+const diffStats = computed(() => {
+  if (
+    !props.inlineActivity ||
+    props.item.type !== 'fileChange' ||
+    !shownOutput.value ||
+    props.item.truncatedOutput
+  )
+    return null
+  let added = 0
+  let removed = 0
+  for (const line of diffLines.value) {
+    if (line.startsWith('+') && !line.startsWith('+++ ')) added++
+    if (line.startsWith('-') && !line.startsWith('--- ')) removed++
+  }
+  return added || removed ? { added, removed } : null
+})
 let contentRequest: AbortController | undefined
 onBeforeUnmount(() => contentRequest?.abort())
-async function more(field: 'text' | 'output') {
+async function moreText() {
   if (!props.loadContent || loading.value) return
   loading.value = true
   const ctl = (contentRequest = new AbortController())
   contentError.value = ''
   try {
-    const prior = extra.value[field]
+    const prior = extra.value
     const offset = prior?.nextOffset ?? 0
-    const r = await props.loadContent(field, offset, ctl.signal)
+    const r = await props.loadContent('text', offset, ctl.signal)
     if (ctl.signal.aborted) return
-    extra.value[field] = { text: (prior?.text ?? '') + r.text, nextOffset: r.nextOffset }
+    extra.value = { text: (prior?.text ?? '') + r.text, nextOffset: r.nextOffset }
   } catch (e) {
     if (!ctl.signal.aborted) contentError.value = (e as Error).message
   } finally {
     loading.value = false
   }
 }
-function canMore(field: 'text' | 'output') {
-  return (
+const canLoadText = computed(
+  () =>
     props.item.status !== 'inProgress' &&
     !!props.loadContent &&
-    Boolean(field === 'text' ? props.item.truncatedText : props.item.truncatedOutput) &&
-    (!extra.value[field] || extra.value[field].nextOffset !== null)
-  )
-}
+    props.item.truncatedText &&
+    extra.value?.nextOffset !== null,
+)
 async function copy() {
   copied.value = await copyText(shownOutput.value || shownText.value || '')
   if (copied.value)
@@ -118,24 +127,41 @@ async function copy() {
       <MessageContent v-else :text="shownText" />
     </div>
   </div>
-  <details v-else-if="item.type !== 'agentMessage'" ref="tool" class="tool-item">
-    <summary>
-      <span class="tool-type">{{ labels[item.type] ?? item.type }}</span><span class="tool-preview">{{
-        item.text
-      }}</span
-      ><span
+  <component
+    :is="inlineActivity ? 'div' : 'details'"
+    v-else-if="item.type !== 'agentMessage'"
+    class="tool-item"
+    :class="{ 'tool-item-inline': inlineActivity }"
+  >
+    <component :is="inlineActivity ? 'div' : 'summary'" class="tool-heading">
+      <span class="tool-type">{{
+        inlineActivity && item.activityActions?.length ? '探索' : (labels[item.type] ?? item.type)
+      }}</span>
+      <span v-if="!inlineActivity" class="tool-preview">{{ item.text }}</span>
+      <span
         class="tool-state"
         :class="{ 'tool-failed': item.status === 'failed' || item.status === 'declined' }"
         >{{ status }}</span
       >
-    </summary>
+      <template v-if="diffStats">
+        <span class="tool-change-add" :title="'新增 ' + diffStats.added + ' 行'">+{{ diffStats.added }}</span>
+        <span class="tool-change-remove" :title="'删除 ' + diffStats.removed + ' 行'"
+          >−{{ diffStats.removed }}</span
+        >
+      </template>
+    </component>
+    <ul v-if="inlineActivity && item.activityActions?.length" class="tool-actions">
+      <li v-for="(action, index) in item.activityActions" :key="index">
+        {{ actionLabels[action.type] }} <code v-if="action.text">{{ action.text }}</code>
+      </li>
+    </ul>
     <div class="tool-content">
       <div class="tool-details-heading">
         <span v-if="item.exitCode !== null && item.exitCode !== undefined">退出码 {{ item.exitCode }}</span
         ><span v-if="item.durationMs != null">{{ (item.durationMs / 1000).toFixed(1) }} 秒</span
         ><button class="copy-tool" @click="copy">{{ copied ? '已复制' : '复制内容' }}</button>
       </div>
-      <pre v-if="item.text">{{ shownText }}</pre>
+      <pre v-if="item.text && (!inlineActivity || item.type !== 'plan')">{{ shownText }}</pre>
       <MessageContent v-if="item.type === 'plan' && item.text" :text="shownText" />
       <pre
         v-if="item.output && item.type === 'fileChange'"
@@ -143,15 +169,14 @@ async function copy() {
       ><template v-for="(line,i) in diffLines" :key="i"><span :class="{'diff-add':line.startsWith('+')&&!line.startsWith('+++'),'diff-delete':line.startsWith('-')&&!line.startsWith('---')}">{{line}}<br></span></template></pre>
       <pre v-else-if="item.output">{{ shownOutput }}</pre>
     </div>
-  </details>
-  <div v-if="item.truncatedText || item.truncatedOutput" class="content-truncated">
-    <small class="muted">内容较长，当前为节选。</small
-    ><button v-if="canMore('text')" class="outline" :disabled="loading" @click="more('text')">
-      加载完整文本</button
-    ><button v-if="canMore('output')" class="outline" :disabled="loading" @click="more('output')">
-      加载更多输出
-    </button>
+  </component>
+  <div v-if="canLoadText || item.truncatedOutput || outputError" class="content-truncated">
+    <small v-if="canLoadText || (item.truncatedOutput && !outputError)" class="muted">
+      内容较长，当前为节选。
+    </small>
+    <button v-if="canLoadText" class="outline" :disabled="loading" @click="moreText">加载完整文本</button>
     <p v-if="contentError" class="error">{{ contentError }}</p>
+    <p v-if="outputError" class="error">完整输出读取失败。{{ outputError }}</p>
   </div>
 </template>
 

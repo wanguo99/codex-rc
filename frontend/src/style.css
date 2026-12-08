@@ -674,13 +674,19 @@ pre {
   max-width: 100%;
   font-size: 12px;
 }
-.tool-item summary {
+.tool-heading {
   display: flex;
   align-items: center;
   gap: 8px;
-  cursor: pointer;
   padding: 9px 11px;
   min-width: 0;
+}
+.tool-item summary {
+  cursor: pointer;
+}
+.tool-item-inline .tool-heading {
+  flex-wrap: wrap;
+  padding: 6px 0;
 }
 .tool-type {
   font-size: 11px;
@@ -714,6 +720,37 @@ pre {
   color: var(--chat-inset-text);
   max-height: 300px;
   overflow: auto;
+}
+.tool-item-inline pre {
+  max-height: none;
+}
+.turn-activity.activity-body-inline {
+  border: 0;
+  padding: 0;
+}
+.turn-activity .tool-item-inline {
+  border: 0;
+  border-radius: 0;
+  border-inline-start: 1px solid var(--border);
+  background: transparent;
+  margin: 0 0 12px;
+  padding-inline-start: 12px;
+}
+.tool-item-inline .tool-content {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.tool-actions {
+  margin: 0 0 6px;
+  padding-inline-start: 1.3em;
+  overflow-wrap: anywhere;
+}
+.tool-change-add {
+  color: var(--chat-diff-add-text);
+}
+.tool-change-remove {
+  color: var(--chat-diff-del-text);
 }
 .working {
   color: var(--muted);

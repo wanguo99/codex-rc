@@ -119,7 +119,7 @@ const matchedBlock = computed(() => {
               <TurnActivity
                 v-if="showExecution"
                 :connected="connected"
-                :running="block.turn.status === 'inProgress'"
+                inline-output
                 :live-items="liveActivity?.turnId === block.turn.id ? liveActivity.items : undefined"
                 :load-page="activityLoader(scope, block.turn.id)"
                 :load-content="contentLoader(scope, block.turn.id)"
