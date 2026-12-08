@@ -384,3 +384,9 @@ systemd 用户单元放在新服务账号的 `~/.config/systemd/user/`，引向�
 7002 静态前端切换为 `4b10cfa29e48`，后端继续使用 `7de60d3d53b0`。三浏览器模拟验证连接状态重排、仅部分不可用时继续展示会话、全部不可用时统一跳转，以及恢复后移除提示。连接术语在前端统一，API 契约未变。
 
 后端候选构建分别遇到包索引读取失败和跨事件循环的 WebSocket 测试偶发取消，均在切换前停止。夹具修正后，WebSocket 隔离用例连续 12 次与本地后端全量 259 项测试通过。最终静态发布独立通过 Chromium 完整工作台、21 项分域、主题、账号标签页和 5 个自动无障碍视图。回环、LAN、FRP 各通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝及 20 项静态资源检查。静态回退检查点为 `state/static-release-checkpoints/pre-4b10cfa29e48`，上一前端为 `f68410dd8824`。RC、FRPC 和共享 Codex Daemon 持续运行。
+
+## 74. Linux 同服务账号 Socket 启动顺序修复（2026-12-08）
+
+宿主重启后，普通回环 SSH 目标在 Codex 共享后台就绪后重连成功。同服务账号目标仍触发授权错误。隔离用例复现 RC 先启动、原生控制别名后出现导致的误拒绝，并验证只接受匹配已配置路径和服务账号的原生 Socket。继续核验 Web 所有者、工作区、可信 SSH 主机公钥及私有文件权限。[同账号 SSH 说明](central-local-target.md)
+
+首次候选的工作台回归通过，PyPI 版本索引缺少 Pillow 候选，发布在切换前停止。备用来源使用 PyPI 上同一 13.0.0 版本的 Linux wheel 和固定 SHA-256。第二次独立发布通过 260 项后端、Chromium 工作台、21 项分域及 5 项自动无障碍视图。核验生产配置和 v21 快照后，7002 后端和静态版本切换为 `6f84d9f183ee`。回环、LAN、FRP 各通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝及 20 项静态资源检查。回退点为 `state/release-checkpoints/pre-6f84d9f183ee`。RC 进程重新启动，FRPC 和共享 Codex Daemon 持续运行。Web 所有者确认同账号 SSH 目标已重新连接并能看到会话。
