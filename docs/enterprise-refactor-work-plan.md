@@ -6,7 +6,7 @@
 
 ## 当前接手点
 
-- **跨平台宿主 P2（2026-12-08）** P1 已上线 7002。P2 的 Linux 单文件首启、Windows Server 2025 普通账户隔离和完整包 HTTPS 启动已通过，Windows 11 原生双击首启及授权远端联合验收为下一接手点。[P2 开发与验收](os-platform-abstraction-plan.md#74-p2-前台宿主开发与验收) · [P1 部署交接](usr-local-deployment-handoff.md#76-p1-linux-宿主接口2026-12-08)
+- **跨平台宿主 P2（2026-12-09）** P1 已上线 7002。P2 的 Linux 单文件首启、Windows Server 2025 普通账户隔离、完整包交互首启、HTTPS/WSS、改密和重启已通过。Windows 11 x64 原生双击首启及授权远端联合验收为下一接手点。[P2 开发与验收](os-platform-abstraction-plan.md#74-p2-前台宿主开发与验收) · [P1 部署交接](usr-local-deployment-handoff.md#76-p1-linux-宿主接口2026-12-08)
 - **2026-12-07：SSH-L1 已上线、[A0 审计](auth-p0-a0-audit.md)、[A1 协调器](auth-p0-a1-coordinator.md)、[A2 读路径](auth-p0-a2-read-path.md)、[A3 写路径](auth-p0-a3-write-path.md)、[A4 首屏](auth-p0-a4-startup.md)及 [A5 工程验收](auth-p0-a5-final.md)已完成，M6.1a 会话列表和 M6.1b 剩余控制逻辑均已完成，M6.2 综合测试模块化已完成，M6.3 非 CI 质量与性能治理已完成并上线（所有者明确暂缓 CI），M5 只读盘点复核与 M7 本地综合验收已通过，下一接手点为 M7 实际长稳/真实设备/人工复核和另行授权的 M5 回收**，按 [持久认证上下文与工作台请求调度专项](session-authentication-refactor.md) 的 A0–A5 顺序实施。普通认证、读写、首屏与活跃优先分页已通过工程和隔离验收；真实用户设备只读、真机长稳等仍单列 M7；阶段验收后提交推送和自动更新 7002。保留服务端逐请求授权及敏感操作近期确认，健康普通读写已不重复发起独立身份请求；身份恢复及敏感动作仍保留专门核验。
 - 0.1 至 6.3 已有隔离或开发验收记录。现网 `7002` 采用单一 Central HTTPS 入口与 v21 数据库，部署于 `/usr/local/codex-rc` 下。当前后端为 `4b35d0d80d81`（R3a SSH 连接运行时复用，保留 AUTH-P0 与 R1–R2b），静态前端为 `972a3af5ef64`（会话列表设备重连入口，CI 暂缓），实际版本以[部署交接](usr-local-deployment-handoff.md)为准。独立 Local、combined 和本机 Unix Socket 直连已经退役，保留原明确授权的同账号 SSH 及远程设备，原独立 `7003` 已退役。
 - Windows 实机已完成共享后台连接、目录读取和后台账户登录后的重连。设备所有者确认新会话与额度均可见。诊断脚本随 `65c3d8e` 提交。该结果覆盖已授权环境的只读访问，真实写入验收另列。
