@@ -25,6 +25,7 @@ from .domain import (
     Conflict,
     UncertainOperation,
     Pending,
+    ThreadFacts,
     ThreadState,
     trim,
     item_field,
@@ -728,22 +729,20 @@ class SessionManager:
         s = self.require(ident)
         async with s.lock:
             rpc = self.ensure_connected()
-            if s.pending or s.pending_uncertain or not s.attached:
+            facts = s.facts()
+            if facts.pending_or_uncertain or not facts.attached:
                 raise Conflict("请先处理待交互请求。")
             epoch = self.epoch
             meta = (await rpc.call("thread/read", {"threadId": ident, "includeTurns": False}))["thread"]
-            if epoch != self.epoch or self.states.get(ident) is not s or s.pending or s.pending_uncertain:
+            facts = s.facts()
+            if epoch != self.epoch or self.states.get(ident) is not s or facts.pending_or_uncertain:
                 raise Conflict("会话状态已变化。")
-            if (
-                meta.get("id") != ident
-                or not self.eligible(meta)
-                or meta.get("canAcceptDirectInput") is not True
-            ):
+            native = ThreadFacts.observe(meta)
+            if meta.get("id") != ident or not self.eligible(meta) or not native.can_accept_direct_input:
                 raise Conflict("当前会话不接受直接输入。")
-            status = meta.get("status", {}).get("type")
-            if meta.get("status", {}).get("activeFlags"):
+            if native.flags:
                 raise Conflict("请先处理待交互请求。")
-            if status == "idle" and expected is None:
+            if native.status == "idle" and expected is None:
                 result = await rpc.call(
                     "turn/start",
                     {
@@ -759,7 +758,7 @@ class SessionManager:
                     if result["turn"].get("status") == "inProgress"
                     else s.metadata.get("status")
                 )
-            elif status == "active" and expected is not None and s.active_turn == expected:
+            elif native.status == "active" and expected is not None and facts.active_turn == expected:
                 result = await rpc.call(
                     "turn/steer",
                     {
@@ -781,11 +780,12 @@ class SessionManager:
         s = self.require(ident)
         async with s.lock:
             rpc = self.ensure_connected()
+            facts = s.facts()
             if (
                 self.states.get(ident) is not s
-                or not s.attached
-                or s.pending_uncertain
-                or s.active_turn != expected
+                or not facts.attached
+                or facts.pending_uncertain
+                or facts.active_turn != expected
             ):
                 raise Conflict("当前任务已变化。")
             await rpc.call(
@@ -917,6 +917,7 @@ class SessionManager:
         expected = s.active_turn
 
         def check():
+            facts = s.facts()
             if (
                 self.epoch != epoch
                 or self.rpc is not rpc
@@ -924,23 +925,21 @@ class SessionManager:
                 or s.async_pending.get(req.key) is not req
                 or req.submitted
                 or tuple(q["id"] for q in req.questions) != ids
-                or s.pending
-                or s.pending_uncertain
-                or not s.attached
-                or s.active_turn != expected
-                or (s.metadata.get("status") or {}).get("activeFlags")
+                or facts.blocking_attention
+                or not facts.attached
+                or facts.active_turn != expected
             ):
                 raise Conflict("问题或会话状态已变化，请核对后重试。")
 
         check()
         meta = (await rpc.call("thread/read", {"threadId": ident, "includeTurns": False}))["thread"]
         check()
-        status = meta.get("status") or {}
+        native = ThreadFacts.observe(meta)
         if (
             meta.get("id") != ident
             or not self.eligible(meta)
-            or meta.get("canAcceptDirectInput") is not True
-            or status.get("activeFlags")
+            or not native.can_accept_direct_input
+            or native.flags
         ):
             raise Conflict("会话暂不接受直接输入，请先处理阻塞交互。")
         params = {
@@ -948,9 +947,9 @@ class SessionManager:
             "input": [{"type": "text", "text": text}],
             "clientUserMessageId": operation_id or str(uuid4()),
         }
-        if status.get("type") == "idle" and expected is None:
+        if native.status == "idle" and expected is None:
             method = "turn/start"
-        elif status.get("type") == "active" and expected:
+        elif native.status == "active" and expected:
             method = "turn/steer"
             params["expectedTurnId"] = expected
         else:

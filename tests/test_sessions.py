@@ -9,6 +9,8 @@ from pathlib import Path
 from websockets.asyncio.server import unix_serve
 
 from unix_transport_fixture import LocalUnixTransport
+from codex_rc.async_questions import AsyncQuestion
+from codex_rc.lifecycle import is_busy
 from codex_rc.sessions import QUESTION, PERMISSION, Conflict, Pending, SessionManager, ThreadState
 from codex_rc.rpc import RpcError
 from extension_fixtures import FIXTURE_TIME, chat_entries
@@ -31,6 +33,42 @@ def metadata(ident=T, status=None):
 
 
 class StateTests(unittest.TestCase):
+    def test_thread_facts_preserve_projection_and_distinguish_local_and_native_activity(self):
+        state = ThreadState(T, metadata(), attached=True)
+        state.async_pending["question"] = AsyncQuestion("question", "fixture-item", [])
+        facts = state.facts()
+        view = state.summary()
+        self.assertTrue(view["needsAttention"])
+        self.assertFalse(view["blockingAttention"])
+        self.assertTrue(facts.direct_input_ready)
+        self.assertTrue(is_busy(state, {"type": "idle"}))
+
+        state.async_pending.clear()
+        state.pending_uncertain = True
+        view = state.summary()
+        self.assertTrue(view["pendingUncertain"])
+        self.assertTrue(view["blockingAttention"])
+        self.assertEqual(view["pendingCount"], 0)
+        self.assertFalse(state.facts().direct_input_ready)
+        self.assertTrue(facts.direct_input_ready)
+
+        state.pending_uncertain = False
+        state.metadata["status"] = {"type": "active", "activeFlags": ["waitingOnApproval"]}
+        self.assertTrue(state.summary()["blockingAttention"])
+        self.assertFalse(is_busy(state, {"type": "idle"}))
+        state.metadata["status"] = {"type": "active"}
+        self.assertFalse(state.facts().direct_input_ready)
+        state.active_turn = "fixture-turn"
+        self.assertTrue(state.facts().direct_input_ready)
+
+        for status in ({"type": "notLoaded"}, None):
+            with self.subTest(status=status):
+                saved = ThreadState(T, {**metadata(), "status": status, "canAcceptDirectInput": False})
+                self.assertEqual(saved.summary()["status"], "notLoaded")
+                self.assertFalse(saved.summary()["attached"])
+                self.assertFalse(saved.summary()["canSend"])
+                self.assertFalse(saved.facts().direct_input_ready)
+
     def test_active_turn_start_timestamp_is_native_and_clears_on_completion(self):
         state = ThreadState(T, metadata(status={"type": "active", "activeFlags": []}))
         state.apply(

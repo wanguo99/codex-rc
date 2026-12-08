@@ -429,6 +429,60 @@ class Pending:
         raise Conflict("此请求只能在原终端处理。")
 
 
+@dataclass(frozen=True, slots=True)
+class ThreadFacts:
+    """A point-in-time view of native status and any current local observations."""
+
+    status: str | None
+    flags: tuple[str, ...]
+    can_accept_direct_input: bool
+    attached: bool
+    active_turn: str | None
+    pending: bool
+    async_pending: bool
+    pending_uncertain: bool
+
+    @classmethod
+    def observe(cls, metadata: dict, state: ThreadState | None = None) -> ThreadFacts:
+        status = metadata.get("status") or {}
+        return cls(
+            status=status.get("type"),
+            flags=tuple(status.get("activeFlags") or ()),
+            can_accept_direct_input=metadata.get("canAcceptDirectInput") is True,
+            attached=state.attached if state is not None else False,
+            active_turn=state.active_turn if state is not None else None,
+            pending=bool(state is not None and state.pending),
+            async_pending=bool(state is not None and state.async_pending),
+            pending_uncertain=state.pending_uncertain if state is not None else False,
+        )
+
+    @property
+    def pending_or_uncertain(self) -> bool:
+        return self.pending or self.pending_uncertain
+
+    @property
+    def blocking_attention(self) -> bool:
+        return self.pending_or_uncertain or bool(self.flags)
+
+    @property
+    def local_activity(self) -> bool:
+        return self.pending_or_uncertain or self.async_pending or bool(self.active_turn)
+
+    @property
+    def native_ready(self) -> bool:
+        return self.status in {"idle", "active"} and not self.flags
+
+    @property
+    def direct_input_ready(self) -> bool:
+        return (
+            self.attached
+            and self.can_accept_direct_input
+            and not self.pending_or_uncertain
+            and self.native_ready
+            and (self.status != "active" or bool(self.active_turn))
+        )
+
+
 @dataclass
 class ThreadState:
     id: str
@@ -462,16 +516,18 @@ class ThreadState:
         if "reasoningEffort" in meta:
             self.settings["effort"] = meta["reasoningEffort"]
 
+    def facts(self) -> ThreadFacts:
+        return ThreadFacts.observe(self.metadata, self)
+
     def summary(self) -> dict:
         m = self.metadata
-        status = m.get("status") or {"type": "notLoaded"}
-        flags = status.get("activeFlags", [])
-        blocking_attention = bool(self.pending or flags or self.pending_uncertain)
+        facts = self.facts()
+        status = facts.status if m.get("status") else "notLoaded"
         active_started_at = (
             self.turns.get(self.active_turn, {}).get("startedAt") if self.active_turn else None
         )
         if (
-            status.get("type") != "active"
+            status != "active"
             or type(active_started_at) not in (int, float)
             or not math.isfinite(active_started_at)
             or active_started_at <= 0
@@ -525,20 +581,20 @@ class ThreadState:
             "lastMessage": last_message,
             "lastMessageAt": last_message_at,
             "lastAgentVersion": last_agent_version,
-            "status": status.get("type"),
-            "flags": flags,
+            "status": status,
+            "flags": list(facts.flags),
             "pendingCount": len(self.pending) + len(self.async_pending),
             "pendingKeys": sorted(
                 key for key, request in (self.pending | self.async_pending).items() if not request.submitted
             ),
-            "blockingAttention": blocking_attention,
-            "needsAttention": bool(blocking_attention or self.async_pending),
-            "pendingUncertain": self.pending_uncertain,
-            "attached": self.attached,
+            "blockingAttention": facts.blocking_attention,
+            "needsAttention": facts.blocking_attention or facts.async_pending,
+            "pendingUncertain": facts.pending_uncertain,
+            "attached": facts.attached,
             "attachNote": self.attach_note,
-            "activeTurnId": self.active_turn,
+            "activeTurnId": facts.active_turn,
             "activeTurnStartedAt": active_started_at,
-            "canSend": m.get("canAcceptDirectInput") is True,
+            "canSend": facts.can_accept_direct_input,
         }
 
     def remember_approval_item(self, turn_id: str, item: dict) -> None:
@@ -556,16 +612,7 @@ class ThreadState:
                 request.item_context = context
 
     def public_pending(self) -> list[dict]:
-        status = self.metadata.get("status") or {}
-        unavailable = bool(
-            self.pending
-            or self.pending_uncertain
-            or status.get("activeFlags")
-            or not self.attached
-            or self.metadata.get("canAcceptDirectInput") is not True
-            or status.get("type") not in ("idle", "active")
-            or (status.get("type") == "active" and not self.active_turn)
-        )
+        unavailable = not self.facts().direct_input_ready
         return [p.public() for p in self.pending.values()] + [
             q.public(unavailable) for q in reversed(list(self.async_pending.values()))
         ]

@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Callable
 from time import monotonic, time
 
+from .domain import ThreadFacts
 from .rpc import RpcError
 from .sessions import SessionManager, Conflict, UncertainOperation
 
@@ -85,8 +86,7 @@ class Usage:
         cwd = meta.get("cwd")
         if meta.get("id") != ident or not m.eligible(meta) or not isinstance(cwd, str) or not cwd:
             raise Conflict("无法确认此会话的工作目录。")
-        status = meta.get("status") or {}
-        if require_ready and (status.get("type") not in {"idle", "active"} or status.get("activeFlags")):
+        if require_ready and not ThreadFacts.observe(meta).native_ready:
             raise Conflict("请先完成待处理交互并核对会话连接。")
         params = {"cwd": cwd, "limit": 100}
         items, seen = [], set()
@@ -128,12 +128,11 @@ class Usage:
             rpc, epoch = m.ensure_connected(), m.epoch
 
             def check():
+                facts = state.facts()
                 if (
-                    not state.attached
-                    or state.pending
-                    or state.pending_uncertain
-                    or (state.metadata.get("status") or {}).get("activeFlags")
-                    or (state.metadata.get("status") or {}).get("type") not in {"idle", "active"}
+                    not facts.attached
+                    or facts.pending_or_uncertain
+                    or not facts.native_ready
                     or m.states.get(ident) is not state
                     or m.epoch != epoch
                     or m.rpc is not rpc
@@ -153,12 +152,10 @@ class Usage:
             latest = (await rpc.call("thread/read", {"threadId": ident, "includeTurns": False})).get(
                 "thread", {}
             )
-            status = latest.get("status") or {}
             if (
                 latest.get("id") != ident
                 or not m.eligible(latest)
-                or status.get("type") not in {"idle", "active"}
-                or status.get("activeFlags")
+                or not ThreadFacts.observe(latest).native_ready
             ):
                 raise Conflict("会话状态已变化，请先完成待处理交互。")
             # The 0.173.0 protocol defines a named profile for subsequent turns.
@@ -177,17 +174,14 @@ class Usage:
             raise Conflict("无可用的模型设置。")
         async with state.lock:
             rpc, epoch = m.ensure_connected(), m.epoch
-            if not state.attached or state.pending or state.pending_uncertain:
+            facts = state.facts()
+            if not facts.attached or facts.pending_or_uncertain:
                 raise Conflict("请等待会话同步或完成交互。")
             catalog = await self.models(ident)
             meta = (await rpc.call("thread/read", {"threadId": ident, "includeTurns": False})).get(
                 "thread", {}
             )
-            if (
-                meta.get("id") != ident
-                or not m.eligible(meta)
-                or (meta.get("status") or {}).get("activeFlags")
-            ):
+            if meta.get("id") != ident or not m.eligible(meta) or ThreadFacts.observe(meta).flags:
                 raise Conflict("会话状态已变化。")
             model_name = fields.get("model") or meta.get("model") or state.settings.get("model")
             model = next((item for item in catalog["items"] if item.get("model") == model_name), None)
@@ -202,22 +196,17 @@ class Usage:
                 and fields["serviceTier"] not in {x.get("id") for x in model.get("serviceTiers", [])}
             ):
                 raise Conflict("该模型不支持所选服务档位。")
-            if (
-                m.epoch != epoch
-                or m.states.get(ident) is not state
-                or state.pending
-                or state.pending_uncertain
-            ):
+            if m.epoch != epoch or m.states.get(ident) is not state or state.facts().pending_or_uncertain:
                 raise Conflict("会话或账户已变化。")
 
             def claim():
+                facts = state.facts()
                 if (
                     m.epoch != epoch
                     or m.rpc is not rpc
                     or m.states.get(ident) is not state
-                    or not state.attached
-                    or state.pending
-                    or state.pending_uncertain
+                    or not facts.attached
+                    or facts.pending_or_uncertain
                 ):
                     raise Conflict("会话或账户已变化。")
                 if before_send:

@@ -9,7 +9,7 @@ import json
 import logging
 
 from ..attachments import image_inputs
-from ..domain import Conflict, StaleScope
+from ..domain import Conflict, StaleScope, ThreadFacts
 from ..lifecycle import DeleteBlocked, Lifecycle
 from ..rpc import RpcError
 from ..workspaces import Workspaces
@@ -187,7 +187,7 @@ class OperationExecutor:
                 "thread"
             ]
             authorize()
-            if latest.get("id") != thread or latest.get("status", {}).get("type") != "active":
+            if latest.get("id") != thread or ThreadFacts.observe(latest).status != "active":
                 raise Conflict("任务已变化。")
             await manager.interrupt(thread, body.expectedTurnId, before_send=before_send)
         elif action == "interaction":
@@ -214,13 +214,8 @@ class OperationExecutor:
 
         def claim():
             current = manager.require(thread)
-            if (
-                not current.attached
-                or current.pending
-                or current.pending_uncertain
-                or (current.metadata.get("status") or {}).get("activeFlags")
-                or current.active_turn != body.expectedTurnId
-            ):
+            facts = current.facts()
+            if not facts.attached or facts.blocking_attention or facts.active_turn != body.expectedTurnId:
                 raise Conflict("会话或待交互状态已变化。")
             if images and current.summary().get("model") != model:
                 raise Conflict("模型已变化，请重新核对图片输入能力。")

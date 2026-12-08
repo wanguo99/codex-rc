@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from collections.abc import Callable
 
+from .domain import ThreadFacts
 from .sessions import SessionManager, Conflict, UncertainOperation, SAVED_SOURCES
 
 DESCENDANT_SOURCES = SAVED_SOURCES + [
@@ -40,11 +41,8 @@ class DeleteBlocked(Conflict):
 
 
 def is_busy(state, status):
-    return bool(
-        status.get("type") == "active"
-        or status.get("activeFlags")
-        or (state and (state.pending or state.async_pending or state.pending_uncertain or state.active_turn))
-    )
+    facts = ThreadFacts.observe({"status": status}, state)
+    return facts.status == "active" or bool(facts.flags) or facts.local_activity
 
 
 @asynccontextmanager
@@ -308,10 +306,11 @@ class Lifecycle:
                         "thread", {}
                     )
                     latest_status = latest.get("status") or {}
+                    native = ThreadFacts.observe(latest)
                     if (
                         latest.get("id") != ident
-                        or latest_status.get("type") not in {"idle", "notLoaded"}
-                        or latest_status.get("activeFlags")
+                        or native.status not in {"idle", "notLoaded"}
+                        or native.flags
                     ):
                         if action == "delete":
                             if latest.get("id") == ident and is_busy(state, latest_status):
@@ -320,11 +319,7 @@ class Lifecycle:
                         raise Conflict("会话状态已变化，无法移除。")
                 if m.epoch != epoch or (state is not None and m.states.get(ident) is not state):
                     raise Conflict("会话或账户状态已变化。")
-                if (
-                    action in {"archive", "delete"}
-                    and state
-                    and (state.pending or state.async_pending or state.active_turn or state.pending_uncertain)
-                ):
+                if action in {"archive", "delete"} and state and state.facts().local_activity:
                     if action == "delete":
                         raise DeleteBlocked("active_references", 1)
                     raise Conflict("会话状态已变化，无法移除。")
@@ -348,16 +343,7 @@ class Lifecycle:
                     ):
                         raise Conflict("会话或账户状态已变化。")
                     if action in {"archive", "delete"} and (
-                        (
-                            state is not None
-                            and (
-                                state.pending
-                                or state.async_pending
-                                or state.pending_uncertain
-                                or state.active_turn
-                                or state.event_seq != event_seq
-                            )
-                        )
+                        (state is not None and (state.facts().local_activity or state.event_seq != event_seq))
                         or (state is None and m.states.get(ident) is not None)
                     ):
                         raise Conflict("会话状态已变化，无法移除。")
