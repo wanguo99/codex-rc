@@ -68,7 +68,7 @@ class CentralPreferences:
 
     def check(self, owner, target, entry, epoch):
         if self.connections.reader(owner, target) is not entry or entry.manager.epoch != epoch:
-            raise StaleScope("环境或账户已变化。")
+            raise StaleScope("连接或账户已变化。")
 
     def stored(self, db, owner, target, scope):
         row = db.execute(
@@ -105,7 +105,7 @@ class CentralPreferences:
 
     async def write(self, owner, target, entry, epoch, body):
         if body.connectionEpoch != epoch:
-            raise StaleScope("环境连接已变化。")
+            raise StaleScope("连接已变化。")
         scope = await self.scope(owner, target, entry, epoch)
         if not scope or not hmac.compare_digest(scope, body.scope):
             raise StaleScope("账户作用域已变化。")

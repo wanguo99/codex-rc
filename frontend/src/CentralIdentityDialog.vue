@@ -55,7 +55,7 @@ async function confirm() {
         </header>
         <form class="dialog-body identity-confirm-form" @submit.prevent="confirm">
           <p class="muted">
-            即将{{ action }}。为保护你的运行环境，请重新验证 Web 账号 <strong>{{ username }}</strong>。
+            即将{{ action }}。为保护你的连接，请重新验证 Web 账号 <strong>{{ username }}</strong>。
           </p>
           <p class="identity-hint">
             这里需要的是登录 Codex RC 的密码，不是目标 Linux 的 SSH 密码。验证通过后将继续刚才的操作。

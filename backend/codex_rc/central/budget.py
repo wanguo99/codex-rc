@@ -18,7 +18,7 @@ class ReadBudget:
             or self.owners.get(owner, 0) >= self.owner_limit
             or sum(self.targets.values()) >= self.total_limit
         ):
-            raise HTTPException(429, "环境读取请求过多，请稍候。")
+            raise HTTPException(429, "连接读取请求过多，请稍候。")
         self.targets[target] = self.targets.get(target, 0) + 1
         self.owners[owner] = self.owners.get(owner, 0) + 1
 

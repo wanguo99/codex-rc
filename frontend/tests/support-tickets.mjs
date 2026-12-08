@@ -141,7 +141,7 @@ try {
     )
     const page = await context.newPage()
     await page.goto(origin)
-    await page.getByText('尚未登记运行环境', { exact: true }).waitFor()
+    await page.getByText('暂无连接可用，请前往连接管理配置。', { exact: true }).waitFor()
     if (mobile) await page.getByRole('button', { name: '展开导航侧栏' }).click()
     const rail = mobile
       ? page.getByRole('dialog', { name: '导航侧栏' })

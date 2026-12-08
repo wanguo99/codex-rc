@@ -4,7 +4,7 @@ import { ApiError, IdentityConfirmationCancelled, request, opaqueId } from './ap
 import type { components } from './generated-central-api'
 import { readSshKeyFile } from './sshKeyFile'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
-const props = defineProps<{ target: Schema<'TargetView'>; initiallyOpen?: boolean }>()
+const props = defineProps<{ target: Schema<'TargetView'> }>()
 const emit = defineEmits<{
   changed: []
   status: [value: Schema<'ConnectionStatus'>]
@@ -67,7 +67,7 @@ const errors: Record<string, string> = {
   codex_catalog_rejected: '目标 Codex 未接受会话目录查询。',
   codex_account_changed: '目标 Codex 账号已变化，请核对账号后重新连接。',
   codex_connection_lost: 'Codex 连接已断开，请核对设备及凭据后重新连接。',
-  authorization_changed: '环境授权已变化，请刷新。',
+  authorization_changed: '连接授权已变化，请刷新。',
 }
 let version = 0
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -77,7 +77,7 @@ let credentialReadAt = -Infinity
 function failure(e: unknown, notice = error) {
   if (e instanceof IdentityConfirmationCancelled) return
   if (e instanceof ApiError && (e.status === 401 || e.status === 404)) emit('fail', e)
-  notice.value = e instanceof Error ? e.message : '读取运行环境失败。'
+  notice.value = e instanceof Error ? e.message : '读取连接失败。'
 }
 function cancelReads() {
   version++
@@ -111,7 +111,7 @@ onBeforeUnmount(close)
 watch(() => props.target.id, close, { flush: 'sync' })
 
 function publishStatus(value: Schema<'ConnectionStatus'>) {
-  if (value.targetId !== props.target.id) throw new Error('运行环境已变化，请刷新。')
+  if (value.targetId !== props.target.id) throw new Error('连接已变化，请刷新。')
   const previous = status.value
   status.value = value
   readError.value = ''
@@ -195,13 +195,6 @@ function show() {
   if (open.value) close()
   else openDetails()
 }
-watch(
-  () => props.initiallyOpen,
-  (value) => {
-    if (value) openDetails()
-  },
-  { immediate: true },
-)
 async function operate(work: () => Promise<void>, refreshCredentials = false) {
   if (busy.value) return
   cancelReads()
@@ -261,7 +254,7 @@ function disconnect() {
 }
 function forgetPassword() {
   const revision = savedPassword.value?.revision
-  if (!revision || !window.confirm('删除此环境已加密保存的 SSH 密码？当前连接不受影响。')) return
+  if (!revision || !window.confirm('删除此连接保存的加密 SSH 密码？当前连接不受影响。')) return
   return operate(async () => {
     const v = version
     await request(root() + '/saved-password?revision=' + encodeURIComponent(revision), undefined, 'DELETE')
@@ -512,14 +505,14 @@ function remove() {
           <button class="outline" :disabled="busy" @click="forgetPassword">忘记密码</button>
         </div>
         <form v-if="newLabel !== null" class="connection-rename-form" @submit.prevent="rename">
-          <label>环境显示名<input v-model.trim="newLabel" maxlength="120" required /></label>
+          <label>连接显示名<input v-model.trim="newLabel" maxlength="120" required /></label>
           <button class="outline" :disabled="busy || !newLabel">保存名称</button>
         </form>
         <div class="connection-settings-actions">
           <button v-if="newLabel === null" class="outline" :disabled="busy" @click="newLabel = target.label">
             改名
           </button>
-          <button class="outline connection-remove" :disabled="busy" @click="remove">移除环境</button>
+          <button class="outline connection-remove" :disabled="busy" @click="remove">移除连接</button>
         </div>
       </div>
     </template>

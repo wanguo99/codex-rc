@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import EnvironmentEnrollment from '../EnvironmentEnrollment.vue'
 import EnvironmentConnection from '../EnvironmentConnection.vue'
 import type { components } from '../generated-central-api'
@@ -10,7 +10,6 @@ const props = defineProps<{
   targets: Target[]
   loading: boolean
   locked: boolean
-  focusTarget?: string | null
 }>()
 const emit = defineEmits<{
   refresh: []
@@ -21,30 +20,12 @@ const emit = defineEmits<{
 }>()
 const view = ref<View>('all')
 const query = ref('')
-const environmentList = ref<HTMLElement | null>(null)
-const focusedTarget = computed(() =>
-  props.targets.find(
-    (target) => target.id === props.focusTarget && target.manageable && target.status !== 'disabled',
-  ),
-)
-watch(
-  () => focusedTarget.value?.id,
-  async (target) => {
-    if (!target) return
-    view.value = 'all'
-    query.value = ''
-    await nextTick()
-    if (focusedTarget.value?.id !== target) return
-    const card = Array.from(
-      environmentList.value?.querySelectorAll<HTMLElement>('[data-environment-id]') ?? [],
-    ).find((element) => element.dataset.environmentId === target)
-    card?.scrollIntoView({ block: 'nearest' })
-    card?.focus({ preventScroll: true })
-  },
-  { immediate: true },
-)
 const stateOf = (target: Target) =>
   target.status === 'disabled' ? 'disabled' : (target.connectionState ?? 'offline')
+const stateOrder = { online: 0, connecting: 1, offline: 2, failed: 3, disabled: 4 }
+const sortedTargets = computed(() =>
+  [...props.targets].sort((left, right) => stateOrder[stateOf(left)] - stateOrder[stateOf(right)]),
+)
 const statusLabels = {
   online: '已连接',
   offline: '未连接',
@@ -57,7 +38,7 @@ const groupOf = (target: Target): Exclude<View, 'all'> => {
   return state === 'online' || state === 'failed' ? state : 'pending'
 }
 const tiles = computed(() => [
-  { id: 'all' as const, label: '全部设备', count: props.targets.length },
+  { id: 'all' as const, label: '全部连接', count: props.targets.length },
   ...(['online', 'pending', 'failed'] as const).map((id) => ({
     id,
     label: { online: '已连接', pending: '未连通', failed: '连接异常' }[id],
@@ -83,8 +64,8 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
           type="button"
           class="outline environment-refresh"
           :disabled="loading || locked"
-          aria-label="刷新设备列表"
-          title="刷新设备列表"
+          aria-label="刷新连接列表"
+          title="刷新连接列表"
           @click="emit('refresh')"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -94,7 +75,7 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
         </button>
       </template>
     </EnvironmentEnrollment>
-    <div class="device-summary" role="group" aria-label="按设备状态筛选">
+    <div class="device-summary" role="group" aria-label="按连接状态筛选">
       <button
         v-for="tile in tiles"
         :key="tile.id"
@@ -113,14 +94,14 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
     </div>
     <div class="environment-list-head">
       <h3>
-        已登记环境 <small v-if="targets.length">{{ filtered.length }} / {{ targets.length }}</small>
+        已登记连接 <small v-if="targets.length">{{ filtered.length }} / {{ targets.length }}</small>
       </h3>
       <div v-if="targets.length" class="device-search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <circle cx="10.5" cy="10.5" r="6.5" />
           <path d="m16 16 4 4" stroke-linecap="round" />
         </svg>
-        <input v-model="query" type="search" aria-label="搜索设备" placeholder="搜索设备名称" />
+        <input v-model="query" type="search" aria-label="搜索连接" placeholder="搜索连接名称" />
       </div>
     </div>
     <div v-if="!loading && !targets.length" class="environment-empty">
@@ -130,20 +111,16 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
           <rect x="3" y="13" width="18" height="7" rx="2" />
           <path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6" stroke-linecap="round" /></svg
       ></span>
-      <strong>还没有 SSH 运行环境</strong>
-      <p class="muted small">点击上方添加运行环境，验证 SSH 连接后即可管理设备上的 Codex 会话。</p>
+      <strong>还没有 SSH 连接</strong>
+      <p class="muted small">点击上方「添加连接」，通过 SSH 验证后即可管理设备上的 Codex 会话。</p>
     </div>
-    <p v-else-if="!loading && !filtered.length" class="environment-empty muted">没有符合条件的设备。</p>
-    <p v-if="focusTarget && !loading && !focusedTarget" class="muted small" role="status">
-      此运行环境已不可管理，请刷新设备列表。
-    </p>
-    <div ref="environmentList" class="environment-list">
+    <p v-else-if="!loading && !filtered.length" class="environment-empty muted">没有符合条件的连接。</p>
+    <div class="environment-list">
       <article
-        v-for="target in targets"
+        v-for="target in sortedTargets"
         v-show="filtered.includes(target)"
         :key="target.id"
         :data-environment-id="target.id"
-        :tabindex="focusedTarget?.id === target.id ? -1 : undefined"
         :aria-label="target.label"
         class="environment-card"
       >
@@ -170,7 +147,6 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
         <EnvironmentConnection
           v-if="target.manageable && target.status !== 'disabled'"
           :target="target"
-          :initially-open="focusedTarget?.id === target.id"
           @changed="emit('changed')"
           @status="emit('status', $event)"
           @fail="emit('fail', $event)"

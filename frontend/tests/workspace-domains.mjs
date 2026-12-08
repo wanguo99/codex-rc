@@ -113,7 +113,7 @@ test('connections: manager summary, search, state filters and narrow layout stay
     const online = panel.locator('.device-summary-tile[data-state="online"]')
     const failed = panel.locator('.device-summary-tile[data-state="failed"]')
     const rows = panel.locator('.environment-card:visible')
-    const search = panel.getByLabel('搜索设备', { exact: true })
+    const search = panel.getByLabel('搜索连接', { exact: true })
     await all.getByText('2', { exact: true }).waitFor()
     assert.equal(await rows.count(), 2)
     await online.click()
@@ -122,10 +122,11 @@ test('connections: manager summary, search, state filters and narrow layout stay
     assert.equal(await rows.count(), 1)
     assert.match(await rows.first().innerText(), /east/)
     await search.fill('unmatched-device')
-    await panel.getByText('没有符合条件的设备。', { exact: true }).waitFor()
+    await panel.getByText('没有符合条件的连接。', { exact: true }).waitFor()
     await search.fill('')
     controls.setTargetConnection('west', 'failed')
-    await panel.getByRole('button', { name: '刷新设备列表' }).click()
+    const refresh = panel.getByRole('button', { name: '刷新连接列表' })
+    await refresh.click()
     await failed.getByText('1', { exact: true }).waitFor()
     assert.equal(await rows.count(), 1)
     await failed.click()
@@ -133,6 +134,14 @@ test('connections: manager summary, search, state filters and narrow layout stay
     assert.equal(await rows.getByRole('button', { name: '查看会话', exact: true }).count(), 0)
     await all.click()
     assert.equal(await rows.count(), 2)
+    controls.setTargetConnection('east', 'connecting')
+    controls.setTargetConnection('west', 'online')
+    await refresh.click()
+    await panel.locator('[data-environment-id="east"] .device-state[data-state="connecting"]').waitFor()
+    assert.deepEqual(await rows.evaluateAll((cards) => cards.map((card) => card.dataset.environmentId)), [
+      'west',
+      'east',
+    ])
     for (const width of [1280, 390, 320]) {
       await page.setViewportSize({ width, height: 800 })
       assert.ok(
@@ -149,8 +158,8 @@ test('connections: manager summary, search, state filters and narrow layout stay
   })
 })
 
-test('connections: unavailable row opens only its device and reconnect remains an explicit operation', async () => {
-  await loggedIn(async ({ page, controls, commandWrites, lifecycleWrites }) => {
+test('connections: only an empty session list offers setup and reconnect requires an explicit action', async () => {
+  await loggedIn(async ({ page, controls, sessionRow, commandWrites, lifecycleWrites }) => {
     const reads = []
     const connects = []
     let state = 'failed'
@@ -181,14 +190,24 @@ test('connections: unavailable row opens only its device and reconnect remains a
               },
       })
     })
+    const shortcut = page.getByRole('button', { name: '前往连接管理', exact: true })
+    const empty = page.getByText('暂无连接可用，请前往连接管理配置。', { exact: true })
+    await sessionRow('项目 B').waitFor()
     controls.setTargetConnection('west', 'failed')
-    const shortcut = page.getByRole('button', { name: '前往重连：west', exact: true })
+    await sessionRow('项目 B').waitFor({ state: 'detached' })
+    await sessionRow('项目 A').waitFor()
+    assert.equal(await empty.count(), 0)
+    assert.equal(await shortcut.count(), 0)
+    assert.equal(await page.getByText(/运行环境暂不可用|连接暂不可用|前往重连/).count(), 0)
+    controls.setTargetConnection('east', 'offline')
     await shortcut.waitFor()
-    assert.equal(await page.getByRole('button', { name: '前往重连：east', exact: true }).count(), 0)
+    assert.equal(await empty.count(), 1)
     assert.equal(reads.length, 0)
     await shortcut.click()
     const panel = page.getByRole('dialog', { name: '连接管理', exact: true })
     const card = panel.locator('.environment-card[data-environment-id="west"]')
+    const manage = card.getByRole('button', { name: '管理连接', exact: true })
+    await manage.click()
     await card.locator('.connection-detail-state[data-state="failed"]').waitFor()
     await card.getByText('使用服务端已加密保存的密码，无需重新输入。').waitFor()
     assert.equal(await card.getByLabel('SSH 认证方式').inputValue(), 'saved_password')
@@ -200,10 +219,11 @@ test('connections: unavailable row opens only its device and reconnect remains a
     assert.equal(connects.length, 0)
     await panel.getByRole('button', { name: '关闭管理面板' }).click()
     await panel.waitFor({ state: 'detached' })
-    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '前往重连：west')
+    assert.equal(await shortcut.evaluate((node) => node === document.activeElement), true)
 
     await page.setViewportSize({ width: 320, height: 720 })
     await shortcut.click()
+    await manage.click()
     await card.getByText('使用服务端已加密保存的密码，无需重新输入。').waitFor()
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
     await card.getByRole('button', { name: '验证并连接', exact: true }).click()
@@ -213,6 +233,7 @@ test('connections: unavailable row opens only its device and reconnect remains a
     assert.equal(connects[0].body.method, 'saved_password')
     assert.equal(connects[0].body.revision, revision)
     assert.ok(connects[0].body.operationId)
+    assert.equal(await panel.locator('.environment-card').first().getAttribute('data-environment-id'), 'west')
     await panel.getByRole('button', { name: '关闭管理面板' }).click()
     await shortcut.waitFor({ state: 'detached' })
     assert.equal(commandWrites.length, 0)
@@ -220,7 +241,8 @@ test('connections: unavailable row opens only its device and reconnect remains a
 
     state = 'connecting'
     controls.setTargetConnection('west', 'connecting')
-    await page.getByRole('button', { name: '查看连接：west', exact: true }).click()
+    await shortcut.click()
+    await manage.click()
     await card.locator('.connection-detail-state[data-state="connecting"]').waitFor()
     assert.equal(await card.getByRole('button', { name: '验证并连接', exact: true }).count(), 0)
     assert.equal(connects.length, 1)
@@ -907,7 +929,7 @@ test('accounts and devices: a fresh identity receives no previous session or pro
     await page.getByLabel('用户名', { exact: true }).fill('fixture')
     await page.getByLabel('密码', { exact: true }).fill('synthetic-fixture')
     await page.getByRole('button', { name: '登录', exact: true }).click()
-    await page.getByText('尚未登记运行环境', { exact: true }).waitFor()
+    await page.getByText('暂无连接可用，请前往连接管理配置。', { exact: true }).waitFor()
     assert.equal(await page.locator('.thread-entry').count(), 0)
     await page.getByRole('button', { name: '常用提示词', exact: true }).click()
     const prompts = page.getByRole('dialog', { name: '常用提示词', exact: true })

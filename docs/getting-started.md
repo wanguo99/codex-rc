@@ -6,7 +6,7 @@
 
 ## 1. 构建
 
-只运行 Central。可在无 sudo 的普通 Linux 用户下运行服务，所有运行环境（含本机）均通过受信任的 SSH 接入 Codex。本机 Unix Socket 直连及独立 Local/combined 已退役，不提供自动迁移或兼容服务。
+只运行 Central。可在无 sudo 的普通 Linux 用户下运行服务，所有连接（含本机）均通过受信任的 SSH 接入 Codex。本机 Unix Socket 直连及独立 Local/combined 已退役，不提供自动迁移或兼容服务。
 
 服务端需要 Python 3.11+、Node.js 20.19+ / 22.12+、OpenSSL 和 Git。源码构建后由同一后端托管前端，不需要额外 Node.js Web 服务。
 
@@ -119,7 +119,7 @@ Windows 接入使用固定的官方代理命令及该账号默认控制 Socket�
 
 Central 必须能通过 LAN / VPN 访问目标的 SSH 地址。密码认证使用实际系统用户的密码（Windows 不使用 Hello PIN），密钥认证使用受限的专用 Ed25519 密钥；只把公钥授权到目标账户。保持目标机原有安全策略。
 
-由运行环境所有者本机读取主机公钥和指纹，向部署者提供公钥而非私钥：
+由连接所有者在目标设备上读取主机公钥和指纹，向部署者提供公钥而非私钥：
 
 ```bash
 # Linux
@@ -142,7 +142,7 @@ mode = "central"
 # windows_ssh_known_hosts = "./windows-ssh-known-hosts"
 ```
 
-加载已核验的新配置后，在 **连接管理 → 运行环境 → 添加运行环境** 中执行：
+加载已核验的新配置后，在 **连接管理 → 连接 → 添加连接** 中执行：
 
 1. 选择 Linux 或 Windows 原生（仅在部署已启用时显示）。
 2. 填写实际数字 IP、SSH 端口和运行 Codex 的系统用户。

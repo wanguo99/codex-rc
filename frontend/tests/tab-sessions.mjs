@@ -128,7 +128,7 @@ try {
     await page.getByRole('button', { name: '登录', exact: true }).click()
     if (silentAutofill)
       await page.getByLabel('密码', { exact: true }).waitFor({ state: 'detached', timeout: 5000 })
-    await page.getByText('尚未登记运行环境', { exact: true }).waitFor()
+    await page.getByText('暂无连接可用，请前往连接管理配置。', { exact: true }).waitFor()
     assert.equal(await workspaceLoaded(), true, 'The session workspace loads after authentication')
     await page.waitForFunction((value) => document.title === value + ' · Codex RC', name)
   }

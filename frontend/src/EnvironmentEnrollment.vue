@@ -154,7 +154,7 @@ function submit() {
       )
       if (active)
         notice.value =
-          result.state === 'online' ? 'SSH 验证成功，环境已连接。' : '环境已登记，请在管理连接中查看状态。'
+          result.state === 'online' ? 'SSH 验证成功，连接已建立。' : '已添加连接，请在连接管理中查看状态。'
     } else {
       const result = await request<Schema<'EnrollmentResult'>>('/api/v2/environment-requests', form.value)
       if (active && result.approvalId) await claim(result.approvalId)
@@ -173,7 +173,7 @@ onMounted(refresh)
 <template>
   <div class="central-actions">
     <div class="enrollment-intro">
-      <strong>{{ selfService || windowsAvailable ? 'SSH 运行环境' : '运行环境登记' }}</strong>
+      <strong>{{ selfService || windowsAvailable ? 'SSH 连接' : '连接登记' }}</strong>
       <p class="muted small">
         {{
           selfService || windowsAvailable
@@ -185,11 +185,11 @@ onMounted(refresh)
     <button
       class="primary"
       :aria-expanded="open"
-      :aria-label="open ? '收起登记表' : '添加运行环境'"
+      :aria-label="open ? '收起登记表' : '添加连接'"
       :disabled="!policyReady || busy"
       @click="toggleForm"
     >
-      {{ open ? '收起登记表' : '＋ 添加运行环境' }}
+      {{ open ? '收起登记表' : '＋ 添加连接' }}
     </button>
     <button v-if="pending.length || open || !policyReady" class="outline" :disabled="busy" @click="refresh">
       刷新登记状态
@@ -200,12 +200,12 @@ onMounted(refresh)
   <p v-if="formError && !open" class="error enrollment-error" role="alert">{{ formError }}</p>
   <form v-if="open" class="central-enroll-form" @submit.prevent="submit">
     <div class="enrollment-section-head">
-      <h3>{{ directForm ? '添加 SSH 运行环境' : '登记运行环境' }}</h3>
+      <h3>{{ directForm ? '添加 SSH 连接' : '添加连接' }}</h3>
     </div>
     <fieldset :disabled="busy" class="enrollment-fields">
       <h4>1. 服务器连接信息</h4>
       <label v-if="windowsAvailable">
-        <span id="enrollment-platform-label">运行环境类型</span>
+        <span id="enrollment-platform-label">连接类型</span>
         <select v-model="platform" aria-labelledby="enrollment-platform-label" @change="changePlatform">
           <option value="linux">Linux</option>
           <option value="windows">Windows 原生</option>
@@ -277,10 +277,10 @@ onMounted(refresh)
         </p>
       </template>
       <p v-else class="muted small enrollment-wide">自助 SSH 登记未配置；当前使用人工核准流程。</p>
-      <h4>{{ directForm ? '3. 环境信息（自动生成）' : '2. 环境信息' }}</h4>
+      <h4>{{ directForm ? '3. 连接信息（自动生成）' : '2. 连接信息' }}</h4>
       <div class="enrollment-field">
         <label
-          >环境名称<input
+          >连接名称<input
             v-model.trim="form.label"
             required
             maxlength="120"
@@ -361,7 +361,7 @@ onMounted(refresh)
       <p class="muted small">{{ item.linuxUser }}@{{ item.address }} · {{ item.port }}</p>
       <small class="fingerprint">{{ item.hostFingerprint }}</small>
     </div>
-    <button class="outline" :disabled="busy" @click="action(() => claim(item.id))">添加已核准环境</button>
+    <button class="outline" :disabled="busy" @click="action(() => claim(item.id))">添加已核准连接</button>
   </div>
 </template>
 <style scoped>

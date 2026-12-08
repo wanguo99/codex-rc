@@ -123,7 +123,6 @@ const emit = defineEmits<{
   degraded: []
   devices: []
   connections: []
-  manageConnection: [target: string]
   users: []
   support: []
   closeConnections: []
@@ -147,6 +146,7 @@ const {
 } = useWorkspaceAppearance(props.identity)
 const settingsOpen = ref(false)
 const settingsBusy = ref(false)
+let connectionEntry: HTMLButtonElement | null = null
 const activePanel = computed(() =>
   settingsOpen.value
     ? 'settings'
@@ -159,7 +159,12 @@ const activePanel = computed(() =>
           : undefined,
 )
 function restoreRailFocus() {
-  if (mobile.value) void nextTick(() => listHeader.value?.focusRail())
+  const trigger = connectionEntry
+  connectionEntry = null
+  void nextTick(() => {
+    if (trigger?.isConnected && trigger.getClientRects().length) trigger.focus({ preventScroll: true })
+    else if (mobile.value) listHeader.value?.focusRail()
+  })
 }
 function restoreAccountFocus() {
   void nextTick(() => {
@@ -198,7 +203,6 @@ const listHeader = ref<InstanceType<typeof WorkspaceListHeader> | null>(null)
 const listActions = ref<InstanceType<typeof WorkspaceListActions> | null>(null)
 const listSearchInput = ref<HTMLInputElement | null>(null)
 const listSearchOpen = ref(false)
-let connectionTrigger: HTMLButtonElement | null = null
 const listSearchVisible = computed(() => listSearchOpen.value || !!search.value || !!query.value)
 const connected = computed(() => environments.value.some((env) => env.connection === 'online'))
 // The avatar describes the last verified device overview, not browser transport health.
@@ -276,22 +280,6 @@ function showEnvironment(target: string) {
   mobileChat.value = false
   void refresh()
 }
-function openEnvironmentConnection(env: EnvironmentSummary, event: MouseEvent) {
-  if (!props.canManageConnections || !env.manageable || props.connectionsLocked || settingsBusy.value) return
-  connectionTrigger = event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : null
-  closeDrawer(false)
-  emit('manageConnection', env.target)
-}
-function restoreConnectionFocus() {
-  const trigger = connectionTrigger
-  connectionTrigger = null
-  void nextTick(() => {
-    if (trigger?.isConnected && trigger.getClientRects().length && !trigger.disabled)
-      trigger.focus({ preventScroll: true })
-    else if (mobile.value) listHeader.value?.focusRail()
-    else listActions.value?.focusSearch()
-  })
-}
 function openNotification(link: SessionLink) {
   dismissOpenSession()
   requestedNotification = link
@@ -309,7 +297,6 @@ defineExpose({
   closeDrawer,
   restoreRailFocus,
   restoreAccountFocus,
-  restoreConnectionFocus,
 })
 function openCreate() {
   if (
@@ -359,7 +346,13 @@ function navigate(action: RailAction) {
       break
   }
 }
+function configureConnections(event: MouseEvent) {
+  if (props.connectionsOpen || props.connectionsLocked || settingsBusy.value) return
+  connectionEntry = event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : null
+  navigate('connections')
+}
 const environments = ref<EnvironmentSummary[]>([])
+const onlineEnvironments = computed(() => environments.value.filter((env) => env.connection === 'online'))
 const { catalog, refs, restoredRow, currentRowScope, currentRow, rememberInputTimes, inputTime } =
   useSessionCatalog(label)
 const pending = ref<PendingIndexSnapshot[]>([])
@@ -753,10 +746,10 @@ const authorizedOperationTarget = (id: string) =>
   active && operationTargets.value.some((env) => env.target === id)
 async function loadOperationHistory(target: string, query: OperationHistoryQuery, signal: AbortSignal) {
   if (!authorizedOperationTarget(target) || !identityCurrent(signal))
-    throw new Error('运行环境或登录身份已变化。')
+    throw new Error('连接或登录身份已变化。')
   const page = await props.adapter.readOperationHistory(target, query, signal)
   if (!identityCurrent(signal) || !authorizedOperationTarget(target))
-    throw new Error('运行环境或登录身份已变化。')
+    throw new Error('连接或登录身份已变化。')
   for (const item of page.items) {
     if (!operationSettled(item)) continue
     lifecycle.reviewKnown(item, item)
@@ -766,10 +759,10 @@ async function loadOperationHistory(target: string, query: OperationHistoryQuery
 }
 async function reviewHistoryOperation(item: OperationHistoryItem, signal: AbortSignal) {
   if (!authorizedOperationTarget(item.target) || !writeReady(signal))
-    throw new Error('运行环境或登录身份已变化。')
+    throw new Error('连接或登录身份已变化。')
   const result = await props.adapter.reviewOperation(item, item.id, signal)
   if (!identityCurrent(signal) || !authorizedOperationTarget(item.target))
-    throw new Error('运行环境或登录身份已变化。')
+    throw new Error('连接或登录身份已变化。')
   lifecycle.reviewKnown(item, result)
   if (item.threadId !== null) commands.reviewKnown({ target: item.target, threadId: item.threadId }, result)
   void commands.refresh(true)
@@ -1185,13 +1178,13 @@ async function scan() {
   try {
     const results = await Promise.allSettled(
       scopes.map(async (scope) => {
-        if (!writeReady() || !currentRowScope(scope)) throw new Error('当前登录或运行环境已变化。')
+        if (!writeReady() || !currentRowScope(scope)) throw new Error('当前登录或连接已变化。')
         await props.adapter.scanCatalog(scope)
       }),
     )
     if (!active) return
     scanNotice.value = results.some((result) => result.status === 'rejected')
-      ? '部分环境扫描未确认，正在同步会话目录。'
+      ? '部分连接的扫描结果未确认，正在同步会话目录。'
       : '扫描完成'
     await refresh()
   } finally {
@@ -1306,7 +1299,7 @@ const headerStatusTone = computed(() =>
 const usage = useUsage(async (scope, signal) => {
   if (!identityCurrent(signal)) throw new Error('身份已变化。')
   const result = await props.adapter.readLimits(scope, signal)
-  if (!identityCurrent(signal) || !currentRowScope(scope)) throw new Error('身份或运行环境已变化。')
+  if (!identityCurrent(signal) || !currentRowScope(scope)) throw new Error('身份或连接已变化。')
   return result
 })
 const quota = computed(() => usage.value(selected.value))
@@ -2131,27 +2124,14 @@ onBeforeUnmount(() => {
         <p v-for="item in preferenceNotices" :key="item.key" class="muted" role="status">
           {{ adapter.environmentLabels ? item.label + ' · ' : '' }}{{ item.notice }}
         </p>
-        <p v-if="environmentLoaded && !environments.length">尚未登记运行环境</p>
-        <div v-for="env in environments" :key="env.target">
-          <div v-if="env.connection !== 'online'" class="environment-unavailable">
-            <div class="environment-unavailable-text">
-              <small class="muted" :title="env.label">{{ env.label }}</small>
-              <p role="status">
-                {{ env.connection === 'connecting' ? '运行环境正在连接…' : '运行环境暂不可用' }}
-              </p>
-            </div>
-            <button
-              v-if="canManageConnections && env.manageable"
-              type="button"
-              class="outline environment-connection-action"
-              :aria-label="(env.connection === 'connecting' ? '查看连接：' : '前往重连：') + env.label"
-              :disabled="connectionsLocked || settingsBusy || batchBusy || lifecycleBusy"
-              @click="openEnvironmentConnection(env, $event)"
-            >
-              {{ env.connection === 'connecting' ? '查看连接' : '前往重连' }}
-            </button>
-          </div>
-          <p v-else-if="catalog.some((r) => r.kind === 'loading' && r.target === env.target)" role="status">
+        <div v-if="environmentLoaded && !onlineEnvironments.length" class="connections-empty">
+          <p class="muted" role="status">暂无连接可用，请前往连接管理配置。</p>
+          <button v-if="canManageConnections" type="button" class="outline" @click="configureConnections">
+            前往连接管理
+          </button>
+        </div>
+        <div v-for="env in onlineEnvironments" :key="env.target">
+          <p v-if="catalog.some((r) => r.kind === 'loading' && r.target === env.target)" role="status">
             {{ env.label }} · 正在加载会话…
           </p>
           <p v-else-if="catalog.some((r) => r.kind === 'unavailable' && r.target === env.target)">
@@ -2698,33 +2678,14 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border);
   border-radius: 8px;
 }
-.environment-unavailable {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.connections-empty {
+  display: grid;
+  justify-items: start;
   gap: 8px;
-  margin: 4px 0 8px;
   padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface-soft);
 }
-.environment-unavailable-text {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.environment-unavailable-text small,
-.environment-unavailable-text p {
-  display: block;
+.connections-empty p {
   margin: 0;
-  font-size: 12px;
-}
-.environment-connection-action {
-  flex: none;
-  min-height: 36px;
-  padding: 4px 8px;
-  font-size: 12px;
-  white-space: nowrap;
 }
 .reader-lifecycle {
   display: grid;

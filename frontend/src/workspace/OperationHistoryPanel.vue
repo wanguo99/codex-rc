@@ -178,8 +178,8 @@ onBeforeUnmount(() => {
       </header>
       <div class="dialog-body">
         <div class="history-controls">
-          <select v-if="showTarget" v-model="target" aria-label="操作记录运行环境" :disabled="busy">
-            <option value="">选择运行环境</option>
+          <select v-if="showTarget" v-model="target" aria-label="操作记录连接" :disabled="busy">
+            <option value="">选择连接</option>
             <option v-for="item in targets" :key="item.target" :value="item.target">{{ item.label }}</option>
           </select>
           <select v-model="state" aria-label="操作状态" :disabled="busy">

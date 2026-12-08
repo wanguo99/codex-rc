@@ -230,9 +230,9 @@ const startCodex = 'codex app-server daemon start\ncodex app-server daemon versi
           可信主机配置。没有授权时请联系部署者，不要跳过主机身份校验。
         </p>
         <ol>
-          <li>切换本页面上方的「运行环境」，点击「添加运行环境」。本机与远端均使用 SSH 登记。</li>
+          <li>切换本页面上方的「连接」，点击「添加连接」。本机与远端均使用 SSH 登记。</li>
           <li>
-            运行环境类型选择
+            连接类型选择
             <strong>{{ platform === 'linux' ? 'Linux' : 'Windows 原生' }}</strong>，输入目标设备的真实数字
             IP、SSH 端口（默认 22），以及实际运行 Codex 的系统用户名。
           </li>
@@ -248,7 +248,7 @@ const startCodex = 'codex app-server daemon start\ncodex app-server daemon versi
             }}
           </li>
           <li>
-            显示「已连接」后，点击「查看会话」。已加载的会话自动接入；历史会话需要明确恢复。保存了可用凭据的已验证环境支持登录后自动重连。
+            显示「已连接」后，点击「查看会话」。已加载的会话自动接入；历史会话需要明确恢复。连接验证成功并保存凭据后，可在登录时自动重连。
           </li>
         </ol>
         <p class="tutorial-note">

@@ -140,7 +140,7 @@ onBeforeUnmount(() => scope.abort())
         </button>
       </header>
       <div class="dialog-body">
-        <p class="small muted">设置仅作用于当前运行环境和会话的后续轮次。</p>
+        <p class="small muted">设置仅作用于当前连接和会话的后续轮次。</p>
         <p v-if="loading" class="muted small">读取原生配置…</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <label

@@ -49,7 +49,7 @@ export function useLifecycle(
         }
       }),
     )
-    if (!identityCurrent(signal) || !current()) throw new Error('运行环境或登录身份已变化。')
+    if (!identityCurrent(signal) || !current()) throw new Error('连接或登录身份已变化。')
     for (const result of pending) record(subject, result)
     return { records, pending }
   }
@@ -58,9 +58,9 @@ export function useLifecycle(
     busy.value = true
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
     try {
-      if (!current() || !identityCurrent(signal)) throw new Error('运行环境或登录身份已变化。')
+      if (!current() || !identityCurrent(signal)) throw new Error('连接或登录身份已变化。')
       const result = await reconcile(subject, signal, current)
-      if (!current() || !identityCurrent(signal)) throw new Error('运行环境或登录身份已变化。')
+      if (!current() || !identityCurrent(signal)) throw new Error('连接或登录身份已变化。')
       return result.pending
     } finally {
       busy.value = false
@@ -73,15 +73,13 @@ export function useLifecycle(
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
     let id: string | undefined
     try {
-      if (!current() || !eligible() || !writeReady(signal))
-        throw new Error('运行环境、会话或登录身份已变化。')
+      if (!current() || !eligible() || !writeReady(signal)) throw new Error('连接、会话或登录身份已变化。')
       const allowed = await adapter.readLifecyclePermissions(command.scope, signal)
       if (!allowed[lifecyclePermission(command.kind)]) throw new Error('当前设备没有此操作权限。')
       const { records, pending } = await reconcile(subject, signal, current)
       if (operationBlocked([...records, ...pending], null)) throw new PriorLifecycleOperationError()
       if (journal.exceedsLimit()) throw new Error('待核对操作过多。')
-      if (!writeReady(signal) || !current() || !eligible())
-        throw new Error('运行环境、会话或登录身份已变化。')
+      if (!writeReady(signal) || !current() || !eligible()) throw new Error('连接、会话或登录身份已变化。')
       const result = await adapter.submitLifecycle(command, (operationId) => {
         id = operationId
         journal.remember([{ ...subject, id }])
@@ -123,7 +121,7 @@ export function useLifecycle(
       rows.some((row) => scopeKey(row) !== scopeKey(first)) ||
       new Set(rows.map((row) => row.threadId)).size !== rows.length
     )
-      throw new Error('请选择同一已授权环境内的可用会话。')
+      throw new Error('请选择同一已授权连接内的可用会话。')
     if (!current() || rows.some((row) => !eligible(row) || pendingFor(row).length))
       throw new Error('会话状态或操作记录已变化，请重新选择。')
 
@@ -132,7 +130,7 @@ export function useLifecycle(
       const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
       try {
         if (journal.exceedsLimit(rows.length)) throw new Error('待核对操作过多。')
-        if (!writeReady(signal) || !current()) throw new Error('运行环境或登录身份已变化。')
+        if (!writeReady(signal) || !current()) throw new Error('连接或登录身份已变化。')
         const allowed = await adapter.readLifecyclePermissions(first, signal)
         if (
           !allowed[lifecyclePermission(action)] ||
@@ -140,7 +138,7 @@ export function useLifecycle(
           !current() ||
           rows.some((row) => !eligible(row))
         )
-          throw new Error('权限、会话或运行环境已变化。')
+          throw new Error('权限、会话或连接已变化。')
         const pending = rows.map(({ target, threadId }) => ({ target, threadId, id: opaqueId() }))
         journal.remember(pending)
         for (const entry of pending) record(entry, { id: entry.id, state: 'submitting' }, action)

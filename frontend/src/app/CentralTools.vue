@@ -18,7 +18,6 @@ import type { IdentityContext } from '../domain/scope'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const props = defineProps<{
   panel: CentralPanel | null
-  focusTarget?: string | null
   mobile: boolean
   deviceId: string
   identity: IdentityContext
@@ -86,7 +85,7 @@ const lifetime = new AbortController()
 let read: AbortController | undefined
 const labels = { targets: '连接管理', devices: '可信设备', tutorial: '连接管理', users: '用户管理' }
 const tabs = [
-  { id: 'targets', label: '运行环境' },
+  { id: 'targets', label: '连接' },
   { id: 'devices', label: '可信设备' },
   { id: 'tutorial', label: '使用教程' },
 ] as const
@@ -94,12 +93,12 @@ const paths = { targets: '/api/v2/targets', devices: '/api/v2/devices', users: '
 
 function actionLabel(path: string, method: string) {
   if (['/api/v2/enroll-ssh', '/api/v2/enroll-windows-ssh', '/api/v2/environment-requests'].includes(path))
-    return '添加运行环境'
-  if (path.endsWith('/connect')) return '连接运行环境'
+    return '添加连接'
+  if (path.endsWith('/connect')) return '建立连接'
   if (path.startsWith('/api/v2/admin/')) return '管理 Web 用户'
   if (path === '/api/v2/auth/recovery-settings') return '设置密码找回方式'
   if (path.startsWith('/api/v2/devices/')) return '管理登录设备'
-  return method === 'DELETE' ? '移除授权' : '更新运行环境配置'
+  return method === 'DELETE' ? '移除授权' : '更新连接配置'
 }
 function settle(accepted: boolean) {
   const current = pending.value
@@ -119,7 +118,7 @@ function failure(value: unknown) {
     emit('expired')
     return
   }
-  error.value = value instanceof Error ? value.message : '运行环境暂不可用。'
+  error.value = value instanceof Error ? value.message : '连接暂不可用。'
 }
 async function refresh() {
   read?.abort()
@@ -305,7 +304,7 @@ async function createUser() {
     return
   if (
     role === 'admin' &&
-    !window.confirm('创建新的平台管理员？该账号可管理 Web 用户，但不会获得他人的运行环境权限。')
+    !window.confirm('创建新的平台管理员？该账号可管理 Web 用户，但不会获得他人的连接权限。')
   )
     return
   password.value = ''
@@ -349,7 +348,7 @@ function offboard(user: Schema<'UserView'>) {
   if (!canDeleteAccount(user)) return
   if (
     window.prompt(
-      '删除账号将永久关闭账号、撤销设备与环境授权并移除已保存的目标凭据，不删除 Codex 会话历史。输入用户名确认。',
+      '删除账号将永久关闭账号、撤销设备与连接授权并移除已保存的目标凭据，不删除 Codex 会话历史。输入用户名确认。',
     ) !== user.username
   )
     return
@@ -400,7 +399,7 @@ function changeRole(user: Schema<'UserView'>, event: Event) {
   const label = role === 'admin' ? '平台管理员' : '普通用户'
   if (
     !window.confirm(
-      `将 ${user.username} 设为${label}？该账号需重新登录和设置找回方式，原邀请及恢复码将失效；运行环境归属不变。`,
+      `将 ${user.username} 设为${label}？该账号需重新登录和设置找回方式，原邀请及恢复码将失效；连接归属不变。`,
     )
   )
     return
@@ -516,7 +515,6 @@ onBeforeUnmount(() => {
         :targets="targets"
         :loading="loading"
         :locked="locked"
-        :focus-target="focusTarget"
         @refresh="refresh"
         @changed="environmentChanged"
         @status="environmentStatus"
@@ -528,7 +526,7 @@ onBeforeUnmount(() => {
         <div class="trusted-devices-heading">
           <div>
             <h3>浏览器登录设备</h3>
-            <p class="muted small">管理已授权的网页登录设备，与 SSH 运行环境相互独立。</p>
+            <p class="muted small">管理已授权的网页登录设备，与 SSH 连接相互独立。</p>
           </div>
           <button class="outline" type="button" :disabled="loading || locked" @click="refresh">刷新</button>
         </div>

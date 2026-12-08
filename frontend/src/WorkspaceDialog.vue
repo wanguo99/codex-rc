@@ -200,9 +200,9 @@ onBeforeUnmount(() => {
       <div class="dialog-body workspace-picker">
         <p class="muted">选择已授权工作目录。使用现有共享后台及默认执行配置，不自动开始任务。</p>
         <label v-if="scoped?.showTarget">
-          运行环境
-          <select v-model="targetId" :disabled="busy" aria-label="新建会话运行环境">
-            <option value="">选择运行环境</option>
+          连接
+          <select v-model="targetId" :disabled="busy" aria-label="新建会话连接">
+            <option value="">选择连接</option>
             <option v-for="option in scoped.targets" :key="scopeKey(option)" :value="option.target">
               {{ option.label }}
             </option>

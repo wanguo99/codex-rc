@@ -26,7 +26,7 @@ export async function runLifecycle(context) {
   const createControl = page.getByRole('button', { name: '新建会话', exact: true })
   const directoryDialog = page.getByRole('dialog', { name: '新建会话', exact: true })
   const createBlank = directoryDialog.getByRole('button', { name: '创建空白会话', exact: true })
-  const directoryTarget = directoryDialog.getByLabel('新建会话运行环境')
+  const directoryTarget = directoryDialog.getByLabel('新建会话连接')
   const chosenDirectory = directoryDialog.getByRole('radio', {
     name: /west-page-two/,
   })

@@ -47,7 +47,7 @@ class OperationExecutor:
         except (RpcError, ConnectionError, TimeoutError):
             account = None
         if connections.reader(owner, target) is not entry or epoch != entry.manager.epoch:
-            raise StaleScope("环境或账户已变化。")
+            raise StaleScope("连接或账户已变化。")
         stable = None
         if account:
             data = json.dumps(
@@ -69,7 +69,7 @@ class OperationExecutor:
                 or scope.epoch != body.connectionEpoch
                 or (entry is not None and current is not entry)
             ):
-                raise StaleScope("运行环境连接已变化。")
+                raise StaleScope("连接已变化。")
             entry = current
 
         try:

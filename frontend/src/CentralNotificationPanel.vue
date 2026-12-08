@@ -97,7 +97,7 @@ onMounted(() => {
   </div>
   <div v-else class="notification-settings">
     <p class="muted">
-      仅向此设备发送通用待处理、任务结束或连接状态，点击后重新核验环境和会话权限。不包含命令、文件或聊天内容。
+      仅向此设备发送通用待处理、任务结束或连接状态，点击后重新核验连接和会话权限。不包含命令、文件或聊天内容。
     </p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="!supported" class="muted">当前浏览器不支持 Web Push；手机可能需要先添加到主屏幕。</p>

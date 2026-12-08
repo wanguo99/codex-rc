@@ -224,9 +224,9 @@ export function useSessionManagement(options: Options) {
     showTarget: options.environmentLabels(),
     async read(scope: EnvironmentScope, cursor: string | null, signal: AbortSignal) {
       const current = () => lifecycleCurrent(scope)
-      if (!current() || !identityCurrent(signal)) throw new Error('运行环境或登录身份已变化。')
+      if (!current() || !identityCurrent(signal)) throw new Error('连接或登录身份已变化。')
       const page = await readDirectories(scope, cursor, signal)
-      if (!identityCurrent(signal) || !current()) throw new Error('运行环境或登录身份已变化。')
+      if (!identityCurrent(signal) || !current()) throw new Error('连接或登录身份已变化。')
       return page
     },
     async create(scope: EnvironmentScope, directoryId: string, current: () => boolean) {

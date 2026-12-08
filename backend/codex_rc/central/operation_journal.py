@@ -127,7 +127,7 @@ class CentralOperations:
                 ).fetchone()[0]
                 >= 4
             ):
-                raise OperationRefused("busy", "此环境正在处理其他操作，请稍候。")
+                raise OperationRefused("busy", "此连接正在处理其他操作，请稍候。")
             db.execute(
                 "DELETE FROM central_operations WHERE target_id=? AND updated_at<? AND state IN ('confirmed','rejected')",
                 (target, time() - 30 * 86400),

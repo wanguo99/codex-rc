@@ -7,7 +7,7 @@ function shellArgument(value: string) {
 export function terminalResumeCommand(threadId: string, socketPath = '') {
   if (!threadId || /[\x00-\x1f\x7f]/.test(threadId)) throw new Error('会话 ID 无效。')
   if (socketPath && (!socketPath.startsWith('/') || /[\x00-\x1f\x7f]/.test(socketPath)))
-    throw new Error('运行环境的 Socket 路径无效。')
+    throw new Error('连接的 Socket 路径无效。')
   const remote = shellArgument('unix://' + socketPath)
   const id = shellArgument(threadId)
   return 'codex resume --remote ' + remote + ' ' + (threadId.startsWith('-') ? '-- ' : '') + id

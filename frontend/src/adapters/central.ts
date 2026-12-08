@@ -192,7 +192,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
   async scanCatalog(scope: EnvironmentScope) {
     const result = await request<Schema<'TargetScan'>>('/api/v2' + targetPath(scope.target) + '/scan', {})
     if (result.targetId !== scope.target || result.epoch !== scope.epoch)
-      throw new Error('扫描期间运行环境连接已变化。')
+      throw new Error('扫描期间连接已变化。')
   }
   private async targetPage(target: string, query: CatalogQuery, cursor: string | null, signal: AbortSignal) {
     const params = new URLSearchParams({
@@ -256,7 +256,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       status.binding?.targetId !== scope.target ||
       !status.binding.socketPath
     )
-      throw new Error('运行环境连接已变化或 Socket 不可用。')
+      throw new Error('连接已变化或 Socket 不可用。')
     await this.readPendingIndex(scope, signal)
     return status.binding.socketPath
   }
@@ -298,8 +298,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       targetPath(scope.target) + '/directories' + query,
       signal,
     )
-    if (result.targetId !== scope.target || result.epoch !== scope.epoch)
-      throw new Error('运行环境连接已变化。')
+    if (result.targetId !== scope.target || result.epoch !== scope.epoch) throw new Error('连接已变化。')
     if (cursor && result.nextCursor === cursor) throw new Error('目录分页未推进。')
     return {
       ...scope,
