@@ -104,7 +104,7 @@ def local_addresses() -> frozenset[str]:
 
 
 def default_state_directory() -> Path:
-    local = shell.SHGetKnownFolderPath(shellcon.FOLDERID_LocalAppData)
+    local = shell.SHGetKnownFolderPath(shellcon.FOLDERID_LocalAppData, shellcon.KF_FLAG_DONT_VERIFY)
     return Path(local) / "codex-rc" / "central"
 
 
@@ -195,7 +195,7 @@ def _validate_handle(handle, user: str, *, directory: bool, private: bool):
 
 def local_ssh_public_key() -> str | None:
     try:
-        data = shell.SHGetKnownFolderPath(shellcon.FOLDERID_ProgramData)
+        data = shell.SHGetKnownFolderPath(shellcon.FOLDERID_ProgramData, shellcon.KF_FLAG_DONT_VERIFY)
         path, user = _local_path(Path(data) / "ssh" / "ssh_host_ed25519_key.pub"), _service_sid()
         with _parent_handles(path, user), _open_handle(path, win32con.GENERIC_READ) as handle:
             _validate_handle(handle, user, directory=False, private=False)

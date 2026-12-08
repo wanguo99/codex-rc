@@ -17,6 +17,9 @@ from codex_rc.platform import host
 class PortableStartupTests(unittest.TestCase):
     def setUp(self):
         local = host.default_state_directory().parent.parent if sys.platform == "win32" else None
+        if local is not None:
+            local = local / "codex-rc-tests"
+            host.ensure_private_directory(local, parents=True, exist_ok=True)
         temp = tempfile.TemporaryDirectory(prefix="codex-rc-portable-", dir=local)
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name) / "state"

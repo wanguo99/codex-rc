@@ -21,7 +21,7 @@ try {
     @"
 @echo off
 set "PYTHONPATH=%CD%\backend;%CD%\tests"
-"$python" -W ignore::DeprecationWarning -B -m unittest -v test_windows_platform test_windows_remote_policy test_portable
+"$python" -W ignore -B -m unittest -q test_windows_platform test_windows_remote_policy test_portable
 exit /b %ERRORLEVEL%
 "@ | Set-Content -LiteralPath $scriptPath -Encoding ASCII
 
@@ -38,7 +38,8 @@ exit /b %ERRORLEVEL%
     $result = @(Get-Content -LiteralPath $stdout) + @(Get-Content -LiteralPath $stderr)
     $result | Write-Output
     if ($exitCode -ne 0) {
-        $summary = ($result -join "`n").Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+        $summary = (($result -join "`n") -split '(?m)^={30,}\s*$' | Select-Object -First 2) -join "`n"
+        $summary = $summary.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
         Write-Output "::error::$summary"
     }
 } finally {

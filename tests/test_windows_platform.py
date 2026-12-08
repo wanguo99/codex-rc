@@ -19,7 +19,8 @@ if sys.platform == "win32":
 class WindowsPlatformTests(unittest.TestCase):
     def setUp(self):
         local_app_data = windows.default_state_directory().parent.parent
-        temp = tempfile.TemporaryDirectory(prefix="codex-rc-platform-中文 ", dir=local_app_data)
+        windows.ensure_private_directory(local_app_data / "codex-rc-tests", parents=True, exist_ok=True)
+        temp = tempfile.TemporaryDirectory(prefix="native-中文 ", dir=local_app_data / "codex-rc-tests")
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name) / "private" / "central"
         windows.ensure_private_directory(self.root, parents=True)
