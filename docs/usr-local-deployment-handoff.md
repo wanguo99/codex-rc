@@ -338,3 +338,7 @@ systemd 用户单元放在新服务账号的 `~/.config/systemd/user/`，引向�
 ## 63. 侧栏界面模式名称（2026-12-08）
 
 7002 静态前端切换为 `4ec4be92883f`，使用后端构建 `55407f687644`。三种浏览器通过主题切换及侧栏名称专项。发布器独立复跑 Chromium 完整工作台和 19 项分域，回环、LAN、FRP 均通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝和静态资源检查。静态回退检查点为 `state/static-release-checkpoints/pre-4ec4be92883f`，上一静态构建为 `dff21a4869df`。
+
+## 64. 桌面侧栏并排布局（2026-12-08）
+
+7002 静态前端切换为 `3bec862f704f`，使用后端构建 `55407f687644`。三引擎验证桌面侧栏展开、列表操作和移动抽屉。发布器独立复跑 Chromium 完整工作台及 19 项分域，回环、LAN、FRP 各通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝和 20 项静态资源检查。静态回退检查点为 `state/static-release-checkpoints/pre-3bec862f704f`，上一静态构建为 `4ec4be92883f`。
