@@ -21,6 +21,9 @@ const { useSessionPagination } = await vite.ssrLoadModule('/src/workspace/sessio
 const { useSessionBatch } = await vite.ssrLoadModule('/src/workspace/sessionBatchStore.ts')
 const { useSessionManagement } = await vite.ssrLoadModule('/src/workspace/sessionManagementStore.ts')
 const { useSessionInteractions } = await vite.ssrLoadModule('/src/workspace/sessionInteractionStore.ts')
+const { createInteractionSnapshotReads } = await vite.ssrLoadModule(
+  '/src/workspace/interactionSnapshotReads.ts',
+)
 const { useOperationJournal } = await vite.ssrLoadModule('/src/workspace/operationJournal.ts')
 const { useSessionReorder } = await vite.ssrLoadModule('/src/workspace/sessionReorderStore.ts')
 const { defaults } = await vite.ssrLoadModule('/src/appearance.ts')
@@ -398,7 +401,8 @@ test('pending presentation keeps revisions and environments separate; cancellati
     forbidden = []
   let writable = true,
     expires = 0,
-    writes = 0
+    writes = 0,
+    finishResponse
   const c = scope.run(() =>
     useSessionInteractions({
       pending,
@@ -419,7 +423,7 @@ test('pending presentation keeps revisions and environments separate; cancellati
         },
         async respond() {
           writes++
-          throw new Error('unused')
+          return new Promise((resolve) => (finishResponse = resolve))
         },
       },
       readInteractions: async () => {
@@ -513,6 +517,54 @@ test('pending presentation keeps revisions and environments separate; cancellati
   c.interactionDenied(e, new ApiError('fixture expired', 401))
   assert.equal(expires, 1)
   assert.equal(writes, 0)
+  const afterDisconnect = c.readIndex(west, new AbortController().signal)
+  requests.at(-1).resolve(index(west, 7))
+  c.publishIndex(await afterDisconnect)
+  const request = { key: 'request' }
+  const firstResponse = c.respondInteraction(w, request, { choice: 'accept' }, () => true)
+  assert.equal(c.responseState(w, request.key), 'submitting')
+  assert.equal(c.responseState(e, request.key), undefined)
+  await assert.rejects(
+    c.respondInteraction(w, request, { choice: 'accept' }, () => true),
+    /请先核对/,
+  )
+  finishResponse({ id: 'op', state: 'confirmed' })
+  await firstResponse
+  assert.equal(c.responseState(w, request.key), 'confirmed')
+  assert.equal(writes, 1)
+  requests.at(-1).resolve(index(west, 8, []))
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(c.responseState(w, request.key), undefined)
+})
+
+test('interaction snapshot reads share a verified scope and discard replies from an earlier request index', async () => {
+  const reads = []
+  let version = 'request-a'
+  const broker = createInteractionSnapshotReads(
+    () => version,
+    (scope, signal) => new Promise((resolve, reject) => reads.push({ scope, signal, resolve, reject })),
+  )
+  const a = { ...east, threadId: 'same' }
+  const b = { ...west, threadId: 'same' }
+  const ready = () => true
+  const cancelled = new AbortController()
+  const live = new AbortController()
+  const first = broker.read(a, cancelled.signal, ready)
+  const second = broker.read(a, live.signal, ready)
+  const other = broker.read(b, live.signal, ready)
+  assert.equal(reads.length, 2)
+  cancelled.abort()
+  await assert.rejects(first, { name: 'AbortError' })
+  assert.equal(reads[0].signal.aborted, false)
+  reads[0].resolve({ pending: [{ key: 'request-a' }] })
+  assert.deepEqual(await second, { pending: [{ key: 'request-a' }] })
+  version = 'request-b'
+  const fresh = broker.read(b, live.signal, ready)
+  assert.equal(reads[1].signal.aborted, true)
+  reads[1].reject(new ApiError('fixture forbidden', 403))
+  await assert.rejects(other, (error) => !(error instanceof ApiError) && /重新核对/.test(error.message))
+  reads[2].resolve({ pending: [{ key: 'request-b' }] })
+  assert.deepEqual(await fresh, { pending: [{ key: 'request-b' }] })
 })
 
 test('operation journals read and write legacy records and keep the target and confirmed result', (t) => {

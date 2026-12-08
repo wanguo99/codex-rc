@@ -5,7 +5,7 @@ import PendingCard from './PendingCard.vue'
 import { ApiError } from './api'
 import { interactionKey, sessionKey, type SessionRef } from './domain/scope'
 import type { Answer, Pending } from './domain/session'
-import type { CommandRecord } from './domain/operation'
+import type { CommandRecord, OperationState } from './domain/operation'
 import { focusPendingAction } from './interactionFocus'
 import { INTERACTION_REFRESH_MS, reuseInteractionSnapshot, sameRequestKeys } from './interactionWindows'
 import type {
@@ -19,6 +19,7 @@ const props = defineProps<{
   sources: RequestSource[]
   status: (scope: SessionRef) => RequestScopeStatus
   read: (scope: SessionRef, signal: AbortSignal, current: () => boolean) => Promise<RequestWindowSnapshot>
+  responseState: (scope: SessionRef, key: string) => OperationState | undefined
   respond: (
     scope: SessionRef,
     request: Pending,
@@ -42,7 +43,6 @@ type Group = {
   error: string
   windowErrors: Map<string, string>
   drafts: Map<string, PendingDraft>
-  acknowledged: Set<string>
   loading: boolean
   refresh: boolean
   urgent: boolean
@@ -62,7 +62,7 @@ let stopped = false
 let refreshTimer = 0
 
 const stack = ref<HTMLElement | null>(null)
-type Entry = { group: Group; key: string; request?: Pending }
+type Entry = { group: Group; key: string; request?: Pending; response?: OperationState }
 const windows = computed(() =>
   [...groups.values()].flatMap<Entry>((group) => {
     const requests = group.snapshot?.pending
@@ -75,7 +75,8 @@ const windows = computed(() =>
     }
     return requests.flatMap((request) => {
       const key = interactionKey(group.source.scope, request.key)
-      return hidden.has(key) ? [] : [{ group, key, request }]
+      const response = props.responseState(group.source.scope, request.key)
+      return hidden.has(key) || response === 'confirmed' ? [] : [{ group, key, request, response }]
     })
   }),
 )
@@ -160,6 +161,23 @@ function remove(group: Group, resolved = false) {
   groups.delete(key)
   if (resolved && group.snapshot?.pending.length) emit('resolved')
 }
+watch(
+  () =>
+    [...groups.values()].flatMap((group) =>
+      (group.snapshot?.pending ?? []).flatMap((item) =>
+        props.responseState(group.source.scope, item.key) === 'confirmed'
+          ? [interactionKey(group.source.scope, item.key)]
+          : [],
+      ),
+    ),
+  (keys) => {
+    for (const key of keys) {
+      if (hidden.has(key)) continue
+      restoreFocus(key)
+      hide(key)
+    }
+  },
+)
 function allowed(group: Group, request: Pending, status = group.lastStatus) {
   return (
     !submitting.value &&
@@ -169,7 +187,7 @@ function allowed(group: Group, request: Pending, status = group.lastStatus) {
     !!group.snapshot?.permitted &&
     !group.snapshot.blocked &&
     !request.submitted &&
-    !group.acknowledged.has(request.key) &&
+    !props.responseState(group.source.scope, request.key) &&
     !request.responseDisabled &&
     (request.method !== 'agentMessage/asyncQuestion' || group.snapshot.messagePermitted)
   )
@@ -189,7 +207,6 @@ async function answer(group: Group, key: string, value: Answer) {
   try {
     const result = await props.respond(scope, request, value, current)
     if (groups.get(groupKey) === group) {
-      group.acknowledged.add(key)
       // Only the backend's terminal confirmation can close immediately.
       // awaiting_confirmation/unknown are not success.
       if (result.state === 'confirmed') {
@@ -287,7 +304,6 @@ async function load(key: string, group: Group) {
         hide(id)
         group.windowErrors.delete(item.key)
         group.drafts.delete(item.key)
-        group.acknowledged.delete(item.key)
       }
     }
     if (!snapshot.needsAttention && !snapshot.pending.length) {
@@ -326,7 +342,6 @@ function add(source: RequestSource, automatic: boolean) {
     error: '',
     windowErrors: new Map(),
     drafts: new Map(),
-    acknowledged: new Set(),
     loading: false,
     refresh: true,
     urgent: true,
@@ -440,6 +455,7 @@ let observedLayout: HTMLElement | null = null
 let observedNavigation: HTMLElement | null = null
 let frame = 0
 let timer = 0
+let boundsPointer: number | null = null
 function updateBounds() {
   if (!stack.value) return
   const editor =
@@ -489,11 +505,20 @@ function updateBounds() {
     overlayStyle.value = next
 }
 function scheduleBounds() {
-  if (frame || !windows.value.length) return
+  if (frame || boundsPointer !== null || !windows.value.length) return
   frame = requestAnimationFrame(() => {
     frame = 0
-    updateBounds()
+    if (boundsPointer === null) updateBounds()
   })
+}
+function holdBounds(event: PointerEvent) {
+  if (event.isPrimary && event.button === 0) boundsPointer = event.pointerId
+}
+function releaseBounds(event: PointerEvent | FocusEvent) {
+  if (boundsPointer === null || (event instanceof PointerEvent && event.pointerId !== boundsPointer)) return
+  boundsPointer = null
+  // Reposition on the next frame, after the click that follows pointer-up.
+  scheduleBounds()
 }
 watch(
   [
@@ -518,7 +543,10 @@ onMounted(() => {
   observer = new ResizeObserver(scheduleBounds)
   observer.observe(document.documentElement)
   document.addEventListener('focusin', scheduleBounds)
+  document.addEventListener('pointerup', releaseBounds, true)
+  document.addEventListener('pointercancel', releaseBounds, true)
   document.addEventListener('visibilitychange', sync)
+  window.addEventListener('blur', releaseBounds)
   window.addEventListener('resize', scheduleBounds)
   // Transcript and dialog scrolling cannot move the fixed composer. Only
   // observe viewport scrolling and actual layout/size changes.
@@ -539,7 +567,10 @@ onBeforeUnmount(() => {
   clearInterval(timer)
   cancelAnimationFrame(frame)
   document.removeEventListener('focusin', scheduleBounds)
+  document.removeEventListener('pointerup', releaseBounds, true)
+  document.removeEventListener('pointercancel', releaseBounds, true)
   document.removeEventListener('visibilitychange', sync)
+  window.removeEventListener('blur', releaseBounds)
   window.removeEventListener('resize', scheduleBounds)
   window.removeEventListener('scroll', scheduleBounds)
   window.visualViewport?.removeEventListener('resize', scheduleBounds)
@@ -555,6 +586,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
     class="interaction-window-stack"
     :class="{ 'multiple-interactions': windows.length > 1 }"
     :style="overlayStyle"
+    @pointerdown.capture="holdBounds"
   >
     <InteractionPanel
       v-for="entry in windows"
@@ -575,9 +607,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
       "
       :subtitle="[entry.group.source.environment, entry.group.source.title].filter(Boolean).join(' · ')"
       :notification-title="
-        entry.request?.submitted || (entry.request && entry.group.acknowledged.has(entry.request.key))
-          ? '已提交，等待确认'
-          : entry.request?.title
+        entry.request?.submitted || entry.response ? '已提交，等待确认' : entry.request?.title
       "
       :notification-source="
         [entry.group.source.title, entry.group.source.environment].filter(Boolean).join(' · ')
@@ -589,7 +619,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
           ? '正在提交…'
           : (entry.request && entry.group.windowErrors.get(entry.request.key)) ||
             entry.group.error ||
-            (entry.request && entry.group.acknowledged.has(entry.request.key) ? '已提交，等待确认' : '')
+            (entry.response ? '已提交，等待确认' : '')
       "
       :disabled="submitting === entry.key"
       :close-label="closeLabel"
@@ -609,7 +639,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
           </p>
           <PendingCard
             :request="
-              entry.group.acknowledged.has(entry.request.key)
+              entry.response && submitting !== entry.key
                 ? { ...entry.request, submitted: true }
                 : entry.request
             "

@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { INTERACTION_REFRESH_MS, reusePendingRequests, sameRequestKeys } from '../interactionWindows'
+import {
+  INTERACTION_REFRESH_MS,
+  reuseInteractionSnapshot,
+  sameRequestKeys,
+  type RequestWindowSnapshot,
+} from '../interactionWindows'
 import InteractionPanel from '../InteractionPanel.vue'
 import PendingCard from '../PendingCard.vue'
+import { ApiError } from '../api'
 import type { Answer, Pending } from '../domain/session'
-import type { CommandRecord } from '../domain/operation'
+import type { CommandRecord, OperationState } from '../domain/operation'
 import type { SessionRef } from '../domain/scope'
-import type { InteractionSnapshot, WorkspaceReadPort } from '../adapters/ports'
 
 const props = defineProps<{
   scope: SessionRef
@@ -17,13 +22,8 @@ const props = defineProps<{
   complete: boolean
   connected: boolean
   busy: boolean
-  adapter: Pick<WorkspaceReadPort, 'readInteractions'>
-  inspect: (
-    scope: SessionRef,
-    records: InteractionSnapshot['operations'],
-    signal: AbortSignal,
-    current: () => boolean,
-  ) => Promise<boolean>
+  read: (scope: SessionRef, signal: AbortSignal, current: () => boolean) => Promise<RequestWindowSnapshot>
+  responseState: (scope: SessionRef, key: string) => OperationState | undefined
   respond: (
     scope: SessionRef,
     request: Pending,
@@ -31,19 +31,20 @@ const props = defineProps<{
     current: () => boolean,
   ) => Promise<CommandRecord>
 }>()
-const emit = defineEmits<{ close: [] }>()
-const view = shallowRef<InteractionSnapshot | null>(null)
+const emit = defineEmits<{ close: []; denied: [scope: SessionRef, error: ApiError] }>()
+const view = shallowRef<RequestWindowSnapshot | null>(null)
 const verifiedKeys = shallowRef<readonly string[] | null>(null)
 const error = ref('')
 const loading = ref(false)
 const blocked = ref(false)
 const answering = ref(false)
-const confirmed = ref(new Set<string>())
 let active = true
 let request: AbortController | undefined
 let timer: number | undefined
 let lastReadAt = 0
-const pending = computed(() => (view.value?.pending ?? []).filter((item) => !confirmed.value.has(item.key)))
+const pending = computed(() =>
+  (view.value?.pending ?? []).filter((item) => props.responseState(props.scope, item.key) !== 'confirmed'),
+)
 function current() {
   return active && props.connected && props.complete
 }
@@ -52,15 +53,18 @@ const canAnswer = computed(
     current() &&
     !!verifiedKeys.value &&
     sameRequestKeys(verifiedKeys.value, props.pendingKeys) &&
-    !!view.value?.attached &&
-    !!view.value.permitted &&
-    !view.value.pendingUncertain &&
+    !!view.value?.permitted &&
+    view.value.complete &&
     !blocked.value &&
     !props.busy &&
     !answering.value,
 )
 function allowed(item: Pending) {
-  return canAnswer.value && (item.method !== 'agentMessage/asyncQuestion' || !!view.value?.messagePermitted)
+  return (
+    canAnswer.value &&
+    !props.responseState(props.scope, item.key) &&
+    (item.method !== 'agentMessage/asyncQuestion' || !!view.value?.messagePermitted)
+  )
 }
 function schedule() {
   clearTimeout(timer)
@@ -82,21 +86,23 @@ async function load(urgent = false) {
   const valid = () =>
     current() && request === ctl && !signal.aborted && sameRequestKeys(startedKeys, props.pendingKeys)
   try {
-    const next = await props.adapter.readInteractions(props.scope, signal)
+    const next = await props.read(props.scope, signal, valid)
     if (!valid()) return
-    const unsettled = await props.inspect(props.scope, next.operations, signal, valid)
-    if (!valid()) return
-    view.value = { ...next, pending: reusePendingRequests(view.value?.pending ?? [], next.pending) }
+    view.value = reuseInteractionSnapshot(
+      view.value,
+      next.complete ? next : { ...next, pending: view.value?.pending ?? next.pending },
+    )
     verifiedKeys.value = startedKeys
-    blocked.value = unsettled
+    blocked.value = next.blocked
     error.value = ''
-    if (props.complete && !next.needsAttention && !next.pending.length) emit('close')
+    if (props.complete && next.complete && !next.needsAttention && !next.pending.length) emit('close')
   } catch (e) {
     if (active && request === ctl && !ctl.signal.aborted) {
       // Keep the last card and typed answers visible, but not actionable.
       verifiedKeys.value = null
       blocked.value = true
       error.value = (e as Error).message
+      if (e instanceof ApiError && [401, 403, 404].includes(e.status)) emit('denied', props.scope, e)
     }
   } finally {
     if (request === ctl) {
@@ -124,8 +130,7 @@ async function answer(key: string, value: Answer) {
       () => current() && sameRequestKeys(startedKeys, props.pendingKeys),
     )
     if (active && result.state === 'confirmed') {
-      confirmed.value.add(key)
-      if (props.pendingKeys.every((item) => confirmed.value.has(item))) {
+      if (props.pendingKeys.every((item) => props.responseState(props.scope, item) === 'confirmed')) {
         closed = true
         emit('close')
       }

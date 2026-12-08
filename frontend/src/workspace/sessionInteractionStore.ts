@@ -5,10 +5,12 @@ import type { PendingIndexSnapshot, PendingSummary, WorkspaceReadPort } from '..
 import { ApiError } from '../api'
 import type { EnvironmentSummary } from '../domain/environment'
 import type { EnvironmentScope, EnvironmentVersions, SessionRef } from '../domain/scope'
+import { interactionKey } from '../domain/scope'
 import type { Answer, Pending } from '../domain/session'
 import type { RequestScopeStatus, RequestSource, RequestWindowSnapshot } from '../interactionWindows'
 import type { useCommands } from './commandStore'
 import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
+import { createInteractionSnapshotReads } from './interactionSnapshotReads'
 
 export type PendingRow = PendingSummary & EnvironmentScope & { revision: number; complete: boolean }
 type PendingRead = {
@@ -143,12 +145,13 @@ export function useSessionInteractions(options: Options) {
     if (!interactionConnected(scope) || !writeReady() || !index?.complete) return 'waiting'
     return index.items.some(({ threadId }) => threadId === scope.threadId) ? 'ready' : 'done'
   }
-  async function readInteraction(
+  async function verifyInteraction(
     scope: SessionRef,
     signal: AbortSignal,
     current: () => boolean,
   ): Promise<RequestWindowSnapshot> {
     const view = await readInteractions(scope, signal)
+    if (!current()) throw new Error('待处理请求已变化，请重新核对。')
     const unsettled = await commands.inspectInteractions(scope, view.operations, signal, current)
     return {
       ...view,
@@ -163,12 +166,21 @@ export function useSessionInteractions(options: Options) {
     answer: Answer,
     current: () => boolean,
   ) {
-    const result = await commands.respond(scope, request, answer, current)
-    // A small, scoped pending-index read can confirm disappearance before
-    // the next full catalog/detail refresh. It still checks the local identity,
-    // epoch, completeness and the native revision in refreshChangedPending.
-    void refreshChangedPending(scope)
-    return result
+    const key = interactionKey(scope, request.key)
+    if (interactionStatus(scope) !== 'ready' || responses.has(key)) throw new Error('请先核对当前操作。')
+    const state = reactive<ResponseState>({ scope, request: request.key, state: 'submitting' })
+    responses.set(key, state)
+    try {
+      const result = await commands.respond(scope, request, answer, current, () => {
+        if (responses.get(key) === state) state.state = 'unknown'
+      })
+      if (responses.get(key) === state) state.state = result.state
+      void refreshChangedPending(scope)
+      return result
+    } catch (error) {
+      if (responses.get(key) === state && state.state === 'submitting') responses.delete(key)
+      throw error
+    }
   }
   function interactionDenied(scope: SessionRef, error: ApiError) {
     if (error.status === 401) expire()
@@ -181,6 +193,36 @@ export function useSessionInteractions(options: Options) {
   const pendingReads = new Map<string, { scope: EnvironmentScope; controller: AbortController }>()
   const pendingAuthorization = new Map<string, number>()
   let pendingGeneration = 0
+  type ResponseState = {
+    scope: SessionRef
+    request: string
+    state: Awaited<ReturnType<typeof commands.respond>>['state']
+  }
+  const responses = reactive(new Map<string, ResponseState>())
+  const responseState = (scope: SessionRef, key: string) => responses.get(interactionKey(scope, key))?.state
+  const snapshots = createInteractionSnapshotReads((scope) => {
+    if (interactionStatus(scope) !== 'ready') return null
+    const index = pending.value.find(({ target, epoch }) => target === scope.target && epoch === scope.epoch)
+    const row = index?.items.find(({ threadId }) => threadId === scope.threadId)
+    return row
+      ? JSON.stringify([
+          pendingGeneration,
+          pendingAuthorization.get(scope.target) ?? 0,
+          row.pendingKeys,
+          row.pendingUncertain,
+        ])
+      : null
+  }, verifyInteraction)
+  watch(pending, (indices) => {
+    for (const [key, { scope, request }] of responses) {
+      const index = indices.find(({ target, epoch }) => target === scope.target && epoch === scope.epoch)
+      if (
+        index?.complete &&
+        !index.items.some((item) => item.threadId === scope.threadId && item.pendingKeys.includes(request))
+      )
+        responses.delete(key)
+    }
+  })
 
   async function readIndex(scope: EnvironmentScope, signal: AbortSignal): Promise<PendingRead> {
     const context = {
@@ -256,6 +298,8 @@ export function useSessionInteractions(options: Options) {
     pendingAuthorization.set(target, (pendingAuthorization.get(target) ?? 0) + 1)
     pendingReads.get(target)?.controller.abort()
     pendingReads.delete(target)
+    snapshots.invalidate(target)
+    for (const [key, { scope }] of responses) if (scope.target === target) responses.delete(key)
   }
   function denyPendingTarget(target: string) {
     invalidatePendingTarget(target)
@@ -267,6 +311,8 @@ export function useSessionInteractions(options: Options) {
     pendingAuthorization.clear()
     for (const { controller } of pendingReads.values()) controller.abort()
     pendingReads.clear()
+    snapshots.invalidate()
+    responses.clear()
   }
   function applyPendingVersions(next: EnvironmentVersions, previous: EnvironmentVersions | null) {
     for (const [target, version] of Object.entries(previous ?? {}))
@@ -299,8 +345,9 @@ export function useSessionInteractions(options: Options) {
     closeInlineInteraction,
     interactionConnected,
     interactionStatus,
-    readInteraction,
+    readInteraction: snapshots.read,
     respondInteraction,
+    responseState,
     interactionDenied,
     refreshChangedPending,
     readIndex,

@@ -157,6 +157,26 @@ export async function runInteractionsSettings(context) {
   const remaining = page.locator('.interaction-window-stack .request-card')
   await remaining.getByText('东区独立问答').waitFor()
   assert.equal(await remaining.getByLabel('说明：其他操作或答案').inputValue(), '东区待处理草稿')
+  const editInteractionMode = async (automatic) => {
+    await page
+      .getByLabel('工作台工具', { exact: true })
+      .getByRole('button', { name: '系统设置', exact: true })
+      .click()
+    const settings = page.getByRole('dialog', { name: '系统设置', exact: true })
+    await settings.getByLabel('待处理交互', { exact: true }).selectOption(String(automatic))
+    await settings.getByRole('button', { name: '保存设置', exact: true }).click()
+    await settings.waitFor({ state: 'detached' })
+  }
+  await editInteractionMode(false)
+  const inline = page.getByRole('group', { name: '待处理交互', exact: true })
+  await inline.getByText('东区独立问答', { exact: true }).waitFor()
+  assert.equal(await remaining.getByLabel('说明：其他操作或答案').inputValue(), '东区待处理草稿')
+  await remaining.getByRole('button', { name: '提交答案', exact: true }).click()
+  await inline.getByText('东区独立问答', { exact: true }).waitFor({ state: 'detached' })
+  await remaining.waitFor({ state: 'detached' })
+  assert.equal(windowWrites.length, 2, 'The popup and inline panel share one response')
+  assert.equal(windowWrites.at(-1).target, 'east')
+  await editInteractionMode(true)
   controls.windowFixtures.east = []
   a.needsAttention = b.needsAttention = false
   a.pendingKeys = b.pendingKeys = []
@@ -165,7 +185,7 @@ export async function runInteractionsSettings(context) {
   versions.west.revision++
   publish()
   await remaining.waitFor({ state: 'detached' })
-  assert.equal(windowWrites.length, 1)
+  assert.equal(windowWrites.length, 2)
   controls.windowFixtures = null
   await status.getByRole('button', { name: /^模型与权限：.+/ }).click()
   const settings = page.getByRole('dialog', { name: '模型与权限设置', exact: true })

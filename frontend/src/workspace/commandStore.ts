@@ -254,7 +254,13 @@ export function useCommands(
     for (const result of [...operations, ...records]) resolve(scope, result)
     return operationBlocked([...operations, ...records], null) || journal.pendingFor(scope).length > 0
   }
-  async function respond(scope: SessionRef, displayed: Pending, answer: Answer, stillCurrent: () => boolean) {
+  async function respond(
+    scope: SessionRef,
+    displayed: Pending,
+    answer: Answer,
+    stillCurrent: () => boolean,
+    uncertain: () => void,
+  ) {
     if (!active || !writeReady() || busy.value || journal.exceedsLimit() || !stillCurrent())
       throw new Error('请先核对当前操作。')
     read?.abort()
@@ -289,6 +295,7 @@ export function useCommands(
         [400, 401, 403, 404, 405, 413, 422, 429].includes(e.status)
       )
         resolve(scope, { id, state: 'rejected' })
+      else if (active && id && journal.pendingFor(scope).some((item) => item.id === id)) uncertain()
       throw e
     } finally {
       if (active) {

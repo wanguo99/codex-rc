@@ -1,7 +1,6 @@
 import { createApp, h, ref } from 'vue'
 import InteractionDock from '../../src/InteractionDock.vue'
 import InteractionCenter from '../../src/workspace/InteractionCenter.vue'
-import type { InteractionSnapshot } from '../../src/adapters/ports'
 import type { Pending } from '../../src/domain/session'
 import type { SessionRef } from '../../src/domain/scope'
 import type { RequestSource, RequestWindowSnapshot } from '../../src/interactionWindows'
@@ -81,21 +80,18 @@ const short: Pending = {
   options: ['accept', 'decline'],
 }
 const inlineKeys = ['question', 'short']
-const inlineAdapter = {
-  async readInteractions(): Promise<InteractionSnapshot> {
-    count.reads++
-    return {
-      attached: true,
-      needsAttention: true,
-      pendingUncertain: false,
-      permitted: true,
-      messagePermitted: true,
-      pending: structuredClone([requests[2], short]),
-      operations: [],
-    }
-  },
+async function readInline(): Promise<RequestWindowSnapshot> {
+  count.reads++
+  return {
+    needsAttention: true,
+    complete: true,
+    blocked: false,
+    permitted: true,
+    messagePermitted: true,
+    pending: structuredClone([requests[2], short]),
+  }
 }
-const inspect = async () => false
+const responseState = () => undefined
 const respond = async () => {
   count.responses++
   throw new Error('Synthetic fixture must not submit responses')
@@ -133,8 +129,8 @@ createApp({
                 complete: statusValue.value === 'ready',
                 connected: statusValue.value === 'ready',
                 busy: false,
-                adapter: inlineAdapter,
-                inspect,
+                read: readInline,
+                responseState,
                 respond,
               })
             : h(InteractionDock, {
@@ -142,6 +138,7 @@ createApp({
                 status,
                 read,
                 respond,
+                responseState,
                 automatic: true,
                 busy: false,
                 hostClass: 'fixture-host',

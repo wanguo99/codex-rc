@@ -1257,6 +1257,7 @@ const {
   interactionStatus,
   readInteraction,
   respondInteraction,
+  responseState,
   interactionDenied,
   refreshChangedPending,
   readIndex,
@@ -2490,6 +2491,7 @@ onBeforeUnmount(() => {
       :status="interactionStatus"
       :read="readInteraction"
       :respond="respondInteraction"
+      :response-state="responseState"
       :automatic="dockInteractions"
       :busy="commandBusy"
       host-class="central-interaction-dock"
@@ -2506,11 +2508,12 @@ onBeforeUnmount(() => {
         :revision="versions?.[activeInteraction.target]?.revision ?? 0"
         :pending-keys="activeInteraction.pendingKeys"
         :complete="activeInteraction.complete"
-        :connected="interactionConnected(activeInteraction)"
+        :connected="interactionStatus(activeInteraction) === 'ready'"
         :busy="commandBusy"
-        :adapter="adapter"
-        :inspect="commands.inspectInteractions"
+        :read="readInteraction"
+        :response-state="responseState"
         :respond="respondInteraction"
+        @denied="interactionDenied"
         @close="closeInlineInteraction"
       />
     </Teleport>

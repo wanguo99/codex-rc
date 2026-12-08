@@ -1,6 +1,7 @@
 import { createApp, h, ref } from 'vue'
 import { CentralAdapter } from '../../src/adapters/central'
 import { type SessionRef } from '../../src/domain/scope'
+import type { OperationState } from '../../src/domain/operation'
 import InteractionDock from '../../src/InteractionDock.vue'
 import { useCommands } from '../../src/workspace/commandStore'
 import type { RequestSource } from '../../src/interactionWindows'
@@ -22,6 +23,7 @@ const writeReady = (signal?: AbortSignal) => auth.canWrite(identity, signal)
 bindMutationReadiness(writeReady)
 createApp({
   setup() {
+    const response = ref<OperationState>()
     const commands = useCommands(
       adapter,
       identity,
@@ -41,7 +43,18 @@ createApp({
           const blocked = await commands.inspectInteractions(ref, view.operations, signal, current)
           return { ...view, complete: !view.pendingUncertain, blocked }
         },
-        respond: commands.respond,
+        async respond(scope, request, answer, current) {
+          const result = await commands.respond(
+            scope,
+            request,
+            answer,
+            current,
+            () => (response.value = 'unknown'),
+          )
+          response.value = result.state
+          return result
+        },
+        responseState: () => response.value,
         automatic: true,
         busy: commands.busy.value,
         hostClass: 'fixture-host',
