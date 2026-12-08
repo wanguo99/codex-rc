@@ -396,3 +396,15 @@ systemd 用户单元放在新服务账号的 `~/.config/systemd/user/`，引向�
 7002 后端与静态前端均切换为 `19452eb0cf9f`。Chromium、Firefox 和 WebKit 专项覆盖连接、断开、详情、缺少凭据提示及窄屏布局。发布器独立通过 261 项后端、完整 Chromium 工作台、21 项分域和 5 个自动无障碍视图。已保存凭据重连使用隔离 SSH 夹具验证。
 
 发布前已核验生产配置和 SQLite v21 私有备份。回退点为 `state/release-checkpoints/pre-19452eb0cf9f`，上一后端与静态前端版本均为 `6f84d9f183ee`。切换只重启 RC。回环、LAN、FRP 各通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝及 20 项静态资源检查。
+
+## 76. P1 Linux 宿主接口（2026-12-08）
+
+7002 后端和静态前端均更新为 `1120ada22716`。发布器独立通过 263 项后端测试、21 项 Chromium 工作台分域、完整 Chromium 工作台和 5 个自动无障碍视图。原 Linux 配置和 v21 状态库继续使用，发布前核验配置与私有备份。回退点为 `state/release-checkpoints/pre-1120ada22716`，上一版本为 `19452eb0cf9f`。回环、LAN、FRP 各通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝和 20 项静态资源检查。切换仅重启 RC。[P1 开发与验证](os-platform-abstraction-plan.md#73-p1-linux-系统接口)
+
+## 77. 连接状态筛选紧凑布局（2026-12-08）
+
+7002 静态前端更新为 `c18e7a3f8166`，后端使用 `1120ada22716`。三个浏览器验证桌面和窄屏的按钮布局、点击区与状态筛选。发布器独立通过 21 项 Chromium 工作台分域、完整 Chromium 工作台和 5 个自动无障碍视图。回环、LAN、FRP 各通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝和 20 项静态资源检查。回退点为 `state/static-release-checkpoints/pre-c18e7a3f8166`，上一静态前端为 `1120ada22716`。RC、FRPC 和共享 Codex Daemon 持续运行。
+
+## 78. SSH 连接标题栏与添加图标（2026-12-08）
+
+7002 静态前端先切换至 `bc26ba02fdbf`，将刷新与添加放到标题同行，随后更新为只显示加号的 `bd3a55a44d3c`。后端使用 `1120ada22716`。两版均通过发布器独立工作台回归及回环、LAN、FRP 的 HTTPS 就绪、匿名 HTTP/WSS 拒绝和 20 项静态资源检查。当前回退点为 `state/static-release-checkpoints/pre-bd3a55a44d3c`，上一静态前端为 `bc26ba02fdbf`。两次均只切换静态资源，RC、FRPC 和共享 Codex Daemon 持续运行。

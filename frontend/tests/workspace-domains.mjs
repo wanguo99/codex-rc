@@ -115,6 +115,10 @@ test('connections: manager summary, search, state filters and narrow layout stay
     const rows = panel.locator('.environment-card:visible')
     const search = panel.getByLabel('搜索连接', { exact: true })
     await all.getByText('2', { exact: true }).waitFor()
+    assert.equal(
+      await panel.getByText('填写目标 SSH 登录信息，验证通过后自动添加。', { exact: true }).count(),
+      0,
+    )
     assert.equal(await rows.count(), 2)
     await online.click()
     assert.equal(await rows.count(), 2)
@@ -126,7 +130,9 @@ test('connections: manager summary, search, state filters and narrow layout stay
     await search.fill('')
     controls.setTargetConnection('west', 'failed')
     const refresh = panel.getByRole('button', { name: '刷新连接列表' })
+    const refreshedPolicy = page.waitForResponse((response) => response.url().endsWith('/enrollment-policy'))
     await refresh.click()
+    assert.ok((await refreshedPolicy).ok())
     await failed.getByText('1', { exact: true }).waitFor()
     assert.equal(await rows.count(), 1)
     await failed.click()
@@ -144,6 +150,37 @@ test('connections: manager summary, search, state filters and narrow layout stay
     ])
     for (const width of [1280, 390, 320]) {
       await page.setViewportSize({ width, height: 800 })
+      const header = panel.locator('.enrollment-header')
+      const titleRect = await header.getByRole('heading', { name: 'SSH 连接', exact: true }).boundingBox()
+      const refreshRect = await header.getByRole('button', { name: '刷新连接列表' }).boundingBox()
+      const add = header.getByRole('button', { name: '添加连接', exact: true })
+      assert.equal((await add.textContent()).trim(), '＋')
+      const addRect = await add.boundingBox()
+      assert.ok(titleRect && refreshRect && addRect)
+      assert.ok(
+        titleRect.x + titleRect.width <= refreshRect.x && refreshRect.x + refreshRect.width <= addRect.x,
+      )
+      if (width <= 600) assert.ok(addRect.width >= 44 && addRect.height >= 44)
+      for (const action of [refreshRect, addRect]) {
+        assert.ok(Math.abs(titleRect.y + titleRect.height / 2 - action.y - action.height / 2) <= 1)
+      }
+      const tiles = await panel.locator('.device-summary-tile').evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const { y, height } = button.getBoundingClientRect()
+          const label = button.querySelector('.device-summary-label').getBoundingClientRect()
+          const count = button.querySelector('.device-summary-count').getBoundingClientRect()
+          return {
+            y,
+            height,
+            inline:
+              label.right <= count.left &&
+              Math.abs(label.y + label.height / 2 - count.y - count.height / 2) <= 1,
+          }
+        }),
+      )
+      assert.equal(new Set(tiles.map((tile) => tile.y)).size, width <= 760 ? 2 : 1)
+      assert.ok(tiles.every((tile) => tile.inline && tile.height <= 44))
+      if (width <= 760) assert.ok(tiles.every((tile) => tile.height >= 44))
       assert.ok(
         await panel.evaluate((el) => {
           const body = el.querySelector('.workspace-panel-body')

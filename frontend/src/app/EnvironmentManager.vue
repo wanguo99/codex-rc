@@ -59,14 +59,19 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
 <template>
   <div id="workspace-connections" class="environment-manager">
     <EnvironmentEnrollment @changed="emit('changed')" @fail="emit('fail', $event)">
-      <template #actions>
+      <template #actions="{ refreshEnrollment, busy }">
         <button
           type="button"
           class="outline environment-refresh"
-          :disabled="loading || locked"
+          :disabled="loading || locked || busy"
           aria-label="刷新连接列表"
           title="刷新连接列表"
-          @click="emit('refresh')"
+          @click="
+            () => {
+              emit('refresh')
+              void refreshEnrollment()
+            }
+          "
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7" stroke-linecap="round" stroke-linejoin="round" />
@@ -112,7 +117,7 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
           <path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6" stroke-linecap="round" /></svg
       ></span>
       <strong>还没有 SSH 连接</strong>
-      <p class="muted small">点击上方「添加连接」，通过 SSH 验证后即可管理设备上的 Codex 会话。</p>
+      <p class="muted small">点击上方的加号，通过 SSH 验证后即可管理设备上的 Codex 会话。</p>
     </div>
     <p v-else-if="!loading && !filtered.length" class="environment-empty muted">没有符合条件的连接。</p>
     <div class="environment-list">
@@ -178,7 +183,6 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 36px;
 }
 .environment-refresh svg,
 .device-search svg {
@@ -189,14 +193,17 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
 .device-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 9px;
+  gap: 6px;
 }
 .device-summary-tile {
-  display: grid;
-  gap: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
   min-width: 0;
   text-align: left;
-  padding: 12px 14px;
+  padding: 5px 10px;
   border: 1px solid var(--border);
   border-radius: 9px;
   background: var(--surface-soft);
@@ -211,13 +218,14 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
 .device-summary-label {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   color: var(--muted);
   font-size: 12px;
 }
 .device-summary-count {
+  flex: none;
   color: var(--text);
-  font-size: 23px;
+  font-size: 17px;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
@@ -385,14 +393,10 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
   }
   .device-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
   }
   .device-summary-tile {
-    padding: 9px 11px;
-    gap: 4px;
-  }
-  .device-summary-count {
-    font-size: 20px;
+    min-height: 44px;
+    padding-inline: 8px;
   }
   .environment-list-head {
     flex-wrap: wrap;

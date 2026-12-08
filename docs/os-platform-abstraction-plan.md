@@ -251,3 +251,17 @@ Linux 入口复用宿主模块的私有文件读写、目录锁、默认目录�
 启动、只读检查、监控和备份维护支持 `--data-dir`。兼容测试使用两个合成状态目录交叉配置环境变量、TOML 和显式参数。旧式 Linux 目录锁与新入口在目录别名上互斥，运行中的状态库仍可通过原命令创建并验证 v21 快照。 [配置回归](../tests/test_config_file.py) · [备份与目录锁回归](../tests/test_central_operations.py)
 
 最初候选 `c32552d` 在 `platform/p1` 通过 262 项 Linux 后端测试。同账号 SSH 故障恢复后，合入 `main` 的候选通过 263 项 Linux 后端测试、21 项 Chromium 工作台分域、前端类型检查与生产构建、v2 API 兼容性、Ruff 和差异检查。回归覆盖已保存凭据快捷重连、启动与备份配置兼容、目录别名互斥和端口冲突。
+
+7002 的独立发布通过 263 项后端测试及生产入口复验，后端和静态前端为 `1120ada22716`。P1 上线完成，继续 P2 的 Windows 前台宿主。[部署记录与回退点](usr-local-deployment-handoff.md#76-p1-linux-宿主接口2026-12-08)
+
+### 7.4 P2 前台宿主开发与验收
+
+P2 候选保留在 `verify/platform-p2`，7002 使用已验收的 Linux P1 后端。Linux 单文件候选 `ab4c604ee83f` 在隔离普通账号目录完成交互式首启、受信 HTTPS、包内前端资源、匿名拒绝、首次强制改密和同一状态目录重启。
+
+Windows Server 2025 的候选 `77f2fd07266d` 通过普通用户的 NTFS、SQLite 事务文件、实例锁、监听和首启中断恢复。两个独立普通账户的夹具验证 8 个私有文件的读取、写入、删除和替换均被系统拒绝。完整 Windows 单文件以普通账号复用隔离状态启动，通过 HTTPS 就绪、包内资源、登录和强制改密验收。此前的失败定位为打包遗漏 `win32timezone` 与测试程序强制退出后文件释放滞后，修复后复验通过。Windows 11 原生双击首启及与授权远端夹具的联合验证仍待验收。[Windows Server 原生验收](https://github.com/wanguo99/codex-rc/actions/runs/48084726397/job/147542312169)
+
+最终候选 `911c515d28ab` 通过 Linux 与 Windows Server 2025 原生构建，原有探针的 Vue、HTTPS/WSS、SQLite 和两个 SSH 通道用例均通过，探针内读取的前端摘要一致。Windows 完整包的普通账户验收也在同一轮复跑通过。修复为 Windows 构建统一纳入动态依赖，并让 SSH 使用已明示的认证方式。生产发布与进入 P3 均等待 Windows 11 实机和授权远端验收。[双平台流水线](https://github.com/wanguo99/codex-rc/actions/runs/48089755653)
+
+2026-12-09 的候选 `38af62350821` 在 Windows Server 2025 的普通账户下，从交互控制台无参数启动完整单文件并初始化全新隔离状态。夹具验证一次性密码、受信 HTTPS、内置前端、强制改密、绑定设备的 WSS 及错误设备拒绝，并确认同一目录和端口重启后可以用修改后的密码登录。Linux 全量回归执行 272 项，另外 8 项 Windows 专用用例在原生宿主执行。合成授权回归覆盖登记、手动连接、快捷重连和自动恢复。目标归属无法核验或设备地址成为本机地址时，拨号次数为零。双平台原生探针通过，包内前端摘要一致。[Windows 成品和私有状态验收](https://github.com/wanguo99/codex-rc/actions/runs/48166881803/job/147834281201) · [双平台流水线](https://github.com/wanguo99/codex-rc/actions/runs/48166881803)
+
+Windows 11 x64 实机验收使用同一次构建的 `central-windows-2025` 产物，并核对产物内 `evidence.json` 的 SHA-256。测试在独立普通账户或虚拟机完成双击首启和改密，再用已核验公钥的远端合成 SSH/App Server 夹具完成目录和 WSS 联合验证。验收记录包含宿主系统构建号、候选提交、包摘要和通过结果。现网账号、生产库和真实 Codex 会话不参与该验收。
