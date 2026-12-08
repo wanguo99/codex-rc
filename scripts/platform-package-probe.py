@@ -114,10 +114,15 @@ async def check_ssh():
     async with AsyncExitStack() as stack:
         native = await stack.enter_async_context(serve(native_fixture, LOOPBACK, 0))
         native_port = native.sockets[0].getsockname()[1]
+        fixture_connections = set()
 
         class FixtureSSH(asyncssh.SSHServer):
             def connection_made(self, connection):
                 self.connection = connection
+                fixture_connections.add(connection)
+
+            def connection_lost(self, exc):
+                fixture_connections.discard(self.connection)
 
             def begin_auth(self, username):
                 return True
@@ -164,6 +169,15 @@ async def check_ssh():
                 encoding=None,
             )
         )
+
+        def close_fixture_connections():
+            # asyncio's server waits for accepted sockets when closing. The
+            # fixture owns these peers and can tear them down after assertions.
+            ssh.close()
+            for connection in tuple(fixture_connections):
+                connection.abort()
+
+        stack.callback(close_fixture_connections)
         public_key = key.export_public_key().decode()
         for binding in (
             ApprovedSSHBinding(LOOPBACK, ssh.get_port(), FIXTURE_USER, FIXTURE_SOCKET, public_key),
