@@ -62,7 +62,15 @@ jobs:
         shell: pwsh
         run: |
           $env:PYTHONPATH = "backend"
-          python -m unittest discover -s tests -p test_windows_platform.py -v
+          $PSNativeCommandUseErrorActionPreference = $false
+          $result = python -m unittest discover -s tests -p test_windows_platform.py -v 2>&1
+          $code = $LASTEXITCODE
+          $result | Write-Output
+          if ($code -ne 0) {
+            $summary = ($result -join "`n").Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+            Write-Output "::error::$summary"
+          }
+          exit $code
       - run: python scripts/build-platform-probe.py "${{ runner.temp }}/platform-probe"
       - if: runner.os == 'Linux'
         name: Verify noexec extraction behavior

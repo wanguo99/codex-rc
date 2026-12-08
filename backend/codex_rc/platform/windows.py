@@ -3,7 +3,7 @@
 import msvcrt
 import os
 import socket
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 from pathlib import Path
 
 import ntsecuritycon
@@ -37,7 +37,7 @@ def default_state_directory() -> Path:
 
 
 def _service_sid() -> str:
-    with win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_QUERY) as token:
+    with closing(win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_QUERY)) as token:
         sid, _ = win32security.GetTokenInformation(token, win32security.TokenUser)
     return win32security.ConvertSidToStringSid(sid)
 
@@ -76,7 +76,7 @@ def _open_handle(path, access=win32con.READ_CONTROL, *, creation=win32con.OPEN_E
         if exc.winerror in (winerror.ERROR_FILE_EXISTS, winerror.ERROR_ALREADY_EXISTS):
             raise FileExistsError(str(path)) from exc
         raise OSError(f"Cannot open Central state object ({exc.winerror}).") from exc
-    with handle:
+    with closing(handle):
         yield handle
 
 
@@ -178,7 +178,7 @@ def _private_stream(path: Path, *, create: bool):
             False,
             win32con.DUPLICATE_SAME_ACCESS,
         )
-        with duplicate:
+        with closing(duplicate):
             fd = msvcrt.open_osfhandle(int(duplicate), os.O_BINARY | (os.O_WRONLY if create else os.O_RDONLY))
             duplicate.Detach()  # CRT owns the duplicate from this point.
         with os.fdopen(fd, "wb" if create else "rb") as stream:
