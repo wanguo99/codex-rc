@@ -16,7 +16,7 @@ export interface Appearance {
 }
 export const STATUS_FIELDS: StatusField[] = ['model', 'git', 'context', 'quota', 'connection']
 export const LIST_WIDTH = { min: 240, max: 480, default: 348 }
-export const CHAT_MARGIN = { min: 8, max: 96, default: 24 }
+export const CHAT_MARGIN = { min: 8, max: 240, default: 24 }
 const KEY = 'codex-rc.appearance.v1'
 const LAYOUT_VERSION = 2
 const PALETTE_VERSION = 2

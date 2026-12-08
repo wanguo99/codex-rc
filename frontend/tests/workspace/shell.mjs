@@ -173,7 +173,8 @@ export async function runShell(context) {
   assert.ok(panelBounds.x > railBounds.x + railBounds.width && panelBounds.width > 750)
   await appearance.getByLabel('主题', { exact: true }).selectOption('dark')
   assert.equal(await margin.inputValue(), '24')
-  await margin.fill('48')
+  assert.equal(await margin.getAttribute('max'), '240')
+  await margin.fill('240')
   await appearance.getByLabel('默认阅读模式', { exact: true }).selectOption('summary')
   await appearance.getByLabel('待处理交互', { exact: true }).selectOption('false')
   await saveAppearance()
@@ -182,15 +183,23 @@ export async function runShell(context) {
   await page.locator('.thread-row').filter({ hasText: '项目 B' }).click()
   const transcript = page.locator('.chat .transcript')
   await transcript.waitFor()
+  await page.setViewportSize({ width: 1600, height: 800 })
   for (const region of [transcript, page.locator('.chat .chat-header'), page.locator('.chat .composer')]) {
     assert.deepEqual(
       await region.evaluate((node) => {
         const style = getComputedStyle(node)
         return [style.paddingLeft, style.paddingRight]
       }),
-      ['48px', '48px'],
+      ['240px', '240px'],
     )
   }
+  await page.setViewportSize({ width: 800, height: 800 })
+  const narrowComposer = await page.locator('.chat .composer').evaluate((node) => {
+    const style = getComputedStyle(node)
+    return node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+  })
+  assert.ok(narrowComposer >= 263)
+  await page.setViewportSize({ width: 1280, height: 800 })
   assert.equal(await listWidth(), 420)
   assert.ok(
     await page.evaluate(() =>
@@ -198,7 +207,7 @@ export async function runShell(context) {
         .filter((key) => key.startsWith('codex-rc.workspace.appearance.v1:'))
         .some((key) => {
           const value = JSON.parse(localStorage.getItem(key))
-          return value.width === 420 && value.chatMargin === 48
+          return value.width === 420 && value.chatMargin === 240
         }),
     ),
   )
@@ -206,7 +215,7 @@ export async function runShell(context) {
   await inlineRequest.getByText('合成审批', { exact: true }).waitFor()
   assert.equal(interactionWrites.length, 0)
   await editAppearance()
-  assert.equal(await margin.inputValue(), '48')
+  assert.equal(await margin.inputValue(), '240')
   await appearance.getByLabel('待处理交互', { exact: true }).selectOption('true')
   await saveAppearance()
   await inlineRequest.waitFor({ state: 'detached' })

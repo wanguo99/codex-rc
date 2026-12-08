@@ -813,6 +813,15 @@ test('lifecycle: historical preview never resumes until an explicit click', asyn
     await page.getByRole('heading', { name: '历史项目', exact: true }).waitFor()
     const resume = page.getByRole('button', { name: '恢复会话', exact: true })
     await resume.waitFor()
+    const centered = () =>
+      resume.evaluate((button) => {
+        const box = button.getBoundingClientRect()
+        const chat = button.closest('.chat').getBoundingClientRect()
+        return Math.abs(box.x + box.width / 2 - chat.x - chat.width / 2) < 1
+      })
+    assert.ok(await centered())
+    await page.setViewportSize({ width: 390, height: 844 })
+    assert.ok(await centered())
     assert.equal(lifecycleWrites.length, 0)
     await resume.click()
     await resume.waitFor({ state: 'detached' })

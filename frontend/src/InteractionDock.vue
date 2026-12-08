@@ -459,8 +459,10 @@ let timer = 0
 let boundsPointer: number | null = null
 function updateBounds() {
   if (!stack.value) return
-  const editor =
-    observedEditor?.isConnected && observedEditor.getClientRects().length
+  const lifecycle = stack.value.closest('.workspace')?.querySelector<HTMLElement>('.chat .reader-lifecycle')
+  const editor = lifecycle?.getClientRects().length
+    ? lifecycle
+    : observedEditor?.isConnected && observedEditor.getClientRects().length
       ? observedEditor
       : ([
           ...document.querySelectorAll<HTMLElement>(

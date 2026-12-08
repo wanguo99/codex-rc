@@ -30,7 +30,7 @@
 
 ## 空闲订阅与共享会话保护
 
-目标版本 [thread processor](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/app-server/src/request_processors/thread_processor.rs) 和 [thread lifecycle](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/app-server/src/request_processors/thread_lifecycle.rs) 实现表明，取消最后订阅后，空闲线程可能被上游延时卸载；脱离订阅也不再持续接收该会话交互事件。为保持用户的原终端与远程待交互提醒，RC 只订阅已发现且授权的已加载会话，不自动恢复未加载历史，也不主动 `thread/unsubscribe` 已加载会话。使用有界实时缓存及浏览器按需分页减少资源占用。此为明确保守决策，不声称实际卸载专项已经通过。
+目标版本 [thread processor](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/app-server/src/request_processors/thread_processor.rs) 和 [thread lifecycle](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/app-server/src/request_processors/thread_lifecycle.rs) 实现表明，取消最后订阅后，空闲线程可能被上游延时卸载；脱离订阅也不再持续接收该会话交互事件。为保持用户的原终端与远程待交互提醒，RC 只订阅已发现且授权的已加载会话，不自动恢复未加载历史，也不主动 `thread/unsubscribe` 已加载会话。使用有界实时缓存及浏览器按需分页减少资源占用。Codex 0.173.0 的生成协议可列出已加载会话，但不提供目标会话的其他订阅者清单或仅在无占用时关闭的原子操作。从网页恢复会话不能证明终端尚未接入，因此暂不开放将共享会话从活跃状态切换为非活跃的关闭操作。
 
 ## 参考功能扩展候选 rc.4 增量复核
 

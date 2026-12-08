@@ -120,10 +120,12 @@
 }
 @media (min-width: 761px) {
   .workspace .chat {
-    --chat-inline-gutter: min(var(--chat-page-margin), 12%);
+    --chat-inline-gutter: min(var(--chat-page-margin), max(0px, calc((100% - 264px) / 2)));
     --transcript-inline-start: var(--chat-inline-gutter);
   }
-  .workspace .chat :is(.chat-header, .message-search, .composer, .cold-composer, .status-strip) {
+  .workspace
+    .chat
+    :is(.chat-header, .message-search, .composer, .cold-composer, .status-strip, .reader-lifecycle) {
     padding-inline: var(--chat-inline-gutter);
   }
 }

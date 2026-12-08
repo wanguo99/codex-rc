@@ -2492,6 +2492,7 @@ onBeforeUnmount(() => {
           railOpen,
           appearance.width,
           appearance.chatMargin,
+          !!sessionEntry,
         ].join(':')
       "
       :status="interactionStatus"
@@ -2611,6 +2612,16 @@ onBeforeUnmount(() => {
   padding: 4px 8px;
   font-size: 12px;
   white-space: nowrap;
+}
+.reader-lifecycle {
+  display: grid;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.reader-lifecycle > button {
+  justify-self: center;
+  min-block-size: 36px;
+  padding-inline: 16px;
 }
 .reader-inline-interaction {
   max-height: 33%;
