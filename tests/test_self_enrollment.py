@@ -108,9 +108,11 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             self.root = self.root / "state"
             host.ensure_private_directory(self.root)
         self.origin = "https://localhost:6202"
-        key = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
-        second = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
-        self.windows_key = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
+        key = canonical_host_key(asyncssh.generate_private_key("ssh-ed25519").export_public_key())
+        second = canonical_host_key(asyncssh.generate_private_key("ssh-ed25519").export_public_key())
+        self.windows_key = canonical_host_key(
+            asyncssh.generate_private_key("ssh-ed25519").export_public_key()
+        )
         self.windows_pins = {("192.0.2.40", 22): self.windows_key, ("192.0.2.41", 22): self.windows_key}
         self.pins = {("192.0.2.10", 22): key, ("192.0.2.11", 2222): second}
         self.app = create_central_app(
@@ -316,11 +318,14 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.wires), 2)
 
     async def test_remote_directory_is_preserved_and_reauthorized_at_creation(self):
-        guard = self.runtime.registry.remote_guard
-        if guard is not None:
-            # The peers use documentation addresses and synthetic SSH host keys.
-            guard.local_addresses = lambda: frozenset({"127.0.0.1"})
-            guard.local_public_key = lambda: None
+        # The peers use documentation addresses and synthetic SSH host keys.
+        # Exercise the same remote guard on both native CI hosts.
+        guard = self.runtime.registry.remote_guard or RemoteOnlySSHHosts(
+            self.pins, self.windows_pins, local_addresses=lambda: frozenset(), local_public_key=lambda: None
+        )
+        guard.local_addresses = lambda: frozenset({"127.0.0.1"})
+        guard.local_public_key = lambda: None
+        self.runtime.registry.remote_guard = guard
         linux = self.body()
         windows = self.body("192.0.2.40", user="fixture")
         windows["windowsUser"] = windows.pop("linuxUser")
