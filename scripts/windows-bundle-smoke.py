@@ -47,10 +47,13 @@ def native_console():
     win32console.FreeConsole()
     win32console.AllocConsole()
     try:
-        with closing(win32console.CreateConsoleScreenBuffer()) as screen:
+        screen = win32console.CreateConsoleScreenBuffer()
+        try:
             screen.SetConsoleActiveScreenBuffer()
             with open("CONIN$", "rb") as keyboard, open("CONOUT$", "wb") as display:
                 yield screen, keyboard, display
+        finally:
+            screen.Close()
     finally:
         win32console.FreeConsole()
 
