@@ -399,8 +399,8 @@ Central 统一预览通过独立加载的管理面板承载运行环境、可信
 更新于 2026-12-08。
 
 - 当前部署在 `7002` 使用单一 Central HTTPS 入口及 `/usr/local/codex-rc` 统一目录，Central 数据库为 v21。所有者要求保留原授权，本机及远端 Linux/Windows 全部通过 SSH 接入，已移除本机 Unix Socket 直连。独立 `7003` 已退役；当前源码已直接移除独立 Local/combined，不新增兼容层，旧版本仅从 Git 历史回退。
-- 7002 当前后端与静态前端构建为 `6753214cf871`，保留工作台限流修复。回环、LAN、FRP 的 HTTPS readiness 和匿名 API/WSS 拒绝已复核。[线上部署交接](usr-local-deployment-handoff.md)
-- 模块解耦 R0 至 R6b 已交付。所有者已确认 Linux SSH 异常解决，R3b 发布后的回环 SSH 协议握手复核通过。R6b 共用原生与本地会话事实。下一接手点为 R6c。[模块解耦方案与阶段记录](module-decoupling-development-plan.md#5-当前交接)
+- 7002 当前后端与静态前端构建为 `2e44f31c5d1f`，保留工作台限流修复。回环、LAN、FRP 的 HTTPS readiness 和匿名 API/WSS 拒绝已复核。[线上部署交接](usr-local-deployment-handoff.md)
+- 模块解耦 R0 至 R6c 已交付。所有者已确认 Linux SSH 异常解决，R3b 发布后的回环 SSH 协议握手复核通过。R6c 按当前 Socket 和各自的快照序号接受原生事件。下一接手点为 R7a。[模块解耦方案与阶段记录](module-decoupling-development-plan.md#5-当前交接)
 - 主题候选 `0c26443` 通过三引擎网页集成。已建立的标签页刷新时按当前主题绘制首屏，移动端实际顶栏和底栏统一配色，账号入口只显示在会话列表右上角。部署账号已同步远端 `9c94cb8629c0`，完成独立构建、三引擎针对性回归及 7002 静态发布，后端未重启。2026-12-08 所有者确认 iPhone Safari 与主屏幕 Web App 的主题真机验收通过。[主题专项](theme-browser-compatibility-plan.md#45-theme-4-集成记录与接手点)
 - 工作台已上线标签浮窗、会话列表底部「全部会话 / 活跃会话 / 目录列表」、运行提示对齐和聊天页刷新恢复。刷新用登录身份、设备、工作区、运行环境和连接代次重新校验会话。手机手动返回列表后，刷新保留列表。三浏览器回归覆盖历史分页、归档会话和不同目标的同 ID 会话。
 - Central 区分远端已加载与网页当前连接已订阅。设备绑定工作台自动订阅已核验的已加载会话；普通账号此前已在获授权的 SSH 环境实机确认显式接入及模型权限设置，保留手动重试。历史会话沿用独立恢复入口。

@@ -300,3 +300,7 @@ systemd 用户单元放在新服务账号的 `~/.config/systemd/user/`，引向�
 ## 54. R6b 原生与本地会话事实（2026-12-08）
 
 7002 后端与静态前端构建为 `6753214cf871`。发布器独立复跑 255 项后端、19 项工作台分域、完整 Chromium 工作台及 5 个自动无障碍视图。配置、SQLite v21 私有备份和回退点 `state/release-checkpoints/pre-6753214cf871` 已核对。回环、LAN、FRP 三入口 HTTPS 就绪、匿名 HTTP/WSS 拒绝及各 20 项静态资源通过。保留 76 项当前及 749 项历史指纹。切换仅重启 RC，专属 FRPC 和共享 Codex Daemon 保持运行。下一接手点为 R6c。
+
+## 55. R6c 原生事件与附接快照（2026-12-08）
+
+7002 后端与静态前端构建为 `2e44f31c5d1f`。发布器独立复跑 258 项后端、19 项工作台分域、完整 Chromium 工作台及 5 个自动无障碍视图。配置、SQLite v21 私有备份和回退点 `state/release-checkpoints/pre-2e44f31c5d1f` 已核对。回环、LAN、FRP 三入口 HTTPS 就绪、匿名 HTTP/WSS 拒绝及各 20 项静态资源通过。切换仅重启 RC，专属 FRPC 和共享 Codex Daemon 保持运行。会话事件、答复与删除测试使用合成夹具。下一接手点为 R7a。
