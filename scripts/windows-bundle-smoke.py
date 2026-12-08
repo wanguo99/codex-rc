@@ -52,14 +52,16 @@ def verify(executable, root):
     tls = ssl.create_default_context(cafile=str(state / "tls.crt"))
     env = {key: value for key, value in os.environ.items() if not key.startswith("CODEX_RC_")}
     env.update(TEMP=str(root), TMP=str(root))
-    proc = subprocess.Popen(
-        [executable, "-c", profile, "--data-dir", state],
-        cwd=root,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    diagnostic = root / "fixture-runtime.log"
+    with diagnostic.open("wb") as log:
+        proc = subprocess.Popen(
+            [executable, "-c", profile, "--data-dir", state],
+            cwd=root,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        )
     try:
         with httpx.Client(base_url=url, verify=tls, headers={"Origin": url}, trust_env=False) as client:
             await_readiness(proc, client)
@@ -82,6 +84,12 @@ def verify(executable, root):
                 },
             )
             assert change.is_success and client.get("/api/v2/targets").is_success
+    except (RuntimeError, AssertionError, httpx.HTTPError):
+        lines = diagnostic.read_text(encoding="utf-8", errors="replace").splitlines()
+        for line in lines[-12:]:
+            if "password" not in line.lower():
+                print(line, flush=True)
+        raise
     finally:
         if proc.poll() is None:
             subprocess.run(
