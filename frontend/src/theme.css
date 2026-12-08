@@ -96,9 +96,6 @@
   .workspace {
     grid-template-columns: minmax(0, 1fr);
   }
-  .workspace:not(.mobile-chat) .rail {
-    display: none;
-  }
   .quick-key {
     min-width: 36px;
     min-height: 36px;
@@ -863,12 +860,9 @@
   }
 }
 
-/* Responsive, expandable navigation; the conversation and list remain usable. */
+/* The drawer overlays the workspace without shifting the list or transcript. */
 .workspace {
   --rail-width: 64px;
-}
-.workspace.rail-expanded {
-  --rail-width: 180px;
 }
 @media (min-width: 761px) {
   .workspace {
@@ -879,15 +873,30 @@
       )
       minmax(0, 1fr);
   }
+  .workspace > .sessions {
+    grid-column: 2;
+  }
+  .workspace > .chat {
+    grid-column: 3;
+  }
 }
-.mobile-rail-trigger {
-  display: none;
+.workspace > .rail-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 28;
+  background: var(--backdrop);
 }
-.rail-scrim {
-  display: none;
+.workspace > .rail.rail-drawer {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 29;
+  width: min(244px, calc(var(--drawer-viewport-width, 100%) * 0.83));
+  padding-top: max(12px, env(safe-area-inset-top));
+  padding-left: max(10px, env(safe-area-inset-left));
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+  box-shadow: 12px 0 32px #0003;
 }
-/* One compact list header on both desktop and mobile. The account avatar
-   carries connection status; mobile navigation stays on the opposite edge. */
 .list-header {
   flex: none;
   gap: 6px;
@@ -951,20 +960,6 @@
   overflow-wrap: anywhere;
 }
 @media (max-width: 760px) {
-  .mobile-rail-trigger {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 44px;
-    height: 44px;
-    padding: 6px;
-  }
-  .mobile-rail-trigger svg,
-  .list-search-toggle svg,
-  .list-create-toggle svg {
-    width: 20px;
-    height: 20px;
-  }
   .list-header {
     padding: 7px var(--session-control-gutter) 6px;
   }
@@ -976,23 +971,6 @@
   }
   .sessions .scan-notice.failed {
     margin: 0 var(--session-control-gutter) 5px;
-  }
-  .workspace.rail-open-mobile .rail-scrim {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 28;
-    background: var(--backdrop);
-  }
-  .workspace.rail-open-mobile .rail.rail-drawer {
-    display: flex;
-    position: fixed;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    z-index: 29;
-    width: min(230px, 83vw);
-    box-shadow: 12px 0 32px #0003;
   }
 }
 

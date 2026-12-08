@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch, type CSSProperties } from 'vue'
 import type { WorkspaceAdapter, PendingIndexSnapshot } from '../adapters/ports'
 import {
   mergeActiveCatalog,
@@ -121,7 +121,11 @@ const emit = defineEmits<{
   closeConnections: []
 }>()
 defineSlots<{
-  account(props: { connectionState: DeviceConnectionState }): unknown
+  account(props: {
+    connectionState: DeviceConnectionState
+    navigation?: { id: string; expanded: boolean }
+    openNavigation?: () => void
+  }): unknown
   connections(props: { mobile: boolean }): unknown
 }>()
 const {
@@ -150,7 +154,7 @@ function restoreRailFocus() {
 function restoreAccountFocus() {
   void nextTick(() => {
     if (mobile.value && mobileChat.value) chatHeader.value?.focusBack()
-    else listHeader.value?.focusAccount()
+    else listHeader.value?.focusRail()
   })
 }
 function closeSettings(restoreFocus = true) {
@@ -166,7 +170,9 @@ function saveWorkspaceAppearance(value: Appearance) {
 const narrow = window.matchMedia('(max-width: 760px)')
 const mobile = ref(narrow.matches)
 const mobileChat = ref(false)
-const mobileRailOpen = ref(false)
+const railOpen = ref(false)
+const railId = useId()
+const railViewportStyle = ref<CSSProperties>()
 const chatHeader = ref<InstanceType<typeof WorkspaceChatHeader> | null>(null)
 const listHeader = ref<InstanceType<typeof WorkspaceListHeader> | null>(null)
 const listActions = ref<InstanceType<typeof WorkspaceListActions> | null>(null)
@@ -196,27 +202,36 @@ const viewportFrame = createFrameScheduler(() => {
     viewport.visual && (mobile.value || viewport.height < window.innerHeight - 1 || viewport.top > 1)
   if (fit) fitViewport(Math.round(viewport.height), Math.max(0, Math.round(viewport.top)))
   else fitViewport()
+  if (railOpen.value) {
+    const visual = viewportBounds()
+    railViewportStyle.value =
+      visual.visual && !viewport.visual
+        ? {
+            left: visual.left + 'px',
+            top: visual.top + 'px',
+            height: visual.height + 'px',
+            '--drawer-viewport-width': visual.width + 'px',
+          }
+        : undefined
+  }
 })
 function updateViewport() {
   mobile.value = narrow.matches
-  if (!mobile.value) mobileRailOpen.value = false
   viewportFrame.schedule()
 }
 function toggleRail() {
-  if (!mobile.value) appearance.value.railExpanded = !appearance.value.railExpanded
-  else if (mobileRailOpen.value) closeRail()
+  if (railOpen.value) closeRail()
   else openRail()
 }
 function openRail() {
-  mobileRailOpen.value = true
-  void nextTick(() =>
-    document.querySelector<HTMLElement>('.rail-drawer .rail-toggle')?.focus({ preventScroll: true }),
-  )
+  railOpen.value = true
+  viewportFrame.schedule()
 }
 function closeRail(restoreFocus = true) {
-  if (!mobileRailOpen.value) return
-  mobileRailOpen.value = false
-  if (restoreFocus) void nextTick(() => listHeader.value?.focusRail())
+  if (!railOpen.value) return
+  railOpen.value = false
+  railViewportStyle.value = undefined
+  if (restoreFocus) restoreAccountFocus()
 }
 function toggleListSearch() {
   if (listSearchVisible.value) {
@@ -1820,18 +1835,19 @@ onBeforeUnmount(() => {
     class="unified-reader"
     :inert="shellModal"
     :list-width="appearance.width"
-    :rail-expanded="appearance.railExpanded"
-    :mobile="mobile"
     :mobile-chat="mobileChat"
-    :mobile-rail-open="mobileRailOpen"
+    :rail-open="railOpen"
     :content-inactive="lifecycleModal || !!activePanel || !!editor || shortcutsOpen"
     @close-rail="closeRail"
   >
     <template #rail>
       <ToolRail
         :inert="lifecycleModal || settingsBusy || connectionsLocked || (mobile && !!activePanel)"
-        :expanded="mobile ? mobileRailOpen : appearance.railExpanded"
-        :drawer="mobile && mobileRailOpen"
+        v-if="!mobile || railOpen"
+        :key="String(railOpen)"
+        :id="railOpen ? railId : undefined"
+        :drawer="railOpen"
+        :style="railViewportStyle"
         :mobile="mobile"
         :attention-count="visiblePending.length"
         :can-devices="canDevices"
@@ -1846,7 +1862,11 @@ onBeforeUnmount(() => {
         @toggle="toggleRail"
         @select-theme="setTheme"
         @action="navigate"
-      />
+      >
+        <template #account>
+          <slot name="account" :connection-state="accountConnectionState" />
+        </template>
+      </ToolRail>
     </template>
     <template #sessions>
       <WorkspaceListHeader
@@ -1862,12 +1882,14 @@ onBeforeUnmount(() => {
                   ? '未加载会话'
                   : '会话'
         "
-        :mobile="mobile"
-        :rail-open="mobileRailOpen"
-        @open-rail="openRail"
       >
         <template v-if="!mobile || !mobileChat" #account>
-          <slot name="account" :connection-state="accountConnectionState" />
+          <slot
+            name="account"
+            :connection-state="accountConnectionState"
+            :navigation="{ id: railId, expanded: railOpen }"
+            :open-navigation="openRail"
+          />
         </template>
       </WorkspaceListHeader>
       <form
@@ -2459,18 +2481,11 @@ onBeforeUnmount(() => {
     />
     <InteractionDock
       :ref="bindInteractionDock"
-      :inert="lifecycleModal || !!editor || shortcutsOpen"
+      :inert="railOpen || lifecycleModal || !!editor || shortcutsOpen"
       :above-list-navigation="mobile && !mobileChat"
       :sources="pendingSources"
       :layout-key="
-        [
-          selected ? rowKey(selected) : '',
-          archived,
-          mobile,
-          mobileChat,
-          appearance.railExpanded,
-          appearance.width,
-        ].join(':')
+        [selected ? rowKey(selected) : '', archived, mobile, mobileChat, appearance.width].join(':')
       "
       :status="interactionStatus"
       :read="readInteraction"

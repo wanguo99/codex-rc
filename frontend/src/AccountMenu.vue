@@ -1,19 +1,18 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import type { DeviceConnectionState } from './domain/environment'
-import { createFrameScheduler, observeViewport, viewportBounds } from './viewport'
 
 const props = defineProps<{
   name: string
   roleLabel: string
+  navigation?: { id: string; expanded: boolean }
   disabled?: boolean
   connectionState?: DeviceConnectionState
 }>()
-const emit = defineEmits<{ profile: []; logout: [] }>()
+const emit = defineEmits<{ profile: []; logout: []; openNavigation: [] }>()
 const trigger = ref<HTMLButtonElement | null>(null)
 const popup = ref<HTMLElement | null>(null)
 const open = ref(false)
-const position = ref({ left: 0, top: 0, width: 260, maxHeight: 300 })
 const id = useId()
 const statusLabel = computed(() =>
   props.connectionState === 'online'
@@ -25,39 +24,21 @@ const statusLabel = computed(() =>
         : '',
 )
 const statusId = id + '-connection'
+const identityId = id + '-identity'
+const description = computed(
+  () =>
+    [!props.navigation && identityId, statusLabel.value && statusId].filter(Boolean).join(' ') || undefined,
+)
 const avatar = computed(() => Array.from(props.name.trim())[0]?.toLocaleUpperCase() || '·')
 const menuItems = () =>
   Array.from(popup.value?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])
-let stopObservingViewport: (() => void) | undefined
-
-function place() {
-  if (!open.value || !trigger.value) return
-  const rect = trigger.value.getBoundingClientRect()
-  const viewport = viewportBounds()
-  const { left: leftEdge, top: topEdge } = viewport
-  const rightEdge = leftEdge + viewport.width
-  const bottomEdge = topEdge + viewport.height
-  const width = Math.min(260, rightEdge - leftEdge - 16)
-  const maxHeight = Math.max(80, bottomEdge - topEdge - 16)
-  const height = Math.min(popup.value?.offsetHeight ?? 172, maxHeight)
-  const wantedLeft = rect.right - width
-  const wantedTop = rect.bottom + 8 + height <= bottomEdge ? rect.bottom + 8 : rect.top - height - 8
-  position.value = {
-    width,
-    maxHeight,
-    left: Math.max(leftEdge + 8, Math.min(wantedLeft, rightEdge - width - 8)),
-    top: Math.max(topEdge + 8, Math.min(wantedTop, bottomEdge - height - 8)),
-  }
-}
-const placeFrame = createFrameScheduler(place)
 async function toggle() {
   if (props.disabled) return
+  if (props.navigation) return emit('openNavigation')
   if (open.value) return close(true)
   open.value = true
-  place()
   await nextTick()
   if (!open.value) return
-  place()
   menuItems()[0]?.focus({ preventScroll: true })
 }
 function close(restore = false) {
@@ -103,17 +84,13 @@ function menuKey(event: KeyboardEvent) {
   }
 }
 onMounted(() => {
+  if (props.navigation) return
   document.addEventListener('pointerdown', outside, true)
   document.addEventListener('focusin', outside)
-  stopObservingViewport = observeViewport(() => {
-    if (open.value) placeFrame.schedule()
-  }, 'capture')
 })
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', outside, true)
   document.removeEventListener('focusin', outside)
-  stopObservingViewport?.()
-  placeFrame.cancel()
 })
 </script>
 <template>
@@ -121,15 +98,15 @@ onBeforeUnmount(() => {
     ref="trigger"
     type="button"
     class="account-trigger"
-    aria-label="用户账户菜单"
+    :class="{ 'account-in-rail': !navigation }"
+    :aria-label="navigation ? '展开导航侧栏' : '用户账户菜单'"
     :title="name + ' · 用户账户' + (statusLabel ? ' · ' + statusLabel : '')"
-    :aria-describedby="statusLabel ? statusId : undefined"
-    aria-haspopup="menu"
-    :aria-expanded="open"
-    :aria-controls="open ? id : undefined"
+    :aria-describedby="description"
+    :aria-haspopup="navigation ? 'dialog' : 'menu'"
+    :aria-expanded="navigation?.expanded ?? open"
+    :aria-controls="navigation ? (navigation.expanded ? navigation.id : undefined) : open ? id : undefined"
     :disabled="disabled"
     @click="toggle"
-    @keydown.esc.stop="close(true)"
   >
     <span class="account-avatar" aria-hidden="true">
       {{ avatar }}
@@ -139,49 +116,38 @@ onBeforeUnmount(() => {
         :data-state="connectionState"
       ></span>
     </span>
+    <span v-if="!navigation" :id="identityId" class="account-identity">
+      <strong>{{ name }}</strong>
+      <small>{{ roleLabel }}</small>
+    </span>
   </button>
   <span v-if="statusLabel" :id="statusId" class="account-connection-text" role="status">{{
     statusLabel
   }}</span>
-  <Teleport to="body">
-    <div
-      v-if="open"
-      :id="id"
-      ref="popup"
-      class="account-popup"
-      role="menu"
-      aria-label="用户账户菜单"
-      :style="{
-        left: position.left + 'px',
-        top: position.top + 'px',
-        width: position.width + 'px',
-        maxHeight: position.maxHeight + 'px',
-      }"
-      @keydown.stop="menuKey"
-    >
-      <div class="account-popup-heading" role="presentation">
-        <span class="account-avatar large" aria-hidden="true">{{ avatar }}</span>
-        <div>
-          <strong>{{ name }}</strong>
-          <small class="muted">{{ roleLabel }}</small>
-        </div>
-      </div>
-      <button type="button" role="menuitem" class="account-menu-item" @click="manage">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-          <circle cx="12" cy="7" r="3.5" />
-          <path d="M4 21v-2a8 8 0 0 1 16 0v2" />
-        </svg>
-        用户资料
-      </button>
+  <div
+    v-if="open"
+    :id="id"
+    ref="popup"
+    class="account-popup"
+    role="menu"
+    aria-label="用户账户菜单"
+    @keydown.stop="menuKey"
+  >
+    <button type="button" role="menuitem" class="account-menu-item" @click="manage">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <circle cx="12" cy="7" r="3.5" />
+        <path d="M4 21v-2a8 8 0 0 1 16 0v2" />
+      </svg>
+      用户资料
+    </button>
 
-      <button type="button" role="menuitem" class="account-menu-item danger-text" @click="logout">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-          <path d="M10 4H5v16h5m5-4 4-4-4-4M9 12h10" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        退出登录
-      </button>
-    </div>
-  </Teleport>
+    <button type="button" role="menuitem" class="account-menu-item danger-text" @click="logout">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <path d="M10 4H5v16h5m5-4 4-4-4-4M9 12h10" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      退出登录
+    </button>
+  </div>
 </template>
 <style scoped>
 .account-trigger {
@@ -193,9 +159,8 @@ onBeforeUnmount(() => {
   border: 1px solid transparent;
   border-radius: 9px;
   padding: 3px;
-  min-width: 36px;
-  width: 40px;
-  min-height: 40px;
+  width: 44px;
+  min-height: 44px;
   color: var(--text);
 }
 .account-trigger:hover:not(:disabled),
@@ -240,41 +205,31 @@ onBeforeUnmount(() => {
   background: var(--action-bg);
   color: var(--on-action);
 }
-.account-avatar.large {
-  width: 38px;
-  height: 38px;
-  font-size: 18px;
+.account-in-rail {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 48px;
+  padding-inline: 8px;
+}
+.account-identity {
+  display: grid;
+  min-width: 0;
+  text-align: left;
+}
+.account-identity > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-identity small {
+  color: var(--muted);
 }
 .account-popup {
-  position: fixed;
-  z-index: 65;
-  padding: 6px;
-  overflow: auto;
+  padding: 4px;
   background: var(--floating-bg);
   color: var(--text);
   border: 1px solid var(--dialog-border);
-  border-radius: 12px;
-  box-shadow: var(--shadow-popup);
-}
-.account-popup-heading {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  padding: 8px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 4px;
-}
-.account-popup-heading > div {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-  overflow-wrap: anywhere;
-}
-.account-popup-heading strong {
-  font-size: 14px;
-}
-.account-popup-heading small {
-  font-size: 12px;
+  border-radius: 8px;
 }
 .account-menu-item {
   display: flex;

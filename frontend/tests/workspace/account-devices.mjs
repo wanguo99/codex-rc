@@ -3,7 +3,7 @@ import { assertAccountConnection } from './connection-status.mjs'
 
 export async function runAccountDevices(context) {
   const {
-    accountMenu,
+    openAccountMenu,
     page,
     writes,
     api,
@@ -23,7 +23,7 @@ export async function runAccountDevices(context) {
     recoveryCode,
     controls,
   } = context
-  await accountMenu.click()
+  await openAccountMenu()
   await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
   await page.getByRole('heading', { name: '登录工作台' }).waitFor()
   assert.deepEqual(
@@ -271,7 +271,7 @@ export async function runAccountDevices(context) {
     await newUserRow.getByText(/已离职/).waitFor()
     assert.equal(await actionSelect.isDisabled(), true)
     await platform.getByRole('button', { name: '关闭管理面板', exact: true }).click()
-    await accountMenu.click()
+    await openAccountMenu()
     await page.getByRole('menuitem', { name: '用户资料', exact: true }).click()
     page.once('dialog', (d) => d.accept())
     await profile.getByRole('button', { name: '清除本设备界面数据' }).click()
@@ -292,7 +292,7 @@ export async function runAccountDevices(context) {
     await recovery.getByRole('status').waitFor()
     assert.equal(await recovery.locator('input[readonly]').inputValue(), recoveryCode)
     await recovery.getByRole('button', { name: '关闭找回设置', exact: true }).click()
-    await accountMenu.click()
+    await openAccountMenu()
     await page.getByRole('menuitem', { name: '用户资料', exact: true }).click()
     await profile.getByRole('button', { name: '设备管理', exact: true }).click()
     const devices = page.getByRole('dialog', { name: '可信设备', exact: true })

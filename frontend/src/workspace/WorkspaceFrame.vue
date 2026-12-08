@@ -1,10 +1,8 @@
 <script setup lang="ts">
 defineProps<{
   listWidth: number
-  railExpanded: boolean
-  mobile: boolean
   mobileChat: boolean
-  mobileRailOpen: boolean
+  railOpen: boolean
   contentInactive?: boolean
 }>()
 const emit = defineEmits<{ closeRail: []; chatBackground: [] }>()
@@ -16,12 +14,10 @@ const emit = defineEmits<{ closeRail: []; chatBackground: [] }>()
     :style="{ '--list-width': listWidth + 'px' }"
     :class="{
       'mobile-chat': mobileChat,
-      'rail-expanded': !mobile && railExpanded,
-      'rail-open-mobile': mobile && mobileRailOpen,
     }"
   >
     <button
-      v-if="mobile && mobileRailOpen"
+      v-if="railOpen"
       class="rail-scrim"
       type="button"
       aria-label="关闭导航侧栏"
@@ -29,12 +25,12 @@ const emit = defineEmits<{ closeRail: []; chatBackground: [] }>()
       @click="emit('closeRail')"
     />
     <slot name="rail" />
-    <aside class="sessions" :inert="contentInactive || (mobile && mobileRailOpen)" aria-label="会话列表">
+    <aside class="sessions" :inert="contentInactive || railOpen" aria-label="会话列表">
       <slot name="sessions" />
     </aside>
     <main
       class="chat"
-      :inert="contentInactive || (mobile && mobileRailOpen)"
+      :inert="contentInactive || railOpen"
       aria-label="会话聊天"
       @click.self="emit('chatBackground')"
     >

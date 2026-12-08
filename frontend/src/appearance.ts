@@ -8,7 +8,6 @@ export interface Appearance {
   statusFields: StatusField[]
   renderAllMessages: boolean
   readingMode: ReadingMode
-  railExpanded: boolean
   sessionLayout: 'directory' | 'flat'
   sessionSort: SortMode
   autoInteractionPopup: boolean
@@ -24,7 +23,6 @@ export function defaults(): Appearance {
     statusFields: [...STATUS_FIELDS],
     renderAllMessages: false,
     readingMode: 'text',
-    railExpanded: false,
     sessionLayout: 'flat',
     sessionSort: 'recent',
     autoInteractionPopup: true,
@@ -46,7 +44,6 @@ export function loadAppearance(hasManualOrder = false, key = KEY): Appearance {
         : [...STATUS_FIELDS],
       renderAllMessages: data.renderAllMessages === true,
       readingMode: ['text', 'summary', 'manual'].includes(data.readingMode) ? data.readingMode : 'text',
-      railExpanded: data.railExpanded === true,
       // The previous release saved the directory default even without a user choice.
       // Migrate those legacy values once; subsequent explicit choices persist.
       sessionLayout:

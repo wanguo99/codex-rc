@@ -165,8 +165,9 @@ try {
     if (!mobile) {
       assert.equal(await repositoryLink.getByText('GitHub 仓库', { exact: true }).count(), 0)
       await rail.getByRole('button', { name: '展开侧栏', exact: true }).click()
-      await repositoryLink.getByText('GitHub 仓库', { exact: true }).waitFor()
-      await rail.getByRole('button', { name: '收起侧栏', exact: true }).click()
+      const drawer = page.getByRole('dialog', { name: '导航侧栏', exact: true })
+      await drawer.getByRole('link', { name: 'GitHub 仓库（新标签页）' }).waitFor()
+      await drawer.getByRole('button', { name: '收起侧栏', exact: true }).click()
     } else {
       await repositoryLink.getByText('GitHub 仓库', { exact: true }).waitFor()
       await context.route('https://github.com/wanguo99/codex-rc', (route) =>

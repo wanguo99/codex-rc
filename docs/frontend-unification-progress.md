@@ -398,6 +398,8 @@ Central 统一预览通过独立加载的管理面板承载运行环境、可信
 
 更新于 2026-12-08。
 
+- 桌面和手机均由会话列表左上角头像打开导航侧栏，侧栏顶部放置账号资料和退出入口。点击右侧遮罩、按 Esc 或使用底部按钮可收起侧栏。桌面保留收起后的窄导航栏。抽屉打开期间限制焦点在侧栏内，关闭后回到头像，缩放时以可见视口定位。入口位置参考 [QQ 官方操作指引](https://private-70457.njc.vod.tencent-cloud.com/3f1b9192-8b71-11ef-a0fe-eeb9d133b947#page=4) 与 [Teams iOS](https://support.microsoft.com/en-us/teams/notifications-settings/change-your-profile-picture-in-microsoft-teams)，遮罩交互参考 [Material 导航抽屉](https://m2.material.io/develop/android/components/navigation-view/)。
+  类型检查和生产构建、完整 Chromium 工作台、19 项分域、账号标签页及工单通过。Firefox 和 WebKit 通过侧栏、主题和模拟缩放专项。
 - 会话列表移除待办与隐藏功能，读取旧偏好时忽略这两个内置标记，保留自定义标签。会话行菜单沿用已授权的重命名流程，支持从非归档和已归档列表打开。模拟验收覆盖旧隐藏会话重新显示、320px 窄屏、取消重命名和目标范围、待交互红点及删除保护。类型检查、生产构建、完整 Chromium 工作台、Firefox/WebKit 相关场景及 19 项工作台分域测试通过。
 - 当前部署在 `7002` 使用单一 Central HTTPS 入口及 `/usr/local/codex-rc` 统一目录，Central 数据库为 v21。所有者要求保留原授权，本机及远端 Linux/Windows 全部通过 SSH 接入，已移除本机 Unix Socket 直连。独立 `7003` 已退役；当前源码已直接移除独立 Local/combined，不新增兼容层，旧版本仅从 Git 历史回退。
 - 7002 当前后端构建为 `2e44f31c5d1f`，静态前端构建为 `b0602cc83989`，保留工作台限流修复。回环、LAN、FRP 的 HTTPS readiness、静态资源和匿名 API/WSS 拒绝已复核。[线上部署交接](usr-local-deployment-handoff.md#58-会话列表快捷操作2026-12-08)

@@ -390,9 +390,11 @@ try {
   )
   await copiedDuringFailure.close()
 
+  await first.getByRole('button', { name: '展开导航侧栏', exact: true }).click()
   await first.getByRole('button', { name: '用户账户菜单', exact: true }).click()
   assert.equal(await first.getByRole('menuitem', { name: '新标签页登录其他账号' }).count(), 0)
   await first.keyboard.press('Escape')
+  await second.getByRole('button', { name: '展开导航侧栏', exact: true }).click()
   await second.getByRole('button', { name: '用户账户菜单', exact: true }).click()
   await second.getByRole('menuitem', { name: '退出登录' }).click()
   await second.getByRole('heading', { name: '登录工作台' }).waitFor()

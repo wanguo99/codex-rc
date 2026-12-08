@@ -21,6 +21,7 @@ export async function runCatalogChat(context) {
     versions,
     initialBanner,
     accountMenu,
+    openAccountMenu,
     mobileRail,
     profile,
     reads,
@@ -116,7 +117,7 @@ export async function runCatalogChat(context) {
   await initialBanner.getByRole('button', { name: '同意本次', exact: true }).waitFor()
   await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
   await initialBanner.waitFor({ state: 'detached' })
-  await accountMenu.click()
+  await openAccountMenu()
   const mobileAccount = page.getByRole('menu', { name: '用户账户菜单', exact: true })
   assert.ok(
     await mobileAccount.evaluate((el) => {

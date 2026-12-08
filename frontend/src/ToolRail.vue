@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import GitHubIcon from './GitHubIcon.vue'
+import { useDialogFocus } from './dialogFocus'
 import { isThemePreference, type ResolvedTheme, type ThemePreference } from './documentTheme'
 export type RailAction = 'sessions' | 'connections' | 'devices' | 'users' | 'support' | 'settings'
 const props = defineProps<{
-  expanded: boolean
   drawer: boolean
   mobile: boolean
   attentionCount: number
@@ -18,6 +18,7 @@ const props = defineProps<{
   themePreference: ThemePreference
 }>()
 const emit = defineEmits<{ toggle: []; selectTheme: [value: ThemePreference]; action: [RailAction] }>()
+const { trap } = useDialogFocus()
 const themeLabels = { dark: '深色', light: '浅色', system: '跟随系统' }
 function changeTheme(event: Event) {
   const value = (event.target as HTMLSelectElement).value
@@ -36,15 +37,20 @@ function selected(id: (typeof primary)[number]['id']) {
 </script>
 <template>
   <aside
+    :ref="drawer ? 'dialog' : undefined"
     class="rail tool-rail"
-    :class="{ 'is-expanded': expanded, 'rail-drawer': drawer }"
+    :class="{ 'rail-drawer': drawer }"
     :role="drawer ? 'dialog' : undefined"
     :aria-modal="drawer ? true : undefined"
     :aria-label="drawer ? '导航侧栏' : '工作台工具'"
+    @keydown.tab="drawer && trap($event)"
+    @keydown.esc.stop="drawer && emit('toggle')"
   >
-    <div class="rail-head" role="group" aria-label="Codex RC">
+    <div v-if="drawer" class="rail-account">
+      <slot name="account" />
+    </div>
+    <div v-else class="rail-head" role="group" aria-label="Codex RC">
       <span class="brandmark" aria-hidden="true">&gt;_</span>
-      <strong v-if="expanded" class="rail-brand-name">Codex RC</strong>
     </div>
     <nav class="rail-primary" aria-label="会话导航">
       <button
@@ -133,7 +139,7 @@ function selected(id: (typeof primary)[number]['id']) {
             transform="translate(2 2) scale(.83)"
           />
         </svg>
-        <span v-if="expanded" class="rail-label">{{ item.label }}</span>
+        <span v-if="drawer" class="rail-label">{{ item.label }}</span>
         <i
           v-if="item.id === 'sessions' && attentionCount"
           class="rail-badge"
@@ -156,7 +162,7 @@ function selected(id: (typeof primary)[number]['id']) {
           <path d="M9 15v4M5 19h8" stroke-linecap="round" />
           <rect x="18" y="10" width="4" height="10" rx="1" />
         </svg>
-        <span v-if="expanded" class="rail-label">设备</span>
+        <span v-if="drawer" class="rail-label">设备</span>
       </button>
     </nav>
     <p v-if="drawer && restricted" class="rail-notice">测试范围</p>
@@ -195,9 +201,9 @@ function selected(id: (typeof primary)[number]['id']) {
         >
           <path d="M20.8 14.2A9 9 0 0 1 9.8 3.2a9 9 0 1 0 11 11Z" />
         </svg>
-        <span v-if="expanded" class="rail-label">主题 · {{ themeLabels[themePreference] }}</span>
+        <span v-if="drawer" class="rail-label">主题 · {{ themeLabels[themePreference] }}</span>
         <svg
-          v-if="expanded"
+          v-if="drawer"
           class="rail-theme-chevron"
           viewBox="0 0 20 20"
           fill="none"
@@ -230,26 +236,27 @@ function selected(id: (typeof primary)[number]['id']) {
         title="GitHub 仓库"
       >
         <GitHubIcon />
-        <span v-if="expanded" class="rail-label">GitHub 仓库</span>
+        <span v-if="drawer" class="rail-label">GitHub 仓库</span>
       </a>
       <button
         type="button"
         class="rail-tool rail-toggle"
-        :aria-expanded="expanded"
-        :aria-label="expanded ? '收起侧栏' : '展开侧栏'"
-        :title="expanded ? '收起侧栏' : '展开侧栏'"
+        :aria-expanded="drawer"
+        :aria-label="drawer ? '收起侧栏' : '展开侧栏'"
+        :title="drawer ? '收起侧栏' : '展开侧栏'"
+        :disabled="!!activePanel && !drawer"
         @click="emit('toggle')"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
           <rect x="3" y="4" width="18" height="16" rx="3" />
           <path d="M9 4v16" />
           <path
-            :d="expanded ? 'm16 9-3 3 3 3' : 'm13 9 3 3-3 3'"
+            :d="drawer ? 'm16 9-3 3 3 3' : 'm13 9 3 3-3 3'"
             stroke-linecap="round"
             stroke-linejoin="round"
           />
         </svg>
-        <span v-if="expanded" class="rail-label">收起侧栏</span>
+        <span v-if="drawer" class="rail-label">收起侧栏</span>
       </button>
     </div>
   </aside>
@@ -274,14 +281,11 @@ function selected(id: (typeof primary)[number]['id']) {
   border-radius: 10px;
   text-align: left;
 }
-.rail-brand-name {
-  color: var(--rail-heading);
-  font-size: 14px;
-  font-weight: 650;
-  white-space: nowrap;
-}
-.rail-drawer .rail-head {
-  min-height: 44px;
+.rail-account {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rail-divider);
 }
 .rail-primary,
 .rail-secondary {
@@ -369,21 +373,12 @@ function selected(id: (typeof primary)[number]['id']) {
   font-size: 11px;
   overflow-wrap: anywhere;
 }
-.tool-rail.is-expanded {
+.tool-rail.rail-drawer {
   align-items: stretch;
   padding-left: 10px;
   padding-right: 10px;
 }
-.is-expanded .rail-head {
-  justify-content: flex-start;
-  padding-inline: 3px;
-}
-.is-expanded .rail-head .brandmark {
-  width: 32px;
-  height: 32px;
-  font-size: 18px;
-}
-.is-expanded .rail-tool {
+.rail-drawer .rail-tool {
   width: 100%;
   display: flex;
   align-items: center;
@@ -392,8 +387,8 @@ function selected(id: (typeof primary)[number]['id']) {
   padding: 10px;
   color: var(--rail-text);
 }
-.is-expanded .rail-tool.active,
-.is-expanded .rail-tool:hover {
+.rail-drawer .rail-tool.active,
+.rail-drawer .rail-tool:hover {
   color: var(--rail-active-text);
 }
 .rail-label {
@@ -403,7 +398,7 @@ function selected(id: (typeof primary)[number]['id']) {
   font-weight: 550;
   white-space: nowrap;
 }
-.is-expanded .rail-badge {
+.rail-drawer .rail-badge {
   position: static;
   margin-left: auto;
   font-size: 10px;
