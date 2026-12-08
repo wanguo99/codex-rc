@@ -19,6 +19,7 @@ import {
   type SessionRef,
 } from '../domain/scope'
 import { exportLoadedTranscript } from '../transcript'
+import type { LiveActivity } from '../liveTranscript'
 import WorkspaceTranscript from './WorkspaceTranscript.vue'
 import { useTranscriptReader } from './transcriptStore'
 import { createWorkspaceEventHandler } from './workspaceSync'
@@ -1833,6 +1834,22 @@ function scheduleRefresh(delay: number) {
     void refresh()
   }, delay)
 }
+const executionSessions = ref(new Set<string>())
+const liveActivity = ref<LiveActivity | null>(null)
+const selectedExecutionKey = computed(() => {
+  const scope = selected.value
+  return scope ? sessionKey(scope.target, scope.epoch, scope.threadId) : ''
+})
+const showExecution = computed(
+  () => !archived.value && executionSessions.value.has(selectedExecutionKey.value),
+)
+function toggleExecution() {
+  const key = selectedExecutionKey.value
+  if (!key) return
+  if (showExecution.value) executionSessions.value.delete(key)
+  else executionSessions.value.add(key)
+}
+
 const event = createWorkspaceEventHandler({
   versions,
   catalog,
@@ -1841,9 +1858,11 @@ const event = createWorkspaceEventHandler({
   initialReadInFlight: () => !environmentLoaded.value && !!refreshScope,
   resetSelection: reader.reset,
   receiveTranscript(event) {
+    if (showExecution.value && event.activity !== undefined) liveActivity.value = event.activity
+    if (!event.reset && !event.turns.length) return
     if (!reader.acceptLive(event)) {
       reader.clearLive()
-      stream?.selectTranscript(selected.value, true)
+      syncLiveSelection(true)
     }
   },
   applyPendingVersions,
@@ -1863,6 +1882,7 @@ const event = createWorkspaceEventHandler({
   },
   disconnected() {
     disconnectPending()
+    liveActivity.value = null
     emit('degraded')
     usage.disconnected()
   },
@@ -1876,10 +1896,15 @@ const event = createWorkspaceEventHandler({
     scheduleRefresh(Math.max(250, lastRefreshStarted + interval - performance.now()))
   },
 })
-function syncLiveSelection() {
-  stream?.selectTranscript(!archived.value && (!mobile.value || mobileChat.value) ? selected.value : null)
+function syncLiveSelection(force = false) {
+  const scope = !archived.value && (!mobile.value || mobileChat.value) ? selected.value : null
+  liveActivity.value = null
+  stream?.selectTranscript(scope, !!scope && showExecution.value, force)
 }
-watch([selected, archived, mobile, mobileChat], syncLiveSelection)
+watch(
+  [() => (!mobile.value || mobileChat.value ? selectedExecutionKey.value : ''), archived, showExecution],
+  () => syncLiveSelection(),
+)
 onMounted(() => {
   narrow.addEventListener('change', updateViewport)
   window.addEventListener('keydown', stopShortcut)
@@ -2304,7 +2329,8 @@ onBeforeUnmount(() => {
           :scope="selected"
           :archived="archived"
           :connected="currentRowScope(selected)"
-          :summary="appearance.readingMode === 'summary'"
+          :show-execution="showExecution"
+          :live-activity="liveActivity"
           :render-all-messages="appearance.renderAllMessages"
           :message-match="messageMatch"
           :outgoing="visibleOutgoing"
@@ -2313,6 +2339,7 @@ onBeforeUnmount(() => {
           :activity-loader="activityLoader"
           :content-loader="contentLoader"
           :item-loader="itemLoader"
+          @toggle-execution="toggleExecution"
         />
         <div v-if="sessionEntry || lifecyclePending.length || lifecycleError" class="reader-lifecycle">
           <button

@@ -273,7 +273,11 @@ class SessionManager:
 
     def event(self, msg: dict, seq: int) -> None:
         self.last_seq = max(self.last_seq, seq)
-        if msg["method"] != "item/agentMessage/delta":
+        if msg["method"] not in (
+            "item/agentMessage/delta",
+            "item/plan/delta",
+            "item/commandExecution/outputDelta",
+        ):
             self.last_control_seq = max(self.last_control_seq, seq)
         p = msg.get("params") or {}
         if msg["method"] == "account/rateLimits/updated":

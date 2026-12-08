@@ -39,6 +39,23 @@ def event_contract(version):
         hasActivity: bool
         items: list[LiveItem] = Field(max_length=30)
 
+    class LiveActivityItem(BaseModel):
+        id: str
+        type: Literal["commandExecution", "fileChange", "plan", "mcpToolCall"]
+        status: str | None = None
+        text: str
+        output: str | None = None
+        exitCode: int | None = None
+        durationMs: int | None = None
+        startedAtMs: int | None = None
+        completedAtMs: int | None = None
+        truncatedText: bool | None = None
+        truncatedOutput: bool | None = None
+
+    class LiveActivity(BaseModel):
+        turnId: str
+        items: list[LiveActivityItem] = Field(max_length=8)
+
     class LiveTranscript(BaseModel):
         type: Literal["transcript.live"]
         schemaVersion: Literal[2]
@@ -48,6 +65,7 @@ def event_contract(version):
         threadId: str
         reset: bool
         turns: list[LiveTurn] = Field(max_length=2)
+        activity: LiveActivity | None = None
 
     class TranscriptScope(BaseModel):
         target: str
@@ -58,6 +76,7 @@ def event_contract(version):
         type: Literal["transcript.subscribe"]
         subscription: int
         scope: TranscriptScope | None
+        activity: bool = False
 
     if version != "v2":
         raise ValueError("Only Central v2 events are supported.")
@@ -73,7 +92,7 @@ def event_contract(version):
             "x-path": f"/api/{version}/events",
             "x-authentication": "HTTPS Origin and active session cookie. Rechecked before delivery. Transcript patches additionally require the authenticated device subprotocol and ownership of the selected target and thread.",
             "x-client-message": {"$ref": "#/$defs/TranscriptSubscribe"},
-            "x-transcript": "One selected scope per device-bound connection; subscribe with null to clear. Reconnect resends selection and receives a reset snapshot. Later ordered patches carry only changed items; delta appends to an existing item, text replaces it. No native RPC or commands are accepted. Text-only changes do not invalidate the entire catalog.",
+            "x-transcript": "One selected scope per device-bound connection; subscribe with null to clear. Reconnect resends selection and receives a reset snapshot. Later ordered patches carry only changed items; delta appends to an existing item, text replaces it. Opt in with activity:true for bounded snapshots of recent execution items in the current turn. An absent activity field leaves the projection unchanged; null clears it. No native RPC or commands are accepted. Output deltas do not invalidate the catalog.",
             "x-subprotocol": ["codex-rc-v2", "device.<authenticated-device-id>"],
             "x-reconnect": (
                 "On every connection receive the complete map of accessible online targets. Replace the previous map, drop missing targets, and reload an authorized target snapshot on epoch change. A device-bound v2 workbench also attempts bounded restoration of previously verified owner SSH targets with saved credentials and subscribes to verified loaded threads, never unloaded history. Explicit disconnect or verification failure during the current login suppresses restoration. Clients without a subprotocol receive the original unversioned envelope and do not trigger workspace restoration."

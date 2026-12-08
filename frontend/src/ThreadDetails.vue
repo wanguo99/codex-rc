@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import TurnActivity from './TurnActivity.vue'
 import type { ThreadSummary, Turn } from './types'
 import type { ActivityPage, SessionDetails } from './domain/session'
@@ -16,6 +16,16 @@ const children = ref<SessionDetails['children']>([]),
   error = ref(''),
   loading = ref(false)
 const tab = ref<'goal' | 'overview' | 'usage' | 'activity'>('goal')
+const activityTurns = computed(() =>
+  (props.turns ?? [])
+    .filter((turn) => turn.hasActivity)
+    .slice(-10)
+    .reverse(),
+)
+const selectedTurn = ref('')
+const activityTurn = computed(
+  () => activityTurns.value.find((turn) => turn.id === selectedTurn.value) ?? activityTurns.value[0],
+)
 let controller: AbortController | null = null
 onBeforeUnmount(() => controller?.abort())
 async function load() {
@@ -70,20 +80,25 @@ watch(
     </div>
     <div v-else-if="tab === 'activity'">
       <p class="muted small">仅已加载轮次，执行记录不代表当前宿主文件内容。</p>
-      <TurnActivity
-        v-for="turn in (turns ?? [])
-          .filter((t) => t.hasActivity)
-          .slice(-10)
-          .reverse()"
-        :key="turn.id"
-        :thread-id="thread.id"
-        :turn-id="turn.id"
-        :connected="connected"
-        :summary="true"
-        :load-page="(cursor, signal) => activityPage(turn.id, cursor, signal)"
-        :cached-count="turn.cachedActivityCount"
-      />
-      <p v-if="!(turns ?? []).some((t) => t.hasActivity)" class="muted small">当前加载范围没有执行记录。</p>
+      <template v-if="activityTurn">
+        <label v-if="activityTurns.length > 1">
+          轮次
+          <select
+            :value="activityTurn.id"
+            @change="selectedTurn = ($event.target as HTMLSelectElement).value"
+          >
+            <option v-for="(turn, index) in activityTurns" :key="turn.id" :value="turn.id">
+              {{ index === 0 ? '最新一轮' : '向前第 ' + index + ' 轮' }}
+            </option>
+          </select>
+        </label>
+        <TurnActivity
+          :key="activityTurn.id"
+          :connected="connected"
+          :load-page="(cursor, signal) => activityPage(activityTurn!.id, cursor, signal)"
+        />
+      </template>
+      <p v-else class="muted small">当前加载范围没有执行记录。</p>
     </div>
     <template v-else>
       <div class="extra-heading">

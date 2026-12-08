@@ -1362,11 +1362,33 @@ pre {
 .turn-activity {
   margin: 0 0 14px;
 }
-.activity-toggle {
+.execution-switch {
   font-size: 12px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  min-height: 36px;
+  margin-bottom: 4px;
+}
+.execution-switch-track {
+  display: flex;
+  align-items: center;
+  width: 30px;
+  height: 17px;
+  padding: 2px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+}
+.execution-switch-track::before {
+  content: '';
+  width: 11px;
+  height: 11px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.execution-switch[aria-checked='true'] .execution-switch-track {
+  justify-content: flex-end;
+  color: var(--chat-link);
 }
 .activity-body {
   padding: 8px;

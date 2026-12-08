@@ -34,16 +34,25 @@ export function subscribeEvents(
   let socket: WebSocket | null = null
   let timer: number | undefined
   let selected: SessionRef | null = null
+  let activity = false
   let subscription = 0
   const key = (scope: SessionRef | null) =>
     scope ? sessionKey(scope.target, scope.epoch, scope.threadId) : ''
   function sendSelection() {
     if (!socket || socket.readyState !== WebSocket.OPEN || !subscription) return
-    socket.send(JSON.stringify({ type: 'transcript.subscribe', subscription, scope: selected }))
+    socket.send(
+      JSON.stringify({
+        type: 'transcript.subscribe',
+        subscription,
+        scope: selected,
+        ...(activity && { activity }),
+      }),
+    )
   }
-  function selectTranscript(scope: SessionRef | null, force = false) {
-    if (!force && key(scope) === key(selected)) return
+  function selectTranscript(scope: SessionRef | null, includeActivity: boolean, force = false) {
+    if (!force && key(scope) === key(selected) && includeActivity === activity) return
     selected = scope ? { target: scope.target, epoch: scope.epoch, threadId: scope.threadId } : null
+    activity = includeActivity
     subscription++
     sendSelection()
   }

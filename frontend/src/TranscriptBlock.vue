@@ -30,9 +30,7 @@ function evaluate() {
     rendered.value = true
     return
   }
-  // Preserve focused controls and an explicitly expanded execution-history panel.
-  if (el.contains(document.activeElement) || el.querySelector('.activity-toggle[aria-expanded="true"]'))
-    return
+  if (el.contains(document.activeElement)) return
   if (rendered.value) {
     measure()
     if (measured.value > 0) rendered.value = false

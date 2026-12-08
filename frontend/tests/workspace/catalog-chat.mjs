@@ -140,7 +140,7 @@ export async function runCatalogChat(context) {
   assert.equal(await page.locator('.chat-header .account-trigger').count(), 0)
   assert.equal(await page.locator('.list-header .account-trigger').count(), 0)
   assert.equal(await page.locator('.rail-account-footer .account-trigger').count(), 1)
-  await assertLiveTranscript(page, controls.liveSelection, controls.eventSocket)
+  await assertLiveTranscript(page, controls, reads)
   controls.finishedTiming = true
   versions.east.revision++
   publish()
@@ -171,19 +171,16 @@ export async function runCatalogChat(context) {
   const initialLimitCount = reads.filter((path) => path === aLimitPath).length
   assert.equal(initialLimitCount - priorLimitReads, 1)
   assert.equal(await page.getByText('历史消息 A 0', { exact: true }).count(), 0)
-  assert.ok(!reads.some((path) => path.endsWith('/activity')))
-  await page.getByRole('button', { name: /查看本轮执行记录/ }).click()
+  const execution = page.getByRole('switch', { name: '实时执行记录', exact: true })
+  await execution.click()
   await page.getByText('合成执行记录', { exact: true }).first().waitFor()
   const moreOutput = page.getByRole('button', { name: '加载更多输出', exact: true })
   await moreOutput.evaluate((button) => button.scrollIntoView({ block: 'center' }))
   await moreOutput.click()
   await page.locator('.tool-item summary').click()
   await page.getByText('完整合成输出', { exact: true }).waitFor()
-  await page.getByRole('button', { name: /收起执行记录/ }).click()
-  await page
-    .getByText(/缓存执行项|有执行活动，详情按需读取/)
-    .first()
-    .waitFor()
+  await execution.click()
+  await page.getByText('完整合成输出', { exact: true }).waitFor({ state: 'detached' })
   await page.locator('.transcript').evaluate((element) => {
     element.scrollTop = element.scrollHeight
   })

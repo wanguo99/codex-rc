@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onBeforeUnmount } from 'vue'
+import { computed, ref, onBeforeUnmount, watch } from 'vue'
 import type { Item, ItemContentPage } from './types'
 import MessageContent from './MessageContent.vue'
 import MessageTimestamp from './MessageTimestamp.vue'
@@ -13,9 +13,18 @@ const props = defineProps<{
   actualModel?: string | null
   match?: boolean
   messageAnchor?: string
+  live?: boolean
   loadContent?: (field: 'text' | 'output', offset: number, signal: AbortSignal) => Promise<ItemContentPage>
 }>()
 const copied = ref(false)
+const tool = ref<HTMLDetailsElement | null>(null)
+watch(
+  [tool, () => props.live && props.item.type === 'commandExecution' && props.item.status === 'inProgress'],
+  ([element, running]) => {
+    if (element && running) element.open = true
+  },
+  { flush: 'post' },
+)
 const labels: Record<string, string> = {
   commandExecution: '命令执行',
   fileChange: '文件修改',
@@ -109,7 +118,7 @@ async function copy() {
       <MessageContent v-else :text="shownText" />
     </div>
   </div>
-  <details v-else-if="item.type !== 'agentMessage'" class="tool-item">
+  <details v-else-if="item.type !== 'agentMessage'" ref="tool" class="tool-item">
     <summary>
       <span class="tool-type">{{ labels[item.type] ?? item.type }}</span><span class="tool-preview">{{
         item.text

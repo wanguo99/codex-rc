@@ -270,7 +270,17 @@ class CatalogEventTests(CatalogFixture):
                 manager.last_seq + 1,
             )
 
+        def command_delta(text):
+            manager.event(
+                {
+                    "method": "item/commandExecution/outputDelta",
+                    "params": {"threadId": T, "turnId": "live-turn", "itemId": "command", "delta": text},
+                },
+                manager.last_seq + 1,
+            )
+
         delta("first line")
+        command_delta("first command output")
         # The app and all native connection tasks run on the same event loop.
         # No real network, credentials or shared daemon are used.
         for web, allowed in ((self.b, False), (self.a, True)):
@@ -323,18 +333,30 @@ class CatalogEventTests(CatalogFixture):
 
                 self.assertEqual((await asyncio.wait_for(outgoing.get(), 3))["type"], "websocket.accept")
                 await next_event("targets.changed")
-                await incoming.put(
-                    {
-                        "type": "websocket.receive",
-                        "text": json.dumps(
-                            {"type": "transcript.subscribe", "subscription": 7, "scope": selection}
-                        ),
-                    }
-                )
-                snapshot = await next_event("transcript.live")
+
+                async def subscribe(number, **options):
+                    await incoming.put(
+                        {
+                            "type": "websocket.receive",
+                            "text": json.dumps(
+                                {
+                                    "type": "transcript.subscribe",
+                                    "subscription": number,
+                                    "scope": selection,
+                                    **options,
+                                }
+                            ),
+                        }
+                    )
+                    return await next_event("transcript.live")
+
+                snapshot = await subscribe(7)
                 self.assertTrue(snapshot["reset"])
+                self.assertNotIn("activity", snapshot)
                 if not allowed:
                     self.assertEqual(snapshot["turns"], [])
+                    forbidden = await subscribe(8, activity=True)
+                    self.assertIsNone(forbidden["activity"])
                     continue
                 self.assertEqual(snapshot["turns"][-1]["items"][-1]["text"], "first line")
                 # Force recent confirmation between this stream's metadata and transcript checks.
@@ -352,6 +374,20 @@ class CatalogEventTests(CatalogFixture):
                 self.assertEqual(patch["turns"][-1]["items"][-1]["delta"], "\nsecond line")
                 self.assertNotIn("text", patch["turns"][-1]["items"][-1])
                 self.assertEqual(patch["subscription"], 7)
+                enabled = await subscribe(8, activity=True)
+                self.assertEqual(enabled["activity"]["turnId"], "live-turn")
+                self.assertEqual(enabled["activity"]["items"][0]["output"], "first command output")
+                control_revision = manager.last_control_seq
+                command_delta("\nnext command output")
+                command_patch = await next_event("transcript.live")
+                self.assertEqual(command_patch["turns"], [])
+                self.assertEqual(
+                    command_patch["activity"]["items"][0]["output"],
+                    "first command output\nnext command output",
+                )
+                self.assertEqual(manager.last_control_seq, control_revision)
+                disabled = await subscribe(9)
+                self.assertNotIn("activity", disabled)
                 self.app.state.repository.revoke(self.identity.user_id, device)
                 delta("\nwithheld")
                 closed = await asyncio.wait_for(outgoing.get(), 5)

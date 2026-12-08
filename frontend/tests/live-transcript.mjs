@@ -1,24 +1,27 @@
 import assert from 'node:assert/strict'
 
-export async function assertLiveTranscript(page, liveSelection, eventSocket) {
+export async function assertLiveTranscript(page, controls, reads) {
   assert.equal(await page.locator('.turn-completion').count(), 0)
   await page.waitForFunction(() => !!document.querySelector('.transcript .message'))
   // The fixture HTTP history intentionally contains no streamed item. Only
   // the selected authenticated WSS subscription can make it visible.
-  assert.ok(liveSelection && liveSelection.scope?.target === 'east')
-  const streamReply = (reset, turns) =>
-    eventSocket.send(
+  assert.equal(controls.liveSelection?.scope?.target, 'east')
+  const streamReply = (reset, turns, activity, subscription = controls.liveSelection.subscription) => {
+    const { scope } = controls.liveSelection
+    controls.eventSocket.send(
       JSON.stringify({
         type: 'transcript.live',
         schemaVersion: 2,
-        subscription: liveSelection.subscription,
-        targetId: liveSelection.scope.target,
-        epoch: liveSelection.scope.epoch,
-        threadId: liveSelection.scope.threadId,
+        subscription,
+        targetId: scope.target,
+        epoch: scope.epoch,
+        threadId: scope.threadId,
         reset,
         turns,
+        activity,
       }),
     )
+  }
   const liveTurn = { id: 'turn', status: 'inProgress', hasActivity: true, items: [] }
   streamReply(true, [
     {
@@ -41,20 +44,60 @@ export async function assertLiveTranscript(page, liveSelection, eventSocket) {
   assert.equal(await streamed.count(), 1)
   assert.match(await streamed.innerText(), /实时输出第一行[\s\S]*实时输出第二行/)
   // A late patch from another selection must not be rendered.
-  eventSocket.send(
+  controls.eventSocket.send(
     JSON.stringify({
       type: 'transcript.live',
       schemaVersion: 2,
-      subscription: liveSelection.subscription - 1,
+      subscription: controls.liveSelection.subscription - 1,
       targetId: 'east',
-      epoch: liveSelection.scope.epoch,
-      threadId: liveSelection.scope.threadId,
+      epoch: controls.liveSelection.scope.epoch,
+      threadId: controls.liveSelection.scope.threadId,
       reset: false,
       turns: [{ ...liveTurn, items: [{ id: 'streamed-reply', type: 'agentMessage', delta: '不应该显示' }] }],
     }),
   )
   await page.waitForTimeout(100)
   assert.equal(await page.getByText('不应该显示', { exact: false }).count(), 0)
+
+  const execution = page.getByRole('switch', { name: '实时执行记录', exact: true })
+  assert.equal(await execution.getAttribute('aria-checked'), 'false')
+  assert.equal(await page.getByText('查看本轮执行记录', { exact: true }).count(), 0)
+  const activityReads = () => reads.filter((path) => path.endsWith('/activity')).length
+  assert.equal(activityReads(), 0)
+  const priorSubscription = controls.liveSelection.subscription
+  await execution.focus()
+  await execution.press('Space')
+  for (let attempt = 0; !controls.liveSelection.activity && attempt < 40; attempt++)
+    await page.waitForTimeout(50)
+  const enabledSubscription = controls.liveSelection.subscription
+  assert.ok(controls.liveSelection.activity && enabledSubscription > priorSubscription)
+  assert.equal(await execution.getAttribute('aria-checked'), 'true')
+  await page.locator('.tool-preview').getByText('合成执行记录', { exact: true }).waitFor()
+  const command = { id: 'running', type: 'commandExecution', text: '合成运行命令', status: 'inProgress' }
+  const activity = (output) => ({ turnId: 'turn', items: [{ ...command, output }] })
+  streamReply(
+    true,
+    [
+      {
+        ...liveTurn,
+        items: [
+          {
+            id: 'streamed-reply',
+            type: 'agentMessage',
+            status: 'inProgress',
+            text: '实时输出第一行\n实时输出第二行',
+          },
+        ],
+      },
+    ],
+    activity('命令实时输出第一行'),
+  )
+  await page.getByText('命令实时输出第一行', { exact: true }).waitFor()
+  streamReply(false, [], activity('命令实时输出第一行\n命令实时输出第二行'))
+  const output = page.locator('.tool-content pre').filter({ hasText: '命令实时输出第二行' })
+  await output.waitFor()
+  assert.equal(await output.count(), 1)
+  assert.equal(activityReads(), 1)
   streamReply(false, [
     {
       ...liveTurn,
@@ -67,6 +110,17 @@ export async function assertLiveTranscript(page, liveSelection, eventSocket) {
   ])
   await streamed.getByText('实时输出完成', { exact: false }).waitFor()
   await page.locator('.turn-completion').filter({ hasText: 'Worked for 5m 30s' }).waitFor()
+  assert.equal(await page.locator('.execution-switch + .turn-completion').count(), 1)
+  assert.equal(await execution.getAttribute('aria-checked'), 'true')
+  await execution.click()
+  await output.waitFor({ state: 'detached' })
+  for (let attempt = 0; controls.liveSelection.activity && attempt < 40; attempt++)
+    await page.waitForTimeout(50)
+  assert.ok(!controls.liveSelection.activity && controls.liveSelection.subscription > enabledSubscription)
+  streamReply(false, [], activity('关闭后不应该显示'), enabledSubscription)
+  assert.equal(await execution.getAttribute('aria-checked'), 'false')
+  assert.equal(await page.getByText('关闭后不应该显示', { exact: true }).count(), 0)
+  assert.equal(activityReads(), 1)
   streamReply(true, [])
   await streamed.waitFor({ state: 'detached' })
 }

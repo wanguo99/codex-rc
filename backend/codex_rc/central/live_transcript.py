@@ -1,7 +1,15 @@
-"""Bounded, selected-thread text projection and in-order websocket patches."""
+"""Bounded, selected-thread chat and execution projections over WebSocket."""
 
 from ..session_history import completed_duration
-from ..domain import CHAT_ITEM_TYPES, MAX_TEXT, TRANSCRIPT_PAGE_BYTES, has_activity, json_bytes
+from ..domain import (
+    ACTIVITY_ITEM_TYPES,
+    CHAT_ITEM_TYPES,
+    MAX_TEXT,
+    TRANSCRIPT_PAGE_BYTES,
+    budget_item,
+    has_activity,
+    json_bytes,
+)
 
 
 def subscription_message(raw):
@@ -11,7 +19,8 @@ def subscription_message(raw):
     if not isinstance(raw, str) or len(raw) > 2048:
         raise ValueError("Invalid subscription")
     value = json.loads(raw)
-    if not isinstance(value, dict) or set(value) != {"type", "subscription", "scope"}:
+    required = {"type", "subscription", "scope"}
+    if not isinstance(value, dict) or set(value) - {"activity"} != required:
         raise ValueError("Invalid subscription")
     revision = value["subscription"]
     if value["type"] != "transcript.subscribe" or type(revision) is not int or not 0 < revision < 2**53:
@@ -23,15 +32,35 @@ def subscription_message(raw):
         or any(not isinstance(v, str) or not 0 < len(v) <= 512 for v in scope.values())
     ):
         raise ValueError("Invalid subscription")
-    return revision, scope
+    activity = value.get("activity", False)
+    if type(activity) is not bool:
+        raise ValueError("Invalid subscription")
+    return revision, scope, activity
 
 
-def live_projection(manager, thread_id):
-    """Read only already-authorized, attached in-memory messages; never start a turn."""
+def attached_thread(manager, thread_id):
     state = manager.require(thread_id)
     if not state.attached or not manager.eligible(state.metadata) or state.metadata.get("ephemeral"):
-        return []
+        return None
     if state.metadata.get("status", {}).get("type") == "notLoaded":
+        return None
+    return state
+
+
+def activity_projection(state):
+    """Project only the current turn, with room reserved in the text frame for this snapshot."""
+    if state is None or not state.turns:
+        return None
+    turn = state.turns.get(state.active_turn) or state.turns[next(reversed(state.turns))]
+    items = [item for item in turn["items"] if item["type"] in ACTIVITY_ITEM_TYPES][-8:]
+    # Native output deltas mutate cached items in place. Keep the sent snapshot
+    # independent so the next comparison sees those changes.
+    return {"turnId": turn["id"], "items": [budget_item(dict(item), 40) for item in items]}
+
+
+def live_projection(state):
+    """Read already-authorized, attached in-memory messages; never start a turn."""
+    if state is None:
         return []
     turns = []
     remaining = 30

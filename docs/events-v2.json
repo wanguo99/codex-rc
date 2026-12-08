@@ -1,5 +1,152 @@
 {
   "$defs": {
+    "LiveActivity": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/LiveActivityItem"
+          },
+          "maxItems": 8,
+          "title": "Items",
+          "type": "array"
+        },
+        "turnId": {
+          "title": "Turnid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "turnId",
+        "items"
+      ],
+      "title": "LiveActivity",
+      "type": "object"
+    },
+    "LiveActivityItem": {
+      "properties": {
+        "completedAtMs": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Completedatms"
+        },
+        "durationMs": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Durationms"
+        },
+        "exitCode": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exitcode"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output"
+        },
+        "startedAtMs": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Startedatms"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "truncatedOutput": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Truncatedoutput"
+        },
+        "truncatedText": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Truncatedtext"
+        },
+        "type": {
+          "enum": [
+            "commandExecution",
+            "fileChange",
+            "plan",
+            "mcpToolCall"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "text"
+      ],
+      "title": "LiveActivityItem",
+      "type": "object"
+    },
     "LiveItem": {
       "properties": {
         "clientId": {
@@ -108,6 +255,17 @@
     },
     "LiveTranscript": {
       "properties": {
+        "activity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LiveActivity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "epoch": {
           "title": "Epoch",
           "type": "string"
@@ -321,6 +479,11 @@
     },
     "TranscriptSubscribe": {
       "properties": {
+        "activity": {
+          "default": false,
+          "title": "Activity",
+          "type": "boolean"
+        },
         "scope": {
           "anyOf": [
             {
@@ -374,5 +537,5 @@
     "codex-rc-v2",
     "device.<authenticated-device-id>"
   ],
-  "x-transcript": "One selected scope per device-bound connection; subscribe with null to clear. Reconnect resends selection and receives a reset snapshot. Later ordered patches carry only changed items; delta appends to an existing item, text replaces it. No native RPC or commands are accepted. Text-only changes do not invalidate the entire catalog."
+  "x-transcript": "One selected scope per device-bound connection; subscribe with null to clear. Reconnect resends selection and receives a reset snapshot. Later ordered patches carry only changed items; delta appends to an existing item, text replaces it. Opt in with activity:true for bounded snapshots of recent execution items in the current turn. An absent activity field leaves the projection unchanged; null clears it. No native RPC or commands are accepted. Output deltas do not invalidate the catalog."
 }

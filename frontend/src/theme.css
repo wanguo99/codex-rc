@@ -670,10 +670,6 @@
 .table-wrap:not(.wide-table) .table-open {
   display: none;
 }
-.activity-summary {
-  display: block;
-  margin-top: 4px;
-}
 .menu-reading {
   display: grid;
   gap: 5px;

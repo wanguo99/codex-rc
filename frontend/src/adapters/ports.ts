@@ -84,7 +84,7 @@ export type WorkspaceEvent =
   | ({ kind: 'transcript' } & LiveTranscript)
 export type WorkspaceEvents = {
   close(): void
-  selectTranscript(scope: SessionRef | null, force?: boolean): void
+  selectTranscript(scope: SessionRef | null, activity: boolean, force?: boolean): void
 }
 
 export interface LifecyclePort {

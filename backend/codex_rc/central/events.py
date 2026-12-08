@@ -10,7 +10,13 @@ from fastapi import HTTPException, WebSocket, WebSocketDisconnect
 
 from ..domain import Conflict
 from ..monitor import EventHealth, EVENT_STALL_SECONDS
-from .live_transcript import live_patch, live_projection, subscription_message
+from .live_transcript import (
+    activity_projection,
+    attached_thread,
+    live_patch,
+    live_projection,
+    subscription_message,
+)
 
 
 class OwnerEvents:
@@ -151,6 +157,7 @@ def install_catalog_events(app, connections, auth, origins, directory):
             previous = None
             subscription = None
             previous_live = None
+            previous_activity = None
             await feed.ready.wait()
             while True:
                 current_identity = auth.identity(token)
@@ -189,7 +196,7 @@ def install_catalog_events(app, connections, auth, origins, directory):
                         )
                     previous = current
                 if subscription is not None and subscription[1] is not None:
-                    number, scope = subscription
+                    number, scope, show_activity = subscription
                     # This is the only transcript scope on this device-bound
                     # stream. Recheck identity and target immediately before
                     # reading cached text, independently of shared metadata.
@@ -201,17 +208,24 @@ def install_catalog_events(app, connections, auth, origins, directory):
                     ):
                         await ws.close(code=1008)
                         break
-                    projection = []
+                    state = None
                     target = scope["target"]
                     if current.get(target, {}).get("epoch") == scope["epoch"]:
                         try:
                             entry = connections.reader(latest_identity, target)
                             if entry.manager.epoch == scope["epoch"]:
-                                projection = live_projection(entry.manager, scope["threadId"])
+                                state = attached_thread(entry.manager, scope["threadId"])
                         except (PermissionError, KeyError, Conflict):
                             pass
+                    projection = live_projection(state)
                     patch = live_patch(previous_live, projection)
-                    if patch is not None:
+                    activity_patch = {}
+                    if show_activity:
+                        activity = activity_projection(state)
+                        if previous_live is None or activity != previous_activity:
+                            activity_patch["activity"] = activity
+                            previous_activity = activity
+                    if patch is not None or activity_patch:
                         async with asyncio.timeout(5):
                             await ws.send_json(
                                 {
@@ -221,7 +235,8 @@ def install_catalog_events(app, connections, auth, origins, directory):
                                     "targetId": target,
                                     "epoch": scope["epoch"],
                                     "threadId": scope["threadId"],
-                                    **patch,
+                                    **(patch or {"reset": False, "turns": []}),
+                                    **activity_patch,
                                 }
                             )
                         previous_live = projection
@@ -249,6 +264,7 @@ def install_catalog_events(app, connections, auth, origins, directory):
                         break
                     subscription = next_subscription
                     previous_live = None
+                    previous_activity = None
                     incoming = asyncio.create_task(ws.receive())
         except PermissionError:
             await ws.close(code=1008)

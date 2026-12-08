@@ -175,7 +175,6 @@ export async function runShell(context) {
   assert.equal(await margin.inputValue(), '24')
   assert.equal(await margin.getAttribute('max'), '240')
   await margin.fill('240')
-  await appearance.getByLabel('默认阅读模式', { exact: true }).selectOption('summary')
   await appearance.getByLabel('待处理交互', { exact: true }).selectOption('false')
   await saveAppearance()
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')

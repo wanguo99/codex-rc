@@ -69,14 +69,6 @@ function move(key: StatusField, delta: number) {
         </select>
       </label>
       <p class="muted small">独立交互区不会抢占焦点；关闭后仍可在会话列表直接处理。</p>
-      <label class="appearance-control">
-        默认阅读模式
-        <select v-model="value.readingMode" aria-label="默认阅读模式">
-          <option value="text">文字优先（默认）</option>
-          <option value="summary">文字和执行摘要</option>
-          <option value="manual">手动查看执行详情</option>
-        </select>
-      </label>
       <label class="appearance-checkbox">
         <input v-model="value.renderAllMessages" type="checkbox" />
         完整渲染已加载消息（辅助阅读）

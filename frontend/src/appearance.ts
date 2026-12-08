@@ -1,7 +1,6 @@
 import { isSortMode, type SortMode } from './sessionSorting'
 import { isThemePreference, PUBLIC_THEME, type ThemePreference } from './documentTheme'
 export type StatusField = 'model' | 'git' | 'context' | 'quota' | 'connection'
-export type ReadingMode = 'text' | 'summary' | 'manual'
 export interface Appearance {
   theme: ThemePreference
   width: number
@@ -9,7 +8,6 @@ export interface Appearance {
   railPinned: boolean
   statusFields: StatusField[]
   renderAllMessages: boolean
-  readingMode: ReadingMode
   sessionLayout: 'directory' | 'flat'
   sessionSort: SortMode
   autoInteractionPopup: boolean
@@ -28,7 +26,6 @@ export function defaults(): Appearance {
     railPinned: false,
     statusFields: [...STATUS_FIELDS],
     renderAllMessages: false,
-    readingMode: 'text',
     sessionLayout: 'flat',
     sessionSort: 'recent',
     autoInteractionPopup: true,
@@ -56,7 +53,6 @@ export function loadAppearance(hasManualOrder = false, key = KEY): Appearance {
         ? [...new Set<StatusField>(data.statusFields.filter((x: StatusField) => STATUS_FIELDS.includes(x)))]
         : [...STATUS_FIELDS],
       renderAllMessages: data.renderAllMessages === true,
-      readingMode: ['text', 'summary', 'manual'].includes(data.readingMode) ? data.readingMode : 'text',
       // The previous release saved the directory default even without a user choice.
       // Migrate those legacy values once; subsequent explicit choices persist.
       sessionLayout:

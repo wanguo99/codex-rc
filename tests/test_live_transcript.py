@@ -1,7 +1,12 @@
 import unittest
 from pathlib import Path
 
-from codex_rc.central.live_transcript import live_patch, live_projection, subscription_message
+from codex_rc.central.live_transcript import (
+    attached_thread,
+    live_patch,
+    live_projection,
+    subscription_message,
+)
 from codex_rc.sessions import SessionManager, ThreadState
 
 
@@ -32,11 +37,11 @@ class LiveTranscriptTests(unittest.TestCase):
             )
 
         delta("第一行", 2)
-        first = live_projection(manager, "fixture")
+        first = live_projection(attached_thread(manager, "fixture"))
         self.assertEqual(first[0]["items"][0]["text"], "第一行")
         self.assertTrue(live_patch(None, first)["reset"])
         delta("\n第二行", 3)
-        second = live_projection(manager, "fixture")
+        second = live_projection(attached_thread(manager, "fixture"))
         patch = live_patch(first, second)
         self.assertFalse(patch["reset"])
         self.assertEqual(patch["turns"][0]["items"][0]["delta"], "\n第二行")
@@ -55,14 +60,14 @@ class LiveTranscriptTests(unittest.TestCase):
             },
             4,
         )
-        done = live_projection(manager, "fixture")
+        done = live_projection(attached_thread(manager, "fixture"))
         self.assertEqual(done[0]["items"][0]["status"], "completed")
         delta("ignored late delta", 5)
-        self.assertEqual(live_projection(manager, "fixture"), done)
+        self.assertEqual(live_projection(attached_thread(manager, "fixture")), done)
         state.attached = False
-        self.assertEqual(live_projection(manager, "fixture"), [])
+        self.assertEqual(live_projection(attached_thread(manager, "fixture")), [])
         with self.assertRaises(KeyError):
-            live_projection(manager, "foreign")
+            attached_thread(manager, "foreign")
 
     def test_long_stream_sends_only_new_text_and_turn_completion_finalizes(self):
         manager = SessionManager(Path("/unused"))
@@ -70,7 +75,7 @@ class LiveTranscriptTests(unittest.TestCase):
             "fixture", {"id": "fixture", "status": {"type": "active"}}, attached=True
         )
         state.absorb_turn({"id": "turn", "status": "inProgress", "items": []})
-        previous = live_projection(manager, "fixture")
+        previous = live_projection(attached_thread(manager, "fixture"))
         text = ""
         for seq in range(1, 101):
             chunk = f"第 {seq} 行\n"
@@ -81,7 +86,7 @@ class LiveTranscriptTests(unittest.TestCase):
                 },
                 seq,
             )
-            current = live_projection(manager, "fixture")
+            current = live_projection(attached_thread(manager, "fixture"))
             patch = live_patch(previous, current)
             item = patch["turns"][0]["items"][0]
             self.assertEqual(item.get("delta", item.get("text")), chunk)
@@ -91,18 +96,20 @@ class LiveTranscriptTests(unittest.TestCase):
         state.absorb_turn(
             {"id": "turn", "status": "completed", "startedAt": 1000, "completedAt": 1330, "items": []}
         )
-        final = live_projection(manager, "fixture")
+        final = live_projection(attached_thread(manager, "fixture"))
         self.assertEqual(final[0]["items"][0]["status"], "completed")
         self.assertEqual(final[0]["durationMs"], 330000)
         self.assertEqual(live_patch(previous, final)["turns"][0]["items"][0]["delta"], "")
 
     def test_subscription_rejects_non_read_only_or_unbounded_payload(self):
         self.assertEqual(
-            subscription_message('{"type":"transcript.subscribe","subscription":1,"scope":null}'), (1, None)
+            subscription_message('{"type":"transcript.subscribe","subscription":1,"scope":null}'),
+            (1, None, False),
         )
         for raw in (
             '{"type":"turn/start","subscription":1,"scope":null}',
             '{"type":"transcript.subscribe","subscription":1,"scope":{}}',
+            '{"type":"transcript.subscribe","subscription":1,"scope":null,"activity":"true"}',
             "x" * 2049,
         ):
             with self.assertRaises(ValueError):

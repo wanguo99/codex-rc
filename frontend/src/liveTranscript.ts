@@ -3,7 +3,13 @@ import type { SessionRef } from './domain/scope'
 
 export type LiveItem = Omit<Item, 'text'> & { text?: string; delta?: string }
 export type LiveTurn = Omit<Turn, 'items'> & { items: LiveItem[] }
-export type LiveTranscript = { scope: SessionRef; reset: boolean; turns: LiveTurn[] }
+export type LiveActivity = { turnId: string; items: Item[] }
+export type LiveTranscript = {
+  scope: SessionRef
+  reset: boolean
+  turns: LiveTurn[]
+  activity?: LiveActivity | null
+}
 
 export function parseLiveTranscript(
   value: unknown,
@@ -44,7 +50,24 @@ export function parseLiveTranscript(
     )
       return null
   }
-  return { scope, reset: event.reset, turns: event.turns as LiveTurn[] }
+  const activity = event.activity as LiveActivity | null | undefined
+  if (
+    activity != null &&
+    (typeof activity.turnId !== 'string' ||
+      !Array.isArray(activity.items) ||
+      activity.items.length > 8 ||
+      activity.items.some(
+        (item) =>
+          !item ||
+          typeof item.id !== 'string' ||
+          !['commandExecution', 'fileChange', 'plan', 'mcpToolCall'].includes(item.type) ||
+          typeof item.text !== 'string' ||
+          item.text.length > 6000 ||
+          (item.output != null && (typeof item.output !== 'string' || item.output.length > 6000)),
+      ))
+  )
+    return null
+  return { scope, reset: event.reset, turns: event.turns as LiveTurn[], activity }
 }
 
 /** Apply an ordered scoped patch to its own rolling tail, not to persisted history. */

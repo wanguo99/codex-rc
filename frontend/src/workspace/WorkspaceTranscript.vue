@@ -9,6 +9,7 @@ import { messageKey, type MessageMatch } from '../messageSearch'
 import { transcriptBlocks, recordCount, VIRTUALIZE_AFTER } from '../transcript'
 import { sessionKey, type SessionRef } from '../domain/scope'
 import type { ActivityPage, ItemContentPage } from '../domain/session'
+import type { LiveActivity } from '../liveTranscript'
 import type { useTranscriptReader } from './transcriptStore'
 
 type ContentField = 'text' | 'output'
@@ -31,7 +32,8 @@ const props = defineProps<{
   scope: SessionRef
   archived: boolean
   connected: boolean
-  summary: boolean
+  showExecution: boolean
+  liveActivity: LiveActivity | null
   renderAllMessages: boolean
   messageMatch: MessageMatch | null
   outgoing: { id: string; text: string; startedAtMs: number }[]
@@ -41,6 +43,7 @@ const props = defineProps<{
   contentLoader: ContentLoader
   itemLoader: ItemLoader
 }>()
+const emit = defineEmits<{ toggleExecution: [] }>()
 
 // The reader is owned by the workbench for the entire component lifetime.
 // Bind its DOM refs here without creating a second scroll or history store.
@@ -49,7 +52,16 @@ function bindContent(node: unknown) {
   content.value = node instanceof HTMLElement ? node : null
 }
 const scopeKey = computed(() => sessionKey(props.scope.target, props.scope.epoch, props.scope.threadId))
-const blocks = computed(() => transcriptBlocks(transcript.value?.turns ?? []))
+const blocks = computed(() => {
+  const turns = transcript.value?.turns ?? []
+  const active = props.activeTurnId
+  return transcriptBlocks(
+    active && !turns.some((turn) => turn.id === active)
+      ? [...turns, { id: active, status: 'inProgress', items: [] }]
+      : turns,
+  )
+})
+const latestBlock = computed(() => blocks.value.at(-1)?.key)
 const virtualize = computed(
   () => !props.renderAllMessages && recordCount(transcript.value?.turns ?? []) > VIRTUALIZE_AFTER,
 )
@@ -91,7 +103,7 @@ const matchedBlock = computed(() => {
             :key="scopeKey + block.key"
             :root="chat"
             :enabled="virtualize"
-            :pinned="block.key === matchedBlock"
+            :pinned="block.key === matchedBlock || (showExecution && block.key === latestBlock)"
             :signature="block.signature"
           >
             <ChatItem
@@ -103,16 +115,25 @@ const matchedBlock = computed(() => {
               :actual-model="block.turn.actualModel"
               :load-content="itemLoader(scope, block.turn.id, item.id)"
             />
-            <TurnActivity
-              v-if="block.last && block.turn.hasActivity"
-              :thread-id="scope.threadId"
-              :turn-id="block.turn.id"
-              :connected="connected"
-              :summary="summary"
-              :archived="archived"
-              :load-page="activityLoader(scope, block.turn.id)"
-              :load-content="contentLoader(scope, block.turn.id)"
-            />
+            <template v-if="block.key === latestBlock && !archived">
+              <TurnActivity
+                v-if="showExecution"
+                :connected="connected"
+                :running="block.turn.status === 'inProgress'"
+                :live-items="liveActivity?.turnId === block.turn.id ? liveActivity.items : undefined"
+                :load-page="activityLoader(scope, block.turn.id)"
+                :load-content="contentLoader(scope, block.turn.id)"
+              />
+              <button
+                class="outline execution-switch"
+                role="switch"
+                :aria-checked="showExecution"
+                @click="emit('toggleExecution')"
+              >
+                <span class="execution-switch-track" aria-hidden="true"></span>
+                实时执行记录
+              </button>
+            </template>
             <TurnCompletion v-if="block.last" :turn="block.turn" />
           </TranscriptBlock>
         </template>
