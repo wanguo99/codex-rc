@@ -1,6 +1,5 @@
 import { onBeforeUnmount, ref } from 'vue'
 import { ApiError } from '../api'
-import { normalizeTagPreferences } from '../sessionTags'
 import { scopeKey, type EnvironmentScope as Scope } from '../domain/scope'
 import {
   emptyOrganization,
@@ -24,12 +23,6 @@ export function useScopedPreferences(port: PreferencePort) {
     return records.value[key(scope)]?.data ?? empty
   }
   const loaded = (scope: Scope) => !!records.value[key(scope)]
-  const version = (scope: Scope) => {
-    const current = records.value[key(scope)]
-    return current
-      ? JSON.stringify([current.scope, current.revision, current.temporary ? current.data : null])
-      : ''
-  }
   const editable = (scope: Scope) =>
     !!(records.value[key(scope)]?.writable || records.value[key(scope)]?.temporary)
   const temporary = (scope: Scope) => !!records.value[key(scope)]?.temporary
@@ -73,7 +66,6 @@ export function useScopedPreferences(port: PreferencePort) {
     const previous = data(scope)
     const next = {
       pins: [...previous.pins],
-      ...normalizeTagPreferences(previous),
       manualOrder: [...previous.manualOrder],
       seen: { ...previous.seen },
     }
@@ -140,5 +132,5 @@ export function useScopedPreferences(port: PreferencePort) {
     active = false
     prune([])
   })
-  return { data, loaded, version, editable, temporary, notices, busy, pull, change, prune, key }
+  return { data, loaded, editable, temporary, notices, busy, pull, change, prune, key }
 }

@@ -47,8 +47,6 @@ import { ApiError, confirmReadConnection, READ_CONNECTION_LOST, READ_CONNECTION_
 import { SORT_OPTIONS, type SortMode } from '../sessionSorting'
 import GroupHeader from '../GroupHeader.vue'
 import SessionRow from '../SessionRow.vue'
-import TagEditor from '../TagEditor.vue'
-import { editTags, tagsFor, type SessionTag } from '../sessionTags'
 import { useScopedPreferences } from './preferencesStore'
 import { isLifecycleBatch } from '../sessionSelection'
 import type { EnvironmentScope } from '../domain/scope'
@@ -275,7 +273,7 @@ function openNotification(link: SessionLink) {
   requestedNotification = link
   filter.value = 'all'
   search.value = query.value = ''
-  tagFilter.value = directoryFilter.value = ''
+  directoryFilter.value = ''
   void refresh()
 }
 defineExpose({
@@ -366,7 +364,6 @@ const {
   filter,
   targetFilter,
   directoryFilter,
-  tagFilter,
   filterSelection,
   sort,
   view,
@@ -401,13 +398,12 @@ function closeQuickActionsOutside(event: PointerEvent) {
   const entry = event.target instanceof Element ? event.target.closest<HTMLElement>('.thread-entry') : null
   if (entry?.dataset.sessionKey !== quickActionsRow.value) quickActionsRow.value = null
 }
-watch([filter, tagFilter, directoryFilter, targetFilter, mobile], () => {
+watch([filter, directoryFilter, targetFilter, mobile], () => {
   quickActionsRow.value = null
 })
 
 let toastTimer = 0
 const toast = ref('')
-const editor = ref<{ row: SessionRef; version: string } | null>(null)
 const preferenceError = ref('')
 const loading = ref(true)
 const refreshing = ref(false)
@@ -848,14 +844,11 @@ const {
   batchMode,
   batch,
   batchAction,
-  batchTag,
   batchBusy,
   batchOutcome,
   batchRows,
   batchTarget,
   selectableBatch,
-  availableBatchTags,
-  needsBatchTag,
   cannotCommitBatch,
   batchDisabled,
   toggleBatch,
@@ -882,7 +875,7 @@ const {
   applyLifecycleResult,
   preferenceError,
   schedule,
-  resetOn: [filter, targetFilter, query, tagFilter, directoryFilter],
+  resetOn: [filter, targetFilter, query, directoryFilter],
   closeQuickActions: () => {
     quickActionsRow.value = null
   },
@@ -957,7 +950,7 @@ function openInspection(kind: 'details' | 'history', origin: EventTarget | null)
   if (kind === 'details') detailRef.value = selected.value
   else historySearchRef.value = selected.value
 }
-function editManagedPreference(action: 'pin' | 'tags' | 'shortcuts') {
+function editManagedPreference(action: 'pin' | 'shortcuts') {
   const row = managedRow.value
   if (!row) return
   if (action === 'pin') {
@@ -965,8 +958,7 @@ function editManagedPreference(action: 'pin' | 'tags' | 'shortcuts') {
     closeManagement()
   } else {
     closeManagement(false)
-    if (action === 'tags') openTags(row)
-    else shortcutsOpen.value = true
+    shortcutsOpen.value = true
   }
 }
 function closeShortcuts() {
@@ -1010,7 +1002,6 @@ function openLifecycleResult(scope: EnvironmentScope, result: LifecycleRecord, t
   creationOpen.value = false
   const wasDevice = !!targetFilter.value
   filter.value = 'all'
-  tagFilter.value = ''
   search.value = ''
   query.value = ''
   if (wasDevice) targetFilter.value = scope.target
@@ -1035,24 +1026,6 @@ function togglePin(row: Row) {
       : [...data.pins, row.threadId]
   })
 }
-function openTags(row: Row) {
-  if (!prefs.editable(row)) return
-  editor.value = { row, version: prefs.version(row) }
-}
-async function saveTags(tags: SessionTag[], assigned: string[]) {
-  const entry = editor.value
-  if (!entry) return
-  if (entry.version !== prefs.version(entry.row)) {
-    preferenceError.value = '其他设备已更新标签，请重新打开标签编辑。'
-    return
-  }
-  if (
-    await changePreference(entry.row, (data) =>
-      Object.assign(data, editTags(data, tags, entry.row.threadId, assigned)),
-    )
-  )
-    editor.value = null
-}
 const { drag, reorderable, move, startDrag, moveDrag, endDrag } = useSessionReorder({
   batchMode,
   archived,
@@ -1063,7 +1036,7 @@ const { drag, reorderable, move, startDrag, moveDrag, endDrag } = useSessionReor
   currentRow,
   changePreference,
   showToast,
-  resetOn: [filter, targetFilter, query, tagFilter, directoryFilter, view, batchMode],
+  resetOn: [filter, targetFilter, query, directoryFilter, view, batchMode],
 })
 async function lookupRowTime(thread: ThreadSummary) {
   return thread.lastMessageAt ?? null
@@ -1698,7 +1671,6 @@ async function refresh() {
       ),
     )
     pruneSelection()
-    if (editor.value && !currentRow(editor.value.row)) editor.value = null
     const live = new Set(preferenceScopes.map(scopeKey))
     commitDepths(completedDepths, live)
     catalogRefreshSucceeded = pageFailures.length === 0
@@ -1840,7 +1812,7 @@ onBeforeUnmount(() => {
     :list-width="appearance.width"
     :mobile-chat="mobileChat"
     :rail-open="railOpen"
-    :content-inactive="lifecycleModal || !!activePanel || !!editor || shortcutsOpen"
+    :content-inactive="lifecycleModal || !!activePanel || shortcutsOpen"
     @close-rail="closeRail"
   >
     <template #rail>
@@ -1959,12 +1931,6 @@ onBeforeUnmount(() => {
           <option value="pin">置顶</option>
           <option value="unpin">取消置顶</option>
           <option value="seen">标记已读</option>
-          <option value="tag-add">添加标签</option>
-          <option value="tag-remove">移除标签</option>
-        </select>
-        <select v-if="needsBatchTag" v-model="batchTag" aria-label="批量标签">
-          <option value="">选择标签</option>
-          <option v-for="tag in availableBatchTags" :key="tag.id" :value="tag.id">{{ tag.label }}</option>
         </select>
         <button
           class="outline"
@@ -2125,7 +2091,6 @@ onBeforeUnmount(() => {
               "
               @pin="togglePin(row)"
               @manage="(kind, anchor) => openQuickAction(row, kind, anchor)"
-              :tags="tagsFor(prefs.data(row), row.threadId)"
               :unread="rowIsUnread(row)"
               :initials="initials(row.thread)"
               :project="project(row.thread.cwd) + (adapter.environmentLabels ? ' · ' + row.label : '')"
@@ -2468,7 +2433,6 @@ onBeforeUnmount(() => {
       "
       :shortcuts="!!current && rowKey(current) === rowKey(managedRow) && !!shortcutIds.length"
       @pin="editManagedPreference('pin')"
-      @tags="editManagedPreference('tags')"
       @shortcuts="editManagedPreference('shortcuts')"
       @action="managementAction = $event"
       @copy-id="copyManaged(false)"
@@ -2477,20 +2441,9 @@ onBeforeUnmount(() => {
       @records="openManagementRecords"
       @close="closeManagement"
     />
-    <TagEditor
-      v-if="editor"
-      :title="'编辑标签'"
-      :tags="prefs.data(editor.row).tags"
-      :selected="prefs.data(editor.row).tagAssignments[editor.row.threadId] ?? []"
-      :busy="prefs.busy.value[scopeKey(editor.row)]"
-      :notice="prefs.temporary(editor.row) ? temporaryPreferenceNotice : undefined"
-      :error="preferenceError || prefs.notices.value[scopeKey(editor.row)]"
-      @close="editor = null"
-      @save="saveTags"
-    />
     <InteractionDock
       :ref="bindInteractionDock"
-      :inert="railOpen || lifecycleModal || !!editor || shortcutsOpen"
+      :inert="railOpen || lifecycleModal || shortcutsOpen"
       :above-list-navigation="mobile && !mobileChat"
       :sources="pendingSources"
       :layout-key="

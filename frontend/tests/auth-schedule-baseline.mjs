@@ -145,7 +145,7 @@ async function run(scenario, sample) {
       if (scenario.slowPending && path.endsWith('/west/pending')) slowPeerCompleted = true
     }
     const reply = (json) => route.fulfill({ json })
-    if (path === '/api/deployment') return reply({ mode: 'central', apiVersion: 2 })
+    if (path === '/api/v2/deployment') return reply({ mode: 'central', apiVersion: 2 })
     const match = /^\/api\/v2\/(?:tabs\/([a-f0-9]{32})\/)?(.*)$/.exec(path)
     assert.ok(match, path)
     const [, slot, suffix] = match
@@ -247,7 +247,7 @@ async function run(scenario, sample) {
         scope: (target === 'east' ? 'a' : 'b').repeat(64),
         revision: 0,
         writable: true,
-        data: { pins: [], hidden: [], manualOrder: [], seen: {}, tags: [], tagAssignments: {} },
+        data: { pins: [], manualOrder: [], seen: {} },
       })
     if (suffix.endsWith('/limits')) return reply({ available: false, items: [] })
     if (suffix.endsWith('/control')) return reply({ ...scope, thread: rows[target] })

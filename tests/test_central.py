@@ -460,7 +460,8 @@ class CentralWebTests(unittest.TestCase):
 
     def test_isolation_and_mode_boundary(self):
         a, b, admin = self.client(), self.client(), self.client()
-        self.assertEqual(a.get("/api/deployment").json()["mode"], "central")
+        self.assertEqual(a.get("/api/v2/deployment").json()["mode"], "central")
+        self.assertEqual(a.get("/api/deployment").status_code, 404)
         self.assertEqual(a.get("/api/v1/state").status_code, 404)
         self.assertEqual(a.get("/api/v2/targets").status_code, 401)
         a.cookies.set("codex_rc_session", "synthetic-local-cookie")

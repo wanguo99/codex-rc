@@ -48,7 +48,7 @@ try {
       const req = route.request()
       const url = new URL(req.url())
       const path = url.pathname
-      if (path === '/api/deployment') return route.fulfill({ json: { mode: 'central', apiVersion: 2 } })
+      if (path === '/api/v2/deployment') return route.fulfill({ json: { mode: 'central', apiVersion: 2 } })
       if (url.searchParams.get('capabilities') === 'tab-sessions')
         return route.fulfill({ json: { authenticated: false, tabSessions: false } })
       const suffix = path.slice('/api/v2/'.length)

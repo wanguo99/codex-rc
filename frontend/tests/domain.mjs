@@ -132,13 +132,13 @@ test('deployment discovery accepts Central v2 and refuses retired modes', async 
         : Response.json(value)
   })
   const signal = new AbortController().signal
-  replies = { '/api/deployment': { mode: 'central', apiVersion: 2 } }
+  replies = { '/api/v2/deployment': { mode: 'central', apiVersion: 2 } }
   assert.deepEqual(await discoverDeployment(signal), { mode: 'central' })
-  replies = { '/api/deployment': { mode: 'local', apiVersion: 1 } }
+  replies = { '/api/v2/deployment': { mode: 'local', apiVersion: 1 } }
   await assert.rejects(discoverDeployment(signal), DeploymentIncompatible)
-  replies = { '/api/deployment': { mode: 'local', apiVersion: 1, modes: ['local', 'central'] } }
+  replies = { '/api/v2/deployment': { mode: 'local', apiVersion: 1, modes: ['local', 'central'] } }
   await assert.rejects(discoverDeployment(signal), DeploymentIncompatible)
-  replies = { '/api/deployment': { mode: 'central', apiVersion: 1 } }
+  replies = { '/api/v2/deployment': { mode: 'central', apiVersion: 1 } }
   await assert.rejects(discoverDeployment(signal), DeploymentIncompatible)
   replies = {}
   await assert.rejects(discoverDeployment(signal), DeploymentIncompatible)
@@ -247,11 +247,8 @@ test('two-stage session filters expose exactly one active dimension', () => {
   assert.equal(filters.directory.value, '/fixture/project')
   filters.device.value = ''
   assert.equal(filters.directory.value, '/fixture/project')
-  filters.tag.value = 'fixture-tag'
-  assert.equal(filters.directory.value, '')
-  assert.equal(filters.tag.value, 'fixture-tag')
   filters.status.value = 'attention'
-  assert.equal(filters.tag.value, '')
+  assert.equal(filters.directory.value, '')
   assert.equal(filters.status.value, 'attention')
 })
 

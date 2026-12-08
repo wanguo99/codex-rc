@@ -26,7 +26,7 @@ try {
       await page.route('**/api/**', async (route) => {
         const url = new URL(route.request().url())
         const path = url.pathname
-        if (path === '/api/deployment')
+        if (path === '/api/v2/deployment')
           return route.fulfill({ json: { mode, apiVersion: mode === 'local' ? 1 : 2 } })
         if (path === '/api/' + version + '/auth/session') {
           if (url.searchParams.get('capabilities') === 'tab-sessions')

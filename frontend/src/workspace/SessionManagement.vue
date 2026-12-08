@@ -24,7 +24,6 @@ const emit = defineEmits<{
   check: []
   records: []
   pin: []
-  tags: []
   shortcuts: []
 }>()
 const labels: Record<LifecycleAction, string> = {
@@ -52,9 +51,6 @@ const labels: Record<LifecycleAction, string> = {
       <template v-if="preferences">
         <button class="menu-action" :disabled="busy || preferences.busy" @click="emit('pin')">
           {{ preferences.pinned ? '取消置顶' : '置顶会话' }}
-        </button>
-        <button class="menu-action" :disabled="busy || preferences.busy" @click="emit('tags')">
-          编辑标签
         </button>
         <p v-if="preferences.notice" class="muted small">{{ preferences.notice }}</p>
       </template>

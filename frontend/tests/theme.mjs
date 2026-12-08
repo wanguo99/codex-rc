@@ -41,7 +41,7 @@ try {
     let linksEnabled = true
     await context.route('**/api/**', (route) => {
       const path = new URL(route.request().url()).pathname
-      if (path === '/api/deployment') return route.fulfill({ json: { mode: 'central', apiVersion: 2 } })
+      if (path === '/api/v2/deployment') return route.fulfill({ json: { mode: 'central', apiVersion: 2 } })
       if (path.endsWith('/auth/session'))
         return route.fulfill({
           json: {

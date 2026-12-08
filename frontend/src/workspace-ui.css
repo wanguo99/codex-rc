@@ -73,11 +73,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.session-title-line .tag-dots {
-  flex: none;
-  max-width: min(104px, 42%);
-  overflow: hidden;
-}
 .thread-project,
 .thread-preview,
 .time {

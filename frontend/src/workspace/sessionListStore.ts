@@ -6,7 +6,6 @@ import type { Organization } from '../domain/preferences'
 import { scopeKey } from '../domain/scope'
 import { compareDirectories, type SortMode } from '../sessionSorting'
 import { useSessionFilters, type SessionFilterGroup } from '../sessionFilters'
-import { matchesTag } from '../sessionTags'
 import { directoryPath } from '../sessionGroups'
 import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
 
@@ -33,7 +32,6 @@ export function useSessionList(options: Options) {
     status: filter,
     device: targetFilter,
     directory: directoryFilter,
-    tag: tagFilter,
     selection: filterSelection,
   } = sessionFilters
   const sort = computed<SortMode>({
@@ -66,30 +64,10 @@ export function useSessionList(options: Options) {
   const archived = computed(() => filter.value === 'archived')
   const catalogQuery = computed<CatalogQuery>(() => ({ search: query.value, archived: archived.value }))
   const selectedEnvironment = computed(() => targetFilter.value || '')
-  const tagOptions = computed(() => {
-    const tags = new Map<string, string>()
-    for (const row of refs.value) {
-      if (selectedEnvironment.value && row.target !== selectedEnvironment.value) continue
-      for (const tag of preference(row).tags)
-        tags.set(
-          JSON.stringify([row.target, tag.id]),
-          (options.environmentLabels ? row.label + ' · ' : '') + tag.label,
-        )
-    }
-    return [...tags].map(([id, label]) => ({ id, label }))
-  })
-  function tagMatches(row: Row) {
-    if (!tagFilter.value) return true
-    if (tagFilter.value === 'untagged') return matchesTag(preference(row), row.threadId, 'untagged')
-    const [target, tag] = JSON.parse(tagFilter.value) as [string, string]
-    return row.target === target && matchesTag(preference(row), row.threadId, 'tag:' + tag)
-  }
   const visibleRows = computed(() =>
     filterAndSortRows(
       refs.value.filter(
-        (row) =>
-          tagMatches(row) &&
-          (!directoryFilter.value || directoryPath(row.thread.cwd) === directoryFilter.value),
+        (row) => !directoryFilter.value || directoryPath(row.thread.cwd) === directoryFilter.value,
       ),
       filter.value,
       selectedEnvironment.value,
@@ -166,15 +144,6 @@ export function useSessionList(options: Options) {
         ...directories.value.map((directory) => ({ value: directory, label: directory })),
       ],
     },
-    {
-      kind: 'tag',
-      label: '标签',
-      options: [
-        { value: '', label: '全部' },
-        { value: 'untagged', label: '无标签' },
-        ...tagOptions.value.map((tag) => ({ value: tag.id, label: tag.label })),
-      ],
-    },
   ])
   const allFolded = computed(() => groups.value.length > 0 && groups.value.every(isCollapsed))
   function toggleAllSections() {
@@ -211,7 +180,6 @@ export function useSessionList(options: Options) {
     filter,
     targetFilter,
     directoryFilter,
-    tagFilter,
     filterSelection,
     sort,
     view,

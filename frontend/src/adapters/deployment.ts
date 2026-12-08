@@ -21,7 +21,7 @@ async function readMarker(path: string, signal: AbortSignal, credentials: Reques
   }
 }
 export async function discoverDeployment(signal: AbortSignal): Promise<Deployment> {
-  const marker = await readMarker('/api/deployment', signal, 'same-origin')
+  const marker = await readMarker('/api/v2/deployment', signal, 'same-origin')
   if (marker?.mode === 'central' && marker.apiVersion === 2) return { mode: 'central' }
   throw new DeploymentIncompatible()
 }

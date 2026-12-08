@@ -29,7 +29,7 @@ type Options = {
   filterSelection: Readonly<Ref<SessionFilterSelection>>
   isCollapsed: (group: Section<Row>) => boolean
   lifecycle: Pick<ReturnType<typeof useLifecycle>, 'busy' | 'pendingFor' | 'submitBatch'>
-  prefs: Pick<ReturnType<typeof useScopedPreferences>, 'editable' | 'busy' | 'data'>
+  prefs: Pick<ReturnType<typeof useScopedPreferences>, 'editable' | 'busy'>
   canDelete: () => boolean
   canManage: () => boolean
   lifecycleBatchLimit: () => number
@@ -65,7 +65,6 @@ export function useSessionBatch(options: Options) {
   const batchMode = ref(false)
   const batch = ref(new Set<string>())
   const batchAction = ref<BatchAction>('pin')
-  const batchTag = ref('')
   const batchBusy = ref(false)
   const batchOutcome = ref<{
     scope: EnvironmentScope
@@ -116,10 +115,6 @@ export function useSessionBatch(options: Options) {
   function selectBatchRows() {
     if (!batchBusy.value) batch.value = new Set(selectableBatch.value.map(rowKey))
   }
-  const availableBatchTags = computed(() =>
-    batchRows.value.length ? prefs.data(batchRows.value[0]).tags : [],
-  )
-  const needsBatchTag = computed(() => batchAction.value === 'tag-add' || batchAction.value === 'tag-remove')
   const cannotCommitBatch = computed(() => {
     const rows = batchRows.value
     const action = batchAction.value
@@ -128,12 +123,8 @@ export function useSessionBatch(options: Options) {
       lifecycleBusy.value ||
       !rows.length ||
       rows.some((row) => !eligibleForBatch(row, action)) ||
-      (!isLifecycleBatch(action) &&
-        ((needsBatchTag.value && !batchTag.value) || !!prefs.busy.value[scopeKey(rows[0])]))
+      (!isLifecycleBatch(action) && !!prefs.busy.value[scopeKey(rows[0])])
     )
-  })
-  watch(availableBatchTags, (tags) => {
-    if (!tags.some((tag) => tag.id === batchTag.value)) batchTag.value = ''
   })
   async function commitBatch() {
     const rows = batchRows.value
@@ -178,16 +169,16 @@ export function useSessionBatch(options: Options) {
       return
     }
     if (
-      await changePreference(rows[0], (data) => {
-        const result = applyBatch(
-          { ...data, collapsed: [] },
-          rows.map((row) => row.thread),
-          action,
-          batchTag.value,
-        )
-        const { collapsed: _, ...updated } = result
-        Object.assign(data, updated)
-      })
+      await changePreference(rows[0], (data) =>
+        Object.assign(
+          data,
+          applyBatch(
+            data,
+            rows.map((row) => row.thread),
+            action,
+          ),
+        ),
+      )
     )
       batch.value.clear()
   }
@@ -220,14 +211,11 @@ export function useSessionBatch(options: Options) {
     batchMode,
     batch,
     batchAction,
-    batchTag,
     batchBusy,
     batchOutcome,
     batchRows,
     batchTarget,
     selectableBatch,
-    availableBatchTags,
-    needsBatchTag,
     cannotCommitBatch,
     batchDisabled,
     toggleBatch,

@@ -19,7 +19,6 @@ import type {
 import type { CatalogQuery, CatalogPage } from '../domain/environment'
 import type { EnvironmentScope, SessionRef, IdentityContext } from '../domain/scope'
 import type { Organization, PreferenceSnapshot } from '../domain/preferences'
-import { normalizeTagPreferences } from '../sessionTags'
 import {
   operationSettled,
   parseOperationState,
@@ -104,7 +103,6 @@ function preferenceSnapshot(value: Schema<'PreferenceView'>): PreferenceSnapshot
       pins: value.data.pins ?? [],
       manualOrder: value.data.manualOrder ?? [],
       seen: value.data.seen ?? {},
-      ...normalizeTagPreferences(value.data),
     },
   }
 }

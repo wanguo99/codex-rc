@@ -13,7 +13,6 @@ from typing import Annotated
 
 from ..domain import StaleScope, Conflict
 from ..rpc import RpcError
-from ..session_tags import TagData
 from .catalog import TargetReadUnavailable
 from .schemas import StrictBody
 
@@ -21,20 +20,13 @@ ThreadId = Annotated[str, StringConstraints(min_length=1, max_length=128)]
 SeenVersion = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{24}$")]
 
 
-class TargetPreferences(TagData):
+class TargetPreferences(StrictBody):
     pins: list[ThreadId] = Field(default_factory=list, max_length=100)
-    hidden: list[ThreadId] = Field(default_factory=list, max_length=1000)
     manualOrder: list[ThreadId] = Field(default_factory=list, max_length=2000)
     seen: dict[ThreadId, SeenVersion | None] = Field(default_factory=dict, max_length=2000)
 
     def refs(self):
-        return (
-            set(self.pins)
-            | set(self.hidden)
-            | set(self.manualOrder)
-            | set(self.seen)
-            | set(self.tagAssignments)
-        )
+        return set(self.pins) | set(self.manualOrder) | set(self.seen)
 
 
 class PreferenceWrite(StrictBody):
@@ -85,7 +77,7 @@ class CentralPreferences:
             (target, owner.workspace_id, owner.user_id, scope),
         ).fetchone()
         return (
-            (row["revision"], TargetPreferences.model_validate_json(row["data"]))
+            (row["revision"], TargetPreferences.model_validate_json(row["data"], extra="ignore"))
             if row
             else (0, TargetPreferences())
         )
@@ -125,7 +117,11 @@ class CentralPreferences:
             revision, old = self.stored(db, owner, target, scope)
         if body.revision != revision:
             raise Conflict("其他设备已更新偏好，请刷新后重试。")
-        body.data.validate_tags(old)
+        data = TargetPreferences(
+            pins=list(dict.fromkeys(body.data.pins)),
+            manualOrder=list(dict.fromkeys(body.data.manualOrder)),
+            seen=body.data.seen,
+        )
         m = entry.manager
         verified = {
             ident
@@ -134,7 +130,7 @@ class CentralPreferences:
             and m.eligible(m.states[ident].metadata)
             and not m.states[ident].metadata.get("ephemeral")
         }
-        fresh = sorted(body.data.refs() - old.refs() - verified)
+        fresh = sorted(data.refs() - old.refs() - verified)
         if len(fresh) > 500:
             raise Conflict("待验证的会话偏好过多。")
         valid = old.refs() | verified
@@ -150,15 +146,8 @@ class CentralPreferences:
                     for t in page.get("data", [])
                     if t.get("id") in ids and m.eligible(t) and not t.get("ephemeral")
                 )
-        if body.data.refs() - valid:
+        if data.refs() - valid:
             raise Conflict("部分会话不在当前账户的授权目录中。")
-        data = body.data.model_copy(
-            update={
-                "pins": list(dict.fromkeys(body.data.pins)),
-                "hidden": list(dict.fromkeys(body.data.hidden)),
-                "manualOrder": list(dict.fromkeys(body.data.manualOrder)),
-            }
-        )
         # Recheck the actual account/connection and CAS inside the transaction, not just before upstream reads.
         self.check(owner, target, entry, epoch)
         with self.repo.db(write=True) as db:
@@ -181,14 +170,12 @@ class CentralPreferences:
         with self.repo.db(write=True) as db:
             rows = db.execute("SELECT * FROM central_preferences WHERE target_id=?", (target,)).fetchall()
             for row in rows:
-                data = TargetPreferences.model_validate_json(row["data"])
+                data = TargetPreferences.model_validate_json(row["data"], extra="ignore")
                 if ident not in data.refs():
                     continue
                 data.pins = [i for i in data.pins if i != ident]
-                data.hidden = [i for i in data.hidden if i != ident]
                 data.manualOrder = [i for i in data.manualOrder if i != ident]
                 data.seen.pop(ident, None)
-                data.tagAssignments.pop(ident, None)
                 db.execute(
                     """UPDATE central_preferences SET revision=revision+1,data=?
                             WHERE target_id=? AND workspace_id=? AND user_id=? AND account_scope=?""",

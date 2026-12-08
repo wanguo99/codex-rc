@@ -20,7 +20,6 @@ export async function runRecoveryMarkers(context) {
     commandRecords,
     showSessionList,
     statusFilter,
-    preferences,
     controls,
   } = context
   controls.interruptRead = true
@@ -106,19 +105,7 @@ export async function runRecoveryMarkers(context) {
   assert.equal(lifecycleWrites.length, 13)
   await occupiedDelete.getByRole('button', { name: '取消', exact: true }).click()
   await menu.getByTitle('关闭会话管理').click()
-  // Older saved markers are ignored without losing custom tags or hiding any sessions.
-  const saved = preferences.west
-  saved.data.hidden = ['delete-blocked']
-  saved.data.tags.push(
-    { id: 'rc-system-todo-v1', label: '待办', color: 'orange', symbol: '' },
-    { id: 'rc-system-hidden-v1', label: '已隐藏', color: 'gray', symbol: '' },
-    { id: 'keep-label', label: '保留标签', color: 'blue', symbol: '' },
-  )
-  saved.data.tagAssignments['delete-blocked'] = ['rc-system-todo-v1', 'rc-system-hidden-v1', 'keep-label']
-  saved.revision++
   await page.setViewportSize({ width: 390, height: 800 })
-  await showSessionList()
-  await page.reload()
   await showSessionList()
   const quickFilter = statusFilter
   await quickFilter.selectOption('all')
@@ -183,19 +170,12 @@ export async function runRecoveryMarkers(context) {
   await quickToggle.click()
   await quickActions.waitFor({ state: 'detached' })
   await openFullManagement('占用测试会话')
-  assert.equal(await menu.getByRole('button', { name: /待办|隐藏/ }).count(), 0)
-  await menu.getByRole('button', { name: '编辑标签', exact: true }).click()
-  const tagEditor = page.getByRole('dialog', { name: '管理会话标签' })
-  assert.equal(await tagEditor.getByRole('checkbox').count(), 1)
-  assert.equal(await tagEditor.getByRole('checkbox', { name: '选择标签 保留标签' }).isChecked(), true)
-  await tagEditor.getByRole('button', { name: '保存', exact: true }).click()
-  await tagEditor.waitFor({ state: 'detached' })
+  assert.equal(await menu.getByRole('button', { name: /标签|待办|隐藏/ }).count(), 0)
+  await menu.getByTitle('关闭会话管理').click()
   await showSessionList()
   await quickToggle.click()
   await quickActions.getByRole('button', { name: '置顶', exact: true }).click()
   await quickEntry.getByTitle('已置顶').waitFor()
-  assert.deepEqual(saved.data.tagAssignments['delete-blocked'], ['keep-label'])
-  assert.deepEqual(saved.data.hidden, [])
   await quickToggle.click()
   await quickActions.getByRole('button', { name: '取消置顶', exact: true }).click()
   await quickEntry.getByTitle('已置顶').waitFor({ state: 'detached' })

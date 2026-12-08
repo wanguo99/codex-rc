@@ -1,5 +1,6 @@
 """Central control integration regressions using an isolated synthetic App Server fixture."""
 
+import json
 from uuid import uuid4
 
 import httpx
@@ -163,23 +164,30 @@ class CatalogControlTests(CatalogFixture):
             "revision": 0,
             "data": {
                 "pins": [T],
-                "hidden": [T],
                 "manualOrder": [T],
                 "seen": {T: "a" * 24},
-                "tags": [{"id": "project", "label": "Fixture", "color": "blue", "symbol": "★"}],
-                "tagAssignments": {T: ["project"]},
             },
         }
+        retired = {
+            "hidden": ["not-in-account"],
+            "tags": [{"id": "project", "label": "Fixture", "color": "blue"}],
+            "tagAssignments": {"not-in-account": ["project"]},
+        }
         self.assertEqual((await self.b.patch(paths[0], json=body)).status_code, 404)
+        legacy_request = {**body, "data": {**body["data"], **retired}}
+        self.assertEqual((await self.a.patch(paths[0], json=legacy_request)).status_code, 422)
         saved = (await self.a.patch(paths[0], json=body)).json()
         self.assertEqual(saved["revision"], 1)
-        self.assertEqual(saved["data"]["pins"], [T])
-        self.assertEqual(saved["data"]["tagAssignments"], {T: ["project"]})
+        self.assertEqual(saved["data"], body["data"])
+        with self.runtime.registry.repo.db(write=True) as db:
+            db.execute(
+                "UPDATE central_preferences SET data=? WHERE target_id=?",
+                (json.dumps({**body["data"], **retired}), alpha),
+            )
         entry = self.runtime.active[alpha]
         self.wires["alpha"].has_workspace_routing = False
         entry.usage.cache.clear()
         self.assertEqual((await self.a.get(paths[0])).json(), saved)
-        self.assertEqual((await self.a.get(paths[1])).json()["data"]["tagAssignments"], {})
         self.assertEqual((await self.a.get(paths[1])).json()["data"]["pins"], [])
         self.assertEqual((await self.a.patch(paths[0], json=body)).status_code, 409)
         self.assertEqual(
@@ -195,10 +203,13 @@ class CatalogControlTests(CatalogFixture):
         self.assertEqual((await self.a.patch(paths[0], json={**body, "revision": 1})).status_code, 409)
         self.wires["alpha"].account_id = "fixture-account"
         entry.usage.cache.clear()
+        self.assertEqual((await self.a.patch(paths[0], json={**body, "revision": 1})).status_code, 200)
+        with self.runtime.registry.repo.db() as db:
+            stored = db.execute("SELECT data FROM central_preferences WHERE target_id=?", (alpha,)).fetchone()
+            self.assertEqual(json.loads(stored["data"]), body["data"])
         entry.manager.on_thread_deleted(T)
         cleaned = (await self.a.get(paths[0])).json()["data"]
-        self.assertEqual(cleaned["pins"], [])
-        self.assertEqual(cleaned["tagAssignments"], {})
+        self.assertEqual(cleaned, {"pins": [], "manualOrder": [], "seen": {}})
         with self.runtime.registry.repo.db() as db:
             approval = db.execute("SELECT id FROM approved_bindings WHERE target_id=?", (alpha,)).fetchone()[
                 0

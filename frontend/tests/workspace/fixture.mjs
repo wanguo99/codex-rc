@@ -108,7 +108,7 @@ export async function withWorkspaceFixture(run) {
           scope: target === 'west' ? 'b'.repeat(64) : 'a'.repeat(64),
           revision: 0,
           writable: true,
-          data: { pins: [], hidden: [], manualOrder: [], seen: {}, tags: [], tagAssignments: {} },
+          data: { pins: [], manualOrder: [], seen: {} },
         },
       ]),
     )
@@ -229,7 +229,7 @@ export async function withWorkspaceFixture(run) {
         return
       }
       let json
-      if (path === '/api/deployment') json = { mode, apiVersion: 2, stage: 'fixture' }
+      if (path === '/api/v2/deployment') json = { mode, apiVersion: 2, stage: 'fixture' }
       else if (path === api + '/auth/session') {
         if (new URL(req.url()).searchParams.get('capabilities') === 'tab-sessions') {
           return route.fulfill({ json: { authenticated: false, tabSessions: false } })
@@ -1091,6 +1091,7 @@ export async function withWorkspaceFixture(run) {
         if (req.method() === 'PATCH') {
           const body = req.postDataJSON()
           preferenceWrites.push({ target, body })
+          assert.deepEqual(Object.keys(body.data).sort(), ['manualOrder', 'pins', 'seen'])
           assert.equal(body.scope, current.scope)
           assert.equal(body.connectionEpoch, versions[target].epoch)
           if (conflict || body.revision !== current.revision) {
@@ -1382,7 +1383,7 @@ export async function withWorkspaceFixture(run) {
         }
       })
       assert.equal(layout.count, 2)
-      assert.deepEqual(layout.names, ['设备', '状态', '目录', '标签'])
+      assert.deepEqual(layout.names, ['设备', '状态', '目录'])
       assert.equal(layout.defaultValue, '全部')
       assert.ok(layout.row && layout.fits && layout.nonzero, JSON.stringify(layout))
       assert.equal(await page.locator('.group-toolbar .session-view-toggle').count(), 0)

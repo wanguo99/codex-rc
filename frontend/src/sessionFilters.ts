@@ -1,6 +1,6 @@
 import { computed, shallowRef } from 'vue'
 
-export type SessionFilterKind = 'device' | 'status' | 'directory' | 'tag'
+export type SessionFilterKind = 'device' | 'status' | 'directory'
 export type SessionFilterSelection = { kind: SessionFilterKind; value: string }
 export type SessionFilterOption = { value: string; label: string; title?: string; action?: boolean }
 export type SessionFilterGroup = {
@@ -10,7 +10,7 @@ export type SessionFilterGroup = {
 }
 
 // A single discriminated selection is the source of truth. Adapt the existing
-// status/device/directory/tag consumers without leaving hidden active filters.
+// status, device and directory consumers without leaving an inactive filter applied.
 export function useSessionFilters<S extends string>(initialStatus: S, allStatus: S) {
   const selection = shallowRef<SessionFilterSelection>({ kind: 'status', value: initialStatus })
   function select(kind: SessionFilterKind, value: string) {
@@ -39,6 +39,5 @@ export function useSessionFilters<S extends string>(initialStatus: S, allStatus:
     }),
     device: dimension('device'),
     directory: dimension('directory'),
-    tag: dimension('tag'),
   }
 }

@@ -140,21 +140,26 @@ def main():
     }
     for route in retired:
         before["paths"].pop(route, None)
-    # The only authorized response shape changes are the removed direct-target
-    # flags and the narrowed SSH-only target discriminator.
-    retired_fields = {"SessionView": "canUseLocal", "EnrollmentPolicy": "localAvailable"}
-    for name, field in retired_fields.items():
+    retired_fields = {
+        "SessionView": ("canUseLocal",),
+        "EnrollmentPolicy": ("localAvailable",),
+        "TargetPreferences": ("hidden", "tags", "tagAssignments"),
+    }
+    for name, fields in retired_fields.items():
         schema = before["components"]["schemas"].get(name, {})
-        schema.get("properties", {}).pop(field, None)
-        if field in schema.get("required", []):
-            schema["required"].remove(field)
+        for field in fields:
+            schema.get("properties", {}).pop(field, None)
+            if field in schema.get("required", []):
+                schema["required"].remove(field)
     kind = before["components"]["schemas"]["TargetView"]["properties"]["kind"]
     kind.pop("enum", None)
     kind["const"] = "ssh"
     findings = compatible(before, after)
-    for name, field in retired_fields.items():
-        if field in after["components"]["schemas"].get(name, {}).get("properties", {}):
-            findings.append(name + "." + field + " unexpectedly restored")
+    for name, fields in retired_fields.items():
+        properties = after["components"]["schemas"].get(name, {}).get("properties", {})
+        findings.extend(
+            name + "." + field + " unexpectedly restored" for field in fields if field in properties
+        )
     if after["components"]["schemas"]["TargetView"]["properties"]["kind"].get("const") != "ssh":
         findings.append("TargetView.kind must be SSH only")
 
@@ -162,9 +167,7 @@ def main():
     for message in findings:
         print(message, file=sys.stderr)
     if not findings:
-        print(
-            "Central HTTP contract retains baseline shapes except explicitly retired queue and direct Local target contracts."
-        )
+        print("Central HTTP contract retains baseline shapes except explicitly retired routes and fields.")
     return int(bool(findings))
 
 

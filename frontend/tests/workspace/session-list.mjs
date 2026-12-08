@@ -57,11 +57,8 @@ export async function runSessionList(context) {
       .count(),
     0,
   )
-  await menu.getByRole('button', { name: '编辑标签', exact: true }).click()
-  const temporaryTagEditor = page.getByRole('dialog', { name: '管理会话标签', exact: true })
-  await temporaryTagEditor.getByText(temporaryPreferenceNotice, { exact: true }).waitFor()
-  assert.equal(await temporaryTagEditor.getByRole('alert').count(), 0)
-  await temporaryTagEditor.getByRole('button', { name: '取消', exact: true }).click()
+  await menu.getByRole('button', { name: '置顶会话', exact: true }).waitFor()
+  await page.keyboard.press('Escape')
   await deviceFilter.selectOption('east')
   await sessionRow('项目 B').waitFor({ state: 'detached' })
   await page.getByLabel('筛选类型', { exact: true }).selectOption('status')
@@ -144,7 +141,7 @@ export async function runSessionList(context) {
   publish()
   await refreshedPreferences
   await openFullManagement('项目 A', 'east')
-  await menu.getByRole('button', { name: '编辑标签', exact: true }).waitFor()
+  await menu.getByRole('button', { name: '置顶会话', exact: true }).waitFor()
   assert.equal(await menu.getByText(temporaryPreferenceNotice, { exact: true }).count(), 0)
   await page.keyboard.press('Escape')
   await deviceFilter.selectOption('')

@@ -3529,49 +3529,6 @@
         "title": "ServiceTierView",
         "type": "object"
       },
-      "SessionTag": {
-        "additionalProperties": false,
-        "properties": {
-          "color": {
-            "default": "gray",
-            "enum": [
-              "gray",
-              "red",
-              "orange",
-              "yellow",
-              "green",
-              "blue",
-              "purple",
-              "pink"
-            ],
-            "title": "Color",
-            "type": "string"
-          },
-          "id": {
-            "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "title": "Id",
-            "type": "string"
-          },
-          "label": {
-            "maxLength": 32,
-            "minLength": 1,
-            "title": "Label",
-            "type": "string"
-          },
-          "symbol": {
-            "default": "",
-            "maxLength": 8,
-            "title": "Symbol",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "label"
-        ],
-        "title": "SessionTag",
-        "type": "object"
-      },
       "SessionUser": {
         "properties": {
           "id": {
@@ -4354,16 +4311,6 @@
       "TargetPreferences": {
         "additionalProperties": false,
         "properties": {
-          "hidden": {
-            "items": {
-              "maxLength": 128,
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 1000,
-            "title": "Hidden",
-            "type": "array"
-          },
           "manualOrder": {
             "items": {
               "maxLength": 128,
@@ -4403,31 +4350,6 @@
             },
             "title": "Seen",
             "type": "object"
-          },
-          "tagAssignments": {
-            "additionalProperties": {
-              "items": {
-                "pattern": "^[A-Za-z0-9_-]{1,64}$",
-                "type": "string"
-              },
-              "maxItems": 16,
-              "type": "array"
-            },
-            "maxProperties": 2000,
-            "propertyNames": {
-              "maxLength": 128,
-              "minLength": 1
-            },
-            "title": "Tagassignments",
-            "type": "object"
-          },
-          "tags": {
-            "items": {
-              "$ref": "#/components/schemas/SessionTag"
-            },
-            "maxItems": 64,
-            "title": "Tags",
-            "type": "array"
           }
         },
         "title": "TargetPreferences",

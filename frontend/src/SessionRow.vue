@@ -5,9 +5,7 @@ import type { SessionStatusTone } from './domain/sessionStatus'
 import SessionStatusDot from './SessionStatusDot.vue'
 import SessionClock from './SessionClock.vue'
 import MoreDots from './MoreDots.vue'
-import TagDots from './TagDots.vue'
 import type { QuickLifecycleAction } from './domain/lifecycle'
-import type { SessionTag } from './sessionTags'
 type QuickAction = { disabled: boolean }
 const props = defineProps<{
   thread: ThreadSummary
@@ -17,7 +15,6 @@ const props = defineProps<{
   pinned: boolean
   quickActions?: { open: boolean; pin?: QuickAction; rename?: QuickAction; delete?: QuickAction }
   actionsLabel?: string
-  tags: SessionTag[]
   unread: boolean
   initials: string
   project: string
@@ -195,8 +192,7 @@ function escapeActions(event: KeyboardEvent) {
       <span class="thread-text"
         ><span class="thread-title session-title-line"
           ><span v-if="pinned" class="pin-mark" title="已置顶">◆</span>
-          <span class="session-title-text" :title="thread.title">{{ thread.title }}</span>
-          <TagDots :tags="tags" /></span
+          <span class="session-title-text" :title="thread.title">{{ thread.title }}</span> </span
         ><span class="thread-project" :title="thread.cwd || project">{{ statusText }} · {{ project }}</span
         ><span v-if="thread.lastMessage?.preview" class="thread-preview"
           >{{ thread.lastMessage.role === 'user' ? '你：' : '' }}{{ thread.lastMessage.preview }}</span

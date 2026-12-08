@@ -269,7 +269,6 @@ def create_central_app(
             auth.require_recent(identity)
         return identity
 
-    @app.get("/api/deployment", response_model=DeploymentView, include_in_schema=False)
     @app.get("/api/v2/deployment", response_model=DeploymentView)
     async def deployment():
         return {"mode": "central", "apiVersion": 2, "stage": "M8-candidate"}
