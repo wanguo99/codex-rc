@@ -1,0 +1,106 @@
+name: Native packaging probe
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'verify/platform-*']
+    paths:
+      - '.github/workflows/platform-probe.yml'
+      - 'backend/**'
+      - 'frontend/src/**'
+      - 'frontend/public/**'
+      - 'frontend/package*.json'
+      - 'frontend/scripts/**'
+      - 'frontend/vite.config.ts'
+      - 'requirements.lock'
+      - 'requirements-package-probe.txt'
+      - 'scripts/*platform*probe.py'
+      - 'scripts/fixture_tls.py'
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm --prefix frontend ci
+      - run: npm --prefix frontend run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe-frontend
+          path: frontend/dist/
+          if-no-files-found: error
+
+  native:
+    needs: frontend
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: probe-frontend
+          path: frontend/dist/
+      - run: python -m pip install -r requirements.lock -r requirements-package-probe.txt
+      - run: python -m pip check
+      - run: python scripts/build-platform-probe.py "${{ runner.temp }}/platform-probe"
+      - if: runner.os == 'Linux'
+        name: Verify noexec extraction behavior
+        shell: bash
+        run: |
+          set -eu
+          directory=$(mktemp -d)
+          trap 'sudo umount "$directory"; rmdir "$directory"' EXIT
+          sudo mount -t tmpfs -o "noexec,size=128m,uid=$(id -u),gid=$(id -g),mode=0700" none "$directory"
+          executable="$RUNNER_TEMP/platform-probe/codex-rc-platform-probe"
+          if TMPDIR="$directory" "$executable" > "$RUNNER_TEMP/probe-noexec.log" 2>&1; then
+            echo "noexec unexpectedly allowed the bundled runtime to start"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/probe-noexec.log"
+          grep -E 'failed to map segment|permission denied' -i "$RUNNER_TEMP/probe-noexec.log"
+          TMPDIR="$RUNNER_TEMP" "$executable"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/platform-probe/codex-rc-platform-probe*
+            ${{ runner.temp }}/platform-probe/evidence.json
+          if-no-files-found: error
+
+  compare:
+    needs: native
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: probe-*
+          path: .local/probe-results/
+      - name: Compare actual bundled frontend digests
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path(".local/probe-results")
+          linux = json.loads((root / "probe-ubuntu-24.04/evidence.json").read_text())
+          windows = json.loads((root / "probe-windows-2025/evidence.json").read_text())
+          assert (linux["system"], windows["system"]) == ("Linux", "Windows")
+          assert linux["commit"] == windows["commit"]
+          assert not (linux["trackedSourceModified"] or windows["trackedSourceModified"])
+          assert linux["frontendSha256"] == windows["frontendSha256"]
+          print(json.dumps([linux, windows], indent=2))
+          PY
