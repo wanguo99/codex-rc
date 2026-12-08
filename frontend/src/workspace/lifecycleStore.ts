@@ -1,7 +1,7 @@
 import { onBeforeUnmount, ref } from 'vue'
 import type { LifecyclePort } from '../adapters/ports'
 import { ApiError, opaqueId } from '../api'
-import { operationBlocked, type OperationHistoryItem } from '../domain/operation'
+import { operationBlocked } from '../domain/operation'
 import {
   lifecyclePermission,
   lifecycleSubject,
@@ -13,6 +13,7 @@ import {
 } from '../domain/lifecycle'
 import { scopeKey, type IdentityContext, type SessionRef } from '../domain/scope'
 import { lifecycleFailure } from '../threadLifecycle'
+import { useOperationJournal } from './operationJournal'
 
 export class PriorLifecycleOperationError extends Error {
   constructor() {
@@ -20,89 +21,18 @@ export class PriorLifecycleOperationError extends Error {
   }
 }
 
-type Unresolved = LifecycleSubject & { id: string }
-const sameSubject = (a: LifecycleSubject, b: LifecycleSubject) =>
-  a.target === b.target && a.threadId === b.threadId
-const terminal = (record: LifecycleRecord) =>
-  record.state === 'confirmed' || record.state === 'rejected' || record.reviewed
-
 export function useLifecycle(
   adapter: LifecyclePort,
   identity: IdentityContext,
   writeReady: (signal?: AbortSignal) => boolean,
   identityCurrent: (signal: AbortSignal) => boolean,
 ) {
-  const storageKey =
-    'codex-rc.lifecycle.' +
-    JSON.stringify([identity.mode, identity.principalId, identity.workspaceId, identity.deviceId])
-  const waiting = ref<Unresolved[]>([])
-  const recent = ref<OperationHistoryItem[]>([])
+  const journal = useOperationJournal(identity, 'lifecycle')
+  const { pendingFor, record, operationHistory } = journal
   const busy = ref(false)
   const lifetime = new AbortController()
-  const pendingFor = (subject: LifecycleSubject) =>
-    waiting.value.filter((entry) => sameSubject(entry, subject))
-  try {
-    const data = JSON.parse(sessionStorage.getItem(storageKey) ?? '[]')
-    if (Array.isArray(data))
-      waiting.value = data
-        .slice(0, 100)
-        .filter(
-          (entry) =>
-            entry &&
-            typeof entry.target === 'string' &&
-            typeof entry.id === 'string' &&
-            (entry.threadId === null || typeof entry.threadId === 'string'),
-        )
-  } catch {
-    /* memory fallback */
-  }
-  function persist() {
-    try {
-      sessionStorage.setItem(storageKey, JSON.stringify(waiting.value))
-    } catch {
-      /* memory fallback */
-    }
-  }
-  function forget(subject: LifecycleSubject, id: string) {
-    waiting.value = waiting.value.filter((entry) => !(sameSubject(entry, subject) && entry.id === id))
-    persist()
-  }
-  function record(subject: LifecycleSubject, result: LifecycleRecord, action?: string) {
-    const existing = recent.value.find((item) => item.id === result.id && sameSubject(item, subject))
-    recent.value = [
-      {
-        ...existing,
-        target: subject.target,
-        threadId: subject.threadId,
-        ...result,
-        action: action ?? existing?.action,
-      },
-      ...recent.value.filter((item) => item.id !== result.id || !sameSubject(item, subject)),
-    ].slice(0, 100)
-    if (terminal(result)) forget(subject, result.id)
-  }
-  function operationHistory(target: string, threadId?: string): OperationHistoryItem[] {
-    const entries = recent.value.filter(
-      (item) => item.target === target && (!threadId || item.threadId === threadId),
-    )
-    return [
-      ...entries,
-      ...waiting.value
-        .filter(
-          (item) =>
-            item.target === target &&
-            (!threadId || item.threadId === threadId) &&
-            !entries.some((entry) => entry.id === item.id && sameSubject(entry, item)),
-        )
-        .map((item) => ({ ...item, state: 'unknown' as const })),
-    ]
-  }
   function reviewKnown(subject: LifecycleSubject, result: LifecycleRecord) {
-    if (
-      pendingFor(subject).some((item) => item.id === result.id) ||
-      recent.value.some((item) => item.id === result.id && sameSubject(item, subject))
-    )
-      record(subject, result)
+    if (journal.knows(subject, result.id)) record(subject, result)
   }
   async function reconcile(subject: LifecycleSubject, signal: AbortSignal, current: () => boolean) {
     const records = await adapter.readLifecycleOperations(subject, signal)
@@ -149,13 +79,12 @@ export function useLifecycle(
       if (!allowed[lifecyclePermission(command.kind)]) throw new Error('当前设备没有此操作权限。')
       const { records, pending } = await reconcile(subject, signal, current)
       if (operationBlocked([...records, ...pending], null)) throw new PriorLifecycleOperationError()
-      if (waiting.value.length >= 100) throw new Error('待核对操作过多。')
+      if (journal.exceedsLimit()) throw new Error('待核对操作过多。')
       if (!writeReady(signal) || !current() || !eligible())
         throw new Error('运行环境、会话或登录身份已变化。')
       const result = await adapter.submitLifecycle(command, (operationId) => {
         id = operationId
-        waiting.value.push({ ...subject, id })
-        persist()
+        journal.remember([{ ...subject, id }])
         record(subject, { id, state: 'submitting' }, command.kind)
       })
       record(subject, result, command.kind)
@@ -202,7 +131,7 @@ export function useLifecycle(
       busy.value = true
       const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(12000)])
       try {
-        if (waiting.value.length + rows.length > 100) throw new Error('待核对操作过多。')
+        if (journal.exceedsLimit(rows.length)) throw new Error('待核对操作过多。')
         if (!writeReady(signal) || !current()) throw new Error('运行环境或登录身份已变化。')
         const allowed = await adapter.readLifecyclePermissions(first, signal)
         if (
@@ -213,8 +142,7 @@ export function useLifecycle(
         )
           throw new Error('权限、会话或运行环境已变化。')
         const pending = rows.map(({ target, threadId }) => ({ target, threadId, id: opaqueId() }))
-        waiting.value.push(...pending)
-        persist()
+        journal.remember(pending)
         for (const entry of pending) record(entry, { id: entry.id, state: 'submitting' }, action)
         try {
           const results = await adapter.submitLifecycleBatch(
@@ -225,12 +153,8 @@ export function useLifecycle(
           for (const result of results) {
             if (!result.id) continue
             const subject = { target: first.target, threadId: result.threadId }
-            if (result.state === 'skipped') {
-              recent.value = recent.value.filter(
-                (item) => !sameSubject(item, subject) || item.id !== result.id,
-              )
-              forget(subject, result.id)
-            } else record(subject, { id: result.id, state: result.state }, action)
+            if (result.state === 'skipped') journal.discard(subject, result.id)
+            else record(subject, { id: result.id, state: result.state }, action)
           }
           return results
         } catch {

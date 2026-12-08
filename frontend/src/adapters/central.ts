@@ -21,6 +21,7 @@ import type { EnvironmentScope, SessionRef, IdentityContext } from '../domain/sc
 import type { Organization, PreferenceSnapshot } from '../domain/preferences'
 import { normalizeTagPreferences } from '../sessionTags'
 import {
+  operationSettled,
   parseOperationState,
   type CommandControl,
   type CommandRecord,
@@ -42,14 +43,21 @@ type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const get = <T>(path: string, signal: AbortSignal) => request<T>('/api/v2' + path, undefined, 'GET', signal)
 const CATALOG_PAGE_SIZE = 30
 const targetPath = (target: string) => '/targets/' + encodeURIComponent(target)
-function lifecycleRecord(
-  value: Schema<'OperationView'>,
+type OperationView = Schema<'OperationView'>
+const operationPath = (target: string, id: string) =>
+  targetPath(target) + '/operations/' + encodeURIComponent(id)
+const sameOperationId = (a: string, b: string) => a.replaceAll('-', '') === b.replaceAll('-', '')
+
+function operationRecord(
+  value: OperationView,
   id: string,
   subject: LifecycleSubject,
-): LifecycleRecord {
+  action?: OperationView['action'],
+): CommandRecord {
   if (
     value.targetId !== subject.target ||
-    value.operationId.replaceAll('-', '') !== id.replaceAll('-', '') ||
+    !sameOperationId(value.operationId, id) ||
+    (action !== undefined && value.action !== action) ||
     (subject.threadId === null
       ? !(value.state === 'unknown' && value.threadId === null) &&
         (value.action !== 'create' ||
@@ -57,13 +65,32 @@ function lifecycleRecord(
       : value.threadId !== subject.threadId)
   )
     throw new Error('操作记录范围不匹配。')
+  return { id, state: parseOperationState(value.state), reviewed: value.reviewed }
+}
+
+function lifecycleRecord(value: OperationView, id: string, subject: LifecycleSubject): LifecycleRecord {
   return {
-    id,
-    state: parseOperationState(value.state),
-    reviewed: value.reviewed,
+    ...operationRecord(value, id, subject),
     resourceId: value.threadId ?? undefined,
     message: value.state === 'rejected' ? deleteBlockMessage(value.deleteBlock) : undefined,
   }
+}
+
+async function submitOperation(
+  path: string,
+  scope: EnvironmentScope,
+  fields: object,
+  onId: (id: string) => void,
+  method = 'POST',
+) {
+  const id = opaqueId()
+  onId(id)
+  const value = await request<OperationView>(
+    path,
+    { ...fields, operationId: id, connectionEpoch: scope.epoch },
+    method,
+  )
+  return { id, value }
 }
 function preferenceSnapshot(value: Schema<'PreferenceView'>): PreferenceSnapshot {
   return {
@@ -294,10 +321,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       .map((item) => lifecycleRecord(item, item.operationId, subject))
   }
   async readLifecycleOperation(subject: LifecycleSubject, id: string, signal: AbortSignal) {
-    const value = await get<Schema<'OperationView'>>(
-      targetPath(subject.target) + '/operations/' + encodeURIComponent(id),
-      signal,
-    )
+    const value = await get<OperationView>(operationPath(subject.target, id), signal)
     return lifecycleRecord(value, id, subject)
   }
   async readOperationHistory(target: string, query: OperationHistoryQuery, signal: AbortSignal) {
@@ -305,12 +329,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
     const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => !!value))
     const page = operationId
       ? {
-          items: [
-            await get<Schema<'OperationView'>>(
-              targetPath(target) + '/operations/' + encodeURIComponent(operationId),
-              signal,
-            ),
-          ],
+          items: [await get<OperationView>(operationPath(target, operationId), signal)],
           nextCursor: null,
         }
       : await get<Schema<'OperationHistory'>>(targetPath(target) + '/operation-history?' + params, signal)
@@ -319,8 +338,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
         (item) =>
           item.targetId !== target ||
           (query.threadId && item.threadId !== query.threadId) ||
-          (operationId &&
-            item.operationId.replaceAll('-', '') !== operationId.toLowerCase().replaceAll('-', '')),
+          (operationId && !sameOperationId(item.operationId, operationId.toLowerCase())),
       )
     )
       throw new Error('操作记录范围不匹配。')
@@ -338,7 +356,6 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
   async submitLifecycle(command: LifecycleCommand, onId: (id: string) => void) {
     const { scope, kind } = command
     const subject = lifecycleSubject(command)
-    const id = opaqueId()
     let path = '/api/v2' + targetPath(scope.target) + '/threads'
     if (subject.threadId !== null) path += '/' + encodeURIComponent(subject.threadId)
     if (kind !== 'create' && kind !== 'delete') path += '/' + kind
@@ -350,14 +367,15 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
           : kind === 'delete'
             ? { confirmId: command.confirmId, archived: command.archived }
             : {}
-    onId(id)
-    const result = await request<Schema<'OperationView'>>(
+    const { id, value } = await submitOperation(
       path,
-      { ...fields, operationId: id, connectionEpoch: scope.epoch },
+      scope,
+      fields,
+      onId,
       kind === 'delete' ? 'DELETE' : 'POST',
     )
-    if (result.action !== kind) throw new Error('操作类型不匹配。')
-    return lifecycleRecord(result, id, subject)
+    if (value.action !== kind) throw new Error('操作类型不匹配。')
+    return lifecycleRecord(value, id, subject)
   }
   async submitLifecycleBatch(
     scope: EnvironmentScope,
@@ -373,7 +391,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       result.items.some(
         (item, index) =>
           item.threadId !== items[index].threadId ||
-          item.operationId.replaceAll('-', '') !== items[index].operationId.replaceAll('-', ''),
+          !sameOperationId(item.operationId, items[index].operationId),
       )
     )
       throw new Error('批量操作结果范围不匹配，请核对原操作。')
@@ -476,9 +494,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
     answer: Answer,
     onId: (id: string) => void,
   ): Promise<CommandRecord> {
-    const id = opaqueId()
-    onId(id)
-    const result = await request<Schema<'OperationView'>>(
+    const { id, value } = await submitOperation(
       '/api/v2' +
         targetPath(ref.target) +
         '/threads/' +
@@ -486,16 +502,11 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
         '/interactions/' +
         encodeURIComponent(key) +
         '/responses',
-      { ...answer, operationId: id, connectionEpoch: ref.epoch },
+      ref,
+      answer,
+      onId,
     )
-    if (
-      result.targetId !== ref.target ||
-      result.threadId !== ref.threadId ||
-      result.operationId.replaceAll('-', '') !== id.replaceAll('-', '') ||
-      result.action !== 'interaction'
-    )
-      throw new Error('交互操作归属不匹配。')
-    return { id, state: parseOperationState(result.state), reviewed: result.reviewed }
+    return operationRecord(value, id, ref, 'interaction')
   }
   private async readThreadControl(ref: SessionRef, signal: AbortSignal) {
     const base = targetPath(ref.target)
@@ -541,63 +552,28 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
   async reviewOperation(ref: LifecycleSubject, id: string, signal: AbortSignal): Promise<CommandRecord> {
     const current = await this.readLifecycleOperation(ref, id, signal)
     if (signal.aborted) throw new Error('操作核对已取消。')
-    if (current.state === 'confirmed' || current.state === 'rejected' || current.reviewed) return current
+    if (operationSettled(current)) return current
     if (current.state !== 'unknown') throw new Error('操作仍在提交或等待确认。')
-    const result = await request<Schema<'OperationView'>>(
-      '/api/v2' + targetPath(ref.target) + '/operations/' + encodeURIComponent(id) + '/review',
-      {},
-    )
+    const result = await request<OperationView>('/api/v2' + operationPath(ref.target, id) + '/review', {})
     const reviewed = lifecycleRecord(result, id, ref)
     if (reviewed.state !== 'unknown' || !reviewed.reviewed) throw new Error('操作核对响应不匹配。')
     return reviewed
   }
   async readCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord> {
-    const result = await get<Schema<'OperationView'>>(
-      targetPath(ref.target) + '/operations/' + encodeURIComponent(id),
-      signal,
-    )
-    if (
-      result.targetId !== ref.target ||
-      result.threadId !== ref.threadId ||
-      result.operationId.replaceAll('-', '') !== id.replaceAll('-', '')
-    )
-      throw new Error('操作记录不匹配。')
-    return { id, state: parseOperationState(result.state), reviewed: result.reviewed }
+    const result = await get<OperationView>(operationPath(ref.target, id), signal)
+    return operationRecord(result, id, ref)
   }
   async submitCommand(
     ref: SessionRef,
     command: SessionCommand,
     onId: (id: string) => void,
   ): Promise<CommandRecord> {
-    const id = opaqueId()
-    onId(id)
     const base = '/api/v2' + targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
-    const kind = command.kind
-    const wire =
-      command.kind === 'message' || command.kind === 'interrupt'
-        ? {
-            path: base + (command.kind === 'message' ? '/messages' : '/interrupt'),
-            method: 'POST',
-            body: Object.fromEntries(Object.entries(command).filter(([key]) => key !== 'kind')),
-          }
-        : {
-            path: base + '/settings',
-            method: 'PATCH',
-            body: Object.fromEntries(Object.entries(command).filter(([key]) => key !== 'kind')),
-          }
-    const result = await request<Schema<'OperationView'>>(
-      wire.path,
-      { ...wire.body, operationId: id, connectionEpoch: ref.epoch },
-      wire.method,
-    )
-    if (
-      result.targetId !== ref.target ||
-      result.threadId !== ref.threadId ||
-      result.operationId.replaceAll('-', '') !== id.replaceAll('-', '') ||
-      result.action !== kind
-    )
-      throw new Error('操作确认范围不匹配。')
-    return { id, state: parseOperationState(result.state), reviewed: result.reviewed }
+    const { kind, ...body } = command
+    const path = base + (kind === 'message' ? '/messages' : kind === 'interrupt' ? '/interrupt' : '/settings')
+    const method = kind === 'settings' || kind === 'permissions' ? 'PATCH' : 'POST'
+    const { id, value } = await submitOperation(path, ref, body, onId, method)
+    return operationRecord(value, id, ref, kind)
   }
   async readModels(ref: SessionRef, signal: AbortSignal) {
     const result = await get<Schema<'ModelsResponse'>>(

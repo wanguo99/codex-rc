@@ -21,11 +21,13 @@ const { useSessionPagination } = await vite.ssrLoadModule('/src/workspace/sessio
 const { useSessionBatch } = await vite.ssrLoadModule('/src/workspace/sessionBatchStore.ts')
 const { useSessionManagement } = await vite.ssrLoadModule('/src/workspace/sessionManagementStore.ts')
 const { useSessionInteractions } = await vite.ssrLoadModule('/src/workspace/sessionInteractionStore.ts')
+const { useOperationJournal } = await vite.ssrLoadModule('/src/workspace/operationJournal.ts')
 const { useSessionReorder } = await vite.ssrLoadModule('/src/workspace/sessionReorderStore.ts')
 const { defaults } = await vite.ssrLoadModule('/src/appearance.ts')
 const { emptyOrganization } = await vite.ssrLoadModule('/src/domain/preferences.ts')
 const { scopeKey } = await vite.ssrLoadModule('/src/domain/scope.ts')
-const { ApiError } = await vite.ssrLoadModule('/src/api.ts')
+const { ApiError, bindCentralDevice, bindMutationReadiness } = await vite.ssrLoadModule('/src/api.ts')
+const { CentralAdapter } = await vite.ssrLoadModule('/src/adapters/central.ts')
 
 const east = { target: 'east', epoch: 'first' }
 const west = { target: 'west', epoch: 'first' }
@@ -511,6 +513,112 @@ test('pending presentation keeps revisions and environments separate; cancellati
   c.interactionDenied(e, new ApiError('fixture expired', 401))
   assert.equal(expires, 1)
   assert.equal(writes, 0)
+})
+
+test('operation journals read and write legacy records and keep the target and confirmed result', (t) => {
+  const identity = {
+    mode: 'central',
+    principalId: 'fixture',
+    workspaceId: 'space',
+    deviceId: 'browser',
+    generation: 1,
+  }
+  const suffix = JSON.stringify(['central', 'fixture', 'space', 'browser'])
+  const commandKey = 'codex-rc.unified.operations.' + suffix
+  const lifecycleKey = 'codex-rc.lifecycle.' + suffix
+  const a = { target: 'east', threadId: 'same', id: 'same-id' }
+  const b = { ...a, target: 'west' }
+  const create = { ...a, threadId: null }
+  const data = new Map([
+    [commandKey, JSON.stringify([a, b, create])],
+    [lifecycleKey, JSON.stringify([create])],
+  ])
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  Object.defineProperty(globalThis, 'sessionStorage', {
+    configurable: true,
+    value: { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) },
+  })
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'sessionStorage', previous)
+    else delete globalThis.sessionStorage
+  })
+  const commands = useOperationJournal(identity, 'command')
+  const lifecycle = useOperationJournal(identity, 'lifecycle')
+  assert.deepEqual(commands.pendingFor(a), [a])
+  assert.deepEqual(commands.pendingFor(b), [b])
+  assert.deepEqual(commands.pendingFor(create), [])
+  assert.deepEqual(lifecycle.pendingFor(create), [create])
+  assert.deepEqual(useOperationJournal({ ...identity, deviceId: 'other' }, 'command').pendingFor(a), [])
+  commands.record(a, { id: a.id, state: 'confirmed' })
+  commands.record(a, { id: a.id, state: 'unknown' })
+  commands.record(a, { id: a.id, state: 'unknown', reviewed: true })
+  assert.equal(commands.recordedFor(a)[0].state, 'confirmed')
+  assert.deepEqual(JSON.parse(data.get(commandKey)), [b])
+  const reload = useOperationJournal({ ...identity, generation: 2 }, 'command')
+  assert.deepEqual(reload.pendingFor(b), [b])
+  reload.record(b, { id: b.id, state: 'unknown', reviewed: true })
+  assert.deepEqual(reload.pendingFor(b), [])
+  assert.equal(reload.recordedFor(b)[0].state, 'unknown')
+  assert.equal(reload.recordedFor(b)[0].reviewed, true)
+  lifecycle.remember([{ ...a, epoch: 'first' }])
+  assert.deepEqual(JSON.parse(data.get(lifecycleKey)), [create, a])
+  lifecycle.discard(a, a.id)
+  assert.deepEqual(JSON.parse(data.get(lifecycleKey)), [create])
+})
+
+test('Central operation adapters reject a mismatched receipt and do not retry the write', async (t) => {
+  bindCentralDevice('browser')
+  bindMutationReadiness(() => true)
+  t.after(() => {
+    bindCentralDevice(null)
+    bindMutationReadiness(null)
+  })
+  const adapter = new CentralAdapter()
+  const session = { ...east, threadId: 'same' }
+  let submittedId
+  let receipt
+  const onId = (id) => (submittedId = id)
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    const body = JSON.parse(options.body)
+    calls.push({ path, body, method: options.method })
+    assert.equal(body.operationId, submittedId)
+    assert.equal(body.connectionEpoch, session.epoch)
+    return Response.json({
+      operationId: body.operationId.replaceAll('-', ''),
+      targetId: session.target,
+      threadId: session.threadId,
+      reviewed: false,
+      state: 'confirmed',
+      ...receipt,
+    })
+  })
+  receipt = { action: 'message', targetId: 'west' }
+  await assert.rejects(
+    adapter.submitCommand(session, { kind: 'message', text: 'fixture', expectedTurnId: null }, onId),
+    /操作记录范围不匹配/,
+  )
+  receipt = { action: 'message' }
+  await assert.rejects(
+    adapter.submitInteraction(session, 'request', { choice: 'accept' }, onId),
+    /操作记录范围不匹配/,
+  )
+  receipt = { action: 'create', threadId: 'new-thread' }
+  const created = await adapter.submitLifecycle(
+    { kind: 'create', scope: east, directoryId: 'directory' },
+    onId,
+  )
+  assert.equal(created.resourceId, 'new-thread')
+  assert.equal(created.id, submittedId)
+  assert.deepEqual(
+    calls.map(({ method, path }) => [method, path]),
+    [
+      ['POST', '/api/v2/targets/east/threads/same/messages'],
+      ['POST', '/api/v2/targets/east/threads/same/interactions/request/responses'],
+      ['POST', '/api/v2/targets/east/threads'],
+    ],
+  )
+  assert.equal(calls[2].body.cwd, 'directory')
 })
 
 test('catalog refresh preserves only the interrupted explicit page depth in the same scope', async (t) => {

@@ -69,7 +69,7 @@ import MessageSearchPanel from '../MessageSearchPanel.vue'
 import HistorySearchPanel from '../HistorySearchPanel.vue'
 import { useSessionInspector } from './sessionInspector'
 import OperationHistoryPanel from './OperationHistoryPanel.vue'
-import type { OperationHistoryItem, OperationHistoryQuery } from '../domain/operation'
+import { operationSettled, type OperationHistoryItem, type OperationHistoryQuery } from '../domain/operation'
 import ToolRail, { type RailAction } from '../ToolRail.vue'
 import SettingsDialog from '../SettingsDialog.vue'
 import CentralNotificationPanel from '../CentralNotificationPanel.vue'
@@ -669,7 +669,7 @@ async function loadOperationHistory(target: string, query: OperationHistoryQuery
   if (!identityCurrent(signal) || !authorizedOperationTarget(target))
     throw new Error('运行环境或登录身份已变化。')
   for (const item of page.items) {
-    if (item.state !== 'confirmed' && item.state !== 'rejected' && !item.reviewed) continue
+    if (!operationSettled(item)) continue
     lifecycle.reviewKnown(item, item)
     if (item.threadId !== null) commands.reviewKnown({ target: item.target, threadId: item.threadId }, item)
   }

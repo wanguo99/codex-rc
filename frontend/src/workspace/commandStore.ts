@@ -6,16 +6,13 @@ import {
   operationBlocked,
   type CommandControl,
   type CommandRecord,
-  type OperationHistoryItem,
   type SessionCommand,
 } from '../domain/operation'
 import { sessionKey, type IdentityContext, type SessionRef } from '../domain/scope'
+import { useOperationJournal } from './operationJournal'
 
 const key = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.threadId)
-const recordKey = (scope: Pick<SessionRef, 'target' | 'threadId'>) =>
-  JSON.stringify([scope.target, scope.threadId])
 type CommandSubject = Pick<SessionRef, 'target' | 'threadId'>
-type Unresolved = { target: string; threadId: string; id: string }
 
 export function requireCurrentInteraction(
   displayed: Pending,
@@ -53,101 +50,33 @@ export function useCommands(
   const error = ref('')
   const busy = ref(false)
   const checking = ref(false)
-  const storageKey =
-    'codex-rc.unified.operations.' +
-    JSON.stringify([identity.mode, identity.principalId, identity.workspaceId, identity.deviceId])
-  const unresolved = ref<Unresolved[]>([])
-  const history = ref<(CommandRecord & { target: string; threadId: string })[]>([])
-  function record(scope: Pick<SessionRef, 'target' | 'threadId'>, item: CommandRecord) {
-    history.value = [
-      ...history.value.filter((old) => old.id !== item.id || recordKey(old) !== recordKey(scope)),
-      { ...item, target: scope.target, threadId: scope.threadId },
-    ].slice(-100)
-  }
+  const journal = useOperationJournal(identity, 'command')
   let active = true
   let read: AbortController | undefined
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(storageKey) || '[]')
-    if (Array.isArray(saved))
-      unresolved.value = saved
-        .slice(0, 100)
-        .filter(
-          (item) =>
-            item &&
-            typeof item.target === 'string' &&
-            typeof item.threadId === 'string' &&
-            typeof item.id === 'string',
-        )
-  } catch {
-    /* memory fallback */
-  }
-  function persist() {
-    try {
-      sessionStorage.setItem(storageKey, JSON.stringify(unresolved.value))
-    } catch {
-      /* memory fallback */
-    }
-  }
   function remember(scope: SessionRef, id: string) {
-    record(scope, { id, state: 'submitting' })
-    if (!unresolved.value.some((item) => item.id === id && recordKey(item) === recordKey(scope))) {
-      unresolved.value.push({ target: scope.target, threadId: scope.threadId, id })
-      persist()
-    }
+    journal.remember([{ ...scope, id }])
+    journal.record(scope, { id, state: 'submitting' })
   }
-  function resolve(scope: Pick<SessionRef, 'target' | 'threadId'>, result: CommandRecord) {
-    record(scope, result)
-    if (
-      result.state !== 'confirmed' &&
-      result.state !== 'rejected' &&
-      !(result.state === 'unknown' && result.reviewed)
-    )
-      return
-    unresolved.value = unresolved.value.filter(
-      (item) => !(item.id === result.id && item.target === scope.target && item.threadId === scope.threadId),
-    )
-    persist()
-    resolved(result, scope)
+  function resolve(scope: CommandSubject, result: CommandRecord) {
+    if (journal.record(scope, result)) resolved(result, scope)
   }
-  const pending = computed(() =>
-    selected.value
-      ? unresolved.value.filter(
-          (item) => item.target === selected.value?.target && item.threadId === selected.value?.threadId,
-        )
-      : [],
-  )
+  const pending = computed(() => (selected.value ? journal.pendingFor(selected.value) : []))
   const records = computed(() => {
     const scope = selected.value
     if (!scope) return []
-    const rows = new Map(
-      history.value
-        .filter((item) => item.target === scope.target && item.threadId === scope.threadId)
-        .map((item) => [item.id, item as CommandRecord]),
+    const rows = new Map<string, CommandRecord>(
+      journal
+        .recordedFor(scope)
+        .reverse()
+        .map((item) => [item.id, item]),
     )
     for (const item of control.value?.operations ?? []) rows.set(item.id, item)
     for (const item of pending.value)
       if (!rows.has(item.id)) rows.set(item.id, { id: item.id, state: 'unknown' })
     return [...rows.values()].reverse()
   })
-  function operationHistory(target: string, threadId?: string): OperationHistoryItem[] {
-    const items = new Map<string, OperationHistoryItem>()
-    for (const item of history.value) {
-      if (item.target === target && (!threadId || item.threadId === threadId))
-        items.set(JSON.stringify([item.threadId, item.id]), item)
-    }
-    for (const entry of unresolved.value) {
-      const key = JSON.stringify([entry.threadId, entry.id])
-      if (entry.target === target && (!threadId || entry.threadId === threadId) && !items.has(key))
-        items.set(key, { ...entry, state: 'unknown' })
-    }
-    return [...items.values()]
-  }
-  function reviewKnown(scope: Pick<SessionRef, 'target' | 'threadId'>, result: CommandRecord) {
-    if (
-      history.value.some((item) => item.id === result.id && recordKey(item) === recordKey(scope)) ||
-      unresolved.value.some((item) => item.id === result.id && recordKey(item) === recordKey(scope))
-    )
-      resolve(scope, result)
+  function reviewKnown(scope: CommandSubject, result: CommandRecord) {
+    if (journal.knows(scope, result.id)) resolve(scope, result)
   }
   const blocked = computed(
     () => pending.value.length > 0 || operationBlocked(control.value?.operations ?? [], null),
@@ -238,7 +167,7 @@ export function useCommands(
     onRejected?: () => void,
   ) {
     const scope = selected.value
-    if (!scope || unresolved.value.length >= 100 || !allowed(command)) return
+    if (!scope || journal.exceedsLimit() || !allowed(command)) return
     read?.abort()
     read = undefined
     checking.value = false
@@ -290,7 +219,7 @@ export function useCommands(
       }
       if (same(scope))
         error.value =
-          id && unresolved.value.some((item) => item.id === id)
+          id && journal.pendingFor(scope).some((item) => item.id === id)
             ? '操作结果待核对，请勿重复提交。'
             : (e as Error).message
     } finally {
@@ -309,12 +238,9 @@ export function useCommands(
     signal: AbortSignal,
     stillCurrent: () => boolean,
   ) {
-    const entries = unresolved.value.filter(
-      (item) =>
-        item.target === scope.target &&
-        item.threadId === scope.threadId &&
-        !operations.some((record) => record.id === item.id),
-    )
+    const entries = journal
+      .pendingFor(scope)
+      .filter((item) => !operations.some((record) => record.id === item.id))
     const records = await Promise.all(
       entries.map(async (entry) => {
         try {
@@ -326,13 +252,10 @@ export function useCommands(
     )
     if (!active || !identityCurrent(signal) || !stillCurrent()) throw new Error('交互请求作用域已变化。')
     for (const result of [...operations, ...records]) resolve(scope, result)
-    return (
-      operationBlocked([...operations, ...records], null) ||
-      unresolved.value.some((item) => item.target === scope.target && item.threadId === scope.threadId)
-    )
+    return operationBlocked([...operations, ...records], null) || journal.pendingFor(scope).length > 0
   }
   async function respond(scope: SessionRef, displayed: Pending, answer: Answer, stillCurrent: () => boolean) {
-    if (!active || !writeReady() || busy.value || unresolved.value.length >= 100 || !stillCurrent())
+    if (!active || !writeReady() || busy.value || journal.exceedsLimit() || !stillCurrent())
       throw new Error('请先核对当前操作。')
     read?.abort()
     read = undefined
@@ -400,7 +323,7 @@ export function useCommands(
     canInterrupt,
     canSettings,
     refresh,
-    operationHistory,
+    operationHistory: journal.operationHistory,
     reviewKnown,
     submit,
     inspectInteractions,

@@ -223,6 +223,9 @@ export async function runPreferencesCommands(context) {
   const unknown = commandRecords.at(-1)
   assert.equal(unknown.state, 'unknown')
   const sentCount = commandWrites.length
+  await page.reload()
+  await page.getByRole('button', { name: '核对操作', exact: true }).waitFor()
+  assert.equal(commandWrites.length, sentCount, 'Reload only reads the outstanding operation')
   assert.equal(await page.getByRole('button', { name: '会话操作记录', exact: true }).count(), 0)
   await page.getByRole('button', { name: '当前会话更多操作', exact: true }).click()
   await menu.getByRole('button', { name: '查看操作记录', exact: true }).click()
