@@ -3,6 +3,7 @@
 import asyncio
 import json
 from time import time
+from unittest.mock import patch as mock_patch
 from uuid import uuid4
 
 import httpx
@@ -295,7 +296,19 @@ class CatalogEventTests(CatalogFixture):
                 "server": ("localhost", 6201),
                 "subprotocols": ["codex-rc-v2", "device." + device],
             }
-            task = asyncio.create_task(self.app(scope, incoming.get, outgoing.put))
+            pause_catalog_send = False
+            continue_catalog_send = asyncio.Event()
+
+            async def send(message):
+                await outgoing.put(message)
+                if (
+                    pause_catalog_send
+                    and message["type"] == "websocket.send"
+                    and json.loads(message["text"])["type"] == "targets.changed"
+                ):
+                    await continue_catalog_send.wait()
+
+            task = asyncio.create_task(self.app(scope, incoming.get, send))
             try:
 
                 async def next_event(kind):
@@ -324,13 +337,27 @@ class CatalogEventTests(CatalogFixture):
                     self.assertEqual(snapshot["turns"], [])
                     continue
                 self.assertEqual(snapshot["turns"][-1]["items"][-1]["text"], "first line")
+                # Force recent confirmation between this stream's metadata and transcript checks.
+                pause_catalog_send = True
+                manager.catalog_changed()
+                await next_event("targets.changed")
+                with mock_patch("codex_rc.central.auth.verify_password", return_value=True):
+                    confirmation = await web.post("/api/v2/auth/confirm", json={"password": "fixture"})
+                self.assertEqual(confirmation.status_code, 200)
                 delta("\nsecond line")
+                pause_catalog_send = False
+                continue_catalog_send.set()
                 patch = await next_event("transcript.live")
                 self.assertFalse(patch["reset"])
                 self.assertEqual(patch["turns"][-1]["items"][-1]["delta"], "\nsecond line")
                 self.assertNotIn("text", patch["turns"][-1]["items"][-1])
                 self.assertEqual(patch["subscription"], 7)
+                self.app.state.repository.revoke(self.identity.user_id, device)
+                delta("\nwithheld")
+                closed = await asyncio.wait_for(outgoing.get(), 5)
+                self.assertEqual((closed["type"], closed["code"]), ("websocket.close", 1008))
             finally:
+                continue_catalog_send.set()
                 await incoming.put({"type": "websocket.disconnect", "code": 1000})
                 await asyncio.wait_for(task, 5)
 

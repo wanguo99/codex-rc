@@ -27,7 +27,8 @@ from ..prompt_library import PromptLibraryView, read_prompts, write_prompts
 from ..passwords import trusted_bootstrap_listener
 from ..static_assets import PublicAssets
 from .budget import ReadBudget
-from .auth import CentralAuth, RecentAuthRequired, RECENT_SECONDS
+from .auth import CentralAuth, RecentAuthRequired
+from .web_identity import recently_confirmed
 from .accounts import install_account_routes
 from .support_tickets import install_support_routes
 from .offboarding import depart, set_platform_role
@@ -344,7 +345,7 @@ def create_central_app(
                 if identity.platform_role == "admin"
                 else {}
             ),
-            "needsConfirmation": time() - identity.issued_at >= RECENT_SECONDS,
+            "needsConfirmation": not recently_confirmed(identity.issued_at, time()),
             "user": {
                 "id": identity.user_id,
                 "username": identity.username,

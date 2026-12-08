@@ -196,7 +196,7 @@ def install_catalog_events(app, connections, auth, origins, directory):
                     latest_identity = auth.identity(token)
                     if (
                         not latest_identity
-                        or latest_identity != current_identity
+                        or latest_identity.binding != current_identity.binding
                         or auth.requires_password_change(latest_identity)
                     ):
                         await ws.close(code=1008)

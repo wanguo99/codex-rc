@@ -817,6 +817,26 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([method for method, _ in wire.calls].count("thread/list"), 3)
         self.assertEqual(self.repo.targets(self.ida), [])
 
+    async def test_recent_confirmation_invalidates_inflight_enrollment_snapshot(self):
+        from unittest.mock import patch
+
+        wire = FakeWire("alpha")
+        wire.pause_catalog = asyncio.Event()
+        self.runtime.transport_factory = lambda *_: wire
+        enroll = asyncio.create_task(self.a.post("/api/v2/enroll-ssh", json=self.body()))
+        try:
+            async with asyncio.timeout(3):
+                while not any(method == "thread/list" for method, _ in wire.calls):
+                    await asyncio.sleep(0.01)
+            with patch("codex_rc.central.auth.verify_password", return_value=True):
+                confirmation = await self.a.post("/api/v2/auth/confirm", json={"password": "fixture"})
+            self.assertEqual(confirmation.status_code, 200)
+        finally:
+            wire.pause_catalog.set()
+        self.assertEqual((await enroll).status_code, 403)
+        self.assertEqual(self.repo.targets(self.ida), [])
+        self.assertFalse(self.runtime.active)
+
     async def test_recent_auth_rejects_before_any_connection_and_has_specific_code(self):
         with self.repo.db(write=True) as db:
             db.execute(

@@ -18,6 +18,7 @@ from .ownership import active_inventory, has_policy
 
 from .repository import CentralIdentity, CentralRepository
 from .ssh_connector import ApprovedSSHBinding, SSHEndpoint, WINDOWS_DEFAULT_SOCKET
+from .web_identity import authorized_session
 
 
 class TargetRegistry:
@@ -45,22 +46,7 @@ class TargetRegistry:
 
     @staticmethod
     def require_active(conn, identity: CentralIdentity, *, recent=False):
-        now = time()
-        row = conn.execute(
-            """SELECT 1 FROM users u JOIN memberships m ON m.user_id=u.id
-            JOIN devices d ON d.user_id=u.id JOIN web_sessions s ON s.device_id=d.id AND s.user_id=u.id
-            WHERE u.id=? AND u.enabled=1 AND u.must_change_password=0 AND m.workspace_id=? AND d.id=? AND d.revoked_at IS NULL
-            AND s.expires_at>? AND s.issued_at=? AND s.issued_at>=?""",
-            (
-                identity.user_id,
-                identity.workspace_id,
-                identity.device_id,
-                now,
-                identity.issued_at,
-                now - 900 if recent else 0,
-            ),
-        ).fetchone()
-        if not row:
+        if not authorized_session(conn, identity, recent=recent):
             raise PermissionError("Web authorization changed")
 
     @staticmethod

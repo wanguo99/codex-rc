@@ -2,7 +2,9 @@
 
 import asyncio
 import json
+from functools import partial
 from time import time
+from unittest.mock import patch
 from uuid import uuid4
 
 import httpx
@@ -15,6 +17,64 @@ from central_catalog_fixture import CatalogFixture
 
 
 class CatalogAuthorizationTests(CatalogFixture):
+    async def test_recent_confirmation_invalidates_inflight_write_snapshot(self):
+        target = self.ids[0]
+        wire = self.wires["alpha"]
+        body = {"connectionEpoch": self.runtime.active[target].manager.epoch, "operationId": str(uuid4())}
+        base = f"/api/v2/targets/{target}/threads/{T}"
+        self.assertEqual((await self.a.post(base + "/resume", json=body)).json()["state"], "confirmed")
+        wire.pause_catalog = asyncio.Event()
+        observed = len(wire.calls)
+        action = asyncio.create_task(
+            self.a.post(
+                base + "/messages",
+                json={**body, "operationId": str(uuid4()), "text": "fixture", "expectedTurnId": None},
+            )
+        )
+        try:
+            async with asyncio.timeout(3):
+                while not any(method == "thread/list" for method, _ in wire.calls[observed:]):
+                    await asyncio.sleep(0.01)
+            with patch("codex_rc.central.auth.verify_password", return_value=True):
+                confirmation = await self.a.post("/api/v2/auth/confirm", json={"password": "fixture"})
+            self.assertEqual(confirmation.status_code, 200)
+        finally:
+            wire.pause_catalog.set()
+        reply = await action
+        self.assertEqual(reply.status_code, 403)
+        self.assertFalse(any(method.startswith("turn/") for method, _ in wire.calls))
+        self.assertEqual((await self.a.get(base + "/control")).status_code, 200)
+
+    async def test_recent_auth_boundary_matches_transaction_policy(self):
+        from codex_rc.central.web_identity import RECENT_SECONDS
+
+        now = time()
+        repo = self.app.state.repository
+        for age, allowed in ((RECENT_SECONDS - 1, True), (RECENT_SECONDS, False)):
+            with self.subTest(age=age):
+                with repo.db(write=True) as db:
+                    db.execute(
+                        "UPDATE web_sessions SET issued_at=? WHERE device_id=?",
+                        (now - age, self.identity.device_id),
+                    )
+                with patch("codex_rc.central.web.time", return_value=now):
+                    session = await self.a.get("/api/v2/auth/session")
+                self.assertEqual(session.json()["needsConfirmation"], not allowed)
+                identity = self.app.state.auth.identity(self.a.cookies.get(COOKIE))
+                with (
+                    patch("codex_rc.central.web_identity.time", return_value=now),
+                    repo.db() as db,
+                ):
+                    for check in (
+                        partial(self.runtime.registry.require_active, recent=True),
+                        repo.require_admin,
+                    ):
+                        if allowed:
+                            check(db, identity)
+                        else:
+                            with self.assertRaises(PermissionError):
+                                check(db, identity)
+
     async def test_revoke_during_upstream_read_discards_reply(self):
         target = self.ids[0]
         wire = self.wires["alpha"]

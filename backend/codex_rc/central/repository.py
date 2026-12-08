@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import sqlite3
 from contextlib import closing, contextmanager
-from dataclasses import dataclass
 from pathlib import Path
 from threading import RLock
 from time import time
@@ -14,6 +13,7 @@ from uuid import uuid4
 from .config import private_file, validate_private_dir
 from ..prompt_library import PROMPT_TABLE
 from .ownership import has_policy
+from .web_identity import CentralIdentity, authorized_session
 
 from .. import audit as audit_log
 
@@ -342,16 +342,6 @@ MIGRATIONS = {
 }
 
 
-@dataclass(frozen=True)
-class CentralIdentity:
-    user_id: str
-    username: str
-    platform_role: str
-    workspace_id: str
-    device_id: str
-    issued_at: float
-
-
 class CentralRepository:
     def __init__(self, path: Path):
         self.path = path
@@ -464,14 +454,7 @@ class CentralRepository:
 
     @staticmethod
     def require_admin(conn, actor):
-        active = conn.execute(
-            """SELECT 1 FROM users u JOIN devices d ON d.user_id=u.id
-            JOIN web_sessions s ON s.device_id=d.id
-            WHERE u.id=? AND u.enabled=1 AND u.platform_role='admin' AND u.must_change_password=0
-            AND d.id=? AND d.revoked_at IS NULL AND s.expires_at>? AND s.issued_at=? AND s.issued_at>?""",
-            (actor.user_id, actor.device_id, time(), actor.issued_at, time() - 900),
-        ).fetchone()
-        if not active:
+        if not authorized_session(conn, actor, recent=True, admin=True):
             raise PermissionError("Administrator authorization changed.")
 
     def create_user(
@@ -502,11 +485,6 @@ class CentralRepository:
         with self.db() as conn:
             row = conn.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
             return dict(row) if row else None
-
-    def requires_password_change(self, user_id):
-        with self.db() as conn:
-            row = conn.execute("SELECT must_change_password FROM users WHERE id=?", (user_id,)).fetchone()
-            return not row or bool(row[0])
 
     @staticmethod
     def clear_recovery(conn):
@@ -597,24 +575,36 @@ class CentralRepository:
 
     def identity(self, digest: str) -> CentralIdentity | None:
         with self.db() as conn:
-            row = conn.execute(
-                """SELECT u.id,u.username,u.platform_role,w.id AS workspace_id,d.id AS device_id,s.issued_at,d.*
+            sql = """SELECT u.id,u.username,u.platform_role,w.id AS workspace_id,d.id AS device_id,
+                          s.issued_at,{} AS must_change_password,{} AS last_seen
                 FROM web_sessions s JOIN devices d ON d.id=s.device_id AND d.user_id=s.user_id
                 JOIN users u ON u.id=s.user_id JOIN workspaces w ON w.owner_id=u.id
                 JOIN memberships m ON m.workspace_id=w.id AND m.user_id=u.id
-                WHERE s.digest=? AND s.expires_at>? AND d.revoked_at IS NULL AND u.enabled=1""",
-                (digest, time()),
-            ).fetchone()
+                WHERE s.digest=? AND s.expires_at>? AND d.revoked_at IS NULL AND u.enabled=1"""
+            params = (digest, time())
+            try:
+                row = conn.execute(
+                    sql.format("u.must_change_password", "COALESCE(d.last_seen,d.created_at)"), params
+                ).fetchone()
+            except sqlite3.OperationalError as exc:
+                if str(exc) not in {"no such column: u.must_change_password", "no such column: d.last_seen"}:
+                    raise
+                # Repository reads also support pre-upgrade fixtures and maintenance databases.
+                version = conn.execute("PRAGMA user_version").fetchone()[0]
+                if version >= 17:
+                    raise
+                password_change = "u.must_change_password" if version >= 7 else "0"
+                row = conn.execute(sql.format(password_change, "NULL"), params).fetchone()
         if not row:
             return None
-        seen = (row["last_seen"] or row["created_at"]) if "last_seen" in row.keys() else None
+        seen = row["last_seen"]
         if seen is not None and seen < time() - 300:
             with self.db(write=True) as conn:
                 conn.execute(
                     "UPDATE devices SET last_seen=? WHERE id=? AND revoked_at IS NULL AND COALESCE(last_seen,created_at)=?",
                     (time(), row["device_id"], seen),
                 )
-        return CentralIdentity(*tuple(row)[:6])
+        return CentralIdentity(*tuple(row)[:6], must_change_password=bool(row["must_change_password"]))
 
     def devices(self, user_id: str):
         with self.db() as conn:

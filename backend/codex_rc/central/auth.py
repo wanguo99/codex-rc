@@ -13,6 +13,7 @@ from fastapi import HTTPException
 
 from .repository import CentralIdentity, CentralRepository
 from .session_keys import active as active_session_key
+from .web_identity import recently_confirmed
 from ..passwords import (
     normalize_username,
     hash_password,
@@ -23,7 +24,6 @@ from ..passwords import (
 
 SESSION_SECONDS = 8 * 3600
 REMEMBER_SECONDS = 30 * 86400
-RECENT_SECONDS = 15 * 60
 
 
 class RecentAuthRequired(HTTPException):
@@ -197,8 +197,9 @@ class CentralAuth:
                     raise HTTPException(409, "登录状态已变化，请刷新。")
         self.repo.audit(identity, "identity.confirm", "success")
 
-    def requires_password_change(self, identity):
-        return self.repo.requires_password_change(identity.user_id)
+    @staticmethod
+    def requires_password_change(identity: CentralIdentity):
+        return identity.must_change_password
 
     async def change_password(
         self, identity, current, replacement, remember, source, *, bootstrap_allowed=True
@@ -244,5 +245,5 @@ class CentralAuth:
 
     @staticmethod
     def require_recent(identity: CentralIdentity):
-        if time() - identity.issued_at >= RECENT_SECONDS:
+        if not recently_confirmed(identity.issued_at, time()):
             raise RecentAuthRequired()
