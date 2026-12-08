@@ -29,6 +29,10 @@ def main():
         if args.central
         else ("codex-rc-platform-probe", "platform-package-probe.py")
     )
+    hidden_imports = []
+    if args.central and sys.platform == "win32":
+        # pywin32 loads this helper when it converts native file timestamps.
+        hidden_imports = ["--hidden-import", "win32timezone"]
     subprocess.run(
         [
             sys.executable,
@@ -48,6 +52,7 @@ def main():
             str(root / "backend"),
             "--add-data",
             f"{assets}:web",
+            *hidden_imports,
             str(root / "scripts" / entry),
         ],
         cwd=root,
