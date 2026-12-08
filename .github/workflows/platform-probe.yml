@@ -17,6 +17,7 @@ on:
       - 'scripts/platform-central-entry.py'
       - 'scripts/test-windows-native.ps1'
       - 'scripts/windows-state-isolation.py'
+      - 'scripts/windows-bundle-smoke.py'
       - 'scripts/fixture_tls.py'
       - 'tests/test_windows_*.py'
       - 'tests/test_portable.py'
@@ -61,10 +62,19 @@ jobs:
           path: frontend/dist/
       - run: python -m pip install -r requirements.lock -r requirements-package-probe.txt
       - run: python -m pip check
+      - if: startsWith(github.ref, 'refs/heads/verify/platform-p2')
+        name: Build and load the complete portable Central entry point
+        run: python scripts/build-platform-probe.py "${{ runner.temp }}/platform-central" --central
       - if: runner.os == 'Windows'
         name: Test private NTFS state and listeners
         shell: pwsh
-        run: scripts/test-windows-native.ps1
+        run: |
+          $bundle = Join-Path $env:RUNNER_TEMP 'platform-central/codex-rc.exe'
+          if (Test-Path -LiteralPath $bundle) {
+            scripts/test-windows-native.ps1 -Executable $bundle
+          } else {
+            scripts/test-windows-native.ps1
+          }
       - run: python scripts/build-platform-probe.py "${{ runner.temp }}/platform-probe"
       - if: runner.os == 'Linux'
         name: Verify noexec extraction behavior
@@ -89,9 +99,6 @@ jobs:
             ${{ runner.temp }}/platform-probe/codex-rc-platform-probe*
             ${{ runner.temp }}/platform-probe/evidence.json
           if-no-files-found: error
-      - if: startsWith(github.ref, 'refs/heads/verify/platform-p2')
-        name: Build and load the complete portable Central entry point
-        run: python scripts/build-platform-probe.py "${{ runner.temp }}/platform-central" --central
       - if: startsWith(github.ref, 'refs/heads/verify/platform-p2')
         uses: actions/upload-artifact@v4
         with:

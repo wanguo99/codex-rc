@@ -1,3 +1,5 @@
+param([string]$Executable)
+
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -46,6 +48,10 @@ try {
     New-Item -ItemType Directory -Path $fixture | Out-Null
     Copy-Item -Recurse backend, tests -Destination $fixture
     Copy-Item scripts/windows-state-isolation.py -Destination $fixture
+    if ($Executable) {
+        Copy-Item -LiteralPath $Executable -Destination (Join-Path $fixture 'codex-rc.exe')
+        Copy-Item scripts/windows-bundle-smoke.py -Destination $fixture
+    }
     $scriptPath = Join-Path $fixture 'native-tests.cmd'
     @"
 @echo off
@@ -56,6 +62,16 @@ exit /b %ERRORLEVEL%
 "@ | Set-Content -LiteralPath $scriptPath -Encoding ASCII
 
     Wait-FixtureProcess (Start-FixtureProcess 'native-tests.cmd' $credential) 120000
+
+    if ($Executable) {
+        @"
+@echo off
+set "PYTHONPATH=%CD%\backend"
+"$python" -W ignore -B windows-bundle-smoke.py codex-rc.exe
+exit /b %ERRORLEVEL%
+"@ | Set-Content -LiteralPath (Join-Path $fixture 'bundle-smoke.cmd') -Encoding ASCII
+        Wait-FixtureProcess (Start-FixtureProcess 'bundle-smoke.cmd' $credential) 80000
+    }
 
     $otherName = "rc-acl-$id"
     $otherPassword = ConvertTo-SecureString (([guid]::NewGuid().ToString('N')) + 'A8!') -AsPlainText -Force
