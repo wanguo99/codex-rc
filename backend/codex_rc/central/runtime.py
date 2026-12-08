@@ -256,11 +256,11 @@ class TargetConnections:
             recovery_of=recovery_of,
         )
 
-    def _new_session(self, socket: Path, binding, credential):
+    def _new_session(self, binding, credential):
         transport = self.transport_factory(binding, credential)
         # The connection manager owns the SSH lifetime. Its native session
         # manager handles account-scoped catalog, events and transcript data.
-        manager = SessionManager(socket, transport_factory=lambda: transport, reconnect=False)
+        manager = SessionManager(transport_factory=lambda: transport, reconnect=False)
         rpc = AppServer(transport, manager.event)
         manager.rpc = rpc
         return manager, rpc
@@ -333,7 +333,7 @@ class TargetConnections:
                 (verified_at IS NULL OR verified_at < (SELECT MAX(verified_at) FROM connection_attempts WHERE target_id=?))""",
                 (target, time() - 86400, target),
             )
-        manager, rpc = self._new_session(Path(binding.socket_path), binding, credential)
+        manager, rpc = self._new_session(binding, credential)
         entry = ActiveConnection(
             owner,
             target,
@@ -372,9 +372,7 @@ class TargetConnections:
         rpc = None
         published = False
         try:
-            manager, rpc = self._new_session(
-                Path(binding.socket_path), self.registry.transport_binding(binding), credential
-            )
+            manager, rpc = self._new_session(self.registry.transport_binding(binding), credential)
             async with asyncio.timeout(25):
                 await self.verify_catalog(
                     rpc, manager, lambda: self.registry.check_enrollment(owner, binding)

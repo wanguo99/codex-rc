@@ -127,7 +127,7 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
     async def test_shared_session_manager_has_no_default_direct_transport(self):
         from codex_rc.sessions import SessionManager
 
-        manager = SessionManager(self.socket)
+        manager = SessionManager()
         with self.assertRaisesRegex(RuntimeError, "explicit transport"):
             await manager.run()
 

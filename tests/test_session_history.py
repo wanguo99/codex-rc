@@ -2,7 +2,6 @@
 
 import json
 import unittest
-from pathlib import Path
 
 from codex_rc.sessions import Conflict, SessionManager, ThreadState
 from codex_rc.rpc import RpcError
@@ -15,7 +14,7 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
     async def test_text_pages_and_on_demand_turn_activity_are_separate(self):
         from unittest.mock import AsyncMock
 
-        m = SessionManager(Path("/unused"), frozenset({T}))
+        m = SessionManager(frozenset({T}))
         m.states[T] = ThreadState(T, metadata())
         m.connected = True
         m.rpc = AsyncMock()
@@ -90,7 +89,7 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
     async def test_transcript_preserves_per_item_times_when_live_cache_lacks_them(self):
         from unittest.mock import AsyncMock
 
-        m = SessionManager(Path("/unused"), frozenset({T}))
+        m = SessionManager(frozenset({T}))
         s = ThreadState(T, metadata())
         m.states[T] = s
         s.put_item("fixture-turn", {"id": "reply", "type": "agentMessage", "text": "Live fixture"})
@@ -110,7 +109,7 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
     async def test_live_turn_completion_retains_native_duration_and_timestamp(self):
         from unittest.mock import AsyncMock
 
-        m = SessionManager(Path("/unused"), frozenset({T}))
+        m = SessionManager(frozenset({T}))
         state = m.states[T] = ThreadState(T, metadata())
         m.connected = True
         m.rpc = AsyncMock()
@@ -150,7 +149,7 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
     async def test_fresh_thread_history_is_empty_until_first_message(self):
         from unittest.mock import AsyncMock
 
-        m = SessionManager(Path("/unused"), frozenset({T}))
+        m = SessionManager(frozenset({T}))
         state = m.states[T] = ThreadState(T, metadata(), attached=True)
         m.connected = True
         m.rpc = AsyncMock()
@@ -189,7 +188,7 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
     async def test_blank_history_fallback_does_not_hide_other_errors_or_nonempty_history(self):
         from unittest.mock import AsyncMock
 
-        m = SessionManager(Path("/unused"), frozenset({T}))
+        m = SessionManager(frozenset({T}))
         state = m.states[T] = ThreadState(T, metadata(), attached=True)
         m.connected = True
         m.rpc = AsyncMock()
@@ -210,7 +209,7 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
     async def test_transcript_pages_are_bounded_chronological_and_item_anchored(self):
         from unittest.mock import AsyncMock
 
-        m = SessionManager(Path("/unused"), frozenset({T}))
+        m = SessionManager(frozenset({T}))
         state = m.states[T] = ThreadState(T, metadata())
         state.put_item("turn-2", {"type": "agentMessage", "id": "item-79", "text": "streaming latest"})
         m.connected = True
@@ -260,7 +259,7 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
         from unittest.mock import AsyncMock
         from codex_rc.domain import TRANSCRIPT_PAGE_BYTES, json_bytes
 
-        m = SessionManager(Path("/unused"), frozenset({T}))
+        m = SessionManager(frozenset({T}))
         m.states[T] = ThreadState(T, metadata())
         m.connected = True
         m.rpc = AsyncMock()
@@ -287,7 +286,7 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
     async def test_transcript_rejects_nonadvancing_cursor(self):
         from unittest.mock import AsyncMock
 
-        m = SessionManager(Path("/unused"), frozenset({T}))
+        m = SessionManager(frozenset({T}))
         m.states[T] = ThreadState(T, metadata())
         m.connected = True
         m.rpc = AsyncMock()
@@ -298,7 +297,7 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
     async def test_history_rebases_first_page_and_keeps_chronological_order(self):
         from unittest.mock import AsyncMock
 
-        m = SessionManager(Path("/unused"), frozenset({T}))
+        m = SessionManager(frozenset({T}))
         m.states[T] = ThreadState(T, metadata())
         m.connected = True
         m.rpc = AsyncMock()

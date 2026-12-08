@@ -32,7 +32,7 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
     async def test_create_uses_catalog_cwd_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
-            m = SessionManager(Path("/unused"))
+            m = SessionManager()
             m.connected = m.synchronized = True
             m.rpc = AsyncMock()
             m.rpc.call.return_value = {
@@ -75,7 +75,7 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
             live, saved, later = (root / name for name in ("live", "saved", "later"))
             for path in (live, saved, later):
                 path.mkdir()
-            m = SessionManager(Path("/unused"))
+            m = SessionManager()
             m.connected = m.synchronized = True
             m.rpc = AsyncMock()
             from codex_rc.sessions import ThreadState

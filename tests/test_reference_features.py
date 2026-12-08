@@ -1,7 +1,6 @@
 """Isolated extension contracts; fake RPC only, never real user sessions."""
 
 import unittest
-from pathlib import Path
 from unittest.mock import AsyncMock
 
 from codex_rc.domain import Conflict, ThreadState
@@ -11,7 +10,7 @@ from codex_rc.sessions import SessionManager
 
 class ReferenceTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.m = SessionManager(Path("/unused"))
+        self.m = SessionManager()
         self.m.connected = self.m.synchronized = True
         self.meta = {"id": "fixture", "cwd": "/fixture/project", "source": "cli", "status": {"type": "idle"}}
         self.state = ThreadState("fixture", self.meta, attached=True)

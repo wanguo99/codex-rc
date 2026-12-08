@@ -34,7 +34,7 @@ def metadata(ident=T, status=None):
 
 class StateTests(unittest.TestCase):
     def test_only_current_socket_events_can_retire_a_session(self):
-        manager = SessionManager(Path("/unused"), transport_factory=object)
+        manager = SessionManager(transport_factory=object)
         previous = manager.rpc = manager._new_rpc()
         current = manager.rpc = manager._new_rpc()
         state = manager.states[T] = ThreadState(T, metadata(), attached=True)
@@ -275,7 +275,7 @@ class StateTests(unittest.TestCase):
         self.assertEqual(sum(len(t["items"]) for t in s.detail()["turns"]), 60)
 
     def test_pending_kept_until_resolved_and_scoped(self):
-        m = SessionManager(Path("/unused"), frozenset({T}))
+        m = SessionManager(frozenset({T}))
         m.states[T] = ThreadState(T, metadata())
         m.event(
             {
@@ -392,7 +392,7 @@ class StateTests(unittest.TestCase):
         self.assertEqual(s.summary()["updatedAt"], 10)
 
     def test_input_recency_ignores_agent_output_metadata_and_read_state(self):
-        m = SessionManager(Path("/unused"))
+        m = SessionManager()
         older = m.states[T] = ThreadState(T, metadata())
         newer = m.states[OTHER] = ThreadState(OTHER, metadata(OTHER))
         older.absorb_turn(
@@ -595,9 +595,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.ws = None
         self.account_notice = False
         self.server = await unix_serve(self.handle, path=str(self.socket))
-        self.m = SessionManager(
-            self.socket, frozenset({T}), transport_factory=lambda: LocalUnixTransport(self.socket)
-        )
+        self.m = SessionManager(frozenset({T}), transport_factory=lambda: LocalUnixTransport(self.socket))
         self.task = asyncio.create_task(self.m.run())
 
     async def asyncTearDown(self):
@@ -679,7 +677,7 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
     async def test_recover_approval_exact_scope_and_recheck_before_send(self):
         from unittest.mock import AsyncMock
 
-        m = SessionManager(Path("/unused"))
+        m = SessionManager()
         s = m.states[T] = ThreadState(T, metadata(), attached=True)
         m.connected = True
         m.rpc = AsyncMock()
@@ -715,7 +713,7 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
     async def test_pending_resolved_during_context_read(self):
         from unittest.mock import AsyncMock
 
-        m = SessionManager(Path("/unused"))
+        m = SessionManager()
         s = m.states[T] = ThreadState(T, metadata(), attached=True)
         m.connected = True
         m.rpc = AsyncMock()
@@ -750,7 +748,7 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
     async def test_terminal_resolution_while_waiting_for_response_send_lock(self):
         from unittest.mock import AsyncMock
 
-        m = SessionManager(Path("/unused"))
+        m = SessionManager()
         s = m.states[T] = ThreadState(T, metadata(), attached=True)
         s.pending["fixture"] = Pending(
             "fixture",
@@ -787,7 +785,7 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
     async def test_attach_successful_resume_of_unmaterialized_blank_history(self):
         from unittest.mock import AsyncMock
 
-        m = SessionManager(Path("/unused"))
+        m = SessionManager()
         state = m.states[T] = ThreadState(T, metadata())
         m.rpc = AsyncMock()
         m.rpc.request.side_effect = [
@@ -802,7 +800,7 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
     async def test_attach_replays_status_and_name_after_resume_with_later_history_snapshot(self):
         from unittest.mock import AsyncMock
 
-        manager = SessionManager(Path("/unused"))
+        manager = SessionManager()
         state = manager.states[T] = ThreadState(T, metadata())
         manager.rpc = AsyncMock()
 
@@ -853,7 +851,7 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
     async def test_abandoned_attach_preserves_replacement_buffer(self):
         from unittest.mock import AsyncMock
 
-        manager = SessionManager(Path("/unused"))
+        manager = SessionManager()
         state = manager.states[T] = ThreadState(T, metadata())
         previous = manager.rpc = AsyncMock()
         newer_buffer = []
@@ -873,7 +871,7 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
     async def test_attach_reads_latest_user_item_time_for_historical_steer(self):
         from unittest.mock import AsyncMock
 
-        manager = SessionManager(Path("/unused"))
+        manager = SessionManager()
         state = manager.states[T] = ThreadState(T, metadata())
         manager.rpc = AsyncMock()
         item = {"id": "steer", "type": "userMessage", "content": [{"type": "text", "text": "Follow up"}]}
@@ -927,7 +925,7 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
                 self.assert_method(method, "thread/resume")
                 return {"thread": meta, "initialTurnsPage": {"data": []}}, 2
 
-        m = SessionManager(Path("/unused"))
+        m = SessionManager()
         rpc = DiscoveryRpc()
         m.rpc = rpc
         m.connected = True
@@ -945,7 +943,7 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_manual_scan_rejects_disconnected_server(self):
-        m = SessionManager(Path("/unused"), frozenset({T}))
+        m = SessionManager(frozenset({T}))
         with self.assertRaises(Conflict):
             await m.scan()
 
@@ -954,7 +952,7 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
     def manager(self, allowlist=frozenset()):
         from unittest.mock import AsyncMock
 
-        m = SessionManager(Path("/unused"), allowlist)
+        m = SessionManager(allowlist)
         m.rpc = AsyncMock()
         m.connected = True
         return m

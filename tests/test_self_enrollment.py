@@ -306,6 +306,44 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(len(self.wires), 2)
 
+    async def test_remote_directory_is_preserved_and_reauthorized_at_creation(self):
+        linux = self.body()
+        windows = self.body("192.0.2.40", user="fixture")
+        windows["windowsUser"] = windows.pop("linuxUser")
+        for mode, body, cwd, alternate in (
+            ("ssh", linux, "/fixture/合成 Project", "/fixture/another"),
+            ("windows-ssh", windows, r"D:\合成 Project\测试", "D:/合成 Project/测试"),
+        ):
+            with self.subTest(target_type=mode):
+                response = await self.a.post("/api/v2/enroll-" + mode, json=body)
+                self.assertEqual(response.status_code, 201, response.text)
+                target = "/api/v2/targets/" + response.json()["targetId"]
+                wire = self.wires[-1][1]
+                wire.cwd = cwd
+                first = (await self.a.get(target + "/directories")).json()
+                self.assertEqual(first["paths"], [cwd])
+                self.assertEqual((await self.b.get(target + "/directories")).status_code, 404)
+                next_page = await self.a.get(target + "/directories", params={"cursor": first["nextCursor"]})
+                self.assertEqual(next_page.json()["paths"], [cwd])
+                self.assertIsNone(next_page.json()["nextCursor"])
+
+                def payload(path):
+                    return {"cwd": path, "operationId": str(uuid4()), "connectionEpoch": first["epoch"]}
+
+                changed = await self.a.post(target + "/threads", json=payload(alternate))
+                self.assertEqual(changed.json()["state"], "rejected")
+                self.assertFalse(any(method == "fs/getMetadata" for method, _ in wire.calls))
+                created = await self.a.post(target + "/threads", json=payload(cwd))
+                self.assertEqual(created.json()["state"], "confirmed")
+                self.assertEqual(
+                    [
+                        call
+                        for call in wire.calls
+                        if call[0] in {"fs/getMetadata", "thread/start", "turn/start"}
+                    ],
+                    [("fs/getMetadata", {"path": cwd}), ("thread/start", {"cwd": cwd})],
+                )
+
     async def test_windows_policy_rejects_loopback_and_strict_ownership(self):
         from unittest.mock import patch
 

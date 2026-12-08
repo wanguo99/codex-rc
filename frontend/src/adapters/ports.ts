@@ -10,6 +10,7 @@ import type {
 } from '../domain/operation'
 import type { Limits, ModelCatalog, PermissionCatalog } from '../domain/usage'
 import type { PreferencePort } from '../domain/preferences'
+import type { ResumeEndpoint } from '../terminalResume'
 import type {
   HistoryPage,
   ActivityPage,
@@ -99,7 +100,7 @@ export interface LifecyclePort {
     action: BatchLifecycleAction,
     items: LifecycleBatchItem[],
   ): Promise<LifecycleBatchResult[]>
-  readResumeSocket(scope: EnvironmentScope, signal: AbortSignal): Promise<string>
+  readResumeEndpoint(scope: EnvironmentScope, signal: AbortSignal): Promise<ResumeEndpoint>
 }
 
 export interface IdentityPort {

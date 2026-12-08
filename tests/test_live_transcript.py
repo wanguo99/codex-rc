@@ -1,5 +1,4 @@
 import unittest
-from pathlib import Path
 
 from codex_rc.central.live_transcript import (
     attached_thread,
@@ -12,7 +11,7 @@ from codex_rc.sessions import SessionManager, ThreadState
 
 class LiveTranscriptTests(unittest.TestCase):
     def test_native_deltas_are_scoped_and_sent_as_suffixes(self):
-        manager = SessionManager(Path("/unused"), frozenset({"fixture"}))
+        manager = SessionManager(frozenset({"fixture"}))
         state = manager.states["fixture"] = ThreadState(
             "fixture", {"id": "fixture", "status": {"type": "active"}}, attached=True
         )
@@ -70,7 +69,7 @@ class LiveTranscriptTests(unittest.TestCase):
             attached_thread(manager, "foreign")
 
     def test_long_stream_sends_only_new_text_and_turn_completion_finalizes(self):
-        manager = SessionManager(Path("/unused"))
+        manager = SessionManager()
         state = manager.states["fixture"] = ThreadState(
             "fixture", {"id": "fixture", "status": {"type": "active"}}, attached=True
         )

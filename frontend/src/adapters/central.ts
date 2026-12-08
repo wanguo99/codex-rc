@@ -1,4 +1,5 @@
 import { request, opaqueId } from '../api'
+import type { ResumeEndpoint } from '../terminalResume'
 import {
   normalizeThread,
   normalizeHistoryPage,
@@ -249,7 +250,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
     if (permitted) await this.readPendingIndex(scope, signal)
     return { manage: permitted, create: permitted, delete: permitted }
   }
-  async readResumeSocket(scope: EnvironmentScope, signal: AbortSignal) {
+  async readResumeEndpoint(scope: EnvironmentScope, signal: AbortSignal): Promise<ResumeEndpoint> {
     const status = await get<Schema<'ConnectionStatus'>>(targetPath(scope.target) + '/status', signal)
     if (
       status.targetId !== scope.target ||
@@ -257,8 +258,11 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       !status.binding.socketPath
     )
       throw new Error('连接已变化或 Socket 不可用。')
+    const { sshPlatform, socketPath } = status.binding
     await this.readPendingIndex(scope, signal)
-    return status.binding.socketPath
+    if (sshPlatform === 'windows' && socketPath === 'windows-default') return { kind: 'windows-default' }
+    if (sshPlatform !== 'windows' && socketPath.startsWith('/')) return { kind: 'unix', path: socketPath }
+    throw new Error('连接的 Socket 路径无效。')
   }
   async searchHistory(
     ref: SessionRef,

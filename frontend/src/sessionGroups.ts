@@ -13,9 +13,22 @@ export interface SessionSection extends DirectoryGroup {
 
 // Like the CLI's Directory grouping, use the complete cwd as identity, not
 // its basename. Do not resolve symlinks or interpret paths on the browser host.
-export function directoryPath(cwd: string) {
+export function legacyDirectoryPath(cwd: string) {
   if (!cwd || !cwd.trim()) return ''
   return cwd.replace(/\/+/g, '/').replace(/\/+$/g, '') || '/'
+}
+export function directoryPath(cwd: string) {
+  // A drive-qualified path is unambiguous among the absolute paths returned
+  // by the catalog. A POSIX path can contain a literal backslash.
+  if (!/^[A-Za-z]:[\\/]/.test(cwd)) return legacyDirectoryPath(cwd)
+  const path = cwd.replace(/[\\/]+/g, '\\').replace(/\\+$/g, '')
+  return path.length === 2 ? path + '\\' : path
+}
+export function directoryName(cwd: string) {
+  const path = directoryPath(cwd)
+  if (/^[A-Za-z]:\\$/.test(path)) return path
+  const separator = /^[A-Za-z]:\\/.test(path) ? '\\' : '/'
+  return path.slice(path.lastIndexOf(separator) + 1) || cwd
 }
 export function directoryId(cwd: string) {
   return 'cwd:' + directoryPath(cwd)

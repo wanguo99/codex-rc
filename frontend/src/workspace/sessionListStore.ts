@@ -6,7 +6,7 @@ import type { Organization } from '../domain/preferences'
 import { scopeKey } from '../domain/scope'
 import { compareDirectories, type SortMode } from '../sessionSorting'
 import { useSessionFilters, type SessionFilterGroup } from '../sessionFilters'
-import { directoryPath } from '../sessionGroups'
+import { directoryPath, legacyDirectoryPath } from '../sessionGroups'
 import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
 
 type Options = {
@@ -47,14 +47,19 @@ export function useSessionList(options: Options) {
         sort.value = value === 'directory' ? 'directory' : 'recent'
     },
   })
-  function sectionFoldKeys(group: Section<unknown>) {
-    const key = sectionKey(group.id)
-    return [key]
+  function sectionFoldKeys(group: Section<Row>) {
+    const keys = new Set([sectionKey(group.id)])
+    if (group.target)
+      for (const row of group.rows) {
+        const previous = legacyDirectoryPath(row.thread.cwd)
+        if (previous !== group.cwd) keys.add(sectionKey(JSON.stringify([group.target, previous])))
+      }
+    return [...keys]
   }
-  function isCollapsed(group: Section<unknown>) {
+  function isCollapsed(group: Section<Row>) {
     return sectionFoldKeys(group).some((key) => collapsed.value.has(key))
   }
-  function toggleSection(group: Section<unknown>) {
+  function toggleSection(group: Section<Row>) {
     const keys = sectionFoldKeys(group)
     if (keys.some((key) => collapsed.value.has(key))) for (const key of keys) collapsed.value.delete(key)
     else collapsed.value.add(keys[0])

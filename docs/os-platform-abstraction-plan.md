@@ -260,8 +260,16 @@ P2 候选保留在 `verify/platform-p2`，7002 使用已验收的 Linux P1 后�
 
 Windows Server 2025 的候选 `77f2fd07266d` 通过普通用户的 NTFS、SQLite 事务文件、实例锁、监听和首启中断恢复。两个独立普通账户的夹具验证 8 个私有文件的读取、写入、删除和替换均被系统拒绝。完整 Windows 单文件以普通账号复用隔离状态启动，通过 HTTPS 就绪、包内资源、登录和强制改密验收。此前的失败定位为打包遗漏 `win32timezone` 与测试程序强制退出后文件释放滞后，修复后复验通过。Windows 11 原生双击首启及与授权远端夹具的联合验证仍待验收。[Windows Server 原生验收](https://github.com/wanguo99/codex-rc/actions/runs/48084726397/job/147542312169)
 
-最终候选 `911c515d28ab` 通过 Linux 与 Windows Server 2025 原生构建，原有探针的 Vue、HTTPS/WSS、SQLite 和两个 SSH 通道用例均通过，探针内读取的前端摘要一致。Windows 完整包的普通账户验收也在同一轮复跑通过。修复为 Windows 构建统一纳入动态依赖，并让 SSH 使用已明示的认证方式。生产发布与进入 P3 均等待 Windows 11 实机和授权远端验收。[双平台流水线](https://github.com/wanguo99/codex-rc/actions/runs/48089755653)
+候选 `911c515d28ab` 通过 Linux 与 Windows Server 2025 原生构建，原有探针的 Vue、HTTPS/WSS、SQLite 和两个 SSH 通道用例均通过，探针内读取的前端摘要一致。Windows 完整包的普通账户验收也在同一轮复跑通过。修复为 Windows 构建统一纳入动态依赖，并让 SSH 使用已明示的认证方式。[双平台流水线](https://github.com/wanguo99/codex-rc/actions/runs/48089755653)
 
 2026-12-09 的候选 `38af62350821` 在 Windows Server 2025 的普通账户下，从交互控制台无参数启动完整单文件并初始化全新隔离状态。夹具验证一次性密码、受信 HTTPS、内置前端、强制改密、绑定设备的 WSS 及错误设备拒绝，并确认同一目录和端口重启后可以用修改后的密码登录。Linux 全量回归执行 272 项，另外 8 项 Windows 专用用例在原生宿主执行。合成授权回归覆盖登记、手动连接、快捷重连和自动恢复。目标归属无法核验或设备地址成为本机地址时，拨号次数为零。双平台原生探针通过，包内前端摘要一致。[Windows 成品和私有状态验收](https://github.com/wanguo99/codex-rc/actions/runs/48166881803/job/147834281201) · [双平台流水线](https://github.com/wanguo99/codex-rc/actions/runs/48166881803)
 
 Windows 11 x64 实机验收使用同一次构建的 `central-windows-2025` 产物，并核对产物内 `evidence.json` 的 SHA-256。测试在独立普通账户或虚拟机完成双击首启和改密，再用已核验公钥的远端合成 SSH/App Server 夹具完成目录和 WSS 联合验证。验收记录包含宿主系统构建号、候选提交、包摘要和通过结果。现网账号、生产库和真实 Codex 会话不参与该验收。
+
+所有者确认暂时没有 Windows 11 x64 隔离环境，后续自动验证在 `verify/platform-*` 候选分支继续推进。Windows 11 实机、授权目标联合验收及跨平台候选发放单独记录，7002 继续沿用已验收的 Linux 发布。
+
+### 7.5 P3 目标路径与工作台草稿
+
+- 「复制终端恢复命令」读取同一授权目标的绑定及连接代次。Linux 使用固定 Unix Socket 和 Bash 引用，Windows 使用默认通道 `unix://` 和 PowerShell 引用，命令保留原始线程 ID。共享会话管理器只接收传输工厂，远端 Socket 由 SSH 适配器处理。Windows 原生 CLI 连接授权测试会话仍需实机确认。
+- 会话目录按授权目标及完整路径分组。Windows 盘符根目录和分隔符按远端语义显示，已有折叠状态仍可读取。新建沿用目录 API 返回的原始路径，服务端按当前连接代次、当前账户目录和原生 `fs/getMetadata` 复核。
+- 跨代次只暂存未发送文本，沿用当前标签页的 Web 身份及目标偏好接口签发的账户作用域。用户重新打开当前授权线程后，通过「恢复上次草稿」重新核验并取回。退出、撤权或账户变化清除暂存，附件随旧代次释放。

@@ -115,6 +115,7 @@ export async function withWorkspaceFixture(run) {
     const reads = []
     let historyContinuationHook
     let controlStatusOverride
+    let windowsDirectory
     const row = (id, title, needsAttention = false) => ({
       id,
       title,
@@ -612,14 +613,25 @@ export async function withWorkspaceFixture(run) {
         json = {
           targetId: target,
           epoch: epochOf(target),
-          paths: [cursor ? '/fixture/' + target + '-page-two' : '/fixture/' + target + '-project'],
+          paths: [
+            target === 'west' && windowsDirectory
+              ? cursor
+                ? windowsDirectory
+                : 'D:\\'
+              : cursor
+                ? '/fixture/' + target + '-page-two'
+                : '/fixture/' + target + '-project',
+          ],
           nextCursor: cursor ? null : target + '-next',
         }
       } else if (path.endsWith('/status')) {
         const target = path.split('/')[4]
         json = {
           targetId: target,
-          binding: { targetId: target, socketPath: '/fixture/runtime/remote socket.sock' },
+          binding:
+            target === 'west' && windowsDirectory
+              ? { targetId: target, sshPlatform: 'windows', socketPath: 'windows-default' }
+              : { targetId: target, socketPath: '/fixture/runtime/remote socket.sock' },
         }
       } else if (path.endsWith('/batch') && req.method() === 'POST') {
         const target = path.split('/')[4]
@@ -726,7 +738,7 @@ export async function withWorkspaceFixture(run) {
         const target = path.split('/')[4]
         assert.equal(target, 'west')
         const body = req.postDataJSON()
-        const expectedDirectory = { cwd: '/fixture/west-page-two' }
+        const expectedDirectory = { cwd: windowsDirectory || '/fixture/west-page-two' }
         assert.deepEqual(body, {
           ...expectedDirectory,
           connectionEpoch: epochOf(target),
@@ -1412,6 +1424,9 @@ export async function withWorkspaceFixture(run) {
         })
     }
     const controls = {
+      set windowsDirectory(value) {
+        windowsDirectory = value
+      },
       setTargetConnection(targetId, connectionState) {
         const target = targets.find((item) => item.id === targetId)
         assert.ok(target)

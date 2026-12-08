@@ -1,6 +1,7 @@
 // Exercise extracted state and cursor coordination without a DOM, real identity
 // or SSH. Vite resolves the same TypeScript modules used by the production app.
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { effectScope, nextTick, ref } from 'vue'
@@ -31,6 +32,11 @@ const { emptyOrganization } = await vite.ssrLoadModule('/src/domain/preferences.
 const { scopeKey } = await vite.ssrLoadModule('/src/domain/scope.ts')
 const { ApiError, bindCentralDevice, bindMutationReadiness } = await vite.ssrLoadModule('/src/api.ts')
 const { CentralAdapter } = await vite.ssrLoadModule('/src/adapters/central.ts')
+const { terminalResumeCommand } = await vite.ssrLoadModule('/src/terminalResume.ts')
+const { directoryPath, directoryName, legacyDirectoryPath } =
+  await vite.ssrLoadModule('/src/sessionGroups.ts')
+const { sections, sectionKey } = await vite.ssrLoadModule('/src/domain/catalog.ts')
+const { useSessionDrafts } = await vite.ssrLoadModule('/src/workspace/draftsStore.ts')
 
 const east = { target: 'east', epoch: 'first' }
 const west = { target: 'west', epoch: 'first' }
@@ -354,7 +360,7 @@ test('management resolves scoped row and revalidates directory reads; no automat
       closeQuickActions() {},
       identityCurrent: () => authorized,
       verifyClipboard: async () => false,
-      readResumeSocket: async () => {
+      readResumeEndpoint: async () => {
         throw new Error('unused')
       },
       readDirectories: () =>
@@ -785,4 +791,140 @@ test('a click arriving during refresh is applied once, only after a healthy same
   refreshing = false
   p.finishPaginationRefresh(false)
   assert.equal(requests.length, 1)
+})
+
+test('manual resume commands preserve the exact target address and raw ID through the target shell', () => {
+  const id = "thread 'foo' \\ space $name & exit 9"
+  const socket = "/fixture/a 'quoted' path.sock"
+  const bash = terminalResumeCommand(id, { kind: 'unix', path: socket })
+  const windows = terminalResumeCommand(id, { kind: 'windows-default' })
+  const [executable, argv, expected] =
+    process.platform === 'win32'
+      ? [
+          'pwsh',
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            'function codex { ConvertTo-Json -Compress -InputObject @($args) }; ' + windows,
+          ],
+          ['resume', '--remote', 'unix://', id],
+        ]
+      : [
+          'bash',
+          ['-c', 'codex() { printf "%s\\n" "$@"; }; ' + bash],
+          ['resume', '--remote', 'unix://' + socket, id],
+        ]
+  const capture = spawnSync(executable, argv, { encoding: 'utf8' })
+  assert.equal(capture.status, 0, capture.stderr || capture.error?.message)
+  const received =
+    process.platform === 'win32' ? JSON.parse(capture.stdout) : capture.stdout.trimEnd().split('\n')
+  assert.deepEqual(received, expected)
+  assert.equal(
+    terminalResumeCommand('-thread', { kind: 'windows-default' }),
+    'codex resume --remote unix:// -- -thread',
+  )
+  assert.throws(() => terminalResumeCommand('thread', { kind: 'unix', path: 'windows-default' }))
+  assert.throws(() => terminalResumeCommand('thread\n', { kind: 'windows-default' }))
+})
+
+test('drive directories retain roots, labels, legacy collapse keys and per-target grouping', () => {
+  const cwd = 'D:/合成 Project/测试/'
+  const display = 'D:\\合成 Project\\测试'
+  assert.equal(directoryPath(cwd), display)
+  assert.equal(directoryName(cwd), '测试')
+  assert.equal(directoryPath('D:/'), 'D:\\')
+  assert.equal(directoryName('D:\\'), 'D:\\')
+  assert.equal(directoryName('/fixture/a\\b'), 'a\\b')
+  const rows = [
+    { ...east, thread: thread('one', 1, { cwd }), threadId: 'one', label: 'east', loaded: true },
+    { ...west, thread: thread('two', 1, { cwd: display }), threadId: 'two', label: 'west', loaded: true },
+    { ...east, thread: thread('three', 1, { cwd: display }), threadId: 'three', label: 'east', loaded: true },
+  ]
+  assert.deepEqual(
+    sections(rows, 'directory', 'recent', () => 1).map((s) => [s.target, s.cwd, s.rows.length]),
+    [
+      ['east', display, 2],
+      ['west', display, 1],
+    ],
+  )
+  const legacy = sectionKey(JSON.stringify(['east', legacyDirectoryPath(cwd)]))
+  const collapsed = ref(new Set([legacy]))
+  const scope = effectScope()
+  try {
+    const list = scope.run(() =>
+      useSessionList({
+        appearance: ref({ ...defaults(), sessionLayout: 'directory' }),
+        collapsed,
+        environments: ref([]),
+        refs: ref(rows),
+        initialArchived: false,
+        environmentLabels: true,
+        preference: emptyOrganization,
+        inputTime: () => 1,
+      }),
+    )
+    const [first, second] = list.groups.value
+    assert.equal(list.isCollapsed(first), true)
+    assert.equal(list.isCollapsed(second), false)
+    list.toggleSection(first)
+    assert.equal(collapsed.value.has(legacy), false)
+    assert.equal(list.isCollapsed(first), false)
+  } finally {
+    scope.stop()
+  }
+})
+
+test('only same-account unsent text can be recovered once in the original tab', () => {
+  const scope = effectScope()
+  const account = ref('verified')
+  try {
+    const drafts = scope.run(() =>
+      useSessionDrafts((ref) => (ref.target === east.target ? account.value : 'other')),
+    )
+    const original = { ...east, threadId: 'shared' }
+    const next = { ...original, epoch: 'next' }
+    const other = { ...west, threadId: original.threadId }
+    const authorized = new Set([east.target, west.target])
+    const versions = { east: { epoch: next.epoch, revision: 1 }, west: { epoch: other.epoch, revision: 1 } }
+    drafts.updateDraft(original.target, original.epoch, original.threadId, 'draft')
+    drafts.updateImages(original.target, original.epoch, original.threadId, ['synthetic image'])
+    drafts.updateFiles(original.target, original.epoch, original.threadId, [
+      { name: 'synthetic.txt', text: 'data' },
+    ])
+    drafts.prune(versions, authorized)
+    assert.equal(drafts.draft(next), '')
+    assert.equal(drafts.recoverable(other), false)
+    assert.equal(drafts.recoverable(next), true)
+    drafts.recover(next, 'wrong')
+    assert.equal(drafts.draft(next), '')
+    drafts.recover(next, 'verified')
+    assert.equal(drafts.draft(next), 'draft')
+    assert.deepEqual(drafts.attachments(next), [])
+    assert.deepEqual(drafts.fileAttachments(next), [])
+    assert.equal(drafts.recoverable(next), false)
+    const later = { ...next, epoch: 'later' }
+    drafts.prune({ east: { epoch: later.epoch, revision: 1 } }, authorized)
+    account.value = 'changed'
+    drafts.observeAccount(later, account.value)
+    account.value = 'verified'
+    assert.equal(drafts.recoverable(later), false)
+    drafts.updateDraft(later.target, later.epoch, later.threadId, 'revoked')
+    drafts.prune({}, new Set())
+    drafts.prune(versions, authorized)
+    assert.equal(drafts.recoverable(next), false)
+    drafts.updateDraft(later.target, later.epoch, later.threadId, 'sign out')
+    drafts.prune(versions, authorized)
+    drafts.clear()
+    assert.equal(drafts.recoverable(next), false)
+
+    // An unverified account cannot carry text into a new connection epoch.
+    account.value = null
+    drafts.updateDraft(original.target, original.epoch, original.threadId, 'unverified')
+    drafts.prune(versions, authorized)
+    account.value = 'verified'
+    assert.equal(drafts.recoverable(next), false)
+  } finally {
+    scope.stop()
+  }
 })
