@@ -670,8 +670,7 @@ export async function withWorkspaceFixture(run) {
         assert.equal(body.connectionEpoch, epochOf(target))
         assert.ok(body.operationId)
         lifecycleWrites.push({ path, body, action, target })
-        if (id === 'delete-blocked') {
-          assert.equal(action, 'delete')
+        if (id === 'delete-blocked' && action === 'delete') {
           assert.equal(body.confirmId, id)
           const result = {
             targetId: target,

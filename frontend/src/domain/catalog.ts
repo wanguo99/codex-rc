@@ -9,7 +9,6 @@ import {
 } from '../sessionSorting'
 import type { EnvironmentScope } from './scope'
 import type { ThreadSummary } from './session'
-import { hasSessionMark } from '../sessionTags'
 import { applyScopedManualOrder } from './manualOrder'
 
 export type CatalogRow = EnvironmentScope & {
@@ -24,7 +23,6 @@ export type CatalogPreference = {
   pins: string[]
   manualOrder: string[]
   seen: Record<string, string | null>
-  tagAssignments?: Record<string, string[]>
 }
 export type { SortMode } from '../sessionSorting'
 export type ViewMode = 'flat' | 'directory'
@@ -38,8 +36,6 @@ export type Filter =
   | 'unloaded'
   | 'unread'
   | 'pinned'
-  | 'todo'
-  | 'hidden'
   | 'attached'
   | 'error'
   | 'source-cli'
@@ -67,10 +63,6 @@ export function filterAndSortRows<T extends CatalogRow>(
     if (selectedTarget && r.target !== selectedTarget) return false
     if (filter === 'attention') return r.thread.needsAttention
     if (filter === 'archived') return true
-    const hidden = hasSessionMark(pref(r), r.thread.id, 'hidden')
-    if (filter === 'hidden') return hidden
-    if (hidden && !r.thread.needsAttention) return false
-    if (filter === 'todo') return hasSessionMark(pref(r), r.thread.id, 'todo')
     if (filter === 'loaded') return r.loaded === true
     if (filter === 'active' || filter === 'idle') return r.thread.status === filter
     if (filter === 'unloaded') return r.loaded === false

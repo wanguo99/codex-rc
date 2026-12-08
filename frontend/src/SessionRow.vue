@@ -1,21 +1,21 @@
 <script setup lang="ts">
-import { nextTick, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId } from 'vue'
 import type { ThreadSummary } from './types'
 import type { SessionStatusTone } from './domain/sessionStatus'
 import SessionStatusDot from './SessionStatusDot.vue'
 import SessionClock from './SessionClock.vue'
 import MoreDots from './MoreDots.vue'
 import TagDots from './TagDots.vue'
-import type { SessionQuickAction, SessionTag } from './sessionTags'
+import type { QuickLifecycleAction } from './domain/lifecycle'
+import type { SessionTag } from './sessionTags'
+type QuickAction = { disabled: boolean }
 const props = defineProps<{
   thread: ThreadSummary
   statusTone: SessionStatusTone
   selected: boolean
   batch?: { checked: boolean; disabled: boolean }
   pinned: boolean
-  todo?: boolean
-  hidden?: boolean
-  quickActions?: { open: boolean; disabled: boolean; delete?: { disabled: boolean } }
+  quickActions?: { open: boolean; pin?: QuickAction; rename?: QuickAction; delete?: QuickAction }
   actionsLabel?: string
   tags: SessionTag[]
   unread: boolean
@@ -40,12 +40,18 @@ const emit = defineEmits<{
   dragCancel: [PointerEvent]
   reorder: [number]
   actionsChange: [boolean]
-  mark: [SessionQuickAction]
-  delete: [HTMLElement | null]
+  pin: []
+  manage: [QuickLifecycleAction, HTMLElement | null]
 }>()
 
 const actionsId = useId()
 const actionsButton = ref<HTMLButtonElement | null>(null)
+const actionCount = computed(
+  () =>
+    Number(!!props.quickActions?.pin) +
+    Number(!!props.quickActions?.rename) +
+    Number(!!props.quickActions?.delete),
+)
 let pointer: { id: number; x: number; y: number; started: boolean } | null = null
 let suppressClick = false
 function clickRow(event: MouseEvent) {
@@ -68,21 +74,18 @@ function closeActions(restore = false) {
   emit('actionsChange', false)
   if (restore) void nextTick(() => actionsButton.value?.focus({ preventScroll: true }))
 }
-function mark(action: SessionQuickAction) {
-  if (
-    !props.quickActions?.open ||
-    props.quickActions.disabled ||
-    (action === 'hidden' && props.thread.needsAttention && !props.hidden)
-  )
-    return
+function pin() {
+  const actions = props.quickActions
+  if (!actions?.open || !actions.pin || actions.pin.disabled) return
   closeActions(true)
-  emit('mark', action)
+  emit('pin')
 }
-function requestDelete() {
-  if (!props.quickActions?.open || !props.quickActions.delete || props.quickActions.delete.disabled) return
+function manage(kind: QuickLifecycleAction) {
+  const actions = props.quickActions
+  if (!actions?.open || !actions[kind] || actions[kind].disabled) return
   actionsButton.value?.focus({ preventScroll: true })
   closeActions()
-  emit('delete', actionsButton.value)
+  emit('manage', kind, actionsButton.value)
 }
 function armDrag(event: PointerEvent) {
   suppressClick = false
@@ -154,7 +157,6 @@ function escapeActions(event: KeyboardEvent) {
       'drop-before': dropPosition === 'before',
       'drop-after': dropPosition === 'after',
       'quick-actions-open': quickActions?.open,
-      'quick-actions-delete': !!quickActions?.delete,
     }"
   >
     <label v-if="batch" class="batch-row-check">
@@ -192,9 +194,7 @@ function escapeActions(event: KeyboardEvent) {
       </span>
       <span class="thread-text"
         ><span class="thread-title session-title-line"
-          ><span v-if="pinned" class="pin-mark" title="已置顶">◆</span
-          ><span v-if="todo" class="session-mark todo" title="已标记为待办">待办</span>
-          <span v-if="hidden" class="session-mark hidden" title="已隐藏">隐藏</span>
+          ><span v-if="pinned" class="pin-mark" title="已置顶">◆</span>
           <span class="session-title-text" :title="thread.title">{{ thread.title }}</span>
           <TagDots :tags="tags" /></span
         ><span class="thread-project" :title="thread.cwd || project">{{ statusText }} · {{ project }}</span
@@ -238,20 +238,23 @@ function escapeActions(event: KeyboardEvent) {
         role="group"
         aria-label="会话快捷功能"
       >
-        <button type="button" class="quick-todo" :disabled="quickActions.disabled" @click="mark('todo')">
-          {{ todo ? '取消待办' : '待办' }}
-        </button>
-        <button type="button" class="quick-pin" :disabled="quickActions.disabled" @click="mark('pin')">
+        <button
+          v-if="quickActions.pin"
+          type="button"
+          class="quick-pin"
+          :disabled="quickActions.pin.disabled"
+          @click="pin"
+        >
           {{ pinned ? '取消置顶' : '置顶' }}
         </button>
         <button
+          v-if="quickActions.rename"
           type="button"
-          class="quick-hide"
-          :disabled="quickActions.disabled || (thread.needsAttention && !hidden)"
-          :title="thread.needsAttention && !hidden ? '等待交互的会话不能隐藏' : undefined"
-          @click="mark('hidden')"
+          class="quick-rename"
+          :disabled="quickActions.rename.disabled"
+          @click="manage('rename')"
         >
-          {{ hidden ? '取消隐藏' : '隐藏' }}
+          重命名
         </button>
         <button
           v-if="quickActions.delete"
@@ -259,9 +262,9 @@ function escapeActions(event: KeyboardEvent) {
           class="quick-delete"
           :disabled="quickActions.delete.disabled"
           :title="quickActions.delete.disabled ? '当前状态或连接不允许删除' : '永久删除会话（需确认）'"
-          @click="requestDelete"
+          @click="manage('delete')"
         >
-          {{ '删除' }}
+          删除
         </button>
       </div>
     </div>
@@ -271,12 +274,8 @@ function escapeActions(event: KeyboardEvent) {
 .quick-actions-open {
   overflow: hidden;
   container-type: inline-size;
-  --quick-panel-width: min(174px, calc(100cqw - 40px));
-  --quick-action-count: 3;
-}
-.quick-actions-open.quick-actions-delete {
-  --quick-panel-width: min(232px, calc(100cqw - 40px));
-  --quick-action-count: 4;
+  --quick-action-count: v-bind(actionCount);
+  --quick-panel-width: min(calc(58px * var(--quick-action-count)), calc(100cqw - 40px));
 }
 .quick-actions-open .thread-row {
   transform: translateX(calc(-1 * var(--quick-panel-width)));
@@ -305,13 +304,10 @@ function escapeActions(event: KeyboardEvent) {
   line-height: 1.15;
   min-width: 0;
 }
-.quick-todo {
-  background: #a96017;
-}
 .quick-pin {
   background: #3365a2;
 }
-.quick-hide {
+.quick-rename {
   background: #566579;
 }
 .quick-delete {
@@ -319,20 +315,5 @@ function escapeActions(event: KeyboardEvent) {
 }
 .row-quick-actions button:disabled {
   opacity: 0.55;
-}
-.session-mark {
-  flex: none;
-  font-size: 10px;
-  line-height: 1.4;
-  padding: 1px 3px;
-  border: 1px solid currentColor;
-  border-radius: 4px;
-  white-space: nowrap;
-}
-.session-mark.todo {
-  color: var(--chat-link);
-}
-.session-mark.hidden {
-  color: var(--muted);
 }
 </style>

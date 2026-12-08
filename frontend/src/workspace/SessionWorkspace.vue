@@ -48,14 +48,7 @@ import { SORT_OPTIONS, type SortMode } from '../sessionSorting'
 import GroupHeader from '../GroupHeader.vue'
 import SessionRow from '../SessionRow.vue'
 import TagEditor from '../TagEditor.vue'
-import {
-  editTags,
-  hasSessionMark,
-  tagsFor,
-  toggleSessionMark,
-  type SessionQuickAction,
-  type SessionTag,
-} from '../sessionTags'
+import { editTags, tagsFor, type SessionTag } from '../sessionTags'
 import { useScopedPreferences } from './preferencesStore'
 import { isLifecycleBatch } from '../sessionSelection'
 import type { EnvironmentScope } from '../domain/scope'
@@ -888,8 +881,8 @@ const {
   managedRow,
   managementActions,
   managementPending,
-  quickDeleteAllowed,
-  openQuickDelete,
+  quickActionAllowed,
+  openQuickAction,
   openManagement,
   closeManagementAction,
   closeManagement,
@@ -946,11 +939,11 @@ function openInspection(kind: 'details' | 'history', origin: EventTarget | null)
   if (kind === 'details') detailRef.value = selected.value
   else historySearchRef.value = selected.value
 }
-function editManagedPreference(action: SessionQuickAction | 'tags' | 'shortcuts') {
+function editManagedPreference(action: 'pin' | 'tags' | 'shortcuts') {
   const row = managedRow.value
   if (!row) return
-  if (action === 'pin' || action === 'todo' || action === 'hidden') {
-    void quickPreference(row, action)
+  if (action === 'pin') {
+    togglePin(row)
     closeManagement()
   } else {
     closeManagement(false)
@@ -1023,33 +1016,6 @@ function togglePin(row: Row) {
       ? data.pins.filter((id) => id !== row.threadId)
       : [...data.pins, row.threadId]
   })
-}
-async function quickPreference(row: Row, action: SessionQuickAction) {
-  const actual = currentRow(row)
-  if (!actual || !prefs.editable(row) || !active) return
-  quickActionsRow.value = null
-  if (action === 'pin') return togglePin(row)
-  if (
-    action === 'hidden' &&
-    actual.thread.needsAttention &&
-    !hasSessionMark(prefs.data(row), row.threadId, 'hidden')
-  ) {
-    showToast('该会话正在等待交互，暂不能隐藏')
-    return
-  }
-  const marked = hasSessionMark(prefs.data(row), row.threadId, action)
-  if (
-    await changePreference(row, (data) => Object.assign(data, toggleSessionMark(data, row.threadId, action)))
-  )
-    showToast(
-      action === 'todo'
-        ? marked
-          ? '已取消待办'
-          : '已标记为待办'
-        : marked
-          ? '已取消隐藏'
-          : '已隐藏会话，可在“已隐藏”中恢复',
-    )
 }
 function openTags(row: Row) {
   if (!prefs.editable(row)) return
@@ -1719,7 +1685,9 @@ async function refresh() {
     commitDepths(completedDepths, live)
     catalogRefreshSucceeded = pageFailures.length === 0
     rememberInputTimes(live)
-    error.value = [...pageFailures, indexFailures.size ? '部分待办暂不可用' : ''].filter(Boolean).join(' · ')
+    error.value = [...pageFailures, indexFailures.size ? '部分待处理会话暂不可用' : '']
+      .filter(Boolean)
+      .join(' · ')
     if (
       requestedNotification &&
       !env.some((item) => item.target === requestedNotification?.target && item.manageable)
@@ -2098,16 +2066,22 @@ onBeforeUnmount(() => {
                 batchMode ? { checked: batch.has(rowKey(row)), disabled: batchDisabled(row) } : undefined
               "
               :pinned="prefs.data(row).pins.includes(row.threadId)"
-              :todo="hasSessionMark(prefs.data(row), row.threadId, 'todo')"
-              :hidden="hasSessionMark(prefs.data(row), row.threadId, 'hidden')"
               :quick-actions="
-                !archived && !batchMode
+                !batchMode && (!archived || manageThreads)
                   ? {
                       open: quickActionsRow === rowKey(row),
-                      disabled: !prefs.editable(row) || !!prefs.busy.value[scopeKey(row)],
-                      delete: deleteThreads
-                        ? { disabled: quickActionsRow !== rowKey(row) || !quickDeleteAllowed(row) }
+                      pin: !archived
+                        ? { disabled: !prefs.editable(row) || !!prefs.busy.value[scopeKey(row)] }
                         : undefined,
+                      rename: manageThreads
+                        ? { disabled: quickActionsRow !== rowKey(row) || !quickActionAllowed(row, 'rename') }
+                        : undefined,
+                      delete:
+                        !archived && deleteThreads
+                          ? {
+                              disabled: quickActionsRow !== rowKey(row) || !quickActionAllowed(row, 'delete'),
+                            }
+                          : undefined,
                     }
                   : undefined
               "
@@ -2118,8 +2092,8 @@ onBeforeUnmount(() => {
                     ? null
                     : quickActionsRow
               "
-              @mark="quickPreference(row, $event)"
-              @delete="openQuickDelete(row, $event)"
+              @pin="togglePin(row)"
+              @manage="(kind, anchor) => openQuickAction(row, kind, anchor)"
               :tags="tagsFor(prefs.data(row), row.threadId)"
               :unread="rowIsUnread(row)"
               :initials="initials(row.thread)"
@@ -2456,8 +2430,6 @@ onBeforeUnmount(() => {
         prefs.editable(managedRow)
           ? {
               pinned: prefs.data(managedRow).pins.includes(managedRow.threadId),
-              todo: hasSessionMark(prefs.data(managedRow), managedRow.threadId, 'todo'),
-              hidden: hasSessionMark(prefs.data(managedRow), managedRow.threadId, 'hidden'),
               busy: !!prefs.busy.value[scopeKey(managedRow)],
               notice: prefs.temporary(managedRow) ? temporaryPreferenceNotice : undefined,
             }
@@ -2465,8 +2437,6 @@ onBeforeUnmount(() => {
       "
       :shortcuts="!!current && rowKey(current) === rowKey(managedRow) && !!shortcutIds.length"
       @pin="editManagedPreference('pin')"
-      @todo="editManagedPreference('todo')"
-      @hide="editManagedPreference('hidden')"
       @tags="editManagedPreference('tags')"
       @shortcuts="editManagedPreference('shortcuts')"
       @action="managementAction = $event"

@@ -5,7 +5,6 @@ import type { Organization } from '../domain/preferences'
 import { scopeKey, type EnvironmentScope, type SessionRef } from '../domain/scope'
 import type { SessionFilterSelection } from '../sessionFilters'
 import { applyBatch, isLifecycleBatch, type BatchAction, MAX_BATCH } from '../sessionSelection'
-import { customTags } from '../sessionTags'
 import type { useLifecycle } from './lifecycleStore'
 import type { useScopedPreferences } from './preferencesStore'
 import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
@@ -118,7 +117,7 @@ export function useSessionBatch(options: Options) {
     if (!batchBusy.value) batch.value = new Set(selectableBatch.value.map(rowKey))
   }
   const availableBatchTags = computed(() =>
-    batchRows.value.length ? customTags(prefs.data(batchRows.value[0])) : [],
+    batchRows.value.length ? prefs.data(batchRows.value[0]).tags : [],
   )
   const needsBatchTag = computed(() => batchAction.value === 'tag-add' || batchAction.value === 'tag-remove')
   const cannotCommitBatch = computed(() => {

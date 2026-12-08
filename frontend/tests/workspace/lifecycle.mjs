@@ -143,7 +143,18 @@ export async function runLifecycle(context) {
   await page.getByRole('heading', { name: '历史项目', exact: true }).waitFor()
   await showSessionList()
   await statusFilter.selectOption('archived')
-  await sessionRow('合成重命名').locator('.thread-row').click()
+  const archivedRow = sessionRow('合成重命名')
+  await archivedRow.locator('.row-more').click()
+  const archivedActions = archivedRow.locator('.row-quick-actions')
+  assert.deepEqual(
+    (await archivedActions.getByRole('button').allTextContents()).map((label) => label.trim()),
+    ['重命名'],
+  )
+  await archivedActions.getByRole('button', { name: '重命名', exact: true }).click()
+  assert.equal(await rename.getByLabel('新名称').inputValue(), '合成重命名')
+  await rename.getByRole('button', { name: '取消', exact: true }).click()
+  assert.equal(lifecycleWrites.length, 5)
+  await archivedRow.locator('.thread-row').click()
   await page.reload()
   await page.getByRole('heading', { name: '合成重命名', exact: true }).waitFor()
   await showSessionList()

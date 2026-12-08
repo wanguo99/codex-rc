@@ -3,6 +3,7 @@ import type { LifecyclePort } from '../adapters/ports'
 import {
   lifecycleEligible,
   type LifecycleAction,
+  type QuickLifecycleAction,
   type LifecycleCommand,
   type LifecycleRecord,
 } from '../domain/lifecycle'
@@ -76,7 +77,7 @@ export function useSessionManagement(options: Options) {
   const managementNotice = ref('')
   const managementError = ref('')
   const managementNeedsReview = ref(false)
-  const managementQuickDelete = ref(false)
+  const managementQuickAction = ref(false)
   const managementCopying = ref(false)
   const managedRow = computed(() =>
     management.value && archived.value === management.value.archived
@@ -97,28 +98,27 @@ export function useSessionManagement(options: Options) {
   const managementPending = computed(() =>
     managedRow.value ? lifecycle.pendingFor(managedRow.value).map((entry) => entry.id) : [],
   )
-  function quickDeleteAllowed(row: Row) {
+  function quickActionAllowed(row: Row, kind: QuickLifecycleAction) {
     const latest = currentRow(row)
     return (
-      options.canDelete() &&
-      !archived.value &&
+      (kind === 'rename' ? options.canManage() : options.canDelete() && !archived.value) &&
       !lifecycleBusy.value &&
       !batchBusy.value &&
       !!latest &&
       lifecycleScopeAvailable(latest) &&
-      lifecycleEligible(latest.thread, 'delete', false)
+      lifecycleEligible(latest.thread, kind, archived.value)
     )
   }
-  function openQuickDelete(row: Row, anchor: HTMLElement | null) {
-    if (!quickDeleteAllowed(row)) return
+  function openQuickAction(row: Row, kind: QuickLifecycleAction, anchor: HTMLElement | null) {
+    if (!quickActionAllowed(row, kind)) return
     options.closeQuickActions()
     openManagement(row, anchor)
-    managementQuickDelete.value = true
-    managementAction.value = 'delete'
+    managementQuickAction.value = true
+    managementAction.value = kind
     managementNeedsReview.value = managementPending.value.length > 0
   }
   function closeManagementAction() {
-    if (managementQuickDelete.value) closeManagement()
+    if (managementQuickAction.value) closeManagement()
     else managementAction.value = null
   }
   function openManagement(row: Row, event: MouseEvent | HTMLElement | null) {
@@ -128,7 +128,7 @@ export function useSessionManagement(options: Options) {
     management.value = { scope: row, archived: archived.value }
     managementAction.value = null
     managementNeedsReview.value = false
-    managementQuickDelete.value = false
+    managementQuickAction.value = false
     managementError.value = ''
     managementNotice.value = ''
   }
@@ -136,7 +136,7 @@ export function useSessionManagement(options: Options) {
     management.value = null
     managementAction.value = null
     managementNeedsReview.value = false
-    managementQuickDelete.value = false
+    managementQuickAction.value = false
     managementError.value = ''
     managementNotice.value = ''
     const focus = managementFocus
@@ -327,8 +327,8 @@ export function useSessionManagement(options: Options) {
     managedRow,
     managementActions,
     managementPending,
-    quickDeleteAllowed,
-    openQuickDelete,
+    quickActionAllowed,
+    openQuickAction,
     openManagement,
     closeManagementAction,
     closeManagement,

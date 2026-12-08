@@ -6,7 +6,7 @@ import type { Organization } from '../domain/preferences'
 import { scopeKey } from '../domain/scope'
 import { compareDirectories, type SortMode } from '../sessionSorting'
 import { useSessionFilters, type SessionFilterGroup } from '../sessionFilters'
-import { customTags, matchesTag } from '../sessionTags'
+import { matchesTag } from '../sessionTags'
 import { directoryPath } from '../sessionGroups'
 import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
 
@@ -70,7 +70,7 @@ export function useSessionList(options: Options) {
     const tags = new Map<string, string>()
     for (const row of refs.value) {
       if (selectedEnvironment.value && row.target !== selectedEnvironment.value) continue
-      for (const tag of customTags(preference(row)))
+      for (const tag of preference(row).tags)
         tags.set(
           JSON.stringify([row.target, tag.id]),
           (options.environmentLabels ? row.label + ' · ' : '') + tag.label,
@@ -151,8 +151,6 @@ export function useSessionList(options: Options) {
         { value: 'unloaded', label: '未加载' },
         { value: 'attached', label: '已连接' },
         { value: 'pinned', label: '已置顶' },
-        { value: 'todo', label: '待办' },
-        { value: 'hidden', label: '已隐藏' },
         { value: 'unread', label: '未读' },
         { value: 'error', label: '异常' },
         { value: 'source-cli', label: 'CLI' },

@@ -3,6 +3,7 @@ import type { ThreadSummary } from './session'
 import type { CommandRecord } from './operation'
 
 export type LifecycleAction = 'rename' | 'archive' | 'unarchive' | 'delete'
+export type QuickLifecycleAction = Extract<LifecycleAction, 'rename' | 'delete'>
 export type BatchLifecycleAction = Exclude<LifecycleAction, 'rename'>
 export type LifecyclePermissions = { manage: boolean; delete: boolean; create: boolean }
 export type DirectoryPage = EnvironmentScope & {

@@ -373,7 +373,8 @@ test('management resolves scoped row and revalidates directory reads; no automat
       showToast() {},
     }),
   )
-  assert.equal(m.quickDeleteAllowed(row), true)
+  assert.equal(m.quickActionAllowed(row, 'delete'), true)
+  assert.equal(m.quickActionAllowed(row, 'rename'), true)
   m.management.value = { scope: row, archived: false }
   assert.ok(m.managementActions.value.some((action) => action.kind === 'delete' && action.enabled))
   assert.equal(writes, 0)
@@ -381,7 +382,8 @@ test('management resolves scoped row and revalidates directory reads; no automat
   authorized = false
   resolveRead({ ...east, items: [], complete: true, nextCursor: null })
   await assert.rejects(pendingRead, /登录身份已变化/)
-  assert.equal(m.quickDeleteAllowed(row), false)
+  assert.equal(m.quickActionAllowed(row, 'delete'), false)
+  assert.equal(m.quickActionAllowed(row, 'rename'), false)
   s.catalog.value = []
   await nextTick()
   assert.equal(m.management.value, null)

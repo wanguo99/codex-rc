@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useDialogFocus } from './dialogFocus'
 import TagDots from './TagDots.vue'
-import { makeTag, TAG_COLORS, isSystemMarkId, type SessionTag, type TagColor } from './sessionTags'
+import { makeTag, TAG_COLORS, type SessionTag, type TagColor } from './sessionTags'
 
 const props = defineProps<{
   tags: SessionTag[]
@@ -16,7 +16,6 @@ const emit = defineEmits<{ close: []; save: [tags: SessionTag[], selected: strin
 const { trap } = useDialogFocus()
 const tags = ref(props.tags.map((tag) => ({ ...tag })))
 const chosen = ref([...(props.selected ?? [])])
-const editableTags = computed(() => tags.value.filter((tag) => !isSystemMarkId(tag.id)))
 const selecting = computed(() => props.selected !== undefined)
 const editing = ref('')
 const name = ref('')
@@ -47,9 +46,7 @@ function applyForm() {
     if (!editing.value && tags.value.length >= 64) throw new Error('最多 64 个标签。')
     const tag = makeTag(name.value, color.value, symbol.value, editing.value || undefined)
     if (
-      editableTags.value.some(
-        (t) => t.id !== tag.id && t.label.toLocaleLowerCase() === tag.label.toLocaleLowerCase(),
-      )
+      tags.value.some((t) => t.id !== tag.id && t.label.toLocaleLowerCase() === tag.label.toLocaleLowerCase())
     )
       throw new Error('标签名称已存在。')
     if (editing.value) tags.value = tags.value.map((t) => (t.id === tag.id ? tag : t))
@@ -101,7 +98,7 @@ function save() {
           删除标签不会删除会话。
         </p>
         <div class="tag-editor-list">
-          <div v-for="tag in editableTags" :key="tag.id" class="tag-editor-row">
+          <div v-for="tag in tags" :key="tag.id" class="tag-editor-row">
             <label v-if="selecting" class="tag-choice">
               <input
                 type="checkbox"
@@ -125,7 +122,7 @@ function save() {
               移除
             </button>
           </div>
-          <p v-if="!editableTags.length" class="muted small">暂无标签，可在下方新建。</p>
+          <p v-if="!tags.length" class="muted small">暂无标签，可在下方新建。</p>
         </div>
         <form class="tag-editor-form" @submit.prevent="applyForm">
           <strong>{{ editing ? '编辑标签' : '新建标签' }}</strong>
