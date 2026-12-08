@@ -243,3 +243,11 @@ npm --prefix frontend run test:browser
 ```
 
 各阶段通过后在交接记录列出源码提交、宿主及目标组合、实际执行的用例、产物摘要、回退点和待授权项，再提交、推送并进入下一阶段。7002 常规代码发布沿用已有授权和入口。真实数据跨机接替、Windows 同机授权及正式发行单列记录。永久删除仅做合成或模拟验收。 [开发约束](../AGENTS.md) · [开发交接](enterprise-refactor-work-plan.md) · [部署交接](usr-local-deployment-handoff.md)
+
+### 7.3 P1 Linux 系统接口
+
+Linux 入口复用宿主模块的私有文件读写、目录锁、默认目录和 HTTPS 监听。密钥与备份读取校验打开后的文件句柄，SQLite 沿用既有事务、文件名和 v21 格式。备份在服务目录持锁期间仍可创建，验证与暂存恢复各用独立目的地。 [Linux 宿主实现](../backend/codex_rc/platform/linux.py)
+
+启动、只读检查、监控和备份维护支持 `--data-dir`。兼容测试使用两个合成状态目录交叉配置环境变量、TOML 和显式参数。旧式 Linux 目录锁与新入口在目录别名上互斥，运行中的状态库仍可通过原命令创建并验证 v21 快照。 [配置回归](../tests/test_config_file.py) · [备份与目录锁回归](../tests/test_central_operations.py)
+
+复验通过 262 项 Linux 后端测试、v2 API 兼容性、Ruff 和差异检查。候选在 `platform/p1` 验证，生产切换在当前同账号 SSH 故障修复验收之后执行。

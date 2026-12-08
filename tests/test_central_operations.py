@@ -1,5 +1,6 @@
 """Private backup/restore rehearsal and independent user-service setup."""
 
+import fcntl
 import os
 import tempfile
 import unittest
@@ -24,6 +25,7 @@ from codex_rc.central.repository import (
     SCHEMA_VERSION,
 )
 from codex_rc.central.vault import CredentialVault, initialize_vault_key
+from codex_rc.instance import instance_locks
 
 
 class PrivateBackupTests(unittest.TestCase):
@@ -51,6 +53,37 @@ class PrivateBackupTests(unittest.TestCase):
         )
         with self.repo.db() as after:
             self.assertEqual(after.execute("SELECT COUNT(*) FROM targets").fetchone()[0], count)
+
+    def test_online_backup_preserves_legacy_instance_lock_and_profile_location(self):
+        state = self.root / "other"
+        initialize_private_directory(state)
+        db_path = state / "central.sqlite3"
+        repo = CentralRepository(db_path)
+        repo.bootstrap_admin("other-fixture", "synthetic-hash")
+        with repo.db(write=True) as db:
+            repo.upgrade(db, SCHEMA_VERSION)
+        profile = self.root / "profile.toml"
+        profile.write_text('config_dir = "other"\n', encoding="utf-8")
+        alias = self.root / "directory-alias"
+        alias.symlink_to(state, target_is_directory=True)
+        fd = os.open(state, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with self.assertRaisesRegex(ValueError, "Another Codex RC instance"):
+                with instance_locks(alias / db_path.name):
+                    self.fail("A directory alias must contend with the original Linux lock")
+            with patch.dict(os.environ, {"CODEX_RC_CENTRAL_DIR": str(state)}):
+                with redirect_stdout(StringIO()):
+                    self.assertEqual(main(["backup", "-c", str(profile), "--data-dir", str(state)]), 0)
+            snapshot = next((state / "backups").iterdir())
+            with CentralRepository.inspect(snapshot / db_path.name) as db:
+                self.assertEqual(
+                    tuple(db.execute("SELECT username FROM users").fetchone()), ("other-fixture",)
+                )
+            self.assertEqual(verify_backup(snapshot, state / "backup-key"), SCHEMA_VERSION)
+            self.assertFalse((self.root / "backups").exists())
+        finally:
+            os.close(fd)
 
     def test_restore_stages_only_new_directory_and_revokes_browser_sessions(self):
         self.repo.issue(self.user["id"], "synthetic-hash", "fixture-digest", time() + 600)

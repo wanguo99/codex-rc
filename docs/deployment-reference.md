@@ -149,6 +149,7 @@ scripts/codex-rc -c /private/central.toml
 
 - 完整配置见 [examples/central.toml](../examples/central.toml)，默认端口 6202；mode 可省略或设置为 central。
 - 显式环境变量优先于 TOML，后者优先于默认值；未知字段与旧模式拒绝启动。相对路径基于 TOML 所在目录。
+- 启动、`--check`、`monitor`、备份与恢复对账可以显式使用 `--data-dir`。若同时提供 `CODEX_RC_CENTRAL_DIR` 或 TOML 的 `config_dir`，各参数必须指向同一实例目录。备份命令接受与启动相同的 TOML，`--backup-dir` 和 `--restore-dir` 分别指定快照与暂存目的地。
 - TOML 不包含明文密码、令牌或私钥内容。首次初始化使用相应的 `CODEX_RC_CENTRAL_DIR`。
 - `--check` 检查配置与 TLS，不连接目标、不启动服务。已有 Central 发布及配置不需要改变端口，启动、更新和回退使用同一个私有配置。
 

@@ -229,6 +229,7 @@ def monitor_cli(argv):
 
     parser = argparse.ArgumentParser(description="Read-only private deployment health report (JSON).")
     parser.add_argument("-c", "--config", type=Path)
+    parser.add_argument("--data-dir", type=Path)
     parser.add_argument("--mode", choices=("central",))
     parser.add_argument("--backup-dir", type=Path)
     parser.add_argument("--backup-hours", type=int, default=24)
@@ -240,7 +241,7 @@ def monitor_cli(argv):
         settings = dict(
             backup_dir=args.backup_dir, backup_hours=args.backup_hours, cert_days=args.certificate_days
         )
-        with configuration_environment(args.config, args.mode) as mode:
+        with configuration_environment(args.config, args.mode, data_dir=args.data_dir) as mode:
             reports = [report(mode_config(mode), mode, **settings)]
     except (OSError, ValueError, sqlite3.Error):
         print(json.dumps({"alerts": ["configuration_unavailable"]}))

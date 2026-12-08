@@ -8,7 +8,8 @@ import json
 import os
 from pathlib import Path
 import sqlite3
-import stat
+
+from .platform import host
 
 
 @dataclass(frozen=True)
@@ -167,12 +168,13 @@ def audit_cli(argv):
     parser.add_argument("--last-event")
     args = parser.parse_args(argv)
     path = args.database.expanduser().absolute()
-    for entry, expected in ((path.parent, stat.S_ISDIR), (path, stat.S_ISREG)):
-        st = entry.lstat()
-        if not expected(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o077:
-            raise ValueError(
-                "Audit export requires a private database and directory owned by the current user."
-            )
+    try:
+        host.validate_private_dir(path.parent)
+        host.private_file(path)
+    except ValueError:
+        raise ValueError(
+            "Audit export requires a private database and directory owned by the current user."
+        ) from None
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
         db.row_factory = sqlite3.Row
         db.execute("BEGIN")

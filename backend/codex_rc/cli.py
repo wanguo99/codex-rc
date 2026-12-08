@@ -372,6 +372,31 @@ def init_central() -> int:
     return 0
 
 
+def maintain_backup(args):
+    from .central.backup import backup_central, stage_restore, verify_backup
+    from .config_file import configuration_environment
+
+    with configuration_environment(args.config, args.mode, data_dir=args.data_dir):
+        if args.action == "backup":
+            if args.dry_run:
+                print("Would create an encrypted private central backup; no changes made.")
+            else:
+                print("Private backup verified:", backup_central().name)
+            return
+        if args.backup_dir is None:
+            raise ValueError("--backup-dir is required.")
+        if args.action == "verify-backup" or args.dry_run:
+            print(
+                "Isolated restoration verified; source schema",
+                verify_backup(args.backup_dir, args.recovery_key),
+            )
+            return
+        if args.restore_dir is None:
+            raise ValueError("--restore-dir is required and must not exist.")
+        stage_restore(args.backup_dir, args.restore_dir, args.recovery_key)
+        print("Private recovery directory prepared. No service or target was activated.")
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     # The foreground runner has a separate parser to avoid mixing service
@@ -467,7 +492,10 @@ def main(argv=None):
         ],
     )
     parser.add_argument("--mode", choices=("central",), default=None)
-    parser.add_argument("-c", "--config", type=Path, help="TOML file for foreground startup.")
+    parser.add_argument("-c", "--config", type=Path, help="TOML file for startup or backup commands.")
+    parser.add_argument(
+        "--data-dir", type=Path, help="Private state directory for startup or backup commands."
+    )
     parser.add_argument("--check", action="store_true", help="Validate foreground configuration.")
     parser.add_argument("--backup-dir", type=Path)
     parser.add_argument("--recovery-key", type=Path)
@@ -480,14 +508,15 @@ def main(argv=None):
     parser.add_argument("--yes", action="store_true")
     args = parser.parse_args(argv)
     if args.action is None:
-        if args.config is None and not args.check:
-            parser.error("Specify a management action or a configuration file (-c).")
+        if args.config is None and args.data_dir is None and not args.check:
+            parser.error("Specify a management action, configuration file (-c), or state directory.")
         from .__main__ import main as serve_main
 
         serve_main(argv)
         return 0
-    if args.config is not None or args.check:
-        parser.error("Use -c/--check for foreground startup (codex-rc serve), not management actions.")
+    is_backup = args.action in ("backup", "verify-backup", "stage-restore")
+    if args.check or (not is_backup and (args.config is not None or args.data_dir is not None)):
+        parser.error("Use --check for startup, and -c/--data-dir for startup or backup commands.")
     try:
         mode = args.mode or "central"
         unit_id = unit_name(mode)
@@ -496,27 +525,8 @@ def main(argv=None):
             "init-central",
         }:
             raise ValueError("CODEX_RC_MODE conflicts with --mode.")
-        if args.action in ("backup", "verify-backup", "stage-restore"):
-            from .central.backup import backup_central, stage_restore, verify_backup
-
-            if args.action == "backup":
-                if args.dry_run:
-                    print("Would create an encrypted private central backup; no changes made.")
-                else:
-                    print("Private backup verified:", backup_central().name)
-            else:
-                if args.backup_dir is None:
-                    raise ValueError("--backup-dir is required.")
-                if args.action == "verify-backup" or args.dry_run:
-                    print(
-                        "Isolated restoration verified; source schema",
-                        verify_backup(args.backup_dir, args.recovery_key),
-                    )
-                else:
-                    if args.restore_dir is None:
-                        raise ValueError("--restore-dir is required and must not exist.")
-                    stage_restore(args.backup_dir, args.restore_dir, args.recovery_key)
-                    print("Private recovery directory prepared. No service or target was activated.")
+        if is_backup:
+            maintain_backup(args)
             return 0
         if args.action == "init-central":
             return init_central()

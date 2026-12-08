@@ -1,42 +1,26 @@
 import argparse
 import logging
-import socket
 import ssl
 from pathlib import Path
-from contextlib import ExitStack, contextmanager
 
 import uvicorn
 
 from .instance import instance_locks
 from .config_file import configuration_environment
+from .platform import host
 
-
-@contextmanager
-def tcp_listeners(hosts: tuple[str, ...], port: int, backlog: int):
-    """Bind every requested address before starting a single app lifespan."""
-    with ExitStack() as stack:
-        listeners = []
-        for host in hosts:
-            listener = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_STREAM))
-            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            try:
-                listener.bind((host, port))
-                listener.listen(backlog)
-            except OSError as exc:
-                raise OSError(f"Cannot listen on {host}:{port}: {exc.strerror}") from exc
-            listener.setblocking(False)
-            listeners.append(listener)
-        yield listeners
+tcp_listeners = host.bind_listeners
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="codex-rc")
     parser.add_argument("--mode", choices=("central",), help="Central deployment.")
     parser.add_argument("-c", "--config", type=Path, help="Read startup settings from a TOML file.")
+    parser.add_argument("--data-dir", type=Path, help="Use this private Central state directory.")
     parser.add_argument("--check", action="store_true", help="Validate settings and TLS without starting.")
     args = parser.parse_args(argv)
     try:
-        with configuration_environment(args.config, args.mode):
+        with configuration_environment(args.config, args.mode, data_dir=args.data_dir):
             serve(check=args.check)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
