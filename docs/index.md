@@ -35,6 +35,7 @@
 - [开发约束](../AGENTS.md)、[CI 工作流](../.github/workflows/ci.yml)。
 - [开发计划](development-plan.md)、[扩展计划](extension-development-plan.md)、[中心服务化计划](centralized-server-development-plan.md)。
 - [Central-only 架构精简与重构开发计划](maintenance-refactor-plan.md)：Local/combined 和本机直连退役、SSH 统一接入、单一工作台、v2 API、测试及发布产物治理。
+- [模块解耦与状态管理开发方案](module-decoupling-development-plan.md)涵盖身份与账户、SSH 连接、状态失效、操作复用、分阶段验收和交接。
 - [企业级重构设计](enterprise-refactor-design.md)、[实施与交接](enterprise-refactor-work-plan.md)、[前端实施记录](frontend-unification-progress.md)。
 - [功能矩阵](central-feature-matrix.md)、[数据一致性](data-consistency-audit.md)、[性能验证](enterprise-performance.md)。
 - [发布验收清单](release-checklist.md)、[安全复核](security-review.md)、[基础验证](validation.md)、[扩展验证](extension-validation.md)、[中心开发验证](central-development-validation.md)、[rc.5 候选验收](central-m8-candidate.md)。
