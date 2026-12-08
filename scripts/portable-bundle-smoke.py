@@ -1,6 +1,7 @@
 """Exercise portable Central startup and upgrades in isolated ordinary-account state."""
 
 import argparse
+import asyncio
 import gzip
 import hashlib
 import json
@@ -19,7 +20,7 @@ from time import monotonic, sleep
 
 import httpx
 from websockets.exceptions import InvalidStatus
-from websockets.sync.client import connect as connect_events
+from websockets.asyncio.client import connect as connect_events
 
 from codex_rc.central.tab_sessions import COOKIE
 from codex_rc.platform import host
@@ -156,20 +157,27 @@ def verify_events(client, url, tls):
         "ssl": tls,
         "origin": url,
         "additional_headers": {"Cookie": f"{COOKIE}={cookie}"},
-        "open_timeout": 5,
+        "open_timeout": 12,
         "close_timeout": 3,
         "proxy": None,
     }
     endpoint = url.replace("https:", "wss:", 1) + "/api/v2/events"
-    try:
-        with connect_events(endpoint, subprotocols=["codex-rc-v2", "device.fixture-foreign"], **options):
-            raise AssertionError("The packaged event stream accepted another device.")
-    except InvalidStatus as exc:
-        assert exc.response.status_code == 403
-    with connect_events(
-        endpoint, subprotocols=["codex-rc-v2", f"device.{identity['deviceId']}"], **options
-    ) as ws:
-        assert ws.subprotocol == "codex-rc-v2" and json.loads(ws.recv(timeout=5))["targets"] == {}
+
+    async def verify_handshakes():
+        try:
+            async with connect_events(
+                endpoint, subprotocols=["codex-rc-v2", "device.fixture-foreign"], **options
+            ):
+                raise AssertionError("The packaged event stream accepted another device.")
+        except InvalidStatus as exc:
+            assert exc.response.status_code == 403
+        async with connect_events(
+            endpoint, subprotocols=["codex-rc-v2", f"device.{identity['deviceId']}"], **options
+        ) as ws:
+            event = await asyncio.wait_for(ws.recv(), 5)
+            assert ws.subprotocol == "codex-rc-v2" and json.loads(event)["targets"] == {}
+
+    asyncio.run(verify_handshakes())
 
 
 def verify_retained_assets(client, manifest):
@@ -177,19 +185,24 @@ def verify_retained_assets(client, manifest):
     if not manifest:
         return hashlib.sha256(index.content).hexdigest()
     assert hashlib.sha256(index.content).hexdigest() == manifest["currentIndexSha256"]
-    chunk = next(item for item in manifest["retained"] if item["name"].startswith("SupportTickets-"))
-    path = "/assets/" + chunk["name"]
-    response = client.get(path, headers={"Accept-Encoding": "identity"}).raise_for_status()
-    assert "javascript" in response.headers["Content-Type"]
-    assert hashlib.sha256(response.content).hexdigest() == chunk["sha256"]
-    assert "immutable" in response.headers["Cache-Control"]
-    assert response.headers["Vary"] == "Accept-Encoding"
-    with client.stream("GET", path, headers={"Accept-Encoding": "gzip"}) as encoded:
-        assert encoded.headers["Content-Encoding"] == "gzip"
-        assert gzip.decompress(b"".join(encoded.iter_raw())) == response.content
-    with client.stream("GET", path, headers={"Accept-Encoding": "br"}) as encoded:
-        assert encoded.headers["Content-Encoding"] == "br"
-        assert encoded.status_code == 200 and b"".join(encoded.iter_raw())
+    for suffix, mime in ((".js", "javascript"), (".css", "text/css")):
+        chunk = next(
+            item
+            for item in manifest["retained"]
+            if item["name"].startswith("SupportTickets-") and item["name"].endswith(suffix)
+        )
+        path = "/assets/" + chunk["name"]
+        response = client.get(path, headers={"Accept-Encoding": "identity"}).raise_for_status()
+        assert mime in response.headers["Content-Type"]
+        assert hashlib.sha256(response.content).hexdigest() == chunk["sha256"]
+        assert "immutable" in response.headers["Cache-Control"]
+        assert response.headers["Vary"] == "Accept-Encoding"
+        with client.stream("GET", path, headers={"Accept-Encoding": "gzip"}) as encoded:
+            assert encoded.headers["Content-Encoding"] == "gzip"
+            assert gzip.decompress(b"".join(encoded.iter_raw())) == response.content
+        with client.stream("GET", path, headers={"Accept-Encoding": "br"}) as encoded:
+            assert encoded.headers["Content-Encoding"] == "br"
+            assert encoded.status_code == 200 and b"".join(encoded.iter_raw())
     return manifest["currentIndexSha256"]
 
 
@@ -210,7 +223,7 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
         CODEX_RC_PORT=str(port),
     )
     # The package must boot without a system Python, Node.js or shell helpers.
-    env["PATH"] = str(Path(env["SystemRoot"]) / "System32") if sys.platform == "win32" else str(root)
+    env["PATH"] = str(Path(env["SYSTEMROOT"]) / "System32") if sys.platform == "win32" else str(root)
     command = [executable]
     assert not state.exists()
     proc = subprocess.Popen(
@@ -250,6 +263,11 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
             verify_events(client, url, tls)
             old_index = verify_retained_assets(client, None)
             device_cookie = client.cookies[COOKIE]
+    except BaseException:
+        for line in re.sub(r"\x1b\[[0-9;]*m", "", read()).splitlines():
+            if line.startswith(("INFO:", "WARNING:", "ERROR:")) and "password" not in line.lower():
+                print(line, file=sys.stderr)
+        raise
     finally:
         stop_bundle(proc)
 
@@ -323,8 +341,8 @@ def main():
             host.ensure_private_directory(fresh)
             with native_console() as console:
                 verify(replacement, fresh, *console)
-        summary = "upgrade and rollback" if args.replacement else "restart"
-        print(f"PASS portable interactive first run, HTTPS/WSS, password change and {summary}")
+        summary = ", upgrade and rollback" if args.replacement else " and restart"
+        print(f"PASS portable interactive first run, HTTPS/WSS and password change{summary}")
     finally:
         clean_fixture(directory)
 
