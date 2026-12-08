@@ -329,7 +329,7 @@ export async function withWorkspaceFixture(run) {
         assert.deepEqual(req.postDataJSON(), { password: 'synthetic-fixture' })
         recentCentralIdentity = true
         json = { confirmed: true }
-      } else if (secondAccount && path === api + '/enrollment-policy') {
+      } else if (authenticated && path === api + '/enrollment-policy') {
         json = {
           selfService: true,
           canRememberPassword: true,
@@ -337,7 +337,7 @@ export async function withWorkspaceFixture(run) {
           windowsAvailable: true,
         }
       } else if (
-        secondAccount &&
+        authenticated &&
         ['/approved-bindings', '/environment-requests'].some((suffix) => path === api + suffix)
       ) {
         assert.equal(req.method(), 'GET')

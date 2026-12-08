@@ -59,14 +59,19 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
 <template>
   <div id="workspace-connections" class="environment-manager">
     <EnvironmentEnrollment @changed="emit('changed')" @fail="emit('fail', $event)">
-      <template #actions>
+      <template #actions="{ refreshEnrollment, busy }">
         <button
           type="button"
           class="outline environment-refresh"
-          :disabled="loading || locked"
+          :disabled="loading || locked || busy"
           aria-label="刷新连接列表"
           title="刷新连接列表"
-          @click="emit('refresh')"
+          @click="
+            () => {
+              emit('refresh')
+              void refreshEnrollment()
+            }
+          "
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7" stroke-linecap="round" stroke-linejoin="round" />
@@ -178,7 +183,6 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 36px;
 }
 .environment-refresh svg,
 .device-search svg {

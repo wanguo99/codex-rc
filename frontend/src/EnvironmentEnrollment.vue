@@ -171,31 +171,25 @@ function changePlatform() {
 onMounted(refresh)
 </script>
 <template>
-  <div class="central-actions">
-    <div class="enrollment-intro">
-      <strong>{{ selfService || windowsAvailable ? 'SSH 连接' : '连接登记' }}</strong>
-      <p class="muted small">
-        {{
-          selfService || windowsAvailable
-            ? '填写目标 SSH 登录信息，验证通过后自动添加。'
-            : '申请授权后，再使用 SSH 验证连接。'
-        }}
-      </p>
+  <div class="enrollment-header">
+    <h3>{{ selfService || windowsAvailable ? 'SSH 连接' : '连接登记' }}</h3>
+    <div class="central-actions">
+      <slot name="actions" :refresh-enrollment="refresh" :busy="busy" />
+      <button
+        type="button"
+        class="primary"
+        :aria-expanded="open"
+        :aria-label="open ? '收起登记表' : '添加连接'"
+        :disabled="!policyReady || busy"
+        @click="toggleForm"
+      >
+        <span v-if="!open" aria-hidden="true">＋</span>{{ open ? '收起' : '添加' }}
+      </button>
     </div>
-    <button
-      class="primary"
-      :aria-expanded="open"
-      :aria-label="open ? '收起登记表' : '添加连接'"
-      :disabled="!policyReady || busy"
-      @click="toggleForm"
-    >
-      {{ open ? '收起登记表' : '＋ 添加连接' }}
-    </button>
-    <button v-if="pending.length || open || !policyReady" class="outline" :disabled="busy" @click="refresh">
-      刷新登记状态
-    </button>
-    <slot name="actions" />
   </div>
+  <p v-if="policyReady && !selfService && !windowsAvailable" class="muted small">
+    申请授权后，再使用 SSH 验证连接。
+  </p>
   <p v-if="notice" class="enrollment-notice" role="status">{{ notice }}</p>
   <p v-if="formError && !open" class="error enrollment-error" role="alert">{{ formError }}</p>
   <form v-if="open" class="central-enroll-form" @submit.prevent="submit">
@@ -365,25 +359,33 @@ onMounted(refresh)
   </div>
 </template>
 <style scoped>
+.enrollment-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.enrollment-header h3 {
+  font-size: 17px;
+  white-space: nowrap;
+}
 .central-actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 2px 0 4px;
+  gap: 6px;
 }
-.central-actions button {
+.central-actions button,
+.central-actions :slotted(button) {
   min-height: 36px;
-  padding: 7px 12px;
+  padding: 5px 9px;
   font-size: 13px;
+  white-space: nowrap;
 }
-.enrollment-intro strong {
-  font-size: 17px;
+.central-actions .primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
 }
-.enrollment-intro {
-  flex: 1 1 160px;
-}
-.enrollment-intro p,
 .enrollment-section-head p,
 .enrollment-footer p {
   margin: 4px 0 0;
@@ -499,8 +501,9 @@ onMounted(refresh)
   margin: 4px 0 0;
 }
 @media (max-width: 600px) {
-  .enrollment-intro {
-    flex-basis: 100%;
+  .central-actions button,
+  .central-actions :slotted(button) {
+    min-height: 44px;
   }
   .enrollment-fields {
     grid-template-columns: minmax(0, 1fr);
