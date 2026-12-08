@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import GitHubIcon from './GitHubIcon.vue'
 import { useDialogFocus } from './dialogFocus'
 import { isThemePreference, type ResolvedTheme, type ThemePreference } from './documentTheme'
@@ -7,6 +7,7 @@ export type RailAction = 'sessions' | 'connections' | 'devices' | 'users' | 'sup
 const props = defineProps<{
   drawer: boolean
   expanded: boolean
+  pinned: boolean
   mobile: boolean
   attentionCount: number
   canDevices: boolean
@@ -19,14 +20,18 @@ const props = defineProps<{
   theme: ResolvedTheme
   themePreference: ThemePreference
 }>()
-const emit = defineEmits<{ toggle: []; selectTheme: [value: ThemePreference]; action: [RailAction] }>()
+const emit = defineEmits<{
+  toggle: []
+  dismiss: []
+  selectTheme: [value: ThemePreference]
+  action: [RailAction]
+}>()
 const { trap } = useDialogFocus()
 const accountArea = ref<HTMLElement | null>(null)
-const railToggle = ref<HTMLButtonElement | null>(null)
+const toggleLabel = computed(() => (props.drawer ? '收起侧栏' : props.pinned ? '取消固定' : '固定侧栏'))
 defineExpose({
   focusAccount: () =>
     accountArea.value?.querySelector<HTMLButtonElement>('.account-trigger')?.focus({ preventScroll: true }),
-  focusToggle: () => railToggle.value?.focus({ preventScroll: true }),
 })
 const themeLabels = { dark: '深色模式', light: '浅色模式', system: '跟随系统' }
 function changeTheme(event: Event) {
@@ -53,7 +58,7 @@ function selected(id: (typeof primary)[number]['id']) {
     :aria-modal="drawer ? true : undefined"
     :aria-label="drawer ? '导航侧栏' : '工作台工具'"
     @keydown.tab="drawer && trap($event)"
-    @keydown.esc.stop="expanded && emit('toggle')"
+    @keydown.esc.stop="emit('dismiss')"
   >
     <div v-if="drawer" ref="accountArea" class="rail-account">
       <slot name="account" />
@@ -243,25 +248,39 @@ function selected(id: (typeof primary)[number]['id']) {
         <span v-if="expanded" class="rail-label">GitHub 仓库</span>
       </a>
       <button
-        ref="railToggle"
         type="button"
         class="rail-tool rail-toggle"
         :aria-expanded="expanded"
-        :aria-label="expanded ? '收起侧栏' : '展开侧栏'"
-        :title="expanded ? '收起侧栏' : '展开侧栏'"
-        :disabled="!!activePanel && !expanded"
+        :aria-label="toggleLabel"
+        :title="toggleLabel"
         @click="emit('toggle')"
       >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <svg
+          v-if="drawer"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          aria-hidden="true"
+        >
           <rect x="3" y="4" width="18" height="16" rx="3" />
           <path d="M9 4v16" />
-          <path
-            :d="expanded ? 'm16 9-3 3 3 3' : 'm13 9 3 3-3 3'"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
+          <path d="m16 9-3 3 3 3" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
-        <span v-if="expanded" class="rail-label">收起侧栏</span>
+        <svg
+          v-else
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M9 3h6m-5 0v6l-3 3v2h10v-2l-3-3V3m-2 11v7" />
+          <path v-if="pinned" d="m4 4 16 16" />
+        </svg>
+        <span v-if="expanded" class="rail-label">{{ toggleLabel }}</span>
       </button>
       <div v-if="!drawer" ref="accountArea" class="rail-account-footer">
         <slot name="account" />

@@ -163,10 +163,11 @@ try {
     const githubPath = await repositoryLink.locator('svg path').first().getAttribute('d')
     assert.ok(await repositoryLink.evaluate((link) => link.closest('.rail-footer') !== null))
     if (!mobile) {
-      assert.equal(await repositoryLink.getByText('GitHub 仓库', { exact: true }).count(), 0)
-      await rail.getByRole('button', { name: '展开侧栏', exact: true }).click()
+      await page.mouse.move(500, 250)
+      await repositoryLink.getByText('GitHub 仓库', { exact: true }).waitFor({ state: 'detached' })
+      await rail.getByRole('button', { name: '固定侧栏', exact: true }).click()
       await repositoryLink.getByText('GitHub 仓库', { exact: true }).waitFor()
-      await rail.getByRole('button', { name: '收起侧栏', exact: true }).click()
+      await rail.getByRole('button', { name: '取消固定', exact: true }).click()
     } else {
       await repositoryLink.getByText('GitHub 仓库', { exact: true }).waitFor()
       await context.route('https://github.com/wanguo99/codex-rc', (route) =>

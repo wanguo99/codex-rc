@@ -66,6 +66,7 @@ import ToolRail, { type RailAction } from '../ToolRail.vue'
 import SettingsDialog from '../SettingsDialog.vue'
 import CentralNotificationPanel from '../CentralNotificationPanel.vue'
 import { useWorkspaceAppearance } from './appearanceStore'
+import { useDesktopRail } from './desktopRail'
 import type { Appearance } from '../appearance'
 import QuickActions from '../QuickActions.vue'
 import type { QuickActionId } from '../quickActions'
@@ -124,6 +125,7 @@ defineSlots<{
     navigation?: { id: string; expanded: boolean; drawer: boolean }
     footer?: 'compact' | 'expanded'
     openNavigation?: () => void
+    onMenuChange?: (open: boolean) => void
   }): unknown
   connections(props: { mobile: boolean }): unknown
 }>()
@@ -164,24 +166,22 @@ function closeSettings(restoreFocus = true) {
   return true
 }
 function saveWorkspaceAppearance(value: Appearance) {
-  appearance.value = { ...value, width: appearance.value.width }
+  const { width, railPinned } = appearance.value
+  appearance.value = { ...value, width, railPinned }
   closeSettings()
 }
 const narrow = window.matchMedia('(max-width: 760px)')
 const mobile = ref(narrow.matches)
 const mobileChat = ref(false)
-const desktopRailOpen = ref(false)
-const mobileRailOpen = ref(false)
-const railOpen = computed({
-  get: () => (mobile.value ? mobileRailOpen.value : desktopRailOpen.value),
-  set(value: boolean) {
-    if (mobile.value) mobileRailOpen.value = value
-    else desktopRailOpen.value = value
-  },
+const drawerOpen = ref(false)
+const pinned = computed({
+  get: () => appearance.value.railPinned,
+  set: (value: boolean) => (appearance.value.railPinned = value),
 })
+const desktopRail = useDesktopRail(pinned, mobile)
+const railOpen = computed(() => (mobile.value ? drawerOpen.value : desktopRail.expanded.value))
 const railId = useId()
-const drawerOpen = computed(() => mobile.value && railOpen.value)
-const railNavigation = computed(() => ({ id: railId, expanded: railOpen.value, drawer: mobile.value }))
+const railNavigation = computed(() => ({ id: railId, expanded: drawerOpen.value, drawer: true }))
 const railViewportStyle = ref<CSSProperties>()
 const toolRail = ref<InstanceType<typeof ToolRail> | null>(null)
 const chatHeader = ref<InstanceType<typeof WorkspaceChatHeader> | null>(null)
@@ -228,27 +228,26 @@ const viewportFrame = createFrameScheduler(() => {
 })
 function updateViewport() {
   mobile.value = narrow.matches
-  if (!mobile.value) mobileRailOpen.value = false
+  if (!mobile.value) closeDrawer(false)
   viewportFrame.schedule()
 }
 function toggleRail() {
-  if (railOpen.value) closeRail()
-  else openRail()
+  if (mobile.value) closeDrawer()
+  else desktopRail.togglePin()
 }
-function openRail() {
-  railOpen.value = true
-  if (mobile.value) viewportFrame.schedule()
-}
-function closeRail(restoreFocus = true) {
-  if (!railOpen.value) return
-  railOpen.value = false
-  railViewportStyle.value = undefined
-  if (!restoreFocus) return
-  if (mobile.value) restoreAccountFocus()
-  else void nextTick(() => toolRail.value?.focusToggle())
+function openDrawer() {
+  drawerOpen.value = true
+  viewportFrame.schedule()
 }
 function closeDrawer(restoreFocus = true) {
-  if (mobile.value) closeRail(restoreFocus)
+  if (!drawerOpen.value) return
+  drawerOpen.value = false
+  railViewportStyle.value = undefined
+  if (restoreFocus) restoreAccountFocus()
+}
+function dismissRail() {
+  if (mobile.value) closeDrawer()
+  else desktopRail.dismissPreview()
 }
 function toggleListSearch() {
   if (listSearchVisible.value) {
@@ -1845,7 +1844,7 @@ onBeforeUnmount(() => {
     :mobile-chat="mobileChat"
     :rail-open="railOpen"
     :content-inactive="lifecycleModal || !!activePanel || shortcutsOpen"
-    @close-rail="closeRail"
+    @close-rail="closeDrawer"
     @update:list-width="appearance.width = $event"
   >
     <template #rail>
@@ -1856,6 +1855,7 @@ onBeforeUnmount(() => {
         ref="toolRail"
         :id="railOpen ? railId : undefined"
         :expanded="railOpen"
+        :pinned="pinned"
         :drawer="drawerOpen"
         :style="drawerOpen ? railViewportStyle : undefined"
         :mobile="mobile"
@@ -1870,6 +1870,9 @@ onBeforeUnmount(() => {
         :theme="resolvedTheme"
         :theme-preference="appearance.theme"
         @toggle="toggleRail"
+        @dismiss="dismissRail"
+        @pointerenter="desktopRail.enter"
+        @pointerleave="desktopRail.leave"
         @select-theme="setTheme"
         @action="navigate"
       >
@@ -1878,6 +1881,7 @@ onBeforeUnmount(() => {
             name="account"
             :connection-state="accountConnectionState"
             :footer="mobile ? undefined : railOpen ? 'expanded' : 'compact'"
+            :on-menu-change="mobile ? undefined : desktopRail.accountMenuChanged"
           />
         </template>
       </ToolRail>
@@ -1902,7 +1906,7 @@ onBeforeUnmount(() => {
             name="account"
             :connection-state="accountConnectionState"
             :navigation="railNavigation"
-            :open-navigation="openRail"
+            :open-navigation="openDrawer"
           />
         </template>
       </WorkspaceListHeader>

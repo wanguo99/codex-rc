@@ -11,7 +11,7 @@ const props = defineProps<{
   disabled?: boolean
   connectionState?: DeviceConnectionState
 }>()
-const emit = defineEmits<{ profile: []; logout: []; openNavigation: [] }>()
+const emit = defineEmits<{ profile: []; logout: []; openNavigation: []; menuChange: [open: boolean] }>()
 const trigger = ref<HTMLButtonElement | null>(null)
 const popup = ref<HTMLElement | null>(null)
 const open = ref(false)
@@ -58,6 +58,7 @@ async function toggle() {
   if (props.navigation) return emit('openNavigation')
   if (open.value) return close(true)
   open.value = true
+  emit('menuChange', true)
   await nextTick()
   if (!open.value) return
   if (props.footer) {
@@ -68,6 +69,7 @@ async function toggle() {
 }
 function close(restore = false) {
   open.value = false
+  emit('menuChange', false)
   stopPlacing()
   if (restore && trigger.value?.isConnected) trigger.value.focus({ preventScroll: true })
 }

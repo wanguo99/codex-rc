@@ -6,6 +6,7 @@ export interface Appearance {
   theme: ThemePreference
   width: number
   chatMargin: number
+  railPinned: boolean
   statusFields: StatusField[]
   renderAllMessages: boolean
   readingMode: ReadingMode
@@ -24,6 +25,7 @@ export function defaults(): Appearance {
     theme: PUBLIC_THEME,
     width: LIST_WIDTH.default,
     chatMargin: CHAT_MARGIN.default,
+    railPinned: false,
     statusFields: [...STATUS_FIELDS],
     renderAllMessages: false,
     readingMode: 'text',
@@ -49,6 +51,7 @@ export function loadAppearance(hasManualOrder = false, key = KEY): Appearance {
           : PUBLIC_THEME,
       width: layoutPreference(data.width, LIST_WIDTH),
       chatMargin: layoutPreference(data.chatMargin, CHAT_MARGIN),
+      railPinned: data.railPinned === true,
       statusFields: Array.isArray(data.statusFields)
         ? [...new Set<StatusField>(data.statusFields.filter((x: StatusField) => STATUS_FIELDS.includes(x)))]
         : [...STATUS_FIELDS],

@@ -356,7 +356,7 @@ onBeforeUnmount(() => {
     @support="toggleSupport"
     @close-connections="closeCentralTools"
   >
-    <template #account="{ connectionState, navigation, footer, openNavigation }">
+    <template #account="{ connectionState, navigation, footer, openNavigation, onMenuChange }">
       <AccountMenu
         v-if="account"
         :name="account.name"
@@ -365,6 +365,7 @@ onBeforeUnmount(() => {
         :navigation="navigation"
         :footer="footer"
         @open-navigation="openNavigation"
+        @menu-change="onMenuChange"
         :disabled="busy"
         @profile="openProfile"
         @logout="logout"
