@@ -11,6 +11,14 @@ import type { useCommands } from './commandStore'
 import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
 
 export type PendingRow = PendingSummary & EnvironmentScope & { revision: number; complete: boolean }
+type PendingRead = {
+  scope: EnvironmentScope
+  generation: number
+  authorization: number
+  signal: AbortSignal
+  index: PendingIndexSnapshot | null
+  error: unknown
+}
 type Options = {
   pending: Ref<PendingIndexSnapshot[]>
   visibleRows: Readonly<Ref<Row[]>>
@@ -170,69 +178,110 @@ export function useSessionInteractions(options: Options) {
     const live = new Set(rows.flatMap((row) => row.pendingKeys.map((key) => pendingIdentity(row, key))))
     for (const key of inlinePresented) if (!live.has(key)) inlinePresented.delete(key)
   })
-  const pendingReads = new Map<string, AbortController>()
+  const pendingReads = new Map<string, { scope: EnvironmentScope; controller: AbortController }>()
+  const pendingAuthorization = new Map<string, number>()
+  let pendingGeneration = 0
+
+  async function readIndex(scope: EnvironmentScope, signal: AbortSignal): Promise<PendingRead> {
+    const context = {
+      scope,
+      signal,
+      generation: pendingGeneration,
+      authorization: pendingAuthorization.get(scope.target) ?? 0,
+    }
+    try {
+      return { ...context, index: await readPendingIndex(scope, signal), error: null }
+    } catch (error) {
+      return { ...context, index: null, error }
+    }
+  }
+  function currentRead(read: PendingRead, allowExpired = false) {
+    const { scope } = read
+    return (
+      read.generation === pendingGeneration &&
+      read.authorization === (pendingAuthorization.get(scope.target) ?? 0) &&
+      identityCurrent(allowExpired ? undefined : read.signal) &&
+      interactionConnected(scope)
+    )
+  }
   async function refreshChangedPending(scope: EnvironmentScope) {
     if (pendingReads.has(scope.target) || pendingReads.size >= 3) return
     const ctl = new AbortController()
-    pendingReads.set(scope.target, ctl)
+    pendingReads.set(scope.target, { scope, controller: ctl })
     const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(12000)])
     try {
-      const index = await readPendingIndex(scope, signal)
-      if (!identityCurrent(signal)) return
-      const version = versions.value?.[scope.target]
-      if (!version || version.epoch !== scope.epoch || version.revision > index.revision || !index.complete)
-        return
-      if (pendingDeniedTargets.value.has(scope.target) || !interactionConnected(scope)) return
-      const existing = pending.value.find((item) => item.target === scope.target)
-      if (existing && existing.epoch === scope.epoch && existing.revision > index.revision) return
-      pending.value = [...pending.value.filter((item) => item.target !== scope.target), index]
-    } catch (error) {
-      if (!isActive() || signal.aborted) return
+      const result = await readIndex(scope, signal)
+      if (!currentRead(result)) return
+      const { error } = result
       if (error instanceof ApiError && error.status === 401) expire()
       else if (
         error instanceof ApiError &&
         [403, 404].includes(error.status) &&
         versions.value?.[scope.target]?.epoch === scope.epoch
       ) {
-        pendingDeniedTargets.value.add(scope.target)
-        pending.value = pending.value.filter((item) => item.target !== scope.target)
-      }
+        denyPendingTarget(scope.target)
+      } else publishIndex(result, false)
     } finally {
-      pendingReads.delete(scope.target)
+      if (pendingReads.get(scope.target)?.controller === ctl) pendingReads.delete(scope.target)
     }
   }
-  function publishIndex(
-    target: string,
-    epoch: string | undefined,
-    snapshot: PendingIndexSnapshot | null | undefined,
-  ) {
-    pendingDeniedTargets.value.delete(target)
-    const previous = pending.value.find((item) => item.target === target && item.epoch === epoch)
+  function publishIndex(read: PendingRead | null, full = true) {
+    if (!read || !currentRead(read, full && !read.index)) return
+    const { target, epoch } = read.scope
+    const { index } = read
     const version = versions.value?.[target]
-    const index = snapshot
-    const accepted =
-      index?.complete &&
-      previous?.complete &&
-      previous.revision > index.revision &&
-      (!version || previous.revision >= version.revision)
-        ? previous
-        : index?.complete && (!version || index.revision >= version.revision)
-          ? index
-          : previous
-            ? { ...previous, complete: false }
-            : null
-    pending.value = [
-      ...pending.value.filter((item) => item.target !== target),
-      ...(accepted ? [accepted] : []),
-    ]
+    if (
+      (!full && (!version || pendingDeniedTargets.value.has(target))) ||
+      (version && version.epoch !== epoch)
+    )
+      return
+    if (index && (index.target !== target || index.epoch !== epoch)) return
+    const previous = pending.value.find((item) => item.target === target && item.epoch === epoch)
+    let accepted: PendingIndexSnapshot | undefined
+    if (index?.complete && (!version || index.revision >= version.revision)) {
+      if (full) pendingDeniedTargets.value.delete(target)
+      accepted = previous && previous.revision > index.revision ? previous : index
+    } else if (previous?.complete && (!version || previous.revision >= version.revision) && index?.complete) {
+      accepted = previous
+    } else if (full && previous?.complete) {
+      accepted = { ...previous, complete: false }
+    } else {
+      return
+    }
+    if (accepted === previous) return
+    pending.value = [...pending.value.filter((item) => item.target !== target), accepted]
   }
 
+  function invalidatePendingTarget(target: string) {
+    pendingAuthorization.set(target, (pendingAuthorization.get(target) ?? 0) + 1)
+    pendingReads.get(target)?.controller.abort()
+    pendingReads.delete(target)
+  }
   function denyPendingTarget(target: string) {
+    invalidatePendingTarget(target)
     pendingDeniedTargets.value.add(target)
     pending.value = pending.value.filter((item) => item.target !== target)
   }
   function cancelPendingReads() {
-    for (const ctl of pendingReads.values()) ctl.abort()
+    pendingGeneration++
+    pendingAuthorization.clear()
+    for (const { controller } of pendingReads.values()) controller.abort()
+    pendingReads.clear()
+  }
+  function applyPendingVersions(next: EnvironmentVersions, previous: EnvironmentVersions | null) {
+    for (const [target, version] of Object.entries(previous ?? {}))
+      if (next[target]?.epoch !== version.epoch) invalidatePendingTarget(target)
+    for (const [target, { scope, controller }] of pendingReads) {
+      if (next[target]?.epoch !== scope.epoch) {
+        controller.abort()
+        pendingReads.delete(target)
+      }
+    }
+    pending.value = pending.value.filter((index) => next[index.target]?.epoch === index.epoch)
+  }
+  function disconnectPending() {
+    cancelPendingReads()
+    pending.value = pending.value.map((index) => ({ ...index, complete: false }))
   }
   function clearInteractionPresentation() {
     interactionDock.value?.clear()
@@ -254,9 +303,13 @@ export function useSessionInteractions(options: Options) {
     respondInteraction,
     interactionDenied,
     refreshChangedPending,
+    readIndex,
+    currentIndexRead: currentRead,
     publishIndex,
     denyPendingTarget,
     cancelPendingReads,
+    applyPendingVersions,
+    disconnectPending,
     clearInteractionPresentation,
   }
 }

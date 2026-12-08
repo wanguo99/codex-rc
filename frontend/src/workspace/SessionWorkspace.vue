@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { WorkspaceAdapter, PendingIndexSnapshot, WorkspaceEvent } from '../adapters/ports'
+import type { WorkspaceAdapter, PendingIndexSnapshot } from '../adapters/ports'
 import {
   mergeActiveCatalog,
   mergeCatalogPage,
@@ -21,6 +21,7 @@ import {
 import { exportLoadedTranscript } from '../transcript'
 import WorkspaceTranscript from './WorkspaceTranscript.vue'
 import { useTranscriptReader } from './transcriptStore'
+import { createWorkspaceEventHandler } from './workspaceSync'
 import { clearOpenSession, readOpenSession, saveOpenSession } from './openSessionHistory'
 import ComposerInput from '../ComposerInput.vue'
 import {
@@ -1258,9 +1259,13 @@ const {
   respondInteraction,
   interactionDenied,
   refreshChangedPending,
+  readIndex,
+  currentIndexRead,
   publishIndex,
   denyPendingTarget,
   cancelPendingReads,
+  applyPendingVersions,
+  disconnectPending,
   clearInteractionPresentation,
 } = useSessionInteractions({
   pending,
@@ -1479,13 +1484,6 @@ async function refresh() {
     confirmReadConnection()
     const priority = rememberedSession?.target ?? requestedNotification?.target ?? selected.value?.target
     const queue = [...allowed].sort((a, b) => Number(b === priority) - Number(a === priority)).values()
-    const settledIndex = async (scope: EnvironmentScope, signal: AbortSignal) => {
-      try {
-        return { index: await props.adapter.readPendingIndex(scope, signal), error: null }
-      } catch (error) {
-        return { index: null, error }
-      }
-    }
     const scopeValid = (scope: EnvironmentScope) =>
       allowed.has(scope.target) && (!versions.value || versions.value[scope.target]?.epoch === scope.epoch)
     function denyTarget(target: string) {
@@ -1503,7 +1501,7 @@ async function refresh() {
       let indexScope = known ? { target, epoch: known.epoch } : null
       // Known epochs allow pending state and first page to be fetched in
       // parallel. Both endpoints independently authorize the current owner.
-      let indexRead = indexScope ? settledIndex(indexScope, signal) : null
+      let indexRead = indexScope ? readIndex(indexScope, signal) : null
       let page: CatalogPage | null = null
       let activePage: CatalogPage | null = null
       let earlySelection: string | null = null
@@ -1516,10 +1514,14 @@ async function refresh() {
           if (!currentRefresh() || !scopeValid(activePage)) return
           if (!indexScope || indexScope.epoch !== activePage.epoch) {
             indexScope = { target, epoch: activePage.epoch }
-            indexRead = settledIndex(indexScope, signal)
+            indexRead = readIndex(indexScope, signal)
           }
           const activity = await indexRead
           if (!currentRefresh() || !scopeValid(activePage)) return
+          if (activity && !currentIndexRead(activity, !activity.index)) {
+            schedule()
+            return
+          }
           if (activity?.error instanceof ApiError && [401, 403, 404].includes(activity.error.status))
             throw activity.error
           if (
@@ -1529,7 +1531,7 @@ async function refresh() {
             currentRefresh() &&
             scopeValid(activePage)
           ) {
-            publishIndex(target, activePage.epoch, activity.index)
+            publishIndex(activity)
             // Retain only prior passive history for this still-authorized epoch
             // until the new bounded native page arrives; do not keep stale live state.
             const old = catalog.value.find((item) => item.kind === 'ready' && resultTarget(item) === target)
@@ -1573,7 +1575,7 @@ async function refresh() {
         }
         if (!indexScope || indexScope.epoch !== page.epoch) {
           indexScope = { target, epoch: page.epoch }
-          indexRead = settledIndex(indexScope, signal)
+          indexRead = readIndex(indexScope, signal)
         }
         const count = requestedDepth(page)
         const seen = new Set<string>()
@@ -1607,6 +1609,10 @@ async function refresh() {
         page = mergeActiveCatalog(activePage, page)
       const result = indexRead ? await indexRead : null
       if (!currentRefresh()) return
+      if (result && !currentIndexRead(result, !result.index)) {
+        schedule()
+        return
+      }
       if (result?.error instanceof ApiError && result.error.status === 401) throw result.error
       if (result?.error || !result) {
         indexFailures.add(target)
@@ -1629,7 +1635,8 @@ async function refresh() {
         schedule()
         return
       }
-      publishIndex(target, indexScope?.epoch, result?.index)
+      if (result) publishIndex(result)
+      else pending.value = pending.value.filter((index) => index.target !== target)
       const before = selected.value
       if (!page) {
         replaceCatalog(target, { kind: 'unavailable', target })
@@ -1744,60 +1751,41 @@ function schedule() {
     void refresh()
   }, 250)
 }
-function event(event: WorkspaceEvent) {
-  if (!identityCurrent()) return
-  if (event.kind === 'transcript') {
+const event = createWorkspaceEventHandler({
+  versions,
+  catalog,
+  selected,
+  identityCurrent,
+  initialReadInFlight: () => !environmentLoaded.value && !!refreshScope,
+  resetSelection: reader.reset,
+  receiveTranscript(event) {
     if (!reader.acceptLive(event)) {
       reader.clearLive()
       stream?.selectTranscript(selected.value, true)
     }
-    return
-  }
-  if (event.kind === 'versions') {
-    const previous = versions.value
-    const coveredByInitialRead = !previous && !environmentLoaded.value && !!refreshScope
-    versions.value = event.versions
+  },
+  applyPendingVersions,
+  refreshPending(scope) {
+    if (interactionConnected(scope)) void refreshChangedPending(scope)
+  },
+  pruneEnvironmentData(next, scopes) {
     outgoing.value = outgoing.value.filter(
-      (item) =>
-        !event.versions[item.scope.target] || event.versions[item.scope.target].epoch === item.scope.epoch,
-    )
-    const chosen = selected.value
-    if (chosen && event.versions[chosen.target]?.epoch !== chosen.epoch) {
-      reader.reset()
-    }
-    pending.value = pending.value.filter((index) => event.versions[index.target]?.epoch === index.epoch)
-    catalog.value = catalog.value.filter(
-      (r) => r.kind !== 'ready' || event.versions[r.page.target]?.epoch === r.page.epoch,
+      (item) => !next[item.scope.target] || next[item.scope.target].epoch === item.scope.epoch,
     )
     drafts.prune(
-      event.versions,
+      next,
       new Set(environments.value.filter((item) => item.manageable).map((item) => item.target)),
     )
-    const scopes = Object.entries(event.versions).map(([target, version]) => ({
-      target,
-      epoch: version.epoch,
-    }))
     prefs.prune(scopes)
     usage.prune(scopes)
-    for (const scope of scopes) {
-      const before = previous?.[scope.target]
-      if (
-        before?.epoch === scope.epoch &&
-        before.revision < event.versions[scope.target].revision &&
-        interactionConnected(scope)
-      )
-        void refreshChangedPending(scope)
-    }
-    if (coveredByInitialRead) return
-  } else {
-    cancelPendingReads()
-    versions.value = null
+  },
+  disconnected() {
+    disconnectPending()
     emit('degraded')
     usage.disconnected()
-    pending.value = pending.value.map((index) => ({ ...index, complete: false }))
-  }
-  schedule()
-}
+  },
+  schedule,
+})
 function syncLiveSelection() {
   stream?.selectTranscript(!archived.value && (!mobile.value || mobileChat.value) ? selected.value : null)
 }

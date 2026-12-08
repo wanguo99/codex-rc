@@ -46,7 +46,7 @@ flowchart LR
     WindowsTUI["Windows Codex CLI"] <--> Windows
 ```
 
-前端采用 Vue 3 / TypeScript，后端采用 Python / FastAPI；通过官方 App Server JSON-RPC 订阅和控制会话。SQLite 只保存 RC 自身的账号、授权、偏好和操作状态，不直接修改 Codex 历史数据库。
+前端采用 Vue 3 / TypeScript，后端采用 Python / FastAPI，通过官方 App Server JSON-RPC 订阅和控制会话。SQLite 保存 RC 的账号、设备登记、授权、加密 SSH 凭据、连接尝试、偏好和操作记录。后端根据当前 SSH 通道和 Codex 握手提供在线状态，服务重启后重新验证连接。Codex 会话历史继续由共享 App Server 管理。
 
 ## 快速开始
 

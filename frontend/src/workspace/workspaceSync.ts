@@ -1,0 +1,58 @@
+import type { Ref } from 'vue'
+import type { WorkspaceEvent } from '../adapters/ports'
+import type { EnvironmentCatalogResult } from '../domain/environment'
+import {
+  currentScope,
+  type EnvironmentScope,
+  type EnvironmentVersions,
+  type SessionRef,
+} from '../domain/scope'
+
+type SyncOptions = {
+  versions: Ref<EnvironmentVersions | null>
+  catalog: Ref<EnvironmentCatalogResult[]>
+  selected: Readonly<Ref<SessionRef | null>>
+  identityCurrent: () => boolean
+  initialReadInFlight: () => boolean
+  resetSelection: () => void
+  receiveTranscript: (event: Extract<WorkspaceEvent, { kind: 'transcript' }>) => void
+  applyPendingVersions: (versions: EnvironmentVersions, previous: EnvironmentVersions | null) => void
+  refreshPending: (scope: EnvironmentScope) => void
+  pruneEnvironmentData: (versions: EnvironmentVersions, scopes: EnvironmentScope[]) => void
+  disconnected: () => void
+  schedule: () => void
+}
+
+export function createWorkspaceEventHandler(options: SyncOptions) {
+  const { versions, catalog } = options
+  return (event: WorkspaceEvent) => {
+    if (!options.identityCurrent()) return
+    if (event.kind === 'transcript') {
+      options.receiveTranscript(event)
+      return
+    }
+    if (event.kind === 'disconnected') {
+      versions.value = null
+      options.disconnected()
+      options.schedule()
+      return
+    }
+
+    const previous = versions.value
+    const next = event.versions
+    const coveredByInitialRead = !previous && options.initialReadInFlight()
+    versions.value = next
+    const selected = options.selected.value
+    if (selected && !currentScope(selected, next)) options.resetSelection()
+    options.applyPendingVersions(next, previous)
+    catalog.value = catalog.value.filter((entry) => entry.kind !== 'ready' || currentScope(entry.page, next))
+    const scopes = Object.entries(next).map(([target, { epoch }]) => ({ target, epoch }))
+    options.pruneEnvironmentData(next, scopes)
+    for (const scope of scopes) {
+      const before = previous?.[scope.target]
+      if (before?.epoch === scope.epoch && before.revision < next[scope.target].revision)
+        options.refreshPending(scope)
+    }
+    if (!coveredByInitialRead) options.schedule()
+  }
+}
