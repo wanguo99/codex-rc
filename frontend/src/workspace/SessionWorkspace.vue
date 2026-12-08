@@ -153,7 +153,8 @@ function restoreRailFocus() {
 }
 function restoreAccountFocus() {
   void nextTick(() => {
-    if (mobile.value && mobileChat.value) chatHeader.value?.focusBack()
+    if (!mobile.value) toolRail.value?.focusAccount()
+    else if (mobileChat.value) chatHeader.value?.focusBack()
     else listHeader.value?.focusRail()
   })
 }
@@ -172,7 +173,9 @@ const mobile = ref(narrow.matches)
 const mobileChat = ref(false)
 const railOpen = ref(false)
 const railId = useId()
+const railNavigation = computed(() => ({ id: railId, expanded: railOpen.value }))
 const railViewportStyle = ref<CSSProperties>()
+const toolRail = ref<InstanceType<typeof ToolRail> | null>(null)
 const chatHeader = ref<InstanceType<typeof WorkspaceChatHeader> | null>(null)
 const listHeader = ref<InstanceType<typeof WorkspaceListHeader> | null>(null)
 const listActions = ref<InstanceType<typeof WorkspaceListActions> | null>(null)
@@ -1845,6 +1848,7 @@ onBeforeUnmount(() => {
         :inert="lifecycleModal || settingsBusy || connectionsLocked || (mobile && !!activePanel)"
         v-if="!mobile || railOpen"
         :key="String(railOpen)"
+        ref="toolRail"
         :id="railOpen ? railId : undefined"
         :drawer="railOpen"
         :style="railViewportStyle"
@@ -1864,7 +1868,12 @@ onBeforeUnmount(() => {
         @action="navigate"
       >
         <template #account>
-          <slot name="account" :connection-state="accountConnectionState" />
+          <slot
+            name="account"
+            :connection-state="accountConnectionState"
+            :navigation="railOpen ? undefined : railNavigation"
+            :open-navigation="openRail"
+          />
         </template>
       </ToolRail>
     </template>
@@ -1883,11 +1892,11 @@ onBeforeUnmount(() => {
                   : '会话'
         "
       >
-        <template v-if="!mobile || !mobileChat" #account>
+        <template v-if="mobile && !mobileChat" #account>
           <slot
             name="account"
             :connection-state="accountConnectionState"
-            :navigation="{ id: railId, expanded: railOpen }"
+            :navigation="railNavigation"
             :open-navigation="openRail"
           />
         </template>

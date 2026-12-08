@@ -26,44 +26,48 @@ export async function runShell(context) {
   }
   const profile = page.getByRole('dialog', { name: '用户资料', exact: true })
   const rail = page.getByLabel('工作台工具', { exact: true })
-  async function assertAccountPlacement() {
+  async function assertAccountPlacement(mobile = false) {
     assert.equal(await page.locator('.account-trigger').count(), 1)
     assert.equal(await page.locator('.chat-header .account-trigger').count(), 0)
+    assert.equal(await page.locator('.list-header .account-trigger').count(), mobile ? 1 : 0)
+    assert.equal(await rail.locator('.rail-head .account-trigger').count(), mobile ? 0 : 1)
+    assert.equal(await rail.locator('.brandmark').count(), 0)
     await assertAccountConnection(page, 'online')
     assert.match(await accountMenu.getAttribute('title'), /有可用设备已连接/)
     assert.ok(
-      await accountMenu.evaluate((button) => {
+      await accountMenu.evaluate((button, mobile) => {
+        const parent = button.closest(mobile ? '.list-header' : '.rail-head')
         const bounds = button.getBoundingClientRect()
-        const header = button.closest('.list-header').getBoundingClientRect()
-        const title = button.closest('.list-header').querySelector('.list-heading').getBoundingClientRect()
+        const header = parent.getBoundingClientRect()
         const avatar = button.querySelector('.account-avatar').getBoundingClientRect()
         const status = button.querySelector('.account-connection-dot').getBoundingClientRect()
         return (
           bounds.top >= header.top &&
           bounds.bottom <= header.bottom &&
           bounds.left < header.left + 25 &&
-          bounds.right <= title.left &&
+          (mobile
+            ? bounds.right <= parent.querySelector('.list-heading').getBoundingClientRect().left
+            : bounds.bottom <= parent.nextElementSibling.getBoundingClientRect().top) &&
           Math.abs(status.right - avatar.right) <= 2 &&
           Math.abs(status.bottom - avatar.bottom) <= 2 &&
           status.width === 12
         )
-      }),
+      }, mobile),
     )
   }
   await assertAccountPlacement()
   const connections = rail
     .getByRole('navigation', { name: '会话导航', exact: true })
     .getByRole('button', { name: '连接管理', exact: true })
-  const logoToggle = rail.locator('.rail-footer button.rail-toggle')
-  assert.equal(await rail.locator('button.rail-head').count(), 0)
+  const footerToggle = rail.locator('.rail-footer button.rail-toggle')
   assert.ok(
-    await logoToggle.evaluate(
+    await footerToggle.evaluate(
       (node) =>
         node.getBoundingClientRect().bottom > node.closest('.rail').getBoundingClientRect().bottom - 30,
     ),
   )
-  assert.equal(await logoToggle.getAttribute('aria-expanded'), 'false')
-  await logoToggle.press('Enter')
+  assert.equal(await footerToggle.getAttribute('aria-expanded'), 'false')
+  await accountMenu.press('Enter')
   await mobileRail.waitFor()
   assert.equal(await mobileRail.locator('.rail-toggle').getAttribute('aria-expanded'), 'true')
   await railAccount.locator('.account-connection-dot[data-state="online"]').waitFor()
@@ -103,7 +107,6 @@ export async function runShell(context) {
   await profile.getByRole('button', { name: '修改密码', exact: true }).click()
   const changePassword = page.getByRole('dialog', { name: '修改密码', exact: true })
   await changePassword.getByRole('button', { name: '取消', exact: true }).click()
-  assert.equal(await rail.getByRole('button', { name: '操作记录', exact: true }).count(), 0)
   assert.equal(await rail.getByRole('button', { name: '操作记录', exact: true }).count(), 0)
   await openFullManagement('项目 A', 'east')
   await menu.getByRole('button', { name: '查看操作记录', exact: true }).click()
@@ -254,7 +257,7 @@ export async function runShell(context) {
   assert.equal(await page.locator('.list-header .account-trigger').count(), 1)
   assert.equal(await page.locator('.account-trigger').count(), 1)
   assert.equal(await accountMenu.count(), 1)
-  await assertAccountPlacement()
+  await assertAccountPlacement(true)
   await accountMenu.click()
   await mobileRail.waitFor()
   await page.mouse.click(365, 250)

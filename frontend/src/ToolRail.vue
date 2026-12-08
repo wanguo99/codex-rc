@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import GitHubIcon from './GitHubIcon.vue'
 import { useDialogFocus } from './dialogFocus'
 import { isThemePreference, type ResolvedTheme, type ThemePreference } from './documentTheme'
@@ -19,6 +20,11 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ toggle: []; selectTheme: [value: ThemePreference]; action: [RailAction] }>()
 const { trap } = useDialogFocus()
+const accountHead = ref<HTMLElement | null>(null)
+defineExpose({
+  focusAccount: () =>
+    accountHead.value?.querySelector<HTMLButtonElement>('.account-trigger')?.focus({ preventScroll: true }),
+})
 const themeLabels = { dark: '深色', light: '浅色', system: '跟随系统' }
 function changeTheme(event: Event) {
   const value = (event.target as HTMLSelectElement).value
@@ -46,11 +52,8 @@ function selected(id: (typeof primary)[number]['id']) {
     @keydown.tab="drawer && trap($event)"
     @keydown.esc.stop="drawer && emit('toggle')"
   >
-    <div v-if="drawer" class="rail-account">
+    <div ref="accountHead" :class="drawer ? 'rail-account' : 'rail-head'" :inert="!drawer && !!activePanel">
       <slot name="account" />
-    </div>
-    <div v-else class="rail-head" role="group" aria-label="Codex RC">
-      <span class="brandmark" aria-hidden="true">&gt;_</span>
     </div>
     <nav class="rail-primary" aria-label="会话导航">
       <button
@@ -270,16 +273,10 @@ function selected(id: (typeof primary)[number]['id']) {
 }
 .rail-head {
   display: flex;
-  align-items: center;
   justify-content: center;
   flex: none;
-  gap: 7px;
   width: 100%;
-  min-height: 38px;
-  padding: 0;
   margin-bottom: 5px;
-  border-radius: 10px;
-  text-align: left;
 }
 .rail-account {
   display: grid;
