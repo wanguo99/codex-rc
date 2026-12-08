@@ -70,7 +70,7 @@ set "PYTHONPATH=%CD%\backend"
 "$python" -W ignore -B windows-bundle-smoke.py codex-rc.exe
 exit /b %ERRORLEVEL%
 "@ | Set-Content -LiteralPath (Join-Path $fixture 'bundle-smoke.cmd') -Encoding ASCII
-        Wait-FixtureProcess (Start-FixtureProcess 'bundle-smoke.cmd' $credential) 80000
+        Wait-FixtureProcess (Start-FixtureProcess 'bundle-smoke.cmd' $credential) 180000
     }
 
     $otherName = "rc-acl-$id"

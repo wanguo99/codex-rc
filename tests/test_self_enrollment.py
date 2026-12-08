@@ -24,6 +24,7 @@ from codex_rc.central.repository import CentralRepository
 from codex_rc.central.registry import TargetRegistry
 from codex_rc.central.trusted_hosts import (
     DirectSSHHosts,
+    RemoteOnlySSHHosts,
     canonical_host_key,
     load_trusted_hosts,
     load_user_known_hosts,
@@ -163,6 +164,56 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         async with asyncio.timeout(3):
             while not (self.runtime.active.get(target) and self.runtime.active[target].online):
                 await asyncio.sleep(0.01)
+
+    async def test_windows_host_rechecks_remote_identity_before_enrollment_and_restore(self):
+        registry = self.runtime.registry
+        addresses = {"127.0.0.1", "192.0.2.11"}
+        registry.remote_guard = RemoteOnlySSHHosts(
+            {endpoint: canonical_host_key(key) for endpoint, key in self.pins.items()},
+            {endpoint: canonical_host_key(key) for endpoint, key in self.windows_pins.items()},
+            local_addresses=lambda: frozenset(addresses),
+            local_public_key=lambda: self.windows_key,
+        )
+        initialize_vault_key(registry, self.root)
+
+        enrollment = "/api/v2/enroll-ssh"
+        local = await self.a.post(enrollment, json=self.body("192.0.2.11", 2222))
+        self.assertEqual(local.status_code, 409, local.text)
+        loopback_key = self.body("192.0.2.41")
+        loopback_key["windowsUser"] = loopback_key.pop("linuxUser")
+        alias = await self.a.post("/api/v2/enroll-windows-ssh", json=loopback_key)
+        self.assertEqual(alias.status_code, 409, alias.text)
+        saved_addresses = addresses.copy()
+        addresses.clear()
+        unverifiable = await self.a.post(enrollment, json=self.body())
+        self.assertEqual(unverifiable.status_code, 409, unverifiable.text)
+        self.assertFalse(self.wires)
+        addresses.update(saved_addresses)
+
+        body = self.body()
+        body["credential"]["remember"] = True
+        remote = await self.a.post(enrollment, json=body)
+        self.assertEqual(remote.status_code, 201, remote.text)
+        target = remote.json()["targetId"]
+        await self.wait_online(target)
+        initial_epoch = self.runtime.active[target].manager.epoch
+        await self.runtime.stop(target)
+
+        addresses.add("192.0.2.10")
+        path = f"/api/v2/targets/{target}"
+        explicit = await self.a.post(path + "/connect", json=self.body()["credential"])
+        self.assertEqual(explicit.status_code, 409, explicit.text)
+        reconnect = await self.a.post(path + "/reconnect", json={"operationId": str(uuid4())})
+        self.assertEqual(reconnect.status_code, 409, reconnect.text)
+        self.runtime.restore_after_login(self.ida, self.root, saved_restore=True)
+        self.assertNotIn(target, self.runtime.active)
+        self.assertEqual(len(self.wires), 1)
+
+        addresses.remove("192.0.2.10")
+        self.runtime.restore_after_login(self.ida, self.root, saved_restore=True)
+        await self.wait_online(target)
+        self.assertNotEqual(self.runtime.active[target].manager.epoch, initial_epoch)
+        self.assertEqual(len(self.wires), 2)
 
     async def test_user_cleanup_only_stops_preexisting_connection_attempts(self):
         previous = await self.a.post("/api/v2/enroll-ssh", json=self.body())
