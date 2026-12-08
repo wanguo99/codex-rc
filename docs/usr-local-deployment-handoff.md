@@ -252,3 +252,9 @@ systemd 用户单元放在新服务账号的 `~/.config/systemd/user/`，引向�
 ## 43. R2b 账户撤销事务与连接清理（2026-12-08）
 
 7002 后端与静态前端构建为 `df98ac1e61a1`。发布器从提交独立构建，252 项后端、17 项工作台分域、完整 Chromium 工作台与无障碍等发布门槛通过。v21 配置和私有备份已验，回退检查点为 `state/release-checkpoints/pre-df98ac1e61a1`。回环、LAN、FRP 三入口 HTTPS 就绪、匿名 HTTP/WSS 拒绝及各 20 项静态资产通过。仅切换 RC 进程，FRPC 和共享 Codex Daemon 继续运行，验收使用合成账号及会话。下一接手点为 R3a。
+
+## 44. R3a SSH 连接运行时与 Linux SSH 事件（2026-12-08）
+
+7002 后端与静态前端构建为 `4b35d0d80d81`。在用户报告 SSH 失败前已启动的发布流程通过独立 252 项后端、17 项工作台分域、完整 Chromium 工作台与无障碍验证，并于 08:57 切换 RC。v21 私有备份、回退检查点 `state/release-checkpoints/pre-4b35d0d80d81`、三个 HTTPS 入口及每入口 20 项资源核对通过。
+
+用户报告本机 SSH 环境连接失败。R3a 切换前已从服务机直接复现回环 SSH 握手前被重置，系统 SSH 日志显示大量来自回环的认证失败，以及 `PerSourcePenalties` 和 `MaxStartups` 拒绝记录。LAN 入口也观察到 `MaxStartups`。已核对本机公开 Ed25519 指纹与用户所见一致。08:57 再次读取回环 SSH 握手响应仍返回 `Not allowed at this time`。只读套接字观察捕获到共享 `frpc.service` 到本机回环 SSH 的连接，具体代理及外部入口需由维护账号核实。排查未使用真实 SSH 密码，未改动系统 SSH、FRP 或共享 Codex Daemon。后续优先复验 Linux SSH，R3b 尚未开始。
