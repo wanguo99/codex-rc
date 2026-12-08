@@ -104,7 +104,11 @@ def local_addresses() -> frozenset[str]:
 
 
 def default_state_directory() -> Path:
-    local = shell.SHGetKnownFolderPath(shellcon.FOLDERID_LocalAppData, shellcon.KF_FLAG_DONT_VERIFY)
+    rights = win32con.TOKEN_QUERY | win32con.TOKEN_IMPERSONATE | win32con.TOKEN_DUPLICATE
+    with closing(win32security.OpenProcessToken(win32api.GetCurrentProcess(), rights)) as token:
+        local = shell.SHGetKnownFolderPath(
+            shellcon.FOLDERID_LocalAppData, shellcon.KF_FLAG_DONT_VERIFY, token
+        )
     return Path(local) / "codex-rc" / "central"
 
 
