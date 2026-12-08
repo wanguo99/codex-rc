@@ -147,6 +147,7 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
         <EnvironmentConnection
           v-if="target.manageable && target.status !== 'disabled'"
           :target="target"
+          :locked="locked"
           @changed="emit('changed')"
           @status="emit('status', $event)"
           @fail="emit('fail', $event)"

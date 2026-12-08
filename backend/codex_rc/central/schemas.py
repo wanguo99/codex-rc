@@ -207,6 +207,10 @@ class SavedPasswordConnect(StrictBody):
     operationId: UUID
 
 
+class ReconnectBody(StrictBody):
+    operationId: UUID
+
+
 class DedicatedConnect(StrictBody):
     method: Literal["dedicated"]
     revision: int = Field(ge=1)

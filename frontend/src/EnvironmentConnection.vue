@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { ref, onBeforeUnmount, watch } from 'vue'
+import { computed, ref, onBeforeUnmount, watch } from 'vue'
 import { ApiError, IdentityConfirmationCancelled, request, opaqueId } from './api'
 import type { components } from './generated-central-api'
 import { readSshKeyFile } from './sshKeyFile'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
-const props = defineProps<{ target: Schema<'TargetView'> }>()
+const props = defineProps<{ target: Schema<'TargetView'>; locked: boolean }>()
 const emit = defineEmits<{
   changed: []
   status: [value: Schema<'ConnectionStatus'>]
@@ -44,6 +44,10 @@ async function readKey(event: Event) {
 }
 const status = ref<Schema<'ConnectionStatus'> | null>(null),
   key = ref<Schema<'CredentialView'> | null>(null)
+const connectionState = computed(() => props.target.connectionState ?? status.value?.state ?? 'offline')
+const canDisconnect = computed(
+  () => connectionState.value === 'online' || connectionState.value === 'connecting',
+)
 const candidate = ref<Schema<'CandidateView'> | null>(null)
 const newLabel = ref<string | null>(null),
   publicInput = ref<string | null>(null)
@@ -86,7 +90,7 @@ function cancelReads() {
   credentialRead?.abort()
   statusRead = credentialRead = undefined
 }
-function close() {
+function close(keepStatus = false) {
   cancelReads()
   open.value = false
   clearSecrets()
@@ -95,7 +99,7 @@ function close() {
   credentialError.value = ''
   credentialsLoaded.value = false
   credentialReadAt = -Infinity
-  status.value = null
+  if (!keepStatus) status.value = null
   key.value = null
   newLabel.value = null
   publicInput.value = null
@@ -106,9 +110,14 @@ function close() {
   rememberPassword.value = false
   canRememberPassword.value = false
   busy.value = false
+  if (keepStatus) schedule(version)
 }
-onBeforeUnmount(close)
-watch(() => props.target.id, close, { flush: 'sync' })
+onBeforeUnmount(() => close())
+watch(
+  () => props.target.id,
+  () => close(),
+  { flush: 'sync' },
+)
 
 function publishStatus(value: Schema<'ConnectionStatus'>) {
   if (value.targetId !== props.target.id) throw new Error('连接已变化，请刷新。')
@@ -128,11 +137,11 @@ function publishStatus(value: Schema<'ConnectionStatus'>) {
 }
 function schedule(v: number) {
   clearTimeout(timer)
-  if (v !== version || !open.value) return
+  if (v !== version || (!open.value && status.value?.state !== 'connecting')) return
   timer = setTimeout(() => void refreshStatus(v), status.value?.state === 'connecting' ? 750 : 10000)
 }
 async function refreshStatus(v: number) {
-  if (v !== version || !open.value) return
+  if (v !== version || (!open.value && status.value?.state !== 'connecting')) return
   const controller = (statusRead = new AbortController())
   try {
     const value = await request<Schema<'ConnectionStatus'>>(
@@ -187,16 +196,17 @@ async function refreshKeys(v: number, force = false) {
 function openDetails() {
   if (open.value) return
   open.value = true
-  const v = ++version
+  cancelReads()
+  const v = version
   void refreshKeys(v)
   void refreshStatus(v)
 }
 function show() {
-  if (open.value) close()
+  if (open.value) close(true)
   else openDetails()
 }
 async function operate(work: () => Promise<void>, refreshCredentials = false) {
-  if (busy.value) return
+  if (busy.value || props.locked) return
   cancelReads()
   const v = version
   error.value = ''
@@ -212,6 +222,22 @@ async function operate(work: () => Promise<void>, refreshCredentials = false) {
       if (refreshCredentials || !credentialsLoaded.value) void refreshKeys(v)
     }
   }
+}
+async function reconnect() {
+  const target = props.target.id
+  let needsDetails = false
+  await operate(async () => {
+    const v = version
+    try {
+      const body: Schema<'ReconnectBody'> = { operationId: opaqueId() }
+      const value = await request<Schema<'ConnectionStatus'>>(root() + '/reconnect', body)
+      if (v === version) publishStatus(value)
+    } catch (e) {
+      needsDetails = v === version && e instanceof ApiError && e.code === 'SAVED_SSH_CREDENTIALS_UNAVAILABLE'
+      throw e
+    }
+  })
+  if (needsDetails && props.target.id === target) openDetails()
 }
 function connect() {
   const body =
@@ -334,8 +360,14 @@ function remove() {
 <template>
   <div class="environment-card-actions">
     <slot name="actions" />
-    <button class="outline" type="button" :aria-expanded="open" @click="show">
-      {{ open ? '收起' : '管理连接' }}
+    <button class="outline" type="button" :disabled="busy || locked || !canDisconnect" @click="disconnect">
+      断开
+    </button>
+    <button class="outline" type="button" :disabled="busy || locked || canDisconnect" @click="reconnect">
+      连接
+    </button>
+    <button class="outline" type="button" :disabled="busy" :aria-expanded="open" @click="show">
+      详情
       <svg
         class="connection-chevron"
         :class="{ expanded: open }"
@@ -349,6 +381,13 @@ function remove() {
       </svg>
     </button>
   </div>
+  <p
+    v-if="!open && (error || readError || (status?.state === 'failed' && status.errorCode))"
+    class="connection-feedback error small"
+    role="alert"
+  >
+    {{ error || readError || errors[status?.errorCode ?? ''] || '连接失败，请打开详情。' }}
+  </p>
   <section v-if="open" class="environment-controls" :aria-label="target.label + ' SSH 连接'">
     <p v-if="!status && !readError && !error" class="muted small" role="status">正在读取连接信息…</p>
     <p v-if="readError" class="muted" role="status">{{ readError }}</p>
@@ -392,19 +431,11 @@ function remove() {
       <p v-else-if="status.errorCode" role="status">
         {{ errors[status.errorCode] ?? '连接已结束，请重新验证。' }}
       </p>
-      <div v-if="status.state === 'online' || status.state === 'connecting'" class="connection-operation-row">
-        <p class="muted small">
-          {{
-            status.state === 'online'
-              ? '当前连接可用于管理该设备上的 Codex 会话。'
-              : '等待 SSH 与 Codex 验证完成。'
-          }}
-        </p>
-        <button class="outline" :disabled="busy" @click="disconnect">
-          {{ status.state === 'online' ? '断开连接' : '取消连接' }}
-        </button>
-      </div>
-      <form v-else class="connection-auth-form" @submit.prevent="connect">
+      <form
+        v-if="status.state === 'offline' || status.state === 'failed'"
+        class="connection-auth-form"
+        @submit.prevent="connect"
+      >
         <h4>SSH 身份验证</h4>
         <p class="muted small">使用目标设备的 SSH 凭据。Web 账号确认需要单独验证。</p>
         <label
@@ -526,6 +557,10 @@ function remove() {
   justify-content: flex-end;
   gap: 8px;
 }
+.connection-feedback {
+  grid-column: 1/-1;
+  margin: 0;
+}
 .environment-card-actions button,
 .environment-card-actions :slotted(button) {
   display: inline-flex;
@@ -609,16 +644,12 @@ function remove() {
   font-family: ui-monospace, monospace;
   font-size: 12px;
 }
-.connection-operation-row,
 .connection-settings-actions {
   display: flex;
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
   justify-content: flex-end;
-}
-.connection-operation-row p {
-  flex: 1 1 160px;
 }
 .connection-settings {
   border-top: 1px solid var(--border);

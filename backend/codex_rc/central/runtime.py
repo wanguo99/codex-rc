@@ -18,7 +18,7 @@ from ..usage import Usage
 from ..history_search import HistorySearch
 from ..transport import TransportFailure
 from .connection_attempts import MANUAL_DISCONNECT, VERIFIED_TRANSPORT_LOST, is_verified_loss, latest_attempt
-from .registry import TargetRegistry
+from .registry import SavedCredentialsUnavailable, SavedRestore, TargetRegistry
 from .vault import CredentialVault, PreparedPassword, VaultUnavailable, read_vault_key
 from .repository import CentralIdentity
 from .ssh_connector import SSHAppServerTransport
@@ -209,8 +209,8 @@ class TargetConnections:
                 break
             self.restore_target(owner, target, directory)
 
-    def saved_restore_choices(self, db, owner, target):
-        verified = self.registry.require_saved_restore(db, owner, target)
+    def saved_restore_choices(self, db, owner, target, *, mode: SavedRestore = "automatic"):
+        verified = self.registry.require_saved_restore(db, owner, target, mode=mode)
         saved = CredentialVault.password_info(db, target)
         key = db.execute(
             """SELECT revision FROM target_credentials
@@ -224,32 +224,37 @@ class TargetConnections:
         if self.closing or target in self.active:
             return
         try:
-            with self.registry.repo.db() as db:
-                saved, key = self.saved_restore_choices(db, owner, target)
-            if not saved and not key:
-                return
+            self.start_saved(owner, target, directory, str(uuid4()), "automatic", recovery_of=recovery_of)
+        except (Conflict, ConnectionLimit, KeyError, PermissionError, sqlite3.Error):
+            return
+
+    def start_saved(self, owner, target, directory, operation, mode: SavedRestore, *, recovery_of=None):
+        with self.registry.repo.db() as db:
+            saved, key = self.saved_restore_choices(db, owner, target, mode=mode)
+        if not saved and not key:
+            raise SavedCredentialsUnavailable("请在详情中验证并保存此连接的 SSH 凭据。")
+        try:
             vault = CredentialVault(self.registry, read_vault_key(directory))
             if saved:
                 password_revision = saved["revision"]
-                credential = vault.load_password(owner, target, password_revision, saved_restore=True)
+                credential = vault.load_password(owner, target, password_revision, saved_restore=mode)
                 key_revision = None
             else:
                 key_revision = key["revision"]
-                credential = vault.load_for_connection(owner, target, key_revision, saved_restore=True)
+                credential = vault.load_for_connection(owner, target, key_revision, saved_restore=mode)
                 password_revision = None
-            self.start(
-                owner,
-                target,
-                str(uuid4()),
-                credential,
-                key_revision=key_revision,
-                password_revision=password_revision,
-                saved_restore=True,
-                recovery_of=recovery_of,
-            )
-        except (Conflict, ConnectionLimit, KeyError, PermissionError, VaultUnavailable, sqlite3.Error):
-            # Not a retry loop: failure requires an explicit subsequent action.
-            return
+        except VaultUnavailable:
+            raise SavedCredentialsUnavailable("保存的 SSH 凭据不可用，请在详情中检查。") from None
+        self.start(
+            owner,
+            target,
+            operation,
+            credential,
+            key_revision=key_revision,
+            password_revision=password_revision,
+            saved_restore=mode,
+            recovery_of=recovery_of,
+        )
 
     def _new_session(self, socket: Path, binding, credential):
         transport = self.transport_factory(binding, credential)
@@ -281,7 +286,7 @@ class TargetConnections:
         *,
         password_save=None,
         password_revision=None,
-        saved_restore=False,
+        saved_restore: SavedRestore | None = None,
         recovery_of=None,
     ):
         if self.closing:
@@ -291,7 +296,7 @@ class TargetConnections:
         binding = self.registry.resolve(owner, target, saved_restore=saved_restore)
         with self.registry.repo.db(write=True) as db:
             if saved_restore:
-                self.registry.require_saved_restore(db, owner, target)
+                self.registry.require_saved_restore(db, owner, target, mode=saved_restore)
                 if recovery_of is not None and not self.current_verified_loss(db, target, recovery_of):
                     raise Conflict("运行环境连接已变化。")
             else:

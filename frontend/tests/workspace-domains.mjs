@@ -163,21 +163,26 @@ test('connections: only an empty session list offers setup and reconnect require
     const reads = []
     const connects = []
     let state = 'failed'
+    let verifyingQuickAction = false
     const binding = { linuxUser: 'fixture-user', address: '192.0.2.42', port: 22, hostFingerprint: 'fixture' }
     const revision = '00000000-0000-4000-8000-000000000051'
-    await page.route(/\/api\/v2\/targets\/(east|west)\/(status|credentials|connect)$/, async (route) => {
+    await page.route(/\/api\/v2\/targets\/(east|west)\/(status|credentials|reconnect)$/, async (route) => {
       const request = route.request()
       const [, target, action] = new URL(request.url()).pathname.match(/targets\/(east|west)\/(\w+)$/)
-      if (action === 'connect') {
+      if (action === 'reconnect') {
         assert.equal(request.method(), 'POST')
         const body = request.postDataJSON()
         connects.push({ target, body })
-        state = 'online'
-        controls.setTargetConnection(target, state)
-        return route.fulfill({ json: { targetId: target, state, binding } })
+        verifyingQuickAction = true
+        return route.fulfill({ json: { targetId: target, state: 'connecting', binding } })
       }
       assert.equal(request.method(), 'GET')
       reads.push([target, action])
+      if (verifyingQuickAction && action === 'status') {
+        verifyingQuickAction = false
+        state = 'online'
+        controls.setTargetConnection(target, state)
+      }
       return route.fulfill({
         json:
           action === 'status'
@@ -206,7 +211,7 @@ test('connections: only an empty session list offers setup and reconnect require
     await shortcut.click()
     const panel = page.getByRole('dialog', { name: '连接管理', exact: true })
     const card = panel.locator('.environment-card[data-environment-id="west"]')
-    const manage = card.getByRole('button', { name: '管理连接', exact: true })
+    const manage = card.getByRole('button', { name: '详情', exact: true })
     await manage.click()
     await card.locator('.connection-detail-state[data-state="failed"]').waitFor()
     await card.getByText('使用服务端已加密保存的密码，无需重新输入。').waitFor()
@@ -223,15 +228,15 @@ test('connections: only an empty session list offers setup and reconnect require
 
     await page.setViewportSize({ width: 320, height: 720 })
     await shortcut.click()
-    await manage.click()
-    await card.getByText('使用服务端已加密保存的密码，无需重新输入。').waitFor()
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
-    await card.getByRole('button', { name: '验证并连接', exact: true }).click()
-    await card.locator('.connection-detail-state[data-state="online"]').waitFor()
+    const readsBeforeConnect = reads.length
+    await card.getByRole('button', { name: '连接', exact: true }).click()
+    await card.locator('.device-state[data-state="online"]').waitFor()
+    assert.equal(await manage.getAttribute('aria-expanded'), 'false')
     assert.equal(connects.length, 1)
     assert.equal(connects[0].target, 'west')
-    assert.equal(connects[0].body.method, 'saved_password')
-    assert.equal(connects[0].body.revision, revision)
+    assert.deepEqual(Object.keys(connects[0].body), ['operationId'])
+    assert.deepEqual(reads.slice(readsBeforeConnect), [['west', 'status']])
     assert.ok(connects[0].body.operationId)
     assert.equal(await panel.locator('.environment-card').first().getAttribute('data-environment-id'), 'west')
     await panel.getByRole('button', { name: '关闭管理面板' }).click()
@@ -245,6 +250,8 @@ test('connections: only an empty session list offers setup and reconnect require
     await manage.click()
     await card.locator('.connection-detail-state[data-state="connecting"]').waitFor()
     assert.equal(await card.getByRole('button', { name: '验证并连接', exact: true }).count(), 0)
+    assert.ok(await card.getByRole('button', { name: '连接', exact: true }).isDisabled())
+    assert.ok(await card.getByRole('button', { name: '断开', exact: true }).isEnabled())
     assert.equal(connects.length, 1)
   })
 })
@@ -271,7 +278,7 @@ test('connections: status remains usable when credential reads fail', async () =
     await page.clock.install()
     await page.getByRole('button', { name: '连接管理', exact: true }).click()
     const card = page.locator('.environment-card').filter({ hasText: 'east' })
-    await card.getByRole('button', { name: '管理连接', exact: true }).click()
+    await card.getByRole('button', { name: '详情', exact: true }).click()
     await card.getByText('此连接已有凭证，请刷新。', { exact: false }).waitFor({ timeout: 4000 })
     await card.locator('.connection-detail-state[data-state="online"]').waitFor({ timeout: 3000 })
     assert.equal(statusReads, 1)
@@ -291,7 +298,7 @@ test('connections: status remains usable when credential reads fail', async () =
     await page.clock.runFor(10001)
     await card.locator('.connection-detail-state[data-state="offline"]').waitFor()
     await credentials
-    await card.getByRole('button', { name: '收起', exact: true }).click()
+    await card.getByRole('button', { name: '详情', exact: true }).click()
     const before = { statusReads, credentialReads }
     await page.clock.runFor(20000)
     assert.deepEqual({ statusReads, credentialReads }, before)
@@ -319,19 +326,29 @@ test('connections: reopening ignores the previous credential read', async () => 
       }
       return route.fulfill({ json: { active: null, candidate: null, canRememberPassword: false } })
     })
+    await page.route('**/api/v2/targets/east/reconnect', (route) =>
+      route.fulfill({
+        status: 409,
+        json: {
+          code: 'SAVED_SSH_CREDENTIALS_UNAVAILABLE',
+          detail: '请在详情中验证并保存此连接的 SSH 凭据。',
+        },
+      }),
+    )
     await page.getByRole('button', { name: '连接管理', exact: true }).click()
     const card = page.locator('.environment-card').filter({ hasText: 'east' })
     const first = page.waitForRequest((request) => request.url().endsWith('/targets/east/credentials'))
-    await card.getByRole('button', { name: '管理连接', exact: true }).click()
+    await card.getByRole('button', { name: '连接', exact: true }).click()
     await first
+    await card.getByRole('alert').filter({ hasText: '请在详情中验证并保存此连接的 SSH 凭据。' }).waitFor()
     await card.locator('.connection-detail-state[data-state="offline"]').waitFor()
     const aborted = page.waitForEvent('requestfailed', {
       predicate: (request) => request.url().endsWith('/targets/east/credentials'),
     })
-    await card.getByRole('button', { name: '收起', exact: true }).click()
+    await card.getByRole('button', { name: '详情', exact: true }).click()
     await aborted
     await outstanding?.abort().catch(() => {})
-    await card.getByRole('button', { name: '管理连接', exact: true }).click()
+    await card.getByRole('button', { name: '详情', exact: true }).click()
     await card.getByText('服务未初始化加密凭据库，密码不会保存。').waitFor()
     assert.equal(await card.getByLabel('SSH 认证方式').inputValue(), 'password')
     assert.equal(reads, 2)

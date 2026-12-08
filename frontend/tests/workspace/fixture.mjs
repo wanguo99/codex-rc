@@ -407,11 +407,10 @@ export async function withWorkspaceFixture(run) {
           environmentWrites.push('disconnect')
           enrolledTarget.connectionState = 'offline'
           json = { targetId: enrolledTarget.id, state: 'offline', binding }
-        } else if (path.endsWith('/connect')) {
+        } else if (path.endsWith('/reconnect')) {
           const body = req.postDataJSON()
-          assert.deepEqual(Object.keys(body).sort(), ['method', 'operationId', 'revision'])
-          assert.equal(body.method, 'saved_password')
-          assert.equal(body.revision, savedPasswordRevision)
+          assert.deepEqual(Object.keys(body), ['operationId'])
+          assert.ok(body.operationId)
           environmentWrites.push('connect')
           enrolledTarget.connectionState = 'online'
           json = { targetId: enrolledTarget.id, state: 'online', binding }

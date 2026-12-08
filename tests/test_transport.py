@@ -286,6 +286,43 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.authentications), 1)
         self.assertFalse(connections.recovering)
 
+    async def test_explicit_reconnect_uses_only_verified_saved_credentials_without_recent_web_password(self):
+        client, connections, owner, _, target = await self.central_environment()
+        repo = connections.registry.repo
+        root = Path(self.tmp.name)
+        initialize_vault_key(connections.registry, root)
+        path = "/api/v2/targets/" + target
+        reconnect = {"operationId": str(uuid4())}
+        missing = await client.post(path + "/reconnect", json=reconnect)
+        self.assertEqual(
+            (missing.status_code, missing.json()["code"]), (409, "SAVED_SSH_CREDENTIALS_UNAVAILABLE")
+        )
+        self.assertEqual(self.authentications, [])
+        connected = await client.post(
+            path + "/connect",
+            json=dict(method="password", operationId=str(uuid4()), password=PASSWORD, remember=True),
+        )
+        self.assertEqual(connected.status_code, 202)
+        await self.until(lambda: connections.active[target].online)
+        self.assertEqual((await client.post(path + "/disconnect")).json()["state"], "offline")
+        with repo.db(write=True) as db:
+            db.execute(
+                "UPDATE web_sessions SET issued_at=? WHERE device_id=?", (time() - 1800, owner.device_id)
+            )
+        denied = await client.post(
+            path + "/connect", json=dict(method="password", operationId=str(uuid4()), password=PASSWORD)
+        )
+        self.assertEqual((denied.status_code, denied.json()["code"]), (403, "RECENT_AUTH_REQUIRED"))
+        for _ in range(2):
+            response = await client.post(path + "/reconnect", json=reconnect)
+            self.assertEqual(response.status_code, 202, response.text)
+            self.assertEqual(response.json()["operationId"], reconnect["operationId"])
+        await self.until(lambda: connections.active[target].online)
+        self.assertEqual(len(self.authentications), 2)
+        self.assertEqual((await client.post(path + "/disconnect")).json()["state"], "offline")
+        self.assertEqual((await client.post(path + "/reconnect", json=reconnect)).json()["state"], "offline")
+        self.assertEqual(len(self.authentications), 2)
+
     async def test_verified_ssh_loss_reconnects_once_with_saved_credential_and_new_epoch(self):
         client, connections, owner, _, target = await self.central_environment()
         initialize_vault_key(connections.registry, Path(self.tmp.name))

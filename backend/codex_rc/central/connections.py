@@ -14,6 +14,7 @@ from .schemas import (
     CandidateConnect,
     CandidateView,
     ConnectBody,
+    ReconnectBody,
     ConnectionStatus,
     CredentialView,
     CredentialState,
@@ -176,6 +177,19 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
             )
         except Conflict as exc:
             raise HTTPException(409, str(exc)) from None
+        except ConnectionLimit:
+            raise HTTPException(429, "已达到连接或验证次数上限，请稍后再试。") from None
+        return connections.status(identity, target_id)
+
+    @app.post("/api/v2/targets/{target_id}/reconnect", response_model=ConnectionStatus, status_code=202)
+    async def reconnect(target_id: str, body: ReconnectBody, request: Request):
+        identity = require(request)
+        operation = str(body.operationId)
+        snapshot = connections.status(identity, target_id)
+        if snapshot["operationId"] == operation or snapshot["state"] in {"online", "connecting"}:
+            return snapshot
+        try:
+            connections.start_saved(identity, target_id, directory, operation, "explicit")
         except ConnectionLimit:
             raise HTTPException(429, "已达到连接或验证次数上限，请稍后再试。") from None
         return connections.status(identity, target_id)

@@ -8,6 +8,7 @@ import stat
 from dataclasses import replace
 from pathlib import Path
 from time import time
+from typing import Literal
 from uuid import uuid4
 
 import asyncssh
@@ -20,6 +21,12 @@ from .ownership import active_inventory, has_policy
 from .repository import CentralIdentity, CentralRepository
 from .ssh_connector import ApprovedSSHBinding, SSHEndpoint, WINDOWS_DEFAULT_SOCKET
 from .web_identity import authorized_session
+
+SavedRestore = Literal["automatic", "explicit"]
+
+
+class SavedCredentialsUnavailable(Conflict):
+    code = "SAVED_SSH_CREDENTIALS_UNAVAILABLE"
 
 
 class TargetRegistry:
@@ -467,18 +474,20 @@ class TargetRegistry:
             raise KeyError("Target unavailable")
         return row
 
-    def require_saved_restore(self, conn, identity, target_id):
+    def require_saved_restore(self, conn, identity, target_id, *, mode: SavedRestore = "automatic"):
         """Existing Web session can restore only a previously verified owner SSH binding."""
         self.require_active(conn, identity)
         self.owned_ssh(conn, identity, target_id)
         verified = conn.execute(
             "SELECT MAX(verified_at) FROM connection_attempts WHERE target_id=?", (target_id,)
         ).fetchone()[0]
-        latest = latest_attempt(conn, target_id)
         # Only a disconnect of an already verified transport can be recovered
         # during the same login. A failed new handshake is not a transport loss.
         if verified is None:
+            if mode == "explicit":
+                raise SavedCredentialsUnavailable("请在详情中验证并保存此连接的 SSH 凭据。")
             raise PermissionError("Saved environment restoration unavailable")
+        latest = latest_attempt(conn, target_id) if mode == "automatic" else None
         if latest and latest["error_code"] and not is_verified_loss(latest):
             # Each login creates a device. Password confirmation updates issued_at
             # on the same device and must not override its explicit disconnect.
@@ -491,11 +500,11 @@ class TargetRegistry:
         return verified
 
     def resolve(
-        self, identity: CentralIdentity, target_id: str, *, saved_restore=False
+        self, identity: CentralIdentity, target_id: str, *, saved_restore: SavedRestore | None = None
     ) -> ApprovedSSHBinding:
         with self.repo.db() as conn:
             if saved_restore:
-                self.require_saved_restore(conn, identity, target_id)
+                self.require_saved_restore(conn, identity, target_id, mode=saved_restore)
             else:
                 self.require_active(conn, identity, recent=True)
             binding = self.binding(self.owned_ssh(conn, identity, target_id))

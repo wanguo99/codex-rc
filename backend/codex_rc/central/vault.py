@@ -15,7 +15,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from .config import private_file, validate_private_dir
-from .registry import TargetRegistry
+from .registry import SavedRestore, TargetRegistry
 from .repository import CentralIdentity
 from .ssh_connector import KeyAuth, PasswordAuth
 
@@ -200,11 +200,11 @@ class CredentialVault:
             ),
         )
 
-    def load_password(self, owner, target, revision, *, saved_restore=False):
+    def load_password(self, owner, target, revision, *, saved_restore: SavedRestore | None = None):
         with self.registry.repo.db() as db:
             verified = None
             if saved_restore:
-                verified = self.registry.require_saved_restore(db, owner, target)
+                verified = self.registry.require_saved_restore(db, owner, target, mode=saved_restore)
             else:
                 self.registry.require_active(db, owner, recent=True)
             binding = self.registry.owned(db, owner, target)
@@ -388,7 +388,7 @@ class CredentialVault:
         expected_revision: int,
         candidate_id: str | None = None,
         *,
-        saved_restore=False,
+        saved_restore: SavedRestore | None = None,
     ) -> KeyAuth:
         """Internal authorized transport construction only; never serialized to HTTP."""
         with self.registry.repo.db() as conn:
@@ -396,7 +396,7 @@ class CredentialVault:
             if saved_restore:
                 if candidate_id:
                     raise PermissionError("Candidate credentials require recent authentication")
-                verified = self.registry.require_saved_restore(conn, identity, target_id)
+                verified = self.registry.require_saved_restore(conn, identity, target_id, mode=saved_restore)
             else:
                 self.registry.require_active(conn, identity, recent=True)
             binding = self.registry.owned(conn, identity, target_id)
