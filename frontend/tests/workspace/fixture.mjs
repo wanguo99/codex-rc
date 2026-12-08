@@ -206,7 +206,7 @@ export async function withWorkspaceFixture(run, options = {}) {
       })
       publish()
     })
-    await page.route('**/api/**', async (route) => {
+    async function handleApi(route) {
       const req = route.request(),
         url = new URL(req.url()),
         path = url.pathname
@@ -1346,7 +1346,9 @@ export async function withWorkspaceFixture(run, options = {}) {
         return
       }
       await route.fulfill({ json })
-    })
+    }
+    if (options.serviceWorkers) server.serveApi(handleApi)
+    else await page.route('**/api/**', handleApi)
     const menu = page.getByRole('dialog', { name: '会话管理', exact: true })
     const managementRow = (title, target = 'west') =>
       page

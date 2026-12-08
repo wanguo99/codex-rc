@@ -36,8 +36,35 @@ export async function createFixtureAssetServer(root) {
   }
   let files = await snapshot(root)
   const requests = []
-  const server = createServer((request, response) => {
-    const path = new URL(request.url, 'http://127.0.0.1').pathname
+  let handleApi
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url, 'http://127.0.0.1:' + server.address().port)
+    const path = url.pathname
+    if (handleApi && path.startsWith('/api/')) {
+      try {
+        const chunks = []
+        for await (const chunk of request) chunks.push(chunk)
+        await handleApi({
+          request: () => ({
+            url: () => url.href,
+            method: () => request.method,
+            postDataJSON: () => JSON.parse(Buffer.concat(chunks).toString('utf8')),
+          }),
+          fulfill: async ({ status = 200, json, body }) => {
+            response
+              .writeHead(status, {
+                'Cache-Control': 'no-store',
+                'Content-Type': json === undefined ? 'text/plain' : 'application/json',
+              })
+              .end(json === undefined ? body : JSON.stringify(json))
+          },
+          abort: async () => response.destroy(),
+        })
+      } catch (error) {
+        response.destroy(error)
+      }
+      return
+    }
     const name = path === '/' || path === '/central/' ? '/index.html' : path.replace(/^\/central\//, '/')
     let body = files.get(name)
     if (!body) return response.writeHead(404).end()
@@ -75,6 +102,9 @@ export async function createFixtureAssetServer(root) {
   return {
     origin: 'http://127.0.0.1:' + server.address().port,
     requests,
+    serveApi(handler) {
+      handleApi = handler
+    },
     async switchBuild(path) {
       files = await snapshot(path)
     },
