@@ -13,6 +13,7 @@ import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
 import { createInteractionSnapshotReads } from './interactionSnapshotReads'
 
 export type PendingRow = PendingSummary & EnvironmentScope & { revision: number; complete: boolean }
+const LIVE_PENDING_REFRESH_MS = 450
 type PendingRead = {
   scope: EnvironmentScope
   generation: number
@@ -191,6 +192,9 @@ export function useSessionInteractions(options: Options) {
     for (const key of inlinePresented) if (!live.has(key)) inlinePresented.delete(key)
   })
   const pendingReads = new Map<string, { scope: EnvironmentScope; controller: AbortController }>()
+  const queuedPending = new Map<string, EnvironmentScope>()
+  let pendingTimer: number | undefined
+  let nextPendingRead = 0
   const pendingAuthorization = new Map<string, number>()
   let pendingGeneration = 0
   type ResponseState = {
@@ -246,6 +250,33 @@ export function useSessionInteractions(options: Options) {
       interactionConnected(scope)
     )
   }
+  // Refresh the first invalidated target promptly and share a bounded read
+  // rate across all targets during a burst of native control events.
+  function pumpPendingReads() {
+    if (pendingTimer !== undefined || !queuedPending.size) return
+    const delay = nextPendingRead - performance.now()
+    if (delay > 0) {
+      pendingTimer = window.setTimeout(() => {
+        pendingTimer = undefined
+        pumpPendingReads()
+      }, delay)
+      return
+    }
+    if (pendingReads.size >= 3) return
+    for (const [target, scope] of queuedPending) {
+      if (pendingReads.has(target)) continue
+      queuedPending.delete(target)
+      if (!identityCurrent() || !interactionConnected(scope)) continue
+      nextPendingRead = performance.now() + LIVE_PENDING_REFRESH_MS
+      void refreshChangedPending(scope)
+      pumpPendingReads()
+      return
+    }
+  }
+  function queuePendingRefresh(scope: EnvironmentScope) {
+    queuedPending.set(scope.target, scope)
+    pumpPendingReads()
+  }
   async function refreshChangedPending(scope: EnvironmentScope) {
     if (pendingReads.has(scope.target) || pendingReads.size >= 3) return
     const ctl = new AbortController()
@@ -265,6 +296,7 @@ export function useSessionInteractions(options: Options) {
       } else publishIndex(result, false)
     } finally {
       if (pendingReads.get(scope.target)?.controller === ctl) pendingReads.delete(scope.target)
+      pumpPendingReads()
     }
   }
   function publishIndex(read: PendingRead | null, full = true) {
@@ -298,6 +330,7 @@ export function useSessionInteractions(options: Options) {
     pendingAuthorization.set(target, (pendingAuthorization.get(target) ?? 0) + 1)
     pendingReads.get(target)?.controller.abort()
     pendingReads.delete(target)
+    queuedPending.delete(target)
     snapshots.invalidate(target)
     for (const [key, { scope }] of responses) if (scope.target === target) responses.delete(key)
   }
@@ -311,6 +344,10 @@ export function useSessionInteractions(options: Options) {
     pendingAuthorization.clear()
     for (const { controller } of pendingReads.values()) controller.abort()
     pendingReads.clear()
+    queuedPending.clear()
+    clearTimeout(pendingTimer)
+    pendingTimer = undefined
+    nextPendingRead = 0
     snapshots.invalidate()
     responses.clear()
   }
@@ -350,6 +387,7 @@ export function useSessionInteractions(options: Options) {
     responseState,
     interactionDenied,
     refreshChangedPending,
+    queuePendingRefresh,
     readIndex,
     currentIndexRead: currentRead,
     publishIndex,

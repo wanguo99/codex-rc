@@ -791,6 +791,10 @@ function loadInputHistory(initial: readonly string[], signal: AbortSignal) {
 let active = true
 let refreshScope: AbortController | undefined
 let refreshTimer: number | undefined
+let refreshDue = Infinity
+let lastRefreshStarted = -Infinity
+const LIVE_WORKSPACE_REFRESH_MS = 4000
+const LIVE_REFRESH_PER_TARGET_MS = 1500
 let interval: number | undefined
 let stream: ReturnType<typeof props.adapter.subscribe> | undefined
 let refreshAgain = false
@@ -1259,7 +1263,7 @@ const {
   respondInteraction,
   responseState,
   interactionDenied,
-  refreshChangedPending,
+  queuePendingRefresh,
   readIndex,
   currentIndexRead,
   publishIndex,
@@ -1435,6 +1439,7 @@ async function refresh() {
     refreshAgain = true
     return
   }
+  lastRefreshStarted = performance.now()
   pausePaginationForRefresh()
   const ctl = (refreshScope = new AbortController())
   refreshing.value = true
@@ -1746,11 +1751,18 @@ async function refresh() {
   }
 }
 function schedule() {
-  if (!active || refreshTimer !== undefined) return
+  scheduleRefresh(250)
+}
+function scheduleRefresh(delay: number) {
+  const due = performance.now() + delay
+  if (!active || (refreshTimer !== undefined && refreshDue <= due)) return
+  clearTimeout(refreshTimer)
+  refreshDue = due
   refreshTimer = window.setTimeout(() => {
     refreshTimer = undefined
+    refreshDue = Infinity
     void refresh()
-  }, 250)
+  }, delay)
 }
 const event = createWorkspaceEventHandler({
   versions,
@@ -1767,7 +1779,7 @@ const event = createWorkspaceEventHandler({
   },
   applyPendingVersions,
   refreshPending(scope) {
-    if (interactionConnected(scope)) void refreshChangedPending(scope)
+    if (interactionConnected(scope)) queuePendingRefresh(scope)
   },
   pruneEnvironmentData(next, scopes) {
     outgoing.value = outgoing.value.filter(
@@ -1785,7 +1797,15 @@ const event = createWorkspaceEventHandler({
     emit('degraded')
     usage.disconnected()
   },
-  schedule,
+  schedule(connectionChanged) {
+    if (connectionChanged) {
+      schedule()
+      return
+    }
+    const targets = Object.keys(versions.value ?? {}).length
+    const interval = Math.max(LIVE_WORKSPACE_REFRESH_MS, LIVE_REFRESH_PER_TARGET_MS * targets)
+    scheduleRefresh(Math.max(250, lastRefreshStarted + interval - performance.now()))
+  },
 })
 function syncLiveSelection() {
   stream?.selectTranscript(!archived.value && (!mobile.value || mobileChat.value) ? selected.value : null)

@@ -20,7 +20,7 @@ type SyncOptions = {
   refreshPending: (scope: EnvironmentScope) => void
   pruneEnvironmentData: (versions: EnvironmentVersions, scopes: EnvironmentScope[]) => void
   disconnected: () => void
-  schedule: () => void
+  schedule: (connectionChanged: boolean) => void
 }
 
 export function createWorkspaceEventHandler(options: SyncOptions) {
@@ -34,7 +34,7 @@ export function createWorkspaceEventHandler(options: SyncOptions) {
     if (event.kind === 'disconnected') {
       versions.value = null
       options.disconnected()
-      options.schedule()
+      options.schedule(true)
       return
     }
 
@@ -48,11 +48,12 @@ export function createWorkspaceEventHandler(options: SyncOptions) {
     catalog.value = catalog.value.filter((entry) => entry.kind !== 'ready' || currentScope(entry.page, next))
     const scopes = Object.entries(next).map(([target, { epoch }]) => ({ target, epoch }))
     options.pruneEnvironmentData(next, scopes)
+    let connectionChanged = !previous || Object.keys(previous).length !== scopes.length
     for (const scope of scopes) {
       const before = previous?.[scope.target]
-      if (before?.epoch === scope.epoch && before.revision < next[scope.target].revision)
-        options.refreshPending(scope)
+      if (before?.epoch !== scope.epoch) connectionChanged = true
+      else if (before.revision < next[scope.target].revision) options.refreshPending(scope)
     }
-    if (!coveredByInitialRead) options.schedule()
+    if (!coveredByInitialRead) options.schedule(connectionChanged)
   }
 }
