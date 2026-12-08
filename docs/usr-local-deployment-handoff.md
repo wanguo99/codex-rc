@@ -390,3 +390,9 @@ systemd 用户单元放在新服务账号的 `~/.config/systemd/user/`，引向�
 宿主重启后，普通回环 SSH 目标在 Codex 共享后台就绪后重连成功。同服务账号目标仍触发授权错误。隔离用例复现 RC 先启动、原生控制别名后出现导致的误拒绝，并验证只接受匹配已配置路径和服务账号的原生 Socket。继续核验 Web 所有者、工作区、可信 SSH 主机公钥及私有文件权限。[同账号 SSH 说明](central-local-target.md)
 
 首次候选的工作台回归通过，PyPI 版本索引缺少 Pillow 候选，发布在切换前停止。备用来源使用 PyPI 上同一 13.0.0 版本的 Linux wheel 和固定 SHA-256。第二次独立发布通过 260 项后端、Chromium 工作台、21 项分域及 5 项自动无障碍视图。核验生产配置和 v21 快照后，7002 后端和静态版本切换为 `6f84d9f183ee`。回环、LAN、FRP 各通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝及 20 项静态资源检查。回退点为 `state/release-checkpoints/pre-6f84d9f183ee`。RC 进程重新启动，FRPC 和共享 Codex Daemon 持续运行。Web 所有者确认同账号 SSH 目标已重新连接并能看到会话。
+
+## 75. 连接卡片快捷操作（2026-12-08）
+
+7002 后端与静态前端均切换为 `19452eb0cf9f`。Chromium、Firefox 和 WebKit 专项覆盖连接、断开、详情、缺少凭据提示及窄屏布局。发布器独立通过 261 项后端、完整 Chromium 工作台、21 项分域和 5 个自动无障碍视图。已保存凭据重连使用隔离 SSH 夹具验证。
+
+发布前已核验生产配置和 SQLite v21 私有备份。回退点为 `state/release-checkpoints/pre-19452eb0cf9f`，上一后端与静态前端版本均为 `6f84d9f183ee`。切换只重启 RC。回环、LAN、FRP 各通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝及 20 项静态资源检查。
