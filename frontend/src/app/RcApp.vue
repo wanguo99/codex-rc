@@ -38,6 +38,7 @@ const ticketFormVersion = ref(0)
 const ticketAccepted = ref(false)
 const accountPanel = ref<'profile' | 'password' | 'recovery' | null>(null)
 const centralPanel = ref<CentralPanel | 'support' | null>(null)
+const connectionFocus = ref<string | null>(null)
 const centralToolsLocked = ref(false)
 const SessionWorkspace = defineAsyncComponent({
   loader: () => import('../workspace/SessionWorkspace.vue'),
@@ -130,14 +131,29 @@ function closeAccountProfile() {
 }
 function closeCentralTools() {
   if (centralToolsLocked.value) return
+  const targeted = connectionFocus.value !== null
   centralPanel.value = null
-  workspace.value?.restoreRailFocus()
+  connectionFocus.value = null
+  if (targeted) workspace.value?.restoreConnectionFocus()
+  else workspace.value?.restoreRailFocus()
 }
 function toggleConnections() {
   if (centralToolsLocked.value) return
   if (centralPanel.value === 'targets' || centralPanel.value === 'tutorial') closeCentralTools()
-  else centralPanel.value = 'targets'
+  else {
+    connectionFocus.value = null
+    centralPanel.value = 'targets'
+  }
 }
+function manageConnection(target: string) {
+  if (!auth.value?.identity || centralToolsLocked.value) return
+  closeAccount()
+  connectionFocus.value = target
+  centralPanel.value = 'targets'
+}
+watch(centralPanel, (panel) => {
+  if (panel !== 'targets') connectionFocus.value = null
+})
 function toggleUsers() {
   if (!account.value?.platformAdmin || centralToolsLocked.value) return
   if (centralPanel.value === 'users') closeCentralTools()
@@ -190,6 +206,7 @@ function clearScope() {
   clearOpenSession()
   closeAccount()
   centralPanel.value = null
+  connectionFocus.value = null
   centralToolsLocked.value = false
   notification.value = null
   resetReadConnection()
@@ -334,6 +351,7 @@ onBeforeUnmount(() => {
     :shell-modal="!!accountPanel"
     @devices="openDevices"
     @connections="toggleConnections"
+    @manage-connection="manageConnection"
     @users="toggleUsers"
     @support="toggleSupport"
     @close-connections="closeCentralTools"
@@ -362,6 +380,7 @@ onBeforeUnmount(() => {
       <CentralTools
         v-else-if="auth?.identity && account && centralPanel !== 'support'"
         :panel="centralPanel"
+        :focus-target="connectionFocus"
         :mobile="mobile"
         :device-id="auth.identity.deviceId"
         :identity="auth.identity"

@@ -4,7 +4,7 @@ import { ApiError, IdentityConfirmationCancelled, request, opaqueId } from './ap
 import type { components } from './generated-central-api'
 import { readSshKeyFile } from './sshKeyFile'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
-const props = defineProps<{ target: Schema<'TargetView'> }>()
+const props = defineProps<{ target: Schema<'TargetView'>; initiallyOpen?: boolean }>()
 const emit = defineEmits<{
   changed: []
   status: [value: Schema<'ConnectionStatus'>]
@@ -184,16 +184,24 @@ async function refreshKeys(v: number, force = false) {
     if (credentialRead === controller) credentialRead = undefined
   }
 }
-function show() {
-  if (open.value) {
-    close()
-    return
-  }
+function openDetails() {
+  if (open.value) return
   open.value = true
   const v = ++version
   void refreshKeys(v)
   void refreshStatus(v)
 }
+function show() {
+  if (open.value) close()
+  else openDetails()
+}
+watch(
+  () => props.initiallyOpen,
+  (value) => {
+    if (value) openDetails()
+  },
+  { immediate: true },
+)
 async function operate(work: () => Promise<void>, refreshCredentials = false) {
   if (busy.value) return
   cancelReads()

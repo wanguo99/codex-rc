@@ -100,6 +100,84 @@ test('connections: manager summary, search, state filters and narrow layout stay
   })
 })
 
+test('connections: unavailable row opens only its device and reconnect remains an explicit operation', async () => {
+  await loggedIn(async ({ page, controls, commandWrites, lifecycleWrites }) => {
+    const reads = []
+    const connects = []
+    let state = 'failed'
+    const binding = { linuxUser: 'fixture-user', address: '192.0.2.42', port: 22, hostFingerprint: 'fixture' }
+    const revision = '00000000-0000-4000-8000-000000000051'
+    await page.route(/\/api\/v2\/targets\/(east|west)\/(status|credentials|connect)$/, async (route) => {
+      const request = route.request()
+      const [, target, action] = new URL(request.url()).pathname.match(/targets\/(east|west)\/(\w+)$/)
+      if (action === 'connect') {
+        assert.equal(request.method(), 'POST')
+        const body = request.postDataJSON()
+        connects.push({ target, body })
+        state = 'online'
+        controls.setTargetConnection(target, state)
+        return route.fulfill({ json: { targetId: target, state, binding } })
+      }
+      assert.equal(request.method(), 'GET')
+      reads.push([target, action])
+      return route.fulfill({
+        json:
+          action === 'status'
+            ? { targetId: target, state, binding }
+            : {
+                active: null,
+                candidate: null,
+                canRememberPassword: true,
+                savedPassword: { revision, updatedAt: 1 },
+              },
+      })
+    })
+    controls.setTargetConnection('west', 'failed')
+    const shortcut = page.getByRole('button', { name: '前往重连：west', exact: true })
+    await shortcut.waitFor()
+    assert.equal(await page.getByRole('button', { name: '前往重连：east', exact: true }).count(), 0)
+    assert.equal(reads.length, 0)
+    await shortcut.click()
+    const panel = page.getByRole('dialog', { name: '连接管理', exact: true })
+    const card = panel.locator('.environment-card[data-environment-id="west"]')
+    await card.locator('.connection-detail-state[data-state="failed"]').waitFor()
+    await card.getByText('使用服务端已加密保存的密码，无需重新输入。').waitFor()
+    assert.equal(await card.getByLabel('SSH 认证方式').inputValue(), 'saved_password')
+    assert.equal(
+      await panel.locator('.environment-card[data-environment-id="east"] .environment-controls').count(),
+      0,
+    )
+    assert.ok(reads.length >= 2 && reads.every(([target]) => target === 'west'))
+    assert.equal(connects.length, 0)
+    await panel.getByRole('button', { name: '关闭管理面板' }).click()
+    await panel.waitFor({ state: 'detached' })
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '前往重连：west')
+
+    await page.setViewportSize({ width: 320, height: 720 })
+    await shortcut.click()
+    await card.getByText('使用服务端已加密保存的密码，无需重新输入。').waitFor()
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
+    await card.getByRole('button', { name: '验证并连接', exact: true }).click()
+    await card.locator('.connection-detail-state[data-state="online"]').waitFor()
+    assert.equal(connects.length, 1)
+    assert.equal(connects[0].target, 'west')
+    assert.equal(connects[0].body.method, 'saved_password')
+    assert.equal(connects[0].body.revision, revision)
+    assert.ok(connects[0].body.operationId)
+    await panel.getByRole('button', { name: '关闭管理面板' }).click()
+    await shortcut.waitFor({ state: 'detached' })
+    assert.equal(commandWrites.length, 0)
+    assert.equal(lifecycleWrites.length, 0)
+
+    state = 'connecting'
+    controls.setTargetConnection('west', 'connecting')
+    await page.getByRole('button', { name: '查看连接：west', exact: true }).click()
+    await card.locator('.connection-detail-state[data-state="connecting"]').waitFor()
+    assert.equal(await card.getByRole('button', { name: '验证并连接', exact: true }).count(), 0)
+    assert.equal(connects.length, 1)
+  })
+})
+
 test('connections: status remains usable when credential reads fail', async () => {
   await loggedIn(async ({ page, controls }) => {
     let statusReads = 0

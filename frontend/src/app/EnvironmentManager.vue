@@ -1,12 +1,17 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import EnvironmentEnrollment from '../EnvironmentEnrollment.vue'
 import EnvironmentConnection from '../EnvironmentConnection.vue'
 import type { components } from '../generated-central-api'
 
 type Target = components['schemas']['TargetView']
 type View = 'all' | 'online' | 'pending' | 'failed'
-const props = defineProps<{ targets: Target[]; loading: boolean; locked: boolean }>()
+const props = defineProps<{
+  targets: Target[]
+  loading: boolean
+  locked: boolean
+  focusTarget?: string | null
+}>()
 const emit = defineEmits<{
   refresh: []
   changed: []
@@ -16,6 +21,28 @@ const emit = defineEmits<{
 }>()
 const view = ref<View>('all')
 const query = ref('')
+const environmentList = ref<HTMLElement | null>(null)
+const focusedTarget = computed(() =>
+  props.targets.find(
+    (target) => target.id === props.focusTarget && target.manageable && target.status !== 'disabled',
+  ),
+)
+watch(
+  () => focusedTarget.value?.id,
+  async (target) => {
+    if (!target) return
+    view.value = 'all'
+    query.value = ''
+    await nextTick()
+    if (focusedTarget.value?.id !== target) return
+    const card = Array.from(
+      environmentList.value?.querySelectorAll<HTMLElement>('[data-environment-id]') ?? [],
+    ).find((element) => element.dataset.environmentId === target)
+    card?.scrollIntoView({ block: 'nearest' })
+    card?.focus({ preventScroll: true })
+  },
+  { immediate: true },
+)
 const stateOf = (target: Target) =>
   target.status === 'disabled' ? 'disabled' : (target.connectionState ?? 'offline')
 const statusLabels = {
@@ -107,11 +134,17 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
       <p class="muted small">点击上方添加运行环境，验证 SSH 连接后即可管理设备上的 Codex 会话。</p>
     </div>
     <p v-else-if="!loading && !filtered.length" class="environment-empty muted">没有符合条件的设备。</p>
-    <div class="environment-list">
+    <p v-if="focusTarget && !loading && !focusedTarget" class="muted small" role="status">
+      此运行环境已不可管理，请刷新设备列表。
+    </p>
+    <div ref="environmentList" class="environment-list">
       <article
         v-for="target in targets"
         v-show="filtered.includes(target)"
         :key="target.id"
+        :data-environment-id="target.id"
+        :tabindex="focusedTarget?.id === target.id ? -1 : undefined"
+        :aria-label="target.label"
         class="environment-card"
       >
         <div class="environment-card-heading">
@@ -137,6 +170,7 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
         <EnvironmentConnection
           v-if="target.manageable && target.status !== 'disabled'"
           :target="target"
+          :initially-open="focusedTarget?.id === target.id"
           @changed="emit('changed')"
           @status="emit('status', $event)"
           @fail="emit('fail', $event)"

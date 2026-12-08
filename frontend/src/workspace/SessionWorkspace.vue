@@ -120,6 +120,7 @@ const emit = defineEmits<{
   degraded: []
   devices: []
   connections: []
+  manageConnection: [target: string]
   users: []
   support: []
   closeConnections: []
@@ -176,6 +177,7 @@ const listHeader = ref<InstanceType<typeof WorkspaceListHeader> | null>(null)
 const listActions = ref<InstanceType<typeof WorkspaceListActions> | null>(null)
 const listSearchInput = ref<HTMLInputElement | null>(null)
 const listSearchOpen = ref(false)
+let connectionTrigger: HTMLButtonElement | null = null
 const listSearchVisible = computed(() => listSearchOpen.value || !!search.value || !!query.value)
 const connected = computed(() => environments.value.some((env) => env.connection === 'online'))
 // The avatar describes the last verified device overview, not browser transport health.
@@ -242,6 +244,22 @@ function showEnvironment(target: string) {
   mobileChat.value = false
   void refresh()
 }
+function openEnvironmentConnection(env: EnvironmentSummary, event: MouseEvent) {
+  if (!props.canManageConnections || !env.manageable || props.connectionsLocked || settingsBusy.value) return
+  connectionTrigger = event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : null
+  closeRail(false)
+  emit('manageConnection', env.target)
+}
+function restoreConnectionFocus() {
+  const trigger = connectionTrigger
+  connectionTrigger = null
+  void nextTick(() => {
+    if (trigger?.isConnected && trigger.getClientRects().length && !trigger.disabled)
+      trigger.focus({ preventScroll: true })
+    else if (mobile.value) listHeader.value?.focusRail()
+    else listActions.value?.focusSearch()
+  })
+}
 function openNotification(link: SessionLink) {
   dismissOpenSession()
   requestedNotification = link
@@ -259,6 +277,7 @@ defineExpose({
   closeRail,
   restoreRailFocus,
   restoreAccountFocus,
+  restoreConnectionFocus,
 })
 function openCreate() {
   if (
@@ -2000,10 +2019,24 @@ onBeforeUnmount(() => {
         </p>
         <p v-if="environmentLoaded && !environments.length">尚未登记运行环境</p>
         <div v-for="env in environments" :key="env.target">
-          <template v-if="env.connection !== 'online'">
-            <small>{{ env.label }}</small>
-            <p>运行环境暂不可用</p>
-          </template>
+          <div v-if="env.connection !== 'online'" class="environment-unavailable">
+            <div class="environment-unavailable-text">
+              <small class="muted" :title="env.label">{{ env.label }}</small>
+              <p role="status">
+                {{ env.connection === 'connecting' ? '运行环境正在连接…' : '运行环境暂不可用' }}
+              </p>
+            </div>
+            <button
+              v-if="canManageConnections && env.manageable"
+              type="button"
+              class="outline environment-connection-action"
+              :aria-label="(env.connection === 'connecting' ? '查看连接：' : '前往重连：') + env.label"
+              :disabled="connectionsLocked || settingsBusy || batchBusy || lifecycleBusy"
+              @click="openEnvironmentConnection(env, $event)"
+            >
+              {{ env.connection === 'connecting' ? '查看连接' : '前往重连' }}
+            </button>
+          </div>
           <p v-else-if="catalog.some((r) => r.kind === 'loading' && r.target === env.target)" role="status">
             {{ env.label }} · 正在加载会话…
           </p>
@@ -2553,6 +2586,34 @@ onBeforeUnmount(() => {
   padding: 8px;
   border: 1px solid var(--border);
   border-radius: 8px;
+}
+.environment-unavailable {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+.environment-unavailable-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.environment-unavailable-text small,
+.environment-unavailable-text p {
+  display: block;
+  margin: 0;
+  font-size: 12px;
+}
+.environment-connection-action {
+  flex: none;
+  min-height: 36px;
+  padding: 4px 8px;
+  font-size: 12px;
+  white-space: nowrap;
 }
 .reader-inline-interaction {
   max-height: 33%;

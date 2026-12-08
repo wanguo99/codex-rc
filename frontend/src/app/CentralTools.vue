@@ -18,6 +18,7 @@ import type { IdentityContext } from '../domain/scope'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const props = defineProps<{
   panel: CentralPanel | null
+  focusTarget?: string | null
   mobile: boolean
   deviceId: string
   identity: IdentityContext
@@ -515,6 +516,7 @@ onBeforeUnmount(() => {
         :targets="targets"
         :loading="loading"
         :locked="locked"
+        :focus-target="focusTarget"
         @refresh="refresh"
         @changed="environmentChanged"
         @status="environmentStatus"
