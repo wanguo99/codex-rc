@@ -258,3 +258,7 @@ systemd 用户单元放在新服务账号的 `~/.config/systemd/user/`，引向�
 7002 后端与静态前端构建为 `4b35d0d80d81`。在用户报告 SSH 失败前已启动的发布流程通过独立 252 项后端、17 项工作台分域、完整 Chromium 工作台与无障碍验证，并于 08:57 切换 RC。v21 私有备份、回退检查点 `state/release-checkpoints/pre-4b35d0d80d81`、三个 HTTPS 入口及每入口 20 项资源核对通过。
 
 用户报告本机 SSH 环境连接失败。R3a 切换前已从服务机直接复现回环 SSH 握手前被重置，系统 SSH 日志显示大量来自回环的认证失败，以及 `PerSourcePenalties` 和 `MaxStartups` 拒绝记录。LAN 入口也观察到 `MaxStartups`。已核对本机公开 Ed25519 指纹与用户所见一致。08:57 再次读取回环 SSH 握手响应仍返回 `Not allowed at this time`。只读套接字观察捕获到共享 `frpc.service` 到本机回环 SSH 的连接，具体代理及外部入口需由维护账号核实。排查未使用真实 SSH 密码，未改动系统 SSH、FRP 或共享 Codex Daemon。后续优先复验 Linux SSH，R3b 尚未开始。
+
+## 45. R3a 远端同步与 SSH 事件复核（2026-12-08）
+
+维护工作树快进至 `0875032cbb81`；统一发布器判定仅交接文档变化，实际前后端仍为 `4b35d0d80d81`，回环、LAN、FRP 三个 HTTPS 入口的 readiness、匿名 HTTP/WSS 边界及各 20 项静态资源通过，RC/专属 FRPC 进程未重启。SSH 服务运行且 22 端口监听，但单次回环读取在认证之前仍返回 `Not allowed at this time`。共享 FRPC 的真实配置包含独立转发至回环 22 端口的 SSH 映射，专属 RC FRPC 仅转发 HTTPS 入口。10 秒被动套接字采样观察到共享 FRPC 到回环 SSH 的连接（115 个采样命中，非独立连接数），并观察到约 196 个回环 TIME-WAIT 套接字。结合 44 节已记录的回环认证失败与 OpenSSH `PerSourcePenalties` / `MaxStartups` 拒绝日志，支持共享 SSH 转发入口流量触发系统 SSH 握手保护的判断；本次账号无系统 journal 读取权限，外部请求源和最新认证失败日志待管理员复核。建议在公网 SSH 映射入口限制来源或停用不需要的映射，保留 SSH 防护，待合法连接恢复后再做获授权 Linux 只读复验。未修改或重启 SSH、FRP、共享 Codex Daemon，未使用真实凭据，R3b 暂未开始。
