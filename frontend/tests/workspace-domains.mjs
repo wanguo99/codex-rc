@@ -63,7 +63,7 @@ test('layout: hover preview collapses, holds the account menu and persists only 
     const expanded = page.locator('.workspace.rail-expanded')
     const pin = rail.getByRole('button', { name: '固定侧栏', exact: true })
     const unpin = rail.getByRole('button', { name: '取消固定', exact: true })
-    const avatar = rail.getByRole('button', { name: '用户账户菜单', exact: true })
+    const avatar = rail.getByRole('button', { name: /用户账户菜单$/ })
     const menu = page.getByRole('menu', { name: '用户账户菜单', exact: true })
     const outside = () => page.mouse.move(620, 150)
 
@@ -485,7 +485,7 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
     const account = page.locator('.list-header .account-trigger')
     await account.click()
     const navigationDrawer = page.getByRole('dialog', { name: '导航侧栏', exact: true })
-    const railAccount = navigationDrawer.getByRole('button', { name: '用户账户菜单', exact: true })
+    const railAccount = navigationDrawer.getByRole('button', { name: /用户账户菜单$/ })
     await railAccount.click()
     const menu = navigationDrawer.getByRole('menu', { name: '用户账户菜单', exact: true })
     await menu.waitFor()
@@ -837,7 +837,7 @@ test('interactions: dismissing a banner is not approval or resolution', async ()
 
 test('accounts and devices: a fresh identity receives no previous session or prompt data', async () => {
   await loggedIn(async ({ page, controls, enrollmentAttempts, environmentWrites }) => {
-    await page.getByRole('button', { name: '用户账户菜单', exact: true }).click()
+    await page.getByRole('button', { name: /用户账户菜单$/ }).click()
     await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()
     controls.secondAccount = true

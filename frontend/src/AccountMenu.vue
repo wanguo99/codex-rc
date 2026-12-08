@@ -28,9 +28,15 @@ const statusLabel = computed(() =>
 )
 const statusId = id + '-connection'
 const identityId = id + '-identity'
+const label = computed(() => {
+  if (props.navigation) return '展开导航侧栏'
+  if (props.footer === 'compact') return '用户账户菜单'
+  return `${props.name} ${props.roleLabel} · 用户账户菜单`
+})
 const description = computed(
   () =>
-    [!props.navigation && identityId, statusLabel.value && statusId].filter(Boolean).join(' ') || undefined,
+    [props.footer === 'compact' && identityId, statusLabel.value && statusId].filter(Boolean).join(' ') ||
+    undefined,
 )
 const avatar = computed(() => Array.from(props.name.trim())[0]?.toLocaleUpperCase() || '·')
 const menuItems = () =>
@@ -128,7 +134,7 @@ onBeforeUnmount(() => {
     type="button"
     class="account-trigger"
     :class="{ 'account-in-rail': !navigation, 'account-compact': footer === 'compact' }"
-    :aria-label="navigation ? '展开导航侧栏' : '用户账户菜单'"
+    :aria-label="label"
     :title="name + ' · 用户账户' + (statusLabel ? ' · ' + statusLabel : '')"
     :aria-describedby="description"
     :aria-haspopup="navigation ? (navigation.drawer ? 'dialog' : undefined) : 'menu'"
@@ -137,8 +143,7 @@ onBeforeUnmount(() => {
     :disabled="disabled"
     @click="toggle"
   >
-    <span class="account-avatar" aria-hidden="true">
-      {{ avatar }}
+    <span class="account-avatar" :data-initial="avatar" aria-hidden="true">
       <span
         v-if="connectionState"
         class="avatar-status account-connection-dot"
@@ -210,6 +215,9 @@ onBeforeUnmount(() => {
   font-weight: 700;
   font-size: 15px;
   position: relative;
+}
+.account-avatar::before {
+  content: attr(data-initial);
 }
 .account-connection-dot {
   border-color: var(--panel);

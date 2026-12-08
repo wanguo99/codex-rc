@@ -266,7 +266,7 @@ export async function runCatalogChat(context) {
   controls.denyTranscript = true
   await page.locator('.thread-row').filter({ hasText: '项目 B' }).click()
   await page.getByText('你的远程工作台', { exact: true }).waitFor()
-  await page.getByRole('button', { name: '用户账户菜单', exact: true }).waitFor()
+  await page.getByRole('button', { name: /用户账户菜单$/ }).waitFor()
   assert.equal(await page.getByRole('heading', { name: '登录工作台' }).count(), 0)
   controls.denyTranscript = false
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).click()

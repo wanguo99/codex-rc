@@ -19,7 +19,7 @@ export async function runShell(context) {
   } = context
   const accountMenu = page.getByRole('button', { name: '展开导航侧栏', exact: true })
   const mobileRail = page.getByRole('dialog', { name: '导航侧栏' })
-  const railAccount = page.getByRole('button', { name: '用户账户菜单', exact: true })
+  const railAccount = page.getByRole('button', { name: /用户账户菜单$/ })
   async function openAccountMenu() {
     if (await accountMenu.isVisible()) await accountMenu.click()
     await railAccount.click()
