@@ -13,6 +13,7 @@ from uuid import uuid4
 import asyncssh
 
 from ..domain import Conflict
+from .connection_attempts import is_verified_loss, latest_attempt
 from .trusted_hosts import canonical_host_key
 from .ownership import active_inventory, has_policy
 
@@ -447,23 +448,20 @@ class TargetRegistry:
         verified = conn.execute(
             "SELECT MAX(verified_at) FROM connection_attempts WHERE target_id=?", (target_id,)
         ).fetchone()[0]
-        latest = conn.execute(
-            """SELECT created_at,error_code,verified_at FROM connection_attempts
-               WHERE target_id=? ORDER BY created_at DESC LIMIT 1""",
-            (target_id,),
-        ).fetchone()
+        latest = latest_attempt(conn, target_id)
         # Only a disconnect of an already verified transport can be recovered
         # during the same login. A failed new handshake is not a transport loss.
-        verified_loss = bool(
-            latest and latest["verified_at"] is not None and latest["error_code"] == "codex_connection_lost"
-        )
-        if verified is None or (
-            latest
-            and latest["error_code"]
-            and latest["created_at"] >= identity.issued_at
-            and not verified_loss
-        ):
+        if verified is None:
             raise PermissionError("Saved environment restoration unavailable")
+        if latest and latest["error_code"] and not is_verified_loss(latest):
+            # Each login creates a device. Password confirmation updates issued_at
+            # on the same device and must not override its explicit disconnect.
+            login_at = conn.execute(
+                "SELECT created_at FROM devices WHERE id=? AND user_id=?",
+                (identity.device_id, identity.user_id),
+            ).fetchone()[0]
+            if latest["created_at"] >= login_at:
+                raise PermissionError("Saved environment restoration unavailable")
         return verified
 
     def resolve(

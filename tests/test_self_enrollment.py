@@ -639,8 +639,15 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             await cancelled_wire.q.put(None)
             await until(lambda: cancelled in self.runtime.recovering)
             path = f"/api/v2/targets/{cancelled}"
-            self.assertEqual((await self.a.get(path + "/status")).json()["state"], "connecting")
-            self.assertEqual((await self.a.post(path + "/disconnect")).json()["state"], "offline")
+            status = (await self.a.get(path + "/status")).json()
+            self.assertEqual((status["state"], status["errorCode"]), ("connecting", "codex_connection_lost"))
+            self.assertIsNotNone(status["lastVerifiedAt"])
+            self.assertEqual((await self.a.get(path)).json()["connectionState"], status["state"])
+            disconnected = (await self.a.post(path + "/disconnect")).json()
+            self.assertEqual((disconnected["state"], disconnected["errorCode"]), ("offline", None))
+            self.assertNotEqual(disconnected["operationId"], status["operationId"])
+            self.assertEqual(disconnected["lastVerifiedAt"], status["lastVerifiedAt"])
+            self.assertEqual((await self.a.get(path)).json()["connectionState"], "offline")
             await unsaved_wire.q.put(None)
             await until(lambda: unsaved not in self.runtime.active)
             self.assertNotIn(unsaved, self.runtime.recovering)
@@ -663,6 +670,56 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(0.1)
             self.assertEqual(len(self.wires), healthy_count + 1)
             self.assertFalse(self.runtime.active)
+
+    async def test_manual_connection_replaces_queued_recovery(self):
+        initialize_vault_key(self.runtime.registry, self.root)
+        body = self.body()
+        body["credential"]["remember"] = True
+        enrolled = await self.a.post("/api/v2/enroll-ssh", json=body)
+        self.assertEqual(enrolled.status_code, 201, enrolled.text)
+        target = enrolled.json()["targetId"]
+        path = f"/api/v2/targets/{target}"
+        previous_epoch = self.runtime.active[target].manager.epoch
+        previous = (await self.a.get(path + "/status")).json()
+        with patch("codex_rc.central.runtime.RECOVERY_DELAY", 10):
+            await self.wires[-1][1].q.put(None)
+            async with asyncio.timeout(3):
+                while target not in self.runtime.recovering:
+                    await asyncio.sleep(0.01)
+            pending = self.runtime.recovering[target].task
+            operation = str(uuid4())
+            result = await self.a.post(
+                path + "/connect",
+                json={"method": "password", "password": "fixture", "operationId": operation},
+            )
+            self.assertEqual(result.status_code, 202, result.text)
+            self.assertNotIn(target, self.runtime.recovering)
+            await asyncio.gather(pending, return_exceptions=True)
+            self.assertTrue(pending.cancelled())
+            await self.wait_online(target)
+        self.assertNotEqual(self.runtime.active[target].manager.epoch, previous_epoch)
+        current = (await self.a.get(path + "/status")).json()
+        self.assertEqual((current["state"], current["operationId"]), ("online", operation))
+        self.assertGreater(current["lastVerifiedAt"], previous["lastVerifiedAt"])
+        self.assertEqual(len(self.wires), 2)
+
+    async def test_recent_confirmation_does_not_undo_manual_disconnect(self):
+        initialize_vault_key(self.runtime.registry, self.root)
+        body = self.body()
+        body["credential"]["remember"] = True
+        enrolled = await self.a.post("/api/v2/enroll-ssh", json=body)
+        self.assertEqual(enrolled.status_code, 201, enrolled.text)
+        target = enrolled.json()["targetId"]
+        disconnected = await self.a.post(f"/api/v2/targets/{target}/disconnect")
+        self.assertEqual(disconnected.json()["state"], "offline")
+        with patch("codex_rc.central.auth.verify_password", return_value=True):
+            confirmation = await self.a.post("/api/v2/auth/confirm", json={"password": "fixture"})
+        self.assertEqual(confirmation.status_code, 200)
+        owner = self.app.state.auth.identity(self.a.cookies.get(COOKIE))
+        self.assertGreater(owner.issued_at, self.ida.issued_at)
+        self.runtime.restore_after_login(owner, self.root, saved_restore=True)
+        self.assertNotIn(target, self.runtime.active)
+        self.assertEqual(len(self.wires), 1)
 
     async def test_verified_loss_does_not_restore_forgotten_or_revoked_credentials(self):
         initialize_vault_key(self.runtime.registry, self.root)

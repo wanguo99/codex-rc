@@ -670,7 +670,7 @@ class CentralRepository:
             )
             sql = f"""SELECT t.id,t.label,t.kind,t.status,t.config_revision AS configRevision,g.role,
                      (SELECT error_code FROM connection_attempts a WHERE a.target_id=t.id
-                      ORDER BY a.created_at DESC LIMIT 1) AS lastErrorCode,
+                      ORDER BY a.created_at DESC,a.rowid DESC LIMIT 1) AS lastErrorCode,
                      (SELECT MAX(verified_at) FROM connection_attempts a WHERE a.target_id=t.id) AS lastVerifiedAt,
                      EXISTS(SELECT 1 FROM approved_bindings b WHERE b.target_id=t.id AND b.user_id=g.user_id
                      AND b.workspace_id=t.workspace_id AND b.enabled=1 AND t.status!='disabled' AND g.role='owner'{claim}) AS manageable

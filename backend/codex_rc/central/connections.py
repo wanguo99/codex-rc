@@ -1,8 +1,7 @@
 """Owner-only operations on an immutable, separately approved SSH destination."""
 
 from fastapi import HTTPException, Request, Body
-from time import time
-from uuid import UUID, uuid4
+from uuid import UUID
 from ..schemas import AcceptedResponse
 from ..domain import Conflict
 from .runtime import TargetConnections, ConnectionLimit
@@ -183,27 +182,7 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
 
     @app.post("/api/v2/targets/{target_id}/disconnect", response_model=ConnectionStatus)
     async def disconnect(target_id: str, request: Request):
-        identity = require(request)
-        with repo.db() as db:
-            registry.owned_ssh(db, identity, target_id)
-        connections.status(identity, target_id)
-        # Persist the user's explicit choice before cancelling the transport.
-        # An older browser session must not silently undo it on refresh.
-        with repo.db(write=True) as db:
-            registry.require_active(db, identity)
-            registry.owned_ssh(db, identity, target_id)
-            latest = db.execute(
-                "SELECT error_code FROM connection_attempts WHERE target_id=? ORDER BY created_at DESC LIMIT 1",
-                (target_id,),
-            ).fetchone()
-            if not latest or latest["error_code"] != "manual_disconnect":
-                db.execute(
-                    "INSERT INTO connection_attempts(target_id,operation_id,created_at,error_code) VALUES (?,?,?,'manual_disconnect')",
-                    (target_id, str(uuid4()), time()),
-                )
-        await connections.stop(target_id)
-        repo.audit(identity, "target.disconnect", "success", target_id)
-        return connections.status(identity, target_id)
+        return await connections.disconnect(require(request), target_id)
 
     @app.patch("/api/v2/targets/{target_id}", response_model=TargetView)
     async def rename(target_id: str, body: RenameTarget, request: Request):
