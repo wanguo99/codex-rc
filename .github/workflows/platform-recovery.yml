@@ -2,7 +2,7 @@ name: Native recovery rehearsal
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'verify/platform-p4', 'verify/platform-p5', 'verify/platform-p6']
+    branches: [main, 'verify/platform-p4', 'verify/platform-p5']
     paths:
       - '.github/workflows/platform-recovery.yml'
       - 'backend/codex_rc/**'

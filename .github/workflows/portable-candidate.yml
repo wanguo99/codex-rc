@@ -2,7 +2,7 @@ name: Portable release candidate
 on:
   workflow_dispatch:
   push:
-    branches: ['verify/platform-p5', 'verify/platform-p6']
+    branches: ['verify/platform-p5']
     paths:
       - '.github/workflows/portable-candidate.yml'
       - 'backend/**'

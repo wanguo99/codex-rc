@@ -1,9 +1,11 @@
+import os
 import unittest
 from ipaddress import ip_address
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import asyncssh
 
+from codex_rc.central.config import SelfSSHConfig
 from codex_rc.central.ssh_connector import ApprovedSSHBinding, WINDOWS_DEFAULT_SOCKET
 from codex_rc.central.trusted_hosts import RemoteOnlySSHHosts, canonical_host_key
 
@@ -59,3 +61,17 @@ class WindowsRemotePolicyTests(unittest.TestCase):
         self.addresses.return_value = {"127.0.0.1"}
         self.host_key.side_effect = OSError("fixture")
         self.assertFalse(self.policy.allows(binding))
+
+    def test_linux_self_ssh_grant_cannot_enable_local_targets_on_windows(self):
+        configuration = {
+            "CODEX_RC_SELF_SSH_OWNER_USER_ID": "00000000-0000-4000-8000-000000000001",
+            "CODEX_RC_SELF_SSH_ENDPOINT": "127.0.0.1",
+            "CODEX_RC_SELF_SSH_SOCKET": "/fixture/app-server-control.sock",
+        }
+        with (
+            patch.dict(os.environ, configuration, clear=True),
+            patch("codex_rc.central.config.sys.platform", "win32"),
+            patch("codex_rc.central.config.Path", side_effect=AssertionError("unexpected path inspection")),
+            self.assertRaisesRegex(ValueError, "independently verified remote SSH targets"),
+        ):
+            SelfSSHConfig.from_env()

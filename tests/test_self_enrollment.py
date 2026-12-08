@@ -317,6 +317,45 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(len(self.wires), 2)
 
+    async def test_windows_targets_on_the_new_host_cannot_reuse_saved_credentials(self):
+        addresses = {"127.0.0.1"}
+        registry = self.runtime.registry
+        registry.remote_guard = RemoteOnlySSHHosts(
+            self.pins,
+            self.windows_pins,
+            local_addresses=lambda: frozenset(addresses),
+            local_public_key=lambda: None,
+        )
+        initialize_vault_key(registry, self.root)
+        body = self.body("192.0.2.40", user="fixture")
+        body["windowsUser"] = body.pop("linuxUser")
+        body["credential"]["remember"] = True
+        response = await self.a.post("/api/v2/enroll-windows-ssh", json=body)
+        self.assertEqual(response.status_code, 201, response.text)
+        target = response.json()["targetId"]
+        await self.wait_online(target)
+        initial = self.runtime.active[target].manager.epoch
+        await self.runtime.stop(target)
+
+        addresses.add(body["address"])
+        path = f"/api/v2/targets/{target}"
+        explicit = await self.a.post(
+            path + "/connect",
+            json=body["credential"] | {"operationId": str(uuid4())},
+        )
+        self.assertEqual(explicit.status_code, 409, explicit.text)
+        quick = await self.a.post(path + "/reconnect", json={"operationId": str(uuid4())})
+        self.assertEqual(quick.status_code, 409, quick.text)
+        self.runtime.restore_after_login(self.ida, self.root, saved_restore=True)
+        self.assertNotIn(target, self.runtime.active)
+        self.assertEqual(len(self.wires), 1)
+
+        addresses.remove(body["address"])
+        self.runtime.restore_after_login(self.ida, self.root, saved_restore=True)
+        await self.wait_online(target)
+        self.assertNotEqual(self.runtime.active[target].manager.epoch, initial)
+        self.assertEqual(len(self.wires), 2)
+
     async def test_remote_directory_is_preserved_and_reauthorized_at_creation(self):
         # The peers use documentation addresses and synthetic SSH host keys.
         # Exercise the same remote guard on both native CI hosts.

@@ -29,6 +29,7 @@ permissions:
 
 jobs:
   frontend:
+    if: github.ref != 'refs/heads/verify/platform-p6'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -181,3 +182,17 @@ jobs:
           assert linux["frontendSha256"] == windows["frontendSha256"]
           print(json.dumps([linux, windows], indent=2))
           PY
+
+  windows-policy:
+    if: github.ref == 'refs/heads/verify/platform-p6'
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - run: python -m pip install -r requirements.lock
+      - shell: pwsh
+        run: scripts/test-windows-native.ps1 -PolicyOnly

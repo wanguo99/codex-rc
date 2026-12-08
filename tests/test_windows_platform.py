@@ -6,10 +6,12 @@ import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 
 if sys.platform == "win32":
     import ntsecuritycon
+    import win32api
     import win32security
 
     from codex_rc.platform import windows
@@ -40,6 +42,22 @@ class WindowsPlatformTests(unittest.TestCase):
             self.assertEqual(stream.read(), b"synthetic state for tests")
         with self.assertRaises(ValueError):
             windows.private_file(self.root / "session-key:other")
+
+    def test_host_dispatch_requires_an_ordinary_windows_token(self):
+        windows.require_unprivileged()
+        account = win32api.GetComputerName() + "\\" + win32api.GetUserName()
+        sid, _, _ = win32security.LookupAccountName(None, account)
+        self.assertEqual(windows._service_sid(), win32security.ConvertSidToStringSid(sid))
+        with (
+            patch.object(win32security, "CheckTokenMembership", return_value=True),
+            self.assertRaisesRegex(ValueError, "ordinary Windows user token"),
+        ):
+            windows.require_unprivileged()
+        with (
+            patch.object(windows, "_service_sid", return_value="S-1-5-18"),
+            self.assertRaisesRegex(ValueError, "ordinary Windows user token"),
+        ):
+            windows.require_unprivileged()
 
     def test_broad_permissions_on_existing_file_are_rejected(self):
         file = self.root / "session-key"

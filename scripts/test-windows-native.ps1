@@ -3,7 +3,8 @@ param(
     [string]$Replacement,
     [string]$ReleaseManifest,
     [ValidateSet('source', 'destination')][string]$RecoveryPhase,
-    [string]$Transfer
+    [string]$Transfer,
+    [switch]$PolicyOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -90,11 +91,12 @@ exit /b %ERRORLEVEL%
 @echo off
 set "PYTHONPATH=%CD%\backend;%CD%\tests"
 "$python" -B -c "from codex_rc.platform import host; print('Account state location:', host.default_state_directory())"
-"$python" -W ignore -B -m unittest -q test_windows_platform test_windows_remote_policy test_portable test_self_enrollment.EnrollmentTests.test_remote_directory_is_preserved_and_reauthorized_at_creation
+"$python" -W ignore -B -m unittest -q test_windows_platform test_windows_remote_policy test_portable test_self_enrollment.EnrollmentTests.test_remote_directory_is_preserved_and_reauthorized_at_creation test_self_enrollment.EnrollmentTests.test_windows_targets_on_the_new_host_cannot_reuse_saved_credentials
 exit /b %ERRORLEVEL%
 "@ | Set-Content -LiteralPath $scriptPath -Encoding ASCII
 
     Wait-FixtureProcess (Start-FixtureProcess 'native-tests.cmd' $credential) 120000
+    if ($PolicyOnly) { exit 0 }
 
     if ($Executable) {
         @"
