@@ -330,3 +330,7 @@ systemd 用户单元放在新服务账号的 `~/.config/systemd/user/`，引向�
 7002 后端及静态前端均切换为 `55407f687644`。首次候选构建在局域网测试的合成 WebSocket 退出时遇到取消竞态，发布器在切换前停止。测试改为等待服务端完成断开，本地专项连跑 12 次通过，独立发布复验通过 258 项后端、完整 Chromium 工作台、19 项分域、账号标签页、主题和 5 个自动无障碍视图。
 
 配置、SQLite v21 私有备份和回退点 `state/release-checkpoints/pre-55407f687644` 已核对。回环、LAN、FRP 各通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝及 20 项静态资源检查。线上回环探测验证 `/api/deployment`、`/api/v1/state` 返回 404，`/api/v2/deployment` 返回 200。v2 会话偏好只读写置顶、已读及手动排序。SQLite 旧偏好字段在后续正常写入时清除。发布仅重启 RC，专属 FRPC 和共享 Codex Daemon 持续运行。
+
+## 62. 会话更多操作菜单（2026-12-08）
+
+7002 静态前端切换为 `dff21a4869df`，使用后端构建 `55407f687644`。独立发布环境通过完整 Chromium 工作台、19 项工作台分域、主题、账号标签页和 5 个自动无障碍视图。回环、LAN、FRP 各通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝及 20 项静态资源检查。静态回退检查点为 `state/static-release-checkpoints/pre-dff21a4869df`，上一静态构建为 `55407f687644`。RC、FRPC 和共享 Codex Daemon 持续运行。
