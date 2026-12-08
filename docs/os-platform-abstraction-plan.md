@@ -253,3 +253,9 @@ Linux 入口复用宿主模块的私有文件读写、目录锁、默认目录�
 最初候选 `c32552d` 在 `platform/p1` 通过 262 项 Linux 后端测试。同账号 SSH 故障恢复后，合入 `main` 的候选通过 263 项 Linux 后端测试、21 项 Chromium 工作台分域、前端类型检查与生产构建、v2 API 兼容性、Ruff 和差异检查。回归覆盖已保存凭据快捷重连、启动与备份配置兼容、目录别名互斥和端口冲突。
 
 7002 的独立发布通过 263 项后端测试及生产入口复验，后端和静态前端为 `1120ada22716`。P1 上线完成，继续 P2 的 Windows 前台宿主。[部署记录与回退点](usr-local-deployment-handoff.md#76-p1-linux-宿主接口2026-12-08)
+
+### 7.4 P2 前台宿主开发与验收
+
+P2 候选保留在 `verify/platform-p2`，7002 使用已验收的 Linux P1 后端。Linux 单文件候选 `ab4c604ee83f` 在隔离普通账号目录完成交互式首启、受信 HTTPS、包内前端资源、匿名拒绝、首次强制改密和同一状态目录重启。
+
+Windows Server 2025 的候选 `4948089895cb` 通过普通用户的 NTFS、SQLite 事务文件、实例锁、监听、首启中断恢复和两个普通账号的文件隔离检查。`baf6a849d13a` 的完整 Windows 包已构建并装载命令行，独立 HTTPS 就绪验收仍未通过。Windows 11 原生双击首启和授权远端夹具仍待验收。[Windows 私有状态验收](https://github.com/wanguo99/codex-rc/actions/runs/48082236575) · [Windows 完整包验收](https://github.com/wanguo99/codex-rc/actions/runs/48082503124)
