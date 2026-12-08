@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError, IdentityConfirmationCancelled, opaqueId, request } from './api'
 import type { components } from './generated-central-api'
+import { readSshKeyFile } from './sshKeyFile'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const emit = defineEmits<{ changed: []; fail: [error: unknown] }>()
 const open = ref(false),
@@ -30,21 +31,12 @@ function clearSecrets() {
 }
 async function readKey(event: Event) {
   const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-  if (file.size > 16384) {
-    notice.value = '私钥文件超过 16 KB。'
-    input.value = ''
-    return
-  }
+  const current = () => active && open.value && method.value === 'private_key' && input.isConnected
   try {
-    const content = await file.text()
-    if (active && open.value && method.value === 'private_key' && input.isConnected)
-      privateKey.value = content
-  } catch {
-    if (active) notice.value = '无法读取私钥文件。'
-  } finally {
-    input.value = ''
+    const content = await readSshKeyFile(input)
+    if (content !== undefined && current()) privateKey.value = content
+  } catch (e) {
+    if (current()) notice.value = (e as Error).message
   }
 }
 function usePending(item: Schema<'EnvironmentRequestView'>) {

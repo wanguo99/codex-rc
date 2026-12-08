@@ -100,6 +100,95 @@ test('connections: manager summary, search, state filters and narrow layout stay
   })
 })
 
+test('connections: status remains usable when credential reads fail', async () => {
+  await loggedIn(async ({ page, controls }) => {
+    let statusReads = 0
+    let credentialReads = 0
+    let state = 'online'
+    await page.route('**/api/v2/targets/east/status', (route) => {
+      statusReads++
+      return route.fulfill({
+        json: {
+          targetId: 'east',
+          state,
+          binding: { linuxUser: 'fixture-user', address: '192.0.2.42', port: 22, hostFingerprint: 'fixture' },
+        },
+      })
+    })
+    await page.route('**/api/v2/targets/east/credentials', (route) => {
+      credentialReads++
+      return route.fulfill({ status: 409, json: { detail: '凭据夹具暂不可用' } })
+    })
+    await page.clock.install()
+    await page.getByRole('button', { name: '连接管理', exact: true }).click()
+    const card = page.locator('.environment-card').filter({ hasText: 'east' })
+    await card.getByRole('button', { name: '管理连接', exact: true }).click()
+    await card.getByText('凭据夹具暂不可用', { exact: false }).waitFor({ timeout: 4000 })
+    await card.locator('.connection-detail-state[data-state="online"]').waitFor({ timeout: 3000 })
+    assert.equal(statusReads, 1)
+    assert.equal(credentialReads, 1)
+    const nextStatus = () =>
+      page.waitForResponse((response) => response.url().endsWith('/targets/east/status'))
+    const unchanged = nextStatus()
+    await page.clock.runFor(10001)
+    await unchanged
+    assert.equal(credentialReads, 1)
+
+    state = 'offline'
+    controls.setTargetConnection('east', state)
+    const credentials = page.waitForResponse((response) =>
+      response.url().endsWith('/targets/east/credentials'),
+    )
+    await page.clock.runFor(10001)
+    await card.locator('.connection-detail-state[data-state="offline"]').waitFor()
+    await credentials
+    await card.getByRole('button', { name: '收起', exact: true }).click()
+    const before = { statusReads, credentialReads }
+    await page.clock.runFor(20000)
+    assert.deepEqual({ statusReads, credentialReads }, before)
+  })
+})
+
+test('connections: reopening ignores the previous credential read', async () => {
+  await loggedIn(async ({ page, controls }) => {
+    controls.setTargetConnection('east', 'offline')
+    await page.route('**/api/v2/targets/east/status', (route) =>
+      route.fulfill({
+        json: {
+          targetId: 'east',
+          state: 'offline',
+          binding: { linuxUser: 'fixture-user', address: '192.0.2.42', port: 22, hostFingerprint: 'fixture' },
+        },
+      }),
+    )
+    let outstanding
+    let reads = 0
+    await page.route('**/api/v2/targets/east/credentials', (route) => {
+      if (++reads === 1) {
+        outstanding = route
+        return
+      }
+      return route.fulfill({ json: { active: null, candidate: null, canRememberPassword: false } })
+    })
+    await page.getByRole('button', { name: '连接管理', exact: true }).click()
+    const card = page.locator('.environment-card').filter({ hasText: 'east' })
+    const first = page.waitForRequest((request) => request.url().endsWith('/targets/east/credentials'))
+    await card.getByRole('button', { name: '管理连接', exact: true }).click()
+    await first
+    await card.locator('.connection-detail-state[data-state="offline"]').waitFor()
+    const aborted = page.waitForEvent('requestfailed', {
+      predicate: (request) => request.url().endsWith('/targets/east/credentials'),
+    })
+    await card.getByRole('button', { name: '收起', exact: true }).click()
+    await aborted
+    await outstanding?.abort().catch(() => {})
+    await card.getByRole('button', { name: '管理连接', exact: true }).click()
+    await card.getByText('服务未初始化加密凭据库，密码不会保存。').waitFor()
+    assert.equal(await card.getByLabel('SSH 认证方式').inputValue(), 'password')
+    assert.equal(reads, 2)
+  })
+})
+
 test('appearance: browser chrome follows actual light, dark and system theme changes', async () => {
   await loggedIn(async ({ page, sessionRow, commandWrites }) => {
     async function assertEdges(theme, top, bottom) {

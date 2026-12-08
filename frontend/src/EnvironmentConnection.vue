@@ -1,15 +1,23 @@
 <script setup lang="ts">
-import { ref, onBeforeUnmount } from 'vue'
+import { ref, onBeforeUnmount, watch } from 'vue'
 import { ApiError, IdentityConfirmationCancelled, request, opaqueId } from './api'
 import type { components } from './generated-central-api'
+import { readSshKeyFile } from './sshKeyFile'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const props = defineProps<{ target: Schema<'TargetView'> }>()
-const emit = defineEmits<{ changed: []; fail: [error: unknown] }>()
+const emit = defineEmits<{
+  changed: []
+  status: [value: Schema<'ConnectionStatus'>]
+  fail: [error: unknown]
+}>()
 const open = ref(false),
   busy = ref(false),
   error = ref(''),
   readError = ref(''),
+  credentialError = ref(''),
   password = ref('')
+const credentialsLoaded = ref(false)
+let methodChosen = false
 const method = ref<'password' | 'dedicated' | 'private_key' | 'saved_password'>('password')
 const savedPassword = ref<Schema<'SavedPasswordView'> | null>(null)
 const canRememberPassword = ref(false)
@@ -19,20 +27,19 @@ const privateKey = ref(''),
 function clearSecrets() {
   password.value = privateKey.value = passphrase.value = ''
 }
+function chooseMethod() {
+  methodChosen = true
+  clearSecrets()
+}
 async function readKey(event: Event) {
   const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
+  const v = version
+  const current = () => v === version && open.value && method.value === 'private_key' && input.isConnected
   try {
-    if (file.size > 16384) error.value = '私钥文件超过 16 KB。'
-    else {
-      const content = await file.text()
-      if (open.value && method.value === 'private_key' && input.isConnected) privateKey.value = content
-    }
-  } catch {
-    error.value = '无法读取私钥文件。'
-  } finally {
-    input.value = ''
+    const content = await readSshKeyFile(input)
+    if (content !== undefined && current()) privateKey.value = content
+  } catch (e) {
+    if (current()) error.value = (e as Error).message
   }
 }
 const status = ref<Schema<'ConnectionStatus'> | null>(null),
@@ -40,7 +47,7 @@ const status = ref<Schema<'ConnectionStatus'> | null>(null),
 const candidate = ref<Schema<'CandidateView'> | null>(null)
 const newLabel = ref<string | null>(null),
   publicInput = ref<string | null>(null)
-const root = '/api/v2/targets/' + encodeURIComponent(props.target.id)
+const root = () => '/api/v2/targets/' + encodeURIComponent(props.target.id)
 const errors: Record<string, string> = {
   ssh_host_identity: 'SSH 主机指纹不匹配，请联系部署者复核。',
   ssh_authentication: 'SSH 认证失败，请核对目标账号的密码或已授权公钥。',
@@ -64,91 +71,133 @@ const errors: Record<string, string> = {
 }
 let version = 0
 let timer: ReturnType<typeof setTimeout> | undefined
-function failure(e: unknown, reading = false) {
+let statusRead: AbortController | undefined
+let credentialRead: AbortController | undefined
+let credentialReadAt = -Infinity
+function failure(e: unknown, notice = error) {
   if (e instanceof IdentityConfirmationCancelled) return
   if (e instanceof ApiError && (e.status === 401 || e.status === 404)) emit('fail', e)
-  const notice = reading ? readError : error
   notice.value = e instanceof Error ? e.message : '读取运行环境失败。'
 }
-function close() {
+function cancelReads() {
   version++
-  open.value = false
   clearTimeout(timer)
+  statusRead?.abort()
+  credentialRead?.abort()
+  statusRead = credentialRead = undefined
+}
+function close() {
+  cancelReads()
+  open.value = false
   clearSecrets()
   error.value = ''
   readError.value = ''
+  credentialError.value = ''
+  credentialsLoaded.value = false
+  credentialReadAt = -Infinity
   status.value = null
   key.value = null
   newLabel.value = null
   publicInput.value = null
   candidate.value = null
   method.value = 'password'
+  methodChosen = false
   savedPassword.value = null
   rememberPassword.value = false
   canRememberPassword.value = false
   busy.value = false
 }
 onBeforeUnmount(close)
+watch(() => props.target.id, close, { flush: 'sync' })
+
+function publishStatus(value: Schema<'ConnectionStatus'>) {
+  if (value.targetId !== props.target.id) throw new Error('运行环境已变化，请刷新。')
+  const previous = status.value
+  status.value = value
+  readError.value = ''
+  if (
+    value.state !== (previous?.state ?? props.target.connectionState) ||
+    value.lastVerifiedAt !== (previous?.lastVerifiedAt ?? props.target.lastVerifiedAt)
+  )
+    emit('status', value)
+  return (
+    !!previous &&
+    value.state !== 'connecting' &&
+    (value.state !== previous.state || value.operationId !== previous.operationId)
+  )
+}
 function schedule(v: number) {
   clearTimeout(timer)
   if (v !== version || !open.value) return
-  timer = setTimeout(
-    async () => {
-      try {
-        const value = await request<Schema<'ConnectionStatus'>>(root + '/status')
-        if (v !== version) return
-        if (status.value?.state !== 'connecting' || value.state !== 'connecting') await refreshKeys(v)
-        if (v !== version) return
-        const changed = status.value?.state !== value.state
-        status.value = value
-        if (changed) emit('changed')
-        readError.value = ''
-      } catch (e) {
-        if (v === version) failure(e, true)
-      }
-      schedule(v)
-    },
-    status.value?.state === 'connecting' ? 750 : 10000,
-  )
+  timer = setTimeout(() => void refreshStatus(v), status.value?.state === 'connecting' ? 750 : 10000)
 }
-async function refreshKeys(v: number) {
-  const state = await request<Schema<'CredentialState'>>(root + '/credentials')
-  if (v === version) {
+async function refreshStatus(v: number) {
+  if (v !== version || !open.value) return
+  const controller = (statusRead = new AbortController())
+  try {
+    const value = await request<Schema<'ConnectionStatus'>>(
+      root() + '/status',
+      undefined,
+      'GET',
+      AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+    )
+    if (v !== version) return
+    const changed = publishStatus(value)
+    if (changed || Date.now() - credentialReadAt >= 30000) void refreshKeys(v, changed)
+  } catch (e) {
+    if (v === version) failure(e, readError)
+  } finally {
+    if (v === version) {
+      statusRead = undefined
+      schedule(v)
+    }
+  }
+}
+async function refreshKeys(v: number, force = false) {
+  if (v !== version || !open.value || (credentialRead && !force)) return
+  credentialRead?.abort()
+  const controller = (credentialRead = new AbortController())
+  credentialReadAt = Date.now()
+  try {
+    const state = await request<Schema<'CredentialState'>>(
+      root() + '/credentials',
+      undefined,
+      'GET',
+      AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+    )
+    if (v !== version || controller.signal.aborted) return
     key.value = state.active
     candidate.value = state.candidate
     savedPassword.value = state.savedPassword ?? null
     canRememberPassword.value = state.canRememberPassword ?? false
+    if (!credentialsLoaded.value && !methodChosen && !password.value) {
+      if (savedPassword.value && canRememberPassword.value) method.value = 'saved_password'
+      else if (state.active?.hasPrivateKey) method.value = 'dedicated'
+    }
+    if (method.value === 'saved_password' && (!savedPassword.value || !canRememberPassword.value))
+      method.value = 'password'
+    credentialsLoaded.value = true
+    credentialError.value = ''
+  } catch (e) {
+    if (v === version && !controller.signal.aborted) failure(e, credentialError)
+  } finally {
+    if (credentialRead === controller) credentialRead = undefined
   }
 }
-async function show() {
+function show() {
   if (open.value) {
     close()
     return
   }
   open.value = true
   const v = ++version
-  try {
-    const [value, credential] = await Promise.all([
-      request<Schema<'ConnectionStatus'>>(root + '/status'),
-      request<Schema<'CredentialState'>>(root + '/credentials'),
-    ])
-    if (v !== version) return
-    status.value = value
-    candidate.value = credential.candidate
-    key.value = credential.active
-    savedPassword.value = credential.savedPassword ?? null
-    canRememberPassword.value = credential.canRememberPassword ?? false
-    if (savedPassword.value && canRememberPassword.value) method.value = 'saved_password'
-    else if (credential.active?.hasPrivateKey) method.value = 'dedicated'
-  } catch (e) {
-    if (v === version) failure(e, true)
-  }
-  schedule(v)
+  void refreshKeys(v)
+  void refreshStatus(v)
 }
-async function operate(work: () => Promise<void>) {
+async function operate(work: () => Promise<void>, refreshCredentials = false) {
   if (busy.value) return
-  const v = ++version
-  clearTimeout(timer)
+  cancelReads()
+  const v = version
   error.value = ''
   busy.value = true
   try {
@@ -159,6 +208,7 @@ async function operate(work: () => Promise<void>) {
     if (v === version) {
       busy.value = false
       schedule(v)
+      if (refreshCredentials || !credentialsLoaded.value) void refreshKeys(v)
     }
   }
 }
@@ -184,21 +234,20 @@ function connect() {
   clearSecrets()
   return operate(async () => {
     const v = version
-    const value = await request<Schema<'ConnectionStatus'>>(root + '/connect', body)
+    const value = await request<Schema<'ConnectionStatus'>>(root() + '/connect', body)
     if (v === version) {
-      status.value = value
-      emit('changed')
+      publishStatus(value)
+      if (value.state !== 'connecting') void refreshKeys(v)
     }
   })
 }
 function disconnect() {
   return operate(async () => {
     const v = version
-    const value = await request<Schema<'ConnectionStatus'>>(root + '/disconnect', {})
+    const value = await request<Schema<'ConnectionStatus'>>(root() + '/disconnect', {})
     if (v === version) {
       if (savedPassword.value && canRememberPassword.value) method.value = 'saved_password'
-      status.value = value
-      emit('changed')
+      publishStatus(value)
     }
   })
 }
@@ -207,62 +256,62 @@ function forgetPassword() {
   if (!revision || !window.confirm('删除此环境已加密保存的 SSH 密码？当前连接不受影响。')) return
   return operate(async () => {
     const v = version
-    await request(root + '/saved-password?revision=' + encodeURIComponent(revision), undefined, 'DELETE')
+    await request(root() + '/saved-password?revision=' + encodeURIComponent(revision), undefined, 'DELETE')
     if (v === version) {
       savedPassword.value = null
       if (method.value === 'saved_password') method.value = 'password'
     }
-  })
+  }, true)
 }
 function generate(register = false) {
   return operate(async () => {
     const v = version
     const value = await request<Schema<'CredentialView'>>(
-      root + '/credentials',
+      root() + '/credentials',
       register ? { method: 'public_only', publicKey: publicInput.value } : {},
     )
     if (v === version) {
       key.value = value
       publicInput.value = null
     }
-  })
+  }, true)
 }
 function prepare() {
   return operate(async () => {
     const v = version
-    const value = await request<Schema<'CandidateView'>>(root + '/credentials/rotate', {
+    const value = await request<Schema<'CandidateView'>>(root() + '/credentials/rotate', {
       expectedRevision: key.value?.revision,
     })
     if (v === version) candidate.value = value
-  })
+  }, true)
 }
 function verifyCandidate() {
   return operate(async () => {
     const v = version
-    const value = await request<Schema<'ConnectionStatus'>>(root + '/connect', {
+    const value = await request<Schema<'ConnectionStatus'>>(root() + '/connect', {
       method: 'candidate',
       candidateId: candidate.value?.id,
       revision: candidate.value?.revision,
       operationId: opaqueId(),
     })
     if (v === version) {
-      status.value = value
-      if (value.state === 'online') await refreshKeys(v)
+      publishStatus(value)
+      if (value.state !== 'connecting') void refreshKeys(v)
     }
   })
 }
 function discard() {
   return operate(async () => {
     const v = version
-    await request(root + '/credentials/candidates/' + candidate.value?.id, undefined, 'DELETE')
+    await request(root() + '/credentials/candidates/' + candidate.value?.id, undefined, 'DELETE')
     if (v === version) candidate.value = null
-  })
+  }, true)
 }
 function rename() {
   const expectedRevision = props.target.configRevision
   return operate(async () => {
     const v = version
-    await request(root, { label: newLabel.value, expectedRevision }, 'PATCH')
+    await request(root(), { label: newLabel.value, expectedRevision }, 'PATCH')
     if (v === version) {
       newLabel.value = null
       emit('changed')
@@ -272,8 +321,12 @@ function rename() {
 function remove() {
   if (!window.confirm('从工作台移除“' + props.target.label + '”及其中心凭证？')) return
   return operate(async () => {
-    await request(root, undefined, 'DELETE')
-    emit('changed')
+    const v = version
+    await request(root(), undefined, 'DELETE')
+    if (v === version) {
+      close()
+      emit('changed')
+    }
   })
 }
 </script>
@@ -298,6 +351,7 @@ function remove() {
   <section v-if="open" class="environment-controls" :aria-label="target.label + ' SSH 连接'">
     <p v-if="!status && !readError && !error" class="muted small" role="status">正在读取连接信息…</p>
     <p v-if="readError" class="muted" role="status">{{ readError }}</p>
+    <p v-if="credentialError" class="muted" role="status">SSH 凭据状态暂不可用。{{ credentialError }}</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <template v-if="status">
       <div class="connection-detail-head">
@@ -353,7 +407,7 @@ function remove() {
         <h4>SSH 身份验证</h4>
         <p class="muted small">使用目标设备的 SSH 凭据。Web 账号确认需要单独验证。</p>
         <label
-          >SSH 认证方式<select v-model="method" @change="clearSecrets()">
+          >SSH 认证方式<select v-model="method" @change="chooseMethod">
             <option v-if="savedPassword && canRememberPassword" value="saved_password">
               已保存的 SSH 密码
             </option>
@@ -412,7 +466,7 @@ function remove() {
         <label v-if="method === 'password' && canRememberPassword" class="remember-ssh"
           ><input type="checkbox" v-model="rememberPassword" />记住 SSH 密码（加密保存）</label
         >
-        <p v-if="method === 'password' && !canRememberPassword" class="muted small">
+        <p v-if="method === 'password' && credentialsLoaded && !canRememberPassword" class="muted small">
           服务未初始化加密凭据库，密码不会保存。
         </p>
         <button

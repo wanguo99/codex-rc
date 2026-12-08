@@ -430,6 +430,14 @@ function environmentChanged() {
   void refresh()
   emit('changed')
 }
+function environmentStatus(value: Schema<'ConnectionStatus'>) {
+  targets.value = targets.value.map((target) =>
+    target.id === value.targetId
+      ? { ...target, connectionState: value.state, lastVerifiedAt: value.lastVerifiedAt }
+      : target,
+  )
+  environmentChanged()
+}
 function environmentFailure(value: unknown) {
   if (value instanceof ApiError && value.status === 404) environmentChanged()
   else failure(value)
@@ -509,6 +517,7 @@ onBeforeUnmount(() => {
         :locked="locked"
         @refresh="refresh"
         @changed="environmentChanged"
+        @status="environmentStatus"
         @fail="environmentFailure"
         @view="emit('view', $event)"
       />

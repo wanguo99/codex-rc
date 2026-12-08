@@ -7,7 +7,13 @@ import type { components } from '../generated-central-api'
 type Target = components['schemas']['TargetView']
 type View = 'all' | 'online' | 'pending' | 'failed'
 const props = defineProps<{ targets: Target[]; loading: boolean; locked: boolean }>()
-const emit = defineEmits<{ refresh: []; changed: []; fail: [error: unknown]; view: [target: string] }>()
+const emit = defineEmits<{
+  refresh: []
+  changed: []
+  status: [value: components['schemas']['ConnectionStatus']]
+  fail: [error: unknown]
+  view: [target: string]
+}>()
 const view = ref<View>('all')
 const query = ref('')
 const stateOf = (target: Target) =>
@@ -132,6 +138,7 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
           v-if="target.manageable && target.status !== 'disabled'"
           :target="target"
           @changed="emit('changed')"
+          @status="emit('status', $event)"
           @fail="emit('fail', $event)"
         >
           <template #actions>
