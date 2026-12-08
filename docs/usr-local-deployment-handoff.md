@@ -276,3 +276,7 @@ systemd 用户单元放在新服务账号的 `~/.config/systemd/user/`，引向�
 ## 48. R3b 连接阶段与恢复（2026-12-08）
 
 7002 后端及静态前端构建为 `fbf55e67a461`。独立发布环境 254 项后端、18 项工作台分域、完整 Chromium 工作台和自动无障碍等发布门槛通过。配置、在途操作、v21 私有备份和 `state/release-checkpoints/pre-fbf55e67a461` 已核对。回环、LAN、FRP 三入口 HTTPS 就绪、匿名 HTTP/WSS 与各 20 项静态资源通过；保留 76 项当前及 709 项历史指纹。仅切换 RC 进程，专属 FRPC 和共享 Codex Daemon 继续运行。10:04 发布后只读复核收到本机 OpenSSH 协议问候，验收未使用真实 SSH 凭据。下一接手点为 R4。
+
+## 49. R4 工作台连接与待交互失效（2026-12-08）
+
+静态前端 `ef3d057d9cf7` 上线 7002，后端沿用 `fbf55e67a461`。发布器独立复跑 18 项工作台分域、完整 Chromium 工作台及 5 个自动无障碍视图。回环、LAN、FRP 三入口 HTTPS 就绪、匿名 HTTP/WSS 拒绝和各 20 项静态资源通过。保留 76 项当前及 719 项历史指纹（76,551,901 字节），静态回退检查点为 `state/static-release-checkpoints/pre-ef3d057d9cf7`，上一静态构建为 `fbf55e67a461`。本次切换保留运行中的 RC、专属 FRPC 和共享 Codex Daemon，业务验证使用合成夹具。下一接手点为 R5a。
