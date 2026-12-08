@@ -1,8 +1,10 @@
 """Operating-system services used by the RC host."""
 
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 if sys.platform == "win32":
@@ -24,4 +26,15 @@ def write_new_private_file(path: Path, value: bytes) -> None:
         stage.unlink(missing_ok=True)
 
 
-__all__ = ["host", "write_new_private_file"]
+@contextmanager
+def temporary_state_directory(prefix: str):
+    # A Windows service token can inherit TEMP from the account that launched
+    # it. Use that token's own Local AppData for private verification state.
+    parent = host.default_state_directory().parents[1] if sys.platform == "win32" else None
+    with TemporaryDirectory(prefix=prefix, dir=parent) as temporary:
+        state = Path(temporary) / "state"
+        host.ensure_private_directory(state)
+        yield state
+
+
+__all__ = ["host", "temporary_state_directory", "write_new_private_file"]

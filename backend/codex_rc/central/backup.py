@@ -7,7 +7,6 @@ import json
 import os
 import shutil
 import sqlite3
-import tempfile
 from base64 import b64decode, b64encode
 from contextlib import closing
 from pathlib import Path
@@ -17,7 +16,7 @@ from uuid import uuid4
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from ..platform import host, write_new_private_file
+from ..platform import host, temporary_state_directory, write_new_private_file
 from .config import central_directory, private_file, read_key, validate_private_dir
 from .registry import TargetRegistry
 from .repository import APPLICATION_ID, BASE_SCHEMA_VERSION, SCHEMA_VERSION, CentralRepository
@@ -172,9 +171,7 @@ def verify_backup(directory: Path, recovery_key: Path | None = None) -> int:
     """Rehearse restoring into a fresh private directory, never live state."""
     recovery_key = recovery_key or central_directory() / "backup-key"
     original_version, keys = _unpack(directory, recovery_key)
-    with tempfile.TemporaryDirectory(prefix="codex-rc-restore-check-") as scratch:
-        state = Path(scratch) / "state"
-        host.ensure_private_directory(state)
+    with temporary_state_directory("codex-rc-restore-check-") as state:
         _restore_private(directory, state, keys)
     return original_version
 
