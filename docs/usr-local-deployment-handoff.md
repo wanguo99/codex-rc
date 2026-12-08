@@ -334,3 +334,7 @@ systemd 用户单元放在新服务账号的 `~/.config/systemd/user/`，引向�
 ## 62. 会话更多操作菜单（2026-12-08）
 
 7002 静态前端切换为 `dff21a4869df`，使用后端构建 `55407f687644`。独立发布环境通过完整 Chromium 工作台、19 项工作台分域、主题、账号标签页和 5 个自动无障碍视图。回环、LAN、FRP 各通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝及 20 项静态资源检查。静态回退检查点为 `state/static-release-checkpoints/pre-dff21a4869df`，上一静态构建为 `55407f687644`。RC、FRPC 和共享 Codex Daemon 持续运行。
+
+## 63. 侧栏界面模式名称（2026-12-08）
+
+7002 静态前端切换为 `4ec4be92883f`，使用后端构建 `55407f687644`。三种浏览器通过主题切换及侧栏名称专项。发布器独立复跑 Chromium 完整工作台和 19 项分域，回环、LAN、FRP 均通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝和静态资源检查。静态回退检查点为 `state/static-release-checkpoints/pre-4ec4be92883f`，上一静态构建为 `dff21a4869df`。
