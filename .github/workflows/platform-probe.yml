@@ -15,6 +15,7 @@ on:
       - 'requirements-package-probe.txt'
       - 'scripts/*platform*probe.py'
       - 'scripts/platform-central-entry.py'
+      - 'scripts/test-windows-native.ps1'
       - 'scripts/fixture_tls.py'
       - 'tests/test_windows_*.py'
       - 'tests/test_portable.py'
@@ -62,17 +63,7 @@ jobs:
       - if: runner.os == 'Windows'
         name: Test private NTFS state and listeners
         shell: pwsh
-        run: |
-          $env:PYTHONPATH = "backend"
-          $PSNativeCommandUseErrorActionPreference = $false
-          $result = python -m unittest discover -s tests -p 'test_windows_*.py' -v 2>&1
-          $code = $LASTEXITCODE
-          $result | Write-Output
-          if ($code -ne 0) {
-            $summary = ($result -join "`n").Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
-            Write-Output "::error::$summary"
-          }
-          exit $code
+        run: scripts/test-windows-native.ps1
       - run: python scripts/build-platform-probe.py "${{ runner.temp }}/platform-probe"
       - if: runner.os == 'Linux'
         name: Verify noexec extraction behavior

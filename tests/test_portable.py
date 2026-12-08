@@ -1,6 +1,7 @@
 import io
 import os
 import socket
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -15,7 +16,8 @@ from codex_rc.platform import host
 
 class PortableStartupTests(unittest.TestCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory(prefix="codex-rc-portable-")
+        local = host.default_state_directory().parent.parent if sys.platform == "win32" else None
+        temp = tempfile.TemporaryDirectory(prefix="codex-rc-portable-", dir=local)
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name) / "state"
         env = {key: value for key, value in os.environ.items() if not key.startswith("CODEX_RC_")}
