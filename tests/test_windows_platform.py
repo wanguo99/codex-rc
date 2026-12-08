@@ -18,7 +18,8 @@ if sys.platform == "win32":
 @unittest.skipUnless(sys.platform == "win32", "Requires Windows on local NTFS")
 class WindowsPlatformTests(unittest.TestCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory(prefix="codex-rc-platform-中文 ")
+        local_app_data = windows.default_state_directory().parent.parent
+        temp = tempfile.TemporaryDirectory(prefix="codex-rc-platform-中文 ", dir=local_app_data)
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name) / "private" / "central"
         windows.ensure_private_directory(self.root, parents=True)
@@ -90,12 +91,18 @@ class WindowsPlatformTests(unittest.TestCase):
             pass
 
     def test_listener_exclusive_and_partial_failure_releases_open_sockets(self):
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as blocker:
-            blocker.bind(("127.0.0.1", 0))
-            blocker.listen()
-            port = blocker.getsockname()[1]
-            with self.assertRaisesRegex(OSError, "Cannot listen on 127.0.0.1"):
-                with windows.bind_listeners(("127.0.0.2", "127.0.0.1"), port, 5):
-                    self.fail("An occupied address was bound")
-            with windows.bind_listeners(("127.0.0.2",), port, 5) as opened:
-                self.assertEqual(opened[0].getsockname(), ("127.0.0.2", port))
+        host = "127.0.0.1"
+        with windows.bind_listeners((host,), 0, 5) as opened:
+            port = opened[0].getsockname()[1]
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as contender:
+                contender.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                with self.assertRaises(OSError):
+                    contender.bind((host, port))
+        with self.assertRaisesRegex(OSError, "Cannot listen on 127.0.0.1"):
+            with windows.bind_listeners((host, host), port, 5):
+                self.fail("An occupied address was bound")
+        with windows.bind_listeners((host,), port, 5) as reopened:
+            self.assertEqual(reopened[0].getsockname(), (host, port))
+
+    def test_local_addresses_contains_ipv4_loopback(self):
+        self.assertIn("127.0.0.1", windows.local_addresses())

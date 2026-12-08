@@ -1,9 +1,12 @@
 """Windows host operations for local NTFS state and exclusive listeners."""
 
+import ctypes
+import ipaddress
 import msvcrt
 import os
 import socket
 from contextlib import ExitStack, closing, contextmanager
+from ctypes import wintypes
 from pathlib import Path
 
 import ntsecuritycon
@@ -29,6 +32,74 @@ _REPLACE_RIGHTS = (
     | win32con.WRITE_OWNER
     | win32con.GENERIC_ALL
 )
+_WRITE_RIGHTS = ntsecuritycon.FILE_WRITE_DATA | ntsecuritycon.FILE_APPEND_DATA | win32con.GENERIC_WRITE
+
+
+class _SocketAddress(ctypes.Structure):
+    _fields_ = [("address", ctypes.c_void_p), ("size", ctypes.c_int)]
+
+
+class _UnicastAddress(ctypes.Structure):
+    pass
+
+
+_UnicastAddress._fields_ = [
+    ("alignment", ctypes.c_uint64),
+    ("next", ctypes.POINTER(_UnicastAddress)),
+    ("socket_address", _SocketAddress),
+]
+
+
+class _AdapterAddress(ctypes.Structure):
+    pass
+
+
+_AdapterAddress._fields_ = [
+    ("alignment", ctypes.c_uint64),
+    ("next", ctypes.POINTER(_AdapterAddress)),
+    ("name", ctypes.c_char_p),
+    ("unicast", ctypes.POINTER(_UnicastAddress)),
+]
+
+
+def local_addresses() -> frozenset[str]:
+    """Read all IPv4 and IPv6 unicast addresses directly from Windows."""
+    get_adapters = ctypes.WinDLL("iphlpapi").GetAdaptersAddresses
+    get_adapters.argtypes = (
+        wintypes.ULONG,
+        wintypes.ULONG,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.POINTER(wintypes.ULONG),
+    )
+    get_adapters.restype = wintypes.ULONG
+    size = wintypes.ULONG(15 * 1024)
+    for _ in range(3):
+        buffer = ctypes.create_string_buffer(size.value)
+        # Skip anycast, multicast and DNS. Leave unicast and all active address families enabled.
+        status = get_adapters(socket.AF_UNSPEC, 0x0E, None, buffer, ctypes.byref(size))
+        if status != winerror.ERROR_BUFFER_OVERFLOW:
+            break
+    if status:
+        raise OSError(f"Cannot verify the Windows host network addresses ({status}).")
+    addresses = set()
+    adapter = ctypes.cast(buffer, ctypes.POINTER(_AdapterAddress))
+    while adapter:
+        entry = adapter.contents.unicast
+        while entry:
+            value = entry.contents.socket_address
+            raw = ctypes.string_at(value.address, value.size)
+            family = int.from_bytes(raw[:2], "little")
+            if family == socket.AF_INET and len(raw) >= 8:
+                addresses.add(str(ipaddress.IPv4Address(raw[4:8])))
+            elif family == socket.AF_INET6 and len(raw) >= 24:
+                ip = ipaddress.IPv6Address(raw[8:24])
+                addresses.add(str(ip.ipv4_mapped or ip))
+            entry = entry.contents.next
+        adapter = adapter.contents.next
+    if not addresses:
+        raise ValueError("The Windows host returned no verified network addresses.")
+    return frozenset(addresses)
 
 
 def default_state_directory() -> Path:
@@ -106,24 +177,40 @@ def _validate_handle(handle, user: str, *, directory: bool, private: bool):
             continue
         if kind == win32security.ACCESS_ALLOWED_ACE_TYPE:
             _, mask, sid = ace
-            if win32security.ConvertSidToStringSid(sid) in trusted or (
-                not private and not mask & _REPLACE_RIGHTS
-            ):
+            unsafe = _REPLACE_RIGHTS if directory else _REPLACE_RIGHTS | _WRITE_RIGHTS
+            if win32security.ConvertSidToStringSid(sid) in trusted or (not private and not mask & unsafe):
                 continue
         raise ValueError("Central state permissions allow access or replacement by another user.")
     return info[4], info[8], info[9]
 
 
+def local_ssh_public_key() -> str | None:
+    data = shell.SHGetKnownFolderPath(shellcon.FOLDERID_ProgramData)
+    path, user = _local_path(Path(data) / "ssh" / "ssh_host_ed25519_key.pub"), _service_sid()
+    try:
+        with _parent_handles(path, user), _open_handle(path, win32con.GENERIC_READ) as handle:
+            _validate_handle(handle, user, directory=False, private=False)
+            _, raw = win32file.ReadFile(handle, 4097)
+    except FileNotFoundError:
+        return None
+    if len(raw) > 4096:
+        raise ValueError("The Windows local SSH host key file is too large.")
+    return raw.decode("ascii")
+
+
 @contextmanager
 def _parent_handles(path: Path, user: str, *, create=False, private_parent=False):
     with ExitStack() as stack:
-        for directory in reversed(path.parents):
+        for level, directory in enumerate(reversed(path.parents), 1):
             if create and not directory.exists():
                 _create_directory(directory, user)
             handle = stack.enter_context(_open_handle(directory))
-            _validate_handle(
-                handle, user, directory=True, private=private_parent and directory == path.parent
-            )
+            try:
+                _validate_handle(
+                    handle, user, directory=True, private=private_parent and directory == path.parent
+                )
+            except ValueError as exc:
+                raise ValueError(f"Central state ancestor at depth {level} failed validation: {exc}") from exc
         yield
 
 
