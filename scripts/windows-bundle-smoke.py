@@ -4,6 +4,7 @@ import argparse
 import io
 import os
 import re
+import signal
 import socket
 import ssl
 import subprocess
@@ -29,6 +30,33 @@ def await_readiness(proc, client):
             pass
         sleep(0.15)
     raise RuntimeError("The packaged Central HTTPS listener did not become ready.")
+
+
+def stop_bundle(proc):
+    if proc.poll() is not None:
+        return
+    try:
+        proc.send_signal(signal.CTRL_BREAK_EVENT)
+        proc.wait(timeout=12)
+    except (OSError, subprocess.TimeoutExpired):
+        if proc.poll() is None:
+            subprocess.run(
+                ["taskkill.exe", "/PID", str(proc.pid), "/T", "/F"], check=True, capture_output=True
+            )
+            proc.wait(timeout=10)
+
+
+def clean_fixture(directory):
+    deadline = monotonic() + 10
+    while True:
+        try:
+            directory.cleanup()
+            return
+        except PermissionError:
+            if monotonic() >= deadline:
+                raise
+            # Windows may release a mapped binary just after its process exits.
+            sleep(0.2)
 
 
 def verify(executable, root):
@@ -61,6 +89,7 @@ def verify(executable, root):
             stdin=subprocess.DEVNULL,
             stdout=log,
             stderr=subprocess.STDOUT,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
         )
     try:
         with httpx.Client(base_url=url, verify=tls, headers={"Origin": url}, trust_env=False) as client:
@@ -91,11 +120,7 @@ def verify(executable, root):
                 print(line, flush=True)
         raise
     finally:
-        if proc.poll() is None:
-            subprocess.run(
-                ["taskkill.exe", "/PID", str(proc.pid), "/T", "/F"], check=True, capture_output=True
-            )
-            proc.wait(timeout=10)
+        stop_bundle(proc)
 
 
 def main():
@@ -105,9 +130,12 @@ def main():
     host.require_unprivileged()
     scratch = host.default_state_directory().parent.parent / "codex-rc-tests"
     host.ensure_private_directory(scratch, parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="bundle-", dir=scratch) as base:
-        verify(args.executable.resolve(strict=True), Path(base))
-    print("PASS Windows portable Central HTTPS, bundled assets, login and forced password change")
+    directory = tempfile.TemporaryDirectory(prefix="bundle-", dir=scratch)
+    try:
+        verify(args.executable.resolve(strict=True), Path(directory.name))
+        print("PASS Windows portable Central HTTPS, bundled assets, login and forced password change")
+    finally:
+        clean_fixture(directory)
 
 
 if __name__ == "__main__":
