@@ -259,3 +259,5 @@ Linux 入口复用宿主模块的私有文件读写、目录锁、默认目录�
 P2 候选保留在 `verify/platform-p2`，7002 使用已验收的 Linux P1 后端。Linux 单文件候选 `ab4c604ee83f` 在隔离普通账号目录完成交互式首启、受信 HTTPS、包内前端资源、匿名拒绝、首次强制改密和同一状态目录重启。
 
 Windows Server 2025 的候选 `77f2fd07266d` 通过普通用户的 NTFS、SQLite 事务文件、实例锁、监听和首启中断恢复。两个独立普通账户的夹具验证 8 个私有文件的读取、写入、删除和替换均被系统拒绝。完整 Windows 单文件以普通账号复用隔离状态启动，通过 HTTPS 就绪、包内资源、登录和强制改密验收。此前的失败定位为打包遗漏 `win32timezone` 与测试程序强制退出后文件释放滞后，修复后复验通过。Windows 11 原生双击首启及与授权远端夹具的联合验证仍待验收。[Windows Server 原生验收](https://github.com/wanguo99/codex-rc/actions/runs/48084726397/job/147542312169)
+
+最终候选 `911c515d28ab` 通过 Linux 与 Windows Server 2025 原生构建，原有探针的 Vue、HTTPS/WSS、SQLite 和两个 SSH 通道用例均通过，探针内读取的前端摘要一致。Windows 完整包的普通账户验收也在同一轮复跑通过。修复为 Windows 构建统一纳入动态依赖，并让 SSH 使用已明示的认证方式。生产发布与进入 P3 均等待 Windows 11 实机和授权远端验收。[双平台流水线](https://github.com/wanguo99/codex-rc/actions/runs/48089755653)
