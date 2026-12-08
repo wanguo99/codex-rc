@@ -169,7 +169,7 @@ export async function runPreferencesCommands(context) {
   assert.ok(!reads.some((path) => /\/queue(?:\/[^/]+)?$/.test(path)))
   assert.equal(controls.queueItems.length, 1, 'The existing native queue must remain untouched')
   const picker = page.waitForEvent('filechooser')
-  await page.getByRole('button', { name: '添加图片', exact: true }).click()
+  await page.getByRole('button', { name: '添加附件', exact: true }).click()
   await (
     await picker
   ).setFiles({

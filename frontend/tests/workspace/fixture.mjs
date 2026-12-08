@@ -1062,7 +1062,10 @@ export async function withWorkspaceFixture(run) {
           echoed.push({
             id: 'sent-' + body.operationId,
             type: 'userMessage',
-            text: body.text + '\n[image]'.repeat(body.images?.length ?? 0),
+            text:
+              [body.text, ...(body.files ?? []).map((file) => `文件附件 ${file.name}\n${file.content}`)].join(
+                '\n',
+              ) + '\n[image]'.repeat(body.images?.length ?? 0),
             clientId: body.operationId,
             startedAtMs: Date.now(),
           })

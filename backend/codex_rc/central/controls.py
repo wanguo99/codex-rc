@@ -8,7 +8,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import HTTPException, Query, Request
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 from typing import Annotated
 
 from ..domain import StaleScope, Conflict, ThreadState
@@ -26,12 +26,51 @@ class OperationBody(StrictBody):
     connectionEpoch: str = Field(min_length=1, max_length=128)
 
 
+MAX_FILE_BYTES = 64 * 1024
+
+
+class TextAttachmentBody(StrictBody):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    content: str = Field(min_length=1, max_length=MAX_FILE_BYTES)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, name: str) -> str:
+        if any(char in "/\\" or ord(char) < 32 or ord(char) == 127 for char in name):
+            raise ValueError("附件文件名无效。")
+        return name
+
+    @field_validator("content")
+    @classmethod
+    def validate_content(cls, content: str) -> str:
+        if not content.strip() or any(
+            (ord(char) < 32 and char not in "\t\n\r") or ord(char) == 127 for char in content
+        ):
+            raise ValueError("请选择非空的 UTF-8 文本文件。")
+        return content
+
+
 class MessageBody(OperationBody):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=16000)]
     expectedTurnId: str | None = Field(max_length=128)
     images: list[Annotated[str, StringConstraints(max_length=1_350_000)]] = Field(
         default_factory=list, max_length=2
     )
+    # Omit an empty list from the operation fingerprint so previously accepted IDs still match.
+    files: list[TextAttachmentBody] = Field(
+        default_factory=list, max_length=3, exclude_if=lambda files: not files
+    )
+
+    @field_validator("files")
+    @classmethod
+    def validate_file_size(cls, files: list[TextAttachmentBody]) -> list[TextAttachmentBody]:
+        try:
+            size = sum(len(file.content.encode("utf-8")) + len(file.name.encode("utf-8")) for file in files)
+        except UnicodeEncodeError:
+            raise ValueError("附件必须使用 UTF-8 编码。") from None
+        if size > MAX_FILE_BYTES:
+            raise ValueError("文件附件合计超过 64 KiB。")
+        return files
 
 
 class InterruptBody(OperationBody):

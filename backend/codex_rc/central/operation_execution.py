@@ -200,6 +200,7 @@ class OperationExecutor:
 
     async def _message(self, entry, thread, body, operation, authorize, before_send):
         manager = entry.manager
+        files = [{"type": "text", "text": f"文件附件 {file.name}\n{file.content}"} for file in body.files]
         images = []
         model = None
         if body.images:
@@ -222,5 +223,5 @@ class OperationExecutor:
             before_send()
 
         await manager.send_message(
-            thread, body.text, body.expectedTurnId, operation, images=images, before_send=claim
+            thread, body.text, body.expectedTurnId, operation, images=images, files=files, before_send=claim
         )

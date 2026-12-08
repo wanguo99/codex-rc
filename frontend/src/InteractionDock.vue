@@ -492,7 +492,14 @@ function updateBounds() {
   const viewport = viewportBounds('layout-scale')
   const { top, left } = viewport
   const rect = (navigation ?? editor)?.getBoundingClientRect()
-  const bottom = Math.min(top + viewport.height, rect?.top ?? innerHeight) - 8
+  const attachment = navigation
+    ? null
+    : observedComposer?.querySelector('.attachment-preview, .attached-files, .attachment-error')
+  const controlsTop = Math.min(
+    rect?.top ?? innerHeight,
+    attachment?.getBoundingClientRect().top ?? innerHeight,
+  )
+  const bottom = Math.min(top + viewport.height, controlsTop) - 8
   const start = Math.max(left + 8, rect?.left ?? left + 8)
   const end = Math.min(left + viewport.width - 8, rect?.right ?? innerWidth - 8)
   const width = Math.max(0, Math.min(560, end - start))

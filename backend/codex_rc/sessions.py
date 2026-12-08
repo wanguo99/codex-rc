@@ -758,6 +758,7 @@ class SessionManager:
         operation_id: str | None = None,
         images: list[dict] | None = None,
         *,
+        files: list[dict] | None = None,
         before_send: Callable[[], None] | None = None,
     ) -> dict:
         s = self.require(ident)
@@ -776,12 +777,13 @@ class SessionManager:
                 raise Conflict("当前会话不接受直接输入。")
             if native.flags:
                 raise Conflict("请先处理待交互请求。")
+            inputs = [{"type": "text", "text": text}, *(files or []), *(images or [])]
             if native.status == "idle" and expected is None:
                 result = await rpc.call(
                     "turn/start",
                     {
                         "threadId": ident,
-                        "input": [{"type": "text", "text": text}, *(images or [])],
+                        "input": inputs,
                         "clientUserMessageId": operation_id or str(uuid4()),
                     },
                     **({"before_send": before_send} if before_send else {}),
@@ -798,7 +800,7 @@ class SessionManager:
                     {
                         "threadId": ident,
                         "expectedTurnId": expected,
-                        "input": [{"type": "text", "text": text}, *(images or [])],
+                        "input": inputs,
                         "clientUserMessageId": operation_id or str(uuid4()),
                     },
                     **({"before_send": before_send} if before_send else {}),

@@ -2216,6 +2216,8 @@ export interface components {
       connectionEpoch: string
       /** Expectedturnid */
       expectedTurnId: string | null
+      /** Files */
+      files?: components['schemas']['TextAttachmentBody'][]
       /** Images */
       images?: string[]
       /**
@@ -3068,6 +3070,13 @@ export interface components {
        * Format: password
        */
       password: string
+    }
+    /** TextAttachmentBody */
+    TextAttachmentBody: {
+      /** Content */
+      content: string
+      /** Name */
+      name: string
     }
     /** ThreadSummary */
     ThreadSummary: {

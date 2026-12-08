@@ -32,6 +32,14 @@ import {
   validDraftImage,
   readDraftImage,
 } from '../composerImages'
+import {
+  attachmentSize,
+  formatFileAttachment,
+  MAX_DRAFT_FILES,
+  MAX_FILE_BYTES,
+  readTextAttachment,
+  type FileAttachment,
+} from '../domain/fileAttachments'
 import AttachmentPreview from '../AttachmentPreview.vue'
 import InteractionCenter from './InteractionCenter.vue'
 import InteractionDock from '../InteractionDock.vue'
@@ -487,6 +495,8 @@ const commands = useCommands(
           drafts.updateDraft(item.scope.target, item.scope.epoch, item.scope.threadId, item.originalDraft)
         if (item.originalImages?.length && !drafts.attachments(item.scope).length)
           drafts.updateImages(item.scope.target, item.scope.epoch, item.scope.threadId, item.originalImages)
+        if (item.originalFiles?.length && !drafts.fileAttachments(item.scope).length)
+          drafts.updateFiles(item.scope.target, item.scope.epoch, item.scope.threadId, item.originalFiles)
       }
       outgoing.value = outgoing.value.filter((item) => !matches(item))
     }
@@ -514,6 +524,7 @@ type Outgoing = {
   confirmedAt?: number
   originalDraft?: string
   originalImages?: string[]
+  originalFiles?: FileAttachment[]
 }
 const outgoing = ref<Outgoing[]>([])
 const messageKeys = () =>
@@ -559,16 +570,21 @@ function clearDeviceData() {
   void refresh()
 }
 const images = computed(() => drafts.attachments(selected.value))
+const files = computed(() => drafts.fileAttachments(selected.value))
 const picker = ref<HTMLInputElement | null>(null)
 const picking = ref<{ scope: SessionRef; replace: number | null } | null>(null)
 const imageReading = ref(false)
+const fileReading = ref(false)
+const attachmentReading = computed(() => imageReading.value || fileReading.value)
 const recordContext = ref<{ target: string; threadId?: string } | null>(null)
 const imageError = ref('')
-function chooseImage(replace: number | null = null) {
-  if (!selected.value || imageReading.value || !canSend.value) return
+const fileError = ref('')
+function chooseAttachment(replace: number | null = null) {
+  if (!selected.value || attachmentReading.value || !canSend.value) return
   picking.value = { scope: selected.value, replace }
   if (picker.value) {
     picker.value.multiple = replace === null
+    picker.value.accept = replace === null ? '' : 'image/png,image/jpeg,image/webp'
     picker.value.click()
   }
 }
@@ -577,7 +593,7 @@ function sameSelection(scope: SessionRef) {
 }
 function removeImage(index: number) {
   const scope = selected.value
-  if (!scope || commandBusy.value || imageReading.value) return
+  if (!scope || commandBusy.value || attachmentReading.value) return
   imageError.value = ''
   drafts.updateImages(
     scope.target,
@@ -586,11 +602,52 @@ function removeImage(index: number) {
     images.value.filter((_, i) => i !== index),
   )
 }
+function removeFile(index: number) {
+  const scope = selected.value
+  if (!scope || commandBusy.value || attachmentReading.value) return
+  fileError.value = ''
+  drafts.updateFiles(
+    scope.target,
+    scope.epoch,
+    scope.threadId,
+    files.value.filter((_, i) => i !== index),
+  )
+}
+
+async function attachFiles(picked: File[], scope: SessionRef) {
+  if (!picked.length || !sameSelection(scope) || attachmentReading.value || !canSend.value) return
+  const generation = draftGeneration
+  const existing = [...drafts.fileAttachments(scope)]
+  const next = [...existing]
+  const capacity = MAX_DRAFT_FILES - existing.length
+  let remaining = MAX_FILE_BYTES - existing.reduce((total, file) => total + attachmentSize(file), 0)
+  const valid = () => generation === draftGeneration && sameSelection(scope) && canSend.value
+  fileReading.value = true
+  fileError.value = picked.length > capacity ? '每条消息最多附带三个文本文件。' : ''
+  try {
+    for (const file of picked.slice(0, capacity)) {
+      try {
+        const attachment = await readTextAttachment(file)
+        if (!valid()) return
+        const bytes = attachmentSize(attachment)
+        if (bytes > remaining) throw new Error('文件附件合计超过 64 KiB。')
+        remaining -= bytes
+        next.push(attachment)
+      } catch (e) {
+        if (!valid()) return
+        fileError.value = (e as Error).message
+      }
+    }
+    if (valid()) drafts.updateFiles(scope.target, scope.epoch, scope.threadId, next)
+  } finally {
+    fileReading.value = false
+  }
+}
 async function attachImages(files: Blob[], choice: { scope: SessionRef; replace: number | null }) {
   const generation = draftGeneration
   if (
     !sameSelection(choice.scope) ||
-    imageReading.value ||
+    attachmentReading.value ||
     commandBusy.value ||
     !canSend.value ||
     !files.length
@@ -625,13 +682,23 @@ async function attachImages(files: Blob[], choice: { scope: SessionRef; replace:
     imageReading.value = false
   }
 }
-function addImages(event: Event) {
+async function addAttachments(event: Event) {
   const input = event.target as HTMLInputElement
-  const files = [...(input.files ?? [])]
+  const picked = [...(input.files ?? [])]
   input.value = ''
   const choice = picking.value
   picking.value = null
-  if (choice) void attachImages(files, choice)
+  if (!choice) return
+  if (choice.replace !== null) {
+    await attachImages(picked, choice)
+    return
+  }
+  const isImage = (file: File) => file.type.startsWith('image/')
+  await attachImages(picked.filter(isImage), choice)
+  await attachFiles(
+    picked.filter((file) => !isImage(file)),
+    choice.scope,
+  )
 }
 function pasteImages(files: Blob[]) {
   if (selected.value) void attachImages(files, { scope: selected.value, replace: null })
@@ -657,6 +724,7 @@ watch([selected, archived], () => {
   recordContext.value = null
   picking.value = null
   imageError.value = ''
+  fileError.value = ''
 })
 function openCommandRecords() {
   const scope = selected.value
@@ -713,7 +781,8 @@ function send(template?: string) {
   const original = draft.value
   const text = (template ?? original).trim()
   const attachments = template === undefined ? [...images.value] : []
-  if (!scope || !thread || !canSend.value || imageReading.value || !text || text.length > 16000) return
+  const documents = template === undefined ? [...files.value] : []
+  if (!scope || !thread || !canSend.value || attachmentReading.value || !text || text.length > 16000) return
   const generation = draftGeneration
   let outgoingId: string | undefined
   const baseline = messageKeys().map((item) => item.key)
@@ -724,11 +793,14 @@ function send(template?: string) {
       ...outgoing.value,
       {
         id,
-        text: text + '\n[image]'.repeat(attachments.length),
+        text:
+          [text, ...documents.map(formatFileAttachment)].join('\n') + '\n[image]'.repeat(attachments.length),
         startedAtMs: Date.now(),
         baseline,
         scope,
-        ...(template === undefined ? { originalDraft: original, originalImages: attachments } : {}),
+        ...(template === undefined
+          ? { originalDraft: original, originalImages: attachments, originalFiles: documents }
+          : {}),
       },
     ].slice(-100)
     void nextTick(() => {
@@ -741,6 +813,13 @@ function send(template?: string) {
       if (sameSelection(scope)) imageError.value = ''
       drafts.updateImages(scope.target, scope.epoch, scope.threadId, [])
     }
+    if (template === undefined && documents.length) {
+      const current = drafts.fileAttachments(scope)
+      if (current.length === documents.length && current.every((file, i) => file === documents[i])) {
+        if (sameSelection(scope)) fileError.value = ''
+        drafts.updateFiles(scope.target, scope.epoch, scope.threadId, [])
+      }
+    }
   }
   const restore = () => {
     outgoing.value = outgoing.value.filter((item) => item.id !== outgoingId)
@@ -749,6 +828,8 @@ function send(template?: string) {
       drafts.updateDraft(scope.target, scope.epoch, scope.threadId, original)
     if (template === undefined && !drafts.attachments(scope).length)
       drafts.updateImages(scope.target, scope.epoch, scope.threadId, attachments)
+    if (template === undefined && !drafts.fileAttachments(scope).length)
+      drafts.updateFiles(scope.target, scope.epoch, scope.threadId, documents)
   }
   void commands.submit(
     {
@@ -756,6 +837,7 @@ function send(template?: string) {
       text,
       expectedTurnId: thread.activeTurnId,
       ...(attachments.length ? { images: attachments } : {}),
+      ...(documents.length ? { files: documents } : {}),
     },
     clear,
     restore,
@@ -1014,6 +1096,7 @@ function applyLifecycleResult(scope: SessionRef, action: LifecycleAction) {
   if (action === 'delete') {
     drafts.updateDraft(scope.target, scope.epoch, scope.threadId, '')
     drafts.updateImages(scope.target, scope.epoch, scope.threadId, [])
+    drafts.updateFiles(scope.target, scope.epoch, scope.threadId, [])
     outgoing.value = outgoing.value.filter((item) => rowKey(item.scope) !== rowKey(scope))
     // Persisted preferences are pruned by the service in the confirmed deletion path.
     void prefs.pull(scope, 0, true)
@@ -1337,6 +1420,7 @@ function forgetForbidden(scope: SessionRef) {
   outgoing.value = outgoing.value.filter((item) => rowKey(item.scope) !== rowKey(scope))
   drafts.updateDraft(scope.target, scope.epoch, scope.threadId, '')
   drafts.updateImages(scope.target, scope.epoch, scope.threadId, [])
+  drafts.updateFiles(scope.target, scope.epoch, scope.threadId, [])
   error.value = '会话授权已变化，正在重新核对目录。'
   schedule()
 }
@@ -2249,18 +2333,15 @@ onBeforeUnmount(() => {
         <div v-if="selected && !archived && current?.loaded !== false" class="composer">
           <AttachmentPreview
             :images="images"
-            :disabled="imageReading || commandBusy || commandBlocked"
+            :files="files"
+            :disabled="attachmentReading || commandBusy || commandBlocked"
             @remove="removeImage"
-            @replace="chooseImage"
+            @replace="chooseAttachment"
+            @remove-file="removeFile"
           />
-          <input
-            ref="picker"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            hidden
-            @change="addImages"
-          />
-          <p v-if="imageError" class="error" role="alert">{{ imageError }}</p>
+          <input ref="picker" type="file" hidden @change="addAttachments" />
+          <p v-if="imageError" class="attachment-error error" role="alert">{{ imageError }}</p>
+          <p v-if="fileError" class="attachment-error error" role="alert">{{ fileError }}</p>
           <ComposerInput
             :key="rowKey(selected)"
             v-model="draft"
@@ -2272,8 +2353,8 @@ onBeforeUnmount(() => {
                 ? '等待交互后发送 · Shift+Enter 换行'
                 : 'Enter 发送 · Shift+Enter 换行'
             "
-            :can-send-template="canSend && !imageReading"
-            :can-paste-images="canSend && !imageReading"
+            :can-send-template="canSend && !attachmentReading"
+            :can-paste-images="canSend && !attachmentReading"
             @paste-images="pasteImages"
             :input-history="inputHistory"
             :has-older-inputs="!!transcript?.nextCursor"
@@ -2284,11 +2365,16 @@ onBeforeUnmount(() => {
             <template #attachment>
               <button
                 class="outline attach-button"
-                aria-label="添加图片"
-                :disabled="!canSend || imageReading || images.length >= 2"
-                @click="chooseImage()"
+                aria-label="添加附件"
+                title="添加图片或 UTF-8 文本文件"
+                :disabled="
+                  !canSend ||
+                  attachmentReading ||
+                  (images.length >= MAX_DRAFT_IMAGES && files.length >= MAX_DRAFT_FILES)
+                "
+                @click="chooseAttachment()"
               >
-                <span class="composer-mark" aria-hidden="true">+</span> 图片
+                <span class="composer-mark" aria-hidden="true">+</span> 附件
               </button>
             </template>
             <template #stop
@@ -2304,7 +2390,7 @@ onBeforeUnmount(() => {
             <template #send
               ><button
                 class="primary send"
-                :disabled="!canSend || imageReading || !draft.trim()"
+                :disabled="!canSend || attachmentReading || !draft.trim()"
                 @click="send()"
               >
                 发送

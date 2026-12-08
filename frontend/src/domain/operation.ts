@@ -12,7 +12,13 @@ export function operationBlocked(
 
 export type SessionCommand =
   | import('./usage').SettingsCommand
-  | { kind: 'message'; text: string; expectedTurnId: string | null; images?: string[] }
+  | {
+      kind: 'message'
+      text: string
+      expectedTurnId: string | null
+      images?: string[]
+      files?: import('./fileAttachments').FileAttachment[]
+    }
   | { kind: 'interrupt'; expectedTurnId: string }
 
 export type CommandRecord = { id: string; state: OperationState; reviewed?: boolean }

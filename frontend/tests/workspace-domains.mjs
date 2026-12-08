@@ -806,6 +806,60 @@ test('preferences: pin applies only to the chosen target', async () => {
   })
 })
 
+test('chat: text files stay in their session draft and return after a rejected send', async () => {
+  await loggedIn(async ({ page, sessionRow, controls, commandWrites }) => {
+    const open = async (name) => {
+      await sessionRow(name).locator('.thread-row').click()
+      await page.getByRole('heading', { name, exact: true }).waitFor()
+    }
+    const attach = async (files) => {
+      const picker = page.waitForEvent('filechooser')
+      await page.getByRole('button', { name: '添加附件', exact: true }).click()
+      await (await picker).setFiles(files)
+    }
+    const file = { name: 'fixture.csv', content: 'item,count\nexample,7\n' }
+    const listed = page.getByRole('list', { name: '待发送文件', exact: true })
+    const input = page.getByLabel('会话消息输入')
+    const send = page.getByRole('button', { name: '发送', exact: true })
+
+    await open('项目 A')
+    await attach([
+      { name: file.name, mimeType: 'text/csv', buffer: Buffer.from(file.content) },
+      { name: 'discard.txt', mimeType: 'text/plain', buffer: Buffer.from('synthetic discarded') },
+      { name: 'unsupported.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') },
+    ])
+    await listed.getByText(file.name, { exact: true }).waitFor()
+    await page.getByText('请选择 UTF-8 文本文件。', { exact: true }).waitFor()
+    await listed.getByRole('button', { name: '移除文件 discard.txt', exact: true }).click()
+    assert.equal(await listed.getByRole('listitem').count(), 1)
+    assert.equal(commandWrites.length, 0)
+
+    await open('项目 B')
+    await listed.waitFor({ state: 'detached' })
+    await open('项目 A')
+    await listed.getByText(file.name, { exact: true }).waitFor()
+    await input.fill('查看合成附件')
+    controls.rejectNext = true
+    const rejected = page.waitForResponse(
+      (response) => new URL(response.url()).pathname.endsWith('/messages') && response.status() === 409,
+    )
+    await send.click()
+    await rejected
+    await page.waitForFunction(
+      () => document.querySelector('textarea[aria-label="会话消息输入"]')?.value === '查看合成附件',
+    )
+    await listed.getByText(file.name, { exact: true }).waitFor()
+    assert.deepEqual(commandWrites[0].body.files, [file])
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await send.click()
+    await listed.waitFor({ state: 'detached' })
+    await page.getByText(/文件附件 fixture\.csv/).waitFor()
+    assert.equal(commandWrites.length, 2)
+    assert.deepEqual(commandWrites[1].body.files, [file])
+  })
+})
+
 test('lifecycle: historical preview never resumes until an explicit click', async () => {
   await loggedIn(async ({ page, sessionRow, lifecycleWrites }) => {
     await page.getByRole('button', { name: /加载更多会话/ }).click()

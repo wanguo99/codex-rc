@@ -2217,6 +2217,14 @@
             ],
             "title": "Expectedturnid"
           },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/TextAttachmentBody"
+            },
+            "maxItems": 3,
+            "title": "Files",
+            "type": "array"
+          },
           "images": {
             "items": {
               "maxLength": 1350000,
@@ -4620,6 +4628,29 @@
           "password"
         ],
         "title": "TemporaryPassword",
+        "type": "object"
+      },
+      "TextAttachmentBody": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "maxLength": 65536,
+            "minLength": 1,
+            "title": "Content",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "content"
+        ],
+        "title": "TextAttachmentBody",
         "type": "object"
       },
       "ThreadSummary": {

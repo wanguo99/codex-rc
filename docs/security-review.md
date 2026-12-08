@@ -32,6 +32,10 @@
 
 目标版本 [thread processor](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/app-server/src/request_processors/thread_processor.rs) 和 [thread lifecycle](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/app-server/src/request_processors/thread_lifecycle.rs) 实现表明，取消最后订阅后，空闲线程可能被上游延时卸载；脱离订阅也不再持续接收该会话交互事件。为保持用户的原终端与远程待交互提醒，RC 只订阅已发现且授权的已加载会话，不自动恢复未加载历史，也不主动 `thread/unsubscribe` 已加载会话。使用有界实时缓存及浏览器按需分页减少资源占用。Codex 0.173.0 的生成协议可列出已加载会话，但不提供目标会话的其他订阅者清单或仅在无占用时关闭的原子操作。从网页恢复会话不能证明终端尚未接入，因此暂不开放将共享会话从活跃状态切换为非活跃的关闭操作。 `/quit` 由目标 Codex CLI 解析，当前 App Server 连接未承载已启动终端的输入流。[Codex CLI 命令](https://learn.chatgpt.com/docs/developer-commands?surface=cli#exit-the-cli-with-quit-or-exit)。
 
+## 文本文件附件
+
+文本附件只经现有消息接口提交。每条消息上限 3 个文件，文件名和正文合计最多 64 KiB，服务端拒绝路径、空文件及二进制控制字符。服务端将文件名和正文构造成 App Server 文本输入，沿用当前用户、设备、运行环境、连接代次和 Thread ID 的授权及操作 ID 防重。文件正文不保存在 RC 数据库中，发送后进入该 Codex 会话的原生消息历史。
+
 ## 参考功能扩展候选 rc.4 增量复核
 
 以下为开发侧复核，不替代独立生产安全审计或可信公网 TLS 验收。

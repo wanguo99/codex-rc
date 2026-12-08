@@ -12,6 +12,45 @@ from central_catalog_fixture import CatalogFixture
 
 
 class CatalogControlTests(CatalogFixture):
+    async def test_text_file_attachments_preserve_scope_and_operation_replay(self):
+        target = self.ids[0]
+        epoch = self.runtime.active[target].manager.epoch
+        base = f"/api/v2/targets/{target}/threads/{T}"
+        body = {"connectionEpoch": epoch, "operationId": str(uuid4())}
+        self.assertEqual((await self.a.post(base + "/resume", json=body)).json()["state"], "confirmed")
+        file = {"name": "sample.csv", "content": "item,count\nfixture,7\n"}
+        message = {
+            **body,
+            "operationId": str(uuid4()),
+            "text": "synthetic attachment fixture",
+            "expectedTurnId": None,
+            "files": [file],
+        }
+        self.assertEqual((await self.b.post(base + "/messages", json=message)).status_code, 404)
+        wire = self.wires["alpha"]
+        for invalid in (
+            {**file, "name": "../escape.txt"},
+            {**file, "content": "binary\x00text"},
+            {**file, "content": "测" * 22_000},
+        ):
+            response = await self.a.post(base + "/messages", json={**message, "files": [invalid]})
+            self.assertEqual(response.status_code, 422, response.text)
+        self.assertFalse(any(method == "turn/start" for method, _ in wire.calls))
+        result = await self.a.post(base + "/messages", json=message)
+        self.assertEqual(result.json()["state"], "confirmed", result.text)
+        self.assertEqual((await self.a.post(base + "/messages", json=message)).json(), result.json())
+        changed = {**message, "files": [{**file, "content": "changed"}]}
+        self.assertEqual((await self.a.post(base + "/messages", json=changed)).status_code, 409)
+        [request] = [params for method, params in wire.calls if method == "turn/start"]
+        self.assertEqual(
+            request["input"],
+            [
+                {"type": "text", "text": message["text"]},
+                {"type": "text", "text": f"文件附件 {file['name']}\n{file['content']}"},
+            ],
+        )
+        self.assertNotIn(file["content"].encode(), self.runtime.registry.repo.path.read_bytes())
+
     async def test_explicit_control_scoped_resume_message_and_interrupt(self):
         target = self.ids[0]
         epoch = self.runtime.active[target].manager.epoch

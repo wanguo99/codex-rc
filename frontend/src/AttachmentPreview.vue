@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
-const props = defineProps<{ images: string[]; disabled: boolean }>()
-const emit = defineEmits<{ remove: [number]; replace: [number] }>()
+import type { FileAttachment } from './domain/fileAttachments'
+const props = defineProps<{ images: string[]; files: FileAttachment[]; disabled: boolean }>()
+const emit = defineEmits<{ remove: [number]; replace: [number]; removeFile: [number] }>()
 const opened = ref<number | null>(null),
   scale = ref(1),
   closer = ref<HTMLButtonElement | null>(null)
@@ -48,6 +49,20 @@ function size(img: string) {
       </div>
     </div>
   </div>
+  <ul v-if="files.length" class="attached-files" aria-label="待发送文件">
+    <li v-for="(file, i) in files" :key="i" class="attached-file">
+      <span :title="file.name">{{ file.name }}</span>
+      <button
+        type="button"
+        class="outline"
+        :disabled="disabled"
+        :aria-label="'移除文件 ' + file.name"
+        @click="emit('removeFile', i)"
+      >
+        移除
+      </button>
+    </li>
+  </ul>
   <Teleport to="body">
     <div v-if="opened !== null && images[opened]" class="modal-scrim" @click.self="close">
       <section
@@ -97,6 +112,33 @@ function size(img: string) {
 }
 .attachment-controls button {
   font-size: 12px;
+}
+.attached-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+.attached-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 6px 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.attached-file span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attached-file button {
+  flex-shrink: 0;
 }
 .attachment-reader-scroll {
   max-height: 60vh;
