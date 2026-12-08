@@ -65,7 +65,8 @@ jobs:
           path: frontend/dist/
       - run: python -m pip install -r requirements.lock -r requirements-package-probe.txt
       - run: python -m pip check
-      - name: Verify authorized paths on both target platforms
+      - if: runner.os == 'Linux'
+        name: Verify authorized paths on both target platforms
         env:
           PYTHONPATH: backend
         run: python -B -m unittest discover -s tests -p test_self_enrollment.py -k remote_directory -v

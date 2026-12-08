@@ -4,6 +4,7 @@ import asyncio
 from base64 import b64encode
 import hmac
 import json
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -32,6 +33,7 @@ from codex_rc.central.trusted_hosts import (
 from codex_rc.central.web import COOKIE, create_central_app
 from codex_rc.transport import TransportFailure
 from codex_rc.passwords import hash_password
+from codex_rc.platform import host
 from central_catalog_fixture import FakeWire
 
 
@@ -95,9 +97,16 @@ class TrustedHostsTests(unittest.TestCase):
 
 class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        directory = tempfile.TemporaryDirectory()
+        local = None
+        if sys.platform == "win32":
+            local = host.default_state_directory().parent.parent / "codex-rc-tests"
+            host.ensure_private_directory(local, parents=True, exist_ok=True)
+        directory = tempfile.TemporaryDirectory(dir=local)
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
+        if local is not None:
+            self.root = self.root / "state"
+            host.ensure_private_directory(self.root)
         self.origin = "https://localhost:6202"
         key = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
         second = asyncssh.generate_private_key("ssh-ed25519").export_public_key().decode()
@@ -307,6 +316,11 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.wires), 2)
 
     async def test_remote_directory_is_preserved_and_reauthorized_at_creation(self):
+        guard = self.runtime.registry.remote_guard
+        if guard is not None:
+            # The peers use documentation addresses and synthetic SSH host keys.
+            guard.local_addresses = lambda: frozenset({"127.0.0.1"})
+            guard.local_public_key = lambda: None
         linux = self.body()
         windows = self.body("192.0.2.40", user="fixture")
         windows["windowsUser"] = windows.pop("linuxUser")
