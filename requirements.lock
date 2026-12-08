@@ -31,6 +31,7 @@ pycparser==3.12
 pydantic==2.14.4
 pydantic_core==2.50.5
 pywebpush==2.5.0
+pywin32==312; sys_platform == "win32"
 requests==2.34.2
 starlette==1.10.0
 typing-inspection==0.4.5

@@ -15,6 +15,7 @@ on:
       - 'requirements-package-probe.txt'
       - 'scripts/*platform*probe.py'
       - 'scripts/fixture_tls.py'
+      - 'tests/test_windows_platform.py'
 permissions:
   contents: read
 
@@ -56,6 +57,12 @@ jobs:
           path: frontend/dist/
       - run: python -m pip install -r requirements.lock -r requirements-package-probe.txt
       - run: python -m pip check
+      - if: runner.os == 'Windows'
+        name: Test private NTFS state and listeners
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = "backend"
+          python -m unittest discover -s tests -p test_windows_platform.py -v
       - run: python scripts/build-platform-probe.py "${{ runner.temp }}/platform-probe"
       - if: runner.os == 'Linux'
         name: Verify noexec extraction behavior
