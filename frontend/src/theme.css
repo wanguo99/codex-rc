@@ -852,11 +852,14 @@
   }
 }
 
-/* The drawer overlays the workspace without shifting the list or transcript. */
+/* Desktop navigation shares the grid; the mobile drawer overlays it. */
 .workspace {
   --rail-width: 64px;
 }
 @media (min-width: 761px) {
+  .workspace.rail-expanded {
+    --rail-width: 196px;
+  }
   .workspace {
     grid-template-columns:
       var(--rail-width) minmax(

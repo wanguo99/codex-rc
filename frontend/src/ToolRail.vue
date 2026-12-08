@@ -6,6 +6,7 @@ import { isThemePreference, type ResolvedTheme, type ThemePreference } from './d
 export type RailAction = 'sessions' | 'connections' | 'devices' | 'users' | 'support' | 'settings'
 const props = defineProps<{
   drawer: boolean
+  expanded: boolean
   mobile: boolean
   attentionCount: number
   canDevices: boolean
@@ -45,14 +46,18 @@ function selected(id: (typeof primary)[number]['id']) {
   <aside
     :ref="drawer ? 'dialog' : undefined"
     class="rail tool-rail"
-    :class="{ 'rail-drawer': drawer }"
+    :class="{ 'rail-drawer': drawer, 'rail-wide': expanded }"
     :role="drawer ? 'dialog' : undefined"
     :aria-modal="drawer ? true : undefined"
     :aria-label="drawer ? '导航侧栏' : '工作台工具'"
     @keydown.tab="drawer && trap($event)"
-    @keydown.esc.stop="drawer && emit('toggle')"
+    @keydown.esc.stop="expanded && emit('toggle')"
   >
-    <div ref="accountHead" :class="drawer ? 'rail-account' : 'rail-head'" :inert="!drawer && !!activePanel">
+    <div
+      ref="accountHead"
+      :class="expanded ? 'rail-account' : 'rail-head'"
+      :inert="!expanded && !!activePanel"
+    >
       <slot name="account" />
     </div>
     <nav class="rail-primary" aria-label="会话导航">
@@ -142,7 +147,7 @@ function selected(id: (typeof primary)[number]['id']) {
             transform="translate(2 2) scale(.83)"
           />
         </svg>
-        <span v-if="drawer" class="rail-label">{{ item.label }}</span>
+        <span v-if="expanded" class="rail-label">{{ item.label }}</span>
         <i
           v-if="item.id === 'sessions' && attentionCount"
           class="rail-badge"
@@ -165,11 +170,11 @@ function selected(id: (typeof primary)[number]['id']) {
           <path d="M9 15v4M5 19h8" stroke-linecap="round" />
           <rect x="18" y="10" width="4" height="10" rx="1" />
         </svg>
-        <span v-if="drawer" class="rail-label">设备</span>
+        <span v-if="expanded" class="rail-label">设备</span>
       </button>
     </nav>
-    <p v-if="drawer && restricted" class="rail-notice">测试范围</p>
-    <p v-if="drawer && preferenceNotice" class="rail-notice">{{ preferenceNotice }}</p>
+    <p v-if="expanded && restricted" class="rail-notice">测试范围</p>
+    <p v-if="expanded && preferenceNotice" class="rail-notice">{{ preferenceNotice }}</p>
     <div class="rail-footer">
       <label
         class="rail-tool rail-theme-picker"
@@ -204,9 +209,9 @@ function selected(id: (typeof primary)[number]['id']) {
         >
           <path d="M20.8 14.2A9 9 0 0 1 9.8 3.2a9 9 0 1 0 11 11Z" />
         </svg>
-        <span v-if="drawer" class="rail-label">{{ themeLabels[themePreference] }}</span>
+        <span v-if="expanded" class="rail-label">{{ themeLabels[themePreference] }}</span>
         <svg
-          v-if="drawer"
+          v-if="expanded"
           class="rail-theme-chevron"
           viewBox="0 0 20 20"
           fill="none"
@@ -237,27 +242,27 @@ function selected(id: (typeof primary)[number]['id']) {
         title="GitHub 仓库"
       >
         <GitHubIcon />
-        <span v-if="drawer" class="rail-label">GitHub 仓库</span>
+        <span v-if="expanded" class="rail-label">GitHub 仓库</span>
       </a>
       <button
         type="button"
         class="rail-tool rail-toggle"
-        :aria-expanded="drawer"
-        :aria-label="drawer ? '收起侧栏' : '展开侧栏'"
-        :title="drawer ? '收起侧栏' : '展开侧栏'"
-        :disabled="!!activePanel && !drawer"
+        :aria-expanded="expanded"
+        :aria-label="expanded ? '收起侧栏' : '展开侧栏'"
+        :title="expanded ? '收起侧栏' : '展开侧栏'"
+        :disabled="!!activePanel && !expanded"
         @click="emit('toggle')"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
           <rect x="3" y="4" width="18" height="16" rx="3" />
           <path d="M9 4v16" />
           <path
-            :d="drawer ? 'm16 9-3 3 3 3' : 'm13 9 3 3-3 3'"
+            :d="expanded ? 'm16 9-3 3 3 3' : 'm13 9 3 3-3 3'"
             stroke-linecap="round"
             stroke-linejoin="round"
           />
         </svg>
-        <span v-if="drawer" class="rail-label">收起侧栏</span>
+        <span v-if="expanded" class="rail-label">收起侧栏</span>
       </button>
     </div>
   </aside>
@@ -368,12 +373,12 @@ function selected(id: (typeof primary)[number]['id']) {
   font-size: 11px;
   overflow-wrap: anywhere;
 }
-.tool-rail.rail-drawer {
+.tool-rail.rail-wide {
   align-items: stretch;
   padding-left: 10px;
   padding-right: 10px;
 }
-.rail-drawer .rail-tool {
+.rail-wide .rail-tool {
   width: 100%;
   display: flex;
   align-items: center;
@@ -382,8 +387,8 @@ function selected(id: (typeof primary)[number]['id']) {
   padding: 10px;
   color: var(--rail-text);
 }
-.rail-drawer .rail-tool.active,
-.rail-drawer .rail-tool:hover {
+.rail-wide .rail-tool.active,
+.rail-wide .rail-tool:hover {
   color: var(--rail-active-text);
 }
 .rail-label {
@@ -393,7 +398,7 @@ function selected(id: (typeof primary)[number]['id']) {
   font-weight: 550;
   white-space: nowrap;
 }
-.rail-drawer .rail-badge {
+.rail-wide .rail-badge {
   position: static;
   margin-left: auto;
   font-size: 10px;

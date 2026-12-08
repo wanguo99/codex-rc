@@ -5,7 +5,7 @@ import type { DeviceConnectionState } from './domain/environment'
 const props = defineProps<{
   name: string
   roleLabel: string
-  navigation?: { id: string; expanded: boolean }
+  navigation?: { id: string; expanded: boolean; drawer: boolean }
   disabled?: boolean
   connectionState?: DeviceConnectionState
 }>()
@@ -102,7 +102,7 @@ onBeforeUnmount(() => {
     :aria-label="navigation ? '展开导航侧栏' : '用户账户菜单'"
     :title="name + ' · 用户账户' + (statusLabel ? ' · ' + statusLabel : '')"
     :aria-describedby="description"
-    :aria-haspopup="navigation ? 'dialog' : 'menu'"
+    :aria-haspopup="navigation ? (navigation.drawer ? 'dialog' : undefined) : 'menu'"
     :aria-expanded="navigation?.expanded ?? open"
     :aria-controls="navigation ? (navigation.expanded ? navigation.id : undefined) : open ? id : undefined"
     :disabled="disabled"

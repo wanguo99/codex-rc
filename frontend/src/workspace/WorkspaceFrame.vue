@@ -1,11 +1,24 @@
 <script setup lang="ts">
-defineProps<{
+import { computed } from 'vue'
+
+const props = defineProps<{
   listWidth: number
+  mobile: boolean
   mobileChat: boolean
   railOpen: boolean
   contentInactive?: boolean
 }>()
-const emit = defineEmits<{ closeRail: []; chatBackground: [] }>()
+const emit = defineEmits<{ closeRail: [] }>()
+const drawerOpen = computed(() => props.mobile && props.railOpen)
+const railExpanded = computed(() => !props.mobile && props.railOpen)
+function clickChatBackground(event: MouseEvent) {
+  if (
+    railExpanded.value &&
+    event.target instanceof HTMLElement &&
+    event.target.matches('.chat, .chat-empty, .transcript, .transcript-content')
+  )
+    emit('closeRail')
+}
 </script>
 
 <template>
@@ -14,10 +27,11 @@ const emit = defineEmits<{ closeRail: []; chatBackground: [] }>()
     :style="{ '--list-width': listWidth + 'px' }"
     :class="{
       'mobile-chat': mobileChat,
+      'rail-expanded': railExpanded,
     }"
   >
     <button
-      v-if="railOpen"
+      v-if="drawerOpen"
       class="rail-scrim"
       type="button"
       aria-label="关闭导航侧栏"
@@ -25,14 +39,14 @@ const emit = defineEmits<{ closeRail: []; chatBackground: [] }>()
       @click="emit('closeRail')"
     />
     <slot name="rail" />
-    <aside class="sessions" :inert="contentInactive || railOpen" aria-label="会话列表">
+    <aside class="sessions" :inert="contentInactive || drawerOpen" aria-label="会话列表">
       <slot name="sessions" />
     </aside>
     <main
       class="chat"
-      :inert="contentInactive || railOpen"
+      :inert="contentInactive || drawerOpen"
       aria-label="会话聊天"
-      @click.self="emit('chatBackground')"
+      @click="clickChatBackground"
     >
       <slot name="chat" />
     </main>

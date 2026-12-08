@@ -121,7 +121,7 @@ const emit = defineEmits<{
 defineSlots<{
   account(props: {
     connectionState: DeviceConnectionState
-    navigation?: { id: string; expanded: boolean }
+    navigation?: { id: string; expanded: boolean; drawer: boolean }
     openNavigation?: () => void
   }): unknown
   connections(props: { mobile: boolean }): unknown
@@ -171,7 +171,8 @@ const mobile = ref(narrow.matches)
 const mobileChat = ref(false)
 const railOpen = ref(false)
 const railId = useId()
-const railNavigation = computed(() => ({ id: railId, expanded: railOpen.value }))
+const drawerOpen = computed(() => mobile.value && railOpen.value)
+const railNavigation = computed(() => ({ id: railId, expanded: railOpen.value, drawer: mobile.value }))
 const railViewportStyle = ref<CSSProperties>()
 const toolRail = ref<InstanceType<typeof ToolRail> | null>(null)
 const chatHeader = ref<InstanceType<typeof WorkspaceChatHeader> | null>(null)
@@ -203,7 +204,7 @@ const viewportFrame = createFrameScheduler(() => {
     viewport.visual && (mobile.value || viewport.height < window.innerHeight - 1 || viewport.top > 1)
   if (fit) fitViewport(Math.round(viewport.height), Math.max(0, Math.round(viewport.top)))
   else fitViewport()
-  if (railOpen.value) {
+  if (drawerOpen.value) {
     const visual = viewportBounds()
     railViewportStyle.value =
       visual.visual && !viewport.visual
@@ -226,7 +227,8 @@ function toggleRail() {
 }
 function openRail() {
   railOpen.value = true
-  viewportFrame.schedule()
+  if (mobile.value) viewportFrame.schedule()
+  else void nextTick(() => toolRail.value?.focusAccount())
 }
 function closeRail(restoreFocus = true) {
   if (!railOpen.value) return
@@ -311,7 +313,8 @@ function navigate(action: RailAction) {
   if (settingsOpen.value) closeSettings(false)
   if (props.connectionsOpen && action !== 'connections' && action !== 'users' && action !== 'support')
     emit('closeConnections')
-  closeRail(action !== 'settings' && action !== 'connections' && action !== 'users' && action !== 'support')
+  if (mobile.value)
+    closeRail(action !== 'settings' && action !== 'connections' && action !== 'users' && action !== 'support')
   switch (action) {
     case 'sessions':
       if (mobile.value || rememberedSession) dismissOpenSession()
@@ -1824,6 +1827,7 @@ onBeforeUnmount(() => {
     class="unified-reader"
     :inert="shellModal"
     :list-width="appearance.width"
+    :mobile="mobile"
     :mobile-chat="mobileChat"
     :rail-open="railOpen"
     :content-inactive="lifecycleModal || !!activePanel || shortcutsOpen"
@@ -1833,11 +1837,12 @@ onBeforeUnmount(() => {
       <ToolRail
         :inert="lifecycleModal || settingsBusy || connectionsLocked || (mobile && !!activePanel)"
         v-if="!mobile || railOpen"
-        :key="String(railOpen)"
+        :key="drawerOpen ? 'drawer' : railOpen ? 'expanded' : 'compact'"
         ref="toolRail"
         :id="railOpen ? railId : undefined"
-        :drawer="railOpen"
-        :style="railViewportStyle"
+        :expanded="railOpen"
+        :drawer="drawerOpen"
+        :style="drawerOpen ? railViewportStyle : undefined"
         :mobile="mobile"
         :attention-count="visiblePending.length"
         :can-devices="canDevices"
@@ -2457,11 +2462,11 @@ onBeforeUnmount(() => {
     />
     <InteractionDock
       :ref="bindInteractionDock"
-      :inert="railOpen || lifecycleModal || shortcutsOpen"
+      :inert="drawerOpen || lifecycleModal || shortcutsOpen"
       :above-list-navigation="mobile && !mobileChat"
       :sources="pendingSources"
       :layout-key="
-        [selected ? rowKey(selected) : '', archived, mobile, mobileChat, appearance.width].join(':')
+        [selected ? rowKey(selected) : '', archived, mobile, mobileChat, railOpen, appearance.width].join(':')
       "
       :status="interactionStatus"
       :read="readInteraction"
