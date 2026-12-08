@@ -1,6 +1,7 @@
 """SSH-only Central: local records are inert and same-account access requires SSH."""
 
 import asyncio
+from hashlib import sha256
 import os
 from os import geteuid
 import pwd
@@ -217,6 +218,54 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
             grant = SelfSSHConfig.from_env()
             self.assertEqual(grant.owner, self.viewer["id"])
             self.assertEqual(grant.endpoint, ("127.0.0.1", 22))
+
+    async def test_native_self_ssh_socket_can_appear_after_rc_start(self):
+        direct_hosts = self.runtime.registry.direct_hosts
+        identity = self.app.state.auth.identity(self.b.cookies.get(COOKIE))
+        other = self.app.state.auth.identity(self.a.cookies.get(COOKIE))
+        root = self.socket.parent
+        alias = root / "app-server-control" / "app-server-control.sock"
+        endpoint = ("127.0.0.1", 22)
+        binding = ApprovedSSHBinding(
+            *endpoint, pwd.getpwuid(geteuid()).pw_name, str(alias), direct_hosts.get(endpoint)
+        )
+        with patch("codex_rc.central.config._CODEX_DAEMON_ROOT", root):
+            grant = SelfSSHConfig(identity.user_id, endpoint, alias)
+        registry = TargetRegistry(self.repo, direct_hosts=direct_hosts, self_ssh=grant)
+        with self.assertRaisesRegex(Conflict, "Socket 尚未就绪"):
+            registry.check_enrollment(identity, binding)
+
+        alias.parent.mkdir(mode=0o700)
+        alias.symlink_to(self.socket)
+        with self.assertRaisesRegex(Conflict, "Socket 尚未就绪"):
+            registry.check_enrollment(identity, binding)
+        alias.unlink()
+
+        digest = sha256(os.fsencode(alias)).hexdigest()
+        physical = root / f"codex-daemon-{geteuid()}" / digest
+        physical.parent.mkdir(mode=0o700)
+        with socket.socket(socket.AF_UNIX) as native:
+            native.bind(str(physical))
+            native.listen()
+            physical.chmod(0o600)
+            alias.symlink_to(physical)
+            with self.assertRaisesRegex(Conflict, "同账号 SSH 授权"):
+                registry.check_enrollment(other, binding)
+            self.assertIsNone(registry.check_enrollment(identity, binding))
+            target = registry.enroll_verified(identity, "Late native fixture", binding, str(uuid4()))
+            self.assertEqual(registry.resolve(identity, target).socket_path, str(physical))
+            with self.repo.db() as db:
+                self.assertEqual(registry.owned_ssh(db, identity, target)["socket_path"], str(alias))
+            physical.parent.chmod(0o755)
+            with self.assertRaisesRegex(Conflict, "Socket 尚未就绪"):
+                registry.resolve(identity, target)
+            physical.parent.chmod(0o700)
+            alias.unlink()
+            alias.symlink_to(self.socket)
+            with self.assertRaisesRegex(Conflict, "Socket 尚未就绪"):
+                registry.resolve(identity, target)
+            with self.assertRaisesRegex(Conflict, "Socket 尚未就绪"):
+                registry.transport_binding(binding)
 
     async def test_explicit_self_ssh_connect_uses_existing_authorization_and_canonical_socket(self):
         direct = self.runtime.registry.direct_hosts

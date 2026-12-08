@@ -21,7 +21,7 @@ Central 的所有会话均通过 SSH 接入。运行 RC 的本机也是正常 SS
 # self_ssh_socket = "<固定且由实际 Codex 账号拥有的绝对 Socket 路径>"
 ```
 
-仍必须通过实际 SSH 密码或密钥认证，目标不得由其他用户冒用。固定 Socket 若为受控别名，部署时核验其规范路径，连接时再次核验；不扩大本机文件或其他 SSH 权限。
+仍须通过实际 SSH 密码或密钥认证。服务启动时固定已存在别名的规范路径，连接时再次核验路径和属主。如果启动时原生 Codex 控制别名尚未创建，RC 会等待该别名指向由已配置路径和服务账号推导出的 Codex 私有 Socket。私有目录、Socket 权限和当前 Web 所有者都必须通过核验。遇到「控制 Socket 尚未就绪或路径已变化」，先核对该账号的共享后台和配置路径，再在连接管理中重连。 [Codex 0.174.0 控制 Socket 实现](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/app-server-transport/src/transport/unix_socket.rs)
 
 ## 已有版本升级
 

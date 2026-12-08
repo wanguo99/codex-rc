@@ -25,7 +25,6 @@ export async function runCatalogChat(context) {
     mobileRail,
     profile,
     reads,
-    publish,
     menu,
     mode,
     writes,
@@ -141,21 +140,21 @@ export async function runCatalogChat(context) {
   assert.equal(await page.locator('.list-header .account-trigger').count(), 0)
   assert.equal(await page.locator('.rail-account-footer .account-trigger').count(), 1)
   await assertLiveTranscript(page, controls, reads)
+  await page.getByRole('button', { name: '当前会话更多操作', exact: true }).click()
+  await menu.getByRole('button', { name: '快捷动作', exact: true }).click()
+  const shortcuts = page.getByRole('dialog', { name: '会话快捷动作', exact: true })
+  await shortcuts.getByLabel('筛选快捷动作').fill('最新消息')
+  // The live-output fixture scrolls away from the tail. An explicit jump
+  // triggers the HTTP read without depending on a background catalog refresh.
   controls.finishedTiming = true
-  versions.east.revision++
-  publish()
+  await shortcuts.getByRole('button', { name: /回到最新消息/ }).click()
+  await shortcuts.waitFor({ state: 'detached' })
   const worked = page.locator('.turn-completion').filter({ hasText: 'Worked for 5m 30s' })
   await worked.waitFor()
   assert.match(await worked.innerText(), /Worked for 5m 30s[\s\S]*•[\s\S]*\d{1,2}:\d{2} [AP]M/)
   assert.equal(await worked.count(), 1)
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: resolve(process.env.CODEX_RC_SCREENSHOT_DIR, 'central-desktop.png') })
-  await page.getByRole('button', { name: '当前会话更多操作', exact: true }).click()
-  await menu.getByRole('button', { name: '快捷动作', exact: true }).click()
-  const shortcuts = page.getByRole('dialog', { name: '会话快捷动作', exact: true })
-  await shortcuts.getByLabel('筛选快捷动作').fill('最新消息')
-  await shortcuts.getByRole('button', { name: /回到最新消息/ }).click()
-  await shortcuts.waitFor({ state: 'detached' })
   const status = page.getByRole('group', { name: '会话状态栏', exact: true })
   await status.getByText('fixture-model', { exact: false }).waitFor()
   await status.getByRole('button', { name: /额度 75% · 60%/ }).waitFor()

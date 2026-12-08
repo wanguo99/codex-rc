@@ -6,6 +6,7 @@ import os
 import secrets
 import stat
 from dataclasses import dataclass, field
+from hashlib import sha256
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -13,6 +14,9 @@ from uuid import UUID
 from ..audit import AuditPolicy
 from ..config import parse_lan_host, require_lan_certificate
 from .trusted_hosts import load_system_loopback_key, load_trusted_hosts, parse_endpoint
+
+
+_CODEX_DAEMON_ROOT = Path("/tmp")
 
 
 def central_directory() -> Path:
@@ -70,6 +74,7 @@ class SelfSSHConfig:
     endpoint: tuple[str, int]
     socket: Path
     canonical_socket: Path = field(init=False)
+    late_native_socket: Path | None = field(init=False, default=None)
 
     def __post_init__(self):
         if str(UUID(self.owner)) != self.owner or not self.socket.is_absolute():
@@ -79,6 +84,18 @@ class SelfSSHConfig:
             raise ValueError("Invalid Self SSH endpoint.")
         if self.socket == Path("/") or ".." in self.socket.parts:
             raise ValueError("Invalid Self SSH Socket.")
+        if (self.socket.parent.name, self.socket.name) == ("app-server-control", "app-server-control.sock"):
+            try:
+                self.socket.lstat()
+            except FileNotFoundError:
+                # Native Linux Codex may create the rendezvous alias after RC starts.
+                # Bind the exception to the physical path derived from the configured alias.
+                canonical = self.socket.parent.resolve() / self.socket.name
+                digest = sha256(os.fsencode(canonical)).hexdigest()
+                protected = _CODEX_DAEMON_ROOT / f"codex-daemon-{os.geteuid()}" / digest
+                object.__setattr__(self, "canonical_socket", canonical)
+                object.__setattr__(self, "late_native_socket", protected)
+                return
         object.__setattr__(self, "canonical_socket", self.socket.resolve())
 
     @classmethod

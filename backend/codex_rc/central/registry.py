@@ -71,7 +71,7 @@ class TargetRegistry:
             "targetId": row["target_id"],
         }
 
-    def permits_self_ssh(self, conn, binding, user, workspace):
+    def has_self_ssh_grant(self, conn, binding, user, workspace):
         grant = self.self_ssh
         if (
             not grant
@@ -86,33 +86,55 @@ class TargetRegistry:
         ):
             return False
         try:
-            if (
-                binding.username != pwd.getpwuid(os.geteuid()).pw_name
-                or pwd.getpwnam(binding.username).pw_uid != os.geteuid()
-            ):
-                return False
-            path = Path(binding.socket_path)
-            # The exact configured alias may be the native CLI's stable symlink.
-            # Its canonical target is fixed at deployment startup and must
-            # remain an owned, non-writable-by-others Unix socket.
-            if (
-                path != grant.socket
-                or path.resolve(strict=True) != grant.canonical_socket
-                or path.lstat().st_uid != os.geteuid()
-            ):
-                return False
-            for parent in {path.parent.resolve(strict=True), grant.canonical_socket.parent}:
-                directory = parent.stat()
+            return (
+                binding.username == pwd.getpwuid(os.geteuid()).pw_name
+                and pwd.getpwnam(binding.username).pw_uid == os.geteuid()
+            )
+        except KeyError:
+            return False
+
+    def _verified_self_socket(self, binding):
+        grant = self.self_ssh
+        path = Path(binding.socket_path)
+        if path != grant.socket:
+            return None
+        uid = os.geteuid()
+        try:
+            resolved = path.resolve(strict=True)
+            parent = path.parent.resolve(strict=True)
+            alias = path.lstat()
+            if alias.st_uid != uid:
+                return None
+            late_native = resolved == grant.late_native_socket
+            if late_native:
+                if (
+                    parent != grant.canonical_socket.parent
+                    or not stat.S_ISLNK(alias.st_mode)
+                    or path.readlink() != resolved
+                    or stat.S_IMODE(resolved.parent.lstat().st_mode) != 0o700
+                ):
+                    return None
+            elif resolved != grant.canonical_socket:
+                return None
+            for directory_path in {parent, resolved.parent}:
+                directory = directory_path.lstat()
                 if (
                     not stat.S_ISDIR(directory.st_mode)
-                    or directory.st_uid != os.geteuid()
+                    or directory.st_uid != uid
                     or directory.st_mode & 0o022
                 ):
-                    return False
-            info = grant.canonical_socket.lstat()
-            return stat.S_ISSOCK(info.st_mode) and info.st_uid == os.geteuid() and not info.st_mode & 0o022
-        except (KeyError, OSError, RuntimeError):
-            return False
+                    return None
+            info = resolved.lstat()
+            if (
+                stat.S_ISSOCK(info.st_mode)
+                and info.st_uid == uid
+                and not info.st_mode & 0o022
+                and (not late_native or stat.S_IMODE(info.st_mode) == 0o600)
+            ):
+                return resolved
+        except (OSError, RuntimeError):
+            pass
+        return None
 
     def transport_binding(self, binding):
         # Only called after policy_socket has verified the owner, pin and exact
@@ -121,10 +143,11 @@ class TargetRegistry:
         if (
             grant
             and (binding.address, binding.port) == grant.endpoint
-            and Path(binding.socket_path) == grant.socket
             and not self.direct_hosts.allows_account(binding)
         ):
-            return replace(binding, socket_path=str(grant.canonical_socket))
+            if (socket := self._verified_self_socket(binding)) is None:
+                raise Conflict("服务账号的 Codex 控制 Socket 尚未就绪或路径已变化。")
+            return replace(binding, socket_path=str(socket))
         return binding
 
     def policy_socket(self, conn, binding, user, workspace):
@@ -145,8 +168,11 @@ class TargetRegistry:
             if self.direct_hosts.get(endpoint) != key:
                 raise ValueError("The SSH endpoint is outside the trusted direct-enrollment boundary.")
             allowed = self.direct_hosts.allows_account(binding)
-            if not allowed and not self.permits_self_ssh(conn, binding, user, workspace):
-                raise Conflict("服务账号的 Codex 仅向获得明确同账号 SSH 授权的用户开放。")
+            if not allowed:
+                if not self.has_self_ssh_grant(conn, binding, user, workspace):
+                    raise Conflict("服务账号的 Codex 仅向获得明确同账号 SSH 授权的用户开放。")
+                if self._verified_self_socket(binding) is None:
+                    raise Conflict("服务账号的 Codex 控制 Socket 尚未就绪或路径已变化。")
         inventory = active_inventory(conn)
         if not inventory:
             if self.direct_hosts is not None:
