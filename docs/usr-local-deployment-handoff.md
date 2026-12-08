@@ -248,3 +248,7 @@ systemd 用户单元放在新服务账号的 `~/.config/systemd/user/`，引向�
 ## 42. R2a Web 身份与授权策略（2026-12-08）
 
 7002 后端和静态前端构建均为 `aad577ad9797`。独立发布环境 250 项后端测试、17 项工作台分域、完整 Chromium 工作台、主题、标签页及自动无障碍通过。发布器复核配置、在途操作、v21 私有备份和回退检查点 `state/release-checkpoints/pre-aad577ad9797`。回环、LAN、FRP 三入口 HTTPS 就绪、匿名 HTTP/WSS 拒绝和各 20 项静态资产检查通过；保留 76 项当前及 697 项历史指纹。切换仅重启 RC，保留原 FRPC 和共享 Codex Daemon，验收未操作真实会话。下一接手点为 R2b。
+
+## 43. R2b 账户撤销事务与连接清理（2026-12-08）
+
+7002 后端与静态前端构建为 `df98ac1e61a1`。发布器从提交独立构建，252 项后端、17 项工作台分域、完整 Chromium 工作台与无障碍等发布门槛通过。v21 配置和私有备份已验，回退检查点为 `state/release-checkpoints/pre-df98ac1e61a1`。回环、LAN、FRP 三入口 HTTPS 就绪、匿名 HTTP/WSS 拒绝及各 20 项静态资产通过。仅切换 RC 进程，FRPC 和共享 Codex Daemon 继续运行，验收使用合成账号及会话。下一接手点为 R3a。
