@@ -182,7 +182,9 @@ def _validate_handle(handle, user: str, *, directory: bool, private: bool):
     for index in range(dacl.GetAceCount()):
         ace = dacl.GetAce(index)
         kind, flags = ace[0]
-        if flags & win32security.INHERIT_ONLY_ACE or kind == win32security.ACCESS_DENIED_ACE_TYPE:
+        if kind == win32security.ACCESS_DENIED_ACE_TYPE:
+            continue
+        if not private and flags & win32security.INHERIT_ONLY_ACE:
             continue
         if kind == win32security.ACCESS_ALLOWED_ACE_TYPE:
             _, mask, sid = ace
@@ -215,11 +217,15 @@ def _parent_handles(path: Path, user: str, *, create=False, private_parent=False
         for level, directory in enumerate(reversed(path.parents), 1):
             if create and not directory.exists():
                 _create_directory(directory, user)
-            handle = stack.enter_context(_open_handle(directory))
             try:
+                handle = stack.enter_context(_open_handle(directory))
                 _validate_handle(
                     handle, user, directory=True, private=private_parent and directory == path.parent
                 )
+            except FileNotFoundError:
+                raise
+            except OSError as exc:
+                raise OSError(f"Cannot inspect Central state ancestor at depth {level}: {exc}") from exc
             except ValueError as exc:
                 raise ValueError(f"Central state ancestor at depth {level} failed validation: {exc}") from exc
         yield

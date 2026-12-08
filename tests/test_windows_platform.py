@@ -63,6 +63,23 @@ class WindowsPlatformTests(unittest.TestCase):
             with windows.open_private_read(file):
                 self.fail("An overbroad DACL was accepted")
 
+    def test_private_directory_rejects_broad_inheritable_permissions(self):
+        path = str(self.root)
+        descriptor = win32security.GetNamedSecurityInfo(
+            path, win32security.SE_FILE_OBJECT, win32security.DACL_SECURITY_INFORMATION
+        )
+        acl = descriptor.GetSecurityDescriptorDacl()
+        everyone = win32security.ConvertStringSidToSid("S-1-1-0")
+        flags = win32security.OBJECT_INHERIT_ACE | win32security.INHERIT_ONLY_ACE
+        acl.AddAccessAllowedAceEx(
+            win32security.ACL_REVISION, flags, ntsecuritycon.FILE_GENERIC_READ, everyone
+        )
+        win32security.SetNamedSecurityInfo(
+            path, win32security.SE_FILE_OBJECT, win32security.DACL_SECURITY_INFORMATION, None, None, acl, None
+        )
+        with self.assertRaisesRegex(ValueError, "permissions"):
+            windows.validate_private_dir(self.root)
+
     def test_hard_link_is_rejected(self):
         file = self.root / "session-key"
         self.put(file)

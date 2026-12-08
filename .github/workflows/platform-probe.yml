@@ -16,6 +16,7 @@ on:
       - 'scripts/*platform*probe.py'
       - 'scripts/platform-central-entry.py'
       - 'scripts/test-windows-native.ps1'
+      - 'scripts/windows-state-isolation.py'
       - 'scripts/fixture_tls.py'
       - 'tests/test_windows_*.py'
       - 'tests/test_portable.py'
