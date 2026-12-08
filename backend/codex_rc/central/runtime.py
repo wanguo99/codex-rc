@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from time import monotonic, time
 from uuid import uuid4
@@ -37,15 +37,19 @@ class ActiveConnection:
     operation: str
     manager: SessionManager
     rpc: AppServer
-    usage: Usage
-    search: HistorySearch
-    key_revision: int | None
-    candidate_id: str | None
+    usage: Usage = field(init=False)
+    search: HistorySearch = field(init=False)
+    key_revision: int | None = None
+    candidate_id: str | None = None
     online: bool = False
     task: asyncio.Task | None = None
     password_save: PreparedPassword | None = None
     password_revision: str | None = None
     windows: bool = False
+
+    def __post_init__(self):
+        self.usage = Usage(self.manager)
+        self.search = HistorySearch(self.manager)
 
 
 class TargetConnections:
@@ -201,6 +205,25 @@ class TargetConnections:
             # Not a retry loop: failure requires an explicit subsequent action.
             return
 
+    def _new_session(self, socket: Path, binding, credential):
+        transport = self.transport_factory(binding, credential)
+        # The connection manager owns the SSH lifetime. Its native session
+        # manager handles account-scoped catalog, events and transcript data.
+        manager = SessionManager(socket, transport_factory=lambda: transport, reconnect=False)
+        rpc = AppServer(transport, manager.event)
+        manager.rpc = rpc
+        return manager, rpc
+
+    def _publish_connection(self, entry: ActiveConnection):
+        target, manager = entry.target, entry.manager
+        manager.on_resolved = lambda operation_id: self.on_interaction_resolved(target, operation_id)
+        manager.on_disconnect = lambda: self.on_connection_lost(target)
+        manager.on_thread_deleted = lambda ident: self.on_thread_deleted(target, ident)
+        if entry.online:
+            manager.connected = manager.synchronized = True
+        self.active[target] = entry
+        entry.task = asyncio.create_task(self._serve(entry, already_verified=entry.online))
+
     def start(
         self,
         owner,
@@ -261,36 +284,20 @@ class TargetConnections:
                 (verified_at IS NULL OR verified_at < (SELECT MAX(verified_at) FROM connection_attempts WHERE target_id=?))""",
                 (target, time() - 86400, target),
             )
-        socket = Path(binding.socket_path)
-        transport = self.transport_factory(binding, credential)
-        # A directory query never wakes a persisted thread. Use the common
-        # account-scoped catalog and transcript projections on this SSH RPC.
-        manager = SessionManager(
-            socket,
-            transport_factory=lambda: transport,
-            reconnect=False,
-        )
-        rpc = AppServer(transport, manager.event)
-        manager.rpc = rpc
-        manager.on_resolved = lambda operation_id: self.on_interaction_resolved(target, operation_id)
-        manager.on_disconnect = lambda: self.on_connection_lost(target)
-        manager.on_thread_deleted = lambda ident: self.on_thread_deleted(target, ident)
+        manager, rpc = self._new_session(Path(binding.socket_path), binding, credential)
         entry = ActiveConnection(
             owner,
             target,
             operation,
             manager,
             rpc,
-            Usage(manager),
-            HistorySearch(manager),
-            key_revision,
-            candidate_id,
+            key_revision=key_revision,
+            candidate_id=candidate_id,
             password_save=password_save,
             password_revision=password_revision,
             windows=binding.windows,
         )
-        self.active[target] = entry
-        entry.task = asyncio.create_task(self._serve(entry))
+        self._publish_connection(entry)
 
     async def enroll(self, owner, binding, label, credential, operation, *, remember=None):
         """Verify a deployment-pinned, fixed socket, before persisting its owner binding."""
@@ -316,12 +323,9 @@ class TargetConnections:
         rpc = None
         published = False
         try:
-            transport = self.transport_factory(self.registry.transport_binding(binding), credential)
-            manager = SessionManager(
-                Path(binding.socket_path), transport_factory=lambda: transport, reconnect=False
+            manager, rpc = self._new_session(
+                Path(binding.socket_path), self.registry.transport_binding(binding), credential
             )
-            rpc = AppServer(transport, manager.event)
-            manager.rpc = rpc
             async with asyncio.timeout(25):
                 await self.verify_catalog(
                     rpc, manager, lambda: self.registry.check_enrollment(owner, binding)
@@ -329,25 +333,16 @@ class TargetConnections:
             if rpc.closed.is_set():
                 raise TransportFailure("codex_verification", retryable=False)
             target = self.registry.enroll_verified(owner, label, binding, operation, remember=remember)
-            manager.on_resolved = lambda operation_id: self.on_interaction_resolved(target, operation_id)
-            manager.on_disconnect = lambda: self.on_connection_lost(target)
-            manager.on_thread_deleted = lambda ident: self.on_thread_deleted(target, ident)
-            manager.connected = manager.synchronized = True
             entry = ActiveConnection(
                 owner,
                 target,
                 operation,
                 manager,
                 rpc,
-                Usage(manager),
-                HistorySearch(manager),
-                None,
-                None,
                 online=True,
                 windows=binding.windows,
             )
-            self.active[target] = entry
-            entry.task = asyncio.create_task(self._serve(entry, already_verified=True))
+            self._publish_connection(entry)
             published = True
             return target
         except asyncio.CancelledError:
