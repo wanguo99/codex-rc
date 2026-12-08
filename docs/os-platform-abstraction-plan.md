@@ -1,6 +1,6 @@
 # Codex RC Linux 与 Windows 跨平台系统抽象方案
 
-设计与复审日期为 2026-12-08，源码基线为 `dd51a73`。新增 CLI 参数、单文件入口和 Windows 宿主能力均为待实施设计。当前接手点为 P0 的双平台打包试验。第 7 节列出各阶段的通过条件，第 7.2 节记录评审时已验证的 Linux 基线。
+设计与复审日期为 2026-12-08，原始源码基线为 `dd51a73`。P0 的双平台打包试验已通过。下一阶段为 P1 的 Linux 系统接口替换。新增 CLI 参数、完整单文件入口和 Windows 原生 Central 宿主均为后续阶段。
 
 ## 1. 目标与范围
 
@@ -180,7 +180,9 @@ npm --prefix frontend run build
 PYTHONPATH=.local/platform-probe/tools .venv/bin/python scripts/build-platform-probe.py .local/platform-probe/result
 ```
 
-2026-12-08 本机 Linux x86-64 试验通过 HTTPS、WebSocket、SQLite 重开、Vue 首页及延迟加载资源、SSH StreamLocal 和 Windows 固定代理模拟握手。产物约 35.5 MB，解包约 83.3 MB，单次完整冒烟耗时 1.603 秒。独立 `noexec` tmpfs 上出现共享库无法映射，切回可执行临时目录后通过。两平台同源构建以工作流结果为准。
+2026-12-08 本机 Linux x86-64 试验通过 HTTPS、WebSocket、SQLite 重开、Vue 首页及延迟加载资源、SSH StreamLocal 和 Windows 固定代理模拟握手。产物约 35.5 MB，解包约 83.3 MB，首次本机完整冒烟耗时 1.603 秒。独立 `noexec` tmpfs 上出现共享库无法映射，切回可执行临时目录后通过。
+
+CI 对同一提交 `1385b0e60432` 构建一次 Vue，在 Ubuntu 24.04 和 Windows Server 2025 分别封装并运行探针。两个作业均通过全部冒烟检查，Linux 加验 `noexec`，最终比较作业确认包内前端摘要相同。两份可执行文件和运行证据保存在工作流产物中，供 P1 及后续阶段对照。 [双平台打包验收](https://github.com/wanguo99/codex-rc/actions/runs/48057087700)
 
 ### 6.2 旧聊天页与版本切换
 
@@ -221,7 +223,7 @@ P5 必须保留已打开的 N 版聊天标签页进行以下验收。
 
 ### 7.2 现有基线复验
 
-在 Linux 源码基线 `dd51a73` 上，评审已复跑配置与私有备份恢复共 16 项、公共资源保留 5 项，均通过。这些是既有行为的对照。Windows 原生权限、最小打包试验、跨系统接替和单文件升级仍待对应阶段实测。
+在 Linux 源码基线 `dd51a73` 上，评审复跑的 16 项配置及备份恢复与 5 项公共资源保留用例均通过。P0 再通过 259 项后端全量测试、21 项前端分域测试、API 兼容性和前端生产构建。Windows 原生权限、跨系统接替和完整单文件升级仍待对应阶段实测。
 
 ```bash
 PYTHONPATH=backend:tests .venv/bin/python -B -m unittest test_config_file.ConfigFileTests test_central_operations.PrivateBackupTests
