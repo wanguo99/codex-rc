@@ -25,7 +25,7 @@ defineExpose({
   focusAccount: () =>
     accountHead.value?.querySelector<HTMLButtonElement>('.account-trigger')?.focus({ preventScroll: true }),
 })
-const themeLabels = { dark: '深色', light: '浅色', system: '跟随系统' }
+const themeLabels = { dark: '深色模式', light: '浅色模式', system: '跟随系统' }
 function changeTheme(event: Event) {
   const value = (event.target as HTMLSelectElement).value
   if (isThemePreference(value)) emit('selectTheme', value)
@@ -174,7 +174,7 @@ function selected(id: (typeof primary)[number]['id']) {
       <label
         class="rail-tool rail-theme-picker"
         :class="{ 'theme-picker-disabled': activePanel === 'settings' }"
-        :title="'主题：' + themeLabels[themePreference]"
+        :title="themeLabels[themePreference]"
       >
         <svg
           v-if="theme === 'light'"
@@ -204,7 +204,7 @@ function selected(id: (typeof primary)[number]['id']) {
         >
           <path d="M20.8 14.2A9 9 0 0 1 9.8 3.2a9 9 0 1 0 11 11Z" />
         </svg>
-        <span v-if="drawer" class="rail-label">主题 · {{ themeLabels[themePreference] }}</span>
+        <span v-if="drawer" class="rail-label">{{ themeLabels[themePreference] }}</span>
         <svg
           v-if="drawer"
           class="rail-theme-chevron"
@@ -220,14 +220,12 @@ function selected(id: (typeof primary)[number]['id']) {
         </svg>
         <select
           class="rail-theme-select"
-          :aria-label="'主题 · ' + themeLabels[themePreference]"
+          aria-label="界面模式"
           :value="themePreference"
           :disabled="activePanel === 'settings'"
           @change="changeTheme"
         >
-          <option value="dark">深色</option>
-          <option value="light">浅色</option>
-          <option value="system">跟随系统</option>
+          <option v-for="(label, value) in themeLabels" :key="value" :value="value">{{ label }}</option>
         </select>
       </label>
       <a

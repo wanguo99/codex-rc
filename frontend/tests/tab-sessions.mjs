@@ -165,7 +165,7 @@ try {
   assert.match(secondSlot, /^[0-9a-f]{32}$/)
   assert.notEqual(firstSlot, secondSlot)
   assert.equal(unexpectedLegacyReads, 0)
-  const theme = (page) => page.getByRole('combobox', { name: /^主题 · / })
+  const theme = (page) => page.getByRole('combobox', { name: '界面模式', exact: true })
   const assertTheme = async (page, expected) => {
     await page.waitForFunction((value) => document.documentElement.dataset.theme === value, expected)
     assert.equal(await page.locator('meta[name="color-scheme"]').getAttribute('content'), expected)
