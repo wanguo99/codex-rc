@@ -14,7 +14,8 @@ import asyncssh
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from .config import private_file, validate_private_dir
+from ..platform import host
+from .config import validate_private_dir
 from .registry import SavedRestore, TargetRegistry
 from .repository import CentralIdentity
 from .ssh_connector import KeyAuth, PasswordAuth
@@ -61,8 +62,7 @@ def initialize_vault_key(registry: TargetRegistry, directory: Path) -> bytes:
                 or conn.execute("SELECT 1 FROM target_passwords LIMIT 1").fetchone()
             ):
                 raise VaultUnavailable("Existing credential data requires its original vault key")
-            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
-            with os.fdopen(fd, "wb") as stream:
+            with host.create_private_exclusive(path) as stream:
                 stream.write(secrets.token_bytes(32))
     return read_vault_key(directory)
 
@@ -71,8 +71,8 @@ def read_vault_key(directory: Path) -> bytes:
     path = directory / "vault-key"
     try:
         validate_private_dir(directory)
-        private_file(path)
-        value = path.read_bytes()
+        with host.open_private_read(path) as stream:
+            value = stream.read(33)
     except (OSError, ValueError):
         raise VaultUnavailable("Vault master key is missing or not private") from None
     if len(value) != 32:

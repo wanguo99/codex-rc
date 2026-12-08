@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
@@ -16,6 +15,7 @@ from .ownership import has_policy
 from .web_identity import CentralIdentity, authorized_session
 
 from .. import audit as audit_log
+from ..platform import host
 
 APPLICATION_ID = 0x43524332
 
@@ -354,8 +354,7 @@ class CentralRepository:
         self.lock = RLock()
         validate_private_dir(path.parent)
         if not path.exists():
-            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
-            os.close(fd)
+            host.create_private_exclusive(path).close()
         private_file(path)
         self.migrate()
 

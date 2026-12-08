@@ -16,6 +16,7 @@ from time import monotonic, time, time_ns
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from ..platform import host
 from .config import central_directory, private_file, read_key, validate_private_dir
 from .registry import TargetRegistry
 from .repository import APPLICATION_ID, BASE_SCHEMA_VERSION, SCHEMA_VERSION, CentralRepository
@@ -23,34 +24,22 @@ from .vault import CredentialVault, read_vault_key
 
 
 def _digest(path: Path) -> str:
-    private_file(path)
-    with path.open("rb") as src:
+    with host.open_private_read(path) as src:
         return hashlib.file_digest(src, "sha256").hexdigest()
 
 
 def _write_private(dest: Path, value: bytes):
-    fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "wb") as target:
+    with host.create_private_exclusive(dest) as target:
         target.write(value)
         target.flush()
         os.fsync(target.fileno())
 
 
 def _copy_private(source: Path, dest: Path):
-    private_file(source)
-    fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "wb") as target, source.open("rb") as src:
+    with host.open_private_read(source) as src, host.create_private_exclusive(dest) as target:
         shutil.copyfileobj(src, target)
         target.flush()
         os.fsync(target.fileno())
-
-
-def _fsync_dir(path):
-    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
 
 
 def inspect_database(path: Path) -> tuple[int, bool]:
@@ -99,7 +88,7 @@ def _recovery_key(directory: Path, backups: Path) -> bytes:
         if any((item / "manifest.json").exists() for item in backups.iterdir() if item.is_dir()):
             raise ValueError("Existing encrypted backup requires its original recovery key.")
         _write_private(path, os.urandom(32))
-        _fsync_dir(directory)
+        host.sync_directory(directory)
     return read_key(path)
 
 
@@ -111,10 +100,11 @@ def _unpack(directory: Path, recovery_key: Path):
     directory = directory.absolute()
     validate_private_dir(directory)
     manifest_path = directory / "manifest.json"
-    private_file(manifest_path)
-    if manifest_path.stat().st_size > 65536:
+    with host.open_private_read(manifest_path) as stream:
+        manifest_data = stream.read(65537)
+    if len(manifest_data) > 65536:
         raise ValueError("Invalid backup manifest.")
-    manifest = json.loads(manifest_path.read_text())
+    manifest = json.loads(manifest_data)
     if not isinstance(manifest, dict):
         raise ValueError("Invalid backup manifest.")
     files = manifest.get("files", {})
@@ -131,9 +121,10 @@ def _unpack(directory: Path, recovery_key: Path):
     if original_version != manifest.get("schema"):
         raise ValueError("Backup schema mismatch.")
     envelope = directory / "key-envelope"
-    if envelope.stat().st_size > 4096:
+    with host.open_private_read(envelope) as stream:
+        value = stream.read(4097)
+    if len(value) > 4096:
         raise ValueError("Invalid recovery envelope.")
-    value = envelope.read_bytes()
     try:
         keys = json.loads(
             AESGCM(read_key(recovery_key)).decrypt(
@@ -208,8 +199,8 @@ def stage_restore(directory: Path, destination: Path, recovery_key: Path | None 
             )
         _write_private(destination / "backup-key", read_key(recovery_key))
         inspect_database(destination / "central.sqlite3")
-        _fsync_dir(destination)
-        _fsync_dir(destination.parent)
+        host.sync_directory(destination)
+        host.sync_directory(destination.parent)
     except BaseException:
         shutil.rmtree(destination)
         raise
@@ -231,8 +222,7 @@ def backup_central(directory: Path | None = None) -> Path:
     stage = Path(tempfile.mkdtemp(prefix=".snapshot-", dir=backups))
     try:
         dest = stage / "central.sqlite3"
-        fd = os.open(dest, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
-        os.close(fd)
+        host.create_private_exclusive(dest).close()
         deadline = monotonic() + 60
 
         def progress(status, remaining, total):
@@ -261,10 +251,10 @@ def backup_central(directory: Path | None = None) -> Path:
         }
         _write_private(stage / "manifest.json", json.dumps(manifest).encode())
         verify_backup(stage, directory / "backup-key")
-        _fsync_dir(stage)
+        host.sync_directory(stage)
         final = backups / ("central-" + stamp)
         stage.rename(final)
-        _fsync_dir(backups)
+        host.sync_directory(backups)
         return final
     finally:
         if stage.exists():

@@ -62,6 +62,23 @@ class ConfigFileTests(unittest.TestCase):
                 raise RuntimeError("fixture")
         self.assertEqual(dict(os.environ), before)
 
+    def test_data_directory_must_match_all_explicit_sources_before_start(self):
+        first = self.file.parent / "first"
+        second = self.file.parent / "second"
+        path = self.profile('config_dir = "first"')
+        with patch("codex_rc.__main__.serve") as serve:
+            seen = []
+            serve.side_effect = lambda **_: seen.append(os.environ["CODEX_RC_CENTRAL_DIR"])
+            server_main(["-c", str(path), "--data-dir", str(first), "--check"])
+            self.assertEqual(seen, [str(first)])
+            self.assertNotIn("CODEX_RC_CENTRAL_DIR", os.environ)
+            os.environ["CODEX_RC_CENTRAL_DIR"] = str(second)
+            server_main(["-c", str(path), "--check"])
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                server_main(["-c", str(path), "--data-dir", str(second), "--check"])
+            self.assertEqual(seen, [str(first), str(second)])
+            self.assertFalse(first.exists() or second.exists())
+
     def test_explicit_mode_must_match_file_and_environment(self):
         path = self.profile('mode = "central"')
         self.assertEqual(read_config_file(path, "central")[0], "central")

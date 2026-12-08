@@ -240,8 +240,11 @@ def reconcile(directory, current_central, *, apply=False):
 
 def recovery_cli(argv):
     from .central.config import central_directory
+    from .config_file import configuration_environment
 
     parser = argparse.ArgumentParser(prog="codex-rc reconcile-restore")
+    parser.add_argument("-c", "--config", type=Path)
+    parser.add_argument("--data-dir", type=Path)
     parser.add_argument("--restore-dir", required=True, type=Path)
     parser.add_argument("--inspect", action="store_true")
     parser.add_argument("--apply", action="store_true")
@@ -252,6 +255,7 @@ def recovery_cli(argv):
             parser.error("--inspect only reads the staged checkpoint.")
         result = inspect_restore(directory)
     else:
-        result = reconcile(directory, central_directory() / "central.sqlite3", apply=args.apply)
+        with configuration_environment(args.config, None, data_dir=args.data_dir):
+            result = reconcile(directory, central_directory() / "central.sqlite3", apply=args.apply)
     print(json.dumps(result, separators=(",", ":")))
     return 1 if result.get("conflicts") else 0

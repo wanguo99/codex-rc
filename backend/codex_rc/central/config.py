@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import secrets
-import stat
 from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
@@ -13,32 +12,19 @@ from uuid import UUID
 
 from ..audit import AuditPolicy
 from ..config import parse_lan_host, require_lan_certificate
+from ..platform import host
 from .trusted_hosts import load_system_loopback_key, load_trusted_hosts, parse_endpoint
 
 
 _CODEX_DAEMON_ROOT = Path("/tmp")
+private_file = host.private_file
+validate_private_dir = host.validate_private_dir
 
 
 def central_directory() -> Path:
     return (
-        Path(os.environ.get("CODEX_RC_CENTRAL_DIR", Path.home() / ".config/codex-rc/central"))
-        .expanduser()
-        .absolute()
+        Path(os.environ.get("CODEX_RC_CENTRAL_DIR", host.default_state_directory())).expanduser().absolute()
     )
-
-
-def validate_private_dir(path: Path) -> None:
-    info = path.lstat()
-    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
-        raise ValueError(
-            "Central configuration directory must be private (0700) and owned by the service user."
-        )
-
-
-def private_file(path: Path) -> None:
-    info = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
-        raise ValueError("Central private file must be owned by the service user and mode 0600.")
 
 
 def initialize_private_directory(path: Path) -> bytes:
@@ -52,15 +38,14 @@ def initialize_private_directory(path: Path) -> bytes:
             raise ValueError(
                 "Existing central database has no session key; restore the private configuration."
             )
-        fd = os.open(key, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
-        with os.fdopen(fd, "wb") as stream:
+        with host.create_private_exclusive(key) as stream:
             stream.write(secrets.token_bytes(32))
     return read_key(key)
 
 
 def read_key(path: Path) -> bytes:
-    private_file(path)
-    value = path.read_bytes()
+    with host.open_private_read(path) as stream:
+        value = stream.read(33)
     if len(value) != 32:
         raise ValueError("Central session key is invalid.")
     return value

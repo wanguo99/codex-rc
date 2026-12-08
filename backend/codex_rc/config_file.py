@@ -114,12 +114,20 @@ def read_config_file(path: Path, explicit_mode: str | None = None):
 
 
 @contextmanager
-def configuration_environment(path: Path | None, explicit_mode: str | None):
-    """Existing explicit environment variables override file values, not mode."""
+def configuration_environment(path: Path | None, explicit_mode: str | None, *, data_dir: Path | None = None):
+    """Resolve one profile while preserving the existing environment precedence."""
     if path is None:
-        yield resolve_mode(explicit_mode)
-        return
-    mode, values = read_config_file(path, explicit_mode)
+        mode, values = resolve_mode(explicit_mode), {}
+    else:
+        mode, values = read_config_file(path, explicit_mode)
+    if data_dir is not None:
+        state_key = CENTRAL["config_dir"][0]
+        data_dir = data_dir.expanduser().absolute()
+        chosen = data_dir.resolve()
+        for value in (os.environ.get(state_key), values.get(state_key)):
+            if value is not None and Path(value).expanduser().resolve() != chosen:
+                raise ValueError("--data-dir conflicts with the configured Central state directory.")
+        values[state_key] = str(data_dir)
     added = {key: value for key, value in values.items() if key not in os.environ}
     os.environ.update(added)
     try:
