@@ -398,6 +398,7 @@ Central 统一预览通过独立加载的管理面板承载运行环境、可信
 
 更新于 2026-12-08。
 
+- 会话页右上角的「⋯」集中提供复制会话 ID、查找消息和会话详情。桌面管理面板在按钮旁展开，手机从底部打开，永久删除独立放在底部并沿用确认和核对流程。查找和详情关闭后，键盘焦点回到「⋯」。生产构建、类型和身份调用预算、完整 Chromium 工作台、19 项分域及 Firefox/WebKit 查找和详情专项通过。
 - 已退役会话标签和隐藏相关实现。列表筛选、会话操作、批量管理和偏好服务均移除对应逻辑。v2 偏好接口只接受并返回 `pins`、`manualOrder`、`seen`，旧字段请求返回 422。旧 SQLite 快照按现有字段读取，后续正常写入时按新字段保存。部署探测统一使用 `GET /api/v2/deployment`，旧 `GET /api/deployment` 返回 404。接口调用方需更新路径与写入字段。
   258 项后端测试、前端构建与类型检查、Chromium 完整浏览器套件、19 项工作台分域、Firefox/WebKit 会话偏好专项及 Chromium 身份启动预算通过。OpenAPI 和前端生成类型同步更新。
 - 桌面由窄侧栏顶部头像打开导航侧栏，手机由会话列表左上角头像打开。展开后，侧栏顶部放置账号资料和退出入口。点击右侧遮罩、按 Esc 或使用底部按钮可收起侧栏。桌面保留收起后的窄导航栏。抽屉打开期间限制焦点在侧栏内，关闭后回到头像，缩放时以可见视口定位。入口位置参考 [QQ 官方操作指引](https://private-70457.njc.vod.tencent-cloud.com/3f1b9192-8b71-11ef-a0fe-eeb9d133b947#page=4) 与 [Teams iOS](https://support.microsoft.com/en-us/teams/notifications-settings/change-your-profile-picture-in-microsoft-teams)，遮罩交互参考 [Material 导航抽屉](https://m2.material.io/develop/android/components/navigation-view/)。

@@ -6,7 +6,11 @@ withDefaults(defineProps<{ count: number; index: number; historyAvailable?: bool
 })
 const emit = defineEmits<{ step: [number]; close: []; history: [MouseEvent] }>()
 const input = ref<HTMLInputElement | null>(null)
-onMounted(() => input.value?.focus())
+function focusInput() {
+  input.value?.focus({ preventScroll: true })
+}
+onMounted(focusInput)
+defineExpose({ focusInput })
 </script>
 <template>
   <section class="message-search" aria-label="会话内查找" @keydown.esc.stop.prevent="emit('close')">

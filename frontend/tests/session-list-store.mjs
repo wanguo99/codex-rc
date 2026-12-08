@@ -369,8 +369,6 @@ test('management resolves scoped row and revalidates directory reads; no automat
       control: ref(null),
       refreshCommandControl: async () => {},
       schedule() {},
-      toast: ref(''),
-      showToast() {},
     }),
   )
   assert.equal(m.quickActionAllowed(row, 'delete'), true)

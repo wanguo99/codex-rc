@@ -9,7 +9,6 @@
   "auth/sessionCoordinator.ts :: read :: identity-call": 1,
   "auth/sessionCoordinator.ts :: revalidateRecovery :: sensitive-recheck": 1,
   "useLogout.ts :: exchange :: session-route-reference": 1,
-  "workspace/sessionManagementStore.ts :: copyCurrentId :: sensitive-recheck": 1,
   "workspace/sessionManagementStore.ts :: copyManaged :: sensitive-recheck": 1,
   "workspace/SessionWorkspace.vue :: readTarget :: recovery-call": 2,
   "workspace/SessionWorkspace.vue :: refresh :: recovery-call": 2,

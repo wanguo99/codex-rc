@@ -884,6 +884,7 @@ const current = computed(() => (selected.value ? currentRow(selected.value) : un
 const {
   lifecycleError,
   management,
+  managementAnchor,
   managementAction,
   managementNotice,
   managementError,
@@ -897,7 +898,6 @@ const {
   openManagement,
   closeManagementAction,
   closeManagement,
-  copyCurrentId,
   copyManaged,
   manageSession,
   checkManagement,
@@ -933,8 +933,6 @@ const {
   control: commands.control,
   refreshCommandControl: (force) => commands.refresh(force),
   schedule,
-  toast,
-  showToast,
 })
 const lifecycleModal = computed(
   () =>
@@ -944,11 +942,27 @@ const lifecycleModal = computed(
     !!historySearchRef.value ||
     !!recordContext.value,
 )
+const messageSearchPanel = ref<InstanceType<typeof MessageSearchPanel> | null>(null)
+function openMessageSearch() {
+  messageSearchOpen.value = true
+  void nextTick(() => messageSearchPanel.value?.focusInput())
+}
+function dismissMessageSearch() {
+  closeMessageSearch()
+  void nextTick(() => chatHeader.value?.menuButton()?.focus({ preventScroll: true }))
+}
 let inspectionOrigin: HTMLElement | null = null
 function openInspection(kind: 'details' | 'history', origin: EventTarget | null) {
   inspectionOrigin = origin instanceof HTMLElement ? origin : null
   if (kind === 'details') detailRef.value = selected.value
   else historySearchRef.value = selected.value
+}
+function inspectManagedSession(kind: 'search' | 'details') {
+  if (!current.value || !managedRow.value || rowKey(current.value) !== rowKey(managedRow.value)) return
+  const anchor = managementAnchor.value
+  closeManagement(false)
+  if (kind === 'search') openMessageSearch()
+  else openInspection('details', anchor)
 }
 function editManagedPreference(action: 'pin' | 'shortcuts') {
   const row = managedRow.value
@@ -1155,7 +1169,7 @@ function executeShortcut(id: QuickActionId) {
   shortcutsOpen.value = false
   switch (id) {
     case 'search':
-      messageSearchOpen.value = true
+      openMessageSearch()
       break
     case 'details':
       openInspection('details', chatHeader.value?.menuButton() ?? null)
@@ -2149,14 +2163,9 @@ onBeforeUnmount(() => {
         :quick="!!(dockInteractions && selectedPending)"
         :cold="archived || current?.loaded === false"
         :live="!!versions && connected"
-        :search-open="messageSearchOpen"
-        :info-open="!!detailRef"
         :menu-open="!!management"
         @back="backToList"
         @quick="selectedPending && chooseInteraction(selectedPending, $event)"
-        @copy="copyCurrentId"
-        @search="messageSearchOpen ? closeMessageSearch() : (messageSearchOpen = true)"
-        @info="openInspection('details', $event.currentTarget)"
         @menu="current && openManagement(current, $event)"
       >
         <template v-if="current && adapter.environmentLabels" #source>
@@ -2174,12 +2183,13 @@ onBeforeUnmount(() => {
       <template v-else>
         <MessageSearchPanel
           v-if="messageSearchOpen"
+          ref="messageSearchPanel"
           v-model="messageQuery"
           :count="messageMatches.length"
           :index="messageIndex"
           :history-available="canSearchHistory"
           @step="stepMessage"
-          @close="closeMessageSearch"
+          @close="dismissMessageSearch"
           @history="openInspection('history', $event.currentTarget)"
         />
         <WorkspaceTranscript
@@ -2413,6 +2423,7 @@ onBeforeUnmount(() => {
     />
     <SessionManagement
       v-else-if="managedRow"
+      :anchor="mobile ? null : managementAnchor"
       :thread="managedRow.thread"
       :environment="adapter.environmentLabels ? managedRow.label : undefined"
       :archived="archived"
@@ -2422,6 +2433,8 @@ onBeforeUnmount(() => {
       :error="managementError"
       :pending="managementPending"
       :can-view-records="authorizedOperationTarget(managedRow.target)"
+      :can-copy="lifecycleScopeAvailable(managedRow)"
+      :can-inspect="!!current && rowKey(current) === rowKey(managedRow)"
       :preferences="
         prefs.editable(managedRow)
           ? {
@@ -2432,6 +2445,7 @@ onBeforeUnmount(() => {
           : undefined
       "
       :shortcuts="!!current && rowKey(current) === rowKey(managedRow) && !!shortcutIds.length"
+      @inspect="inspectManagedSession"
       @pin="editManagedPreference('pin')"
       @shortcuts="editManagedPreference('shortcuts')"
       @action="managementAction = $event"

@@ -465,8 +465,7 @@
   color: var(--danger);
 }
 :root:not([data-theme='dark']) .row-more,
-:root:not([data-theme='dark']) .header-more,
-:root:not([data-theme='dark']) .header-copy-id {
+:root:not([data-theme='dark']) .header-more {
   color: var(--chat-link);
 }
 :root:not([data-theme='dark']) .history-more {
@@ -553,14 +552,7 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.header-search {
-  flex: none;
-}
 @media (max-width: 760px) {
-  .header-search {
-    padding: 6px;
-    font-size: 12px;
-  }
   .message-search {
     padding: 6px 8px;
   }

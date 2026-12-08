@@ -1,28 +1,74 @@
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
 import { useDialogFocus } from '../dialogFocus'
+import { createFrameScheduler, observeViewport, viewportBounds } from '../viewport'
 
-defineProps<{ title: string; busy?: boolean }>()
+const props = defineProps<{ title: string; context?: string; anchor?: HTMLElement | null; busy?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const { trap } = useDialogFocus()
+const placement = ref<CSSProperties>()
+function place() {
+  const anchor = props.anchor
+  if (!anchor?.isConnected) {
+    placement.value = undefined
+    return
+  }
+  const view = viewportBounds()
+  const rect = anchor.getBoundingClientRect()
+  const width = Math.min(360, Math.max(0, view.width - 24))
+  const bottom = view.top + view.height - 12
+  const top = Math.max(view.top + 12, Math.min(rect.bottom + 8, bottom - Math.min(280, view.height * 0.75)))
+  const left = Math.max(view.left + 12, Math.min(rect.right - width, view.left + view.width - width - 12))
+  placement.value = {
+    left: left + 'px',
+    top: top + 'px',
+    width: width + 'px',
+    maxHeight: bottom - top + 'px',
+  }
+}
+const frame = createFrameScheduler(place)
+let stopObserving: (() => void) | undefined
+onMounted(() => {
+  place()
+  stopObserving = observeViewport(frame.schedule, 'capture')
+})
+watch(() => props.anchor, place, { flush: 'post' })
+onBeforeUnmount(() => {
+  stopObserving?.()
+  frame.cancel()
+})
 </script>
 
 <template>
-  <div class="modal-scrim session-menu-scrim" @click.self="!busy && emit('close')">
+  <div
+    class="modal-scrim session-menu-scrim"
+    :class="{ 'session-menu-anchored': placement }"
+    @click.self="!busy && emit('close')"
+  >
     <section
       ref="dialog"
       class="dialog session-menu-dialog"
+      :style="placement"
       role="dialog"
       aria-modal="true"
       aria-label="会话管理"
       @keydown="trap"
-      @keydown.esc.stop="!busy && emit('close')"
+      @keydown.esc.stop.prevent="!busy && emit('close')"
     >
       <header class="dialog-header">
         <div class="menu-heading">
           <h2>会话管理</h2>
           <p class="menu-session-title" :title="title">{{ title }}</p>
+          <p v-if="context" class="menu-session-context" :title="context">{{ context }}</p>
         </div>
-        <button class="dialog-close icon-btn" title="关闭会话管理" :disabled="busy" @click="emit('close')">
+        <button
+          type="button"
+          class="dialog-close icon-btn"
+          title="关闭会话管理"
+          aria-label="关闭会话管理"
+          :disabled="busy"
+          @click="emit('close')"
+        >
           ×
         </button>
       </header>
@@ -30,3 +76,71 @@ const { trap } = useDialogFocus()
     </section>
   </div>
 </template>
+
+<style scoped>
+.session-menu-dialog {
+  width: min(100%, 360px);
+  border-radius: 14px;
+  border-color: var(--dialog-border);
+}
+.session-menu-anchored {
+  background: color-mix(in srgb, var(--surface) 22%, transparent);
+  backdrop-filter: none;
+}
+.session-menu-anchored .session-menu-dialog {
+  position: fixed;
+  box-shadow: var(--shadow-popup);
+}
+.session-menu-dialog .dialog-header {
+  flex: none;
+  align-items: flex-start;
+  padding: 12px 14px;
+}
+.menu-heading {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.session-menu-dialog h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.menu-session-title,
+.menu-session-context {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.menu-session-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+.menu-session-context {
+  color: var(--muted);
+  font-size: 12px;
+}
+.session-menu-body {
+  padding: 10px;
+  overscroll-behavior-y: contain;
+}
+@media (max-width: 760px) {
+  .session-menu-scrim {
+    padding: 0;
+    align-items: flex-end;
+    backdrop-filter: none;
+  }
+  .session-menu-dialog {
+    width: 100%;
+    max-width: 460px;
+    max-height: calc(var(--app-height, 100dvh) - 16px);
+    padding-bottom: env(safe-area-inset-bottom);
+    border-radius: 16px 16px 0 0;
+    border-bottom: 0;
+  }
+  .session-menu-dialog .dialog-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+</style>

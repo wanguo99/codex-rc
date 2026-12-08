@@ -6,6 +6,7 @@ import test from 'node:test'
 import { withWorkspaceFixture } from './workspace/fixture.mjs'
 import { loginWorkspace } from './workspace/login.mjs'
 import { assertAccountConnection } from './workspace/connection-status.mjs'
+import { openSessionMenu } from './session-inspection.mjs'
 
 async function loggedIn(run) {
   await withWorkspaceFixture(async (context) => {
@@ -526,8 +527,24 @@ test('accessibility: session inspection dialogs contain focus and return it to t
   await loggedIn(async ({ page, sessionRow, interactionWrites }) => {
     await sessionRow('项目 A').locator('.thread-row').click()
     await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
-    const details = page.getByRole('button', { name: '详情', exact: true })
-    async function checkDialog(trigger, title, first, last) {
+    const more = page.getByRole('button', { name: '当前会话更多操作', exact: true })
+    const header = page.locator('.chat-header')
+    assert.equal(await header.getByRole('button', { name: /复制|查找|详情/ }).count(), 0)
+    const desktop = await more.boundingBox()
+    const menu = await openSessionMenu(page)
+    const anchored = await menu.boundingBox()
+    assert.ok(
+      anchored.y >= desktop.y + desktop.height &&
+        Math.abs(anchored.x + anchored.width - desktop.x - desktop.width) < 2,
+    )
+    const firstAction = menu.getByRole('button', { name: '复制会话 ID', exact: true })
+    await firstAction.waitFor()
+    await menu.getByRole('button', { name: '关闭会话管理', exact: true }).press('Escape')
+    await menu.waitFor({ state: 'detached' })
+    assert.ok(await more.evaluate((node) => node === document.activeElement))
+    await openSessionMenu(page)
+    const details = menu.getByRole('button', { name: '会话详情', exact: true })
+    async function checkDialog(trigger, title, first, last, returnTo = trigger) {
       await trigger.press('Enter')
       const dialog = page.getByRole('dialog', { name: title, exact: true })
       const close = dialog.getByRole('button', { name: first, exact: true })
@@ -542,10 +559,11 @@ test('accessibility: session inspection dialogs contain focus and return it to t
       assert.ok(await close.evaluate((node) => node === document.activeElement))
       await close.press('Escape')
       await dialog.waitFor({ state: 'detached' })
-      assert.ok(await trigger.evaluate((node) => node === document.activeElement))
+      assert.ok(await returnTo.evaluate((node) => node === document.activeElement))
     }
-    await checkDialog(details, '会话详情', '关闭会话详情', { role: 'button', name: '导出已加载消息' })
-    await page.getByRole('button', { name: '查找消息', exact: true }).click()
+    await checkDialog(details, '会话详情', '关闭会话详情', { role: 'button', name: '导出已加载消息' }, more)
+    await openSessionMenu(page)
+    await menu.getByRole('button', { name: '查找消息', exact: true }).click()
     await page.getByRole('textbox', { name: '查找已加载消息', exact: true }).fill('合成')
     await checkDialog(
       page.getByRole('button', { name: '搜索更早历史', exact: true }),
@@ -553,6 +571,13 @@ test('accessibility: session inspection dialogs contain focus and return it to t
       '关闭历史搜索',
       { role: 'button', name: '开始搜索' },
     )
+    await page.getByRole('textbox', { name: '查找已加载消息' }).press('Escape')
+    assert.ok(await more.evaluate((node) => node === document.activeElement))
+    await page.setViewportSize({ width: 320, height: 620 })
+    await openSessionMenu(page)
+    const sheet = await menu.boundingBox()
+    assert.ok(sheet.x >= 0 && sheet.x + sheet.width <= 320 && sheet.y + sheet.height === 620)
+    await menu.getByRole('button', { name: '关闭会话管理', exact: true }).click()
     assert.equal(interactionWrites.length, 0)
   })
 })
@@ -601,7 +626,8 @@ test('chat: searching loaded messages reveals offscreen blocks and keeps the sel
     const last = page.getByText(/^合成唯一标记 149/)
     await last.waitFor()
     await first.waitFor({ state: 'detached' })
-    await page.getByRole('button', { name: '查找消息', exact: true }).click()
+    const menu = await openSessionMenu(page)
+    await menu.getByRole('button', { name: '查找消息', exact: true }).click()
     const query = page.getByRole('textbox', { name: '查找已加载消息', exact: true })
     await query.fill('合成唯一标记')
     const position = page.locator('.message-search').getByRole('status')

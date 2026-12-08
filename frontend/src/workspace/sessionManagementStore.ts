@@ -1,4 +1,4 @@
-import { computed, nextTick, ref, watch, type Ref } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch, type Ref } from 'vue'
 import type { LifecyclePort } from '../adapters/ports'
 import {
   lifecycleEligible,
@@ -39,8 +39,6 @@ type Options = {
   control: Readonly<Ref<CommandControl | null>>
   refreshCommandControl: (force: boolean) => Promise<void>
   schedule: () => void
-  toast: Ref<string>
-  showToast: (message: string) => void
 }
 
 /** Lifecycle presentation and confirmation orchestration. Native operations remain in useLifecycle. */
@@ -66,11 +64,9 @@ export function useSessionManagement(options: Options) {
     control,
     refreshCommandControl,
     schedule,
-    toast,
-    showToast,
   } = options
   const lifecycleBusy = lifecycle.busy
-  let managementFocus: HTMLElement | null = null
+  const managementAnchor = shallowRef<HTMLElement | null>(null)
   const lifecycleError = ref('')
   const management = ref<{ scope: SessionRef; archived: boolean } | null>(null)
   const managementAction = ref<LifecycleAction | null>(null)
@@ -122,9 +118,9 @@ export function useSessionManagement(options: Options) {
     else managementAction.value = null
   }
   function openManagement(row: Row, event: MouseEvent | HTMLElement | null) {
-    if (!lifecycleScopeAvailable(row)) return
+    if (!identityCurrent() || !currentRow(row)) return
     const anchor = event instanceof MouseEvent ? event.currentTarget : event
-    managementFocus = anchor instanceof HTMLElement ? anchor : null
+    managementAnchor.value = anchor instanceof HTMLElement ? anchor : null
     management.value = { scope: row, archived: archived.value }
     managementAction.value = null
     managementNeedsReview.value = false
@@ -139,31 +135,13 @@ export function useSessionManagement(options: Options) {
     managementQuickAction.value = false
     managementError.value = ''
     managementNotice.value = ''
-    const focus = managementFocus
-    managementFocus = null
+    const focus = managementAnchor.value
+    managementAnchor.value = null
     if (restoreFocus) void nextTick(() => focus?.isConnected && focus.focus({ preventScroll: true }))
   }
   watch(managedRow, (row) => {
     if (!row && management.value) closeManagement()
   })
-  async function copyCurrentId() {
-    const row = current.value
-    if (!row || !lifecycleScopeAvailable(row)) return
-    const isCurrent = () =>
-      !!current.value && rowKey(current.value) === rowKey(row) && lifecycleScopeAvailable(row)
-    try {
-      if (!(await verifyClipboard(AbortSignal.timeout(12000))) || !isCurrent()) return
-      const copied = await copyText(row.threadId)
-      if (!isCurrent()) return
-      if (!copied) {
-        window.prompt('请手动复制会话 ID', row.threadId)
-        return
-      }
-      showToast('已复制会话 ID')
-    } catch (error) {
-      if (isCurrent()) toast.value = (error as Error).message
-    }
-  }
   async function copyManaged(resume: boolean) {
     const entry = management.value
     if (!entry || managementCopying.value) return
@@ -319,6 +297,7 @@ export function useSessionManagement(options: Options) {
   return {
     lifecycleError,
     management,
+    managementAnchor,
     managementAction,
     managementNotice,
     managementError,
@@ -332,7 +311,6 @@ export function useSessionManagement(options: Options) {
     openManagement,
     closeManagementAction,
     closeManagement,
-    copyCurrentId,
     copyManaged,
     manageSession,
     checkManagement,
