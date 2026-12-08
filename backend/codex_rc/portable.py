@@ -8,7 +8,6 @@ import sqlite3
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from uuid import uuid4
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -24,23 +23,23 @@ from .central.vault import CredentialVault
 from .central.web import create_central_app
 from .config_file import configuration_environment
 from .passwords import initial_password_hash
-from .platform import host
+from .platform import host, write_new_private_file
 from .recovery import require_released
 
 
 _INITIALIZING = b"codex-rc-portable-v1\n"
-
-
-def _write_new(path: Path, value: bytes):
-    stage = path.with_name(f".portable-write-{uuid4().hex}")
-    try:
-        with host.create_private_exclusive(stage) as stream:
-            stream.write(value)
-            stream.flush()
-            os.fsync(stream.fileno())
-        host.publish_new_private_file(stage, path)
-    finally:
-        stage.unlink(missing_ok=True)
+MAINTENANCE = (
+    "backup",
+    "verify-backup",
+    "stage-restore",
+    "reconcile-restore",
+    "key-status",
+    "rotate-vault",
+    "rotate-web-sessions",
+    "recover-platform-admin",
+    "transfer-platform-admin",
+    "version",
+)
 
 
 def _prepare_tls(directory: Path):
@@ -64,7 +63,7 @@ def _prepare_tls(directory: Path):
             raise ValueError("Unexpected key in unfinished first run.")
     else:
         key = ec.generate_private_key(ec.SECP256R1())
-        _write_new(
+        write_new_private_file(
             key_path,
             key.private_bytes(
                 serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
@@ -88,7 +87,7 @@ def _prepare_tls(directory: Path):
         )
         .sign(key, hashes.SHA256())
     )
-    _write_new(certificate_path, cert.public_bytes(serialization.Encoding.PEM))
+    write_new_private_file(certificate_path, cert.public_bytes(serialization.Encoding.PEM))
 
 
 def _check_installed(config: CentralConfig):
@@ -118,17 +117,17 @@ def _prepare_instance(directory: Path, interactive: bool):
     else:
         for item in directory.iterdir():
             if item.name not in {"central.toml", ".instance.lock"} and not item.name.startswith(
-                ".portable-write-"
+                (".portable-write-", ".private-write-")
             ):
                 raise ValueError("The existing state directory requires explicit setup or recovery.")
-        _write_new(marker, _INITIALIZING)
+        write_new_private_file(marker, _INITIALIZING)
 
     for name in ("session-key", "vault-key"):
         path = directory / name
         if not path.exists():
             if database.exists():
                 raise ValueError("Restore the original private keys for the existing database.")
-            _write_new(path, secrets.token_bytes(32))
+            write_new_private_file(path, secrets.token_bytes(32))
         read_key(path)
     _prepare_tls(directory)
     config = CentralConfig.from_env()
@@ -150,7 +149,14 @@ def _prepare_instance(directory: Path, interactive: bool):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="codex-rc")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in MAINTENANCE:
+        from .cli import main as maintenance
+
+        return maintenance(argv)
+    parser = argparse.ArgumentParser(
+        prog="codex-rc", epilog="Maintenance subcommands: " + ", ".join(MAINTENANCE)
+    )
     parser.add_argument("-c", "--config", type=Path)
     parser.add_argument("--data-dir", type=Path)
     parser.add_argument("--check", action="store_true")
@@ -183,4 +189,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

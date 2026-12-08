@@ -70,6 +70,26 @@ def publish_new_private_file(staged: Path, destination: Path) -> None:
     sync_directory(destination.parent)
 
 
+def replace_private_file(staged: Path, destination: Path) -> None:
+    private_file(staged)
+    private_file(destination)
+    os.replace(staged, destination)
+    sync_directory(destination.parent)
+
+
+def publish_private_directory(staged: Path, destination: Path) -> None:
+    sync_directory(staged)
+    # Reserve the name without replacing any existing destination. The private
+    # empty directory then acts as the target for the atomic rename.
+    destination.mkdir(mode=0o700)
+    try:
+        staged.rename(destination)
+    except BaseException:
+        destination.rmdir()
+        raise
+    sync_directory(destination.parent)
+
+
 @contextmanager
 def lock_state_directories(*directories: Path):
     with ExitStack() as stack:

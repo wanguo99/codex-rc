@@ -77,7 +77,16 @@ def main():
         if args.central:
             if b"--data-dir" not in result.stdout or b"--check" not in result.stdout:
                 raise RuntimeError("The packaged Central command did not start.")
-            evidence = {"entry": "central", "help": True}
+            maintenance = subprocess.run(
+                [executable, "reconcile-restore", "--inspect", "--restore-dir", Path(temp) / "missing"],
+                cwd=temp,
+                env=environment,
+                capture_output=True,
+                timeout=70,
+            )
+            if maintenance.returncode != 1 or b"Recovery state unavailable." not in maintenance.stderr:
+                raise RuntimeError("The packaged maintenance command did not preserve its failure status.")
+            evidence = {"entry": "central", "help": True, "maintenanceExitStatus": True}
         else:
             evidence = json.loads(result.stdout)
         evidence["coldRunSeconds"] = round(perf_counter() - start, 3)

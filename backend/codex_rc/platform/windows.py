@@ -301,11 +301,30 @@ def create_private_exclusive(path: Path):
     return _private_stream(path, create=True)
 
 
-def publish_new_private_file(staged: Path, destination: Path) -> None:
+def _publish(staged: Path, destination: Path, flags=0) -> None:
     try:
-        win32file.MoveFileEx(str(staged), str(destination), win32file.MOVEFILE_WRITE_THROUGH)
+        win32file.MoveFileEx(str(staged), str(destination), flags | win32file.MOVEFILE_WRITE_THROUGH)
     except pywintypes.error as exc:
-        raise OSError(f"Cannot publish the new private file ({exc.winerror}).") from exc
+        if exc.winerror in (winerror.ERROR_ALREADY_EXISTS, winerror.ERROR_FILE_EXISTS):
+            raise FileExistsError(str(destination)) from exc
+        raise OSError(f"Cannot publish Central state ({exc.winerror}).") from exc
+
+
+def publish_new_private_file(staged: Path, destination: Path) -> None:
+    _publish(staged, destination)
+
+
+def replace_private_file(staged: Path, destination: Path) -> None:
+    private_file(staged)
+    private_file(destination)
+    _publish(staged, destination, win32file.MOVEFILE_REPLACE_EXISTING)
+
+
+def publish_private_directory(staged: Path, destination: Path) -> None:
+    validate_private_dir(staged)
+    if destination.exists():
+        raise FileExistsError(str(destination))
+    _publish(staged, destination)
 
 
 @contextmanager

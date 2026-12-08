@@ -1,4 +1,8 @@
-param([string]$Executable)
+param(
+    [string]$Executable,
+    [ValidateSet('source', 'destination')][string]$RecoveryPhase,
+    [string]$Transfer
+)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -25,13 +29,13 @@ function Start-FixtureProcess($Script, $Credential) {
     return @{ Process = $child; Output = $out; Errors = $err }
 }
 
-function Wait-FixtureProcess($Child, $Budget) {
+function Wait-FixtureProcess($Child, $Budget, [switch]$Quiet) {
     if (-not $Child.Process.WaitForExit($Budget)) {
         $Child.Process.Kill()
         throw 'The Windows native fixture exceeded its time budget.'
     }
     $result = @(Get-Content -LiteralPath $Child.Output) + @(Get-Content -LiteralPath $Child.Errors)
-    $result | Write-Output
+    if (-not $Quiet -or $Child.Process.ExitCode -ne 0) { $result | Write-Output }
     if ($Child.Process.ExitCode -ne 0) {
         $summary = (($result -join "`n") -split '(?m)^={30,}\s*$' | Select-Object -First 2) -join "`n"
         $summary = $summary.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
@@ -46,6 +50,26 @@ try {
     $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
 
     New-Item -ItemType Directory -Path $fixture | Out-Null
+    if ($RecoveryPhase) {
+        if (-not $Transfer) { throw 'The synthetic recovery transfer path is required.' }
+        Copy-Item -Recurse backend -Destination $fixture
+        Copy-Item scripts/platform-recovery-rehearsal.py -Destination $fixture
+        if ($RecoveryPhase -eq 'destination') {
+            Copy-Item -LiteralPath $Transfer -Destination (Join-Path $fixture 'recovery-packet.json')
+        }
+        @"
+@echo off
+set "PYTHONPATH=%CD%\backend"
+"$python" -W ignore -B platform-recovery-rehearsal.py $RecoveryPhase recovery-packet.json
+exit /b %ERRORLEVEL%
+"@ | Set-Content -LiteralPath (Join-Path $fixture 'recovery.cmd') -Encoding ASCII
+        $child = Start-FixtureProcess 'recovery.cmd' $credential
+        Wait-FixtureProcess $child 120000 -Quiet:($RecoveryPhase -eq 'source')
+        if ($RecoveryPhase -eq 'source') {
+            Copy-Item -LiteralPath $child.Output -Destination $Transfer
+        }
+        exit 0
+    }
     Copy-Item -Recurse backend, tests -Destination $fixture
     Copy-Item scripts/windows-state-isolation.py -Destination $fixture
     if ($Executable) {
