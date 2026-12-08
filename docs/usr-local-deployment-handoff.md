@@ -244,3 +244,7 @@ systemd 用户单元放在新服务账号的 `~/.config/systemd/user/`，引向�
 公共发布器以 `e0370c136b7a` 独立构建并原子更新 7002 静态前端，运行后端为 `a2d0c27eb954`。Chromium 独立 17 项工作台、九阶段完整工作台、标签页、主题和自动无障碍通过。无障碍扫描记录的颜色对比及名称匹配未判定项留待人工核对。回环、LAN 和 FRP 三个 HTTPS 入口通过就绪、匿名 HTTP/WSS 拒绝及各 20 项静态资产检查。RC 和 FRPC 原进程继续运行，共享 Codex Daemon 及实际会话未被操作。
 
 保留 76 项当前及 697 项历史指纹（74,534,639 字节），回退检查点为 `state/static-release-checkpoints/pre-e0370c136b7a`，上一静态版本为 `59c271494e31`。R1 的三引擎回归与性能基线见 [模块解耦开发方案](module-decoupling-development-plan.md#r1-连接详情与凭据读取)。下一接手点为 R2a。
+
+## 42. R2a Web 身份与授权策略（2026-12-08）
+
+7002 后端和静态前端构建均为 `aad577ad9797`。独立发布环境 250 项后端测试、17 项工作台分域、完整 Chromium 工作台、主题、标签页及自动无障碍通过。发布器复核配置、在途操作、v21 私有备份和回退检查点 `state/release-checkpoints/pre-aad577ad9797`。回环、LAN、FRP 三入口 HTTPS 就绪、匿名 HTTP/WSS 拒绝和各 20 项静态资产检查通过；保留 76 项当前及 697 项历史指纹。切换仅重启 RC，保留原 FRPC 和共享 Codex Daemon，验收未操作真实会话。下一接手点为 R2b。
