@@ -48,6 +48,8 @@ flowchart LR
 
 前端采用 Vue 3 / TypeScript，后端采用 Python / FastAPI，通过官方 App Server JSON-RPC 订阅和控制会话。SQLite 保存 RC 的账号、设备登记、授权、加密 SSH 凭据、连接尝试、偏好和操作记录。后端根据当前 SSH 通道和 Codex 握手提供在线状态，服务重启后重新验证连接。Codex 会话历史继续由共享 App Server 管理。
 
+会话写操作由后端执行服务统一复核授权、按操作 ID 防止重复执行，并记录结果供页面核对。 [架构说明](docs/architecture-overview.md)
+
 ## 快速开始
 
 ### 环境要求

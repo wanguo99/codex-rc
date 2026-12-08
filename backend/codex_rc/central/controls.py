@@ -1,15 +1,9 @@
-"""Explicitly initiated, owner-scoped thread operations with a durable journal."""
+"""HTTP models and routes for owner-scoped thread operations."""
 
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
-import hashlib
-import hmac
-import json
-import logging
-from time import time, monotonic
-from math import isfinite
+from time import monotonic
 from typing import Any, Literal
 from uuid import UUID
 
@@ -18,25 +12,13 @@ from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated
 
 from ..domain import StaleScope, Conflict, ThreadState
-from ..attachments import image_inputs
 from ..rpc import RpcError
-from ..lifecycle import Lifecycle, DeleteBlocked
-from ..workspaces import Workspaces
+from ..lifecycle import Lifecycle
 from ..schemas import ThreadSummary
 from .schemas import StrictBody
-from .catalog import TargetReadUnavailable, ScopedCursor
-
-log = logging.getLogger(__name__)
-
-DELETE_REFUSALS = frozenset(
-    {
-        "thread_writer_active",
-        "thread_worker_owned",
-        "thread_attached_dependency",
-        "thread_fork_dependency",
-        "thread_not_persisted",
-    }
-)
+from .catalog import TargetReadUnavailable
+from .operation_execution import OperationExecutor
+from .operation_journal import CentralOperations, OperationRefused
 
 
 class OperationBody(StrictBody):
@@ -176,279 +158,9 @@ class InteractionView(BaseModel):
     pending: list[dict[str, Any]]
 
 
-@dataclass(frozen=True)
-class OperationScope:
-    account: str | None
-    epoch: str | None
-
-    def includes(self, row):
-        if row["account_scope"] is not None:
-            return row["account_scope"] == self.account
-        return self.account is None and self.epoch is not None and row["origin_epoch"] == self.epoch
-
-    @property
-    def query(self):
-        return "(account_scope=? OR (account_scope IS NULL AND origin_epoch=?))"
-
-    @property
-    def parameters(self):
-        return self.account, self.epoch if self.account is None else None
-
-    def allow_lookup(self, row):
-        # Explicit ID reconciliation can expose only status for legacy and offline unknowns.
-        return self.includes(row) or (
-            row["state"] == "unknown" and (row["account_scope"] is None or self.epoch is None)
-        )
-
-
-class CentralOperations:
-    def __init__(self, registry, key):
-        self.registry = registry
-        self.repo = registry.repo
-        self.key = key
-        # A bounded-lived diagnostic snapshot, not an authoritative live
-        # reference count or a durable operation state. Never used to authorize.
-        self.delete_diagnostics = {}
-        # A previous process might have exited after delivery but before recording
-        # the result. Never repeat an unfinished operation after restart.
-        with self.repo.db(write=True) as db:
-            db.execute(
-                "UPDATE central_operations SET state='unknown',updated_at=? WHERE state IN ('submitting','awaiting_confirmation')",
-                (time(),),
-            )
-
-    def view(self, row, *, restricted=False):
-        result = {
-            "targetId": row["target_id"],
-            "threadId": None if restricted else row["thread_id"] or None,
-            "operationId": row["operation_id"],
-            "action": row["action"],
-            "state": row["state"],
-            "updatedAt": row["updated_at"],
-            "reviewed": row["reviewed_at"] is not None,
-        }
-        if not restricted and row["action"] == "delete" and row["state"] == "rejected":
-            result["deleteBlock"] = self.delete_diagnostics.get((row["target_id"], row["operation_id"]))
-        return result
-
-    def begin(self, owner, target, thread, action, body, authorize, scope, request_key=None):
-        operation = str(body.operationId)
-        fingerprint_fields = [
-            owner.workspace_id,
-            owner.user_id,
-            target,
-            thread,
-            action,
-            body.model_dump(mode="json"),
-        ]
-        if request_key is not None:
-            fingerprint_fields.append(request_key)
-        fingerprint = hmac.new(
-            self.key,
-            json.dumps(
-                fingerprint_fields,
-                sort_keys=True,
-                separators=(",", ":"),
-            ).encode(),
-            hashlib.sha256,
-        ).hexdigest()
-        with self.repo.db(write=True) as db:
-            self.registry.require_active(db, owner)
-            self.registry.owned(db, owner, target)
-            row = db.execute(
-                "SELECT * FROM central_operations WHERE target_id=? AND operation_id=?", (target, operation)
-            ).fetchone()
-            if row:
-                if (
-                    row["workspace_id"] != owner.workspace_id
-                    or row["user_id"] != owner.user_id
-                    or not scope.allow_lookup(row)
-                ):
-                    raise HTTPException(409, "操作标识的账户或连接已变化，请按原记录核对。")
-                if not hmac.compare_digest(row["fingerprint"], fingerprint):
-                    raise HTTPException(409, "操作 ID 对应的内容已变化。")
-                return self.view(row, restricted=not scope.includes(row))
-            authorize()
-            if db.execute(
-                """SELECT 1 FROM central_operations WHERE target_id=? AND thread_id=? AND
-                    (state IN ('submitting','awaiting_confirmation') OR (state='unknown' AND reviewed_at IS NULL)) LIMIT 1""",
-                (target, thread),
-            ).fetchone():
-                raise HTTPException(409, "此会话有待核对的操作，请先查看操作记录。")
-            if (
-                db.execute(
-                    "SELECT COUNT(*) FROM central_operations WHERE target_id=? AND state='submitting'",
-                    (target,),
-                ).fetchone()[0]
-                >= 4
-            ):
-                raise HTTPException(429, "此环境正在处理其他操作，请稍候。")
-            db.execute(
-                "DELETE FROM central_operations WHERE target_id=? AND updated_at<? AND state IN ('confirmed','rejected')",
-                (target, time() - 30 * 86400),
-            )
-            if (
-                db.execute("SELECT COUNT(*) FROM central_operations WHERE target_id=?", (target,)).fetchone()[
-                    0
-                ]
-                >= 10000
-            ):
-                raise HTTPException(503, "操作记录容量已满。")
-            now = time()
-            db.execute(
-                """INSERT INTO central_operations
-                    (target_id,workspace_id,user_id,operation_id,thread_id,action,fingerprint,state,
-                     created_at,updated_at,account_scope,actor_device,origin_epoch)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (
-                    target,
-                    owner.workspace_id,
-                    owner.user_id,
-                    operation,
-                    thread,
-                    action,
-                    fingerprint,
-                    "submitting",
-                    now,
-                    now,
-                    scope.account,
-                    owner.device_id,
-                    scope.epoch,
-                ),
-            )
-            return None
-
-    def finish(self, target, operation, state, created_thread=None, *, delete_block=None):
-        with self.repo.db(write=True) as db:
-            if created_thread and state == "confirmed":
-                db.execute(
-                    """UPDATE central_operations SET state=?,updated_at=?,thread_id=?
-                    WHERE target_id=? AND operation_id=? AND action='create' AND thread_id='' AND state='submitting'""",
-                    (state, time(), created_thread, target, operation),
-                )
-            else:
-                changed = db.execute(
-                    "UPDATE central_operations SET state=?,updated_at=? WHERE target_id=? AND operation_id=? AND state='submitting'",
-                    (state, time(), target, operation),
-                ).rowcount
-                if changed and state == "rejected" and delete_block:
-                    self.delete_diagnostics[(target, operation)] = delete_block
-                    while len(self.delete_diagnostics) > 1000:
-                        self.delete_diagnostics.pop(next(iter(self.delete_diagnostics)))
-
-    def confirmed_interaction(self, target, operation):
-        with self.repo.db(write=True) as db:
-            db.execute(
-                """UPDATE central_operations SET state='confirmed',updated_at=?
-                WHERE target_id=? AND operation_id=? AND action='interaction'
-                AND state IN ('submitting','awaiting_confirmation','unknown')""",
-                (time(), target, operation),
-            )
-
-    def connection_lost(self, target):
-        with self.repo.db(write=True) as db:
-            db.execute(
-                """UPDATE central_operations SET state='unknown',updated_at=?
-                WHERE target_id=? AND action='interaction' AND state IN ('submitting','awaiting_confirmation')""",
-                (time(), target),
-            )
-
-    def lookup(self, db, owner, target, operation, scope):
-        self.registry.require_active(db, owner)
-        self.registry.owned(db, owner, target)
-        row = db.execute(
-            "SELECT * FROM central_operations WHERE target_id=? AND operation_id=? AND workspace_id=? AND user_id=?",
-            (target, operation, owner.workspace_id, owner.user_id),
-        ).fetchone()
-        if row is None or not scope.allow_lookup(row):
-            raise KeyError(operation)
-        return row
-
-    def record(self, owner, target, operation, scope):
-        with self.repo.db() as db:
-            row = self.lookup(db, owner, target, operation, scope)
-            return self.view(row, restricted=not scope.includes(row))
-
-    def review(self, owner, target, operation, scope):
-        with self.repo.db(write=True) as db:
-            row = self.lookup(db, owner, target, operation, scope)
-            if row["state"] != "unknown":
-                raise HTTPException(409, "操作记录已变化，请刷新核对。")
-            if row["reviewed_at"] is None:
-                db.execute(
-                    "UPDATE central_operations SET reviewed_at=? WHERE target_id=? AND operation_id=?",
-                    (time(), target, operation),
-                )
-                self.repo.audit_event(db, owner, "operation.review", "success", target, operation=operation)
-        return self.record(owner, target, operation, scope)
-
-    def recent(self, owner, target, thread, scope):
-        with self.repo.db() as db:
-            self.registry.require_active(db, owner)
-            self.registry.owned(db, owner, target)
-            where = "action='create'" if thread is None else "thread_id=?"
-            params = (target, owner.workspace_id, owner.user_id, *scope.parameters) + (
-                () if thread is None else (thread,)
-            )
-            return [
-                self.view(row)
-                for row in db.execute(
-                    "SELECT * FROM central_operations WHERE target_id=? AND workspace_id=? AND user_id=? AND "
-                    + scope.query
-                    + " AND "
-                    + where
-                    + " ORDER BY updated_at DESC LIMIT 30",
-                    params,
-                )
-            ]
-
-    def history(self, owner, target, scope, *, thread=None, state=None, cursor=None, limit=30):
-        scoped = ScopedCursor(
-            self.key,
-            (
-                "operation-history",
-                owner.workspace_id,
-                owner.user_id,
-                target,
-                scope.account,
-                scope.epoch,
-                thread,
-                state,
-            ),
-        )
-        anchor = scoped.unpack(cursor)
-        params = [target, owner.workspace_id, owner.user_id, *scope.parameters]
-        where = "target_id=? AND workspace_id=? AND user_id=? AND " + scope.query
-        if thread is not None:
-            where += " AND thread_id=?"
-            params.append(thread)
-        if state is not None:
-            where += " AND state=?"
-            params.append(state)
-        if anchor is not None:
-            try:
-                updated, ident = json.loads(anchor)
-                if type(updated) not in (int, float) or not isfinite(updated) or str(UUID(ident)) != ident:
-                    raise ValueError()
-            except (ValueError, TypeError):
-                raise Conflict("操作记录分页已失效。") from None
-            where += " AND (updated_at<? OR (updated_at=? AND operation_id<?))"
-            params.extend((updated, updated, ident))
-        with self.repo.db() as db:
-            self.registry.require_active(db, owner)
-            self.registry.owned(db, owner, target)
-            rows = db.execute(
-                "SELECT * FROM central_operations WHERE "
-                + where
-                + " ORDER BY updated_at DESC,operation_id DESC LIMIT ?",
-                (*params, limit + 1),
-            ).fetchall()
-        more = len(rows) > limit
-        rows = rows[:limit]
-        next_cursor = (
-            scoped.pack(json.dumps([rows[-1]["updated_at"], rows[-1]["operation_id"]])) if more else None
-        )
-        return {"items": [self.view(row) for row in rows], "nextCursor": next_cursor}
+def refusal_response(exc: OperationRefused):
+    status = {"conflict": 409, "busy": 429, "capacity": 503}[exc.reason]
+    return HTTPException(status, str(exc))
 
 
 def install_control_routes(app, connections, require, key):
@@ -457,196 +169,16 @@ def install_control_routes(app, connections, require, key):
     connections.on_connection_lost = journal.connection_lost
     budget = app.state.read_budget
 
-    async def operation_scope(owner, target):
-        try:
-            entry = connections.reader(owner, target)
-        except Conflict:
-            return OperationScope(None, None)
-        epoch = entry.manager.epoch
-        try:
-            async with asyncio.timeout(5):
-                account = await entry.usage.account_identity()
-        except (RpcError, ConnectionError, TimeoutError):
-            account = None
-        if connections.reader(owner, target) is not entry or epoch != entry.manager.epoch:
-            raise StaleScope("环境或账户已变化。")
-        stable = None
-        if account:
-            data = json.dumps(
-                ["central-operations-v1", owner.workspace_id, owner.user_id, target, *account],
-                separators=(",", ":"),
-            ).encode()
-            stable = hmac.new(key, data, hashlib.sha256).hexdigest()
-        return OperationScope(stable, epoch)
+    executor = OperationExecutor(connections, journal, key)
+    operation_scope = executor.scope
 
     async def execute(owner, target, thread, action, body, request_key=None):
         if (action == "create" and thread != "") or (action != "create" and not 1 <= len(thread) <= 128):
             raise HTTPException(422, "会话 ID 无效。")
-        entry = None
-
-        def authorize():
-            nonlocal entry
-            current = connections.reader(owner, target)
-            if (
-                current.manager.epoch != scope.epoch
-                or scope.epoch != body.connectionEpoch
-                or (entry is not None and current is not entry)
-            ):
-                raise StaleScope("运行环境连接已变化。")
-            entry = current
-
         try:
-            scope = await operation_scope(owner, target)
-            previous = journal.begin(owner, target, thread, action, body, authorize, scope, request_key)
-        except StaleScope:
-            raise
-        except Conflict as exc:
-            raise HTTPException(409, str(exc)) from None
-        if previous:
-            return previous
-        operation = str(body.operationId)
-        sent = False
-
-        def before_send():
-            nonlocal sent
-            authorize()
-            if action == "interaction" and connections.interaction_claims:
-                state = entry.manager.require(thread)
-                req = state.pending.get(request_key) or state.async_pending.get(request_key)
-                if req is None:
-                    raise Conflict("交互请求已变化。")
-                connections.interaction_claims.claim(target, thread, req, operation)
-            sent = True
-
-        state = "rejected"
-        created_thread = None
-        delete_block = None
-        try:
-            authorize()
-            manager = entry.manager
-            async with asyncio.timeout(35):
-                if action == "resume":
-                    await manager.resume_saved(thread, before_send=before_send)
-                elif action == "create":
-                    created_thread = await Workspaces(manager).start_remote(
-                        body.cwd, before_send=before_send, authorize=authorize, windows=entry.windows
-                    )
-                elif action in {"rename", "archive", "unarchive", "delete"}:
-                    await Lifecycle(manager).change(
-                        thread,
-                        action,
-                        archived=action == "unarchive" or getattr(body, "archived", False),
-                        name=getattr(body, "name", None),
-                        before_send=before_send,
-                    )
-                else:
-                    # Verify this current-account thread before a write. A just-created,
-                    # unmaterialized thread can be verified via native read instead.
-                    await Lifecycle(manager).find(thread, False)
-                    authorize()
-                    if action == "message":
-                        images = []
-                        model = None
-                        if body.images:
-                            catalog = await entry.usage.models(thread)
-                            state_now = manager.require(thread)
-                            model = state_now.summary().get("model")
-                            available = next(
-                                (item for item in catalog["items"] if item["model"] == model), None
-                            )
-                            if not available or "image" not in (available.get("inputModalities") or []):
-                                raise Conflict("当前模型图片输入能力不可用。")
-                            images = await asyncio.to_thread(image_inputs, body.images)
-                            authorize()
-
-                        def message_claim():
-                            current = manager.require(thread)
-                            if (
-                                not current.attached
-                                or current.pending
-                                or current.pending_uncertain
-                                or (current.metadata.get("status") or {}).get("activeFlags")
-                                or current.active_turn != body.expectedTurnId
-                            ):
-                                raise Conflict("会话或待交互状态已变化。")
-                            if images and current.summary().get("model") != model:
-                                raise Conflict("模型已变化，请重新核对图片输入能力。")
-                            before_send()
-
-                        await manager.send_message(
-                            thread,
-                            body.text,
-                            body.expectedTurnId,
-                            operation,
-                            images=images,
-                            before_send=message_claim,
-                        )
-                    elif action == "settings":
-                        fields = body.model_dump(
-                            exclude_unset=True, exclude={"operationId", "connectionEpoch"}
-                        )
-                        await entry.usage.change(thread, fields, before_send=before_send)
-                    elif action == "permissions":
-                        await entry.usage.change_profile(thread, body.permissions, before_send=before_send)
-                    elif action == "interrupt":
-                        latest = (
-                            await entry.rpc.call("thread/read", {"threadId": thread, "includeTurns": False})
-                        )["thread"]
-                        authorize()
-                        if latest.get("id") != thread or latest.get("status", {}).get("type") != "active":
-                            raise Conflict("任务已变化。")
-                        await manager.interrupt(thread, body.expectedTurnId, before_send=before_send)
-                    elif action == "interaction":
-                        await manager.answer(
-                            thread, request_key, body.choice, body.answers, operation, before_send=before_send
-                        )
-                authorize()
-                state = "awaiting_confirmation" if action == "interaction" else "confirmed"
-        except asyncio.CancelledError:
-            state = "unknown" if sent else "rejected"
-            raise
-        except DeleteBlocked as exc:
-            state = "unknown" if sent else "rejected"
-            if action == "delete" and not sent:
-                delete_block = exc.view()
-        except RpcError as exc:
-            # Only known native pre-delete refusals prove no history was
-            # deleted. Generic server errors, including unrecognized -32600,
-            # may represent partially completed deletion and remain unknown.
-            if (
-                sent
-                and action == "delete"
-                and (exc.reason in DELETE_REFUSALS or exc.code in {-32601, -32602})
-            ):
-                state = "rejected"
-                reason = {
-                    "thread_writer_active": "occupied_elsewhere",
-                    "thread_worker_owned": "occupied_elsewhere",
-                    "thread_attached_dependency": "attached_dependency",
-                    "thread_fork_dependency": "fork_dependency",
-                }.get(exc.reason)
-                if reason:
-                    # Native writer lock / dependency checks prove refusal but
-                    # cannot supply a complete count across other processes.
-                    delete_block = DeleteBlocked(reason).view()
-                log.info(
-                    "Native delete refused (%s)",
-                    exc.reason if exc.reason in DELETE_REFUSALS else "unsupported_or_invalid_method",
-                )
-            else:
-                state = "unknown" if sent else "rejected"
-                if action == "delete" and not sent:
-                    delete_block = DeleteBlocked("unverifiable").view()
-        except (Conflict, KeyError, PermissionError, ConnectionError, TimeoutError):
-            state = "unknown" if sent else "rejected"
-            if action == "delete" and not sent:
-                delete_block = DeleteBlocked("unverifiable").view()
-        except Exception:
-            # A malformed or lost response after transmission has unknown outcome.
-            state = "unknown" if sent else "rejected"
-        finally:
-            journal.finish(target, operation, state, created_thread, delete_block=delete_block)
-        return journal.record(owner, target, operation, await operation_scope(owner, target))
+            return await executor.execute(owner, target, thread, action, body, request_key)
+        except OperationRefused as exc:
+            raise refusal_response(exc) from None
 
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/control", response_model=ControlView)
     async def control(target_id: str, thread_id: str, request: Request):
@@ -877,7 +409,12 @@ def install_control_routes(app, connections, require, key):
     @app.post("/api/v2/targets/{target_id}/operations/{operation_id}/review", response_model=OperationView)
     async def review(target_id: str, operation_id: UUID, request: Request):
         owner = require(request)
-        return journal.review(owner, target_id, str(operation_id), await operation_scope(owner, target_id))
+        try:
+            return journal.review(
+                owner, target_id, str(operation_id), await operation_scope(owner, target_id)
+            )
+        except OperationRefused as exc:
+            raise refusal_response(exc) from None
 
     @app.get("/api/v2/targets/{target_id}/operations", response_model=OperationList)
     async def operations(

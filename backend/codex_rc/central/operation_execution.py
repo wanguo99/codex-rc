@@ -1,0 +1,231 @@
+"""Authorize, dispatch, and reconcile explicit writes to a Codex App Server."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import json
+import logging
+
+from ..attachments import image_inputs
+from ..domain import Conflict, StaleScope
+from ..lifecycle import DeleteBlocked, Lifecycle
+from ..rpc import RpcError
+from ..workspaces import Workspaces
+from .operation_journal import OperationRefused, OperationScope
+
+log = logging.getLogger(__name__)
+
+DELETE_REFUSALS = frozenset(
+    {
+        "thread_writer_active",
+        "thread_worker_owned",
+        "thread_attached_dependency",
+        "thread_fork_dependency",
+        "thread_not_persisted",
+    }
+)
+
+
+class OperationExecutor:
+    def __init__(self, connections, journal, key):
+        self.connections = connections
+        self.journal = journal
+        self.key = key
+
+    async def scope(self, owner, target):
+        connections = self.connections
+        try:
+            entry = connections.reader(owner, target)
+        except Conflict:
+            return OperationScope(None, None)
+        epoch = entry.manager.epoch
+        try:
+            async with asyncio.timeout(5):
+                account = await entry.usage.account_identity()
+        except (RpcError, ConnectionError, TimeoutError):
+            account = None
+        if connections.reader(owner, target) is not entry or epoch != entry.manager.epoch:
+            raise StaleScope("环境或账户已变化。")
+        stable = None
+        if account:
+            data = json.dumps(
+                ["central-operations-v1", owner.workspace_id, owner.user_id, target, *account],
+                separators=(",", ":"),
+            ).encode()
+            stable = hmac.new(self.key, data, hashlib.sha256).hexdigest()
+        return OperationScope(stable, epoch)
+
+    async def execute(self, owner, target, thread, action, body, request_key=None):
+        connections, journal = self.connections, self.journal
+        entry = None
+
+        def authorize():
+            nonlocal entry
+            current = connections.reader(owner, target)
+            if (
+                current.manager.epoch != scope.epoch
+                or scope.epoch != body.connectionEpoch
+                or (entry is not None and current is not entry)
+            ):
+                raise StaleScope("运行环境连接已变化。")
+            entry = current
+
+        try:
+            scope = await self.scope(owner, target)
+            previous = journal.begin(owner, target, thread, action, body, authorize, scope, request_key)
+        except StaleScope:
+            raise
+        except Conflict as exc:
+            raise OperationRefused("conflict", str(exc)) from None
+        if previous:
+            return previous
+        operation = str(body.operationId)
+        sent = False
+
+        def before_send():
+            nonlocal sent
+            authorize()
+            if action == "interaction" and connections.interaction_claims:
+                state = entry.manager.require(thread)
+                req = state.pending.get(request_key) or state.async_pending.get(request_key)
+                if req is None:
+                    raise Conflict("交互请求已变化。")
+                connections.interaction_claims.claim(target, thread, req, operation)
+            sent = True
+
+        state = "rejected"
+        created_thread = None
+        delete_block = None
+        try:
+            authorize()
+            async with asyncio.timeout(35):
+                created_thread = await self._dispatch(
+                    entry, thread, action, body, operation, request_key, authorize, before_send
+                )
+                authorize()
+                state = "awaiting_confirmation" if action == "interaction" else "confirmed"
+        except asyncio.CancelledError:
+            state = "unknown" if sent else "rejected"
+            raise
+        except DeleteBlocked as exc:
+            state = "unknown" if sent else "rejected"
+            if action == "delete" and not sent:
+                delete_block = exc.view()
+        except RpcError as exc:
+            # Only known native pre-delete refusals prove no history was
+            # deleted. Generic server errors, including unrecognized -32600,
+            # may represent partially completed deletion and remain unknown.
+            if (
+                sent
+                and action == "delete"
+                and (exc.reason in DELETE_REFUSALS or exc.code in {-32601, -32602})
+            ):
+                state = "rejected"
+                reason = {
+                    "thread_writer_active": "occupied_elsewhere",
+                    "thread_worker_owned": "occupied_elsewhere",
+                    "thread_attached_dependency": "attached_dependency",
+                    "thread_fork_dependency": "fork_dependency",
+                }.get(exc.reason)
+                if reason:
+                    # Native writer lock / dependency checks prove refusal but
+                    # cannot supply a complete count across other processes.
+                    delete_block = DeleteBlocked(reason).view()
+                log.info(
+                    "Native delete refused (%s)",
+                    exc.reason if exc.reason in DELETE_REFUSALS else "unsupported_or_invalid_method",
+                )
+            else:
+                state = "unknown" if sent else "rejected"
+                if action == "delete" and not sent:
+                    delete_block = DeleteBlocked("unverifiable").view()
+        except (Conflict, KeyError, PermissionError, ConnectionError, TimeoutError):
+            state = "unknown" if sent else "rejected"
+            if action == "delete" and not sent:
+                delete_block = DeleteBlocked("unverifiable").view()
+        except Exception:
+            # A malformed or lost response after transmission has unknown outcome.
+            state = "unknown" if sent else "rejected"
+        finally:
+            journal.finish(target, operation, state, created_thread, delete_block=delete_block)
+        return journal.record(owner, target, operation, await self.scope(owner, target))
+
+    async def _dispatch(self, entry, thread, action, body, operation, request_key, authorize, before_send):
+        manager = entry.manager
+        if action == "resume":
+            await manager.resume_saved(thread, before_send=before_send)
+            return None
+        if action == "create":
+            return await Workspaces(manager).start_remote(
+                body.cwd, before_send=before_send, authorize=authorize, windows=entry.windows
+            )
+        if action in {"rename", "archive", "unarchive", "delete"}:
+            await Lifecycle(manager).change(
+                thread,
+                action,
+                archived=action == "unarchive" or getattr(body, "archived", False),
+                name=getattr(body, "name", None),
+                before_send=before_send,
+            )
+            return None
+
+        # Verify this current-account thread before a write. A just-created,
+        # unmaterialized thread can be verified via native read instead.
+        await Lifecycle(manager).find(thread, False)
+        authorize()
+        if action == "message":
+            await self._message(entry, thread, body, operation, authorize, before_send)
+        elif action == "settings":
+            fields = body.model_dump(exclude_unset=True, exclude={"operationId", "connectionEpoch"})
+            await entry.usage.change(thread, fields, before_send=before_send)
+        elif action == "permissions":
+            await entry.usage.change_profile(thread, body.permissions, before_send=before_send)
+        elif action == "interrupt":
+            latest = (await entry.rpc.call("thread/read", {"threadId": thread, "includeTurns": False}))[
+                "thread"
+            ]
+            authorize()
+            if latest.get("id") != thread or latest.get("status", {}).get("type") != "active":
+                raise Conflict("任务已变化。")
+            await manager.interrupt(thread, body.expectedTurnId, before_send=before_send)
+        elif action == "interaction":
+            await manager.answer(
+                thread, request_key, body.choice, body.answers, operation, before_send=before_send
+            )
+        else:
+            raise Conflict("不支持此操作。")
+        return None
+
+    async def _message(self, entry, thread, body, operation, authorize, before_send):
+        manager = entry.manager
+        images = []
+        model = None
+        if body.images:
+            catalog = await entry.usage.models(thread)
+            state_now = manager.require(thread)
+            model = state_now.summary().get("model")
+            available = next((item for item in catalog["items"] if item["model"] == model), None)
+            if not available or "image" not in (available.get("inputModalities") or []):
+                raise Conflict("当前模型图片输入能力不可用。")
+            images = await asyncio.to_thread(image_inputs, body.images)
+            authorize()
+
+        def claim():
+            current = manager.require(thread)
+            if (
+                not current.attached
+                or current.pending
+                or current.pending_uncertain
+                or (current.metadata.get("status") or {}).get("activeFlags")
+                or current.active_turn != body.expectedTurnId
+            ):
+                raise Conflict("会话或待交互状态已变化。")
+            if images and current.summary().get("model") != model:
+                raise Conflict("模型已变化，请重新核对图片输入能力。")
+            before_send()
+
+        await manager.send_message(
+            thread, body.text, body.expectedTurnId, operation, images=images, before_send=claim
+        )
