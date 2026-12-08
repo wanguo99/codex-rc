@@ -81,7 +81,7 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
         except VaultUnavailable:
             raise HTTPException(503, "专用密钥库不可用，请检查中心服务的 vault-key。") from None
         except ValueError:
-            raise HTTPException(409, "此连接已有凭证，请刷新。") from None
+            raise HTTPException(409, "此环境已有凭证，请刷新。") from None
         repo.audit(
             identity,
             "credential.register" if isinstance(body, RegisterPublicKey) else "credential.generate",
@@ -190,7 +190,7 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
         try:
             label = registry.label(body.label)
         except ValueError:
-            raise HTTPException(422, "连接名称无效。") from None
+            raise HTTPException(422, "环境名称无效。") from None
         with repo.db(write=True) as db:
             registry.require_active(db, identity, recent=True)
             registry.owned(db, identity, target_id)
@@ -198,7 +198,7 @@ def install_connection_routes(app, connections: TargetConnections, require, dire
                 "UPDATE targets SET label=?,config_revision=config_revision+1 WHERE id=? AND config_revision=?",
                 (label, target_id, body.expectedRevision),
             ).rowcount:
-                raise HTTPException(409, "连接名称已变化，请刷新后重试。")
+                raise HTTPException(409, "环境名称已变化，请刷新后重试。")
         repo.audit(identity, "target.rename", "success", target_id)
         return connections.target_views(identity, target_id)[0]
 

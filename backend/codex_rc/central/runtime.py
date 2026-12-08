@@ -285,7 +285,7 @@ class TargetConnections:
         recovery_of=None,
     ):
         if self.closing:
-            raise Conflict("连接服务正在停止。")
+            raise Conflict("运行环境服务正在停止。")
         if saved_restore and (candidate_id or password_save or not (password_revision or key_revision)):
             raise PermissionError("Only existing saved credentials may be restored")
         binding = self.registry.resolve(owner, target, saved_restore=saved_restore)
@@ -293,7 +293,7 @@ class TargetConnections:
             if saved_restore:
                 self.registry.require_saved_restore(db, owner, target)
                 if recovery_of is not None and not self.current_verified_loss(db, target, recovery_of):
-                    raise Conflict("连接已变化。")
+                    raise Conflict("运行环境连接已变化。")
             else:
                 self.registry.require_active(db, owner, recent=True)
             self.registry.owned(db, owner, target)
@@ -312,7 +312,7 @@ class TargetConnections:
                 return
             if entry := self.active.get(target):
                 if candidate_id != entry.candidate_id:
-                    raise Conflict("请先断开当前连接，再验证新密钥。")
+                    raise Conflict("请先断开当前环境连接，再验证新密钥。")
                 return
             if self._at_capacity(owner):
                 raise ConnectionLimit()
@@ -701,6 +701,6 @@ class TargetConnections:
             or not entry.task
             or entry.task.cancelling()
         ):
-            raise Conflict("请先建立连接。")
+            raise Conflict("请先连接此运行环境。")
         self.permitted(entry)
         return entry

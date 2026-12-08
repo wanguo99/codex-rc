@@ -245,7 +245,7 @@ def create_central_app(
 
     @app.exception_handler(KeyError)
     async def missing_object(request, exc):
-        return error(404, "连接或登记记录不可用。")
+        return error(404, "运行环境或登记记录不可用。")
 
     @app.exception_handler(PermissionError)
     async def changed_identity(request, exc):
@@ -556,7 +556,7 @@ def create_central_app(
         try:
             return connections.target_views(identity, target_id)[0]
         except KeyError:
-            raise HTTPException(404, "连接不可用。") from None
+            raise HTTPException(404, "运行环境不可用。") from None
 
     install_environment_routes(
         app, registry, require, connections, direct_hosts or config.ssh_hosts, config.database.parent

@@ -229,7 +229,7 @@ class CentralPush:
         requested: dict[str, set[str]] = {}
         for mute in body.mutedThreads:
             if mute.targetId not in scoped:
-                raise Conflict("静音会话的连接或账户未核验。")
+                raise Conflict("静音会话的环境或账户未核验。")
             requested.setdefault(mute.targetId, set()).add(mute.threadId)
         for target, ids in requested.items():
             entry, epoch, scope = scoped[target]
@@ -271,7 +271,7 @@ class CentralPush:
             for target, (entry, epoch, scope) in scoped.items():
                 self.registry.owned(db, owner, target)
                 if self.connections.active.get(target) is not entry or entry.manager.epoch != epoch:
-                    raise Conflict("连接已变化。")
+                    raise Conflict("环境连接已变化。")
                 # Preserve other account/offline target scopes; update only current visible scopes.
                 db.execute(
                     "DELETE FROM central_push_mutes WHERE device_id=? AND target_id=? AND account_scope=?",

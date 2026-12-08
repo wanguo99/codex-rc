@@ -1,5 +1,6 @@
 import type { components } from './generated-central-api'
 import { tabApiPath } from './tabSessions'
+import { connectionText } from './connectionText'
 export type ApiSchema<T extends keyof components['schemas']> = components['schemas'][T]
 
 export class ApiError extends Error {
@@ -13,7 +14,7 @@ export class ApiError extends Error {
   ) {
     super(
       [
-        message,
+        connectionText(message),
         operationId && ([0, 409].includes(status) || status >= 500) ? `（操作 ID：${operationId}）` : '',
         requestId ? `（请求 ID：${requestId}）` : '',
       ].join(''),

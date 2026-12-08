@@ -101,7 +101,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
         except (PermissionError, KeyError):
             raise HTTPException(403, "授权已变化，请重新登录。") from None
         except ValueError:
-            raise HTTPException(409, "此连接已登记或不可用，请在连接管理中核对。") from None
+            raise HTTPException(409, "此环境已登记或不可用，请在环境列表核对。") from None
         except TransportFailure as exc:
             log.info("SSH enrollment verification failed (%s)", exc.code)
             messages = {
@@ -140,7 +140,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
         try:
             target = registry.claim(identity, body.approvalId)
         except ValueError:
-            raise HTTPException(409, "已达到连接数量上限。") from None
+            raise HTTPException(409, "已达到环境数量上限。") from None
         registry.repo.audit(identity, "target.claim", "success", target)
         return connections.target_views(identity, target)[0]
 
@@ -152,7 +152,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
     async def propose(body: EnvironmentBody, request: Request):
         identity = require(request, recent=True)
         if registry.direct_hosts is not None:
-            raise HTTPException(409, "请通过 SSH 验证并直接建立连接。")
+            raise HTTPException(409, "请通过 SSH 验证并直接连接运行环境。")
         try:
             endpoint = SSHEndpoint(body.address, body.port, body.linuxUser, body.socketPath)
             label = registry.label(body.label)

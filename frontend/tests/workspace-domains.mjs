@@ -266,13 +266,13 @@ test('connections: status remains usable when credential reads fail', async () =
     })
     await page.route('**/api/v2/targets/east/credentials', (route) => {
       credentialReads++
-      return route.fulfill({ status: 409, json: { detail: '凭据夹具暂不可用' } })
+      return route.fulfill({ status: 409, json: { detail: '此环境已有凭证，请刷新。' } })
     })
     await page.clock.install()
     await page.getByRole('button', { name: '连接管理', exact: true }).click()
     const card = page.locator('.environment-card').filter({ hasText: 'east' })
     await card.getByRole('button', { name: '管理连接', exact: true }).click()
-    await card.getByText('凭据夹具暂不可用', { exact: false }).waitFor({ timeout: 4000 })
+    await card.getByText('此连接已有凭证，请刷新。', { exact: false }).waitFor({ timeout: 4000 })
     await card.locator('.connection-detail-state[data-state="online"]').waitFor({ timeout: 3000 })
     assert.equal(statusReads, 1)
     assert.equal(credentialReads, 1)

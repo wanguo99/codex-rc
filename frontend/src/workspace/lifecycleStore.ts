@@ -1,6 +1,7 @@
 import { onBeforeUnmount, ref } from 'vue'
 import type { LifecyclePort } from '../adapters/ports'
 import { ApiError, opaqueId } from '../api'
+import { connectionText } from '../connectionText'
 import { operationBlocked } from '../domain/operation'
 import {
   lifecyclePermission,
@@ -88,10 +89,11 @@ export function useLifecycle(
       record(subject, result, command.kind)
       if (result.state === 'rejected')
         throw new Error(
-          result.message ??
-            (command.kind === 'delete'
+          result.message
+            ? connectionText(result.message)
+            : command.kind === 'delete'
               ? 'Codex 未删除该会话。请核对会话是否仍在运行、被其他进程占用或存在关联会话。'
-              : '后台未执行此操作，请刷新会话状态。'),
+              : '后台未执行此操作，请刷新会话状态。',
         )
       if (result.state !== 'confirmed') throw new Error('操作结果待核对，请勿重复提交。')
       if (lifetime.signal.aborted || !current()) return null

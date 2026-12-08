@@ -37,7 +37,7 @@ from ..schemas import (
 
 class TargetReadUnavailable(HTTPException):
     def __init__(self):
-        super().__init__(503, "暂时无法读取此连接的 Codex 数据。")
+        super().__init__(503, "暂时无法读取此环境的 Codex 数据。")
 
 
 class TargetPage(SavedPage):
@@ -135,7 +135,7 @@ class ScopedCursor:
             or not signature.isascii()
             or not hmac.compare_digest(signature, self.sign(upstream))
         ):
-            raise Conflict("分页已失效，请重新打开当前连接。")
+            raise Conflict("分页已失效，请重新打开当前环境。")
         return upstream
 
     def pack(self, value):

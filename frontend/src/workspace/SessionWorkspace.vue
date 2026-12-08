@@ -19,6 +19,7 @@ import {
   type SessionRef,
 } from '../domain/scope'
 import { exportLoadedTranscript } from '../transcript'
+import { connectionText } from '../connectionText'
 import type { LiveActivity } from '../liveTranscript'
 import WorkspaceTranscript from './WorkspaceTranscript.vue'
 import { useTranscriptReader } from './transcriptStore'
@@ -2113,7 +2114,7 @@ onBeforeUnmount(() => {
             <code v-if="item.id && ['unknown', 'submitting', 'awaiting_confirmation'].includes(item.state)">{{
               item.id
             }}</code>
-            <small v-if="item.message" class="muted">{{ item.message }}</small>
+            <small v-if="item.message" class="muted">{{ connectionText(item.message) }}</small>
           </li>
         </ul>
       </section>

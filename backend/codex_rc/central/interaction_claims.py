@@ -30,7 +30,7 @@ class SharedInteractionClaims:
                 p = request.params
                 item = p.get("itemId")
                 if not isinstance(item, str) or not item:
-                    raise Conflict("共享后台无法识别此请求的原生项目，请在原终端核对。")
+                    raise Conflict("共享环境无法识别此请求的原生项目，请在原终端核对。")
                 native = [request.method, p.get("turnId"), item, p.get("approvalId")]
             # RPC and browser request IDs can differ on two clients connected to the same daemon.
             data = [

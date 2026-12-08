@@ -137,10 +137,10 @@ class TargetRegistry:
                 or self.local_guard.is_local(binding)
                 or has_policy(conn)
             ):
-                raise Conflict("此 Windows 连接不在可信 SSH 范围内，或当前部署启用了独立 Socket 归属策略。")
+                raise Conflict("此 Windows 环境不在可信 SSH 范围内，或当前部署启用了独立 Socket 归属策略。")
             return None
         if endpoint in self.windows_hosts or key in self.windows_keys:
-            raise Conflict("此主机已配置为 Windows 原生连接。")
+            raise Conflict("此主机已配置为 Windows 原生环境。")
         if self.direct_hosts is not None:
             if self.direct_hosts.get(endpoint) != key:
                 raise ValueError("The SSH endpoint is outside the trusted direct-enrollment boundary.")
@@ -261,7 +261,7 @@ class TargetRegistry:
                 or claimed["user_id"] != identity.user_id
                 or claimed["workspace_id"] != identity.workspace_id
             ):
-                raise ValueError("此连接已登记或不可用，请在连接管理中核对。")
+                raise ValueError("此环境已登记或不可用，请在环境列表核对。")
             return claimed
         key = self.canonical_key(binding)
         row = conn.execute(
@@ -278,7 +278,7 @@ class TargetRegistry:
             or row["host_key"][:80] != key
             or row["target_id"] is not None
         ):
-            raise ValueError("此连接已登记或不可用，请在连接管理中核对。")
+            raise ValueError("此环境已登记或不可用，请在环境列表核对。")
         return row
 
     def check_enrollment(self, identity, binding):
