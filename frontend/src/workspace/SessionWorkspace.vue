@@ -122,6 +122,7 @@ defineSlots<{
   account(props: {
     connectionState: DeviceConnectionState
     navigation?: { id: string; expanded: boolean; drawer: boolean }
+    footer?: 'compact' | 'expanded'
     openNavigation?: () => void
   }): unknown
   connections(props: { mobile: boolean }): unknown
@@ -237,13 +238,14 @@ function toggleRail() {
 function openRail() {
   railOpen.value = true
   if (mobile.value) viewportFrame.schedule()
-  else void nextTick(() => toolRail.value?.focusAccount())
 }
 function closeRail(restoreFocus = true) {
   if (!railOpen.value) return
   railOpen.value = false
   railViewportStyle.value = undefined
-  if (restoreFocus) restoreAccountFocus()
+  if (!restoreFocus) return
+  if (mobile.value) restoreAccountFocus()
+  else void nextTick(() => toolRail.value?.focusToggle())
 }
 function closeDrawer(restoreFocus = true) {
   if (mobile.value) closeRail(restoreFocus)
@@ -1850,7 +1852,7 @@ onBeforeUnmount(() => {
       <ToolRail
         :inert="lifecycleModal || settingsBusy || connectionsLocked || (mobile && !!activePanel)"
         v-if="!mobile || railOpen"
-        :key="drawerOpen ? 'drawer' : railOpen ? 'expanded' : 'compact'"
+        :key="drawerOpen ? 'drawer' : 'desktop'"
         ref="toolRail"
         :id="railOpen ? railId : undefined"
         :expanded="railOpen"
@@ -1875,8 +1877,7 @@ onBeforeUnmount(() => {
           <slot
             name="account"
             :connection-state="accountConnectionState"
-            :navigation="railOpen ? undefined : railNavigation"
-            :open-navigation="openRail"
+            :footer="mobile ? undefined : railOpen ? 'expanded' : 'compact'"
           />
         </template>
       </ToolRail>

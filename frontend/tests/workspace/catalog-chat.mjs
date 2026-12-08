@@ -139,7 +139,7 @@ export async function runCatalogChat(context) {
   await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
   assert.equal(await page.locator('.chat-header .account-trigger').count(), 0)
   assert.equal(await page.locator('.list-header .account-trigger').count(), 0)
-  assert.equal(await page.locator('.rail-head .account-trigger').count(), 1)
+  assert.equal(await page.locator('.rail-account-footer .account-trigger').count(), 1)
   await assertLiveTranscript(page, controls.liveSelection, controls.eventSocket)
   controls.finishedTiming = true
   versions.east.revision++
@@ -266,7 +266,7 @@ export async function runCatalogChat(context) {
   controls.denyTranscript = true
   await page.locator('.thread-row').filter({ hasText: '项目 B' }).click()
   await page.getByText('你的远程工作台', { exact: true }).waitFor()
-  await accountMenu.waitFor()
+  await page.getByRole('button', { name: '用户账户菜单', exact: true }).waitFor()
   assert.equal(await page.getByRole('heading', { name: '登录工作台' }).count(), 0)
   controls.denyTranscript = false
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).click()

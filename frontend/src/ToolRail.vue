@@ -21,10 +21,12 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ toggle: []; selectTheme: [value: ThemePreference]; action: [RailAction] }>()
 const { trap } = useDialogFocus()
-const accountHead = ref<HTMLElement | null>(null)
+const accountArea = ref<HTMLElement | null>(null)
+const railToggle = ref<HTMLButtonElement | null>(null)
 defineExpose({
   focusAccount: () =>
-    accountHead.value?.querySelector<HTMLButtonElement>('.account-trigger')?.focus({ preventScroll: true }),
+    accountArea.value?.querySelector<HTMLButtonElement>('.account-trigger')?.focus({ preventScroll: true }),
+  focusToggle: () => railToggle.value?.focus({ preventScroll: true }),
 })
 const themeLabels = { dark: '深色模式', light: '浅色模式', system: '跟随系统' }
 function changeTheme(event: Event) {
@@ -53,11 +55,7 @@ function selected(id: (typeof primary)[number]['id']) {
     @keydown.tab="drawer && trap($event)"
     @keydown.esc.stop="expanded && emit('toggle')"
   >
-    <div
-      ref="accountHead"
-      :class="expanded ? 'rail-account' : 'rail-head'"
-      :inert="!expanded && !!activePanel"
-    >
+    <div v-if="drawer" ref="accountArea" class="rail-account">
       <slot name="account" />
     </div>
     <nav class="rail-primary" aria-label="会话导航">
@@ -245,6 +243,7 @@ function selected(id: (typeof primary)[number]['id']) {
         <span v-if="expanded" class="rail-label">GitHub 仓库</span>
       </a>
       <button
+        ref="railToggle"
         type="button"
         class="rail-tool rail-toggle"
         :aria-expanded="expanded"
@@ -264,6 +263,9 @@ function selected(id: (typeof primary)[number]['id']) {
         </svg>
         <span v-if="expanded" class="rail-label">收起侧栏</span>
       </button>
+      <div v-if="!drawer" ref="accountArea" class="rail-account-footer">
+        <slot name="account" />
+      </div>
     </div>
   </aside>
 </template>
@@ -273,13 +275,6 @@ function selected(id: (typeof primary)[number]['id']) {
   padding: 15px 8px 16px;
   min-height: 0;
   overflow-y: auto;
-}
-.rail-head {
-  display: flex;
-  justify-content: center;
-  flex: none;
-  width: 100%;
-  margin-bottom: 5px;
 }
 .rail-account {
   display: grid;
@@ -332,6 +327,14 @@ function selected(id: (typeof primary)[number]['id']) {
   justify-content: center;
   padding-top: 8px;
   border-top: 1px solid var(--rail-divider, #ffffff1a);
+}
+.rail-account-footer {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rail-divider);
 }
 .rail-theme-picker {
   cursor: pointer;

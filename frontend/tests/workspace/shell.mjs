@@ -27,16 +27,17 @@ export async function runShell(context) {
   const profile = page.getByRole('dialog', { name: '用户资料', exact: true })
   const rail = page.getByLabel('工作台工具', { exact: true })
   async function assertAccountPlacement(mobile = false) {
+    const avatarButton = mobile ? accountMenu : railAccount
     assert.equal(await page.locator('.account-trigger').count(), 1)
     assert.equal(await page.locator('.chat-header .account-trigger').count(), 0)
     assert.equal(await page.locator('.list-header .account-trigger').count(), mobile ? 1 : 0)
-    assert.equal(await rail.locator('.rail-head .account-trigger').count(), mobile ? 0 : 1)
+    assert.equal(await rail.locator('.rail-account-footer .account-trigger').count(), mobile ? 0 : 1)
     assert.equal(await rail.locator('.brandmark').count(), 0)
     await assertAccountConnection(page, 'online')
-    assert.match(await accountMenu.getAttribute('title'), /有可用设备已连接/)
+    assert.match(await avatarButton.getAttribute('title'), /有可用设备已连接/)
     assert.ok(
-      await accountMenu.evaluate((button, mobile) => {
-        const parent = button.closest(mobile ? '.list-header' : '.rail-head')
+      await avatarButton.evaluate((button, mobile) => {
+        const parent = button.closest(mobile ? '.list-header' : '.rail-account-footer')
         const bounds = button.getBoundingClientRect()
         const header = parent.getBoundingClientRect()
         const avatar = button.querySelector('.account-avatar').getBoundingClientRect()
@@ -47,7 +48,8 @@ export async function runShell(context) {
           bounds.left < header.left + 25 &&
           (mobile
             ? bounds.right <= parent.querySelector('.list-heading').getBoundingClientRect().left
-            : bounds.bottom <= parent.nextElementSibling.getBoundingClientRect().top) &&
+            : bounds.top > parent.previousElementSibling.getBoundingClientRect().bottom &&
+              bounds.bottom >= button.closest('.rail').getBoundingClientRect().bottom - 20) &&
           Math.abs(status.right - avatar.right) <= 2 &&
           Math.abs(status.bottom - avatar.bottom) <= 2 &&
           status.width === 12
@@ -60,16 +62,21 @@ export async function runShell(context) {
     .getByRole('navigation', { name: '会话导航', exact: true })
     .getByRole('button', { name: '连接管理', exact: true })
   const footerToggle = rail.locator('.rail-footer button.rail-toggle')
-  assert.ok(
-    await footerToggle.evaluate(
-      (node) =>
-        node.getBoundingClientRect().bottom > node.closest('.rail').getBoundingClientRect().bottom - 30,
-    ),
-  )
   assert.equal(await footerToggle.getAttribute('aria-expanded'), 'false')
   const collapsedRail = await rail.boundingBox()
-  await accountMenu.press('Enter')
-  await railAccount.locator('.account-connection-dot[data-state="online"]').waitFor()
+  const accountPopup = page.getByRole('menu', { name: '用户账户菜单', exact: true })
+  await railAccount.press('Enter')
+  await accountPopup.waitFor()
+  assert.equal(await footerToggle.getAttribute('aria-expanded'), 'false')
+  const popupBox = await accountPopup.boundingBox()
+  const avatarBox = await railAccount.boundingBox()
+  assert.ok(popupBox.width > collapsedRail.width && popupBox.y + popupBox.height < avatarBox.y)
+  assert.ok(popupBox.x >= 0 && popupBox.x + popupBox.width < page.viewportSize().width)
+  await accountPopup.getByRole('menuitem', { name: '用户资料' }).press('Escape')
+  await accountPopup.waitFor({ state: 'detached' })
+  assert.ok(await railAccount.evaluate((node) => node === document.activeElement))
+  await footerToggle.press('Enter')
+  await assertAccountPlacement()
   assert.equal(await footerToggle.getAttribute('aria-expanded'), 'true')
   const expandedRail = await rail.boundingBox()
   const list = page.getByRole('complementary', { name: '会话列表', exact: true })
@@ -78,15 +85,15 @@ export async function runShell(context) {
   assert.ok(Math.abs(expandedRail.x + expandedRail.width - listBounds.x) < 1)
   assert.equal(await mobileRail.count(), 0)
   assert.equal(await page.locator('.rail-scrim').count(), 0)
-  assert.ok(await railAccount.evaluate((node) => node === document.activeElement))
+  assert.ok(await footerToggle.evaluate((node) => node === document.activeElement))
   await list.getByRole('button', { name: '全部会话', exact: true }).click()
   assert.equal(await footerToggle.getAttribute('aria-expanded'), 'true')
   await page.locator('.chat :is(.chat-empty, .transcript)').click({ position: { x: 5, y: 5 } })
   assert.equal(await footerToggle.getAttribute('aria-expanded'), 'true')
   assert.equal((await list.boundingBox()).x, listBounds.x)
   await footerToggle.click()
-  await accountMenu.waitFor()
-  assert.ok(await accountMenu.evaluate((node) => node === document.activeElement))
+  assert.equal(await footerToggle.getAttribute('aria-expanded'), 'false')
+  assert.ok(await footerToggle.evaluate((node) => node === document.activeElement))
   assert.equal(await connections.count(), 1)
   assert.equal(await page.getByRole('button', { name: '连接管理', exact: true }).count(), 1)
   assert.equal(await rail.getByRole('button', { name: /^活跃会话(?: \d+\+?)?$/ }).count(), 0)
@@ -113,6 +120,7 @@ export async function runShell(context) {
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor()
   assert.equal(await rail.getByRole('button', { name: '通知设置', exact: true }).count(), 0)
   assert.equal(await rail.getByRole('button', { name: '界面设置', exact: true }).count(), 0)
+  await footerToggle.click()
   await openAccountMenu()
   await page.getByRole('menuitem', { name: '用户资料', exact: true }).click()
   await profile.getByText('中心服务', { exact: true }).waitFor()

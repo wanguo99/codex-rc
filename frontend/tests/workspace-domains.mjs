@@ -33,7 +33,7 @@ test('catalog: active rows and paginated saved rows remain distinct', async () =
 
 test('account: device badge summarizes failures, available devices and disconnected devices', async () => {
   await loggedIn(async ({ page, controls, commandWrites, lifecycleWrites }) => {
-    const account = page.getByRole('button', { name: '展开导航侧栏', exact: true })
+    const account = page.locator('.account-trigger')
     const verify = async (state, title) => {
       await assertAccountConnection(page, state)
       assert.match(await account.getAttribute('title'), title)
@@ -789,7 +789,6 @@ test('interactions: dismissing a banner is not approval or resolution', async ()
 
 test('accounts and devices: a fresh identity receives no previous session or prompt data', async () => {
   await loggedIn(async ({ page, controls, enrollmentAttempts, environmentWrites }) => {
-    await page.getByRole('button', { name: '展开导航侧栏', exact: true }).click()
     await page.getByRole('button', { name: '用户账户菜单', exact: true }).click()
     await page.getByRole('menuitem', { name: '退出登录', exact: true }).click()
     await page.getByRole('heading', { name: '登录工作台' }).waitFor()

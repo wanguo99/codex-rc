@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, type CSSProperties } from 'vue'
 import type { DeviceConnectionState } from './domain/environment'
+import { createFrameScheduler, observeViewport, viewportBounds } from './viewport'
 
 const props = defineProps<{
   name: string
   roleLabel: string
   navigation?: { id: string; expanded: boolean; drawer: boolean }
+  footer?: 'compact' | 'expanded'
   disabled?: boolean
   connectionState?: DeviceConnectionState
 }>()
@@ -13,6 +15,7 @@ const emit = defineEmits<{ profile: []; logout: []; openNavigation: [] }>()
 const trigger = ref<HTMLButtonElement | null>(null)
 const popup = ref<HTMLElement | null>(null)
 const open = ref(false)
+const placement = ref<CSSProperties>()
 const id = useId()
 const statusLabel = computed(() =>
   props.connectionState === 'online'
@@ -32,6 +35,24 @@ const description = computed(
 const avatar = computed(() => Array.from(props.name.trim())[0]?.toLocaleUpperCase() || '·')
 const menuItems = () =>
   Array.from(popup.value?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])
+function placeFooterMenu() {
+  if (!trigger.value || !popup.value) return
+  const rect = trigger.value.getBoundingClientRect()
+  const view = viewportBounds()
+  const width = popup.value.offsetWidth
+  const height = popup.value.offsetHeight
+  placement.value = {
+    left: Math.max(view.left + 8, Math.min(rect.left, view.left + view.width - width - 8)) + 'px',
+    top: Math.max(view.top + 8, rect.top - height - 8) + 'px',
+  }
+}
+const frame = createFrameScheduler(placeFooterMenu)
+let stopObserving: (() => void) | undefined
+function stopPlacing() {
+  stopObserving?.()
+  stopObserving = undefined
+  frame.cancel()
+}
 async function toggle() {
   if (props.disabled) return
   if (props.navigation) return emit('openNavigation')
@@ -39,10 +60,15 @@ async function toggle() {
   open.value = true
   await nextTick()
   if (!open.value) return
+  if (props.footer) {
+    placeFooterMenu()
+    stopObserving = observeViewport(frame.schedule, 'capture')
+  }
   menuItems()[0]?.focus({ preventScroll: true })
 }
 function close(restore = false) {
   open.value = false
+  stopPlacing()
   if (restore && trigger.value?.isConnected) trigger.value.focus({ preventScroll: true })
 }
 function manage() {
@@ -89,6 +115,7 @@ onMounted(() => {
   document.addEventListener('focusin', outside)
 })
 onBeforeUnmount(() => {
+  stopPlacing()
   document.removeEventListener('pointerdown', outside, true)
   document.removeEventListener('focusin', outside)
 })
@@ -98,7 +125,7 @@ onBeforeUnmount(() => {
     ref="trigger"
     type="button"
     class="account-trigger"
-    :class="{ 'account-in-rail': !navigation }"
+    :class="{ 'account-in-rail': !navigation, 'account-compact': footer === 'compact' }"
     :aria-label="navigation ? '展开导航侧栏' : '用户账户菜单'"
     :title="name + ' · 用户账户' + (statusLabel ? ' · ' + statusLabel : '')"
     :aria-describedby="description"
@@ -129,6 +156,8 @@ onBeforeUnmount(() => {
     :id="id"
     ref="popup"
     class="account-popup"
+    :class="{ 'account-popup-footer': footer }"
+    :style="placement"
     role="menu"
     aria-label="用户账户菜单"
     @keydown.stop="menuKey"
@@ -192,7 +221,8 @@ onBeforeUnmount(() => {
 .account-connection-dot[data-state='offline'] {
   background: var(--status-idle);
 }
-.account-connection-text {
+.account-connection-text,
+.account-compact .account-identity {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -210,6 +240,12 @@ onBeforeUnmount(() => {
   width: 100%;
   min-height: 48px;
   padding-inline: 8px;
+}
+.account-in-rail.account-compact {
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  padding-inline: 3px;
 }
 .account-identity {
   display: grid;
@@ -230,6 +266,12 @@ onBeforeUnmount(() => {
   color: var(--text);
   border: 1px solid var(--dialog-border);
   border-radius: 8px;
+}
+.account-popup-footer {
+  position: fixed;
+  z-index: 27;
+  width: 200px;
+  box-shadow: var(--shadow-popup);
 }
 .account-menu-item {
   display: flex;
