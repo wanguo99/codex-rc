@@ -93,13 +93,6 @@ jobs:
       - run: python previous/scripts/build-platform-probe.py baseline-bin --central
       - run: python scripts/build-platform-probe.py release-bin --candidate
       - if: runner.os == 'Linux'
-        env:
-          PYTHONPATH: backend
-        run: python -W ignore -B scripts/portable-bundle-smoke.py baseline-bin/codex-rc --replacement release-bin/codex-rc-linux-amd64 --manifest frontend/dist/portable-release.json
-      - if: runner.os == 'Windows'
-        shell: pwsh
-        run: scripts/test-windows-native.ps1 -Executable baseline-bin/codex-rc.exe -Replacement release-bin/codex-rc-windows-amd64.exe -ReleaseManifest frontend/dist/portable-release.json
-      - if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
           name: portable-linux-baseline
@@ -112,6 +105,13 @@ jobs:
             release-bin/${{ matrix.executable }}
             release-bin/evidence.json
           if-no-files-found: error
+      - if: runner.os == 'Linux'
+        env:
+          PYTHONPATH: backend
+        run: python -W ignore -B scripts/portable-bundle-smoke.py baseline-bin/codex-rc --replacement release-bin/codex-rc-linux-amd64 --manifest frontend/dist/portable-release.json
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/test-windows-native.ps1 -Executable baseline-bin/codex-rc.exe -Replacement release-bin/codex-rc-windows-amd64.exe -ReleaseManifest frontend/dist/portable-release.json
 
   linux-current:
     needs: native

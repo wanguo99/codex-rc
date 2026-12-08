@@ -13,6 +13,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import traceback
 from contextlib import closing, contextmanager
 from pathlib import Path
 from threading import Event, Thread
@@ -348,4 +349,12 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:
+        if os.environ.get("GITHUB_ACTIONS") == "true" and sys.platform != "win32":
+            # Public CI annotations expose a bounded synthetic traceback even
+            # when the full runner logs are only accessible after signing in.
+            report = traceback.format_exc().replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            print("::error::" + report, file=sys.stderr)
+        raise
