@@ -33,6 +33,26 @@ def metadata(ident=T, status=None):
 
 
 class StateTests(unittest.TestCase):
+    def test_only_current_socket_events_can_retire_a_session(self):
+        manager = SessionManager(Path("/unused"), transport_factory=object)
+        previous = manager.rpc = manager._new_rpc()
+        current = manager.rpc = manager._new_rpc()
+        state = manager.states[T] = ThreadState(T, metadata(), attached=True)
+        manager.verified.add(T)
+        archive = {"method": "thread/archived", "params": {"threadId": T}}
+        previous.event(archive, 20)
+        self.assertIs(manager.states[T], state)
+        self.assertEqual(manager.last_seq, 0)
+        current.event(archive, 1)
+        self.assertNotIn(T, manager.states)
+        self.assertEqual(manager.removed_at[T], 1)
+        previous.event({"method": "thread/started", "params": {"thread": metadata()}}, 21)
+        self.assertNotIn(T, manager.states)
+        self.assertEqual(manager.last_seq, 1)
+        current.event({"method": "thread/started", "params": {"thread": metadata()}}, 2)
+        self.assertNotIn(T, manager.states)
+        self.assertEqual(manager.removed_at[T], 1)
+
     def test_thread_facts_preserve_projection_and_distinguish_local_and_native_activity(self):
         state = ThreadState(T, metadata(), attached=True)
         state.async_pending["question"] = AsyncQuestion("question", "fixture-item", [])
@@ -778,6 +798,77 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(state.attached)
         self.assertEqual(state.turns, {})
         self.assertEqual(state.attach_note, "")
+
+    async def test_attach_replays_status_and_name_after_resume_with_later_history_snapshot(self):
+        from unittest.mock import AsyncMock
+
+        manager = SessionManager(Path("/unused"))
+        state = manager.states[T] = ThreadState(T, metadata())
+        manager.rpc = AsyncMock()
+
+        async def request(method, params):
+            self.assertEqual(params["threadId"], T)
+            if method == "thread/resume":
+                return {"thread": metadata()}, 1
+            self.assertEqual(method, "thread/turns/list")
+            manager.event(
+                {"method": "thread/name/updated", "params": {"threadId": T, "name": "Fixture name"}}, 2
+            )
+            manager.event(
+                {
+                    "method": "thread/status/changed",
+                    "params": {
+                        "threadId": T,
+                        "status": {"type": "active", "activeFlags": ["waitingOnApproval"]},
+                    },
+                },
+                3,
+            )
+            delta = {"threadId": T, "turnId": "turn", "itemId": "answer", "delta": "first"}
+            manager.event({"method": "item/agentMessage/delta", "params": delta}, 4)
+            manager.event({"id": 42, "method": APPROVAL, "params": {"threadId": T}}, 5)
+            manager.event({"method": "serverRequest/resolved", "params": {"threadId": T, "requestId": 42}}, 6)
+            turn = {
+                "id": "turn",
+                "status": "inProgress",
+                "items": [{"id": "answer", "type": "agentMessage", "text": "first"}],
+            }
+            return {"data": [turn]}, 7
+
+        async def read_timing(method, params):
+            self.assertEqual(method, "thread/items/read")
+            delta = {"threadId": T, "turnId": "turn", "itemId": "answer", "delta": " second"}
+            manager.event({"method": "item/agentMessage/delta", "params": delta}, 8)
+            return {"data": []}
+
+        manager.rpc.request.side_effect = request
+        manager.rpc.call.side_effect = read_timing
+        await manager.attach(state)
+        self.assertTrue(state.attached)
+        self.assertEqual(state.summary()["title"], "Fixture name")
+        self.assertEqual(state.summary()["flags"], ["waitingOnApproval"])
+        self.assertEqual(state.turns["turn"]["items"][0]["text"], "first second")
+        self.assertEqual(state.public_pending(), [])
+
+    async def test_abandoned_attach_preserves_replacement_buffer(self):
+        from unittest.mock import AsyncMock
+
+        manager = SessionManager(Path("/unused"))
+        state = manager.states[T] = ThreadState(T, metadata())
+        previous = manager.rpc = AsyncMock()
+        newer_buffer = []
+
+        async def request(method, params):
+            manager.epoch = "replacement"
+            manager.rpc = AsyncMock()
+            state.buffer = newer_buffer
+            return {"thread": {**metadata(), "name": "Stale"}}, 1
+
+        previous.request.side_effect = request
+        await manager.attach(state)
+        self.assertIs(state.buffer, newer_buffer)
+        self.assertEqual(state.summary()["title"], "Test")
+        self.assertFalse(state.attached)
 
     async def test_attach_reads_latest_user_item_time_for_historical_steer(self):
         from unittest.mock import AsyncMock

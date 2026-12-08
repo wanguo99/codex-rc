@@ -74,6 +74,7 @@ ${CODEX_HOME:-$HOME/.codex}/app-server-control/app-server-control.sock
 - Central 的 `central/catalog.py` 负责 HTTP 只读视图与游标，`central/events.py` 单独负责设备绑定 WSS、所有者/工作区共享事件源、连接代次及释放。每次投递仍独立验证身份、设备和目标；实时投影模块不持有额外权限。
 - `central/controls.py` 校验 HTTP 输入和 Web 身份，并将操作冲突映射为现有 API 错误。`central/operation_execution.py` 负责账户与连接代次复核、原生动作和发送边界。`central/operation_journal.py` 管理操作防重、结果落库、审计及按账户隔离的结果读取。
 - 会话摘要和动作校验从 `ThreadFacts` 读取原生状态、附接、任务与待交互事实。异步提问可显示待处理提示，未核验的审批会阻止直接输入。归档范围由获授权的原生目录确认，写操作继续执行各自的实时复核。
+- `SessionManager` 只采纳当前 App Server Socket 的原生事件。附接时，`thread/resume` 和后续补读的会话正文分别建立序号边界。缓冲事件按其所属快照回放，审批请求及终端确认仍即时处理。
 - Web 工作台持有一份 `useTranscriptReader`（选择范围、分页、实时尾部和滚动状态）。`WorkspaceTranscript.vue` 只负责渲染该读取器及当前会话上下文，原 DOM 滚动引用仍归读取器所有；消息、执行记录及工作耗时组件不直接创建网络连接。
 - `sessionInspector.ts` 封装消息查找、历史定位、详情及分段执行内容加载，只接收 `WorkspaceReadPort` 与既有读取器。切换 Thread 或归档视图清除检查窗口和查找状态，所有远端读取仍经该读取器的 `scopedRead` 核对当前会话与连接代次；不建立独立缓存或连接。
 - 后端历史读取专项测试位于 `tests/test_session_history.py`；实时文本及检查/查找浏览器断言分别位于 `frontend/tests/live-transcript.mjs`、`frontend/tests/session-inspection.mjs`，由完整工作台回归调用。

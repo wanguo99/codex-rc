@@ -46,6 +46,16 @@ __all__ = [
 
 log = logging.getLogger(__name__)
 
+RESUME_METADATA_EVENTS = frozenset(
+    {
+        "thread/status/changed",
+        "thread/name/updated",
+        "thread/settings/updated",
+        "thread/tokenUsage/updated",
+        "model/rerouted",
+    }
+)
+
 
 @dataclass(frozen=True)
 class ReadScope:
@@ -332,14 +342,23 @@ class SessionManager:
     async def attach(
         self, s: ThreadState, *, strict: bool = False, before_send: Callable[[], None] | None = None
     ) -> None:
-        if not self.rpc or self.states.get(s.id) is not s or s.attached or monotonic() < s.attach_retry:
+        rpc, epoch = self.rpc, self.epoch
+        if not rpc or self.states.get(s.id) is not s or s.attached or monotonic() < s.attach_retry:
             return
         s.attach_retry = monotonic() + 5
-        s.buffer = []
-        epoch = self.epoch
+        buffered = s.buffer = []
+
+        def current():
+            return (
+                self.rpc is rpc
+                and self.epoch == epoch
+                and self.states.get(s.id) is s
+                and s.buffer is buffered
+            )
+
         try:
             # No model, cwd, sandbox or approval overrides.
-            result, barrier = await self.rpc.request(
+            result, resume_sequence = await rpc.request(
                 "thread/resume",
                 {
                     "threadId": s.id,
@@ -348,7 +367,7 @@ class SessionManager:
                 },
                 **({"before_send": before_send} if before_send else {}),
             )
-            if self.states.get(s.id) is not s or self.epoch != epoch:
+            if not current():
                 return
             if result["thread"].get("id") != s.id:
                 raise Conflict("Codex 返回的会话 ID 不匹配，请刷新核对。")
@@ -363,9 +382,10 @@ class SessionManager:
             if "reasoningEffort" in result:
                 s.settings["effort"] = result["reasoningEffort"]
             page = result.get("initialTurnsPage")
+            turns_sequence = resume_sequence
             if page is None:
                 try:
-                    page, barrier = await self.rpc.request(
+                    page, turns_sequence = await rpc.request(
                         "thread/turns/list",
                         {"threadId": s.id, "limit": MAX_TURNS, "itemsView": "full", "sortDirection": "desc"},
                     )
@@ -374,7 +394,7 @@ class SessionManager:
                         raise
                     # Resume itself succeeded; the blank thread has no turns yet.
                     page = {"data": [], "nextCursor": None}
-            if self.states.get(s.id) is not s or self.epoch != epoch:
+            if not current():
                 return
             # Turn snapshots can omit per-item timestamps. Read only the latest
             # message and latest user item (which may be a steer) for exact times.
@@ -394,7 +414,7 @@ class SessionManager:
                     latest_by_turn.setdefault(turn_id, {})[item["id"]] = item
             for turn_id, items in latest_by_turn.items():
                 try:
-                    timing = await self.rpc.call(
+                    timing = await rpc.call(
                         "thread/items/read", {"threadId": s.id, "turnId": turn_id, "itemIds": list(items)}
                     )
                     for entry in timing.get("data", []):
@@ -404,26 +424,32 @@ class SessionManager:
                 except RpcError:
                     # Older versions may not supply individual message timing.
                     pass
-            if self.states.get(s.id) is not s or self.epoch != epoch:
+            if not current():
                 return
             s.hydrate(page)
             s.pending_uncertain = False
             s.attached = True
             s.attach_note = ""
-            # Resume's snapshot and response form an in-band barrier. Apply only later transcript events.
-            for msg, seq in s.buffer or []:
-                if seq > barrier:
+            # A fallback turns page supersedes earlier turn events, but it
+            # carries no thread metadata. Approvals are handled live in event().
+            for msg, seq in buffered:
+                sequence = resume_sequence if msg["method"] in RESUME_METADATA_EVENTS else turns_sequence
+                if seq > sequence:
                     s.apply(msg)
         except RpcError:
             # New threads may not have a persisted rollout yet. Keep discovery and retry without changing them.
-            s.attach_note = "尚未能订阅实时记录；新会话首次消息落盘后会自动重试。"
-            for msg, _ in s.buffer or []:
-                s.apply(msg)
+            if current():
+                s.attach_note = "尚未能订阅实时记录；新会话首次消息落盘后会自动重试。"
+                for msg, _ in buffered:
+                    s.apply(msg)
             if strict:
                 raise
         finally:
-            s.buffer = None
-            self.changed()
+            changed = current()
+            if s.buffer is buffered:
+                s.buffer = None
+            if changed:
+                self.changed()
 
     async def refresh(self) -> dict:
         rpc = self.ensure_connected()
@@ -639,6 +665,14 @@ class SessionManager:
                     self.changed()
                 raise
 
+    def _new_rpc(self) -> AppServer:
+        def receive(msg: dict, seq: int) -> None:
+            if self.rpc is rpc:
+                self.event(msg, seq)
+
+        rpc = AppServer(self.transport_factory(), receive)
+        return rpc
+
     async def run(self) -> None:
         if self.transport_factory is None:
             raise RuntimeError("An explicit transport is required.")
@@ -654,7 +688,7 @@ class SessionManager:
             self.rpc = None
             retry = True
             try:
-                self.rpc = AppServer(self.transport_factory(), self.event)
+                self.rpc = self._new_rpc()
                 await self.rpc.connect()
                 self.connected = True
                 self.changed()
