@@ -293,3 +293,5 @@ Linux 全量回归收录 281 项，执行 273 项。Windows 专用用例由原�
 候选流水线固定 P4 的 `ab8f5199dc56` 为本轮直接升级起点。构建机校验并保留旧指纹资源及已验证的压缩变体，将同一候选目录与公开 TOML 示例封装到两个平台。可执行文件的 `--package-info` 提供实际包内资源摘要及前序 Git 提交。流水线比对两端资源并产出候选二进制、`SHA256SUMS` 和构建记录，作为 Actions 产物。 [候选流水线](../.github/workflows/portable-candidate.yml)
 
 旧标签页用独立浏览器夹具保留已加载页面、Service Worker 与未发送草稿，再把源切换到候选资源。实测核对旧菜单首次加载的压缩响应、内容摘要、重连、新标签页版本和显式草稿恢复。原生单文件另在临时私有目录验证首次改密、已有设备的 HTTPS/WSS、同一数据库升级、旧资源及回退。
+
+Ubuntu 22.04 的首次完整包启动复现了 SQLite 缺少 `unixepoch()`。Linux 构建固定并校验 SQLite 3.54.1 的官方源码，将编译库同时打入升级起点和候选包。候选构建读取可执行文件实际使用的 SQLite 版本。SQLite 仅在构建机编译，用户运行时使用包内版本。 [SQLite 官方下载与摘要](https://www.sqlite.org/download.html)

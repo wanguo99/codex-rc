@@ -185,6 +185,7 @@ def main(argv=None):
                     **json.loads(manifest.read_text(encoding="utf-8")),
                     "frontendSha256": asset_tree_digest(assets),
                     "exampleSha256": hashlib.sha256(example.read_bytes()).hexdigest(),
+                    "sqliteVersion": sqlite3.sqlite_version,
                 },
                 sort_keys=True,
             )

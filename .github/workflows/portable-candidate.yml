@@ -9,6 +9,7 @@ on:
       - 'frontend/**'
       - 'scripts/*platform*.py'
       - 'scripts/portable-bundle-smoke.py'
+      - 'scripts/build-portable-sqlite.py'
       - 'scripts/test-windows-native.ps1'
       - 'requirements*.txt'
       - 'requirements.lock'
@@ -90,8 +91,16 @@ jobs:
           name: portable-frontend
           path: frontend/dist
       - run: python -m pip install -r requirements.lock -r requirements-package-probe.txt
-      - run: python previous/scripts/build-platform-probe.py baseline-bin --central
-      - run: python scripts/build-platform-probe.py release-bin --candidate
+      - if: runner.os == 'Linux'
+        run: |
+          python scripts/build-portable-sqlite.py "$RUNNER_TEMP/portable-sqlite"
+          sqlite="$RUNNER_TEMP/portable-sqlite/libsqlite3.so.0"
+          python scripts/build-platform-probe.py baseline-bin --source previous --central --sqlite-library "$sqlite"
+          python scripts/build-platform-probe.py release-bin --candidate --sqlite-library "$sqlite"
+      - if: runner.os == 'Windows'
+        run: |
+          python scripts/build-platform-probe.py baseline-bin --source previous --central
+          python scripts/build-platform-probe.py release-bin --candidate
       - if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
@@ -185,37 +194,3 @@ jobs:
           name: codex-rc-portable-candidate
           path: dist
           if-no-files-found: error
-
-  reproduce-ubuntu-startup:
-    runs-on: ubuntu-22.04
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 48189745853
-          name: portable-linux-baseline
-          path: baseline
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 48189745853
-          name: portable-ubuntu-22.04
-          path: candidate
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 48189745853
-          name: portable-frontend
-          path: frontend/dist
-      - run: python -m pip install -r requirements.lock
-      - run: chmod +x baseline/codex-rc candidate/codex-rc-linux-amd64
-      - env:
-          PYTHONPATH: backend
-        run: python -W ignore -B scripts/portable-bundle-smoke.py baseline/codex-rc --replacement candidate/codex-rc-linux-amd64 --manifest frontend/dist/portable-release.json
