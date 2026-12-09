@@ -184,7 +184,12 @@ jobs:
               shutil.copyfile(folder / filename, output / filename)
               lines.append(f"{actual}  {filename}\n")
               reports[platform] = report
-          assert reports["ubuntu-22.04"]["resources"] == reports["windows-2025"]["resources"]
+          linux = reports["ubuntu-22.04"]["resources"]
+          windows = reports["windows-2025"]["resources"]
+          differing = sorted(key for key in linux.keys() | windows.keys() if linux.get(key) != windows.get(key))
+          if differing:
+              print("::error::Packaged resource metadata differs: " + ", ".join(differing))
+              raise AssertionError("The Linux and Windows packages disagree on their public resources")
           (output / "codex-rc-linux-amd64").chmod(0o755)
           (output / "SHA256SUMS").write_text("".join(lines), encoding="ascii")
           (output / "evidence.json").write_text(json.dumps(reports, indent=2) + "\n", encoding="utf-8")

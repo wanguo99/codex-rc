@@ -45,7 +45,17 @@ def main():
     if sys.platform == "win32":
         # Native file metadata and Windows SSH dependencies can load this helper dynamically.
         hidden_imports = ["--hidden-import", "win32timezone"]
-    extras = ["--add-data", f"{root / 'examples' / 'central.toml'}:examples"] if args.candidate else []
+    extras = []
+    example_digest = None
+    if args.candidate:
+        # Use the committed template bytes on both hosts, independent of the
+        # native Git checkout's line ending conversion.
+        public_example = output / "build" / "public-example" / "central.toml"
+        public_example.parent.mkdir(parents=True, exist_ok=True)
+        example = subprocess.check_output(["git", "show", "HEAD:examples/central.toml"], cwd=root)
+        public_example.write_bytes(example)
+        example_digest = hashlib.sha256(example).hexdigest()
+        extras += ["--add-data", f"{public_example}:examples"]
     build_environment = os.environ.copy()
     sqlite_version = None
     if args.sqlite_library:
@@ -125,6 +135,8 @@ def main():
                 )
                 evidence["resources"] = json.loads(report.stdout)
                 evidence["sqliteVersion"] = evidence["resources"].pop("sqliteVersion")
+                if evidence["resources"]["exampleSha256"] != example_digest:
+                    raise RuntimeError("The embedded example does not match its committed source.")
                 if sqlite_version and evidence["sqliteVersion"] != sqlite_version:
                     raise RuntimeError("The candidate did not load the selected bundled SQLite runtime.")
         else:
