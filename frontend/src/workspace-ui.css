@@ -196,13 +196,15 @@
   background: transparent;
 }
 
-.composer-bottom > .outline {
+.composer-bottom > .outline,
+.attachment-split > .outline {
   border-color: var(--button-border);
   background: var(--button-bg);
   color: var(--text);
 }
 
-.composer-bottom > .outline:hover:not(:disabled) {
+.composer-bottom > .outline:hover:not(:disabled),
+.attachment-split > .outline:hover:not(:disabled) {
   background: var(--button-hover);
 }
 

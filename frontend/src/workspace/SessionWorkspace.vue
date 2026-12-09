@@ -2471,8 +2471,6 @@ onBeforeUnmount(() => {
                   @click="projectFileOptions = !projectFileOptions"
                 >
                   <svg
-                    width="12"
-                    height="12"
                     viewBox="0 0 16 16"
                     fill="none"
                     stroke="currentColor"
@@ -2824,13 +2822,16 @@ onBeforeUnmount(() => {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
-.attachment-upload-toggle {
-  display: inline-grid;
-  place-items: center;
-  padding-inline: 0.3rem;
+.attachment-split > .attachment-upload-toggle {
+  min-width: 24px;
+  padding-inline: 4px;
   border-inline-start: 0;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
+}
+.attachment-upload-toggle svg {
+  width: 12px;
+  height: 12px;
 }
 .attachment-upload-options {
   position: absolute;
