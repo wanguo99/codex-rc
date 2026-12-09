@@ -8,6 +8,8 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 > **项目状态：开发候选版 1.0.0-rc.5。** 基础共享后台接入及部分真实设备场景已验证；不代表稳定发布或生产级安全认证。详细边界见[发布验收清单](docs/release-checklist.md)。
 
+Linux x64 与 Windows x64 单文件候选的构建、下载和验收范围见[跨平台交接记录](docs/enterprise-refactor-work-plan.md#当前接手点)。
+
 [快速开始](#快速开始) · [部署方式](#部署方式) · [文档](docs/index.md) · [问题反馈](https://github.com/wanguo99/codex-rc/issues)
 
 <a id="统一工作台"></a>
