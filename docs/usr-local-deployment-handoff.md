@@ -408,3 +408,11 @@ systemd 用户单元放在新服务账号的 `~/.config/systemd/user/`，引向�
 ## 78. SSH 连接标题栏与添加图标（2026-12-08）
 
 7002 静态前端先切换至 `bc26ba02fdbf`，将刷新与添加放到标题同行，随后更新为只显示加号的 `bd3a55a44d3c`。后端使用 `1120ada22716`。两版均通过发布器独立工作台回归及回环、LAN、FRP 的 HTTPS 就绪、匿名 HTTP/WSS 拒绝和 20 项静态资源检查。当前回退点为 `state/static-release-checkpoints/pre-bd3a55a44d3c`，上一静态前端为 `bc26ba02fdbf`。两次均只切换静态资源，RC、FRPC 和共享 Codex Daemon 持续运行。
+
+## 79. Linux 工程文件上传上线（2026-12-09）
+
+7002 后端和静态前端均更新为局域网 GitLab `main` 的 `59161da8c75b`。首次候选在严格类型检查中发现文件选择器的模板引用问题，修复后通过类型检查和完整 Chromium 工作台回归。宿主机重启中断了后续构建，Linux Runner 恢复后，用同一修复提交重新完成预检和发布。发布器独立通过生产构建、体积预算、21 项工作台分域检查、自动无障碍检查、完整 Chromium 工作台及 264 项后端测试。[GitLab 流水线 #114](http://192.168.10.246:8080/ssdc/bsp/codex-rc/-/pipelines/114)
+
+发布前通过生产配置、在途 RC 操作、SQLite v21 完整性和私有备份检查。回退点位于 `state/release-checkpoints/pre-59161da8c75b-1796790984848946325`，上一后端为 `1120ada22716`，上一静态前端为 `bd3a55a44d3c`。切换仅重启 RC。回环、LAN、FRP 各通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝及 20 项静态资源核验，独立请求确认三条入口的匿名上传均返回 401。[发布作业 #200](http://192.168.10.246:8080/ssdc/bsp/codex-rc/-/jobs/200)
+
+使用隔离的 SSH 和 App Server 夹具验证了 1 GiB 流式落盘和 SHA-256 一致性。Chromium 验证附件入口、上传回执与输入草稿保留。生产验收范围为入口和鉴权，文件写入在隔离工程内完成。Windows 实机 SFTP 验收暂缓。[工程文件上传用法](user-guide.md)
