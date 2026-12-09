@@ -1,6 +1,6 @@
 # Windows 桌面控制台
 
-Windows x64 候选可通过每用户安装程序 `codex-rc-setup-x64.exe` 安装。安装后在开始菜单打开 **Codex RC**。登录 GitHub 后下载 [Windows x64 安装包及 SHA256SUMS](https://github.com/wanguo99/codex-rc/actions/runs/48201717698/artifacts/16235223982)，解压后运行安装程序。
+Windows x64 候选可通过每用户安装程序 `codex-rc-setup-x64.exe` 安装。安装后在开始菜单打开 **Codex RC**。候选安装包通过局域网 GitLab 流水线交付。详见[局域网构建指南](gitlab-release.md)。
 
 ## 配置和启停
 
