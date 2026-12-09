@@ -1,15 +1,15 @@
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import type { CommandPort } from '../adapters/ports'
 import { sessionKey, type SessionRef } from '../domain/scope'
 
 const maxBytes = 1024 * 1024 * 1024
 
 export function useProjectFileUpload(
+  picker: Readonly<Ref<HTMLInputElement | null>>,
   selection: () => SessionRef | null,
   allowed: () => boolean,
   upload: CommandPort['uploadProjectFile'],
 ) {
-  const picker = ref<HTMLInputElement | null>(null)
   const options = ref(false)
   const fileName = ref('')
   const progress = ref<number | null>(null)
@@ -90,5 +90,5 @@ export function useProjectFileUpload(
     }
   }
 
-  return { picker, options, fileName, progress, note, error, choose, selected, stop }
+  return { options, fileName, progress, note, error, choose, selected, stop }
 }

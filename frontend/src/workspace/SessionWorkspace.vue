@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch, type CSSProperties } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useId,
+  useTemplateRef,
+  watch,
+  type CSSProperties,
+} from 'vue'
 import type { WorkspaceAdapter, PendingIndexSnapshot } from '../adapters/ports'
 import {
   mergeActiveCatalog,
@@ -572,8 +582,8 @@ const files = computed(() => drafts.fileAttachments(selected.value))
 const projectUploadReady = computed(
   () => !!selected.value && !archived.value && !!commands.control.value?.permitted && writeReady(),
 )
+const projectFilePicker = useTemplateRef<HTMLInputElement>('projectFilePicker')
 const {
-  picker: projectFilePicker,
   options: projectFileOptions,
   fileName: projectFileName,
   progress: projectFileProgress,
@@ -583,6 +593,7 @@ const {
   selected: uploadProjectFile,
   stop: cancelProjectUpload,
 } = useProjectFileUpload(
+  projectFilePicker,
   () => selected.value,
   () => projectUploadReady.value,
   (...args) => props.adapter.uploadProjectFile(...args),
