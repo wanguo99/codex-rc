@@ -416,3 +416,9 @@ systemd 用户单元放在新服务账号的 `~/.config/systemd/user/`，引向�
 发布前通过生产配置、在途 RC 操作、SQLite v21 完整性和私有备份检查。回退点位于 `state/release-checkpoints/pre-59161da8c75b-1796790984848946325`，上一后端为 `1120ada22716`，上一静态前端为 `bd3a55a44d3c`。切换仅重启 RC。回环、LAN、FRP 各通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝及 20 项静态资源核验，独立请求确认三条入口的匿名上传均返回 401。[发布作业 #200](http://192.168.10.246:8080/ssdc/bsp/codex-rc/-/jobs/200)
 
 使用隔离的 SSH 和 App Server 夹具验证了 1 GiB 流式落盘和 SHA-256 一致性。Chromium 验证附件入口、上传回执与输入草稿保留。生产验收范围为入口和鉴权，文件写入在隔离工程内完成。Windows 实机 SFTP 验收暂缓。[工程文件上传用法](user-guide.md)
+
+## 80. 跨平台候选合入及 Linux 发布预检（2026-12-09）
+
+局域网 GitLab `main` 在 `d8328eb` 合入跨平台候选 `45701f9`，并保留 Linux 工程文件上传。源码验收和暂缓的 Windows 工作见跨平台接手记录。[主线集成与 Linux 开发接手点](os-platform-abstraction-plan.md#79-主线集成与-linux-开发接手点)
+
+7002 预检读到的实际后端、静态前端和发布源码镜像均为 `683730d770f8`。局域网 GitLab 项目的提交接口查询该版本返回 404，候选无法证明继承现网源码。发布器在切换前停止。7002 继续运行 `683730d770f8`，回环、LAN、FRP 的可信 HTTPS readiness 均为 200，匿名 API 与 WSS 分别为 401 和 403。续发前需核对现网构建的源码来源并同步版本历史，再按现有预检流程验证。[源码差异预检](http://192.168.10.246:8080/ssdc/bsp/codex-rc/-/jobs/203)
