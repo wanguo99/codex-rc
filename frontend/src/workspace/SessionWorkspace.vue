@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch, type CSSProperties } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useId,
+  useTemplateRef,
+  watch,
+  type CSSProperties,
+} from 'vue'
 import type { WorkspaceAdapter, PendingIndexSnapshot } from '../adapters/ports'
 import {
   mergeActiveCatalog,
@@ -98,6 +108,7 @@ import { useSessionReorder } from './sessionReorderStore'
 import { useSessionBatch, lifecycleBatchLabels, batchResultLabels } from './sessionBatchStore'
 import { useSessionManagement } from './sessionManagementStore'
 import { useSessionInteractions } from './sessionInteractionStore'
+import { useProjectFileUpload } from './projectFileUpload'
 
 const props = defineProps<{
   adapter: WorkspaceAdapter
@@ -412,6 +423,8 @@ const {
 })
 const quickActionsRow = ref<string | null>(null)
 function closeQuickActionsOutside(event: PointerEvent) {
+  if (!(event.target instanceof Element && event.target.closest('.attachment-split')))
+    projectFileOptions.value = false
   if (!quickActionsRow.value) return
   const entry = event.target instanceof Element ? event.target.closest<HTMLElement>('.thread-entry') : null
   if (entry?.dataset.sessionKey !== quickActionsRow.value) quickActionsRow.value = null
@@ -566,6 +579,26 @@ function clearDeviceData() {
 }
 const images = computed(() => drafts.attachments(selected.value))
 const files = computed(() => drafts.fileAttachments(selected.value))
+const projectUploadReady = computed(
+  () => !!selected.value && !archived.value && !!commands.control.value?.permitted && writeReady(),
+)
+const projectFilePicker = useTemplateRef<HTMLInputElement>('projectFilePicker')
+const {
+  options: projectFileOptions,
+  fileName: projectFileName,
+  progress: projectFileProgress,
+  note: projectFileNote,
+  error: projectFileError,
+  choose: chooseProjectFile,
+  selected: uploadProjectFile,
+  stop: cancelProjectUpload,
+} = useProjectFileUpload(
+  projectFilePicker,
+  () => selected.value,
+  () => projectUploadReady.value,
+  (...args) => props.adapter.uploadProjectFile(...args),
+)
+
 const picker = ref<HTMLInputElement | null>(null)
 const picking = ref<{ scope: SessionRef; replace: number | null } | null>(null)
 const imageReading = ref(false)
@@ -2348,6 +2381,16 @@ onBeforeUnmount(() => {
             @remove-file="removeFile"
           />
           <input ref="picker" type="file" hidden @change="addAttachments" />
+          <input ref="projectFilePicker" type="file" hidden @change="uploadProjectFile" />
+          <div v-if="projectFileProgress !== null" class="project-upload-progress">
+            <span :title="projectFileName">{{ projectFileName }}</span>
+            <progress :value="projectFileProgress" max="100" aria-label="工程文件上传进度" />
+            <small>{{ projectFileProgress === 100 ? '正在确认' : projectFileProgress + '%' }}</small>
+            <button class="outline" type="button" @click="cancelProjectUpload">取消</button>
+          </div>
+          <p v-if="projectFileNote" :class="{ error: projectFileError }" class="small" role="status">
+            {{ projectFileNote }}
+          </p>
           <p v-if="imageError" class="attachment-error error" role="alert">{{ imageError }}</p>
           <p v-if="fileError" class="attachment-error error" role="alert">{{ fileError }}</p>
           <ComposerInput
@@ -2371,19 +2414,34 @@ onBeforeUnmount(() => {
             @send-template="send"
           >
             <template #attachment>
-              <button
-                class="outline attach-button"
-                aria-label="添加附件"
-                title="添加图片或 UTF-8 文本文件"
-                :disabled="
-                  !canSend ||
-                  attachmentReading ||
-                  (images.length >= MAX_DRAFT_IMAGES && files.length >= MAX_DRAFT_FILES)
-                "
-                @click="chooseAttachment()"
-              >
-                <span class="composer-mark" aria-hidden="true">+</span> 附件
-              </button>
+              <div class="attachment-split" @keydown.esc.stop.prevent="projectFileOptions = false">
+                <button
+                  class="outline attach-button"
+                  aria-label="添加附件"
+                  title="添加图片或 UTF-8 文本文件"
+                  :disabled="
+                    !canSend ||
+                    attachmentReading ||
+                    (images.length >= MAX_DRAFT_IMAGES && files.length >= MAX_DRAFT_FILES)
+                  "
+                  @click="chooseAttachment()"
+                >
+                  <span class="composer-mark" aria-hidden="true">+</span> 附件
+                </button>
+                <button
+                  class="outline attachment-upload-toggle"
+                  aria-label="更多附件选项"
+                  title="更多附件选项"
+                  :aria-expanded="projectFileOptions"
+                  :disabled="!projectUploadReady || projectFileProgress !== null"
+                  @click="projectFileOptions = !projectFileOptions"
+                >
+                  ⌄
+                </button>
+                <div v-if="projectFileOptions" class="attachment-upload-options">
+                  <button class="outline" @click="chooseProjectFile">上传到工程目录</button>
+                </div>
+              </div>
             </template>
             <template #stop
               ><button
@@ -2707,5 +2765,50 @@ onBeforeUnmount(() => {
     position: fixed;
     inset: var(--app-top, 0px) 0 auto;
   }
+}
+</style>
+
+<style scoped>
+.attachment-split {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.attachment-split .attach-button {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.attachment-upload-toggle {
+  padding-inline: 0.3rem;
+  border-inline-start: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.attachment-upload-options {
+  position: absolute;
+  bottom: calc(100% + 0.3rem);
+  left: 0;
+  z-index: 4;
+  white-space: nowrap;
+  background: var(--surface-soft);
+  border-radius: 0.5rem;
+}
+.project-upload-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+.project-upload-progress span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-upload-progress progress {
+  width: min(6rem, 24vw);
+  flex: none;
+}
+.project-upload-progress small {
+  white-space: nowrap;
 }
 </style>

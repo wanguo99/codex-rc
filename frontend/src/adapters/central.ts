@@ -1,4 +1,4 @@
-import { request, opaqueId } from '../api'
+import { request, opaqueId, uploadFile } from '../api'
 import {
   normalizeThread,
   normalizeHistoryPage,
@@ -527,6 +527,24 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
         state: parseOperationState(item.state),
         reviewed: item.reviewed,
       }))
+  }
+  async uploadProjectFile(
+    ref: SessionRef,
+    file: File,
+    signal: AbortSignal,
+    progress: (sent: number) => void,
+  ) {
+    const base = '/api/v2' + targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
+    const query = new URLSearchParams({ connectionEpoch: ref.epoch })
+    const receipt = await uploadFile<Schema<'ProjectFileReceipt'>>(
+      base + '/project-files?' + query,
+      file,
+      signal,
+      progress,
+    )
+    if (receipt.name !== file.name || receipt.size !== file.size)
+      throw new Error('上传回执不匹配，请核对目标目录。')
+    return receipt
   }
   async readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl> {
     const thread = await this.readThreadControl(ref, signal)

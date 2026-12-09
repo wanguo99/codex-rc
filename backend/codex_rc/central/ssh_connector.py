@@ -261,6 +261,12 @@ class SSHAppServerTransport:
             await self.close()
             raise
 
+    async def open_project_sftp(self):
+        """Open the file subsystem on the already authenticated target connection."""
+        if self._ssh is None or self._ssh.is_closed():
+            raise ConnectionError("SSH connection unavailable")
+        return await self._ssh.start_sftp_client()
+
     async def _open_linux_socket(self, ssh: asyncssh.SSHClientConnection):
         binding = self.binding
         try:

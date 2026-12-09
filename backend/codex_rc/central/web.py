@@ -42,6 +42,7 @@ from .events import install_catalog_events
 from .controls import install_control_routes
 from .preferences import install_preference_routes
 from .notifications import CentralPush, install_push_routes
+from .project_files import MAX_PROJECT_FILE_BYTES, PROJECT_FILE_PATTERN, install_project_file_routes
 from .repository import SCHEMA_VERSION, CentralRepository, CentralIdentity
 from .trusted_hosts import DirectSSHHosts, load_user_known_hosts, load_system_loopback_key
 from .schemas import (
@@ -177,10 +178,15 @@ def create_central_app(
             message_upload = request.method == "POST" and re.fullmatch(
                 r"/api/v2/targets/[^/]+/threads/[^/]+/messages", request.url.path
             )
-            max_body = 3 * 1024 * 1024 if message_upload else 128 * 1024
+            project_upload = request.method == "POST" and PROJECT_FILE_PATTERN.fullmatch(request.url.path)
+            max_body = (
+                MAX_PROJECT_FILE_BYTES
+                if project_upload
+                else (3 * 1024 * 1024 if message_upload else 128 * 1024)
+            )
             if length < 0 or length > max_body or request.headers.get("transfer-encoding"):
                 response = error(413, "Request body is too large")
-            elif message_upload and length > 128 * 1024:
+            elif project_upload or (message_upload and length > 128 * 1024):
                 # Reject unauthenticated large bodies before JSON/image parsing.
                 identity = auth.identity(session_token(request))
                 if not identity or (request.headers.get("x-rc-device") not in (None, identity.device_id)):
@@ -565,6 +571,7 @@ def create_central_app(
     install_catalog_routes(app, connections, require, config.session_key)
     install_catalog_events(app, connections, auth, config.origins, config.database.parent)
     install_control_routes(app, connections, require, config.session_key)
+    install_project_file_routes(app, connections, require)
     install_preference_routes(app, connections, require, config.session_key)
     install_push_routes(app, push, require)
     if (config.frontend / "assets").is_dir():
