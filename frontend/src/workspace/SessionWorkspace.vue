@@ -2326,7 +2326,6 @@ onBeforeUnmount(() => {
       <WorkspaceSessionTabs
         :disabled="batchBusy || lifecycleBusy"
         :view="filter === 'loaded' ? 'active' : view === 'directory' ? 'directory' : 'all'"
-        :pending-count="visiblePending.length"
         @select="selectSessionTab"
       />
     </template>

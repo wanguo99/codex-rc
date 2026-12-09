@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{ view: 'all' | 'active' | 'directory'; pendingCount: number; disabled?: boolean }>()
+defineProps<{ view: 'all' | 'active' | 'directory'; disabled?: boolean }>()
 const emit = defineEmits<{ select: [view: 'all' | 'active' | 'directory'] }>()
 </script>
 
@@ -10,20 +10,11 @@ const emit = defineEmits<{ select: [view: 'all' | 'active' | 'directory'] }>()
     </button>
     <button
       type="button"
-      :aria-label="pendingCount ? '活跃会话 ' + (pendingCount > 99 ? '99+' : pendingCount) : '活跃会话'"
-      :aria-description="pendingCount ? pendingCount + ' 个待处理会话' : undefined"
-      :aria-pressed="view === 'active'"
       :disabled="disabled"
+      :aria-pressed="view === 'active'"
       @click="emit('select', 'active')"
     >
       活跃会话
-      <span
-        v-if="pendingCount"
-        class="session-view-count"
-        :title="pendingCount + ' 个待处理会话'"
-        aria-hidden="true"
-        >{{ pendingCount > 99 ? '99+' : pendingCount }}</span
-      >
     </button>
     <button
       type="button"
@@ -56,11 +47,9 @@ const emit = defineEmits<{ select: [view: 'all' | 'active' | 'directory'] }>()
 }
 .session-view-tabs button {
   display: flex;
-  position: relative;
   min-width: 0;
   justify-content: center;
   align-items: center;
-  gap: 3px;
   min-height: 40px;
   padding: 5px 2px;
   white-space: nowrap;
@@ -75,17 +64,5 @@ const emit = defineEmits<{ select: [view: 'all' | 'active' | 'directory'] }>()
 }
 .session-view-tabs button:hover:not([aria-pressed='true']) {
   background: var(--surface-soft);
-}
-.session-view-count {
-  position: absolute;
-  top: 1px;
-  right: 2px;
-  padding: 0 4px;
-  line-height: 13px;
-  color: var(--on-danger);
-  background: var(--danger-solid);
-  border-radius: 8px;
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
 }
 </style>

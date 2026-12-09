@@ -98,26 +98,23 @@ export async function runShell(context) {
   assert.ok(await footerToggle.evaluate((node) => node === document.activeElement))
   assert.equal(await connections.count(), 1)
   assert.equal(await page.getByRole('button', { name: '连接管理', exact: true }).count(), 1)
-  assert.equal(await rail.getByRole('button', { name: /^活跃会话(?: \d+\+?)?$/ }).count(), 0)
+  assert.equal(await rail.getByRole('button', { name: '活跃会话', exact: true }).count(), 0)
   assert.equal(await rail.getByRole('button', { name: '用户管理', exact: true }).count(), 0)
   assert.ok(!reads.some((path) => path === api + '/admin/users'))
   const listViews = page.getByRole('navigation', { name: '会话列表视图', exact: true })
   assert.deepEqual(
     await listViews
       .getByRole('button')
-      .evaluateAll((buttons) =>
-        buttons.map((button) => button.getAttribute('aria-label') || button.textContent.trim()),
-      ),
-    ['全部会话', '活跃会话 1', '目录列表'],
+      .allTextContents()
+      .then((titles) => titles.map((title) => title.trim())),
+    ['全部会话', '活跃会话', '目录列表'],
   )
-  await listViews.getByRole('button', { name: /^活跃会话(?: \d+\+?)?$/ }).click()
+  const activeView = listViews.getByRole('button', { name: '活跃会话', exact: true })
+  await activeView.click()
   assert.equal(await statusFilter.inputValue(), 'loaded')
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).first().waitFor()
   await page.locator('.thread-row').filter({ hasText: '项目 B' }).waitFor()
-  assert.equal(
-    await listViews.getByRole('button', { name: /^活跃会话(?: \d+\+?)?$/ }).getAttribute('aria-pressed'),
-    'true',
-  )
+  assert.equal(await activeView.getAttribute('aria-pressed'), 'true')
   await listViews.getByRole('button', { name: '全部会话', exact: true }).click()
   await page.locator('.thread-row').filter({ hasText: '项目 A' }).waitFor()
   assert.equal(await rail.getByRole('button', { name: '通知设置', exact: true }).count(), 0)

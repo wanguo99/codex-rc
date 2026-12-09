@@ -21,7 +21,7 @@ test('catalog: active rows and paginated saved rows remain distinct', async () =
     await page.getByRole('button', { name: /加载更多会话/ }).click()
     await sessionRow('历史项目').waitFor()
     await sessionRow('历史项目').locator('.avatar-status.cold').waitFor()
-    await page.getByRole('button', { name: /^活跃会话(?: \d+\+?)?$/ }).click()
+    await page.getByRole('button', { name: '活跃会话', exact: true }).click()
     await sessionRow('历史项目').waitFor({ state: 'detached' })
     await sessionRow('项目 A').waitFor()
     await sessionRow('项目 B').waitFor()
@@ -612,7 +612,7 @@ test('layout: pending approvals leave mobile navigation and the visible composer
         const dock = document.querySelector('.interaction-window-stack')
         return dock && footer && dock.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top
       })
-      for (const label of ['目录列表', '全部会话']) {
+      for (const label of ['活跃会话', '目录列表', '全部会话']) {
         const tab = page.getByRole('button', { name: label, exact: true })
         await tab.click()
         assert.equal(await tab.getAttribute('aria-pressed'), 'true')
