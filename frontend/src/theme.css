@@ -1313,6 +1313,9 @@ html.rc-mobile-viewport body {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.interaction-answer-in-workspace {
+  position: absolute;
+}
 .interaction-dock-host {
   --interaction-accent: var(--success);
   --interaction-tint: color-mix(in srgb, var(--panel) 94%, var(--interaction-accent) 6%);

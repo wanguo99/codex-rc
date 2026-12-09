@@ -181,6 +181,9 @@ export async function runInteractionsSettings(context) {
     }, width)
   }
   await openInput.click()
+  // A mobile focus gesture may resize the viewport before pointer-up reaches
+  // the page. Typing must still update the answer position in that interval.
+  await draft.dispatchEvent('pointerdown', { isPrimary: true, button: 0, pointerId: 4 })
   await draft.focus()
   await page.evaluate(() => {
     const viewport = window.visualViewport
@@ -192,7 +195,9 @@ export async function runInteractionsSettings(context) {
   })
   await page.waitForFunction(() => {
     const visible = window.visualViewport
-    const dock = document.querySelector('.interaction-window-stack')?.getBoundingClientRect()
+    const stack = document.querySelector('.interaction-window-stack')
+    const dock = stack?.getBoundingClientRect()
+    const workspace = stack?.closest('.workspace')?.getBoundingClientRect()
     const editor = document.querySelector('.composer textarea')?.getBoundingClientRect()
     const field = document.activeElement
     const rect = field?.getBoundingClientRect()
@@ -203,12 +208,15 @@ export async function runInteractionsSettings(context) {
     return (
       visible &&
       dock &&
+      workspace &&
       editor &&
       rect &&
       body &&
       submit &&
       dock.top >= visible.offsetTop + 6 &&
       dock.bottom <= visible.offsetTop + visible.height - 7 &&
+      getComputedStyle(stack).position === 'absolute' &&
+      Math.abs(workspace.bottom - dock.bottom - 8) < 2 &&
       dock.bottom > editor.top &&
       rect.top >= body.top &&
       rect.bottom <= body.bottom &&

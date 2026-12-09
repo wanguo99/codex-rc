@@ -90,6 +90,7 @@ const front = computed(() => windows.value.find((entry) => entry.key === frontKe
 const answerInputKey = ref('')
 const answerInputOpen = computed(() => !!front.value && front.value.key === answerInputKey.value)
 const shortAnswerViewport = ref(false)
+const answerInWorkspace = ref(false)
 const previews = computed(() => {
   const index = windows.value.findIndex((entry) => entry.key === front.value?.key)
   if (index < 0) return []
@@ -503,6 +504,7 @@ function clear() {
 
 const overlayStyle = ref<Record<string, string>>()
 let observer: ResizeObserver | undefined
+let observedWorkspace: Element | null = null
 let observedEditor: HTMLElement | null = null
 let observedComposer: HTMLElement | null = null
 let observedLayout: HTMLElement | null = null
@@ -512,7 +514,14 @@ let timer = 0
 let boundsPointer: number | null = null
 function updateBounds() {
   if (!stack.value) return
-  const lifecycle = stack.value.closest('.workspace')?.querySelector<HTMLElement>('.chat .reader-lifecycle')
+  const workspace = stack.value.closest('.workspace')
+  // The workspace can finish resizing on a later animation frame than the viewport event.
+  if (observedWorkspace !== workspace) {
+    if (observedWorkspace) observer?.unobserve(observedWorkspace)
+    observedWorkspace = workspace
+    if (workspace) observer?.observe(workspace)
+  }
+  const lifecycle = workspace?.querySelector<HTMLElement>('.chat .reader-lifecycle')
   const editor = lifecycle?.getClientRects().length
     ? lifecycle
     : observedEditor?.isConnected && observedEditor.getClientRects().length
@@ -534,9 +543,7 @@ function updateBounds() {
     if (observedLayout && observedLayout !== observedComposer) observer?.observe(observedLayout)
   }
   const navigation =
-    (props.aboveListNavigation &&
-      stack.value.closest('.workspace')?.querySelector<HTMLElement>('.session-view-tabs')) ||
-    null
+    (props.aboveListNavigation && workspace?.querySelector<HTMLElement>('.session-view-tabs')) || null
   if (observedNavigation !== navigation) {
     if (observedNavigation) observer?.unobserve(observedNavigation)
     observedNavigation = navigation
@@ -544,7 +551,14 @@ function updateBounds() {
   }
   const answering = answerInputOpen.value
   const viewport = viewportBounds(answering ? 'visual' : 'layout-scale')
-  const { top, left } = viewport
+  const frame = answering ? workspace?.getBoundingClientRect() : undefined
+  const fitted = frame && document.documentElement.classList.contains('rc-mobile-viewport')
+  // Once the workspace is fitted to the keyboard, use its actual box. This keeps
+  // the answer and composer on the same anchor while Safari shifts the viewport.
+  const top = fitted ? frame.top : viewport.top
+  const left = fitted ? frame.left : viewport.left
+  const right = fitted ? frame.right : left + viewport.width
+  const viewportBottom = fitted ? frame.bottom : top + viewport.height
   const rect = (navigation ?? editor)?.getBoundingClientRect()
   const attachment =
     answering || navigation
@@ -552,25 +566,27 @@ function updateBounds() {
       : observedComposer?.querySelector('.attachment-preview, .attached-files, .attachment-error')
   const bottom =
     (answering
-      ? top + viewport.height
+      ? Math.min(viewportBottom, frame?.bottom ?? viewportBottom)
       : Math.min(
-          top + viewport.height,
+          viewportBottom,
           rect?.top ?? innerHeight,
           attachment?.getBoundingClientRect().top ?? innerHeight,
         )) - 8
-  const column = answering && viewport.width <= 760 ? undefined : rect
+  const column = answering && right - left <= 760 ? undefined : rect
   const start = Math.max(left + 8, column?.left ?? left + 8)
-  const end = Math.min(left + viewport.width - 8, column?.right ?? innerWidth - 8)
+  const end = Math.min(right - 8, column?.right ?? right - 8)
   const width = Math.max(0, Math.min(560, end - start))
   const next = {
-    '--interaction-max-height': Math.max(0, Math.min(500, Math.floor(bottom - top - 8))) + 'px',
-    '--interaction-bottom': Math.ceil(innerHeight - bottom) + 'px',
-    '--interaction-left': Math.round(start + (end - start - width) / 2) + 'px',
+    '--interaction-max-height':
+      Math.max(0, Math.min(500, Math.floor(bottom - Math.max(top, frame?.top ?? top) - 8))) + 'px',
+    '--interaction-bottom': Math.ceil((frame?.bottom ?? innerHeight) - bottom) + 'px',
+    '--interaction-left': Math.round(start + (end - start - width) / 2 - (frame?.left ?? 0)) + 'px',
     '--interaction-width': Math.floor(width) + 'px',
   }
   if (!overlayStyle.value || Object.entries(next).some(([key, value]) => overlayStyle.value?.[key] !== value))
     overlayStyle.value = next
-  shortAnswerViewport.value = answering && viewport.height < 320
+  answerInWorkspace.value = !!frame
+  shortAnswerViewport.value = answering && viewportBottom - top < 320
   if (answering) void nextTick(keepAnswerInputVisible)
 }
 function keepAnswerInputVisible() {
@@ -594,6 +610,7 @@ function scheduleBounds() {
   if (boundsPointer === null && windows.value.length) boundsFrame.schedule()
 }
 function holdBounds(event: PointerEvent) {
+  if (answerInputOpen.value && event.target instanceof HTMLInputElement) return
   if (event.isPrimary && event.button === 0) boundsPointer = event.pointerId
 }
 function releaseBounds(event: PointerEvent | FocusEvent) {
@@ -660,6 +677,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
     v-if="front"
     ref="stack"
     class="interaction-window-stack"
+    :class="{ 'interaction-answer-in-workspace': answerInputOpen && answerInWorkspace }"
     :style="{ ...overlayStyle, '--interaction-stack-depth': visiblePreviews.length }"
     @pointerdown.capture="holdBounds"
   >
