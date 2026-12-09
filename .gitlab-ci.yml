@@ -35,7 +35,7 @@ release:linux:
     - .ci-venv/bin/python -m pip install -r requirements.lock -r requirements-package-probe.txt
     - .ci-venv/bin/python scripts/build-portable-sqlite.py .ci-sqlite
     - .ci-venv/bin/python scripts/build-platform-probe.py release-linux --candidate --sqlite-library .ci-sqlite/libsqlite3.so.0
-    - .ci-venv/bin/python -B scripts/portable-bundle-smoke.py release-linux/codex-rc-linux-amd64
+    - PYTHONPATH=backend .ci-venv/bin/python -B scripts/portable-bundle-smoke.py release-linux/codex-rc-linux-amd64
     - cd release-linux
     - sha256sum codex-rc-linux-amd64 > SHA256SUMS
   artifacts:
