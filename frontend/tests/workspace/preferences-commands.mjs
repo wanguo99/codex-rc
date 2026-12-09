@@ -168,6 +168,29 @@ export async function runPreferencesCommands(context) {
   assert.equal(queueWrites.length, 0)
   assert.ok(!reads.some((path) => /\/queue(?:\/[^/]+)?$/.test(path)))
   assert.equal(controls.queueItems.length, 1, 'The existing native queue must remain untouched')
+  const projectBody = Buffer.alloc(256 * 1024, 0xa5)
+  await page.route(
+    (url) => url.pathname.endsWith('/project-files'),
+    async (route) => {
+      const request = route.request()
+      const url = new URL(request.url())
+      assert.ok(url.pathname.includes('/targets/' + target + '/threads/' + a.id + '/'))
+      assert.ok(url.searchParams.get('connectionEpoch'))
+      assert.ok(request.headers()['x-rc-device'])
+      assert.equal(request.headers()['x-rc-file-name'], 'fixture.zip')
+      assert.deepEqual(request.postDataBuffer(), projectBody)
+      await route.fulfill({ status: 201, json: { name: 'fixture.zip', size: projectBody.length } })
+    },
+  )
+  await page.getByRole('button', { name: '更多附件选项', exact: true }).click()
+  const projectPicker = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: '上传到工程目录', exact: true }).click()
+  await (
+    await projectPicker
+  ).setFiles({ name: 'fixture.zip', mimeType: 'application/zip', buffer: projectBody })
+  await page.getByText('已上传到工程目录 · fixture.zip', { exact: true }).waitFor()
+  assert.equal(await page.getByLabel('会话消息输入').inputValue(), '合成拒绝恢复草稿')
+  assert.equal(commandWrites.length, 4, 'Project uploads must not send a message')
   const picker = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: '添加附件', exact: true }).click()
   await (

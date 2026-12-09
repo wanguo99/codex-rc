@@ -11,6 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 from time import monotonic, time
 from uuid import uuid4
+from urllib.parse import quote
 
 import httpx
 from unittest.mock import patch
@@ -44,6 +45,9 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.proxy_available = True
         self.windows_probe_results = {}
         self.requests = []
+        self.project_cwd = metadata(T)["cwd"]
+        self.file_root = Path(self.tmp.name) / "sftp"
+        self.file_root.mkdir()
         self.hold_socket: asyncio.Event | None = None
         self.host_key = asyncssh.generate_private_key("ssh-ed25519")
         self.client_key = asyncssh.generate_private_key("ssh-ed25519")
@@ -95,6 +99,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             server_host_keys=[self.host_key],
             config=None,
             process_factory=self.run_proxy,
+            sftp_factory=lambda channel: asyncssh.SFTPServer(channel, chroot=os.fsencode(self.file_root)),
             encoding=None,
         )
         self.binding = ApprovedSSHBinding(
@@ -176,11 +181,19 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                 if method == "thread/loaded/list":
                     result = {"data": [T]}
                 elif method == "thread/list":
-                    result = {"data": [metadata(i) for i in params.get("includedThreadIds", [])]}
+                    result = {
+                        "data": [
+                            dict(metadata(i), cwd=self.project_cwd)
+                            for i in params.get("includedThreadIds", [])
+                        ]
+                    }
                 elif method == "thread/read":
-                    result = {"thread": metadata(T)}
+                    result = {"thread": dict(metadata(T), cwd=self.project_cwd)}
                 elif method == "thread/resume":
-                    result = {"thread": metadata(T), "initialTurnsPage": {"data": []}}
+                    result = {
+                        "thread": dict(metadata(T), cwd=self.project_cwd),
+                        "initialTurnsPage": {"data": []},
+                    }
                     await ws.send(
                         json.dumps(
                             {
@@ -224,6 +237,86 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         target = registry.claim(owner, approval)
         self.assertEqual(self.authentications, [])
         return client, connections, owner, approval, target
+
+    async def test_project_file_upload_streams_through_the_verified_ssh_connection(self):
+        self.project_cwd = "/project"
+        project = self.file_root / "project"
+        project.mkdir()
+        (self.file_root / "outside").mkdir()
+        (project / "existing.bin").symlink_to("../outside/protected.bin")
+        (self.file_root / "outside" / "protected.bin").write_bytes(b"protected")
+        client, connections, owner, _, target = await self.central_environment()
+        target_path = f"/api/v2/targets/{target}"
+        connect = dict(method="password", operationId=str(uuid4()), password=PASSWORD)
+        self.assertEqual((await client.post(target_path + "/connect", json=connect)).status_code, 202)
+        await self.until(lambda: connections.active[target].online)
+        entry = connections.reader(owner, target)
+        self.tasks.append(entry.task)
+        await entry.manager.scan()
+        path = target_path + f"/threads/{T}/project-files"
+        epoch = {"connectionEpoch": entry.manager.epoch}
+        headers = {"Content-Type": "application/octet-stream", "X-RC-Device": owner.device_id}
+
+        async def upload(name, data, **extra):
+            return await client.post(
+                path,
+                params=extra.pop("params", epoch),
+                headers={**headers, "X-RC-File-Name": quote(name, safe=""), **extra},
+                content=data,
+            )
+
+        for name in ("../escape.bin", "..\\escape.bin", ".ssh", "CON.zip", "file:alt.zip"):
+            self.assertEqual((await upload(name, b"fixture")).status_code, 422)
+        invalid = await upload("test.bin", b"fixture", **{"X-RC-Device": "another-device"})
+        self.assertEqual(invalid.status_code, 401)
+        invalid = await upload("test.bin", b"fixture", params={"connectionEpoch": "stale"})
+        self.assertEqual(invalid.status_code, 409)
+        self.assertEqual(invalid.json()["code"], "STALE_SCOPE")
+        oversized = await upload("test.bin", b"", **{"Content-Length": str(1024**3 + 1)})
+        self.assertEqual(oversized.status_code, 413)
+        self.assertEqual((await upload("existing.bin", b"forbidden")).status_code, 409)
+        self.assertEqual((self.file_root / "outside" / "protected.bin").read_bytes(), b"protected")
+
+        payload = bytes(range(256)) * 16_384
+
+        async def chunks():
+            for offset in range(0, len(payload), 64 * 1024):
+                yield payload[offset : offset + 64 * 1024]
+
+        async def cancelled_chunks():
+            yield b"partial data"
+            await asyncio.Future()
+
+        canceled = asyncio.create_task(
+            upload("canceled.bin", cancelled_chunks(), **{"Content-Length": "200"})
+        )
+        await self.until(lambda: bool(list(project.glob(".codex-rc-upload-*"))))
+        canceled.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await canceled
+        await self.until(lambda: not list(project.glob(".codex-rc-upload-*")))
+        self.assertFalse((project / "canceled.bin").exists())
+
+        name = "合成大文件.zip"
+        incomplete = await upload("incomplete.bin", chunks(), **{"Content-Length": str(len(payload) + 1)})
+        self.assertEqual(incomplete.status_code, 400, incomplete.text)
+        result = await upload(name, chunks(), **{"Content-Length": str(len(payload))})
+        self.assertEqual(result.status_code, 201, result.text)
+        self.assertEqual(result.json(), {"name": name, "size": len(payload)})
+        self.assertEqual((project / name).read_bytes(), payload)
+        self.assertEqual((await upload(name, b"replacement")).status_code, 409)
+        self.assertEqual((project / name).read_bytes(), payload)
+        self.assertFalse(list(project.glob(".codex-rc-upload-*")))
+        self.assertFalse((project / "incomplete.bin").exists())
+
+        (self.file_root / "linked").symlink_to("outside", target_is_directory=True)
+        self.project_cwd = "/linked"
+        entry.manager.states[T].metadata["cwd"] = "/linked"
+        rejected = await upload("escaped.bin", b"fixture")
+        self.assertEqual(rejected.status_code, 409, rejected.text)
+        self.assertFalse((self.file_root / "outside" / "escaped.bin").exists())
+        self.assertEqual(self.authentications, [("fixture", "password")])
+        self.assertNotIn("turn/start", self.requests)
 
     async def test_owner_api_connect_duplicate_disconnect_and_key(self):
         client, connections, owner, _, target = await self.central_environment()

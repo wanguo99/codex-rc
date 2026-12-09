@@ -232,3 +232,69 @@ export async function request<T>(
   }
   return result as T
 }
+
+export async function uploadFile<T>(
+  path: string,
+  file: File,
+  signal: AbortSignal,
+  progress: (sent: number) => void,
+): Promise<T> {
+  const started = scopeGeneration
+  const expectedDevice = centralDevice
+  if (!expectedDevice || !path.startsWith('/api/v2/')) throw new ApiError('登录会话已变化。', 409)
+  if (!mutationReady?.()) throw new ApiError('连接状态待核对，请恢复后重新操作。', 403)
+  if (signal.aborted) throw signal.reason
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    const abort = () => xhr.abort()
+    const cleanup = () => signal.removeEventListener('abort', abort)
+    xhr.open('POST', tabApiPath(path))
+    xhr.responseType = 'json'
+    xhr.setRequestHeader('X-RC-Device', expectedDevice)
+    xhr.setRequestHeader('X-RC-File-Name', encodeURIComponent(file.name))
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+    xhr.upload.onprogress = (event) => {
+      if (started === scopeGeneration && !signal.aborted) progress(event.loaded)
+    }
+    xhr.onload = () => {
+      cleanup()
+      if (started !== scopeGeneration) {
+        reject(new ApiError('登录会话已变化。', 409))
+        return
+      }
+      const result = xhr.response as Record<string, unknown> | null
+      if (xhr.status === 201 && result && typeof result === 'object') {
+        resolve(result as T)
+        return
+      }
+      if (xhr.status === 401) window.dispatchEvent(new Event(AUTH_EXPIRED))
+      reject(
+        new ApiError(
+          typeof result?.detail === 'string' ? result.detail : '上传未确认，请核对目标目录后重试。',
+          xhr.status,
+          undefined,
+          false,
+          typeof result?.code === 'string' ? result.code : undefined,
+          typeof result?.requestId === 'string' && /^[a-f0-9-]{36}$/i.test(result.requestId)
+            ? result.requestId
+            : undefined,
+        ),
+      )
+    }
+    xhr.onerror = () => {
+      cleanup()
+      reject(new ApiError('上传连接异常，请核对目标目录后重试。', 0))
+    }
+    xhr.onabort = () => {
+      cleanup()
+      reject(signal.reason ?? new DOMException('Upload cancelled', 'AbortError'))
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    try {
+      xhr.send(file)
+    } catch (error) {
+      cleanup()
+      reject(error)
+    }
+  })
+}

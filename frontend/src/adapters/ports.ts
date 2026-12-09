@@ -167,6 +167,12 @@ export interface CommandPort extends Pick<WorkspaceReadPort, 'readInteractions'>
     answer: Answer,
     onId: (id: string) => void,
   ): Promise<CommandRecord>
+  uploadProjectFile(
+    ref: SessionRef,
+    file: File,
+    signal: AbortSignal,
+    progress: (sent: number) => void,
+  ): Promise<{ name: string; size: number }>
   readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl>
   readCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord>
   submitCommand(ref: SessionRef, command: SessionCommand, onId: (id: string) => void): Promise<CommandRecord>
