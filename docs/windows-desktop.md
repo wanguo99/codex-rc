@@ -1,6 +1,6 @@
 # Windows 桌面控制台
 
-Windows x64 候选可通过每用户安装程序 `codex-rc-setup-x64.exe` 安装。安装后在开始菜单打开 **Codex RC**。安装程序和校验文件由 [Windows desktop candidate 流水线](https://github.com/wanguo99/codex-rc/actions/workflows/windows-desktop.yml) 的 `codex-rc-windows-desktop-x64` 构建产物交付。
+Windows x64 候选可通过每用户安装程序 `codex-rc-setup-x64.exe` 安装。安装后在开始菜单打开 **Codex RC**。登录 GitHub 后下载 [Windows x64 安装包及 SHA256SUMS](https://github.com/wanguo99/codex-rc/actions/runs/48201717698/artifacts/16235223982)，解压后运行安装程序。
 
 ## 配置和启停
 
@@ -15,4 +15,4 @@ Windows x64 候选可通过每用户安装程序 `codex-rc-setup-x64.exe` 安装
 
 ## 构建验收
 
-Windows 流水线分别核对普通账户下的 Central 首启、端口冲突、配置生效、复用状态及正常停止，并检查安装包能安装、打开控制台窗口和卸载。Windows 11 实机的安装及完整 GUI 操作是单独的验收项。
+2026-12-09，候选 `bde8c02628` 通过 Windows Server 2025 普通账户的 Central 首启、端口冲突、配置生效、复用状态及正常停止，并通过安装、打开控制台窗口和卸载检查。Linux 后端回归共收录 287 项，其中 9 项跳过，前端类型检查与构建通过。Windows 11 实机的安装及完整 GUI 操作仍待验收。 [Windows 验收](https://github.com/wanguo99/codex-rc/actions/runs/48201717698)
