@@ -1,6 +1,7 @@
 """Build and run the native packaging probe in a clean working directory."""
 
 import argparse
+import ctypes
 import hashlib
 import json
 import os
@@ -22,8 +23,10 @@ def main():
     parser.add_argument(
         "--candidate", action="store_true", help="Build Central with the staged portable release assets"
     )
+    parser.add_argument("--source", type=Path, help="Use the declared predecessor checkout.")
+    parser.add_argument("--sqlite-library", type=Path, help="Embed a verified Linux libsqlite3.so.0.")
     args = parser.parse_args()
-    root = Path(__file__).resolve().parents[1]
+    root = args.source.resolve(strict=True) if args.source else Path(__file__).resolve().parents[1]
     output = args.output.resolve()
     assets = root / "frontend" / "dist"
     if not (assets / "index.html").is_file():
@@ -42,7 +45,29 @@ def main():
     if sys.platform == "win32":
         # Native file metadata and Windows SSH dependencies can load this helper dynamically.
         hidden_imports = ["--hidden-import", "win32timezone"]
-    extras = ["--add-data", f"{root / 'examples' / 'central.toml'}:examples"] if args.candidate else []
+    extras = []
+    example_digest = None
+    if args.candidate:
+        # Use the committed template bytes on both hosts, independent of the
+        # native Git checkout's line ending conversion.
+        public_example = output / "build" / "public-example" / "central.toml"
+        public_example.parent.mkdir(parents=True, exist_ok=True)
+        example = subprocess.check_output(["git", "show", "HEAD:examples/central.toml"], cwd=root)
+        public_example.write_bytes(example)
+        example_digest = hashlib.sha256(example).hexdigest()
+        extras += ["--add-data", f"{public_example}:examples"]
+    build_environment = os.environ.copy()
+    sqlite_version = None
+    if args.sqlite_library:
+        sqlite_path = args.sqlite_library.resolve(strict=True)
+        if sys.platform != "linux" or sqlite_path.name != "libsqlite3.so.0":
+            parser.error("--sqlite-library requires a Linux libsqlite3.so.0.")
+        extras += ["--add-binary", f"{sqlite_path}:."]
+        paths = [str(sqlite_path.parent), build_environment.get("LD_LIBRARY_PATH", "")]
+        build_environment["LD_LIBRARY_PATH"] = os.pathsep.join(filter(None, paths))
+        version_function = ctypes.CDLL(str(sqlite_path)).sqlite3_libversion
+        version_function.restype = ctypes.c_char_p
+        sqlite_version = version_function().decode("ascii")
     subprocess.run(
         [
             sys.executable,
@@ -67,6 +92,7 @@ def main():
             str(root / "scripts" / entry),
         ],
         cwd=root,
+        env=build_environment,
         check=True,
     )
     suffix = ".exe" if sys.platform == "win32" else ""
@@ -108,6 +134,11 @@ def main():
                     check=True,
                 )
                 evidence["resources"] = json.loads(report.stdout)
+                evidence["sqliteVersion"] = evidence["resources"].pop("sqliteVersion")
+                if evidence["resources"]["exampleSha256"] != example_digest:
+                    raise RuntimeError("The embedded example does not match its committed source.")
+                if sqlite_version and evidence["sqliteVersion"] != sqlite_version:
+                    raise RuntimeError("The candidate did not load the selected bundled SQLite runtime.")
         else:
             evidence = json.loads(result.stdout)
         evidence["coldRunSeconds"] = round(perf_counter() - start, 3)

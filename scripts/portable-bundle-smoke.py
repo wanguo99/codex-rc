@@ -13,6 +13,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import traceback
 from contextlib import closing, contextmanager
 from pathlib import Path
 from threading import Event, Thread
@@ -38,14 +39,18 @@ else:
 
 def await_readiness(proc, client):
     deadline = monotonic() + 45
+    status = None
     while proc.poll() is None and monotonic() < deadline:
         try:
-            if client.get("/api/v2/health/ready").status_code == 200:
+            status = client.get("/api/v2/health/ready").status_code
+            if status == 200:
                 return
         except httpx.ConnectError:
             pass
         sleep(0.15)
-    raise RuntimeError("The packaged Central HTTPS listener did not become ready.")
+    raise RuntimeError(
+        f"The packaged Central HTTPS listener did not become ready (exit={proc.poll()}, HTTP={status})."
+    )
 
 
 def screen_text(screen):
@@ -263,10 +268,11 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
             verify_events(client, url, tls)
             old_index = verify_retained_assets(client, None)
             device_cookie = client.cookies[COOKIE]
-    except BaseException:
-        for line in re.sub(r"\x1b\[[0-9;]*m", "", read()).splitlines():
-            if line.startswith(("INFO:", "WARNING:", "ERROR:")) and "password" not in line.lower():
-                print(line, file=sys.stderr)
+    except Exception as error:
+        output = re.sub(r"\x1b\[[0-9;]*m", "", read())
+        safe_lines = [line for line in output.splitlines() if "password" not in line.lower()]
+        if safe_lines:
+            error.add_note("Synthetic service startup log:\n" + "\n".join(safe_lines[-22:]))
         raise
     finally:
         stop_bundle(proc)
@@ -348,4 +354,12 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:
+        if os.environ.get("GITHUB_ACTIONS") == "true" and sys.platform != "win32":
+            # Public CI annotations expose a bounded synthetic traceback even
+            # when the full runner logs are only accessible after signing in.
+            report = traceback.format_exc().replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            print("::error::" + report, file=sys.stderr)
+        raise

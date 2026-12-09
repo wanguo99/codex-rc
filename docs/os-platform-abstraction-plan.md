@@ -294,6 +294,10 @@ Linux 全量回归收录 281 项，执行 273 项。Windows 专用用例由原�
 
 旧标签页用独立浏览器夹具保留已加载页面、Service Worker 与未发送草稿，再把源切换到候选资源。实测核对旧菜单首次加载的压缩响应、内容摘要、重连、新标签页版本和显式草稿恢复。原生单文件另在临时私有目录验证首次改密、已有设备的 HTTPS/WSS、同一数据库升级、旧资源及回退。
 
+Ubuntu 22.04 的首次完整包启动复现了 SQLite 缺少 `unixepoch()`。Linux 构建固定并校验 SQLite 3.54.1 的官方源码，将编译库同时打入升级起点和候选包。候选构建读取可执行文件实际使用的 SQLite 版本。SQLite 仅在构建机编译，用户运行时使用包内版本。 [SQLite 官方下载与摘要](https://www.sqlite.org/download.html)
+
+候选 `548bf66f3ca8` 通过 Ubuntu 22.04、Ubuntu 24.04 和 Windows Server 2025 x64 的原生首次启动、改密、同库升级、设备绑定 WSS、旧 JS/CSS 的 MIME 与 gzip/Brotli 以及回退。浏览器专项在 Chromium、Firefox 和 WebKit 验证旧标签页首次加载旧菜单、WSS 重连、显式草稿取回和新标签页版本。两份可执行文件使用同一份前端和同一 Git 模板字节，产物汇总校验通过。下载 `codex-rc-portable-candidate` 产物可取得两个可执行文件、`SHA256SUMS` 及构建证据。 [P5 候选与下载](https://github.com/wanguo99/codex-rc/actions/runs/48192243338#artifacts)
+
 ### 7.8 P6 Windows 可选能力
 
 #### 同机 SSH

@@ -9,6 +9,7 @@ on:
       - 'frontend/**'
       - 'scripts/*platform*.py'
       - 'scripts/portable-bundle-smoke.py'
+      - 'scripts/build-portable-sqlite.py'
       - 'scripts/test-windows-native.ps1'
       - 'requirements*.txt'
       - 'requirements.lock'
@@ -90,15 +91,16 @@ jobs:
           name: portable-frontend
           path: frontend/dist
       - run: python -m pip install -r requirements.lock -r requirements-package-probe.txt
-      - run: python previous/scripts/build-platform-probe.py baseline-bin --central
-      - run: python scripts/build-platform-probe.py release-bin --candidate
       - if: runner.os == 'Linux'
-        env:
-          PYTHONPATH: backend
-        run: python -W ignore -B scripts/portable-bundle-smoke.py baseline-bin/codex-rc --replacement release-bin/codex-rc-linux-amd64 --manifest frontend/dist/portable-release.json
+        run: |
+          python scripts/build-portable-sqlite.py "$RUNNER_TEMP/portable-sqlite"
+          sqlite="$RUNNER_TEMP/portable-sqlite/libsqlite3.so.0"
+          python scripts/build-platform-probe.py baseline-bin --source previous --central --sqlite-library "$sqlite"
+          python scripts/build-platform-probe.py release-bin --candidate --sqlite-library "$sqlite"
       - if: runner.os == 'Windows'
-        shell: pwsh
-        run: scripts/test-windows-native.ps1 -Executable baseline-bin/codex-rc.exe -Replacement release-bin/codex-rc-windows-amd64.exe -ReleaseManifest frontend/dist/portable-release.json
+        run: |
+          python scripts/build-platform-probe.py baseline-bin --source previous --central
+          python scripts/build-platform-probe.py release-bin --candidate
       - if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
@@ -112,6 +114,13 @@ jobs:
             release-bin/${{ matrix.executable }}
             release-bin/evidence.json
           if-no-files-found: error
+      - if: runner.os == 'Linux'
+        env:
+          PYTHONPATH: backend
+        run: python -W ignore -B scripts/portable-bundle-smoke.py baseline-bin/codex-rc --replacement release-bin/codex-rc-linux-amd64 --manifest frontend/dist/portable-release.json
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/test-windows-native.ps1 -Executable baseline-bin/codex-rc.exe -Replacement release-bin/codex-rc-windows-amd64.exe -ReleaseManifest frontend/dist/portable-release.json
 
   linux-current:
     needs: native
@@ -175,7 +184,12 @@ jobs:
               shutil.copyfile(folder / filename, output / filename)
               lines.append(f"{actual}  {filename}\n")
               reports[platform] = report
-          assert reports["ubuntu-22.04"]["resources"] == reports["windows-2025"]["resources"]
+          linux = reports["ubuntu-22.04"]["resources"]
+          windows = reports["windows-2025"]["resources"]
+          differing = sorted(key for key in linux.keys() | windows.keys() if linux.get(key) != windows.get(key))
+          if differing:
+              print("::error::Packaged resource metadata differs: " + ", ".join(differing))
+              raise AssertionError("The Linux and Windows packages disagree on their public resources")
           (output / "codex-rc-linux-amd64").chmod(0o755)
           (output / "SHA256SUMS").write_text("".join(lines), encoding="ascii")
           (output / "evidence.json").write_text(json.dumps(reports, indent=2) + "\n", encoding="utf-8")

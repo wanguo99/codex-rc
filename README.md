@@ -35,6 +35,8 @@ Codex RC 采用唯一 Central 架构。在 Linux 运行 RC 服务，通过 Web �
 
 默认 HTTPS 地址为 https://127.0.0.1:6202。独立 Local、combined 以及 Central 本机 Unix Socket 直连均已退役；旧版本可从 Git 历史追溯，不提供旧模式运行入口。
 
+跨平台单文件候选将前端和 RC 运行时打入 Linux x64 与 Windows x64 可执行文件。候选下载、首次启动和验收范围见[单文件候选说明](docs/getting-started.md#单文件候选)。
+
 ## 工作原理
 
 ```mermaid
