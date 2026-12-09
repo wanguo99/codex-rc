@@ -48,7 +48,9 @@ export function useCommands(
 ) {
   const control = ref<CommandControl | null>(null)
   const error = ref('')
-  const busy = ref(false)
+  const submission = ref<{ kind: SessionCommand['kind'] | 'interaction'; scope: SessionRef } | null>(null)
+  const busy = computed(() => submission.value !== null)
+  const sendingMessage = computed(() => submission.value?.kind === 'message' && same(submission.value.scope))
   const checking = ref(false)
   const journal = useOperationJournal(identity, 'command')
   let active = true
@@ -171,7 +173,7 @@ export function useCommands(
     read?.abort()
     read = undefined
     checking.value = false
-    busy.value = true
+    submission.value = { kind: command.kind, scope }
     error.value = ''
     // Revalidate the turn against a fresh authoritative read before issuing a single mutation.
     const signal = AbortSignal.timeout(15000)
@@ -224,7 +226,7 @@ export function useCommands(
             : (e as Error).message
     } finally {
       if (active) {
-        busy.value = false
+        submission.value = null
         control.value = null
         changed()
         void refresh()
@@ -266,7 +268,7 @@ export function useCommands(
     read?.abort()
     read = undefined
     checking.value = false
-    busy.value = true
+    submission.value = { kind: 'interaction', scope }
     let id: string | undefined
     try {
       const signal = AbortSignal.timeout(15000)
@@ -299,7 +301,7 @@ export function useCommands(
       throw e
     } finally {
       if (active) {
-        busy.value = false
+        submission.value = null
         control.value = null
         changed()
         void refresh()
@@ -322,6 +324,7 @@ export function useCommands(
     control,
     error,
     busy,
+    sendingMessage,
     checking,
     pending,
     records,

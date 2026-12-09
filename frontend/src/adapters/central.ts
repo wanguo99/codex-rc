@@ -551,20 +551,19 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
     return receipt
   }
   async readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl> {
-    const thread = await this.readThreadControl(ref, signal)
-    const operations = await this.readThreadOperations(ref, signal)
-    const environments = await this.listEnvironments(signal)
+    const [thread, operations, environments] = await Promise.all([
+      this.readThreadControl(ref, signal),
+      this.readThreadOperations(ref, signal),
+      this.listEnvironments(signal),
+    ])
+    const permitted = environments.some(
+      (env) => env.target === ref.target && env.manageable && env.connection === 'online',
+    )
     return {
       thread,
-      settingsPermitted: environments.some(
-        (env) => env.target === ref.target && env.manageable && env.connection === 'online',
-      ),
-      approvalPermitted: environments.some(
-        (env) => env.target === ref.target && env.manageable && env.connection === 'online',
-      ),
-      permitted: environments.some(
-        (env) => env.target === ref.target && env.manageable && env.connection === 'online',
-      ),
+      settingsPermitted: permitted,
+      approvalPermitted: permitted,
+      permitted,
       operations,
     }
   }
