@@ -480,3 +480,9 @@ Chromium、Firefox 和 WebKit 已模拟验证键盘弹出过程中答复框与�
 ## 89. 会话列表底部徽标移除（2026-12-09）
 
 7002 静态前端更新到 `2d49d27ebd13`，后端继续运行 `53f75d5a8348`。Chromium、Firefox 和 WebKit 验证桌面、390 px 和 320 px 下的底部标签及待处理入口。发布器通过独立构建、21 项工作台分域及完整 Chromium 工作台。回环、LAN、FRP 的 HTTPS 就绪、匿名 HTTP/WSS 拒绝及静态资源核验通过。三条入口的首页、工作台脚本和样式与候选构建一致，RC、FRPC 和共享 Codex 后台持续运行。上一静态前端为 `85670612ca0c`，静态回退点为 `state/static-release-checkpoints/pre-2d49d27ebd13`。
+
+## 90. 手机发送与问答卡片顺序（2026-12-09）
+
+7002 静态前端更新到 `a8af682cef7a`，后端继续运行 `53f75d5a8348`。发布器通过独立构建、24 项工作台分域及完整 Chromium 工作台回归。回环、LAN 和 FRP 的 HTTPS 就绪、匿名 HTTP/WSS 拒绝及 20 项静态资源核验通过。独立探针确认各入口首页、工作台脚本和样式与本地构建一致。RC、FRPC 和共享 Codex 后台持续运行。上一静态前端为 `2d49d27ebd13`，回退点为 `state/static-release-checkpoints/pre-a8af682cef7a`。
+
+三个浏览器的隔离夹具验证了发送时输入框立即失焦，以及问答排队、发送、撤销和失效。手机软键盘的真机实测待确认。
