@@ -100,14 +100,22 @@ async function run(scenario, sample) {
     window.fixtureMarks = {}
     window.fixtureRequests = []
     const originalFetch = window.fetch
-    window.fetch = function (input, ...args) {
+    window.fetch = function (input, init) {
       const url = new URL(input instanceof Request ? input.url : String(input), location.href)
-      if (url.origin === location.origin && url.pathname.startsWith('/api/'))
-        window.fixtureRequests.push({
+      if (url.origin === location.origin && url.pathname.startsWith('/api/')) {
+        const entry = {
+          path: url.pathname,
+          method: init?.method ?? (input instanceof Request ? input.method : 'GET'),
           startTime: performance.now(),
           identity: /\/auth\/session$/.test(url.pathname) && !url.searchParams.has('capabilities'),
+        }
+        window.fixtureRequests.push(entry)
+        return originalFetch.call(this, input, init).then((response) => {
+          entry.responseEnd = performance.now()
+          return response
         })
-      return originalFetch.call(this, input, ...args)
+      }
+      return originalFetch.call(this, input, init)
     }
     function mark(name) {
       if (!(name in window.fixtureMarks)) window.fixtureMarks[name] = Math.round(performance.now())
@@ -120,12 +128,24 @@ async function run(scenario, sample) {
       if ([...document.querySelectorAll('.thread-row')].some((e) => e.textContent.includes('合成项目 east')))
         mark('healthyRow')
       if (document.body?.textContent.includes('合成消息 east')) mark('message')
+      if (window.fixtureMarks.sendClick) {
+        if (document.querySelector('.composer .send[aria-busy="true"]')) mark('sendFeedback')
+        if (document.querySelector('main.chat')?.textContent.includes('fixture synthetic message'))
+          mark('sentMessage')
+      }
       const approval = document.querySelector('.interaction-banner-title')
       if (approval && approval.textContent === '命令执行审批') mark('approval')
       if (window.fixtureMarks.approval && !approval && window.fixtureApprovalClicked) mark('approvalClosed')
     }
     new MutationObserver(inspect).observe(document, { childList: true, subtree: true, attributes: true })
     document.addEventListener('DOMContentLoaded', inspect)
+    document.addEventListener(
+      'click',
+      (event) => {
+        if (event.target.closest('.composer .send')) window.fixtureMarks.sendClick ??= performance.now()
+      },
+      true,
+    )
   })
   await page.route('**/api/**', async (route) => {
     const req = route.request()
@@ -384,10 +404,33 @@ async function run(scenario, sample) {
       const start = await page.evaluate(() => performance.now())
       const sent = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/messages'))
       await send.click()
-      await sent
+      await (await sent).finished()
+      const timing = await page.evaluate(() => {
+        const { sendClick, sendFeedback, sentMessage } = window.fixtureMarks
+        const entries = window.fixtureRequests.filter((entry) => entry.startTime >= sendClick)
+        const post = entries.find((entry) => entry.method === 'POST' && entry.path.endsWith('/messages'))
+        const reads = ['/control', '/operations', '/targets'].map((path) =>
+          entries.find((entry) => entry.method === 'GET' && entry.path.endsWith(path)),
+        )
+        return {
+          feedbackMs: Math.round(sendFeedback - sendClick),
+          bubbleMs: Math.round(sentMessage - sendClick),
+          parallel:
+            reads.every(Boolean) &&
+            Math.max(...reads.map((entry) => entry.startTime)) <
+              Math.min(...reads.map((entry) => entry.responseEnd)),
+          preflightMs: Math.round((post?.startTime ?? 0) - sendClick),
+          feedbackBeforePreflight: reads.every((entry) => entry && sendFeedback < entry.responseEnd),
+        }
+      })
+      assert.ok(timing.parallel, 'Sending reads the control, operations and target list concurrently')
+      assert.ok(timing.feedbackBeforePreflight, 'Sending feedback appears while preflight is still pending')
+      assert.ok(Number.isFinite(timing.bubbleMs) && timing.bubbleMs >= 0)
+      assert.ok(timing.preflightMs >= 0)
       result.message = {
         ...(await stats(start)),
         ms: Math.round(await page.evaluate((s) => performance.now() - s, start)),
+        ...timing,
       }
       await page.waitForTimeout(800)
       // A different target produces the approval; the current east session

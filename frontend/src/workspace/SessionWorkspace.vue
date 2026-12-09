@@ -522,6 +522,7 @@ const {
   pending: commandPending,
   records: commandRecords,
   busy: commandBusy,
+  sendingMessage,
 } = commands
 type Outgoing = {
   id: string
@@ -2456,10 +2457,11 @@ onBeforeUnmount(() => {
             <template #send
               ><button
                 class="primary send"
+                :aria-busy="sendingMessage"
                 :disabled="!canSend || attachmentReading || !draft.trim()"
                 @click="send()"
               >
-                发送
+                {{ sendingMessage ? '发送中' : '发送' }}
               </button></template
             >
           </ComposerInput>
