@@ -2470,7 +2470,18 @@ onBeforeUnmount(() => {
                   :disabled="!projectUploadReady || projectFileProgress !== null"
                   @click="projectFileOptions = !projectFileOptions"
                 >
-                  ⌄
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path d="m4 6 4 4 4-4" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
                 </button>
                 <div v-if="projectFileOptions" class="attachment-upload-options">
                   <button class="outline" @click="chooseProjectFile">上传到工程目录</button>
@@ -2814,6 +2825,8 @@ onBeforeUnmount(() => {
   border-bottom-right-radius: 0;
 }
 .attachment-upload-toggle {
+  display: inline-grid;
+  place-items: center;
   padding-inline: 0.3rem;
   border-inline-start: 0;
   border-top-left-radius: 0;
