@@ -4,6 +4,15 @@
 
 本指南适用于首次自托管安装。已有部署应先检查当前版本、配置、授权和数据库备份，再按[运维手册](central-m7-operations.md)升级。示例中的固定地址和账号均须替换为实际授权的环境；不要覆盖已有配置或停止现有 Codex 后台。
 
+## 单文件候选
+
+从[单文件验收记录](os-platform-abstraction-plan.md#77-p5-单文件候选与旧标签页)进入通过的 Actions 构建，下载 `codex-rc-portable-candidate`。其中包含 `codex-rc-linux-amd64`、`codex-rc-windows-amd64.exe`、`SHA256SUMS` 和构建记录。文件内部包含 Web 前端和 RC 运行时。目标设备仍需自己的 Codex 共享后台和 SSH。
+
+- Linux 使用 `sha256sum -c SHA256SUMS` 校验解压后的两个文件。给 Linux 文件添加执行权限后，以普通账号运行 `./codex-rc-linux-amd64`。
+- Windows 在 PowerShell 用 `Get-FileHash .\codex-rc-windows-amd64.exe -Algorithm SHA256` 核对 `SHA256SUMS`，再以普通账号运行或双击该文件。
+
+首次启动在本地控制台显示一次性管理员密码和证书指纹。核对并信任证书后，访问 `https://127.0.0.1:6202` 登录并改密。默认状态目录为 Linux 的 `~/.config/codex-rc/central` 或 Windows 的 `%LOCALAPPDATA%\codex-rc\central`。移植或升级前先验收私有备份并核对本轮候选声明的起始版本。可用 `--package-info` 核对候选源码提交、前端摘要及前序版本。
+
 ## 1. 构建
 
 只运行 Central。可在无 sudo 的普通 Linux 用户下运行服务，所有连接（含本机）均通过受信任的 SSH 接入 Codex。本机 Unix Socket 直连及独立 Local/combined 已退役，不提供自动迁移或兼容服务。
