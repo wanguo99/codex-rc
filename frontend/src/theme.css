@@ -1293,18 +1293,20 @@ html.rc-mobile-viewport body {
 /* Non-modal notification banner / expanded overlay: never participates in
    the workspace grid or reserves space beside the conversation. */
 .interaction-window-stack {
+  --interaction-preview-step: 36px;
+  --interaction-preview-overlap: 8px;
+  --interaction-available-height: var(
+    --interaction-max-height,
+    min(500px, calc(var(--app-height, var(--central-height, 100dvh)) - 16px))
+  );
   position: fixed;
   z-index: 25;
   bottom: var(--interaction-bottom, max(8px, env(safe-area-inset-bottom)));
   left: var(--interaction-left, 8px);
   display: flex;
   flex-direction: column;
-  gap: 6px;
   width: var(--interaction-width, min(560px, calc(100vw - 16px)));
-  max-height: var(
-    --interaction-max-height,
-    min(500px, calc(var(--app-height, var(--central-height, 100dvh)) - 16px))
-  );
+  max-height: var(--interaction-available-height);
   min-width: 0;
   min-height: 0;
   pointer-events: auto;
@@ -1317,6 +1319,57 @@ html.rc-mobile-viewport body {
   display: flex;
   flex: none;
   min-width: 0;
+}
+.interaction-window-stack > .interaction-dock-host {
+  position: relative;
+  z-index: 3;
+}
+.interaction-stack-preview {
+  position: relative;
+  z-index: calc(3 - var(--interaction-preview-index));
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: calc(var(--interaction-preview-step) + var(--interaction-preview-overlap));
+  min-width: 0;
+  margin-block-start: calc(-1 * var(--interaction-preview-overlap));
+  margin-inline: calc(6px * var(--interaction-preview-index));
+  padding: calc(var(--interaction-preview-overlap) + 2px) 12px 2px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-soft);
+  color: var(--text);
+  text-align: start;
+}
+.interaction-stack-preview:hover:not(:disabled) {
+  border-color: var(--focus);
+  background: var(--button-hover);
+}
+.interaction-stack-preview:focus-visible {
+  outline-offset: -3px;
+}
+.interaction-stack-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+}
+.interaction-stack-copy strong,
+.interaction-stack-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.interaction-stack-copy small,
+.interaction-stack-more {
+  color: var(--muted);
+  font-size: 11px;
+}
+.interaction-stack-more {
+  flex: none;
 }
 [data-theme='dark'] .interaction-dock-host {
   --interaction-accent: var(--success);
@@ -1347,8 +1400,17 @@ html.rc-mobile-viewport body {
   min-height: 0;
   background: var(--panel);
 }
-.multiple-interactions .interaction-dock {
-  max-height: min(360px, max(112px, calc(var(--interaction-max-height, 400px) - 52px)));
+.interaction-window-stack .interaction-dock {
+  border-radius: 14px;
+  max-height: min(
+    var(--interaction-available-height),
+    max(
+      104px,
+      calc(
+        var(--interaction-available-height) - var(--interaction-preview-step) * var(--interaction-stack-depth)
+      )
+    )
+  );
 }
 .interaction-dock .dialog-header,
 .interaction-banner {

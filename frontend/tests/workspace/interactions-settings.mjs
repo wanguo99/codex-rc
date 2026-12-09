@@ -115,10 +115,16 @@ export async function runInteractionsSettings(context) {
   publish()
   const eastWindow = page.getByRole('region', { name: '东区独立问答 · 项目 A · east', exact: true })
   const westWindow = page.getByRole('region', { name: '西区独立审批 · 项目 B · west', exact: true })
+  const stack = page.locator('.interaction-window-stack')
+  await stack.locator('.interaction-stack-preview').waitFor()
+  assert.equal(await activeEditor.evaluate((node) => node === document.activeElement), true)
+  const eastPreview = stack.getByRole('button', { name: /^显示 东区独立问答/ })
+  const westPreview = stack.getByRole('button', { name: /^显示 西区独立审批/ })
+  if (await eastPreview.isVisible()) await eastPreview.click()
   const draft = eastWindow.getByRole('textbox', { name: '说明：其他操作或答案' })
   await draft.waitFor({ state: 'visible' })
-  await westWindow.getByRole('button', { name: '允许本次', exact: true }).waitFor()
-  assert.equal(await activeEditor.evaluate((node) => node === document.activeElement), true)
+  await westPreview.waitFor()
+  assert.equal(await westWindow.count(), 0, 'Only the front card may expose response actions')
   assert.equal(windowWrites.length, 0)
   await draft.fill('东区待处理草稿')
   await eastWindow.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
@@ -143,12 +149,29 @@ export async function runInteractionsSettings(context) {
     await page.waitForFunction((expectedWidth) => {
       const stack = document.querySelector('.interaction-window-stack')?.getBoundingClientRect()
       const input = document.querySelector('.composer textarea')?.getBoundingClientRect()
+      const front = document
+        .querySelector('.interaction-window-stack .interaction-dock')
+        ?.getBoundingClientRect()
+      const rear = document.querySelector('.interaction-stack-preview')?.getBoundingClientRect()
       return (
-        stack && input && stack.left >= 0 && stack.right <= expectedWidth + 1 && stack.bottom <= input.top + 1
+        stack &&
+        input &&
+        front &&
+        rear &&
+        stack.left >= 0 &&
+        stack.right <= expectedWidth + 1 &&
+        stack.bottom <= input.top + 1 &&
+        rear.top < front.bottom &&
+        rear.bottom > front.bottom &&
+        rear.left > front.left
       )
     }, width)
   }
   await page.setViewportSize({ width: 1280, height: 800 })
+  await westPreview.press('Enter')
+  await westWindow.waitFor()
+  assert.equal(await westWindow.evaluate((node) => node === document.activeElement), true)
+  assert.equal(windowWrites.length, 0, 'Moving a card forward must not submit an answer')
   await westWindow.getByRole('button', { name: '允许本次', exact: true }).click()
   await page.getByText('西区独立审批', { exact: true }).waitFor({ state: 'detached' })
   assert.equal(windowWrites.length, 1)

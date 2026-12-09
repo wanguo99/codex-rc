@@ -61,7 +61,10 @@ try {
     const openMs = await page.evaluate(async () => {
       const start = performance.now()
       window.fixture.start()
-      while (document.querySelectorAll('.interaction-window-stack .request-card').length !== 3) {
+      while (
+        document.querySelectorAll('.interaction-window-stack :is(.request-card, .interaction-stack-preview)')
+          .length !== 3
+      ) {
         if (performance.now() - start > 10000) throw new Error('Fixture did not open three requests')
         await new Promise((r) => requestAnimationFrame(r))
       }
@@ -69,6 +72,11 @@ try {
       return performance.now() - start
     })
     const opened = await metrics()
+    const promote = async (title) => {
+      const preview = page.locator('.interaction-stack-preview').filter({ hasText: title })
+      if (await preview.count()) await preview.click()
+    }
+    await promote('fixture question')
     const draft = page.getByRole('textbox', { name: 'fixture：其他操作或答案' })
     await draft.fill('synthetic draft')
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
@@ -112,7 +120,11 @@ try {
 
       // Complete context remains accessible, not truncated or replaced in the
       // request used for response validation. Opening a huge text preserves lines.
-      const command = page.locator('.request-approval-details').first()
+      await promote('fixture command')
+      const command = page
+        .locator('.request-card')
+        .filter({ hasText: 'fixture command' })
+        .locator('.request-approval-details')
       await command.locator('summary').click()
       const full = command.locator('.request-code-long')
       await full.waitFor()
@@ -120,7 +132,11 @@ try {
       assert.equal(await full.evaluate((node) => getComputedStyle(node).whiteSpace), 'pre')
       await command.locator('summary').click()
       await full.waitFor({ state: 'detached' })
-      const files = page.locator('.request-approval-details').nth(1)
+      await promote('fixture files')
+      const files = page
+        .locator('.request-card')
+        .filter({ hasText: 'fixture files' })
+        .locator('.request-approval-details')
       await files.locator('summary').click()
       const diffText = files.getByLabel('Diff完整内容', { exact: true })
       await diffText.waitFor()
@@ -134,6 +150,7 @@ try {
       )
       await files.locator('summary').click()
       await diffText.waitFor({ state: 'detached' })
+      await promote('fixture question')
       await page.evaluate(() => window.fixture.setWaiting(true))
       await draft.waitFor()
       await page.waitForFunction(
@@ -145,6 +162,15 @@ try {
         () => !document.querySelector('input[aria-label="fixture：其他操作或答案"]').disabled,
       )
       assert.equal(await draft.inputValue(), 'synthetic draft')
+      if (await page.locator('.interaction-stack-preview').count()) {
+        for (const title of ['fixture command', 'fixture files']) {
+          await promote(title)
+          await page.getByRole('button', { name: 'close fixture', exact: true }).click()
+        }
+        await page.locator('.interaction-stack-preview').first().waitFor({ state: 'detached' })
+        await draft.waitFor()
+        assert.equal(await draft.inputValue(), 'synthetic draft')
+      }
       assert.equal(await page.evaluate(() => window.fixture.count.responses), 0)
     }
     console.log(

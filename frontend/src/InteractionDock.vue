@@ -81,9 +81,31 @@ const windows = computed(() =>
     })
   }),
 )
+const frontKey = ref('')
+const front = computed(() => windows.value.find((entry) => entry.key === frontKey.value) ?? windows.value[0])
+const previews = computed(() => {
+  const index = windows.value.findIndex((entry) => entry.key === front.value?.key)
+  if (index < 0) return []
+  return [...windows.value.slice(index + 1), ...windows.value.slice(0, index)].slice(0, 2)
+})
+const queued = computed(() => Math.max(0, windows.value.length - 1 - previews.value.length))
 const panels = new Map<string, InstanceType<typeof InteractionPanel>>()
 const origins = new Map<string, HTMLElement>()
 let manualFocus: { scope: string; origin: HTMLElement | null; key?: string } | null = null
+watch(front, (entry, previous) => {
+  frontKey.value = entry?.key ?? ''
+  if (
+    !entry ||
+    !previous ||
+    entry.key === previous.key ||
+    windows.value.some((item) => item.key === previous.key)
+  )
+    return
+  // Keep the last card expanded when a previously visible card leaves the stack.
+  void nextTick(() => {
+    if (front.value?.key === entry.key) void panels.get(entry.key)?.expand(false)
+  })
+})
 
 function panelRef(key: string, value: unknown) {
   if (value) panels.set(key, value as InstanceType<typeof InteractionPanel>)
@@ -98,15 +120,29 @@ function rememberFocus(key: string, event: FocusEvent) {
 function restoreFocus(key: string) {
   const origin = origins.get(key)
   origins.delete(key)
-  if (!origin || !panels.get(key)?.element?.contains(document.activeElement)) return
+  if (!panels.get(key)?.element?.contains(document.activeElement)) return
   void nextTick(() => {
-    if (
-      origin.isConnected &&
-      origin.getClientRects().length &&
-      !origin.closest('[inert]') &&
-      document.activeElement === document.body
-    )
+    if (document.activeElement !== document.body || stack.value?.closest('[inert]')) return
+    const entry = front.value
+    const next = entry && entry.key !== key ? panels.get(entry.key) : null
+    if (next?.element && entry) {
+      if (origin) origins.set(entry.key, origin)
+      next.element.focus({ preventScroll: true })
+      return
+    }
+    if (origin?.isConnected && origin.getClientRects().length && !origin.closest('[inert]'))
       origin.focus({ preventScroll: true })
+  })
+}
+function bringForward(entry: Entry) {
+  if (submitting.value || entry.key === front.value?.key) return
+  manualFocus = null
+  const origin = front.value && origins.get(front.value.key)
+  if (origin) origins.set(entry.key, origin)
+  frontKey.value = entry.key
+  void nextTick(() => {
+    if (front.value?.key === entry.key && !stack.value?.closest('[inert]'))
+      panels.get(entry.key)?.element?.focus({ preventScroll: true })
   })
 }
 function focusManual() {
@@ -115,7 +151,6 @@ function focusManual() {
   void nextTick(async () => {
     if (manualFocus !== intent) return
     const entry = windows.value.find((entry) => keyOf(entry.group.source.scope) === intent.scope)
-    const panel = entry && panels.get(entry.key)
     const active = document.activeElement
     const former = intent.key ? panels.get(intent.key)?.element : null
     if (
@@ -123,13 +158,17 @@ function focusManual() {
       active !== document.body &&
       active !== intent.origin &&
       !former?.contains(active) &&
-      !panel?.element?.contains(active)
+      !(entry && panels.get(entry.key)?.element?.contains(active))
     ) {
       manualFocus = null
       return
     }
-    if (!entry || !panel) return
+    if (!entry) return
     intent.key = entry.key
+    frontKey.value = entry.key
+    await nextTick()
+    const panel = panels.get(entry.key)
+    if (manualFocus !== intent || !panel) return
     if (intent.origin) origins.set(entry.key, intent.origin)
     await panel.expand(false)
     if (manualFocus !== intent) return
@@ -198,7 +237,8 @@ async function answer(group: Group, key: string, value: Answer) {
   const groupKey = keyOf(scope)
   const request = group.snapshot?.pending.find((item) => item.key === key)
   const id = interactionKey(scope, key)
-  if (!request || hidden.has(id) || !allowed(group, request, props.status(scope))) return
+  if (!request || front.value?.key !== id || hidden.has(id) || !allowed(group, request, props.status(scope)))
+    return
   const current = () => !stopped && groups.get(groupKey) === group && props.status(scope) === 'ready'
   submitting.value = id
   reads.get(groupKey)?.abort()
@@ -444,6 +484,7 @@ function clear() {
   clearTimeout(refreshTimer)
   refreshTimer = 0
   origins.clear()
+  frontKey.value = ''
   groups.clear()
   hidden.clear()
 }
@@ -582,15 +623,14 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
 
 <template>
   <div
-    v-if="windows.length"
+    v-if="front"
     ref="stack"
     class="interaction-window-stack"
-    :class="{ 'multiple-interactions': windows.length > 1 }"
-    :style="overlayStyle"
+    :style="{ ...overlayStyle, '--interaction-stack-depth': previews.length }"
     @pointerdown.capture="holdBounds"
   >
     <InteractionPanel
-      v-for="entry in windows"
+      v-for="entry in [front]"
       :key="entry.key"
       :ref="(panel) => panelRef(entry.key, panel)"
       :host-class="hostClass"
@@ -658,5 +698,40 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
         </p>
       </template>
     </InteractionPanel>
+    <button
+      v-for="(entry, index) in previews"
+      :key="entry.key"
+      type="button"
+      class="interaction-stack-preview"
+      :style="{ '--interaction-preview-index': index + 1 }"
+      :aria-label="
+        '显示 ' +
+        [
+          entry.request?.submitted || entry.response
+            ? '已提交，等待确认'
+            : (entry.request?.title ?? manualTitle),
+          entry.group.source.title,
+          entry.group.source.environment,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      "
+      :disabled="!!submitting"
+      @click="bringForward(entry)"
+    >
+      <span class="interaction-stack-copy">
+        <strong>{{
+          entry.request?.submitted || entry.response
+            ? '已提交，等待确认'
+            : (entry.request?.title ?? manualTitle)
+        }}</strong>
+        <small>{{
+          [entry.group.source.title, entry.group.source.environment].filter(Boolean).join(' · ')
+        }}</small>
+      </span>
+      <small v-if="queued && index === previews.length - 1" class="interaction-stack-more">
+        另有 {{ queued }} 项
+      </small>
+    </button>
   </div>
 </template>
