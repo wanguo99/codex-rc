@@ -8,6 +8,7 @@ import { type PendingDraft } from './interactionWindows'
 const props = defineProps<{
   request: Pending
   disabled: boolean
+  deferAnswer?: boolean
   draft?: PendingDraft
   openDetails?: boolean
   index?: number
@@ -58,7 +59,9 @@ const labels: Record<string, string> = {
   decline: '拒绝',
   cancel: '拒绝并中断',
 }
-const ready = computed(() => !props.disabled && !props.request.submitted && !props.request.responseDisabled)
+const ready = computed(
+  () => !props.disabled && !props.request.submitted && (!props.request.responseDisabled || props.deferAnswer),
+)
 const questions = computed(() => props.request.questions ?? [])
 const approval = computed(() => isApprovalRequest(props.request))
 const preview = computed(() => approvalSummary(props.request))
@@ -104,7 +107,7 @@ function select(q: Question, value: string) {
   if (!ready.value || !q.options?.some((o) => o.label === value)) return
   values.value[q.id] = value
   candidates.value[q.id] = value
-  if (questions.value.length === 1) {
+  if (questions.value.length === 1 && !props.deferAnswer) {
     submitQuestions()
     return
   }
@@ -183,7 +186,10 @@ function submitQuestions() {
       >
         异步提问 · Codex 可以继续工作，答案将作为会话消息提交。
       </p>
-      <p v-if="request.responseDisabled" class="muted small">
+      <p v-if="deferAnswer" class="muted small">
+        会话有待处理审批。可先填写答案，排队后将在会话可接收时发送。
+      </p>
+      <p v-else-if="request.responseDisabled" class="muted small">
         当前会话暂不接受答案，请先处理阻塞交互或等待恢复。
       </p>
       <p v-if="request.contextIncomplete" class="error">
@@ -246,13 +252,13 @@ function submitQuestions() {
           <small v-else class="muted">此问题仅支持所列选项。</small>
         </div>
         <button
-          v-if="questions.length > 1 || questions.some(allowsCustom)"
+          v-if="deferAnswer || questions.length > 1 || questions.some(allowsCustom)"
           ref="submitButton"
           class="primary"
           :disabled="!ready || !allAnswered"
           @click="submitQuestions"
         >
-          提交答案
+          {{ deferAnswer ? '排队提交' : '提交答案' }}
         </button>
       </div>
     </div>

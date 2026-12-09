@@ -1316,6 +1316,21 @@ html.rc-mobile-viewport body {
 .interaction-answer-in-workspace {
   position: absolute;
 }
+.interaction-deferred-answer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 4px 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.interaction-deferred-answer button {
+  flex: none;
+}
 .interaction-dock-host {
   --interaction-accent: var(--success);
   --interaction-tint: color-mix(in srgb, var(--panel) 94%, var(--interaction-accent) 6%);

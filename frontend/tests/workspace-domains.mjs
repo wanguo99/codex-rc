@@ -928,13 +928,133 @@ test('chat: text files stay in their session draft and return after a rejected s
     assert.deepEqual(commandWrites[0].body.files, [file])
 
     await page.setViewportSize({ width: 390, height: 844 })
-    await send.click()
+    const preflight = Promise.withResolvers()
+    await page.route(
+      '**/targets/east/threads/shared/control',
+      async (route) => {
+        await preflight.promise
+        await route.fallback()
+      },
+      { times: 1 },
+    )
+    try {
+      await input.focus()
+      assert.ok(await input.evaluate((node) => node === document.activeElement))
+      // Keep Safari's button-click focus behavior even on Chromium.
+      await send.evaluate((button) => button.click())
+      assert.ok(await input.evaluate((node) => node !== document.activeElement))
+      assert.equal(commandWrites.length, 1, 'Keyboard dismissal does not wait for the send preflight')
+    } finally {
+      preflight.resolve()
+    }
     await listed.waitFor({ state: 'detached' })
     await page.getByText(/文件附件 fixture\.csv/).waitFor()
     assert.equal(commandWrites.length, 2)
     assert.deepEqual(commandWrites[1].body.files, [file])
   })
 })
+
+for (const outcome of ['ready', 'edited', 'disconnected']) {
+  test(`interactions: front async answer with a same-thread approval (${outcome})`, async () => {
+    await loggedIn(async ({ page, a, controls, publish, updateAttention, versions, windowWrites }) => {
+      const stack = page.locator('.interaction-window-stack')
+      updateAttention(false)
+      await stack.waitFor({ state: 'detached' })
+      const approval = {
+        key: 'ordered-approval',
+        title: '同一会话的独立审批',
+        method: 'item/commandExecution/requestApproval',
+        reason: '',
+        options: ['accept', 'decline'],
+        submitted: false,
+        command: 'echo fixture',
+        cwd: '/fixture/project',
+        contextIncomplete: false,
+      }
+      const question = {
+        key: 'ordered-question',
+        title: '同一会话的异步提问',
+        method: 'agentMessage/asyncQuestion',
+        reason: '',
+        options: [],
+        submitted: false,
+        blocking: false,
+        responseDisabled: true,
+        questions: [{ id: 'answer', header: '说明', question: '请填写本次答复', isOther: true }],
+      }
+      const update = () => {
+        ++versions.east.revision
+        publish()
+      }
+      controls.windowFixtures = { east: [approval, question], west: [] }
+      a.needsAttention = true
+      a.pendingKeys = [approval.key, question.key]
+      a.pendingCount = 2
+      update()
+      const questionPreview = stack.getByRole('button', { name: /^显示 请填写本次答复/ })
+      const openInput = stack.getByRole('button', { name: '输入', exact: true })
+      const answerBox = stack.getByRole('textbox', { name: '说明：其他操作或答案' })
+      const queue = stack.getByRole('button', { name: '排队提交', exact: true })
+      const cancel = stack.getByRole('button', { name: '取消排队', exact: true })
+      await questionPreview.click()
+      await openInput.click()
+      await answerBox.fill('排队的明确答案')
+      await queue.click()
+      await answerBox.waitFor({ state: 'detached' })
+      await stack.getByRole('button', { name: '同意本次', exact: true }).waitFor()
+      await cancel.click()
+      await questionPreview.click()
+      await openInput.click()
+      assert.equal(await answerBox.inputValue(), '排队的明确答案')
+      await queue.click()
+      await cancel.waitFor()
+      assert.equal(
+        windowWrites.length,
+        0,
+        'Queueing an answer cannot execute the approval or send blocked input',
+      )
+
+      if (outcome === 'disconnected') {
+        controls.setTargetConnection('east', 'offline')
+        await cancel.waitFor({ state: 'detached' })
+        assert.equal(windowWrites.length, 0)
+        return
+      }
+
+      const approved = page.waitForResponse((response) =>
+        response.url().endsWith('/ordered-approval/responses'),
+      )
+      await stack.getByRole('button', { name: '同意本次', exact: true }).click()
+      await approved
+      await cancel.waitFor()
+      assert.deepEqual(
+        windowWrites.map((write) => write.key),
+        [approval.key],
+      )
+      question.responseDisabled = false
+      if (outcome === 'edited') question.questions[0].question = '请核对已修改的问题'
+      const answered =
+        outcome === 'ready'
+          ? page.waitForResponse((response) => response.url().endsWith('/ordered-question/responses'))
+          : undefined
+      update()
+      if (answered) {
+        await answered
+        await stack.waitFor({ state: 'detached' })
+        assert.deepEqual(
+          windowWrites.map(({ key }) => key),
+          [approval.key, question.key],
+        )
+        assert.deepEqual(windowWrites[1].body.answers, { answer: ['排队的明确答案'] })
+      } else {
+        await stack.getByText('问题内容已变化，请重新核对并提交答案。', { exact: true }).waitFor()
+        await openInput.click()
+        assert.equal(await answerBox.inputValue(), '排队的明确答案')
+        assert.equal(windowWrites.length, 1)
+      }
+    })
+  })
+}
 
 test('lifecycle: historical preview never resumes until an explicit click', async () => {
   await loggedIn(async ({ page, sessionRow, lifecycleWrites }) => {

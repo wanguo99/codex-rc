@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, markRaw } from 'vue'
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  shallowReactive,
+  watch,
+  markRaw,
+} from 'vue'
 import InteractionPanel from './InteractionPanel.vue'
 import PendingCard from './PendingCard.vue'
 import { ApiError } from './api'
@@ -60,6 +70,7 @@ const groups = reactive(new Map<string, Group>())
 const hidden = reactive(new Set<string>())
 const reads = new Map<string, AbortController>()
 const submitting = ref<string | null>(null)
+const deferredAnswers = shallowReactive(new Map<string, { group: Group; request: Pending; value: Answer }>())
 let stopped = false
 // Environment revisions also advance for unrelated transcript and quota
 // events. Coalesce unchanged-request refreshes; key changes and reconnects
@@ -81,7 +92,10 @@ const windows = computed(() =>
     return requests.flatMap((request) => {
       const key = interactionKey(group.source.scope, request.key)
       const response = props.responseState(group.source.scope, request.key)
-      return hidden.has(key) || submitting.value === key || response === 'confirmed'
+      return hidden.has(key) ||
+        deferredAnswers.has(key) ||
+        submitting.value === key ||
+        response === 'confirmed'
         ? []
         : [{ group, key, request, response }]
     })
@@ -216,6 +230,7 @@ function remove(group: Group, resolved = false) {
   for (const entry of windows.value) if (entry.group === group) restoreFocus(entry.key)
   if (manualFocus?.scope === key) manualFocus = null
   reads.get(key)?.abort()
+  cancelGroupAnswers(group)
   groups.delete(key)
   if (resolved && group.snapshot?.pending.length) emit('resolved')
 }
@@ -236,7 +251,7 @@ watch(
     }
   },
 )
-function allowed(group: Group, request: Pending, status = group.lastStatus) {
+function canUseRequest(group: Group, request: Pending, status = group.lastStatus) {
   return (
     !submitting.value &&
     !props.busy &&
@@ -246,17 +261,62 @@ function allowed(group: Group, request: Pending, status = group.lastStatus) {
     !group.snapshot.blocked &&
     !request.submitted &&
     !props.responseState(group.source.scope, request.key) &&
-    !request.responseDisabled &&
     (request.method !== 'agentMessage/asyncQuestion' || group.snapshot.messagePermitted)
   )
 }
-async function answer(group: Group, key: string, value: Answer) {
+function canDeferAnswer(group: Group, request: Pending) {
+  return (
+    request.method === 'agentMessage/asyncQuestion' &&
+    !!request.responseDisabled &&
+    !!group.snapshot?.pending.some((item) => item.blocking !== false)
+  )
+}
+function cancelGroupAnswers(group: Group, reason?: string) {
+  for (const [id, answer] of deferredAnswers) {
+    if (answer.group !== group) continue
+    deferredAnswers.delete(id)
+    if (reason) group.windowErrors.set(answer.request.key, reason)
+  }
+}
+function answer(group: Group, key: string, value: Answer) {
   const scope = group.source.scope
-  const groupKey = keyOf(scope)
   const request = group.snapshot?.pending.find((item) => item.key === key)
   const id = interactionKey(scope, key)
-  if (!request || front.value?.key !== id || hidden.has(id) || !allowed(group, request, props.status(scope)))
-    return
+  if (!request || front.value?.key !== id || !canUseRequest(group, request, props.status(scope))) return
+  if (request.responseDisabled) {
+    if (canDeferAnswer(group, request)) {
+      restoreFocus(id)
+      group.windowErrors.delete(key)
+      deferredAnswers.set(id, { group, request, value })
+    }
+  } else void submitAnswer(group, request, value)
+}
+function sendDeferredAnswer() {
+  for (const [id, { group, request, value }] of deferredAnswers) {
+    const current = group.snapshot?.pending.find(({ key }) => key === request.key)
+    if (
+      !current ||
+      !canUseRequest(group, current, props.status(group.source.scope)) ||
+      current.responseDisabled
+    )
+      continue
+    deferredAnswers.delete(id)
+    if (
+      JSON.stringify({ ...request, responseDisabled: current.responseDisabled }) !== JSON.stringify(current)
+    ) {
+      group.windowErrors.set(request.key, '问题内容已变化，请重新核对并提交答案。')
+      continue
+    }
+    // Submit once through the same fresh read and operation journal as a direct answer.
+    void submitAnswer(group, current, value)
+    break
+  }
+}
+async function submitAnswer(group: Group, request: Pending, value: Answer) {
+  const scope = group.source.scope
+  const groupKey = keyOf(scope)
+  const { key } = request
+  const id = interactionKey(scope, key)
   const current = () => !stopped && groups.get(groupKey) === group && props.status(scope) === 'ready'
   // Hide the card immediately while keeping the verified scope and draft alive.
   // Only a successful receipt or upstream resolution keeps it dismissed.
@@ -370,6 +430,7 @@ async function load(key: string, group: Group) {
       if (!actual.has(item.key)) {
         const id = interactionKey(scope, item.key)
         restoreFocus(id)
+        deferredAnswers.delete(id)
         hide(id)
         group.windowErrors.delete(item.key)
         group.drafts.delete(item.key)
@@ -400,6 +461,7 @@ async function load(key: string, group: Group) {
     if (reads.get(key) === controller) reads.delete(key)
     group.loading = false
     focusManual()
+    sendDeferredAnswer()
     pump()
   }
 }
@@ -431,6 +493,7 @@ function sync() {
       reads.get(key)?.abort()
       group.refresh = true
       group.mustVerify = true
+      cancelGroupAnswers(group, '连接或登录状态已变化，答案已保留，请重新提交。')
     } else if (group.lastStatus === 'waiting') {
       group.refresh = true
       group.urgent = true
@@ -446,6 +509,7 @@ function sync() {
           if (source.keys.includes(requestKey)) continue
           const id = interactionKey(source.scope, requestKey)
           restoreFocus(id)
+          deferredAnswers.delete(id)
           hide(id)
         }
       }
@@ -515,6 +579,7 @@ function clear() {
   frontKey.value = ''
   groups.clear()
   hidden.clear()
+  deferredAnswers.clear()
 }
 
 const overlayStyle = ref<Record<string, string>>()
@@ -622,7 +687,7 @@ const boundsFrame = createFrameScheduler(() => {
   if (boundsPointer === null) updateBounds()
 })
 function scheduleBounds() {
-  if (boundsPointer === null && windows.value.length) boundsFrame.schedule()
+  if (boundsPointer === null && (windows.value.length || deferredAnswers.size)) boundsFrame.schedule()
 }
 function holdBounds(event: PointerEvent) {
   if (answerInputOpen.value && event.target instanceof HTMLInputElement) return
@@ -644,7 +709,20 @@ watch(
 )
 // Geometry is a layout concern, not a request-content concern. Do not measure
 // the composer on every card render or every unrelated native revision.
-watch([() => windows.value.length, () => props.layoutKey, answerInputOpen], scheduleBounds, { flush: 'post' })
+watch(
+  [() => windows.value.length, () => deferredAnswers.size, () => props.layoutKey, answerInputOpen],
+  scheduleBounds,
+  {
+    flush: 'post',
+  },
+)
+watch(
+  () => props.busy,
+  (busy) => {
+    if (!busy) sendDeferredAnswer()
+  },
+  { flush: 'post' },
+)
 watch(
   () => props.automatic,
   () => {
@@ -689,7 +767,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
 
 <template>
   <div
-    v-if="front"
+    v-if="front || deferredAnswers.size"
     ref="stack"
     class="interaction-window-stack"
     :class="{ 'interaction-answer-in-workspace': answerInputOpen && answerInWorkspace }"
@@ -697,7 +775,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
     @pointerdown.capture="holdBounds"
   >
     <InteractionPanel
-      v-for="entry in [front]"
+      v-for="entry in front ? [front] : []"
       :key="entry.key"
       :ref="(panel) => panelRef(entry.key, panel)"
       :host-class="hostClass"
@@ -719,7 +797,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
         [entry.group.source.title, entry.group.source.environment].filter(Boolean).join(' · ')
       "
       :quick-request="entry.request"
-      :quick-answer-disabled="!entry.request || !allowed(entry.group, entry.request)"
+      :quick-answer-disabled="!entry.request || !canUseRequest(entry.group, entry.request)"
       :status-text="
         (entry.request && entry.group.windowErrors.get(entry.request.key)) ||
         entry.group.error ||
@@ -753,7 +831,8 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
             :request="entry.response ? { ...entry.request, submitted: true } : entry.request"
             :draft="entry.group.drafts.get(entry.request.key)"
             :open-details="openDetails"
-            :disabled="!allowed(entry.group, entry.request)"
+            :disabled="!canUseRequest(entry.group, entry.request)"
+            :defer-answer="canDeferAnswer(entry.group, entry.request)"
             :source-session="entry.group.source.title"
             :source-environment="entry.group.source.environment"
             :source-thread-id="entry.group.source.scope.threadId"
@@ -789,5 +868,9 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
         另有 {{ queued }} 项
       </small>
     </button>
+    <div v-for="[id, { group }] in deferredAnswers" :key="id" class="interaction-deferred-answer">
+      <span class="small" role="status" :title="group.source.title">答案将在会话可接收时发送</span>
+      <button type="button" class="outline" @click="deferredAnswers.delete(id)">取消排队</button>
+    </div>
   </div>
 </template>

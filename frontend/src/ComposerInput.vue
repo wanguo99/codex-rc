@@ -175,24 +175,19 @@ function composerKey(event: KeyboardEvent) {
       return
     }
   }
-  const dismissAfterSend =
+  emit('keydown', event)
+}
+function dismissKeyboard() {
+  const input = area.value
+  if (
     input &&
-    event.key === 'Enter' &&
-    !event.shiftKey &&
-    !event.repeat &&
-    !!draft.value.trim() &&
+    !composing.value &&
     document.activeElement === input &&
     window.matchMedia('(max-width: 760px), (pointer: coarse)').matches
-  emit('keydown', event)
-  // Both parent send handlers synchronously clear the draft once the request
-  // is accepted for submission. Leave empty, blocked or rejected local input
-  // alone; don't steal focus if the user has already moved to another field.
-  if (dismissAfterSend && event.defaultPrevented) {
-    void nextTick(() => {
-      if (mounted && area.value === input && !draft.value && document.activeElement === input) input.blur()
-    })
-  }
+  )
+    input.blur()
 }
+defineExpose({ dismissKeyboard })
 watch(draft, (value) => {
   if (originalDraft && value !== (historyPosition.value >= 0 ? recalledText : originalDraft.text))
     resetRecall()

@@ -810,6 +810,7 @@ async function reviewHistoryOperation(item: OperationHistoryItem, signal: AbortS
   schedule()
   return result
 }
+const composerInput = ref<InstanceType<typeof ComposerInput> | null>(null)
 function send(template?: string) {
   const scope = selected.value
   const thread = commands.control.value?.thread
@@ -877,6 +878,7 @@ function send(template?: string) {
     clear,
     restore,
   )
+  if (template === undefined && commands.sendingMessage.value) composerInput.value?.dismissKeyboard()
 }
 function composerKey(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return
@@ -2428,6 +2430,7 @@ onBeforeUnmount(() => {
           </button>
           <ComposerInput
             :key="rowKey(selected)"
+            ref="composerInput"
             v-model="draft"
             v-model:templates="templates"
             :template-library="promptLibrary"
