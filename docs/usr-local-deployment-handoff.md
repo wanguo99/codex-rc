@@ -464,3 +464,9 @@ RC 与 FRPC 进程持续运行。静态回退记录位于 `state/static-release-
 ## 86. 问答输入适配手机软键盘（2026-12-09）
 
 7002 静态前端更新到 `fe4fa9b863c2`，后端继续运行 `53f75d5a8348`。发布器通过独立构建、21 项工作台分域及完整 Chromium 工作台回归。回环、LAN、FRP 的 HTTPS 就绪、匿名 HTTP/WSS 拒绝及 20 项静态资源核验通过。三入口页面、工作台脚本和样式与候选构建一致。RC、FRPC 及共享 Codex 后台持续运行。上一静态前端为 `01764351b43b`，回退点为 `state/static-release-checkpoints/pre-fe4fa9b863c2`。软键盘经三种浏览器模拟验收，手机实机复验留待用户确认。
+
+## 87. 问答输入随工作台定位（2026-12-09）
+
+7002 静态前端更新到 `a2e3d2e934b1`，后端继续运行 `53f75d5a8348`。发布器从已提交源码独立通过生产构建、21 项工作台分域及完整 Chromium 工作台。回环、LAN、FRP 均通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝和 20 项静态资源核验。独立探针确认三条入口的首页、工作台脚本和样式与本地构建一致。RC、FRPC 和共享 Codex 后台的进程启动时间均未变化。上一静态前端为 `fe4fa9b863c2`，回退点为 `state/static-release-checkpoints/pre-a2e3d2e934b1`。
+
+Chromium、Firefox 和 WebKit 已模拟验证键盘弹出过程中答复框与提交按钮可见。新版仍待手机实机复验。
