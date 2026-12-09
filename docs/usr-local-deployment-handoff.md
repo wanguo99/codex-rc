@@ -444,3 +444,9 @@ RC 与 FRPC 进程持续运行。静态回退记录位于 `state/static-release-
 ## 82. 附件下拉箭头垂直居中（2026-12-09）
 
 7002 静态前端更新到 `6360e3a15abf`，后端继续运行 `683730d770f8`。Chromium、Firefox 和 WebKit 均验证了桌面、390 px 和 320 px 宽度下的箭头垂直居中及菜单打开、关闭。发布器通过完整 Chromium 工作台及回环、LAN、FRP 的 HTTPS 就绪、匿名 HTTP/WSS 和静态资源核验。RC 与 FRPC 进程持续运行。上一静态前端为 `f1ea37599cde`，静态回退记录见 `state/static-release-checkpoints/`。[发布作业 #208](http://192.168.10.246:8080/ssdc/bsp/codex-rc/-/jobs/208)
+
+## 83. 附件按钮紧凑布局（2026-12-09）
+
+附件按钮复用消息输入工具栏的高度、字号和配色，下拉区域缩至 24 px，箭头保持居中。Chromium、Firefox 和 WebKit 均通过 1280、390 和 320 px 宽度下的布局及下拉菜单开关验证。完整 Chromium 工作台回归覆盖附件上传和上传到工程目录。
+
+7002 静态前端更新到 `38e94b56e7d3`，后端继续运行 `683730d770f8`。发布器通过独立构建和工作台回归，回环、LAN、FRP 均通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝及 20 项静态资源核验。独立探针确认三条入口的首页、工作台脚本和相关样式与候选构建一致。RC 与 FRPC 进程持续运行。上一静态前端为 `6360e3a15abf`，静态回退记录见 `state/static-release-checkpoints/`。[发布作业 #210](http://192.168.10.246:8080/ssdc/bsp/codex-rc/-/jobs/210)
