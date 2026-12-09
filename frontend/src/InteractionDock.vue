@@ -81,7 +81,9 @@ const windows = computed(() =>
     return requests.flatMap((request) => {
       const key = interactionKey(group.source.scope, request.key)
       const response = props.responseState(group.source.scope, request.key)
-      return hidden.has(key) || response === 'confirmed' ? [] : [{ group, key, request, response }]
+      return hidden.has(key) || submitting.value === key || response === 'confirmed'
+        ? []
+        : [{ group, key, request, response }]
     })
   }),
 )
@@ -119,8 +121,11 @@ function setAnswerInput(key: string, open: boolean) {
 }
 
 function previewTitle(entry: Entry) {
+  const title = questionSummary(entry.request) || (entry.request?.title ?? props.manualTitle)
+  if (entry.response === 'unknown') return '结果待核对 · ' + title
+  if (entry.request && entry.group.windowErrors.has(entry.request.key)) return '提交未完成 · ' + title
   if (entry.request?.submitted || entry.response) return '已提交，等待确认'
-  return questionSummary(entry.request) || (entry.request?.title ?? props.manualTitle)
+  return title
 }
 
 function panelRef(key: string, value: unknown) {
@@ -151,7 +156,7 @@ function restoreFocus(key: string) {
   })
 }
 function bringForward(entry: Entry) {
-  if (submitting.value || entry.key === front.value?.key) return
+  if (entry.key === front.value?.key) return
   manualFocus = null
   const origin = front.value && origins.get(front.value.key)
   if (origin) origins.set(entry.key, origin)
@@ -253,6 +258,9 @@ async function answer(group: Group, key: string, value: Answer) {
   if (!request || front.value?.key !== id || hidden.has(id) || !allowed(group, request, props.status(scope)))
     return
   const current = () => !stopped && groups.get(groupKey) === group && props.status(scope) === 'ready'
+  // Hide the card immediately while keeping the verified scope and draft alive.
+  // Only a successful receipt or upstream resolution keeps it dismissed.
+  restoreFocus(id)
   submitting.value = id
   reads.get(groupKey)?.abort()
   group.mustVerify = true
@@ -261,19 +269,26 @@ async function answer(group: Group, key: string, value: Answer) {
   try {
     const result = await props.respond(scope, request, value, current)
     if (groups.get(groupKey) === group) {
-      // Only the backend's terminal confirmation can close immediately.
-      // awaiting_confirmation/unknown are not success.
       if (result.state === 'confirmed') {
         confirmed = true
-        restoreFocus(id)
         hide(id)
         emit('resolved')
+      } else if (result.state === 'awaiting_confirmation' || result.state === 'submitting') {
+        // The pending index still shows the request until upstream resolves it.
+        hide(id)
       } else if (result.state === 'unknown') {
         group.windowErrors.set(key, '操作结果待核对，请勿重复提交。')
       }
     }
   } catch (error) {
-    if (groups.get(groupKey) === group) group.windowErrors.set(key, (error as Error).message)
+    if (groups.get(groupKey) === group) {
+      group.windowErrors.set(
+        key,
+        props.responseState(scope, key) === 'unknown'
+          ? '操作结果待核对，请勿重复提交。'
+          : (error as Error).message,
+      )
+    }
   } finally {
     submitting.value = null
     if (groups.get(groupKey) === group) {
@@ -706,21 +721,18 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
       :quick-request="entry.request"
       :quick-answer-disabled="!entry.request || !allowed(entry.group, entry.request)"
       :status-text="
-        submitting === entry.key
-          ? '正在提交…'
-          : (entry.request && entry.group.windowErrors.get(entry.request.key)) ||
-            entry.group.error ||
-            (entry.response
-              ? '已提交，等待确认'
-              : entry.group.lastStatus === 'waiting'
-                ? '连接恢复后将重新核对请求。'
-                : entry.group.snapshot?.blocked
-                  ? '请求或操作结果待核对。'
-                  : !entry.group.snapshot && entry.group.loading
-                    ? '正在核对请求…'
-                    : '')
+        (entry.request && entry.group.windowErrors.get(entry.request.key)) ||
+        entry.group.error ||
+        (entry.response
+          ? '已提交，等待确认'
+          : entry.group.lastStatus === 'waiting'
+            ? '连接恢复后将重新核对请求。'
+            : entry.group.snapshot?.blocked
+              ? '请求或操作结果待核对。'
+              : !entry.group.snapshot && entry.group.loading
+                ? '正在核对请求…'
+                : '')
       "
-      :disabled="submitting === entry.key"
       :close-label="closeLabel"
       @close="close(entry)"
       @focusin="rememberFocus(entry.key, $event)"
@@ -738,11 +750,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
             {{ entry.group.windowErrors.get(entry.request.key) }}
           </p>
           <PendingCard
-            :request="
-              entry.response && submitting !== entry.key
-                ? { ...entry.request, submitted: true }
-                : entry.request
-            "
+            :request="entry.response ? { ...entry.request, submitted: true } : entry.request"
             :draft="entry.group.drafts.get(entry.request.key)"
             :open-details="openDetails"
             :disabled="!allowed(entry.group, entry.request)"
@@ -769,7 +777,6 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
           .filter(Boolean)
           .join(' · ')
       "
-      :disabled="!!submitting"
       @click="bringForward(entry)"
     >
       <span class="interaction-stack-copy">

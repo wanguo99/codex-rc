@@ -25,6 +25,7 @@ export async function runInteractionsSettings(context) {
   await activeEditor.focus()
   updateAttention(true, 'cross-session-request')
   const accept = banner.getByRole('button', { name: '同意本次', exact: true })
+  const nextResponse = () => page.waitForResponse((response) => response.url().endsWith('/responses'))
   await accept.waitFor()
   assert.equal(await activeEditor.evaluate((node) => node === document.activeElement), true)
   assert.equal(
@@ -46,8 +47,10 @@ export async function runInteractionsSettings(context) {
     .locator('.interaction-banner-main')
     .getByText(/项目 B/)
     .waitFor()
+  const firstResponse = nextResponse()
   await accept.click()
   await banner.waitFor({ state: 'detached' })
+  await firstResponse
   assert.equal(interactionWrites.length, 1)
   assert.equal(interactionWrites[0].id, b.id)
   assert.equal(await activeEditor.inputValue(), '跨会话草稿')
@@ -70,8 +73,10 @@ export async function runInteractionsSettings(context) {
     await oldButton.evaluate((node) => node.click())
     assert.equal(interactionWrites.length, 1)
     await accept.waitFor()
+    const response = nextResponse()
     await accept.click()
     await banner.waitFor({ state: 'detached' })
+    await response
     assert.equal(interactionWrites.length, 2)
     assert.equal(interactionWrites.at(-1).body.connectionEpoch, 'west-next-epoch')
     assert.equal(await activeEditor.inputValue(), '跨会话草稿')
@@ -83,8 +88,10 @@ export async function runInteractionsSettings(context) {
   await viewQuestion.waitFor()
   assert.equal(await continueOption.count(), 0)
   await viewQuestion.click()
+  const questionResponse = nextResponse()
   await continueOption.click()
   await banner.waitFor({ state: 'detached' })
+  await questionResponse
   assert.deepEqual(interactionWrites.at(-1).body.answers, { q1: ['继续测试'] })
   assert.equal(await activeEditor.inputValue(), '跨会话草稿')
   const requestKey = 'shared-window-key'
@@ -260,15 +267,38 @@ export async function runInteractionsSettings(context) {
   await westWindow.waitFor()
   assert.equal(await westWindow.evaluate((node) => node === document.activeElement), true)
   assert.equal(windowWrites.length, 0, 'Moving a card forward must not submit an answer')
-  await westWindow.getByRole('button', { name: '同意本次', exact: true }).click()
-  await westWindow.waitFor({ state: 'detached' })
+  const releaseApproval = Promise.withResolvers()
+  await page.route(
+    '**/targets/west/threads/shared/interactions/*/responses',
+    async (route) => {
+      await releaseApproval.promise
+      await route.fallback()
+    },
+    { times: 1 },
+  )
+  const approvalResponse = nextResponse()
+  void approvalResponse.catch(() => {})
+  const remaining = page.locator('.interaction-window-stack .request-card')
+  try {
+    await westWindow.getByRole('button', { name: '同意本次', exact: true }).click({ timeout: 8000 })
+    await westWindow.waitFor({ state: 'detached', timeout: 3000 })
+    await openInput.waitFor({ timeout: 3000 })
+    assert.equal(await remaining.count(), 0, 'Advancing to a question does not expand it')
+    assert.equal(windowWrites.length, 0, 'Next card moves forward before the first write finishes')
+    const westPending = page
+      .getByRole('region', { name: '待处理交互列表' })
+      .getByRole('button', { name: /^项目 B.*1 条待处理/ })
+    await sessionRow('项目 B').locator('.red-dot.big').or(westPending).first().waitFor({ timeout: 3000 })
+    await openInput.click({ timeout: 3000 })
+    assert.equal(await remaining.getByLabel('说明：其他操作或答案').inputValue(), '东区待处理草稿')
+    assert.ok(await remaining.getByRole('button', { name: '提交答案', exact: true }).isDisabled())
+  } finally {
+    releaseApproval.resolve()
+  }
+  await approvalResponse
   assert.equal(windowWrites.length, 1)
   assert.equal(windowWrites[0].target, 'west')
   assert.equal(windowWrites[0].key, requestKey)
-  const remaining = page.locator('.interaction-window-stack .request-card')
-  await openInput.waitFor()
-  assert.equal(await remaining.count(), 0, 'Advancing to a question does not expand it')
-  await openInput.click()
   await remaining.getByText('东区独立问答').waitFor()
   assert.equal(await remaining.getByLabel('说明：其他操作或答案').inputValue(), '东区待处理草稿')
   const editInteractionMode = async (automatic) => {
@@ -285,7 +315,20 @@ export async function runInteractionsSettings(context) {
   const inline = page.getByRole('group', { name: '待处理交互', exact: true })
   await inline.getByText('东区独立问答', { exact: true }).waitFor()
   assert.equal(await remaining.getByLabel('说明：其他操作或答案').inputValue(), '东区待处理草稿')
-  await remaining.getByRole('button', { name: '提交答案', exact: true }).click()
+  const submitAnswer = remaining.getByRole('button', { name: '提交答案', exact: true })
+  await page.route(
+    '**/targets/east/threads/shared/interactions/*/responses',
+    (route) => route.fulfill({ status: 422, json: { detail: '本次测试答复未送出。' } }),
+    { times: 1 },
+  )
+  await submitAnswer.click()
+  await stack.getByText('本次测试答复未送出。', { exact: true }).waitFor()
+  assert.equal(windowWrites.length, 1)
+  await openInput.click()
+  assert.equal(await remaining.getByLabel('说明：其他操作或答案').inputValue(), '东区待处理草稿')
+  const answerResponse = nextResponse()
+  await submitAnswer.click()
+  await answerResponse
   await inline.getByText('东区独立问答', { exact: true }).waitFor({ state: 'detached' })
   await remaining.waitFor({ state: 'detached' })
   assert.equal(windowWrites.length, 2, 'The popup and inline panel share one response')

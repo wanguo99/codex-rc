@@ -11,7 +11,15 @@ const server = await createServer({
 await server.listen()
 const browser = await launchFixtureBrowser()
 try {
-  for (const outcome of ['confirmed', 'awaiting_confirmation', 'unknown', 'changed', 'degraded']) {
+  for (const outcome of [
+    'confirmed',
+    'awaiting_confirmation',
+    'rejected',
+    'unknown',
+    'lost',
+    'changed',
+    'degraded',
+  ]) {
     const page = await browser.newPage({ viewport: { width: 390, height: 720 } })
     const pending = {
       key: 'request',
@@ -35,13 +43,11 @@ try {
     let submitting = false
     let degraded = false
     let stageStart = 0
-    let postAt = 0
+    const preflight = Promise.withResolvers()
     const delay = 120
     await page.route('**/api/v2/**', async (route) => {
       const path = new URL(route.request().url()).pathname
       requests.push({ path, at: Math.round(performance.now() - stageStart) })
-      // Post-confirmation detail reads are deliberately slow. The confirmed
-      // card must disappear without waiting for this extra refresh.
       await new Promise((r) => setTimeout(r, operation && path.endsWith('/interactions') ? 1500 : delay))
       let json
       if (path.endsWith('/auth/session')) json = session
@@ -64,6 +70,7 @@ try {
       else if (path.endsWith('/operations')) json = { items: operation ? [operation] : [] }
       else if (/\/operations\/[^/]+$/.test(path)) json = operation
       else if (path.endsWith('/interactions')) {
+        if (submitting) await preflight.promise
         if (outcome === 'degraded' && submitting && !degraded) {
           degraded = true
           await page.evaluate(() => window.fixture.degrade())
@@ -84,10 +91,13 @@ try {
           ...scope,
           operationId: body.operationId,
           action: 'interaction',
-          state: outcome,
+          state: outcome === 'lost' ? 'unknown' : outcome,
           reviewed: false,
         }
-        postAt = performance.now()
+        if (outcome === 'lost') {
+          await route.fulfill({ status: 503, json: { detail: 'Fixture response lost' } })
+          return
+        }
         json = operation
       } else throw new Error('Unexpected fixture request: ' + path)
       await route.fulfill({ json })
@@ -136,34 +146,34 @@ try {
     submitting = true
     requests.length = 0
     stageStart = performance.now()
-    await accept.click()
-    await page.getByText('正在提交…', { exact: true }).waitFor()
-    assert.ok(await accept.isDisabled())
+    const response = ['changed', 'degraded'].includes(outcome)
+      ? null
+      : page.waitForResponse((reply) => reply.url().endsWith('/responses'))
+    try {
+      await accept.click()
+      await accept.waitFor({ state: 'detached', timeout: 3000 })
+      assert.equal(operation, null, 'The card closes before its background operation can execute')
+    } finally {
+      preflight.resolve()
+    }
+    await response
     if (outcome === 'confirmed') {
-      await accept.waitFor({ state: 'detached' })
       assert.ok(operation)
       assert.equal(await page.evaluate(() => window.fixture.blockedWrite(true)), 'WEB_SCOPE_NOT_READY')
       assert.ok(!requests.some((item) => item.path.endsWith('/prompts')))
-      const closeAfterPostMs = Math.round(performance.now() - postAt)
-      assert.ok(closeAfterPostMs < 1000, 'Confirmed closure must not wait for slow read')
       const dom = await page.evaluate(() => {
-        const response = performance
-          .getEntriesByType('resource')
-          .find((entry) => entry.name.endsWith('/responses'))
         return {
           firstRenderMs: Math.round(window.popupFirstAt - window.popupStartedAt),
           clickToCloseMs: Math.round(window.popupClosedAt - window.popupClickAt),
-          closeAfterResponseMs: response ? Math.round(window.popupClosedAt - response.responseEnd) : null,
         }
       })
-      assert.ok(dom.clickToCloseMs > 0 && dom.closeAfterResponseMs !== null && dom.closeAfterResponseMs < 500)
+      assert.ok(dom.clickToCloseMs >= 0 && dom.clickToCloseMs < 500)
       console.log(
         JSON.stringify({
           engine,
           outcome,
           openMs,
           submitMs: Math.round(performance.now() - stageStart),
-          closeAfterPostMs,
           ...dom,
         }),
       )
@@ -174,11 +184,12 @@ try {
         'Last confirmed request does not need another full detail read',
       )
     } else if (outcome === 'awaiting_confirmation') {
-      await page.getByText('已提交，等待确认', { exact: true }).first().waitFor()
-      assert.ok(await accept.isDisabled())
+      await page.waitForTimeout(250)
+      assert.equal(await accept.count(), 0, 'An accepted reply stays dismissed while awaiting confirmation')
       await page.evaluate(() => window.fixture.finish())
-      await accept.waitFor({ state: 'detached' })
-    } else if (outcome === 'unknown') {
+    } else if (outcome === 'rejected') {
+      await page.getByText('交互请求未执行。', { exact: true }).waitFor()
+    } else if (outcome === 'unknown' || outcome === 'lost') {
       await page.getByText('操作结果待核对，请勿重复提交。', { exact: true }).waitFor()
       assert.ok(await accept.isDisabled())
       assert.ok(await accept.isVisible())
@@ -198,7 +209,7 @@ try {
     await page.close()
   }
   console.log(
-    'PASS atomic approval presentation, parallel preflight, confirmed closure, pending and unknown safety, context mismatch and degradation: ' +
+    'PASS immediate dismissal, background preflight, rejected and unknown recovery, context mismatch and degradation: ' +
       engine,
   )
 } finally {
