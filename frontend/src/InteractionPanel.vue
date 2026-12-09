@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { focusPendingAction } from './interactionFocus'
 import { interactionTone } from './interactionTone'
 import { approvalSummary, isApprovalRequest } from './approvalPresentation'
@@ -24,7 +24,11 @@ const props = withDefaults(
   }>(),
   { dock: true },
 )
-const emit = defineEmits<{ close: []; quickAnswer: [key: string, answer: Answer] }>()
+const emit = defineEmits<{
+  close: []
+  quickAnswer: [key: string, answer: Answer]
+  answerInput: [open: boolean]
+}>()
 const element = ref<HTMLElement | null>(null)
 const banner = ref<HTMLButtonElement | null>(null)
 const expanded = ref(false)
@@ -51,6 +55,10 @@ const questionAction = computed(() => {
   if (!questions?.length) return ''
   return questions.some((item) => item.isOther || !item.options?.length) ? '输入' : '查看'
 })
+watch(
+  () => props.dock && expanded.value && questionAction.value === '输入',
+  (open) => emit('answerInput', open),
+)
 const quickDisabled = computed(
   () =>
     !!props.quickAnswerDisabled || !!props.quickRequest?.submitted || !!props.quickRequest?.responseDisabled,

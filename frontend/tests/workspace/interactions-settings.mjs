@@ -156,6 +156,7 @@ export async function runInteractionsSettings(context) {
   versions.west.revision++
   publish()
   await eastWindow.getByRole('button', { name: '提交答案', exact: true }).waitFor()
+  await eastWindow.getByRole('button', { name: '收起交互面板', exact: true }).click()
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 690 })
     await page.waitForFunction((expectedWidth) => {
@@ -179,6 +180,73 @@ export async function runInteractionsSettings(context) {
       )
     }, width)
   }
+  await openInput.click()
+  await draft.focus()
+  await page.evaluate(() => {
+    const viewport = window.visualViewport
+    Object.defineProperties(viewport, {
+      height: { value: 225, configurable: true },
+      offsetTop: { value: 28, configurable: true },
+    })
+    viewport.dispatchEvent(new Event('resize'))
+  })
+  await page.waitForFunction(() => {
+    const visible = window.visualViewport
+    const dock = document.querySelector('.interaction-window-stack')?.getBoundingClientRect()
+    const editor = document.querySelector('.composer textarea')?.getBoundingClientRect()
+    const field = document.activeElement
+    const rect = field?.getBoundingClientRect()
+    const body = field?.closest('.dialog-body')?.getBoundingClientRect()
+    const submit = document
+      .querySelector('.interaction-dock .question-list > button')
+      ?.getBoundingClientRect()
+    return (
+      visible &&
+      dock &&
+      editor &&
+      rect &&
+      body &&
+      submit &&
+      dock.top >= visible.offsetTop + 6 &&
+      dock.bottom <= visible.offsetTop + visible.height - 7 &&
+      dock.bottom > editor.top &&
+      rect.top >= body.top &&
+      rect.bottom <= body.bottom &&
+      submit.bottom <= body.bottom &&
+      !document.querySelector('.interaction-stack-preview')
+    )
+  })
+  assert.equal(await draft.inputValue(), '东区待处理草稿')
+  assert.equal(windowWrites.length, 0)
+  await page.evaluate(() => {
+    const viewport = window.visualViewport
+    Object.defineProperties(viewport, {
+      scale: { value: 1.3, configurable: true },
+      offsetLeft: { value: 24, configurable: true },
+      width: { value: 250, configurable: true },
+    })
+    viewport.dispatchEvent(new Event('resize'))
+  })
+  await page.waitForFunction(() => {
+    const { offsetTop, offsetLeft, height, width } = window.visualViewport
+    const dock = document.querySelector('.interaction-window-stack').getBoundingClientRect()
+    return (
+      dock.left >= offsetLeft + 7 &&
+      dock.right <= offsetLeft + width - 7 &&
+      dock.top >= offsetTop + 6 &&
+      dock.bottom <= offsetTop + height - 7
+    )
+  })
+  assert.equal(await draft.inputValue(), '东区待处理草稿')
+  await page.evaluate(() => {
+    delete window.visualViewport.scale
+    delete window.visualViewport.offsetLeft
+    delete window.visualViewport.width
+    delete window.visualViewport.height
+    delete window.visualViewport.offsetTop
+    window.visualViewport.dispatchEvent(new Event('resize'))
+  })
+  await eastWindow.getByRole('button', { name: '收起交互面板', exact: true }).click()
   await page.setViewportSize({ width: 1280, height: 800 })
   await westPreview.press('Enter')
   await westWindow.waitFor()

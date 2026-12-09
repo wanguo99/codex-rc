@@ -87,18 +87,35 @@ const windows = computed(() =>
 )
 const frontKey = ref('')
 const front = computed(() => windows.value.find((entry) => entry.key === frontKey.value) ?? windows.value[0])
+const answerInputKey = ref('')
+const answerInputOpen = computed(() => !!front.value && front.value.key === answerInputKey.value)
+const shortAnswerViewport = ref(false)
 const previews = computed(() => {
   const index = windows.value.findIndex((entry) => entry.key === front.value?.key)
   if (index < 0) return []
   return [...windows.value.slice(index + 1), ...windows.value.slice(0, index)].slice(0, 2)
 })
 const queued = computed(() => Math.max(0, windows.value.length - 1 - previews.value.length))
+const visiblePreviews = computed(() =>
+  answerInputOpen.value && shortAnswerViewport.value ? [] : previews.value,
+)
 const panels = new Map<string, InstanceType<typeof InteractionPanel>>()
 const origins = new Map<string, HTMLElement>()
 let manualFocus: { scope: string; origin: HTMLElement | null; key?: string } | null = null
 watch(front, (entry) => {
   frontKey.value = entry?.key ?? ''
 })
+watch(
+  () => front.value?.key,
+  () => {
+    answerInputKey.value = ''
+  },
+  { flush: 'sync' },
+)
+
+function setAnswerInput(key: string, open: boolean) {
+  if (front.value?.key === key) answerInputKey.value = open ? key : ''
+}
 
 function previewTitle(entry: Entry) {
   if (entry.request?.submitted || entry.response) return '已提交，等待确认'
@@ -525,19 +542,25 @@ function updateBounds() {
     observedNavigation = navigation
     if (navigation) observer?.observe(navigation)
   }
-  const viewport = viewportBounds('layout-scale')
+  const answering = answerInputOpen.value
+  const viewport = viewportBounds(answering ? 'visual' : 'layout-scale')
   const { top, left } = viewport
   const rect = (navigation ?? editor)?.getBoundingClientRect()
-  const attachment = navigation
-    ? null
-    : observedComposer?.querySelector('.attachment-preview, .attached-files, .attachment-error')
-  const controlsTop = Math.min(
-    rect?.top ?? innerHeight,
-    attachment?.getBoundingClientRect().top ?? innerHeight,
-  )
-  const bottom = Math.min(top + viewport.height, controlsTop) - 8
-  const start = Math.max(left + 8, rect?.left ?? left + 8)
-  const end = Math.min(left + viewport.width - 8, rect?.right ?? innerWidth - 8)
+  const attachment =
+    answering || navigation
+      ? null
+      : observedComposer?.querySelector('.attachment-preview, .attached-files, .attachment-error')
+  const bottom =
+    (answering
+      ? top + viewport.height
+      : Math.min(
+          top + viewport.height,
+          rect?.top ?? innerHeight,
+          attachment?.getBoundingClientRect().top ?? innerHeight,
+        )) - 8
+  const column = answering && viewport.width <= 760 ? undefined : rect
+  const start = Math.max(left + 8, column?.left ?? left + 8)
+  const end = Math.min(left + viewport.width - 8, column?.right ?? innerWidth - 8)
   const width = Math.max(0, Math.min(560, end - start))
   const next = {
     '--interaction-max-height': Math.max(0, Math.min(500, Math.floor(bottom - top - 8))) + 'px',
@@ -547,6 +570,22 @@ function updateBounds() {
   }
   if (!overlayStyle.value || Object.entries(next).some(([key, value]) => overlayStyle.value?.[key] !== value))
     overlayStyle.value = next
+  shortAnswerViewport.value = answering && viewport.height < 320
+  if (answering) void nextTick(keepAnswerInputVisible)
+}
+function keepAnswerInputVisible() {
+  const input = document.activeElement
+  if (!answerInputOpen.value || !(input instanceof HTMLInputElement) || !stack.value?.contains(input)) return
+  const body = input.closest<HTMLElement>('.dialog-body')
+  if (!body) return
+  const visible = body.getBoundingClientRect()
+  const field = input.getBoundingClientRect()
+  const submit = body.querySelector('.question-list > button')?.getBoundingClientRect()
+  const bottom = submit && submit.bottom - field.top <= visible.height - 12 ? submit.bottom : field.bottom
+  // Only move the reply panel's scroll position. Scrolling the page itself
+  // would compete with the browser's keyboard and visual viewport adjustments.
+  if (bottom > visible.bottom - 6) body.scrollTop += bottom - visible.bottom + 6
+  else if (field.top < visible.top + 6) body.scrollTop -= visible.top + 6 - field.top
 }
 const boundsFrame = createFrameScheduler(() => {
   if (boundsPointer === null) updateBounds()
@@ -573,7 +612,7 @@ watch(
 )
 // Geometry is a layout concern, not a request-content concern. Do not measure
 // the composer on every card render or every unrelated native revision.
-watch([() => windows.value.length, () => props.layoutKey], scheduleBounds, { flush: 'post' })
+watch([() => windows.value.length, () => props.layoutKey, answerInputOpen], scheduleBounds, { flush: 'post' })
 watch(
   () => props.automatic,
   () => {
@@ -621,7 +660,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
     v-if="front"
     ref="stack"
     class="interaction-window-stack"
-    :style="{ ...overlayStyle, '--interaction-stack-depth': previews.length }"
+    :style="{ ...overlayStyle, '--interaction-stack-depth': visiblePreviews.length }"
     @pointerdown.capture="holdBounds"
   >
     <InteractionPanel
@@ -669,6 +708,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
       @focusin="rememberFocus(entry.key, $event)"
       @keydown.esc.stop.prevent="close(entry)"
       @quick-answer="(key, value) => answer(entry.group, key, value)"
+      @answer-input="setAnswerInput(entry.key, $event)"
     >
       <template #default="{ openDetails }">
         <p v-if="entry.group.error" class="error" role="alert">{{ entry.group.error }}</p>
@@ -700,7 +740,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
       </template>
     </InteractionPanel>
     <button
-      v-for="(entry, index) in previews"
+      v-for="(entry, index) in visiblePreviews"
       :key="entry.key"
       type="button"
       class="interaction-stack-preview"

@@ -1565,6 +1565,11 @@ html.rc-mobile-viewport body {
   flex: none;
   padding: 4px 10px;
 }
+@media (max-width: 760px), (pointer: coarse) {
+  .interaction-dock .question input {
+    font-size: 16px;
+  }
+}
 @media (max-width: 760px) {
   .interaction-dock .dialog-header {
     padding: 4px 8px;
