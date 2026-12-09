@@ -1,5 +1,4 @@
 import unittest
-from pathlib import Path
 from unittest.mock import AsyncMock, patch
 from codex_rc.rpc import RpcError
 from codex_rc.sessions import SessionManager, ThreadState, Conflict
@@ -21,7 +20,7 @@ def metadata(status="idle", ident="fixture"):
 
 class LifecycleTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.m = SessionManager(Path("/unused"))
+        self.m = SessionManager()
         self.m.connected = True
         self.m.synchronized = True
         self.m.rpc = AsyncMock()
@@ -72,7 +71,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
 
 class UsageTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.m = SessionManager(Path("/unused"))
+        self.m = SessionManager()
         self.m.connected = self.m.synchronized = True
         self.m.rpc = AsyncMock()
         self.m.states["fixture"] = ThreadState("fixture", metadata(), attached=True)

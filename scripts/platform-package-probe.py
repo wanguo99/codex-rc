@@ -1,7 +1,6 @@
 """Exercise the native one-file runtime with loopback fixtures and bundled Vue assets."""
 
 import asyncio
-import hashlib
 import json
 import platform
 import socket
@@ -26,7 +25,7 @@ from codex_rc.central.ssh_connector import (
     PasswordAuth,
     SSHAppServerTransport,
 )
-from codex_rc.static_assets import PublicAssets
+from codex_rc.static_assets import PublicAssets, asset_tree_digest
 from fixture_tls import certificate
 
 LOOPBACK = "127.0.0.1"
@@ -46,16 +45,6 @@ def check_database(root):
         db.execute("INSERT INTO probe VALUES (?)", ("你好",))
     with closing(sqlite3.connect(root / "probe.sqlite3")) as db:
         require(db.execute("SELECT message FROM probe").fetchone() == ("你好",), "SQLite reopen failed")
-
-
-def asset_digest(assets):
-    digest = hashlib.sha256()
-    for path in sorted(assets.rglob("*"), key=lambda item: item.relative_to(assets).as_posix()):
-        if path.is_file():
-            with path.open("rb") as stream:
-                content = hashlib.file_digest(stream, "sha256").digest()
-            digest.update(path.relative_to(assets).as_posix().encode("utf-8") + b"\0" + content)
-    return digest.hexdigest()
 
 
 async def check_browser(root, assets):
@@ -114,10 +103,15 @@ async def check_ssh():
     async with AsyncExitStack() as stack:
         native = await stack.enter_async_context(serve(native_fixture, LOOPBACK, 0))
         native_port = native.sockets[0].getsockname()[1]
+        fixture_connections = set()
 
         class FixtureSSH(asyncssh.SSHServer):
             def connection_made(self, connection):
                 self.connection = connection
+                fixture_connections.add(connection)
+
+            def connection_lost(self, exc):
+                fixture_connections.discard(self.connection)
 
             def begin_auth(self, username):
                 return True
@@ -160,10 +154,23 @@ async def check_ssh():
                 server_factory=FixtureSSH,
                 server_host_keys=[key],
                 config=None,
+                gss_host=None,
                 process_factory=proxy,
                 encoding=None,
             )
         )
+
+        def close_fixture_connections():
+            # asyncio's server waits for accepted sockets when closing. The
+            # fixture owns these peers and can tear them down after assertions.
+            ssh.close()
+            for connection in tuple(fixture_connections):
+                connection.abort()
+            abort_clients = getattr(ssh, "abort_clients", None)
+            if abort_clients is not None:
+                abort_clients()
+
+        stack.callback(close_fixture_connections)
         public_key = key.export_public_key().decode()
         for binding in (
             ApprovedSSHBinding(LOOPBACK, ssh.get_port(), FIXTURE_USER, FIXTURE_SOCKET, public_key),
@@ -185,8 +192,14 @@ async def verify(assets):
     with TemporaryDirectory(prefix="codex-rc-probe-中文 ") as temp:
         root = Path(temp)
         check_database(root)
-        await check_browser(root, assets)
-        await check_ssh()
+        try:
+            await asyncio.wait_for(check_browser(root, assets), 20)
+        except TimeoutError as exc:
+            raise RuntimeError("Bundled browser/TLS probe timed out.") from exc
+        try:
+            await asyncio.wait_for(check_ssh(), 23)
+        except TimeoutError as exc:
+            raise RuntimeError("Bundled SSH transport probe timed out.") from exc
 
 
 if __name__ == "__main__":
@@ -205,7 +218,7 @@ if __name__ == "__main__":
                 "libc": platform.libc_ver(),
                 "sqlite": sqlite3.sqlite_version,
                 "tls": ssl.OPENSSL_VERSION,
-                "frontendSha256": asset_digest(assets),
+                "frontendSha256": asset_tree_digest(assets),
                 "unpackedBytes": sum(item.stat().st_size for item in bundle.rglob("*") if item.is_file()),
                 "checks": ["vue", "https", "wss", "sqlite-reopen", "ssh-streamlocal", "ssh-windows-proxy"],
             },

@@ -1,0 +1,87 @@
+workflow:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "verify/windows-desktop"'
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$/'
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+    - when: never
+
+stages: [frontend, build, publish]
+
+variables:
+  GIT_DEPTH: "0"
+  PORTABLE_BASELINE: ab8f5199dc569416859c0397648ea60f1d6fe4ff
+
+release:frontend:
+  stage: frontend
+  tags: [linux-amd64]
+  script:
+    - mkdir .ci-previous
+    - git archive "$PORTABLE_BASELINE" frontend | tar -x -C .ci-previous
+    - npm --prefix .ci-previous/frontend ci
+    - npm --prefix .ci-previous/frontend run build
+    - npm --prefix frontend ci
+    - npm --prefix frontend run build
+    - node frontend/scripts/prepare-portable-release.mjs .ci-previous/frontend/dist frontend/dist "$PORTABLE_BASELINE" "$CI_COMMIT_SHA"
+  artifacts:
+    expire_in: 1 day
+    paths: [frontend/dist/]
+
+release:linux:
+  stage: build
+  tags: [linux-amd64]
+  needs: ["release:frontend"]
+  script:
+    - python3.13 -m venv .ci-venv
+    - .ci-venv/bin/python -m pip install -r requirements.lock -r requirements-package-probe.txt
+    - .ci-venv/bin/python scripts/build-portable-sqlite.py .ci-sqlite
+    - .ci-venv/bin/python scripts/build-platform-probe.py release-linux --candidate --sqlite-library .ci-sqlite/libsqlite3.so.0
+    - PYTHONPATH=backend .ci-venv/bin/python -B scripts/portable-bundle-smoke.py release-linux/codex-rc-linux-amd64
+    - cd release-linux
+    - sha256sum codex-rc-linux-amd64 > SHA256SUMS
+  artifacts:
+    name: codex-rc-linux-amd64-$CI_COMMIT_SHORT_SHA
+    expire_in: 30 days
+    paths:
+      - release-linux/codex-rc-linux-amd64
+      - release-linux/evidence.json
+      - release-linux/SHA256SUMS
+
+release:windows:
+  stage: build
+  tags: [windows-amd64]
+  needs: ["release:frontend"]
+  script:
+    - py -3.13 -m venv .ci-venv
+    - .ci-venv/Scripts/python.exe -m pip install -r requirements.lock -r requirements-package-probe.txt
+    - $env:PYTHONPATH = "backend;tests"
+    - .ci-venv/Scripts/python.exe -B -m unittest -q test_windows_platform test_windows_remote_policy test_desktop_service test_portable
+    - Remove-Item Env:PYTHONPATH
+    - .ci-venv/Scripts/python.exe scripts/build-platform-probe.py release-windows --candidate
+    - .ci-venv/Scripts/python.exe scripts/build-platform-probe.py desktop-bin --desktop
+    - ./scripts/build-windows-installer.ps1 -BundleDir desktop-bin -OutputDir release-windows
+    - $env:RUNNER_TEMP = $env:TEMP
+    - ./scripts/test-windows-desktop-installer.ps1 -Installer release-windows/codex-rc-setup-x64.exe
+    - |
+      Set-Location release-windows
+      @('codex-rc-windows-amd64.exe', 'codex-rc-setup-x64.exe') | ForEach-Object {
+          $hash = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $_"
+      } | Set-Content -Encoding ascii SHA256SUMS
+  artifacts:
+    name: codex-rc-windows-amd64-$CI_COMMIT_SHORT_SHA
+    expire_in: 30 days
+    paths:
+      - release-windows/codex-rc-windows-amd64.exe
+      - release-windows/codex-rc-setup-x64.exe
+      - release-windows/evidence.json
+      - release-windows/SHA256SUMS
+
+release:publish:
+  stage: publish
+  tags: [linux-amd64]
+  needs: ["release:linux", "release:windows"]
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$/'
+      when: manual
+  script:
+    - python3.13 scripts/publish-gitlab-candidate.py

@@ -7,16 +7,16 @@ import json
 import os
 import shutil
 import sqlite3
-import tempfile
 from base64 import b64decode, b64encode
 from contextlib import closing
 from pathlib import Path
 from time import monotonic, time, time_ns
+from uuid import uuid4
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from ..platform import host
+from ..platform import host, temporary_state_directory, write_new_private_file
 from .config import central_directory, private_file, read_key, validate_private_dir
 from .registry import TargetRegistry
 from .repository import APPLICATION_ID, BASE_SCHEMA_VERSION, SCHEMA_VERSION, CentralRepository
@@ -85,10 +85,15 @@ def verify_vault_key(database: Path, directory: Path):
 def _recovery_key(directory: Path, backups: Path) -> bytes:
     path = directory / "backup-key"
     if not path.exists():
-        if any((item / "manifest.json").exists() for item in backups.iterdir() if item.is_dir()):
+        if (
+            any((item / "manifest.json").exists() for item in backups.iterdir() if item.is_dir())
+            and not path.exists()
+        ):
             raise ValueError("Existing encrypted backup requires its original recovery key.")
-        _write_private(path, os.urandom(32))
-        host.sync_directory(directory)
+        try:
+            write_new_private_file(path, os.urandom(32))
+        except FileExistsError:
+            pass  # A concurrent backup published the complete key.
     return read_key(path)
 
 
@@ -166,8 +171,8 @@ def verify_backup(directory: Path, recovery_key: Path | None = None) -> int:
     """Rehearse restoring into a fresh private directory, never live state."""
     recovery_key = recovery_key or central_directory() / "backup-key"
     original_version, keys = _unpack(directory, recovery_key)
-    with tempfile.TemporaryDirectory(prefix="codex-rc-restore-check-") as scratch:
-        _restore_private(directory, Path(scratch), keys)
+    with temporary_state_directory("codex-rc-restore-check-") as state:
+        _restore_private(directory, state, keys)
     return original_version
 
 
@@ -177,10 +182,13 @@ def stage_restore(directory: Path, destination: Path, recovery_key: Path | None 
     destination = destination.absolute()
     if destination.resolve() == central_directory().resolve():
         raise ValueError("Recovery destination must be separate from active configuration.")
+    if destination.exists():
+        raise FileExistsError(str(destination))
     _, keys = _unpack(directory, recovery_key)
-    destination.mkdir(mode=0o700, exist_ok=False)
+    staged = destination.with_name(f".restore-{uuid4().hex}")
+    host.ensure_private_directory(staged)
     try:
-        repo = _restore_private(directory, destination, keys)
+        repo = _restore_private(directory, staged, keys)
         # Old browser sessions/notifications and unconfirmed mutations must
         # never become valid again after a recovery. Native sessions aren't touched.
         with repo.db(write=True) as db:
@@ -190,20 +198,18 @@ def stage_restore(directory: Path, destination: Path, recovery_key: Path | None 
             db.execute("DELETE FROM account_tickets")
             repo.clear_recovery(db)
             from ..recovery import quarantine
-            from uuid import uuid4
 
             quarantine(db, str(uuid4()))
             db.execute(
                 "UPDATE central_operations SET state='unknown',updated_at=? WHERE state IN ('submitting','awaiting_confirmation')",
                 (time(),),
             )
-        _write_private(destination / "backup-key", read_key(recovery_key))
-        inspect_database(destination / "central.sqlite3")
-        host.sync_directory(destination)
-        host.sync_directory(destination.parent)
-    except BaseException:
-        shutil.rmtree(destination)
-        raise
+        _write_private(staged / "backup-key", read_key(recovery_key))
+        inspect_database(staged / "central.sqlite3")
+        host.publish_private_directory(staged, destination)
+    finally:
+        if staged.exists():
+            shutil.rmtree(staged)
 
 
 def backup_central(directory: Path | None = None) -> Path:
@@ -215,14 +221,15 @@ def backup_central(directory: Path | None = None) -> Path:
     if (directory / "vault-key").exists():
         keys["vault-key"] = read_vault_key(directory)
     backups = directory / "backups"
-    backups.mkdir(mode=0o700, exist_ok=True)
-    validate_private_dir(backups)
+    host.ensure_private_directory(backups, exist_ok=True)
     recovery_key = _recovery_key(directory, backups)
     stamp = str(time_ns())
-    stage = Path(tempfile.mkdtemp(prefix=".snapshot-", dir=backups))
+    stage = backups / f".snapshot-{uuid4().hex}"
+    host.ensure_private_directory(stage)
     try:
         dest = stage / "central.sqlite3"
-        host.create_private_exclusive(dest).close()
+        with host.create_private_exclusive(dest):
+            pass
         deadline = monotonic() + 60
 
         def progress(status, remaining, total):
@@ -232,8 +239,6 @@ def backup_central(directory: Path | None = None) -> Path:
         with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True, timeout=5)) as src:
             with closing(sqlite3.connect(dest)) as target:
                 src.backup(target, pages=128, sleep=0.05, progress=progress)
-        if any(read_key(directory / name) != value for name, value in keys.items()):
-            raise ValueError("Keys changed during backup; retry after key maintenance.")
         version, has_vault = inspect_database(dest)
         if has_vault and "vault-key" not in keys:
             raise ValueError("Vault key is required to back up this database.")
@@ -251,10 +256,10 @@ def backup_central(directory: Path | None = None) -> Path:
         }
         _write_private(stage / "manifest.json", json.dumps(manifest).encode())
         verify_backup(stage, directory / "backup-key")
-        host.sync_directory(stage)
+        if any(read_key(directory / name) != value for name, value in keys.items()):
+            raise ValueError("Keys changed during backup; retry after key maintenance.")
         final = backups / ("central-" + stamp)
-        stage.rename(final)
-        host.sync_directory(backups)
+        host.publish_private_directory(stage, final)
         return final
     finally:
         if stage.exists():

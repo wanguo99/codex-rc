@@ -12,6 +12,16 @@ def default_state_directory() -> Path:
     return Path.home() / ".config/codex-rc/central"
 
 
+def require_unprivileged():
+    if os.geteuid() == 0:
+        raise ValueError("Central deployment must use an unprivileged user.")
+
+
+def ensure_private_directory(path: Path, *, parents=False, exist_ok=False) -> None:
+    path.mkdir(mode=0o700, parents=parents, exist_ok=exist_ok)
+    validate_private_dir(path)
+
+
 def validate_private_dir(path: Path) -> None:
     info = path.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
@@ -52,6 +62,32 @@ def sync_directory(path: Path) -> None:
         os.fsync(fd)
     finally:
         os.close(fd)
+
+
+def publish_new_private_file(staged: Path, destination: Path) -> None:
+    os.link(staged, destination, follow_symlinks=False)
+    staged.unlink()
+    sync_directory(destination.parent)
+
+
+def replace_private_file(staged: Path, destination: Path) -> None:
+    private_file(staged)
+    private_file(destination)
+    os.replace(staged, destination)
+    sync_directory(destination.parent)
+
+
+def publish_private_directory(staged: Path, destination: Path) -> None:
+    sync_directory(staged)
+    # Reserve the name without replacing any existing destination. The private
+    # empty directory then acts as the target for the atomic rename.
+    destination.mkdir(mode=0o700)
+    try:
+        staged.rename(destination)
+    except BaseException:
+        destination.rmdir()
+        raise
+    sync_directory(destination.parent)
 
 
 @contextmanager

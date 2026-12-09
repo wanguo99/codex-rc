@@ -4,8 +4,8 @@ import { sessionFilter } from '../session-filter.mjs'
 import { fileURLToPath } from 'node:url'
 import { createFixtureAssetServer } from './fixture-assets.mjs'
 
-export async function withWorkspaceFixture(run) {
-  const root = fileURLToPath(new URL('../../dist/', import.meta.url))
+export async function withWorkspaceFixture(run, options = {}) {
+  const root = options.assets ?? fileURLToPath(new URL('../../dist/', import.meta.url))
   const server = await createFixtureAssetServer(root)
   const { origin } = server
 
@@ -13,12 +13,13 @@ export async function withWorkspaceFixture(run) {
   try {
     browser = await launchFixtureBrowser()
     const mode = 'central'
-    const page = await browser.newPage({
-      serviceWorkers: 'block',
+    const browserContext = await browser.newContext({
+      serviceWorkers: options.serviceWorkers ? 'allow' : 'block',
       ...(engine === 'chromium' ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}),
       viewport: { width: 1280, height: 800 },
       colorScheme: 'light',
     })
+    const page = await browserContext.newPage()
     const legacyOperation = '00000000-0000-4000-8000-000000000078'
     await page.addInitScript(
       ({ mode, legacyOperation }) => {
@@ -115,6 +116,7 @@ export async function withWorkspaceFixture(run) {
     const reads = []
     let historyContinuationHook
     let controlStatusOverride
+    let windowsDirectory
     const row = (id, title, needsAttention = false) => ({
       id,
       title,
@@ -204,7 +206,7 @@ export async function withWorkspaceFixture(run) {
       })
       publish()
     })
-    await page.route('**/api/**', async (route) => {
+    async function handleApi(route) {
       const req = route.request(),
         url = new URL(req.url()),
         path = url.pathname
@@ -236,6 +238,7 @@ export async function withWorkspaceFixture(run) {
         }
         json = {
           authenticated,
+          supportTickets: !!options.supportTickets,
           accountTickets: true,
           accountRecovery: true,
           publicRegistration: true,
@@ -276,6 +279,9 @@ export async function withWorkspaceFixture(run) {
       } else if (path === api + '/auth/logout' && req.method() === 'POST') {
         authenticated = false
         json = { authenticated: false }
+      } else if (path === api + '/support/tickets' && options.supportTickets) {
+        assert.equal(req.method(), 'GET')
+        json = { items: [], nextCursor: null }
       } else if (path === api + '/auth/account-tickets/consume') {
         const body = req.postDataJSON()
         if (body.purpose === 'recovery') {
@@ -612,14 +618,25 @@ export async function withWorkspaceFixture(run) {
         json = {
           targetId: target,
           epoch: epochOf(target),
-          paths: [cursor ? '/fixture/' + target + '-page-two' : '/fixture/' + target + '-project'],
+          paths: [
+            target === 'west' && windowsDirectory
+              ? cursor
+                ? windowsDirectory
+                : 'D:\\'
+              : cursor
+                ? '/fixture/' + target + '-page-two'
+                : '/fixture/' + target + '-project',
+          ],
           nextCursor: cursor ? null : target + '-next',
         }
       } else if (path.endsWith('/status')) {
         const target = path.split('/')[4]
         json = {
           targetId: target,
-          binding: { targetId: target, socketPath: '/fixture/runtime/remote socket.sock' },
+          binding:
+            target === 'west' && windowsDirectory
+              ? { targetId: target, sshPlatform: 'windows', socketPath: 'windows-default' }
+              : { targetId: target, socketPath: '/fixture/runtime/remote socket.sock' },
         }
       } else if (path.endsWith('/batch') && req.method() === 'POST') {
         const target = path.split('/')[4]
@@ -726,7 +743,7 @@ export async function withWorkspaceFixture(run) {
         const target = path.split('/')[4]
         assert.equal(target, 'west')
         const body = req.postDataJSON()
-        const expectedDirectory = { cwd: '/fixture/west-page-two' }
+        const expectedDirectory = { cwd: windowsDirectory || '/fixture/west-page-two' }
         assert.deepEqual(body, {
           ...expectedDirectory,
           connectionEpoch: epochOf(target),
@@ -1329,7 +1346,9 @@ export async function withWorkspaceFixture(run) {
         return
       }
       await route.fulfill({ json })
-    })
+    }
+    if (options.serviceWorkers) server.serveApi(handleApi)
+    else await page.route('**/api/**', handleApi)
     const menu = page.getByRole('dialog', { name: '会话管理', exact: true })
     const managementRow = (title, target = 'west') =>
       page
@@ -1412,6 +1431,9 @@ export async function withWorkspaceFixture(run) {
         })
     }
     const controls = {
+      set windowsDirectory(value) {
+        windowsDirectory = value
+      },
       setTargetConnection(targetId, connectionState) {
         const target = targets.find((item) => item.id === targetId)
         assert.ok(target)
@@ -1579,6 +1601,7 @@ export async function withWorkspaceFixture(run) {
     }
     await run({
       page,
+      assetServer: server,
       legacyOperation,
       openCode,
       ticketCode,

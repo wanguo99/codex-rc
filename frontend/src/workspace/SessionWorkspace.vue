@@ -377,6 +377,12 @@ const prefs = useScopedPreferences({
     if (!identityCurrent(signal)) throw new Error('身份已变化，请重新登录。')
     const snapshot = await props.adapter.readPreferences(scope, signal)
     if (!identityCurrent(signal)) throw new Error('身份已变化，请重新登录。')
+    if (
+      scopeKey(snapshot) === scopeKey(scope) &&
+      currentRowScope(scope) &&
+      (!versions.value || versions.value[scope.target]?.epoch === scope.epoch)
+    )
+      drafts.observeAccount(scope, snapshot.scope)
     return snapshot
   },
   async writePreferences(current, data) {
@@ -482,7 +488,7 @@ const shortcutsOpen = ref(false)
 watch([selected, archived], () => {
   shortcutsOpen.value = false
 })
-const drafts = useSessionDrafts()
+const drafts = useSessionDrafts(prefs.accountScope)
 const commands = useCommands(
   props.adapter,
   props.identity,
@@ -903,6 +909,35 @@ const draft = computed({
     if (row) drafts.updateDraft(row.target, row.epoch, row.threadId, value)
   },
 })
+const restoringDraft = ref(false)
+const canRestoreDraft = computed(
+  () => !!selected.value && lifecycleScopeAvailable(selected.value) && drafts.recoverable(selected.value),
+)
+async function restoreDraft() {
+  const scope = selected.value
+  if (!scope || !canRestoreDraft.value || restoringDraft.value) return
+  const signal = AbortSignal.timeout(12000)
+  restoringDraft.value = true
+  try {
+    await reader.scopedRead(scope, signal, async (current) => {
+      const verified = await props.adapter.readPreferences(scope, current)
+      if (
+        !identityCurrent(current) ||
+        !sameSelection(scope) ||
+        !currentRow(scope) ||
+        !lifecycleScopeAvailable(scope) ||
+        scopeKey(verified) !== scopeKey(scope)
+      )
+        return
+      drafts.observeAccount(scope, verified.scope)
+      drafts.recover(scope, verified.scope)
+    })
+  } catch (error) {
+    if (sameSelection(scope)) report(error)
+  } finally {
+    restoringDraft.value = false
+  }
+}
 const inputHistory = computed(() => recentInputs(transcript.value?.turns ?? []))
 function loadInputHistory(initial: readonly string[], signal: AbortSignal) {
   const row = selected.value
@@ -1047,7 +1082,7 @@ const {
   },
   identityCurrent,
   verifyClipboard,
-  readResumeSocket: (scope, signal) => props.adapter.readResumeSocket(scope, signal),
+  readResumeEndpoint: (scope, signal) => props.adapter.readResumeEndpoint(scope, signal),
   readDirectories: (scope, cursor, signal) => props.adapter.readDirectories(scope, cursor, signal),
   createTargets,
   selectedEnvironment,
@@ -1122,9 +1157,7 @@ function applyLifecycleResult(scope: SessionRef, action: LifecycleAction) {
     )
   }
   if (action === 'delete') {
-    drafts.updateDraft(scope.target, scope.epoch, scope.threadId, '')
-    drafts.updateImages(scope.target, scope.epoch, scope.threadId, [])
-    drafts.updateFiles(scope.target, scope.epoch, scope.threadId, [])
+    drafts.forget(scope)
     outgoing.value = outgoing.value.filter((item) => rowKey(item.scope) !== rowKey(scope))
     // Persisted preferences are pruned by the service in the confirmed deletion path.
     void prefs.pull(scope, 0, true)
@@ -1446,9 +1479,7 @@ function forgetForbidden(scope: SessionRef) {
       : index,
   )
   outgoing.value = outgoing.value.filter((item) => rowKey(item.scope) !== rowKey(scope))
-  drafts.updateDraft(scope.target, scope.epoch, scope.threadId, '')
-  drafts.updateImages(scope.target, scope.epoch, scope.threadId, [])
-  drafts.updateFiles(scope.target, scope.epoch, scope.threadId, [])
+  drafts.forget(scope)
   error.value = '会话授权已变化，正在重新核对目录。'
   schedule()
 }
@@ -1560,12 +1591,14 @@ async function refresh() {
     const env = await props.adapter.listEnvironments(ctl.signal)
     if (!(await props.revalidateRecovery(props.identity, ctl.signal)) || !currentRefresh()) return
     const allowed = new Set(env.filter((e) => e.manageable && e.connection === 'online').map((e) => e.target))
+    const manageable = new Set(env.filter((item) => item.manageable).map((item) => item.target))
     if (
       initial &&
       Object.keys(versions.value ?? {}).some((target) => !env.some((item) => item.target === target))
     )
       refreshAgain = true
     environments.value = env
+    drafts.prune({}, manageable)
     environmentLoaded.value = true
     catalog.value = catalog.value.filter((item) => allowed.has(resultTarget(item)))
     pending.value = pending.value.filter((index) => allowed.has(index.target))
@@ -1590,6 +1623,8 @@ async function refresh() {
       allowed.has(scope.target) && (!versions.value || versions.value[scope.target]?.epoch === scope.epoch)
     function denyTarget(target: string) {
       deniedTargets.add(target)
+      manageable.delete(target)
+      drafts.prune({}, manageable)
       denyPendingTarget(target)
       replaceCatalog(target, { kind: 'unavailable', target })
       if (selected.value?.target === target) reader.reset()
@@ -1805,12 +1840,7 @@ async function refresh() {
         (!authorizedVersions[item.scope.target] ||
           authorizedVersions[item.scope.target].epoch === item.scope.epoch),
     )
-    drafts.prune(
-      authorizedVersions,
-      new Set(
-        env.filter((item) => item.manageable && !deniedTargets.has(item.target)).map((item) => item.target),
-      ),
-    )
+    drafts.prune(authorizedVersions, manageable)
     pruneSelection()
     const live = new Set(preferenceScopes.map(scopeKey))
     commitDepths(completedDepths, live)
@@ -2393,6 +2423,9 @@ onBeforeUnmount(() => {
           </p>
           <p v-if="imageError" class="attachment-error error" role="alert">{{ imageError }}</p>
           <p v-if="fileError" class="attachment-error error" role="alert">{{ fileError }}</p>
+          <button v-if="canRestoreDraft" class="outline" :disabled="restoringDraft" @click="restoreDraft">
+            恢复上次草稿
+          </button>
           <ComposerInput
             :key="rowKey(selected)"
             v-model="draft"

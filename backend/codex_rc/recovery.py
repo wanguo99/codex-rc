@@ -77,8 +77,14 @@ def compare_history(src, dst, conflicts):
         sql = f"SELECT * FROM {table} ORDER BY {sort}"
         if rows(src, sql) != rows(dst, sql):
             conflicts.append(table)
-    ops = "SELECT target_id,operation_id,fingerprint,state,reviewed_at FROM central_operations ORDER BY target_id,operation_id"
-    if rows(src, ops) != rows(dst, ops):
+    operations = """SELECT target_id,operation_id,workspace_id,user_id,thread_id,action,fingerprint,
+                            created_at,reviewed_at,account_scope,actor_device,origin_epoch,{}
+                     FROM central_operations ORDER BY target_id,operation_id"""
+    # Staging deliberately converts unresolved delivery to unknown. Accept
+    # that conversion only on the source side, preserving the operation ID
+    # and full authorization scope and detecting a changed final outcome.
+    source_state = "CASE WHEN state IN ('submitting','awaiting_confirmation') THEN 'unknown' ELSE state END"
+    if rows(src, operations.format(source_state)) != rows(dst, operations.format("state")):
         conflicts.append("central_operations")
     for table, order in (
         ("local_legacy_operations", "user_id,operation_id"),

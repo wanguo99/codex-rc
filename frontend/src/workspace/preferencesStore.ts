@@ -23,6 +23,7 @@ export function useScopedPreferences(port: PreferencePort) {
     return records.value[key(scope)]?.data ?? empty
   }
   const loaded = (scope: Scope) => !!records.value[key(scope)]
+  const accountScope = (scope: Scope) => records.value[key(scope)]?.scope ?? null
   const editable = (scope: Scope) =>
     !!(records.value[key(scope)]?.writable || records.value[key(scope)]?.temporary)
   const temporary = (scope: Scope) => !!records.value[key(scope)]?.temporary
@@ -132,5 +133,5 @@ export function useScopedPreferences(port: PreferencePort) {
     active = false
     prune([])
   })
-  return { data, loaded, editable, temporary, notices, busy, pull, change, prune, key }
+  return { data, loaded, accountScope, editable, temporary, notices, busy, pull, change, prune, key }
 }

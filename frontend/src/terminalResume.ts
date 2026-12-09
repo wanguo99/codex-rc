@@ -1,14 +1,23 @@
-// Commands are only copied for manual execution. Quote untrusted strings
-// rather than interpreting a target path or thread identifier as shell syntax.
-function shellArgument(value: string) {
-  return /^[A-Za-z0-9_./:@+\-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'"
+export type ResumeEndpoint = { kind: 'unix'; path: string } | { kind: 'windows-default' }
+export type ResumeShell = 'bash' | 'powershell'
+
+function shellArgument(value: string, shell: ResumeShell) {
+  if (/^[A-Za-z0-9_./:@+\-]+$/.test(value)) return value
+  // PowerShell also treats typographic single quotes as string delimiters.
+  if (shell === 'powershell' && /[‘’‚‛]/.test(value)) throw new Error('参数包含 PowerShell 引号。')
+  return "'" + value.replaceAll("'", shell === 'powershell' ? "''" : "'\\''") + "'"
 }
 
-export function terminalResumeCommand(threadId: string, socketPath = '') {
+export function terminalResumeCommand(
+  threadId: string,
+  endpoint: ResumeEndpoint,
+  shell: ResumeShell = endpoint.kind === 'unix' ? 'bash' : 'powershell',
+) {
   if (!threadId || /[\x00-\x1f\x7f]/.test(threadId)) throw new Error('会话 ID 无效。')
-  if (socketPath && (!socketPath.startsWith('/') || /[\x00-\x1f\x7f]/.test(socketPath)))
+  const socketPath = endpoint.kind === 'unix' ? endpoint.path : ''
+  if (endpoint.kind === 'unix' && (!socketPath.startsWith('/') || /[\x00-\x1f\x7f]/.test(socketPath)))
     throw new Error('连接的 Socket 路径无效。')
-  const remote = shellArgument('unix://' + socketPath)
-  const id = shellArgument(threadId)
+  const remote = shellArgument('unix://' + socketPath, shell)
+  const id = shellArgument(threadId, shell)
   return 'codex resume --remote ' + remote + ' ' + (threadId.startsWith('-') ? '-- ' : '') + id
 }

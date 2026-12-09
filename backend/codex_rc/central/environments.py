@@ -39,7 +39,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
         return {
             "selfService": bool(trusted_hosts),
             "canRememberPassword": vault_available(directory, registry.repo),
-            "directOnly": registry.direct_hosts is not None,
+            "directOnly": registry.direct_hosts is not None or registry.remote_guard is not None,
             "windowsAvailable": windows_available,
         }
 

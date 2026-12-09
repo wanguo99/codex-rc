@@ -5,9 +5,11 @@ import ipaddress
 import re
 import stat
 import os
-import pwd
+import sys
 
 import asyncssh
+
+from ..platform import host
 
 
 def parse_endpoint(value):
@@ -46,9 +48,19 @@ def read_host_file(path: Path, owner: int) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def read_configured_host_file(path: Path) -> str:
+    if sys.platform != "win32":
+        return read_host_file(path, os.geteuid())
+    with host.open_private_read(path) as stream:
+        raw = stream.read(256 * 1024 + 1)
+    if len(raw) > 256 * 1024:
+        raise ValueError("SSH trusted hosts file exceeds the size limit.")
+    return raw.decode("utf-8")
+
+
 def load_trusted_hosts(path: Path) -> dict[tuple[str, int], str]:
     result = {}
-    for number, line in enumerate(read_host_file(path, os.geteuid()).splitlines(), 1):
+    for number, line in enumerate(read_configured_host_file(path).splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         try:
@@ -64,6 +76,8 @@ def load_trusted_hosts(path: Path) -> dict[tuple[str, int], str]:
 
 
 def load_system_loopback_key(path=Path("/etc/ssh/ssh_host_ed25519_key.pub")):
+    if sys.platform == "win32":
+        return None
     try:
         return canonical_host_key(read_host_file(path, 0))
     except FileNotFoundError:
@@ -74,7 +88,7 @@ def load_user_known_hosts(path: Path):
     """Only exact numeric endpoints or hashes can grant outbound SSH access."""
     known = asyncssh.SSHKnownHosts()
     try:
-        data = read_host_file(path, os.geteuid())
+        data = read_configured_host_file(path)
     except (OSError, ValueError):
         return known
     for line in data.splitlines():
@@ -114,6 +128,11 @@ class DirectSSHHosts:
     def allows_account(self, binding):
         if not self.is_local(binding):
             return True
+        # The Windows host gate rejects all local targets before account checks.
+        if sys.platform == "win32":
+            return False
+        import pwd
+
         try:
             return pwd.getpwnam(binding.username).pw_uid != os.geteuid()
         except KeyError:
@@ -137,3 +156,32 @@ class DirectSSHHosts:
         keys, _, revoked, *_ = self.user_hosts.match(name, "", None)
         candidates = {canonical_host_key(key.export_public_key()) for key in keys if key not in revoked}
         return next(iter(candidates)) if len(candidates) == 1 else None
+
+
+class RemoteOnlySSHHosts:
+    """Revalidate local addresses and local host identity at each use of a pinned target."""
+
+    def __init__(self, linux_pins, windows_pins, *, local_addresses, local_public_key):
+        self.linux_pins = dict(linux_pins)
+        self.windows_pins = dict(windows_pins)
+        self.local_addresses = local_addresses
+        self.local_public_key = local_public_key
+
+    def allows(self, binding):
+        pins = self.windows_pins if binding.windows else self.linux_pins
+        key = canonical_host_key(binding.host_public_key)
+        if pins.get((binding.address, binding.port)) != key:
+            return False
+        ip = ipaddress.ip_address(binding.address)
+        if isinstance(ip, ipaddress.IPv6Address):
+            ip = ip.ipv4_mapped or ip
+        if ip.is_loopback:
+            return False
+        try:
+            addresses = self.local_addresses()
+            if not addresses or str(ip) in addresses:
+                return False
+            local_key = self.local_public_key()
+            return local_key is None or key != canonical_host_key(local_key)
+        except (OSError, ValueError):
+            return False

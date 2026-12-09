@@ -260,10 +260,69 @@ P2 候选保留在 `verify/platform-p2`，7002 使用已验收的 Linux P1 后�
 
 Windows Server 2025 的候选 `77f2fd07266d` 通过普通用户的 NTFS、SQLite 事务文件、实例锁、监听和首启中断恢复。两个独立普通账户的夹具验证 8 个私有文件的读取、写入、删除和替换均被系统拒绝。完整 Windows 单文件以普通账号复用隔离状态启动，通过 HTTPS 就绪、包内资源、登录和强制改密验收。此前的失败定位为打包遗漏 `win32timezone` 与测试程序强制退出后文件释放滞后，修复后复验通过。Windows 11 原生双击首启及与授权远端夹具的联合验证仍待验收。[Windows Server 原生验收](https://github.com/wanguo99/codex-rc/actions/runs/48084726397/job/147542312169)
 
-最终候选 `911c515d28ab` 通过 Linux 与 Windows Server 2025 原生构建，原有探针的 Vue、HTTPS/WSS、SQLite 和两个 SSH 通道用例均通过，探针内读取的前端摘要一致。Windows 完整包的普通账户验收也在同一轮复跑通过。修复为 Windows 构建统一纳入动态依赖，并让 SSH 使用已明示的认证方式。生产发布与进入 P3 均等待 Windows 11 实机和授权远端验收。[双平台流水线](https://github.com/wanguo99/codex-rc/actions/runs/48089755653)
+候选 `911c515d28ab` 通过 Linux 与 Windows Server 2025 原生构建，原有探针的 Vue、HTTPS/WSS、SQLite 和两个 SSH 通道用例均通过，探针内读取的前端摘要一致。Windows 完整包的普通账户验收也在同一轮复跑通过。修复为 Windows 构建统一纳入动态依赖，并让 SSH 使用已明示的认证方式。[双平台流水线](https://github.com/wanguo99/codex-rc/actions/runs/48089755653)
 
 2026-12-09 的候选 `38af62350821` 在 Windows Server 2025 的普通账户下，从交互控制台无参数启动完整单文件并初始化全新隔离状态。夹具验证一次性密码、受信 HTTPS、内置前端、强制改密、绑定设备的 WSS 及错误设备拒绝，并确认同一目录和端口重启后可以用修改后的密码登录。Linux 全量回归执行 272 项，另外 8 项 Windows 专用用例在原生宿主执行。合成授权回归覆盖登记、手动连接、快捷重连和自动恢复。目标归属无法核验或设备地址成为本机地址时，拨号次数为零。双平台原生探针通过，包内前端摘要一致。[Windows 成品和私有状态验收](https://github.com/wanguo99/codex-rc/actions/runs/48166881803/job/147834281201) · [双平台流水线](https://github.com/wanguo99/codex-rc/actions/runs/48166881803)
 
 Windows 11 x64 实机验收使用同一次构建的 `central-windows-2025` 产物，并核对产物内 `evidence.json` 的 SHA-256。测试在独立普通账户或虚拟机完成双击首启和改密，再用已核验公钥的远端合成 SSH/App Server 夹具完成目录和 WSS 联合验证。验收记录包含宿主系统构建号、候选提交、包摘要和通过结果。现网账号、生产库和真实 Codex 会话不参与该验收。
 
-2026-12-09 所有者确认先推进自动部分。P3 至 P6 的验证分支证据及实机接手点集中记录于[当前交接](enterprise-refactor-work-plan.md#当前接手点)。
+所有者确认暂时没有 Windows 11 x64 隔离环境，后续自动验证在 `verify/platform-*` 候选分支继续推进。Windows 11 实机、授权目标联合验收及跨平台候选发放单独记录，7002 继续沿用已验收的 Linux 发布。
+
+### 7.5 P3 目标路径与工作台草稿
+
+- 「复制终端恢复命令」读取同一授权目标的绑定及连接代次。Linux 使用固定 Unix Socket 和 Bash 引用，Windows 使用默认通道 `unix://` 和 PowerShell 引用，命令保留原始线程 ID。共享会话管理器只接收传输工厂，远端 Socket 由 SSH 适配器处理。Windows 原生 CLI 连接授权测试会话仍需实机确认。
+- 会话目录按授权目标及完整路径分组。Windows 盘符根目录和分隔符按远端语义显示，已有折叠状态仍可读取。新建沿用目录 API 返回的原始路径，服务端按当前连接代次、当前账户目录和原生 `fs/getMetadata` 复核。
+- 跨代次只暂存未发送文本，沿用当前标签页的 Web 身份及目标偏好接口签发的账户作用域。用户重新打开当前授权线程后，通过「恢复上次草稿」重新核验并取回。退出、撤权或账户变化清除暂存，附件随旧代次释放。
+
+候选 `671558309bea` 已通过 Linux 和 Windows Server 2025 原生构建、两类 SSH 包内模拟握手、两类远程目录授权、普通 Windows 帐号首启及 Chromium 工作台专项，包内前端摘要相同。初次 Windows 目录用例将带换行的合成公钥直接传入配置，修正为部署所用的规范格式后复跑通过。 [双平台流水线](https://github.com/wanguo99/codex-rc/actions/runs/48184988458)
+
+Linux 全量回归收录 281 项，执行 273 项。Windows 专用用例由原生任务执行，目录夹具修正后 29 项 Linux SSH 登记和目标访问回归通过。前端通过类型检查、生产构建、18 项领域用例、14 项会话状态用例、21 项分域用例，以及 Chromium、Firefox、WebKit 全量浏览器回归。身份请求审计与固定启动及交互性能夹具通过，v2 HTTP 和 WSS 契约生成结果一致。7002 的回环、局域网和 FRP HTTPS 入口通过只读检查。继续 P4 的隔离备份恢复演练。
+
+### 7.6 P4 私有备份与跨宿主恢复
+
+单文件沿用已有备份、校验、暂存、对账、密钥维护及离线管理员交接命令。快照与恢复先写入同一卷的私有暂存目录，完整校验后发布。目标目录已有数据时拒绝。Windows 凭据库轮换使用原生写穿透替换，密钥文件被占用时保留待轮换清单，关闭占用后使用原命令继续。Linux 保留原独占锁和目录同步。
+
+恢复把未确认的操作保留为「结果未知」。对账接受同一操作由未确认转换为未知，仍核对操作、线程、所有者、设备和连接代次。权威库已经确认或拒绝该操作时保留隔离，由部署者重新核对。
+
+两种方向的 CI 从独立原生宿主生成初始及最终合成快照。源作业退出后，目的端才开始导入并核对文件摘要、恢复隔离、撤权、操作记录和回退。Windows 用普通账户运行，文件占用用例持有真实 NTFS 文件句柄。跨宿主只传输临时测试数据及对应的合成恢复材料。 [跨宿主验收](../.github/workflows/platform-recovery.yml)
+
+候选 `ab8f5199dc56` 通过 Linux 到 Windows Server 2025 和反向的原生合成演练。验证并发在线备份、未提交状态隔离、已占用文件拒绝替换及轮换续做、权威源缺失、旧设备撤销、账号和绑定撤权、未知操作保留、回环归属复核和回退。首次 Windows 演练发现普通账户继承了启动者的 TEMP。校验临时目录改用当前 Windows 令牌所属的 Local AppData 后复跑通过。双平台完整包通过启动、HTTPS/WSS 及维护命令退出码核对。Linux 全量回归收录 281 项并执行 273 项，Windows 专用用例在原生作业运行。继续 P5 单文件候选，真实状态迁移仍需单独授权。 [双向恢复流水线](https://github.com/wanguo99/codex-rc/actions/runs/48186677967) · [双平台打包流水线](https://github.com/wanguo99/codex-rc/actions/runs/48186678030)
+
+### 7.7 P5 单文件候选与旧标签页
+
+候选流水线固定 P4 的 `ab8f5199dc56` 为本轮直接升级起点。构建机校验并保留旧指纹资源及已验证的压缩变体，将同一候选目录与公开 TOML 示例封装到两个平台。可执行文件的 `--package-info` 提供实际包内资源摘要及前序 Git 提交。流水线比对两端资源并产出候选二进制、`SHA256SUMS` 和构建记录，作为 Actions 产物。 [候选流水线](../.github/workflows/portable-candidate.yml)
+
+旧标签页用独立浏览器夹具保留已加载页面、Service Worker 与未发送草稿，再把源切换到候选资源。实测核对旧菜单首次加载的压缩响应、内容摘要、重连、新标签页版本和显式草稿恢复。原生单文件另在临时私有目录验证首次改密、已有设备的 HTTPS/WSS、同一数据库升级、旧资源及回退。
+
+Ubuntu 22.04 的首次完整包启动复现了 SQLite 缺少 `unixepoch()`。Linux 构建固定并校验 SQLite 3.54.1 的官方源码，将编译库同时打入升级起点和候选包。候选构建读取可执行文件实际使用的 SQLite 版本。SQLite 仅在构建机编译，用户运行时使用包内版本。 [SQLite 官方下载与摘要](https://www.sqlite.org/download.html)
+
+候选 `548bf66f3ca8` 通过 Ubuntu 22.04、Ubuntu 24.04 和 Windows Server 2025 x64 的原生首次启动、改密、同库升级、设备绑定 WSS、旧 JS/CSS 的 MIME 与 gzip/Brotli 以及回退。浏览器专项在 Chromium、Firefox 和 WebKit 验证旧标签页首次加载旧菜单、WSS 重连、显式草稿取回和新标签页版本。两份可执行文件使用同一份前端和同一 Git 模板字节，产物汇总校验通过。下载 `codex-rc-portable-candidate` 产物可取得两个可执行文件、`SHA256SUMS` 及构建证据。 [P5 候选与下载](https://github.com/wanguo99/codex-rc/actions/runs/48192243338#artifacts)
+
+### 7.8 P6 Windows 可选能力
+
+#### 同机 SSH
+
+Windows RC 当前允许已核验的远端目标。未来的同机能力单独启用，首轮限定回环端点、机器本地普通账户和固定 Windows 代理。授权记录绑定 Web 用户 UUID、个人工作区、端点、部署宿主公钥、目标账户 SID 和默认控制通道。账户名称由当前 Windows 宿主按本地账户命名空间解析，使用 SID 比较。域账户、账户别名和重新创建的同名账户须分别处理。同机授权只随该机器的当前身份生效，迁移后重新核验。 [Windows OpenSSH 账户规则](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh-server-configuration)
+
+登记、手动连接、使用保存凭据重连和自动恢复共用拨号前校验。先核对 Web 对象权限、当前 Windows SID、实际本机端点与可信公钥，再做 SSH 认证并打开固定代理。实机验收须证明 OpenSSH 登录后代理进程的实际令牌 SID 与授权一致，且原生协议能读到该账号的隔离测试会话。换公钥、换 SID、撤权、其他工作区和同名域账户均须拒绝。上线前保留关闭同机能力的开关及配置回退点。
+
+#### Windows 服务托管
+
+服务使用已创建的专用普通账户和显式私有状态目录；在该账户的交互终端先完成首启、改密和 TLS 校验。部署者为该账户授予服务登录权，由 Windows 服务控制管理器保存宿主凭据。运行程序复用前台入口的配置解析、HTTPS 监听、私有目录及实例锁，校验运行令牌与目录所有者。服务状态在监听和就绪完成后进入 `RUNNING`，收到停止请求后进入 `STOP_PENDING` 并触发现有服务的优雅退出，释放监听和实例锁后报告 `STOPPED`。安装与删除只作用于独立的 RC 服务条目。 [Windows 服务状态迁移](https://learn.microsoft.com/en-us/windows/win32/services/service-status-transitions)
+
+| 验收项 | 自动覆盖与启用门槛 |
+| --- | --- |
+| Windows 宿主授权回归 | 合成用例覆盖旧 Linux 同账号授权在 Windows 被拒、已保存的 Windows 目标变为本机地址后手动和自动拨号为零，以及恢复为远端后重新核验并建立新代次。 |
+| Windows 托管基础 | 普通令牌、NTFS 私有 ACL、同目录互斥、退出与重启由原生作业验证。令牌负例包含管理员组和系统 SID。 |
+| 同机专项 | 待在授权 Windows 宿主验证系统本地账户 SID、SSH 登录令牌和共享后台联合证据，随后单独启用。 |
+| 服务专项 | 待在授权 Windows 宿主验收 SCM 服务身份、开机恢复、显式目录、停止状态机、文件句柄与数据库一致性，再决定是否交付该选项。 |
+
+候选 `99e243e640aa` 通过 Windows Server 2025 普通账户的令牌 SID 与本地账户 SID 核对。管理员组及系统 SID 的拒绝用例、已保存凭据迁移至本机后禁止拨号的用例通过。Linux 全量回归收录 284 项，执行 275 项。P6 已交付设计和现有边界的自动验收。Windows 同机 SSH 和 SCM 托管为待实现及实机验收项，当前候选以普通账户前台启动。 [Windows 宿主策略流水线](https://github.com/wanguo99/codex-rc/actions/runs/48189010523)
+
+### 7.9 主线集成与 Linux 开发接手点
+
+2026-12-09，所有者决定将既有跨平台候选纳入主线，后续优先维护 Linux Central。局域网 GitLab `archive/cross-platform` 保留候选 `45701f9`。主线集成保留工程文件上传，并纳入账户隔离的草稿恢复、远端终端恢复命令、备份与恢复一致性及候选构建脚本。各阶段历史验证仍对应上文列出的候选版本。[当前工作交接](enterprise-refactor-work-plan.md#当前接手点)
+
+Linux 集成回归执行并通过 279 项后端用例，另外 9 项适用于 Windows 原生宿主。严格类型检查、生产构建、体积预算、21 项前端分域、完整 Chromium 浏览器套件以及 Firefox 和 WebKit 的目标路径与草稿恢复专项通过。隔离的 Linux 单文件通过交互首启、首次改密、可信 HTTPS/WSS 和同目录重启。HTTP v2 与事件契约重新生成后保持一致。
+
+Windows 后续工作暂缓。恢复时先处理 Runner 状态目录上级 ACL 检查失败，再在普通 Windows 11 x64 环境验证单文件首启、GUI 安装和卸载、授权远端联调与原生 CLI 恢复。Windows 同机 SSH、SCM 服务托管以及 Windows 目标工程文件上传各自保留专项验收。实际发布版本见部署交接。[GitLab Windows 失败作业](http://192.168.10.246:8080/ssdc/bsp/codex-rc/-/jobs/187) · [7002 部署交接](usr-local-deployment-handoff.md)

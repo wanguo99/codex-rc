@@ -1,5 +1,4 @@
 import unittest
-from pathlib import Path
 from codex_rc.sessions import SessionManager, ThreadState, Pending, Conflict
 
 ORIGIN = "https://localhost:6201"
@@ -25,7 +24,7 @@ class SafetyStateTests(unittest.TestCase):
             p.response("accept", None)
 
     def test_account_change_invalidates_state(self):
-        m = SessionManager(Path("/unused"))
+        m = SessionManager()
         m.states["fixture"] = ThreadState("fixture", {"id": "fixture", "status": {"type": "idle"}})
         epoch = m.epoch
         m.event({"method": "account/updated", "params": {}}, 1)

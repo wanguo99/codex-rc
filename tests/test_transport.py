@@ -653,7 +653,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             attempts.append(True)
             return self.transport(binding=wrong)
 
-        manager = SessionManager(self.path, frozenset({T}), transport_factory=factory)
+        manager = SessionManager(frozenset({T}), transport_factory=factory)
         await asyncio.wait_for(manager.run(), 3)
         self.assertEqual(attempts, [True])
         self.assertFalse(manager.connected)
@@ -734,9 +734,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         await native.connect()
         self.assertEqual(await native.call("thread/loaded/list", {}), {"data": [T]})
         transport = self.transport(KeyAuth(self.client_key), binding)
-        manager = SessionManager(
-            self.path, frozenset({T}), transport_factory=lambda: transport, reconnect=False
-        )
+        manager = SessionManager(frozenset({T}), transport_factory=lambda: transport, reconnect=False)
         task = asyncio.create_task(manager.run())
         self.tasks.append(task)
         await self.until(

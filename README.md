@@ -8,7 +8,7 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 > **项目状态：开发候选版 1.0.0-rc.5。** 基础共享后台接入及部分真实设备场景已验证；不代表稳定发布或生产级安全认证。详细边界见[发布验收清单](docs/release-checklist.md)。
 
-Linux x64 与 Windows x64 单文件候选的构建、下载和验收范围见[跨平台交接记录](docs/enterprise-refactor-work-plan.md#当前接手点)。
+当前开发和维护部署优先支持 Linux。Linux x64 单文件及 Windows x64 桌面控制台保留候选代码和验收记录，Windows 后续开发与实机验收暂缓。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [桌面控制台指南](docs/windows-desktop.md)
 
 [快速开始](#快速开始) · [部署方式](#部署方式) · [文档](docs/index.md) · [问题反馈](https://github.com/wanguo99/codex-rc/issues)
 
@@ -36,6 +36,8 @@ Codex RC 采用唯一 Central 架构。在 Linux 运行 RC 服务，通过 Web �
 | Windows 原生 | 经核验的 SSH 用户及官方 Codex 代理 |
 
 默认 HTTPS 地址为 https://127.0.0.1:6202。独立 Local、combined 以及 Central 本机 Unix Socket 直连均已退役；旧版本可从 Git 历史追溯，不提供旧模式运行入口。
+
+跨平台单文件候选将前端和 RC 运行时打入 Linux x64 与 Windows x64 可执行文件。候选下载、首次启动和验收范围见[单文件候选说明](docs/getting-started.md#单文件候选)。
 
 ## 工作原理
 

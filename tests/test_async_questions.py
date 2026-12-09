@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
 from codex_rc.async_questions import ASYNC_QUESTION, parse_replies, question_identity
@@ -97,7 +96,7 @@ class AsyncQuestionStateTests(unittest.TestCase):
 
 class AsyncQuestionSendTests(unittest.IsolatedAsyncioTestCase):
     async def make_state(self, status):
-        manager = SessionManager(Path("/unused"), frozenset({THREAD}))
+        manager = SessionManager(frozenset({THREAD}))
         state = ThreadState(
             THREAD, meta(status), attached=True, active_turn="turn" if status == "active" else None
         )

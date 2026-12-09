@@ -28,7 +28,7 @@ type Options = {
   closeQuickActions: () => void
   identityCurrent: (signal?: AbortSignal) => boolean
   verifyClipboard: (signal: AbortSignal) => Promise<boolean>
-  readResumeSocket: LifecyclePort['readResumeSocket']
+  readResumeEndpoint: LifecyclePort['readResumeEndpoint']
   readDirectories: LifecyclePort['readDirectories']
   createTargets: Readonly<Ref<(EnvironmentScope & { label: string })[]>>
   selectedEnvironment: Readonly<Ref<string>>
@@ -54,7 +54,7 @@ export function useSessionManagement(options: Options) {
     lifecycleCurrent,
     identityCurrent,
     verifyClipboard,
-    readResumeSocket,
+    readResumeEndpoint,
     readDirectories,
     createTargets,
     selectedEnvironment,
@@ -154,7 +154,7 @@ export function useSessionManagement(options: Options) {
     try {
       if (!current() || !identityCurrent(signal)) return
       const value = resume
-        ? terminalResumeCommand(scope.threadId, await readResumeSocket(scope, signal))
+        ? terminalResumeCommand(scope.threadId, await readResumeEndpoint(scope, signal))
         : scope.threadId
       if (!current() || !(await verifyClipboard(signal)) || !current()) return
       const copied = await copyText(value)

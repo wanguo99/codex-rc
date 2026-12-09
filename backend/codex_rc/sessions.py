@@ -5,7 +5,6 @@ from collections.abc import Callable
 import logging
 import random
 from dataclasses import dataclass
-from pathlib import Path
 from time import monotonic
 from uuid import UUID, uuid4
 
@@ -68,13 +67,11 @@ class ReadScope:
 class SessionManager:
     def __init__(
         self,
-        socket: Path,
         allowlist: frozenset[str] = frozenset(),
         *,
         transport_factory: Callable[[], AppServerTransport] | None = None,
         reconnect: bool = True,
     ):
-        self.socket = socket
         self.history = SessionHistory(self)
         self.transport_factory = transport_factory
         self.reconnect = reconnect

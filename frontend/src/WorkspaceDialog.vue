@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { DirectoryPage } from './domain/lifecycle'
 import { scopeKey, type EnvironmentScope } from './domain/scope'
+import { directoryName } from './sessionGroups'
 import { useDialogFocus } from './dialogFocus'
 type Workspace = { id: string; cwd: string; name: string }
 const props = defineProps<{
@@ -66,7 +67,7 @@ async function load(more = false) {
       ...page,
       items: page.items.map((entry) => ({
         ...entry,
-        name: entry.cwd.split('/').filter(Boolean).at(-1) ?? entry.cwd,
+        name: directoryName(entry.cwd),
       })),
     }
     if (current !== generation) return

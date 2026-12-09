@@ -2,16 +2,15 @@
 
 import argparse
 import json
-import os
 from pathlib import Path
 import secrets
-from tempfile import NamedTemporaryFile
 from time import time
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from ..instance import instance_locks
+from ..platform import host, write_new_private_file
 from .config import private_file, read_key, validate_private_dir
 from .repository import CentralRepository
 from .vault import CredentialVault, VaultUnavailable, read_vault_key, versioned_aad
@@ -21,22 +20,9 @@ MARKER = b"codex-rc:vault-key:v1"
 CHECK = b"codex-rc:vault-check"
 
 
-def sync_directory(directory):
-    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-
-
 def staging_key(path):
     if not path.exists():
-        with NamedTemporaryFile(dir=path.parent) as tmp:
-            tmp.write(secrets.token_bytes(32))
-            tmp.flush()
-            os.fsync(tmp.fileno())
-            os.link(tmp.name, path)
-        sync_directory(path.parent)
+        write_new_private_file(path, secrets.token_bytes(32))
     return read_key(path)
 
 
@@ -156,8 +142,7 @@ def rotate_vault(database, expected, *, batch_size=100, one_batch=False, renew=F
                         ).fetchone():
                             raise VaultUnavailable("Unexpected credential key version.")
                     if candidate.exists():
-                        os.replace(candidate, directory / "vault-key")
-                        sync_directory(directory)
+                        host.replace_private_file(candidate, directory / "vault-key")
                     nonce = secrets.token_bytes(12)
                     db.execute(
                         "UPDATE vault_metadata SET nonce=?,key_check=? WHERE id=1",

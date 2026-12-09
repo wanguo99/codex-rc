@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import mimetypes
 import re
+from pathlib import Path
 
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
@@ -11,6 +13,16 @@ from starlette.staticfiles import StaticFiles
 
 
 FINGERPRINTED = re.compile(r"^[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8,}\.(?:js|css)$")
+
+
+def asset_tree_digest(assets: Path) -> str:
+    digest = hashlib.sha256()
+    for path in sorted(assets.rglob("*"), key=lambda item: item.relative_to(assets).as_posix()):
+        if path.is_file():
+            with path.open("rb") as stream:
+                content = hashlib.file_digest(stream, "sha256").digest()
+            digest.update(path.relative_to(assets).as_posix().encode("utf-8") + b"\0" + content)
+    return digest.hexdigest()
 
 
 def accepted_encodings(value: str) -> list[str]:

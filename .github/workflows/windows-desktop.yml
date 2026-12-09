@@ -1,0 +1,74 @@
+name: Windows desktop candidate
+on:
+  workflow_dispatch:
+  push:
+    branches: ['verify/windows-desktop']
+    paths:
+      - '.github/workflows/windows-desktop.yml'
+      - 'backend/**'
+      - 'frontend/**'
+      - 'packaging/windows/**'
+      - 'requirements*'
+      - 'scripts/**'
+      - 'tests/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-desktop:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - run: npm --prefix frontend ci
+      - run: npm --prefix frontend run build
+        env:
+          VITE_CODEX_RC_BUILD: ${{ github.sha }}
+      - run: python -m pip install -r requirements.lock -r requirements-package-probe.txt
+      - name: Verify startup and shutdown under an ordinary Windows account
+        run: scripts/test-windows-native.ps1 -PolicyOnly
+      - run: python scripts/build-platform-probe.py desktop-bin --desktop
+      - name: Build the installer and verify installation
+        shell: pwsh
+        run: |
+          choco install innosetup --version=6.7.1 --no-progress -y
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
+          $iscc = Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path -LiteralPath $iscc)) {
+            $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          }
+          $languageFile = Join-Path $env:RUNNER_TEMP 'ChineseSimplified.isl'
+          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/jrsoftware/issrc/is-6_7_1/Files/Languages/Unofficial/ChineseSimplified.isl' -OutFile $languageFile
+          $languageHash = (Get-FileHash -LiteralPath $languageFile -Algorithm SHA256).Hash
+          if ($languageHash -ne '7d544b9bb1d142cfa11f2e5d3cc8abe2e55f8e066c5124e3772675aa236e1278') {
+            throw 'Installer translation checksum mismatch.'
+          }
+          New-Item -ItemType Directory -Path desktop-release | Out-Null
+          & $iscc "/DBundleDir=$(Resolve-Path desktop-bin)" "/O$(Resolve-Path desktop-release)" "/DChineseMessages=$languageFile" /DAppVersion=1.0.0-rc.5 packaging/windows/codex-rc.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer build failed.' }
+          scripts/test-windows-desktop-installer.ps1 -Installer desktop-release/codex-rc-setup-x64.exe
+      - name: Record the installer checksum
+        shell: pwsh
+        run: |
+          $file = 'codex-rc-setup-x64.exe'
+          $hash = (Get-FileHash "desktop-release/$file" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $file" | Set-Content -Encoding ascii desktop-release/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codex-rc-windows-desktop-x64
+          path: desktop-release/
+          if-no-files-found: error

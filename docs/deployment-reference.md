@@ -75,6 +75,8 @@ scripts/codex-rc reconcile-restore --restore-dir "$NEW_PRIVATE_DIR"
 
 最后一条命令默认只预览。核对权威 Central 数据目录（`CODEX_RC_CENTRAL_DIR`），仅在已授权的维护窗口、源库和暂存服务均停止写入时追加 `--apply`。有关键身份、权限或未知操作差异时保持隔离。真实服务切换须另行核对。
 
+P4 单文件候选支持相同的备份与维护子命令。将示例的 `scripts/codex-rc` 换成对应平台的候选可执行文件，用 `--data-dir` 指定备份和恢复对账所用的权威目录。暂存路径须为新路径。先完成检查和私有写入，再发布已标记为隔离的目录。源宿主停写并核对最后快照后才能作正式接替。迁移到另一台机器还需单独准备 TLS、可信主机配置及目标授权。 [P4 验收记录](os-platform-abstraction-plan.md#76-p4-私有备份与跨宿主恢复)
+
 **密钥轮换。** 部署账号运行 `scripts/codex-rc key-status --database /private/central/central.sqlite3` 可只读查看主密钥版本、待迁移条数、旧密钥解密期限和 Web 会话密钥版本。以下操作只应针对已备份的目标实例，在授权维护窗口停止使用该库的 RC 服务后执行。
 
 | 用途 | 操作与影响 |
