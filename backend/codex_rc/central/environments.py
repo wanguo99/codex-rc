@@ -108,6 +108,8 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
                 "ssh_host_identity": "SSH 主机指纹不匹配，请核对可信主机配置。",
                 "ssh_authentication": "SSH 认证失败，请核对密码或私钥。",
                 "ssh_socket_unavailable": "SSH 认证成功，但无法访问 Codex 控制 Socket，请检查后台和路径权限。",
+                "ssh_daemon_start_failed": "SSH 已认证，但自动启动 Codex 共享后台后仍无法打开默认 Socket，请核对 CLI 和后台状态。",
+                "authorization_changed": "环境授权已变化，请重新登录后验证。",
                 "ssh_windows_proxy_unavailable": "SSH 已认证，但 Windows Codex 代理不可用。请检查 Codex CLI、同账号后台和默认控制 Socket。",
                 "ssh_windows_codex_unavailable": "SSH 已认证，但该账号的 SSH 环境无法运行 cmd.exe /d /c codex --version。请检查 Codex CLI 安装和 SSH 的 PATH。",
                 "ssh_windows_daemon_unverified": "SSH 能运行 Codex CLI，但默认后台状态查询失败。请核对 CLI 版本、运行 Codex 的 Windows 账号和 CODEX_HOME。",

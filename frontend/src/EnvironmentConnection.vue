@@ -57,6 +57,8 @@ const errors: Record<string, string> = {
   ssh_authentication: 'SSH 认证失败，请核对目标账号的密码或已授权公钥。',
   ssh_connection: '无法连接 SSH 服务，请检查设备是否在线。',
   ssh_socket_unavailable: 'SSH 已连接，无法打开 Codex Socket。请检查后台和路径权限。',
+  ssh_daemon_start_failed:
+    '已尝试启动 Codex 共享后台，但默认 Socket 仍不可用，请检查目标账号的 CLI 和后台状态。',
   ssh_windows_proxy_unavailable: 'Windows Codex 代理不可用，请检查 Codex CLI 及同账号的默认后台。',
   ssh_windows_codex_unavailable:
     '该 SSH 账号无法运行 cmd.exe /d /c codex --version，请检查 Codex CLI 安装和 SSH 的 PATH。',

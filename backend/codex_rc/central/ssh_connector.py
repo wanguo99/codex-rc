@@ -7,7 +7,9 @@ import ipaddress
 import json
 import logging
 import re
+import shlex
 import socket
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
@@ -27,7 +29,55 @@ WINDOWS_CODEX_COMMAND = "cmd.exe /d /c codex"
 WINDOWS_PROXY_COMMAND = f"{WINDOWS_CODEX_COMMAND} app-server proxy"
 WINDOWS_VERSION_COMMAND = f"{WINDOWS_CODEX_COMMAND} --version"
 WINDOWS_DAEMON_VERSION_COMMAND = f"{WINDOWS_CODEX_COMMAND} app-server daemon version"
-WINDOWS_PROBE_LIMIT = 4096
+SSH_COMMAND_OUTPUT_LIMIT = 4096
+LINUX_DEFAULT_SOCKET_SUFFIX = "/.codex/app-server-control/app-server-control.sock"
+# Two literal commands only, never interpolate a request's path, arguments,
+# credentials or identity. The probe fails closed on custom homes, existing
+# sockets, inaccessible directories and unexpected aliases. Codex's native
+# per-UID temporary alias can be dangling after a machine reboot.
+_LINUX_MISSING_SOCKET = r"""
+owned_dir() {
+    [ -d "$1" ] && [ ! -L "$1" ] && [ -O "$1" ] && [ -x "$1" ] && [ -w "$1" ] || return 1
+    mode=$(stat -c %a "$1") || return 1
+    [ "$((0$mode & 022))" -eq 0 ]
+}
+base="$HOME/.codex"
+dir="$base/app-server-control"
+sock="$dir/app-server-control.sock"
+uid=$(id -u) || exit 1
+case "$uid" in ''|*[!0-9]*|0) exit 1 ;; esac
+[ -n "$HOME" ] && [ "${CODEX_HOME:-$base}" = "$base" ] || exit 1
+owned_dir "$HOME" && owned_dir "$base" || exit 1
+[ ! -L "$dir" ] || exit 1
+if [ -e "$dir" ]; then
+    owned_dir "$dir" || exit 1
+fi
+[ ! -e "$sock" ] || exit 1
+if [ -L "$sock" ]; then
+    runtime="/tmp/codex-daemon-$uid"
+    link=$(readlink "$sock") || exit 1
+    case "$link" in "$runtime/"*) ;; *) exit 1 ;; esac
+    tail=${link#"$runtime/"}
+    [ "${#tail}" -eq 64 ] || exit 1
+    case "$tail" in *[!0-9a-f]*) exit 1 ;; esac
+    [ ! -L "$runtime" ] || exit 1
+    if [ -e "$runtime" ]; then
+        owned_dir "$runtime" || exit 1
+    fi
+    [ ! -L "$link" ] && [ ! -e "$link" ] || exit 1
+fi
+"""
+LINUX_SOCKET_PROBE_COMMAND = "sh -c " + shlex.quote(_LINUX_MISSING_SOCKET + r'''printf '%s\n' "$sock"''')
+LINUX_DAEMON_START_COMMAND = "sh -c " + shlex.quote(
+    _LINUX_MISSING_SOCKET
+    + r"""
+if ! command -v codex >/dev/null 2>&1; then
+    PATH="$PATH:$HOME/.local/bin:$HOME/.npm-global/bin:$base/packages/standalone/current/bin:$base/packages/standalone/current"
+    export PATH
+fi
+exec codex app-server daemon start
+"""
+)
 
 
 @dataclass(frozen=True)
@@ -111,8 +161,15 @@ class KeyAuth:
 class SSHAppServerTransport:
     """Single-use connection to precisely one approved App Server socket."""
 
-    def __init__(self, binding: ApprovedSSHBinding, credential: PasswordAuth | KeyAuth):
+    def __init__(
+        self,
+        binding: ApprovedSSHBinding,
+        credential: PasswordAuth | KeyAuth,
+        *,
+        authorize_start: Callable[[], None] | None = None,
+    ):
         self.binding = binding
+        self._authorize_start = authorize_start
         self._credential: PasswordAuth | KeyAuth | None = credential
         self._ssh: asyncssh.SSHClientConnection | None = None
         self._channel: asyncssh.SSHWriter | None = None
@@ -153,19 +210,17 @@ class SSHAppServerTransport:
             self._ssh = await asyncssh.connect(
                 binding.address, port=binding.port, username=binding.username, **options
             )
-            async with asyncio.timeout(5):
-                if binding.windows:
+            if binding.windows:
+                async with asyncio.timeout(5):
                     stage = "ssh_windows_proxy_unavailable"
                     # A literal command and the account's default socket are the entire remote interface.
                     process = await self._ssh.create_process(
                         WINDOWS_PROXY_COMMAND, encoding=None, request_pty=False, stderr=asyncssh.DEVNULL
                     )
                     remote, self._channel = process.stdout, process.stdin
-                else:
-                    stage = "ssh_socket_unavailable"
-                    remote, self._channel = await self._ssh.open_unix_connection(
-                        binding.socket_path, encoding=None
-                    )
+            else:
+                stage = "ssh_socket_unavailable"
+                remote, self._channel = await self._open_linux_socket(self._ssh)
             # An unnamed local socket pair adapts the authenticated byte stream to
             # websockets' public socket interface without exposing a local port.
             stage = "ssh_windows_proxy_unavailable" if binding.windows else "codex_handshake"
@@ -192,6 +247,9 @@ class SSHAppServerTransport:
         except asyncssh.ChannelOpenError:
             await self.close()
             raise TransportFailure(stage, retryable=False) from None
+        except TransportFailure:
+            await self.close()
+            raise
         except (InvalidHandshake, OSError, TimeoutError, asyncssh.Error):
             try:
                 if stage == "ssh_windows_proxy_unavailable" and self._ssh:
@@ -203,18 +261,54 @@ class SSHAppServerTransport:
             await self.close()
             raise
 
-    @staticmethod
-    async def _windows_probe(ssh: asyncssh.SSHClientConnection, command: str) -> tuple[int, bytes] | None:
-        process = None
+    async def _open_linux_socket(self, ssh: asyncssh.SSHClientConnection):
+        binding = self.binding
+        try:
+            async with asyncio.timeout(5):
+                return await ssh.open_unix_connection(binding.socket_path, encoding=None)
+        except asyncssh.ChannelOpenError as failure:
+            if (
+                failure.code != asyncssh.OPEN_CONNECT_FAILED
+                or self._authorize_start is None
+                or binding.socket_path != f"/home/{binding.username}{LINUX_DEFAULT_SOCKET_SUFFIX}"
+            ):
+                raise
+            probe = await self._fixed_command(ssh, LINUX_SOCKET_PROBE_COMMAND)
+            if probe != (0, (binding.socket_path + "\n").encode()):
+                raise
+        # Recheck ownership/device/credential authorization immediately before
+        # the only mutating command and before retrying the original socket.
+        self._check_start_authorization()
+        await self._fixed_command(ssh, LINUX_DAEMON_START_COMMAND, timeout=10)
+        self._check_start_authorization()
         try:
             async with asyncio.timeout(3):
+                return await ssh.open_unix_connection(binding.socket_path, encoding=None)
+        except (asyncssh.Error, OSError, TimeoutError):
+            raise TransportFailure("ssh_daemon_start_failed", retryable=False) from None
+
+    def _check_start_authorization(self):
+        if self._authorize_start is None:
+            raise TransportFailure("authorization_changed", retryable=False)
+        try:
+            self._authorize_start()
+        except (PermissionError, KeyError, ValueError):
+            raise TransportFailure("authorization_changed", retryable=False) from None
+
+    @staticmethod
+    async def _fixed_command(
+        ssh: asyncssh.SSHClientConnection, command: str, *, timeout: int = 3
+    ) -> tuple[int, bytes] | None:
+        process = None
+        try:
+            async with asyncio.timeout(timeout):
                 process = await ssh.create_process(
                     command, encoding=None, request_pty=False, stdin=asyncssh.DEVNULL, stderr=asyncssh.DEVNULL
                 )
                 output = bytearray()
-                while data := await process.stdout.read(WINDOWS_PROBE_LIMIT + 1 - len(output)):
+                while data := await process.stdout.read(SSH_COMMAND_OUTPUT_LIMIT + 1 - len(output)):
                     output.extend(data)
-                    if len(output) > WINDOWS_PROBE_LIMIT:
+                    if len(output) > SSH_COMMAND_OUTPUT_LIMIT:
                         return None
                 await process.wait_closed()
                 if process.exit_status is not None and process.exit_status >= 0:
@@ -231,14 +325,14 @@ class SSHAppServerTransport:
         if self._channel:
             self._channel.close()
         generic = "ssh_windows_proxy_unavailable"
-        version = await self._windows_probe(ssh, WINDOWS_VERSION_COMMAND)
+        version = await self._fixed_command(ssh, WINDOWS_VERSION_COMMAND)
         if version is None:
             return generic
         if version[0] != 0:
             return "ssh_windows_codex_unavailable"
         if not any(line.lstrip().startswith(b"codex-cli ") for line in version[1].splitlines()):
             return generic
-        daemon = await self._windows_probe(ssh, WINDOWS_DAEMON_VERSION_COMMAND)
+        daemon = await self._fixed_command(ssh, WINDOWS_DAEMON_VERSION_COMMAND)
         if daemon is None:
             return generic
         if daemon[0] != 0:
@@ -272,6 +366,7 @@ class SSHAppServerTransport:
 
     async def close(self) -> None:
         self._credential = None
+        self._authorize_start = None
         ws, self._websocket = self._websocket, None
         ssh, self._ssh = self._ssh, None
         channel, self._channel = self._channel, None

@@ -122,7 +122,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.credentials = []
         self.fail_catalog = False
 
-        def transport(binding, credential):
+        def transport(binding, credential, **kwargs):
             self.credentials.append(type(credential))
             wire = FakeWire(binding.username)
             wire.fail_catalog = self.fail_catalog
@@ -457,8 +457,8 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             await self.runtime.stop(target)
         factory = self.runtime.transport_factory
 
-        def transport(binding, credential):
-            wire = factory(binding, credential)
+        def transport(binding, credential, **kwargs):
+            wire = factory(binding, credential, **kwargs)
             if binding.username == "historical":
                 wire.unloaded.add(T)
             return wire
@@ -570,8 +570,8 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         self.wires.clear()
         factory = self.runtime.transport_factory
 
-        def selective_failure(binding, credential):
-            wire = factory(binding, credential)
+        def selective_failure(binding, credential, **kwargs):
+            wire = factory(binding, credential, **kwargs)
             wire.fail_catalog = binding.username == "failing"
             return wire
 
@@ -891,7 +891,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
                 await super().send(raw)
 
         wire = AnnouncingWire("fixture")
-        self.runtime.transport_factory = lambda *_: wire
+        self.runtime.transport_factory = lambda *_, **__: wire
         response = await self.a.post("/api/v2/enroll-ssh", json=self.body())
         self.assertEqual(response.status_code, 201, response.text)
         self.assertEqual(response.json()["state"], "online")
@@ -911,7 +911,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
                 await super().send(raw)
 
         wire = ChangingWire("fixture")
-        self.runtime.transport_factory = lambda *_: wire
+        self.runtime.transport_factory = lambda *_, **__: wire
         result = await self.a.post("/api/v2/enroll-ssh", json=self.body())
         self.assertEqual(result.status_code, 409)
         self.assertIn("账号状态持续变化", result.text)
@@ -923,7 +923,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
 
         wire = FakeWire("alpha")
         wire.pause_catalog = asyncio.Event()
-        self.runtime.transport_factory = lambda *_: wire
+        self.runtime.transport_factory = lambda *_, **__: wire
         enroll = asyncio.create_task(self.a.post("/api/v2/enroll-ssh", json=self.body()))
         try:
             async with asyncio.timeout(3):
@@ -1061,7 +1061,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
             async def close(self):
                 pass
 
-        self.runtime.transport_factory = lambda *_: Rejected()
+        self.runtime.transport_factory = lambda *_, **__: Rejected()
         result = await self.a.post("/api/v2/enroll-ssh", json=self.body())
         self.assertEqual(result.status_code, 409)
         self.assertIn("SSH 认证失败", result.text)
