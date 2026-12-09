@@ -30,3 +30,7 @@ PYTHONPATH=backend .venv/bin/python -B scripts/verify-isolated-ssh.py
 ```
 
 最后一个脚本只使用临时目录、随机 fixture 密钥、回环短时测试端口，以及本机已安装的 Codex 二进制；结束时只关闭其自行创建的进程和连接，不接触已运行的共享 Daemon、实际 SSH 服务或 6201。真实持久化删除从未执行。
+
+## 2026-12-09：标准 Linux 后台缺失时的连接恢复
+
+后续 Central 在原有授权及限流内，为标准默认 Unix Socket 增加有限启动能力：在已认证 SSH 的 StreamLocal 通道明确连接失败时，使用固定探测命令核对目标账号的标准主目录、默认 CODEX_HOME、目录归属与权限及缺失 Socket（允许官方 per-UID 临时 Socket 的失效别名）。只有返回的默认路径与批准绑定完全一致，且再次通过所有者/设备/凭据版本及主机绑定授权，才执行一次固定的 `codex app-server daemon start`。随后重新核验授权并尝试原 Socket，不改变绑定。已有 Socket、管理性拒绝、自定义路径、探测不确定不启动；不执行任意命令、重启、升级、停止或更改配置。命令输出限长并丢弃，不向 Web 或日志暴露远端输出；保留整个连接既有时间、次数及并发边界。Windows 固定代理流程未变。[官方生命周期语义（0.173.0）](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/app-server-daemon/README.md#lifecycle-semantics)

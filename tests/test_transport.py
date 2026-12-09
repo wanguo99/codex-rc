@@ -23,7 +23,15 @@ from websockets.exceptions import ConnectionClosed
 from codex_rc.central.config import CentralConfig
 from codex_rc.central.web import COOKIE, create_central_app
 from codex_rc.central.vault import initialize_vault_key
-from codex_rc.central.ssh_connector import ApprovedSSHBinding, KeyAuth, PasswordAuth, SSHAppServerTransport
+from codex_rc.central.ssh_connector import (
+    ApprovedSSHBinding,
+    KeyAuth,
+    LINUX_DAEMON_START_COMMAND,
+    LINUX_DEFAULT_SOCKET_SUFFIX,
+    LINUX_SOCKET_PROBE_COMMAND,
+    PasswordAuth,
+    SSHAppServerTransport,
+)
 from codex_rc.rpc import AppServer
 from codex_rc.sessions import SessionManager
 from codex_rc.transport import TransportFailure
@@ -44,6 +52,9 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.proxy_commands = []
         self.proxy_available = True
         self.windows_probe_results = {}
+        self.linux_start_fixture = False
+        self.linux_started = False
+        self.linux_default = "/home/fixture" + LINUX_DEFAULT_SOCKET_SUFFIX
         self.requests = []
         self.project_cwd = metadata(T)["cwd"]
         self.file_root = Path(self.tmp.name) / "sftp"
@@ -80,6 +91,10 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
 
             def unix_connection_requested(self, dest_path):
                 fixture.opened.append(dest_path)
+                if fixture.linux_start_fixture and dest_path == fixture.linux_default:
+                    if not fixture.linux_started:
+                        raise asyncssh.ChannelOpenError(asyncssh.OPEN_CONNECT_FAILED, "fixture absent")
+                    return self.conn.forward_unix_connection(str(fixture.path))
                 if dest_path != str(fixture.path):
                     return False
                 if fixture.hold_socket is not None:
@@ -141,6 +156,14 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
 
     async def run_proxy(self, process):
         self.proxy_commands.append(process.command)
+        if self.linux_start_fixture and process.command == LINUX_SOCKET_PROBE_COMMAND:
+            process.stdout.write((self.linux_default + "\n").encode())
+            process.exit(0)
+            return
+        if self.linux_start_fixture and process.command == LINUX_DAEMON_START_COMMAND:
+            self.linux_started = True
+            process.exit(0)
+            return
         if reply := self.windows_probe_results.get(process.command):
             status, output = reply
             process.stdout.write(output)
@@ -558,6 +581,34 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(self.authentications), {("fixture", "password"), ("fixture", "key")})
         self.assertEqual(self.opened, [str(self.path)] * 2)
         self.assertNotIn(PASSWORD, repr(PasswordAuth(PASSWORD)))
+
+    async def test_linux_default_daemon_start_reuses_same_ssh_connection(self):
+        self.linux_start_fixture = True
+        binding = replace(self.binding, socket_path=self.linux_default)
+        checks = []
+        transport = SSHAppServerTransport(
+            binding, PasswordAuth(PASSWORD), authorize_start=lambda: checks.append(True)
+        )
+        self.transports.append(transport)
+        rpc = AppServer(transport, lambda *_: None)
+        await rpc.connect()
+        self.assertEqual(await rpc.call("thread/loaded/list", {}), {"data": [T]})
+        self.assertEqual(self.authentications, [("fixture", "password")])
+        self.assertEqual(self.opened, [self.linux_default, self.linux_default])
+        self.assertEqual(self.proxy_commands, [LINUX_SOCKET_PROBE_COMMAND, LINUX_DAEMON_START_COMMAND])
+        self.assertEqual(checks, [True, True])
+        await rpc.close()
+        await self.until(lambda: not self.ssh_clients and not self.clients)
+        second = SSHAppServerTransport(
+            binding, KeyAuth(self.client_key), authorize_start=lambda: checks.append(True)
+        )
+        self.transports.append(second)
+        second_rpc = AppServer(second, lambda *_: None)
+        await second_rpc.connect()
+        self.assertEqual(await second_rpc.call("thread/loaded/list", {}), {"data": [T]})
+        self.assertEqual(self.proxy_commands, [LINUX_SOCKET_PROBE_COMMAND, LINUX_DAEMON_START_COMMAND])
+        self.assertEqual(checks, [True, True])
+        await second_rpc.close()
 
     async def test_host_key_mismatch_stops_before_credentials(self):
         wrong = replace(

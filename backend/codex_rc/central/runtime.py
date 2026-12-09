@@ -256,8 +256,8 @@ class TargetConnections:
             recovery_of=recovery_of,
         )
 
-    def _new_session(self, binding, credential):
-        transport = self.transport_factory(binding, credential)
+    def _new_session(self, binding, credential, *, authorize_start=None):
+        transport = self.transport_factory(binding, credential, authorize_start=authorize_start)
         # The connection manager owns the SSH lifetime. Its native session
         # manager handles account-scoped catalog, events and transcript data.
         manager = SessionManager(transport_factory=lambda: transport, reconnect=False)
@@ -333,7 +333,19 @@ class TargetConnections:
                 (verified_at IS NULL OR verified_at < (SELECT MAX(verified_at) FROM connection_attempts WHERE target_id=?))""",
                 (target, time() - 86400, target),
             )
-        manager, rpc = self._new_session(binding, credential)
+
+        def authorize_start():
+            if self.closing or self.active.get(target) is not entry:
+                raise PermissionError("Connection no longer active")
+            self.permitted(entry)
+            try:
+                current = self.registry.resolve(owner, target, saved_restore=saved_restore)
+            except Conflict:
+                raise PermissionError("Binding changed") from None
+            if current != binding:
+                raise PermissionError("Binding changed")
+
+        manager, rpc = self._new_session(binding, credential, authorize_start=authorize_start)
         entry = ActiveConnection(
             owner,
             target,
@@ -372,7 +384,11 @@ class TargetConnections:
         rpc = None
         published = False
         try:
-            manager, rpc = self._new_session(self.registry.transport_binding(binding), credential)
+            manager, rpc = self._new_session(
+                self.registry.transport_binding(binding),
+                credential,
+                authorize_start=lambda: self.registry.check_enrollment(owner, binding),
+            )
             async with asyncio.timeout(25):
                 await self.verify_catalog(
                     rpc, manager, lambda: self.registry.check_enrollment(owner, binding)

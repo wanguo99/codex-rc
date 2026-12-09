@@ -294,7 +294,7 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
         target = runtime.registry.enroll_verified(owner, "Fixture self SSH", binding, str(uuid4()))
         wires = []
 
-        def transport(resolved, credential):
+        def transport(resolved, credential, **kwargs):
             self.assertEqual(resolved.socket_path, str(socket))
             wire = FakeWire("Self SSH fixture")
             wires.append(wire)

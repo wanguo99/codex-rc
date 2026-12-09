@@ -97,6 +97,8 @@ ${CODEX_HOME:-$HOME/.codex}/app-server-control/app-server-control.sock
 
 自助登记使用标准主目录 `/home/<用户名>/.codex/app-server-control/app-server-control.sock`。自定义 CODEX_HOME、主目录或路径须由部署者核准真实 Socket；不放宽文件权限。
 
+对已明确授权的标准 Linux 目标，连接时优先尝试现有控制 Socket。如果 SSH 已认证且确认默认 Socket 不存在（包括重启后原生临时 Socket 别名失效），RC 通过同一 SSH 连接以目标普通用户执行一次官方 `codex app-server daemon start`，再重新打开原绑定 Socket。正常后台不执行任何启动命令；异常权限、自定义路径或不能确认缺失时仍须手动检查。启动失败时不反复尝试，不执行安装、升级、重启或停止命令。Windows 接入仍按下节已有流程。
+
 ### Windows 原生目标
 
 以设备管理员身份在 PowerShell 安装并启用 OpenSSH Server（若已安装，可跳过安装步骤）：
