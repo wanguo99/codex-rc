@@ -6,6 +6,7 @@
 
 ## 当前接手点
 
+- **Windows 桌面控制台候选（2026-12-09）**。Windows 实机上原 EXE 的默认路径因上级目录权限校验退出，更换为用户目录下的独立状态目录后通过本机健康检查。桌面候选使用每用户安装、可选状态目录、HTTPS 端口和注册开关，显示启动失败文字并通过现有锁和 HTTPS 配置启停 Central。进程生命周期和下载入口见[桌面控制台指南](windows-desktop.md)。
 - **跨平台候选（2026-12-09）** P1 已上线 7002，回环、局域网和 FRP HTTPS 通过只读验收。P2 至 P5 的自动验收已通过。P6 完成设计和权限边界专项。待补 Windows 11 x64 原生双击首启及授权远端联合验收，Windows 同机 SSH 和 SCM 托管的实现与实机验收继续单列。[各阶段验收](os-platform-abstraction-plan.md#74-p2-前台宿主开发与验收) · [P5 单文件候选](os-platform-abstraction-plan.md#77-p5-单文件候选与旧标签页) · [P6 可选能力](os-platform-abstraction-plan.md#78-p6-windows-可选能力) · [P1 部署交接](usr-local-deployment-handoff.md#76-p1-linux-宿主接口2026-12-08)
 - **2026-12-07：SSH-L1 已上线、[A0 审计](auth-p0-a0-audit.md)、[A1 协调器](auth-p0-a1-coordinator.md)、[A2 读路径](auth-p0-a2-read-path.md)、[A3 写路径](auth-p0-a3-write-path.md)、[A4 首屏](auth-p0-a4-startup.md)及 [A5 工程验收](auth-p0-a5-final.md)已完成，M6.1a 会话列表和 M6.1b 剩余控制逻辑均已完成，M6.2 综合测试模块化已完成，M6.3 非 CI 质量与性能治理已完成并上线（所有者明确暂缓 CI），M5 只读盘点复核与 M7 本地综合验收已通过，下一接手点为 M7 实际长稳/真实设备/人工复核和另行授权的 M5 回收**，按 [持久认证上下文与工作台请求调度专项](session-authentication-refactor.md) 的 A0–A5 顺序实施。普通认证、读写、首屏与活跃优先分页已通过工程和隔离验收；真实用户设备只读、真机长稳等仍单列 M7；阶段验收后提交推送和自动更新 7002。保留服务端逐请求授权及敏感操作近期确认，健康普通读写已不重复发起独立身份请求；身份恢复及敏感动作仍保留专门核验。
 - 0.1 至 6.3 已有隔离或开发验收记录。现网 `7002` 采用单一 Central HTTPS 入口与 v21 数据库，部署于 `/usr/local/codex-rc` 下。当前后端为 `4b35d0d80d81`（R3a SSH 连接运行时复用，保留 AUTH-P0 与 R1–R2b），静态前端为 `972a3af5ef64`（会话列表设备重连入口，CI 暂缓），实际版本以[部署交接](usr-local-deployment-handoff.md)为准。独立 Local、combined 和本机 Unix Socket 直连已经退役，保留原明确授权的同账号 SSH 及远程设备，原独立 `7003` 已退役。

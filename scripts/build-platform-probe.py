@@ -23,9 +23,12 @@ def main():
     parser.add_argument(
         "--candidate", action="store_true", help="Build Central with the staged portable release assets"
     )
+    parser.add_argument("--desktop", action="store_true", help="Build the windowed Windows controller.")
     parser.add_argument("--source", type=Path, help="Use the declared predecessor checkout.")
     parser.add_argument("--sqlite-library", type=Path, help="Embed a verified Linux libsqlite3.so.0.")
     args = parser.parse_args()
+    if args.desktop and (sys.platform != "win32" or args.central or args.candidate or args.source):
+        parser.error("--desktop requires a native Windows build from the current source")
     root = args.source.resolve(strict=True) if args.source else Path(__file__).resolve().parents[1]
     output = args.output.resolve()
     assets = root / "frontend" / "dist"
@@ -41,11 +44,13 @@ def main():
         if not (assets / "portable-release.json").is_file():
             parser.error("Prepare the portable release assets before packaging")
         name += "-windows-amd64" if sys.platform == "win32" else "-linux-amd64"
+    if args.desktop:
+        name, entry = "codex-rc-desktop", "platform-desktop-entry.py"
     hidden_imports = []
     if sys.platform == "win32":
         # Native file metadata and Windows SSH dependencies can load this helper dynamically.
         hidden_imports = ["--hidden-import", "win32timezone"]
-    extras = []
+    extras = ["--windowed"] if args.desktop else []
     example_digest = None
     if args.candidate:
         # Use the committed template bytes on both hosts, independent of the
@@ -97,6 +102,10 @@ def main():
     )
     suffix = ".exe" if sys.platform == "win32" else ""
     executable = output / (name + suffix)
+    if args.desktop:
+        if not executable.is_file() or not executable.stat().st_size:
+            raise RuntimeError("The Windows desktop package was not created.")
+        return
     environment = os.environ.copy()
     for key in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV"):
         environment.pop(key, None)

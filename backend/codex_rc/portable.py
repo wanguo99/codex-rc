@@ -8,6 +8,7 @@ import os
 import secrets
 import sqlite3
 import sys
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -106,7 +107,11 @@ def _check_installed(config: CentralConfig):
     return config
 
 
-def _prepare_instance(directory: Path, interactive: bool):
+def _print_initial_password(password):
+    print("Initial password for admin (shown once):", password, flush=True)
+
+
+def _prepare_instance(directory: Path, interactive: bool, *, initial_password=_print_initial_password):
     database, marker = directory / "central.sqlite3", directory / ".portable-init"
     if database.exists() and not marker.exists():
         return _check_installed(CentralConfig.from_env())
@@ -144,11 +149,33 @@ def _prepare_instance(directory: Path, interactive: bool):
     else:
         password = secrets.token_urlsafe(24)
         repo.bootstrap_admin("admin", initial_password_hash("admin", password), must_change_password=True)
-        print("Initial password for admin (shown once):", password, flush=True)
+        initial_password(password)
     cert = x509.load_pem_x509_certificate(config.tls_cert.read_bytes())
     print("HTTPS certificate SHA-256:", cert.fingerprint(hashes.SHA256()).hex(), flush=True)
     marker.unlink()
     return config
+
+
+@contextmanager
+def prepared_service(*, interactive, initial_password=_print_initial_password):
+    host.require_unprivileged()
+    directory = central_directory()
+    if not directory.exists() and not interactive:
+        raise ValueError("Run the first-time setup in an interactive terminal.")
+    host.ensure_private_directory(directory, parents=True, exist_ok=True)
+    with host.lock_state_directories(directory):
+        lan_host, port = listen_from_env()
+        addresses = ("127.0.0.1", lan_host) if lan_host else ("127.0.0.1",)
+        with host.bind_listeners(addresses, port, 128) as listeners:
+            config = _prepare_instance(directory, interactive, initial_password=initial_password)
+            yield config, listeners
+
+
+def selected_profile(profile, data_dir):
+    if profile is not None:
+        return profile
+    default_profile = (data_dir or central_directory()).expanduser() / "central.toml"
+    return default_profile if default_profile.exists() else None
 
 
 def main(argv=None):
@@ -191,29 +218,16 @@ def main(argv=None):
             )
         )
         return 0
-    profile = args.config
-    if profile is None:
-        default_profile = (args.data_dir or central_directory()).expanduser() / "central.toml"
-        if default_profile.exists():
-            profile = default_profile
+    profile = selected_profile(args.config, args.data_dir)
     try:
         with configuration_environment(profile, "central", data_dir=args.data_dir):
-            host.require_unprivileged()
-            directory = central_directory()
             if args.check:
                 check_tls(CentralConfig.from_env(), "central")
                 return
             interactive = sys.stdin.isatty() and sys.stdout.isatty()
-            if not directory.exists() and not interactive:
-                raise ValueError("Run the first-time setup in an interactive terminal.")
-            host.ensure_private_directory(directory, parents=True, exist_ok=True)
-            with host.lock_state_directories(directory):
-                lan_host, port = listen_from_env()
-                addresses = ("127.0.0.1", lan_host) if lan_host else ("127.0.0.1",)
-                with host.bind_listeners(addresses, port, 128) as listeners:
-                    config = _prepare_instance(directory, interactive)
-                    print(f"Codex RC is available at https://127.0.0.1:{port}", flush=True)
-                    serve_bound(config, lambda: create_central_app(config, require_bootstrap=True), listeners)
+            with prepared_service(interactive=interactive) as (config, listeners):
+                print(f"Codex RC is available at https://127.0.0.1:{config.port}", flush=True)
+                serve_bound(config, lambda: create_central_app(config, require_bootstrap=True), listeners)
     except (OSError, ValueError, sqlite3.Error) as exc:
         parser.error(str(exc))
 

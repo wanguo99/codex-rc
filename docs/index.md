@@ -7,6 +7,7 @@
 ## 安装与使用
 
 - [快速开始与部署指南](getting-started.md)：Central、HTTPS、Linux / Windows 接入、日常使用。
+- [Windows 桌面控制台](windows-desktop.md)说明安装、配置及启停。
 - [用户功能手册](user-guide.md)：工作台、交互、会话与账号完整操作行为。
 - [部署与运维参考](deployment-reference.md)：配置字段、可信主机、备份和恢复。
 - [统一 Central 发布入口](shared-release.md)：两个受信任维护账号共用固定发布入口、无重启静态更新、完整更新与回退。

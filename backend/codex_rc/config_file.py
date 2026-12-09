@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import tomllib
+from collections.abc import Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -114,7 +115,13 @@ def read_config_file(path: Path, explicit_mode: str | None = None):
 
 
 @contextmanager
-def configuration_environment(path: Path | None, explicit_mode: str | None, *, data_dir: Path | None = None):
+def configuration_environment(
+    path: Path | None,
+    explicit_mode: str | None,
+    *,
+    data_dir: Path | None = None,
+    overrides: Mapping[str, str] | None = None,
+):
     """Resolve one profile while preserving the existing environment precedence."""
     if path is None:
         mode, values = resolve_mode(explicit_mode), {}
@@ -129,9 +136,16 @@ def configuration_environment(path: Path | None, explicit_mode: str | None, *, d
                 raise ValueError("--data-dir conflicts with the configured Central state directory.")
         values[state_key] = str(data_dir)
     added = {key: value for key, value in values.items() if key not in os.environ}
+    previous = {key: os.environ.get(key) for key in overrides or ()}
     os.environ.update(added)
+    os.environ.update(overrides or {})
     try:
         yield mode
     finally:
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
         for key in added:
             os.environ.pop(key, None)
