@@ -440,3 +440,7 @@ systemd 用户单元放在新服务账号的 `~/.config/systemd/user/`，引向�
 7002 静态前端更新到 `f1ea37599cde`，后端继续运行 `683730d770f8`。局域网 GitLab `main` 的 `457540b` 包含此次静态候选。发布器独立通过严格类型检查、生产构建、体积预算、21 项工作台分域、5 个自动无障碍视图及完整 Chromium 工作台。回环、LAN、FRP 各通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝及 20 项静态资源核验，三入口的首页和工作台脚本与隔离构建一致。[发布作业 #206](http://192.168.10.246:8080/ssdc/bsp/codex-rc/-/jobs/206)
 
 RC 与 FRPC 进程持续运行。静态回退记录位于 `state/static-release-checkpoints/`，上一前端为 `683730d770f8`。发送反馈、三请求并行及单次提交使用合成会话验收。[性能验证](auth-p0-a3-write-path.md#发送反馈回归2026-12-09)
+
+## 82. 附件下拉箭头垂直居中（2026-12-09）
+
+7002 静态前端更新到 `6360e3a15abf`，后端继续运行 `683730d770f8`。Chromium、Firefox 和 WebKit 均验证了桌面、390 px 和 320 px 宽度下的箭头垂直居中及菜单打开、关闭。发布器通过完整 Chromium 工作台及回环、LAN、FRP 的 HTTPS 就绪、匿名 HTTP/WSS 和静态资源核验。RC 与 FRPC 进程持续运行。上一静态前端为 `f1ea37599cde`，静态回退记录见 `state/static-release-checkpoints/`。[发布作业 #208](http://192.168.10.246:8080/ssdc/bsp/codex-rc/-/jobs/208)
