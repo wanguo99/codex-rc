@@ -1,6 +1,6 @@
 # Windows 桌面控制台
 
-Windows x64 候选可通过每用户安装程序 `codex-rc-setup-x64.exe` 安装。安装后在开始菜单打开 **Codex RC**。候选安装包通过局域网 GitLab 流水线交付。详见[局域网构建指南](gitlab-release.md)。
+Windows x64 候选可通过每用户安装程序 `codex-rc-setup-x64.exe` 安装。安装后在开始菜单打开 **Codex RC**。候选安装包的构建及安装测试见 [Windows 桌面候选工作流](../.github/workflows/windows-desktop.yml)。
 
 ## 配置和启停
 
