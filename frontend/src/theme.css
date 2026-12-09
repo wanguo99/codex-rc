@@ -1472,6 +1472,15 @@ html.rc-mobile-viewport body {
   height: 17px;
   flex: none;
 }
+.interaction-question-action {
+  flex: none;
+  padding: 4px 8px;
+  border: 1px solid var(--button-border);
+  border-radius: 6px;
+  background: var(--button-bg);
+  color: var(--text);
+  font-size: 12px;
+}
 .interaction-banner .dialog-close {
   flex: none;
   margin-right: 6px;
@@ -1488,7 +1497,9 @@ html.rc-mobile-viewport body {
   font-size: 11px;
   color: var(--muted);
   line-height: 1.4;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .interaction-submit-status {
   margin: 0;
@@ -1505,10 +1516,6 @@ html.rc-mobile-viewport body {
   min-height: 28px;
   font-size: 12px;
   padding: 3px 10px;
-}
-.banner-choice-icon {
-  font-size: 13px;
-  margin-inline-end: 4px;
 }
 
 .header-interaction-link {

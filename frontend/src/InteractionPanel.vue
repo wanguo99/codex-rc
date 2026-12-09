@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import { focusPendingAction } from './interactionFocus'
 import { interactionTone } from './interactionTone'
 import { approvalSummary, isApprovalRequest } from './approvalPresentation'
+import { questionSummary } from './interactionWindows'
 import type { Pending, Answer } from './types'
 
 const props = withDefaults(
@@ -14,8 +15,6 @@ const props = withDefaults(
     panelClass?: string
     disabled?: boolean
     dock?: boolean
-    automatic?: boolean
-    stacked?: boolean
     accessibleLabel?: string
     notificationTitle?: string
     notificationSource?: string
@@ -23,12 +22,12 @@ const props = withDefaults(
     quickAnswerDisabled?: boolean
     statusText?: string
   }>(),
-  { dock: true, automatic: false },
+  { dock: true },
 )
 const emit = defineEmits<{ close: []; quickAnswer: [key: string, answer: Answer] }>()
 const element = ref<HTMLElement | null>(null)
 const banner = ref<HTMLButtonElement | null>(null)
-const expanded = ref(!props.automatic || !!props.stacked)
+const expanded = ref(false)
 const detailsRequested = ref(false)
 const contentId = useId()
 const approval = computed(() => (isApprovalRequest(props.quickRequest) ? props.quickRequest : null))
@@ -43,44 +42,15 @@ const hasAccept = computed(() => !!approval.value?.options.includes('accept'))
 const canQuickAccept = computed(() => hasAccept.value && !approval.value?.contextIncomplete)
 const tone = computed(() => interactionTone(props.quickRequest))
 const toneLabel = computed(() =>
-  tone.value === 'danger' ? '高风险' : tone.value === 'permission' ? '权限' : '常规',
+  tone.value === 'danger' ? '高风险' : tone.value === 'permission' ? '权限' : '',
 )
 const approvalPreview = computed(() => approvalSummary(approval.value ?? undefined))
-// A single question may be answered directly with an actual upstream option.
-const quickQuestion = computed(() => {
-  const r = props.quickRequest
-  if (
-    !r ||
-    !['item/tool/requestUserInput', 'agentMessage/asyncQuestion'].includes(r.method) ||
-    r.questions?.length !== 1 ||
-    r.contextIncomplete
-  )
-    return null
-  const q = r.questions[0]
-  const options = q.options ?? []
-  // Keep the notification compact. Long or multiple questions still use
-  // the complete expanded form rather than inventing or dropping options.
-  return options.length > 0 && options.length <= 4 && options.every((o) => Array.from(o.label).length <= 24)
-    ? q
-    : null
+const questionPreview = computed(() => questionSummary(props.quickRequest))
+const questionAction = computed(() => {
+  const questions = props.quickRequest?.questions
+  if (!questions?.length) return ''
+  return questions.some((item) => item.isOther || !item.options?.length) ? '输入' : '查看'
 })
-const questionPreview = computed(() => {
-  const text = quickQuestion.value?.question ?? ''
-  const chars = Array.from(text.slice(0, 560))
-  return text.length > 560 || chars.length > 140 ? chars.slice(0, 140).join('') + '… · 展开查看详情' : text
-})
-function optionIcon(label: string) {
-  const normalized = label.trim().toLowerCase()
-  if (['同意', '允许', '是', '确认', 'accept', 'allow', 'yes', 'agree', 'ok'].includes(normalized))
-    return '✅'
-  if (
-    ['拒绝', '否', '不同意', '不允许', '取消', 'decline', 'reject', 'no', 'deny', 'cancel'].includes(
-      normalized,
-    )
-  )
-    return '❌'
-  return ''
-}
 const quickDisabled = computed(
   () =>
     !!props.quickAnswerDisabled || !!props.quickRequest?.submitted || !!props.quickRequest?.responseDisabled,
@@ -90,12 +60,6 @@ function quickAnswer(choice: string) {
   if (!r || quickDisabled.value || !r.options.includes(choice)) return
   if (choice === 'accept' ? !canQuickAccept.value : choice !== rejection.value) return
   emit('quickAnswer', r.key, { choice })
-}
-function quickQuestionAnswer(value: string) {
-  const r = props.quickRequest,
-    question = quickQuestion.value
-  if (!r || !question || quickDisabled.value || !question.options?.some((o) => o.label === value)) return
-  emit('quickAnswer', r.key, { answers: { [question.id]: [value] } })
 }
 
 let previousOutside: HTMLElement | null = null
@@ -146,23 +110,15 @@ function focusOutside(event: FocusEvent) {
   )
     void collapse(false)
 }
-watch(
-  () => props.automatic,
-  (value, before) => {
-    if (before && !value) void expand(false)
-  },
-)
-watch(
-  () => props.stacked,
-  (value) => {
-    if (value) void expand(false)
-  },
-)
+function focusPreview() {
+  const target = banner.value ?? element.value
+  target?.focus({ preventScroll: true })
+}
 onMounted(() => {
   if (props.dock) document.addEventListener('focusin', focusOutside)
 })
 onBeforeUnmount(() => document.removeEventListener('focusin', focusOutside))
-defineExpose({ element, expand })
+defineExpose({ element, focusPreview })
 </script>
 <template>
   <component
@@ -188,10 +144,12 @@ defineExpose({ element, expand })
           type="button"
           class="interaction-banner-main"
           :aria-label="
+            questionAction ||
             [notificationTitle || title, notificationSource || subtitle, toneLabel, '展开待处理交互']
               .filter(Boolean)
               .join(' ')
           "
+          :aria-describedby="questionAction ? contentId + '-summary' : undefined"
           :aria-controls="contentId"
           aria-expanded="false"
           @click="expand()"
@@ -201,10 +159,14 @@ defineExpose({ element, expand })
             <strong class="interaction-banner-title" aria-live="polite">{{
               notificationTitle || title
             }}</strong>
-            <small :title="notificationSource || subtitle">{{ notificationSource || subtitle }}</small>
+            <small>{{ questionPreview || notificationSource || subtitle }}</small>
           </span>
-          <span class="interaction-tone-label">{{ toneLabel }}</span>
+          <span v-if="toneLabel" class="interaction-tone-label">{{ toneLabel }}</span>
+          <span v-if="questionAction" class="interaction-question-action" aria-hidden="true">{{
+            questionAction
+          }}</span>
           <svg
+            v-else
             class="interaction-banner-chevron"
             viewBox="0 0 20 20"
             fill="none"
@@ -240,8 +202,7 @@ defineExpose({ element, expand })
             :disabled="quickDisabled"
             @click="quickAnswer(rejection)"
           >
-            <span class="banner-choice-icon" aria-hidden="true">❌</span
-            >{{ rejection === 'cancel' ? '拒绝并中断' : '拒绝' }}
+            {{ rejection === 'cancel' ? '拒绝并中断' : '拒绝' }}
           </button>
           <button
             v-if="hasAccept"
@@ -250,33 +211,14 @@ defineExpose({ element, expand })
             :disabled="quickDisabled || !canQuickAccept"
             @click="quickAnswer('accept')"
           >
-            <span class="banner-choice-icon" aria-hidden="true">✅</span>同意本次
-          </button>
-        </div>
-      </div>
-      <div v-if="dock && !expanded && quickQuestion" class="interaction-banner-actions">
-        <p class="interaction-banner-context">{{ questionPreview }}</p>
-        <div class="interaction-banner-buttons">
-          <button
-            v-for="option in quickQuestion.options"
-            :key="option.label"
-            type="button"
-            :class="optionIcon(option.label) === '✅' ? 'primary' : 'outline'"
-            :aria-label="option.label"
-            :title="option.description || option.label"
-            :disabled="quickDisabled"
-            @click="quickQuestionAnswer(option.label)"
-          >
-            <span v-if="optionIcon(option.label)" class="banner-choice-icon" aria-hidden="true">{{
-              optionIcon(option.label)
-            }}</span>{{ option.label }}
+            同意本次
           </button>
         </div>
       </div>
       <header v-if="dock && expanded" class="dialog-header">
         <div>
           <h2>
-            {{ title }} <span class="interaction-tone-label">{{ toneLabel }}</span>
+            {{ title }} <span v-if="toneLabel" class="interaction-tone-label">{{ toneLabel }}</span>
           </h2>
           <p class="muted small">{{ subtitle }}</p>
         </div>

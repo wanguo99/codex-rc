@@ -892,7 +892,7 @@ export async function withWorkspaceFixture(run, options = {}) {
                             id: 'q1',
                             header: '测试问题',
                             question: '请选择合成选项',
-                            isOther: true,
+                            isOther: false,
                             options: [
                               { label: '继续测试', description: 'fixture' },
                               { label: '结束测试', description: 'fixture' },

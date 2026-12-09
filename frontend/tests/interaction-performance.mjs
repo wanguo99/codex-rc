@@ -62,8 +62,9 @@ try {
       const start = performance.now()
       window.fixture.start()
       while (
-        document.querySelectorAll('.interaction-window-stack :is(.request-card, .interaction-stack-preview)')
-          .length !== 3
+        document.querySelectorAll(
+          '.interaction-window-stack :is(.interaction-dock, .interaction-stack-preview)',
+        ).length !== 3
       ) {
         if (performance.now() - start > 10000) throw new Error('Fixture did not open three requests')
         await new Promise((r) => requestAnimationFrame(r))
@@ -76,8 +77,19 @@ try {
       const preview = page.locator('.interaction-stack-preview').filter({ hasText: title })
       if (await preview.count()) await preview.click()
     }
+    const compact = page.locator('.interaction-stack-preview')
+    const openInput = page.getByRole('button', { name: '输入', exact: true })
+    if (
+      (await compact.count()) &&
+      (await page.locator('.interaction-window-stack .interaction-banner').count())
+    )
+      assert.equal(await page.locator('.interaction-window-stack .request-card').count(), 0)
+    const showInput = async () => {
+      if (await openInput.isVisible()) await openInput.click()
+    }
     await promote('fixture question')
     const draft = page.getByRole('textbox', { name: 'fixture：其他操作或答案' })
+    await showInput()
     await draft.fill('synthetic draft')
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
     const geometryBeforeBurst = await page.evaluate(() => window.geometryReads)
@@ -121,11 +133,15 @@ try {
       // Complete context remains accessible, not truncated or replaced in the
       // request used for response validation. Opening a huge text preserves lines.
       await promote('fixture command')
+      const showApproval = page
+        .locator('.interaction-banner-actions')
+        .getByRole('button', { name: '查看详情' })
+      if (await showApproval.isVisible()) await showApproval.click()
       const command = page
         .locator('.request-card')
         .filter({ hasText: 'fixture command' })
         .locator('.request-approval-details')
-      await command.locator('summary').click()
+      if (!(await command.evaluate((element) => element.open))) await command.locator('summary').click()
       const full = command.locator('.request-code-long')
       await full.waitFor()
       assert.equal(await full.textContent(), await page.evaluate(() => window.fixture.payload))
@@ -133,11 +149,12 @@ try {
       await command.locator('summary').click()
       await full.waitFor({ state: 'detached' })
       await promote('fixture files')
+      if (await showApproval.isVisible()) await showApproval.click()
       const files = page
         .locator('.request-card')
         .filter({ hasText: 'fixture files' })
         .locator('.request-approval-details')
-      await files.locator('summary').click()
+      if (!(await files.evaluate((element) => element.open))) await files.locator('summary').click()
       const diffText = files.getByLabel('Diff完整内容', { exact: true })
       await diffText.waitFor()
       assert.equal(
@@ -151,6 +168,7 @@ try {
       await files.locator('summary').click()
       await diffText.waitFor({ state: 'detached' })
       await promote('fixture question')
+      await showInput()
       await page.evaluate(() => window.fixture.setWaiting(true))
       await draft.waitFor()
       await page.waitForFunction(
@@ -168,6 +186,8 @@ try {
           await page.getByRole('button', { name: 'close fixture', exact: true }).click()
         }
         await page.locator('.interaction-stack-preview').first().waitFor({ state: 'detached' })
+        if (await openInput.isVisible()) assert.equal(await draft.count(), 0)
+        await showInput()
         await draft.waitFor()
         assert.equal(await draft.inputValue(), 'synthetic draft')
       }

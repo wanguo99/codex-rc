@@ -6,9 +6,13 @@ import { ApiError } from './api'
 import { interactionKey, sessionKey, type SessionRef } from './domain/scope'
 import type { Answer, Pending } from './domain/session'
 import type { CommandRecord, OperationState } from './domain/operation'
-import { focusPendingAction } from './interactionFocus'
 import { createFrameScheduler, observeViewport, viewportBounds } from './viewport'
-import { INTERACTION_REFRESH_MS, reuseInteractionSnapshot, sameRequestKeys } from './interactionWindows'
+import {
+  INTERACTION_REFRESH_MS,
+  questionSummary,
+  reuseInteractionSnapshot,
+  sameRequestKeys,
+} from './interactionWindows'
 import type {
   PendingDraft,
   RequestScopeStatus,
@@ -92,20 +96,14 @@ const queued = computed(() => Math.max(0, windows.value.length - 1 - previews.va
 const panels = new Map<string, InstanceType<typeof InteractionPanel>>()
 const origins = new Map<string, HTMLElement>()
 let manualFocus: { scope: string; origin: HTMLElement | null; key?: string } | null = null
-watch(front, (entry, previous) => {
+watch(front, (entry) => {
   frontKey.value = entry?.key ?? ''
-  if (
-    !entry ||
-    !previous ||
-    entry.key === previous.key ||
-    windows.value.some((item) => item.key === previous.key)
-  )
-    return
-  // Keep the last card expanded when a previously visible card leaves the stack.
-  void nextTick(() => {
-    if (front.value?.key === entry.key) void panels.get(entry.key)?.expand(false)
-  })
 })
+
+function previewTitle(entry: Entry) {
+  if (entry.request?.submitted || entry.response) return '已提交，等待确认'
+  return questionSummary(entry.request) || (entry.request?.title ?? props.manualTitle)
+}
 
 function panelRef(key: string, value: unknown) {
   if (value) panels.set(key, value as InstanceType<typeof InteractionPanel>)
@@ -170,10 +168,7 @@ function focusManual() {
     const panel = panels.get(entry.key)
     if (manualFocus !== intent || !panel) return
     if (intent.origin) origins.set(entry.key, intent.origin)
-    await panel.expand(false)
-    if (manualFocus !== intent) return
-    if (entry.request && windows.value.length === 1) focusPendingAction(panel.element)
-    else panel.element?.focus({ preventScroll: true })
+    panel.focusPreview()
     if (entry.request || !entry.group.loading) manualFocus = null
   })
 }
@@ -635,8 +630,6 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
       :ref="(panel) => panelRef(entry.key, panel)"
       :host-class="hostClass"
       panel-class="quick-dialog"
-      :automatic="entry.group.automatic"
-      :stacked="windows.length > 1"
       :title="entry.group.automatic ? '待处理交互' : manualTitle"
       :accessible-label="
         windows.length > 1 && entry.request
@@ -660,7 +653,15 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
           ? '正在提交…'
           : (entry.request && entry.group.windowErrors.get(entry.request.key)) ||
             entry.group.error ||
-            (entry.response ? '已提交，等待确认' : '')
+            (entry.response
+              ? '已提交，等待确认'
+              : entry.group.lastStatus === 'waiting'
+                ? '连接恢复后将重新核对请求。'
+                : entry.group.snapshot?.blocked
+                  ? '请求或操作结果待核对。'
+                  : !entry.group.snapshot && entry.group.loading
+                    ? '正在核对请求…'
+                    : '')
       "
       :disabled="submitting === entry.key"
       :close-label="closeLabel"
@@ -706,13 +707,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
       :style="{ '--interaction-preview-index': index + 1 }"
       :aria-label="
         '显示 ' +
-        [
-          entry.request?.submitted || entry.response
-            ? '已提交，等待确认'
-            : (entry.request?.title ?? manualTitle),
-          entry.group.source.title,
-          entry.group.source.environment,
-        ]
+        [previewTitle(entry), entry.group.source.title, entry.group.source.environment]
           .filter(Boolean)
           .join(' · ')
       "
@@ -720,11 +715,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
       @click="bringForward(entry)"
     >
       <span class="interaction-stack-copy">
-        <strong>{{
-          entry.request?.submitted || entry.response
-            ? '已提交，等待确认'
-            : (entry.request?.title ?? manualTitle)
-        }}</strong>
+        <strong>{{ previewTitle(entry) }}</strong>
         <small>{{
           [entry.group.source.title, entry.group.source.environment].filter(Boolean).join(' · ')
         }}</small>

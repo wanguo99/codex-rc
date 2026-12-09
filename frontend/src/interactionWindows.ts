@@ -24,6 +24,13 @@ export type RequestWindowSnapshot = {
 export const APPROVAL_EAGER_TEXT_CHARS = 8192
 export const INTERACTION_REFRESH_MS = 3000
 
+export function questionSummary(request?: Pending): string {
+  const text = request?.questions?.[0]?.question ?? ''
+  const chars = Array.from(text.slice(0, 256).replace(/\s+/g, ' ').trim())
+  const summary = chars.slice(0, 84).join('')
+  return text.length > 256 || chars.length > 84 ? summary + '…' : summary
+}
+
 export type PendingDraft = {
   values: Record<string, string>
   candidates: Record<string, string>
