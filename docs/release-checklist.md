@@ -1,6 +1,6 @@
 # Central-only 候选发布验收清单
 
-0.0.1 初始开发发行已按所有者要求撤下，当前无公开 Release 和版本标签，暂停公开发行。历史验收记录仍保留，不代表当前下载可用。本清单取代旧双模式候选的复现命令；过去版本的证据在 [Git 历史](https://github.com/wanguo99/codex-rc/blob/3de0629/docs/release-checklist.md) 中保留。
+0.0.1 属于开发发行。公开下载以 [GitHub Releases](https://github.com/wanguo99/codex-rc/releases) 中通过工作流的对应提交为准。初次发行及撤下记录保留在下文，旧双模式候选的证据见 [Git 历史](https://github.com/wanguo99/codex-rc/blob/3de0629/docs/release-checklist.md)。
 
 ## 代码及功能验收
 
@@ -26,7 +26,7 @@
 
 ### 暂停公开发行
 
-2026-12-10 所有者要求不重新发布。一次性维护作业删除了该 Release 和下载资产，随后删除对应本地及 GitHub 标签与临时维护分支；已通过 GitHub 发行列表及 Git refs 核对均为空。保留源码提交、历史验证及现有 7002 服务，不创建新标签或发行。
+2026-12-10 首次发行后，按当时所有者要求暂停。一次性维护作业删除了该 Release 和下载资产，随后删除对应本地及 GitHub 标签与临时维护分支。清理完成时 GitHub 发行列表及版本标签均为空，保留源码提交、历史验证及现有 7002 服务。
 
 ## 复现命令
 

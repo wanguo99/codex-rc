@@ -8,7 +8,7 @@
 
 ### Linux x86_64（推荐）
 
-当前公开 Release 暂停，旧 `v0.0.1` 已撤下。开发候选可从 [Linux release](https://github.com/wanguo99/codex-rc/actions/workflows/linux-release.yml) 成功运行的构建中下载 `codex-rc-linux-amd64`。工作流可手动运行，独立于 Windows 构建；完成 Ubuntu 22.04 原生打包、升级回退、Ubuntu 24.04 再验、配置启动和归档校验后上传候选。当前工作流声明的升级起点为 `ab8f5199dc56`；此前 P5 验收不等于本次新构建验收。只有通过的对应提交才有验收结论，未来恢复公开发行须经所有者明确授权后重新生成标签；手动工作流仅产生候选。
+公开归档及校验清单见 [GitHub Releases](https://github.com/wanguo99/codex-rc/releases)。开发候选也可从 [Linux release 工作流](https://github.com/wanguo99/codex-rc/actions/workflows/linux-release.yml) 成功运行的构建中下载 `codex-rc-linux-amd64` 制品。工作流在 Ubuntu 22.04 打包，在 Ubuntu 24.04 复验，覆盖声明起点 `ab8f5199dc56` 的升级回退、配置启动和归档校验。手动运行生成候选，经授权的版本标签触发公开发行。
 
 Actions 候选 ZIP 解压后包含 `codex-rc-linux-amd64.tar.gz` 和外层 `SHA256SUMS`。先校验外层，再在新目录内解包并校验内部文件：
 
