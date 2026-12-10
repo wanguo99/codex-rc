@@ -1,11 +1,13 @@
 """Single-file Central startup with interactive, restartable initialization."""
 
 import argparse
+import asyncio
 import hashlib
 import ipaddress
 import json
 import os
 import secrets
+import shutil
 import sqlite3
 import sys
 from contextlib import contextmanager
@@ -43,6 +45,8 @@ MAINTENANCE = (
     "recover-platform-admin",
     "transfer-platform-admin",
     "version",
+    "monitor",
+    "export-audit",
 )
 
 
@@ -193,9 +197,24 @@ def main(argv=None):
     parser.add_argument(
         "--package-info", action="store_true", help="Print built-in release verification data."
     )
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--probe-service", action="store_true", help="Verify HTTPS and assets of this running release."
+    )
+    modes.add_argument(
+        "--export-public-assets", type=Path, help="Export packaged public assets to a new directory."
+    )
     args = parser.parse_args(argv)
+    if args.export_public_assets is not None:
+        if args.config or args.data_dir or args.check or args.package_info:
+            parser.error("Public asset export is independent of service configuration.")
+        bundle = getattr(sys, "_MEIPASS", None)
+        if bundle is None:
+            parser.error("No portable package is running.")
+        shutil.copytree(Path(bundle) / "web", args.export_public_assets)
+        return 0
     if args.package_info:
-        if args.config or args.data_dir or args.check:
+        if args.config or args.data_dir or args.check or args.probe_service:
             parser.error("--package-info is independent of the service configuration.")
         bundle = getattr(sys, "_MEIPASS", None)
         if bundle is None:
@@ -213,6 +232,7 @@ def main(argv=None):
                     "frontendSha256": asset_tree_digest(assets),
                     "exampleSha256": hashlib.sha256(example.read_bytes()).hexdigest(),
                     "sqliteVersion": sqlite3.sqlite_version,
+                    "schemaVersion": SCHEMA_VERSION,
                 },
                 sort_keys=True,
             )
@@ -221,13 +241,24 @@ def main(argv=None):
     profile = selected_profile(args.config, args.data_dir)
     try:
         with configuration_environment(profile, "central", data_dir=args.data_dir):
+            if args.probe_service:
+                if args.check:
+                    parser.error("Choose either --probe-service or --check.")
+                from .release_probe import verify_service
+
+                asyncio.run(verify_service(CentralConfig.from_env()))
+                return 0
             if args.check:
                 check_tls(CentralConfig.from_env(), "central")
                 return
             interactive = sys.stdin.isatty() and sys.stdout.isatty()
             with prepared_service(interactive=interactive) as (config, listeners):
                 print(f"Codex RC is available at https://127.0.0.1:{config.port}", flush=True)
-                serve_bound(config, lambda: create_central_app(config, require_bootstrap=True), listeners)
+                serve_bound(
+                    config,
+                    lambda: create_central_app(config, require_bootstrap=True, operational_metrics=True),
+                    listeners,
+                )
     except (OSError, ValueError, sqlite3.Error) as exc:
         parser.error(str(exc))
 

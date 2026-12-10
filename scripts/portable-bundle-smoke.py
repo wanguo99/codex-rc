@@ -277,6 +277,24 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
             )
             assert change.is_success and client.get("/api/v2/targets").is_success
             verify_events(client, url, tls)
+            if startup_args:
+                subprocess.run(
+                    [executable, *startup_args, "--probe-service"],
+                    cwd=root,
+                    env=env,
+                    check=True,
+                    capture_output=True,
+                    timeout=180,
+                )
+                subprocess.run(
+                    [executable, "--export-public-assets", root / "public-assets"],
+                    cwd=root,
+                    env=env,
+                    check=True,
+                    capture_output=True,
+                    timeout=70,
+                )
+                assert (root / "public-assets/index.html").read_bytes() == page.content
             old_index = verify_retained_assets(client, None)
             device_cookie = client.cookies[COOKIE]
     except Exception as error:

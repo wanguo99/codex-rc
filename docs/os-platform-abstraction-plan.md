@@ -170,7 +170,7 @@ P4 的合成夹具在首份快照之后禁用用户、撤销目标授权，再�
 
 记录操作系统、架构、工具链、依赖版本、包大小、冷启动时间及临时空间。Linux 试验加入临时目录挂载为 `noexec` 的场景，记录可用的受保护解包位置或明确的启动限制。Windows 试验覆盖普通用户、中文目录和空格路径。临时解包位置只存放程序资源。 [PyInstaller 解包位置与限制](https://pyinstaller.org/en/stable/usage.html#defining-the-extraction-location)
 
-验证工作流先构建一份 Vue 资源，再由 Ubuntu 24.04 和 Windows Server 2025 原生运行器分别打包并直接运行。最终核对实际从包内读取的前端 SHA-256 一致，并保留两个可执行件、大小、摘要和运行证据。Windows Server 运行器用于 P0 验证，Windows 11 首启和双账户权限仍按 P2 在对应系统验证。 [双平台打包工作流](../.github/workflows/platform-probe.yml)
+验证工作流先构建一份 Vue 资源，再由 Ubuntu 24.04 和 Windows Server 2025 原生运行器分别打包并直接运行。最终核对实际从包内读取的前端 SHA-256 一致，并保留两个可执行件、大小、摘要和运行证据。Windows Server 运行器用于 P0 验证，Windows 11 首启和双账户权限仍按 P2 在对应系统验证。 [双平台打包工作流](https://github.com/wanguo99/codex-rc/blob/91c824d/.github/workflows/platform-probe.yml)
 
 在已安装锁定依赖的开发环境可单独复验本机。生成的试验程序只访问回环夹具，证据写入 `.local/platform-probe/result/evidence.json`。
 
@@ -284,13 +284,13 @@ Linux 全量回归收录 281 项，执行 273 项。Windows 专用用例由原�
 
 恢复把未确认的操作保留为「结果未知」。对账接受同一操作由未确认转换为未知，仍核对操作、线程、所有者、设备和连接代次。权威库已经确认或拒绝该操作时保留隔离，由部署者重新核对。
 
-两种方向的 CI 从独立原生宿主生成初始及最终合成快照。源作业退出后，目的端才开始导入并核对文件摘要、恢复隔离、撤权、操作记录和回退。Windows 用普通账户运行，文件占用用例持有真实 NTFS 文件句柄。跨宿主只传输临时测试数据及对应的合成恢复材料。 [跨宿主验收](../.github/workflows/platform-recovery.yml)
+两种方向的 CI 从独立原生宿主生成初始及最终合成快照。源作业退出后，目的端才开始导入并核对文件摘要、恢复隔离、撤权、操作记录和回退。Windows 用普通账户运行，文件占用用例持有真实 NTFS 文件句柄。跨宿主只传输临时测试数据及对应的合成恢复材料。 [跨宿主验收](https://github.com/wanguo99/codex-rc/blob/91c824d/.github/workflows/platform-recovery.yml)
 
 候选 `ab8f5199dc56` 通过 Linux 到 Windows Server 2025 和反向的原生合成演练。验证并发在线备份、未提交状态隔离、已占用文件拒绝替换及轮换续做、权威源缺失、旧设备撤销、账号和绑定撤权、未知操作保留、回环归属复核和回退。首次 Windows 演练发现普通账户继承了启动者的 TEMP。校验临时目录改用当前 Windows 令牌所属的 Local AppData 后复跑通过。双平台完整包通过启动、HTTPS/WSS 及维护命令退出码核对。Linux 全量回归收录 281 项并执行 273 项，Windows 专用用例在原生作业运行。继续 P5 单文件候选，真实状态迁移仍需单独授权。 [双向恢复流水线](https://github.com/wanguo99/codex-rc/actions/runs/48186677967) · [双平台打包流水线](https://github.com/wanguo99/codex-rc/actions/runs/48186678030)
 
 ### 7.7 P5 单文件候选与旧标签页
 
-候选流水线固定 P4 的 `ab8f5199dc56` 为本轮直接升级起点。构建机校验并保留旧指纹资源及已验证的压缩变体，将同一候选目录与公开 TOML 示例封装到两个平台。可执行文件的 `--package-info` 提供实际包内资源摘要及前序 Git 提交。流水线比对两端资源并产出候选二进制、`SHA256SUMS` 和构建记录，作为 Actions 产物。 [候选流水线](../.github/workflows/portable-candidate.yml)
+候选流水线固定 P4 的 `ab8f5199dc56` 为本轮直接升级起点。构建机校验并保留旧指纹资源及已验证的压缩变体，将同一候选目录与公开 TOML 示例封装到两个平台。可执行文件的 `--package-info` 提供实际包内资源摘要及前序 Git 提交。流水线比对两端资源并产出候选二进制、`SHA256SUMS` 和构建记录，作为 Actions 产物。 [候选流水线](https://github.com/wanguo99/codex-rc/blob/91c824d/.github/workflows/portable-candidate.yml)
 
 旧标签页用独立浏览器夹具保留已加载页面、Service Worker 与未发送草稿，再把源切换到候选资源。实测核对旧菜单首次加载的压缩响应、内容摘要、重连、新标签页版本和显式草稿恢复。原生单文件另在临时私有目录验证首次改密、已有设备的 HTTPS/WSS、同一数据库升级、旧资源及回退。
 
