@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **0.0.1 Linux 发行（2026-12-10）**。唯一标签 `v0.0.1` 对应 `02d29c341fbf`。Ubuntu 22.04 构建、固定 SQLite 全量回归、Ubuntu 24.04 再验及发布工作流成功，仅 Linux x86_64 tar.gz 与校验清单。常规 CI 的审批后台提交时序断言仍待独立修复，真实专项/长稳和安全复核仍不宣称完成。7002 维持已部署 `d4076f057811`，不因打标签重启。[GitHub Release](https://github.com/wanguo99/codex-rc/releases/tag/v0.0.1) · [发布验收](release-checklist.md#001-linux-发行2026-12-10)
+
 - **Linux 单文件统一生产部署（2026-12-10）**。主线终止 Windows 服务端构建，Windows SSH 目标接入仍保留。7002 已迁移为固定 `codex-rc` 可执行程序 `d4076f057811`，同一包内前后端；发布器临时保留新旧程序，验收通过后清理，失败自动验证回退。304 项后端收录（295 通过、9 跳过）、隔离真实包、二进制切换/回退及四 HTTPS Origin 通过。旧构建树已清理，私有配置与 v21 数据、备份、FRPC 和发布授权保留。当前 Linux 单文件独立 Ubuntu 工作流未在本轮执行。[部署交接](usr-local-deployment-handoff.md#91-linux-单文件统一部署2026-12-10) · [发布入口](shared-release.md)
 
 - **Linux 单文件主发行候选（2026-12-10）**。`df54081d9015` 引入独立 Linux 出包工作流、公开配置与 systemd 用户服务模板及双层校验。Debian 13 x86_64 本地实际打包 `codex-rc-linux-amd64.tar.gz`（41,463,510 字节），从声明起点 `ab8f5199dc56` 升级/回退和解包后 `-c` 启动、`--check`、HTTPS/WSS、首次改密、重启均通过；Chromium 旧标签页升级通过，300 项后端收录（291 通过、9 跳过）、Ruff 和 API 契约通过。Ubuntu 22.04/24.04 新工作流仍待实际运行，保留先前 P5 的历史验收，不创建正式发布或迁移 7002。 [安装与发行指南](getting-started.md#单文件候选) · [独立构建](../.github/workflows/linux-release.yml)
