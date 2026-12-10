@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.0.1 — 初始 Linux 发行版（2026-12-10）
+## 0.0.1 — 初始 Linux 开发发行记录（2026-12-10，已撤下）
 
 - Linux x86_64 单文件部署与发行包，内置 Web 前端与 RC 运行时、SQLite、公开配置与 systemd 用户服务模板。
 - SSH-only Central、多设备管理、实时消息、人工审批与问答、工程文件 SFTP、自动重连及 Linux 标准后台按需启动。

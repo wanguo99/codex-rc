@@ -1,6 +1,6 @@
 # Central-only 候选发布验收清单
 
-0.0.1 为初始开发发行，尚不宣称正式稳定发布。本清单取代旧双模式候选的复现命令；过去版本的证据在 [Git 历史](https://github.com/wanguo99/codex-rc/blob/3de0629/docs/release-checklist.md) 中保留。
+0.0.1 初始开发发行已按所有者要求撤下，当前无公开 Release 和版本标签，暂停公开发行。历史验收记录仍保留，不代表当前下载可用。本清单取代旧双模式候选的复现命令；过去版本的证据在 [Git 历史](https://github.com/wanguo99/codex-rc/blob/3de0629/docs/release-checklist.md) 中保留。
 
 ## 代码及功能验收
 
@@ -18,11 +18,15 @@
 
 2026-12-10 本地候选 `df54081d9015` 在 Debian 13 x86_64（glibc 2.41）生成 41,463,510 字节归档，包内 SQLite 3.54.1；内外 SHA-256、成员权限、真实 ELF、交互首启及重启、配置指定与校验、HTTPS/WSS、声明前序升级回退及 Chromium 旧标签页通过。归档 SHA-256 为 `e69adf386cee570ccb77dedaaaa94467abdacce96788a7dc480e6fb929443c20`。本地包不宣称 Ubuntu 22.04 兼容；新 Linux 工作流的两平台实际验收以成功运行记录为准。
 
-## 0.0.1 Linux 发行（2026-12-10）
+## 0.0.1 Linux 发行（2026-12-10，历史记录，已撤下）
 
-所有者明确授权首个 GitHub Release 和清理旧标签。本地与 GitHub 的五个旧标签已删除，唯一现行标签 `v0.0.1` 固定为 `02d29c341fbf`，不改变历史提交。首次发布工作流在 Ubuntu 22.04 发现系统 SQLite 不支持 `unixepoch()`，未创建发行；切换测试使用同一经固定摘要验证的 SQLite 3.54.1 后重试通过。最终 [Linux release #48464718467](https://github.com/wanguo99/codex-rc/actions/runs/48464718467) 的 build、archive、publish 均成功，Ubuntu 22.04 原生打包与全量 304 项回归、Ubuntu 24.04 独立升级回退、解包校验、HTTPS/WSS、首次改密与备份通过。公开 [v0.0.1](https://github.com/wanguo99/codex-rc/releases/tag/v0.0.1) 含 `codex-rc-linux-amd64.tar.gz`（53,029,543 字节）和 `SHA256SUMS`，下载清单与 GitHub 资产摘要均为 `ae4b44aaf9ec0b35a2207ab8e111f29b9952152386808ac222b6f8e784fe4435`。无 Windows 发行资产。
+所有者明确授权首个 GitHub Release 和清理旧标签。本地与 GitHub 的五个旧标签已删除，当时标签 `v0.0.1` 固定为 `02d29c341fbf`，不改变历史提交。首次发布工作流在 Ubuntu 22.04 发现系统 SQLite 不支持 `unixepoch()`，未创建发行；切换测试使用同一经固定摘要验证的 SQLite 3.54.1 后重试通过。最终 [Linux release #48464718467](https://github.com/wanguo99/codex-rc/actions/runs/48464718467) 的 build、archive、publish 均成功，Ubuntu 22.04 原生打包与全量 304 项回归、Ubuntu 24.04 独立升级回退、解包校验、HTTPS/WSS、首次改密与备份通过。当时公开的 `v0.0.1` 含 `codex-rc-linux-amd64.tar.gz`（53,029,543 字节）和 `SHA256SUMS`，下载清单与 GitHub 资产摘要均为 `ae4b44aaf9ec0b35a2207ab8e111f29b9952152386808ac222b6f8e784fe4435`。无 Windows 发行资产。
 
 常规 [CI #48464673888](https://github.com/wanguo99/codex-rc/actions/runs/48464673888) 的 `test:auth-baseline` 审批卡片关闭后立即断言后台写入的用例失败，本地同样复现。该断言与现行后台异步提交存在时序差异，仍需独立复核；不把独立出包工作流通过等同于全部 CI 或稳定性验收通过。线上 7002 保持原已运行构建，发行号和公开包不触发部署重启。 后续主线 `62a27fe622d2` 将该基准调整为分别测量卡片关闭和后台响应，Chromium 基准已通过，同一公开发行标签及资产不变。
+
+### 暂停公开发行
+
+2026-12-10 所有者要求不重新发布。一次性维护作业删除了该 Release 和下载资产，随后删除对应本地及 GitHub 标签与临时维护分支；已通过 GitHub 发行列表及 Git refs 核对均为空。保留源码提交、历史验证及现有 7002 服务，不创建新标签或发行。
 
 ## 复现命令
 
