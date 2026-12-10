@@ -51,6 +51,100 @@ test('catalog: visible unloaded rows show authoritative message time without res
   })
 })
 
+test('chat: confirmed messages and late replies synchronize without reloading the catalog', async () => {
+  await loggedIn(async ({ page, sessionRow, commandWrites }) => {
+    const prompt = '模拟延迟保存的新消息'
+    let showEcho = false
+    let continueReply = false
+    let readsAfterSend = 0
+    let catalogStarted = false
+    let releaseCatalog
+    const delayedCatalog = new Promise((resolve) => (releaseCatalog = resolve))
+    await page.route('**/targets/east/threads/shared/transcript?*', (route) => {
+      const operation = commandWrites[0]?.body.operationId
+      if (operation) readsAfterSend++
+      const items = Array.from({ length: 12 }, (_, i) => ({
+        id: 'prior-' + i,
+        type: 'agentMessage',
+        text: '已有历史 ' + i + '。'.repeat(400),
+      }))
+      return route.fulfill({
+        json: {
+          targetId: 'east',
+          threadId: 'shared',
+          epoch: 'east-epoch',
+          turns: [
+            {
+              id: 'fixture-active',
+              status: operation ? 'inProgress' : 'completed',
+              items: [
+                ...items,
+                ...(showEcho
+                  ? [{ id: 'native-input', type: 'userMessage', text: prompt, clientId: null }]
+                  : []),
+                {
+                  id: 'anchor',
+                  type: 'agentMessage',
+                  text: showEcho
+                    ? '合成输出已补齐'
+                    : continueReply
+                      ? '合成输出仍在继续'
+                      : operation
+                        ? '合成输出已开始'
+                        : '此前输出',
+                },
+              ],
+            },
+          ],
+          nextCursor: null,
+        },
+      })
+    })
+    await page.route('**/targets/east/threads?*', async (route) => {
+      if (commandWrites.length) {
+        catalogStarted = true
+        await delayedCatalog
+        await route.abort('aborted').catch(() => {})
+      } else await route.fallback()
+    })
+    try {
+      await sessionRow('项目 A').click()
+      const transcript = page.getByRole('region', { name: '会话消息', exact: true })
+      await transcript.getByText('此前输出', { exact: true }).waitFor()
+      const composer = page.getByLabel('会话消息输入')
+      await composer.fill(prompt)
+      await page.getByRole('button', { name: '发送', exact: true }).click()
+      await transcript.getByText('合成输出已开始', { exact: true }).waitFor({ timeout: 6000 })
+      assert.ok(catalogStarted)
+      assert.equal(await transcript.getByText(prompt, { exact: true }).count(), 1)
+      await page.locator('.composer-stop').waitFor()
+      await page.clock.setFixedTime(new Date(Date.now() + 45_000))
+      await transcript.evaluate((node) => (node.scrollTop = 100))
+      await page.locator('.transcript:not(.follow-latest)').waitFor()
+      const scrollTop = await transcript.evaluate((node) => node.scrollTop)
+
+      continueReply = true
+      await transcript.getByText('合成输出仍在继续', { exact: true }).waitFor({ timeout: 6000 })
+      assert.equal(await transcript.getByText(prompt, { exact: true }).count(), 1)
+      assert.equal(await page.getByText(/历史尚未同步/).count(), 0)
+      showEcho = true
+      await transcript.getByText('合成输出已补齐', { exact: true }).waitFor({ timeout: 6000 })
+      await transcript.locator('[data-message-key]').getByText(prompt, { exact: true }).waitFor()
+      assert.equal(await transcript.getByText(prompt, { exact: true }).count(), 1)
+      assert.ok(
+        (await transcript.innerText()).indexOf(prompt) <
+          (await transcript.innerText()).indexOf('合成输出已补齐'),
+      )
+      assert.ok(Math.abs((await transcript.evaluate((node) => node.scrollTop)) - scrollTop) < 3)
+      assert.ok(readsAfterSend >= 3 && readsAfterSend <= 5)
+      assert.equal(commandWrites.length, 1)
+      assert.equal(await page.getByText(/历史尚未同步/).count(), 0)
+    } finally {
+      releaseCatalog()
+    }
+  })
+})
+
 test('chat: stop confirmation stays in the viewport and applies only to the original turn', async () => {
   await loggedIn(async ({ page, sessionRow, a, versions, publish, commandWrites }) => {
     a.status = 'active'

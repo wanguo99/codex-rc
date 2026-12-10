@@ -526,7 +526,10 @@ const commands = useCommands(
     }
     if (record.state === 'confirmed') {
       const item = outgoing.value.find(matches)
-      if (item && !item.confirmedAt) item.confirmedAt = Date.now()
+      if (item && !item.confirmed) {
+        item.confirmed = true
+        reconcileOutgoing()
+      }
     }
   },
 )
@@ -546,7 +549,8 @@ type Outgoing = {
   startedAtMs: number
   baseline: string[]
   scope: SessionRef
-  confirmedAt?: number
+  expectedTurnId?: string | null
+  confirmed?: boolean
   originalDraft?: string
   originalImages?: string[]
   originalFiles?: FileAttachment[]
@@ -554,34 +558,81 @@ type Outgoing = {
 const outgoing = ref<Outgoing[]>([])
 const messageKeys = () =>
   (transcript.value?.turns ?? []).flatMap((turn) =>
-    turn.items.map((item) => ({ key: JSON.stringify([turn.id, item.id]), item })),
+    turn.items
+      .filter((item) => item.type === 'userMessage')
+      .map((item) => ({ key: JSON.stringify([turn.id, item.id]), turnId: turn.id, item })),
   )
 const visibleOutgoing = computed(() =>
   selected.value && !archived.value
     ? outgoing.value.filter((item) => rowKey(item.scope) === rowKey(selected.value!))
     : [],
 )
-watch(transcript, () => {
-  const items = messageKeys()
+function reconcileOutgoing() {
   const scope = selected.value
-  if (!scope) return
+  const previews = visibleOutgoing.value
+  if (!scope || !previews.length) return
+  const items = messageKeys()
   const claimed = new Set<string>()
-  outgoing.value = outgoing.value.filter((preview) => {
-    if (rowKey(preview.scope) !== rowKey(scope)) return true
+  const reflected = new Set<string>()
+  for (const preview of previews) {
     const match = items.find(
-      ({ key, item }) =>
+      ({ key, turnId, item }) =>
         !claimed.has(key) &&
-        item.type === 'userMessage' &&
         (item.clientId?.replaceAll('-', '') === preview.id.replaceAll('-', '') ||
-          (!item.clientId && item.text === preview.text && !preview.baseline.includes(key))),
+          (!item.clientId &&
+            preview.confirmed &&
+            (!preview.expectedTurnId || preview.expectedTurnId === turnId) &&
+            item.text === preview.text &&
+            !preview.baseline.includes(key))),
     )
-    if (match) claimed.add(match.key)
-    if (!match && preview.confirmedAt && Date.now() - preview.confirmedAt > 30000) {
-      commandError.value = '消息已提交，历史尚未同步，请刷新会话核对。'
-      return false
+    if (match) {
+      claimed.add(match.key)
+      reflected.add(preview.id)
     }
-    return !match
+  }
+  if (reflected.size) {
+    outgoing.value = outgoing.value
+      .filter((item) => !reflected.has(item.id))
+      .map((item) =>
+        rowKey(item.scope) === rowKey(scope)
+          ? { ...item, baseline: [...new Set([...item.baseline, ...claimed])] }
+          : item,
+      )
+  }
+}
+watch(transcript, reconcileOutgoing)
+
+const liveHistoryScope = computed(() => {
+  const scope = selected.value
+  return scope && !archived.value && (!mobile.value || mobileChat.value) && currentRowScope(scope)
+    ? scope
+    : null
+})
+const awaitingMessageId = computed(() =>
+  liveHistoryScope.value ? visibleOutgoing.value.filter((item) => item.confirmed).at(-1)?.id : undefined,
+)
+// The live stream usually reconciles the bubble before the first read. When
+// storage lags, retry only the selected history, then use the regular refresh.
+const historyRetryDelays = [700, 1800, 4500, 8000]
+watch(awaitingMessageId, (id, _previous, cleanup) => {
+  if (!id) return
+  let timer: number
+  let attempt = 0
+  let cancelled = false
+  function queue() {
+    if (cancelled || awaitingMessageId.value !== id || attempt >= historyRetryDelays.length) return
+    timer = window.setTimeout(async () => {
+      const scope = liveHistoryScope.value
+      if (!scope || cancelled || awaitingMessageId.value !== id) return
+      await reader.load(scope, 'sync')
+      queue()
+    }, historyRetryDelays[attempt++])
+  }
+  cleanup(() => {
+    cancelled = true
+    clearTimeout(timer)
   })
+  queue()
 })
 let draftGeneration = 0
 function clearDeviceData() {
@@ -844,6 +895,7 @@ function send(template?: string) {
         startedAtMs: Date.now(),
         baseline,
         scope,
+        expectedTurnId: thread.activeTurnId,
         ...(template === undefined
           ? { originalDraft: original, originalImages: attachments, originalFiles: documents }
           : {}),
@@ -1875,7 +1927,7 @@ async function refresh() {
       ) {
         if (before.epoch !== page.epoch) reader.reset()
         else if (current.value) {
-          void open(before, true)
+          if (archived.value) void open(before, true)
           void commands.refresh()
           pullUsage()
         }
@@ -1952,6 +2004,8 @@ function scheduleRefresh(delay: number) {
   refreshTimer = window.setTimeout(() => {
     refreshTimer = undefined
     refreshDue = Infinity
+    const scope = liveHistoryScope.value
+    if (scope) void reader.load(scope, 'sync')
     void refresh()
   }, delay)
 }

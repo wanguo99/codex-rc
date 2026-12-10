@@ -13,8 +13,14 @@ import { useSessionFilters } from '../src/sessionFilters.ts'
 import { applyScopedManualOrder } from '../src/domain/manualOrder.ts'
 import { quotaPercentSummary, quotaResetSummary } from '../src/domain/usage.ts'
 import { completedTiming, formatDuration } from '../src/turnTiming.ts'
-import { mergeLive, mergePages, transcriptBlocks } from '../src/transcript.ts'
-import { applyLivePatch, overlayLiveTurns, parseLiveTranscript } from '../src/liveTranscript.ts'
+import { transcriptBlocks } from '../src/transcript.ts'
+import {
+  applyLivePatch,
+  mergeLive,
+  mergePages,
+  overlayLiveTurns,
+  parseLiveTranscript,
+} from '../src/liveTranscript.ts'
 import {
   lifecycleEligible,
   lifecyclePermission,
@@ -372,6 +378,24 @@ test('selected live transcript appends only native suffixes and preserves older 
   const final = { ...turn, status: 'completed', items: [{ ...turn.items[0], text: '第一行\n第二行\n完成' }] }
   assert.equal(overlayLiveTurns([past, final], updated)[1], final)
   assert.deepEqual(applyLivePatch(updated, { reset: true, turns: [] }), [])
+})
+
+test('transcript merges a late user item before an already loaded reply', () => {
+  const oldMessage = { id: 'older', type: 'userMessage', text: '较早输入' }
+  const input = { id: 'input', type: 'userMessage', text: '延迟出现的输入', clientId: 'operation' }
+  const reply = { id: 'reply', type: 'agentMessage', text: '原有输出' }
+  const tail = { id: 'turn', status: 'inProgress', items: [oldMessage, reply] }
+  const recent = { ...tail, items: [input, { ...reply, text: '原有输出和后续内容' }] }
+  for (const merge of [mergeLive, overlayLiveTurns]) {
+    const [turn] = merge([tail], [recent])
+    assert.deepEqual(
+      turn.items.map((item) => item.id),
+      ['older', 'input', 'reply'],
+    )
+    assert.equal(turn.items[1].clientId, 'operation')
+    assert.equal(turn.items[2].text, recent.items[1].text)
+    assert.equal(merge([turn], [recent])[0].items.length, 3)
+  }
 })
 
 test('active projection merges only within the same target epoch and retains history cursor', () => {

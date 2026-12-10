@@ -113,11 +113,7 @@ export function overlayLiveTurns(history: Turn[], live: Turn[]): Turn[] {
   const result = history.map((turn) => {
     const update = known.get(turn.id)
     if (!update || (turn.status === 'completed' && update.status === 'inProgress')) return turn
-    const items = new Map(turn.items.map((item) => [item.id, item]))
-    const lastItemAnchor = update.items.reduce((last, item, index) => (items.has(item.id) ? index : last), -1)
-    for (const [index, current] of update.items.entries()) {
-      const prior = items.get(current.id)
-      if (!prior && index < lastItemAnchor) continue
+    const items = mergeOrderedItems(turn.items, update.items, (prior, current) => {
       const priorText = prior?.text ?? ''
       // A finalized history item may have more content than a bounded live cache.
       // Never replace it with an earlier prefix.
@@ -125,16 +121,17 @@ export function overlayLiveTurns(history: Turn[], live: Turn[]): Turn[] {
         priorText.length > (current.text?.length ?? 0) && priorText.startsWith(current.text ?? '')
           ? priorText
           : current.text
-      items.set(current.id, {
+      return {
         ...prior,
         ...current,
         text,
+        clientId: current.clientId ?? prior?.clientId,
         startedAtMs: current.startedAtMs ?? prior?.startedAtMs,
         completedAtMs: current.completedAtMs ?? prior?.completedAtMs,
         truncatedText:
           text === priorText && priorText !== current.text ? prior?.truncatedText : current.truncatedText,
-      })
-    }
+      }
+    })
     return {
       ...turn,
       ...update,
@@ -142,7 +139,7 @@ export function overlayLiveTurns(history: Turn[], live: Turn[]): Turn[] {
       completedAt: update.completedAt ?? turn.completedAt,
       durationMs: update.durationMs ?? turn.durationMs,
       hasActivity: Boolean(turn.hasActivity || update.hasActivity),
-      items: [...items.values()],
+      items,
     }
   })
   // Live tail turns before a common anchor may be intentionally outside the loaded
@@ -162,4 +159,85 @@ export function overlayLiveTurns(history: Turn[], live: Turn[]): Turn[] {
       result.push(turn)
   }
   return result
+}
+
+function mergeItem(old: Item | undefined, item: Item): Item {
+  return {
+    ...item,
+    clientId: item.clientId ?? old?.clientId,
+    startedAtMs: old?.startedAtMs ?? item.startedAtMs,
+    completedAtMs: old?.completedAtMs ?? item.completedAtMs,
+  }
+}
+// An input can appear in history after its reply has already been displayed.
+// Insert it beside the next common item without disturbing older loaded items.
+function mergeOrderedItems(
+  loaded: Item[],
+  recent: Item[],
+  merge: (previous: Item | undefined, item: Item) => Item = mergeItem,
+): Item[] {
+  const known = new Map(loaded.map((item) => [item.id, item]))
+  const updates = new Map<string, Item[]>()
+  let between: Item[] = []
+  for (const item of recent) {
+    const previous = known.get(item.id)
+    between.push(merge(previous, item))
+    if (previous) {
+      updates.set(item.id, between)
+      between = []
+    }
+  }
+  return [...loaded.flatMap((item) => updates.get(item.id) ?? [item]), ...between]
+}
+const itemKey = (turnId: string, itemId: string) => JSON.stringify([turnId, itemId])
+
+// Both pages are chronological, and may share a turn at their boundary. Keep
+// item order and merge by ID instead of replacing the entire partial turn.
+export function mergePages(older: Turn[], newer: Turn[]): Turn[] {
+  const turns = new Map<string, Turn>()
+  for (const turn of [...older, ...newer]) {
+    const previous = turns.get(turn.id)
+    const items = new Map((previous?.items ?? []).map((item) => [item.id, item]))
+    for (const item of turn.items) items.set(item.id, mergeItem(items.get(item.id), item))
+    turns.set(turn.id, {
+      ...previous,
+      ...turn,
+      startedAt: previous?.startedAt ?? turn.startedAt,
+      completedAt: turn.completedAt ?? previous?.completedAt,
+      durationMs: turn.durationMs ?? previous?.durationMs,
+      actualModel: turn.actualModel ?? previous?.actualModel,
+      status: turn.status === 'unknown' ? (previous?.status ?? turn.status) : turn.status,
+      hasActivity: Boolean(previous?.hasActivity || turn.hasActivity),
+      items: [...items.values()],
+    })
+  }
+  return [...turns.values()]
+}
+
+// A small current tail can fill gaps within loaded turns and append new turns.
+// A missing anchor means continuity cannot be guaranteed.
+export function mergeLive(loaded: Turn[], recent: Turn[]): Turn[] | null {
+  const existingKeys = new Set(loaded.flatMap((t) => t.items.map((i) => itemKey(t.id, i.id))))
+  const anchor = recent.findIndex((turn) =>
+    turn.items.some((item) => existingKeys.has(itemKey(turn.id, item.id))),
+  )
+  if (existingKeys.size && recent.some((turn) => turn.items.length) && anchor === -1) return null
+
+  const byTurn = new Map(recent.map((turn) => [turn.id, turn]))
+  const updated = loaded.map((turn) => {
+    const latest = byTurn.get(turn.id)
+    if (!latest) return turn
+    return {
+      ...turn,
+      ...latest,
+      completedAt: latest.completedAt ?? turn.completedAt,
+      durationMs: latest.durationMs ?? turn.durationMs,
+      status: latest.status === 'unknown' ? turn.status : latest.status,
+      hasActivity: Boolean(turn.hasActivity || latest.hasActivity),
+      actualModel: latest.actualModel ?? turn.actualModel,
+      items: mergeOrderedItems(turn.items, latest.items),
+    }
+  })
+  const previousTurns = new Set(loaded.map((turn) => turn.id))
+  return [...updated, ...recent.slice(Math.max(anchor, 0)).filter((turn) => !previousTurns.has(turn.id))]
 }

@@ -3,8 +3,13 @@ import type { WorkspaceReadPort } from '../adapters/ports'
 import type { SessionRef } from '../domain/scope'
 import { sessionKey } from '../domain/scope'
 import type { HistoryPage, Turn } from '../domain/session'
-import { applyLivePatch, overlayLiveTurns, type LiveTranscript } from '../liveTranscript'
-import { mergeLive, mergePages } from '../transcript'
+import {
+  applyLivePatch,
+  mergeLive,
+  mergePages,
+  overlayLiveTurns,
+  type LiveTranscript,
+} from '../liveTranscript'
 import { ApiError } from '../api'
 
 const key = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.threadId)
@@ -130,7 +135,7 @@ export function useTranscriptReader(
     }
     return false
   }
-  async function load(ref: SessionRef, kind: 'open' | 'latest' | 'older') {
+  async function load(ref: SessionRef, kind: 'open' | 'latest' | 'older' | 'sync') {
     if (!identityCurrent(lifetime.signal)) return
     if (kind === 'open') {
       reset()
@@ -142,8 +147,9 @@ export function useTranscriptReader(
     const ctl = (request = new AbortController())
     const signal = AbortSignal.any([ctl.signal, lifetime.signal])
     const archivedView = archived.value
+    const automatic = kind === 'sync'
     busy.value = true
-    error.value = ''
+    if (!automatic) error.value = ''
     if (kind === 'older') following.value = false
     try {
       const page = await adapter.readTranscript(
@@ -154,6 +160,15 @@ export function useTranscriptReader(
       if (!current(ref, signal)) return
       if (cursor && page.nextCursor === cursor) throw new Error('历史分页游标未推进。')
       if (kind === 'latest' && history.value && (!following.value || !atLatest())) return
+      const followTail = !automatic || (following.value && atLatest())
+      const previous = history.value
+      const merged =
+        (automatic || kind === 'latest') && previous && page.turns.length
+          ? mergeLive(previous.turns, page.turns)
+          : null
+      // Keep the loaded page when storage is briefly empty, or when a new
+      // tail has no common anchor and the reader is viewing older content.
+      if (automatic && previous && (!page.turns.length || (!merged && !followTail))) return
       const element = chat.value
       const height = element?.scrollHeight ?? 0
       const top = element?.scrollTop ?? 0
@@ -163,13 +178,13 @@ export function useTranscriptReader(
       try {
         if (kind === 'older' && history.value)
           history.value = { ...page, turns: mergePages(page.turns, history.value.turns) }
-        else if (kind === 'latest' && history.value) {
-          const merged = page.turns.length ? mergeLive(history.value.turns, page.turns) : null
-          history.value = merged ? { ...history.value, turns: merged } : page
-        } else history.value = page
+        else if (previous && merged) history.value = { ...previous, turns: merged }
+        else history.value = page
+        error.value = ''
         await nextTick()
         if (current(ref, signal) && element && chat.value === element) {
-          element.scrollTop = kind === 'older' ? top + element.scrollHeight - height : element.scrollHeight
+          element.scrollTop =
+            kind === 'older' ? top + element.scrollHeight - height : followTail ? element.scrollHeight : top
           rememberGeometry(element)
         }
       } finally {
@@ -179,7 +194,8 @@ export function useTranscriptReader(
       if (kind !== 'older' && current(ref, signal) && atLatest()) onSeen(ref)
     } catch (e) {
       if (!current(ref, signal)) return
-      if (!handleDenial(e, ref, kind === 'open')) error.value = (e as Error).message
+      if (!handleDenial(e, ref, kind === 'open') && (!automatic || !transcript.value))
+        error.value = (e as Error).message
     } finally {
       if (request === ctl) {
         request = undefined

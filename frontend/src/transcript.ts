@@ -1,4 +1,4 @@
-import type { Item, ThreadSummary, Turn } from './types'
+import type { ThreadSummary, Turn } from './types'
 
 export const TRANSCRIPT_PAGE_SIZE = 30
 export const VIRTUALIZE_AFTER = 120
@@ -63,76 +63,4 @@ export function splitLatest(turns: Turn[], limit: number): { older: Turn[]; late
     remaining -= turn.items.length - split
   }
   return { older, latest }
-}
-
-function mergeItem(old: Item | undefined, item: Item): Item {
-  return {
-    ...item,
-    clientId: item.clientId ?? old?.clientId,
-    startedAtMs: old?.startedAtMs ?? item.startedAtMs,
-    completedAtMs: old?.completedAtMs ?? item.completedAtMs,
-  }
-}
-const itemKey = (turnId: string, itemId: string) => JSON.stringify([turnId, itemId])
-
-// Both pages are chronological, and may share a turn at their boundary. Keep
-// item order and merge by ID instead of replacing the entire partial turn.
-export function mergePages(older: Turn[], newer: Turn[]): Turn[] {
-  const turns = new Map<string, Turn>()
-  for (const turn of [...older, ...newer]) {
-    const previous = turns.get(turn.id)
-    const items = new Map((previous?.items ?? []).map((item) => [item.id, item]))
-    for (const item of turn.items) items.set(item.id, mergeItem(items.get(item.id), item))
-    turns.set(turn.id, {
-      ...previous,
-      ...turn,
-      startedAt: previous?.startedAt ?? turn.startedAt,
-      completedAt: turn.completedAt ?? previous?.completedAt,
-      durationMs: turn.durationMs ?? previous?.durationMs,
-      actualModel: turn.actualModel ?? previous?.actualModel,
-      status: turn.status === 'unknown' ? (previous?.status ?? turn.status) : turn.status,
-      hasActivity: Boolean(previous?.hasActivity || turn.hasActivity),
-      items: [...items.values()],
-    })
-  }
-  return [...turns.values()]
-}
-
-// A small current tail updates loaded items and appends only items after the
-// last common anchor. A missing anchor means continuity cannot be guaranteed.
-export function mergeLive(loaded: Turn[], recent: Turn[]): Turn[] | null {
-  const existingKeys = new Set(loaded.flatMap((t) => t.items.map((i) => itemKey(t.id, i.id))))
-  const liveItems = recent.flatMap((t) => t.items.map((i) => ({ key: itemKey(t.id, i.id), item: i })))
-  const liveByKey = new Map(liveItems.map(({ key, item }) => [key, item]))
-  let lastOverlap = -1
-  for (let i = 0; i < liveItems.length; i++) if (existingKeys.has(liveItems[i].key)) lastOverlap = i
-  if (existingKeys.size && liveItems.length && lastOverlap === -1) return null
-
-  const metadata = new Map(recent.map(({ items: _items, ...turn }) => [turn.id, turn]))
-  const updated = loaded.map((turn) => ({
-    ...turn,
-    ...metadata.get(turn.id),
-    completedAt: metadata.get(turn.id)?.completedAt ?? turn.completedAt,
-    durationMs: metadata.get(turn.id)?.durationMs ?? turn.durationMs,
-    status:
-      metadata.get(turn.id)?.status === 'unknown'
-        ? turn.status
-        : (metadata.get(turn.id)?.status ?? turn.status),
-    hasActivity: Boolean(turn.hasActivity || metadata.get(turn.id)?.hasActivity),
-    actualModel: metadata.get(turn.id)?.actualModel ?? turn.actualModel,
-    items: turn.items.map((item) => {
-      const live = liveByKey.get(itemKey(turn.id, item.id))
-      return live ? mergeItem(item, live) : item
-    }),
-  }))
-  const suffix = new Set(liveItems.slice(lastOverlap + 1).map(({ key }) => key))
-  return mergePages(
-    updated,
-    recent
-      .map((turn) => ({ ...turn, items: turn.items.filter((item) => suffix.has(itemKey(turn.id, item.id))) }))
-      .filter(
-        (turn) =>
-          turn.items.length || (turn.status === 'inProgress' && !loaded.some((t) => t.id === turn.id)),
-      ),
-  )
 }
