@@ -22,7 +22,7 @@
 
 所有者明确授权首个 GitHub Release 和清理旧标签。本地与 GitHub 的五个旧标签已删除，唯一现行标签 `v0.0.1` 固定为 `02d29c341fbf`，不改变历史提交。首次发布工作流在 Ubuntu 22.04 发现系统 SQLite 不支持 `unixepoch()`，未创建发行；切换测试使用同一经固定摘要验证的 SQLite 3.54.1 后重试通过。最终 [Linux release #48464718467](https://github.com/wanguo99/codex-rc/actions/runs/48464718467) 的 build、archive、publish 均成功，Ubuntu 22.04 原生打包与全量 304 项回归、Ubuntu 24.04 独立升级回退、解包校验、HTTPS/WSS、首次改密与备份通过。公开 [v0.0.1](https://github.com/wanguo99/codex-rc/releases/tag/v0.0.1) 含 `codex-rc-linux-amd64.tar.gz`（53,029,543 字节）和 `SHA256SUMS`，下载清单与 GitHub 资产摘要均为 `ae4b44aaf9ec0b35a2207ab8e111f29b9952152386808ac222b6f8e784fe4435`。无 Windows 发行资产。
 
-常规 [CI #48464673888](https://github.com/wanguo99/codex-rc/actions/runs/48464673888) 的 `test:auth-baseline` 审批卡片关闭后立即断言后台写入的用例失败，本地同样复现。该断言与现行后台异步提交存在时序差异，仍需独立复核；不把独立出包工作流通过等同于全部 CI 或稳定性验收通过。线上 7002 保持原已运行构建，发行号和公开包不触发部署重启。
+常规 [CI #48464673888](https://github.com/wanguo99/codex-rc/actions/runs/48464673888) 的 `test:auth-baseline` 审批卡片关闭后立即断言后台写入的用例失败，本地同样复现。该断言与现行后台异步提交存在时序差异，仍需独立复核；不把独立出包工作流通过等同于全部 CI 或稳定性验收通过。线上 7002 保持原已运行构建，发行号和公开包不触发部署重启。 后续主线 `62a27fe622d2` 将该基准调整为分别测量卡片关闭和后台响应，Chromium 基准已通过，同一公开发行标签及资产不变。
 
 ## 复现命令
 
