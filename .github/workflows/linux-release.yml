@@ -56,11 +56,16 @@ jobs:
         working-directory: frontend
       - run: node frontend/tests/portable-upgrade.mjs previous/frontend/dist frontend/dist
       - run: python -m pip install -r requirements.lock -r requirements-package-probe.txt
+      - run: python scripts/build-portable-sqlite.py "$RUNNER_TEMP/portable-sqlite"
       - env:
           PYTHONPATH: backend
-        run: python -B -m unittest discover -s tests -q
+        run: |
+          # The Ubuntu 22.04 system SQLite predates unixepoch(). Test with
+          # exactly the same pinned runtime which is embedded in the package.
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/portable-sqlite${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          python -c 'import sqlite3; print(sqlite3.sqlite_version); assert sqlite3.sqlite_version == "3.54.1"'
+          python -B -m unittest discover -s tests -q
       - run: |
-          python scripts/build-portable-sqlite.py "$RUNNER_TEMP/portable-sqlite"
           sqlite="$RUNNER_TEMP/portable-sqlite/libsqlite3.so.0"
           python scripts/build-platform-probe.py baseline-bin --source previous --central --sqlite-library "$sqlite"
           python scripts/build-platform-probe.py release-bin --candidate --sqlite-library "$sqlite"
