@@ -51,6 +51,58 @@ test('catalog: visible unloaded rows show authoritative message time without res
   })
 })
 
+test('chat: stop confirmation stays in the viewport and applies only to the original turn', async () => {
+  await loggedIn(async ({ page, sessionRow, a, versions, publish, commandWrites }) => {
+    a.status = 'active'
+    a.activeTurnId = 'initial-turn'
+    await sessionRow('项目 A').click()
+    const stop = page.getByRole('button', { name: '■ 停止', exact: true })
+    const dialog = page.getByRole('dialog', { name: '停止当前任务？', exact: true })
+    const cancel = dialog.getByRole('button', { name: '取消', exact: true })
+    const confirm = dialog.getByRole('button', { name: '确认停止', exact: true })
+    const height = 800
+    for (const width of [1280, 390, 320]) {
+      await page.setViewportSize({ width, height })
+      await stop.click()
+      await dialog.getByText(/项目 A/).waitFor()
+      const bounds = await dialog.boundingBox()
+      assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width)
+      assert.ok(bounds.y > 0 && bounds.y + bounds.height <= height)
+      if (width > 760) {
+        assert.ok(Math.abs(bounds.y + bounds.height / 2 - height / 2) < 2)
+      } else {
+        assert.ok(height - bounds.y - bounds.height < 24)
+      }
+      await dialog.locator('button:focus').filter({ hasText: '取消' }).waitFor()
+      await page.keyboard.press('Shift+Tab')
+      assert.ok(await confirm.evaluate((button) => button === document.activeElement))
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'detached' })
+      await page.locator('.composer-stop:focus').waitFor()
+      assert.equal(commandWrites.length, 0)
+    }
+
+    await stop.press('Escape')
+    await cancel.click()
+    await dialog.waitFor({ state: 'detached' })
+    assert.equal(commandWrites.length, 0)
+    await stop.click()
+    await dialog.waitFor()
+
+    a.activeTurnId = 'replacement-turn'
+    await confirm.click()
+    await page.getByRole('alert').filter({ hasText: '会话状态已变化' }).waitFor()
+    assert.equal(commandWrites.length, 0)
+
+    await stop.click()
+    await dialog.waitFor()
+    versions.east.epoch = 'replacement-connection'
+    publish()
+    await dialog.waitFor({ state: 'detached' })
+    assert.equal(commandWrites.length, 0)
+  })
+})
+
 test('account: device badge summarizes failures, available devices and disconnected devices', async () => {
   await loggedIn(async ({ page, controls, commandWrites, lifecycleWrites }) => {
     const account = page.locator('.account-trigger')

@@ -897,16 +897,50 @@ function composerKey(event: KeyboardEvent) {
     send()
   }
 }
+const interruptPrompt = ref<{
+  scope: SessionRef
+  turnId: string
+  title: string
+  returnTo: HTMLElement | null
+} | null>(null)
+const interruptCurrent = computed(() => {
+  const prompt = interruptPrompt.value
+  return (
+    !!prompt &&
+    canInterrupt.value &&
+    sameSelection(prompt.scope) &&
+    (!mobile.value || mobileChat.value) &&
+    commands.control.value?.thread.activeTurnId === prompt.turnId
+  )
+})
 function stopShortcut(event: KeyboardEvent) {
   if (messageSearchOpen.value || !canInterrupt.value || !interruptShortcut(event, '.chat')) return
   event.preventDefault()
-  stop()
+  openInterrupt()
 }
-function stop() {
-  const turn = commands.control.value?.thread.activeTurnId
-  if (turn && canInterrupt.value && window.confirm('确认停止当前任务？'))
-    void commands.submit({ kind: 'interrupt', expectedTurnId: turn })
+function openInterrupt(event?: MouseEvent) {
+  const scope = selected.value
+  const thread = commands.control.value?.thread
+  if (!scope || !thread?.activeTurnId || !canInterrupt.value || interruptPrompt.value) return
+  const origin = event?.currentTarget ?? document.activeElement
+  interruptPrompt.value = {
+    scope,
+    turnId: thread.activeTurnId,
+    title: thread.title,
+    returnTo: origin instanceof HTMLElement ? origin : null,
+  }
 }
+function closeInterrupt() {
+  interruptPrompt.value = null
+}
+function confirmInterrupt() {
+  const turn = interruptCurrent.value ? interruptPrompt.value?.turnId : undefined
+  closeInterrupt()
+  if (turn) void commands.submit({ kind: 'interrupt', expectedTurnId: turn })
+}
+watch(interruptCurrent, (valid) => {
+  if (!valid) closeInterrupt()
+})
 
 const temporaryTemplates = ref<string[]>([])
 const templates = computed({
@@ -1107,13 +1141,14 @@ const {
   refreshCommandControl: (force) => commands.refresh(force),
   schedule,
 })
-const lifecycleModal = computed(
+const workspaceModalOpen = computed(
   () =>
     creationOpen.value ||
     !!management.value ||
     !!detailRef.value ||
     !!historySearchRef.value ||
-    !!recordContext.value,
+    !!recordContext.value ||
+    !!interruptPrompt.value,
 )
 const messageSearchPanel = ref<InstanceType<typeof MessageSearchPanel> | null>(null)
 function openMessageSearch() {
@@ -2038,13 +2073,13 @@ onBeforeUnmount(() => {
     :mobile="mobile"
     :mobile-chat="mobileChat"
     :rail-open="railOpen"
-    :content-inactive="lifecycleModal || !!activePanel || shortcutsOpen"
+    :content-inactive="workspaceModalOpen || !!activePanel || shortcutsOpen"
     @close-rail="closeDrawer"
     @update:list-width="appearance.width = $event"
   >
     <template #rail>
       <ToolRail
-        :inert="lifecycleModal || settingsBusy || connectionsLocked || (mobile && !!activePanel)"
+        :inert="workspaceModalOpen || settingsBusy || connectionsLocked || (mobile && !!activePanel)"
         v-if="!mobile || railOpen"
         :key="drawerOpen ? 'drawer' : 'desktop'"
         ref="toolRail"
@@ -2520,7 +2555,7 @@ onBeforeUnmount(() => {
                 v-if="commands.control.value?.thread.activeTurnId"
                 class="outline composer-stop"
                 :disabled="!canInterrupt"
-                @click="stop"
+                @click="openInterrupt"
               >
                 ■ 停止
               </button></template
@@ -2645,6 +2680,24 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </WorkspaceModal>
+    <WorkspaceModal
+      v-if="interruptPrompt"
+      class="interrupt-scrim"
+      label="停止当前任务？"
+      :return-to="interruptPrompt.returnTo"
+      @close="closeInterrupt"
+    >
+      <header class="dialog-header">
+        <h2>停止当前任务？</h2>
+      </header>
+      <div class="dialog-body interrupt-description">
+        <p>将中断「{{ interruptPrompt.title }}」正在执行的任务。已完成的操作会保留。</p>
+      </div>
+      <footer class="dialog-footer interrupt-actions">
+        <button type="button" class="outline" @click="closeInterrupt">取消</button>
+        <button type="button" class="primary interrupt-confirm" @click="confirmInterrupt">确认停止</button>
+      </footer>
+    </WorkspaceModal>
     <WorkspaceDialog
       v-if="creationOpen"
       :scoped="directorySource"
@@ -2705,7 +2758,7 @@ onBeforeUnmount(() => {
     />
     <InteractionDock
       :ref="bindInteractionDock"
-      :inert="drawerOpen || lifecycleModal || shortcutsOpen"
+      :inert="drawerOpen || workspaceModalOpen || shortcutsOpen"
       :above-list-navigation="mobile && !mobileChat"
       :sources="pendingSources"
       :layout-key="
@@ -2786,6 +2839,23 @@ onBeforeUnmount(() => {
   </WorkspaceFrame>
 </template>
 <style scoped>
+.interrupt-scrim :deep(.dialog) {
+  width: min(100%, 380px);
+}
+.interrupt-description p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.interrupt-actions {
+  justify-content: flex-end;
+}
+.interrupt-actions button {
+  min-height: 44px;
+}
+.interrupt-confirm {
+  background: var(--danger-solid);
+  color: var(--on-danger);
+}
 .reader-row {
   display: flex;
   flex-direction: column;
