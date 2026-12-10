@@ -221,6 +221,13 @@ def build_candidate(build, mirror, commit, previous_dist, previous_commit):
     source = build / "source"
     run("git", "clone", "--shared", "--no-checkout", str(mirror), str(source))
     run("git", "-C", str(source), "checkout", "--detach", commit)
+    run(
+        sys.executable,
+        str(source / "scripts/build-portable-sqlite.py"),
+        str(build / "sqlite"),
+        "--source-cache",
+        str(build.parent / "build-cache"),
+    )
     frontend = source / "frontend"
     run("npm", "--prefix", str(frontend), "ci", "--prefer-offline", "--no-audit", "--no-fund")
     for task in (
@@ -263,7 +270,6 @@ def build_candidate(build, mirror, commit, previous_dist, previous_commit):
     env = os.environ | {"PYTHONPATH": str(source / "backend")}
     run(py, "-B", "-m", "unittest", "discover", "-s", "tests", "-q", cwd=source, env=env)
     run(py, "-B", str(source / "scripts/check-api-compat.py"), cwd=source, env=env)
-    run(py, str(source / "scripts/build-portable-sqlite.py"), str(build / "sqlite"))
     output = build / "native"
     run(
         py,
