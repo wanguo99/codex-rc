@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **Linux 单文件主发行候选（2026-12-10）**。`df54081d9015` 引入独立 Linux 出包工作流、公开配置与 systemd 用户服务模板及双层校验。Debian 13 x86_64 本地实际打包 `codex-rc-linux-amd64.tar.gz`（41,463,510 字节），从声明起点 `ab8f5199dc56` 升级/回退和解包后 `-c` 启动、`--check`、HTTPS/WSS、首次改密、重启均通过；Chromium 旧标签页升级通过，300 项后端收录（291 通过、9 跳过）、Ruff 和 API 契约通过。Ubuntu 22.04/24.04 新工作流仍待实际运行，保留先前 P5 的历史验收，不创建正式发布或迁移 7002。 [安装与发行指南](getting-started.md#单文件候选) · [独立构建](../.github/workflows/linux-release.yml)
+
 - **发送反馈提速（2026-12-09）**。7002 的静态前端已更新到 `f1ea375`，后端版本为 `683730d`。前端并行复核会话状态、操作记录和连接列表，并在点击后显示「发送中」。三浏览器在每次请求增加 120 ms 的隔离场景中，中位气泡回显约 160 ms，发送前仍核对三项结果。[性能验证](auth-p0-a3-write-path.md#发送反馈回归2026-12-09) · [部署交接](usr-local-deployment-handoff.md#81-发送反馈提速上线2026-12-09)
 - **仓库管理（2026-12-09）**。本地主线跟踪 GitHub `origin/main`，日常维护发布沿用统一发布入口。[统一发布入口](shared-release.md)
 - **当前开发重心（2026-12-09）**。主线纳入跨平台候选 `45701f9`。后续开发和日常发布优先 Linux Central 与 7002。Windows 11 实机安装和 GUI、Windows 宿主接入授权远端、原生 CLI 恢复会话及 Windows 目标 SFTP 写入暂缓。Windows 同机 SSH 与 SCM 托管保留设计，仍待实现及实机验收。[跨平台交接](os-platform-abstraction-plan.md#79-主线集成与-linux-开发接手点) · [桌面控制台指南](windows-desktop.md)

@@ -16,6 +16,8 @@
 
 独立的 [Linux release candidate](../.github/workflows/linux-release.yml) 手动出包流程以 Ubuntu 22.04 x64 构建并在 Ubuntu 24.04 复验，使用声明的前序构建做升级和回退。归档必须通过内外校验、从 tar.gz 解包后执行、`-c` 启动、`--check`、HTTPS/WSS、首次改密与重启。只有成功运行的候选才可供用户下载；不把历史跨平台成功当成当前提交的验收，不自动创建稳定发布或切换现有源码部署。安装见[指南](getting-started.md#单文件候选)。
 
+2026-12-10 本地候选 `df54081d9015` 在 Debian 13 x86_64（glibc 2.41）生成 41,463,510 字节归档，包内 SQLite 3.54.1；内外 SHA-256、成员权限、真实 ELF、交互首启及重启、配置指定与校验、HTTPS/WSS、声明前序升级回退及 Chromium 旧标签页通过。归档 SHA-256 为 `e69adf386cee570ccb77dedaaaa94467abdacce96788a7dc480e6fb929443c20`。本地包不宣称 Ubuntu 22.04 兼容；新 Linux 工作流的两平台实际验收以成功运行记录为准。
+
 ## 复现命令
 
 ```bash
