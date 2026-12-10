@@ -888,3 +888,5 @@ Chromium、Firefox 和 WebKit 专项验证了三张卡片切换、草稿保留�
 ### 界面设置移除主题预览（2026-12-10）
 
 「主题与布局」直接排列主题下拉框和桌面聊天区页边距滑块，删除两张主题预览及其专用样式。Chromium、Firefox 和 WebKit 的主题回归验证了三种模式、保存及浏览器配色同步。
+
+7002 已更新到 Linux 单文件 `f87be2c37f75`，四个 HTTPS Origin 核验通过。[部署记录](usr-local-deployment-handoff.md#95-移除主题设置预览2026-12-10)
