@@ -1,0 +1,14 @@
+[Unit]
+Description=Codex RC Central (portable Linux)
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/codex-rc -c %h/.config/codex-rc/central/central.toml
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

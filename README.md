@@ -8,7 +8,7 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 > **项目状态：开发候选版 1.0.0-rc.5。** 基础共享后台接入及部分真实设备场景已验证；不代表稳定发布或生产级安全认证。详细边界见[发布验收清单](docs/release-checklist.md)。
 
-当前开发和维护部署优先支持 Linux。Linux x64 单文件及 Windows x64 桌面控制台保留候选代码和验收记录，Windows 后续开发与实机验收暂缓。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [桌面控制台指南](docs/windows-desktop.md)
+当前开发和维护部署优先支持 Linux。Linux x64 单文件为主要发行候选，源码部署保留用于开发和现有维护环境；Windows 后续开发与实机验收暂缓。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [桌面控制台指南](docs/windows-desktop.md)
 
 [快速开始](#快速开始) · [部署方式](#部署方式) · [文档](docs/index.md) · [问题反馈](https://github.com/wanguo99/codex-rc/issues)
 
@@ -37,7 +37,7 @@ Codex RC 采用唯一 Central 架构。在 Linux 运行 RC 服务，通过 Web �
 
 默认 HTTPS 地址为 https://127.0.0.1:6202。独立 Local、combined 以及 Central 本机 Unix Socket 直连均已退役；旧版本可从 Git 历史追溯，不提供旧模式运行入口。
 
-跨平台单文件候选将前端和 RC 运行时打入 Linux x64 与 Windows x64 可执行文件。候选下载、首次启动和验收范围见[单文件候选说明](docs/getting-started.md#单文件候选)。
+Linux x64 发行候选将前端、Python 运行时和依赖打入单一可执行文件 `codex-rc`，随公开配置模板、systemd 用户服务模板和校验清单提供 `codex-rc-linux-amd64.tar.gz`。通过独立 Linux 候选构建交付，不依赖 Windows 打包成功。详见[单文件候选说明](docs/getting-started.md#单文件候选)。
 
 ## 工作原理
 
@@ -58,46 +58,32 @@ flowchart LR
 
 ### 环境要求
 
-- RC 服务端：Linux、Python 3.11+、Node.js 20.19+ / 22.12+（构建前端用）、Git、OpenSSL。CI 使用 Python 3.13 与 Node.js 22。
+- RC 服务端：Linux x86_64。单文件候选无需另装 Python、Node.js 或 npm；源码开发需要 Python 3.11+、Node.js 20.19+ / 22.12+、Git、OpenSSL。Linux 独立候选工作流使用 Ubuntu 22.04 构建并在 Ubuntu 24.04 复验。
 - 目标设备：兼容的 Codex CLI 和已运行的共享 App Server；Central 远程设备还需可达的 SSH 服务。
 - 基础联调以已有 0.173.0 协议验证为基线；不保证所有 Codex 版本和实验性接口兼容。
 
-### 1. 获取源码并构建
+### 1. 下载并启动
+
+从 [Linux release candidate 工作流](https://github.com/wanguo99/codex-rc/actions/workflows/linux-release.yml) 的成功构建下载 `codex-rc-linux-amd64` 产物（Actions 下载为 ZIP，内部有 tar.gz 和外层校验清单）。目前为开发候选，不是稳定版 GitHub Release。
+
+解压 Actions 下载的 ZIP 后，在包含 tar.gz 和校验清单的目录执行：
 
 ```bash
-git clone https://github.com/wanguo99/codex-rc.git
-cd codex-rc
-
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.lock
-npm --prefix frontend ci
-npm --prefix frontend run build
+sha256sum -c SHA256SUMS
+mkdir codex-rc-linux
+tar -xzf codex-rc-linux-amd64.tar.gz -C codex-rc-linux
+cd codex-rc-linux
+sha256sum -c SHA256SUMS
+cp codex-rc.toml.example codex-rc.toml
+chmod 600 codex-rc.toml
+./codex-rc -c codex-rc.toml
 ```
 
-### 2. 初始化 Central
+首次启动须在普通用户的交互终端完成。程序生成私有状态、一次性管理员密码及本机 TLS 证书。在同一主机访问 `https://127.0.0.1:6202`，核对并信任证书后以 `admin` 登录并改密。配置文件可按需调整，状态目录默认为 `~/.config/codex-rc/central`，不随程序替换。
 
-首次安装可按以下步骤启动本机开发验证服务（使用当前非 root 用户；已有部署不要重新初始化）：
+### 2. 部署及升级
 
-```bash
-umask 077
-export CODEX_RC_CENTRAL_DIR="$HOME/.config/codex-rc/central"
-scripts/codex-rc init-central
-scripts/codex-rc init-vault
-.venv/bin/python scripts/init-dev-config.py --config-dir "$CODEX_RC_CENTRAL_DIR"
-
-cp -n examples/central.toml "$CODEX_RC_CENTRAL_DIR/central.toml"
-```
-
-编辑该 TOML，按需填写选项（mode 可省略）。然后校验并启动：
-
-```bash
-scripts/codex-rc -c "$CODEX_RC_CENTRAL_DIR/central.toml" --check
-scripts/codex-rc -c "$CODEX_RC_CENTRAL_DIR/central.toml"
-```
-
-从同一主机访问 `https://127.0.0.1:6202`。使用初始化时设置的账号与密码，首次登录须修改密码。开发证书必须独立核验并显式信任，不要跳过 TLS 校验。
-
-如使用可信局域网、公网 HTTPS、systemd 或现有服务升级，请按[快速开始与部署指南](docs/getting-started.md)执行。配置模板：[Central](examples/central.toml)。
+[单文件安装、systemd 用户服务和升级指南](docs/getting-started.md#单文件候选)提供可直接使用的模板和步骤。已有部署必须核对配置和私有备份，不能直接覆盖现有服务；源码开发步骤见[源码构建](docs/getting-started.md#1-构建)。
 
 ### 3. 准备 Codex 设备并连接
 

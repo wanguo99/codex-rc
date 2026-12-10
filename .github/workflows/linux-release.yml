@@ -1,0 +1,97 @@
+name: Linux release candidate
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PORTABLE_BASELINE: ab8f5199dc569416859c0397648ea60f1d6fe4ff
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PORTABLE_BASELINE }}
+          path: previous
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - run: npm --prefix previous/frontend ci
+      - run: npm --prefix previous/frontend run build
+      - run: npm --prefix frontend ci
+      - run: npm --prefix frontend run build
+        env:
+          VITE_CODEX_RC_BUILD: ${{ github.sha }}
+      - run: node frontend/scripts/prepare-portable-release.mjs previous/frontend/dist frontend/dist "$PORTABLE_BASELINE" "$GITHUB_SHA"
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: node frontend/tests/portable-upgrade.mjs previous/frontend/dist frontend/dist
+      - run: python -m pip install -r requirements.lock -r requirements-package-probe.txt
+      - run: |
+          python scripts/build-portable-sqlite.py "$RUNNER_TEMP/portable-sqlite"
+          sqlite="$RUNNER_TEMP/portable-sqlite/libsqlite3.so.0"
+          python scripts/build-platform-probe.py baseline-bin --source previous --central --sqlite-library "$sqlite"
+          python scripts/build-platform-probe.py release-bin --candidate --sqlite-library "$sqlite"
+      - env:
+          PYTHONPATH: backend
+        run: |
+          python -B scripts/portable-bundle-smoke.py baseline-bin/codex-rc --replacement release-bin/codex-rc-linux-amd64 --manifest frontend/dist/portable-release.json
+          python -B scripts/portable-bundle-smoke.py release-bin/codex-rc-linux-amd64 --config-template examples/central.toml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-native-build
+          path: |
+            baseline-bin/codex-rc
+            release-bin/codex-rc-linux-amd64
+            release-bin/evidence.json
+            frontend/dist/portable-release.json
+          if-no-files-found: error
+
+  archive:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-native-build
+          path: candidate
+      - run: python -m pip install -r requirements.lock
+      - run: chmod +x candidate/baseline-bin/codex-rc candidate/release-bin/codex-rc-linux-amd64
+      - env:
+          PYTHONPATH: backend
+        run: python -B scripts/portable-bundle-smoke.py candidate/baseline-bin/codex-rc --replacement candidate/release-bin/codex-rc-linux-amd64 --manifest candidate/frontend/dist/portable-release.json
+      - run: |
+          python -B scripts/assemble-linux-release.py candidate/release-bin dist
+          (cd dist && sha256sum -c SHA256SUMS)
+          mkdir unpacked
+          tar -xzf dist/codex-rc-linux-amd64.tar.gz -C unpacked
+          (cd unpacked && sha256sum -c SHA256SUMS)
+          test -x unpacked/codex-rc
+      - env:
+          PYTHONPATH: backend
+        run: python -B scripts/portable-bundle-smoke.py unpacked/codex-rc --config-template unpacked/codex-rc.toml.example
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codex-rc-linux-amd64
+          path: dist
+          if-no-files-found: error

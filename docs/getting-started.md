@@ -6,12 +6,64 @@
 
 ## 单文件候选
 
-从[单文件验收记录](os-platform-abstraction-plan.md#77-p5-单文件候选与旧标签页)进入通过的 Actions 构建，下载 `codex-rc-portable-candidate`。其中包含 `codex-rc-linux-amd64`、`codex-rc-windows-amd64.exe`、`SHA256SUMS` 和构建记录。文件内部包含 Web 前端和 RC 运行时。目标设备仍需自己的 Codex 共享后台和 SSH。
+### Linux x86_64（推荐）
 
-- Linux 使用 `sha256sum -c SHA256SUMS` 校验解压后的两个文件。给 Linux 文件添加执行权限后，以普通账号运行 `./codex-rc-linux-amd64`。
-- Windows 在 PowerShell 用 `Get-FileHash .\codex-rc-windows-amd64.exe -Algorithm SHA256` 核对 `SHA256SUMS`，再以普通账号运行或双击该文件。
+从 [Linux release candidate](https://github.com/wanguo99/codex-rc/actions/workflows/linux-release.yml) 成功运行的构建中下载 `codex-rc-linux-amd64`。工作流可手动运行，独立于 Windows 构建；完成 Ubuntu 22.04 原生打包、升级回退、Ubuntu 24.04 再验、配置启动和归档校验后上传候选。当前工作流声明的升级起点为 `ab8f5199dc56`；此前 P5 验收不等于本次新构建验收。只有通过的对应提交才有验收结论，不自动发布稳定版本。
 
-首次启动在本地控制台显示一次性管理员密码和证书指纹。核对并信任证书后，访问 `https://127.0.0.1:6202` 登录并改密。默认状态目录为 Linux 的 `~/.config/codex-rc/central` 或 Windows 的 `%LOCALAPPDATA%\codex-rc\central`。移植或升级前先验收私有备份并核对本轮候选声明的起始版本。可用 `--package-info` 核对候选源码提交、前端摘要及前序版本。
+Actions ZIP 解压后包含 `codex-rc-linux-amd64.tar.gz` 和外层 `SHA256SUMS`。先校验外层，再在新目录内解包并校验内部文件：
+
+```bash
+sha256sum -c SHA256SUMS
+mkdir codex-rc-linux
+tar -xzf codex-rc-linux-amd64.tar.gz -C codex-rc-linux
+cd codex-rc-linux
+sha256sum -c SHA256SUMS
+./codex-rc --package-info
+```
+
+| 归档文件 | 用途 |
+| --- | --- |
+| `codex-rc` | 单个 ELF 可执行文件，包含 Python、后端、前端和固定 SQLite 运行库；无需另装 Python 或 Node.js |
+| `codex-rc.toml.example` | 注释完整的配置模板 |
+| `codex-rc.service` | systemd 用户服务模板 |
+| `SHA256SUMS` | 内部所有交付文件的校验值 |
+| `evidence.json` | 构建平台、源码提交、前端及程序摘要、运行库和包大小 |
+
+普通用户在交互终端首次启动（不需要 sudo）：
+
+```bash
+cp codex-rc.toml.example codex-rc.toml
+chmod 600 codex-rc.toml
+./codex-rc -c codex-rc.toml
+```
+
+初始状态生成在 `~/.config/codex-rc/central`，默认仅监听回环 HTTPS 6202。控制台一次显示初始管理员密码和证书指纹；核对证书后访问 `https://127.0.0.1:6202`，首次登录强制改密。需要指定其他状态目录时编辑 `config_dir`，使用可信 LAN/公网证书时按配置参考填写。可执行文件运行时会向可执行且可写的临时目录解包依赖，不应把解包目录当作持久数据目录。目标设备仍需要兼容 Codex CLI 与 SSH 服务。
+
+#### systemd 用户服务
+
+新安装先在交互终端完成首次初始化与登录改密，随后 Ctrl+C 退出。以下命令适用于默认状态目录，已有文件不应直接覆盖；非默认安装位置须同时调整单元中的 `ExecStart`。
+
+```bash
+install -d -m 700 ~/.config/codex-rc/central
+install -d ~/.local/bin ~/.config/systemd/user
+install -m 755 codex-rc ~/.local/bin/codex-rc
+install -m 600 codex-rc.toml ~/.config/codex-rc/central/central.toml
+install -m 644 codex-rc.service ~/.config/systemd/user/codex-rc.service
+~/.local/bin/codex-rc -c ~/.config/codex-rc/central/central.toml --check
+systemctl --user daemon-reload
+systemctl --user enable --now codex-rc.service
+systemctl --user status codex-rc.service
+```
+
+若要在 Linux 用户未登录时也启动，可由有权管理员配置该用户的 systemd linger。首次运行不可直接交给 systemd（初始密码必须在交互终端显示）。若配置中的相对路径随文件搬移而变化，先改为准确的路径再校验。
+
+#### 单文件升级与回退
+
+保留状态目录和真实 TOML；先验证私有备份，确保没有 RC 在途写入，核对新版 `--package-info` 中声明的旧版本。保留上一可执行文件，在独立位置验证新文件和相同配置的 `--check`；在安排好的维护窗口只停止 RC 用户服务，替换程序并启动，验证 HTTPS 就绪、登录、WSS 及旧标签页。失败时按[运维手册](central-m7-operations.md)回退程序和适用的数据库检查点，不能盲目对新库启动旧程序。操作不停止 SSH 或目标 Codex 后台。当前维护部署的源码发布目录不自动迁移至单文件方式。
+
+### Windows 候选（历史跨平台）
+
+此前通过的 [P5 跨平台候选](os-platform-abstraction-plan.md#77-p5-单文件候选与旧标签页) 保留 `codex-rc-portable-candidate`，其中包含 Linux 与 Windows 原生可执行文件。Windows 使用 `Get-FileHash .\codex-rc-windows-amd64.exe -Algorithm SHA256` 校验后运行，默认状态目录为 `%LOCALAPPDATA%\codex-rc\central`。Linux 新候选无需等待 Windows；Windows 11 真机验收仍需另行完成。
 
 ## 1. 构建
 

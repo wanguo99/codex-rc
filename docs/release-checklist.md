@@ -12,6 +12,10 @@
 
 代码及模拟验证的实测记录见 [Central-only 开发计划](maintenance-refactor-plan.md)。
 
+## Linux 单文件发行候选
+
+独立的 [Linux release candidate](../.github/workflows/linux-release.yml) 手动出包流程以 Ubuntu 22.04 x64 构建并在 Ubuntu 24.04 复验，使用声明的前序构建做升级和回退。归档必须通过内外校验、从 tar.gz 解包后执行、`-c` 启动、`--check`、HTTPS/WSS、首次改密与重启。只有成功运行的候选才可供用户下载；不把历史跨平台成功当成当前提交的验收，不自动创建稳定发布或切换现有源码部署。安装见[指南](getting-started.md#单文件候选)。
+
 ## 复现命令
 
 ```bash

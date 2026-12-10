@@ -211,7 +211,7 @@ def verify_retained_assets(client, manifest):
     return manifest["currentIndexSha256"]
 
 
-def verify(executable, root, read, keyboard, display, replacement=None, manifest=None):
+def verify(executable, root, read, keyboard, display, replacement=None, manifest=None, config_template=None):
     with closing(socket.socket()) as port_reservation:
         port_reservation.bind(("127.0.0.1", 0))
         port = port_reservation.getsockname()[1]
@@ -229,7 +229,18 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
     )
     # The package must boot without a system Python, Node.js or shell helpers.
     env["PATH"] = str(Path(env["SYSTEMROOT"]) / "System32") if sys.platform == "win32" else str(root)
-    command = [executable]
+    startup_args = []
+    if config_template is not None:
+        profile = root / "central.toml"
+        profile.write_text(
+            config_template + f"\nport = {port}\nconfig_dir = {json.dumps(str(state), ensure_ascii=False)}\n",
+            encoding="utf-8",
+        )
+        profile.chmod(0o600)
+        env.pop("CODEX_RC_CENTRAL_DIR")
+        env.pop("CODEX_RC_PORT")
+        startup_args = ["-c", profile]
+    command = [executable, *startup_args]
     assert not state.exists()
     proc = subprocess.Popen(
         command,
@@ -277,12 +288,21 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
     finally:
         stop_bundle(proc)
 
+    if startup_args:
+        subprocess.run(
+            [executable, *startup_args, "--check"],
+            cwd=root,
+            env=env,
+            check=True,
+            capture_output=True,
+            timeout=70,
+        )
     checks = [(replacement, manifest), (executable, None)] if replacement else [(executable, None)]
     for number, (program, assets) in enumerate(checks):
         diagnostic = root / f"fixture-restart-{number}.log"
         with diagnostic.open("wb") as log:
             proc = subprocess.Popen(
-                [program],
+                [program, *startup_args],
                 cwd=root,
                 env=env,
                 stdin=subprocess.DEVNULL,
@@ -322,6 +342,9 @@ def main():
     parser.add_argument("executable", type=Path)
     parser.add_argument("--replacement", type=Path)
     parser.add_argument("--manifest", type=Path)
+    parser.add_argument(
+        "--config-template", type=Path, help="Exercise -c and --check with the public template."
+    )
     args = parser.parse_args()
     host.require_unprivileged()
     if bool(args.replacement) != bool(args.manifest):
@@ -341,6 +364,9 @@ def main():
                 *console,
                 replacement=replacement,
                 manifest=json.loads(args.manifest.read_text(encoding="utf-8")) if args.manifest else None,
+                config_template=args.config_template.read_text(encoding="utf-8")
+                if args.config_template
+                else None,
             )
         if replacement:
             fresh = root / "fresh-candidate"
