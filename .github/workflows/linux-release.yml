@@ -1,6 +1,8 @@
-name: Linux release candidate
+name: Linux release
 on:
   workflow_dispatch:
+  push:
+    tags: ["v*"]
 
 permissions:
   contents: read
@@ -18,6 +20,18 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - if: github.ref_type == 'tag'
+        name: Validate the release version
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          python3 - <<'PY'
+          import os, json, re
+          from pathlib import Path
+          tag = os.environ["GITHUB_REF_NAME"]
+          version = re.search(r'__version__ = "([^"]+)"', Path("backend/codex_rc/__init__.py").read_text())[1]
+          assert tag == "v" + version == "v" + json.loads(Path("frontend/package.json").read_text())["version"]
+          assert (Path("docs/releases") / (tag + ".md")).is_file()
+          PY
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.PORTABLE_BASELINE }}
@@ -42,6 +56,9 @@ jobs:
         working-directory: frontend
       - run: node frontend/tests/portable-upgrade.mjs previous/frontend/dist frontend/dist
       - run: python -m pip install -r requirements.lock -r requirements-package-probe.txt
+      - env:
+          PYTHONPATH: backend
+        run: python -B -m unittest discover -s tests -q
       - run: |
           python scripts/build-portable-sqlite.py "$RUNNER_TEMP/portable-sqlite"
           sqlite="$RUNNER_TEMP/portable-sqlite/libsqlite3.so.0"
@@ -95,3 +112,34 @@ jobs:
           name: codex-rc-linux-amd64
           path: dist
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: archive
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: codex-rc-linux-amd64
+          path: dist
+      - name: Verify tagged archive and publish Linux release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS)
+          python3 - <<'PY'
+          import json, os, tarfile
+          from pathlib import Path
+          with tarfile.open("dist/codex-rc-linux-amd64.tar.gz") as tar:
+              evidence = json.load(tar.extractfile("evidence.json"))
+          assert evidence["commit"] == os.environ["GITHUB_SHA"]
+          assert not evidence["trackedSourceModified"]
+          assert evidence["buildPlatform"]["system"] == "Linux"
+          assert evidence["buildPlatform"]["machine"] == "x86_64"
+          assert set(p.name for p in Path("dist").iterdir()) == {"codex-rc-linux-amd64.tar.gz", "SHA256SUMS"}
+          PY
+          gh release create "$GITHUB_REF_NAME" dist/codex-rc-linux-amd64.tar.gz dist/SHA256SUMS \
+            --verify-tag --title "Codex RC ${GITHUB_REF_NAME}" --notes-file "docs/releases/${GITHUB_REF_NAME}.md" --latest

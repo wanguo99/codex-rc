@@ -1,6 +1,6 @@
 # Central-only 候选发布验收清单
 
-当前开发版不宣称正式稳定发布。本清单取代旧双模式候选的复现命令；过去版本的证据在 [Git 历史](https://github.com/wanguo99/codex-rc/blob/3de0629/docs/release-checklist.md) 中保留。
+0.0.1 为初始开发发行，尚不宣称正式稳定发布。本清单取代旧双模式候选的复现命令；过去版本的证据在 [Git 历史](https://github.com/wanguo99/codex-rc/blob/3de0629/docs/release-checklist.md) 中保留。
 
 ## 代码及功能验收
 

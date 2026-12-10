@@ -6,7 +6,7 @@
 
 Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex，同时通过电脑、平板或手机浏览器查看和管理自己的会话。它接入 Codex 原生共享 App Server，不替代 Codex，不需要在每台目标设备安装额外的 RC 客户端。
 
-> **项目状态：开发候选版 1.0.0-rc.5。** 基础共享后台接入及部分真实设备场景已验证；不代表稳定发布或生产级安全认证。详细边界见[发布验收清单](docs/release-checklist.md)。
+> **项目状态：0.0.1 初始开发发行版。** 基础共享后台接入及部分真实设备场景已验证；不代表稳定发布或生产级安全认证。详细边界见[发布验收清单](docs/release-checklist.md)。
 
 当前开发和维护部署优先支持 Linux。Linux x64 单文件为主要发行候选，源码仅用于开发和构建，服务部署统一使用可执行文件；Windows 服务端构建已停用，保留 Windows SSH 目标接入。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [桌面控制台指南](docs/windows-desktop.md)
 
@@ -64,9 +64,9 @@ flowchart LR
 
 ### 1. 下载并启动
 
-从 [Linux release candidate 工作流](https://github.com/wanguo99/codex-rc/actions/workflows/linux-release.yml) 的成功构建下载 `codex-rc-linux-amd64` 产物（Actions 下载为 ZIP，内部有 tar.gz 和外层校验清单）。目前为开发候选，不是稳定版 GitHub Release。
+从 [GitHub Releases](https://github.com/wanguo99/codex-rc/releases) 下载 `codex-rc-linux-amd64.tar.gz` 和 `SHA256SUMS`。新版本由 [Linux release 工作流](https://github.com/wanguo99/codex-rc/actions/workflows/linux-release.yml) 验证后发布；手动构建仍仅产生 Actions 候选。0.0.1 是初始开发发行，不是生产级安全认证或稳定性承诺。
 
-解压 Actions 下载的 ZIP 后，在包含 tar.gz 和校验清单的目录执行：
+在包含 tar.gz 和校验清单的下载目录执行：
 
 ```bash
 sha256sum -c SHA256SUMS

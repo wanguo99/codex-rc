@@ -8,9 +8,9 @@
 
 ### Linux x86_64（推荐）
 
-从 [Linux release candidate](https://github.com/wanguo99/codex-rc/actions/workflows/linux-release.yml) 成功运行的构建中下载 `codex-rc-linux-amd64`。工作流可手动运行，独立于 Windows 构建；完成 Ubuntu 22.04 原生打包、升级回退、Ubuntu 24.04 再验、配置启动和归档校验后上传候选。当前工作流声明的升级起点为 `ab8f5199dc56`；此前 P5 验收不等于本次新构建验收。只有通过的对应提交才有验收结论，不自动发布稳定版本。
+从 [GitHub Releases](https://github.com/wanguo99/codex-rc/releases) 下载 Linux 发行包与外层 `SHA256SUMS`。开发候选可从 [Linux release](https://github.com/wanguo99/codex-rc/actions/workflows/linux-release.yml) 成功运行的构建中下载 `codex-rc-linux-amd64`。工作流可手动运行，独立于 Windows 构建；完成 Ubuntu 22.04 原生打包、升级回退、Ubuntu 24.04 再验、配置启动和归档校验后上传候选。当前工作流声明的升级起点为 `ab8f5199dc56`；此前 P5 验收不等于本次新构建验收。只有通过的对应提交才有验收结论，带版本的 Git 标签经同一工作流通过两平台验收后发布 GitHub Release；手动工作流仅产生候选。
 
-Actions ZIP 解压后包含 `codex-rc-linux-amd64.tar.gz` 和外层 `SHA256SUMS`。先校验外层，再在新目录内解包并校验内部文件：
+GitHub Release 直接提供（Actions 候选 ZIP 解压后包含） `codex-rc-linux-amd64.tar.gz` 和外层 `SHA256SUMS`。先校验外层，再在新目录内解包并校验内部文件：
 
 ```bash
 sha256sum -c SHA256SUMS
