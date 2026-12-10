@@ -9,7 +9,6 @@ from codex_rc.attachments import image_inputs
 from codex_rc.sessions import SessionManager, Conflict
 from codex_rc.rpc import RpcError
 from codex_rc.workspaces import Workspaces
-from codex_rc.cli import switch, unit_text
 
 
 class ImageTests(unittest.TestCase):
@@ -120,26 +119,13 @@ class WorkspaceTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ReleaseTests(unittest.TestCase):
-    def test_atomic_release_pointer_and_unit_scope(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            a = root / "releases/a"
-            b = root / "releases/b"
-            a.mkdir(parents=True)
-            b.mkdir()
-            (a / ".ready").write_text("a")
-            (b / ".ready").write_text("b")
-            self.assertIsNone(switch(root, a))
-            self.assertEqual((root / "current").resolve(), a)
-            self.assertEqual(switch(root, b), a)
-            self.assertEqual((root / "previous").resolve(), a)
-            switch(root, a)
-            self.assertEqual((root / "current").resolve(), a)
-            unit = unit_text(root)
-            self.assertIn(f"WorkingDirectory={root}/current\n", unit)
-            self.assertIn("-m codex_rc", unit)
-            self.assertNotIn("frpc", unit)
-            self.assertNotIn("app-server", unit)
+    def test_binary_unit_scope(self):
+        root = Path(__file__).resolve().parents[1]
+        unit = (root / "examples/linux/codex-rc.service").read_text()
+        self.assertIn("ExecStart=%h/.local/bin/codex-rc -c", unit)
+        self.assertNotIn("-m codex_rc", unit)
+        self.assertNotIn("frpc", unit)
+        self.assertNotIn("app-server", unit)
 
 
 class CacheBudgetTests(unittest.TestCase):

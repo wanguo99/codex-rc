@@ -16,20 +16,14 @@
 
 ## 2. Central 安装
 
-```sh
-scripts/codex-rc install --mode central --dry-run
-scripts/codex-rc install --mode central --build-only
-scripts/codex-rc doctor --mode central
-```
-
-默认端口 6202，用户服务 codex-rc-central.service，发布目录为 XDG_DATA_HOME 下的 codex-rc-central。可选环境配置为 ~/.config/codex-rc/central/service.env；健康接口 /api/v2/health/ready。mode 可省略。安装从已提交的 Git 源码构建，不修改 Codex Daemon、sshd 或 FRPC。构建验证不注册服务；已有自定义部署按其已核实配置进行更新。禁止两个实例争用同一端口或数据库。
+Linux 部署统一使用单文件 `codex-rc`。使用[安装指南](getting-started.md#单文件候选)完成首次启动和 systemd 用户服务，默认端口 6202。源码构建交付相同的可执行文件；已退役旧 `install/update/rollback` 源码部署命令。维护部署使用[统一发布入口](shared-release.md)，只在验证通过后清理旧程序。不修改 Codex Daemon、sshd 或 FRPC，也不并行启动争用端口或数据库的实例。
 
 ## 3. 私有备份与恢复
 
 ```sh
-scripts/codex-rc backup --mode central
-scripts/codex-rc verify-backup --mode central --backup-dir <私有快照目录>
-scripts/codex-rc stage-restore --mode central --backup-dir <私有快照目录> --dry-run
+codex-rc backup --mode central
+codex-rc verify-backup --mode central --backup-dir <私有快照目录>
+codex-rc stage-restore --mode central --backup-dir <私有快照目录> --dry-run
 ```
 
 备份在 central 私有目录下建立 0700 的 backups，在线 SQLite backup API 生成一致性快照，限时完成。快照内只有 0600 的数据库、manifest 与 AES-GCM 加密的 key-envelope；恢复密钥 backup-key（首次显式备份生成）单独保留于私有配置根目录，**不放入快照包**。请将恢复密钥另行保存在可信离线密钥保管处；没有它就不能恢复快照。不得上传到仓库、网盘公开链接或日志。数据库本身包含密码哈希、加密后的凭证及环境元数据，同样属私密数据。

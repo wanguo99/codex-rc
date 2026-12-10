@@ -1,4 +1,4 @@
-"""Synthetic release control verification; never touches the real service."""
+"""Synthetic publication and recovery verification; never touches the real service."""
 
 import importlib.util
 import sqlite3
@@ -21,24 +21,33 @@ class PublishingTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        self.active = self.root / "releases/active"
-        self.candidate = self.root / "static-releases/candidate"
-        for release, value in ((self.active, b"old"), (self.candidate, b"new")):
-            (release / "frontend/dist").mkdir(parents=True)
-            (release / "docs").mkdir()
-            for name in ("api-v2.json", "events-v2.json"):
-                (release / "docs" / name).write_text("{}")
-            (release / "frontend/dist/index.html").write_bytes(value)
-            (release / ".build-assets").write_bytes(value)
-            (release / "frontend/.static-asset-retention.json").write_bytes(value)
-            (release / "frontend/.frontend-release").write_bytes(value)
-        (self.active / ".ready").write_text("a" * 40)
-        (self.root / "current").symlink_to(self.active)
+        self.binary = self.root / "codex-rc"
+        self.binary.write_bytes(b"old executable")
+        self.candidate = self.root / "candidate"
+        self.candidate.write_bytes(b"new executable")
+        self.config = self.root / "config/central.toml"
+        self.config.parent.mkdir()
+        self.config.write_text("# synthetic")
+        self.digest = PUBLISH.file_hash(self.config)
         self.state = self.root / "state/central"
         self.state.mkdir(parents=True)
         with closing(sqlite3.connect(self.state / "central.sqlite3")) as db, db:
             db.execute("PRAGMA user_version=21")
             db.execute("CREATE TABLE central_operations(state TEXT)")
+        self.snapshot = self.state / "backups/central-fixture"
+        self.enterContext(
+            patch.object(PUBLISH, "package_info", return_value={"schemaVersion": 21, "commit": "a" * 40})
+        )
+        self.enterContext(patch.object(PUBLISH, "config_command"))
+        self.enterContext(patch.object(PUBLISH, "runtime_pid", return_value="1"))
+        self.enterContext(patch.object(PUBLISH, "prop", return_value="2"))
+        self.enterContext(patch.object(PUBLISH.time, "sleep"))
+        self.ctl = self.enterContext(patch.object(PUBLISH, "service"))
+        self.backup = self.enterContext(patch.object(PUBLISH, "backup", return_value=self.snapshot))
+        self.ready = self.enterContext(patch.object(PUBLISH, "wait_ready"))
+
+    def publish(self):
+        PUBLISH.publish_binary(self.root, self.candidate, "b" * 40, "2", self.digest, "1")
 
     def test_release_lock_blocks_concurrent_publisher(self):
         with PUBLISH.release_lock(self.root):
@@ -53,65 +62,101 @@ class PublishingTests(unittest.TestCase):
         with closing(sqlite3.connect(self.state / "central.sqlite3")) as db, db:
             db.execute("INSERT INTO central_operations VALUES ('awaiting_confirmation')")
         with self.assertRaisesRegex(RuntimeError, "In-flight"):
-            PUBLISH.state_check(self.state)
+            self.publish()
+        self.ctl.assert_not_called()
         self.assertEqual(PUBLISH.state_check(self.state, require_idle=False), 21)
 
-    def test_static_success_keeps_previous_directory_and_metadata(self):
-        with patch.object(PUBLISH, "runtime_pid", return_value="1"), patch.object(PUBLISH, "verify"):
-            PUBLISH.publish_static(self.root, self.active, self.candidate, "b" * 40, "2", b"config", "1")
-        self.assertEqual((self.active / "frontend/dist/index.html").read_bytes(), b"new")
-        self.assertEqual((self.active / "frontend/.frontend-release").read_bytes(), b"new")
-        self.assertEqual((self.candidate / "previous-dist/index.html").read_bytes(), b"old")
-
-    def test_static_probe_failure_restores_old_content_and_metadata(self):
-        with (
-            patch.object(PUBLISH, "runtime_pid", return_value="1"),
-            patch.object(PUBLISH, "verify", side_effect=[RuntimeError("probe"), None]),
-        ):
-            with self.assertRaisesRegex(RuntimeError, "probe"):
-                PUBLISH.publish_static(self.root, self.active, self.candidate, "b" * 40, "2", b"config", "1")
-        self.assertEqual((self.active / "frontend/dist/index.html").read_bytes(), b"old")
-        self.assertEqual((self.active / "frontend/.frontend-release").read_bytes(), b"old")
-        self.assertEqual((self.candidate / "frontend/dist/index.html").read_bytes(), b"new")
-
-    def test_backend_schema_change_refused_before_service_switch(self):
-        with (
-            patch.object(PUBLISH, "run", return_value="22") as run,
-            patch.object(PUBLISH, "switch") as switch,
-        ):
-            with self.assertRaisesRegex(RuntimeError, "Schema migration"):
-                PUBLISH.publish_backend(self.root, self.active, self.candidate, "b" * 40, "2", b"config", "1")
-        run.assert_called_once()
-        switch.assert_not_called()
-        self.assertEqual(PUBLISH.active_release(self.root), self.active)
-
-    def test_backend_probe_failure_rolls_back_pointer_without_changing_database(self):
-        candidate = self.root / "releases/candidate"
-        self.candidate.rename(candidate)
-        config = self.root / "config/central.toml"
-        config.parent.mkdir()
-        config.write_text("# fixture")
-        digest = PUBLISH.file_hash(config)
+    def test_success_cleans_old_only_after_health_and_keeps_data(self):
+        old = self.root / "codex-rc.old"
         database = self.state / "central.sqlite3"
         original = database.read_bytes()
 
-        def fake_run(*args, **kwargs):
-            if kwargs.get("capture"):
-                return "21" if "SCHEMA_VERSION" in " ".join(args) else "/fixture/backup\n21"
-            return None
+        def check(*args):
+            self.assertEqual(old.read_bytes(), b"old executable")
+            self.assertEqual(self.binary.read_bytes(), b"new executable")
+            self.assertTrue((self.root / "publish-transaction.json").is_file())
 
+        self.ready.side_effect = check
+        self.publish()
+        self.assertEqual(self.binary.read_bytes(), b"new executable")
+        self.assertEqual(database.read_bytes(), original)
+        PUBLISH.assert_no_transaction(self.root)
+        self.ctl.assert_any_call("stop")
+        self.ctl.assert_any_call("start")
+        self.backup.assert_called_once()
+
+    def test_failed_new_probe_restores_previous_and_removes_failed_candidate(self):
+        self.ready.side_effect = [RuntimeError("probe"), None]
+        with self.assertRaisesRegex(RuntimeError, "probe"):
+            self.publish()
+        self.assertEqual(self.binary.read_bytes(), b"old executable")
+        PUBLISH.assert_no_transaction(self.root)
+        self.assertEqual(self.ready.call_count, 2)
+
+    def test_failed_rollback_retains_transaction(self):
+        self.ready.side_effect = RuntimeError("probe")
+        with self.assertRaisesRegex(RuntimeError, "probe"):
+            self.publish()
+        self.assertEqual(self.binary.read_bytes(), b"old executable")
+        with self.assertRaisesRegex(RuntimeError, "Unresolved"):
+            PUBLISH.assert_no_transaction(self.root)
+
+    def test_unexpected_schema_prevents_automatic_rollback(self):
+        def changed(*args):
+            with closing(sqlite3.connect(self.state / "central.sqlite3")) as db, db:
+                db.execute("PRAGMA user_version=22")
+            raise RuntimeError("probe")
+
+        self.ready.side_effect = changed
+        with self.assertRaisesRegex(RuntimeError, "manual recovery"):
+            self.publish()
+        self.assertEqual(self.binary.read_bytes(), b"new executable")
+        self.assertEqual((self.root / "codex-rc.old").read_bytes(), b"old executable")
+
+    def test_schema_change_refused_before_switch(self):
+        PUBLISH.package_info.return_value = {"schemaVersion": 22, "commit": "a" * 40}
+        with self.assertRaisesRegex(RuntimeError, "Schema migration"):
+            self.publish()
+        self.ctl.assert_not_called()
+        PUBLISH.assert_no_transaction(self.root)
+
+    def test_backup_failure_keeps_old(self):
+        self.backup.side_effect = RuntimeError("backup failed")
+        with self.assertRaisesRegex(RuntimeError, "backup failed"):
+            self.publish()
+        self.assertEqual(self.binary.read_bytes(), b"old executable")
+        PUBLISH.assert_no_transaction(self.root)
+
+    def test_migration_preserves_unit_settings_and_rolls_back(self):
+        self.binary.unlink()
+        active = self.root / "releases/" / ("a" * 12)
+        active.mkdir(parents=True)
+        unit = self.root / "codex-rc.service"
+        old = self.root / "current"
+        unit.write_text(
+            f"WorkingDirectory={old}\nEnvironment=PYTHONPATH={old}/backend\nEnvironment=HOME=/fixture\nExecStart={old}/.venv/bin/python -m codex_rc --mode central --config {self.config}\nUMask=0077\n"
+        )
+        original = unit.read_bytes()
+        publisher = self.root / "publisher.py"
+        publisher.write_bytes(b"old publisher")
+        self.ready.side_effect = RuntimeError("probe")
         with (
-            patch.object(PUBLISH, "run", side_effect=fake_run),
-            patch.object(PUBLISH, "runtime_pid", return_value="1"),
-            patch.object(PUBLISH, "verify", side_effect=[RuntimeError("probe"), None]),
-            patch.object(PUBLISH.time, "sleep"),
+            patch.object(PUBLISH, "legacy_pid", return_value="1"),
+            patch.object(PUBLISH, "verify_legacy") as verify,
+            patch.object(PUBLISH, "run"),
         ):
             with self.assertRaisesRegex(RuntimeError, "probe"):
-                PUBLISH.publish_backend(self.root, self.active, candidate, "b" * 40, "2", digest, "1")
-        self.assertEqual(PUBLISH.active_release(self.root), self.active)
-        self.assertEqual(database.read_bytes(), original)
+                PUBLISH.migrate_switch(
+                    self.root, active, self.candidate, "b" * 40, "2", self.digest, "1", unit, publisher
+                )
+        self.assertEqual(unit.read_bytes(), original)
+        self.assertEqual(publisher.read_bytes(), b"old publisher")
+        self.assertFalse(self.binary.exists())
+        self.assertTrue(active.exists())
+        verify.assert_called_once()
+        PUBLISH.assert_no_transaction(self.root)
 
-    def test_release_kind_tracks_runtime_separately_from_docs(self):
+    def test_docs_only_remain_noop_front_and_backend_both_build_binary(self):
         mirror = self.root / "source"
         mirror.mkdir()
 
@@ -131,16 +176,11 @@ class PublishingTests(unittest.TestCase):
             return git("rev-parse", "HEAD")
 
         start = commit("backend/main.py", "first")
-        start = commit("frontend/index.html", "old")
-        (self.active / ".ready").write_text(start)
-        (self.active / "frontend/.frontend-release").write_text(start)
         docs = commit("README.md", "notes")
-        self.assertEqual(PUBLISH.release_kind(mirror, self.active, docs), "unchanged")
+        self.assertFalse(PUBLISH.changed(mirror, start, docs))
         front = commit("frontend/index.html", "new")
-        self.assertEqual(PUBLISH.release_kind(mirror, self.active, front), "static")
-        (self.active / "frontend/.frontend-release").write_text(front)
-        self.assertEqual(PUBLISH.release_kind(mirror, self.active, front), "unchanged")
+        self.assertTrue(PUBLISH.changed(mirror, docs, front))
         back = commit("backend/main.py", "second")
-        self.assertEqual(PUBLISH.release_kind(mirror, self.active, back), "backend")
+        self.assertTrue(PUBLISH.changed(mirror, front, back))
         with self.assertRaises(subprocess.CalledProcessError):
-            PUBLISH.release_kind(mirror, self.active, start)
+            PUBLISH.changed(mirror, back, start)

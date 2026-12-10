@@ -12,7 +12,7 @@ from io import StringIO
 
 from fastapi import HTTPException
 
-from codex_rc.cli import main, root_path, unit_name, unit_text
+from codex_rc.cli import main, unit_name
 from codex_rc.central.auth import CentralAuth
 from codex_rc.central.budget import ReadBudget
 from codex_rc.central.backup import backup_central, inspect_database, stage_restore, verify_backup
@@ -171,14 +171,9 @@ class PrivateBackupTests(unittest.TestCase):
 
 class DeploymentModeTests(unittest.TestCase):
     def test_independent_units_directories_and_modes(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"XDG_DATA_HOME": tmp}):
-            central = root_path()
-            self.assertEqual(root_path("central"), central)
-            self.assertEqual(unit_name(), "codex-rc-central.service")
-            with self.assertRaises(ValueError):
-                unit_name("local")
-            self.assertIn("--mode central", unit_text(central))
-            self.assertIn("/central/service.env", unit_text(central))
+        self.assertEqual(unit_name(), "codex-rc.service")
+        with self.assertRaises(ValueError):
+            unit_name("local")
         with patch.dict(os.environ, {"CODEX_RC_MODE": "local"}):
             self.assertEqual(main(["doctor", "--mode", "central"]), 1)
 

@@ -59,7 +59,7 @@ systemctl --user status codex-rc.service
 
 #### 单文件升级与回退
 
-保留状态目录和真实 TOML；先验证私有备份，确保没有 RC 在途写入，核对新版 `--package-info` 中声明的旧版本。保留上一可执行文件，在独立位置验证新文件和相同配置的 `--check`；在安排好的维护窗口只停止 RC 用户服务，替换程序并启动，验证 HTTPS 就绪、登录、WSS 及旧标签页。失败时按[运维手册](central-m7-operations.md)回退程序和适用的数据库检查点，不能盲目对新库启动旧程序。操作不停止 SSH 或目标 Codex 后台。当前维护部署的源码发布目录不自动迁移至单文件方式。
+保留状态目录和真实 TOML；先验证私有备份，确保没有 RC 在途写入，核对新版 `--package-info` 中声明的旧版本。保留上一可执行文件，在独立位置验证新文件和相同配置的 `--check`；在安排好的维护窗口只停止 RC 用户服务，替换程序并启动，验证 HTTPS 就绪、登录、WSS 及旧标签页。失败时按[运维手册](central-m7-operations.md)回退程序和适用的数据库检查点，不能盲目对新库启动旧程序。操作不停止 SSH 或目标 Codex 后台。现有维护部署使用统一发布入口完成源码构建与固定二进制切换；迁移需要明确授权，不自动转移其他部署。
 
 ### Windows 候选（历史跨平台）
 
@@ -240,14 +240,7 @@ codex resume --remote 'unix://' SESSION_ID
 
 例中的端口为 Central 默认值。真实部署应使用客户端认可的可信证书。通过 VPN 或经授权的 HTTPS FRP TCP 映射访问；FRP 自身传输加密不能替代浏览器端的 HTTPS。
 
-对于 systemd 用户服务，先完成私有配置，确认端口无冲突，使用已提交源码执行隔离构建或安装预览：
-
-```bash
-scripts/codex-rc install --mode central --dry-run
-scripts/codex-rc install --mode central --build-only
-```
-
-正式安装、启动、升级、备份、回退以及自定义启动配置见[运维手册](central-m7-operations.md)及[部署参考](deployment-reference.md)。按实际运行账号和配置执行；不要并行启动占用相同端口或状态库的实例。
+对于 systemd 用户服务，先完成私有配置、首次交互初始化与端口核对，使用[单文件安装模板](#单文件候选)。从源码部署也须经 Linux 候选构建生成可执行文件，不再提供 Python 源码安装、静态热发布或旧版本目录式回退。已有维护部署按[统一发布入口](shared-release.md)处理。
 
 ## 常见问题
 

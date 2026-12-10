@@ -44,8 +44,14 @@ MAINTENANCE = (
     "rotate-web-sessions",
     "recover-platform-admin",
     "transfer-platform-admin",
+    "approve-target",
+    "revoke-target",
+    "init-vault",
+    "check-socket-owners",
+    "activate-socket-owners",
     "version",
     "monitor",
+    "doctor",
     "export-audit",
 )
 

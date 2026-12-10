@@ -315,6 +315,25 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
             capture_output=True,
             timeout=70,
         )
+        backup = subprocess.run(
+            [executable, "backup", *startup_args],
+            cwd=root,
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=70,
+        )
+        snapshot = re.fullmatch(r"Private backup verified: (central-[A-Za-z0-9_.-]+)", backup.stdout.strip())
+        assert snapshot
+        subprocess.run(
+            [executable, "verify-backup", *startup_args, "--backup-dir", state / "backups" / snapshot[1]],
+            cwd=root,
+            env=env,
+            check=True,
+            capture_output=True,
+            timeout=70,
+        )
     checks = [(replacement, manifest), (executable, None)] if replacement else [(executable, None)]
     for number, (program, assets) in enumerate(checks):
         diagnostic = root / f"fixture-restart-{number}.log"

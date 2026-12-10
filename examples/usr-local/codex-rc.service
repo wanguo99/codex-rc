@@ -5,12 +5,11 @@ After=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/usr/local/codex-rc/current
-Environment=PYTHONPATH=/usr/local/codex-rc/current/backend
+WorkingDirectory=/usr/local/codex-rc
 Environment=CODEX_RC_MODE=central
 # Deployment-specific trusted host pins, independent of the Linux user global SSH configuration.
 Environment=HOME=/usr/local/codex-rc/state/service-home
-ExecStart=/usr/local/codex-rc/current/.venv/bin/python -m codex_rc --mode central --config /usr/local/codex-rc/config/central.toml
+ExecStart=/usr/local/codex-rc/codex-rc -c /usr/local/codex-rc/config/central.toml
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=15

@@ -15,7 +15,6 @@ from codex_rc.central.config import CentralConfig
 from codex_rc.central.repository import CentralRepository, APPLICATION_ID, MIGRATIONS, BASE_SCHEMA_VERSION
 from codex_rc.central.web import create_central_app, COOKIE
 from codex_rc.mode import resolve_mode
-from codex_rc.cli import unit_text
 
 ORIGIN = "https://localhost:6201"
 HEADERS = {"Origin": ORIGIN}
@@ -276,7 +275,6 @@ class ModeAndStorageTests(unittest.TestCase):
                     resolve_mode(invalid)
                 with self.assertRaises(ValueError):
                     resolve_mode(None, invalid)
-        self.assertIn("--mode central", unit_text(Path("/fixture")))
 
     def test_password_hash(self):
         first, second = hash_password(PASSWORD), hash_password(PASSWORD)
