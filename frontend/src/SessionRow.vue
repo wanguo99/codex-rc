@@ -20,8 +20,9 @@ const props = defineProps<{
   project: string
   statusText: string
   clockReady: boolean
+  archived?: boolean
   clockScope: string
-  lookupTime: (thread: ThreadSummary, archived?: boolean) => Promise<number | null>
+  lookupTime: (thread: ThreadSummary, archived: boolean, signal: AbortSignal) => Promise<number | null>
   scopedKey?: string
   reorderable: boolean
   dragging: boolean
@@ -199,7 +200,12 @@ function escapeActions(event: KeyboardEvent) {
         ></span
       >
       <span class="row-end"
-        ><SessionClock :thread="thread" :ready="clockReady" :scope="clockScope" :lookup="lookupTime" />
+        ><SessionClock
+          :thread="thread"
+          :ready="clockReady"
+          :scope="clockScope"
+          :archived="archived"
+          :lookup="lookupTime" />
         <span class="row-badges"
           ><span v-if="unread" class="unread-dot" aria-label="未读消息"></span
           ><span v-if="thread.needsAttention" class="red-dot big" aria-label="等待交互"></span></span

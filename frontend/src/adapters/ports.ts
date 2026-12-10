@@ -123,6 +123,7 @@ export interface WorkspaceReadPort {
     cursor: string | null,
     signal: AbortSignal,
   ): Promise<CatalogPage>
+  readMessageTime(ref: SessionRef, archived: boolean, signal: AbortSignal): Promise<number | null>
   readTranscript(
     ref: SessionRef,
     query: { archived: boolean; cursor?: string },

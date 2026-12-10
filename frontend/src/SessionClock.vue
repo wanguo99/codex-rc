@@ -1,20 +1,24 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ThreadSummary } from './types'
+import { ApiError } from './api'
 const props = defineProps<{
   thread: ThreadSummary
   ready: boolean
   scope: string
   archived?: boolean
-  lookup: (thread: ThreadSummary, archived?: boolean) => Promise<number | null>
+  lookup: (thread: ThreadSummary, archived: boolean, signal: AbortSignal) => Promise<number | null>
 }>()
 const root = ref<HTMLElement | null>(null)
 const fetched = ref<number | null>(null)
 let observer: IntersectionObserver | undefined
 let visible = false
 let generation = 0
-let reading = false
-const value = computed(() => props.thread.lastMessageAt ?? fetched.value)
+let controller: AbortController | undefined
+let retryTimer: ReturnType<typeof setTimeout> | undefined
+let attempted = false
+let retries = 0
+const value = computed(() => props.thread.lastMessageAt ?? (props.ready ? fetched.value : null))
 const date = computed(() => {
   if (typeof value.value !== 'number' || !Number.isFinite(value.value)) return null
   const result = new Date(value.value * 1000)
@@ -28,24 +32,53 @@ const label = computed(() => {
     ? clock
     : d.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' }) + ' ' + clock
 })
+function cancel() {
+  generation++
+  controller?.abort()
+  controller = undefined
+  clearTimeout(retryTimer)
+  retryTimer = undefined
+}
 async function load() {
   if (
     !visible ||
     !props.ready ||
-    reading ||
+    controller ||
+    retryTimer ||
+    attempted ||
     value.value != null ||
     (!props.archived && props.thread.status !== 'notLoaded')
   )
     return
   const started = generation
-  reading = true
+  const ctl = (controller = new AbortController())
   try {
-    const time = await props.lookup(props.thread, props.archived)
-    if (started === generation) fetched.value = time
+    const time = await props.lookup(props.thread, !!props.archived, ctl.signal)
+    if (started === generation && !ctl.signal.aborted) {
+      fetched.value = time
+      attempted = true
+    }
+  } catch (error) {
+    if (started !== generation || ctl.signal.aborted) return
+    // Do not retry revoked or unknown thread identities, nor turn a timestamp
+    // failure into a global dialog. A short, bounded retry helps shared budget
+    // contention while the row is visible.
+    const transient =
+      (error instanceof ApiError && (error.transientRead || [429, 502, 503, 504].includes(error.status))) ||
+      error instanceof TypeError ||
+      (error instanceof DOMException && error.name === 'TimeoutError')
+    if (visible && props.ready && retries < 2 && transient) {
+      retries++
+      retryTimer = setTimeout(() => {
+        retryTimer = undefined
+        void load()
+      }, 600 * retries)
+    } else if (!transient) attempted = true
   } finally {
-    if (started === generation) reading = false
+    if (started === generation) controller = undefined
   }
 }
+
 watch(
   () =>
     JSON.stringify([
@@ -58,26 +91,38 @@ watch(
       props.thread.lastMessageAt,
     ]),
   () => {
-    generation++
-    reading = false
+    cancel()
+    attempted = false
+    retries = 0
     fetched.value = null
     void load()
   },
 )
 watch(
   () => props.ready,
-  () => void load(),
+  (ready) => {
+    if (!ready) {
+      cancel()
+      fetched.value = null
+      attempted = false
+      retries = 0
+    } else void load()
+  },
 )
 onMounted(() => {
   if (!root.value) return
   observer = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting
     if (visible) void load()
+    else {
+      cancel()
+      retries = 0
+    }
   })
   observer.observe(root.value)
 })
 onBeforeUnmount(() => {
-  generation++
+  cancel()
   observer?.disconnect()
 })
 </script>

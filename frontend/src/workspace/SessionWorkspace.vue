@@ -23,6 +23,7 @@ import {
 import {
   scopeKey,
   sessionKey,
+  identityKey,
   type IdentityContext,
   type EnvironmentVersions,
   type SessionLink,
@@ -34,6 +35,7 @@ import type { LiveActivity } from '../liveTranscript'
 import WorkspaceTranscript from './WorkspaceTranscript.vue'
 import { useTranscriptReader } from './transcriptStore'
 import { createWorkspaceEventHandler } from './workspaceSync'
+import { createSessionMessageTimes } from './sessionMessageTimes'
 import { createFrameScheduler, observeViewport, viewportBounds } from '../viewport'
 import { clearOpenSession, readOpenSession, saveOpenSession } from './openSessionHistory'
 import ComposerInput from '../ComposerInput.vue'
@@ -1214,9 +1216,25 @@ const { drag, reorderable, move, startDrag, moveDrag, endDrag } = useSessionReor
   showToast,
   resetOn: [filter, targetFilter, query, directoryFilter, view, batchMode],
 })
-async function lookupRowTime(thread: ThreadSummary) {
-  return thread.lastMessageAt ?? null
+const lookupMessageTime = createSessionMessageTimes(
+  (ref, isArchived, signal) => props.adapter.readMessageTime(ref, isArchived, signal),
+  (row, isArchived, signal) => {
+    const now = currentRow(row)
+    return (
+      identityCurrent(signal) &&
+      currentRowScope(row) &&
+      archived.value === isArchived &&
+      now?.thread.updatedAt === row.thread.updatedAt &&
+      now.thread.recencyAt === row.thread.recencyAt &&
+      now.thread.status === row.thread.status
+    )
+  },
+  () => identityKey(props.identity),
+)
+function lookupRowTime(row: Row, thread: ThreadSummary, isArchived: boolean, signal: AbortSignal) {
+  return lookupMessageTime({ ...row, thread }, isArchived, signal)
 }
+
 function openRowInteraction(row: Row, event: MouseEvent) {
   const item = visiblePending.value.find((item) => rowKey(item) === rowKey(row))
   if (item) chooseInteraction(item, event)
@@ -2289,8 +2307,9 @@ onBeforeUnmount(() => {
               :project="project(row.thread.cwd) + (adapter.environmentLabels ? ' · ' + row.label : '')"
               :status-text="statusText(row.thread)"
               :clock-ready="currentRowScope(row)"
-              :clock-scope="scopeKey(row)"
-              :lookup-time="lookupRowTime"
+              :clock-scope="identityKey(props.identity) + scopeKey(row)"
+              :archived="archived"
+              :lookup-time="(thread, isArchived, signal) => lookupRowTime(row, thread, isArchived, signal)"
               :actions-label="
                 '快捷操作 ' + (adapter.environmentLabels ? row.label + ' · ' : '') + row.thread.title
               "

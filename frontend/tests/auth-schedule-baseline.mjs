@@ -240,6 +240,8 @@ async function run(scenario, sample) {
       }
       return reply(page)
     }
+    if (suffix.endsWith('/message-time'))
+      return reply({ ...scope, threadId: suffix.split('/')[3], lastMessageAt: 1700000000 })
     if (suffix.endsWith('/pending')) {
       const pendingKeys = target === 'west' && approval ? [syntheticApproval.key] : []
       return reply({
@@ -453,12 +455,15 @@ async function run(scenario, sample) {
         window.fixtureApprovalClicked = true
         return performance.now()
       })
+      const submitted = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/responses'))
       await accept.click()
       await accept.waitFor({ state: 'detached', timeout: 20000 })
-      result.approvalSubmit = {
-        ...(await stats(clicked)),
-        ms: Math.round(await page.evaluate((s) => window.fixtureMarks.approvalClosed - s, clicked)),
-      }
+      const closedMs = Math.round(await page.evaluate((s) => window.fixtureMarks.approvalClosed - s, clicked))
+      // The card deliberately closes before its background submission starts.
+      // Measure closing independently, but assert the actual write after its response.
+      await (await submitted).finished()
+      result.approvalSubmit = { ...(await stats(clicked)), ms: closedMs }
+
       assert.ok(Number.isFinite(result.approvalOpen.ms) && result.approvalOpen.ms >= 0)
       assert.ok(Number.isFinite(result.approvalSubmit.ms) && result.approvalSubmit.ms >= 0)
       assert.deepEqual(writes, ['message', 'interaction'])

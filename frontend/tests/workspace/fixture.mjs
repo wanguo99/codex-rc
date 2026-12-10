@@ -1218,6 +1218,9 @@ export async function withWorkspaceFixture(run, options = {}) {
           nextCursor: null,
           threads: [older],
         }
+      } else if (/\/message-time$/.test(path)) {
+        const [, , , , target, , threadId] = path.split('/')
+        json = { targetId: target, threadId, epoch: versions[target].epoch, lastMessageAt: 1700000000 }
       } else if (/\/pending$/.test(path)) {
         const target = path.split('/')[4]
         const requests = windowFixtures?.[target]

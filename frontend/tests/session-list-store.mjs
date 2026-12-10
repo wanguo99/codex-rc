@@ -928,3 +928,64 @@ test('only same-account unsent text can be recovered once in the original tab', 
     scope.stop()
   }
 })
+
+test('message time lookup serializes per target, cancels scrolled-away rows and isolates cached identities', async (t) => {
+  const { createSessionMessageTimes } = await vite.ssrLoadModule('/src/workspace/sessionMessageTimes.ts')
+  const calls = []
+  const gates = []
+  let allowed = true
+  let owner = 'first-owner'
+  const lookup = createSessionMessageTimes(
+    (ref, archived, signal) => {
+      calls.push([ref.target, ref.epoch, ref.threadId, archived])
+      return new Promise((resolve) => gates.push(() => resolve(ref.threadId === 'missing' ? null : 123)))
+    },
+    (_row, _archived, signal) => allowed && !signal.aborted,
+    () => owner,
+  )
+  const clockRow = (scope, id, updatedAt = 1) => ({
+    ...scope,
+    threadId: id,
+    thread: thread(id, 0, { status: 'notLoaded', updatedAt }),
+  })
+  const first = clockRow(east, 'same')
+  const peer = clockRow(east, 'missing')
+  const other = clockRow(west, 'same')
+  const a = new AbortController(),
+    b = new AbortController(),
+    c = new AbortController()
+  const firstRead = lookup(first, false, a.signal)
+  const queuedRead = lookup(peer, false, b.signal)
+  const otherRead = lookup(other, false, c.signal)
+  await Promise.resolve()
+  assert.deepEqual(
+    calls.map((x) => x[0]),
+    ['east', 'west'],
+  )
+  b.abort()
+  assert.equal(await queuedRead, null)
+  gates.shift()()
+  gates.shift()()
+  assert.equal(await firstRead, 123)
+  assert.equal(await otherRead, 123)
+  assert.equal(await lookup(first, false, new AbortController().signal), 123)
+  assert.equal(calls.length, 2)
+  const changed = lookup(clockRow(east, 'same', 2), false, new AbortController().signal)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(calls.length, 3)
+  allowed = false
+  gates.shift()()
+  assert.equal(await changed, null)
+  allowed = true
+  const retry = lookup(clockRow(east, 'same', 2), false, new AbortController().signal)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  gates.shift()()
+  assert.equal(await retry, 123)
+  assert.equal(calls.length, 4)
+  owner = 'second-owner'
+  const otherOwner = lookup(first, false, new AbortController().signal)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(calls.length, 5)
+  gates.shift()()
+  assert.equal(await otherOwner, 123)
+})

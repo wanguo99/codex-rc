@@ -31,6 +31,26 @@ test('catalog: active rows and paginated saved rows remain distinct', async () =
   })
 })
 
+test('catalog: visible unloaded rows show authoritative message time without resuming', async () => {
+  await loggedIn(async ({ page, sessionRow, lifecycleWrites, reads }) => {
+    await page.getByRole('button', { name: /加载更多会话/ }).click()
+    const cold = sessionRow('历史项目')
+    await cold.waitFor()
+    await cold.scrollIntoViewIfNeeded()
+    const clock = cold.locator('.time time')
+    await clock.waitFor()
+    assert.equal(await clock.getAttribute('datetime'), new Date(1700000000 * 1000).toISOString())
+    await cold.locator('.avatar-status.cold').waitFor()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await cold.scrollIntoViewIfNeeded()
+    await clock.waitFor()
+    assert.equal(await clock.getAttribute('datetime'), new Date(1700000000 * 1000).toISOString())
+    assert.equal(lifecycleWrites.length, 0)
+    assert.equal(reads.filter((path) => path.includes('/older-id/message-time')).length, 1)
+    assert.equal(reads.filter((path) => path.includes('/older-id/transcript')).length, 0)
+  })
+})
+
 test('account: device badge summarizes failures, available devices and disconnected devices', async () => {
   await loggedIn(async ({ page, controls, commandWrites, lifecycleWrites }) => {
     const account = page.locator('.account-trigger')

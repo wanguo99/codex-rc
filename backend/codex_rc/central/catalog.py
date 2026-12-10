@@ -28,6 +28,7 @@ from ..schemas import (
     PermissionProfilesResponse,
     ThreadSummary,
     ItemContentResponse,
+    MessageTimeResponse,
     ModelsResponse,
     LimitsResponse,
     SavedPage,
@@ -81,6 +82,12 @@ class PendingIndex(BaseModel):
     revision: int
     complete: bool
     items: list[PendingThreadSummary]
+
+
+class TargetMessageTime(MessageTimeResponse):
+    targetId: str
+    threadId: str
+    epoch: str
 
 
 class TargetTranscript(TranscriptPage):
@@ -401,6 +408,15 @@ def install_catalog_routes(app, connections, require, key):
         with connections.registry.repo.db() as db:
             connections.registry.require_active(db, owner)
         return {"items": result}
+
+    @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/message-time", response_model=TargetMessageTime)
+    async def message_time(target_id: str, thread_id: str, request: Request, archived: bool = False):
+        # Read only the most recent actual message timestamp. The same owner,
+        # native account/allowlist, read budget and connection epoch gates apply
+        # as for transcript reads; no resume or history bodies leave this route.
+        async with read(require(request), target_id) as entry:
+            result = await entry.manager.history.last_message_time(thread_id, archived=archived)
+            return {**result, "epoch": entry.manager.epoch, "targetId": target_id, "threadId": thread_id}
 
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/transcript", response_model=TargetTranscript)
     async def transcript(

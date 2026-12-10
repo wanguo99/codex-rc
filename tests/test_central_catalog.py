@@ -114,6 +114,39 @@ class CatalogTests(CatalogFixture):
         manager.verified.discard(T)
         self.assertEqual((await self.a.get(base + "/active-threads")).json()["threads"], [])
 
+    async def test_message_time_reads_cold_history_without_attachment_and_is_owner_scoped(self):
+        target = self.ids[0]
+        manager = self.runtime.active[target].manager
+        wire = self.wires["alpha"]
+        wire.unloaded.add(T)
+        manager.states.pop(T, None)
+        manager.verified.discard(T)
+        wire.calls.clear()
+        path = f"/api/v2/targets/{target}/threads/{T}/message-time"
+        response = await self.a.get(path)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(), {"targetId": target, "threadId": T, "epoch": manager.epoch, "lastMessageAt": 1.0}
+        )
+        self.assertEqual([method for method, _ in wire.calls], ["thread/list", "thread/items/list"])
+        self.assertTrue(wire.calls[0][1]["currentAccountOnly"])
+        self.assertEqual(wire.calls[0][1]["includedThreadIds"], [T])
+        self.assertEqual(wire.calls[1][1]["limit"], 20)
+        self.assertNotIn(T, manager.states)
+        self.assertIn(T, wire.unloaded)
+        count = len(wire.calls)
+        self.assertEqual((await self.b.get(path)).status_code, 404)
+        self.assertEqual((await self.a.get(path, headers={"X-RC-Device": "foreign"})).status_code, 401)
+        self.assertEqual(len(wire.calls), count)
+        self.assertEqual((await self.a.get(path.replace(T, "unknown-thread"))).status_code, 404)
+        wire.archived.add(T)
+        self.assertEqual((await self.a.get(path)).status_code, 404)
+        archived = await self.a.get(path, params={"archived": "true"})
+        self.assertEqual(archived.status_code, 200)
+        self.assertEqual(archived.json()["lastMessageAt"], 1.0)
+        self.assertFalse(any(method == "thread/resume" for method, _ in wire.calls))
+        self.assertFalse(self.app.state.read_budget.targets)
+
     async def test_aggregate_same_thread_ids_scoped_cursors_and_history(self):
         paths = ["/api/v2/targets/" + t for t in self.ids]
         result = await self.a.get("/api/v2/threads")

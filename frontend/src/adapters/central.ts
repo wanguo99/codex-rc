@@ -403,6 +403,16 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       message: item.state === 'rejected' ? deleteBlockMessage(item.deleteBlock) : undefined,
     }))
   }
+  async readMessageTime(ref: SessionRef, archived: boolean, signal: AbortSignal): Promise<number | null> {
+    const path = targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
+    const result = await get<Schema<'TargetMessageTime'>>(
+      path + '/message-time?' + new URLSearchParams({ archived: String(archived) }),
+      signal,
+    )
+    if (result.targetId !== ref.target || result.epoch !== ref.epoch || result.threadId !== ref.threadId)
+      throw new Error('会话连接已变化。')
+    return result.lastMessageAt ?? null
+  }
   async readTranscript(
     ref: SessionRef,
     query: { archived: boolean; cursor?: string },
