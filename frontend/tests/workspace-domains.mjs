@@ -186,9 +186,16 @@ test('chat: stop confirmation stays in the viewport and applies only to the orig
     await stop.click()
     await dialog.waitFor()
 
+    const replacementRead = page.waitForResponse(async (response) => {
+      if (!new URL(response.url()).pathname.endsWith('/east/threads/shared/control') || !response.ok())
+        return false
+      return (await response.json()).thread?.activeTurnId === 'replacement-turn'
+    })
     a.activeTurnId = 'replacement-turn'
     await confirm.click()
-    await page.getByRole('alert').filter({ hasText: '会话状态已变化' }).waitFor()
+    await replacementRead
+    await dialog.waitFor({ state: 'detached' })
+    await page.locator('.composer-stop:enabled').waitFor()
     assert.equal(commandWrites.length, 0)
 
     await stop.click()
