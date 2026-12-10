@@ -62,6 +62,10 @@ function selected(id: (typeof primary)[number]['id']) {
     @keydown.tab="drawer && trap($event)"
     @keydown.esc.stop="emit('dismiss')"
   >
+    <div class="rail-brand" role="img" aria-label="Codex RC">
+      <span class="brandmark" aria-hidden="true">&gt;_</span>
+      <span v-if="expanded" class="rail-wordmark" aria-hidden="true">Codex RC</span>
+    </div>
     <div v-if="drawer" ref="accountArea" class="rail-account">
       <slot name="account" />
     </div>
@@ -306,9 +310,32 @@ function selected(id: (typeof primary)[number]['id']) {
 <style scoped>
 .tool-rail {
   gap: 12px;
-  padding: 15px 8px 16px;
+  padding: var(--workspace-heading-inset) 8px 16px;
   min-height: 0;
   overflow-y: auto;
+}
+.rail-brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  min-height: var(--workspace-heading-height);
+}
+.rail-wide .rail-brand {
+  justify-content: flex-start;
+  padding-inline: 4px;
+}
+.rail-brand .brandmark {
+  width: var(--workspace-heading-height);
+  height: var(--workspace-heading-height);
+}
+.rail-wordmark {
+  color: var(--rail-active-text);
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 .rail-account {
   display: grid;

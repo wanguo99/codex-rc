@@ -668,7 +668,7 @@ select:focus-visible,
     background-color: var(--browser-chrome);
   }
   .workspace .list-header {
-    padding-top: max(7px, env(safe-area-inset-top));
+    padding-top: max(12px, env(safe-area-inset-top));
     padding-inline: max(var(--session-control-gutter), env(safe-area-inset-left))
       max(var(--session-control-gutter), env(safe-area-inset-right));
   }

@@ -32,7 +32,22 @@ export async function runShell(context) {
     assert.equal(await page.locator('.chat-header .account-trigger').count(), 0)
     assert.equal(await page.locator('.list-header .account-trigger').count(), mobile ? 1 : 0)
     assert.equal(await rail.locator('.rail-account-footer .account-trigger').count(), mobile ? 0 : 1)
-    assert.equal(await rail.locator('.brandmark').count(), 0)
+    if (!mobile) {
+      const brand = rail.getByRole('img', { name: 'Codex RC', exact: true })
+      assert.ok(
+        await brand.evaluate((node) => {
+          const { top, bottom } = node.getBoundingClientRect()
+          const rail = node.closest('.rail').getBoundingClientRect()
+          const navigation = node.nextElementSibling.getBoundingClientRect()
+          const heading = document.querySelector('.list-heading').getBoundingClientRect()
+          return (
+            top - rail.top >= 12 &&
+            navigation.top - bottom >= 10 &&
+            Math.abs((top + bottom) / 2 - (heading.top + heading.bottom) / 2) <= 1
+          )
+        }),
+      )
+    }
     await assertAccountConnection(page, 'online')
     assert.match(await avatarButton.getAttribute('title'), /有可用设备已连接/)
     assert.ok(
@@ -58,6 +73,7 @@ export async function runShell(context) {
     )
   }
   await assertAccountPlacement()
+  assert.equal(await rail.locator('.rail-wordmark').count(), 0)
   const connections = rail
     .getByRole('navigation', { name: '会话导航', exact: true })
     .getByRole('button', { name: '连接管理', exact: true })
@@ -78,6 +94,7 @@ export async function runShell(context) {
   assert.ok(await railAccount.evaluate((node) => node === document.activeElement))
   await footerToggle.press('Enter')
   await assertAccountPlacement()
+  await rail.getByText('Codex RC', { exact: true }).waitFor()
   assert.equal(await footerToggle.getAttribute('aria-expanded'), 'true')
   assert.equal(await footerToggle.getAttribute('aria-label'), '取消固定')
   const expandedRail = await rail.boundingBox()
@@ -365,6 +382,10 @@ export async function runShell(context) {
   await assertAccountPlacement(true)
   await accountMenu.click()
   await mobileRail.waitFor()
+  const mobileBrand = mobileRail.getByRole('img', { name: 'Codex RC', exact: true })
+  const brandBox = await mobileBrand.boundingBox()
+  const drawerAccount = await mobileRail.locator('.rail-account').boundingBox()
+  assert.ok(brandBox && drawerAccount && brandBox.y + brandBox.height <= drawerAccount.y)
   await page.mouse.click(365, 250)
   await mobileRail.waitFor({ state: 'detached' })
   assert.ok(await accountMenu.evaluate((node) => node === document.activeElement))

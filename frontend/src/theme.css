@@ -851,6 +851,8 @@
 /* Desktop navigation shares the grid; the mobile drawer overlays it. */
 .workspace {
   --rail-width: 64px;
+  --workspace-heading-height: 38px;
+  --workspace-heading-inset: 15px;
 }
 @media (min-width: 761px) {
   .workspace.rail-expanded {
@@ -914,12 +916,13 @@
 .list-header {
   flex: none;
   gap: 6px;
-  padding: 8px var(--session-control-gutter) 7px;
+  padding: var(--workspace-heading-inset) var(--session-control-gutter) 12px;
 }
 .list-heading {
   display: flex;
   flex: 1;
   min-width: 0;
+  min-height: var(--workspace-heading-height);
   align-items: center;
   gap: 6px;
 }
@@ -975,7 +978,7 @@
 }
 @media (max-width: 760px) {
   .list-header {
-    padding: 7px var(--session-control-gutter) 6px;
+    padding-bottom: 8px;
   }
   .list-search-toggle,
   .list-create-toggle,
