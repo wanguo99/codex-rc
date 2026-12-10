@@ -245,12 +245,18 @@ export async function runShell(context) {
   assert.equal(await appearance.getByRole('button', { name: '启用后台通知' }).count(), 0)
   assert.equal(await appearance.getByLabel('主题', { exact: true }).isVisible(), false)
   await appearance.getByRole('tab', { name: '界面设置', exact: true }).click()
-  assert.equal(await appearance.getByLabel('主题', { exact: true }).inputValue(), 'light')
-  assert.equal(
-    await appearance.getByLabel('主题', { exact: true }).locator('option[value=dark]').textContent(),
+  const theme = appearance.getByLabel('主题', { exact: true })
+  assert.equal(await theme.inputValue(), 'light')
+  assert.deepEqual(await theme.locator('option').allTextContents(), [
+    '跟随系统',
+    '浅色（备用）',
     '深色（默认）',
+  ])
+  assert.ok(
+    await theme.evaluate(
+      (select) => !!select.closest('label').nextElementSibling?.querySelector('input[type=range]'),
+    ),
   )
-  assert.equal(await appearance.locator('.theme-preview-dark strong').textContent(), '深色（默认）')
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/workspace-settings.png' })
   await connections.click()
