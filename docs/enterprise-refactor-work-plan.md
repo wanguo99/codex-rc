@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **停止任务确认框（2026-12-10）**。7002 已更新到 `f9aa4f281d5c`。桌面居中、手机靠近底部，取消和确认通过三引擎合成会话专项。完整 Chromium 工作台、四个 HTTPS Origin 和私有备份核验通过。 [部署交接](usr-local-deployment-handoff.md#96-停止任务确认框2026-12-10)
+
 - **独立使用教程（2026-12-10）**。7002 更新为 `d1c7de1b0f80`，侧栏同级教程保留 Linux/Windows 并增加 FRP/Tailscale 下载、安装、配置、访问验证。三浏览器专项、独立生产构建、305 项后端收录（296 通过、9 跳过）、完整 Chromium 工作台、四 HTTPS Origin 与私有备份验证通过；没有改变真实网络配置或公开发行。[远程访问指南](remote-access-guide.md) · [部署交接](usr-local-deployment-handoff.md#93-独立使用教程与远程访问指南2026-12-10)
 
 - **公开开发发行恢复（2026-12-10）**。按所有者授权重新发布 `v0.0.1`，标签对应 `50e6f801082e`。主线 CI 与 Linux 发行工作流通过，公开 Linux x86_64 归档及校验清单已独立下载核对。 [GitHub Release](https://github.com/wanguo99/codex-rc/releases/tag/v0.0.1) · [重新发行验收](release-checklist.md#001-linux-重新发行2026-12-10)
