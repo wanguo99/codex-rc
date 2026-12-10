@@ -28,6 +28,12 @@
 
 2026-12-10 首次发行后，按当时所有者要求暂停。一次性维护作业删除了该 Release 和下载资产，随后删除对应本地及 GitHub 标签与临时维护分支。清理完成时 GitHub 发行列表及版本标签均为空，保留源码提交、历史验证及现有 7002 服务。
 
+## 0.0.1 Linux 重新发行（2026-12-10）
+
+按所有者授权重新发布开发版本 `v0.0.1`，标签指向 `50e6f801082e7e08909202a63534bb450aef9a03`。主线 CI 通过，发行工作流的构建、归档与发布均通过。Ubuntu 22.04 完成原生构建和回归，Ubuntu 24.04 完成解包启动、升级与回退、HTTPS/WSS、首次改密与重启验证。 [主线 CI #48498594981](https://github.com/wanguo99/codex-rc/actions/runs/48498594981) · [发行工作流 #48498608191](https://github.com/wanguo99/codex-rc/actions/runs/48498608191)
+
+GitHub 于北京时间 15:54 发布 Linux x86_64 归档和 `SHA256SUMS`。从公开链接重新下载两项资产，核对了 GitHub 资产摘要、归档和包内文件的 SHA-256，并确认包内构建证据记录了对应提交和 SQLite 3.54.1。归档为 53,049,576 字节，SHA-256 为 `5db74be846385f2fbaac990ff96c8c0a36abe673c0451a7872777e541a96433f`。 [GitHub Release](https://github.com/wanguo99/codex-rc/releases/tag/v0.0.1)
+
 ## 复现命令
 
 ```bash
