@@ -1,12 +1,11 @@
 <script lang="ts">
-export type CentralPanel = 'targets' | 'devices' | 'tutorial' | 'users'
+export type CentralPanel = 'targets' | 'devices' | 'users'
 </script>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import CentralIdentityDialog from '../CentralIdentityDialog.vue'
 import EnvironmentManager from './EnvironmentManager.vue'
-import ConnectionTutorial from './ConnectionTutorial.vue'
 import { ApiError, bindRecentConfirmation, IdentityConfirmationCancelled, request } from '../api'
 import type { components } from '../generated-central-api'
 import WorkspacePanel from '../workspace/WorkspacePanel.vue'
@@ -83,11 +82,10 @@ const pending = ref<{ action: string; resolve: (accepted: boolean) => void } | n
 const locked = computed(() => busy.value || !!pending.value)
 const lifetime = new AbortController()
 let read: AbortController | undefined
-const labels = { targets: '连接管理', devices: '可信设备', tutorial: '连接管理', users: '用户管理' }
+const labels = { targets: '连接管理', devices: '可信设备', users: '用户管理' }
 const tabs = [
   { id: 'targets', label: '连接' },
   { id: 'devices', label: '可信设备' },
-  { id: 'tutorial', label: '使用教程' },
 ] as const
 const paths = { targets: '/api/v2/targets', devices: '/api/v2/devices', users: '/api/v2/admin/users' }
 
@@ -124,7 +122,7 @@ async function refresh() {
   read?.abort()
   error.value = ''
   const panel = props.panel
-  if (!panel || panel === 'tutorial' || (panel === 'users' && !props.admin)) {
+  if (!panel || (panel === 'users' && !props.admin)) {
     loading.value = false
     return
   }
@@ -521,7 +519,6 @@ onBeforeUnmount(() => {
         @fail="environmentFailure"
         @view="emit('view', $event)"
       />
-      <ConnectionTutorial v-else-if="panel === 'tutorial'" />
       <template v-else-if="panel === 'devices'">
         <div class="trusted-devices-heading">
           <div>

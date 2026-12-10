@@ -3,7 +3,8 @@ import { computed, ref } from 'vue'
 import GitHubIcon from './GitHubIcon.vue'
 import { useDialogFocus } from './dialogFocus'
 import { isThemePreference, type ResolvedTheme, type ThemePreference } from './documentTheme'
-export type RailAction = 'sessions' | 'connections' | 'devices' | 'users' | 'support' | 'settings'
+export type RailAction =
+  'sessions' | 'connections' | 'devices' | 'users' | 'support' | 'tutorial' | 'settings'
 const props = defineProps<{
   drawer: boolean
   expanded: boolean
@@ -16,7 +17,7 @@ const props = defineProps<{
   canSupport?: boolean
   restricted: boolean
   preferenceNotice: string
-  activePanel?: 'settings' | 'connections' | 'users' | 'support'
+  activePanel?: 'settings' | 'connections' | 'users' | 'support' | 'tutorial'
   theme: ResolvedTheme
   themePreference: ThemePreference
 }>()
@@ -43,6 +44,7 @@ const primary = [
   { id: 'connections', label: '连接管理' },
   { id: 'users', label: '用户管理' },
   { id: 'support', label: '工单系统' },
+  { id: 'tutorial', label: '使用教程' },
   { id: 'settings', label: '系统设置' },
 ] as const
 function selected(id: (typeof primary)[number]['id']) {
@@ -134,6 +136,19 @@ function selected(id: (typeof primary)[number]['id']) {
         >
           <rect x="4" y="5" width="16" height="14" rx="2" />
           <path d="M8 5V3h8v2M8 10h8M8 14h5" stroke-linecap="round" />
+        </svg>
+        <svg
+          v-else-if="item.id === 'tutorial'"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 6c-2-2-5-2.5-9-2v14c4-.5 7 0 9 2 2-2 5-2.5 9-2V4c-4-.5-7 0-9 2v14" />
+          <path d="M6 8.5c1.5 0 2.5.3 3.5.8M14.5 9.3c1-.5 2-.8 3.5-.8" />
         </svg>
         <svg
           v-else

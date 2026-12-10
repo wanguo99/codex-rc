@@ -127,6 +127,7 @@ const props = defineProps<{
   canManageUsers?: boolean
   canSupport?: boolean
   supportOpen?: boolean
+  tutorialOpen?: boolean
   usersOpen?: boolean
   connectionsOpen?: boolean
   connectionsLocked?: boolean
@@ -139,6 +140,7 @@ const emit = defineEmits<{
   connections: []
   users: []
   support: []
+  tutorial: []
   closeConnections: []
 }>()
 defineSlots<{
@@ -168,9 +170,11 @@ const activePanel = computed(() =>
       ? 'users'
       : props.supportOpen
         ? 'support'
-        : props.connectionsOpen
-          ? 'connections'
-          : undefined,
+        : props.tutorialOpen
+          ? 'tutorial'
+          : props.connectionsOpen
+            ? 'connections'
+            : undefined,
 )
 function restoreRailFocus() {
   const trigger = connectionEntry
@@ -334,9 +338,10 @@ function navigate(action: RailAction) {
     return
   }
   if (settingsOpen.value) closeSettings(false)
-  if (props.connectionsOpen && action !== 'connections' && action !== 'users' && action !== 'support')
-    emit('closeConnections')
-  closeDrawer(action !== 'settings' && action !== 'connections' && action !== 'users' && action !== 'support')
+  const centralTool =
+    action === 'connections' || action === 'users' || action === 'support' || action === 'tutorial'
+  if (props.connectionsOpen && !centralTool) emit('closeConnections')
+  closeDrawer(action !== 'settings' && !centralTool)
   switch (action) {
     case 'sessions':
       if (mobile.value || rememberedSession) dismissOpenSession()
@@ -354,6 +359,9 @@ function navigate(action: RailAction) {
       break
     case 'support':
       if (props.canSupport) emit('support')
+      break
+    case 'tutorial':
+      emit('tutorial')
       break
     case 'settings':
       settingsOpen.value = true

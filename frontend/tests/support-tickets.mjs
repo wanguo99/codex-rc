@@ -151,7 +151,7 @@ try {
         .getByRole('navigation', { name: '会话导航' })
         .getByRole('button')
         .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))),
-      ['会话列表', '连接管理', ...(admin ? ['用户管理'] : []), '工单系统', '系统设置'],
+      ['会话列表', '连接管理', ...(admin ? ['用户管理'] : []), '工单系统', '使用教程', '系统设置'],
     )
     assert.equal(await rail.locator('button.rail-head').count(), 0)
     assert.equal(await rail.locator('.rail-footer button.rail-toggle').count(), 1)

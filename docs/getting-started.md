@@ -112,7 +112,7 @@ scripts/codex-rc -c "$CODEX_RC_CENTRAL_DIR/central.toml"
 
 ## 4. 连接目标设备
 
-以下说明适用于 Central。在 Web 工作台的 **连接管理 → 使用教程** 中也可查看并复制分平台命令。
+以下说明适用于 Central。在 Web 工作台的 **侧栏 → 使用教程** 中也可查看并复制分平台命令。
 
 ### Linux 目标
 
@@ -238,7 +238,7 @@ codex resume --remote 'unix://' SESSION_ID
 # tls_key = "./tls.key"
 ```
 
-例中的端口为 Central 默认值。真实部署应使用客户端认可的可信证书。通过 VPN 或经授权的 HTTPS FRP TCP 映射访问；FRP 自身传输加密不能替代浏览器端的 HTTPS。
+例中的端口为 Central 默认值。真实部署应使用客户端认可的可信证书。通过 VPN 或经授权的 HTTPS FRP TCP 映射访问；FRP 自身传输加密不能替代浏览器端的 HTTPS。详见侧栏「使用教程」及 [FRP 与 Tailscale 下载、安装与配置](remote-access-guide.md)。
 
 对于 systemd 用户服务，先完成私有配置、首次交互初始化与端口核对，使用[单文件安装模板](#单文件候选)。从源码部署也须经 Linux 候选构建生成可执行文件，不再提供 Python 源码安装、静态热发布或旧版本目录式回退。已有维护部署按[统一发布入口](shared-release.md)处理。
 

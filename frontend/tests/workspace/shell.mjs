@@ -241,11 +241,15 @@ export async function runShell(context) {
   await desktopConnections.waitFor()
   await appearance.waitFor({ state: 'detached' })
   assert.equal(await connections.getAttribute('aria-expanded'), 'true')
-  const tutorialTab = desktopConnections.getByRole('tab', { name: '使用教程', exact: true })
+  assert.equal(await desktopConnections.getByRole('tab', { name: '使用教程', exact: true }).count(), 0)
+  const tutorialEntry = rail.getByRole('button', { name: '使用教程', exact: true })
   const writeCountBeforeTutorial = writes.length
-  await tutorialTab.click()
-  await desktopConnections.getByRole('heading', { name: /安装与启动 SSH/ }).waitFor()
-  const tutorial = desktopConnections.locator('.connection-tutorial')
+  await tutorialEntry.click()
+  const desktopTutorial = page.getByRole('dialog', { name: '使用教程', exact: true })
+  await desktopTutorial.getByRole('heading', { name: /安装与启动 SSH/ }).waitFor()
+  await desktopConnections.waitFor({ state: 'detached' })
+  assert.equal(await tutorialEntry.getAttribute('aria-current'), 'page')
+  const tutorial = desktopTutorial.locator('.connection-tutorial')
   const platformTabs = tutorial.getByRole('tablist', { name: '教程平台' })
   assert.equal(
     await platformTabs.getByRole('tab', { name: 'Linux 平台' }).getAttribute('aria-selected'),
@@ -284,9 +288,38 @@ export async function runShell(context) {
   assert.ok((await tutorial.innerText()).includes('OpenSSH.Server~~~~0.0.1.0'))
   assert.ok((await tutorial.innerText()).includes('windows_ssh_known_hosts'))
   assert.ok((await tutorial.innerText()).includes('cmd.exe /d /c codex --version'))
-  assert.equal(await desktopConnections.getByRole('button', { name: '添加连接', exact: true }).count(), 0)
+  await platformTabs.getByRole('tab', { name: 'Windows 平台' }).press('ArrowRight')
+  await tutorial.getByRole('heading', { name: /下载与安装 FRP/ }).waitFor()
+  const frpText = await tutorial.innerText()
+  for (const snippet of [
+    'frps.toml',
+    'frpc.toml',
+    'allowPorts',
+    'transport.tls.trustedCaFile',
+    'https://rc.example.com:16202',
+  ])
+    assert.ok(frpText.includes(snippet))
+  assert.equal(
+    await tutorial.getByRole('link', { name: /FRP 官方下载/ }).getAttribute('href'),
+    'https://github.com/fatedier/frp/releases',
+  )
+  await platformTabs.getByRole('tab', { name: 'FRP', exact: true }).press('ArrowRight')
+  await tutorial.getByRole('heading', { name: /下载与安装 Tailscale/ }).waitFor()
+  const tailscaleText = await tutorial.innerText()
+  for (const snippet of [
+    'sudo tailscale up',
+    'sudo tailscale serve --bg https://127.0.0.1:6202',
+    'https://rc-node.example.ts.net',
+  ])
+    assert.ok(tailscaleText.includes(snippet))
+  assert.ok(!tailscaleText.includes('https+insecure'))
+  assert.equal(
+    await tutorial.getByRole('link', { name: /Tailscale 官方下载/ }).getAttribute('href'),
+    'https://tailscale.com/download',
+  )
   assert.equal(writes.length, writeCountBeforeTutorial)
-  await desktopConnections.getByRole('tab', { name: '连接', exact: true }).click()
+  await connections.click()
+  await desktopTutorial.waitFor({ state: 'detached' })
   await desktopConnections.getByRole('button', { name: '添加连接', exact: true }).waitFor()
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: process.env.CODEX_RC_SCREENSHOT_DIR + '/workspace-connections.png' })
@@ -351,19 +384,25 @@ export async function runShell(context) {
   )
   await page.getByRole('button', { name: '展开导航侧栏' }).click()
   assert.equal(await mobileRail.getByRole('button', { name: '操作记录', exact: true }).count(), 0)
-  await mobileRail.getByRole('button', { name: '连接管理', exact: true }).click()
-  const mobileConnections = page.getByRole('dialog', { name: '连接管理', exact: true })
-  await mobileConnections.getByRole('tab', { name: '使用教程', exact: true }).click()
-  await mobileConnections.getByRole('tab', { name: 'Windows 平台', exact: true }).click()
-  await mobileConnections.getByText('管理员 PowerShell', { exact: true }).waitFor()
+  await mobileRail.getByRole('button', { name: '使用教程', exact: true }).click()
+  const mobileTutorial = page.getByRole('dialog', { name: '使用教程', exact: true })
+  await mobileTutorial.waitFor()
   await page.setViewportSize({ width: 320, height: 720 })
-  assert.ok(
-    await mobileConnections
-      .locator('.connection-tutorial')
-      .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
-  )
+  for (const [tab, heading] of [
+    ['Windows 平台', '安装与启动 SSH'],
+    ['FRP', '下载与安装 FRP'],
+    ['Tailscale', '下载与安装 Tailscale'],
+  ]) {
+    await mobileTutorial.getByRole('tab', { name: tab, exact: true }).click()
+    await mobileTutorial.getByRole('heading', { name: new RegExp(heading) }).waitFor()
+    assert.ok(
+      await mobileTutorial
+        .locator('.connection-tutorial')
+        .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    )
+  }
   await page.setViewportSize({ width: 390, height: 800 })
-  await mobileConnections.getByRole('button', { name: '关闭管理面板' }).click()
+  await mobileTutorial.getByRole('button', { name: '关闭使用教程' }).click()
   await page.getByRole('button', { name: '展开导航侧栏' }).click()
   await mobileRail.getByRole('button', { name: '系统设置', exact: true }).click()
   await appearance.getByRole('tab', { name: '通知设置', exact: true }).click()

@@ -37,7 +37,7 @@ const ticketForm = ref<AccountSeed | null>(null)
 const ticketFormVersion = ref(0)
 const ticketAccepted = ref(false)
 const accountPanel = ref<'profile' | 'password' | 'recovery' | null>(null)
-const centralPanel = ref<CentralPanel | 'support' | null>(null)
+const centralPanel = ref<CentralPanel | 'support' | 'tutorial' | null>(null)
 const centralToolsLocked = ref(false)
 const SessionWorkspace = defineAsyncComponent({
   loader: () => import('../workspace/SessionWorkspace.vue'),
@@ -47,6 +47,7 @@ const SessionWorkspace = defineAsyncComponent({
 })
 const CentralTools = defineAsyncComponent(() => import('./CentralTools.vue'))
 const SupportTickets = defineAsyncComponent(() => import('./SupportTickets.vue'))
+const TutorialPanel = defineAsyncComponent(() => import('./TutorialPanel.vue'))
 const workspace = ref<InstanceType<typeof WorkspaceComponent> | null>(null)
 const notification = ref<SessionLink | null>(null)
 const { dialog: passwordDialog, trap: trapPassword } = useDialogFocus('passwordDialog')
@@ -135,7 +136,7 @@ function closeCentralTools() {
 }
 function toggleConnections() {
   if (centralToolsLocked.value) return
-  if (centralPanel.value === 'targets' || centralPanel.value === 'tutorial') closeCentralTools()
+  if (centralPanel.value === 'targets') closeCentralTools()
   else centralPanel.value = 'targets'
 }
 function toggleUsers() {
@@ -152,6 +153,14 @@ function toggleSupport() {
   else {
     closeAccount()
     centralPanel.value = 'support'
+  }
+}
+function toggleTutorial() {
+  if (centralToolsLocked.value) return
+  if (centralPanel.value === 'tutorial') closeCentralTools()
+  else {
+    closeAccount()
+    centralPanel.value = 'tutorial'
   }
 }
 function openProfile() {
@@ -328,6 +337,7 @@ onBeforeUnmount(() => {
     :can-manage-users="!!account?.platformAdmin"
     :users-open="centralPanel === 'users'"
     :support-open="centralPanel === 'support'"
+    :tutorial-open="centralPanel === 'tutorial'"
     :can-support="!!auth.supportTickets"
     :connections-open="!!centralPanel"
     :connections-locked="centralToolsLocked"
@@ -336,6 +346,7 @@ onBeforeUnmount(() => {
     @connections="toggleConnections"
     @users="toggleUsers"
     @support="toggleSupport"
+    @tutorial="toggleTutorial"
     @close-connections="closeCentralTools"
   >
     <template #account="{ connectionState, navigation, footer, openNavigation, onMenuChange }">
@@ -363,6 +374,7 @@ onBeforeUnmount(() => {
         @close="closeCentralTools"
         @locked="centralToolsLocked = $event"
       />
+      <TutorialPanel v-else-if="centralPanel === 'tutorial'" :mobile="mobile" @close="closeCentralTools" />
       <CentralTools
         v-else-if="auth?.identity && account && centralPanel !== 'support'"
         :panel="centralPanel"
