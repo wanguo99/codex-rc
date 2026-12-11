@@ -12,5 +12,38 @@
   color-scheme: light;
 }
 body {
+  margin: 0;
   background-color: var(--browser-chrome);
+}
+
+/* All loading/error phases share this small layout, inlined in the HTML head.
+   Do not depend on the lazily imported login/workspace CSS for the first paint. */
+[data-codex-startup] {
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 22px;
+  text-align: center;
+  font:
+    16px/1.5 system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+  background: var(--browser-chrome);
+  color: var(--document-text);
+}
+[data-codex-startup] p {
+  margin: 0;
+}
+[data-codex-startup] a {
+  color: inherit;
+  text-decoration: underline;
 }

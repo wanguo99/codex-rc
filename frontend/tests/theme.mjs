@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { preview } from 'vite'
 import { launchFixtureBrowser, engine } from './fixture-browser.mjs'
+import { assertStartupLayout } from './startup-layout.mjs'
 
 const server = await preview({
   root: fileURLToPath(new URL('../', import.meta.url)),
@@ -29,6 +30,7 @@ try {
       [document.documentElement, document.body].map((element) => getComputedStyle(element).backgroundColor),
     )
     assert.deepEqual(firstPaint, Array(2).fill('rgb(3, 10, 17)'))
+    await assertStartupLayout(page)
   } finally {
     await startup.close()
   }

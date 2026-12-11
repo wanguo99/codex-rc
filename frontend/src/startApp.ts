@@ -1,4 +1,5 @@
 import { createApp } from 'vue'
+import { updateStartupMessage } from './startupShell'
 import { DeploymentIncompatible, discoverDeployment, supportsAccountTabs } from './adapters/deployment'
 import {
   finishLegacyAccountVisit,
@@ -10,22 +11,6 @@ import './style.css'
 import './theme.css'
 import './workspace-ui.css'
 
-function reconnecting(message = '暂时无法连接 Codex RC，正在自动重连…') {
-  const root = document.querySelector('#app')
-  if (!root) return
-  const existing = root.querySelector('.bootstrap-reconnecting p')
-  if (existing) {
-    existing.textContent = message
-    return
-  }
-  const shell = document.createElement('div')
-  shell.className = 'login-shell bootstrap-reconnecting'
-  const text = document.createElement('p')
-  text.setAttribute('role', 'status')
-  text.textContent = message
-  shell.append(text)
-  root.replaceChildren(shell)
-}
 export async function start() {
   const freshAccountVisit = needsFreshAccountSlot()
   // The public offline shell can install before the deployment API responds.
@@ -56,7 +41,9 @@ export async function start() {
       }
       break
     } catch (error) {
-      reconnecting(error instanceof DeploymentIncompatible ? error.message : undefined)
+      updateStartupMessage(
+        error instanceof DeploymentIncompatible ? error.message : '暂时无法连接 Codex RC，正在自动重连…',
+      )
     } finally {
       controller.abort()
       clearTimeout(timeout)

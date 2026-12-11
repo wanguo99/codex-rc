@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { preview } from 'vite'
 import { launchFixtureBrowser, engine } from './fixture-browser.mjs'
+import { assertStartupLayout } from './startup-layout.mjs'
 
 const server = await preview({
   root: fileURLToPath(new URL('../', import.meta.url)),
@@ -134,7 +135,54 @@ try {
   }
   // An already open pre-upgrade tab can refresh with its old login.
   legacy = await context.newPage()
-  await legacy.goto(origin)
+  // Keep each normal startup phase visible on a phone. The three elements
+  // must occupy the same coordinates before any app CSS, during identity
+  // restore, and while the authenticated workspace module is being loaded.
+  const originalViewport = legacy.viewportSize()
+  await legacy.setViewportSize({ width: 390, height: 844 })
+  const entryPattern = '**/assets/index-*.js'
+  const workspacePattern = '**/assets/SessionWorkspace-*.js'
+  let releaseEntry, releaseIdentity, releaseWorkspace
+  const entryGate = new Promise((resolve) => (releaseEntry = resolve))
+  const workspaceGate = new Promise((resolve) => (releaseWorkspace = resolve))
+  const holdEntry = async (route) => {
+    await entryGate
+    await route.continue()
+  }
+  const holdWorkspace = async (route) => {
+    await workspaceGate
+    await route.continue()
+  }
+  pauseIdentity = { slot: 'default', until: new Promise((resolve) => (releaseIdentity = resolve)) }
+  const identityStarted = new Promise((resolve) => (identityPaused = resolve))
+  await legacy.route(entryPattern, holdEntry)
+  await legacy.route(workspacePattern, holdWorkspace)
+  try {
+    await Promise.all([legacy.waitForRequest(entryPattern), legacy.goto(origin, { waitUntil: 'commit' })])
+    const initialLayout = await assertStartupLayout(legacy)
+    const identityRequested = legacy.waitForRequest(
+      (request) =>
+        new URL(request.url()).pathname === '/api/v2/auth/session' &&
+        !new URL(request.url()).searchParams.has('capabilities'),
+    )
+    releaseEntry()
+    await Promise.all([identityStarted, identityRequested])
+    assert.deepEqual(await assertStartupLayout(legacy), initialLayout)
+    const workspaceRequested = legacy.waitForRequest(workspacePattern)
+    releaseIdentity()
+    await workspaceRequested
+    await legacy.waitForFunction(() => document.title === 'fixture-legacy · Codex RC')
+    assert.deepEqual(await assertStartupLayout(legacy), initialLayout)
+  } finally {
+    releaseEntry()
+    releaseIdentity()
+    releaseWorkspace()
+    pauseIdentity = undefined
+    await legacy.unroute(entryPattern, holdEntry)
+    await legacy.unroute(workspacePattern, holdWorkspace)
+  }
+  await legacy.setViewportSize(originalViewport)
+  await legacy.getByText('暂无连接可用，请前往连接管理配置。', { exact: true }).waitFor()
   await legacy.waitForFunction(() => document.title === 'fixture-legacy · Codex RC')
   supported = true
   // Simulate the history marker persisted by the previous frontend release.
@@ -241,6 +289,7 @@ try {
     await first.reload()
     await first.getByRole('status').filter({ hasText: '工作台资源未加载' }).waitFor()
     await assertStartupCanvas(first, 'light')
+    await assertStartupLayout(first)
     await first.getByRole('link', { name: '重新加载', exact: true }).waitFor()
   } finally {
     await first.unroute(appStylesheet, failStylesheet)
@@ -252,6 +301,7 @@ try {
   try {
     await first.reload()
     await first.getByText('暂时无法连接 Codex RC，正在自动重连…', { exact: true }).waitFor()
+    await assertStartupLayout(first)
     await assertTheme(first, 'light')
   } finally {
     deploymentUnavailable = false

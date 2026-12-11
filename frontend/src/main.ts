@@ -1,3 +1,5 @@
+import { updateStartupMessage } from './startupShell'
+
 // Keep the HTML recovery link usable even when the application bundle is unavailable.
 const retryKey = 'codex-rc.startup-retry'
 async function boot() {
@@ -12,16 +14,7 @@ async function boot() {
     } catch {
       // With storage disabled the recovery link is still available.
     }
-    const root = document.getElementById('app')
-    if (root) {
-      const message = document.createElement('p')
-      message.setAttribute('role', 'status')
-      message.textContent = retry ? '工作台资源未加载，正在重试…' : '工作台资源未加载。'
-      const link = document.createElement('a')
-      link.href = location.href
-      link.textContent = '重新加载'
-      root.replaceChildren(message, link)
-    }
+    updateStartupMessage(retry ? '工作台资源未加载，正在重试…' : '工作台资源未加载。')
     if (retry) window.setTimeout(() => location.reload(), 1500)
     return
   }
