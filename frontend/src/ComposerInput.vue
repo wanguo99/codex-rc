@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { backdropDismiss } from './backdropDismiss'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { copyText } from './clipboard'
 import { INPUT_HISTORY_LIMIT, mergeInputHistory } from './composerHistory'
@@ -503,6 +504,8 @@ function apply(text: string) {
   closeTemplates()
   emit('sendTemplate', text)
 }
+
+const backdropEvents = backdropDismiss(() => closeTemplates())
 </script>
 <template>
   <div class="composer-input">
@@ -606,7 +609,7 @@ function apply(text: string) {
     </div>
   </div>
   <Teleport to="body">
-    <div v-if="showTemplates" class="modal-scrim template-scrim" @click.self="closeTemplates()">
+    <div v-if="showTemplates" class="modal-scrim template-scrim" v-on="backdropEvents">
       <section
         ref="templateDialog"
         class="dialog template-dialog"

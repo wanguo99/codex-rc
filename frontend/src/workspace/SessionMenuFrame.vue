@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { backdropDismiss } from '../backdropDismiss'
 import { onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
 import { useDialogFocus } from '../dialogFocus'
 import { createFrameScheduler, observeViewport, viewportBounds } from '../viewport'
@@ -37,13 +38,15 @@ onBeforeUnmount(() => {
   stopObserving?.()
   frame.cancel()
 })
+
+const backdropEvents = backdropDismiss(() => !props.busy && emit('close'))
 </script>
 
 <template>
   <div
     class="modal-scrim session-menu-scrim"
     :class="{ 'session-menu-anchored': placement }"
-    @click.self="!busy && emit('close')"
+    v-on="backdropEvents"
   >
     <section
       ref="dialog"

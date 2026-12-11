@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { backdropDismiss } from './backdropDismiss'
 import { nextTick, onMounted, ref } from 'vue'
 import { ApiError, request } from './api'
 import { useDialogFocus } from './dialogFocus'
@@ -33,11 +34,13 @@ async function confirm() {
     void nextTick(() => field.value?.focus())
   }
 }
+
+const backdropEvents = backdropDismiss(cancel)
 </script>
 
 <template>
   <Teleport to="body">
-    <div class="modal-scrim rc-identity-scrim" @click.self="cancel">
+    <div class="modal-scrim rc-identity-scrim" v-on="backdropEvents">
       <section
         ref="dialog"
         class="dialog rc-identity-dialog"

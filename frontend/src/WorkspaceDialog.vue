@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { backdropDismiss } from './backdropDismiss'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { DirectoryPage } from './domain/lifecycle'
 import { scopeKey, type EnvironmentScope } from './domain/scope'
@@ -173,9 +174,11 @@ onBeforeUnmount(() => {
   controller.abort()
   clearInterval(timer)
 })
+
+const backdropEvents = backdropDismiss(() => !busy.value && emit('close'))
 </script>
 <template>
-  <div class="modal-scrim" @click.self="!busy && emit('close')">
+  <div class="modal-scrim" v-on="backdropEvents">
     <section
       ref="dialog"
       class="dialog"

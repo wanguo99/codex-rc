@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { backdropDismiss } from './backdropDismiss'
 import { computed, onMounted, ref } from 'vue'
 import { ACTIONS, type QuickActionId } from './quickActions'
 const props = defineProps<{ allowed: QuickActionId[]; title: string }>()
@@ -13,9 +14,11 @@ const actions = computed(() =>
   ),
 )
 onMounted(() => input.value?.focus())
+
+const backdropEvents = backdropDismiss(() => emit('close'))
 </script>
 <template>
-  <div class="modal-scrim" @click.self="emit('close')">
+  <div class="modal-scrim" v-on="backdropEvents">
     <section
       class="dialog"
       role="dialog"

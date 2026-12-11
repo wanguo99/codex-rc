@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { backdropDismiss } from '../backdropDismiss'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { SessionLink } from '../domain/scope'
 import { identityKey } from '../domain/scope'
@@ -306,6 +307,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('hashchange', openInvitationFromHash)
   navigator.serviceWorker?.removeEventListener('message', notificationMessage)
 })
+
+const backdropEvents = backdropDismiss(closeAccount)
 </script>
 
 <template>
@@ -502,11 +505,7 @@ onBeforeUnmount(() => {
     @devices="openDevices"
     @clear-device="workspace?.clearDeviceData()"
   />
-  <div
-    v-if="accountPanel === 'recovery' && auth?.accountRecovery"
-    class="modal-scrim"
-    @click.self="closeAccount"
-  >
+  <div v-if="accountPanel === 'recovery' && auth?.accountRecovery" class="modal-scrim" v-on="backdropEvents">
     <section
       ref="recoveryDialog"
       class="dialog"
@@ -523,7 +522,7 @@ onBeforeUnmount(() => {
       <div class="dialog-body"><RecoverySettings :admin="!!account?.platformAdmin" /></div>
     </section>
   </div>
-  <div v-if="accountPanel === 'password' && canChangePassword" class="modal-scrim" @click.self="closeAccount">
+  <div v-if="accountPanel === 'password' && canChangePassword" class="modal-scrim" v-on="backdropEvents">
     <section
       ref="passwordDialog"
       class="dialog"

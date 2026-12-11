@@ -1,13 +1,16 @@
 <script setup lang="ts">
+import { backdropDismiss } from '../backdropDismiss'
 import { useDialogFocus } from '../dialogFocus'
 
 const props = defineProps<{ label: string; returnTo?: HTMLElement | null }>()
 const emit = defineEmits<{ close: [] }>()
 const { trap } = useDialogFocus('dialog', () => props.returnTo)
+
+const backdropEvents = backdropDismiss(() => emit('close'))
 </script>
 
 <template>
-  <div class="modal-scrim" @click.self="emit('close')">
+  <div class="modal-scrim" v-on="backdropEvents">
     <section
       ref="dialog"
       class="dialog"

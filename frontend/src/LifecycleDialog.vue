@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { backdropDismiss } from './backdropDismiss'
 import { onMounted, ref } from 'vue'
 import type { ThreadSummary } from './types'
 import { useDialogFocus } from './dialogFocus'
@@ -34,9 +35,11 @@ async function submit() {
     busy.value = false
   }
 }
+
+const backdropEvents = backdropDismiss(() => props.action !== 'rename' && !busy.value && emit('close'))
 </script>
 <template>
-  <div class="modal-scrim" @click.self="!busy && emit('close')">
+  <div class="modal-scrim" v-on="backdropEvents">
     <section
       ref="dialog"
       class="dialog"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { backdropDismiss } from './backdropDismiss'
 import { onMounted, ref } from 'vue'
 import { copyText } from './clipboard'
 import { tableTsv } from './tableClipboard'
@@ -10,10 +11,12 @@ onMounted(() => closeButton.value?.focus())
 async function copyTable() {
   copied.value = await copyText(tableTsv(props.rows))
 }
+
+const backdropEvents = backdropDismiss(() => emit('close'))
 </script>
 <template>
   <Teleport to="body">
-    <div class="modal-scrim" @click.self="emit('close')">
+    <div class="modal-scrim" v-on="backdropEvents">
       <section
         class="dialog table-reader"
         role="dialog"

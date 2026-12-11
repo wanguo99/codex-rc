@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { backdropDismiss } from './backdropDismiss'
 import { nextTick, ref, watch } from 'vue'
 import type { FileAttachment } from './domain/fileAttachments'
 const props = defineProps<{ images: string[]; files: FileAttachment[]; disabled: boolean }>()
@@ -30,6 +31,8 @@ function imageType(img: string) {
 function size(img: string) {
   return Math.round(((img.length - img.indexOf(',') - 1) * 3) / 4 / 1024)
 }
+
+const backdropEvents = backdropDismiss(close)
 </script>
 <template>
   <div v-if="images.length" class="attachment-preview">
@@ -64,7 +67,7 @@ function size(img: string) {
     </li>
   </ul>
   <Teleport to="body">
-    <div v-if="opened !== null && images[opened]" class="modal-scrim" @click.self="close">
+    <div v-if="opened !== null && images[opened]" class="modal-scrim" v-on="backdropEvents">
       <section
         class="dialog attachment-reader"
         role="dialog"

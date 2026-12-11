@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { backdropDismiss } from './backdropDismiss'
 import { useDialogFocus } from './dialogFocus'
 import type { Limits, QuotaWindow } from './domain/usage'
 defineProps<{ limits: Limits | null; stale: boolean }>()
@@ -17,9 +18,11 @@ function duration(w: QuotaWindow) {
       ? '主额度'
       : '次额度'
 }
+
+const backdropEvents = backdropDismiss(() => emit('close'))
 </script>
 <template>
-  <div class="modal-scrim" @click.self="emit('close')">
+  <div class="modal-scrim" v-on="backdropEvents">
     <section
       ref="dialog"
       class="dialog"

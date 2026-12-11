@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { backdropDismiss } from '../backdropDismiss'
 import { useDialogFocus } from '../dialogFocus'
 
 const props = defineProps<{
@@ -14,10 +15,12 @@ const { trap } = useDialogFocus()
 function close() {
   if (!props.busy && !props.blocked) emit('close')
 }
+
+const backdropEvents = backdropDismiss(close)
 </script>
 
 <template>
-  <div class="workspace-panel-scrim" @click.self="close">
+  <div class="workspace-panel-scrim" v-on="backdropEvents">
     <section
       ref="dialog"
       class="dialog workspace-panel"

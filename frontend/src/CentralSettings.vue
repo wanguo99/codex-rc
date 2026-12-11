@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { backdropDismiss } from './backdropDismiss'
 import { useDialogFocus } from './dialogFocus'
 const { trap } = useDialogFocus()
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
@@ -116,9 +117,11 @@ async function save(kind: 'model' | 'profile') {
 }
 onMounted(() => void load())
 onBeforeUnmount(() => scope.abort())
+
+const backdropEvents = backdropDismiss(() => !saving.value && emit('close'))
 </script>
 <template>
-  <div class="modal-scrim" @click.self="!saving && emit('close')">
+  <div class="modal-scrim" v-on="backdropEvents">
     <section
       class="dialog central-settings"
       ref="dialog"

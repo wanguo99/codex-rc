@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { backdropDismiss } from '../backdropDismiss'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useDialogFocus } from '../dialogFocus'
 import type {
@@ -152,10 +153,12 @@ onBeforeUnmount(() => {
   lifetime.abort()
   read?.abort()
 })
+
+const backdropEvents = backdropDismiss(() => !busy.value && emit('close'))
 </script>
 
 <template>
-  <div class="modal-scrim" @click.self="!busy && emit('close')">
+  <div class="modal-scrim" v-on="backdropEvents">
     <section
       ref="dialog"
       class="dialog"

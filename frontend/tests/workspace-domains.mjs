@@ -315,6 +315,29 @@ test('connections: manager summary, search, state filters and narrow layout stay
     assert.match(await rows.first().innerText(), /east/)
     await search.fill('unmatched-device')
     await panel.getByText('没有符合条件的连接。', { exact: true }).waitFor()
+    const field = await search.boundingBox()
+    const frame = await panel.boundingBox()
+    const scrim = await panel.locator('..').boundingBox()
+    assert.ok(field && frame && scrim && frame.y > scrim.y)
+    const x = field.x + field.width / 2
+    const outsideY = (scrim.y + frame.y) / 2
+    const insideY = field.y + field.height / 2
+    for (const [start, end] of [
+      [insideY, outsideY],
+      [outsideY, insideY],
+    ]) {
+      await page.mouse.move(x, start)
+      await page.mouse.down()
+      await page.mouse.move(x, end, { steps: 8 })
+      await page.mouse.up()
+      assert.ok(await panel.isVisible(), 'Dragging across the backdrop must keep the panel open')
+      assert.equal(await search.inputValue(), 'unmatched-device')
+    }
+    await page.mouse.click(x, outsideY)
+    await panel.waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: '连接管理', exact: true }).click()
+    await all.getByText('2', { exact: true }).waitFor()
+    await online.click()
     await search.fill('')
     controls.setTargetConnection('west', 'failed')
     const refresh = panel.getByRole('button', { name: '刷新连接列表' })
@@ -1243,6 +1266,59 @@ for (const outcome of ['ready', 'edited', 'disconnected']) {
     })
   })
 }
+
+test('lifecycle: renaming keeps the draft through pointer interactions outside the dialog', async () => {
+  await loggedIn(async ({ page, sessionRow, lifecycleWrites, created, row, state, versions, publish }) => {
+    const title = '重命名测试会话'
+    created.push({ target: 'west', thread: row('created-1', title) })
+    state.revision++
+    versions.west.revision++
+    publish()
+    const entry = sessionRow(title)
+    const rename = page.getByRole('dialog', { name: '重命名会话', exact: true })
+    const name = rename.getByLabel('新名称')
+    async function openRename() {
+      await entry.locator('.row-more').click()
+      await entry.locator('.row-quick-actions').getByRole('button', { name: '重命名', exact: true }).click()
+      await rename.waitFor()
+    }
+
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 800 })
+      await openRename()
+      assert.equal(await name.inputValue(), title)
+      const draft = '拖选时保留这段尚未保存的新名称'
+      await name.fill(draft)
+      const input = await name.boundingBox()
+      assert.ok(input)
+      const y = input.y + input.height / 2
+      await page.mouse.move(input.x + Math.min(input.width / 2, 180), y)
+      await page.mouse.down()
+      await page.mouse.move(5, y, { steps: 8 })
+      await page.mouse.up()
+      assert.ok(await rename.isVisible(), 'Releasing a text selection over the backdrop must keep the dialog')
+      await page.mouse.click(5, 5)
+      assert.ok(await rename.isVisible(), 'Clicking the backdrop must keep the dialog')
+      assert.equal(await name.inputValue(), draft)
+      assert.equal(lifecycleWrites.length, 0)
+
+      if (width === 1280) await rename.getByTitle('关闭', { exact: true }).click()
+      else await name.press('Escape')
+      await rename.waitFor({ state: 'detached' })
+    }
+
+    await openRename()
+    assert.equal(await name.inputValue(), title)
+    await name.fill('保存的新名称')
+    await rename.getByRole('button', { name: '重命名会话', exact: true }).click()
+    await rename.waitFor({ state: 'detached' })
+    await sessionRow('保存的新名称').waitFor()
+    assert.deepEqual(
+      lifecycleWrites.map(({ action, body }) => [action, body.name]),
+      [['rename', '保存的新名称']],
+    )
+  })
+})
 
 test('lifecycle: historical preview never resumes until an explicit click', async () => {
   await loggedIn(async ({ page, sessionRow, lifecycleWrites }) => {

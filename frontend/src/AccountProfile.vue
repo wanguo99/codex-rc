@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { backdropDismiss } from './backdropDismiss'
 import { computed, ref } from 'vue'
 import { useDialogFocus } from './dialogFocus'
 const props = defineProps<{
@@ -22,9 +23,11 @@ function clearDevice() {
 }
 const { trap } = useDialogFocus()
 const avatar = computed(() => Array.from(props.name.trim())[0]?.toLocaleUpperCase() || '·')
+
+const backdropEvents = backdropDismiss(() => emit('close'))
 </script>
 <template>
-  <div class="modal-scrim" @click.self="emit('close')">
+  <div class="modal-scrim" v-on="backdropEvents">
     <section
       ref="dialog"
       class="dialog account-profile"
