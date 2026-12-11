@@ -69,6 +69,7 @@ watch(() => props.mobile, cancelResize)
       '--chat-page-margin': chatMargin + 'px',
     }"
     :class="{
+      'mobile-layout': mobile,
       'mobile-chat': mobileChat,
       'rail-expanded': railExpanded,
       'resizing-list': dragWidth !== null,

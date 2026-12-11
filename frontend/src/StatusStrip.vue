@@ -221,18 +221,16 @@ onBeforeUnmount(() => {
 .status-strip :deep(.status-branch) {
   flex: 0 10 auto;
 }
-@media (max-width: 760px) {
-  .status-strip {
-    gap: 0 6px;
-    padding: 1px 4px max(1px, env(safe-area-inset-bottom));
-    font-size: 11px;
-  }
-  .status-row {
-    gap: 3px;
-  }
-  .status-strip :deep(.status-control) {
-    line-height: 16px;
-    padding: 5px 4px;
-  }
+:global(.workspace.mobile-layout .status-strip) {
+  gap: 0 6px;
+  padding: 1px 4px max(1px, env(safe-area-inset-bottom));
+  font-size: 11px;
+}
+:global(.workspace.mobile-layout .status-row) {
+  gap: 3px;
+}
+:global(.workspace.mobile-layout .status-strip .status-control) {
+  line-height: 16px;
+  padding: 5px 4px;
 }
 </style>

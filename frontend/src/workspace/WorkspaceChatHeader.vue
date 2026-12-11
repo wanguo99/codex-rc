@@ -85,15 +85,15 @@ defineExpose({
 <style scoped>
 /* Leave room for the session title on a narrow two-pane desktop. */
 @media (min-width: 761px) and (max-width: 1100px) {
-  .chat-header {
+  :global(.workspace:not(.mobile-layout) .chat-header) {
     padding-inline: 10px;
     gap: 6px;
   }
-  .header-actions {
+  :global(.workspace:not(.mobile-layout) .header-actions) {
     gap: 4px;
   }
-  .chat-header .chat-avatar,
-  .live-label {
+  :global(.workspace:not(.mobile-layout) .chat-header .chat-avatar),
+  :global(.workspace:not(.mobile-layout) .live-label) {
     display: none;
   }
 }

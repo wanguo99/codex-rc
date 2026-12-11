@@ -127,23 +127,21 @@ const backdropEvents = backdropDismiss(() => !props.busy && emit('close'))
   padding: 10px;
   overscroll-behavior-y: contain;
 }
-@media (max-width: 760px) {
-  .session-menu-scrim {
-    padding: 0;
-    align-items: flex-end;
-    backdrop-filter: none;
-  }
-  .session-menu-dialog {
-    width: 100%;
-    max-width: 460px;
-    max-height: calc(var(--app-height, 100dvh) - 16px);
-    padding-bottom: env(safe-area-inset-bottom);
-    border-radius: 16px 16px 0 0;
-    border-bottom: 0;
-  }
-  .session-menu-dialog .dialog-close {
-    min-width: 44px;
-    min-height: 44px;
-  }
+:global(.workspace.mobile-layout .session-menu-scrim) {
+  padding: 0;
+  align-items: flex-end;
+  backdrop-filter: none;
+}
+:global(.workspace.mobile-layout .session-menu-dialog) {
+  width: 100%;
+  max-width: 460px;
+  max-height: calc(var(--app-height, 100dvh) - 16px);
+  padding-bottom: env(safe-area-inset-bottom);
+  border-radius: 16px 16px 0 0;
+  border-bottom: 0;
+}
+:global(.workspace.mobile-layout .session-menu-dialog .dialog-close) {
+  min-width: 44px;
+  min-height: 44px;
 }
 </style>

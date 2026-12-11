@@ -16,7 +16,8 @@ export async function withWorkspaceFixture(run, options = {}) {
     const browserContext = await browser.newContext({
       serviceWorkers: options.serviceWorkers ? 'allow' : 'block',
       ...(engine === 'chromium' ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}),
-      viewport: { width: 1280, height: 800 },
+      viewport: options.viewport ?? { width: 1280, height: 800 },
+      hasTouch: options.hasTouch ?? false,
       colorScheme: 'light',
     })
     const page = await browserContext.newPage()

@@ -979,9 +979,6 @@ pre {
   border-radius: 6px;
 }
 @media (max-width: 760px) {
-  .workspace {
-    grid-template-columns: 52px minmax(0, 1fr);
-  }
   .rail {
     padding-top: 16px;
     gap: 19px;
@@ -995,44 +992,13 @@ pre {
     width: 34px;
     height: 34px;
   }
-  .chat {
-    display: none;
-  }
-  .sessions {
-    border: 0;
-  }
-  .workspace.mobile-chat {
-    grid-template-columns: 1fr;
-  }
-  .workspace.mobile-chat .rail,
-  .workspace.mobile-chat .sessions {
-    display: none;
-  }
-  .workspace.mobile-chat .chat {
-    display: flex;
-  }
-  .back {
-    display: grid;
-    font-size: 26px;
-    border: 0;
-    background: none;
-    width: 25px;
-  }
   .chat-header {
     padding: 12px 14px;
     gap: 8px;
     min-height: 65px;
   }
-  .chat-header .chat-avatar {
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-  }
   .chat-heading h2 {
     font-size: 15px;
-  }
-  .live-label {
-    display: none;
   }
   .transcript {
     padding-block: 17px;
@@ -1803,12 +1769,6 @@ pre {
   text-overflow: ellipsis;
 }
 @media (max-width: 760px) {
-  .workspace {
-    grid-template-columns: 52px minmax(0, 1fr);
-  }
-  .workspace.mobile-chat {
-    grid-template-columns: 1fr;
-  }
   .list-header {
     padding: 16px 13px 12px;
   }
@@ -2039,11 +1999,6 @@ pre {
   border-color: var(--border);
 }
 @media (max-width: 760px) {
-  .header-more {
-    width: 44px;
-    height: 44px;
-    font-size: 22px;
-  }
   .row-more {
     width: 28px;
     min-width: 28px;

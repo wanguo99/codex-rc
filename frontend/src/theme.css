@@ -87,15 +87,7 @@
   --button-hover: #b9d8e5;
   --button-border: #9bbfd0;
 }
-@media (min-width: 761px) {
-  .workspace {
-    grid-template-columns: 64px minmax(276px, var(--list-width, 348px)) minmax(0, 1fr);
-  }
-}
 @media (max-width: 760px) {
-  .workspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .quick-key {
     min-width: 36px;
     min-height: 36px;
@@ -858,48 +850,87 @@
   --workspace-heading-height: 38px;
   --workspace-heading-inset: 15px;
 }
-@media (min-width: 761px) {
-  .workspace.rail-expanded {
-    --rail-width: 196px;
-  }
-  .workspace {
-    grid-template-columns:
-      var(--rail-width) minmax(
-        0,
-        clamp(var(--list-min-width), calc(100% - var(--rail-width) - 310px), var(--list-width))
-      )
-      minmax(0, 1fr);
-  }
-  .workspace > .sessions {
-    grid-column: 2;
-    position: relative;
-  }
-  .workspace > .chat {
-    grid-column: 3;
-  }
-  .list-resize-handle {
-    position: absolute;
-    inset: 0 -6px 0 auto;
-    z-index: 2;
-    width: 11px;
-    cursor: col-resize;
-    touch-action: none;
-  }
-  .list-resize-handle:hover,
-  .list-resize-handle:focus-visible,
-  .resizing-list .list-resize-handle {
-    background: linear-gradient(
-      to right,
-      transparent calc(50% - 1px),
-      var(--rail-indicator) calc(50% - 1px) calc(50% + 1px),
-      transparent calc(50% + 1px)
-    );
-  }
-  .resizing-list {
-    cursor: col-resize;
-    user-select: none;
-  }
+.workspace:not(.mobile-layout).rail-expanded {
+  --rail-width: 196px;
 }
+.workspace:not(.mobile-layout) {
+  grid-template-columns:
+    var(--rail-width) minmax(
+      0,
+      clamp(var(--list-min-width), calc(100% - var(--rail-width) - 310px), var(--list-width))
+    )
+    minmax(0, 1fr);
+}
+.workspace:not(.mobile-layout) > .sessions {
+  grid-column: 2;
+  position: relative;
+}
+.workspace:not(.mobile-layout) > .chat {
+  grid-column: 3;
+}
+.list-resize-handle {
+  position: absolute;
+  inset: 0 -6px 0 auto;
+  z-index: 2;
+  width: 11px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.list-resize-handle:hover,
+.list-resize-handle:focus-visible,
+.resizing-list .list-resize-handle {
+  background: linear-gradient(
+    to right,
+    transparent calc(50% - 1px),
+    var(--rail-indicator) calc(50% - 1px) calc(50% + 1px),
+    transparent calc(50% + 1px)
+  );
+}
+.resizing-list {
+  cursor: col-resize;
+  user-select: none;
+}
+/* The layout class is authoritative for both portrait and touch landscape. */
+.workspace.mobile-layout {
+  --rail-width: 0px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.workspace.mobile-layout > .sessions {
+  grid-column: 1;
+  border: 0;
+}
+.workspace.mobile-layout > .chat {
+  grid-column: 1;
+  display: none;
+}
+.workspace.mobile-layout.mobile-chat > :is(.sessions, .rail) {
+  display: none;
+}
+.workspace.mobile-layout.mobile-chat > .chat {
+  display: flex;
+}
+.workspace.mobile-layout .back {
+  display: grid;
+  font-size: 26px;
+  border: 0;
+  background: none;
+  width: 25px;
+}
+.workspace.mobile-layout .chat-header .chat-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+.workspace.mobile-layout .live-label {
+  display: none;
+}
+.workspace.mobile-layout .header-more {
+  width: 44px;
+  height: 44px;
+  font-size: 22px;
+}
+
 .workspace > .rail-scrim {
   position: absolute;
   inset: 0;
@@ -1076,13 +1107,11 @@
     display: none;
   }
 }
-@media (max-width: 760px) {
-  .composer-bottom > .outline,
-  .attachment-split > .outline,
-  .composer-send-actions .send,
-  .composer-send-group .composer-stop {
-    min-height: 34px;
-  }
+:where(.workspace.mobile-layout) .composer-bottom > .outline,
+:where(.workspace.mobile-layout) .attachment-split > .outline,
+:where(.workspace.mobile-layout) .composer-send-actions .send,
+:where(.workspace.mobile-layout) .composer-send-group .composer-stop {
+  min-height: 34px;
 }
 
 /* Search and filters share a height and gutter; labels live inside the selects. */
@@ -1179,53 +1208,51 @@
 
 /* At normal zoom, the mobile workspace follows the visible rectangle instead
  * of the layout viewport. Only its inner lists and transcript can scroll. */
-@media (max-width: 760px) {
-  /* Keep the conversation, rather than its chrome, in the visible viewport. */
-  .chat .chat-header {
-    min-height: 52px;
-    padding: max(5px, env(safe-area-inset-top)) max(7px, env(safe-area-inset-right)) 5px
-      max(7px, env(safe-area-inset-left));
-  }
-  .chat .transcript {
-    padding-block: 8px 10px;
-  }
-  .chat .message {
-    gap: 5px;
-    margin-bottom: 12px;
-  }
-  .chat .message.agent .bubble,
-  .chat .message.user .bubble {
-    padding: 9px 10px;
-  }
-  .chat .message.user .bubble {
-    max-width: 94%;
-  }
-  .chat .composer {
-    padding: 5px max(6px, env(safe-area-inset-right)) 4px max(6px, env(safe-area-inset-left));
-  }
-  .chat .composer:last-child,
-  .chat .cold-composer:last-child {
-    padding-bottom: max(4px, env(safe-area-inset-bottom));
-  }
-  .chat .interaction-panel {
-    padding: 6px max(6px, env(safe-area-inset-right)) 4px max(6px, env(safe-area-inset-left));
-  }
+/* Keep the conversation, rather than its chrome, in the visible viewport. */
+:where(.workspace.mobile-layout) .chat .chat-header {
+  min-height: 52px;
+  padding: max(5px, env(safe-area-inset-top)) max(7px, env(safe-area-inset-right)) 5px
+    max(7px, env(safe-area-inset-left));
+}
+:where(.workspace.mobile-layout) .chat .transcript {
+  padding-block: 8px 10px;
+}
+:where(.workspace.mobile-layout) .chat .message {
+  gap: 5px;
+  margin-bottom: 12px;
+}
+:where(.workspace.mobile-layout) .chat .message.agent .bubble,
+:where(.workspace.mobile-layout) .chat .message.user .bubble {
+  padding: 9px 10px;
+}
+:where(.workspace.mobile-layout) .chat .message.user .bubble {
+  max-width: 94%;
+}
+:where(.workspace.mobile-layout) .chat .composer {
+  padding: 5px max(6px, env(safe-area-inset-right)) 4px max(6px, env(safe-area-inset-left));
+}
+:where(.workspace.mobile-layout) .chat .composer:last-child,
+:where(.workspace.mobile-layout) .chat .cold-composer:last-child {
+  padding-bottom: max(4px, env(safe-area-inset-bottom));
+}
+:where(.workspace.mobile-layout) .chat .interaction-panel {
+  padding: 6px max(6px, env(safe-area-inset-right)) 4px max(6px, env(safe-area-inset-left));
+}
 
-  .chat .interaction-label {
-    margin-bottom: 5px;
-  }
-  .interaction-content .request-card,
-  .quick-dialog .request-card {
-    padding: 9px;
-  }
-  .quick-dialog {
-    max-height: 100%;
-  }
-  .quick-dialog .dialog-header,
-  .quick-dialog .dialog-body,
-  .quick-dialog .dialog-footer {
-    padding: 8px 10px;
-  }
+:where(.workspace.mobile-layout) .chat .interaction-label {
+  margin-bottom: 5px;
+}
+:where(.workspace.mobile-layout) .interaction-content .request-card,
+:where(.workspace.mobile-layout) .quick-dialog .request-card {
+  padding: 9px;
+}
+:where(.workspace.mobile-layout) .quick-dialog {
+  max-height: 100%;
+}
+:where(.workspace.mobile-layout) .quick-dialog .dialog-header,
+:where(.workspace.mobile-layout) .quick-dialog .dialog-body,
+:where(.workspace.mobile-layout) .quick-dialog .dialog-footer {
+  padding: 8px 10px;
 }
 html.rc-mobile-viewport,
 html.rc-mobile-viewport body {
@@ -1595,18 +1622,16 @@ html.rc-mobile-viewport body {
     font-size: 16px;
   }
 }
-@media (max-width: 760px) {
-  .interaction-dock .dialog-header {
-    padding: 4px 8px;
-  }
-  .interaction-dock .dialog-body {
-    padding: 4px 8px;
-  }
-  .interaction-dock .dialog-footer {
-    display: none;
-  }
-  .interaction-dock .dialog-header .dialog-close {
-    min-width: 30px;
-    min-height: 30px;
-  }
+:where(.workspace.mobile-layout) .interaction-dock .dialog-header {
+  padding: 4px 8px;
+}
+:where(.workspace.mobile-layout) .interaction-dock .dialog-body {
+  padding: 4px 8px;
+}
+:where(.workspace.mobile-layout) .interaction-dock .dialog-footer {
+  display: none;
+}
+:where(.workspace.mobile-layout) .interaction-dock .dialog-header .dialog-close {
+  min-width: 30px;
+  min-height: 30px;
 }

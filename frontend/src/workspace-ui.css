@@ -118,16 +118,14 @@
 .chat :is(.transcript, .transcript-status) {
   padding-inline: var(--transcript-inline-start) var(--transcript-inline-end);
 }
-@media (min-width: 761px) {
-  .workspace .chat {
-    --chat-inline-gutter: min(var(--chat-page-margin), max(0px, calc((100% - 264px) / 2)));
-    --transcript-inline-start: var(--chat-inline-gutter);
-  }
-  .workspace
-    .chat
-    :is(.chat-header, .message-search, .composer, .cold-composer, .status-strip, .reader-lifecycle) {
-    padding-inline: var(--chat-inline-gutter);
-  }
+.workspace:not(.mobile-layout) .chat {
+  --chat-inline-gutter: min(var(--chat-page-margin), max(0px, calc((100% - 264px) / 2)));
+  --transcript-inline-start: var(--chat-inline-gutter);
+}
+.workspace:not(.mobile-layout)
+  .chat
+  :is(.chat-header, .message-search, .composer, .cold-composer, .status-strip, .reader-lifecycle) {
+  padding-inline: var(--chat-inline-gutter);
 }
 .transcript {
   background: var(--surface);
@@ -363,49 +361,47 @@ select:focus-visible,
   outline-color: var(--focus);
 }
 
-@media (max-width: 760px) {
-  .chat {
-    --transcript-inline-start: max(6px, env(safe-area-inset-left));
-    --transcript-inline-end: max(6px, env(safe-area-inset-right));
-  }
-  .chat-header {
-    min-height: 52px;
-    padding-block: 6px;
-  }
-  .chat-heading h2 {
-    font-size: 16px;
-  }
-  .list-header h2 {
-    font-size: 19px;
-  }
-  .transcript {
-    padding-top: 9px;
-  }
-  .message.agent .bubble {
-    padding-block: 4px 7px;
-  }
-  .composer,
-  [data-theme='dark'] .composer {
-    padding: 4px;
-    padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right));
-  }
-  .composer-input {
-    border-radius: 11px;
-    padding: 4px;
-  }
-  .central-theme-toggle span {
-    display: none;
-  }
-  .central-theme-toggle {
-    justify-content: center;
-    min-width: 30px;
-  }
-  .catalog-messages {
-    padding-inline: 2px;
-  }
-  .central-session-workspace .catalog-tools select {
-    font-size: 16px;
-  }
+:where(.workspace.mobile-layout) .chat {
+  --transcript-inline-start: max(6px, env(safe-area-inset-left));
+  --transcript-inline-end: max(6px, env(safe-area-inset-right));
+}
+:where(.workspace.mobile-layout) .chat-header {
+  min-height: 52px;
+  padding-block: 6px;
+}
+:where(.workspace.mobile-layout) .chat-heading h2 {
+  font-size: 16px;
+}
+:where(.workspace.mobile-layout) .list-header h2 {
+  font-size: 19px;
+}
+:where(.workspace.mobile-layout) .transcript {
+  padding-top: 9px;
+}
+:where(.workspace.mobile-layout) .message.agent .bubble {
+  padding-block: 4px 7px;
+}
+:where(.workspace.mobile-layout) .composer,
+[data-theme='dark'] :where(.workspace.mobile-layout) .composer {
+  padding: 4px;
+  padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right));
+}
+:where(.workspace.mobile-layout) .composer-input {
+  border-radius: 11px;
+  padding: 4px;
+}
+:where(.workspace.mobile-layout) .central-theme-toggle span {
+  display: none;
+}
+:where(.workspace.mobile-layout) .central-theme-toggle {
+  justify-content: center;
+  min-width: 30px;
+}
+:where(.workspace.mobile-layout) .catalog-messages {
+  padding-inline: 2px;
+}
+:where(.workspace.mobile-layout) .central-session-workspace .catalog-tools select {
+  font-size: 16px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -658,26 +654,24 @@ select:focus-visible,
   border-color: var(--field-border);
 }
 
-@media (max-width: 760px) {
-  /* The actual viewport edges provide a solid background as the list or
-     transcript scrolls. Keep drawers, dialogs and the editor's sizing separate. */
-  .workspace .list-header,
-  .workspace .chat-header {
-    position: sticky;
-    top: 0;
-    background-color: var(--browser-chrome);
-  }
-  .workspace .list-header {
-    padding-top: max(12px, env(safe-area-inset-top));
-    padding-inline: max(var(--session-control-gutter), env(safe-area-inset-left))
-      max(var(--session-control-gutter), env(safe-area-inset-right));
-  }
-  .workspace .chat :is(.status-strip, .composer:last-child, .cold-composer:last-child) {
-    position: sticky;
-    bottom: 0;
-    background-color: var(--browser-chrome);
-  }
-  .workspace .chat .status-strip {
-    padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right));
-  }
+/* The actual viewport edges provide a solid background as the list or
+   transcript scrolls. Keep drawers, dialogs and the editor's sizing separate. */
+.workspace.mobile-layout .list-header,
+.workspace.mobile-layout .chat-header {
+  position: sticky;
+  top: 0;
+  background-color: var(--browser-chrome);
+}
+.workspace.mobile-layout .list-header {
+  padding-top: max(12px, env(safe-area-inset-top));
+  padding-inline: max(var(--session-control-gutter), env(safe-area-inset-left))
+    max(var(--session-control-gutter), env(safe-area-inset-right));
+}
+.workspace.mobile-layout .chat :is(.status-strip, .composer:last-child, .cold-composer:last-child) {
+  position: sticky;
+  bottom: 0;
+  background-color: var(--browser-chrome);
+}
+.workspace.mobile-layout .chat .status-strip {
+  padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right));
 }

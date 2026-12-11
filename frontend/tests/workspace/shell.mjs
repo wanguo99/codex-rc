@@ -212,6 +212,13 @@ export async function runShell(context) {
     return node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
   })
   assert.ok(narrowComposer >= 263)
+  // A short landscape window on a mouse-driven desktop is still a desktop.
+  await page.setViewportSize({ width: 844, height: 390 })
+  await separator.waitFor()
+  assert.equal(await page.locator('.workspace.mobile-layout').count(), 0)
+  assert.equal(await page.locator('.workspace > .rail').isVisible(), true)
+  assert.equal(await list.isVisible(), true)
+  assert.equal(await page.getByTitle('返回会话列表', { exact: true }).isVisible(), false)
   await page.setViewportSize({ width: 1280, height: 800 })
   assert.equal(await listWidth(), 420)
   assert.ok(
@@ -247,11 +254,12 @@ export async function runShell(context) {
   await appearance.getByRole('tab', { name: '界面设置', exact: true }).click()
   const theme = appearance.getByLabel('主题', { exact: true })
   assert.equal(await theme.inputValue(), 'light')
-  assert.deepEqual(await theme.locator('option').allTextContents(), [
-    '跟随系统',
-    '浅色（备用）',
-    '深色（默认）',
-  ])
+  // Read native select options in one DOM operation. Firefox can crash in
+  // allTextContents on this select (also reproduced on the unmodified baseline).
+  assert.deepEqual(
+    await theme.evaluate((select) => Array.from(select.options, (option) => option.textContent)),
+    ['跟随系统', '浅色（备用）', '深色（默认）'],
+  )
   assert.ok(
     await theme.evaluate(
       (select) => !!select.closest('label').nextElementSibling?.querySelector('input[type=range]'),

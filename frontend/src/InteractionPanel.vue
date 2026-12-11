@@ -292,11 +292,9 @@ defineExpose({ element, focusPreview })
 .central-interaction-dialog .dialog-body {
   overflow-wrap: anywhere;
 }
-@media (max-width: 760px) {
-  .central-interaction-dialog .dialog-header,
-  .central-interaction-dialog .dialog-body,
-  .central-interaction-dialog .dialog-footer {
-    padding: 8px 10px;
-  }
+:global(.workspace.mobile-layout .central-interaction-dialog .dialog-header),
+:global(.workspace.mobile-layout .central-interaction-dialog .dialog-body),
+:global(.workspace.mobile-layout .central-interaction-dialog .dialog-footer) {
+  padding: 8px 10px;
 }
 </style>

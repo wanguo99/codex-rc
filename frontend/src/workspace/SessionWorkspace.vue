@@ -202,8 +202,13 @@ function saveWorkspaceAppearance(value: Appearance) {
   appearance.value = { ...value, width, railPinned }
   closeSettings()
 }
-const narrow = window.matchMedia('(max-width: 760px)')
-const mobile = ref(narrow.matches)
+// A phone in landscape is wider than the portrait breakpoint but still has
+// very little vertical space. Do not treat a short mouse-driven desktop or
+// a full-size tablet as a phone.
+const layoutMedia = window.matchMedia(
+  '(max-width: 760px), (orientation: landscape) and (max-width: 1024px) and (max-height: 600px) and (pointer: coarse) and (hover: none)',
+)
+const mobile = ref(layoutMedia.matches)
 const mobileChat = ref(false)
 const drawerOpen = ref(false)
 const pinned = computed({
@@ -258,7 +263,7 @@ const viewportFrame = createFrameScheduler(() => {
   }
 })
 function updateViewport() {
-  mobile.value = narrow.matches
+  mobile.value = layoutMedia.matches
   if (!mobile.value) closeDrawer(false)
   viewportFrame.schedule()
 }
@@ -2081,7 +2086,7 @@ watch(
   () => syncLiveSelection(),
 )
 onMounted(() => {
-  narrow.addEventListener('change', updateViewport)
+  layoutMedia.addEventListener('change', updateViewport)
   window.addEventListener('keydown', stopShortcut)
   window.addEventListener(READ_CONNECTION_LOST, connectionLost)
   window.addEventListener(READ_CONNECTION_RESTORED, connectionRestored)
@@ -2098,7 +2103,7 @@ onMounted(() => {
   }, 10000)
 })
 onBeforeUnmount(() => {
-  narrow.removeEventListener('change', updateViewport)
+  layoutMedia.removeEventListener('change', updateViewport)
   window.removeEventListener('keydown', stopShortcut)
   window.removeEventListener(READ_CONNECTION_LOST, connectionLost)
   window.removeEventListener(READ_CONNECTION_RESTORED, connectionRestored)
@@ -2957,11 +2962,9 @@ onBeforeUnmount(() => {
   max-height: 33%;
   overflow: auto;
 }
-@media (max-width: 760px) {
-  .unified-reader {
-    position: fixed;
-    inset: var(--app-top, 0px) 0 auto;
-  }
+.unified-reader.mobile-layout {
+  position: fixed;
+  inset: var(--app-top, 0px) 0 auto;
 }
 </style>
 

@@ -20,7 +20,7 @@ const backdropEvents = backdropDismiss(close)
 </script>
 
 <template>
-  <div class="workspace-panel-scrim" v-on="backdropEvents">
+  <div class="workspace-panel-scrim" :class="{ 'mobile-panel': mobile }" v-on="backdropEvents">
     <section
       ref="dialog"
       class="dialog workspace-panel"
@@ -77,14 +77,12 @@ const backdropEvents = backdropDismiss(close)
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
-@media (max-width: 760px) {
-  .workspace-panel-scrim {
-    inset: 0;
-    padding: 10px;
-  }
-  .workspace-panel-header,
-  .workspace-panel-body {
-    padding: 12px 14px;
-  }
+.workspace-panel-scrim.mobile-panel {
+  inset: 0;
+  padding: 10px;
+}
+.mobile-panel .workspace-panel-header,
+.mobile-panel .workspace-panel-body {
+  padding: 12px 14px;
 }
 </style>

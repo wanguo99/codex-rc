@@ -652,7 +652,8 @@ function updateBounds() {
           rect?.top ?? innerHeight,
           attachment?.getBoundingClientRect().top ?? innerHeight,
         )) - 8
-  const column = answering && right - left <= 760 ? undefined : rect
+  const column =
+    answering && (right - left <= 760 || workspace?.classList.contains('mobile-layout')) ? undefined : rect
   const start = Math.max(left + 8, column?.left ?? left + 8)
   const end = Math.min(right - 8, column?.right ?? right - 8)
   const width = Math.max(0, Math.min(560, end - start))
