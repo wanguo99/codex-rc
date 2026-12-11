@@ -93,7 +93,7 @@ import type { Appearance } from '../appearance'
 import QuickActions from '../QuickActions.vue'
 import type { QuickActionId } from '../quickActions'
 import { interruptShortcut } from '../interruptShortcut'
-import { project, initials, statusText } from './sessionPresentation'
+import { initials, statusText } from './sessionPresentation'
 import type { ThreadSummary } from '../domain/session'
 import { sessionStatusTone } from '../domain/sessionStatus'
 import WorkspaceFrame from './WorkspaceFrame.vue'
@@ -2401,7 +2401,7 @@ onBeforeUnmount(() => {
               @manage="(kind, anchor) => openQuickAction(row, kind, anchor)"
               :unread="rowIsUnread(row)"
               :initials="initials(row.thread)"
-              :project="project(row.thread.cwd) + (adapter.environmentLabels ? ' · ' + row.label : '')"
+              :device="adapter.environmentLabels ? row.label : undefined"
               :status-text="statusText(row.thread)"
               :clock-ready="currentRowScope(row)"
               :clock-scope="identityKey(props.identity) + scopeKey(row)"

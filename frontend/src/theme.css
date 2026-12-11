@@ -242,7 +242,7 @@
   color: var(--text);
 }
 [data-theme='dark'] .thread-preview,
-[data-theme='dark'] .thread-project,
+[data-theme='dark'] .thread-meta,
 [data-theme='dark'] .muted,
 [data-theme='dark'] .group-header,
 [data-theme='dark'] .time {
@@ -449,7 +449,7 @@
 .eyebrow,
 .list-meta > span,
 .group-toggle,
-.thread-project,
+.thread-meta,
 .thread-preview,
 .row-end .time,
 .badge,

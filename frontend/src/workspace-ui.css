@@ -73,7 +73,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.thread-project,
+.thread-meta,
 .thread-preview,
 .time {
   color: var(--muted);

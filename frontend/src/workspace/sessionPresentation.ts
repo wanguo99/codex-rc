@@ -1,6 +1,6 @@
 import type { ThreadSummary } from '../domain/session'
 
-export const project = (cwd: string) =>
+const project = (cwd: string) =>
   cwd
     .split(/^[a-z]:[\\/]/i.test(cwd) ? /[\\/]/ : '/')
     .filter(Boolean)

@@ -918,3 +918,7 @@ Chromium、Firefox 和 WebKit 使用合成会话验证未完成输出的标题�
 Chromium、Firefox 和 WebKit 的合成用例验证重命名在桌面和窄屏拖选保留草稿，以及连接管理窗口双向跨边界拖拽保留内容、完整遮罩点击关闭。
 
 7002 更新到 `bd6d502b4767`，四个 HTTPS Origin 通过验收。 [部署记录](usr-local-deployment-handoff.md#100-弹窗跨边界拖选2026-12-11)
+
+### 会话列表第二行（2026-12-11）
+
+会话列表第二行和该行文字的悬停提示显示状态与设备。Chromium、Firefox 和 WebKit 验证两台目标的空闲、正在执行、等待交互和未加载状态，以及 390 px 窄屏显示。

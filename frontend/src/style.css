@@ -438,7 +438,7 @@ pre {
   font-size: 13px;
   font-weight: 650;
 }
-.thread-project {
+.thread-meta {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1225,7 +1225,7 @@ pre {
   font-size: 12px;
   line-height: 1.45;
 }
-.thread-project {
+.thread-meta {
   font-size: 10px;
   line-height: 1.4;
 }

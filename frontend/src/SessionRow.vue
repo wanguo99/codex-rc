@@ -17,7 +17,7 @@ const props = defineProps<{
   actionsLabel?: string
   unread: boolean
   initials: string
-  project: string
+  device?: string
   statusText: string
   clockReady: boolean
   archived?: boolean
@@ -44,6 +44,7 @@ const emit = defineEmits<{
 
 const actionsId = useId()
 const actionsButton = ref<HTMLButtonElement | null>(null)
+const metadata = computed(() => (props.device ? `${props.statusText} · ${props.device}` : props.statusText))
 const actionCount = computed(
   () =>
     Number(!!props.quickActions?.pin) +
@@ -194,7 +195,7 @@ function escapeActions(event: KeyboardEvent) {
         ><span class="thread-title session-title-line"
           ><span v-if="pinned" class="pin-mark" title="已置顶">◆</span>
           <span class="session-title-text" :title="thread.title">{{ thread.title }}</span> </span
-        ><span class="thread-project" :title="thread.cwd || project">{{ statusText }} · {{ project }}</span
+        ><span class="thread-meta" :title="metadata">{{ metadata }}</span
         ><span v-if="thread.lastMessage?.preview" class="thread-preview"
           >{{ thread.lastMessage.role === 'user' ? '你：' : '' }}{{ thread.lastMessage.preview }}</span
         ></span

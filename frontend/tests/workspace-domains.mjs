@@ -1027,20 +1027,32 @@ test('chat: same native thread ID is scoped to the selected environment', async 
 
 test('chat: header and list status follow the same scoped catalog despite stale control data', async () => {
   await loggedIn(
-    async ({ page, sessionRow, a, versions, publish, controls, updateAttention, commandWrites }) => {
+    async ({
+      page,
+      sessionRow,
+      a,
+      versions,
+      publish,
+      controls,
+      updateAttention,
+      commandWrites,
+      showSessionList,
+    }) => {
       controls.controlStatusOverride = { status: 'idle', needsAttention: false, pendingCount: 0 }
       const header = page.locator('.session-header-status')
+      async function assertRowMetadata(title, text, device) {
+        const metadata = sessionRow(title).locator('.thread-meta')
+        await metadata.waitFor()
+        assert.equal(await metadata.innerText(), `${text} · ${device}`)
+        assert.equal(await metadata.getAttribute('title'), `${text} · ${device}`)
+      }
       async function assertStatus(title, tone, dark, light) {
         const dot = sessionRow(title).locator('.session-avatar-status.' + tone)
         await dot.waitFor()
         await page.locator('.session-header-status.' + tone).waitFor()
         const text = { idle: '空闲', running: '正在执行', waiting: '等待交互', cold: '未加载' }[tone]
-        const directory = title === '历史项目' ? 'archive' : 'project'
         const device = title === '项目 A' ? 'east' : 'west'
-        assert.equal(
-          await sessionRow(title).locator('.thread-project').innerText(),
-          `${text} · ${directory} · ${device}`,
-        )
+        await assertRowMetadata(title, text, device)
         await page.locator('.chat-sub').getByText(text, { exact: true }).waitFor()
         const colors = await header.evaluate((el, selector) => {
           const selectedDot = document.querySelector(selector)
@@ -1078,6 +1090,8 @@ test('chat: header and list status follow the same scoped catalog despite stale 
       await assertStatus('历史项目', 'cold', 'rgb(145, 160, 170)', 'rgb(124, 135, 147)')
       await page.setViewportSize({ width: 390, height: 844 })
       await page.locator('.session-header-status.cold').waitFor()
+      await showSessionList()
+      await assertRowMetadata('历史项目', '未加载', 'west')
       assert.equal(commandWrites.length, 0)
     },
   )
