@@ -33,4 +33,9 @@ PYTHONPATH=backend .venv/bin/python -B scripts/verify-isolated-ssh.py
 
 ## 2026-12-09：标准 Linux 后台缺失时的连接恢复
 
-后续 Central 在原有授权及限流内，为标准默认 Unix Socket 增加有限启动能力：在已认证 SSH 的 StreamLocal 通道明确连接失败时，使用固定探测命令核对目标账号的标准主目录、默认 CODEX_HOME、目录归属与权限及缺失 Socket（允许官方 per-UID 临时 Socket 的失效别名）。只有返回的默认路径与批准绑定完全一致，且再次通过所有者/设备/凭据版本及主机绑定授权，才执行一次固定的 `codex app-server daemon start`。随后重新核验授权并尝试原 Socket，不改变绑定。已有 Socket、管理性拒绝、自定义路径、探测不确定不启动；不执行任意命令、重启、升级、停止或更改配置。命令输出限长并丢弃，不向 Web 或日志暴露远端输出；保留整个连接既有时间、次数及并发边界。Windows 固定代理流程未变。[官方生命周期语义（0.173.0）](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/app-server-daemon/README.md#lifecycle-semantics)
+后续 Central 在原有授权及限流内，为标准默认 Unix Socket 增加有限启动能力：在已认证 SSH 的 StreamLocal 通道明确连接失败时，使用固定探测命令核对目标账号的标准主目录、默认 CODEX_HOME、目录归属与权限及缺失 Socket（允许官方 per-UID 临时 Socket 的失效别名）。只有返回的默认路径与批准绑定完全一致，且再次通过所有者/设备/凭据版本及主机绑定授权，才执行一次固定的 `codex app-server daemon start`。随后重新核验授权并尝试原 Socket，不改变绑定。已有 Socket、管理性拒绝、自定义路径、探测不确定不启动；不执行任意命令、重启、升级、停止或更改配置。命令输出限长并丢弃，不向 Web 或日志暴露远端输出；保留整个连接既有时间、次数及并发边界。[官方生命周期语义（0.173.0）](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/app-server-daemon/README.md#lifecycle-semantics)
+
+
+## 2026-12-12 Windows 默认后台按需启动
+
+Windows 先通过固定 CMD 代理连接。握手失败后，Central 沿用同一已认证 SSH 通道查询 CLI 和后台。后台查询失败时，固定 PowerShell 探测检查实际用户的标准配置目录及控制 Socket，仅回传明确的缺失标记。已有文件、重解析点、自定义 CODEX_HOME、拒绝访问和超时会保留原诊断。授权复核后执行一次固定的 `codex app-server daemon start`。再次复核授权后使用原代理连接并验证原生初始化及目录。已验证连接的掉线重试继续等待原后台恢复。Windows 的官方启动器要求非提权会话和允许脱离终端的子进程。 [Codex 0.175.0 生命周期说明](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/app-server-daemon/README.md#lifecycle-semantics)

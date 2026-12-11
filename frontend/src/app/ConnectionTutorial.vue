@@ -168,7 +168,9 @@ const startCodex = 'codex app-server daemon start\ncodex app-server daemon versi
             首先检查默认共享后台；若已经可用，不需要重启。
           </p>
           <TutorialCommand label="查询 CLI 和后台版本" :command="setupCodex" />
-          <p>若默认后台尚未启动，执行：</p>
+          <p>
+            连接时，Codex RC 确认标准控制 Socket 缺失后可通过 SSH 尝试一次启动。也可以在目标设备上手动启动：
+          </p>
           <TutorialCommand label="启动共享后台" :command="startCodex" />
           <template v-if="platform === 'linux'">
             <p>

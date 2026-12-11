@@ -113,6 +113,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
                 "ssh_windows_proxy_unavailable": "SSH 已认证，但 Windows Codex 代理不可用。请检查 Codex CLI、同账号后台和默认控制 Socket。",
                 "ssh_windows_codex_unavailable": "SSH 已认证，但该账号的 SSH 环境无法运行 cmd.exe /d /c codex --version。请检查 Codex CLI 安装和 SSH 的 PATH。",
                 "ssh_windows_daemon_unverified": "SSH 能运行 Codex CLI，但默认后台状态查询失败。请核对 CLI 版本、运行 Codex 的 Windows 账号和 CODEX_HOME。",
+                "ssh_windows_daemon_start_failed": "已尝试启动 Windows Codex 共享后台，但后台未就绪。请用同一账号在非管理员 PowerShell 中检查 Codex 后台。",
                 "ssh_windows_proxy_handshake": "Windows 默认 Codex 后台可以访问，但通过 SSH 的代理握手失败。请检查 SSH 默认 Shell 的输出及 Codex 代理兼容性。",
                 "ssh_connection": "无法连接 SSH 服务，请核对主机、端口和网络。",
                 "codex_handshake": "SSH 已认证，但 Codex Socket 握手失败。",

@@ -65,6 +65,8 @@ const errors: Record<string, string> = {
     '该 SSH 账号无法运行 cmd.exe /d /c codex --version，请检查 Codex CLI 安装和 SSH 的 PATH。',
   ssh_windows_daemon_unverified:
     'Codex CLI 可以运行，但默认后台状态查询失败。请核对 CLI 版本、Windows 账号和 CODEX_HOME。',
+  ssh_windows_daemon_start_failed:
+    '已尝试启动 Windows Codex 共享后台，但后台未就绪。请用同一账号在非管理员 PowerShell 中检查 Codex 后台。',
   ssh_windows_proxy_handshake: 'Windows 默认 Codex 后台可以访问，但通过 SSH 的代理握手失败。',
   codex_handshake: 'Codex Socket 握手失败。',
   codex_verification: '无法读取目标 Codex 会话目录。',

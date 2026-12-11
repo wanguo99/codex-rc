@@ -31,6 +31,11 @@ from codex_rc.central.ssh_connector import (
     LINUX_SOCKET_PROBE_COMMAND,
     PasswordAuth,
     SSHAppServerTransport,
+    WINDOWS_DAEMON_START_COMMAND,
+    WINDOWS_DAEMON_VERSION_COMMAND,
+    WINDOWS_PROXY_COMMAND,
+    WINDOWS_SOCKET_PROBE_COMMAND,
+    WINDOWS_VERSION_COMMAND,
 )
 from codex_rc.rpc import AppServer
 from codex_rc.sessions import SessionManager
@@ -52,6 +57,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.proxy_commands = []
         self.proxy_available = True
         self.windows_probe_results = {}
+        self.windows_start_works = False
         self.linux_start_fixture = False
         self.linux_started = False
         self.linux_default = "/home/fixture" + LINUX_DEFAULT_SOCKET_SUFFIX
@@ -149,8 +155,10 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             while not predicate():
                 await asyncio.sleep(0.01)
 
-    def transport(self, credential=None, binding=None):
-        result = SSHAppServerTransport(binding or self.binding, credential or PasswordAuth(PASSWORD))
+    def transport(self, credential=None, binding=None, *, authorize_start=None):
+        result = SSHAppServerTransport(
+            binding or self.binding, credential or PasswordAuth(PASSWORD), authorize_start=authorize_start
+        )
         self.transports.append(result)
         return result
 
@@ -162,6 +170,11 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
             return
         if self.linux_start_fixture and process.command == LINUX_DAEMON_START_COMMAND:
             self.linux_started = True
+            process.exit(0)
+            return
+        if self.windows_start_works and process.command == WINDOWS_DAEMON_START_COMMAND:
+            self.proxy_available = True
+            process.stdout.write(b'{"status":"started"}\r\n')
             process.exit(0)
             return
         if reply := self.windows_probe_results.get(process.command):
@@ -776,6 +789,94 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                 ],
             )
             await self.until(lambda: not self.ssh_clients and not self.clients)
+
+    def windows_cold_start_fixture(self):
+        self.proxy_available = False
+        self.windows_probe_results.update(
+            {
+                WINDOWS_VERSION_COMMAND: (0, b"codex-cli 0.175.0\r\n"),
+                WINDOWS_DAEMON_VERSION_COMMAND: (1, b"fixture-private-profile"),
+                WINDOWS_SOCKET_PROBE_COMMAND: (0, b"missing\r\n"),
+            }
+        )
+        return ApprovedSSHBinding.windows_default(
+            self.binding.address, self.binding.port, "fixture", self.binding.host_public_key
+        )
+
+    async def test_windows_default_daemon_starts_once_and_reuses_authenticated_connection(self):
+        binding = self.windows_cold_start_fixture()
+        self.windows_start_works = True
+        checkpoints = []
+        rpc = AppServer(
+            self.transport(
+                binding=binding, authorize_start=lambda: checkpoints.append(len(self.proxy_commands))
+            ),
+            lambda *_: None,
+        )
+        await rpc.connect()
+        self.assertEqual(await rpc.call("thread/loaded/list", {}), {"data": [T]})
+        self.assertEqual(self.authentications, [("fixture", "password")])
+        self.assertEqual(
+            self.proxy_commands,
+            [
+                WINDOWS_PROXY_COMMAND,
+                WINDOWS_VERSION_COMMAND,
+                WINDOWS_DAEMON_VERSION_COMMAND,
+                WINDOWS_SOCKET_PROBE_COMMAND,
+                WINDOWS_DAEMON_START_COMMAND,
+                WINDOWS_PROXY_COMMAND,
+            ],
+        )
+        self.assertEqual(checkpoints, [4, 5])
+        await rpc.close()
+        await self.until(lambda: not self.ssh_clients and not self.clients)
+
+        self.proxy_commands.clear()
+        healthy = self.transport(binding=binding, authorize_start=lambda: self.fail("Unexpected start"))
+        await healthy.connect()
+        self.assertEqual(self.proxy_commands, [WINDOWS_PROXY_COMMAND])
+
+    async def test_windows_daemon_refuses_uncertain_state_or_revoked_authorization(self):
+        binding = self.windows_cold_start_fixture()
+
+        def revoked():
+            raise PermissionError("fixture-private-authorization")
+
+        for probe, authorize, expected in (
+            ((1, b""), lambda: self.fail("Unexpected start"), "ssh_windows_daemon_unverified"),
+            (
+                (0, b"missing\r\nunexpected"),
+                lambda: self.fail("Unexpected start"),
+                "ssh_windows_daemon_unverified",
+            ),
+            ((0, b"missing\r\n"), None, "ssh_windows_daemon_unverified"),
+            ((0, b"missing\r\n"), revoked, "authorization_changed"),
+        ):
+            with self.subTest(expected=expected, probe=probe):
+                self.proxy_commands.clear()
+                self.windows_probe_results[WINDOWS_SOCKET_PROBE_COMMAND] = probe
+                with self.assertRaises(TransportFailure) as caught:
+                    await self.transport(binding=binding, authorize_start=authorize).connect()
+                self.assertEqual(caught.exception.code, expected)
+                self.assertNotIn(WINDOWS_DAEMON_START_COMMAND, self.proxy_commands)
+                await self.until(lambda: not self.ssh_clients and not self.clients)
+
+    async def test_windows_daemon_start_failure_does_not_retry_start_or_expose_output(self):
+        binding = self.windows_cold_start_fixture()
+        for status, proxy_attempts in ((1, 1), (0, 2)):
+            with self.subTest(status=status):
+                self.proxy_commands.clear()
+                self.windows_probe_results[WINDOWS_DAEMON_START_COMMAND] = (
+                    status,
+                    b"fixture-private-profile",
+                )
+                with self.assertRaises(TransportFailure) as caught:
+                    await self.transport(binding=binding, authorize_start=lambda: None).connect()
+                self.assertEqual(caught.exception.code, "ssh_windows_daemon_start_failed")
+                self.assertFalse(caught.exception.retryable)
+                self.assertEqual(self.proxy_commands.count(WINDOWS_DAEMON_START_COMMAND), 1)
+                self.assertEqual(self.proxy_commands.count(WINDOWS_PROXY_COMMAND), proxy_attempts)
+                await self.until(lambda: not self.ssh_clients and not self.clients)
 
     async def exercise_dual_clients(self, binding):
         # Local client simulates the native CLI over the same synthetic daemon.

@@ -9,6 +9,7 @@ import logging
 import re
 import shlex
 import socket
+from base64 import b64encode
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
@@ -17,6 +18,7 @@ import asyncssh
 from websockets.asyncio.client import ClientConnection
 from websockets.exceptions import InvalidHandshake
 
+from ..domain import Conflict
 from ..transport import TransportFailure, connect_websocket
 
 # The library INFO/debug records include remote identities and paths. The RC
@@ -29,6 +31,44 @@ WINDOWS_CODEX_COMMAND = "cmd.exe /d /c codex"
 WINDOWS_PROXY_COMMAND = f"{WINDOWS_CODEX_COMMAND} app-server proxy"
 WINDOWS_VERSION_COMMAND = f"{WINDOWS_CODEX_COMMAND} --version"
 WINDOWS_DAEMON_VERSION_COMMAND = f"{WINDOWS_CODEX_COMMAND} app-server daemon version"
+WINDOWS_DAEMON_START_COMMAND = f"{WINDOWS_CODEX_COMMAND} app-server daemon start"
+# The CLI's version command can fail for reasons other than a missing socket.
+# Inspect only the standard profile path and return a fixed marker. FileExists
+# and Test-Path can hide access errors. The .NET API reports them separately.
+_WINDOWS_MISSING_SOCKET = r"""
+$ErrorActionPreference = 'Stop'
+$profilePath = [Environment]::GetFolderPath('UserProfile')
+if ($profilePath -notmatch '^[A-Za-z]:\\') { exit 1 }
+$directory = [IO.FileAttributes]::Directory
+$reparse = [IO.FileAttributes]::ReparsePoint
+$attributes = [IO.File]::GetAttributes($profilePath)
+if (-not ($attributes -band $directory) -or ($attributes -band $reparse)) { exit 1 }
+$path = Join-Path $profilePath '.codex'
+if ($env:CODEX_HOME -and
+    -not [string]::Equals($env:CODEX_HOME, $path, [StringComparison]::OrdinalIgnoreCase)) { exit 1 }
+foreach ($segment in @('', 'app-server-control', 'app-server-control.sock')) {
+    if ($segment) { $path = Join-Path $path $segment }
+    try {
+        $attributes = [IO.File]::GetAttributes($path)
+    } catch {
+        $cause = $_.Exception.GetBaseException()
+        if ($cause -is [IO.FileNotFoundException] -or $cause -is [IO.DirectoryNotFoundException]) {
+            [Console]::WriteLine('missing')
+            exit 0
+        }
+        exit 1
+    }
+    if ($segment -eq 'app-server-control.sock' -or
+        -not ($attributes -band $directory) -or ($attributes -band $reparse)) { exit 1 }
+}
+exit 1
+"""
+# Encode the constant script for the two Windows command parsers. No request
+# data, home path, account name or credentials are interpolated.
+WINDOWS_SOCKET_PROBE_COMMAND = (
+    "cmd.exe /d /c powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand "
+    + b64encode(_WINDOWS_MISSING_SOCKET.encode("utf-16-le")).decode("ascii")
+)
 SSH_COMMAND_OUTPUT_LIMIT = 4096
 LINUX_DEFAULT_SOCKET_SUFFIX = "/.codex/app-server-control/app-server-control.sock"
 # Two literal commands only, never interpolate a request's path, arguments,
@@ -212,33 +252,12 @@ class SSHAppServerTransport:
                 binding.address, port=binding.port, username=binding.username, **options
             )
             if binding.windows:
-                async with asyncio.timeout(5):
-                    stage = "ssh_windows_proxy_unavailable"
-                    # A literal command and the account's default socket are the entire remote interface.
-                    process = await self._ssh.create_process(
-                        WINDOWS_PROXY_COMMAND, encoding=None, request_pty=False, stderr=asyncssh.DEVNULL
-                    )
-                    remote, self._channel = process.stdout, process.stdin
-            else:
-                stage = "ssh_socket_unavailable"
-                remote, self._channel = await self._open_linux_socket(self._ssh)
-            # An unnamed local socket pair adapts the authenticated byte stream to
-            # websockets' public socket interface without exposing a local port.
-            stage = "ssh_windows_proxy_unavailable" if binding.windows else "codex_handshake"
-            ws_sock, bridge_sock = socket.socketpair()
-            try:
-                local, self._local = await asyncio.open_connection(sock=bridge_sock)
-                self._pumps = [
-                    asyncio.create_task(self._pipe(local, self._channel)),
-                    asyncio.create_task(self._pipe(remote, self._local)),
-                ]
-                self._websocket = await connect_websocket(ws_sock)
-            except BaseException:
-                ws_sock.close()
-                if self._local is None:
-                    bridge_sock.close()
-                raise
-            return self._websocket
+                stage = "ssh_windows_proxy_unavailable"
+                return await self._connect_windows(self._ssh)
+            stage = "ssh_socket_unavailable"
+            remote, channel = await self._open_linux_socket(self._ssh)
+            stage = "codex_handshake"
+            return await self._bridge(remote, channel)
         except asyncssh.HostKeyNotVerifiable:
             await self.close()
             raise TransportFailure("ssh_host_identity", retryable=False) from None
@@ -253,11 +272,7 @@ class SSHAppServerTransport:
             await self.close()
             raise
         except (InvalidHandshake, OSError, TimeoutError, asyncssh.Error) as exc:
-            try:
-                if stage == "ssh_windows_proxy_unavailable" and self._ssh:
-                    stage = await self._diagnose_windows(self._ssh)
-            finally:
-                await self.close()
+            await self.close()
             io_failure = isinstance(exc, (OSError, asyncssh.ConnectionLost)) or (
                 isinstance(exc, InvalidHandshake) and isinstance(exc.__cause__, (EOFError, OSError))
             )
@@ -270,6 +285,62 @@ class SSHAppServerTransport:
         except BaseException:
             await self.close()
             raise
+
+    async def _bridge(self, remote, channel):
+        # Adapt the authenticated stream to websockets without a listening port.
+        self._channel = channel
+        ws_sock, bridge_sock = socket.socketpair()
+        try:
+            local, self._local = await asyncio.open_connection(sock=bridge_sock)
+            self._pumps = [
+                asyncio.create_task(self._pipe(local, channel)),
+                asyncio.create_task(self._pipe(remote, self._local)),
+            ]
+            self._websocket = await connect_websocket(ws_sock)
+        except BaseException:
+            ws_sock.close()
+            if self._local is None:
+                bridge_sock.close()
+            else:
+                self._local.close()
+                self._local = None
+            channel.close()
+            self._channel = None
+            for task in self._pumps:
+                task.cancel()
+            await asyncio.gather(*self._pumps, return_exceptions=True)
+            self._pumps.clear()
+            raise
+        return self._websocket
+
+    async def _windows_proxy(self, ssh):
+        async with asyncio.timeout(5):
+            process = await ssh.create_process(
+                WINDOWS_PROXY_COMMAND, encoding=None, request_pty=False, stderr=asyncssh.DEVNULL
+            )
+            return await self._bridge(process.stdout, process.stdin)
+
+    async def _connect_windows(self, ssh):
+        try:
+            return await self._windows_proxy(ssh)
+        except asyncssh.ChannelOpenError:
+            raise
+        except (InvalidHandshake, OSError, TimeoutError, asyncssh.Error):
+            diagnostic = await self._diagnose_windows(ssh)
+            if diagnostic != "ssh_windows_daemon_unverified" or self._authorize_start is None:
+                raise TransportFailure(diagnostic, retryable=False) from None
+            probe = await self._fixed_command(ssh, WINDOWS_SOCKET_PROBE_COMMAND)
+            if probe not in {(0, b"missing\r\n"), (0, b"missing\n")}:
+                raise TransportFailure(diagnostic, retryable=False) from None
+        self._check_start_authorization()
+        started = await self._fixed_command(ssh, WINDOWS_DAEMON_START_COMMAND, timeout=10)
+        self._check_start_authorization()
+        if started is None or started[0] != 0:
+            raise TransportFailure("ssh_windows_daemon_start_failed", retryable=False)
+        try:
+            return await self._windows_proxy(ssh)
+        except (InvalidHandshake, OSError, TimeoutError, asyncssh.Error):
+            raise TransportFailure("ssh_windows_daemon_start_failed", retryable=False) from None
 
     async def open_project_sftp(self):
         """Open the file subsystem on the already authenticated target connection."""
@@ -308,7 +379,7 @@ class SSHAppServerTransport:
             raise TransportFailure("authorization_changed", retryable=False)
         try:
             self._authorize_start()
-        except (PermissionError, KeyError, ValueError):
+        except (Conflict, PermissionError, KeyError, ValueError):
             raise TransportFailure("authorization_changed", retryable=False) from None
 
     @staticmethod
@@ -337,9 +408,6 @@ class SSHAppServerTransport:
         return None
 
     async def _diagnose_windows(self, ssh: asyncssh.SSHClientConnection) -> str:
-        # Preserve this authenticated connection, but close the failed proxy channel.
-        if self._channel:
-            self._channel.close()
         generic = "ssh_windows_proxy_unavailable"
         version = await self._fixed_command(ssh, WINDOWS_VERSION_COMMAND)
         if version is None:

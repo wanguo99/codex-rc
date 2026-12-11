@@ -98,7 +98,7 @@ ssh -T windows-user@windows-host 'cmd.exe /d /c codex app-server daemon version'
 
 如果 CLI 版本可读但默认控制 Socket 拒绝连接，可在 Windows 本机以运行 Codex 的账号打开普通 PowerShell，执行 `codex app-server daemon start`，再用 `codex app-server daemon version` 核验。启动命令会复用已有监听，独立后台中的运行中会话不会自动迁入。[Codex 后台命令](https://github.com/openai/codex/blob/rust-v0.168.0/codex-rs/app-server-daemon/README.md#lifecycle-semantics)
 
-如果 SSH 认证通过但代理握手失败，RC 在同一 SSH 连接中查询 CLI 版本和默认后台状态。网页按阶段报告 SSH 环境无法运行 CLI、后台状态未核验或代理握手失败。远端命令输出只用于分类，网页和日志仅显示固定结果。
+如果 SSH 认证通过但代理握手失败，RC 在同一 SSH 连接中查询 CLI 版本和默认后台状态。标准用户目录的默认 Socket 经只读检查确认缺失时，初次登记、手动连接和使用已保存凭据建立连接均可在重新核验授权后，执行一次原生 `daemon start`，再经固定代理验证连接。该流程依赖非提权 Windows SSH 会话及主机允许启动脱离终端的子进程。已有 Socket、非标准 CODEX_HOME 或路径权限不明时，页面继续提供诊断。页面分别提示 CLI 不可用、后台状态无法确认、启动后未就绪或代理握手失败。远端命令输出只用于分类，网页和日志显示固定结果。
 
 若 Windows 已连接但网页提示会话偏好仅在本次连接中保留，可在普通 PowerShell 中使用 `codex resume --remote 'unix://'` 检查同一个共享后台。出现 ChatGPT 登录界面时，由环境所有者在本机登录。进入会话选择器后可按 Esc 退出，再刷新网页。`codex login status` 检查 CLI 的登录状态，共享后台的应用状态通过它自己的账户接口核对。[Codex CLI 参考](https://learn.chatgpt.com/docs/cli/reference)
 

@@ -149,7 +149,7 @@ ${CODEX_HOME:-$HOME/.codex}/app-server-control/app-server-control.sock
 
 自助登记使用标准主目录 `/home/<用户名>/.codex/app-server-control/app-server-control.sock`。自定义 CODEX_HOME、主目录或路径须由部署者核准真实 Socket；不放宽文件权限。
 
-对已明确授权的标准 Linux 目标，连接时优先尝试现有控制 Socket。如果 SSH 已认证且确认默认 Socket 不存在（包括重启后原生临时 Socket 别名失效），RC 通过同一 SSH 连接以目标普通用户执行一次官方 `codex app-server daemon start`，再重新打开原绑定 Socket。正常后台不执行任何启动命令；异常权限、自定义路径或不能确认缺失时仍须手动检查。启动失败时不反复尝试，不执行安装、升级、重启或停止命令。Windows 接入仍按下节已有流程。
+对已明确授权的标准 Linux 目标，连接时优先尝试现有控制 Socket。如果 SSH 已认证且确认默认 Socket 不存在（包括重启后原生临时 Socket 别名失效），RC 通过同一 SSH 连接以目标普通用户执行一次官方 `codex app-server daemon start`，再重新打开原绑定 Socket。正常后台不执行任何启动命令；异常权限、自定义路径或不能确认缺失时仍须手动检查。启动失败时不反复尝试，不执行安装、升级、重启或停止命令。Windows 流程见下节。
 
 ### Windows 原生目标
 
@@ -174,7 +174,7 @@ codex app-server daemon start
 codex app-server daemon version
 ```
 
-Windows 接入使用固定的官方代理命令及该账号默认控制 Socket，无需手动填路径。若 Codex 实际运行在 WSL，则按 Linux 教程准备 WSL 中的 SSH、共享后台以及 Central 到该环境的可信网络路由。
+Windows 接入使用固定的官方代理命令及该账号默认控制 Socket，无需手动填路径。 代理连接失败时，RC 检查同一 Windows 账号的 CLI 和后台状态。确认标准用户目录的默认 Socket 缺失且授权仍有效时，RC 通过同一 SSH 连接运行一次 `cmd.exe /d /c codex app-server daemon start`，然后重新连接代理并验证目录。自动启动要求普通权限的 SSH 会话允许启动脱离终端的子进程。自定义 CODEX_HOME、残留 Socket 或路径权限不明时，可在目标机用上述命令核对。 [官方后台生命周期说明](https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/app-server-daemon/README.md)若 Codex 实际运行在 WSL，则按 Linux 教程准备 WSL 中的 SSH、共享后台以及 Central 到该环境的可信网络路由。
 
 参考：[Windows OpenSSH 官方安装说明](https://learn.microsoft.com/windows-server/administration/openssh/openssh_install_firstuse) · [Windows SSH 密钥配置](https://learn.microsoft.com/windows-server/administration/openssh/openssh_keymanagement)。
 

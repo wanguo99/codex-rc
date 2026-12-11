@@ -17,7 +17,7 @@
 - 目标启动方式只使用 Central，默认回环 6202；拒绝旧模式、旧直连设置，不允许静默转用另一状态库。Central 无需 sudo 运行，但所有目标（含本机）必须提供经核验的 SSH 服务。普通用户只访问获授权环境；连接同服务 Linux 账号须明确绑定 Web 所有者、可信本机 SSH 端点及固定目标 Socket，仍须实际 SSH 认证及对象授权，默认不启用。Web 身份和目标操作系统身份分离，管理员角色不隐含目标权限。
 - 优先使用 Codex 官方 App Server JSON-RPC 协议。以现有共享 Daemon 为会话执行方，`codex-rc` 只作为额外客户端。
 - Linux 通过经认证 SSH StreamLocal 通道打开目标账号固定 Unix Socket，以 WebSocket 承载 JSON-RPC；不提供由 RC 进程直接打开本机 Codex Socket 的运行入口。不写死开发者个人目录。
-- Windows 原生环境使用已核验的 Ed25519 SSH 主机公钥及获授权的 Windows 账号，经固定的 `cmd.exe /d /c codex app-server proxy` 连接该账号的默认控制 Socket。保留 npm 与独立 CLI 两种启动入口，连接故障先分别核对 CLI、共享后台与原生协议。
+- Windows 原生环境使用已核验的 Ed25519 SSH 主机公钥及获授权的 Windows 账号，经固定的 `cmd.exe /d /c codex app-server proxy` 连接该账号的默认控制 Socket。保留 npm 与独立 CLI 两种启动入口。代理连接失败且确认标准用户目录的默认 Socket 缺失时，授权仍有效的连接可经同一已认证 SSH 链路执行一次固定的官方启动命令，再验证代理和原生协议。
 - 不为每个会话创建新的 App Server 或 Codex 进程；不得默认停止、重启或接管已有 Daemon。
 - 后端 Python/FastAPI、前端 Vue 3/TypeScript；浏览器使用 HTTP API 与 WebSocket，后端托管静态资源。优先复用公共组件及领域逻辑，模式差异由明确能力判断控制。
 - 将 Codex 协议适配、会话状态管理、Web API、前端展示分层，避免界面和协议细节互相耦合。
