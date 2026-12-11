@@ -922,3 +922,5 @@ Chromium、Firefox 和 WebKit 的合成用例验证重命名在桌面和窄屏�
 ### 会话列表第二行（2026-12-11）
 
 会话列表第二行和该行文字的悬停提示显示状态与设备。Chromium、Firefox 和 WebKit 验证两台目标的空闲、正在执行、等待交互和未加载状态，以及 390 px 窄屏显示。
+
+7002 更新到 `c239e87f2613`，四个 HTTPS Origin 通过验收。 [部署记录](usr-local-deployment-handoff.md#101-会话列表状态和设备2026-12-11)
