@@ -660,11 +660,15 @@
 .request-heading {
   flex-wrap: wrap;
 }
-.table-wrap {
-  position: relative;
+.table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
 }
-.table-open {
-  margin: 4px 0;
+.table-actions button {
+  min-height: 32px;
   font-size: 12px;
 }
 .table-wrap:not(.wide-table) .table-open {

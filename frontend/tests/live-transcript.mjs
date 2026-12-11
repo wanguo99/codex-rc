@@ -1,27 +1,29 @@
 import assert from 'node:assert/strict'
 
+function sendLiveFrame(controls, reset, turns, activity, subscription = controls.liveSelection.subscription) {
+  const { scope } = controls.liveSelection
+  controls.eventSocket.send(
+    JSON.stringify({
+      type: 'transcript.live',
+      schemaVersion: 2,
+      subscription,
+      targetId: scope.target,
+      epoch: scope.epoch,
+      threadId: scope.threadId,
+      reset,
+      turns,
+      activity,
+    }),
+  )
+}
+
 export async function assertLiveTranscript(page, controls, reads) {
   assert.equal(await page.locator('.turn-completion').count(), 0)
   await page.waitForFunction(() => !!document.querySelector('.transcript .message'))
   // The fixture HTTP history intentionally contains no streamed item. Only
   // the selected authenticated WSS subscription can make it visible.
   assert.equal(controls.liveSelection?.scope?.target, 'east')
-  const streamReply = (reset, turns, activity, subscription = controls.liveSelection.subscription) => {
-    const { scope } = controls.liveSelection
-    controls.eventSocket.send(
-      JSON.stringify({
-        type: 'transcript.live',
-        schemaVersion: 2,
-        subscription,
-        targetId: scope.target,
-        epoch: scope.epoch,
-        threadId: scope.threadId,
-        reset,
-        turns,
-        activity,
-      }),
-    )
-  }
+  const streamReply = (...args) => sendLiveFrame(controls, ...args)
   const liveTurn = { id: 'turn', status: 'inProgress', hasActivity: true, items: [] }
   streamReply(true, [
     {
@@ -165,4 +167,115 @@ export async function assertLiveTranscript(page, controls, reads) {
   assert.equal(activityReads(), 1)
   streamReply(true, [])
   await streamed.waitFor({ state: 'detached' })
+}
+
+export async function assertLiveMarkdown(page, controls) {
+  for (let attempt = 0; controls.liveSelection?.scope?.target !== 'east' && attempt < 40; attempt++)
+    await page.waitForTimeout(50)
+  assert.equal(controls.liveSelection?.scope?.target, 'east')
+
+  await page.evaluate(() => {
+    window.fixtureCopiedText = []
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (text) => window.fixtureCopiedText.push(text) },
+    })
+  })
+  const path = 'fixture/' + 'x'.repeat(180) + '/report.txt'
+  const commandText = "printf '%s' fixture"
+  const first = [
+    '# 流式标题',
+    '',
+    '- **流式列表**',
+    '',
+    '[测试链接](javascript:void(0))',
+    '',
+    '| 文件 | 计算值 |',
+    '| --- | --- |',
+    `| ${path} | =1+1 |`,
+    '',
+    '```bash',
+    commandText,
+  ].join('\n')
+  const remainder = '\n```\n\n```json\n{"fixture":true}\n```\n\n    indented fixture\n'
+  const turn = (update, status = 'inProgress') => ({
+    id: 'turn',
+    status,
+    hasActivity: true,
+    items: [{ id: 'markdown-fixture', type: 'agentMessage', status, ...update }],
+  })
+  sendLiveFrame(controls, true, [turn({ text: first })])
+  const message = page.locator('.message.agent').filter({ hasText: '流式标题' })
+  await message.getByRole('heading', { name: '流式标题', exact: true }).waitFor()
+  await message.locator('li strong').getByText('流式列表', { exact: true }).waitFor()
+  assert.equal(await message.getByRole('link', { name: '测试链接' }).count(), 0)
+  const table = message.getByRole('table')
+  await table.getByText(path, { exact: true }).waitFor()
+  const commandCopy = message.getByRole('button', { name: '复制命令', exact: true })
+  await commandCopy.waitFor()
+  const tableCopy = message.getByRole('button', { name: '复制表格', exact: true })
+  await tableCopy.focus()
+  sendLiveFrame(controls, false, [turn({ delta: remainder })])
+  await message.getByText('indented fixture', { exact: false }).waitFor()
+  assert.ok(await tableCopy.evaluate((button) => button === document.activeElement))
+  assert.equal(await message.locator('code.language-json .hljs-attr').count(), 0)
+
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    assert.ok(
+      await table.evaluate((element) => {
+        const scroll = element.closest('.table-scroll')
+        const text = element.tBodies[0].rows[0].cells[0].querySelector('.table-cell-text')
+        return (
+          scroll.scrollWidth <= scroll.clientWidth + 1 &&
+          text.scrollWidth <= text.clientWidth + 1 &&
+          text.clientHeight > parseFloat(getComputedStyle(text).lineHeight)
+        )
+      }),
+      'Long table cells should wrap within the scroll region',
+    )
+  }
+  await tableCopy.click()
+  await commandCopy.click()
+  const json = message.locator('.code-block').filter({ hasText: '{"fixture":true}' })
+  await json.getByRole('button', { name: '复制代码', exact: true }).click()
+  const indented = message.locator('.code-block').filter({ hasText: 'indented fixture' })
+  await indented.getByRole('button', { name: '复制代码', exact: true }).click()
+  assert.deepEqual(await page.evaluate(() => window.fixtureCopiedText), [
+    `文件\t计算值\n${path}\t'=1+1`,
+    commandText + '\n',
+    '{"fixture":true}\n',
+    'indented fixture\n',
+  ])
+
+  await page.getByRole('switch', { name: '实时执行记录' }).click()
+  for (let attempt = 0; !controls.liveSelection.activity && attempt < 40; attempt++)
+    await page.waitForTimeout(50)
+  assert.ok(controls.liveSelection.activity)
+  const diff = '@@ -1 +1 @@\n-old fixture\n+new fixture'
+  sendLiveFrame(controls, true, [turn({ text: first + remainder })], {
+    turnId: 'turn',
+    items: [
+      {
+        id: 'markdown-command',
+        type: 'commandExecution',
+        status: 'inProgress',
+        text: commandText,
+        output: '模拟命令输出',
+      },
+      { id: 'markdown-diff', type: 'fileChange', status: 'completed', text: 'fixture.txt', output: diff },
+    ],
+  })
+  const tool = page.locator('.tool-item').filter({ hasText: '模拟命令输出' })
+  await tool.getByRole('button', { name: '复制命令', exact: true }).click()
+  await tool.getByRole('button', { name: '复制输出', exact: true }).click()
+  await page.getByRole('button', { name: '复制差异', exact: true }).click()
+  assert.deepEqual(await page.evaluate(() => window.fixtureCopiedText.slice(-3)), [
+    commandText,
+    '模拟命令输出',
+    diff,
+  ])
+  sendLiveFrame(controls, false, [turn({ text: first + remainder }, 'completed')])
+  await json.locator('code.language-json .hljs-attr').waitFor()
+  assert.equal(await message.count(), 1)
 }

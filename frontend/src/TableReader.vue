@@ -1,18 +1,14 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { copyText } from './clipboard'
+import { tableTsv } from './tableClipboard'
 const props = defineProps<{ rows: string[][]; header: boolean; truncated: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const closeButton = ref<HTMLButtonElement | null>(null)
 const copied = ref(false)
 onMounted(() => closeButton.value?.focus())
 async function copyTable() {
-  // Prevent spreadsheet formula interpretation during TSV paste.
-  const cell = (value: string) => {
-    const text = value.replace(/[\t\r\n]+/g, ' ')
-    return /^[\s]*[=+\-@]/.test(text) ? "'" + text : text
-  }
-  copied.value = await copyText(props.rows.map((row) => row.map(cell).join('\t')).join('\n'))
+  copied.value = await copyText(tableTsv(props.rows))
 }
 </script>
 <template>
@@ -46,12 +42,16 @@ async function copyTable() {
             <table>
               <thead v-if="header && rows.length">
                 <tr>
-                  <th v-for="(cell, i) in rows[0]" :key="i" scope="col">{{ cell }}</th>
+                  <th v-for="(cell, i) in rows[0]" :key="i" scope="col">
+                    <span class="table-cell-text">{{ cell }}</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="(row, i) in header ? rows.slice(1) : rows" :key="i">
-                  <td v-for="(cell, j) in row" :key="j">{{ cell }}</td>
+                  <td v-for="(cell, j) in row" :key="j">
+                    <span class="table-cell-text">{{ cell }}</span>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -75,15 +75,14 @@ async function copyTable() {
 .table-reader table {
   border-collapse: separate;
   border-spacing: 0;
-  width: max-content;
-  min-width: 100%;
+  width: 100%;
+  table-layout: fixed;
 }
 .table-reader th,
 .table-reader td {
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);
   border-right: 1px solid var(--border);
-  max-width: 360px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

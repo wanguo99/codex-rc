@@ -1,78 +1,110 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import TableReader from './TableReader.vue'
 import { copyText } from './clipboard'
-import { renderMarkdown } from './markdown'
-const props = defineProps<{ text: string }>()
-const html = computed(() => renderMarkdown(props.text))
+import { renderMarkdownBlocks } from './markdown'
+import { tableTsv } from './tableClipboard'
+const props = defineProps<{ text: string; streaming?: boolean }>()
+const blocks = shallowRef<ReturnType<typeof renderMarkdownBlocks>>([])
+watch(
+  () => [props.text, props.streaming] as const,
+  ([text, streaming]) => (blocks.value = renderMarkdownBlocks(text, !!streaming, blocks.value)),
+  { immediate: true },
+)
 const reader = ref<{ rows: string[][]; header: boolean; truncated: boolean } | null>(null)
 let tableFocus: HTMLElement | null = null
 const root = ref<HTMLElement | null>(null)
-let observer: ResizeObserver | undefined
+const hasTable = computed(() => blocks.value.some((block) => block.html.includes('class="table-wrap"')))
 function markOverflow() {
   for (const wrap of root.value?.querySelectorAll<HTMLElement>('.table-wrap') ?? []) {
     const scroll = wrap.querySelector<HTMLElement>('.table-scroll')
-    wrap.classList.toggle('wide-table', !!scroll && scroll.scrollWidth > scroll.clientWidth + 1)
+    const columns = wrap.querySelector('tr')?.cells.length ?? 0
+    wrap.classList.toggle(
+      'wide-table',
+      !!scroll && (scroll.scrollWidth > scroll.clientWidth + 1 || columns * 72 > scroll.clientWidth),
+    )
   }
 }
 watch(
-  [root, html],
-  async () => {
-    observer?.disconnect()
-    await nextTick()
-    if (!root.value) return
+  [root, hasTable],
+  ([element, table], _old, cleanup) => {
+    if (!element || !table) return
+    const observer = new ResizeObserver(markOverflow)
+    observer.observe(element)
+    cleanup(() => observer.disconnect())
+  },
+  { flush: 'post' },
+)
+watch(
+  [root, blocks],
+  ([element]) => {
+    if (!element) return
     markOverflow()
-    if (root.value.querySelector('[data-math-formula]')) {
+    if (element.querySelector('[data-math-formula]:not([data-rendered])')) {
       // Only formula-containing messages request the math runtime and fonts.
-      const target = root.value
       void import('./mathRenderer')
         .then((module) => {
-          if (root.value === target && target.isConnected) module.renderFormulas(target)
+          if (root.value === element && element.isConnected) {
+            module.renderFormulas(element)
+            markOverflow()
+          }
         })
         .catch(() => {
           /* raw source remains readable */
         })
     }
-    observer = new ResizeObserver(markOverflow)
-    observer.observe(root.value)
   },
   { flush: 'post' },
 )
-onBeforeUnmount(() => observer?.disconnect())
 function closeTable() {
   reader.value = null
   if (tableFocus?.isConnected) void nextTick(() => tableFocus?.focus({ preventScroll: true }))
 }
+function tableRows(table: HTMLTableElement, limit = table.rows.length) {
+  return Array.from(table.rows)
+    .slice(0, limit)
+    .map((row) => Array.from(row.cells).map((cell) => cell.textContent ?? ''))
+}
+const feedbackTimers = new WeakMap<HTMLButtonElement, number>()
 async function handleClick(event: MouseEvent) {
-  const open =
-    event.target instanceof Element
-      ? event.target.closest<HTMLButtonElement>('button[data-open-table]')
-      : null
-  if (open) {
-    const table = open.closest('.table-wrap')?.querySelector('table')
+  if (!(event.target instanceof Element)) return
+  const button = event.target.closest<HTMLButtonElement>(
+    'button[data-open-table], button[data-copy-table], button[data-copy-code]',
+  )
+  if (!button) return
+  const table = button.closest('.table-wrap')?.querySelector('table')
+  if (button.hasAttribute('data-open-table')) {
     if (!table) return
-    tableFocus = open
+    tableFocus = button
     reader.value = {
-      rows: Array.from(table.rows)
-        .slice(0, 1000)
-        .map((row) => Array.from(row.cells).map((c) => c.textContent ?? '')),
+      rows: tableRows(table, 1000),
       header: !!table.tHead,
       truncated: table.rows.length > 1000,
     }
     return
   }
-  const target =
-    event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[data-copy-code]') : null
-  if (!target) return
-  const code = target.closest('.code-block')?.querySelector('code')?.textContent ?? ''
-  const copied = await copyText(code)
-  target.textContent = copied ? '已复制' : '请手动选择复制'
-  window.setTimeout(() => {
-    if (target.isConnected) target.textContent = '复制'
-  }, 1600)
+  const label = button.dataset.copyCode ?? '复制表格'
+  const text = table
+    ? tableTsv(tableRows(table))
+    : button.closest('.code-block')?.querySelector('code')?.textContent
+  if (text == null) return
+  const copied = await copyText(text)
+  if (!button.isConnected) return
+  clearTimeout(feedbackTimers.get(button))
+  button.textContent = copied ? '已复制' : '复制失败'
+  button.setAttribute('aria-label', copied ? '已' + label : label + '失败')
+  feedbackTimers.set(
+    button,
+    window.setTimeout(() => {
+      button.textContent = button.dataset.copyCode ? '复制' : label
+      button.setAttribute('aria-label', label)
+    }, 1600),
+  )
 }
 </script>
 <template>
-  <div ref="root" class="markdown-body" v-html="html" @click="handleClick"></div>
+  <div ref="root" class="markdown-body" @click="handleClick">
+    <div v-for="(block, index) in blocks" :key="index" class="markdown-block" v-html="block.html"></div>
+  </div>
   <TableReader v-if="reader" v-bind="reader" @close="closeTable" />
 </template>

@@ -7,6 +7,7 @@ import { withWorkspaceFixture } from './workspace/fixture.mjs'
 import { loginWorkspace } from './workspace/login.mjs'
 import { assertAccountConnection } from './workspace/connection-status.mjs'
 import { openSessionMenu } from './session-inspection.mjs'
+import { assertLiveMarkdown } from './live-transcript.mjs'
 
 async function loggedIn(run) {
   await withWorkspaceFixture(async (context) => {
@@ -48,6 +49,17 @@ test('catalog: visible unloaded rows show authoritative message time without res
     assert.equal(lifecycleWrites.length, 0)
     assert.equal(reads.filter((path) => path.includes('/older-id/message-time')).length, 1)
     assert.equal(reads.filter((path) => path.includes('/older-id/transcript')).length, 0)
+  })
+})
+
+test('chat: streaming Markdown wraps tables and copies individual blocks', async () => {
+  await loggedIn(async ({ page, sessionRow, controls, commandWrites, updateAttention }) => {
+    await sessionRow('项目 A').click()
+    await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    updateAttention(false)
+    await page.getByRole('button', { name: '同意本次', exact: true }).waitFor({ state: 'detached' })
+    await assertLiveMarkdown(page, controls)
+    assert.equal(commandWrites.length, 0)
   })
 })
 

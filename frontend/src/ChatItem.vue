@@ -17,7 +17,9 @@ const props = defineProps<{
   outputError?: string
   loadContent?: (field: 'text' | 'output', offset: number, signal: AbortSignal) => Promise<ItemContentPage>
 }>()
-const copied = ref(false)
+type CopyField = 'text' | 'output'
+const copyFeedback = ref<{ field: CopyField; copied: boolean } | null>(null)
+let copyTimer: number | undefined
 const labels: Record<string, string> = {
   commandExecution: '命令执行',
   fileChange: '文件修改',
@@ -57,7 +59,10 @@ const diffStats = computed(() => {
   return added || removed ? { added, removed } : null
 })
 let contentRequest: AbortController | undefined
-onBeforeUnmount(() => contentRequest?.abort())
+onBeforeUnmount(() => {
+  contentRequest?.abort()
+  clearTimeout(copyTimer)
+})
 async function moreText() {
   if (!props.loadContent || loading.value) return
   loading.value = true
@@ -82,12 +87,15 @@ const canLoadText = computed(
     props.item.truncatedText &&
     extra.value?.nextOffset !== null,
 )
-async function copy() {
-  copied.value = await copyText(shownOutput.value || shownText.value || '')
-  if (copied.value)
-    window.setTimeout(() => {
-      copied.value = false
-    }, 1500)
+async function copy(field: CopyField) {
+  const copied = await copyText(field === 'output' ? shownOutput.value : shownText.value)
+  copyFeedback.value = { field, copied }
+  clearTimeout(copyTimer)
+  copyTimer = window.setTimeout(() => (copyFeedback.value = null), 1500)
+}
+function copyLabel(field: CopyField, label: string) {
+  if (copyFeedback.value?.field !== field) return label
+  return copyFeedback.value.copied ? '已' + label : '复制失败'
 }
 </script>
 <template>
@@ -101,9 +109,9 @@ async function copy() {
       你 <MessageTimestamp :started-at-ms="item.startedAtMs" :completed-at-ms="item.completedAtMs" /><button
         class="copy-message"
         title="复制消息"
-        @click="copy"
+        @click="copy('text')"
       >
-        {{ copied ? '已复制' : '复制' }}
+        {{ copyLabel('text', '复制') }}
       </button>
     </div>
     <div class="bubble">{{ shownText }}</div>
@@ -120,11 +128,12 @@ async function copy() {
       <span v-if="actualModel" class="message-model" :title="'该轮重路由模型：' + actualModel">{{
         actualModel
       }}</span>
-      <button class="copy-message" title="复制消息" @click="copy">{{ copied ? '已复制' : '复制' }}</button>
+      <button class="copy-message" title="复制消息" @click="copy('text')">
+        {{ copyLabel('text', '复制') }}
+      </button>
     </div>
     <div class="bubble">
-      <div v-if="item.status === 'inProgress'" class="streaming-text">{{ shownText }}</div>
-      <MessageContent v-else :text="shownText" />
+      <MessageContent :text="shownText" :streaming="item.status === 'inProgress'" />
     </div>
   </div>
   <component
@@ -157,12 +166,36 @@ async function copy() {
     </ul>
     <div class="tool-content">
       <div class="tool-details-heading">
-        <span v-if="item.exitCode !== null && item.exitCode !== undefined">退出码 {{ item.exitCode }}</span
-        ><span v-if="item.durationMs != null">{{ (item.durationMs / 1000).toFixed(1) }} 秒</span
-        ><button class="copy-tool" @click="copy">{{ copied ? '已复制' : '复制内容' }}</button>
+        <span v-if="item.exitCode !== null && item.exitCode !== undefined">退出码 {{ item.exitCode }}</span>
+        <span v-if="item.durationMs != null">{{ (item.durationMs / 1000).toFixed(1) }} 秒</span>
+        <template v-if="item.type === 'commandExecution'">
+          <button v-if="shownText" type="button" class="copy-tool" @click="copy('text')">
+            {{ copyLabel('text', '复制命令') }}
+          </button>
+          <button v-if="shownOutput" type="button" class="copy-tool" @click="copy('output')">
+            {{ copyLabel('output', '复制输出') }}
+          </button>
+        </template>
+        <button
+          v-else-if="shownOutput || shownText"
+          type="button"
+          class="copy-tool"
+          @click="copy(shownOutput ? 'output' : 'text')"
+        >
+          {{
+            copyLabel(
+              shownOutput ? 'output' : 'text',
+              item.type === 'fileChange' && shownOutput ? '复制差异' : '复制内容',
+            )
+          }}
+        </button>
       </div>
       <pre v-if="item.text && (!inlineActivity || item.type !== 'plan')">{{ shownText }}</pre>
-      <MessageContent v-if="item.type === 'plan' && item.text" :text="shownText" />
+      <MessageContent
+        v-if="item.type === 'plan' && item.text"
+        :text="shownText"
+        :streaming="item.status === 'inProgress'"
+      />
       <pre
         v-if="item.output && item.type === 'fileChange'"
         class="diff-view"
@@ -179,10 +212,3 @@ async function copy() {
     <p v-if="outputError" class="error">完整输出读取失败。{{ outputError }}</p>
   </div>
 </template>
-
-<style scoped>
-.streaming-text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-</style>

@@ -29,6 +29,7 @@ const markdown = new MarkdownIt({
     }
   },
 })
+const streamingOptions = { ...markdown.options, highlight: null }
 // Parse math only outside normal code/escaped text. Preserve raw source for safe fallback.
 markdown.inline.ruler.before('escape', 'rc_math', (state, silent) => {
   const start = state.pos
@@ -64,8 +65,14 @@ markdown.validateLink = (url) => /^https?:\/\//i.test(url)
 markdown.renderer.rules.image = (tokens, idx) => markdown.utils.escapeHtml(tokens[idx].content || '[图片]')
 // Keep wide tables scrollable with a keyboard as well as touch, without fetching resources.
 markdown.renderer.rules.table_open = () =>
-  '<div class="table-wrap"><button class="outline table-open" type="button" data-open-table="true">阅读表格</button><div class="table-scroll" role="region" aria-label="表格，可横向滚动" tabindex="0"><table>'
+  '<div class="table-wrap"><div class="table-actions"><button class="outline table-open" type="button" data-open-table="true">阅读表格</button><button class="outline" type="button" data-copy-table="true">复制表格</button></div><div class="table-scroll" role="region" aria-label="消息表格" tabindex="0"><table>'
 markdown.renderer.rules.table_close = () => '</table></div></div>'
+for (const cell of ['th', 'td']) {
+  markdown.renderer.rules[`${cell}_open`] = (tokens, idx, options, _env, self) =>
+    self.renderToken(tokens, idx, options) + '<span class="table-cell-text">'
+  markdown.renderer.rules[`${cell}_close`] = (tokens, idx, options, _env, self) =>
+    '</span>' + self.renderToken(tokens, idx, options)
+}
 const linkOpen =
   markdown.renderer.rules.link_open ??
   ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options))
@@ -74,14 +81,33 @@ markdown.renderer.rules.link_open = (tokens, idx, options, env, self) => {
   tokens[idx].attrSet('rel', 'noopener noreferrer')
   return linkOpen(tokens, idx, options, env, self)
 }
+const shellLanguages = new Set([
+  'bash',
+  'sh',
+  'shell',
+  'zsh',
+  'fish',
+  'console',
+  'powershell',
+  'pwsh',
+  'cmd',
+  'bat',
+])
+function codeFrame(content: string, language: string, label: string) {
+  return `<div class="code-block"><div class="code-header"><span>${markdown.utils.escapeHtml(language)}</span><button type="button" aria-label="${label}" data-copy-code="${label}">复制</button></div>${content}</div>`
+}
 const fence = markdown.renderer.rules.fence!
 markdown.renderer.rules.fence = (tokens, idx, options, env, self) => {
-  const language = markdown.utils.escapeHtml(tokens[idx].info.trim().split(/\s+/)[0] || '代码')
-  return `<div class="code-block"><div class="code-header"><span>${language}</span><button type="button" data-copy-code="true">复制</button></div>${fence(tokens, idx, options, env, self)}</div>`
+  const language = tokens[idx].info.trim().split(/\s+/)[0] || '代码'
+  const label = shellLanguages.has(language.toLowerCase()) ? '复制命令' : '复制代码'
+  return codeFrame(fence(tokens, idx, options, env, self), language, label)
 }
+const indentedCode = markdown.renderer.rules.code_block!
+markdown.renderer.rules.code_block = (tokens, idx, options, env, self) =>
+  codeFrame(indentedCode(tokens, idx, options, env, self), '代码', '复制代码')
 
-export function renderMarkdown(text: string): string {
-  return DOMPurify.sanitize(markdown.render(text), {
+function sanitizeMarkdown(html: string): string {
+  return DOMPurify.sanitize(html, {
     ALLOWED_TAGS: [
       'div',
       'span',
@@ -120,6 +146,7 @@ export function renderMarkdown(text: string): string {
       'rel',
       'type',
       'data-copy-code',
+      'data-copy-table',
       'data-open-table',
       'data-math-formula',
       'start',
@@ -130,4 +157,24 @@ export function renderMarkdown(text: string): string {
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
   })
+}
+
+type MarkdownBlock = { rendered: string; html: string }
+
+// Parse the full document so references and unfinished structures follow the
+// usual Markdown rules, but keep unchanged blocks in the DOM during streaming.
+export function renderMarkdownBlocks(text: string, streaming: boolean, previous: MarkdownBlock[]) {
+  const env = {}
+  const tokens = markdown.parse(text, env)
+  const options = streaming ? streamingOptions : markdown.options
+  const blocks: MarkdownBlock[] = []
+  for (let start = 0; start < tokens.length;) {
+    let end = start + 1
+    while (end < tokens.length && (tokens[end].level > 0 || tokens[end].nesting < 0)) end++
+    const rendered = markdown.renderer.render(tokens.slice(start, end), options, env)
+    const cached = previous[blocks.length]
+    blocks.push(cached?.rendered === rendered ? cached : { rendered, html: sanitizeMarkdown(rendered) })
+    start = end
+  }
+  return blocks
 }
