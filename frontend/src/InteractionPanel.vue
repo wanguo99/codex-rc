@@ -17,7 +17,6 @@ const props = withDefaults(
     dock?: boolean
     accessibleLabel?: string
     notificationTitle?: string
-    notificationSource?: string
     quickRequest?: Pending
     quickAnswerDisabled?: boolean
     statusText?: string
@@ -153,7 +152,7 @@ defineExpose({ element, focusPreview })
           class="interaction-banner-main"
           :aria-label="
             questionAction ||
-            [notificationTitle || title, notificationSource || subtitle, toneLabel, '展开待处理交互']
+            [quickRequest?.title, notificationTitle || title, toneLabel, '展开待处理交互']
               .filter(Boolean)
               .join(' ')
           "
@@ -167,7 +166,7 @@ defineExpose({ element, focusPreview })
             <strong class="interaction-banner-title" aria-live="polite">{{
               notificationTitle || title
             }}</strong>
-            <small>{{ questionPreview || notificationSource || subtitle }}</small>
+            <small v-if="questionPreview">{{ questionPreview }}</small>
           </span>
           <span v-if="toneLabel" class="interaction-tone-label">{{ toneLabel }}</span>
           <span v-if="questionAction" class="interaction-question-action" aria-hidden="true">{{

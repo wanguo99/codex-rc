@@ -137,7 +137,7 @@ try {
     assert.ok(await accept.isEnabled())
     const openMs = Math.round(performance.now() - stageStart)
     const frames = await page.evaluate(() => window.popupFrames)
-    assert.ok(frames.length && frames.every(([title, context]) => title === '命令执行审批' && context))
+    assert.ok(frames.length && frames.every(([title, context]) => title === 'fixture' && context))
     const start = (suffix) => requests.find((item) => item.path.endsWith(suffix))?.at
     assert.ok(start('/operations') < start('/control'))
     assert.ok(start('/targets') < start('/control'))

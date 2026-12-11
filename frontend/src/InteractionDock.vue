@@ -791,9 +791,6 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
       "
       :subtitle="[entry.group.source.environment, entry.group.source.title].filter(Boolean).join(' · ')"
       :notification-title="
-        entry.request?.submitted || entry.response ? '已提交，等待确认' : entry.request?.title
-      "
-      :notification-source="
         [entry.group.source.title, entry.group.source.environment].filter(Boolean).join(' · ')
       "
       :quick-request="entry.request"
@@ -801,7 +798,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
       :status-text="
         (entry.request && entry.group.windowErrors.get(entry.request.key)) ||
         entry.group.error ||
-        (entry.response
+        (entry.request?.submitted || entry.response
           ? '已提交，等待确认'
           : entry.group.lastStatus === 'waiting'
             ? '连接恢复后将重新核对请求。'

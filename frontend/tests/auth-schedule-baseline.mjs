@@ -134,7 +134,11 @@ async function run(scenario, sample) {
           mark('sentMessage')
       }
       const approval = document.querySelector('.interaction-banner-title')
-      if (approval && approval.textContent === '命令执行审批') mark('approval')
+      if (
+        approval?.textContent === '合成项目 west · west' &&
+        approval.closest('.interaction-dock')?.querySelector('.interaction-banner-actions')
+      )
+        mark('approval')
       if (window.fixtureMarks.approval && !approval && window.fixtureApprovalClicked) mark('approvalClosed')
     }
     new MutationObserver(inspect).observe(document, { childList: true, subtree: true, attributes: true })
