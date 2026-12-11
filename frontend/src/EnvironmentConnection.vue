@@ -45,6 +45,7 @@ async function readKey(event: Event) {
 const status = ref<Schema<'ConnectionStatus'> | null>(null),
   key = ref<Schema<'CredentialView'> | null>(null)
 const connectionState = computed(() => props.target.connectionState ?? status.value?.state ?? 'offline')
+const recovering = computed(() => status.value?.state === 'connecting' && !!status.value.errorCode)
 const canDisconnect = computed(
   () => connectionState.value === 'online' || connectionState.value === 'connecting',
 )
@@ -73,6 +74,7 @@ const errors: Record<string, string> = {
   codex_catalog_rejected: '目标 Codex 未接受会话目录查询。',
   codex_account_changed: '目标 Codex 账号已变化，请核对账号后重新连接。',
   codex_connection_lost: 'Codex 连接已断开，请核对设备及凭据后重新连接。',
+  codex_recovery_exhausted: '自动重连后连接仍不稳定，请检查 Codex 后台再重新连接。',
   authorization_changed: '连接授权已变化，请刷新。',
 }
 let version = 0
@@ -400,7 +402,7 @@ function remove() {
         <h4>连接详情</h4>
         <span class="connection-detail-state" :data-state="status.state">
           <strong>{{
-            status.state === 'connecting' && status.errorCode === 'codex_connection_lost'
+            recovering
               ? '正在自动恢复'
               : { online: '已连接', offline: '未连接', connecting: '正在连接', failed: '连接失败' }[
                   status.state
@@ -427,9 +429,7 @@ function remove() {
           <dd>{{ status.binding.hostFingerprint }}</dd>
         </div>
       </dl>
-      <p v-if="status.state === 'connecting' && status.errorCode === 'codex_connection_lost'" role="status">
-        正在使用此前验证并保存的凭据恢复连接。
-      </p>
+      <p v-if="recovering" role="status">正在使用此前验证并保存的凭据恢复连接。</p>
       <p v-else-if="status.errorCode" role="status">
         {{ errors[status.errorCode] ?? '连接已结束，请重新验证。' }}
       </p>

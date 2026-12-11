@@ -447,7 +447,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await client.post(path + "/connect", json=body)).status_code, 202)
         await self.until(lambda: connections.active[target].online)
         original = connections.active[target]
-        with patch("codex_rc.central.runtime.RECOVERY_DELAY", 0.05):
+        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.05, 0.2)):
             for conn in list(self.ssh_clients):
                 conn.abort()
             await self.until(

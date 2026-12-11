@@ -21,7 +21,7 @@ from .repository import CentralIdentity, CentralRepository
 from .ssh_connector import ApprovedSSHBinding, SSHEndpoint, WINDOWS_DEFAULT_SOCKET
 from .web_identity import authorized_session
 
-SavedRestore = Literal["automatic", "explicit"]
+SavedRestore = Literal["automatic", "explicit", "recovery"]
 
 
 class SavedCredentialsUnavailable(Conflict):
@@ -488,8 +488,8 @@ class TargetRegistry:
         verified = conn.execute(
             "SELECT MAX(verified_at) FROM connection_attempts WHERE target_id=?", (target_id,)
         ).fetchone()[0]
-        # Only a disconnect of an already verified transport can be recovered
-        # during the same login. A failed new handshake is not a transport loss.
+        # A login or workspace subscription cannot retry a failed handshake.
+        # The runtime alone can continue a bounded recovery it already started.
         if verified is None:
             if mode == "explicit":
                 raise SavedCredentialsUnavailable("请在详情中验证并保存此连接的 SSH 凭据。")

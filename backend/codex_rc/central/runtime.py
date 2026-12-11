@@ -5,11 +5,13 @@ from __future__ import annotations
 import asyncio
 import logging
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
 from time import monotonic, time
 from uuid import uuid4
+
+from websockets.exceptions import ConnectionClosed
 
 from ..domain import Conflict
 from ..rpc import AppServer, RpcError
@@ -17,11 +19,11 @@ from ..sessions import SessionManager
 from ..usage import Usage
 from ..history_search import HistorySearch
 from ..transport import TransportFailure
-from .connection_attempts import MANUAL_DISCONNECT, VERIFIED_TRANSPORT_LOST, is_verified_loss, latest_attempt
+from .connection_attempts import MANUAL_DISCONNECT, VERIFIED_TRANSPORT_LOST, latest_attempt
 from .registry import SavedCredentialsUnavailable, SavedRestore, TargetRegistry
 from .vault import CredentialVault, PreparedPassword, VaultUnavailable, read_vault_key
 from .repository import CentralIdentity
-from .ssh_connector import SSHAppServerTransport
+from .ssh_connector import ApprovedSSHBinding, SSHAppServerTransport
 from .ssh_credentials import temporary_credential
 from .schemas import PrivateKeyConnect
 
@@ -30,7 +32,9 @@ class ConnectionLimit(Exception):
     pass
 
 
-RECOVERY_DELAY = 2.0
+RECOVERY_OFFSETS = (3.0, 5.0, 15.0, 30.0, 60.0)
+RECOVERY_STABLE_SECONDS = 30.0
+RECOVERY_OPERATION_PREFIX = "recovery-"
 log = logging.getLogger(__name__)
 
 
@@ -57,6 +61,14 @@ class RecoveryAttempt:
     task: asyncio.Task
 
 
+@dataclass(frozen=True)
+class RecoveryPlan:
+    binding: ApprovedSSHBinding
+    password_revision: str | None
+    key_revision: int | None
+    deadlines: tuple[float, ...]
+
+
 @dataclass
 class ActiveConnection:
     owner: CentralIdentity
@@ -73,6 +85,8 @@ class ActiveConnection:
     password_save: PreparedPassword | None = None
     password_revision: str | None = None
     windows: bool = False
+    recovery: RecoveryPlan | None = None
+    verified_since: float = 0.0
 
     def __post_init__(self):
         self.usage = Usage(self.manager)
@@ -84,7 +98,7 @@ class TargetConnections:
         self.registry = registry
         self.transport_factory = transport_factory
         self.active: dict[str, ActiveConnection] = {}
-        # At most one delayed recovery, tied to the exact verified attempt.
+        # At most one delayed recovery per target, tied to its latest attempt.
         self.recovering: dict[str, RecoveryAttempt] = {}
         self.closing = False
         self.enrolling: dict[tuple[str, str], tuple[str, asyncio.Task]] = {}
@@ -146,8 +160,7 @@ class TargetConnections:
                 return ConnectionPhase.VERIFYING
         recovery = self.recovering.get(target)
         if (
-            error == VERIFIED_TRANSPORT_LOST
-            and recovery
+            recovery
             and (recovery.owner.user_id, recovery.owner.workspace_id) == scope
             and not recovery.task.done()
             and not recovery.task.cancelling()
@@ -209,40 +222,45 @@ class TargetConnections:
                 break
             self.restore_target(owner, target, directory)
 
-    def saved_restore_choices(self, db, owner, target, *, mode: SavedRestore = "automatic"):
+    def saved_restore_revisions(self, db, owner, target, *, mode: SavedRestore):
         verified = self.registry.require_saved_restore(db, owner, target, mode=mode)
         saved = CredentialVault.password_info(db, target)
+        if saved and saved["updatedAt"] <= verified:
+            return saved["revision"], None
         key = db.execute(
             """SELECT revision FROM target_credentials
             WHERE target_id=? AND kind='dedicated' AND updated_at<=?""",
             (target, verified),
         ).fetchone()
-        return (saved if saved and saved["updatedAt"] <= verified else None, key)
+        return None, key["revision"] if key else None
 
-    def restore_target(self, owner, target, directory, *, recovery_of=None):
+    def restore_target(self, owner, target, directory):
         """One authorized attempt; never retain credentials for a retry."""
         if self.closing or target in self.active:
             return
         try:
-            self.start_saved(owner, target, directory, str(uuid4()), "automatic", recovery_of=recovery_of)
+            self.start_saved(owner, target, directory, str(uuid4()), "automatic")
         except (Conflict, ConnectionLimit, KeyError, PermissionError, sqlite3.Error):
             return
 
-    def start_saved(self, owner, target, directory, operation, mode: SavedRestore, *, recovery_of=None):
+    def start_saved(
+        self, owner, target, directory, operation, mode: SavedRestore, *, recovery=None, recovery_after=None
+    ):
         with self.registry.repo.db() as db:
-            saved, key = self.saved_restore_choices(db, owner, target, mode=mode)
-        if not saved and not key:
+            password_revision, key_revision = self.saved_restore_revisions(db, owner, target, mode=mode)
+        if recovery and (password_revision, key_revision) != (
+            recovery.password_revision,
+            recovery.key_revision,
+        ):
+            raise Conflict("已保存 SSH 凭据已变化，请刷新。")
+        if not password_revision and not key_revision:
             raise SavedCredentialsUnavailable("请在详情中验证并保存此连接的 SSH 凭据。")
         try:
             vault = CredentialVault(self.registry, read_vault_key(directory))
-            if saved:
-                password_revision = saved["revision"]
+            if password_revision:
                 credential = vault.load_password(owner, target, password_revision, saved_restore=mode)
-                key_revision = None
             else:
-                key_revision = key["revision"]
                 credential = vault.load_for_connection(owner, target, key_revision, saved_restore=mode)
-                password_revision = None
         except VaultUnavailable:
             raise SavedCredentialsUnavailable("保存的 SSH 凭据不可用，请在详情中检查。") from None
         self.start(
@@ -253,7 +271,8 @@ class TargetConnections:
             key_revision=key_revision,
             password_revision=password_revision,
             saved_restore=mode,
-            recovery_of=recovery_of,
+            recovery=recovery,
+            recovery_after=recovery_after,
         )
 
     def _new_session(self, binding, credential, *, authorize_start=None):
@@ -287,17 +306,22 @@ class TargetConnections:
         password_save=None,
         password_revision=None,
         saved_restore: SavedRestore | None = None,
-        recovery_of=None,
+        recovery=None,
+        recovery_after=None,
     ):
         if self.closing:
             raise Conflict("运行环境服务正在停止。")
         if saved_restore and (candidate_id or password_save or not (password_revision or key_revision)):
             raise PermissionError("Only existing saved credentials may be restored")
+        if saved_restore == "recovery" and (recovery is None or recovery_after is None):
+            raise PermissionError("Recovery requires a prior verified connection")
         binding = self.registry.resolve(owner, target, saved_restore=saved_restore)
+        if recovery and binding != recovery.binding:
+            raise Conflict("运行环境连接已变化。")
         with self.registry.repo.db(write=True) as db:
             if saved_restore:
                 self.registry.require_saved_restore(db, owner, target, mode=saved_restore)
-                if recovery_of is not None and not self.current_verified_loss(db, target, recovery_of):
+                if recovery_after and not self.is_latest_failure(db, target, *recovery_after):
                     raise Conflict("运行环境连接已变化。")
             else:
                 self.registry.require_active(db, owner, recent=True)
@@ -306,11 +330,6 @@ class TargetConnections:
                 saved = CredentialVault.password_info(db, target)
                 if not saved or saved["revision"] != password_revision:
                     raise Conflict("已保存 SSH 密码已变化，请刷新。")
-            attempts = db.execute(
-                """SELECT operation_id,created_at FROM connection_attempts
-                WHERE target_id=? AND (error_code IS NULL OR error_code!='manual_disconnect') ORDER BY created_at DESC LIMIT 4""",
-                (target,),
-            ).fetchall()
             if db.execute(
                 "SELECT 1 FROM connection_attempts WHERE target_id=? AND operation_id=?", (target, operation)
             ).fetchone():
@@ -321,7 +340,16 @@ class TargetConnections:
                 return
             if self._at_capacity(owner):
                 raise ConnectionLimit()
-            if len(attempts) >= 4 and attempts[-1]["created_at"] > time() - 300:
+            # Recovery IDs are server-generated; Web connect operations are UUIDs.
+            # Keep the existing user-initiated budget independent of recovery.
+            recovering = saved_restore == "recovery"
+            limit = len(RECOVERY_OFFSETS) if recovering else 4
+            attempts = db.execute(
+                """SELECT COUNT(*) FROM connection_attempts WHERE target_id=? AND created_at>?
+                AND error_code IS NOT ? AND (operation_id GLOB ?) = ?""",
+                (target, time() - 300, MANUAL_DISCONNECT, RECOVERY_OPERATION_PREFIX + "*", int(recovering)),
+            ).fetchone()[0]
+            if attempts >= limit:
                 raise ConnectionLimit()
             db.execute(
                 "INSERT INTO connection_attempts(target_id,operation_id,created_at) VALUES (?,?,?)",
@@ -345,7 +373,11 @@ class TargetConnections:
             if current != binding:
                 raise PermissionError("Binding changed")
 
-        manager, rpc = self._new_session(binding, credential, authorize_start=authorize_start)
+        # A daemon may be replacing its own socket. Wait for it instead of
+        # launching another daemon during transport recovery.
+        manager, rpc = self._new_session(
+            binding, credential, authorize_start=None if recovery else authorize_start
+        )
         entry = ActiveConnection(
             owner,
             target,
@@ -357,11 +389,12 @@ class TargetConnections:
             password_save=password_save,
             password_revision=password_revision,
             windows=binding.windows,
+            recovery=recovery,
         )
         self._publish_connection(entry)
-        recovery = self.recovering.pop(target, None)
-        if recovery and recovery.task is not asyncio.current_task():
-            recovery.task.cancel()
+        pending = self.recovering.pop(target, None)
+        if pending and pending.task is not asyncio.current_task():
+            pending.task.cancel()
 
     async def enroll(self, owner, binding, label, credential, operation, *, remember=None):
         """Verify a deployment-pinned, fixed socket, before persisting its owner binding."""
@@ -426,6 +459,8 @@ class TargetConnections:
             raise
         except TimeoutError:
             raise TransportFailure("codex_initialize_timeout", retryable=False) from None
+        except (ConnectionClosed, ConnectionResetError):
+            raise TransportFailure("codex_initialize_failed", retryable=True) from None
         except (RpcError, OSError):
             raise TransportFailure("codex_initialize_failed", retryable=False) from None
         # The shared daemon may announce its current account just after initialize.
@@ -442,12 +477,14 @@ class TargetConnections:
                 raise TransportFailure("codex_catalog_timeout", retryable=False) from None
             except RpcError:
                 raise TransportFailure("codex_catalog_rejected", retryable=False) from None
+            except (ConnectionClosed, ConnectionResetError):
+                raise TransportFailure(VERIFIED_TRANSPORT_LOST, retryable=True) from None
             except OSError:
-                raise TransportFailure("codex_connection_lost", retryable=False) from None
+                raise TransportFailure(VERIFIED_TRANSPORT_LOST, retryable=False) from None
             if not isinstance(page.get("data"), list):
                 raise TransportFailure("codex_catalog_rejected", retryable=False)
             if rpc.closed.is_set():
-                raise TransportFailure("codex_connection_lost", retryable=False)
+                raise TransportFailure(VERIFIED_TRANSPORT_LOST, retryable=True)
             if epoch == manager.epoch:
                 return
         raise TransportFailure("codex_account_changed", retryable=False)
@@ -502,48 +539,60 @@ class TargetConnections:
         ).fetchone()
         return CentralIdentity(*row) if row else None
 
-    def schedule_recovery(self, entry):
+    def schedule_recovery(self, entry, error, plan, lost_at):
         if self.closing or entry.target in self.recovering:
             return
         try:
             with self.registry.repo.db() as db:
-                if not self.current_verified_loss(db, entry.target, entry.operation):
+                if not self.is_latest_failure(db, entry.target, entry.operation, error):
                     return
                 owner = self.active_owner(db, entry.owner)
                 if owner is None:
                     return
-                saved, key = self.saved_restore_choices(db, owner, entry.target)
-                if not saved and not key:
-                    return
-        except (PermissionError, KeyError, sqlite3.Error):
+                if plan is None:
+                    password, key = self.saved_restore_revisions(db, owner, entry.target, mode="automatic")
+                    if not password and not key:
+                        return
+            if plan is None:
+                binding = self.registry.resolve(owner, entry.target, saved_restore="automatic")
+                plan = RecoveryPlan(
+                    binding, password, key, tuple(lost_at + offset for offset in RECOVERY_OFFSETS)
+                )
+        except (Conflict, PermissionError, KeyError, sqlite3.Error):
             return
-        task = asyncio.create_task(self.recover_verified_loss(entry))
+        if not plan.deadlines:
+            return
+        task = asyncio.create_task(self.recover_verified_loss(entry, error, plan))
         self.recovering[entry.target] = RecoveryAttempt(entry.owner, task)
         log.debug("Scheduled recovery of a previously verified SSH connection")
 
     @staticmethod
-    def current_verified_loss(db, target, operation):
+    def is_latest_failure(db, target, operation, error):
         row = latest_attempt(db, target)
-        return is_verified_loss(row) and row["operation_id"] == operation
+        return row is not None and row["operation_id"] == operation and row["error_code"] == error
 
-    async def recover_verified_loss(self, entry):
+    async def recover_verified_loss(self, entry, error, plan):
         target = entry.target
+        deadline, *remaining = plan.deadlines
         try:
-            await asyncio.sleep(RECOVERY_DELAY)
+            await asyncio.sleep(max(0, deadline - monotonic()))
             if self.closing or target in self.active:
                 return
             with self.registry.repo.db() as db:
-                # Never race an explicit disconnect, removal or replacement.
-                # A failed *new* verification has no verified_at and cannot
-                # schedule another recovery.
-                if not self.current_verified_loss(db, target, entry.operation):
+                if not self.is_latest_failure(db, target, entry.operation, error):
                     return
                 owner = self.active_owner(db, entry.owner)
             if owner:
-                self.restore_target(
-                    owner, target, self.registry.repo.path.parent, recovery_of=entry.operation
+                self.start_saved(
+                    owner,
+                    target,
+                    self.registry.repo.path.parent,
+                    f"{RECOVERY_OPERATION_PREFIX}{uuid4()}",
+                    "recovery",
+                    recovery=replace(plan, deadlines=tuple(remaining)),
+                    recovery_after=(entry.operation, error),
                 )
-        except (PermissionError, KeyError, sqlite3.Error):
+        except (Conflict, ConnectionLimit, PermissionError, KeyError, sqlite3.Error):
             return
         finally:
             record = self.recovering.get(target)
@@ -572,11 +621,15 @@ class TargetConnections:
             entry.candidate_id = None
             self.registry.repo.audit(entry.owner, "credential.rotate", "success", entry.target)
         entry.online = entry.manager.connected = entry.manager.synchronized = True
+        entry.verified_since = monotonic()
 
     async def _serve(self, entry, *, already_verified=False):
         verification = None if already_verified else asyncio.create_task(self._verify(entry))
         closed = None
         error = None
+        epoch = entry.manager.epoch
+        retryable = False
+        plan = entry.recovery
         try:
             if verification:
                 while not verification.done():
@@ -596,16 +649,24 @@ class TargetConnections:
                 error = "codex_account_changed"
             elif entry.rpc.closed.is_set():
                 error = VERIFIED_TRANSPORT_LOST
+                retryable = True
+                if plan and monotonic() - entry.verified_since >= RECOVERY_STABLE_SECONDS:
+                    plan = None
+                if plan and not plan.deadlines:
+                    error = "codex_recovery_exhausted"
+                    retryable = False
         except asyncio.CancelledError:
             raise
         except (KeyError, PermissionError):
             error = "authorization_changed"
         except TransportFailure as exc:
             error = exc.code
+            retryable = exc.retryable and entry.manager.epoch == epoch
         except Exception:
             error = "codex_verification"
         finally:
-            recover = entry.online and error == VERIFIED_TRANSPORT_LOST
+            lost_at = monotonic()
+            recover = retryable and (entry.online or (plan and plan.deadlines))
             if closed:
                 closed.cancel()
                 await asyncio.gather(closed, return_exceptions=True)
@@ -631,7 +692,7 @@ class TargetConnections:
                 if self.active.get(entry.target) is entry:
                     self.active.pop(entry.target, None)
                     if recover and cleaned and entry.task and not entry.task.cancelling():
-                        self.schedule_recovery(entry)
+                        self.schedule_recovery(entry, error, plan, lost_at)
 
     async def scan_loaded(self, entry):
         manager = entry.manager

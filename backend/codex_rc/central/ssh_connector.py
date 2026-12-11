@@ -245,19 +245,28 @@ class SSHAppServerTransport:
         except asyncssh.PermissionDenied:
             await self.close()
             raise TransportFailure("ssh_authentication", retryable=False) from None
-        except asyncssh.ChannelOpenError:
+        except asyncssh.ChannelOpenError as exc:
             await self.close()
-            raise TransportFailure(stage, retryable=False) from None
+            retryable = stage == "ssh_socket_unavailable" and exc.code == asyncssh.OPEN_CONNECT_FAILED
+            raise TransportFailure(stage, retryable=retryable) from None
         except TransportFailure:
             await self.close()
             raise
-        except (InvalidHandshake, OSError, TimeoutError, asyncssh.Error):
+        except (InvalidHandshake, OSError, TimeoutError, asyncssh.Error) as exc:
             try:
                 if stage == "ssh_windows_proxy_unavailable" and self._ssh:
                     stage = await self._diagnose_windows(self._ssh)
             finally:
                 await self.close()
-            raise TransportFailure(stage, retryable=False) from None
+            io_failure = isinstance(exc, (OSError, asyncssh.ConnectionLost)) or (
+                isinstance(exc, InvalidHandshake) and isinstance(exc.__cause__, (EOFError, OSError))
+            )
+            retryable = io_failure and stage in {
+                "ssh_connection",
+                "ssh_socket_unavailable",
+                "codex_handshake",
+            }
+            raise TransportFailure(stage, retryable=retryable) from None
         except BaseException:
             await self.close()
             raise

@@ -135,14 +135,14 @@ class AppServer:
             self.closed.set()
             for f in self.waiters.values():
                 if not f.done():
-                    f.set_exception(ConnectionError("App Server disconnected"))
+                    f.set_exception(ConnectionResetError("App Server disconnected"))
 
     async def send(self, msg: dict, *, before_send: Callable[[], None] | None = None) -> None:
         if self.ws is None or self.closed.is_set():
-            raise ConnectionError("App Server disconnected")
+            raise ConnectionResetError("App Server disconnected")
         async with self.send_lock:
             if self.ws is None or self.closed.is_set():
-                raise ConnectionError("App Server disconnected")
+                raise ConnectionResetError("App Server disconnected")
             if before_send:
                 before_send()
             await self.ws.send(json.dumps(msg, ensure_ascii=False, separators=(",", ":")))

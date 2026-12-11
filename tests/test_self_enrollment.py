@@ -782,7 +782,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         failed, failed_wire = await enroll("failed", True)
         changed, changed_wire = await enroll("changed", True)
         healthy_count = len(self.wires)
-        with patch("codex_rc.central.runtime.RECOVERY_DELAY", 0.3):
+        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.3, 0.5)):
             await cancelled_wire.q.put(None)
             await until(lambda: cancelled in self.runtime.recovering)
             path = f"/api/v2/targets/{cancelled}"
@@ -828,7 +828,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
         path = f"/api/v2/targets/{target}"
         previous_epoch = self.runtime.active[target].manager.epoch
         previous = (await self.a.get(path + "/status")).json()
-        with patch("codex_rc.central.runtime.RECOVERY_DELAY", 10):
+        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (10,)):
             await self.wires[-1][1].q.put(None)
             async with asyncio.timeout(3):
                 while target not in self.runtime.recovering:
@@ -880,7 +880,7 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
 
         forgotten, forgotten_wire = await enroll("forgotten")
         revoked, revoked_wire = await enroll("revoked")
-        with patch("codex_rc.central.runtime.RECOVERY_DELAY", 0.5):
+        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.5, 0.7)):
             await forgotten_wire.q.put(None)
             async with asyncio.timeout(3):
                 while forgotten not in self.runtime.recovering:
@@ -908,6 +908,86 @@ class EnrollmentTests(unittest.IsolatedAsyncioTestCase):
                 while self.runtime.recovering or self.runtime.active:
                     await asyncio.sleep(0.01)
             self.assertEqual(len(self.wires), 2)
+
+    async def test_verified_loss_recovers_when_socket_returns_on_fifth_attempt(self):
+        initialize_vault_key(self.runtime.registry, self.root)
+        body = self.body()
+        body["credential"]["remember"] = True
+        enrolled = await self.a.post("/api/v2/enroll-ssh", json=body)
+        self.assertEqual(enrolled.status_code, 201, enrolled.text)
+        target = enrolled.json()["targetId"]
+        original = self.runtime.active[target]
+        original_wire = self.wires[0][1]
+        factory = self.runtime.transport_factory
+
+        async def socket_unavailable():
+            raise TransportFailure("ssh_socket_unavailable", retryable=True)
+
+        def restarting_daemon(binding, credential, *, authorize_start):
+            self.assertIsNone(authorize_start)
+            wire = factory(binding, credential)
+            if len(self.wires) <= 4:
+                wire.connect = socket_unavailable
+            elif len(self.wires) == 5:
+
+                async def disconnect_during_initialize(_):
+                    await wire.q.put(None)
+
+                wire.send = disconnect_during_initialize
+            return wire
+
+        self.runtime.transport_factory = restarting_daemon
+        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.02, 0.08, 0.14, 0.22, 0.30)):
+            await original_wire.q.put(None)
+            async with asyncio.timeout(4):
+                while len(self.wires) < 6:
+                    await asyncio.sleep(0.01)
+            await self.wait_online(target)
+        current = self.runtime.active[target]
+        self.assertNotEqual(current.manager.epoch, original.manager.epoch)
+        self.assertEqual(len(self.wires), 6)
+        self.assertFalse(self.runtime.recovering)
+        self.assertEqual([method for method, _ in self.wires[-1][1].calls], ["initialize", "thread/list"])
+        self.assertEqual(self.credentials, [PasswordAuth] * 6)
+        with self.repo.db() as db:
+            attempts = db.execute(
+                "SELECT error_code FROM connection_attempts WHERE target_id=? ORDER BY created_at", (target,)
+            ).fetchall()
+        self.assertEqual(
+            [row["error_code"] for row in attempts],
+            ["codex_connection_lost", *(["ssh_socket_unavailable"] * 3), "codex_initialize_failed", None],
+        )
+
+    async def test_verified_recovery_flaps_do_not_reset_budget_or_block_manual_connect(self):
+        initialize_vault_key(self.runtime.registry, self.root)
+        body = self.body()
+        body["credential"]["remember"] = True
+        enrolled = await self.a.post("/api/v2/enroll-ssh", json=body)
+        self.assertEqual(enrolled.status_code, 201, enrolled.text)
+        target = enrolled.json()["targetId"]
+        path = f"/api/v2/targets/{target}"
+        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.02, 0.08, 0.14, 0.22, 0.30)):
+            for count in range(2, 7):
+                await self.wires[-1][1].q.put(None)
+                async with asyncio.timeout(4):
+                    while len(self.wires) < count:
+                        await asyncio.sleep(0.01)
+                await self.wait_online(target)
+            await self.wires[-1][1].q.put(None)
+            async with asyncio.timeout(4):
+                while target in self.runtime.active:
+                    await asyncio.sleep(0.01)
+            self.assertFalse(self.runtime.recovering)
+            self.runtime.restore_after_login(self.ida, self.root, saved_restore=True)
+            self.assertNotIn(target, self.runtime.active)
+
+        failed = (await self.a.get(path + "/status")).json()
+        self.assertEqual((failed["state"], failed["errorCode"]), ("failed", "codex_recovery_exhausted"))
+        self.assertEqual(len(self.wires), 6)
+        result = await self.a.post(path + "/reconnect", json={"operationId": str(uuid4())})
+        self.assertEqual(result.status_code, 202, result.text)
+        await self.wait_online(target)
+        self.assertEqual(len(self.wires), 7)
 
     async def test_remember_password_encrypted_reconnect_forget_and_owner_scope(self):
         key = initialize_vault_key(self.runtime.registry, self.root)
