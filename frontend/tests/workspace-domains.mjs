@@ -817,7 +817,7 @@ test('layout: pending approvals leave mobile navigation and the visible composer
     const stack = page.locator('.interaction-window-stack')
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 844 })
-      await stack.getByText('合成审批', { exact: true }).waitFor()
+      await stack.locator('.interaction-banner-title').getByText('项目 B · west', { exact: true }).waitFor()
       await page.waitForFunction(() => {
         const footer = document.querySelector('.session-view-tabs')
         const dock = document.querySelector('.interaction-window-stack')
