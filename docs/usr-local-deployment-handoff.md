@@ -539,3 +539,9 @@ Chromium、Firefox 和 WebKit 已模拟验证键盘弹出过程中答复框与�
 首次维护候选在切换前暂停，旧版通过四入口核验。GitHub 的隔离诊断定位到先前停止确认用例依赖瞬时状态提示，`87eee01f38aa` 改为等待读到替换轮次，再断言未发出停止请求。此提交只修改测试，与已发布候选使用相同运行时源码。修正后的三浏览器专项及 GitHub 隔离分域均通过。该提交的主线 CI 在安装 Chromium 时退出。 [隔离分域](https://github.com/wanguo99/codex-rc/actions/runs/48566575728) · [主线 CI](https://github.com/wanguo99/codex-rc/actions/runs/48566555708)
 
 切换前核验配置、在途操作和 v21 私有备份。四个 HTTPS Origin 通过就绪、匿名 HTTP/WSS 拒绝及 22 项静态资源检查。独立探针确认回环、LAN、FRP 返回同一构建，FRPC 和已识别的共享 App Server 持续运行。上一程序 `f9aa4f281d5c` 在验收后由发布器移除。
+
+## 98. 流式 Markdown 与表格折行（2026-12-11）
+
+7002 的后端与内嵌前端均更新到 `1336d3ca7491`。Chromium、Firefox 和 WebKit 的合成会话验证流式排版、1280/390/320 px 表格折行、表格 TSV 及命令、代码块、输出和差异的独立复制。发布器独立通过完整 Chromium 工作台、28 项工作台分域、305 项后端测试（296 通过、9 跳过）及隔离包首启、改密和重启。 [GitHub CI](https://github.com/wanguo99/codex-rc/actions/runs/48685443058)
+
+切换前核验生产配置、在途操作及 v21 私有备份。四个 HTTPS Origin 通过就绪、匿名 HTTP/WSS 拒绝和 22 项静态资源检查。独立探针确认回环、LAN 和 FRP 返回相同构建。发布仅重启 RC，上一程序 `e494f69b497a` 在验收后由发布器移除。
