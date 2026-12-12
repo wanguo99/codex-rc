@@ -10,6 +10,13 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = "8fda4201ac56313d821bae4da742197e82d7c8ce"
 METHODS = {"get", "post", "patch", "put", "delete", "head", "options"}
+TARGET = "/api/v2/targets/{target_id}"
+BATCH = TARGET + "/batch"
+RESPOND = TARGET + "/threads/{thread_id}/interactions/{request_key}/responses"
+WRITE_REQUIREMENTS = {
+    BATCH: ("batchId", {"type": "string", "format": "uuid"}),
+    RESPOND: ("contextVersion", {"type": "string", "pattern": "^[0-9a-f]{64}$"}),
+}
 
 
 def resolve(doc, item):
@@ -19,6 +26,45 @@ def resolve(doc, item):
     for part in item["$ref"].removeprefix("#/").split("/"):
         obj = obj[part.replace("~1", "/").replace("~0", "~")]
     return obj
+
+
+def require_receipts(before, after):
+    """Model the three deliberate write-contract changes on their exact endpoints.
+
+    Keep the old API document as the baseline for all other routes, fields,
+    and enum members. The new request fields must remain mandatory.
+    """
+    problems = []
+    for path, (field, expected) in WRITE_REQUIREMENTS.items():
+
+        def request(doc):
+            return doc["paths"][path]["post"]["requestBody"]["content"]["application/json"]
+
+        if path not in before["paths"] or path not in after["paths"]:
+            problems.append("Missing write endpoint " + path)
+            continue
+        previous = request(before)
+        original = resolve(before, previous["schema"])
+        if field not in original["properties"]:
+            previous["schema"] = {
+                **original,
+                "properties": {**original["properties"], field: expected},
+                "required": [*original["required"], field],
+            }
+        current = resolve(after, request(after)["schema"])
+        if field not in current.get("required", []):
+            problems.append(path + " must require " + field)
+    old = before["components"]["schemas"]["BatchResultItem"]["properties"]["state"]["enum"]
+    current = after["components"]["schemas"]["BatchResultItem"]["properties"]["state"]["enum"]
+    expected_states = set(old) | {"pending"}
+    if set(current) != expected_states:
+        problems.append("Batch receipt state set changed")
+    if "pending" not in old:
+        old.append("pending")
+    batch_receipt = TARGET + "/batches/{batch_id}"
+    if "get" not in after["paths"].get(batch_receipt, {}):
+        problems.append("Missing read-only batch lookup")
+    return problems
 
 
 def compatible(before, after):
@@ -154,7 +200,7 @@ def main():
     kind = before["components"]["schemas"]["TargetView"]["properties"]["kind"]
     kind.pop("enum", None)
     kind["const"] = "ssh"
-    findings = compatible(before, after)
+    findings = require_receipts(before, after) + compatible(before, after)
     for name, fields in retired_fields.items():
         properties = after["components"]["schemas"].get(name, {}).get("properties", {})
         findings.extend(
@@ -167,7 +213,7 @@ def main():
     for message in findings:
         print(message, file=sys.stderr)
     if not findings:
-        print("Central HTTP contract retains baseline shapes except explicitly retired routes and fields.")
+        print("Central HTTP contract matches the baseline with declared retirements and write changes.")
     return int(bool(findings))
 
 

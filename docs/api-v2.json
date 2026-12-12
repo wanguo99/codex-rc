@@ -194,6 +194,11 @@
             "title": "Action",
             "type": "string"
           },
+          "batchId": {
+            "format": "uuid",
+            "title": "Batchid",
+            "type": "string"
+          },
           "confirmed": {
             "const": true,
             "title": "Confirmed",
@@ -216,6 +221,7 @@
           }
         },
         "required": [
+          "batchId",
           "connectionEpoch",
           "action",
           "confirmed",
@@ -253,6 +259,19 @@
       },
       "BatchResult": {
         "properties": {
+          "action": {
+            "enum": [
+              "archive",
+              "unarchive",
+              "delete"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "batchId": {
+            "title": "Batchid",
+            "type": "string"
+          },
           "epoch": {
             "title": "Epoch",
             "type": "string"
@@ -271,6 +290,8 @@
         },
         "required": [
           "targetId",
+          "batchId",
+          "action",
           "epoch",
           "items"
         ],
@@ -293,6 +314,10 @@
             "title": "Operationid",
             "type": "string"
           },
+          "reviewed": {
+            "title": "Reviewed",
+            "type": "boolean"
+          },
           "state": {
             "enum": [
               "confirmed",
@@ -300,6 +325,7 @@
               "unknown",
               "submitting",
               "awaiting_confirmation",
+              "pending",
               "skipped"
             ],
             "title": "State",
@@ -313,7 +339,8 @@
         "required": [
           "threadId",
           "operationId",
-          "state"
+          "state",
+          "reviewed"
         ],
         "title": "BatchResultItem",
         "type": "object"
@@ -1634,6 +1661,21 @@
             "title": "Detail",
             "type": "string"
           },
+          "nextAction": {
+            "anyOf": [
+              {
+                "enum": [
+                  "correct",
+                  "reconcile"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextaction"
+          },
           "operationId": {
             "anyOf": [
               {
@@ -1644,6 +1686,21 @@
               }
             ],
             "title": "Operationid"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "enum": [
+                  "before_dispatch",
+                  "unverified"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
           },
           "requestId": {
             "title": "Requestid",
@@ -1988,6 +2045,11 @@
             "title": "Connectionepoch",
             "type": "string"
           },
+          "contextVersion": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Contextversion",
+            "type": "string"
+          },
           "operationId": {
             "format": "uuid",
             "title": "Operationid",
@@ -1996,9 +2058,41 @@
         },
         "required": [
           "operationId",
-          "connectionEpoch"
+          "connectionEpoch",
+          "contextVersion"
         ],
         "title": "InteractionBody",
+        "type": "object"
+      },
+      "InteractionItem": {
+        "additionalProperties": true,
+        "properties": {
+          "contextVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contextversion"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "method",
+          "contextVersion"
+        ],
+        "title": "InteractionItem",
         "type": "object"
       },
       "InteractionView": {
@@ -2017,8 +2111,7 @@
           },
           "pending": {
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/InteractionItem"
             },
             "title": "Pending",
             "type": "array"
@@ -2681,6 +2774,84 @@
           "connectionEpoch"
         ],
         "title": "OperationBody",
+        "type": "object"
+      },
+      "OperationDiagnostics": {
+        "properties": {
+          "awaitingConfirmation": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Awaitingconfirmation"
+          },
+          "limit": {
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "oldestUnresolvedSeconds": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldestunresolvedseconds"
+          },
+          "remaining": {
+            "minimum": 0.0,
+            "title": "Remaining",
+            "type": "integer"
+          },
+          "submitting": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitting"
+          },
+          "unknown": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unknown"
+          },
+          "used": {
+            "minimum": 0.0,
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "used",
+          "limit",
+          "remaining",
+          "submitting",
+          "awaitingConfirmation",
+          "unknown",
+          "oldestUnresolvedSeconds"
+        ],
+        "title": "OperationDiagnostics",
         "type": "object"
       },
       "OperationHistory": {
@@ -3583,6 +3754,83 @@
         "title": "SavedPasswordView",
         "type": "object"
       },
+      "ScanDiagnostics": {
+        "properties": {
+          "consecutiveFailures": {
+            "minimum": 0.0,
+            "title": "Consecutivefailures",
+            "type": "integer"
+          },
+          "degraded": {
+            "title": "Degraded",
+            "type": "boolean"
+          },
+          "epoch": {
+            "title": "Epoch",
+            "type": "string"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
+          "lastSuccessAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastsuccessat"
+          },
+          "nextRetryAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextretryat"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "staleSince": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stalesince"
+          }
+        },
+        "required": [
+          "epoch",
+          "lastSuccessAt",
+          "stale",
+          "staleSince",
+          "consecutiveFailures",
+          "errorCode",
+          "nextRetryAt",
+          "degraded"
+        ],
+        "title": "ScanDiagnostics",
+        "type": "object"
+      },
       "SelfEnrollment": {
         "additionalProperties": false,
         "properties": {
@@ -4429,10 +4677,30 @@
             "title": "Inflightreads",
             "type": "integer"
           },
+          "operations": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperationDiagnostics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "readLimit": {
             "default": 4,
             "title": "Readlimit",
             "type": "integer"
+          },
+          "scan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScanDiagnostics"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "state": {
             "enum": [
@@ -13809,6 +14077,160 @@
           }
         ],
         "summary": "Batch",
+        "x-authorization-scope": "workspace/target/thread"
+      }
+    },
+    "/api/v2/targets/{target_id}/batches/{batch_id}": {
+      "get": {
+        "operationId": "batch_record_api_v2_targets__target_id__batches__batch_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "target_id",
+            "required": true,
+            "schema": {
+              "title": "Target Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebSession": []
+          }
+        ],
+        "summary": "Batch Record",
         "x-authorization-scope": "workspace/target/thread"
       }
     },
