@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from collections.abc import Callable
 
 from .domain import ThreadFacts
+from .session_scan import catalog_page, loaded_page, read_thread
 from .sessions import SessionManager, Conflict, UncertainOperation, SAVED_SOURCES
 
 DESCENDANT_SOURCES = SAVED_SOURCES + [
@@ -68,13 +69,12 @@ class Lifecycle:
         result = await rpc.call("thread/list", params)
         if m.epoch != epoch:
             raise Conflict("账户或连接已变化。")
-        for item in result.get("data", []):
+        rows, _ = catalog_page(result)
+        for item in rows:
             if item.get("id") == ident and m.eligible(item) and not item.get("ephemeral"):
                 return item
         if not archived and m.current_created(ident):
-            meta = (await rpc.call("thread/read", {"threadId": ident, "includeTurns": False})).get(
-                "thread", {}
-            )
+            meta = await self.metadata(rpc, ident)
             if (
                 epoch == m.epoch
                 and m.current_created(ident)
@@ -86,6 +86,10 @@ class Lifecycle:
                 return meta
         raise KeyError(ident)
 
+    @staticmethod
+    async def metadata(rpc, ident):
+        return read_thread(await rpc.call("thread/read", {"threadId": ident, "includeTurns": False}), ident)
+
     async def safe_to_remove(self, ident: str, archived: bool, rpc, *, refs=None) -> set[str]:
         m = self.manager
         state = m.states.get(ident)
@@ -93,7 +97,7 @@ class Lifecycle:
             if refs is None:
                 raise Conflict("正在执行或等待交互的会话不可移除。")
             refs.add(ident)
-        meta = (await rpc.call("thread/read", {"threadId": ident, "includeTurns": False})).get("thread", {})
+        meta = await self.metadata(rpc, ident)
         status = meta.get("status") or {}
         if meta.get("id") != ident or status.get("type") not in {"idle", "notLoaded", "active"}:
             if refs is not None:
@@ -122,7 +126,8 @@ class Lifecycle:
                         "cursor": cursor,
                     },
                 )
-                for child in result.get("data", []):
+                rows, cursor = catalog_page(result)
+                for child in rows:
                     child_id = child.get("id")
                     child_status = child.get("status") or {}
                     if (
@@ -140,8 +145,7 @@ class Lifecycle:
                         if refs is None:
                             raise Conflict("派生会话仍在执行、状态未知或超出授权范围。")
                         refs.add(child_id)
-                cursor = result.get("nextCursor")
-                if not cursor:
+                if cursor is None:
                     break
                 if cursor in seen or len(seen) >= 10:
                     if refs is not None:
@@ -169,7 +173,8 @@ class Lifecycle:
                         "cursor": cursor,
                     },
                 )
-                for row in result.get("data", []):
+                rows, cursor = catalog_page(result)
+                for row in rows:
                     # Some older servers ignore the added filter; never treat
                     # unrelated catalog rows as evidence of a reference.
                     if row.get("attachedToThreadId") != ident:
@@ -188,8 +193,7 @@ class Lifecycle:
                         raise DeleteBlocked("unverifiable")
                     if status.get("type") in {"idle", "active"} or is_busy(m.states.get(child_id), status):
                         refs.add(child_id)
-                cursor = result.get("nextCursor")
-                if not cursor:
+                if cursor is None:
                     break
                 if cursor in seen or len(seen) >= 10:
                     raise DeleteBlocked("unverifiable")
@@ -204,25 +208,22 @@ class Lifecycle:
         cursor, seen = None, set()
         while True:
             page = await rpc.call("thread/loaded/list", {"limit": 100, "cursor": cursor})
-            for child_id in page.get("data", []):
-                if child_id == ident:
-                    continue
-                meta = (await rpc.call("thread/read", {"threadId": child_id, "includeTurns": False})).get(
-                    "thread", {}
-                )
-                if meta.get("id") != child_id:
-                    if refs is not None:
-                        raise DeleteBlocked("unverifiable")
-                    raise Conflict("已加载会话状态无法完整核对。")
-                loaded[child_id] = meta
-            cursor = page.get("nextCursor")
-            if len(loaded) > 500 or (cursor and (cursor in seen or len(seen) >= 10)):
+            ids, cursor = loaded_page(page, seen)
+            if len(set(ids).union(loaded).difference({ident})) > 500 or len(seen) > 10:
                 if refs is not None:
                     raise DeleteBlocked("unverifiable")
                 raise Conflict("已加载会话范围异常。")
-            if not cursor:
+            for child_id in ids:
+                if child_id == ident:
+                    continue
+                if not m.allowed(child_id):
+                    if refs is not None:
+                        raise DeleteBlocked("unverifiable")
+                    raise Conflict("已加载会话状态无法完整核对。")
+                if child_id not in loaded:
+                    loaded[child_id] = await self.metadata(rpc, child_id)
+            if cursor is None:
                 break
-            seen.add(cursor)
 
         def related(child_id, meta):
             if refs is not None and child_id in known:
@@ -266,7 +267,8 @@ class Lifecycle:
                 params = m.saved_params(ident=child_id)
                 params["sourceKinds"] = DESCENDANT_SOURCES
                 matches = await rpc.call("thread/list", params)
-                if not any(row.get("id") == child_id for row in matches.get("data", [])):
+                rows, _ = catalog_page(matches)
+                if not any(row.get("id") == child_id for row in rows):
                     raise DeleteBlocked("occupied_elsewhere")
             refs.add(child_id)
 
@@ -302,9 +304,7 @@ class Lifecycle:
                     await self.safe_to_remove(ident, archived, rpc)
                     await self.check_loaded_descendants(ident, rpc)
                 if action in {"archive", "delete"}:
-                    latest = (await rpc.call("thread/read", {"threadId": ident, "includeTurns": False})).get(
-                        "thread", {}
-                    )
+                    latest = await self.metadata(rpc, ident)
                     latest_status = latest.get("status") or {}
                     native = ThreadFacts.observe(latest)
                     if (
