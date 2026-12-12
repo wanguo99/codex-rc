@@ -2,7 +2,7 @@
 
 [商用优化总计划](commercial-optimization-plan.md) · [商用交付评估](commercial-readiness-assessment.md) · [测试指南](testing.md)
 
-2026-12-12 编制，共同基线为 `db33abcca7e3`，功能代码与 `172fe6c8ac69` 一致。本文记录已有隔离实验和待实施任务。**预计 9–15 人日**，包含独立开发、负例和交接。跨组联调、真实设备及正式长稳由总计划单列。
+2026-12-12 编制，原评估基线为 `db33abcca7e3`，功能代码与 `172fe6c8ac69` 一致。原估算为 9–15 人日，包含独立开发、负例和交接。B1–B3 已有独立实现和模拟验收，[首轮交接](#runtime-handoff)记录范围与集成前遗留项。B4、B5 待实施。跨组联调、真实设备及正式长稳由总计划单列。
 
 目标是让每台设备可独立判断连接与数据是否可用。扫描异常时用户能看到数据已过期，合法会话恢复后能继续接收原生事件。浏览历史和选择工作目录应保留权限边界，避免拖慢其他设备。
 
@@ -17,11 +17,59 @@
 | C 界面 | B 提交合成响应示例、版本变化表与可执行动作清单。C 负责前端状态、滚动位置、筛选、选择保留、重连提示及浏览器请求调度 |
 | D 集成 | D 负责共享测试、`monitor.py`、脚本、契约生成物和集成验证。B 先在内部状态和自有测试证明行为，新增跨组字段、方法、事件及错误码统一留到集成窗口核对和接入 |
 
+<a id="runtime-handoff"></a>
+
+## B1–B3 首轮交接
+
+2026-12-12，分支 `commercial/runtime` 从 `0049715c89033919787f8a08e7950b8c5e3d08db` 开始，代码与测试提交 `1e716da1b8e8d6565b7fd962a391bae45d975385`。该基线是本组独立回退点。若集成后需要撤回，须同时核对 A 的诊断装配和审批版本、C 的待办读取、D 的私有计数和生成契约。本组未修改共享夹具、生成物、部署或真实会话。
+
+新增读取模块 [session_scan.py](../backend/codex_rc/session_scan.py)，修改 [sessions.py](../backend/codex_rc/sessions.py)、[domain.py](../backend/codex_rc/domain.py) 及 Central 的 [runtime.py](../backend/codex_rc/central/runtime.py)、[events.py](../backend/codex_rc/central/events.py)、[catalog.py](../backend/codex_rc/central/catalog.py)。用隔离的 Codex CLI 0.175.0 生成 JSON Schema，核对 `thread/loaded/list`、`thread/list`、`thread/read` 的关键字段和 `serverRequest/resolved` 的线程、请求 ID 类型。没有连接真实后台。
+
+### 故障与可用范围
+
+| 合成场景 | 旧行为或风险 | 首轮实现与可执行动作 |
+| --- | --- | --- |
+| SSH 已在线，首次目录扫描尚未完成 | 空待办也可能被当作完整 | `active-threads.loadedComplete` 与 `pending.complete` 为 `false`。绑定合法设备的工作台自动发起扫描。普通 GET 不发起 SSH 连接 |
+| 两个目录接口缺少 `data`、返回 `null`、包含无效条目或游标不前进 | 误清空或扫描中止 | 拒绝发布损坏的快照。手动扫描会返回 503，自动扫描按目标退避。旧会话退出核验集合，待办仅保留有期限的待核对提示，无旧名称、请求键或正文 |
+| 一条 `thread/read` 缺失 `thread`、ID 不符或 RPC 拒绝 | 可能异常退出或误用旧状态 | `unreadable` 计入该条，整体索引标为不完整。只允许已单独核验的其他会话继续订阅。故障目标第一次读取失败、第二次成功，另一目标期间继续接收待办 |
+| 完整合法空数组 | 需要区分真实移除和核验失败 | 退出失效会话。未落盘的新建线程只在同代次仍已加载且单独核验时保留，进入当前账号目录后不再使用新建例外。已关闭、换代或换账号的迟到回包不会重新加入 |
+| 会话重新出现，原生请求还未重放 | 不能由会话在线推断请求结果 | 合成目标从已附加一条、待办一项，到合法空集，再到重新附加一条、待办零项。重放后出现一项，同一解决事件重复送达也只清除一次。仅有等待标志而无请求时标为待核对 |
+| 同请求换命令、选项或文件内容 | 可能沿用第一次看到的授权内容 | 保留请求键，更新可核验内容，失效的操作关联不能确认新的请求。文件变更内部保留原始变更数组摘要，含超限分支，不返回给浏览器。A 组在发送锁内的 `before_send` 核对版本 |
+
+完整扫描先收集分页和逐条读取结果，再一次发布同一连接代次的会话集合。正常周期 5 秒，单次扫描持锁后限时 20 秒。连续故障的退避依次为 1、2、5、10、20 秒，五次额外尝试后进入降级。工作台通知不能跳过退避。手动 `POST /api/v2/targets/{target_id}/scan` 复用同一把锁，成功后恢复自动扫描。30 秒没有更新快照时过期。故障立即隔离未核验的记录，过期提示最多再保留 30 秒，后续失败不延长。重新验证授权和原生目录后才能恢复操作。断开或账号变化即时清除旧状态。
+
+### 交接字段与观测
+
+- A 可用同步只读方法 `connections.scan_diagnostics(owner, target_id)` 取得当前授权目标的扫描状态。无权限、离线或连接代次失效返回 `None`。在线但尚未扫描时，`stale` 为真，时间与错误为空。下例是一次故障后的合成结果，时间为 Unix 秒，`nextRetryAt` 仅在等待自动重试时有效。
+
+```json
+{
+  "epoch": "synthetic-epoch",
+  "lastSuccessAt": 1000.0,
+  "stale": true,
+  "staleSince": 1005.0,
+  "consecutiveFailures": 1,
+  "errorCode": "invalid_response",
+  "nextRetryAt": 1006.0,
+  "degraded": false
+}
+```
+
+- 错误类别为 `invalid_response`、`partial`、`rpc_error`、`timeout`、`transport`、`internal`、`task_exited` 或 `expired`。不包含上游报错原文。扫描状态不能替代 SSH 状态，也不代表某个会话已订阅。
+- C 沿用 `targets.changed`。扫描健康和成员变化由 `catalogRevision` 触发核对，`pending.revision` 与目标的原生 `revision` 同源。缺少完整索引时不能宣布请求已解决。切换会话时递增 `subscription`，旧序号不能覆盖新选择。新连接、换选中会话或重新附加导致的实时数据缺口通过 `transcript.live` 的有限 `reset` 快照恢复。仅正文增量不增加原生控制版本。
+- D 可采集私有非负整数。即时值 `staleScans` 和 `degradedScans` 统计在线目标中尚无完整有效扫描及停止自动重试的数量。进程累计值 `scanRecoveries` 统计故障后完整恢复，`nativeAttachments` 统计成功附加，`pendingDuringAttach` 统计附加期间收到的新原生待办，`resolvedRequests` 统计匹配现存请求的解决事件，`transcriptResets` 统计已向获授权会话发送的重置快照。该计数不推断用户已读或已经批准。
+
+### 首轮验证
+
+- 新增 [会话快照](../tests/test_commercial_runtime_scan.py)、[绑定设备事件](../tests/test_commercial_runtime_events.py)、[SSH 恢复](../tests/test_commercial_runtime_recovery.py) 27 项，使用下方专项命令全部通过。合成场景中两个设备各收到目标版本并各订阅一个会话，同一目标只有一次原生附加。保留只读事件连接、反复三轮打开和关闭工作台后，两台目标的自动扫描任务均已回收，健康 SSH 保持在线。两个目标各附加一次，附加期间收到同一请求两次，随后收到两次解决通知，私有计数仅记录一项待办和一次解决。
+- 目录树、SSH 传输、自助登记与恢复、会话目录、历史搜索、正文及异步问答 76 项通过。模拟恢复使用缩短的间隔并核对生产配置的 3、5、15、30、60 秒和稳定 30 秒条件。普通连接每目标五分钟四次，恢复五次单独计数。每次恢复只调用初始化和目录核验，无启动后台回调、自动写入或历史恢复。Ruff 检查和格式检查通过。
+- 全量后端发现 342 项，331 项通过，9 项 Windows 本机测试跳过，另有 1 项断言失败、1 项报错。各回归范围有重叠，数量不相加。下方事件、目录与连接命令发现的 33 项中，32 项通过，`test_scoped_interactions_are_manual_and_confirmed_by_native_event` 在手动恢复一个会话后期望全目标 `pending.complete` 为真。全量中的 `test_pending_kept_until_resolved_and_scoped` 在同键审批变成空内容后仍期望可同意。合入时由共享测试负责人补充全目录核验，分别断言完整重复和内容缺失，不放宽授权。真实终端、实际 SSH 设备、浏览器联合验收和正式长稳仍未覆盖。
+
 ## B1　验证并发布完整的会话快照
 
 **P0，2–3 人日。** 首先用两个设备绑定客户端接入同一已加载线程，验证订阅、原生请求重放、另一端完成与结果同步。再让其中一个目标故障，保留另一目标作对照。
 
-**已有隔离证据**　两个列表接口各做四种单次注入。原来有一条已核验会话和一项合成待办。仅唤醒故障扫描，下一次扫描按正常周期运行。
+**改动前的隔离证据**　两个列表接口各做四种单次注入。原来有一条已核验会话和一项合成待办。仅唤醒故障扫描，下一次扫描按正常周期运行。
 
 | 回包 | 实测结果 |
 | --- | --- |
@@ -71,6 +119,10 @@
 ```bash
 PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -p 'test_commercial_runtime*.py' -v
 PYTHONPATH=backend:tests .venv/bin/python -B -m unittest test_central_catalog_events test_directory_tree test_transport
+PYTHONPATH=backend:tests .venv/bin/python -B -m unittest test_directory_tree test_transport test_self_enrollment test_central_catalog test_reference_features test_live_transcript test_async_questions
+PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -v
+.venv/bin/ruff check backend tests scripts
+.venv/bin/ruff format --check backend tests scripts
 ```
 
 第一轮交付 B1–B3 的故障前后状态表、分设备计数和任务回收证据。第二轮交付 B4–B5 的上游调用量、目录成本对照与跨组回归清单。每次附基线、提交、文件、接口变化、实测结果、未验证项和回退点。
