@@ -94,31 +94,32 @@ class CatalogJournalTests(CatalogFixture):
         resume = base + f"/threads/{T}/resume"
         op = str(uuid4())
         body = {"connectionEpoch": epoch, "operationId": op}
-        self.assertEqual((await self.a.post(resume, json=body)).json()["state"], "confirmed")
+        rejected = await self.a.post(resume, json=body)
+        self.assertEqual(rejected.status_code, 409, rejected.text)
+        self.assertEqual(rejected.json()["code"], "NATIVE_IDENTITY_UNAVAILABLE")
         record = base + "/operations/" + op
-        self.assertEqual((await self.a.get(record)).json()["threadId"], T)
-        self.wires["alpha"].account_id = "identified-without-reconnect"
-        entry.usage.cache.clear()
         self.assertEqual((await self.a.get(record)).status_code, 404)
-        self.assertEqual((await self.a.get(base + "/operation-history")).json()["items"], [])
         repo = self.runtime.registry.repo
+        # Historical unknowns predate native identity tracking. A modern write must never create one.
         with repo.db(write=True) as db:
-            row = db.execute(
-                "SELECT account_scope,origin_epoch FROM central_operations WHERE operation_id=?", (op,)
-            ).fetchone()
-            self.assertEqual(tuple(row), (None, epoch))
-            # Migrated records retain their original Web owner and have no native account or epoch.
-            db.execute(
-                "UPDATE central_operations SET state='unknown', origin_epoch=NULL,actor_device=NULL WHERE operation_id=?",
-                (op,),
+            self.assertIsNone(
+                db.execute("SELECT 1 FROM central_operations WHERE operation_id=?", (op,)).fetchone()
             )
+            db.execute(
+                """INSERT INTO central_operations
+                 (target_id,workspace_id,user_id,operation_id,thread_id,action,fingerprint,state,
+                  created_at,updated_at,account_scope,actor_device,origin_epoch)
+                 VALUES (?,?,?,?,?,'resume','fixture-digest','unknown',1,2,NULL,NULL,NULL)""",
+                (target, self.identity.workspace_id, self.identity.user_id, op, T),
+            )
+        self.assertIsNone((await self.a.get(record)).json()["threadId"])
         self.wires["alpha"].account_id = "new-fixture-account"
         entry.usage.cache.clear()
         self.assertEqual((await self.a.get(base + "/operation-history")).json()["items"], [])
         self.assertEqual(
             (await self.a.post(resume, json={**body, "operationId": str(uuid4())})).status_code, 409
         )
-        self.assertEqual(sum(m == "thread/resume" for m, _ in self.wires["alpha"].calls), 1)
+        self.assertFalse(any(m == "thread/resume" for m, _ in self.wires["alpha"].calls))
         await self.a.post(base + "/disconnect")
         self.assertIsNone((await self.a.get(record)).json()["threadId"])
         self.assertEqual((await self.b.post(record + "/review")).status_code, 404)
@@ -128,8 +129,6 @@ class CatalogJournalTests(CatalogFixture):
         )
 
     async def test_audit_failure_after_upstream_delivery_blocks_replay_and_recovers_unknown(self):
-        from codex_rc.central.controls import CentralOperations
-
         target = self.ids[0]
         base = "/api/v2/targets/" + target
         repo = self.runtime.registry.repo
@@ -139,10 +138,10 @@ class CatalogJournalTests(CatalogFixture):
                           BEGIN SELECT RAISE(ABORT,'fixture'); END""")
         url = base + f"/threads/{T}/resume"
         self.assertEqual((await self.a.post(url, json=body)).status_code, 503)
-        self.assertEqual((await self.a.post(url, json=body)).json()["state"], "submitting")
         with repo.db(write=True) as db:
             db.execute("DROP TRIGGER fixture_audit_fail")
-        CentralOperations(self.runtime.registry, b"d" * 32)
+        receipt = await self.a.get(base + "/operations/" + body["operationId"])
+        self.assertEqual(receipt.json()["state"], "unknown", receipt.text)
         self.assertEqual((await self.a.post(url, json=body)).json()["state"], "unknown")
         self.assertEqual(sum(m == "thread/resume" for m, _ in self.wires["alpha"].calls), 1)
         review = base + "/operations/" + body["operationId"] + "/review"
@@ -196,9 +195,16 @@ class CatalogJournalTests(CatalogFixture):
 
         wire.send = immediate
         op = str(uuid4())
+        pending = (await self.a.get(base + "/interactions")).json()["pending"]
+        self.assertEqual(pending[0]["key"], key)
         result = await self.a.post(
             base + f"/interactions/{key}/responses",
-            json={"operationId": op, "connectionEpoch": epoch, "choice": "decline"},
+            json={
+                "contextVersion": pending[0]["contextVersion"],
+                "operationId": op,
+                "connectionEpoch": epoch,
+                "choice": "decline",
+            },
         )
         self.assertEqual(result.json()["state"], "confirmed")
         journal = CentralOperations(self.runtime.registry, b"d" * 32)

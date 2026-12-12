@@ -177,6 +177,7 @@ class CatalogLifecycleTests(CatalogFixture):
             f"/api/v2/targets/{target}/batch",
             json={
                 "connectionEpoch": epoch,
+                "batchId": str(uuid4()),
                 "action": "delete",
                 "confirmed": True,
                 "items": [{"threadId": T, "operationId": str(uuid4())}],
@@ -236,6 +237,7 @@ class CatalogLifecycleTests(CatalogFixture):
         ).json()["threadId"]
         body = {
             "connectionEpoch": epoch,
+            "batchId": str(uuid4()),
             "action": "delete",
             "confirmed": True,
             "items": [
@@ -253,6 +255,10 @@ class CatalogLifecycleTests(CatalogFixture):
         calls = [p for method, p in self.wires["alpha"].calls if method == "thread/delete"]
         self.assertEqual(calls, [{"threadId": T}])
         self.assertEqual((await self.a.post(base + "/batch", json=body)).json(), result)
+        receipt = base + "/batches/" + body["batchId"]
+        self.assertEqual((await self.a.get(receipt)).json(), result)
+        self.assertEqual((await self.b.get(receipt)).status_code, 404)
+        self.assertEqual([p for method, p in self.wires["alpha"].calls if method == "thread/delete"], calls)
         history = (await self.a.get(base + "/operation-history", params={"limit": 1})).json()
         self.assertEqual(history["items"][0]["state"], "unknown")
         self.assertTrue(history["nextCursor"])

@@ -75,6 +75,10 @@ class CatalogEventTests(CatalogFixture):
                 "confirmed",
             )
 
+        # The pending index is complete only after checking the full loaded set.
+        for target in self.ids:
+            self.assertEqual((await self.a.post(f"/api/v2/targets/{target}/scan", json={})).status_code, 200)
+
         def request(req_id, method, params):
             return json.dumps({"id": req_id, "method": method, "params": {"threadId": T, **params}})
 
@@ -120,7 +124,13 @@ class CatalogEventTests(CatalogFixture):
             self.assertNotIn("command", index["items"][0])
             self.assertEqual((await self.b.get(base + "/pending")).status_code, 404)
         url = bases[0] + "/interactions/" + key + "/responses"
-        body = {"connectionEpoch": epochs[0], "operationId": str(uuid4()), "choice": "decline"}
+        self.assertRegex(first["pending"][0]["contextVersion"], r"^[a-f0-9]{64}$")
+        body = {
+            "connectionEpoch": epochs[0],
+            "operationId": str(uuid4()),
+            "choice": "decline",
+            "contextVersion": first["pending"][0]["contextVersion"],
+        }
         self.assertEqual((await self.b.post(url, json=body)).status_code, 404)
         self.assertEqual(
             (await self.a.post(url, json={**body, "connectionEpoch": epochs[1]})).status_code, 409
@@ -190,7 +200,12 @@ class CatalogEventTests(CatalogFixture):
                 await asyncio.sleep(0.01)
         question = (await self.a.get(bases[0] + "/interactions")).json()["pending"][0]
         answer_url = bases[0] + "/interactions/" + question["key"] + "/responses"
-        answer_body = {"connectionEpoch": epochs[0], "operationId": str(uuid4()), "answers": {"q": ["A"]}}
+        answer_body = {
+            "contextVersion": question["contextVersion"],
+            "connectionEpoch": epochs[0],
+            "operationId": str(uuid4()),
+            "answers": {"q": ["A"]},
+        }
         result = (await self.a.post(answer_url, json=answer_body)).json()
         self.assertEqual(result["state"], "awaiting_confirmation")
         self.assertEqual(self.wires["alpha"].responses[-1]["result"], {"answers": {"q": {"answers": ["A"]}}})

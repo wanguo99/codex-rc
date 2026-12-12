@@ -311,21 +311,26 @@ class CatalogFixture(unittest.IsolatedAsyncioTestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
-        self.origin = "https://localhost:6201"
-        app = self.app = create_central_app(
+        origin = "https://localhost:6201"
+        await self.setup_catalog(
             CentralConfig(
                 root / "central.db",
                 b"d" * 32,
-                frozenset({self.origin}),
+                frozenset({origin}),
                 root,
                 root,
                 root,
                 push_contact="mailto:fixture@example.invalid",
-            )
+            ),
+            origin,
         )
+
+    async def setup_catalog(self, config, origin, owner_hash="hash"):
+        self.origin = origin
+        app = self.app = create_central_app(config)
         self.runtime = app.state.connections
         repo = app.state.repository
-        self.owner = repo.bootstrap_admin("fixture-one", "hash")
+        self.owner = repo.bootstrap_admin("fixture-one", owner_hash)
         other = repo.create_user("fixture-two", "hash")
         self.wires = {}
 
@@ -338,7 +343,12 @@ class CatalogFixture(unittest.IsolatedAsyncioTestCase):
 
         def client(user):
             token = "fixture-" + user["id"]
-            repo.issue(user["id"], "hash", app.state.auth.digest(token), time() + 600)
+            repo.issue(
+                user["id"],
+                owner_hash if user == self.owner else "hash",
+                app.state.auth.digest(token),
+                time() + 600,
+            )
             web = httpx.AsyncClient(
                 base_url=self.origin,
                 transport=httpx.ASGITransport(app=app),

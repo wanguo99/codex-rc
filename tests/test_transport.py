@@ -218,6 +218,13 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                 result = {}
                 if method == "thread/loaded/list":
                     result = {"data": [T]}
+                elif method == "account/read":
+                    self.assertFalse(params["refreshToken"])
+                    result = {
+                        "account": {"type": "chatgpt"},
+                        "userId": "synthetic-native-user",
+                        "workspaceRouting": {"chatgptAccountId": "synthetic-account"},
+                    }
                 elif method == "thread/list":
                     result = {
                         "data": [

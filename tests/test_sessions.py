@@ -277,20 +277,18 @@ class StateTests(unittest.TestCase):
     def test_pending_kept_until_resolved_and_scoped(self):
         m = SessionManager(frozenset({T}))
         m.states[T] = ThreadState(T, metadata())
-        m.event(
-            {
-                "id": 42,
-                "method": APPROVAL,
-                "params": {
-                    "threadId": T,
-                    "availableDecisions": ["accept", "decline"],
-                    "command": "example",
-                    "cwd": "/workspace/test",
-                },
+        request = {
+            "id": 42,
+            "method": APPROVAL,
+            "params": {
+                "threadId": T,
+                "availableDecisions": ["accept", "decline"],
+                "command": "example",
+                "cwd": "/workspace/test",
             },
-            1,
-        )
-        m.event({"id": 42, "method": APPROVAL, "params": {"threadId": T}}, 2)
+        }
+        m.event(request, 1)
+        m.event(request, 2)
         m.event({"id": 13, "method": APPROVAL, "params": {"threadId": OTHER}}, 3)
         s = m.states[T]
         self.assertEqual(len(s.pending), 1)
