@@ -27,13 +27,21 @@ async function attachFile(page) {
 }
 
 async function attachImage(editor) {
-  await editor.evaluate((el) => {
+  const { url, handled } = await editor.evaluate((el) => {
     const canvas = document.createElement('canvas')
-    const bytes = Uint8Array.from(atob(canvas.toDataURL().split(',')[1]), (c) => c.charCodeAt(0))
+    const url = canvas.toDataURL('image/png')
+    const bytes = Uint8Array.from(atob(url.split(',')[1]), (c) => c.charCodeAt(0))
     const data = new DataTransfer()
     data.items.add(new File([bytes], 'fixture.png', { type: 'image/png' }))
-    el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
+    // Firefox drops files passed to the synthetic ClipboardEvent constructor.
+    // Supply a real DataTransfer on this event only, leaving the editor's paste handler intact.
+    const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', { value: data })
+    el.dispatchEvent(event)
+    return { url, handled: event.defaultPrevented }
   })
+  assert.equal(handled, true, 'The composer must handle the image paste')
+  return url
 }
 
 for (const outcome of ['confirmed', 'preflight', 'rejected', 'unknown']) {
@@ -41,7 +49,7 @@ for (const outcome of ['confirmed', 'preflight', 'rejected', 'unknown']) {
     await chat(async ({ page, editor, send, commandWrites, a }) => {
       await attachFile(page)
       await page.locator('.attached-file').waitFor()
-      await attachImage(editor)
+      const image = await attachImage(editor)
       await page.locator('.attachment-thumb').waitFor()
       await editor.fill('第一条')
       const control = '**/targets/east/threads/shared/control'
@@ -97,6 +105,7 @@ for (const outcome of ['confirmed', 'preflight', 'rejected', 'unknown']) {
         assert.deepEqual(body.files, [{ name: 'fixture.txt', content: '模拟文本' }])
         assert.equal(body.images.length, 1)
         assert.match(body.images[0], /^data:image\/png;base64,/)
+        assert.equal(body.images[0], image)
       }
       const recover = page.getByRole('button', { name: '找回未发送草稿' })
       if (outcome === 'rejected' || outcome === 'preflight') {
