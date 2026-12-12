@@ -174,6 +174,77 @@ test('an incomplete empty index keeps the last prompt disabled until verified', 
   })
 })
 
+for (const version of ['same', 'changed', 'missing']) {
+  test('queued answers require a stable signed question · ' + version, async () => {
+    await withWorkspaceFixture(async (ctx) => {
+      const { page, controls, versions, publish, windowWrites } = ctx
+      page.setDefaultTimeout(8500)
+      const question = {
+        key: 'waiting-question',
+        method: 'agentMessage/asyncQuestion',
+        title: '异步提问',
+        reason: '',
+        options: [],
+        submitted: false,
+        blocking: false,
+        responseDisabled: true,
+        contextVersion: version === 'missing' ? null : first,
+        questions: [{ id: 'q', header: '说明', question: '请填写等待中的答复', isOther: true }],
+      }
+      controls.windowFixtures = { east: [], west: [approval, question] }
+      await loginWorkspace(ctx)
+      const stack = page.locator('.interaction-window-stack')
+      await stack.getByRole('button', { name: /^显示 请填写等待中的答复/ }).click()
+      const open = button(stack, '输入')
+      const field = stack.getByLabel('说明：其他操作或答案')
+      const queue = button(stack, '排队提交')
+      await open.click()
+      if (version === 'missing') {
+        await stack.getByText('当前会话暂不接受答案，请先处理阻塞交互或等待恢复。', { exact: true }).waitFor()
+        assert.equal(await queue.count(), 0)
+        assert.equal(await field.isEnabled(), false)
+        assert.equal(windowWrites.length, 0)
+        return
+      }
+      await field.fill('用户明确选择的排队内容')
+      await queue.click()
+      await button(stack, '取消排队').waitFor()
+      assert.equal(windowWrites.length, 0)
+      const reply =
+        version === 'same' ? page.waitForResponse('**/interactions/waiting-question/responses') : undefined
+      await Promise.all([
+        page.waitForResponse('**/interactions/same-request/responses'),
+        button(stack, '拒绝').click(),
+      ])
+      question.responseDisabled = false
+      if (version === 'changed') question.contextVersion = second
+      versions.west.revision++
+      publish()
+      if (version === 'changed') {
+        await stack.getByText('问题内容已变化，请重新核对并提交答案。', { exact: true }).waitFor()
+        await open.click()
+        assert.equal(await field.inputValue(), '')
+        assert.equal(await button(stack, '提交答案').isEnabled(), false)
+        await button(stack, '找回之前的答案').click()
+        assert.equal(await field.inputValue(), '用户明确选择的排队内容')
+        assert.equal(windowWrites.length, 1)
+        await Promise.all([
+          page.waitForResponse('**/interactions/waiting-question/responses'),
+          button(stack, '提交答案').click(),
+        ])
+      }
+      await reply
+      await stack.waitFor({ state: 'detached' })
+      assert.deepEqual(
+        windowWrites.map((w) => w.key),
+        [approval.key, question.key],
+      )
+      assert.equal(windowWrites[1].body.contextVersion, question.contextVersion)
+      assert.deepEqual(windowWrites[1].body.answers, { q: ['用户明确选择的排队内容'] })
+    })
+  })
+}
+
 test('a new signed question clears the old selection and only sends the reviewed answer', async () => {
   const question = {
     key: approval.key,

@@ -286,6 +286,7 @@ function canUseRequest(group: Group, request: Pending, status = group.lastStatus
 function canDeferAnswer(group: Group, request: Pending) {
   return (
     request.method === 'agentMessage/asyncQuestion' &&
+    !interactionIssue(request) &&
     !!request.responseDisabled &&
     !!group.snapshot?.pending.some((item) => item.blocking !== false)
   )
@@ -320,7 +321,10 @@ function sendDeferredAnswer() {
     )
       continue
     deferredAnswers.delete(id)
+    // The temporary block can clear while this exact signed question remains
+    // unchanged. Everything else, including the signature, must still match.
     if (
+      request.contextVersion !== current.contextVersion ||
       JSON.stringify({ ...request, responseDisabled: current.responseDisabled }) !== JSON.stringify(current)
     ) {
       group.windowErrors.set(request.key, '问题内容已变化，请重新核对并提交答案。')
@@ -470,8 +474,11 @@ async function load(key: string, group: Group) {
         const previous = group.snapshot?.pending.find((request) => request.key === item.key)
         const changed = !!previous && previous.contextVersion !== item.contextVersion
         if (changed) {
-          deferredAnswers.delete(interactionKey(scope, item.key))
-          group.windowErrors.set(item.key, '请求内容已更新，请重新核对并选择。')
+          const queued = deferredAnswers.delete(interactionKey(scope, item.key))
+          group.windowErrors.set(
+            item.key,
+            queued ? '问题内容已变化，请重新核对并提交答案。' : '请求内容已更新，请重新核对并选择。',
+          )
         }
         const draft = snapshot.drafts?.get(item.key)
         if (draft) group.drafts.set(item.key, draft)
