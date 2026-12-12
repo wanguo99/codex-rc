@@ -1,11 +1,123 @@
-"""One durable send reservation for the two views of a verified Local socket."""
+"""Sign the exact approval shown to a device and recheck at the send lock."""
 
 import hmac
 import json
 from time import time
 
 from ..async_questions import AsyncQuestion
-from ..domain import Conflict
+from ..domain import APPROVALS, PERMISSION, QUESTION, Conflict
+
+
+class InteractionChanged(Conflict):
+    pass
+
+
+def _answerable(questions):
+    if not isinstance(questions, list) or not 1 <= len(questions) <= 32:
+        return False
+    ids = set()
+    for question in questions:
+        if not isinstance(question, dict):
+            return False
+        ident = question.get("id")
+        text = question.get("question")
+        options = question.get("options")
+        if (
+            not isinstance(ident, str)
+            or not 1 <= len(ident) <= 128
+            or ident in ids
+            or not isinstance(text, str)
+            or not text.strip()
+            or (
+                options is not None
+                and (
+                    not isinstance(options, list)
+                    or not all(
+                        isinstance(option, dict)
+                        and isinstance(option.get("label"), str)
+                        and option["label"].strip()
+                        for option in options
+                    )
+                )
+            )
+        ):
+            return False
+        ids.add(ident)
+    return True
+
+
+def context_version(key, owner, target, scope, state, public):
+    """Bind both the raw executable request and its complete display projection."""
+    request_key = public["key"]
+    req = state.pending.get(request_key) or state.async_pending.get(request_key)
+    if (
+        req is None
+        or req.submitted
+        or state.pending_uncertain
+        or not state.attached
+        or public.get("responseDisabled")
+        or not scope.account
+    ):
+        return None
+    if isinstance(req, AsyncQuestion):
+        if not _answerable(req.questions):
+            return None
+        native = ["async", req.item_id, req.questions]
+    else:
+        if (
+            type(req.request_id) not in (str, int)
+            or req.params.get("threadId") != state.id
+            or req.method not in APPROVALS | {QUESTION, PERMISSION}
+        ):
+            return None
+        if req.method == QUESTION and not _answerable(req.params.get("questions")):
+            return None
+        if req.method == PERMISSION and (
+            not isinstance(req.params.get("permissions"), dict)
+            or (req.params.get("cwd") or "") != public.get("cwd")
+            or (req.params.get("reason") or "") != public.get("reason")
+        ):
+            return None
+        if req.method in APPROVALS and (
+            not public.get("options")
+            or public.get("contextIssue") in {"unsupported", "oversize"}
+            or (req.method == "item/fileChange/requestApproval" and public.get("contextIncomplete"))
+        ):
+            return None
+        native = [req.request_id, req.method, req.params, req.item_context]
+    payload = [
+        "central-interaction-v1",
+        *owner.binding,
+        target,
+        scope.account,
+        scope.epoch,
+        state.id,
+        state.active_turn,
+        request_key,
+        native,
+        public,
+    ]
+    try:
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    except (TypeError, ValueError, RecursionError):
+        return None
+    return hmac.digest(key, encoded, "sha256").hex()
+
+
+def verify_interaction(key, owner, target, scope, manager, thread, request_key, expected):
+    state = manager.require(thread)
+    if thread not in manager.verified or scope.epoch != manager.epoch:
+        raise Conflict("会话归属尚未核验。")
+    req = state.pending.get(request_key) or state.async_pending.get(request_key)
+    if req is None or req.submitted:
+        raise Conflict("此请求已提交或已撤回。")
+    public = (
+        req.public(not state.facts().direct_input_ready) if isinstance(req, AsyncQuestion) else req.public()
+    )
+    current = context_version(key, owner, target, scope, state, public)
+    if not current or not hmac.compare_digest(expected, current):
+        raise InteractionChanged("请求内容或可选操作已变化，请刷新后重新选择。")
+    return req
 
 
 class SharedInteractionClaims:

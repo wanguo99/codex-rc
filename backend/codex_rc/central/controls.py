@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import asyncio
 from time import monotonic
-from typing import Any, Literal
+from typing import Literal
 from uuid import UUID
 
 from fastapi import HTTPException, Query, Request
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 from typing import Annotated
 
 from ..domain import StaleScope, Conflict, ThreadState
@@ -17,6 +17,8 @@ from ..lifecycle import Lifecycle
 from ..schemas import ThreadSummary
 from .schemas import StrictBody
 from .catalog import TargetReadUnavailable
+from .interaction_claims import context_version
+from .operation_batches import BatchLedger
 from .operation_execution import OperationExecutor
 from .operation_journal import CentralOperations, OperationRefused
 
@@ -78,6 +80,7 @@ class InterruptBody(OperationBody):
 
 
 class InteractionBody(OperationBody):
+    contextVersion: str = Field(pattern=r"^[0-9a-f]{64}$")
     choice: Literal["accept", "acceptForSession", "decline", "cancel"] | None = None
     answers: (
         dict[
@@ -113,6 +116,16 @@ class SettingsBody(OperationBody):
     model: str | None = Field(default=None, min_length=1, max_length=150)
     effort: str | None = Field(default=None, min_length=1, max_length=80)
     serviceTier: str | None = Field(default=None, max_length=80)
+
+    def intent(self):
+        # Version the old, ambiguous fingerprint. Omission and an explicit
+        # null service tier produce different native requests.
+        return {
+            "version": 2,
+            "operationId": str(self.operationId),
+            "connectionEpoch": self.connectionEpoch,
+            "settings": self.model_dump(exclude_unset=True, exclude={"operationId", "connectionEpoch"}),
+        }
 
 
 class DeleteBlockView(BaseModel):
@@ -161,25 +174,48 @@ class OperationHistory(OperationList):
 class BatchItem(StrictBody):
     threadId: str = Field(min_length=1, max_length=128)
     operationId: UUID
-    archived: bool = False
+    archived: bool = Field(default=False, strict=True)
 
 
 class BatchBody(StrictBody):
+    batchId: UUID
     connectionEpoch: str = Field(min_length=1, max_length=128)
     action: Literal["archive", "unarchive", "delete"]
     confirmed: Literal[True]
     items: list[BatchItem] = Field(min_length=1, max_length=20)
 
+    @field_validator("confirmed", mode="before")
+    @classmethod
+    def explicit_confirmation(cls, value):
+        if value is not True:
+            raise ValueError("请明确确认本批操作。")
+        return value
+
+    def operation(self, item):
+        if self.action == "delete":
+            return DeleteBody(
+                operationId=item.operationId,
+                connectionEpoch=self.connectionEpoch,
+                confirmId=item.threadId,
+                archived=item.archived,
+            )
+        return OperationBody(operationId=item.operationId, connectionEpoch=self.connectionEpoch)
+
 
 class BatchResultItem(BaseModel):
     threadId: str
     operationId: str
-    state: Literal["confirmed", "rejected", "unknown", "submitting", "awaiting_confirmation", "skipped"]
+    state: Literal[
+        "confirmed", "rejected", "unknown", "submitting", "awaiting_confirmation", "pending", "skipped"
+    ]
+    reviewed: bool
     deleteBlock: DeleteBlockView | None = None
 
 
 class BatchResult(BaseModel):
     targetId: str
+    batchId: str
+    action: Literal["archive", "unarchive", "delete"]
     epoch: str
     items: list[BatchResultItem]
 
@@ -190,6 +226,13 @@ class ControlView(BaseModel):
     thread: ThreadSummary
 
 
+class InteractionItem(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    key: str
+    method: str
+    contextVersion: str | None
+
+
 class InteractionView(BaseModel):
     targetId: str
     threadId: str
@@ -197,16 +240,37 @@ class InteractionView(BaseModel):
     attached: bool
     pendingUncertain: bool
     needsAttention: bool
-    pending: list[dict[str, Any]]
+    pending: list[InteractionItem]
+
+
+def write_endpoint(endpoint):
+    """Identify this endpoint even when request validation prevents its invocation."""
+    endpoint.operation_write = True
+    return endpoint
+
+
+class WriteError(HTTPException):
+    def __init__(self, status, message, code="WRITE_REJECTED", *, refused=True):
+        super().__init__(status, message)
+        self.code = code
+        self.refused = refused
 
 
 def refusal_response(exc: OperationRefused):
-    status = {"conflict": 409, "busy": 429, "capacity": 503}[exc.reason]
-    return HTTPException(status, str(exc))
+    status, code = {
+        "conflict": (409, "WRITE_REJECTED"),
+        "busy": (429, "WRITE_BUSY"),
+        "capacity": (503, "WRITE_CAPACITY"),
+        "duplicate": (409, "OPERATION_ID_CONFLICT"),
+        "identity": (409, "NATIVE_IDENTITY_UNAVAILABLE"),
+        "interaction": (409, "INTERACTION_CHANGED"),
+    }[exc.reason]
+    return WriteError(status, str(exc), code, refused=exc.reason != "duplicate")
 
 
 def install_control_routes(app, connections, require, key):
     journal = CentralOperations(connections.registry, key)
+    batches = BatchLedger(journal)
     connections.on_interaction_resolved = journal.confirmed_interaction
     connections.on_connection_lost = journal.connection_lost
     budget = app.state.read_budget
@@ -216,7 +280,7 @@ def install_control_routes(app, connections, require, key):
 
     async def execute(owner, target, thread, action, body, request_key=None):
         if (action == "create" and thread != "") or (action != "create" and not 1 <= len(thread) <= 128):
-            raise HTTPException(422, "会话 ID 无效。")
+            raise WriteError(422, "会话 ID 无效。")
         try:
             return await executor.execute(owner, target, thread, action, body, request_key)
         except OperationRefused as exc:
@@ -248,51 +312,60 @@ def install_control_routes(app, connections, require, key):
             budget.release(owner.user_id, target_id)
 
     @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/resume", response_model=OperationView)
+    @write_endpoint
     async def resume(target_id: str, thread_id: str, body: OperationBody, request: Request):
         return await execute(require(request), target_id, thread_id, "resume", body)
 
     @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/messages", response_model=OperationView)
+    @write_endpoint
     async def message(target_id: str, thread_id: str, body: MessageBody, request: Request):
         return await execute(require(request), target_id, thread_id, "message", body)
 
     @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/interrupt", response_model=OperationView)
+    @write_endpoint
     async def interrupt(target_id: str, thread_id: str, body: InterruptBody, request: Request):
         return await execute(require(request), target_id, thread_id, "interrupt", body)
 
     @app.post("/api/v2/targets/{target_id}/threads", response_model=OperationView)
+    @write_endpoint
     async def create_thread(target_id: str, body: CreateBody, request: Request):
         return await execute(require(request), target_id, "", "create", body)
 
     @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/rename", response_model=OperationView)
+    @write_endpoint
     async def rename(target_id: str, thread_id: str, body: RenameBody, request: Request):
         return await execute(require(request), target_id, thread_id, "rename", body)
 
     @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/archive", response_model=OperationView)
+    @write_endpoint
     async def archive(target_id: str, thread_id: str, body: OperationBody, request: Request):
         return await execute(require(request), target_id, thread_id, "archive", body)
 
     @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/unarchive", response_model=OperationView)
+    @write_endpoint
     async def unarchive(target_id: str, thread_id: str, body: OperationBody, request: Request):
         return await execute(require(request), target_id, thread_id, "unarchive", body)
 
     @app.delete("/api/v2/targets/{target_id}/threads/{thread_id}", response_model=OperationView)
+    @write_endpoint
     async def delete_thread(target_id: str, thread_id: str, body: DeleteBody, request: Request):
         owner = require(request)
         if body.confirmId != thread_id:
-            raise HTTPException(422, "删除确认与会话 ID 不一致。")
+            raise WriteError(422, "删除确认与会话 ID 不一致。")
         return await execute(owner, target_id, thread_id, "delete", body)
 
     @app.patch("/api/v2/targets/{target_id}/threads/{thread_id}/settings", response_model=OperationView)
+    @write_endpoint
     async def settings(target_id: str, thread_id: str, body: SettingsBody, request: Request):
         owner = require(request)
-        fields = body.model_dump(exclude_unset=True, exclude={"operationId", "connectionEpoch"})
+        fields = body.intent()["settings"]
         if "permissions" in fields:
             if len(fields) != 1 or not body.permissions:
-                raise HTTPException(422, "请单独选择有效权限模式。")
+                raise WriteError(422, "请单独选择有效权限模式。")
             action = "permissions"
         else:
             if not fields or fields.get("model", "x") is None or fields.get("effort", "x") is None:
-                raise HTTPException(422, "请选择有效的模型设置。")
+                raise WriteError(422, "请选择有效的模型设置。")
             action = "settings"
         return await execute(owner, target_id, thread_id, action, body)
 
@@ -328,10 +401,27 @@ def install_control_routes(app, connections, require, key):
                     state = ThreadState(thread_id, meta)
                 if connections.reader(owner, target_id) is not entry or manager.epoch != epoch:
                     raise StaleScope("运行环境连接已变化。")
+                pending = []
+                if attached and (
+                    manager.require(thread_id) is not state or thread_id not in manager.verified
+                ):
+                    raise KeyError(thread_id)
                 if attached and state.pending:
                     await manager.recover_approval_contexts(state)
                     if connections.reader(owner, target_id) is not entry or manager.epoch != epoch:
                         raise StaleScope("运行环境连接已变化。")
+                if attached and (state.pending or state.async_pending):
+                    scope = await operation_scope(owner, target_id)
+                    if (
+                        not scope.account
+                        or scope.epoch != epoch
+                        or manager.require(thread_id) is not state
+                        or thread_id not in manager.verified
+                    ):
+                        raise KeyError(thread_id)
+                    for item in state.public_pending():
+                        version = context_version(key, owner, target_id, scope, state, item)
+                        pending.append({**item, "contextVersion": version})
                 summary = state.summary()
                 return {
                     "targetId": target_id,
@@ -340,7 +430,7 @@ def install_control_routes(app, connections, require, key):
                     "attached": attached,
                     "pendingUncertain": summary["pendingUncertain"],
                     "needsAttention": summary["needsAttention"],
-                    "pending": state.public_pending() if attached else [],
+                    "pending": pending,
                 }
         except StaleScope:
             raise
@@ -355,72 +445,75 @@ def install_control_routes(app, connections, require, key):
         "/api/v2/targets/{target_id}/threads/{thread_id}/interactions/{request_key}/responses",
         response_model=OperationView,
     )
+    @write_endpoint
     async def answer(
         target_id: str, thread_id: str, request_key: UUID, body: InteractionBody, request: Request
     ):
         owner = require(request)
         if (body.choice is None) == (body.answers is None):
-            raise HTTPException(422, "请选择审批操作或提供问题答案。")
+            raise WriteError(422, "请选择审批操作或提供问题答案。")
         return await execute(owner, target_id, thread_id, "interaction", body, str(request_key))
 
     @app.post("/api/v2/targets/{target_id}/batch", response_model=BatchResult)
+    @write_endpoint
     async def batch(target_id: str, body: BatchBody, request: Request):
         owner = require(request)
         entry = connections.reader(owner, target_id)
-        if entry.manager.epoch != body.connectionEpoch:
-            raise StaleScope("环境连接已变化。")
-        if len({item.threadId for item in body.items}) != len(body.items) or len(
-            {item.operationId for item in body.items}
-        ) != len(body.items):
-            raise HTTPException(422, "批量项目或操作 ID 重复。")
+        ids = {item.operationId for item in body.items}
+        if (
+            len({item.threadId for item in body.items}) != len(body.items)
+            or len(ids) != len(body.items)
+            or body.batchId in ids
+        ):
+            raise WriteError(422, "批量项目或操作 ID 重复。")
         if (body.action == "archive" and any(i.archived for i in body.items)) or (
             body.action == "unarchive" and not all(i.archived for i in body.items)
         ):
-            raise HTTPException(422, "归档状态与批量操作不一致。")
-        results = []
-        stop = False
-        deadline = monotonic() + 45
-        for item in body.items:
-            delete_block = None
-            if stop or monotonic() > deadline:
-                state = "skipped"
-            else:
+            raise WriteError(422, "归档状态与批量操作不一致。")
+        scope = await operation_scope(owner, target_id)
+        try:
+            reservation = batches.reserve(owner, target_id, body, scope)
+        except OperationRefused as exc:
+            raise refusal_response(exc) from None
+        if reservation is None:
+            return batches.record(owner, target_id, str(body.batchId), scope)
+        rejected = None
+        try:
+            deadline = monotonic() + 45
+            for index, item in enumerate(body.items):
+                if monotonic() >= deadline:
+                    break
+                if connections.reader(owner, target_id) is not entry or entry.manager.epoch != scope.epoch:
+                    raise StaleScope("环境连接已变化。")
                 try:
-                    if (
-                        connections.reader(owner, target_id) is not entry
-                        or entry.manager.epoch != body.connectionEpoch
-                    ):
-                        raise StaleScope("环境连接已变化。")
-                    fields = {"operationId": item.operationId, "connectionEpoch": body.connectionEpoch}
-                    op_body = (
-                        DeleteBody(**fields, confirmId=item.threadId, archived=item.archived)
-                        if body.action == "delete"
-                        else OperationBody(**fields)
+                    result = await executor.execute(
+                        owner,
+                        target_id,
+                        item.threadId,
+                        body.action,
+                        body.operation(item),
+                        batch=reservation,
+                        scope=scope if index == 0 else None,
                     )
-                    result = await execute(owner, target_id, item.threadId, body.action, op_body)
-                    state = result["state"]
-                    delete_block = result.get("deleteBlock")
-                    if state in {"unknown", "submitting", "awaiting_confirmation"}:
-                        stop = True
-                except Conflict:
-                    state, stop = "skipped", True
-                except HTTPException as exc:
-                    if exc.status_code not in (409, 422, 429):
-                        raise
-                    # A 409 may represent an unreviewed prior operation.
-                    # Stop instead of proceeding after an uncertain conflict.
-                    state, stop = "rejected", True
-            results.append(
-                {
-                    "threadId": item.threadId,
-                    "operationId": str(item.operationId),
-                    "state": state,
-                    "deleteBlock": delete_block,
-                }
-            )
+                except OperationRefused as exc:
+                    if exc.reason not in {"conflict", "busy"}:
+                        raise WriteError(
+                            409, "请按原批次 ID 核对结果。", "BATCH_UNVERIFIED", refused=False
+                        ) from None
+                    rejected = str(item.operationId)
+                    break
+                if result["state"] not in {"confirmed", "rejected"}:
+                    break
+        finally:
+            batches.close(reservation, rejected)
         if connections.reader(owner, target_id) is not entry or entry.manager.epoch != body.connectionEpoch:
             raise StaleScope("环境或账户已变化，请按原操作 ID 核对结果。")
-        return {"targetId": target_id, "epoch": body.connectionEpoch, "items": results}
+        return batches.record(owner, target_id, reservation.batch, await operation_scope(owner, target_id))
+
+    @app.get("/api/v2/targets/{target_id}/batches/{batch_id}", response_model=BatchResult)
+    async def batch_record(target_id: str, batch_id: UUID, request: Request):
+        owner = require(request)
+        return batches.record(owner, target_id, str(batch_id), await operation_scope(owner, target_id))
 
     @app.get("/api/v2/targets/{target_id}/operation-history", response_model=OperationHistory)
     async def operation_history(

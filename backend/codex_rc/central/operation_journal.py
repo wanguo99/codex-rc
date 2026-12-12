@@ -14,9 +14,15 @@ from uuid import UUID
 from ..domain import Conflict
 from .scoped_cursor import ScopedCursor
 
+CAPACITY = 10_000
+
 
 class OperationRefused(Exception):
-    def __init__(self, reason: Literal["conflict", "busy", "capacity"], message: str):
+    def __init__(
+        self,
+        reason: Literal["conflict", "busy", "capacity", "duplicate", "identity", "interaction"],
+        message: str,
+    ):
         super().__init__(message)
         self.reason = reason
 
@@ -27,23 +33,28 @@ class OperationScope:
     epoch: str | None
 
     def includes(self, row):
-        if row["account_scope"] is not None:
-            return row["account_scope"] == self.account
-        return self.account is None and self.epoch is not None and row["origin_epoch"] == self.epoch
+        return self.account is not None and row["account_scope"] == self.account
 
     @property
     def query(self):
-        return "(account_scope=? OR (account_scope IS NULL AND origin_epoch=?))"
+        return "account_scope=?"
 
     @property
     def parameters(self):
-        return self.account, self.epoch if self.account is None else None
+        return (self.account,)
 
     def allow_lookup(self, row):
-        # Explicit ID reconciliation can expose only status for legacy and offline unknowns.
+        # Only the original Web owner with the exact ID may see status for an
+        # unidentifiable historical row. Never show its thread or contents.
         return self.includes(row) or (
-            row["state"] == "unknown" and (row["account_scope"] is None or self.epoch is None)
+            row["state"] == "unknown"
+            and self.account is None
+            and (row["account_scope"] is None or self.epoch is None)
         )
+
+    def require_identity(self):
+        if self.epoch is None or self.account is None:
+            raise OperationRefused("identity", "暂时无法核验原生账号，请恢复连接并核对账号。")
 
 
 class CentralOperations:
@@ -61,6 +72,10 @@ class CentralOperations:
                 "UPDATE central_operations SET state='unknown',updated_at=? WHERE state IN ('submitting','awaiting_confirmation')",
                 (time(),),
             )
+            db.execute(
+                "UPDATE central_batch_members SET decision='skipped',updated_at=? WHERE decision='pending'",
+                (time(),),
+            )
 
     def view(self, row, *, restricted=False):
         result = {
@@ -76,19 +91,18 @@ class CentralOperations:
             result["deleteBlock"] = self.delete_diagnostics.get((row["target_id"], row["operation_id"]))
         return result
 
-    def begin(self, owner, target, thread, action, body, authorize, scope, request_key=None):
-        operation = str(body.operationId)
+    def fingerprint(self, owner, target, thread, action, body, request_key=None):
         fingerprint_fields = [
             owner.workspace_id,
             owner.user_id,
             target,
             thread,
             action,
-            body.model_dump(mode="json"),
+            body.intent() if action in {"settings", "permissions"} else body.model_dump(mode="json"),
         ]
         if request_key is not None:
             fingerprint_fields.append(request_key)
-        fingerprint = hmac.new(
+        return hmac.new(
             self.key,
             json.dumps(
                 fingerprint_fields,
@@ -97,22 +111,53 @@ class CentralOperations:
             ).encode(),
             hashlib.sha256,
         ).hexdigest()
+
+    @staticmethod
+    def check_available_id(db, target, operation):
+        if db.execute(
+            """SELECT 1 FROM central_batch_members WHERE target_id=? AND operation_id=?
+               UNION ALL SELECT 1 FROM central_batches WHERE target_id=? AND batch_id=? LIMIT 1""",
+            (target, operation, target, operation),
+        ).fetchone():
+            raise OperationRefused("duplicate", "此标识已由批次保留，请核对原批次。")
+
+    @staticmethod
+    def used(db, target):
+        # Each member consumes one place. An admitted member is counted only
+        # by its operation, while skipped and pending IDs remain reserved.
+        return db.execute(
+            """SELECT (SELECT COUNT(*) FROM central_operations WHERE target_id=?)
+                    + (SELECT COUNT(*) FROM central_batch_members WHERE target_id=? AND decision!='admitted')""",
+            (target, target),
+        ).fetchone()[0]
+
+    def ensure_capacity(self, db, target, count=1):
+        if self.used(db, target) + count > CAPACITY:
+            raise OperationRefused("capacity", "操作记录容量已满，请联系维护人员核对。")
+
+    def begin(self, owner, target, thread, action, body, authorize, scope, request_key=None, *, batch=None):
+        operation = str(body.operationId)
+        fingerprint = self.fingerprint(owner, target, thread, action, body, request_key)
         with self.repo.db(write=True) as db:
             self.registry.require_active(db, owner)
             self.registry.owned(db, owner, target)
+            if batch is None:
+                self.check_available_id(db, target, operation)
             row = db.execute(
                 "SELECT * FROM central_operations WHERE target_id=? AND operation_id=?", (target, operation)
             ).fetchone()
             if row:
                 if (
-                    row["workspace_id"] != owner.workspace_id
+                    batch is not None
+                    or row["workspace_id"] != owner.workspace_id
                     or row["user_id"] != owner.user_id
                     or not scope.allow_lookup(row)
                 ):
-                    raise OperationRefused("conflict", "操作标识的账户或连接已变化，请按原记录核对。")
+                    raise OperationRefused("duplicate", "操作标识的账户或连接已变化，请按原记录核对。")
                 if not hmac.compare_digest(row["fingerprint"], fingerprint):
-                    raise OperationRefused("conflict", "操作 ID 对应的内容已变化。")
+                    raise OperationRefused("duplicate", "操作 ID 对应的内容已变化。")
                 return self.view(row, restricted=not scope.includes(row))
+            scope.require_identity()
             authorize()
             if db.execute(
                 """SELECT 1 FROM central_operations WHERE target_id=? AND thread_id=? AND
@@ -128,17 +173,10 @@ class CentralOperations:
                 >= 4
             ):
                 raise OperationRefused("busy", "此环境正在处理其他操作，请稍候。")
-            db.execute(
-                "DELETE FROM central_operations WHERE target_id=? AND updated_at<? AND state IN ('confirmed','rejected')",
-                (target, time() - 30 * 86400),
-            )
-            if (
-                db.execute("SELECT COUNT(*) FROM central_operations WHERE target_id=?", (target,)).fetchone()[
-                    0
-                ]
-                >= 10000
-            ):
-                raise OperationRefused("capacity", "操作记录容量已满。")
+            if batch is None:
+                self.ensure_capacity(db, target)
+            else:
+                batch.admit(db, owner, target, thread, operation, fingerprint, scope)
             now = time()
             db.execute(
                 """INSERT INTO central_operations

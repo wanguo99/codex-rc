@@ -10,11 +10,13 @@ import logging
 from functools import partial
 
 from ..attachments import image_inputs
+from ..async_questions import AsyncQuestion
 from ..domain import Conflict, StaleScope, ThreadFacts
 from ..lifecycle import DeleteBlocked, Lifecycle
 from ..rpc import RpcError
 from ..workspaces import Workspaces
 from .directory_tree import DirectoryTree
+from .interaction_claims import InteractionChanged, verify_interaction
 from .operation_journal import OperationRefused, OperationScope
 
 log = logging.getLogger(__name__)
@@ -45,8 +47,8 @@ class OperationExecutor:
         epoch = entry.manager.epoch
         try:
             async with asyncio.timeout(5):
-                account = await entry.usage.account_identity()
-        except (RpcError, ConnectionError, TimeoutError):
+                account = await entry.usage.account_identity(fresh=True)
+        except (RpcError, ConnectionError, TimeoutError, AttributeError, TypeError, ValueError):
             account = None
         if connections.reader(owner, target) is not entry or epoch != entry.manager.epoch:
             raise StaleScope("环境或账户已变化。")
@@ -59,7 +61,7 @@ class OperationExecutor:
             stable = hmac.new(self.key, data, hashlib.sha256).hexdigest()
         return OperationScope(stable, epoch)
 
-    async def execute(self, owner, target, thread, action, body, request_key=None):
+    async def execute(self, owner, target, thread, action, body, request_key=None, *, batch=None, scope=None):
         connections, journal = self.connections, self.journal
         entry = None
 
@@ -75,8 +77,12 @@ class OperationExecutor:
             entry = current
 
         try:
-            scope = await self.scope(owner, target)
-            previous = journal.begin(owner, target, thread, action, body, authorize, scope, request_key)
+            scope = scope or await self.scope(owner, target)
+            if batch and scope != batch.scope:
+                raise StaleScope("批次的连接或原生账号已变化。")
+            previous = journal.begin(
+                owner, target, thread, action, body, authorize, scope, request_key, batch=batch
+            )
         except StaleScope:
             raise
         except Conflict as exc:
@@ -85,16 +91,22 @@ class OperationExecutor:
             return previous
         operation = str(body.operationId)
         sent = False
+        changed = None
+        asynchronous = False
+
+        def verify():
+            return verify_interaction(
+                self.key, owner, target, scope, entry.manager, thread, request_key, body.contextVersion
+            )
 
         def before_send():
-            nonlocal sent
+            nonlocal sent, asynchronous
             authorize()
-            if action == "interaction" and connections.interaction_claims:
-                state = entry.manager.require(thread)
-                req = state.pending.get(request_key) or state.async_pending.get(request_key)
-                if req is None:
-                    raise Conflict("交互请求已变化。")
-                connections.interaction_claims.claim(target, thread, req, operation)
+            if action == "interaction":
+                req = verify()
+                asynchronous = isinstance(req, AsyncQuestion)
+                if connections.interaction_claims:
+                    connections.interaction_claims.claim(target, thread, req, operation)
             sent = True
 
         state = "rejected"
@@ -102,12 +114,19 @@ class OperationExecutor:
         delete_block = None
         try:
             authorize()
+            if action == "interaction":
+                verify()
             async with asyncio.timeout(35):
                 created_thread = await self._dispatch(
                     owner, target, entry, thread, action, body, operation, request_key, authorize, before_send
                 )
                 authorize()
-                state = "awaiting_confirmation" if action == "interaction" else "confirmed"
+                state = (
+                    "awaiting_confirmation" if action == "interaction" and not asynchronous else "confirmed"
+                )
+        except InteractionChanged as exc:
+            state = "unknown" if sent else "rejected"
+            changed = str(exc)
         except asyncio.CancelledError:
             state = "unknown" if sent else "rejected"
             raise
@@ -152,7 +171,10 @@ class OperationExecutor:
             state = "unknown" if sent else "rejected"
         finally:
             journal.finish(target, operation, state, created_thread, delete_block=delete_block)
-        return journal.record(owner, target, operation, await self.scope(owner, target))
+        receipt = journal.record(owner, target, operation, await self.scope(owner, target))
+        if changed and receipt["state"] == "rejected":
+            raise OperationRefused("interaction", changed)
+        return receipt
 
     async def _dispatch(
         self, owner, target, entry, thread, action, body, operation, request_key, authorize, before_send
@@ -190,8 +212,7 @@ class OperationExecutor:
         if action == "message":
             await self._message(entry, thread, body, operation, authorize, before_send)
         elif action == "settings":
-            fields = body.model_dump(exclude_unset=True, exclude={"operationId", "connectionEpoch"})
-            await entry.usage.change(thread, fields, before_send=before_send)
+            await entry.usage.change(thread, body.intent()["settings"], before_send=before_send)
         elif action == "permissions":
             await entry.usage.change_profile(thread, body.permissions, before_send=before_send)
         elif action == "interrupt":

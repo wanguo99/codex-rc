@@ -20,7 +20,7 @@ from ..platform import host
 APPLICATION_ID = 0x43524332
 
 BASE_SCHEMA_VERSION = 18
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
 MIGRATIONS = {
     1: (
         """CREATE TABLE users (
@@ -339,6 +339,33 @@ MIGRATIONS = {
             PRIMARY KEY(ticket_id,revision),
             CHECK((kind='reply')=(body IS NOT NULL)))""",
     ),
+    22: (
+        "ALTER TABLE central_operations ADD COLUMN executor_id TEXT",
+        """CREATE TABLE central_batches (
+            target_id TEXT NOT NULL, batch_id TEXT NOT NULL,
+            workspace_id TEXT NOT NULL, user_id TEXT NOT NULL, actor_device TEXT NOT NULL,
+            account_scope TEXT NOT NULL, origin_epoch TEXT NOT NULL, executor_id TEXT NOT NULL,
+            action TEXT NOT NULL CHECK(action IN ('archive','unarchive','delete')),
+            fingerprint TEXT NOT NULL, item_count INTEGER NOT NULL CHECK(item_count BETWEEN 1 AND 20),
+            created_at REAL NOT NULL,
+            PRIMARY KEY(target_id,batch_id),
+            FOREIGN KEY(workspace_id,target_id) REFERENCES targets(workspace_id,id),
+            FOREIGN KEY(workspace_id,user_id) REFERENCES memberships(workspace_id,user_id)
+        )""",
+        """CREATE TABLE central_batch_members (
+            target_id TEXT NOT NULL, batch_id TEXT NOT NULL, position INTEGER NOT NULL CHECK(position BETWEEN 0 AND 19),
+            thread_id TEXT NOT NULL, operation_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
+            decision TEXT NOT NULL CHECK(decision IN ('pending','admitted','rejected','skipped')),
+            updated_at REAL NOT NULL,
+            PRIMARY KEY(target_id,batch_id,position),
+            UNIQUE(target_id,operation_id), UNIQUE(target_id,batch_id,thread_id),
+            FOREIGN KEY(target_id,batch_id) REFERENCES central_batches(target_id,batch_id)
+        )""",
+        """CREATE INDEX central_batch_unadmitted ON central_batch_members(target_id,decision)
+           WHERE decision!='admitted'""",
+        """CREATE INDEX central_operations_unresolved ON central_operations(target_id,thread_id,state)
+           WHERE state IN ('submitting','awaiting_confirmation','unknown')""",
+    ),
 }
 
 
@@ -396,7 +423,7 @@ class CentralRepository:
             self.upgrade(conn, min(BASE_SCHEMA_VERSION, SCHEMA_VERSION))
 
     @staticmethod
-    def upgrade(conn, target):
+    def upgrade(conn, target, *, allow_upgrade=False):
         app_id = conn.execute("PRAGMA application_id").fetchone()[0]
         version = conn.execute("PRAGMA user_version").fetchone()[0]
         tables = conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
@@ -404,8 +431,20 @@ class CentralRepository:
             raise ValueError(
                 "Central storage requires its own database; legacy storage is not imported automatically."
             )
-        if not 0 <= version <= SCHEMA_VERSION:
+        if not 0 <= version <= SCHEMA_VERSION or not 0 <= target <= SCHEMA_VERSION:
             raise ValueError("Unsupported central database schema.")
+        if 0 < version < 22 <= target and not allow_upgrade:
+            # First-time setup creates a base store before the Web tables. A
+            # previously served database must be staged and upgraded offline.
+            if (
+                version != BASE_SCHEMA_VERSION
+                or conn.execute(
+                    "SELECT 1 FROM targets UNION ALL SELECT 1 FROM central_operations LIMIT 1"
+                ).fetchone()
+            ):
+                raise ValueError(
+                    "Central schema 22 requires an explicit offline upgrade of a verified backup."
+                )
         if app_id == 0:
             conn.execute(f"PRAGMA application_id={APPLICATION_ID}")
         for revision in range(version + 1, target + 1):

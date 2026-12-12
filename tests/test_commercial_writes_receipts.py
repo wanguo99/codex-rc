@@ -1,0 +1,130 @@
+"""Only synthetic native writes and private SQLite fixtures."""
+
+from unittest.mock import AsyncMock, patch
+from uuid import UUID, uuid4
+
+from central_catalog_fixture import CatalogFixture
+from test_directory_tree import DirectoryListing
+from test_sessions import T
+
+
+class WriteFixture(CatalogFixture):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.target = self.ids[0]
+        self.base = "/api/v2/targets/" + self.target
+        self.thread = self.base + "/threads/" + T
+        self.entry = self.runtime.active[self.target]
+        self.epoch = self.entry.manager.epoch
+        self.wire = self.wires["alpha"]
+        self.repo = self.runtime.registry.repo
+
+    def body(self, **kwargs):
+        return {"operationId": str(uuid4()), "connectionEpoch": self.epoch, **kwargs}
+
+    def calls(self, name):
+        return [params for method, params in self.wire.calls if method == name]
+
+    async def attach(self):
+        response = await self.a.post(self.thread + "/resume", json=self.body())
+        self.assertEqual(response.json()["state"], "confirmed")
+
+    def record_path(self, body):
+        return self.base + "/operations/" + body["operationId"]
+
+    def before_dispatch(self, response, code, status=422):
+        self.assertEqual(response.status_code, status, response.text)
+        data = response.json()
+        self.assertEqual(data["code"], code)
+        self.assertEqual((data["phase"], data["nextAction"]), ("before_dispatch", "correct"))
+        UUID(data["requestId"])
+
+
+class ReceiptTests(WriteFixture):
+    async def post_then_lose_visibility(self, path, body):
+        identity = await self.entry.usage.account_identity()
+        with patch.object(self.entry.usage, "account_identity", side_effect=[identity, TimeoutError()]):
+            response = await self.a.post(path, json=body)
+        self.assertEqual(response.status_code, 404, response.text)
+        self.assertNotIn(T, response.text)
+        self.assertEqual(response.json()["nextAction"], "reconcile")
+        self.assertNotEqual(response.json().get("phase"), "before_dispatch")
+        record = self.record_path(body)
+        self.assertEqual((await self.b.get(record)).status_code, 404)
+        receipt = (await self.a.get(record)).json()
+        self.assertEqual(receipt["operationId"], body["operationId"])
+        self.assertEqual(receipt["targetId"], self.target)
+        self.assertEqual(receipt["state"], "confirmed")
+        self.assertFalse(receipt["reviewed"])
+        self.assertEqual((await self.a.post(path, json=body)).json(), receipt)
+        return receipt
+
+    async def test_message_after_private_404_is_confirmed_by_exact_id(self):
+        await self.attach()
+        receipt = await self.post_then_lose_visibility(
+            self.thread + "/messages", self.body(text="synthetic input", expectedTurnId=None)
+        )
+        self.assertEqual((receipt["threadId"], receipt["action"]), (T, "message"))
+        self.assertEqual(len(self.calls("turn/start")), 1)
+
+    async def test_signed_directory_create_after_private_404_returns_new_thread(self):
+        cwd = self.wire.cwd
+        listing = DirectoryListing(cwd, {cwd: []})
+        self.wire.open_project_sftp = AsyncMock(return_value=listing)
+        page = await self.a.post(self.base + "/directory-tree", json={"connectionEpoch": self.epoch})
+        body = self.body(cwd=cwd, directoryToken=page.json()["selectionToken"])
+        receipt = await self.post_then_lose_visibility(self.base + "/threads", body)
+        self.assertIn(receipt["threadId"], self.wire.created)
+        self.assertEqual(receipt["action"], "create")
+        self.assertEqual((await self.a.get(self.base + "/operations")).json()["items"], [receipt])
+        self.assertEqual(listing.visits, [cwd, cwd])
+        self.assertEqual(self.calls("fs/getMetadata"), [{"path": cwd}])
+        self.assertEqual(self.calls("thread/start"), [{"cwd": cwd}])
+        self.assertFalse(self.calls("turn/start"))
+
+    async def test_settings_distinguish_unset_clear_and_value(self):
+        await self.attach()
+        path = self.thread + "/settings"
+        base = self.body(model="fixture")
+        result = await self.a.patch(path, json=base)
+        self.assertEqual(result.json()["state"], "confirmed", result.text)
+        for tier in (None, "priority"):
+            response = await self.a.patch(path, json={**base, "serviceTier": tier})
+            self.assertEqual(response.status_code, 409, response.text)
+            self.assertEqual(response.json()["code"], "OPERATION_ID_CONFLICT")
+            self.assertEqual(response.json()["nextAction"], "reconcile")
+        self.assertEqual(self.calls("thread/settings/update"), [{"threadId": T, "model": "fixture"}])
+        another = await self.a.patch(path, json=self.body(serviceTier=None))
+        self.assertEqual(another.json()["state"], "confirmed")
+        self.assertEqual(self.calls("thread/settings/update")[-1], {"threadId": T, "serviceTier": None})
+
+    async def test_missing_native_identity_prevents_new_dispatch(self):
+        body = self.body()
+        with patch.object(self.entry.usage, "account_identity", side_effect=TimeoutError()):
+            response = await self.a.post(self.thread + "/resume", json=body)
+        self.before_dispatch(response, "NATIVE_IDENTITY_UNAVAILABLE", 409)
+        self.assertFalse(self.calls("thread/resume"))
+        self.assertEqual((await self.a.get(self.record_path(body))).status_code, 404)
+
+    async def test_switching_native_account_never_reuses_cached_authorization(self):
+        body = self.body()
+        self.assertEqual((await self.a.post(self.thread + "/resume", json=body)).status_code, 200)
+        self.wire.account_id = "another-synthetic-account"
+        receipt = await self.a.get(self.record_path(body))
+        self.assertEqual(receipt.status_code, 404, receipt.text)
+        self.assertNotIn(T, receipt.text)
+        self.assertEqual((await self.a.get(self.base + "/operation-history")).json()["items"], [])
+        duplicate = await self.a.post(self.thread + "/resume", json=body)
+        self.assertIn(duplicate.status_code, (404, 409))
+        self.assertNotIn(T, duplicate.text)
+        self.assertEqual(len(self.calls("thread/resume")), 1)
+
+    async def test_validation_proves_refusal_without_echoing_sensitive_input(self):
+        invalid = await self.a.post(
+            self.thread + "/messages", json=self.body(text="private draft", unexpected=True)
+        )
+        self.before_dispatch(invalid, "INVALID_REQUEST")
+        self.assertNotIn("private draft", invalid.text)
+        response = await self.a.request("DELETE", self.thread, json=self.body(confirmId="wrong"))
+        self.before_dispatch(response, "WRITE_REJECTED")
+        self.assertFalse(self.calls("turn/start") or self.calls("thread/delete"))
