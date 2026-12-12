@@ -33,6 +33,8 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
 
         async def call(method, params):
             self.calls.append((method, params))
+            if method == "thread/loaded/list":
+                return {"data": []}
             if method == "thread/list":
                 if params.get("ancestorThreadId"):
                     return {"data": [self.child] if self.child else []}

@@ -164,7 +164,7 @@ export async function runInteractionsSettings(context) {
   versions.east.revision++
   versions.west.revision++
   publish()
-  await eastWindow.getByRole('button', { name: '提交答案', exact: true }).waitFor()
+  await eastWindow.getByRole('button', { name: '提交答案', exact: true, disabled: false }).waitFor()
   await eastWindow.getByRole('button', { name: '收起交互面板', exact: true }).click()
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 690 })
@@ -192,6 +192,7 @@ export async function runInteractionsSettings(context) {
   await openInput.click()
   // A mobile focus gesture may resize the viewport before pointer-up reaches
   // the page. Typing must still update the answer position in that interval.
+  await draft.and(eastWindow.locator(':enabled')).waitFor()
   await draft.dispatchEvent('pointerdown', { isPrimary: true, button: 0, pointerId: 4 })
   await draft.focus()
   await page.evaluate(() => {
