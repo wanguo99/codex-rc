@@ -80,13 +80,20 @@ try {
           attached: true,
           needsAttention: true,
           pendingUncertain: false,
-          pending: [{ ...pending, command: changed ? 'changed context' : pending.command }],
+          pending: [
+            {
+              ...pending,
+              contextVersion: (changed ? 'b' : 'a').repeat(64),
+              command: changed ? 'changed context' : pending.command,
+            },
+          ],
         }
       } else if (path.endsWith('/responses')) {
         assert.ok(!['changed', 'degraded'].includes(outcome), 'Changed or degraded context must not be sent')
         assert.equal(operation, null, 'Never send duplicate response')
         const body = route.request().postDataJSON()
         assert.equal(body.choice, 'accept')
+        assert.equal(body.contextVersion, 'a'.repeat(64))
         operation = {
           ...scope,
           operationId: body.operationId,

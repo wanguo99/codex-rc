@@ -60,6 +60,7 @@ const targets = ['east', 'west'].map((id) => ({
 const expectedMessage = '合成消息 east'
 const syntheticApproval = {
   key: 'fixture-request',
+  contextVersion: 'a'.repeat(64),
   title: '命令执行审批',
   method: 'item/commandExecution/requestApproval',
   reason: '',
@@ -323,6 +324,7 @@ async function run(scenario, sample) {
       } else {
         assert.ok(approval)
         assert.equal(body.choice, 'accept')
+        assert.equal(body.contextVersion, syntheticApproval.contextVersion)
         approval = false
         Object.assign(rows.west, {
           pendingCount: 0,

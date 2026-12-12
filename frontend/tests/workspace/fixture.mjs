@@ -1,4 +1,5 @@
 import { engine, launchFixtureBrowser } from '../fixture-browser.mjs'
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { sessionFilter } from '../session-filter.mjs'
 import { fileURLToPath } from 'node:url'
@@ -74,6 +75,8 @@ export async function withWorkspaceFixture(run, options = {}) {
     let mostSockets = 0
     const preferenceWrites = []
     let conflict = false
+    const batches = new Map()
+    const contextVersions = new Map()
     const commandRecords = [
       {
         threadId: 'legacy-only',
@@ -645,6 +648,8 @@ export async function withWorkspaceFixture(run, options = {}) {
         assert.equal(target, 'west')
         assert.equal(body.connectionEpoch, epochOf(target))
         assert.equal(body.confirmed, true)
+        assert.match(body.batchId, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i)
+        assert.ok(!batches.has(body.batchId), 'Never resend a batch to reconcile it')
         assert.equal(new Set(body.items.map((item) => item.operationId)).size, body.items.length)
         lifecycleWrites.push({ path, body, action: body.action, target })
         const items = body.items.map(({ threadId, operationId, archived }) => {
@@ -667,10 +672,17 @@ export async function withWorkspaceFixture(run, options = {}) {
               action: body.action,
               reviewed: false,
             })
-          return { threadId, operationId, state }
+          return { threadId, operationId, state, reviewed: false, deleteBlock: null }
         })
         versions.west.revision++
-        json = { targetId: target, epoch: epochOf(target), items }
+        json = { targetId: target, epoch: epochOf(target), batchId: body.batchId, action: body.action, items }
+        batches.set(body.batchId, json)
+      } else if (/\/batches\/[^/]+$/.test(path) && req.method() === 'GET') {
+        json = batches.get(path.split('/').at(-1))
+        if (!json || json.targetId !== path.split('/')[4]) {
+          await route.fulfill({ status: 404, json: { detail: 'Fixture batch unknown' } })
+          return
+        }
       } else if (
         /\/threads\/(?:created-\d+|batch-[a-z]+|delete-blocked)(?:\/(rename|archive|unarchive))?$/.test(
           path,
@@ -912,7 +924,17 @@ export async function withWorkspaceFixture(run, options = {}) {
               ]
             : []
         json = {
-          pending: requests,
+          pending: requests.map((request) => {
+            const scope = [target, versions[target].epoch, id, request.key]
+            const contextVersion =
+              'contextVersion' in request
+                ? request.contextVersion
+                : createHash('sha256')
+                    .update(JSON.stringify([scope, request]))
+                    .digest('hex')
+            contextVersions.set(JSON.stringify(scope), contextVersion)
+            return { ...request, contextVersion }
+          }),
           needsAttention: requests.length > 0,
           attached: true,
           pendingUncertain: false,
@@ -922,6 +944,9 @@ export async function withWorkspaceFixture(run, options = {}) {
         const target = path.split('/')[4]
         const id = path.split('/')[6]
         const body = req.postDataJSON()
+        const versionKey = JSON.stringify([target, versions[target].epoch, id, path.split('/').at(-2)])
+        assert.match(body.contextVersion, /^[0-9a-f]{64}$/)
+        assert.equal(body.contextVersion, contextVersions.get(versionKey))
         if (windowFixtures) {
           const key = path.split('/').at(-2)
           assert.ok(windowFixtures[target].some((request) => request.key === key))
@@ -982,7 +1007,11 @@ export async function withWorkspaceFixture(run, options = {}) {
       } else if (path.endsWith('/operations')) {
         json = {
           items: commandRecords.filter(
-            (op) => op.targetId === path.split('/')[4] && op.threadId === url.searchParams.get('threadId'),
+            (op) =>
+              op.targetId === path.split('/')[4] &&
+              (url.searchParams.has('threadId')
+                ? op.threadId === url.searchParams.get('threadId')
+                : op.action === 'create'),
           ),
         }
       } else if (/\/operations\/[^/]+\/review$/.test(path) && req.method() === 'POST') {
@@ -996,7 +1025,9 @@ export async function withWorkspaceFixture(run, options = {}) {
         json = op
       } else if (/\/operations\/[^/]+$/.test(path)) {
         const id = path.split('/').at(-1)
-        const op = commandRecords.find((item) => item.operationId === id)
+        const op = commandRecords.find(
+          (item) => item.operationId === id && item.targetId === path.split('/')[4],
+        )
         if (!op) {
           await route.fulfill({ status: 404, json: { detail: 'Fixture unknown' } })
           return
@@ -1070,7 +1101,15 @@ export async function withWorkspaceFixture(run, options = {}) {
         commandWrites.push({ action, body })
         if (rejectNext) {
           rejectNext = false
-          await route.fulfill({ status: 409, json: { detail: 'Fixture rejected' } })
+          await route.fulfill({
+            status: 409,
+            json: {
+              detail: 'Fixture rejected',
+              code: 'WRITE_REJECTED',
+              phase: 'before_dispatch',
+              nextAction: 'correct',
+            },
+          })
           return
         }
         if (loseNext) {

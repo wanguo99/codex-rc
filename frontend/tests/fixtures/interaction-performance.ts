@@ -12,6 +12,7 @@ const payload = ('fixture long synthetic approval text '.repeat(55) + '\n').repe
 const requests: Pending[] = [
   {
     key: 'command',
+    contextVersion: 'a'.repeat(64),
     method: 'item/commandExecution/requestApproval',
     title: 'fixture command',
     reason: '',
@@ -22,6 +23,7 @@ const requests: Pending[] = [
   },
   {
     key: 'files',
+    contextVersion: 'b'.repeat(64),
     method: 'item/fileChange/requestApproval',
     title: 'fixture files',
     reason: '',
@@ -32,6 +34,7 @@ const requests: Pending[] = [
   },
   {
     key: 'question',
+    contextVersion: 'c'.repeat(64),
     method: 'item/tool/requestUserInput',
     title: 'fixture question',
     reason: '',
@@ -72,6 +75,7 @@ const singleMode = new URLSearchParams(location.search).has('single')
 const shortCommand = 'fixture short command with full exact context'
 const short: Pending = {
   key: 'short',
+  contextVersion: 'd'.repeat(64),
   method: 'item/commandExecution/requestApproval',
   title: 'fixture short approval',
   reason: 'fixture short reason',

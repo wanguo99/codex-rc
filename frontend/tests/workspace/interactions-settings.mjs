@@ -322,7 +322,16 @@ export async function runInteractionsSettings(context) {
   const submitAnswer = remaining.getByRole('button', { name: '提交答案', exact: true })
   await page.route(
     '**/targets/east/threads/shared/interactions/*/responses',
-    (route) => route.fulfill({ status: 422, json: { detail: '本次测试答复未送出。' } }),
+    (route) =>
+      route.fulfill({
+        status: 422,
+        json: {
+          detail: '本次测试答复未送出。',
+          code: 'INVALID_REQUEST',
+          phase: 'before_dispatch',
+          nextAction: 'correct',
+        },
+      }),
     { times: 1 },
   )
   await submitAnswer.click()

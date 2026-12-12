@@ -670,7 +670,7 @@ test('Central operation adapters reject a mismatched receipt and do not retry th
   )
   receipt = { action: 'message' }
   await assert.rejects(
-    adapter.submitInteraction(session, 'request', { choice: 'accept' }, onId),
+    adapter.submitInteraction(session, 'request', { choice: 'accept', contextVersion: 'a'.repeat(64) }, onId),
     /操作记录范围不匹配/,
   )
   receipt = { action: 'create', threadId: 'new-thread' }

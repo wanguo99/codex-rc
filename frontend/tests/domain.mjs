@@ -283,6 +283,7 @@ test('manual order permutes only the slots of the same target, epoch and priorit
 test('unchanged interaction snapshots keep card identity but never reuse changed approval fields', () => {
   const request = {
     key: 'fixture',
+    contextVersion: 'a'.repeat(64),
     method: 'item/commandExecution/requestApproval',
     title: 'Fixture',
     reason: '',
@@ -302,6 +303,9 @@ test('unchanged interaction snapshots keep card identity but never reuse changed
   const identical = structuredClone(first)
   assert.equal(reuseInteractionSnapshot(first, identical), first)
   const changed = structuredClone(first)
+  changed.pending[0].contextVersion = 'b'.repeat(64)
+  assert.notEqual(reuseInteractionSnapshot(first, changed).pending[0], request)
+  changed.pending[0].contextVersion = request.contextVersion
   changed.pending[0].contextIncomplete = true
   assert.notEqual(reuseInteractionSnapshot(first, changed).pending[0], request)
   const blocked = reuseInteractionSnapshot(first, { ...identical, blocked: true })
