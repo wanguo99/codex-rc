@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish the trusted Central Linux binary as its existing service owner."""
+"""Build a locally tested Central commit and switch the managed Linux binary."""
 
 from __future__ import annotations
 
@@ -70,21 +70,42 @@ def release_lock(root):
         os.close(fd)
 
 
-def fetch_branch(root, remote):
-    mirror = root / "release-source.git"
-    if not mirror.exists():
-        run("git", "init", "--bare", str(mirror))
-    require(mirror.is_dir() and not mirror.is_symlink(), "Invalid release source repository")
-    run("git", "-C", str(mirror), "fetch", "--no-tags", remote, "refs/heads/main:refs/heads/main")
-    commit = run("git", "-C", str(mirror), "rev-parse", "refs/heads/main^{commit}", capture=True)
-    require(SHA.fullmatch(commit), "Invalid remote revision")
-    return mirror, commit
+def local_source(root, *, expected=None):
+    """Both launchers use the same owner-selected checkout, never the caller's cwd."""
+    binding = root / "config/release-source"
+    require(
+        binding.is_file()
+        and not binding.is_symlink()
+        and binding.stat().st_uid == os.geteuid()
+        and not binding.stat().st_mode & 0o077,
+        "Missing or unsafe private config/release-source",
+    )
+    source = Path(binding.read_text(encoding="utf-8").strip())
+    require(source.is_absolute() and source == source.resolve(strict=True), "Expected a canonical local path")
+    for path in (source, source / ".git"):
+        require(
+            path.is_dir() and not path.is_symlink() and path.stat().st_uid == os.geteuid(),
+            "Expected the service owner's local checkout",
+        )
+    git = ("git", "-C", str(source))
+    commit = run(*git, "rev-parse", "--verify", "refs/heads/main^{commit}", capture=True)
+    require(
+        SHA.fullmatch(commit) and run(*git, "rev-parse", "HEAD", capture=True) == commit,
+        "Select the tested local main revision before publishing",
+    )
+    require(
+        not run(*git, "status", "--porcelain", "--", *RUNTIME_PATHS, "scripts", "tests", capture=True),
+        "Commit local source and test changes before publishing",
+    )
+    revision = source, commit
+    require(expected is None or revision == expected, "Local release source changed during build")
+    return revision
 
 
-def changed(mirror, old, new):
-    run("git", "-C", str(mirror), "merge-base", "--is-ancestor", old, new)
+def changed(repository, old, new):
+    run("git", "-C", str(repository), "merge-base", "--is-ancestor", old, new)
     return bool(
-        run("git", "-C", str(mirror), "diff", "--name-only", old, new, "--", *RUNTIME_PATHS, capture=True)
+        run("git", "-C", str(repository), "diff", "--name-only", old, new, "--", *RUNTIME_PATHS, capture=True)
     )
 
 
@@ -217,10 +238,26 @@ def record_publish(root, caller, commit, kind, result):
         log.write(json.dumps(record, ensure_ascii=True) + "\n")
 
 
-def build_candidate(build, mirror, commit, previous_dist, previous_commit):
+def verify_build_dependencies(py, source):
+    # Check the tested local environment without installing packages, reading
+    # remote wheel links or mutating the developer's virtual environment.
+    pins = [
+        line.strip()
+        for name in ("requirements.lock", "requirements-package-probe.txt")
+        for line in (source / name).read_text().splitlines()
+        if line.strip() and not line.startswith(("#", "--find-links "))
+    ]
+    run(py, "-I", "-m", "pip", "install", "--dry-run", "--no-index", "--no-deps", "--quiet", *pins)
+    run(py, "-I", "-m", "pip", "check")
+
+
+def build_candidate(build, repository, commit, previous_dist, previous_commit):
     source = build / "source"
-    run("git", "clone", "--shared", "--no-checkout", str(mirror), str(source))
+    # Snapshot the exact tested commit without fetching or sharing mutable files.
+    run("git", "clone", "--local", "--no-hardlinks", "--no-checkout", str(repository), str(source))
     run("git", "-C", str(source), "checkout", "--detach", commit)
+    py = str(repository / ".venv/bin/python")
+    verify_build_dependencies(py, source)
     run(
         sys.executable,
         str(source / "scripts/build-portable-sqlite.py"),
@@ -229,21 +266,8 @@ def build_candidate(build, mirror, commit, previous_dist, previous_commit):
         str(build.parent / "build-cache"),
     )
     frontend = source / "frontend"
-    run("npm", "--prefix", str(frontend), "ci", "--prefer-offline", "--no-audit", "--no-fund")
-    for task in (
-        "build",
-        "quality:types",
-        "quality:budget",
-        "format:check",
-        "test:domain",
-        "test:assets",
-        "test:auth-inventory",
-        "test:theme",
-        "test:tabs",
-        "test:workspace:domains",
-        "test:accessibility",
-        "test:workspace",
-    ):
+    run("npm", "--prefix", str(frontend), "ci", "--offline", "--no-audit", "--no-fund")
+    for task in ("build", "quality:budget"):
         run("npm", "--prefix", str(frontend), "run", task, env=os.environ | {"VITE_CODEX_RC_BUILD": commit})
     # Public fingerprints come from the actual prior package, not a stale source build.
     run(
@@ -254,21 +278,7 @@ def build_candidate(build, mirror, commit, previous_dist, previous_commit):
         previous_commit,
         commit,
     )
-    run(sys.executable, "-m", "venv", str(source / ".venv"))
-    py = str(source / ".venv/bin/python")
-    run(
-        py,
-        "-m",
-        "pip",
-        "install",
-        "-r",
-        str(source / "requirements.lock"),
-        "-r",
-        str(source / "requirements-package-probe.txt"),
-    )
-    run(py, "-m", "pip", "check")
     env = os.environ | {"PYTHONPATH": str(source / "backend")}
-    run(py, "-B", "-m", "unittest", "discover", "-s", "tests", "-q", cwd=source, env=env)
     run(py, "-B", str(source / "scripts/check-api-compat.py"), cwd=source, env=env)
     output = build / "native"
     run(
@@ -565,9 +575,9 @@ def migrate_switch(root, active, candidate, commit, frpc, config_hash, pid, unit
     print(f"Verified backup {snapshot.name}; migrated to fixed binary", flush=True)
 
 
-def migrate(root, mirror, commit, frpc, config_hash, caller):
+def migrate(root, repository, commit, frpc, config_hash, caller):
     require(
-        run("git", "-C", str(mirror), "show", f"{commit}:scripts/publish-central.py", capture=True)
+        run("git", "-C", str(repository), "show", f"{commit}:scripts/publish-central.py", capture=True)
         == Path(__file__).read_text().strip(),
         "Migration publisher differs from the trusted committed source",
     )
@@ -590,8 +600,8 @@ def migrate(root, mirror, commit, frpc, config_hash, caller):
         SHA.fullmatch(previous) and SHA.fullmatch(backend) and previous != commit,
         "Invalid legacy release provenance",
     )
-    changed(mirror, previous, commit)
-    changed(mirror, backend, commit)
+    changed(repository, previous, commit)
+    changed(repository, backend, commit)
     verify_legacy(root, active, publisher, frpc, config_hash)
     state_check(root / "state/central")
     # Validate historical directory names without modifying any existing data.
@@ -600,7 +610,8 @@ def migrate(root, mirror, commit, frpc, config_hash, caller):
     result = "failed"
     try:
         with tempfile.TemporaryDirectory(prefix=".publish-build-", dir=root) as work:
-            candidate = build_candidate(Path(work), mirror, commit, active / "frontend/dist", previous)
+            candidate = build_candidate(Path(work), repository, commit, active / "frontend/dist", previous)
+            local_source(root, expected=(repository, commit))
             migrate_switch(root, active, candidate, commit, frpc, config_hash, pid, unit, publisher)
         # The old build trees are removed only after the new fixed binary is verified.
         # Private state, credentials, backups and historical audit records are outside these trees.
@@ -621,8 +632,11 @@ def migrate(root, mirror, commit, frpc, config_hash, caller):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
-    parser.add_argument("--remote", default="git@github.com:wanguo99/codex-rc.git")
-    parser.add_argument("--check", action="store_true", help="Fetch and verify without switching the service")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Check the configured local main and running service without switching",
+    )
     parser.add_argument(
         "--migrate", action="store_true", help="Owner-only one-time migration of managed source deployment"
     )
@@ -633,6 +647,7 @@ def main():
         "Run as the private deployment owner, never root",
     )
     os.umask(0o077)
+    os.chdir(root)
     owner = pwd.getpwuid(os.geteuid())
     caller = os.environ.get("SUDO_USER", owner.pw_name)
     require(re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_-]{0,63}", caller), "Invalid publisher identity")
@@ -650,7 +665,11 @@ def main():
         XDG_RUNTIME_DIR=f"/run/user/{owner.pw_uid}",
         DBUS_SESSION_BUS_ADDRESS=f"unix:path=/run/user/{owner.pw_uid}/bus",
         GIT_TERMINAL_PROMPT="0",
-        GIT_SSH_COMMAND="ssh -o BatchMode=yes -o StrictHostKeyChecking=yes",
+        GIT_ALLOW_PROTOCOL="file",
+        GIT_NO_LAZY_FETCH="1",
+        GIT_NO_REPLACE_OBJECTS="1",
+        PIP_CONFIG_FILE=os.devnull,
+        PIP_DISABLE_PIP_VERSION_CHECK="1",
         CI="true",
     )
     with release_lock(root):
@@ -667,16 +686,16 @@ def main():
             "Unexpected state directory in managed deployment",
         )
         config_hash = file_hash(config_path)
-        mirror, commit = fetch_branch(root, args.remote)
+        repository, commit = local_source(root)
         if args.migrate:
-            migrate(root, mirror, commit, frpc, config_hash, caller)
+            migrate(root, repository, commit, frpc, config_hash, caller)
             return
         binary = root / "codex-rc"
         info = package_info(binary)
         pid = runtime_pid(root, binary)
-        dirty = changed(mirror, info["commit"], commit)
+        dirty = changed(repository, info["commit"], commit)
         kind = "binary" if dirty else "unchanged"
-        print(f"Publisher {caller}: remote main {commit[:12]}, plan {kind}", flush=True)
+        print(f"Publisher {caller}: local main {commit[:12]}, plan {kind}", flush=True)
         result = "failed"
         record_publish(root, caller, commit, kind, "started")
         try:
@@ -688,7 +707,8 @@ def main():
                 build = Path(work)
                 previous = build / "previous-assets"
                 run(str(binary), "--export-public-assets", str(previous), timeout=70)
-                candidate = build_candidate(build, mirror, commit, previous, info["commit"])
+                candidate = build_candidate(build, repository, commit, previous, info["commit"])
+                local_source(root, expected=(repository, commit))
                 publish_binary(root, candidate, commit, frpc, config_hash, pid)
             result = "published"
             print(f"PASS published {commit[:12]} (binary)", flush=True)

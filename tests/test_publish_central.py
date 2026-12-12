@@ -1,6 +1,7 @@
 """Synthetic publication and recovery verification; never touches the real service."""
 
 import importlib.util
+import json
 import sqlite3
 import subprocess
 import tempfile
@@ -56,6 +57,96 @@ class PublishingTests(unittest.TestCase):
                     self.fail("Second release lock should be rejected")
         with PUBLISH.release_lock(self.root):
             pass
+
+    def test_local_main_without_a_remote_rejects_uncommitted_inputs_and_mismatched_head(self):
+        source = self.root / "local checkout"
+        source.mkdir()
+
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(source), *args], text=True).strip()
+
+        git("init", "-q", "-b", "main")
+        git("config", "user.name", "fixture")
+        git("config", "user.email", "fixture@example.invalid")
+        (source / "backend").mkdir()
+        program = source / "backend/main.py"
+        program.write_text("one")
+        git("add", ".")
+        git("commit", "-qm", "first")
+        self.assertEqual(git("remote"), "")
+        first = git("rev-parse", "HEAD")
+        binding = self.root / "config/release-source"
+        binding.write_text(str(source) + "\n")
+        binding.chmod(0o600)
+        self.assertEqual(PUBLISH.local_source(self.root), (source, first))
+        extra = source / "backend/new.py"
+        extra.write_text("uncommitted")
+        with self.assertRaisesRegex(RuntimeError, "Commit local"):
+            PUBLISH.local_source(self.root)
+        extra.unlink()
+        program.write_text("two")
+        git("add", ".")
+        with self.assertRaisesRegex(RuntimeError, "Commit local"):
+            PUBLISH.local_source(self.root)
+        git("commit", "-qm", "second")
+        self.assertNotEqual(PUBLISH.local_source(self.root)[1], first)
+        with self.assertRaisesRegex(RuntimeError, "changed during build"):
+            PUBLISH.local_source(self.root, expected=(source, first))
+        git("checkout", "-q", "--detach", first)
+        with self.assertRaisesRegex(RuntimeError, "local main"):
+            PUBLISH.local_source(self.root)
+
+    def test_release_source_requires_an_explicit_private_local_binding(self):
+        binding = self.root / "config/release-source"
+        with self.assertRaisesRegex(RuntimeError, "private"):
+            PUBLISH.local_source(self.root)
+        binding.symlink_to(self.config)
+        with self.assertRaisesRegex(RuntimeError, "private"):
+            PUBLISH.local_source(self.root)
+        binding.unlink()
+        binding.write_text("https://example.invalid/project.git")
+        binding.chmod(0o644)
+        with self.assertRaisesRegex(RuntimeError, "private"):
+            PUBLISH.local_source(self.root)
+        binding.chmod(0o600)
+        with self.assertRaisesRegex(RuntimeError, "local path"):
+            PUBLISH.local_source(self.root)
+        binding.write_text(str(self.root))
+        with self.assertRaisesRegex(RuntimeError, "local checkout"):
+            PUBLISH.local_source(self.root)
+
+    def test_local_build_reuses_dependencies_and_smokes_the_exact_candidate(self):
+        work = self.root / "work"
+        source = work / "source"
+        source.mkdir(parents=True)
+        (source / "requirements.lock").write_text("example==1\n--find-links https://example.invalid/wheel\n")
+        (source / "requirements-package-probe.txt").write_text("packager==2\n")
+        candidate = work / "native/codex-rc-linux-amd64"
+        candidate.parent.mkdir()
+        candidate.write_bytes(b"fixture")
+        (candidate.parent / "evidence.json").write_text(
+            json.dumps({"packageSha256": PUBLISH.file_hash(candidate), "trackedSourceModified": False})
+        )
+        commit, previous = "b" * 40, "a" * 40
+        PUBLISH.package_info.return_value = {"commit": commit, "previousCommit": previous}
+        with patch.object(PUBLISH, "run") as run:
+            result = PUBLISH.build_candidate(work, self.root / "origin", commit, self.root / "old", previous)
+        self.assertEqual(result, candidate)
+        commands = [call.args for call in run.call_args_list]
+        self.assertIn("--local", commands[0])
+        self.assertIn("--no-hardlinks", commands[0])
+        self.assertEqual(commands[1][-2:], ("--detach", commit))
+        self.assertFalse(any("fetch" in args or "pull" in args for args in commands))
+        pip = next(c for c in commands if "pip" in c and "install" in c)
+        self.assertIn("--no-index", pip)
+        self.assertIn("--dry-run", pip)
+        self.assertEqual(pip[-2:], ("example==1", "packager==2"))
+        self.assertIn("--offline", next(c for c in commands if "ci" in c))
+        self.assertIn(str(source / "scripts/portable-bundle-smoke.py"), commands[-1])
+        self.assertIn(str(candidate), commands[-1])
+        PUBLISH.package_info.return_value["commit"] = "c" * 40
+        with patch.object(PUBLISH, "run"), self.assertRaisesRegex(RuntimeError, "provenance"):
+            PUBLISH.build_candidate(work, self.root / "origin", commit, self.root / "old", previous)
 
     def test_read_only_idle_guard(self):
         self.assertEqual(PUBLISH.state_check(self.state), 21)
