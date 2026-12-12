@@ -93,6 +93,7 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
             {"thread": None},
             {"thread": metadata(OTHER)},
             {"thread": metadata(status={"type": 4})},
+            {"thread": dict(metadata(), forkedFromId=["unknown"])},
             RpcError(-1, "private"),
         ):
             with self.subTest(value=value):

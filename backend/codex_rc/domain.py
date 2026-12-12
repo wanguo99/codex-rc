@@ -648,6 +648,41 @@ class ThreadState:
             q.public(unavailable) for q in reversed(list(self.async_pending.values()))
         ]
 
+    def reconcile_file_changes(self, buffered, barrier, turns):
+        """Keep the latest live patch when the attachment page omits it.
+
+        A response sequence orders messages, not the snapshot read itself.
+        When two sources disagree, neither revision is safe to approve.
+        """
+        latest = {}
+        for msg, seq in buffered:
+            if seq > barrier:
+                break
+            p = msg.get("params") or {}
+            if msg["method"] == "item/fileChange/patchUpdated":
+                item = {"type": "fileChange", "id": p.get("itemId"), "changes": p.get("changes")}
+            elif msg["method"] in ("item/started", "item/completed"):
+                item = p.get("item")
+                if not isinstance(item, dict) or item.get("type") != "fileChange":
+                    continue
+            else:
+                continue
+            if isinstance(p.get("turnId"), str) and isinstance(item.get("id"), str):
+                latest[p["turnId"], item["id"]] = item
+        if not latest:
+            return
+        for turn in turns:
+            for item in turn.get("items", []):
+                key = turn["id"], item.get("id")
+                if (
+                    isinstance(key[1], str)
+                    and key in latest
+                    and approval_item(item) != approval_item(latest[key])
+                ):
+                    latest[key] = {**latest[key], "changes": None}
+        for (turn_id, _), item in latest.items():
+            self.remember_approval_item(turn_id, item)
+
     def remember_async_item(self, item: dict, *, discover: bool = True) -> None:
         if item.get("type") == "userMessage":
             text = item_field(item, "text") or ""

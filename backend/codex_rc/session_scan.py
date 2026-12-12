@@ -86,7 +86,7 @@ def thread_metadata(value):
         raise InvalidNativeResponse()
     if value.get("canAcceptDirectInput") is not None and type(value["canAcceptDirectInput"]) is not bool:
         raise InvalidNativeResponse()
-    for key in ("parentThreadId", "attachedToThreadId"):
+    for key in ("parentThreadId", "attachedToThreadId", "forkedFromId"):
         if value.get(key) is not None and not valid_id(value[key]):
             raise InvalidNativeResponse()
     for key in ("model", "modelProvider", "reasoningEffort", "cwd", "name", "preview"):

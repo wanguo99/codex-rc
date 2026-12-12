@@ -496,6 +496,7 @@ class SessionManager:
             if not current():
                 return
             s.hydrate(page)
+            s.reconcile_file_changes(buffered, turns_sequence, turns)
             s.pending_uncertain = False
             s.attached = True
             self.observations["nativeAttachments"] += 1
