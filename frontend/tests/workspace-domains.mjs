@@ -709,6 +709,7 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
     await page.emulateMedia({ colorScheme: 'light' })
     await assertTheme('light')
     await page.setViewportSize({ width: 390, height: 844 })
+    await page.locator('.workspace.mobile-layout').waitFor()
     await assertTheme('light')
     await assertEdges('light', '.list-header', '.session-view-tabs')
     await page.getByRole('button', { name: '展开导航侧栏', exact: true }).click()
@@ -1275,8 +1276,17 @@ for (const outcome of ['ready', 'edited', 'disconnected']) {
       } else {
         await stack.getByText('问题内容已变化，请重新核对并提交答案。', { exact: true }).waitFor()
         await openInput.click()
-        assert.equal(await answerBox.inputValue(), '排队的明确答案')
+        assert.equal(await answerBox.inputValue(), '', 'Changed questions need a fresh explicit answer')
         assert.equal(windowWrites.length, 1)
+        await answerBox.fill('重新核对后的答案')
+        const sent = page.waitForResponse((response) =>
+          response.url().endsWith('/ordered-question/responses'),
+        )
+        await stack.getByRole('button', { name: '提交答案', exact: true }).click()
+        await sent
+        await stack.waitFor({ state: 'detached' })
+        assert.deepEqual(windowWrites[1].body.answers, { answer: ['重新核对后的答案'] })
+        assert.equal(windowWrites.length, 2)
       }
     })
   })

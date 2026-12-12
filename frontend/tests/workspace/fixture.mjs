@@ -926,11 +926,19 @@ export async function withWorkspaceFixture(run, options = {}) {
         json = {
           pending: requests.map((request) => {
             const scope = [target, versions[target].epoch, id, request.key]
+            const signed =
+              request.method === 'agentMessage/asyncQuestion'
+                ? {
+                    ...request,
+                    responseDisabled: false,
+                    activeTurnId: (target === 'east' ? a : b).activeTurnId,
+                  }
+                : request
             const contextVersion =
               'contextVersion' in request
                 ? request.contextVersion
                 : createHash('sha256')
-                    .update(JSON.stringify([scope, request]))
+                    .update(JSON.stringify([scope, signed]))
                     .digest('hex')
             contextVersions.set(JSON.stringify(scope), contextVersion)
             return { ...request, contextVersion }
@@ -949,7 +957,8 @@ export async function withWorkspaceFixture(run, options = {}) {
         assert.equal(body.contextVersion, contextVersions.get(versionKey))
         if (windowFixtures) {
           const key = path.split('/').at(-2)
-          assert.ok(windowFixtures[target].some((request) => request.key === key))
+          const submitted = windowFixtures[target].find((request) => request.key === key)
+          assert.ok(submitted && !submitted.responseDisabled)
           assert.equal(body.connectionEpoch, versions[target].epoch)
           assert.equal(id, 'shared')
           windowWrites.push({ target, key, body })
