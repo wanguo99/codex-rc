@@ -130,9 +130,7 @@ class OperationExecutor:
                 if connections.interaction_claims:
                     connections.interaction_claims.claim(target, thread, req, operation)
                 if not asynchronous:
-                    journal.recovery.dispatched(
-                        target, operation, executor, entry.manager, thread, request_key
-                    )
+                    journal.recovery.dispatched(target, operation, executor, entry.manager, thread, req)
             sent = True
 
         state = "rejected"

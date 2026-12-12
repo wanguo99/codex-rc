@@ -55,21 +55,23 @@ class OperationRecovery:
         self.claims.clear()
 
     def dispatched(self, target, operation, executor, manager, thread, request):
-        self.claims[(target, operation)] = (executor, manager.epoch, ref(manager), thread, request)
+        self.claims[(target, operation)] = (executor, manager.epoch, ref(manager), thread, ref(request))
 
     def resolved(self, target, operation):
-        # The native callback runs before the matching live request is removed.
-        # A missing request, reused key or other connection cannot confirm it.
+        # The native resolver may already have popped this request. Hold only
+        # weak references, so a vanished request or reused key proves nothing.
         ident = target, operation
         claim = self.claims.get(ident)
         if not claim:
             return
-        executor, epoch, lookup, thread, key = claim
+        executor, epoch, lookup, thread, original = claim
         manager = lookup()
         state = manager and manager.states.get(thread)
-        request = state and state.pending.get(key)
+        request = original()
         if (
-            not request
+            not state
+            or not request
+            or state.pending.get(request.key, request) is not request
             or not request.submitted
             or request.operation_id != operation
             or manager.epoch != epoch

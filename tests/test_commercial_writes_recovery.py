@@ -116,6 +116,14 @@ class RecoveryTests(WriteFixture):
         self.assertEqual((await self.a.get(self.record_path(body))).json()["state"], "unknown")
         self.assertEqual(len(self.wire.responses), 1)
 
+    async def test_resolved_callback_after_removing_same_request_is_authoritative(self):
+        body = await self.send_decline()
+        _, request = self.entry.manager.states[T].pending.popitem()
+        # Native dispatch resolves the request first, then immediately signals
+        # the operation while holding the original request object.
+        self.journal.confirmed_interaction(self.target, request.operation_id)
+        self.assertEqual((await self.a.get(self.record_path(body))).json()["state"], "confirmed")
+
     async def test_known_account_offline_unknown_cannot_be_reviewed(self):
         body = await self.send_decline()
         path = self.record_path(body)
