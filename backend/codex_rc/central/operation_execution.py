@@ -59,7 +59,7 @@ class OperationExecutor:
             stable = hmac.new(self.key, data, hashlib.sha256).hexdigest()
         return OperationScope(stable, epoch)
 
-    async def execute(self, owner, target, thread, action, body, request_key=None):
+    async def execute(self, owner, target, thread, action, body, request_key=None, *, batch=None, scope=None):
         connections, journal = self.connections, self.journal
         entry = None
 
@@ -75,8 +75,12 @@ class OperationExecutor:
             entry = current
 
         try:
-            scope = await self.scope(owner, target)
-            previous = journal.begin(owner, target, thread, action, body, authorize, scope, request_key)
+            scope = scope or await self.scope(owner, target)
+            if batch and scope != batch.scope:
+                raise StaleScope("批次的连接或原生账号已变化。")
+            previous = journal.begin(
+                owner, target, thread, action, body, authorize, scope, request_key, batch=batch
+            )
         except StaleScope:
             raise
         except Conflict as exc:

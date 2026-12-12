@@ -14,6 +14,8 @@ from uuid import UUID
 from ..domain import Conflict
 from .scoped_cursor import ScopedCursor
 
+CAPACITY = 10_000
+
 
 class OperationRefused(Exception):
     def __init__(
@@ -68,6 +70,10 @@ class CentralOperations:
                 "UPDATE central_operations SET state='unknown',updated_at=? WHERE state IN ('submitting','awaiting_confirmation')",
                 (time(),),
             )
+            db.execute(
+                "UPDATE central_batch_members SET decision='skipped',updated_at=? WHERE decision='pending'",
+                (time(),),
+            )
 
     def view(self, row, *, restricted=False):
         result = {
@@ -83,8 +89,7 @@ class CentralOperations:
             result["deleteBlock"] = self.delete_diagnostics.get((row["target_id"], row["operation_id"]))
         return result
 
-    def begin(self, owner, target, thread, action, body, authorize, scope, request_key=None):
-        operation = str(body.operationId)
+    def fingerprint(self, owner, target, thread, action, body, request_key=None):
         fingerprint_fields = [
             owner.workspace_id,
             owner.user_id,
@@ -95,7 +100,7 @@ class CentralOperations:
         ]
         if request_key is not None:
             fingerprint_fields.append(request_key)
-        fingerprint = hmac.new(
+        return hmac.new(
             self.key,
             json.dumps(
                 fingerprint_fields,
@@ -104,15 +109,45 @@ class CentralOperations:
             ).encode(),
             hashlib.sha256,
         ).hexdigest()
+
+    @staticmethod
+    def check_available_id(db, target, operation):
+        if db.execute(
+            """SELECT 1 FROM central_batch_members WHERE target_id=? AND operation_id=?
+               UNION ALL SELECT 1 FROM central_batches WHERE target_id=? AND batch_id=? LIMIT 1""",
+            (target, operation, target, operation),
+        ).fetchone():
+            raise OperationRefused("duplicate", "此标识已由批次保留，请核对原批次。")
+
+    @staticmethod
+    def used(db, target):
+        # Each member consumes one place. An admitted member is counted only
+        # by its operation, while skipped and pending IDs remain reserved.
+        return db.execute(
+            """SELECT (SELECT COUNT(*) FROM central_operations WHERE target_id=?)
+                    + (SELECT COUNT(*) FROM central_batch_members WHERE target_id=? AND decision!='admitted')""",
+            (target, target),
+        ).fetchone()[0]
+
+    def ensure_capacity(self, db, target, count=1):
+        if self.used(db, target) + count > CAPACITY:
+            raise OperationRefused("capacity", "操作记录容量已满，请联系维护人员核对。")
+
+    def begin(self, owner, target, thread, action, body, authorize, scope, request_key=None, *, batch=None):
+        operation = str(body.operationId)
+        fingerprint = self.fingerprint(owner, target, thread, action, body, request_key)
         with self.repo.db(write=True) as db:
             self.registry.require_active(db, owner)
             self.registry.owned(db, owner, target)
+            if batch is None:
+                self.check_available_id(db, target, operation)
             row = db.execute(
                 "SELECT * FROM central_operations WHERE target_id=? AND operation_id=?", (target, operation)
             ).fetchone()
             if row:
                 if (
-                    row["workspace_id"] != owner.workspace_id
+                    batch is not None
+                    or row["workspace_id"] != owner.workspace_id
                     or row["user_id"] != owner.user_id
                     or not scope.allow_lookup(row)
                 ):
@@ -136,17 +171,10 @@ class CentralOperations:
                 >= 4
             ):
                 raise OperationRefused("busy", "此环境正在处理其他操作，请稍候。")
-            db.execute(
-                "DELETE FROM central_operations WHERE target_id=? AND updated_at<? AND state IN ('confirmed','rejected')",
-                (target, time() - 30 * 86400),
-            )
-            if (
-                db.execute("SELECT COUNT(*) FROM central_operations WHERE target_id=?", (target,)).fetchone()[
-                    0
-                ]
-                >= 10000
-            ):
-                raise OperationRefused("capacity", "操作记录容量已满。")
+            if batch is None:
+                self.ensure_capacity(db, target)
+            else:
+                batch.admit(db, owner, target, thread, operation, fingerprint, scope)
             now = time()
             db.execute(
                 """INSERT INTO central_operations

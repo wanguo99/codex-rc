@@ -17,6 +17,7 @@ from ..lifecycle import Lifecycle
 from ..schemas import ThreadSummary
 from .schemas import StrictBody
 from .catalog import TargetReadUnavailable
+from .operation_batches import BatchLedger
 from .operation_execution import OperationExecutor
 from .operation_journal import CentralOperations, OperationRefused
 
@@ -171,25 +172,48 @@ class OperationHistory(OperationList):
 class BatchItem(StrictBody):
     threadId: str = Field(min_length=1, max_length=128)
     operationId: UUID
-    archived: bool = False
+    archived: bool = Field(default=False, strict=True)
 
 
 class BatchBody(StrictBody):
+    batchId: UUID
     connectionEpoch: str = Field(min_length=1, max_length=128)
     action: Literal["archive", "unarchive", "delete"]
     confirmed: Literal[True]
     items: list[BatchItem] = Field(min_length=1, max_length=20)
 
+    @field_validator("confirmed", mode="before")
+    @classmethod
+    def explicit_confirmation(cls, value):
+        if value is not True:
+            raise ValueError("请明确确认本批操作。")
+        return value
+
+    def operation(self, item):
+        if self.action == "delete":
+            return DeleteBody(
+                operationId=item.operationId,
+                connectionEpoch=self.connectionEpoch,
+                confirmId=item.threadId,
+                archived=item.archived,
+            )
+        return OperationBody(operationId=item.operationId, connectionEpoch=self.connectionEpoch)
+
 
 class BatchResultItem(BaseModel):
     threadId: str
     operationId: str
-    state: Literal["confirmed", "rejected", "unknown", "submitting", "awaiting_confirmation", "skipped"]
+    state: Literal[
+        "confirmed", "rejected", "unknown", "submitting", "awaiting_confirmation", "pending", "skipped"
+    ]
+    reviewed: bool
     deleteBlock: DeleteBlockView | None = None
 
 
 class BatchResult(BaseModel):
     targetId: str
+    batchId: str
+    action: Literal["archive", "unarchive", "delete"]
     epoch: str
     items: list[BatchResultItem]
 
@@ -236,6 +260,7 @@ def refusal_response(exc: OperationRefused):
 
 def install_control_routes(app, connections, require, key):
     journal = CentralOperations(connections.registry, key)
+    batches = BatchLedger(journal)
     connections.on_interaction_resolved = journal.confirmed_interaction
     connections.on_connection_lost = journal.connection_lost
     budget = app.state.read_budget
@@ -407,60 +432,61 @@ def install_control_routes(app, connections, require, key):
     async def batch(target_id: str, body: BatchBody, request: Request):
         owner = require(request)
         entry = connections.reader(owner, target_id)
-        if entry.manager.epoch != body.connectionEpoch:
-            raise StaleScope("环境连接已变化。")
-        if len({item.threadId for item in body.items}) != len(body.items) or len(
-            {item.operationId for item in body.items}
-        ) != len(body.items):
+        ids = {item.operationId for item in body.items}
+        if (
+            len({item.threadId for item in body.items}) != len(body.items)
+            or len(ids) != len(body.items)
+            or body.batchId in ids
+        ):
             raise WriteError(422, "批量项目或操作 ID 重复。")
         if (body.action == "archive" and any(i.archived for i in body.items)) or (
             body.action == "unarchive" and not all(i.archived for i in body.items)
         ):
             raise WriteError(422, "归档状态与批量操作不一致。")
-        results = []
-        stop = False
-        deadline = monotonic() + 45
-        for item in body.items:
-            delete_block = None
-            if stop or monotonic() > deadline:
-                state = "skipped"
-            else:
+        scope = await operation_scope(owner, target_id)
+        try:
+            reservation = batches.reserve(owner, target_id, body, scope)
+        except OperationRefused as exc:
+            raise refusal_response(exc) from None
+        if reservation is None:
+            return batches.record(owner, target_id, str(body.batchId), scope)
+        rejected = None
+        try:
+            deadline = monotonic() + 45
+            for index, item in enumerate(body.items):
+                if monotonic() >= deadline:
+                    break
+                if connections.reader(owner, target_id) is not entry or entry.manager.epoch != scope.epoch:
+                    raise StaleScope("环境连接已变化。")
                 try:
-                    if (
-                        connections.reader(owner, target_id) is not entry
-                        or entry.manager.epoch != body.connectionEpoch
-                    ):
-                        raise StaleScope("环境连接已变化。")
-                    fields = {"operationId": item.operationId, "connectionEpoch": body.connectionEpoch}
-                    op_body = (
-                        DeleteBody(**fields, confirmId=item.threadId, archived=item.archived)
-                        if body.action == "delete"
-                        else OperationBody(**fields)
+                    result = await executor.execute(
+                        owner,
+                        target_id,
+                        item.threadId,
+                        body.action,
+                        body.operation(item),
+                        batch=reservation,
+                        scope=scope if index == 0 else None,
                     )
-                    result = await execute(owner, target_id, item.threadId, body.action, op_body)
-                    state = result["state"]
-                    delete_block = result.get("deleteBlock")
-                    if state in {"unknown", "submitting", "awaiting_confirmation"}:
-                        stop = True
-                except Conflict:
-                    state, stop = "skipped", True
-                except HTTPException as exc:
-                    if exc.status_code not in (409, 422, 429):
-                        raise
-                    # A 409 may represent an unreviewed prior operation.
-                    # Stop instead of proceeding after an uncertain conflict.
-                    state, stop = "rejected", True
-            results.append(
-                {
-                    "threadId": item.threadId,
-                    "operationId": str(item.operationId),
-                    "state": state,
-                    "deleteBlock": delete_block,
-                }
-            )
+                except OperationRefused as exc:
+                    if exc.reason not in {"conflict", "busy"}:
+                        raise WriteError(
+                            409, "请按原批次 ID 核对结果。", "BATCH_UNVERIFIED", refused=False
+                        ) from None
+                    rejected = str(item.operationId)
+                    break
+                if result["state"] not in {"confirmed", "rejected"}:
+                    break
+        finally:
+            batches.close(reservation, rejected)
         if connections.reader(owner, target_id) is not entry or entry.manager.epoch != body.connectionEpoch:
             raise StaleScope("环境或账户已变化，请按原操作 ID 核对结果。")
-        return {"targetId": target_id, "epoch": body.connectionEpoch, "items": results}
+        return batches.record(owner, target_id, reservation.batch, await operation_scope(owner, target_id))
+
+    @app.get("/api/v2/targets/{target_id}/batches/{batch_id}", response_model=BatchResult)
+    async def batch_record(target_id: str, batch_id: UUID, request: Request):
+        owner = require(request)
+        return batches.record(owner, target_id, str(batch_id), await operation_scope(owner, target_id))
 
     @app.get("/api/v2/targets/{target_id}/operation-history", response_model=OperationHistory)
     async def operation_history(
