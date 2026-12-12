@@ -490,6 +490,84 @@ test('connections: manager summary, search, state filters and narrow layout stay
   })
 })
 
+test('connections: details keep the list in place and contain focus, scrolling and identity confirmation', async () => {
+  await loggedIn(async ({ page }) => {
+    const binding = {
+      linuxUser: 'fixture-user',
+      address: '192.0.2.42',
+      port: 22,
+      hostFingerprint: 'SHA256:' + 'a'.repeat(43),
+    }
+    await page.route('**/api/v2/targets/west/status', (route) =>
+      route.fulfill({ json: { targetId: 'west', state: 'online', binding } }),
+    )
+    await page.route('**/api/v2/targets/west/credentials', (route) =>
+      route.fulfill({ json: { active: null, candidate: null, canRememberPassword: true } }),
+    )
+    let attempts = 0
+    await page.route('**/api/v2/targets/west', (route) => {
+      assert.equal(route.request().method(), 'PATCH')
+      attempts++
+      return route.fulfill({ status: 403, json: { code: 'RECENT_AUTH_REQUIRED' } })
+    })
+    await page.getByRole('button', { name: '连接管理', exact: true }).click()
+    const panel = page.locator('.workspace-panel[aria-label="连接管理"]')
+    const row = panel.locator('[data-environment-id="west"]')
+    const trigger = row.getByRole('button', { name: '详情', exact: true })
+    const dialog = page.getByRole('dialog', { name: '连接详情', exact: true })
+    const close = dialog.getByRole('button', { name: '关闭连接详情' })
+    const focused = (element) => element.evaluate((el) => document.activeElement === el)
+    const layout = () =>
+      row.evaluate((el) => ({
+        height: el.offsetHeight,
+        top: el.getBoundingClientRect().top,
+        scroll: el.closest('.workspace-panel-body').scrollTop,
+      }))
+    assert.equal(await trigger.getAttribute('aria-haspopup'), 'dialog')
+    await trigger.click()
+    await dialog.getByText(binding.hostFingerprint).waitFor()
+    assert.equal(await dialog.getAttribute('aria-modal'), 'true')
+    assert.ok(await panel.evaluate((el) => el.inert))
+    assert.ok(await focused(close))
+    await page.keyboard.press('Shift+Tab')
+    assert.ok(await focused(dialog.getByRole('button', { name: '移除连接' })))
+    await page.keyboard.press('Tab')
+    assert.ok(await focused(close))
+    await dialog.getByRole('button', { name: '改名' }).click()
+    const name = dialog.getByLabel('连接显示名')
+    assert.ok(await focused(name))
+    await name.fill('未保存的名称')
+    await dialog.getByRole('button', { name: '保存名称' }).click()
+    const confirm = page.getByRole('dialog', { name: '确认 Web 账号身份' })
+    await confirm.getByLabel('Web 账号密码').waitFor()
+    await page.keyboard.press('Escape')
+    await confirm.waitFor({ state: 'detached' })
+    assert.equal(await name.inputValue(), '未保存的名称')
+    assert.equal(attempts, 1)
+    assert.ok(await dialog.evaluate((el) => el.contains(document.activeElement)))
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
+    assert.ok(await focused(trigger))
+
+    await page.setViewportSize({ width: 320, height: 420 })
+    await trigger.scrollIntoViewIfNeeded()
+    const before = await layout()
+    assert.ok(before.scroll > 0)
+    await trigger.click()
+    await dialog.getByText(binding.hostFingerprint).waitFor()
+    assert.equal(await name.count(), 0)
+    assert.deepEqual(await layout(), before)
+    await dialog.getByRole('button', { name: '移除连接' }).scrollIntoViewIfNeeded()
+    const body = dialog.locator('.dialog-body')
+    assert.ok(await body.evaluate((el) => el.scrollTop > 0 && el.scrollWidth <= el.clientWidth + 1))
+    assert.ok(await close.evaluate((el) => el.getBoundingClientRect().top >= 0))
+    await page.mouse.click(3, 3)
+    await dialog.waitFor({ state: 'detached' })
+    assert.deepEqual(await layout(), before)
+    assert.ok(await focused(trigger))
+  })
+})
+
 test('connections: only an empty session list offers setup and reconnect requires an explicit action', async () => {
   await loggedIn(async ({ page, controls, sessionRow, commandWrites, lifecycleWrites }) => {
     const reads = []
@@ -544,16 +622,16 @@ test('connections: only an empty session list offers setup and reconnect require
     const panel = page.getByRole('dialog', { name: '连接管理', exact: true })
     const card = panel.locator('.environment-card[data-environment-id="west"]')
     const manage = card.getByRole('button', { name: '详情', exact: true })
+    const details = page.getByRole('dialog', { name: '连接详情', exact: true })
     await manage.click()
-    await card.locator('.connection-detail-state[data-state="failed"]').waitFor()
-    await card.getByText('使用服务端已加密保存的密码，无需重新输入。').waitFor()
-    assert.equal(await card.getByLabel('SSH 认证方式').inputValue(), 'saved_password')
-    assert.equal(
-      await panel.locator('.environment-card[data-environment-id="east"] .environment-controls').count(),
-      0,
-    )
+    await details.locator('.connection-detail-state[data-state="failed"]').waitFor()
+    await details.getByText('west', { exact: true }).waitFor()
+    await details.getByText('使用服务端已加密保存的密码，无需重新输入。').waitFor()
+    assert.equal(await details.getByLabel('SSH 认证方式').inputValue(), 'saved_password')
+    assert.equal(await page.locator('.environment-card .environment-controls').count(), 0)
     assert.ok(reads.length >= 2 && reads.every(([target]) => target === 'west'))
     assert.equal(connects.length, 0)
+    await details.getByRole('button', { name: '关闭连接详情' }).click()
     await panel.getByRole('button', { name: '关闭管理面板' }).click()
     await panel.waitFor({ state: 'detached' })
     assert.equal(await shortcut.evaluate((node) => node === document.activeElement), true)
@@ -564,7 +642,7 @@ test('connections: only an empty session list offers setup and reconnect require
     const readsBeforeConnect = reads.length
     await card.getByRole('button', { name: '连接', exact: true }).click()
     await card.locator('.device-state[data-state="online"]').waitFor()
-    assert.equal(await manage.getAttribute('aria-expanded'), 'false')
+    assert.equal(await details.count(), 0)
     assert.equal(connects.length, 1)
     assert.equal(connects[0].target, 'west')
     assert.deepEqual(Object.keys(connects[0].body), ['operationId'])
@@ -580,8 +658,9 @@ test('connections: only an empty session list offers setup and reconnect require
     controls.setTargetConnection('west', 'connecting')
     await shortcut.click()
     await manage.click()
-    await card.locator('.connection-detail-state[data-state="connecting"]').waitFor()
-    assert.equal(await card.getByRole('button', { name: '验证并连接', exact: true }).count(), 0)
+    await details.locator('.connection-detail-state[data-state="connecting"]').waitFor()
+    assert.equal(await details.getByRole('button', { name: '验证并连接', exact: true }).count(), 0)
+    await details.getByRole('button', { name: '关闭连接详情' }).click()
     assert.ok(await card.getByRole('button', { name: '连接', exact: true }).isDisabled())
     assert.ok(await card.getByRole('button', { name: '断开', exact: true }).isEnabled())
     assert.equal(connects.length, 1)
@@ -609,10 +688,13 @@ test('connections: status remains usable when credential reads fail', async () =
     })
     await page.clock.install()
     await page.getByRole('button', { name: '连接管理', exact: true }).click()
+    const online = page.locator('.device-summary-tile[data-state="online"]')
+    await online.click()
     const card = page.locator('.environment-card').filter({ hasText: 'east' })
+    const details = page.getByRole('dialog', { name: '连接详情', exact: true })
     await card.getByRole('button', { name: '详情', exact: true }).click()
-    await card.getByText('此连接已有凭证，请刷新。', { exact: false }).waitFor({ timeout: 4000 })
-    await card.locator('.connection-detail-state[data-state="online"]').waitFor({ timeout: 3000 })
+    await details.getByText('此连接已有凭证，请刷新。', { exact: false }).waitFor({ timeout: 4000 })
+    await details.locator('.connection-detail-state[data-state="online"]').waitFor({ timeout: 3000 })
     assert.equal(statusReads, 1)
     assert.equal(credentialReads, 1)
     const nextStatus = () =>
@@ -628,9 +710,14 @@ test('connections: status remains usable when credential reads fail', async () =
       response.url().endsWith('/targets/east/credentials'),
     )
     await page.clock.runFor(10001)
-    await card.locator('.connection-detail-state[data-state="offline"]').waitFor()
+    await details.locator('.connection-detail-state[data-state="offline"]').waitFor()
     await credentials
-    await card.getByRole('button', { name: '详情', exact: true }).click()
+    await details.getByRole('button', { name: '关闭连接详情' }).click()
+    assert.equal(await online.getAttribute('aria-pressed'), 'true')
+    assert.ok(await card.isHidden())
+    assert.ok(
+      await page.getByRole('heading', { name: /已登记连接/ }).evaluate((el) => el === document.activeElement),
+    )
     const before = { statusReads, credentialReads }
     await page.clock.runFor(20000)
     assert.deepEqual({ statusReads, credentialReads }, before)
@@ -672,17 +759,23 @@ test('connections: reopening ignores the previous credential read', async () => 
     const first = page.waitForRequest((request) => request.url().endsWith('/targets/east/credentials'))
     await card.getByRole('button', { name: '连接', exact: true }).click()
     await first
-    await card.getByRole('alert').filter({ hasText: '请在详情中验证并保存此连接的 SSH 凭据。' }).waitFor()
-    await card.locator('.connection-detail-state[data-state="offline"]').waitFor()
+    const details = page.getByRole('dialog', { name: '连接详情', exact: true })
+    await details.getByRole('alert').filter({ hasText: '请在详情中验证并保存此连接的 SSH 凭据。' }).waitFor()
+    await details.locator('.connection-detail-state[data-state="offline"]').waitFor()
     const aborted = page.waitForEvent('requestfailed', {
       predicate: (request) => request.url().endsWith('/targets/east/credentials'),
     })
-    await card.getByRole('button', { name: '详情', exact: true }).click()
+    await details.getByRole('button', { name: '关闭连接详情' }).click()
     await aborted
+    assert.ok(
+      await card
+        .getByRole('button', { name: '连接', exact: true })
+        .evaluate((el) => el === document.activeElement),
+    )
     await outstanding?.abort().catch(() => {})
     await card.getByRole('button', { name: '详情', exact: true }).click()
-    await card.getByText('服务未初始化加密凭据库，密码不会保存。').waitFor()
-    assert.equal(await card.getByLabel('SSH 认证方式').inputValue(), 'password')
+    await details.getByText('服务未初始化加密凭据库，密码不会保存。').waitFor()
+    assert.equal(await details.getByLabel('SSH 认证方式').inputValue(), 'password')
     assert.equal(reads, 2)
   })
 })

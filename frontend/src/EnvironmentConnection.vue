@@ -1,17 +1,22 @@
 <script setup lang="ts">
-import { computed, ref, onBeforeUnmount, watch } from 'vue'
+import { computed, ref, onBeforeUnmount, useTemplateRef, watch } from 'vue'
 import { ApiError, IdentityConfirmationCancelled, request, opaqueId } from './api'
 import type { components } from './generated-central-api'
 import { readSshKeyFile } from './sshKeyFile'
+import WorkspaceModal from './workspace/WorkspaceModal.vue'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
-const props = defineProps<{ target: Schema<'TargetView'>; locked: boolean }>()
+const props = defineProps<{ target: Schema<'TargetView'>; locked: boolean; open: boolean }>()
 const emit = defineEmits<{
+  open: []
+  close: []
   changed: []
   status: [value: Schema<'ConnectionStatus'>]
   fail: [error: unknown]
 }>()
-const open = ref(false),
-  busy = ref(false),
+const closeButton = useTemplateRef<HTMLButtonElement>('closeButton')
+const renameField = useTemplateRef<HTMLInputElement>('renameField')
+let returnTo: HTMLElement | null = null
+const busy = ref(false),
   error = ref(''),
   readError = ref(''),
   credentialError = ref(''),
@@ -34,7 +39,7 @@ function chooseMethod() {
 async function readKey(event: Event) {
   const input = event.target as HTMLInputElement
   const v = version
-  const current = () => v === version && open.value && method.value === 'private_key' && input.isConnected
+  const current = () => v === version && props.open && method.value === 'private_key' && input.isConnected
   try {
     const content = await readSshKeyFile(input)
     if (content !== undefined && current()) privateKey.value = content
@@ -96,9 +101,8 @@ function cancelReads() {
   credentialRead?.abort()
   statusRead = credentialRead = undefined
 }
-function close(keepStatus = false) {
+function reset(keepStatus = false) {
   cancelReads()
-  open.value = false
   clearSecrets()
   error.value = ''
   readError.value = ''
@@ -118,10 +122,13 @@ function close(keepStatus = false) {
   busy.value = false
   if (keepStatus) schedule(version)
 }
-onBeforeUnmount(() => close())
+onBeforeUnmount(() => {
+  reset()
+  if (props.open) emit('close')
+})
 watch(
   () => props.target.id,
-  () => close(),
+  () => reset(),
   { flush: 'sync' },
 )
 
@@ -143,11 +150,11 @@ function publishStatus(value: Schema<'ConnectionStatus'>) {
 }
 function schedule(v: number) {
   clearTimeout(timer)
-  if (v !== version || (!open.value && status.value?.state !== 'connecting')) return
+  if (v !== version || (!props.open && status.value?.state !== 'connecting')) return
   timer = setTimeout(() => void refreshStatus(v), status.value?.state === 'connecting' ? 750 : 10000)
 }
 async function refreshStatus(v: number) {
-  if (v !== version || (!open.value && status.value?.state !== 'connecting')) return
+  if (v !== version || (!props.open && status.value?.state !== 'connecting')) return
   const controller = (statusRead = new AbortController())
   try {
     const value = await request<Schema<'ConnectionStatus'>>(
@@ -169,7 +176,7 @@ async function refreshStatus(v: number) {
   }
 }
 async function refreshKeys(v: number, force = false) {
-  if (v !== version || !open.value || (credentialRead && !force)) return
+  if (v !== version || !props.open || (credentialRead && !force)) return
   credentialRead?.abort()
   const controller = (credentialRead = new AbortController())
   credentialReadAt = Date.now()
@@ -199,18 +206,36 @@ async function refreshKeys(v: number, force = false) {
     if (credentialRead === controller) credentialRead = undefined
   }
 }
-function openDetails() {
-  if (open.value) return
-  open.value = true
-  cancelReads()
-  const v = version
-  void refreshKeys(v)
-  void refreshStatus(v)
+function openDetails(trigger: EventTarget | null) {
+  if (props.open || busy.value || props.locked) return
+  returnTo = trigger instanceof HTMLElement ? trigger : null
+  emit('open')
 }
-function show() {
-  if (open.value) close(true)
-  else openDetails()
+function dismiss() {
+  if (!busy.value && !props.locked) emit('close')
 }
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) return reset(true)
+    cancelReads()
+    void refreshKeys(version)
+    void refreshStatus(version)
+  },
+)
+watch(renameField, (field) => {
+  field?.focus()
+  field?.select()
+})
+// A disabled submit button can lose focus while the identity dialog is on top.
+watch(
+  () => busy.value || props.locked,
+  (blocked) => {
+    if (!blocked && props.open && document.activeElement === document.body)
+      closeButton.value?.focus({ preventScroll: true })
+  },
+  { flush: 'post' },
+)
 async function operate(work: () => Promise<void>, refreshCredentials = false) {
   if (busy.value || props.locked) return
   cancelReads()
@@ -229,8 +254,9 @@ async function operate(work: () => Promise<void>, refreshCredentials = false) {
     }
   }
 }
-async function reconnect() {
+async function reconnect(event: MouseEvent) {
   const target = props.target.id
+  const trigger = event.currentTarget
   let needsDetails = false
   await operate(async () => {
     const v = version
@@ -243,7 +269,7 @@ async function reconnect() {
       throw e
     }
   })
-  if (needsDetails && props.target.id === target) openDetails()
+  if (needsDetails && props.target.id === target) openDetails(trigger)
 }
 function connect() {
   const body =
@@ -357,7 +383,7 @@ function remove() {
     const v = version
     await request(root(), undefined, 'DELETE')
     if (v === version) {
-      close()
+      emit('close')
       emit('changed')
     }
   })
@@ -372,19 +398,14 @@ function remove() {
     <button class="outline" type="button" :disabled="busy || locked || canDisconnect" @click="reconnect">
       连接
     </button>
-    <button class="outline" type="button" :disabled="busy" :aria-expanded="open" @click="show">
+    <button
+      class="outline"
+      type="button"
+      :disabled="busy || locked"
+      aria-haspopup="dialog"
+      @click="openDetails($event.currentTarget)"
+    >
       详情
-      <svg
-        class="connection-chevron"
-        :class="{ expanded: open }"
-        viewBox="0 0 20 20"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.7"
-        aria-hidden="true"
-      >
-        <path d="m5 8 5 5 5-5" stroke-linecap="round" stroke-linejoin="round" />
-      </svg>
     </button>
   </div>
   <p
@@ -394,164 +415,200 @@ function remove() {
   >
     {{ error || readError || errors[status?.errorCode ?? ''] || '连接失败，请打开详情。' }}
   </p>
-  <section v-if="open" class="environment-controls" :aria-label="target.label + ' SSH 连接'">
-    <p v-if="!status && !readError && !error" class="muted small" role="status">正在读取连接信息…</p>
-    <p v-if="readError" class="muted" role="status">{{ readError }}</p>
-    <p v-if="credentialError" class="muted" role="status">SSH 凭据状态暂不可用。{{ credentialError }}</p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <template v-if="status">
-      <div class="connection-detail-head">
-        <h4>连接详情</h4>
-        <span class="connection-detail-state" :data-state="status.state">
-          <strong>{{
-            recovering
-              ? '正在自动恢复'
-              : { online: '已连接', offline: '未连接', connecting: '正在连接', failed: '连接失败' }[
-                  status.state
-                ]
-          }}</strong></span
-        >
-      </div>
-      <dl class="connection-details">
-        <div>
-          <dt>SSH 地址</dt>
-          <dd>
-            {{ status.binding.linuxUser }}@{{ status.binding.address }} · {{ status.binding.port
-            }}<template v-if="status.binding.sshPlatform === 'windows'"> · Windows 原生</template>
-          </dd>
-        </div>
-        <div>
-          <dt>上次验证</dt>
-          <dd>
-            {{ status.lastVerifiedAt ? new Date(status.lastVerifiedAt * 1000).toLocaleString() : '尚未验证' }}
-          </dd>
-        </div>
-        <div class="connection-fingerprint">
-          <dt>主机指纹</dt>
-          <dd>{{ status.binding.hostFingerprint }}</dd>
-        </div>
-      </dl>
-      <p v-if="recovering" role="status">正在使用此前验证并保存的凭据恢复连接。</p>
-      <p v-else-if="status.errorCode" role="status">
-        {{ errors[status.errorCode] ?? '连接已结束，请重新验证。' }}
-      </p>
-      <form
-        v-if="status.state === 'offline' || status.state === 'failed'"
-        class="connection-auth-form"
-        @submit.prevent="connect"
-      >
-        <h4>SSH 身份验证</h4>
-        <p class="muted small">使用目标设备的 SSH 凭据。Web 账号确认需要单独验证。</p>
-        <label
-          >SSH 认证方式<select v-model="method" @change="chooseMethod">
-            <option v-if="savedPassword && canRememberPassword" value="saved_password">
-              已保存的 SSH 密码
-            </option>
-            <option value="password">输入 SSH 密码</option>
-            <option value="private_key">临时私钥</option>
-            <option value="dedicated">专用密钥</option>
-          </select></label
-        >
-        <label v-if="method === 'password'"
-          >SSH 密码<input type="password" v-model="password" required maxlength="1024" autocomplete="off"
-        /></label>
-        <p v-else-if="method === 'saved_password'" class="muted small">
-          使用服务端已加密保存的密码，无需重新输入。
-        </p>
-        <template v-else-if="method === 'private_key'">
-          <label
-            >OpenSSH Ed25519 私钥<textarea
-              v-model="privateKey"
-              rows="4"
-              required
-              maxlength="16384"
-              autocomplete="off"
-              spellcheck="false"
-            />
-          </label>
-          <label>上传私钥文件<input type="file" @change="readKey" /></label>
-          <label
-            >私钥解密口令（可选）<input
-              v-model="passphrase"
-              type="password"
-              maxlength="1024"
-              autocomplete="off"
-          /></label>
-        </template>
-        <template v-else>
-          <button v-if="!key" type="button" class="outline" :disabled="busy" @click="generate()">
-            生成专用公钥
-          </button>
-          <button v-if="!key && publicInput === null" type="button" class="outline" @click="publicInput = ''">
-            登记已有公钥
-          </button>
-          <template v-if="!key && publicInput !== null">
-            <label>Ed25519 公钥<textarea v-model.trim="publicInput" rows="2" maxlength="2048" /></label>
-            <button type="button" class="outline" :disabled="busy || !publicInput" @click="generate(true)">
-              保存公钥信息
-            </button>
-          </template>
-          <p v-if="key && !key.hasPrivateKey" class="muted small">
-            此公钥仅登记身份。可使用临时密码连接，或更换为专用密钥。
-          </p>
-          <label v-if="key"
-            >{{ key.hasPrivateKey ? '在目标 Linux 用户中授权此公钥' : '已登记的公钥'
-            }}<textarea :value="key.publicKey" rows="2" readonly />
-          </label>
-        </template>
-        <label v-if="method === 'password' && canRememberPassword" class="remember-ssh"
-          ><input type="checkbox" v-model="rememberPassword" />记住 SSH 密码（加密保存）</label
-        >
-        <p v-if="method === 'password' && credentialsLoaded && !canRememberPassword" class="muted small">
-          服务未初始化加密凭据库，密码不会保存。
-        </p>
+  <Teleport v-if="open" to="body">
+    <WorkspaceModal label="连接详情" :return-to="returnTo" :inert="locked" @close="dismiss">
+      <header class="dialog-header connection-dialog-header">
+        <h2>连接详情</h2>
         <button
-          class="primary"
-          :disabled="
-            busy ||
-            (method === 'password'
-              ? !password
-              : method === 'private_key'
-                ? !privateKey
-                : method === 'saved_password'
-                  ? !savedPassword || !canRememberPassword
-                  : !key?.hasPrivateKey)
-          "
+          ref="closeButton"
+          class="icon-btn dialog-close"
+          type="button"
+          aria-label="关闭连接详情"
+          :disabled="busy"
+          @click="dismiss"
         >
-          验证并连接
+          ×
         </button>
-      </form>
-      <template
-        v-if="method === 'dedicated' && key && (status.state === 'offline' || status.state === 'failed')"
-      >
-        <template v-if="candidate">
-          <label>授权新公钥后验证并替换<textarea readonly rows="2" :value="candidate.publicKey" /></label>
-          <button class="outline" :disabled="busy" @click="verifyCandidate">验证新密钥</button>
-          <button class="outline" :disabled="busy" @click="discard">取消更换</button>
-        </template>
-        <button v-else class="outline" :disabled="busy" @click="prepare">更换专用密钥</button>
-      </template>
-      <div class="connection-settings">
-        <h4>连接设置</h4>
-        <div v-if="savedPassword" class="saved-password-info">
-          <span class="muted small"
-            >已加密保存 SSH 密码{{ canRememberPassword ? '' : '（凭据库当前不可用）' }}</span
+      </header>
+      <div class="dialog-body environment-controls">
+        <div class="connection-detail-head">
+          <strong>{{ target.label }}</strong>
+          <span v-if="status" class="connection-detail-state" :data-state="status.state">
+            <strong>{{
+              recovering
+                ? '正在自动恢复'
+                : { online: '已连接', offline: '未连接', connecting: '正在连接', failed: '连接失败' }[
+                    status.state
+                  ]
+            }}</strong>
+          </span>
+        </div>
+        <p v-if="!status && !readError && !error" class="muted small" role="status">正在读取连接信息…</p>
+        <p v-if="readError" class="muted" role="status">{{ readError }}</p>
+        <p v-if="credentialError" class="muted" role="status">SSH 凭据状态暂不可用。{{ credentialError }}</p>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <template v-if="status">
+          <dl class="connection-details">
+            <div>
+              <dt>SSH 地址</dt>
+              <dd>
+                {{ status.binding.linuxUser }}@{{ status.binding.address }} · {{ status.binding.port
+                }}<template v-if="status.binding.sshPlatform === 'windows'"> · Windows 原生</template>
+              </dd>
+            </div>
+            <div>
+              <dt>上次验证</dt>
+              <dd>
+                {{
+                  status.lastVerifiedAt ? new Date(status.lastVerifiedAt * 1000).toLocaleString() : '尚未验证'
+                }}
+              </dd>
+            </div>
+            <div class="connection-fingerprint">
+              <dt>主机指纹</dt>
+              <dd>{{ status.binding.hostFingerprint }}</dd>
+            </div>
+          </dl>
+          <p v-if="recovering" role="status">正在使用此前验证并保存的凭据恢复连接。</p>
+          <p v-else-if="status.errorCode" role="status">
+            {{ errors[status.errorCode] ?? '连接已结束，请重新验证。' }}
+          </p>
+          <form
+            v-if="status.state === 'offline' || status.state === 'failed'"
+            class="connection-auth-form"
+            @submit.prevent="connect"
           >
-          <button class="outline" :disabled="busy" @click="forgetPassword">忘记密码</button>
-        </div>
-        <form v-if="newLabel !== null" class="connection-rename-form" @submit.prevent="rename">
-          <label>连接显示名<input v-model.trim="newLabel" maxlength="120" required /></label>
-          <button class="outline" :disabled="busy || !newLabel">保存名称</button>
-        </form>
-        <div class="connection-settings-actions">
-          <button v-if="newLabel === null" class="outline" :disabled="busy" @click="newLabel = target.label">
-            改名
-          </button>
-          <button class="outline connection-remove" :disabled="busy" @click="remove">移除连接</button>
-        </div>
+            <h3>SSH 身份验证</h3>
+            <p class="muted small">使用目标设备的 SSH 凭据。Web 账号确认需要单独验证。</p>
+            <label
+              >SSH 认证方式<select v-model="method" @change="chooseMethod">
+                <option v-if="savedPassword && canRememberPassword" value="saved_password">
+                  已保存的 SSH 密码
+                </option>
+                <option value="password">输入 SSH 密码</option>
+                <option value="private_key">临时私钥</option>
+                <option value="dedicated">专用密钥</option>
+              </select></label
+            >
+            <label v-if="method === 'password'"
+              >SSH 密码<input type="password" v-model="password" required maxlength="1024" autocomplete="off"
+            /></label>
+            <p v-else-if="method === 'saved_password'" class="muted small">
+              使用服务端已加密保存的密码，无需重新输入。
+            </p>
+            <template v-else-if="method === 'private_key'">
+              <label
+                >OpenSSH Ed25519 私钥<textarea
+                  v-model="privateKey"
+                  rows="4"
+                  required
+                  maxlength="16384"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </label>
+              <label>上传私钥文件<input type="file" @change="readKey" /></label>
+              <label
+                >私钥解密口令（可选）<input
+                  v-model="passphrase"
+                  type="password"
+                  maxlength="1024"
+                  autocomplete="off"
+              /></label>
+            </template>
+            <template v-else>
+              <button v-if="!key" type="button" class="outline" :disabled="busy" @click="generate()">
+                生成专用公钥
+              </button>
+              <button
+                v-if="!key && publicInput === null"
+                type="button"
+                class="outline"
+                @click="publicInput = ''"
+              >
+                登记已有公钥
+              </button>
+              <template v-if="!key && publicInput !== null">
+                <label>Ed25519 公钥<textarea v-model.trim="publicInput" rows="2" maxlength="2048" /></label>
+                <button
+                  type="button"
+                  class="outline"
+                  :disabled="busy || !publicInput"
+                  @click="generate(true)"
+                >
+                  保存公钥信息
+                </button>
+              </template>
+              <p v-if="key && !key.hasPrivateKey" class="muted small">
+                此公钥仅登记身份。可使用临时密码连接，或更换为专用密钥。
+              </p>
+              <label v-if="key"
+                >{{ key.hasPrivateKey ? '在目标 Linux 用户中授权此公钥' : '已登记的公钥'
+                }}<textarea :value="key.publicKey" rows="2" readonly />
+              </label>
+            </template>
+            <label v-if="method === 'password' && canRememberPassword" class="remember-ssh"
+              ><input type="checkbox" v-model="rememberPassword" />记住 SSH 密码（加密保存）</label
+            >
+            <p v-if="method === 'password' && credentialsLoaded && !canRememberPassword" class="muted small">
+              服务未初始化加密凭据库，密码不会保存。
+            </p>
+            <button
+              class="primary"
+              :disabled="
+                busy ||
+                (method === 'password'
+                  ? !password
+                  : method === 'private_key'
+                    ? !privateKey
+                    : method === 'saved_password'
+                      ? !savedPassword || !canRememberPassword
+                      : !key?.hasPrivateKey)
+              "
+            >
+              验证并连接
+            </button>
+          </form>
+          <template
+            v-if="method === 'dedicated' && key && (status.state === 'offline' || status.state === 'failed')"
+          >
+            <template v-if="candidate">
+              <label>授权新公钥后验证并替换<textarea readonly rows="2" :value="candidate.publicKey" /></label>
+              <button class="outline" :disabled="busy" @click="verifyCandidate">验证新密钥</button>
+              <button class="outline" :disabled="busy" @click="discard">取消更换</button>
+            </template>
+            <button v-else class="outline" :disabled="busy" @click="prepare">更换专用密钥</button>
+          </template>
+          <div class="connection-settings">
+            <h3>连接设置</h3>
+            <div v-if="savedPassword" class="saved-password-info">
+              <span class="muted small"
+                >已加密保存 SSH 密码{{ canRememberPassword ? '' : '（凭据库当前不可用）' }}</span
+              >
+              <button class="outline" :disabled="busy" @click="forgetPassword">忘记密码</button>
+            </div>
+            <form v-if="newLabel !== null" class="connection-rename-form" @submit.prevent="rename">
+              <label
+                >连接显示名<input ref="renameField" v-model.trim="newLabel" maxlength="120" required
+              /></label>
+              <button class="outline" :disabled="busy || !newLabel">保存名称</button>
+            </form>
+            <div class="connection-settings-actions">
+              <button
+                v-if="newLabel === null"
+                class="outline"
+                :disabled="busy"
+                @click="newLabel = target.label"
+              >
+                改名
+              </button>
+              <button class="outline connection-remove" :disabled="busy" @click="remove">移除连接</button>
+            </div>
+          </div>
+        </template>
       </div>
-    </template>
-  </section>
+    </WorkspaceModal>
+  </Teleport>
 </template>
 <style scoped>
 .environment-card-actions {
@@ -574,21 +631,18 @@ function remove() {
   padding: 7px 12px;
   font-size: 13px;
 }
-.connection-chevron {
-  width: 14px;
-  height: 14px;
-}
-.connection-chevron.expanded {
-  transform: rotate(180deg);
+.connection-dialog-header {
+  flex: none;
+  align-items: center;
+  padding-block: 12px;
 }
 .environment-controls {
-  grid-column: 1/-1;
   min-width: 0;
   overflow-wrap: anywhere;
-  border-top: 1px solid var(--border);
-  padding-top: 12px;
+  overscroll-behavior: contain;
   display: grid;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
 }
 .environment-controls p {
   margin: 0;
@@ -599,11 +653,12 @@ function remove() {
   justify-content: space-between;
   gap: 8px;
 }
-.environment-controls h4 {
+.environment-controls h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
 }
 .connection-detail-state {
+  flex: none;
   border-radius: 6px;
   padding: 4px 8px;
   font-size: 12px;
@@ -675,7 +730,6 @@ function remove() {
 .connection-auth-form,
 .connection-rename-form {
   gap: 10px;
-  width: min(100%, 580px);
 }
 .connection-auth-form > button,
 .connection-rename-form > button {
@@ -713,8 +767,10 @@ function remove() {
     grid-template-columns: minmax(0, 1fr);
     padding: 10px;
   }
-  .environment-card-actions {
-    justify-content: flex-end;
+  .environment-controls button,
+  .connection-dialog-header .dialog-close {
+    min-height: var(--touch);
+    min-width: var(--touch);
   }
 }
 </style>

@@ -80,6 +80,8 @@ const loading = ref(false)
 const busy = ref(false)
 const pending = ref<{ action: string; resolve: (accepted: boolean) => void } | null>(null)
 const locked = computed(() => busy.value || !!pending.value)
+const detailTarget = ref<string | null>(null)
+const panelBlocked = computed(() => !!pending.value || detailTarget.value !== null)
 const lifetime = new AbortController()
 let read: AbortController | undefined
 const labels = { targets: '连接管理', devices: '可信设备', users: '用户管理' }
@@ -443,11 +445,16 @@ function environmentFailure(value: unknown) {
 function close() {
   if (!locked.value) emit('close')
 }
-watch(locked, (value) => emit('locked', value), { flush: 'sync' })
+watch(
+  () => busy.value || panelBlocked.value,
+  (value) => emit('locked', value),
+  { flush: 'sync' },
+)
 watch(
   () => [props.panel, props.admin],
   () => {
     targets.value = []
+    detailTarget.value = null
     devices.value = []
     users.value = []
     tickets.value = []
@@ -477,7 +484,7 @@ onBeforeUnmount(() => {
     close-label="关闭管理面板"
     :mobile="mobile"
     :busy="locked"
-    :blocked="!!pending"
+    :blocked="panelBlocked"
     @close="close"
   >
     <template #tabs>
@@ -510,6 +517,7 @@ onBeforeUnmount(() => {
       <p v-if="loading" class="muted" role="status">正在读取…</p>
       <EnvironmentManager
         v-if="panel === 'targets'"
+        v-model:detail-target="detailTarget"
         :targets="targets"
         :loading="loading"
         :locked="locked"

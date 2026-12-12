@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import EnvironmentEnrollment from '../EnvironmentEnrollment.vue'
 import EnvironmentConnection from '../EnvironmentConnection.vue'
 import type { components } from '../generated-central-api'
@@ -11,6 +11,7 @@ const props = defineProps<{
   loading: boolean
   locked: boolean
 }>()
+const detailTarget = defineModel<string | null>('detailTarget', { required: true })
 const emit = defineEmits<{
   refresh: []
   changed: []
@@ -53,6 +54,16 @@ const filtered = computed(() => {
       (!keyword || target.label.toLocaleLowerCase().includes(keyword)),
   )
 })
+const listTitle = useTemplateRef<HTMLElement>('listTitle')
+// A successful connection or rename can remove the trigger from the filtered list.
+watch(
+  detailTarget,
+  (current, previous) => {
+    if (current === null && !filtered.value.some((target) => target.id === previous))
+      listTitle.value?.focus({ preventScroll: true })
+  },
+  { flush: 'post' },
+)
 const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
 </script>
 
@@ -98,7 +109,7 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
       </button>
     </div>
     <div class="environment-list-head">
-      <h3>
+      <h3 ref="listTitle" tabindex="-1">
         已登记连接 <small v-if="targets.length">{{ filtered.length }} / {{ targets.length }}</small>
       </h3>
       <div v-if="targets.length" class="device-search">
@@ -153,6 +164,9 @@ const timestamp = (value: number) => new Date(value * 1000).toLocaleString()
           v-if="target.manageable && target.status !== 'disabled'"
           :target="target"
           :locked="locked"
+          :open="detailTarget === target.id"
+          @open="detailTarget ??= target.id"
+          @close="detailTarget = null"
           @changed="emit('changed')"
           @status="emit('status', $event)"
           @fail="emit('fail', $event)"

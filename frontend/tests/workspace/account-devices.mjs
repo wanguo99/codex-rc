@@ -104,32 +104,48 @@ export async function runAccountDevices(context) {
     assert.equal(enrollmentAttempts.length, 2)
     assert.equal(enrollmentAttempts[0].credential.operationId, enrollmentAttempts[1].credential.operationId)
     const card = environments.locator('article').filter({ hasText: '授权环境夹具' })
-    await card.getByRole('button', { name: '详情', exact: true }).click()
-    const connection = environments.getByRole('region', { name: '授权环境夹具 SSH 连接' })
+    const details = card.getByRole('button', { name: '详情', exact: true })
+    const connection = page.getByRole('dialog', { name: '连接详情', exact: true })
+    const closeDetails = connection.getByRole('button', { name: '关闭连接详情' })
+    await details.click()
     await connection.getByRole('heading', { name: '连接详情' }).waitFor()
+    await connection.getByText('授权环境夹具', { exact: true }).waitFor()
+    await connection.getByText('已加密保存 SSH 密码', { exact: true }).waitFor()
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 800 })
       assert.ok(
         await connection.evaluate((el) => {
-          const card = el.closest('.environment-card')
+          const box = el.getBoundingClientRect()
+          const body = el.querySelector('.dialog-body')
           return (
-            !!card &&
-            el.getBoundingClientRect().width >= card.getBoundingClientRect().width - 32 &&
+            !el.closest('.environment-card') &&
+            box.left >= 0 &&
+            box.right <= innerWidth &&
+            box.top >= 0 &&
+            box.bottom <= innerHeight &&
+            body.scrollWidth <= body.clientWidth + 1 &&
             el.scrollWidth <= el.clientWidth + 1
           )
         }),
       )
       if (process.env.CODEX_RC_SCREENSHOT_DIR)
-        await environments.screenshot({
+        await page.screenshot({
           path: process.env.CODEX_RC_SCREENSHOT_DIR + `/connection-detail-${width}.png`,
         })
     }
+    await closeDetails.click()
     await page.setViewportSize({ width: 1280, height: 800 })
     await card.getByRole('button', { name: '断开', exact: true }).click()
+    await card.locator('.device-state[data-state="offline"]').waitFor()
+    await details.click()
     await connection.getByText('使用服务端已加密保存的密码，无需重新输入。', { exact: true }).waitFor()
     assert.equal(await connection.getByLabel('SSH 密码', { exact: true }).count(), 0)
+    await closeDetails.click()
     await card.getByRole('button', { name: '连接', exact: true }).click()
+    await card.locator('.device-state[data-state="online"]').waitFor()
+    await details.click()
     await connection.locator('.connection-detail-state[data-state="online"]').waitFor()
+    await closeDetails.click()
     assert.equal(await confirmIdentity.count(), 0)
     assert.deepEqual(environmentWrites, ['disconnect', 'connect'])
     await environments.getByRole('button', { name: '添加连接', exact: true }).click()
@@ -142,7 +158,9 @@ export async function runAccountDevices(context) {
     await environments.getByRole('button', { name: '验证并连接', exact: true }).click()
     const windowsRow = environments.locator('article').filter({ hasText: 'Windows 夹具' })
     await windowsRow.getByRole('button', { name: '详情', exact: true }).click()
-    await windowsRow.getByText(/· Windows 原生/).waitFor()
+    await connection.getByText('Windows 夹具', { exact: true }).waitFor()
+    await connection.getByText(/· Windows 原生/).waitFor()
+    await closeDetails.click()
     assert.equal(await environments.getByRole('tab', { name: '本机（Local）', exact: true }).count(), 0)
     assert.equal(await environments.getByRole('button', { name: '连接本机', exact: true }).count(), 0)
     assert.equal(await environments.getByRole('tab', { name: '用户管理', exact: true }).count(), 0)
