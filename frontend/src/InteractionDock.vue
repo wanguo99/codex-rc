@@ -104,9 +104,9 @@ const windows = computed(() =>
 )
 const frontKey = ref('')
 const front = computed(() => windows.value.find((entry) => entry.key === frontKey.value) ?? windows.value[0])
-const answerInputKey = ref('')
-const answerInputOpen = computed(() => !!front.value && front.value.key === answerInputKey.value)
-const shortAnswerViewport = ref(false)
+const panelMode = ref<'answer' | 'approval' | null>(null)
+const answerInputOpen = computed(() => panelMode.value === 'answer')
+const shortPanel = ref(false)
 const answerInWorkspace = ref(false)
 const previews = computed(() => {
   const index = windows.value.findIndex((entry) => entry.key === front.value?.key)
@@ -114,9 +114,7 @@ const previews = computed(() => {
   return [...windows.value.slice(index + 1), ...windows.value.slice(0, index)].slice(0, 2)
 })
 const queued = computed(() => Math.max(0, windows.value.length - 1 - previews.value.length))
-const visiblePreviews = computed(() =>
-  answerInputOpen.value && shortAnswerViewport.value ? [] : previews.value,
-)
+const visiblePreviews = computed(() => (panelMode.value && shortPanel.value ? [] : previews.value))
 const panels = new Map<string, InstanceType<typeof InteractionPanel>>()
 const origins = new Map<string, HTMLElement>()
 let manualFocus: { scope: string; origin: HTMLElement | null; key?: string } | null = null
@@ -126,13 +124,13 @@ watch(front, (entry) => {
 watch(
   () => front.value?.key,
   () => {
-    answerInputKey.value = ''
+    panelMode.value = null
   },
   { flush: 'sync' },
 )
 
-function setAnswerInput(key: string, open: boolean) {
-  if (front.value?.key === key) answerInputKey.value = open ? key : ''
+function setPanelMode(key: string, mode: typeof panelMode.value) {
+  if (front.value?.key === key) panelMode.value = mode
 }
 
 function previewTitle(entry: Entry) {
@@ -675,7 +673,8 @@ function updateBounds() {
     if (navigation) observer?.observe(navigation)
   }
   const answering = answerInputOpen.value
-  const viewport = viewportBounds(answering ? 'visual' : 'layout-scale')
+  const reviewing = panelMode.value === 'approval'
+  const viewport = viewportBounds(panelMode.value ? 'visual' : 'layout-scale')
   const frame = answering ? workspace?.getBoundingClientRect() : undefined
   const fitted = frame && document.documentElement.classList.contains('rc-mobile-viewport')
   // Once the workspace is fitted to the keyboard, use its actual box. This keeps
@@ -689,7 +688,7 @@ function updateBounds() {
     answering || navigation
       ? null
       : observedComposer?.querySelector('.attachment-preview, .attached-files, .attachment-error')
-  const bottom =
+  const anchor =
     (answering
       ? Math.min(viewportBottom, frame?.bottom ?? viewportBottom)
       : Math.min(
@@ -702,9 +701,13 @@ function updateBounds() {
   const start = Math.max(left + 8, column?.left ?? left + 8)
   const end = Math.min(right - 8, column?.right ?? right - 8)
   const width = Math.max(0, Math.min(560, end - start))
+  // Reserve a readable line above one or two rows of actions only when the
+  // composer leaves too little space for an explicitly expanded approval.
+  const minimum = width >= 520 ? 144 : 188
+  const bottom = reviewing ? Math.min(viewportBottom - 8, Math.max(anchor, top + 8 + minimum)) : anchor
+  const height = Math.max(0, Math.min(500, Math.floor(bottom - Math.max(top, frame?.top ?? top) - 8)))
   const next = {
-    '--interaction-max-height':
-      Math.max(0, Math.min(500, Math.floor(bottom - Math.max(top, frame?.top ?? top) - 8))) + 'px',
+    '--interaction-max-height': height + 'px',
     '--interaction-bottom': Math.ceil((frame?.bottom ?? innerHeight) - bottom) + 'px',
     '--interaction-left': Math.round(start + (end - start - width) / 2 - (frame?.left ?? 0)) + 'px',
     '--interaction-width': Math.floor(width) + 'px',
@@ -712,7 +715,7 @@ function updateBounds() {
   if (!overlayStyle.value || Object.entries(next).some(([key, value]) => overlayStyle.value?.[key] !== value))
     overlayStyle.value = next
   answerInWorkspace.value = !!frame
-  shortAnswerViewport.value = answering && viewportBottom - top < 320
+  shortPanel.value = answering ? viewportBottom - top < 320 : height < 300
   if (answering) void nextTick(keepAnswerInputVisible)
 }
 function keepAnswerInputVisible() {
@@ -756,7 +759,7 @@ watch(
 // Geometry is a layout concern, not a request-content concern. Do not measure
 // the composer on every card render or every unrelated native revision.
 watch(
-  [() => windows.value.length, () => deferredAnswers.size, () => props.layoutKey, answerInputOpen],
+  [() => windows.value.length, () => deferredAnswers.size, () => props.layoutKey, panelMode],
   scheduleBounds,
   {
     flush: 'post',
@@ -816,7 +819,10 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
     v-if="front || deferredAnswers.size"
     ref="stack"
     class="interaction-window-stack"
-    :class="{ 'interaction-answer-in-workspace': answerInputOpen && answerInWorkspace }"
+    :class="{
+      'interaction-answer-in-workspace': answerInputOpen && answerInWorkspace,
+      'interaction-compact': shortPanel,
+    }"
     :style="{ ...overlayStyle, '--interaction-stack-depth': visiblePreviews.length }"
     @pointerdown.capture="holdBounds"
   >
@@ -860,7 +866,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
       @focusin="rememberFocus(entry.key, $event)"
       @keydown.esc.stop.prevent="close(entry)"
       @quick-answer="(key, value) => answer(entry.group, key, value)"
-      @answer-input="setAnswerInput(entry.key, $event)"
+      @panel-mode="setPanelMode(entry.key, $event)"
     >
       <template #default="{ openDetails }">
         <p v-if="entry.group.error" class="error" role="alert">{{ entry.group.error }}</p>

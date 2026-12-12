@@ -1128,6 +1128,120 @@ test('layout: pending approvals leave mobile navigation and the visible composer
   })
 })
 
+test('layout: long approval details scroll independently of every decision button', async () => {
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { page, b, controls, sessionRow, windowWrites } = ctx
+      const approval = {
+        key: 'same-request',
+        method: 'item/fileChange/requestApproval',
+        title: '文件修改审批',
+        submitted: false,
+        reason: '请核对修改范围。',
+        fileChanges: 'src/fixture.ts\n'.repeat(75),
+        diff: '+changed line\n'.repeat(900) + '+last line',
+        options: ['accept', 'acceptForSession', 'decline', 'cancel'],
+      }
+      const pending = [approval, { ...approval, key: 'next' }, { ...approval, key: 'last' }]
+      controls.windowFixtures = { west: pending, east: [] }
+      b.pendingKeys = pending.map((item) => item.key)
+      b.pendingCount = pending.length
+      await loginWorkspace(ctx)
+      await sessionRow('项目 B').locator('.thread-row').click()
+      await page.locator('.composer textarea').waitFor()
+
+      const details = page.locator('.request-approval-details[open]')
+      async function verifyLayout(width, height) {
+        await page.setViewportSize({ width, height })
+        await page.evaluate(
+          () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        )
+        // Playwright's click() scrolls offscreen controls into view, so check
+        // the hit targets directly before interacting with any of them.
+        await page.waitForFunction(
+          () => {
+            const review = document.querySelector('.request-approval-details[open]')
+            if (!review || review.clientHeight < 32 || review.scrollHeight <= review.clientHeight)
+              return false
+            const buttons = review.closest('.request-card').querySelectorAll('button.option')
+            const stack = review.closest('.interaction-window-stack')
+            const editor = document.querySelector('.composer textarea')
+            if (stack && stack.getBoundingClientRect().bottom > editor.getBoundingClientRect().top)
+              return false
+            return (
+              buttons.length === 4 &&
+              [...buttons].every((button) => {
+                const { left, width, top, bottom } = button.getBoundingClientRect()
+                return [top + 2, bottom - 2].every((y) =>
+                  button.contains(document.elementFromPoint(left + width / 2, y)),
+                )
+              })
+            )
+          },
+          null,
+          { timeout: 4000 },
+        )
+        const positions = await details.evaluate(async (review) => {
+          const card = review.closest('.request-card')
+          const actions = card.querySelector('.option-list')
+          review.scrollTop = 0
+          const before = actions.getBoundingClientRect().top
+          review.scrollTop = review.scrollHeight
+          await new Promise((resolve) => requestAnimationFrame(resolve))
+          return {
+            before,
+            after: actions.getBoundingClientRect().top,
+            scrolled: review.scrollTop > 0,
+            endVisible:
+              review.querySelector('[aria-label="Diff完整内容"]').getBoundingClientRect().bottom <=
+              review.getBoundingClientRect().bottom + 1,
+          }
+        })
+        assert.equal(positions.scrolled, true)
+        assert.equal(positions.endVisible, true)
+        assert.equal(positions.after, positions.before)
+      }
+
+      const sizes = [
+        [1280, 800],
+        [390, 720],
+        [320, 568],
+        [844, 390],
+        [667, 320],
+        [844, 300],
+      ]
+      const stack = page.locator('.interaction-window-stack')
+      await stack.getByRole('button', { name: '查看详情', exact: true }).click()
+      assert.equal(await details.getByLabel('Diff完整内容').textContent(), approval.diff)
+      for (const [width, height] of sizes) await verifyLayout(width, height)
+      await stack.getByRole('button', { name: '收起交互面板' }).click()
+      await stack.locator('.interaction-stack-preview').first().waitFor()
+
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await page.getByLabel('工作台工具', { exact: true }).getByRole('button', { name: '系统设置' }).click()
+      const settings = page.getByRole('dialog', { name: '系统设置', exact: true })
+      await settings.getByLabel('待处理交互', { exact: true }).selectOption('false')
+      await settings.getByRole('button', { name: '保存设置' }).click()
+      const inline = page.getByRole('group', { name: '待处理交互', exact: true })
+      const second = inline.locator('.request-card').nth(1)
+      await second.locator('summary').click()
+      for (const [width, height] of sizes) await verifyLayout(width, height)
+      await verifyLayout(390, 720)
+      await details.locator('summary').click()
+      await inline.locator('.request-full-body').waitFor({ state: 'detached' })
+      await second.locator('summary').click()
+      await details.waitFor()
+      await second.getByRole('button', { name: '折叠请求' }).click()
+      await inline.locator('.request-full-body').waitFor({ state: 'detached' })
+      await page.setViewportSize({ width: 844, height: 390 })
+      await second.getByRole('button', { name: '展开请求' }).click()
+      await second.getByText('查看详情', { exact: true }).waitFor()
+      assert.equal(windowWrites.length, 0)
+    },
+    { hasTouch: true },
+  )
+})
+
 test('accessibility: session inspection dialogs contain focus and return it to the opening control', async () => {
   await loggedIn(async ({ page, sessionRow, interactionWrites }) => {
     await sessionRow('项目 A').locator('.thread-row').click()

@@ -26,7 +26,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   close: []
   quickAnswer: [key: string, answer: Answer]
-  answerInput: [open: boolean]
+  panelMode: [mode: 'answer' | 'approval' | null]
 }>()
 const element = ref<HTMLElement | null>(null)
 const banner = ref<HTMLButtonElement | null>(null)
@@ -54,10 +54,12 @@ const questionAction = computed(() => {
   if (!questions?.length) return ''
   return questions.some((item) => item.isOther || !item.options?.length) ? '输入' : '查看'
 })
-watch(
-  () => props.dock && expanded.value && questionAction.value === '输入',
-  (open) => emit('answerInput', open),
-)
+const panelMode = computed(() => {
+  if (!props.dock || !expanded.value) return null
+  if (approval.value) return 'approval'
+  return questionAction.value === '输入' ? 'answer' : null
+})
+watch(panelMode, (mode) => emit('panelMode', mode))
 const quickDisabled = computed(
   () =>
     !!props.quickAnswerDisabled || !!props.quickRequest?.submitted || !!props.quickRequest?.responseDisabled,
@@ -121,10 +123,36 @@ function focusPreview() {
   const target = banner.value ?? element.value
   target?.focus({ preventScroll: true })
 }
+// In a list of inline requests, the cards above the open one can wrap on
+// rotation. Align only the last opened card, without scrolling the page.
+let inlineObserver: ResizeObserver | undefined
+function followInlineReview(event: Event) {
+  const details = event.target
+  if (props.dock || !(details instanceof HTMLDetailsElement) || !details.open) return
+  inlineObserver?.disconnect()
+  const card = details.closest<HTMLElement>('.request-card')
+  if (!card || card.matches(':only-of-type')) return
+  const list = event.currentTarget as HTMLElement
+  inlineObserver = new ResizeObserver((_, observer) => {
+    if (!details.open || !list.contains(details)) {
+      observer.disconnect()
+      if (inlineObserver === observer) inlineObserver = undefined
+      return
+    }
+    const bounds = list.getBoundingClientRect()
+    const active = card.getBoundingClientRect()
+    if (active.top < bounds.top || active.bottom > bounds.bottom) list.scrollTop += active.top - bounds.top
+  })
+  inlineObserver.observe(list)
+  inlineObserver.observe(card)
+}
 onMounted(() => {
   if (props.dock) document.addEventListener('focusin', focusOutside)
 })
-onBeforeUnmount(() => document.removeEventListener('focusin', focusOutside))
+onBeforeUnmount(() => {
+  inlineObserver?.disconnect()
+  document.removeEventListener('focusin', focusOutside)
+})
 defineExpose({ element, focusPreview })
 </script>
 <template>
@@ -139,7 +167,11 @@ defineExpose({ element, focusPreview })
   >
     <section
       ref="element"
-      :class="[dock ? 'dialog interaction-dock' : 'central-interaction-inline', panelClass]"
+      :class="[
+        dock ? 'dialog interaction-dock' : 'central-interaction-inline',
+        panelClass,
+        { 'interaction-approval': panelMode === 'approval' },
+      ]"
       :role="dock ? 'region' : 'group'"
       :aria-label="accessibleLabel ?? title"
       :tabindex="dock ? -1 : undefined"
@@ -225,9 +257,10 @@ defineExpose({ element, focusPreview })
       <header v-if="dock && expanded" class="dialog-header">
         <div>
           <h2>
-            {{ title }} <span v-if="toneLabel" class="interaction-tone-label">{{ toneLabel }}</span>
+            {{ approval?.title || title }}
+            <span v-if="toneLabel" class="interaction-tone-label">{{ toneLabel }}</span>
           </h2>
-          <p class="muted small">{{ subtitle }}</p>
+          <p class="muted small" :title="subtitle">{{ subtitle }}</p>
         </div>
         <div class="interaction-header-actions">
           <button
@@ -259,6 +292,7 @@ defineExpose({ element, focusPreview })
         v-show="!dock || expanded"
         :id="contentId"
         :class="dock ? 'dialog-body' : 'central-interaction-content'"
+        @toggle.capture="followInlineReview"
       >
         <p v-if="dock && expanded && disabled" class="muted small" role="status">正在提交…</p>
         <slot v-if="!dock || expanded" :open-details="detailsRequested" />
@@ -283,11 +317,56 @@ defineExpose({ element, focusPreview })
 }
 .central-inline-interaction {
   min-width: 0;
-  max-height: min(42vh, 320px);
+  min-height: 0;
+  max-height: min(42dvh, 320px);
   overflow: auto;
   padding: 6px;
   border: 1px solid var(--border);
   border-radius: 8px;
+}
+.central-inline-interaction:has(.request-approval-details[open]),
+.central-interaction-inline:has(.request-approval-details[open]),
+.central-interaction-content:has(.request-approval:only-of-type) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.central-inline-interaction:has(.request-approval-details[open]) {
+  max-height: min(46dvh, 300px);
+}
+/* With multiple requests the list scrolls between cards. Each expanded
+   approval fits the actual height remaining after the composer and status. */
+.central-inline-interaction:has(.request-card ~ .request-card):has(.request-approval-details[open]) {
+  container-type: size;
+  height: 46dvh;
+}
+.central-interaction-content :deep(.request-approval) {
+  padding: 4px 8px;
+}
+.central-interaction-content :deep(.request-approval:not(:only-of-type):has(details[open])) {
+  max-height: 100cqh;
+}
+.central-interaction-content :deep(.request-approval:last-child) {
+  margin-bottom: 0;
+}
+.central-interaction-content :deep(.request-approval .request-origin) {
+  display: none;
+}
+@media (max-height: 400px) {
+  .central-interaction-content :deep(.request-approval:has(details[open]) .request-heading) {
+    display: none;
+  }
+  .central-interaction-content :deep(.request-approval-details[open] summary::before) {
+    content: attr(data-title) ' · ';
+  }
+  .central-interaction-content :deep(.request-approval-details summary) {
+    position: static;
+    padding-block: 2px;
+  }
+  .central-interaction-content :deep(.request-approval),
+  .central-inline-interaction:has(.request-approval-details[open]) {
+    padding-block: 1px;
+  }
 }
 .central-interaction-dialog .dialog-body {
   overflow-wrap: anywhere;

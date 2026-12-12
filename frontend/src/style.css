@@ -851,11 +851,42 @@ pre {
   max-height: 180px;
   overflow: auto;
 }
+/* Share one vertical scroll area across the command, permissions, files and
+   diff. Only the review text shrinks when the panel runs out of space. */
+.request-approval,
+.request-approval > .request-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.request-approval {
+  container-type: inline-size;
+}
+.request-approval .request-preview {
+  overflow: auto;
+  margin: 0;
+}
+.request-approval-details:not([open]) {
+  flex: none;
+}
+.request-approval-details {
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: min(32dvh, 240px);
+  scroll-padding-top: 30px;
+}
 .request-approval-details summary {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
   font-size: 12px;
   color: var(--chat-link);
   cursor: pointer;
   padding: 6px 0;
+}
+.request-approval-details .request-code {
+  max-height: none;
 }
 .request-code-long {
   /* Preserve every character and line. Horizontal scrolling avoids expensive
@@ -882,6 +913,45 @@ pre {
   background: var(--panel);
   font-size: 12px;
   min-height: 36px;
+}
+.request-approval .option-list {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+.request-approval .option {
+  position: relative;
+  justify-content: center;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 6px 15px;
+}
+.request-approval .option-indicator,
+.request-approval .keycap {
+  position: absolute;
+}
+.request-approval .option-indicator {
+  left: 6px;
+}
+.request-approval .keycap {
+  right: 6px;
+}
+.request-approval .option-list > small {
+  flex-basis: 100%;
+  font-size: 11px;
+}
+@container (max-width: 480px) {
+  .request-approval .option {
+    flex-basis: calc(50% - 3px);
+  }
+}
+@media (pointer: coarse), (max-height: 540px) {
+  .request-approval .option-list > small,
+  .request-approval .keycap {
+    display: none;
+  }
 }
 .option.chosen {
   border-color: var(--focus);

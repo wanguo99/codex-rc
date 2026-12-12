@@ -3022,8 +3022,13 @@ onBeforeUnmount(() => {
   padding-inline: 16px;
 }
 .reader-inline-interaction {
+  display: flex;
+  flex-direction: column;
   max-height: 33%;
-  overflow: auto;
+  min-height: 0;
+}
+.reader-inline-interaction:has(.request-approval-details[open]) {
+  max-height: 50%;
 }
 .unified-reader.mobile-layout {
   position: fixed;

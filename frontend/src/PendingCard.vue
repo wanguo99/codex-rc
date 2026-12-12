@@ -72,6 +72,10 @@ const questions = computed(() => props.request.questions ?? [])
 const approval = computed(() => isApprovalRequest(props.request))
 const preview = computed(() => approvalSummary(props.request))
 const detailsOpen = ref(!!props.openDetails)
+function toggleCollapsed() {
+  collapsed.value = !collapsed.value
+  if (collapsed.value) detailsOpen.value = false
+}
 watch(
   () => props.openDetails,
   (value) => {
@@ -161,7 +165,7 @@ function submitQuestions() {
 }
 </script>
 <template>
-  <section class="request-card" :class="{ submitted: request.submitted }">
+  <section class="request-card" :class="{ 'request-approval': approval, submitted: request.submitted }">
     <div class="request-heading">
       <span class="red-dot"></span><strong>{{ request.title }}</strong
       ><span class="request-caption">{{ request.submitted ? '已提交，等待确认' : '等待你的处理' }}</span>
@@ -169,7 +173,7 @@ function submitQuestions() {
         v-if="(total ?? 0) > 1 || collapsed"
         class="outline"
         :aria-expanded="!collapsed"
-        @click="collapsed = !collapsed"
+        @click="toggleCollapsed"
       >
         {{ collapsed ? '展开请求' : '折叠请求' }}
       </button>
@@ -187,7 +191,7 @@ function submitQuestions() {
       <span class="request-origin-label">来源会话：</span><span>{{ sourceSession }}</span>
       <span v-if="sourceEnvironment" class="request-origin-environment"> · {{ sourceEnvironment }}</span>
     </div>
-    <div v-show="!collapsed">
+    <div v-show="!collapsed" class="request-content">
       <p v-if="interactionIssue(request)" class="error" role="status">{{ interactionIssue(request) }}</p>
       <p
         v-if="request.blocking === false && request.method === 'agentMessage/asyncQuestion'"
@@ -211,13 +215,15 @@ function submitQuestions() {
         }}
       </p>
       <template v-if="approval">
-        <p v-if="preview && !request.contextIncomplete" class="request-preview muted">{{ preview }}</p>
+        <p v-if="!detailsOpen && preview && !request.contextIncomplete" class="request-preview muted">
+          {{ preview }}
+        </p>
         <details
           class="request-approval-details"
           :open="detailsOpen"
           @toggle="detailsOpen = ($event.currentTarget as HTMLDetailsElement).open"
         >
-          <summary>{{ detailsOpen ? '收起详情' : '查看详情' }}</summary>
+          <summary :data-title="request.title">{{ detailsOpen ? '收起详情' : '查看详情' }}</summary>
           <ApprovalBody v-if="detailsOpen" :request="request" />
         </details>
       </template>

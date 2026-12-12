@@ -1635,3 +1635,32 @@ html.rc-mobile-viewport body {
   min-width: 30px;
   min-height: 30px;
 }
+.interaction-approval .dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.interaction-approval .request-card {
+  margin: 0;
+  padding: 6px 8px;
+  border: 0;
+}
+/* The dock header already identifies the request and its source. */
+.interaction-approval .request-card:not(.submitted) .request-heading,
+.interaction-approval .request-origin {
+  display: none;
+}
+.interaction-compact .interaction-approval .dialog-footer,
+.interaction-compact .request-approval .option-list > small {
+  display: none;
+}
+.interaction-compact .interaction-approval .dialog-header {
+  padding-block: 2px;
+}
+.interaction-compact .interaction-approval .dialog-body {
+  padding: 2px 6px;
+}
+.interaction-compact .interaction-approval .request-card,
+.interaction-compact .request-approval-details summary {
+  padding-block: 2px;
+}
