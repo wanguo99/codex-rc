@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict'
+import { createInterface } from 'node:readline'
+import { launchFixtureBrowser } from './fixture-browser.mjs'
+
+// The parent owns the temporary listener and injects events only in its in-memory Codex transport.
+const input = createInterface({ input: process.stdin })
+const { origin, password, target } = JSON.parse((await input[Symbol.asyncIterator]().next()).value)
+input.close()
+assert.match(origin, /^https:\/\/127\.0\.0\.1:\d+$/)
+const browser = await launchFixtureBrowser()
+const button = (root, name) => root.getByRole('button', { name, exact: true })
+const banner = (page) => page.getByRole('region', { name: '待处理交互', exact: true })
+const sessions = []
+let answered = 0
+async function login() {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: 'block' })
+  const page = await context.newPage()
+  page.setDefaultTimeout(12000)
+  sessions.push(page)
+  await page.route('**/*', (route) => {
+    const url = new URL(route.request().url())
+    if (url.origin !== origin && url.protocol !== 'data:') return route.abort()
+    return route.continue()
+  })
+  page.on('request', (req) => {
+    if (req.url().endsWith('/responses') && req.method() === 'POST') answered++
+  })
+  await page.goto(origin)
+  await page.getByLabel('用户名', { exact: true }).fill('fixture-one')
+  await page.getByLabel('密码', { exact: true }).fill(password)
+  await button(page, '登录').click()
+  await page
+    .locator('.thread-entry')
+    .filter({ has: page.getByText('alpha', { exact: true }) })
+    .first()
+    .click()
+  await page.getByRole('heading', { name: 'alpha', exact: true }).waitFor()
+  await page.getByLabel('会话消息输入').waitFor()
+  return page
+}
+try {
+  const [first, second] = await Promise.all([login(), login()])
+  const draft = second.getByLabel('会话消息输入')
+  await draft.fill('isolated synthetic draft')
+  console.log('subscribed')
+  await Promise.all(sessions.map((page) => button(banner(page), '拒绝').waitFor()))
+  assert.equal(answered, 0)
+  assert.equal(await draft.inputValue(), 'isolated synthetic draft')
+  assert.ok(await draft.evaluate((input) => document.activeElement === input))
+  const sent = first.waitForResponse((r) => r.url().endsWith('/responses'))
+  await button(banner(first), '拒绝').click()
+  const reply = await sent
+  assert.equal(reply.status(), 200)
+  assert.equal((await reply.json()).state, 'awaiting_confirmation')
+  assert.match(reply.request().postDataJSON().contextVersion, /^[a-f0-9]{64}$/)
+  console.log('answered')
+  await Promise.all(sessions.map((page) => banner(page).waitFor({ state: 'detached' })))
+  assert.equal(answered, 1)
+  assert.equal(await draft.inputValue(), 'isolated synthetic draft')
+
+  // Lose only the response at the browser boundary. The real server and DB complete the operation.
+  const base = '/targets/' + target
+  await first.bringToFront()
+  let creates = 0
+  let receipt
+  await first.route(
+    (url) => url.origin === origin && url.pathname.endsWith(base + '/threads'),
+    async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      assert.equal(++creates, 1)
+      const body = route.request().postDataJSON()
+      assert.ok(body.directoryToken)
+      const response = await route.fetch({ maxRetries: 0 })
+      assert.equal(response.status(), 200)
+      receipt = await response.json()
+      assert.equal(receipt.operationId, body.operationId)
+      assert.equal(receipt.state, 'confirmed')
+      return route.fulfill({ status: 404, json: { detail: 'Synthetic blocked receipt' } })
+    },
+  )
+  await button(first, '新建会话').click()
+  const dialog = first.getByRole('dialog', { name: '新建会话', exact: true })
+  await dialog.getByLabel('新建会话连接').selectOption(target)
+  await button(dialog, '浏览目录').click()
+  await button(dialog, '选择当前目录').click()
+  const checked = first.waitForResponse(
+    (r) =>
+      receipt &&
+      r.url().endsWith(base + '/operations/' + receipt.operationId) &&
+      r.request().method() === 'GET',
+  )
+  await button(dialog, '创建空白会话').click()
+  const resolved = await checked
+  assert.equal(resolved.status(), 200)
+  const result = await resolved.json()
+  for (const field of ['operationId', 'targetId', 'threadId', 'action', 'state'])
+    assert.equal(result[field], receipt[field])
+  await first.getByRole('heading', { name: 'New fixture', exact: true }).waitFor()
+  assert.equal(creates, 1)
+  assert.equal(await draft.inputValue(), 'isolated synthetic draft')
+  console.log('reconciled')
+} finally {
+  await browser.close()
+}
