@@ -331,16 +331,58 @@ def create_central_app(
     @app.get("/api/v2/diagnostics", response_model=CentralDiagnostics)
     async def diagnostics(request: Request):
         owner = require(request)
-        targets = []
-        for target in connections.target_views(owner):
-            state = target["connectionState"] if target["manageable"] else "unavailable"
-            targets.append(
-                {
-                    "targetId": target["id"],
-                    "state": state,
-                    "inFlightReads": app.state.read_budget.targets.get(target["id"], 0),
-                }
+        journal = app.state.operation_journal
+        budget = app.state.read_budget
+        unresolved = journal.unresolved_targets(owner)
+        scopes = {}
+
+        async def identify(target):
+            try:
+                budget.acquire(owner.user_id, target)
+                try:
+                    async with asyncio.timeout(0.5):
+                        scopes[target] = await app.state.operation_executor.scope(
+                            owner, target, reconcile=False
+                        )
+                finally:
+                    budget.release(owner.user_id, target)
+            except (HTTPException, Conflict, KeyError, PermissionError, TimeoutError):
+                # The target may be busy, unavailable or have changed. Never
+                # reconnect or infer there are zero outstanding operations.
+                return
+
+        if unresolved:
+            await asyncio.gather(
+                *(
+                    identify(t["id"])
+                    for t in connections.target_views(owner)
+                    if t["manageable"] and t["connectionState"] == "online" and t["id"] in unresolved
+                )
             )
+        targets = []
+        with repo.db() as db:
+            registry.require_active(db, owner)
+            for target in connections.target_views(owner):
+                ident = target["id"]
+                if not target["manageable"]:
+                    continue
+                scan = connections.scan_diagnostics(owner, ident)
+                scope = scopes.get(ident)
+                if scope and (not scan or scope.epoch != scan["epoch"]):
+                    scope = None
+                try:
+                    operations = journal.diagnostics(db, owner, ident, scope)
+                except KeyError:
+                    continue
+                targets.append(
+                    {
+                        "targetId": ident,
+                        "state": target["connectionState"],
+                        "inFlightReads": budget.targets.get(ident, 0),
+                        "scan": scan,
+                        "operations": operations,
+                    }
+                )
         return {
             "mode": "central",
             "targets": targets,

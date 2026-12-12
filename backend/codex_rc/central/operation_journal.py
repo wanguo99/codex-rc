@@ -152,6 +152,44 @@ class CentralOperations:
         if self.used(db, target) + count > CAPACITY:
             raise OperationRefused("capacity", "操作记录容量已满，请联系维护人员核对。")
 
+    def unresolved_targets(self, owner):
+        with self.repo.db() as db:
+            self.registry.require_active(db, owner)
+            return {
+                row[0]
+                for row in db.execute(
+                    """SELECT DISTINCT target_id FROM central_operations WHERE workspace_id=? AND user_id=?
+                   AND state IN ('submitting','awaiting_confirmation','unknown') AND reviewed_at IS NULL""",
+                    (owner.workspace_id, owner.user_id),
+                )
+            }
+
+    def diagnostics(self, db, owner, target, scope):
+        self.registry.owned(db, owner, target)
+        used = self.used(db, target)
+        # Capacity belongs to the target. Pending counts and their age
+        # additionally require the matching native account when rows exist.
+        rows = db.execute(
+            """SELECT account_scope, state, COUNT(*) AS n, MIN(created_at) AS oldest
+               FROM central_operations WHERE target_id=? AND workspace_id=? AND user_id=?
+               AND state IN ('submitting','awaiting_confirmation','unknown') AND reviewed_at IS NULL
+               GROUP BY account_scope,state""",
+            (target, owner.workspace_id, owner.user_id),
+        ).fetchall()
+        visible = not rows or (scope is not None and scope.account is not None)
+        matching = [row for row in rows if scope and scope.includes(row)]
+        counts = {row["state"]: row["n"] for row in matching}
+        oldest = min((row["oldest"] for row in matching), default=None)
+        return {
+            "used": used,
+            "limit": CAPACITY,
+            "remaining": max(0, CAPACITY - used),
+            "submitting": counts.get("submitting", 0) if visible else None,
+            "awaitingConfirmation": counts.get("awaiting_confirmation", 0) if visible else None,
+            "unknown": counts.get("unknown", 0) if visible else None,
+            "oldestUnresolvedSeconds": max(0.0, time() - oldest) if oldest is not None else None,
+        }
+
     def begin(
         self, db, owner, target, thread, action, body, scope, executor, request_key=None, *, batch=None
     ):

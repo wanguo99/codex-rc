@@ -281,11 +281,34 @@ class RegisterPublicKey(StrictBody):
     publicKey: str = Field(min_length=1, max_length=2048)
 
 
+class ScanDiagnostics(BaseModel):
+    epoch: str
+    lastSuccessAt: float | None
+    stale: bool
+    staleSince: float | None
+    consecutiveFailures: int = Field(ge=0)
+    errorCode: str | None
+    nextRetryAt: float | None
+    degraded: bool
+
+
+class OperationDiagnostics(BaseModel):
+    used: int = Field(ge=0)
+    limit: int = Field(ge=1)
+    remaining: int = Field(ge=0)
+    submitting: int | None = Field(ge=0)
+    awaitingConfirmation: int | None = Field(ge=0)
+    unknown: int | None = Field(ge=0)
+    oldestUnresolvedSeconds: float | None = Field(ge=0)
+
+
 class TargetDiagnostics(BaseModel):
     targetId: str
     state: Literal["online", "offline", "connecting", "failed", "unavailable"]
     inFlightReads: int
     readLimit: int = 4
+    scan: ScanDiagnostics | None = None
+    operations: OperationDiagnostics | None = None
 
 
 class CentralDiagnostics(BaseModel):
