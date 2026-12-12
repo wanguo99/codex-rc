@@ -40,14 +40,16 @@ class OperationExecutor:
         self.key = key
         self.principals = WeakKeyDictionary()
 
-    async def scope(self, owner, target):
+    async def scope(self, owner, target, *, reconcile=True):
         connections = self.connections
         try:
             entry = connections.reader(owner, target)
         except Conflict:
-            await self.journal.recovery.reconcile(target)
+            if reconcile:
+                await self.journal.recovery.reconcile(target)
             return OperationScope(None, None)
-        await self.journal.recovery.reconcile(target)
+        if reconcile:
+            await self.journal.recovery.reconcile(target)
         epoch = entry.manager.epoch
         try:
             async with asyncio.timeout(5):

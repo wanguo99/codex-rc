@@ -277,6 +277,7 @@ def install_control_routes(app, connections, require, key):
     budget = app.state.read_budget
 
     executor = OperationExecutor(connections, journal, key)
+    app.state.operation_executor = executor
     operation_scope = executor.scope
 
     async def execute(owner, target, thread, action, body, request_key=None):
