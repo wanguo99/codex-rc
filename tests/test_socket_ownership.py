@@ -160,6 +160,9 @@ class OwnershipTests(unittest.TestCase):
             CentralRepository(self.repo.path)
         snapshot = backup_central(self.root)
         recovery = self.root / "rehearsal"
+        with self.assertRaisesRegex(ValueError, "revocation ledger"):
+            stage_restore(snapshot, recovery, self.root / "backup-key", upgrade_schema=True)
+        self.assertFalse(recovery.exists())
         stage_restore(snapshot, recovery, self.root / "backup-key")
         restored = TargetRegistry(CentralRepository(recovery / "central.sqlite3"))
         self.assertEqual(

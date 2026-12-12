@@ -123,6 +123,13 @@ def maintain_backup(args):
             return
         if args.backup_dir is None:
             raise ValueError("--backup-dir is required.")
+        if args.upgrade_schema and args.dry_run:
+            from .platform import temporary_state_directory
+
+            with temporary_state_directory("codex-rc-check-upgrade-") as state:
+                stage_restore(args.backup_dir, state / "staged", args.recovery_key, upgrade_schema=True)
+            print("Offline upgrade rehearsed in a disposable private copy. No state was activated.")
+            return
         if args.action == "verify-backup" or args.dry_run:
             print(
                 "Isolated restoration verified; source schema",
@@ -131,7 +138,9 @@ def maintain_backup(args):
             return
         if args.restore_dir is None:
             raise ValueError("--restore-dir is required and must not exist.")
-        stage_restore(args.backup_dir, args.restore_dir, args.recovery_key)
+        stage_restore(
+            args.backup_dir, args.restore_dir, args.recovery_key, upgrade_schema=args.upgrade_schema
+        )
         print("Private recovery directory prepared. No service or target was activated.")
 
 
@@ -230,8 +239,15 @@ def main(argv=None):
     parser.add_argument("--backup-dir", type=Path)
     parser.add_argument("--recovery-key", type=Path)
     parser.add_argument("--restore-dir", type=Path)
+    parser.add_argument(
+        "--upgrade-schema",
+        action="store_true",
+        help="Upgrade only a verified stage-restore copy. The restored data remains isolated.",
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
+    if args.upgrade_schema and args.action != "stage-restore":
+        parser.error("--upgrade-schema is only valid with stage-restore.")
     if args.action is None:
         if args.config is None and args.data_dir is None and not args.check:
             parser.error("Specify a management action, configuration file (-c), or state directory.")

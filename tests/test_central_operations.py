@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from time import time
 from unittest.mock import patch
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 
 from fastapi import HTTPException
@@ -98,9 +98,103 @@ class PrivateBackupTests(unittest.TestCase):
             stage_restore(snapshot, recovered, self.root / "backup-key")
         self.assertTrue(restored.has_admin())
 
+    def test_schema_upgrade_only_touches_new_isolated_copy_and_keeps_operation_ids(self):
+        from codex_rc.recovery import inspect_restore, reconcile, require_released
+        from codex_rc import portable
+
+        with self.repo.db(write=True) as db:
+            self.repo.upgrade(db, 21)
+            db.execute(
+                """INSERT INTO central_operations
+             (target_id,workspace_id,user_id,operation_id,thread_id,action,fingerprint,state,created_at,updated_at,
+              account_scope,actor_device,origin_epoch)
+             SELECT id,workspace_id,?,'historical-id','thread','settings','fixture','awaiting_confirmation',
+             1,2,'account','device','epoch' FROM targets""",
+                (self.user["id"],),
+            )
+        self.repo.issue(self.user["id"], "synthetic-hash", "synthetic-device", time() + 900)
+        snapshot = backup_central(self.root)
+        source = self.root / "central.sqlite3"
+        original = source.read_bytes()
+        backup_bytes = (snapshot / "central.sqlite3").read_bytes()
+        target = self.root / "isolated"
+        argv = [
+            "stage-restore",
+            "--data-dir",
+            str(self.root),
+            "--backup-dir",
+            str(snapshot),
+            "--restore-dir",
+            str(target),
+            "--upgrade-schema",
+        ]
+        with redirect_stdout(StringIO()):
+            self.assertEqual(portable.main([*argv, "--dry-run"]), 0)
+            self.assertFalse(target.exists())
+            self.assertEqual(portable.main(argv), 0)
+        with redirect_stderr(StringIO()):
+            self.assertEqual(portable.main(argv), 1)
+            with self.assertRaises(SystemExit):
+                portable.main(["backup", "--upgrade-schema"])
+        staged = target / "central.sqlite3"
+        self.assertEqual(inspect_database(staged), (SCHEMA_VERSION, True))
+        self.assertEqual(inspect_restore(target)["authorization"], "isolated")
+        with self.assertRaisesRegex(ValueError, "isolated"):
+            require_released(staged)
+        self.assertIsNone(CentralRepository(staged).identity("synthetic-device"))
+        self.assertIsNotNone(self.repo.identity("synthetic-device"))
+        with CentralRepository.inspect(staged) as db:
+            self.assertEqual(
+                tuple(db.execute("SELECT operation_id,state,executor_id FROM central_operations").fetchone()),
+                ("historical-id", "unknown", None),
+            )
+            self.assertFalse(db.execute("SELECT 1 FROM central_batches").fetchone())
+        self.assertEqual(reconcile(target, source)["conflicts"], [])
+        self.assertEqual(inspect_restore(target)["authorization"], "isolated")
+        self.assertEqual(reconcile(target, source, apply=True)["authorization"], "released")
+        require_released(staged)
+        self.assertEqual(source.read_bytes(), original)
+        self.assertEqual((snapshot / "central.sqlite3").read_bytes(), backup_bytes)
+        self.assertEqual(verify_backup(snapshot, self.root / "backup-key"), 21)
+        self.assertEqual(verify_backup(backup_central(target), target / "backup-key"), SCHEMA_VERSION)
+
+    def test_upgrade_failure_or_changed_copy_leaves_no_directory(self):
+        from codex_rc.central import backup
+
+        with self.repo.db(write=True) as db:
+            self.repo.upgrade(db, 21)
+        snapshot = backup_central(self.root)
+        target = self.root / "bad-upgrade"
+        source = self.root / "central.sqlite3"
+        original = source.read_bytes()
+        copy = backup._copy_private
+
+        def corrupt(src, dst):
+            copy(src, dst)
+            with dst.open("ab") as out:
+                out.write(b"changed")
+
+        upgrade = CentralRepository.upgrade
+
+        def fail(db, version, **options):
+            upgrade(db, version, **options)
+            if options.get("allow_upgrade"):
+                raise ValueError("simulated migration interruption")
+
+        for context, expected in (
+            (patch.object(backup, "_copy_private", corrupt), "changed during staging"),
+            (patch.object(CentralRepository, "upgrade", staticmethod(fail)), "migration interruption"),
+        ):
+            with context, self.assertRaisesRegex(ValueError, expected):
+                stage_restore(snapshot, target, self.root / "backup-key", upgrade_schema=True)
+            self.assertFalse(target.exists())
+            self.assertEqual(source.read_bytes(), original)
+            self.assertFalse(list(self.root.glob(".restore-*")))
+            self.assertEqual(verify_backup(snapshot, self.root / "backup-key"), 21)
+
     def test_v20_restore_does_not_reactivate_personal_recovery_proofs(self):
         with self.repo.db(write=True) as db:
-            self.repo.upgrade(db, SCHEMA_VERSION)
+            self.repo.upgrade(db, SCHEMA_VERSION, allow_upgrade=True)
             db.execute(
                 "INSERT INTO account_recovery VALUES(?,?,?,?)",
                 (self.user["id"], "fixture-digest", "personal-phrase", "fixture-answer-hash"),
@@ -118,7 +212,7 @@ class PrivateBackupTests(unittest.TestCase):
         from codex_rc.recovery import inspect_restore, reconcile
 
         with self.repo.db(write=True) as db:
-            self.repo.upgrade(db, SCHEMA_VERSION)
+            self.repo.upgrade(db, SCHEMA_VERSION, allow_upgrade=True)
         user = self.repo.create_user("fixture-member", "synthetic-hash")
         snapshot = backup_central(self.root)
         recovered = self.root / "staged-reconciliation"

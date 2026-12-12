@@ -9,6 +9,7 @@ import shutil
 import sqlite3
 from base64 import b64decode, b64encode
 from contextlib import closing
+from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic, time, time_ns
 from uuid import uuid4
@@ -101,7 +102,15 @@ def _aad(version: int, database_digest: str):
     return f"codex-rc:central-backup:v1:{version}:{database_digest}".encode()
 
 
-def _unpack(directory: Path, recovery_key: Path):
+@dataclass(frozen=True, repr=False)
+class _VerifiedBackup:
+    version: int
+    digest: str
+    keys: dict[str, bytes]
+    recovery_key: bytes
+
+
+def _unpack(directory: Path, recovery_key: Path) -> _VerifiedBackup:
     directory = directory.absolute()
     validate_private_dir(directory)
     manifest_path = directory / "manifest.json"
@@ -131,10 +140,9 @@ def _unpack(directory: Path, recovery_key: Path):
     if len(value) > 4096:
         raise ValueError("Invalid recovery envelope.")
     try:
+        secret = read_key(recovery_key)
         keys = json.loads(
-            AESGCM(read_key(recovery_key)).decrypt(
-                value[:12], value[12:], _aad(original_version, files["central.sqlite3"])
-            )
+            AESGCM(secret).decrypt(value[:12], value[12:], _aad(original_version, files["central.sqlite3"]))
         )
         required = {"session-key"}
         if not isinstance(keys, dict) or set(keys) not in (required, required | {"vault-key"}):
@@ -146,11 +154,15 @@ def _unpack(directory: Path, recovery_key: Path):
             raise ValueError()
     except (InvalidTag, ValueError, TypeError, OSError):
         raise ValueError("Backup recovery key or envelope is invalid.") from None
-    return original_version, decoded
+    return _VerifiedBackup(original_version, files["central.sqlite3"], decoded, secret)
 
 
-def _restore_private(directory, root, keys):
+def _restore_private(directory, root, backup):
     _copy_private(directory / "central.sqlite3", root / "central.sqlite3")
+    # Check the actual staged bytes before opening the database for writing.
+    if _digest(root / "central.sqlite3") != backup.digest:
+        raise ValueError("Backup changed during staging.")
+    keys = backup.keys
     for name, key in keys.items():
         _write_private(root / name, key)
     read_key(root / "session-key")
@@ -162,7 +174,7 @@ def _restore_private(directory, root, keys):
     if "vault-key" in keys:
         CredentialVault(TargetRegistry(repo), read_vault_key(root))
     version, _ = inspect_database(root / "central.sqlite3")
-    if not BASE_SCHEMA_VERSION <= version <= SCHEMA_VERSION or not repo.has_admin():
+    if version != max(BASE_SCHEMA_VERSION, backup.version) or not repo.has_admin():
         raise ValueError("Backup cannot restore a usable administrator database.")
     return repo
 
@@ -170,13 +182,15 @@ def _restore_private(directory, root, keys):
 def verify_backup(directory: Path, recovery_key: Path | None = None) -> int:
     """Rehearse restoring into a fresh private directory, never live state."""
     recovery_key = recovery_key or central_directory() / "backup-key"
-    original_version, keys = _unpack(directory, recovery_key)
+    backup = _unpack(directory, recovery_key)
     with temporary_state_directory("codex-rc-restore-check-") as state:
-        _restore_private(directory, state, keys)
-    return original_version
+        _restore_private(directory, state, backup)
+    return backup.version
 
 
-def stage_restore(directory: Path, destination: Path, recovery_key: Path | None = None):
+def stage_restore(
+    directory: Path, destination: Path, recovery_key: Path | None = None, *, upgrade_schema: bool = False
+):
     """Create a non-activated recovery directory; never replace an existing directory."""
     recovery_key = recovery_key or central_directory() / "backup-key"
     destination = destination.absolute()
@@ -184,14 +198,18 @@ def stage_restore(directory: Path, destination: Path, recovery_key: Path | None 
         raise ValueError("Recovery destination must be separate from active configuration.")
     if destination.exists():
         raise FileExistsError(str(destination))
-    _, keys = _unpack(directory, recovery_key)
+    backup = _unpack(directory, recovery_key)
+    if upgrade_schema and backup.version < BASE_SCHEMA_VERSION:
+        raise ValueError("Offline upgrade requires a backup with a revocation ledger.")
     staged = destination.with_name(f".restore-{uuid4().hex}")
     host.ensure_private_directory(staged)
     try:
-        repo = _restore_private(directory, staged, keys)
+        repo = _restore_private(directory, staged, backup)
         # Old browser sessions/notifications and unconfirmed mutations must
         # never become valid again after a recovery. Native sessions aren't touched.
         with repo.db(write=True) as db:
+            if upgrade_schema:
+                repo.upgrade(db, SCHEMA_VERSION, allow_upgrade=True)
             db.execute("UPDATE devices SET revoked_at=? WHERE revoked_at IS NULL", (time(),))
             db.execute("DELETE FROM web_sessions")
             db.execute("DELETE FROM candidate_credentials")
@@ -204,8 +222,13 @@ def stage_restore(directory: Path, destination: Path, recovery_key: Path | None 
                 "UPDATE central_operations SET state='unknown',updated_at=? WHERE state IN ('submitting','awaiting_confirmation')",
                 (time(),),
             )
-        _write_private(staged / "backup-key", read_key(recovery_key))
-        inspect_database(staged / "central.sqlite3")
+        _write_private(staged / "backup-key", backup.recovery_key)
+        version, has_vault = inspect_database(staged / "central.sqlite3")
+        expected = SCHEMA_VERSION if upgrade_schema else max(BASE_SCHEMA_VERSION, backup.version)
+        if version != expected or not repo.has_admin():
+            raise ValueError("Staged database failed validation.")
+        if has_vault:
+            verify_vault_key(staged / "central.sqlite3", staged)
         host.publish_private_directory(staged, destination)
     finally:
         if staged.exists():

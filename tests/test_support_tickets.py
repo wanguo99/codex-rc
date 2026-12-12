@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
+from codex_rc.central.repository import SCHEMA_VERSION
 from codex_rc.central.web import create_central_app
 from codex_rc.passwords import hash_password
 from central_fixture import CentralFixture, HEADERS, ORIGIN, USERNAME, CENTRAL
@@ -25,6 +26,7 @@ class SupportTicketTests(CentralFixture):
                 ("fixture-helper", "admin"),
             ]:
                 self.repository.insert_user(db, name, hash_password(PASSWORD), role)
+            self.repository.upgrade(db, SCHEMA_VERSION, allow_upgrade=True)
         self.app = create_central_app(self.central)
         self.admin = self.client_for(USERNAME, CENTRAL)
         self.reporter = self.client_for("fixture-reporter")
@@ -125,7 +127,7 @@ class SupportTicketTests(CentralFixture):
         self.assertEqual(len(self.admin.get(TICKETS + "?scope=all").json()["items"]), 3)
 
         with self.repository.db() as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 21)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
             self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())
 
     def test_claim_reply_resolve_close_reopen_and_history(self):
