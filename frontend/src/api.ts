@@ -109,7 +109,8 @@ export async function request<T>(
   if (!publicRequest && !expectedDevice) throw new ApiError('登录会话已变化。', 409)
   const readOnly =
     method === 'GET' ||
-    (method === 'POST' && /^\/api\/v2\/targets\/[^/]+\/threads\/[^/]+\/history-search$/.test(path))
+    (method === 'POST' &&
+      /^\/api\/v2\/targets\/[^/]+\/(?:directory-tree|threads\/[^/]+\/history-search)$/.test(path))
   // Safe reads may be retried; every mutation still makes exactly one attempt.
   // An individual read without a cancellation owner has a bounded retry window.
   const began = Date.now()

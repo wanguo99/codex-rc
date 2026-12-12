@@ -11,9 +11,19 @@ export type DirectoryPage = EnvironmentScope & {
   nextCursor: string | null
   complete: boolean
 }
+export type DirectoryTreeQuery = { directory: string | null; cursor: string | null }
+export type DirectoryNode = { name: string; token: string }
+export type DirectoryTreePage = EnvironmentScope & {
+  cwd: string
+  breadcrumbs: DirectoryNode[]
+  items: DirectoryNode[]
+  selectionToken: string | null
+  nextCursor: string | null
+}
+export type DirectorySelection = { directoryId: string; directoryToken?: string }
 
 export type LifecycleCommand =
-  | { kind: 'create'; scope: EnvironmentScope; directoryId: string }
+  | ({ kind: 'create'; scope: EnvironmentScope } & DirectorySelection)
   | { kind: 'resume'; scope: SessionRef }
   | { kind: 'rename'; scope: SessionRef; archived: boolean; name: string }
   | { kind: 'archive' | 'unarchive'; scope: SessionRef }

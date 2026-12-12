@@ -1087,6 +1087,7 @@ const createTargets = computed(() =>
   catalog.value.flatMap((item) => {
     if (!props.manageThreads || item.kind !== 'ready') return []
     const { target, epoch } = item.page
+    if (versions.value && versions.value[target]?.epoch !== epoch) return []
     const env = environments.value.find((candidate) => candidate.target === target)
     return env?.manageable && env.connection === 'online' && !env.creationRestricted
       ? [{ target, epoch, label: env.label }]
@@ -1188,6 +1189,7 @@ const {
   verifyClipboard,
   readResumeEndpoint: (scope, signal) => props.adapter.readResumeEndpoint(scope, signal),
   readDirectories: (scope, cursor, signal) => props.adapter.readDirectories(scope, cursor, signal),
+  browseDirectories: (scope, query, signal) => props.adapter.browseDirectories(scope, query, signal),
   createTargets,
   selectedEnvironment,
   environmentLabels: () => props.adapter.environmentLabels,
@@ -2760,8 +2762,6 @@ onBeforeUnmount(() => {
     <WorkspaceDialog
       v-if="creationOpen"
       :scoped="directorySource"
-      :connected="!!createTargets.length"
-      :revision="''"
       @records="openCreationRecords"
       @close="closeCreate"
     />

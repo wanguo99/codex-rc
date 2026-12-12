@@ -333,7 +333,8 @@ test('management resolves scoped row and revalidates directory reads; no automat
   s.catalog.value = [ready(page(east, [thread('same', 20)]))]
   const row = s.currentRow({ ...east, threadId: 'same' })
   let authorized = true,
-    resolveRead
+    resolveRead,
+    resolveBrowse
   let writes = 0
   const selected = ref(row)
   const m = s.scope.run(() =>
@@ -367,6 +368,10 @@ test('management resolves scoped row and revalidates directory reads; no automat
         new Promise((resolve) => {
           resolveRead = resolve
         }),
+      browseDirectories: () =>
+        new Promise((resolve) => {
+          resolveBrowse = resolve
+        }),
       createTargets: ref([{ ...east, label: 'east' }]),
       environmentLabels: () => true,
       applyLifecycleResult() {},
@@ -383,9 +388,16 @@ test('management resolves scoped row and revalidates directory reads; no automat
   assert.ok(m.managementActions.value.some((action) => action.kind === 'delete' && action.enabled))
   assert.equal(writes, 0)
   const pendingRead = m.directorySource.value.read(east, null, new AbortController().signal)
+  const pendingBrowse = m.directorySource.value.browse(
+    east,
+    { directory: null, cursor: null },
+    new AbortController().signal,
+  )
   authorized = false
   resolveRead({ ...east, items: [], complete: true, nextCursor: null })
+  resolveBrowse({ ...east, items: [], nextCursor: null })
   await assert.rejects(pendingRead, /登录身份已变化/)
+  await assert.rejects(pendingBrowse, /登录身份已变化/)
   assert.equal(m.quickActionAllowed(row, 'delete'), false)
   assert.equal(m.quickActionAllowed(row, 'rename'), false)
   s.catalog.value = []

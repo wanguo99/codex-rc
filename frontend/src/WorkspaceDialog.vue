@@ -1,20 +1,22 @@
 <script setup lang="ts">
 import { backdropDismiss } from './backdropDismiss'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { DirectoryPage } from './domain/lifecycle'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { LifecyclePort } from './adapters/ports'
+import type { DirectorySelection } from './domain/lifecycle'
 import { scopeKey, type EnvironmentScope } from './domain/scope'
 import { directoryName } from './sessionGroups'
 import { useDialogFocus } from './dialogFocus'
+
+const DirectoryBrowser = defineAsyncComponent(() => import('./workspace/DirectoryBrowser.vue'))
 type Workspace = { id: string; cwd: string; name: string }
 const props = defineProps<{
-  connected: boolean
-  revision: string
   scoped: {
     targets: (EnvironmentScope & { label: string })[]
     initialTarget: string
     showTarget: boolean
-    read: (scope: EnvironmentScope, cursor: string | null, signal: AbortSignal) => Promise<DirectoryPage>
-    create: (scope: EnvironmentScope, id: string, current: () => boolean) => Promise<void>
+    read: LifecyclePort['readDirectories']
+    browse: LifecyclePort['browseDirectories']
+    create: (scope: EnvironmentScope, choice: DirectorySelection, current: () => boolean) => Promise<void>
     pending: (scope: EnvironmentScope) => string[]
     check: (scope: EnvironmentScope, current: () => boolean) => Promise<void>
   }
@@ -22,11 +24,13 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; records: [target?: string] }>()
 const { trap } = useDialogFocus()
 const targetId = ref(
-  props.scoped?.initialTarget || (props.scoped?.targets.length === 1 ? props.scoped.targets[0].target : ''),
+  props.scoped.initialTarget || (props.scoped.targets.length === 1 ? props.scoped.targets[0].target : ''),
 )
-const target = computed(() => props.scoped?.targets.find((option) => option.target === targetId.value))
+const target = computed(() => props.scoped.targets.find((option) => option.target === targetId.value))
 const targetKey = computed(() => (target.value ? scopeKey(target.value) : ''))
-const unresolved = computed(() => (target.value ? (props.scoped?.pending(target.value) ?? []) : []))
+const unresolved = computed(() => (target.value ? props.scoped.pending(target.value) : []))
+const browsing = ref(false)
+const browsed = ref<DirectorySelection | null>(null)
 const items = ref<Workspace[]>([]),
   selected = ref(''),
   loading = ref(true),
@@ -44,12 +48,21 @@ let timer: number | undefined
 const filtered = computed(() =>
   items.value.filter((i) => (i.name + ' ' + i.cwd).toLowerCase().includes(query.value.trim().toLowerCase())),
 )
+const choice = computed(() => {
+  if (browsing.value) return browsed.value
+  if (!catalogValid.value || !filtered.value.some((item) => item.id === selected.value)) return null
+  return { directoryId: selected.value }
+})
+const canCreate = computed(
+  () => !!target.value && !!choice.value && !busy.value && !loading.value && !unresolved.value.length,
+)
+function selectDirectory(value: DirectorySelection | null) {
+  browsed.value = value
+  error.value = ''
+}
 async function load(more = false) {
   const scope = target.value
-  if (!props.connected || !scope) {
-    loading.value = false
-    return
-  }
+  if (browsing.value || !scope) return
   const cursor = more ? nextCursor.value : null
   if (more && (!cursor || seen.has(cursor))) return
   controller.abort()
@@ -91,17 +104,7 @@ async function load(more = false) {
 }
 async function create() {
   const scope = target.value
-  if (
-    !selected.value ||
-    busy.value ||
-    loading.value ||
-    !catalogValid.value ||
-    !props.connected ||
-    !filtered.value.some((i) => i.id === selected.value) ||
-    unresolved.value.length ||
-    !scope
-  )
-    return
+  if (!canCreate.value || !choice.value || !scope) return
   busy.value = true
   error.value = ''
   const key = targetKey.value
@@ -109,7 +112,7 @@ async function create() {
   try {
     await props.scoped.create(
       scope,
-      selected.value,
+      choice.value,
       () => key === targetKey.value && generation === generationAtClick,
     )
   } catch (e) {
@@ -120,7 +123,7 @@ async function create() {
 }
 async function checkOperation() {
   const scope = target.value
-  if (!props.scoped || !scope || busy.value) return
+  if (!scope || busy.value) return
   const key = targetKey.value
   busy.value = true
   error.value = ''
@@ -132,41 +135,25 @@ async function checkOperation() {
     busy.value = false
   }
 }
-watch(
-  targetKey,
-  () => {
-    controller.abort()
-    generation++
-    items.value = []
-    selected.value = ''
-    error.value = ''
-    readError.value = ''
-    query.value = ''
-    nextCursor.value = null
-    complete.value = true
-    catalogValid.value = false
-    loading.value = false
-    if (!busy.value) void load()
-  },
-  { flush: 'sync' },
-)
-watch(
-  () => [props.connected, props.revision],
-  () => {
-    if (!props.connected) {
-      controller.abort()
-      generation++
-      loading.value = false
-      catalogValid.value = false
-      items.value = []
-      selected.value = ''
-    } else if (!busy.value) void load()
-  },
-)
+function resetPicker(browse: boolean) {
+  controller.abort()
+  generation++
+  browsing.value = browse
+  selectDirectory(null)
+  items.value = []
+  selected.value = ''
+  readError.value = ''
+  query.value = ''
+  nextCursor.value = null
+  complete.value = true
+  catalogValid.value = false
+  loading.value = false
+  if (!browse && target.value) void load()
+}
+watch(targetKey, () => resetPicker(false), { immediate: true, flush: 'sync' })
 onMounted(() => {
-  void load()
   timer = window.setInterval(() => {
-    if (props.connected && !busy.value && !loading.value) void load()
+    if (!browsing.value && !busy.value && !loading.value) void load()
   }, 60_000)
 })
 onBeforeUnmount(() => {
@@ -202,8 +189,7 @@ const backdropEvents = backdropDismiss(() => !busy.value && emit('close'))
         </button>
       </header>
       <div class="dialog-body workspace-picker">
-        <p class="muted">选择已授权工作目录。使用现有共享后台及默认执行配置，不自动开始任务。</p>
-        <label v-if="scoped?.showTarget">
+        <label v-if="scoped.showTarget" class="connection">
           连接
           <select v-model="targetId" :disabled="busy" aria-label="新建会话连接">
             <option value="">选择连接</option>
@@ -212,84 +198,139 @@ const backdropEvents = backdropDismiss(() => !busy.value && emit('close'))
             </option>
           </select>
         </label>
-        <div class="workspace-controls">
-          <span class="muted small">{{ items.length }} 个可用目录</span>
+        <div class="workspace-source" role="group" aria-label="工作目录来源">
           <button
-            class="outline"
-            :disabled="busy || loading || !connected || (!!scoped && !target)"
-            @click="load()"
+            :aria-label="browsing ? '返回常用目录' : '常用目录'"
+            :aria-pressed="!browsing"
+            :disabled="busy || !target"
+            @click="browsing && resetPicker(false)"
           >
-            刷新目录
+            常用目录
+          </button>
+          <button
+            :aria-pressed="browsing"
+            :disabled="busy || !target"
+            @click="!browsing && resetPicker(true)"
+          >
+            浏览目录
           </button>
         </div>
-        <p v-if="!complete && !nextCursor" class="muted small">
-          目录超过读取预算，仅显示当前已获取的可用目录。
-        </p>
         <p v-if="error || readError" class="error" role="alert">{{ error || readError }}</p>
         <div v-if="unresolved.length" role="status" class="muted small">
           <p>操作结果待核对</p>
           <p v-for="id in unresolved" :key="id">{{ id }}</p>
-          <button class="outline" :disabled="busy || !target || !connected" @click="checkOperation">
-            核对新建操作
-          </button>
+          <button class="outline" :disabled="busy || !target" @click="checkOperation">核对新建操作</button>
         </div>
         <button
-          v-if="(unresolved.length || error) && (!scoped || target)"
+          v-if="(unresolved.length || error) && target"
           class="outline"
           :disabled="busy"
           @click="emit('records', target?.target)"
         >
           查看操作记录
         </button>
-        <p v-if="loading" class="muted">正在查找工作目录…</p>
-        <p v-else-if="!items.length && (!scoped || target)" class="muted">
-          没有可用目录。请先从终端打开项目或配置 CODEX_RC_WORKSPACES。
-        </p>
-        <input
-          v-if="items.length"
-          v-model="query"
-          aria-label="查找授权工作目录"
-          placeholder="按项目名称或路径筛选"
+        <p v-if="!target" class="muted">{{ scoped.targets.length ? '请选择连接。' : '暂无可用连接。' }}</p>
+        <DirectoryBrowser
+          v-else-if="browsing"
+          :key="targetKey"
+          :scope="target"
+          :read="scoped.browse"
+          :busy="busy"
+          :selected="!!browsed"
+          @select="selectDirectory"
         />
-        <p v-if="items.length && !filtered.length" class="muted">无匹配项目。</p>
-        <label v-for="item in filtered" :key="item.id" class="workspace-choice"
-          ><input v-model="selected" type="radio" :value="item.id" /><span
-            ><strong>{{ item.name }}</strong
-            ><small>{{ item.cwd }}</small></span
-          ></label
-        >
-        <button v-if="nextCursor" class="outline" :disabled="loading || busy" @click="load(true)">
-          加载更多目录
-        </button>
-        <p v-if="selected" class="muted small">将创建独立会话 ID，创建后进入聊天，可复制 ID 并从终端恢复。</p>
-        <button
-          class="primary"
-          :disabled="
-            busy ||
-            loading ||
-            !catalogValid ||
-            !connected ||
-            !!unresolved.length ||
-            !filtered.some((i) => i.id === selected)
-          "
-          @click="create"
-        >
+        <template v-else>
+          <div class="workspace-controls">
+            <input
+              v-if="items.length"
+              v-model="query"
+              aria-label="查找授权工作目录"
+              placeholder="按项目名称或路径筛选"
+              :disabled="busy"
+            />
+            <span v-else-if="loading" class="muted small">正在查找常用目录…</span>
+            <span v-else-if="!readError" class="muted small">暂无常用目录，请使用「浏览目录」。</span>
+            <button class="outline" :disabled="busy || loading" @click="load()">刷新目录</button>
+          </div>
+          <p v-if="!complete && !nextCursor" class="muted small">
+            目录超过读取预算，仅显示当前已获取的可用目录。
+          </p>
+          <div v-if="items.length || nextCursor" class="workspace-list">
+            <p v-if="items.length && !filtered.length" class="muted">无匹配项目。</p>
+            <label v-for="item in filtered" :key="item.id" class="workspace-choice">
+              <input v-model="selected" type="radio" :value="item.id" :disabled="busy || !catalogValid" />
+              <span>
+                <strong>{{ item.name }}</strong>
+                <small>{{ item.cwd }}</small>
+              </span>
+            </label>
+            <button v-if="nextCursor" class="outline" :disabled="loading || busy" @click="load(true)">
+              加载更多目录
+            </button>
+          </div>
+        </template>
+      </div>
+      <footer class="dialog-footer">
+        <output v-if="choice" aria-label="已选工作目录">{{ choice.directoryId }}</output>
+        <span v-else class="muted small">选定工作目录后创建，不自动开始任务。</span>
+        <button class="primary" :disabled="!canCreate" @click="create">
           {{ busy ? '创建中…' : '创建空白会话' }}
         </button>
-      </div>
+      </footer>
     </section>
   </div>
 </template>
 <style scoped>
 .workspace-picker {
   display: grid;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  overflow-wrap: anywhere;
 }
+.connection,
 .workspace-controls {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
+}
+.connection select,
+.workspace-controls input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--field-border);
+  border-radius: 7px;
+  font-size: 16px;
+}
+.workspace-controls button,
+.dialog-footer button {
+  flex: none;
+  margin-left: auto;
+}
+.workspace-source {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--surface-soft);
+  padding: 3px;
+  border-radius: 9px;
+}
+.workspace-source button {
+  min-height: 36px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.workspace-source button[aria-pressed='true'] {
+  background: var(--accent-bg);
+  color: var(--text);
+  font-weight: 650;
+}
+.workspace-list {
+  display: grid;
+  gap: 6px;
+  overflow: auto;
+  max-height: 40dvh;
+  padding: 2px;
 }
 .workspace-choice {
   display: flex;
@@ -298,12 +339,24 @@ const backdropEvents = backdropDismiss(() => !busy.value && emit('close'))
   border: 1px solid var(--border);
   border-radius: 10px;
   align-items: center;
+  cursor: pointer;
+}
+.workspace-choice:has(:checked) {
+  background: var(--accent-bg);
+  border-color: var(--accent);
 }
 .workspace-choice span {
   display: grid;
-  overflow-wrap: anywhere;
+  min-width: 0;
 }
 .workspace-choice small {
   color: var(--muted);
+}
+.dialog-footer output {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 4.5em;
+  overflow: auto;
+  font-size: 13px;
 }
 </style>

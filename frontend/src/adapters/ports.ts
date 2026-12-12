@@ -22,6 +22,8 @@ import type {
 } from '../domain/session'
 import type {
   DirectoryPage,
+  DirectoryTreePage,
+  DirectoryTreeQuery,
   BatchLifecycleAction,
   LifecycleBatchItem,
   LifecycleBatchResult,
@@ -92,6 +94,11 @@ export interface LifecyclePort {
   readonly lifecycleBatchLimit: number
   readLifecyclePermissions(scope: EnvironmentScope, signal: AbortSignal): Promise<LifecyclePermissions>
   readDirectories(scope: EnvironmentScope, cursor: string | null, signal: AbortSignal): Promise<DirectoryPage>
+  browseDirectories(
+    scope: EnvironmentScope,
+    query: DirectoryTreeQuery,
+    signal: AbortSignal,
+  ): Promise<DirectoryTreePage>
   readLifecycleOperations(subject: LifecycleSubject, signal: AbortSignal): Promise<LifecycleRecord[]>
   readLifecycleOperation(subject: LifecycleSubject, id: string, signal: AbortSignal): Promise<LifecycleRecord>
   submitLifecycle(command: LifecycleCommand, onId: (id: string) => void): Promise<LifecycleRecord>

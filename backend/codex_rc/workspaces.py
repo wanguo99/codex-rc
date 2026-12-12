@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from .sessions import SessionManager, ThreadState, Conflict, UncertainOperation
 from .lifecycle import DESCENDANT_SOURCES
@@ -99,8 +99,49 @@ class Workspaces:
                 raise Conflict("请选择已授权、可用的工作目录。")
             return await self._start_blank(selected["cwd"], before_send=before_send)
 
+    async def _verify_catalog_path(self, rpc, cwd, authorize):
+        m = self.manager
+        params = m.saved_params()
+        params.update(cwd=cwd, useStateDbOnly=True, limit=100)
+        result = await rpc.call("thread/list", params)
+        in_catalog = any(
+            m.eligible(meta) and not meta.get("ephemeral") and meta.get("cwd") == cwd
+            for meta in result.get("data", [])
+        )
+        if not in_catalog:
+            # A verified blank thread can exist before its first saved turn.
+            fresh = next(
+                (
+                    ident
+                    for ident in m.created_here
+                    if m.current_created(ident) and m.states[ident].metadata.get("cwd") == cwd
+                ),
+                None,
+            )
+            if fresh:
+                authorize()
+                meta = (await rpc.call("thread/read", {"threadId": fresh, "includeTurns": False})).get(
+                    "thread", {}
+                )
+                in_catalog = (
+                    m.current_created(fresh)
+                    and meta.get("id") == fresh
+                    and m.eligible(meta)
+                    and not meta.get("ephemeral")
+                    and meta.get("cwd") == cwd
+                    and meta.get("status", {}).get("type") in {"idle", "active"}
+                )
+        if not in_catalog:
+            raise Conflict("工作目录不在当前账号的会话目录中。")
+
     async def start_remote(
-        self, cwd: str, *, before_send: Callable[[], None], authorize: Callable[[], None], windows=False
+        self,
+        cwd: str,
+        *,
+        before_send: Callable[[], None],
+        authorize: Callable[[], None],
+        windows=False,
+        verify_directory: Callable[[str], Awaitable[None]] | None = None,
     ) -> str:
         """Create only in a current-account directory, verified on that runtime."""
         m = self.manager
@@ -117,40 +158,15 @@ class Workspaces:
             )
         if m.allowlist or not m.synchronized or not allowed_path:
             raise Conflict("请选择已授权、可用的工作目录。")
+        # Opening SFTP on a slow device must not block the session scanner.
+        if verify_directory is not None:
+            authorize()
+            await verify_directory(cwd)
         async with m.scan_lock:
+            authorize()
             rpc, epoch = m.ensure_connected(), m.epoch
-            params = m.saved_params()
-            params.update(cwd=cwd, useStateDbOnly=True, limit=100)
-            result = await rpc.call("thread/list", params)
-            in_catalog = any(
-                m.eligible(meta) and not meta.get("ephemeral") and meta.get("cwd") == cwd
-                for meta in result.get("data", [])
-            )
-            if not in_catalog:
-                # A verified blank thread can exist before its first saved turn.
-                fresh = next(
-                    (
-                        ident
-                        for ident in m.created_here
-                        if m.current_created(ident) and m.states[ident].metadata.get("cwd") == cwd
-                    ),
-                    None,
-                )
-                if fresh:
-                    authorize()
-                    meta = (await rpc.call("thread/read", {"threadId": fresh, "includeTurns": False})).get(
-                        "thread", {}
-                    )
-                    in_catalog = (
-                        m.current_created(fresh)
-                        and meta.get("id") == fresh
-                        and m.eligible(meta)
-                        and not meta.get("ephemeral")
-                        and meta.get("cwd") == cwd
-                        and meta.get("status", {}).get("type") in {"idle", "active"}
-                    )
-            if not in_catalog:
-                raise Conflict("工作目录不在当前账号的会话目录中。")
+            if verify_directory is None:
+                await self._verify_catalog_path(rpc, cwd, authorize)
             if m.epoch != epoch or not m.synchronized:
                 raise Conflict("账户或连接已变化，请重新选择工作目录。")
             # Never probe an arbitrary client-supplied path. Refuse symlinks and

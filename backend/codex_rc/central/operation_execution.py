@@ -7,12 +7,14 @@ import hashlib
 import hmac
 import json
 import logging
+from functools import partial
 
 from ..attachments import image_inputs
 from ..domain import Conflict, StaleScope, ThreadFacts
 from ..lifecycle import DeleteBlocked, Lifecycle
 from ..rpc import RpcError
 from ..workspaces import Workspaces
+from .directory_tree import DirectoryTree
 from .operation_journal import OperationRefused, OperationScope
 
 log = logging.getLogger(__name__)
@@ -102,7 +104,7 @@ class OperationExecutor:
             authorize()
             async with asyncio.timeout(35):
                 created_thread = await self._dispatch(
-                    entry, thread, action, body, operation, request_key, authorize, before_send
+                    owner, target, entry, thread, action, body, operation, request_key, authorize, before_send
                 )
                 authorize()
                 state = "awaiting_confirmation" if action == "interaction" else "confirmed"
@@ -152,14 +154,24 @@ class OperationExecutor:
             journal.finish(target, operation, state, created_thread, delete_block=delete_block)
         return journal.record(owner, target, operation, await self.scope(owner, target))
 
-    async def _dispatch(self, entry, thread, action, body, operation, request_key, authorize, before_send):
+    async def _dispatch(
+        self, owner, target, entry, thread, action, body, operation, request_key, authorize, before_send
+    ):
         manager = entry.manager
         if action == "resume":
             await manager.resume_saved(thread, before_send=before_send)
             return None
         if action == "create":
+            verify = None
+            if body.directoryToken is not None:
+                tree = DirectoryTree(self.key, owner, target, entry)
+                verify = partial(tree.verify, token=body.directoryToken)
             return await Workspaces(manager).start_remote(
-                body.cwd, before_send=before_send, authorize=authorize, windows=entry.windows
+                body.cwd,
+                before_send=before_send,
+                authorize=authorize,
+                windows=entry.windows,
+                verify_directory=verify,
             )
         if action in {"rename", "archive", "unarchive", "delete"}:
             await Lifecycle(manager).change(

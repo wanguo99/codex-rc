@@ -3,16 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 from pathlib import PurePosixPath
-import hmac
-import json
-from base64 import urlsafe_b64encode
 from contextlib import asynccontextmanager
 
 from fastapi import HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from .schemas import StrictBody
+from .scoped_cursor import ScopedCursor
+from .directory_tree import DirectoryTree, DirectoryTreeBody, DirectoryTreePage
 from ..domain import StaleScope, Conflict, ThreadState
 from ..rpc import RpcError
 from ..workspaces import Workspaces, windows_workspace
@@ -121,36 +119,6 @@ class TargetSettings(SettingsResponse):
 class TargetScan(ScanResponse):
     targetId: str
     epoch: str
-
-
-class ScopedCursor:
-    def __init__(self, key, context):
-        self.key = key
-        self.context = context
-
-    def sign(self, value):
-        encoded = json.dumps(["catalog-v2", *self.context, value], separators=(",", ":")).encode()
-        return urlsafe_b64encode(hmac.digest(self.key, encoded, hashlib.sha256)).decode().rstrip("=")
-
-    def unpack(self, token):
-        if token is None:
-            return None
-        signature, _, upstream = token.partition(".")
-        if (
-            not upstream
-            or len(upstream) > 4096
-            or not signature.isascii()
-            or not hmac.compare_digest(signature, self.sign(upstream))
-        ):
-            raise Conflict("分页已失效，请重新打开当前环境。")
-        return upstream
-
-    def pack(self, value):
-        if value is None:
-            return None
-        if not isinstance(value, str) or not 0 < len(value) <= 4096:
-            raise Conflict("Codex 返回了无效的分页游标。")
-        return self.sign(value) + "." + value
 
 
 def install_catalog_routes(app, connections, require, key):
@@ -530,6 +498,14 @@ def install_catalog_routes(app, connections, require, key):
     async def scan(target_id: str, request: Request):
         async with read(require(request), target_id) as entry:
             return {"targetId": target_id, "epoch": entry.manager.epoch, **await entry.manager.scan()}
+
+    @app.post("/api/v2/targets/{target_id}/directory-tree", response_model=DirectoryTreePage)
+    async def directory_tree(target_id: str, body: DirectoryTreeBody, request: Request):
+        owner = require(request)
+        async with read(owner, target_id) as entry:
+            if body.connectionEpoch != entry.manager.epoch:
+                raise StaleScope("连接已变化，请重新选择工作目录。")
+            return await DirectoryTree(key, owner, target_id, entry).browse(body)
 
     @app.get("/api/v2/targets/{target_id}/directories", response_model=DirectoryCandidates)
     async def directories(

@@ -2,6 +2,7 @@ import { computed, nextTick, ref, shallowRef, watch, type Ref } from 'vue'
 import type { LifecyclePort } from '../adapters/ports'
 import {
   lifecycleEligible,
+  type DirectorySelection,
   type LifecycleAction,
   type QuickLifecycleAction,
   type LifecycleCommand,
@@ -30,6 +31,7 @@ type Options = {
   verifyClipboard: (signal: AbortSignal) => Promise<boolean>
   readResumeEndpoint: LifecyclePort['readResumeEndpoint']
   readDirectories: LifecyclePort['readDirectories']
+  browseDirectories: LifecyclePort['browseDirectories']
   createTargets: Readonly<Ref<(EnvironmentScope & { label: string })[]>>
   selectedEnvironment: Readonly<Ref<string>>
   environmentLabels: () => boolean
@@ -56,6 +58,7 @@ export function useSessionManagement(options: Options) {
     verifyClipboard,
     readResumeEndpoint,
     readDirectories,
+    browseDirectories,
     createTargets,
     selectedEnvironment,
     applyLifecycleResult,
@@ -218,20 +221,26 @@ export function useSessionManagement(options: Options) {
       if (current()) managementError.value = (error as Error).message
     }
   }
+  function guardedDirectoryRead<Query, Page>(
+    read: (scope: EnvironmentScope, query: Query, signal: AbortSignal) => Promise<Page>,
+  ) {
+    return async (scope: EnvironmentScope, query: Query, signal: AbortSignal) => {
+      const current = () => !signal.aborted && lifecycleCurrent(scope) && identityCurrent(signal)
+      if (!current()) throw new Error('连接或登录身份已变化。')
+      const page = await read(scope, query, signal)
+      if (!current()) throw new Error('连接或登录身份已变化。')
+      return page
+    }
+  }
   const directorySource = computed(() => ({
     targets: createTargets.value,
     initialTarget: selectedEnvironment.value || selected.value?.target || '',
     showTarget: options.environmentLabels(),
-    async read(scope: EnvironmentScope, cursor: string | null, signal: AbortSignal) {
-      const current = () => lifecycleCurrent(scope)
-      if (!current() || !identityCurrent(signal)) throw new Error('连接或登录身份已变化。')
-      const page = await readDirectories(scope, cursor, signal)
-      if (!identityCurrent(signal) || !current()) throw new Error('连接或登录身份已变化。')
-      return page
-    },
-    async create(scope: EnvironmentScope, directoryId: string, current: () => boolean) {
+    read: guardedDirectoryRead(readDirectories),
+    browse: guardedDirectoryRead(browseDirectories),
+    async create(scope: EnvironmentScope, choice: DirectorySelection, current: () => boolean) {
       const result = await lifecycle.submit(
-        { kind: 'create', scope, directoryId },
+        { kind: 'create', scope, ...choice },
         () => current() && lifecycleCurrent(scope),
       )
       if (result) openLifecycleResult(scope, result)

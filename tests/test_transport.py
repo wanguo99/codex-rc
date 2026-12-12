@@ -63,6 +63,8 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.linux_default = "/home/fixture" + LINUX_DEFAULT_SOCKET_SUFFIX
         self.requests = []
         self.project_cwd = metadata(T)["cwd"]
+        self.directory_checks = []
+        self.started_threads = []
         self.file_root = Path(self.tmp.name) / "sftp"
         self.file_root.mkdir()
         self.hold_socket: asyncio.Event | None = None
@@ -225,6 +227,14 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
                     }
                 elif method == "thread/read":
                     result = {"thread": dict(metadata(T), cwd=self.project_cwd)}
+                elif method == "fs/getMetadata":
+                    # The synthetic daemon trusts the path. RC must independently
+                    # recheck the SSH directory before forwarding a selection.
+                    self.directory_checks.append(params["path"])
+                    result = {"isDirectory": True, "isFile": False, "isSymlink": False}
+                elif method == "thread/start":
+                    self.started_threads.append(params)
+                    result = {"thread": dict(metadata(str(uuid4())), cwd=params["cwd"])}
                 elif method == "thread/resume":
                     result = {
                         "thread": dict(metadata(T), cwd=self.project_cwd),
@@ -274,6 +284,116 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.authentications, [])
         return client, connections, owner, approval, target
 
+    async def connect_sftp_target(self, client, connections, owner, target):
+        body = dict(method="password", operationId=str(uuid4()), password=PASSWORD)
+        response = await client.post(f"/api/v2/targets/{target}/connect", json=body)
+        self.assertEqual(response.status_code, 202, response.text)
+        await self.until(lambda: connections.active[target].online)
+        entry = connections.reader(owner, target)
+        self.tasks.append(entry.task)
+        return entry
+
+    async def test_sftp_browse_and_create_once_in_unused_empty_directory(self):
+        project = self.file_root / "projects"
+        empty = project / "空 项目"
+        empty.mkdir(parents=True)
+        for name in (".git", ".ssh", ".codex", ".codex-rc"):
+            (project / name).mkdir()
+        (project / "file.txt").write_text("fixture")
+        (project / "linked").symlink_to(empty.name, target_is_directory=True)
+        client, connections, owner, _, target = await self.central_environment()
+        base = f"/api/v2/targets/{target}"
+        entry = await self.connect_sftp_target(client, connections, owner, target)
+        epoch = entry.manager.epoch
+
+        async def browse(**fields):
+            response = await client.post(base + "/directory-tree", json={"connectionEpoch": epoch, **fields})
+            self.assertEqual(response.status_code, 200, response.text)
+            page = response.json()
+            self.assertEqual((page["targetId"], page["epoch"]), (target, epoch))
+            self.assertIsNone(page["nextCursor"])
+            return page
+
+        root = await browse()
+        self.assertEqual(root["cwd"], "/")
+        self.assertIsNone(root["selectionToken"])
+        self.assertEqual([item["name"] for item in root["items"]], ["projects"])
+        parent = await browse(directory=root["items"][0]["token"])
+        self.assertEqual([item["name"] for item in parent["items"]], [empty.name])
+        leaf = await browse(directory=parent["items"][0]["token"])
+        cwd = "/projects/" + empty.name
+        self.assertEqual(leaf["cwd"], cwd)
+        self.assertTrue(leaf["selectionToken"])
+        self.assertEqual(leaf["items"], [])
+        crumbs = leaf["breadcrumbs"]
+        self.assertEqual([item["name"] for item in crumbs], ["/", "projects", empty.name])
+        self.assertEqual((await browse(directory=crumbs[1]["token"]))["cwd"], "/projects")
+        self.assertNotIn(cwd, (await client.get(base + "/directories")).json()["paths"])
+        self.assertFalse(self.started_threads)
+        self.assertNotIn("thread/resume", self.requests)
+
+        body = {"connectionEpoch": epoch, "operationId": str(uuid4()), "cwd": cwd}
+        self.assertEqual((await client.post(base + "/threads", json=body)).json()["state"], "rejected")
+        self.assertFalse(self.directory_checks)
+        body.update(operationId=str(uuid4()), directoryToken=leaf["selectionToken"])
+        created = (await client.post(base + "/threads", json=body)).json()
+        self.assertEqual(created["state"], "confirmed", created)
+        self.assertIn(created["threadId"], entry.manager.created_here)
+        self.assertEqual((await client.post(base + "/threads", json=body)).json(), created)
+        self.assertEqual(self.directory_checks, [cwd])
+        self.assertEqual(self.started_threads, [{"cwd": cwd}])
+        self.assertNotIn("turn/start", self.requests)
+        self.assertEqual(self.authentications, [("fixture", "password")])
+        self.assertFalse(self.proxy_commands)
+        self.assertEqual(list(empty.iterdir()), [])
+
+    async def test_sftp_directory_tokens_recheck_scope_and_reject_replaced_directory(self):
+        project = self.file_root / "project"
+        project.mkdir()
+        client, connections, owner, _, target = await self.central_environment()
+        base = f"/api/v2/targets/{target}"
+        tree = base + "/directory-tree"
+        entry = await self.connect_sftp_target(client, connections, owner, target)
+        epoch = entry.manager.epoch
+        root = (await client.post(tree, json={"connectionEpoch": epoch})).json()
+        directory = root["items"][0]["token"]
+        request = {"connectionEpoch": epoch, "directory": directory}
+        wrong_device = await client.post(tree, json=request, headers={"X-RC-Device": "another-device"})
+        self.assertEqual(wrong_device.status_code, 401)
+        raw_path = await client.post(tree, json={**request, "directory": "/project"})
+        self.assertEqual(raw_path.status_code, 409)
+        selected = (await client.post(tree, json=request)).json()
+
+        async def reject_create(cwd, token):
+            body = {
+                "connectionEpoch": epoch,
+                "operationId": str(uuid4()),
+                "cwd": cwd,
+                "directoryToken": token,
+            }
+            response = await client.post(base + "/threads", json=body)
+            self.assertEqual(response.json()["state"], "rejected", response.text)
+
+        token = selected["selectionToken"]
+        await reject_create("/project", directory)
+        await reject_create("/other", token)
+        project.rename(self.file_root / "other")
+        project.symlink_to("other", target_is_directory=True)
+        self.assertEqual((await client.post(tree, json=request)).status_code, 409)
+        await reject_create("/project", token)
+        project.unlink()
+        (self.file_root / "other").rename(project)
+        self.assertEqual((await client.post(base + "/disconnect")).status_code, 200)
+        entry = await self.connect_sftp_target(client, connections, owner, target)
+        epoch = entry.manager.epoch
+        self.assertNotEqual(request["connectionEpoch"], epoch)
+        self.assertEqual((await client.post(tree, json=request)).status_code, 409)
+        request["connectionEpoch"] = epoch
+        self.assertEqual((await client.post(tree, json=request)).status_code, 409)
+        await reject_create("/project", token)
+        self.assertFalse(self.started_threads)
+        self.assertNotIn("turn/start", self.requests)
+
     async def test_project_file_upload_streams_through_the_verified_ssh_connection(self):
         self.project_cwd = "/project"
         project = self.file_root / "project"
@@ -283,11 +403,7 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         (self.file_root / "outside" / "protected.bin").write_bytes(b"protected")
         client, connections, owner, _, target = await self.central_environment()
         target_path = f"/api/v2/targets/{target}"
-        connect = dict(method="password", operationId=str(uuid4()), password=PASSWORD)
-        self.assertEqual((await client.post(target_path + "/connect", json=connect)).status_code, 202)
-        await self.until(lambda: connections.active[target].online)
-        entry = connections.reader(owner, target)
-        self.tasks.append(entry.task)
+        entry = await self.connect_sftp_target(client, connections, owner, target)
         await entry.manager.scan()
         path = target_path + f"/threads/{T}/project-files"
         epoch = {"connectionEpoch": entry.manager.epoch}

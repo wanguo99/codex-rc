@@ -31,6 +31,7 @@ import {
 import type { HistoryPage, Answer } from '../domain/session'
 import {
   lifecycleSubject,
+  type DirectoryTreeQuery,
   type BatchLifecycleAction,
   type LifecycleBatchItem,
   type LifecycleBatchResult,
@@ -311,6 +312,25 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       complete: !result.nextCursor,
     }
   }
+  async browseDirectories(scope: EnvironmentScope, query: DirectoryTreeQuery, signal: AbortSignal) {
+    const { directory, cursor } = query
+    const result = await request<Schema<'DirectoryTreePage'>>(
+      '/api/v2' + targetPath(scope.target) + '/directory-tree',
+      { connectionEpoch: scope.epoch, directory, cursor } satisfies Schema<'DirectoryTreeBody'>,
+      'POST',
+      signal,
+    )
+    if (result.targetId !== scope.target || result.epoch !== scope.epoch) throw new Error('连接已变化。')
+    if (cursor && result.nextCursor === cursor) throw new Error('目录分页未推进。')
+    return {
+      ...scope,
+      cwd: result.cwd,
+      breadcrumbs: result.breadcrumbs,
+      items: result.items,
+      selectionToken: result.selectionToken,
+      nextCursor: result.nextCursor,
+    }
+  }
   async readLifecycleOperations(subject: LifecycleSubject, signal: AbortSignal) {
     const query = subject.threadId === null ? '' : '?' + new URLSearchParams({ threadId: subject.threadId })
     const result = await get<Schema<'OperationList'>>(
@@ -362,7 +382,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
     if (kind !== 'create' && kind !== 'delete') path += '/' + kind
     const fields =
       kind === 'create'
-        ? { cwd: command.directoryId }
+        ? { cwd: command.directoryId, directoryToken: command.directoryToken }
         : kind === 'rename'
           ? { name: command.name.trim(), archived: command.archived }
           : kind === 'delete'

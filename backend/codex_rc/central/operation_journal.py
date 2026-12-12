@@ -12,7 +12,7 @@ from typing import Literal
 from uuid import UUID
 
 from ..domain import Conflict
-from .catalog import ScopedCursor
+from .scoped_cursor import ScopedCursor
 
 
 class OperationRefused(Exception):

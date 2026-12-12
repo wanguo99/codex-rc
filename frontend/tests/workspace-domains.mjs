@@ -6,6 +6,7 @@ import test from 'node:test'
 import { withWorkspaceFixture } from './workspace/fixture.mjs'
 import { loginWorkspace } from './workspace/login.mjs'
 import { assertAccountConnection } from './workspace/connection-status.mjs'
+import { assertDirectoryCreation } from './workspace/directory-browser.mjs'
 import { openSessionMenu } from './session-inspection.mjs'
 import { assertLiveMarkdown } from './live-transcript.mjs'
 
@@ -1280,6 +1281,12 @@ for (const outcome of ['ready', 'edited', 'disconnected']) {
     })
   })
 }
+
+test('lifecycle: browsing Linux directories clears stale choices across targets and epochs', () =>
+  assertDirectoryCreation({ windows: false }))
+
+test('lifecycle: mobile creation in a new Windows directory without any recent directories', () =>
+  assertDirectoryCreation({ windows: true }))
 
 test('lifecycle: renaming keeps the draft through pointer interactions outside the dialog', async () => {
   await loggedIn(async ({ page, sessionRow, lifecycleWrites, created, row, state, versions, publish }) => {

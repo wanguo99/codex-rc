@@ -43,6 +43,7 @@ ${CODEX_HOME:-$HOME/.codex}/app-server-control/app-server-control.sock
 | 查询当前账户的统一元数据目录 | `thread/list`（`currentAccountOnly`、`recency_at`、`useStateDbOnly`） |
 | 获取会话信息与历史 | `thread/read`、`thread/turns/list`、`thread/items/list` |
 | 接入会话实时事件及恢复未加载会话 | `thread/resume` |
+| 核对工作目录、创建空白会话 | `fs/getMetadata`、`thread/start` |
 | 运行状态变更 | `thread/status/changed` |
 | 流式回复 | `item/agentMessage/delta` |
 | 命令与文件修改审批 | `item/commandExecution/requestApproval`、`item/fileChange/requestApproval` |
@@ -54,6 +55,13 @@ ${CODEX_HOME:-$HOME/.codex}/app-server-control/app-server-control.sock
 具体方法及字段以目标 Codex 版本的协议定义为准。当前已依据 0.173.0 生成的实验性协议 schema 实现；新会话尚无已持久化历史时会先显示元数据，随后自动重试实时订阅，不创建替代会话。后台实时缓存保留最近最多 24 个 turn（每轮最多 250 个展示项），用于事件和审批上下文；浏览器不直接下载整个缓存。聊天页面使用 `GET /api/v2/targets/{targetId}/threads/{threadId}/transcript`，由官方跨 turn 的 `thread/items/list` 降序游标读取文字消息，随后按时间正序显示；每页最多 30 条。实时输出来自 `item/agentMessage/delta` 原生通知，选中会话的 WSS 只传输新文本或有限重连快照，与已加载历史按原 turn/item ID 合并。待处理交互仍独立查询。目标版本原生项目列表没有按消息类型筛选参数，代理有界读取并过滤，工具日志/Diff 不随默认聊天投影发送到浏览器（待审批上下文除外）。首次点击“查看本轮执行记录”才调用 `GET /api/v2/targets/{targetId}/threads/{threadId}/turns/{turnId}/activity`；每次最多 30 项，可刷新或继续分页。重新打开时只显示最近一页，不重放已加载的旧页。极长或工具密集的历史经过有界扫描后可能返回少于 30 条文字，可继续向上分页。
 
 审批使用独立于聊天历史的完整上下文（单个请求 JSON 预算 256 KiB）。命令使用原始审批请求提供的完整文本；常规命令缺少工作目录时，仅在同一 Thread、Turn 和 Item 的原生执行项与原始命令完全一致时补齐目录，不用历史文本替代审批命令。网络审批按 Codex 0.173.0 的原生请求显示目标主机、协议与申请原因，不强制要求命令和工作目录；仅提供原生支持的本次允许或拒绝选项。文件修改审批保留每个文件的操作类型、路径、移动目标和完整 Diff；缓存缺失时按请求范围只读补查 `thread/items/read`，不加载整段历史。真正缺少上下文、超过完整展示预算或不支持的审批仍禁止批准。Central 所有授权目标共用这一处理流程，任何审批都必须由用户手动确认。
+
+### 新建会话的目录来源
+
+- `GET /api/v2/targets/{target_id}/directories` 保留当前账号的历史工作目录和已核验的本次新建目录。使用这一入口创建时，服务端仍会在当前账号的目录中核对路径。
+- `POST /api/v2/targets/{target_id}/directory-tree` 是只读操作。首次在请求体中提交 `connectionEpoch`，服务端复用当前目标的 SSH 连接打开 SFTP，读取主目录。进入子目录或跳至上级时提交返回节点的 `directory` 令牌。只读取一层，不执行 Shell 命令，不返回文件内容或文件名，也不从服务进程的本地文件系统取值。
+- 单次读取限 12 秒、8,192 个原始条目，路径限 64 层、4,096 字节。按目录名排序，每页最多 80 个子目录。续页提交同一目录和 `cursor`，服务端重读当前层并核对名称摘要，目录变化时拒绝拼接。导航、分页和目录选择使用不同签名用途，绑定 Web 身份、设备、工作区、SSH 目标、连接代次及路径。只允许访问指定会话的环境不开放目录浏览。
+- `POST /api/v2/targets/{target_id}/threads` 对浏览选择使用 `cwd` 和对应的 `directoryToken`，在发送前再次核验签名、SFTP 规范路径、目录类型及可列出权限。两种来源都要通过 Codex 的 `fs/getMetadata` 检查，并在 `thread/start` 发送边界重新核对授权。只提交工作目录，沿用操作 ID 去重，不启动任务。目录选择与 Codex 打开目录由不同协议完成，无法保证跨进程原子锁定。
 
 ## 技术选型
 

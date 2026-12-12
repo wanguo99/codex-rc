@@ -744,7 +744,9 @@ export async function withWorkspaceFixture(run, options = {}) {
         const target = path.split('/')[4]
         assert.equal(target, 'west')
         const body = req.postDataJSON()
-        const expectedDirectory = { cwd: windowsDirectory || '/fixture/west-page-two' }
+        const expectedDirectory = options.creationDirectory ?? {
+          cwd: windowsDirectory || '/fixture/west-page-two',
+        }
         assert.deepEqual(body, {
           ...expectedDirectory,
           connectionEpoch: epochOf(target),
@@ -752,6 +754,7 @@ export async function withWorkspaceFixture(run, options = {}) {
         })
         assert.ok(body.operationId)
         const thread = row('created-' + (created.length + 1), '空白会话 ' + (created.length + 1))
+        thread.cwd = body.cwd
         const record = {
           accepted: true,
           targetId: target,
@@ -1382,6 +1385,8 @@ export async function withWorkspaceFixture(run, options = {}) {
       }
     }
     async function showSessionList() {
+      // Viewport resize can resolve before the matchMedia handler switches the workspace.
+      if (page.viewportSize().width <= 760) await page.locator('.workspace.mobile-layout').waitFor()
       const back = page.getByTitle('返回会话列表', { exact: true })
       if (await back.isVisible()) await back.click()
       await page.getByRole('complementary', { name: '会话列表', exact: true }).waitFor()

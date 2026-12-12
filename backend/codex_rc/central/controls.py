@@ -93,6 +93,9 @@ class InteractionBody(OperationBody):
 
 class CreateBody(OperationBody):
     cwd: str = Field(min_length=1, max_length=4096)
+    directoryToken: str | None = Field(
+        default=None, min_length=1, max_length=128, exclude_if=lambda token: token is None
+    )
 
 
 class RenameBody(OperationBody):

@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict'
+import { withWorkspaceFixture } from './fixture.mjs'
+import { loginWorkspace } from './login.mjs'
+
+export async function assertDirectoryCreation({ windows }) {
+  const root = { name: windows ? 'D:\\' : '/', token: 'node-root' }
+  const roots = windows ? [{ name: '此电脑', token: 'node-drives' }, root] : [root]
+  const home = { name: 'fixture', token: 'node-home' }
+  const first = { name: '前页目录', token: 'node-other' }
+  const project = { name: '未使用的 Project ' + 'x'.repeat(48), token: 'node-project' }
+  const homePath = root.name + home.name
+  const cwd = homePath + (windows ? '\\' : '/') + project.name
+  const creationDirectory = { cwd, directoryToken: 'selection-project' }
+  function treePage(directory, cursor) {
+    if (directory === root.token)
+      return { cwd: root.name, breadcrumbs: roots, items: [home], selectionToken: null, nextCursor: null }
+    if (directory === project.token)
+      return {
+        cwd,
+        breadcrumbs: [...roots, home, project],
+        items: [],
+        selectionToken: creationDirectory.directoryToken,
+        nextCursor: null,
+      }
+    assert.ok(directory === null || directory === home.token)
+    return {
+      cwd: homePath,
+      breadcrumbs: [...roots, home],
+      items: [cursor ? project : first],
+      selectionToken: 'selection-home',
+      nextCursor: cursor ? null : 'next-page',
+    }
+  }
+  await withWorkspaceFixture(
+    async (context) => {
+      const { page, controls, versions, publish, lifecycleWrites, commandWrites } = context
+      if (windows) controls.windowsDirectory = root.name
+      await loginWorkspace(context)
+      // Simulate a new environment with no recent session directories.
+      if (windows)
+        await page.route('**/targets/west/directories', (route) =>
+          route.fulfill({
+            json: { targetId: 'west', epoch: versions.west.epoch, paths: [], nextCursor: null },
+          }),
+        )
+      const reads = []
+      let stale = false
+      await page.route('**/targets/west/directory-tree', (route) => {
+        const request = route.request()
+        assert.equal(request.method(), 'POST')
+        const body = request.postDataJSON()
+        assert.equal(body.connectionEpoch, versions.west.epoch)
+        const { directory = null, cursor = null } = body
+        reads.push([directory, cursor])
+        return route.fulfill({
+          json: {
+            targetId: 'west',
+            epoch: stale ? 'old-epoch' : versions.west.epoch,
+            ...treePage(directory, cursor),
+          },
+        })
+      })
+      await page.getByRole('button', { name: '新建会话', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: '新建会话', exact: true })
+      const target = dialog.getByLabel('新建会话连接')
+      const button = (name) => dialog.getByRole('button', { name, exact: true })
+      const choose = button('选择当前目录')
+      const create = button('创建空白会话')
+      const selected = dialog.getByLabel('已选工作目录')
+      const recent = dialog.getByRole('radio', { name: /west-project/ })
+      async function selectHome() {
+        await button('浏览目录').click()
+        await button(first.name).waitFor()
+        await choose.click()
+        await selected.waitFor()
+      }
+      async function openProject() {
+        await button('加载更多目录').click()
+        await button(project.name).waitFor()
+        assert.equal(await button(first.name).isVisible(), true)
+        await button(project.name).click()
+        await dialog.getByLabel('当前目录').filter({ hasText: project.name }).waitFor()
+      }
+      await target.selectOption('west')
+      if (windows) await dialog.getByText(/暂无常用目录/).waitFor()
+      else {
+        await recent.check()
+        assert.equal(await create.isEnabled(), true)
+      }
+      assert.equal(reads.length, 0)
+      await button('浏览目录').click()
+      await button(first.name).waitFor()
+      assert.equal(await dialog.getByLabel('当前目录').innerText(), homePath)
+      assert.equal(await create.isEnabled(), false)
+      if (!windows) {
+        await choose.click()
+        await selected.waitFor()
+        await button('返回上级目录').click()
+        await dialog.getByLabel('当前目录').filter({ hasText: /^\/$/ }).waitFor()
+        assert.equal(await choose.isEnabled(), false)
+        assert.equal(await create.isEnabled(), false)
+        await button('返回常用目录').click()
+        await recent.waitFor()
+        assert.equal(await create.isEnabled(), false)
+        await selectHome()
+        await target.selectOption('east')
+        await dialog.getByRole('radio', { name: /east-project/ }).waitFor()
+        assert.equal(await selected.count(), 0)
+        assert.equal(await create.isEnabled(), false)
+
+        await target.selectOption('west')
+        await selectHome()
+        versions.west = { ...versions.west, epoch: 'replacement-epoch' }
+        publish()
+        await selected.waitFor({ state: 'detached' })
+        await recent.waitFor()
+        assert.equal(await create.isEnabled(), false)
+        stale = true
+        await button('浏览目录').click()
+        await button('重试').waitFor()
+        assert.equal(await button(first.name).count(), 0)
+        stale = false
+        await button('重试').click()
+        await button(first.name).waitFor()
+      }
+      await openProject()
+      await button('返回上级目录').click()
+      await button(first.name).waitFor()
+      await openProject()
+      assert.deepEqual(reads.slice(-6), [
+        [null, null],
+        [null, 'next-page'],
+        [project.token, null],
+        [home.token, null],
+        [home.token, 'next-page'],
+        [project.token, null],
+      ])
+      await choose.click()
+      assert.equal(await selected.innerText(), cwd)
+      assert.equal(
+        await dialog.evaluate((element) =>
+          [element, element.querySelector('.dialog-body'), element.querySelector('footer')].every((item) => {
+            const bounds = item.getBoundingClientRect()
+            return (
+              bounds.left >= 0 &&
+              bounds.right <= innerWidth &&
+              bounds.bottom <= innerHeight + 1 &&
+              item.scrollWidth <= item.clientWidth + 1
+            )
+          }),
+        ),
+        true,
+      )
+      assert.equal(lifecycleWrites.length, 0)
+      await create.click()
+      await page.getByRole('heading', { name: '空白会话 1', exact: true }).waitFor()
+      assert.equal(lifecycleWrites.length, 1)
+      assert.equal(commandWrites.length, 0)
+    },
+    {
+      creationDirectory,
+      ...(windows ? { viewport: { width: 375, height: 667 }, hasTouch: true } : {}),
+    },
+  )
+}

@@ -93,7 +93,9 @@ export function useLifecycle(
             ? connectionText(result.message)
             : command.kind === 'delete'
               ? 'Codex 未删除该会话。请核对会话是否仍在运行、被其他进程占用或存在关联会话。'
-              : '后台未执行此操作，请刷新会话状态。',
+              : command.kind === 'create' && command.directoryToken
+                ? '未创建会话，请重新浏览并核对工作目录是否可用。'
+                : '后台未执行此操作，请刷新会话状态。',
         )
       if (result.state !== 'confirmed') throw new Error('操作结果待核对，请勿重复提交。')
       if (lifetime.signal.aborted || !current()) return null

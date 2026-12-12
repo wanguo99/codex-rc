@@ -79,6 +79,18 @@ SSH 认证失败、主机身份或原生账号变化、目录验证被拒、凭�
 
 本机与远程 SSH 连接在连接管理的同一列表中。已登记的旧直连方式可改用 SSH 添加。详见 [本机 SSH 接入](central-local-target.md)。
 
+<a id="workspace-picker"></a>
+
+### 选择新会话的工作目录
+
+1. 点击会话列表的「＋」，选择已连接的设备。「常用目录」可直接选取该设备上已有会话用过的目录。
+2. 要在新项目中工作，切换到「浏览目录」。从 SSH 账号的主目录开始，点击文件夹进入下一级。用「上级」、路径中的目录名或「主目录」返回。目录较多时点击「加载更多目录」。
+3. 打开目标目录后点击「选择当前目录」，核对底部路径，再点击「创建空白会话」。空目录也能选，创建后由你发送第一条消息。
+
+目录浏览使用设备的 SFTP 子系统，只列出文件夹。Linux 可以沿路径回到根目录，Windows 的「此电脑」显示主目录所在盘和 SFTP 列出的其他盘符。根目录和盘符根目录只能浏览。链接以及 `.ssh`、`.git`、`.codex`、`.codex-rc` 等受保护目录不会列出。当前 SSH 账号需有目录访问权限，设备上的 Codex 也必须能识别同一路径。
+
+切换设备或重连后请重新选择目录。目录内容在翻页期间发生变化时，点击当前目录名即可刷新。若设备未开启 SFTP，仍可使用「常用目录」。
+
 ### Windows 原生 Codex
 
 Windows 启用 OpenSSH Server，并使用实际运行 Codex 的本地账户。该账户的非交互 SSH 环境应能通过 CMD 执行 `codex`，支持 npm 的 `codex.cmd` 和独立安装的 `codex.exe`。Codex RC 安装和运行在 Linux，通过固定的 `cmd.exe /d /c codex app-server proxy` 连接 Windows 当前账户的默认控制 Socket。关闭 RC 连接时只关闭代理通道。[Codex 代理实现](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/cli/src/app_server_proxy.rs)
@@ -94,7 +106,7 @@ ssh -T windows-user@windows-host 'cmd.exe /d /c codex app-server daemon version'
 
 在 Central TOML 配置 `windows_ssh_known_hosts = "./windows-ssh-known-hosts"`，按 `known_hosts` 格式填写经独立核验的 Windows 主机 IP、SSH 端口和 Ed25519 公钥。加载配置后，在「连接管理 → 连接 → 添加连接」选择「Windows 原生」，填写 SSH 地址和 Windows 本地账户，用密码或 Ed25519 私钥连接。每台经公钥识别的 Windows 主机只登记一个默认后台，避免同一主机的地址或账户别名造成重复归属。启用独立 Socket 归属清单的部署会隐藏 Windows 入口，直到归属策略支持这种后端。浏览器无需填写 Socket 路径或命令。
 
-已经由共享后台加载的会话保留原 Thread ID。独立终端会话在当前账户的历史目录可查后，可以在网页中预览。Windows 新建会话只能选择已授权目录中可核验的本地盘符路径。已在 Windows 实机验证 npm 启动入口、共享后台接入、当前账户目录读取，以及后台登录和 SSH 重连后的会话与额度显示。写入和权限边界另有隔离测试记录。[Windows 验收交接](enterprise-refactor-work-plan.md#交接记录)
+已经由共享后台加载的会话保留原 Thread ID。独立终端会话在当前账户的历史目录可查后，可以在网页中预览。Windows 新建会话支持从常用目录或设备目录树选择可核验的本地盘符路径。已在 Windows 实机验证 npm 启动入口、共享后台接入、当前账户目录读取，以及后台登录和 SSH 重连后的会话与额度显示。写入和权限边界另有隔离测试记录。[Windows 验收交接](enterprise-refactor-work-plan.md#交接记录)
 
 如果 CLI 版本可读但默认控制 Socket 拒绝连接，可在 Windows 本机以运行 Codex 的账号打开普通 PowerShell，执行 `codex app-server daemon start`，再用 `codex app-server daemon version` 核验。启动命令会复用已有监听，独立后台中的运行中会话不会自动迁入。[Codex 后台命令](https://github.com/openai/codex/blob/rust-v0.168.0/codex-rs/app-server-daemon/README.md#lifecycle-semantics)
 

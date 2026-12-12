@@ -21,13 +21,10 @@ from ..http_contract import SessionRequired
 from ..lifecycle import Lifecycle
 from ..rpc import RpcError
 from ..workspaces import windows_workspace
+from .sftp_paths import BLOCKED_DIRECTORIES, RESERVED_NAME, same_directory
 
 MAX_PROJECT_FILE_BYTES = 1024 * 1024 * 1024
 PROJECT_FILE_PATTERN = re.compile(r"/api/v2/targets/[^/]+/threads/[^/]+/project-files")
-BLOCKED_DIRECTORIES = frozenset({".git", ".ssh", ".codex", ".codex-rc"})
-RESERVED_NAME = re.compile(
-    r"(?:CON(?:IN\$|OUT\$)?|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]) *(?:\.|$)", re.IGNORECASE
-)
 MISSING_FILE = (asyncssh.SFTPNoSuchFile, asyncssh.SFTPNoSuchPath)
 
 
@@ -74,15 +71,7 @@ def project_directory(cwd, windows: bool) -> str:
 
 
 async def check_directory(client, path, windows):
-    resolved = await client.realpath(path)
-    if windows:
-        resolved = resolved.replace("\\", "/")
-        if re.match(r"^[A-Za-z]:/", resolved):
-            resolved = "/" + resolved
-        same_path = resolved.casefold() == path.casefold()
-    else:
-        same_path = resolved == path
-    if not same_path or (await client.lstat(path)).type != asyncssh.FILEXFER_TYPE_DIRECTORY:
+    if not await same_directory(client, path, windows):
         raise Conflict("工程目录已变化或使用了链接，无法上传。")
 
 
