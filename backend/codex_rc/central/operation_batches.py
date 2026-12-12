@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hmac
 from time import time
-from uuid import uuid4
 
 from ..domain import StaleScope
 from .operation_journal import OperationRefused, OperationScope
@@ -59,91 +58,86 @@ class BatchLedger:
         self.journal.registry.require_active(db, owner)
         self.journal.registry.owned(db, owner, target)
 
-    def reserve(self, owner, target, body, scope):
+    def reserve(self, db, owner, target, body, scope, executor):
         batch = str(body.batchId)
         fingerprint = self.journal.fingerprint(owner, target, "", "batch", body)
-        with self.repo.db(write=True) as db:
-            self.authorize(db, owner, target)
-            row = db.execute(
-                "SELECT * FROM central_batches WHERE target_id=? AND batch_id=?", (target, batch)
-            ).fetchone()
-            if row is not None:
-                self._check_scope(row, owner, scope)
-                if not hmac.compare_digest(row["fingerprint"], fingerprint):
-                    raise OperationRefused("duplicate", "批次 ID 对应的内容或顺序已变化。")
-                return None
-            scope.require_identity()
-            if body.connectionEpoch != scope.epoch:
-                raise StaleScope("环境连接已变化。")
-            for ident in (batch, *(str(i.operationId) for i in body.items)):
-                self.journal.check_available_id(db, target, ident)
-                if db.execute(
-                    "SELECT 1 FROM central_operations WHERE target_id=? AND operation_id=?", (target, ident)
-                ).fetchone():
-                    raise OperationRefused("duplicate", "此标识已用于其他操作，请核对原记录。")
-            self.journal.ensure_capacity(db, target, len(body.items))
-            now = time()
-            executor = str(uuid4())
-            db.execute(
-                """INSERT INTO central_batches
-                   (target_id,batch_id,workspace_id,user_id,actor_device,account_scope,origin_epoch,
-                    executor_id,action,fingerprint,item_count,created_at)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+        self.authorize(db, owner, target)
+        row = db.execute(
+            "SELECT * FROM central_batches WHERE target_id=? AND batch_id=?", (target, batch)
+        ).fetchone()
+        if row is not None:
+            self._check_scope(row, owner, scope)
+            if not hmac.compare_digest(row["fingerprint"], fingerprint):
+                raise OperationRefused("duplicate", "批次 ID 对应的内容或顺序已变化。")
+            return None
+        scope.require_identity()
+        if body.connectionEpoch != scope.epoch:
+            raise StaleScope("环境连接已变化。")
+        for ident in (batch, *(str(i.operationId) for i in body.items)):
+            self.journal.check_available_id(db, target, ident)
+            if db.execute(
+                "SELECT 1 FROM central_operations WHERE target_id=? AND operation_id=?", (target, ident)
+            ).fetchone():
+                raise OperationRefused("duplicate", "此标识已用于其他操作，请核对原记录。")
+        self.journal.ensure_capacity(db, target, len(body.items))
+        now = time()
+        db.execute(
+            """INSERT INTO central_batches
+               (target_id,batch_id,workspace_id,user_id,actor_device,account_scope,origin_epoch,
+                executor_id,action,fingerprint,item_count,created_at)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                target,
+                batch,
+                owner.workspace_id,
+                owner.user_id,
+                owner.device_id,
+                scope.account,
+                scope.epoch,
+                executor,
+                body.action,
+                fingerprint,
+                len(body.items),
+                now,
+            ),
+        )
+        db.executemany(
+            """INSERT INTO central_batch_members
+               (target_id,batch_id,position,thread_id,operation_id,fingerprint,decision,updated_at)
+               VALUES(?,?,?,?,?,?,'pending',?)""",
+            [
                 (
                     target,
                     batch,
-                    owner.workspace_id,
-                    owner.user_id,
-                    owner.device_id,
-                    scope.account,
-                    scope.epoch,
-                    executor,
-                    body.action,
-                    fingerprint,
-                    len(body.items),
+                    position,
+                    item.threadId,
+                    str(item.operationId),
+                    self.journal.fingerprint(owner, target, item.threadId, body.action, body.operation(item)),
                     now,
-                ),
-            )
-            db.executemany(
-                """INSERT INTO central_batch_members
-                   (target_id,batch_id,position,thread_id,operation_id,fingerprint,decision,updated_at)
-                   VALUES(?,?,?,?,?,?,'pending',?)""",
-                [
-                    (
-                        target,
-                        batch,
-                        position,
-                        item.threadId,
-                        str(item.operationId),
-                        self.journal.fingerprint(
-                            owner, target, item.threadId, body.action, body.operation(item)
-                        ),
-                        now,
-                    )
-                    for position, item in enumerate(body.items)
-                ],
-            )
-            return BatchReservation(target, batch, executor, scope)
+                )
+                for position, item in enumerate(body.items)
+            ],
+        )
+        return BatchReservation(target, batch, executor, scope)
 
-    def close(self, reservation, rejected=None):
+    def close(self, db, reservation, rejected=None):
         # Only unadmitted members can be skipped. A crash after admission
         # leaves a real submitting/unknown operation, never a false skip.
-        with self.repo.db(write=True) as db:
-            db.execute(
-                """UPDATE central_batch_members
-                   SET decision=CASE WHEN operation_id=? THEN 'rejected' ELSE 'skipped' END, updated_at=?
-                   WHERE target_id=? AND batch_id=? AND decision='pending'
-                   AND EXISTS (SELECT 1 FROM central_batches WHERE target_id=? AND batch_id=? AND executor_id=?)""",
-                (
-                    rejected,
-                    time(),
-                    reservation.target,
-                    reservation.batch,
-                    reservation.target,
-                    reservation.batch,
-                    reservation.executor,
-                ),
-            )
+        db.execute(
+            """UPDATE central_batch_members
+               SET decision=CASE WHEN operation_id=? THEN 'rejected' ELSE 'skipped' END, updated_at=?
+               WHERE target_id=? AND batch_id=? AND decision='pending'
+               AND EXISTS (SELECT 1 FROM central_batches WHERE target_id=? AND batch_id=? AND executor_id=?)""",
+            (
+                rejected,
+                time(),
+                reservation.target,
+                reservation.batch,
+                reservation.target,
+                reservation.batch,
+                reservation.executor,
+            ),
+        )
 
     @staticmethod
     def _check_scope(row, owner, scope):

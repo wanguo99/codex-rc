@@ -139,6 +139,7 @@ def create_central_app(
                 push_task.cancel()
                 await asyncio.gather(push_task, return_exceptions=True)
             await connections.close()
+            await app.state.operation_journal.writer.close()
 
     app = FastAPI(
         lifespan=lifespan,
