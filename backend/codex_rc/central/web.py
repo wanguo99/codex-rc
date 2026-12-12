@@ -123,6 +123,8 @@ def create_central_app(
 
     @asynccontextmanager
     async def lifespan(app):
+        recovery = app.state.operation_journal.recovery
+        recovery_task = asyncio.create_task(recovery.maintain())
         push_task = asyncio.create_task(push.run()) if push.vapid else None
         metrics_task = (
             asyncio.create_task(observe_runtime(config.database, "central", app.state.operational_counts))
@@ -139,7 +141,12 @@ def create_central_app(
                 push_task.cancel()
                 await asyncio.gather(push_task, return_exceptions=True)
             await connections.close()
-            await app.state.operation_journal.writer.close()
+            recovery_task.cancel()
+            await asyncio.gather(recovery_task, return_exceptions=True)
+            try:
+                await recovery.reconcile()
+            finally:
+                await recovery.writer.close()
 
     app = FastAPI(
         lifespan=lifespan,

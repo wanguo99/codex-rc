@@ -8,6 +8,7 @@ import hmac
 import json
 import logging
 from functools import partial
+from weakref import WeakKeyDictionary
 
 from ..attachments import image_inputs
 from ..async_questions import AsyncQuestion
@@ -37,13 +38,16 @@ class OperationExecutor:
         self.connections = connections
         self.journal = journal
         self.key = key
+        self.principals = WeakKeyDictionary()
 
     async def scope(self, owner, target):
         connections = self.connections
         try:
             entry = connections.reader(owner, target)
         except Conflict:
+            await self.journal.recovery.reconcile(target)
             return OperationScope(None, None)
+        await self.journal.recovery.reconcile(target)
         epoch = entry.manager.epoch
         try:
             async with asyncio.timeout(5):
@@ -59,7 +63,15 @@ class OperationExecutor:
                 separators=(",", ":"),
             ).encode()
             stable = hmac.new(self.key, data, hashlib.sha256).hexdigest()
-        return OperationScope(stable, epoch)
+        current = OperationScope(stable, epoch)
+        if stable:
+            pinned = self.principals.get(entry.manager)
+            if pinned and pinned.epoch == epoch and pinned != current:
+                # Pin a mismatch as unavailable until the runtime establishes
+                # a new verified epoch, even if a previous identity returns.
+                current = OperationScope(None, epoch)
+            self.principals[entry.manager] = current
+        return current
 
     async def execute(self, owner, target, thread, action, body, request_key=None, *, batch=None, scope=None):
         with self.journal.execution() as executor:
@@ -77,6 +89,7 @@ class OperationExecutor:
             if (
                 current.manager.epoch != scope.epoch
                 or scope.epoch != body.connectionEpoch
+                or self.principals.get(current.manager) != scope
                 or (entry is not None and current is not entry)
             ):
                 raise StaleScope("运行环境连接已变化。")
@@ -116,6 +129,8 @@ class OperationExecutor:
                 asynchronous = isinstance(req, AsyncQuestion)
                 if connections.interaction_claims:
                     connections.interaction_claims.claim(target, thread, req, operation)
+                if not asynchronous:
+                    journal.recovery.dispatched(target, operation, executor, entry.manager, thread, req)
             sent = True
 
         state = "rejected"
@@ -179,6 +194,9 @@ class OperationExecutor:
             # A malformed or lost response after transmission has unknown outcome.
             state = "unknown" if sent else "rejected"
         finally:
+            evidence = journal.recovery.evidence.get((target, operation))
+            if evidence and evidence.executor == executor:
+                state = evidence.outcome
             await journal.writer.run(journal.finish, target, operation, executor, state, created_thread)
             if state == "rejected" and delete_block:
                 journal.remember_block(target, operation, delete_block)
