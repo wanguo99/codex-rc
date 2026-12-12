@@ -19,16 +19,25 @@ def build_context():
     for pattern in (
         "backend/codex_rc/**/*.py",
         "scripts/soak*.py",
-        "scripts/measure-browser.py",
-        "scripts/fixture_tls.py",
-        "frontend/dist/assets/*.js",
-        "frontend/tests/measure-browser.mjs",
+        "pyproject.toml",
+        "requirements.lock",
+        "frontend/package-lock.json",
+        "frontend/dist/**/*",
     ):
         for path in sorted(ROOT.glob(pattern)):
-            digest.update(str(path.relative_to(ROOT)).encode() + b"\0" + path.read_bytes())
+            if path.is_file():
+                digest.update(
+                    str(path.relative_to(ROOT)).encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest()
+                )
     git = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
+    status = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True)
+    bundle = ROOT / "frontend/dist"
     return {
         "commit": git.stdout.strip() or None,
+        "clean": not status.returncode and not status.stdout,
+        "bundlePresent": (bundle / "index.html").is_file()
+        and any(bundle.glob("assets/*.js"))
+        and any(bundle.glob("assets/*.css")),
         "sourceAndBundleSha256": digest.hexdigest(),
         "architecture": platform.machine(),
         "logicalCpusAvailable": len(os.sched_getaffinity(0)),
@@ -83,7 +92,7 @@ class Observations:
     def fault(self, kind):
         self.faults.append({"kind": kind, "offsetSeconds": round(time.monotonic() - self.started, 3)})
 
-    async def sample(self, db, central):
+    async def sample(self, db):
         while True:
             tick = time.monotonic()
             await asyncio.sleep(0.25)
@@ -94,12 +103,9 @@ class Observations:
                 before = time.perf_counter()
                 conn.execute("BEGIN IMMEDIATE")
                 self.record("sqliteWriterReservation", (time.perf_counter() - before) * 1000)
-                sql = (
+                self.unknown = conn.execute(
                     "SELECT count(*) FROM central_operations WHERE state='unknown' AND reviewed_at IS NULL"
-                    if central
-                    else "SELECT count(*) FROM operations WHERE state='unknown'"
-                )
-                self.unknown = conn.execute(sql).fetchone()[0]
+                ).fetchone()[0]
                 conn.rollback()
 
     def report(self, other=None):
@@ -114,7 +120,7 @@ class Observations:
             "unknownOperations": self.unknown,
             "faults": list(self.faults),
             "latency": {
-                k: distribution(v) | {"totalObserved": getattr(v, "total", len(v))}
+                k: distribution(v) | {"totalObserved": getattr(v, "total", len(v)), "windowSize": v.maxlen}
                 for k, v in samples.items()
             },
             "lastSamplesMs": {k: [round(x, 3) for x in list(v)[-32:]] for k, v in samples.items()},

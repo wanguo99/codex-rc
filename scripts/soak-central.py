@@ -6,15 +6,17 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import math
 import os
 import tempfile
 import time
 from collections import deque
 from pathlib import Path
-from statistics import quantiles
 from uuid import UUID, uuid4
 
 import httpx
+from soak_evidence import DeliveryLedger, PULSE_SECONDS, SCHEMA, baseline_ready, check_coverage, require_build
+from soak_metrics import Observations, Samples, build_context, stop_sampler
 from codex_rc import __version__
 from codex_rc.central.config import CentralConfig
 from codex_rc.central.web import COOKIE, create_central_app
@@ -22,37 +24,41 @@ from codex_rc.central.web import COOKIE, create_central_app
 ORIGIN = "https://localhost:6202"
 
 
-def rss_mib():
-    return round(
-        int(Path("/proc/self/statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE") / 1048576, 2
-    )
+def load_settings(args):
+    return {
+        "users": args.users,
+        "targets": args.users * 2,
+        "metadata": args.users * 2 * args.threads,
+        "browserClients": args.users * 2,
+        "intervalSeconds": args.interval,
+        "slowTargetMs": args.slow_target_ms,
+        "faultIntervalSeconds": args.fault_interval,
+        "restartEvery": args.restart_every,
+    }
 
 
-def p95(samples):
-    return round(
-        quantiles(samples, n=100, method="inclusive")[94]
-        if len(samples) > 1
-        else (samples[0] if samples else 0),
-        2,
-    )
+def atomic_report(path, payload):
+    # Create with private permissions before writing, even when the caller's umask is permissive.
+    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as output:
+        tmp = Path(output.name)
+        try:
+            json.dump(payload, output, indent=2, allow_nan=False)
+            output.write("\n")
+            output.close()
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
 
 
-async def run(args):
+async def run(args, obs, baseline_id):
     from soak_fixture import central_targets
-    from soak_metrics import Observations, Samples, stop_sampler
 
-    obs = Observations()
-    started = time.monotonic()
-    cpu = time.process_time()
+    run_id = str(uuid4())
     metrics = {name: Samples(maxlen=10000) for name in ("catalog", "transcript", "events")}
     errors = deque(maxlen=20)
-    peak_rss = rss_mib()
     counts = {
         name: 0
         for name in (
-            "catalog",
-            "transcript",
-            "events",
             "isolation",
             "faults",
             "revocations",
@@ -67,32 +73,42 @@ async def run(args):
         stop.set()
 
     def report(final=False):
-        nonlocal peak_rss
-        peak_rss = max(peak_rss, rss_mib())
+        elapsed = time.monotonic() - started
+        observations = obs.report(metrics)
+        latency = observations["latency"]
         payload = {
+            "schemaVersion": SCHEMA,
+            "runId": run_id,
+            "baselineRunId": baseline_id,
+            "startedAt": started_at,
+            "finishedAt": time.time() if final else None,
             "version": __version__,
-            "elapsedSeconds": round(time.monotonic() - started, 2),
+            "elapsedSeconds": round(elapsed, 3),
             "durationSeconds": args.seconds,
-            "complete": final and not errors and time.monotonic() - started >= args.seconds,
-            "users": args.users,
-            "targets": args.users * 2,
-            "metadata": args.users * 2 * args.threads,
-            "browserClients": args.users * 2,
-            "rssMiB": rss_mib(),
-            "peakRssMiB": peak_rss,
-            "cpuSeconds": round(time.process_time() - cpu, 2),
-            "counts": counts,
-            "p95Ms": {k: p95(v) for k, v in metrics.items()},
-            "errors": list(errors),
+            "complete": False,
+            **load_settings(args),
+            "rssMiB": obs.rss(),
+            "peakRssMiB": obs.peak_rss,
+            "cpuSeconds": observations["cpuSeconds"],
+            "counts": counts | {name: latency[name]["totalObserved"] for name in metrics},
+            "p95Ms": {name: latency[name]["p95"] for name in metrics},
+            "delivery": ledger.summary(),
+            "clients": ledger.clients,
             "observer": "ASGI",
-            "intervalSeconds": args.interval,
-            "slowTargetMs": args.slow_target_ms,
-            "observations": obs.report(metrics),
+            "observations": observations,
         }
-        tmp = args.result.with_suffix(".tmp")
-        tmp.write_text(json.dumps(payload, indent=2) + "\n")
-        tmp.chmod(0o600)
-        tmp.replace(args.result)
+        if final and not errors:
+            try:
+                if elapsed < args.seconds:
+                    raise ValueError("Stopped early")
+                if args.seconds >= 86400 and observations["build"] != build_context():
+                    raise ValueError("Build changed during the measurement")
+                check_coverage(payload)
+                payload["complete"] = True
+            except ValueError as exc:
+                fail(str(exc))
+        payload["errors"] = list(errors)
+        atomic_report(args.result, payload)
 
     with tempfile.TemporaryDirectory(prefix="codex-rc-central-soak-") as directory:
         root = Path(directory)
@@ -113,84 +129,118 @@ async def run(args):
             app, ORIGIN, args.users, args.threads, args.seconds, args.slow_target_ms, obs.response, dispatch
         )
 
-        started = time.monotonic()
-        cpu = time.process_time()
-        obs.started, obs.cpu = started, cpu
+        if args.seconds >= 86400 and obs.build != build_context():
+            raise ValueError("Candidate changed before startup")
+        started = obs.started = time.monotonic()
+        started_at = time.time()
+        obs.cpu = time.process_time()
         obs.http = obs.limited = 0
         obs.initial_rss = obs.peak_rss = obs.rss()
-        sampler = asyncio.create_task(obs.sample(repo.db, True))
-        revision_times = {}
+        sampler = asyncio.create_task(obs.sample(repo.db))
+        ledger = DeliveryLedger([ids for devices, ids in owners for _ in devices], metrics["events"])
+        fault_versions = dict.fromkeys(target_names, 0)
+        interrupted = set()
 
-        async def browser_http(client, ids, offset):
+        async def measured_read(index, name, targets, url, parse):
+            stats = ledger.clients[index][name]
+            stats["attempts"] += 1
+            versions = {t: fault_versions[t] for t in targets}
+            affected = interrupted.intersection(targets)
+            begin = time.monotonic()
+            try:
+                response = await clients[index].get(url)
+                affected.update(t for t in targets if fault_versions[t] != versions[t])
+                if response.status_code != 200:
+                    if response.status_code in (409, 503) and affected:
+                        stats["plannedFaults"] += 1
+                        return None
+                    raise ValueError(f"{name} status {response.status_code}")
+                value, empty = parse(response.json())
+                if empty:
+                    stats["empty"] += 1
+                    if not empty <= affected:
+                        raise ValueError(f"Unexpected empty {name}")
+                    stats["plannedFaults"] += 1
+                    return None
+                stats["valid"] += 1
+                metrics[name].append((time.monotonic() - begin) * 1000)
+                return value
+            except Exception:
+                stats["errors"] += 1
+                raise
+
+        async def browser_http(index, client, ids, offset):
+            def catalog(data):
+                groups = data["items"]
+                missing = set(ids)
+                empty = set()
+                for group in groups:
+                    target = group["targetId"]
+                    if target not in missing or group["label"] != target_names[target]:
+                        raise ValueError("Unexpected catalog scope")
+                    missing.remove(target)
+                    page = group["page"]
+                    if not page or not page["threads"]:
+                        empty.add(target)
+                    elif page["targetId"] != target or not all(
+                        row["title"].startswith(group["label"]) for row in page["threads"]
+                    ):
+                        raise ValueError("Wrong catalog ownership")
+                return groups, empty | missing
+
+            def transcript(data):
+                if data["targetId"] != target or data["threadId"] != row["id"]:
+                    raise ValueError("Unexpected transcript scope")
+                texts = [item["text"] for turn in data["turns"] for item in turn["items"]]
+                if texts and texts != [target_names[target]]:
+                    raise ValueError("Wrong transcript ownership")
+                return True, set() if texts else {target}
+
             iteration = 0
             try:
                 while not stop.is_set():
-                    begin = time.monotonic()
-                    response = await client.get("/api/v2/threads")
-                    if response.status_code != 200:
-                        raise ValueError("catalog status " + str(response.status_code))
-                    groups = response.json()["items"]
-                    assert all(
-                        g["targetId"] in ids and g["label"] == target_names[g["targetId"]] for g in groups
-                    )
-                    for group in groups:
-                        if group["page"]:
-                            assert group["page"]["targetId"] == group["targetId"]
-                            assert all(
-                                row["title"].startswith(group["label"]) for row in group["page"]["threads"]
-                            )
-                    metrics["catalog"].append((time.monotonic() - begin) * 1000)
-                    counts["catalog"] += 1
+                    await ready.wait()
+                    if stop.is_set():
+                        break
+                    groups = await measured_read(index, "catalog", ids, "/api/v2/threads", catalog)
                     if groups:
                         group = groups[(iteration + offset) % len(groups)]
-                        if group["page"] and group["page"]["threads"]:
-                            target = group["targetId"]
-                            row = group["page"]["threads"][
-                                (iteration + offset) % len(group["page"]["threads"])
-                            ]
-                            begin = time.monotonic()
-                            response = await client.get(
-                                f"/api/v2/targets/{target}/threads/{row['id']}/transcript"
-                            )
-                            if response.status_code == 200:
-                                data = response.json()
-                                assert data["targetId"] == target and data["threadId"] == row["id"]
-                                texts = [item["text"] for turn in data["turns"] for item in turn["items"]]
-                                assert texts == [target_names[target]], texts
-                                metrics["transcript"].append((time.monotonic() - begin) * 1000)
-                                counts["transcript"] += 1
-                            elif response.status_code not in (409, 503):
-                                raise ValueError("transcript status " + str(response.status_code))
+                        target = group["targetId"]
+                        threads = group["page"]["threads"]
+                        row = threads[(iteration + offset) % len(threads)]
+                        await measured_read(
+                            index,
+                            "transcript",
+                            [target],
+                            f"/api/v2/targets/{target}/threads/{row['id']}/transcript",
+                            transcript,
+                        )
                     if iteration % 15 == 0 and args.users > 1:
                         foreign = next(t for t in target_names if t not in ids)
                         denied = await client.get(f"/api/v2/targets/{foreign}/threads")
                         assert denied.status_code in (403, 404), denied.status_code
                         counts["isolation"] += 1
                     iteration += 1
-                    await asyncio.sleep(args.interval)
+                    await pause(args.interval)
             except Exception as exc:
                 fail(f"HTTP fixture: {type(exc).__name__}: {str(exc)[:160]}")
 
-        async def browser_events(token, identity, ids):
+        async def browser_events(index, token, identity):
             while not stop.is_set():
                 await ready.wait()
                 if not stop.is_set():
-                    await event_connection(token, identity, ids, restarting)
+                    await event_connection(index, token, identity, restarting)
 
-        async def event_connection(token, identity, ids, generation):
+        async def event_connection(index, token, identity, generation):
             incoming = asyncio.Queue()
             await incoming.put({"type": "websocket.connect"})
 
             async def send(message):
                 if message["type"] == "websocket.send":
                     data = json.loads(message["text"])
-                    assert set(data["targets"]) <= set(ids)
-                    counts["events"] += 1
-                    now = time.monotonic()
-                    for target, value in data["targets"].items():
-                        begin = revision_times.get((target, value["epoch"], value["revision"]))
-                        if begin is not None:
-                            metrics["events"].append((now - begin) * 1000)
+                    if data["type"] != "targets.changed" or data["schemaVersion"] != 2:
+                        raise ValueError("Wrong event envelope")
+                    ledger.observe(index, data["targets"], time.monotonic())
                 elif message["type"] == "websocket.close" and not (stop.is_set() or generation.is_set()):
                     raise RuntimeError("unexpected websocket close")
 
@@ -225,6 +275,7 @@ async def run(args):
             except Exception as exc:
                 fail(f"WebSocket fixture: {type(exc).__name__}: {str(exc)[:160]}")
             finally:
+                ledger.disconnect(index)
                 done.cancel()
                 reset.cancel()
                 await asyncio.gather(done, reset, return_exceptions=True)
@@ -274,26 +325,63 @@ async def run(args):
             finally:
                 repo.revoke(owner.user_id, device)
 
+        async def pause(seconds):
+            try:
+                async with asyncio.timeout(seconds):
+                    await stop.wait()
+            except TimeoutError:
+                pass
+
+        async def pulse(burst):
+            async with asyncio.timeout(12):
+                while True:
+                    epochs = {t: e.manager.epoch for t, e in runtime.active.items() if e.online}
+                    if len(epochs) == len(target_names) and ledger.ready(epochs):
+                        break
+                    await asyncio.sleep(0.02)
+            for target, epoch in epochs.items():
+                wire = wires[target_names[target]]
+                for remaining in reversed(range(3 if burst else 1)):
+                    # No await between observing the device set, enqueueing, and registering its position.
+                    when = time.monotonic()
+                    revision = wire.notify_usage()
+                    ledger.expect(target, epoch, revision, when, burst=remaining > 0)
+            try:
+                async with asyncio.timeout(8):
+                    while ledger.pending:
+                        await asyncio.sleep(0.02)
+            except TimeoutError as exc:
+                ledger.timeout()
+                raise RuntimeError("Authorized devices missed a WebSocket event") from exc
+
         async def faults():
             nonlocal app, repo, auth, runtime, restarting
-            n = 0
+            n = round_number = 0
+            next_pulse = started
+            next_fault = started + args.fault_interval
             while not stop.is_set():
-                await asyncio.sleep(args.fault_interval)
-                if stop.is_set():
+                now = time.monotonic()
+                # Schedule only inside the measurement interval. A fault due
+                # exactly at shutdown would have no receiving devices left.
+                if now >= started + args.seconds:
+                    await stop.wait()
                     break
-                for entry in tuple(runtime.active.values()):
-                    # Coalesced revision changes drive one owner-specific WS snapshot.
-                    entry.manager.last_seq += 1
-                    revision_times[(entry.target, entry.manager.epoch, entry.manager.last_seq)] = (
-                        time.monotonic()
-                    )
-                for key, timestamp in list(revision_times.items()):
-                    if timestamp < time.monotonic() - 300:
-                        del revision_times[key]
+                if next_pulse <= now:
+                    await pulse(round_number % 4 == 2)
+                    round_number += 1
+                    next_pulse = time.monotonic() + PULSE_SECONDS
+                    continue
+                if now < next_fault:
+                    await pause(min(next_pulse, next_fault) - now)
+                    continue
                 devices, ids = owners[n % len(owners)]
-                target = ids[n % len(ids)]
-                obs.fault("runtimeRestart" if n and n % args.restart_every == 0 else "targetDisconnect")
-                if n and n % args.restart_every == 0:
+                target = ids[(n // len(owners)) % len(ids)]
+                restart = n and n % args.restart_every == 0
+                interrupted.update(target_names if restart else [target])
+                for item in interrupted:
+                    fault_versions[item] += 1
+                obs.fault("runtimeRestart" if restart else "targetDisconnect")
+                if restart:
                     epochs = {t: e.manager.epoch for t, e in runtime.active.items()}
                     # Shutdown is terminal. Recreate the ASGI application over the
                     # same isolated database and signing key, not a closed runtime.
@@ -317,10 +405,15 @@ async def run(args):
                     epoch = old.manager.epoch
                     await wires[target_names[target]].close()
                     async with asyncio.timeout(10):
-                        while target in runtime.active:
+                        while target in runtime.active or any(
+                            target in snapshot for snapshot in ledger.snapshots if snapshot
+                        ):
                             await asyncio.sleep(0.03)
                     await reconnect(devices, target, epoch)
                     counts["faults"] += 1
+                else:
+                    raise RuntimeError("Target was offline outside planned fault")
+                interrupted.clear()
                 # Revocation probe uses a disposable independent fixture device.
                 token = str(uuid4())
                 owner = devices[0][2]
@@ -337,90 +430,65 @@ async def run(args):
                     assert (await probe.get("/api/v2/diagnostics")).status_code == 401
                     counts["revocations"] += 1
                 n += 1
+                next_fault = started + (n + 1) * args.fault_interval
+                next_pulse = time.monotonic()
 
         tasks = []
         for devices, ids in owners:
             for offset, (client, token, identity) in enumerate(devices):
+                index = len(tasks) // 2
                 tasks.extend(
                     [
-                        asyncio.create_task(browser_http(client, ids, offset)),
-                        asyncio.create_task(browser_events(token, identity, ids)),
+                        asyncio.create_task(browser_http(index, client, ids, offset)),
+                        asyncio.create_task(browser_events(index, token, identity)),
                     ]
                 )
         fault_task = asyncio.create_task(faults())
+        monitored = [sampler, fault_task, *tasks]
         try:
             while not stop.is_set() and time.monotonic() - started < args.seconds:
-                if sampler.done():
-                    sampler.result()
-                if fault_task.done():
-                    fault_task.result()
-                    break
                 report()
-                await asyncio.sleep(min(5, args.seconds))
-        except Exception as exc:
-            fail(f"load fixture: {type(exc).__name__}: {str(exc)[:160]}")
+                done, _ = await asyncio.wait(
+                    monitored,
+                    timeout=max(0, min(5, started + args.seconds - time.monotonic())),
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if done:
+                    break
+        except asyncio.CancelledError:
+            fail("Run interrupted")
+            raise
         finally:
             stop.set()
-            fault_task.cancel()
-            await asyncio.gather(fault_task, return_exceptions=True)
-            await stop_sampler(sampler)
-            await asyncio.gather(*tasks)
+            # Drain any started injection or restart, never discard its missing deliveries.
+            try:
+                async with asyncio.timeout(45):
+                    await asyncio.gather(fault_task, *tasks, return_exceptions=True)
+            except TimeoutError:
+                fail("Shutdown timed out")
+            await asyncio.gather(stop_sampler(sampler), return_exceptions=True)
+            for task in monitored:
+                if not task.cancelled() and (error := task.exception()) is not None:
+                    fail(f"Load task failed: {type(error).__name__}: {str(error)[:120]}")
             await runtime.close()
             for client in clients:
                 await client.aclose()
+            if runtime.active or app.state.central_user_watchers:
+                fail("Runtime or device subscriptions leaked")
             report(final=True)
     return 1 if errors else 0
 
 
-def baseline_ready(result):
-    """Only a full successful baseline admits the 72-hour candidate."""
-    if result.get("errors"):
-        raise ValueError("Baseline reported errors; candidate will not start.")
-    if not result.get("complete"):
-        return False
-    if (
-        result.get("durationSeconds", 0) < 86400
-        or result.get("elapsedSeconds", 0) < 86400
-        or result.get("users") != 5
-        or result.get("targets") != 10
-        or result.get("metadata", 0) < 1000
-        or result.get("browserClients") != 10
-        or any(
-            result.get("counts", {}).get(k, 0) <= 0
-            for k in (
-                "catalog",
-                "transcript",
-                "events",
-                "isolation",
-                "faults",
-                "revocations",
-                "staleWrites",
-                "runtimeRestarts",
-            )
-        )
-    ):
-        raise ValueError("Baseline does not meet the planned capacity and duration gates.")
-    return True
-
-
-async def wait_for_baseline(path):
-    deadline = time.monotonic() + 180
-    while True:
-        if path.is_file():
-            data = json.loads(path.read_text())
-            if baseline_ready(data):
-                return
-            if time.time() - path.stat().st_mtime > 180:
-                raise RuntimeError("Baseline stopped updating before completion; candidate will not start.")
-        elif time.monotonic() >= deadline:
-            raise RuntimeError("Baseline result unavailable; candidate will not start.")
-        await asyncio.sleep(30)
-
-
 async def execute(args):
+    obs = Observations()
+    baseline_id = None
+    if args.seconds >= 86400:
+        require_build(obs.build)
     if args.after_baseline:
-        await wait_for_baseline(args.after_baseline)
-    return await run(args)
+        data = json.loads(args.after_baseline.read_text())
+        baseline_ready(data, build=obs.build, settings=load_settings(args))
+        baseline_id = data["runId"]
+    return await run(args, obs, baseline_id)
 
 
 def main():
@@ -436,7 +504,7 @@ def main():
     parser.add_argument("--restart-every", type=int, default=12)
     parser.add_argument("--result", type=Path, required=True)
     parser.add_argument(
-        "--after-baseline", type=Path, help="Wait for a successful full 24h baseline before running."
+        "--after-baseline", type=Path, help="Require a completed matching 24h baseline before running."
     )
     args = parser.parse_args()
     if (
@@ -444,11 +512,23 @@ def main():
         or not 1 <= args.users <= 5
         or not 1 <= args.threads <= 500
         or args.seconds < 10
+        or not math.isfinite(args.interval)
+        or not math.isfinite(args.fault_interval)
         or args.interval < 0.5
         or args.fault_interval < 30
         or args.restart_every < 1
     ):
         parser.error("Invalid isolated test dimensions.")
+    if args.seconds >= 259200 and not args.after_baseline:
+        parser.error("A 72h candidate requires --after-baseline.")
+    if args.seconds >= 86400 and (
+        args.users != 5
+        or args.threads < 100
+        or args.interval > 1.5
+        or args.fault_interval > 180
+        or args.restart_every > 12
+    ):
+        parser.error("Formal evidence requires full load, polling and fault coverage.")
     if args.after_baseline and (
         args.seconds < 259200
         or args.users != 5
@@ -456,7 +536,10 @@ def main():
         or args.after_baseline.resolve() == args.result.resolve()
     ):
         parser.error("Candidate after baseline requires 72h, full capacity, and a distinct result file.")
-    raise SystemExit(asyncio.run(execute(args)))
+    try:
+        raise SystemExit(asyncio.run(execute(args)))
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
 
 
 if __name__ == "__main__":

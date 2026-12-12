@@ -27,8 +27,8 @@ class BenchmarkMetricTests(unittest.IsolatedAsyncioTestCase):
                     yield conn
 
             with db() as conn:
-                conn.execute("CREATE TABLE operations(state TEXT)")
-                conn.execute("INSERT INTO operations VALUES ('unknown')")
+                conn.execute("CREATE TABLE central_operations(state TEXT,reviewed_at INTEGER)")
+                conn.execute("INSERT INTO central_operations VALUES ('unknown',NULL),('unknown',42)")
                 conn.commit()
 
             locked = Event()
@@ -51,7 +51,7 @@ class BenchmarkMetricTests(unittest.IsolatedAsyncioTestCase):
             thread.start()
             try:
                 self.assertTrue(await asyncio.to_thread(locked.wait, 3))
-                task = asyncio.create_task(obs.sample(observed_db, False))
+                task = asyncio.create_task(obs.sample(observed_db))
                 try:
                     async with asyncio.timeout(3):
                         while obs.unknown is None:
@@ -66,5 +66,13 @@ class BenchmarkMetricTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(report["latency"]["sqliteWriterReservation"]["p50"], 40)
         self.assertEqual(
             report["latency"]["fixture"],
-            {"sampleCount": 3, "totalObserved": 4, "unit": "ms", "p50": 3, "p95": 4, "p99": 4},
+            {
+                "sampleCount": 3,
+                "windowSize": 3,
+                "totalObserved": 4,
+                "unit": "ms",
+                "p50": 3,
+                "p95": 4,
+                "p99": 4,
+            },
         )

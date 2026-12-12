@@ -34,6 +34,7 @@ class SyntheticWire:
         self.index = {row["id"]: row for row in self.rows}
         self.queue = asyncio.Queue()
         self.closed = False
+        self.received = 0
 
     async def connect(self):
         return self
@@ -45,7 +46,22 @@ class SyntheticWire:
         msg = await self.queue.get()
         if msg is None:
             raise StopAsyncIteration
+        self.received += 1
         return msg
+
+    def notify_usage(self):
+        """Enqueue a native event, returning its ordered wire position including pending replies."""
+        if self.closed:
+            raise ConnectionError("Synthetic link is closed")
+        self.queue.put_nowait(
+            json.dumps(
+                {
+                    "method": "account/rateLimits/updated",
+                    "params": {"rateLimits": {"limitId": "synthetic", "primary": {"usedPercent": 12}}},
+                }
+            )
+        )
+        return self.received + self.queue.qsize()
 
     async def close(self):
         if not self.closed:
