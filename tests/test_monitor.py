@@ -147,6 +147,30 @@ class MonitorTests(unittest.TestCase):
         for forbidden in (str(self.root), "codex_connection_lost", "recovered", "private-fixture"):
             self.assertNotIn(forbidden, encoded)
 
+    def test_scan_alerts_clear_on_recovery_without_exposing_unlisted_fields(self):
+        cfg = SimpleNamespace(database=self.db, tls_cert=self.root / "certificate")
+        path = monitor.snapshot_path(self.db, "central")
+        counts = dict(
+            staleScans=0,
+            degradedScans=0,
+            scanRecoveries=2,
+            nativeAttachments=8,
+            pendingDuringAttach=3,
+            resolvedRequests=1,
+            transcriptResets=1,
+        )
+        with instance_locks(self.db), patch("codex_rc.cli.probe", return_value=True):
+            for bad in ("staleScans", "degradedScans"):
+                monitor.publish_snapshot(path, {**self.metrics, **counts, bad: 1})
+                self.assertIn("session_scan_degraded", monitor.report(cfg, "central")["alerts"])
+            monitor.publish_snapshot(path, {**self.metrics, **counts, "targetName": "private-fixture"})
+            report = monitor.report(cfg, "central")
+            self.assertNotIn("session_scan_degraded", report["alerts"])
+            self.assertLessEqual(counts.items(), report["runtime"].items())
+            self.assertNotIn("targetName", report["runtime"])
+            monitor.publish_snapshot(path, {**self.metrics, **counts, "staleScans": -1})
+            self.assertIn("runtime_observation_unavailable", monitor.report(cfg, "central")["alerts"])
+
     def test_invalid_snapshot_is_unavailable(self):
         path = monitor.snapshot_path(self.db, "central")
         path.write_text("[]")

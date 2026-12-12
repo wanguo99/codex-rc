@@ -166,6 +166,13 @@ def runtime_status(database, mode, owner):
         "degradedTargets",
         "stalledFeeds",
         "inFlightReads",
+        "staleScans",
+        "degradedScans",
+        "scanRecoveries",
+        "nativeAttachments",
+        "pendingDuringAttach",
+        "resolvedRequests",
+        "transcriptResets",
     )
     result = {name: raw[name] for name in fields if name in raw}
     if any(type(value) is not int or value < 0 for value in result.values()):
@@ -206,6 +213,8 @@ def report(config, mode, *, backup_dir=None, backup_hours=24, cert_days=30):
             alerts.append("target_degraded")
         if runtime.get("stalledFeeds") or runtime["stalledStreams"]:
             alerts.append("event_delivery_stalled")
+        if runtime.get("staleScans") or runtime.get("degradedScans"):
+            alerts.append("session_scan_degraded")
     data["failedTargets"] = check("target_failures", lambda: failed_targets(database))
     if data["failedTargets"]:
         alerts.append("target_connection_failed")
