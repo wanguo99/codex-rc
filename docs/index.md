@@ -35,6 +35,7 @@
 
 ## 开发与验收
 
+- [商用交付评估（暂存归档）](commercial-readiness-review.md)记录 2026-12-12 基线的复现结果、风险和建议验收顺序。
 - [开发约束](../AGENTS.md)、[CI 工作流](../.github/workflows/ci.yml)。
 - [开发计划](development-plan.md)、[扩展计划](extension-development-plan.md)、[中心服务化计划](centralized-server-development-plan.md)。
 - [Central-only 架构精简与重构开发计划](maintenance-refactor-plan.md)：Local/combined 和本机直连退役、SSH 统一接入、单一工作台、v2 API、测试及发布产物治理。
