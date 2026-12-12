@@ -4,8 +4,11 @@ from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 
+from codex_rc.central.config import CentralConfig
 from codex_rc.central.repository import CentralRepository, SCHEMA_VERSION
+from codex_rc.central.web import create_central_app
 from codex_rc.recovery import compare_history
 
 
@@ -73,3 +76,14 @@ class OperationStorageTests(TestCase):
             self.assertNotIn(
                 "executor_id", [r["name"] for r in db.execute("PRAGMA table_info(central_operations)")]
             )
+
+    def test_web_start_cannot_mutate_a_pre_base_schema(self):
+        root = self.path.parent
+        path = root / "pre-base.sqlite3"
+        with patch("codex_rc.central.repository.SCHEMA_VERSION", 17):
+            CentralRepository(path)
+        config = CentralConfig(path, b"d" * 32, frozenset({"https://localhost"}), root, root, root)
+        with self.assertRaisesRegex(ValueError, "explicit"):
+            create_central_app(config)
+        with CentralRepository.inspect(path) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 17)

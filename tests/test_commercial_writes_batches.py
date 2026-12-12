@@ -126,6 +126,37 @@ class BatchTests(WriteFixture):
         hidden = self.record_path(self.payload["items"][1])
         self.assertEqual((await self.a.get(hidden)).status_code, 404)
 
+    async def test_new_account_cannot_probe_batch_or_single_reserved_ids(self):
+        standalone = self.body(name="synthetic")
+        self.assertEqual((await self.a.post(self.thread + "/rename", json=standalone)).status_code, 200)
+        with patch("codex_rc.central.controls.monotonic", side_effect=[0, 46]):
+            self.assertEqual(self.states(await self.post()), ["skipped", "skipped"])
+        await self.a.post(self.base + "/disconnect")
+        connected = await self.a.post(
+            self.base + "/connect",
+            json={"method": "password", "password": "fixture", "operationId": str(uuid4())},
+        )
+        self.assertEqual(connected.status_code, 202)
+        async with asyncio.timeout(4):
+            while not self.runtime.active[self.target].online:
+                await asyncio.sleep(0.01)
+        epoch = self.runtime.active[self.target].manager.epoch
+        self.wire = self.wires["alpha"]
+        self.wire.account_id = "different-synthetic-account"
+        first = self.payload["items"][0]["operationId"]
+        for ident in (self.payload["batchId"], first, standalone["operationId"]):
+            single = await self.a.post(
+                self.thread + "/archive", json=self.body(operationId=ident, connectionEpoch=epoch)
+            )
+            another = await self.post(
+                batchId=str(uuid4()), connectionEpoch=epoch, items=[{"threadId": T, "operationId": ident}]
+            )
+            for result in (single, another):
+                self.assertEqual(result.status_code, 404, result.text)
+                self.assertNotIn(ident, result.text)
+                self.assertNotIn(T, result.text)
+        self.assertFalse(self.calls("thread/archive"))
+
     async def test_conflict_with_live_rename_preserves_rejection_and_skip(self):
         original = self.entry.rpc.call
         entered, done = asyncio.Event(), asyncio.Event()

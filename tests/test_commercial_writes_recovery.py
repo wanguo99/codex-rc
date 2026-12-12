@@ -90,6 +90,13 @@ class RecoveryTests(WriteFixture):
         another = await self.a.post(self.base + "/threads", json=self.body(cwd=self.wire.cwd))
         self.assertEqual(another.status_code, 503, another.text)
         self.assertFalse(self.calls("thread/start"))
+        other = self.ids[1]
+        second = await self.a.post(
+            f"/api/v2/targets/{other}/threads/{T}/resume",
+            json=self.body(connectionEpoch=self.runtime.active[other].manager.epoch),
+        )
+        self.assertEqual(second.status_code, 503, second.text)
+        self.assertFalse(any(method == "thread/resume" for method, _ in self.wires["beta"].calls))
         with self.repo.db(write=True) as db:
             db.execute("DROP TRIGGER fail_outcome")
         result = await self.a.post(self.base + "/threads", json=self.body(cwd=self.wire.cwd))

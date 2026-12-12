@@ -476,6 +476,7 @@ def install_control_routes(app, connections, require, key):
             return await run_batch(owner, target_id, entry, body, executor_id)
 
     async def run_batch(owner, target_id, entry, body, executor_id):
+        await journal.recovery.verify_storage()
         scope = await operation_scope(owner, target_id)
         try:
             reservation = await journal.writer.run(
@@ -515,7 +516,7 @@ def install_control_routes(app, connections, require, key):
                 if result["state"] not in {"confirmed", "rejected"}:
                     break
         finally:
-            await journal.writer.run(batches.close, reservation, rejected)
+            await journal.recovery.finalize(target_id, batches.close, reservation, rejected)
         if connections.reader(owner, target_id) is not entry or entry.manager.epoch != body.connectionEpoch:
             raise StaleScope("环境或账户已变化，请按原操作 ID 核对结果。")
         return batches.record(owner, target_id, reservation.batch, await operation_scope(owner, target_id))

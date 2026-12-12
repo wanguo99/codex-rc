@@ -33,6 +33,7 @@ class OperationRecovery:
         self.active = set()
         self.claims = {}
         self.evidence = {}
+        self.failed_targets = set()
         self.wake = asyncio.Event()
 
     def restart(self):
@@ -53,6 +54,23 @@ class OperationRecovery:
             )
         self.evidence.clear()
         self.claims.clear()
+        self.failed_targets.clear()
+
+    async def finalize(self, target, action, *args):
+        try:
+            await self.writer.run(action, *args)
+        except sqlite3.Error:
+            # The same audit store serves every target. No other dispatch is
+            # safe until the failed transition has been reconciled.
+            self.failed_targets.add(target)
+            raise
+
+    async def verify_storage(self):
+        if self.failed_targets:
+            # One bounded pass per admission, even when several targets failed.
+            await self.reconcile(next(iter(self.failed_targets)))
+            if self.failed_targets:
+                raise sqlite3.OperationalError("Operation recovery pending.")
 
     def dispatched(self, target, operation, executor, manager, thread, request):
         self.claims[(target, operation)] = (executor, manager.epoch, ref(manager), thread, ref(request))
@@ -155,14 +173,21 @@ class OperationRecovery:
     async def reconcile(self, target=None):
         candidates = self.candidates(target)
         if not candidates:
+            self.failed_targets.discard(target)
             return
-        await self.writer.run(self.settle, candidates)
+        try:
+            await self.writer.run(self.settle, candidates)
+        except sqlite3.Error:
+            self.failed_targets.update(row.target for row in candidates)
+            raise
         for row in candidates:
             ident = row.target, row.operation
             if self.evidence.get(ident) is row:
                 self.evidence.pop(ident)
         if len(candidates) == CHECK_LIMIT:
             self.wake.set()
+        elif target in self.failed_targets and not self.candidates(target):
+            self.failed_targets.discard(target)
 
     async def maintain(self):
         while True:

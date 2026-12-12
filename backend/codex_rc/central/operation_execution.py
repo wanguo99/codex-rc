@@ -99,6 +99,7 @@ class OperationExecutor:
             entry = current
 
         try:
+            await journal.recovery.verify_storage()
             scope = scope or await self.scope(owner, target)
             if batch and scope != batch.scope:
                 raise StaleScope("批次的连接或原生账号已变化。")
@@ -218,7 +219,9 @@ class OperationExecutor:
             evidence = journal.recovery.evidence.get((target, operation))
             if evidence and evidence.executor == executor:
                 state = evidence.outcome
-            await journal.writer.run(journal.finish, target, operation, executor, state, created_thread)
+            await journal.recovery.finalize(
+                target, journal.finish, target, operation, executor, state, created_thread
+            )
             if state == "rejected" and delete_block:
                 journal.remember_block(target, operation, delete_block)
         receipt = journal.record(owner, target, operation, await self.scope(owner, target))
