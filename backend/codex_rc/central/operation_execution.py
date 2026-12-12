@@ -72,6 +72,7 @@ class OperationExecutor:
                 # Pin a mismatch as unavailable until the runtime establishes
                 # a new verified epoch, even if a previous identity returns.
                 current = OperationScope(None, epoch)
+                entry.manager.invalidate_account(epoch)
             self.principals[entry.manager] = current
         return current
 
@@ -120,6 +121,14 @@ class OperationExecutor:
                 self.key, owner, target, scope, entry.manager, thread, request_key, body.contextVersion
             )
 
+        async def check_dispatch():
+            authorize()
+            # Directory, attachment and thread verification may each involve
+            # multiple awaits without an account/updated event from the daemon.
+            if await self.scope(owner, target, reconcile=False) != scope:
+                raise StaleScope("环境或账号已变化。")
+            authorize()
+
         def before_send():
             nonlocal sent, asynchronous
             if sent or asyncio.current_task().cancelling():
@@ -143,9 +152,19 @@ class OperationExecutor:
             if action == "interaction":
                 verify()
             async with asyncio.timeout(35):
-                created_thread = await self._dispatch(
-                    owner, target, entry, thread, action, body, operation, request_key, authorize, before_send
-                )
+                with entry.rpc.check_dispatch(check_dispatch):
+                    created_thread = await self._dispatch(
+                        owner,
+                        target,
+                        entry,
+                        thread,
+                        action,
+                        body,
+                        operation,
+                        request_key,
+                        authorize,
+                        before_send,
+                    )
                 authorize()
                 state = (
                     "awaiting_confirmation" if action == "interaction" and not asynchronous else "confirmed"

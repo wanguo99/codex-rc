@@ -4,7 +4,8 @@ import asyncio
 import json
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from contextlib import contextmanager
 from uuid import uuid4
 
 from . import __version__
@@ -74,6 +75,19 @@ class AppServer:
         self.closed = asyncio.Event()
         self.sequence = 0
         self.send_lock = asyncio.Lock()
+        self._dispatch_checks: dict[asyncio.Task, Callable[[], Awaitable[None]]] = {}
+
+    @contextmanager
+    def check_dispatch(self, check: Callable[[], Awaitable[None]]):
+        """Guard explicit sends by this task on this connection, including cancellation."""
+        task = asyncio.current_task()
+        if task is None or task in self._dispatch_checks:
+            raise RuntimeError("Invalid dispatch scope")
+        self._dispatch_checks[task] = check
+        try:
+            yield
+        finally:
+            del self._dispatch_checks[task]
 
     async def connect(self) -> None:
         self.ws = await self.transport.connect()
@@ -140,6 +154,12 @@ class AppServer:
     async def send(self, msg: dict, *, before_send: Callable[[], None] | None = None) -> None:
         if self.ws is None or self.closed.is_set():
             raise ConnectionResetError("App Server disconnected")
+        # The async preflight can issue an ordinary read over this connection.
+        # Keep it outside the send lock and keep the final synchronous claim inside.
+        if before_send:
+            check = self._dispatch_checks.get(asyncio.current_task())
+            if check:
+                await check()
         async with self.send_lock:
             if self.ws is None or self.closed.is_set():
                 raise ConnectionResetError("App Server disconnected")

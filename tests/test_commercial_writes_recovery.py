@@ -141,7 +141,10 @@ class RecoveryTests(WriteFixture):
         self.wire.account_id = "changed-synthetic-account"
         denied = await self.a.get(self.record_path(body))
         self.assertEqual(denied.status_code, 404)
-        self.assertEqual((await self.a.get(self.thread + "/interactions")).status_code, 404)
+        unavailable = await self.a.get(self.thread + "/interactions")
+        self.assertEqual(unavailable.status_code, 409)
+        self.assertNotIn(T, unavailable.text)
+        self.assertFalse(self.entry.manager.connected)
         self.wire.account_id = original
         refused = await self.a.post(self.base + "/threads", json=self.body(cwd=self.wire.cwd))
         self.assertEqual(refused.status_code, 409)
