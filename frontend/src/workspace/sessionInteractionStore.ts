@@ -8,6 +8,7 @@ import type { EnvironmentScope, EnvironmentVersions, SessionRef } from '../domai
 import { interactionKey } from '../domain/scope'
 import type { Answer, Pending } from '../domain/session'
 import type { CommandRecord } from '../domain/operation'
+import { interactionIssue } from '../interactionWindows'
 import type {
   PendingDraft,
   RequestScopeStatus,
@@ -166,7 +167,11 @@ export function useSessionInteractions(options: Options) {
       changed: !!previous,
     })
     if (previous) {
-      for (const q of request.questions ?? []) {
+      const allowReuse =
+        previous.request.method === request.method &&
+        !interactionIssue(previous.request) &&
+        !interactionIssue(request)
+      for (const q of allowReuse ? (request.questions ?? []) : []) {
         const old = previous.request.questions?.find((item) => item.id === q.id)
         const value = previous.draft.values[q.id]
         if (
