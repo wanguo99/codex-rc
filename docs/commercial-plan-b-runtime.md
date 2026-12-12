@@ -63,7 +63,7 @@
 
 - 新增 [会话快照](../tests/test_commercial_runtime_scan.py)、[绑定设备事件](../tests/test_commercial_runtime_events.py)、[SSH 恢复](../tests/test_commercial_runtime_recovery.py) 27 项，使用下方专项命令全部通过。合成场景中两个设备各收到目标版本并各订阅一个会话，同一目标只有一次原生附加。保留只读事件连接、反复三轮打开和关闭工作台后，两台目标的自动扫描任务均已回收，健康 SSH 保持在线。两个目标各附加一次，附加期间收到同一请求两次，随后收到两次解决通知，私有计数仅记录一项待办和一次解决。
 - 目录树、SSH 传输、自助登记与恢复、会话目录、历史搜索、正文及异步问答 76 项通过。模拟恢复使用缩短的间隔并核对生产配置的 3、5、15、30、60 秒和稳定 30 秒条件。普通连接每目标五分钟四次，恢复五次单独计数。每次恢复只调用初始化和目录核验，无启动后台回调、自动写入或历史恢复。Ruff 检查和格式检查通过。
-- 全量后端发现 342 项，331 项通过，9 项 Windows 本机测试跳过，另有 1 项断言失败、1 项报错。各回归范围有重叠，数量不相加。下方事件、目录与连接命令发现的 33 项中，32 项通过，`test_scoped_interactions_are_manual_and_confirmed_by_native_event` 在手动恢复一个会话后期望全目标 `pending.complete` 为真。全量中的 `test_pending_kept_until_resolved_and_scoped` 在同键审批变成空内容后仍期望可同意。合入时由共享测试负责人补充全目录核验，分别断言完整重复和内容缺失，不放宽授权。真实终端、实际 SSH 设备、浏览器联合验收和正式长稳仍未覆盖。
+- 仅含 B 组改动时，全量后端发现 342 项，331 项通过，9 项 Windows 本机测试跳过，另有 1 项断言失败、1 项报错。各回归范围有重叠，数量不相加。下方事件、目录与连接命令发现的 33 项中，32 项通过，`test_scoped_interactions_are_manual_and_confirmed_by_native_event` 在手动恢复一个会话后期望全目标 `pending.complete` 为真。全量中的 `test_pending_kept_until_resolved_and_scoped` 在同键审批变成空内容后仍期望可同意。合并后，D 在共享测试中补充全目录核验，分别断言完整重复和内容缺失。两项均已通过，[联调记录](commercial-p0-verification.md)包括三引擎结果。真实终端、实际 SSH 设备和正式长稳仍未覆盖。
 
 ### P0 联调补充
 

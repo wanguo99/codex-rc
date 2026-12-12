@@ -6,7 +6,7 @@
 
 ## 当前接手点
 
-- **商用交付评估与并行计划（2026-12-12，文档阶段）**　已对包含 SSH 目录选择的版本完成[隔离复核](commercial-readiness-assessment.md)。[四组开发计划](commercial-optimization-plan.md)按后端写入、原生状态与目录读取、前端工作台、验证与交付划分独占文件。优先处理操作回执、审批内容版本、扫描恢复和测试工具失效。功能任务均待实施，未改变 CI、线上程序、配置或数据库。下方仍是最近一次服务更新。
+- **商用优化 P0（2026-12-12，隔离验证）**　四组从 `0049715c8903` 开工，在 `85510c92f931` 集成运行代码。已处理写后核对、批次幂等、审批版本、扫描故障恢复、草稿隔离及验收工具。参见[当前验证记录](commercial-p0-verification.md)和[暂停待办](commercial-optimization-plan.md#paused)。新程序要求 schema 22，现有 21 必须[离线升级副本](central-m7-operations.md#offline-schema-22)。本轮没有更新 7002、修改 CI 或创建发行。下方保留最近一次部署记录。
 
 - **新建会话浏览设备目录（2026-12-12）**。7002 已更新到 `172fe6c8ac69`。用户可选常用目录或通过当前 SSH 连接逐层浏览设备目录，创建前再次核验选择和目录。隔离 Linux Codex CLI 0.175.0 已验证无历史创建及重复提交，Windows 盘符为合成验收，真机待验证。此前的[商用交付评估](commercial-readiness-review.md)已暂存，建议尚未排入本次开发。[部署交接](usr-local-deployment-handoff.md#106-新建会话浏览设备目录2026-12-12)
 

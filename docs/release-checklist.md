@@ -36,7 +36,7 @@ GitHub 于北京时间 15:54 发布 Linux x86_64 归档和 `SHA256SUMS`。从公
 
 ## 复现命令
 
-> 2026-12-12 在 `db33abcca7e3` 上的[商用交付复核](commercial-readiness-assessment.md)发现 WebKit 完整回归的上传断言和 Central 长测工具仍有阻塞。重跑前先看[验证任务书](commercial-plan-d-delivery.md)，限制浏览器测试进程资源。原始探针、短测和报告校验恢复后再开始固定候选长稳。
+`db33abcca7e3` 复现的事件探针、短测与 WebKit 上传失败已完成[隔离复测](commercial-p0-verification.md)。跨至 schema 22 须[显式升级副本](central-m7-operations.md#offline-schema-22)。P0 记录不包含正式候选冻结、真机复核或完整长稳。
 
 ```bash
 PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -v
@@ -71,7 +71,7 @@ PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 259200 
 
 固定候选 `22836b4cfbb9` 的本地综合验收已通过：240 项后端、三浏览器完整与独立域、自动无障碍视口、离线干净构建、依赖扫描、隔离安装回退、真实安装 CLI 的隔离 SSH 只读专项及合成短时重启。7002 后续布局、状态显示、连接管理及浏览器主题同步优化、侧栏三档主题选择及 统一主题、首屏预加载与移动端真实边缘静态版 `9c94cb8629c0` 已经独立构建及三引擎相关回归并上线，后端保持 `a2d0c27eb954`；三入口线上验证通过。长稳仍固定 `22836b4cfbb9` 的同后端源码，不将其结果冒充新界面的完整候选验收。候选独立基准已启动，24h/72h 均未完成；旧版本测试证据不替代现候选。实际生产回退只做隔离演练与保留检查点，不切换生产来验证回退。其余真实专项仍待验收，详见[实施记录](maintenance-refactor-plan.md)。
 
-## 当前开发候选（2026-12-08）
+## 历史开发候选（2026-12-08）
 
 模块解耦 R7b 固定运行源码 `d462356343f4`，7002 后端构建 `2e44f31c5d1f`、静态前端构建 `d462356343f4`。258 项后端、三引擎工作台、57 项分域、15 个自动无障碍视图、v2 契约、性能预算及 91.56 秒合成断线和重启通过。生产健康与回退点已核对。当前构建上的 iPhone Safari 横屏键盘、真实 Linux/Windows 目标专项、人工无障碍和独立安全复核，以及同候选的 24/72 小时测试仍需分别验收。 [模块解耦验收记录](module-decoupling-development-plan.md#r7b-全链路候选验收与交接-1) · [线上部署交接](usr-local-deployment-handoff.md#57-r7b-全链路候选验收2026-12-08)
 

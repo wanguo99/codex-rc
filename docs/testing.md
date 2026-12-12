@@ -4,7 +4,24 @@
 
 本测试体系使用隔离状态库、合成用户/线程/请求及模拟 App Server；不连接维护部署的实际 Codex、SSH 或 FRP。永久删除及其他会话写入验收只作用于合成夹具。正式真机、授权只读、独立安全复核及实际长稳另按发布清单执行。
 
-> **2026-12-12 复核**　在 `db33abcca7e3` 上，事件探针与 Central 短测在模拟传输初始化时失败。完整 WebKit 回归的上传断言也未通过，曾出现测试进程内存急剧增长。重跑前限制测试进程内存和时长。详见[隔离复现和证据边界](commercial-readiness-assessment.md)及[待实施的验证修复](commercial-plan-d-delivery.md)。临时替代测量不能作为原命令通过的记录。
+在 `db33abcca7e3` 上复现的[模拟传输初始化与 WebKit 上传失败](commercial-readiness-assessment.md)已修复。见[当前命令与隔离验证结果](commercial-p0-verification.md)。长稳、真机与实际部署验收仍独立记录。
+
+## 高优先级操作回归
+
+先安装开发依赖与三种 Playwright 引擎，构建 `frontend/dist`。每个引擎单独运行。以下命令在仓库根目录执行，建议限制测试进程内存和总时间。
+
+```sh
+set -e
+npm --prefix frontend run build
+PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -p 'test_commercial*.py'
+PYTHONPATH=backend .venv/bin/python -B scripts/probe-event-delivery.py
+for engine in chromium firefox webkit; do
+  PLAYWRIGHT_BROWSER="$engine" node --test --test-concurrency=1 frontend/tests/commercial-ui/*.test.mjs
+  PLAYWRIGHT_BROWSER="$engine" PYTHONPATH=backend:tests .venv/bin/python -B scripts/probe-browser-receipts.py
+done
+```
+
+双页探针创建临时 HTTPS 服务，接入合成 SSH 和 App Server。两个浏览器上下文先订阅同一线程，断言一次人工拒绝在两端完成。随后模拟创建成功但浏览器收到 404，核实按原 ID 找回线程且没有启动任务。测试不需要维护服务或真实凭据。负载报告反例由 [test_soak_central.py](../tests/test_soak_central.py) 覆盖，[短测](central-m7-operations.md)另行运行。
 
 ## 前端
 

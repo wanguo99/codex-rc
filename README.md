@@ -10,6 +10,8 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 当前开发和维护部署优先支持 Linux。Linux x64 单文件为主要发行候选，源码仅用于开发和构建，服务部署统一使用可执行文件；Windows 服务端构建已停用，保留 Windows SSH 目标接入。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [桌面控制台指南](docs/windows-desktop.md)
 
+> 从旧版本升级前请先检查数据库版本。当前源码使用 schema 22，已有 schema 21 的部署需先[在隔离副本上升级并核对授权](docs/central-m7-operations.md#offline-schema-22)。直接替换可执行文件无法完成升级。
+
 [快速开始](#快速开始) · [部署方式](#部署方式) · [文档](docs/index.md) · [问题反馈](https://github.com/wanguo99/codex-rc/issues)
 
 <a id="统一工作台"></a>
@@ -18,6 +20,7 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 
 - **统一会话工作台**：实时发现已加载会话、浏览历史、手动恢复、新建会话及查看消息时间；独立加载授权设备、优先展示活跃会话和恢复此前打开的会话；历史默认每目标 30 条，滚动继续加载，保留原始 Thread ID。
 - **新建空白会话**可选择常用目录，也可通过当前 SSH 连接的 SFTP [浏览目标设备的实际目录](docs/user-guide.md#workspace-picker)，包括从未使用过的项目目录。
+- **提交结果可核对**。发送、新建会话或批量操作遇到回包丢失时，工作台按原 ID 查询结果。审批内容变更后，旧选择失效。[查看操作与草稿说明](docs/user-guide.md#receipts)
 - **SSH 统一接入**：本机和远端的 Linux、Windows 原生设备均通过授权 SSH 接入。标准 Linux 和 Windows 默认后台缺失时支持通过已认证的 SSH 连接启动。每个在线目标复用一条持久连接，支持使用已验证的保存凭据一键连接、登录后自动重连及会话自动订阅。App Server 重启等短暂断线时，[自动恢复最多尝试五次](docs/user-guide.md#ssh-reconnect)。
 - **人工交互**：待审批红点和非模态交互横幅、原生权限选项、审批摘要与按需查看完整详情、结构化问答、自定义答案及键盘确认。收到审批不会自动批准。
 - **聊天体验**：流式 Markdown、表格自动折行与分块复制、消息分页、已加载消息查找定位、轮末开关实时查看命令、输出和 Diff、图片粘贴、UTF-8 文本文件附件、经 SFTP 上传文件到会话工程目录、历史输入、常用提示词、任务计时、完成耗时记录及显式停止。

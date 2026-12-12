@@ -4,6 +4,8 @@
 
 本页适用于 Central SSH-only 目标架构。本机 Unix Socket 直连、独立 Local 与 combined 已退役，旧版说明在 [Git 历史](https://github.com/wanguo99/codex-rc/blob/3de0629/docs/deployment-reference.md) 中查阅。实际配置以 [Central 模板](../examples/central.toml) 为准；不自动迁移旧服务或数据。
 
+当前源码使用 schema 22。已有 schema 21 部署需要[显式升级独立副本](central-m7-operations.md#offline-schema-22)，核对撤权与写入记录后才能切换。服务启动不会自动迁移。
+
 ## 开发验证端口
 
 默认 HTTPS 监听 `127.0.0.1:6202`。可设置 `lan_host` 为明确的可信私有 IPv4，在同端口同时监听回环与该地址，证书必须包含该 IP SAN。端口占用时拒绝启动，不自动回退。部署已使用的自定义端口可保留。公网 FRP 示例：

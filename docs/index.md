@@ -35,8 +35,8 @@
 
 ## 开发与验收
 
-- [商用交付评估](commercial-readiness-assessment.md)汇总当前风险、故障复现、性能基线与证据限制。[目录选择上线前的评估存档](commercial-readiness-review.md)保留早期数据。
-- [商用优化并行开发计划](commercial-optimization-plan.md)列出文件归属、共同约定和验收顺序。四份任务书可独立开工，分别是 [A 后端写入与操作核对](commercial-plan-a-writes.md)、[B 原生状态与目录读取](commercial-plan-b-runtime.md)、[C 前端工作台与交互](commercial-plan-c-workspace.md)、[D 验证、运维与交付](commercial-plan-d-delivery.md)。
+- [商用交付评估](commercial-readiness-assessment.md)汇总优化前的风险、故障复现、性能基线与证据限制。[目录选择上线前的评估存档](commercial-readiness-review.md)保留早期数据。
+- [商用优化并行开发计划](commercial-optimization-plan.md)列出文件归属、共同约定和验收顺序。首轮 [P0 验证记录](commercial-p0-verification.md)列出已完成工作、升级条件和限制。其余任务见[暂停待办](commercial-optimization-plan.md#paused)。四份任务书分别是 [A 后端写入与操作核对](commercial-plan-a-writes.md)、[B 原生状态与目录读取](commercial-plan-b-runtime.md)、[C 前端工作台与交互](commercial-plan-c-workspace.md)、[D 验证、运维与交付](commercial-plan-d-delivery.md)。
 - [开发约束](../AGENTS.md)、[CI 工作流](../.github/workflows/ci.yml)。
 - [开发计划](development-plan.md)、[扩展计划](extension-development-plan.md)、[中心服务化计划](centralized-server-development-plan.md)。
 - [Central-only 架构精简与重构开发计划](maintenance-refactor-plan.md)：Local/combined 和本机直连退役、SSH 统一接入、单一工作台、v2 API、测试及发布产物治理。

@@ -32,6 +32,39 @@ codex-rc stage-restore --mode central --backup-dir <私有快照目录> --dry-ru
 
 如获授权恢复，可用 `stage-restore --mode central --backup-dir <快照> --restore-dir <尚不存在的私有目录>` 准备新目录。恢复工具不启动服务、不会写入旧配置，撤销恢复副本的所有已有 Web 登录与通知授权，取消未完成密钥候选，将未确认的操作标记为 unknown。随后必须人工核对快照后发生的用户/目标授权撤销、安装 TLS 配置并确认切换及回退方案。不能把阶段恢复误当成完整迁移。TLS 证书/密钥、服务环境文件以及恢复密钥需由操作者独立保管。实际生产恢复和公网切换未执行。
 
+<a id="offline-schema-22"></a>
+
+### 从 schema 21 离线升级至 22
+
+版本 22 新增操作执行者和有序批次记录。Web 服务拒绝在启动时修改旧库。普通发布入口也会拒绝跨版本切换。以下是授权维护窗口内的离线流程。本轮仅在合成数据上演练。
+
+1. 用私有绝对路径设置 `OLD_RC`、`NEW_RC` 和原状态目录 `SOURCE`，确认没有指向别处的配置或环境变量。保留旧程序、原库、配置与独立恢复密钥。停止受理新写入，核对 RC 在途操作，只停止使用该库的 RC 服务。不要停止 SSH、FRPC 或共享 Codex 后台。
+2. 用旧程序创建最终快照。将命令输出的目录名作为 `SNAPSHOT_NAME`。以新程序验证，再在一次性私有目录试升级。密钥独立存放时，给读取快照的命令指定 `--recovery-key`。每一步出错都应停止。
+
+```sh
+"$OLD_RC" backup --data-dir "$SOURCE"
+SNAPSHOT="$SOURCE/backups/$SNAPSHOT_NAME"
+"$NEW_RC" verify-backup --data-dir "$SOURCE" --backup-dir "$SNAPSHOT"
+"$NEW_RC" stage-restore --upgrade-schema --dry-run --data-dir "$SOURCE" --backup-dir "$SNAPSHOT"
+```
+
+3. 把 `NEW_PRIVATE_DIR` 设为与原库分离、尚不存在的私有目录。恢复仅写入新副本。先检查隔离状态，再与停写的原库比对授权撤销记录和操作历史。源库缺少撤销账本、快照损坏、密钥不匹配或存在冲突时，保留原库并停止切换。
+
+```sh
+"$NEW_RC" stage-restore --upgrade-schema --data-dir "$SOURCE" --backup-dir "$SNAPSHOT" --restore-dir "$NEW_PRIVATE_DIR"
+"$NEW_RC" reconcile-restore --restore-dir "$NEW_PRIVATE_DIR" --inspect
+"$NEW_RC" reconcile-restore --data-dir "$SOURCE" --restore-dir "$NEW_PRIVATE_DIR"
+```
+
+4. 人工确认比对通过且已获切换授权后，显式释放副本的恢复隔离。此命令不启动服务。
+
+```sh
+"$NEW_RC" reconcile-restore --data-dir "$SOURCE" --restore-dir "$NEW_PRIVATE_DIR" --apply
+```
+
+5. 独立安装 TLS 和服务配置，确认新版只使用新目录。运行配置检查，再验证 HTTPS、登录、WSS 与旧凭据失效。恢复时撤销旧设备和 Web 登录，清除未完成的候选凭据和账户票据。恢复后需重新登录，原未确认操作转为 `unknown`，按原 ID 核对，禁止自动重放。
+6. 仅当新副本尚未接收需保留的业务写入时，可停下新版 RC，让旧程序使用原库和原配置回退。若已有新写入，先停写并保全两份数据，人工核对差异。禁止把旧程序指向版本 22，禁止用新副本覆盖原库。
+
 ## 4. 合成压力与长稳
 
 `scripts/soak-central.py` 创建独立临时 SQLite、合成 RC 用户和只读协议模拟器，通过 FastAPI ASGI HTTP/WS 访问真实 v2 路由。所有目标故意含相同裸 threadId；每次检查响应归属以及跨用户拒绝。模拟目标断连、代次变化、会话旧代次操作拒绝、设备撤权、运行时重启；不连接实际 SSH/Codex，也不产生真实任务。10 个逻辑浏览器客户端是 HTTP/WS 模拟，不是 10 个真实浏览器进程；交互浏览器回归另行通过 Chromium/Firefox/WebKit。
@@ -41,8 +74,12 @@ PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 90 --fa
 PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 86400 --result .local/central-24h.json
 ```
 
+版本 2 报告按目标、连接代次、控制版本和设备核对注入的通知。精确匹配才计入事件延迟，突发合并单列覆盖，初始帧和重复帧不充当样本。目录及消息按客户端区分有效结果、空页、计划故障与意外错误。P95 取最近秩，空样本为 `null`。业务请求与事件各保留最近 10,000 个样本，资源观测窗口为 4,096，另记全程数量。详见[当前短测](commercial-p0-verification.md#measurement)。
+
+正式 72 小时测试需先完成相同干净构建、主机与负载的 24 小时基准，再用 `--after-baseline` 指定完整报告。前序须在 24 小时内结束，必须有真实计时和足够的逐设备样本。每客户端最少精确匹配数为两倍的 `max(1, floor(时长秒 / 30))`，还需同时满足[读取样本、故障、汇总及构建检查](../scripts/soak_evidence.py)。本轮未启动长稳。
+
 5 用户、10 目标、1000 条合成元数据与 10 HTTP/WS 客户端，报告目录首屏、聊天、事件快照 P95、RSS 峰值、CPU 时间、隔离检验及故障次数。运行时重启是合成连接管理器关闭、重新验证，不是假称宿主机或正式服务重启。短时成功只证明当前样本，不替代规定的 24 小时基准与最终候选 72 小时长稳。
 
-最近一次 90 秒压力短测（包含一次连接管理器全量重连）：实际 91.21 秒、目录 468 次、消息 460 次、事件快照 36 次、跨用户检查 36 次、断连恢复 1 次、撤权 2 次、旧代次操作拒绝 11 次，0 错误。目录/消息/事件 P95 分别 558.53/52.32/245.18 ms，RSS 峰值 94.41 MiB，进程 CPU 时间 27.42 秒。此前测试发现的合成重认证竞态及断线 RPC Future 清理问题已修复并复测。
+**旧版观测口径，仅作历史参考。** 最近一次 90 秒压力短测（包含一次连接管理器全量重连）：实际 91.21 秒、目录 468 次、消息 460 次、事件快照 36 次、跨用户检查 36 次、断连恢复 1 次、撤权 2 次、旧代次操作拒绝 11 次，0 错误。目录/消息/事件 P95 分别 558.53/52.32/245.18 ms，RSS 峰值 94.41 MiB，进程 CPU 时间 27.42 秒。此前测试发现的合成重认证竞态及断线 RPC Future 清理问题已修复并复测。
 
 自动化：最终 171 项 Python 完整回归、Ruff、OpenAPI 及生成类型、Vue 构建和 Prettier 检查通过，安装版 Codex 的隔离 SSH StreamLocal 及原生代理只读核验通过。长稳和独立复核暂未关闭。

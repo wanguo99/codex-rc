@@ -16,11 +16,13 @@ codex-rc monitor -c /etc/codex-rc/central.toml
 
 服务每 15 秒以原子替换方式在其私有状态目录生成 `operational-central.json`，权限 0600。报告核对采样时间（45 秒内）与 Linux 实例锁持有者，无法获得有效观测时不输出旧统计。空闲 WSS 仍执行授权与版本核验，因此无会话变化不会被误报为停止投递；服务端超过 10 秒未推进的事件流或共享 feed 记录为疑似停滞。采样报告包括当前连接和读取数量及本进程累计事件发送失败次数（观察增量而非把累计值当成当前故障）。正常主动断开、未曾接入的登记环境、撤权不算目标故障。Central 只读统计每个未禁用目标最近一次非预期连接失败；未核对 unknown 和旧 Local 导入账本分别计数并汇总，不会更新任何记录。
 
-公开 live/ready 语义不变：Central 有已初始化管理员即可 ready，一个目标离线不代表站点不可用。浏览器侧原 `/api/v2/diagnostics` 仍只返回当前所有者可见的目标、连接及请求预算。
+公开 live/ready 语义不变，Central 有已初始化管理员即可 ready。设备离线或扫描异常请看私有监控。登录后的 `/api/v2/diagnostics` 按所有者返回可见目标的连接、请求预算、`scan` 和 `operations`。`scan` 单独报告最近成功时间、过期、错误分类、退避及降级。`operations` 包含目标的去重容量、剩余数量及最老未决时长。账号不可核实时部分值为 `null`，不得当作零。
+
+私有运行报告增加 `staleScans`、`degradedScans`、`scanRecoveries`、`nativeAttachments`、`pendingDuringAttach`、`resolvedRequests`、`transcriptResets`。它们是扫描、附加、解决及正文重置统计，不包含会话文本。
 
 ## 隔离事件投递探针
 
-> 2026-12-12 在 `db33abcca7e3` 复核时，下方命令在模拟连接初始化阶段失败，未测到投递结果。请看[故障记录](commercial-readiness-assessment.md)和[探针修复任务](commercial-plan-d-delivery.md)。此失败不能用于判断实际 SSH 连接状态。
+`db33abcca7e3` 的模拟连接初始化失败已修复。[P0 隔离复测](commercial-p0-verification.md#measurement)验证 HTTP 正常但 WSS 丢失、单目标故障隔离及流注册释放。
 
 ```bash
 PYTHONPATH=backend .venv/bin/python scripts/probe-event-delivery.py
@@ -35,6 +37,7 @@ PYTHONPATH=backend .venv/bin/python scripts/probe-event-delivery.py
 | service_unreachable / service_not_ready | 服务运维 | 先核对 systemd 用户服务、监听端口、可信证书与 FRPC 状态；Central 不因单目标断开自动重启。 |
 | target_connection_failed / target_degraded | 目标所有者、连接维护者 | 在该所有者的连接管理核对失败目标、授权和凭据、主机指纹、Codex Socket；由所有者重新验证或连接。不要自动尝试不同账号或主机。 |
 | runtime_observation_unavailable / event_delivery_stalled | 服务运维 | 确认可写私有目录、实例锁及采样是否更新，检查服务负载和 WSS 断线，重新运行隔离探针。先核对是否有未决操作，再按已授权恢复流程处理服务。 |
+| session_scan_degraded | 连接维护者 | 有过期或降级扫描。查看当前目标的扫描错误和下次重试时间。所有受影响目标恢复后告警消除，勿因空结果认定没有待办 |
 | unknown_operations_pending / operations_unavailable | 会话所有者、数据维护者 | 仅统计 SSH 目标的现行操作；历史直连账本保留，不进入运行告警。当前所有者通过操作记录同原终端核对，结果未确认时保持 unknown，禁止重放或批量清除；只读报告不提供跨用户对象。 |
 | backup_missing_or_stale / backup_unavailable | 备份维护者 | 检查计划任务和私有目录，生成对应模式的备份并按现有工具验证，独立目录恢复演练；不能把告警消除视为已成功恢复。 |
 | certificate_expiring_or_invalid / certificate_unavailable | TLS 维护者 | 核对当前证书有效期与所有入口信任链，提前准备替换；证书切换需要明确授权。 |
