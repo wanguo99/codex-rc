@@ -69,6 +69,12 @@ def context_remaining(usage: dict | None) -> int | None:
 
 def item_field(item: dict, field: str) -> str | None:
     typ = item.get("type")
+    if typ == "fileChange" and field in ("text", "output"):
+        changes = item.get("changes")
+        if not isinstance(changes, list) or not all(isinstance(change, dict) for change in changes):
+            return None
+        key = "path" if field == "text" else "diff"
+        return "\n".join(str(change.get(key) or "") for change in changes)
     if field == "text":
         if typ == "userMessage":
             return "\n".join(
@@ -79,15 +85,11 @@ def item_field(item: dict, field: str) -> str | None:
             return str(item.get("text") or "")
         if typ == "commandExecution":
             return str(item.get("command") or "")
-        if typ == "fileChange":
-            return "\n".join(str(c.get("path") or "") for c in item.get("changes", []))
         if typ == "mcpToolCall":
             return f"{trim(item.get('server'), 100)}/{trim(item.get('tool'), 100)}"
     if field == "output":
         if typ == "commandExecution":
             return str(item.get("aggregatedOutput") or "")
-        if typ == "fileChange":
-            return "\n".join(str(c.get("diff") or "") for c in item.get("changes", []))
     return None
 
 
@@ -241,6 +243,7 @@ def approval_item(item: dict) -> dict | None:
                 or not path
                 or not isinstance(diff, str)
                 or not isinstance(kind, dict)
+                or not isinstance(kind.get("type"), str)
             ):
                 return None
             action = {"add": "新增", "delete": "删除", "update": "修改"}.get(kind.get("type"))
@@ -615,9 +618,18 @@ class ThreadState:
         }
 
     def remember_approval_item(self, turn_id: str, item: dict) -> None:
-        if not item.get("id"):
+        if (
+            not isinstance(turn_id, str)
+            or not turn_id
+            or not isinstance(item.get("id"), str)
+            or not item["id"]
+        ):
             return
         context = approval_item(item)
+        if context is None and item.get("type") == "fileChange":
+            # A broken revision supersedes the previous diff. A historical
+            # read cannot establish whether it includes this revision.
+            context = {"invalid": True}
         key = (turn_id, item["id"])
         self.approval_items.pop(key, None)
         if context is not None:
@@ -853,6 +865,11 @@ class ThreadState:
             return
         if method == "serverRequest/resolved":
             self.resolve(p.get("requestId"))
+        elif method == "item/fileChange/patchUpdated":
+            self.remember_approval_item(
+                p.get("turnId"),
+                {"id": p.get("itemId"), "type": "fileChange", "changes": p.get("changes")},
+            )
         elif method == "thread/status/changed":
             self.metadata["status"] = p.get("status") or {"type": "notLoaded"}
         elif method in ("turn/started", "turn/completed"):

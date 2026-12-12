@@ -290,6 +290,22 @@ class SessionManager:
                 raise Conflict("会话已开始，请刷新消息记录。")
             return {"data": [], "nextCursor": None}
 
+    def invalidate_account(self, epoch: str) -> bool:
+        """Retire a verified connection on a positive account mismatch."""
+        if self.epoch != epoch or not self.synchronized:
+            return False
+        self.connected = False
+        self._account_changed()
+        return True
+
+    def _account_changed(self):
+        self.scan_wakeup.set()
+        self.epoch = str(uuid4())
+        self.synchronized = False
+        self.reset_scan()
+        self.on_disconnect()
+        self.changed()
+
     def event(self, msg: dict, seq: int) -> None:
         # The reader supplies a monotone transport sequence including RPC
         # results. Gaps between notifications are normal, duplicates are not.
@@ -308,12 +324,12 @@ class SessionManager:
             self.changed()
             return
         if msg["method"] == "account/updated":
-            self.scan_wakeup.set()
-            self.epoch = str(uuid4())
-            self.synchronized = False
-            self.reset_scan()
-            self.on_disconnect()
-            self.changed()
+            # The native server may announce its account while initializing.
+            # A published Central connection must retire its old identity.
+            if self.synchronized and not self.reconnect:
+                self.invalidate_account(self.epoch)
+            else:
+                self._account_changed()
             return
         ident = p.get("threadId") or p.get("thread", {}).get("id")
         if not valid_id(ident) or not self.allowed(ident):
@@ -1027,6 +1043,7 @@ class SessionManager:
             if (
                 req.submitted
                 or req.context_retry_at > monotonic()
+                or (req.item_context or {}).get("invalid")
                 or req.public().get("contextIssue") != "missing"
                 or p.get("threadId") != s.id
                 or not isinstance(p.get("turnId"), str)
