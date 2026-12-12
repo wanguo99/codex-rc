@@ -6,13 +6,13 @@
 
 **目标**　让维护者能重现实验、识别误报和漏报，并根据同一候选的证据决定能否交付。预计 **9–15 人日**，另需至少 **96 小时**连续观测，真机协调、独立复核和修复重测另计。
 
-**当前状态**　D1、D2 已完成。四组联调、单文件升级与回退等 P0 必需的检查见[验证记录](commercial-p0-verification.md)。D3–D6 已列入[暂停待办](commercial-optimization-plan.md#paused)。下文人日为原始估算，未调整 CI、创建发行、更新服务或操作真实业务。
+**当前状态**　D1、D2 已完成。四组联调、单文件升级与回退等 P0 必需的检查见[验证记录](commercial-p0-verification.md)。D3–D6 已列入[暂停待办](commercial-optimization-plan.md#paused)。下文人日为原始估算，独立验证不含 CI、发行或线上业务。维护服务后来按单独指令更新。
 
 ## 首轮交接
 
 - D1 修复合成 SSH 工厂参数。上传测试在回环接收端直接核对二进制原文，失败时不格式化整个缓冲区。共享夹具覆盖写前拒绝、写后 404、批次跳过和同键改题。[双页探针](../scripts/probe-browser-receipts.py)还通过真实浏览器访问隔离的 HTTPS 与 WSS。
 - D2 通过[投递台账与报告校验](../scripts/soak_evidence.py)按设备匹配原生通知。[反例测试](../tests/test_soak_central.py)覆盖错误投递、无效样本和不可信前序报告。90 秒短测注入 130 条通知，260 次期望投递中精确匹配 180 次，另有 80 次由合并快照覆盖。三项事件探针均通过。
-- D 统一生成 HTTP 契约和前端类型，事件契约未变。[明确的接口变更](commercial-p0-verification.md#protocol)需要新前端。版本 22 采用[离线副本升级](central-m7-operations.md#offline-schema-22)，线上版本没有变化。
+- D 统一生成 HTTP 契约和前端类型，事件契约未变。[明确的接口变更](commercial-p0-verification.md#protocol)需要新前端。版本 22 采用[离线副本升级](central-m7-operations.md#offline-schema-22)，隔离验证后另行完成[维护部署更新](usr-local-deployment-handoff.md#schema22-deployment)。
 
 ## 独立开工和交接
 
@@ -61,6 +61,8 @@
 | 独立复核 | 复核依赖、分发材料、日志和凭据保护，登记风险负责人、修复证据与复测结论。高风险发现走[私密报告渠道](../SECURITY.md)，未关闭时暂停交付 |
 
 ## D5　集成与冻结（完整冻结暂停待办）
+
+**多代资源的测试待办**　[旧标签页测试](../frontend/tests/portable-upgrade.mjs)目前在保留清单中取首个工单分块。多代资源并存时，改为解析直接前序构建引用的文件，并用包含多代同名分块的夹具核对 MIME、压缩方式和字节摘要。处理背景见[部署交接第 107 节](usr-local-deployment-handoff.md#schema22-deployment)。
 
 **集成负责人，2–3 人日。** D 是生成文件的唯一提交方，业务组保留各自源模型的修改权。
 

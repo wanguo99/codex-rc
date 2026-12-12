@@ -2,7 +2,7 @@
 
 [商用交付评估与复现依据](commercial-readiness-assessment.md) · [文档索引](index.md) · [当前交接](enterprise-refactor-work-plan.md#当前接手点) · [正式验收清单](release-checklist.md)
 
-2026-12-12　[评估](commercial-readiness-assessment.md)取样 `db33abcca7e3`，四组从 `0049715c89033919787f8a08e7950b8c5e3d08db` 同时开工。**P0 已完成，低优先级暂停。** 已实施 A1–A4、B1–B3、C1、C2、C3 的版本核对以及 D1、D2，并完成必要的契约联调和隔离升级回退。详见[验证记录](commercial-p0-verification.md)和[暂停待办](#paused)。未更新线上服务、CI 或正式发行。
+2026-12-12　[评估](commercial-readiness-assessment.md)取样 `db33abcca7e3`，四组从 `0049715c89033919787f8a08e7950b8c5e3d08db` 同时开工。**P0 已完成，低优先级暂停。** 已实施 A1–A4、B1–B3、C1、C2、C3 的版本核对以及 D1、D2，并完成必要的契约联调和隔离升级回退。详见[验证记录](commercial-p0-verification.md)和[暂停待办](#paused)。后续按单独指令完成[维护部署更新](usr-local-deployment-handoff.md#schema22-deployment)。CI 与正式发行保持不变。
 
 ## 分工
 

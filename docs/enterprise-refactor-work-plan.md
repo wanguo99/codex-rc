@@ -6,7 +6,9 @@
 
 ## 当前接手点
 
-- **商用优化 P0（2026-12-12，隔离验证）**　四组从 `0049715c8903` 开工，在 `85510c92f931` 集成运行代码。已处理写后核对、批次幂等、审批版本、扫描故障恢复、草稿隔离及验收工具。参见[当前验证记录](commercial-p0-verification.md)和[暂停待办](commercial-optimization-plan.md#paused)。新程序要求 schema 22，现有 21 必须[离线升级副本](central-m7-operations.md#offline-schema-22)。本轮没有更新 7002、修改 CI 或创建发行。下方保留最近一次部署记录。
+- **P0 上线（2026-12-12）**　7002 已运行 `4e42a91f5ec6`，前后端来自同一提交，数据库经离线副本升级至 22。原库及前后快照保留。需重新登录并重新配置曾使用的自助找回方式。四个 HTTPS 入口均通过验收。[部署记录](usr-local-deployment-handoff.md#schema22-deployment) · [暂停待办](commercial-optimization-plan.md#paused)。
+
+- **商用优化 P0（2026-12-12，隔离验证）**　四组从 `0049715c8903` 开工，在 `85510c92f931` 集成运行代码。已处理写后核对、批次幂等、审批版本、扫描故障恢复、草稿隔离及验收工具。参见[当前验证记录](commercial-p0-verification.md)和[暂停待办](commercial-optimization-plan.md#paused)。新程序要求 schema 22，现有 21 必须[离线升级副本](central-m7-operations.md#offline-schema-22)。该阶段仅作隔离验证，后续部署单列于上方。
 
 - **新建会话浏览设备目录（2026-12-12）**。7002 已更新到 `172fe6c8ac69`。用户可选常用目录或通过当前 SSH 连接逐层浏览设备目录，创建前再次核验选择和目录。隔离 Linux Codex CLI 0.175.0 已验证无历史创建及重复提交，Windows 盘符为合成验收，真机待验证。此前的[商用交付评估](commercial-readiness-review.md)已暂存，建议尚未排入本次开发。[部署交接](usr-local-deployment-handoff.md#106-新建会话浏览设备目录2026-12-12)
 
