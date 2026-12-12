@@ -19,6 +19,7 @@ import type {
   Answer,
   HistorySearchPage,
   SessionDetails,
+  SessionTimes,
 } from '../domain/session'
 import type {
   DirectoryPage,
@@ -127,7 +128,7 @@ export interface WorkspaceReadPort {
     cursor: string | null,
     signal: AbortSignal,
   ): Promise<CatalogPage>
-  readMessageTime(ref: SessionRef, archived: boolean, signal: AbortSignal): Promise<number | null>
+  readMessageTime(ref: SessionRef, archived: boolean, signal: AbortSignal): Promise<SessionTimes>
   readTranscript(
     ref: SessionRef,
     query: { archived: boolean; cursor?: string },

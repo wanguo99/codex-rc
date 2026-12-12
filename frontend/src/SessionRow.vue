@@ -19,10 +19,6 @@ const props = defineProps<{
   initials: string
   device?: string
   statusText: string
-  clockReady: boolean
-  archived?: boolean
-  clockScope: string
-  lookupTime: (thread: ThreadSummary, archived: boolean, signal: AbortSignal) => Promise<number | null>
   scopedKey?: string
   reorderable: boolean
   dragging: boolean
@@ -38,6 +34,7 @@ const emit = defineEmits<{
   dragCancel: [PointerEvent]
   reorder: [number]
   actionsChange: [boolean]
+  clockVisible: [boolean]
   pin: []
   manage: [QuickLifecycleAction, HTMLElement | null]
 }>()
@@ -201,12 +198,7 @@ function escapeActions(event: KeyboardEvent) {
         ></span
       >
       <span class="row-end"
-        ><SessionClock
-          :thread="thread"
-          :ready="clockReady"
-          :scope="clockScope"
-          :archived="archived"
-          :lookup="lookupTime" />
+        ><SessionClock :time="thread.lastMessageAt" @visible="emit('clockVisible', $event)" />
         <span class="row-badges"
           ><span v-if="unread" class="unread-dot" aria-label="未读消息"></span
           ><span v-if="thread.needsAttention" class="red-dot big" aria-label="等待交互"></span></span

@@ -36,7 +36,6 @@ import type { LiveActivity } from '../liveTranscript'
 import WorkspaceTranscript from './WorkspaceTranscript.vue'
 import { useTranscriptReader } from './transcriptStore'
 import { createWorkspaceEventHandler } from './workspaceSync'
-import { createSessionMessageTimes } from './sessionMessageTimes'
 import { createFrameScheduler, observeViewport, viewportBounds } from '../viewport'
 import { clearOpenSession, readOpenSession, saveOpenSession } from './openSessionHistory'
 import ComposerInput from '../ComposerInput.vue'
@@ -92,7 +91,6 @@ import QuickActions from '../QuickActions.vue'
 import type { QuickActionId } from '../quickActions'
 import { interruptShortcut } from '../interruptShortcut'
 import { initials, statusText } from './sessionPresentation'
-import type { ThreadSummary } from '../domain/session'
 import { sessionStatusTone } from '../domain/sessionStatus'
 import WorkspaceFrame from './WorkspaceFrame.vue'
 import WorkspaceModal from './WorkspaceModal.vue'
@@ -423,6 +421,7 @@ const {
   archived,
   catalogQuery,
   selectedEnvironment,
+  clockVisible,
   visibleRows,
   groups,
   reorderPeers,
@@ -443,6 +442,11 @@ const {
   environmentLabels: props.adapter.environmentLabels,
   preference: prefs.data,
   inputTime,
+  timeSource: {
+    read: (row, isArchived, signal) => props.adapter.readMessageTime(row, isArchived, signal),
+    current: (row, signal) => identityCurrent(signal) && currentRowScope(row),
+    identityKey: () => identityKey(props.identity),
+  },
 })
 const quickActionsRow = ref<string | null>(null)
 function closeQuickActionsOutside(event: PointerEvent) {
@@ -1345,25 +1349,6 @@ const { drag, reorderable, move, startDrag, moveDrag, endDrag } = useSessionReor
   showToast,
   resetOn: [filter, targetFilter, query, directoryFilter, view, batchMode],
 })
-const lookupMessageTime = createSessionMessageTimes(
-  (ref, isArchived, signal) => props.adapter.readMessageTime(ref, isArchived, signal),
-  (row, isArchived, signal) => {
-    const now = currentRow(row)
-    return (
-      identityCurrent(signal) &&
-      currentRowScope(row) &&
-      archived.value === isArchived &&
-      now?.thread.updatedAt === row.thread.updatedAt &&
-      now.thread.recencyAt === row.thread.recencyAt &&
-      now.thread.status === row.thread.status
-    )
-  },
-  () => identityKey(props.identity),
-)
-function lookupRowTime(row: Row, thread: ThreadSummary, isArchived: boolean, signal: AbortSignal) {
-  return lookupMessageTime({ ...row, thread }, isArchived, signal)
-}
-
 function openRowInteraction(row: Row, event: MouseEvent) {
   const item = visiblePending.value.find((item) => rowKey(item) === rowKey(row))
   if (item) chooseInteraction(item, event)
@@ -2463,10 +2448,7 @@ onBeforeUnmount(() => {
               :initials="initials(row.thread)"
               :device="adapter.environmentLabels ? row.label : undefined"
               :status-text="statusText(row.thread)"
-              :clock-ready="currentRowScope(row)"
-              :clock-scope="identityKey(props.identity) + scopeKey(row)"
-              :archived="archived"
-              :lookup-time="(thread, isArchived, signal) => lookupRowTime(row, thread, isArchived, signal)"
+              @clock-visible="clockVisible(row, $event)"
               :actions-label="
                 '快捷操作 ' + (adapter.environmentLabels ? row.label + ' · ' : '') + row.thread.title
               "

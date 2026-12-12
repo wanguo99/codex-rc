@@ -4754,6 +4754,17 @@
             "title": "Epoch",
             "type": "string"
           },
+          "lastInputAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastinputat"
+          },
           "lastMessageAt": {
             "anyOf": [
               {

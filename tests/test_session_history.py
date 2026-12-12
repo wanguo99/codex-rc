@@ -173,7 +173,7 @@ class SessionHistoryTests(unittest.IsolatedAsyncioTestCase):
             await m.history.transcript(T, None, 30, "messages"), {"turns": [], "nextCursor": None}
         )
         self.assertEqual(await m.history.turns_page(T, None), {"turns": [], "nextCursor": None})
-        self.assertEqual(await m.history.last_message_time(T), {"lastMessageAt": None})
+        self.assertEqual(await m.history.last_message_time(T), {"lastMessageAt": None, "lastInputAt": None})
         from codex_rc.history_search import HistorySearch
 
         search = await HistorySearch(m).page(T, "fixture", None)

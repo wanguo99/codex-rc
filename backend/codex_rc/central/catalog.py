@@ -406,7 +406,7 @@ def install_catalog_routes(app, connections, require, key):
 
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/message-time", response_model=TargetMessageTime)
     async def message_time(target_id: str, thread_id: str, request: Request, archived: bool = False):
-        # Read only the most recent actual message timestamp. The same owner,
+        # Read only the latest message and user-input timestamps. The same owner,
         # native account/allowlist, read budget and connection epoch gates apply
         # as for transcript reads; no resume or history bodies leave this route.
         async with read(require(request), target_id) as entry:

@@ -1,3 +1,5 @@
+export type SessionTimes = { lastMessageAt: number | null; lastInputAt: number | null }
+
 export interface ThreadSummary {
   id: string
   title: string

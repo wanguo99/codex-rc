@@ -29,8 +29,11 @@ export function compareDirectories(a: string, b: string) {
     y = normalize(b)
   return Number(!x) - Number(!y) || compareNames(basename(x), basename(y)) || compareNames(x, y)
 }
+export function isKnownTime(value: number | null | undefined): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+}
 function knownTime(value: number | null | undefined) {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+  return isKnownTime(value) ? value : 0
 }
 export function compareTimes(a: number | null | undefined, b: number | null | undefined, oldest = false) {
   const x = knownTime(a),

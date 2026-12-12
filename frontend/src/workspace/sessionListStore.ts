@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import type { Appearance } from '../appearance'
-import { filterAndSortRows, sections, sectionKey, type Filter, type Section } from '../domain/catalog'
+import { filterRows, sortRows, sections, sectionKey, type Filter, type Section } from '../domain/catalog'
 import type { CatalogQuery, EnvironmentSummary } from '../domain/environment'
 import type { Organization } from '../domain/preferences'
 import { scopeKey } from '../domain/scope'
@@ -8,6 +8,7 @@ import { compareDirectories, type SortMode } from '../sessionSorting'
 import { useSessionFilters, type SessionFilterGroup } from '../sessionFilters'
 import { directoryPath, legacyDirectoryPath } from '../sessionGroups'
 import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
+import { useSessionMessageTimes, type SessionTimeSource } from './sessionMessageTimes'
 
 type Options = {
   appearance: Ref<Appearance>
@@ -18,6 +19,7 @@ type Options = {
   environmentLabels: boolean
   preference: (row: Row) => Organization
   inputTime: (row: Row) => number
+  timeSource: SessionTimeSource
 }
 
 /** List-only state: filtering, layout, sorting, collapse, search and reorder candidates. */
@@ -69,18 +71,18 @@ export function useSessionList(options: Options) {
   const archived = computed(() => filter.value === 'archived')
   const catalogQuery = computed<CatalogQuery>(() => ({ search: query.value, archived: archived.value }))
   const selectedEnvironment = computed(() => targetFilter.value || '')
-  const visibleRows = computed(() =>
-    filterAndSortRows(
+  const filteredRows = computed(() =>
+    filterRows(
       refs.value.filter(
         (row) => !directoryFilter.value || directoryPath(row.thread.cwd) === directoryFilter.value,
       ),
       filter.value,
       selectedEnvironment.value,
       preference,
-      inputTime,
-      sort.value,
     ),
   )
+  const { timedRows, clockVisible } = useSessionMessageTimes(filteredRows, archived, sort, options.timeSource)
+  const visibleRows = computed(() => sortRows(timedRows.value, preference, inputTime, sort.value))
   const groups = computed(() => sections(visibleRows.value, view.value, sort.value, inputTime))
   const reorderPeers = computed(() => {
     const peers = new Map<string, Row[]>()
@@ -192,6 +194,7 @@ export function useSessionList(options: Options) {
     archived,
     catalogQuery,
     selectedEnvironment,
+    clockVisible,
     visibleRows,
     groups,
     reorderPeers,

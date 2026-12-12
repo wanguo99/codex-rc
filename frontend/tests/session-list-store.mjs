@@ -64,7 +64,12 @@ const page = (scope, rows, extra = {}) => ({
 })
 const ready = (page) => ({ kind: 'ready', page })
 
-function state(t) {
+const quietTimes = {
+  read: async () => ({ lastInputAt: null, lastMessageAt: null }),
+  identityKey: () => 'first-owner',
+  current: (_row, signal) => !signal.aborted,
+}
+function state(t, timeSource = quietTimes) {
   const scope = effectScope()
   t.after(() => scope.stop())
   return scope.run(() => {
@@ -79,6 +84,7 @@ function state(t) {
       environmentLabels: true,
       preference: (row) => preferences.value[row.target],
       inputTime: catalog.inputTime,
+      timeSource,
     })
     return { ...catalog, ...list, preferences, scope }
   })
@@ -874,6 +880,7 @@ test('drive directories retain roots, labels, legacy collapse keys and per-targe
         environmentLabels: true,
         preference: emptyOrganization,
         inputTime: () => 1,
+        timeSource: quietTimes,
       }),
     )
     const [first, second] = list.groups.value
@@ -941,63 +948,241 @@ test('only same-account unsent text can be recovered once in the original tab', 
   }
 })
 
-test('message time lookup serializes per target, cancels scrolled-away rows and isolates cached identities', async (t) => {
-  const { createSessionMessageTimes } = await vite.ssrLoadModule('/src/workspace/sessionMessageTimes.ts')
+const cold = (id, extra = {}) =>
+  thread(id, null, { status: 'notLoaded', attached: false, updatedAt: 1, ...extra })
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+test('input caches keep real live inputs without freezing missing keys or obsolete recency', async (t) => {
+  const s = state(t)
+  s.sort.value = 'title-asc'
+  const project = (row) => {
+    s.catalog.value = [ready(page(east, [row]))]
+    s.rememberInputTimes(new Set([scopeKey(east)]))
+    return s.inputTime(s.refs.value[0])
+  }
+  assert.equal(project(cold('one')), 0)
+  assert.equal(project(cold('one', { recencyAt: 4 })), 4)
+  assert.equal(project(cold('one', { recencyAt: 9 })), 9)
+  assert.equal(project(thread('one', 15)), 15)
+  assert.equal(project(thread('one', null)), 15)
+  assert.equal(project(cold('one', { recencyAt: 19 })), 19)
+  assert.equal(project(cold('one', { updatedAt: 9000 })), 0)
+})
+
+test('unseen and folded cold rows participate in both time orders without bypassing filters or pins', async (t) => {
   const calls = []
-  const gates = []
-  let allowed = true
-  let owner = 'first-owner'
-  const lookup = createSessionMessageTimes(
-    (ref, archived, signal) => {
-      calls.push([ref.target, ref.epoch, ref.threadId, archived])
-      return new Promise((resolve) => gates.push(() => resolve(ref.threadId === 'missing' ? null : 123)))
+  const s = state(t, {
+    ...quietTimes,
+    async read(row) {
+      calls.push(row.threadId)
+      if (row.threadId === 'unknown') return { lastMessageAt: null, lastInputAt: null }
+      return { lastMessageAt: 90, lastInputAt: 20 }
     },
-    (_row, _archived, signal) => allowed && !signal.aborted,
-    () => owner,
-  )
-  const clockRow = (scope, id, updatedAt = 1) => ({
-    ...scope,
-    threadId: id,
-    thread: thread(id, 0, { status: 'notLoaded', updatedAt }),
   })
-  const first = clockRow(east, 'same')
-  const peer = clockRow(east, 'missing')
-  const other = clockRow(west, 'same')
-  const a = new AbortController(),
-    b = new AbortController(),
-    c = new AbortController()
-  const firstRead = lookup(first, false, a.signal)
-  const queuedRead = lookup(peer, false, b.signal)
-  const otherRead = lookup(other, false, c.signal)
-  await Promise.resolve()
+  s.sort.value = 'title-asc'
+  s.targetFilter.value = 'east'
+  s.view.value = 'directory'
+  const rows = [
+    thread('live', 30, { lastMessageAt: 40 }),
+    cold('indexed', { recencyAt: 10, lastMessageAt: 60 }),
+    cold('history', { cwd: '/other' }),
+    cold('unknown', { cwd: '/third', updatedAt: 2000 }),
+  ]
+  s.catalog.value = [
+    ready(page(east, rows, { loadedIds: ['live'] })),
+    ready(page(west, [cold('filtered')], { loadedIds: [] })),
+  ]
+  s.toggleAllSections()
+  await nextTick()
+  assert.equal(s.allFolded.value, true)
+  assert.deepEqual(calls, [])
+  const ids = () => s.visibleRows.value.map((r) => r.threadId)
+  const paths = () => s.groups.value.map((g) => g.cwd)
+  s.sort.value = 'recent'
+  await settled()
+  assert.deepEqual(calls, ['history', 'unknown'])
+  assert.deepEqual(ids(), ['live', 'history', 'indexed', 'unknown'])
+  assert.deepEqual(paths(), ['/fixture/project', '/other', '/third'])
+  s.sort.value = 'oldest'
+  assert.deepEqual(ids(), ['indexed', 'history', 'live', 'unknown'])
+  s.sort.value = 'message-recent'
+  assert.deepEqual(ids(), ['history', 'indexed', 'live', 'unknown'])
+  assert.deepEqual(paths(), ['/other', '/fixture/project', '/third'])
+  s.sort.value = 'message-oldest'
+  assert.deepEqual(ids(), ['live', 'indexed', 'history', 'unknown'])
+  assert.deepEqual(paths(), ['/fixture/project', '/other', '/third'])
+  s.preferences.value.east.pins = ['history']
+  assert.equal(ids()[0], 'history')
+  s.refs.value[3].thread.needsAttention = true
+  assert.deepEqual(ids().slice(0, 2), ['unknown', 'history'])
+  assert.equal(s.refs.value[2].thread.lastMessageAt, undefined, 'catalog is not overwritten')
+  await settled()
+  assert.deepEqual(calls, ['history', 'unknown'])
+})
+
+test('time requests serialize per target, cancel offscreen work and isolate owner, archive, epoch and metadata', async (t) => {
+  const owner = ref('first')
+  let allowed = true
+  const calls = []
+  const s = state(t, {
+    read(row, archived, signal) {
+      return new Promise((resolve) => {
+        calls.push({
+          row,
+          archived,
+          signal,
+          finish: (time) => resolve({ lastMessageAt: time, lastInputAt: 2 }),
+        })
+      })
+    },
+    current: (_row, signal) => allowed && !signal.aborted,
+    identityKey: () => owner.value,
+  })
+  s.sort.value = 'title-asc'
+  s.catalog.value = [
+    ready(page(east, [cold('same'), cold('peer')], { loadedIds: [] })),
+    ready(page(west, [cold('same')], { loadedIds: [] })),
+  ]
+  const time = (target) =>
+    s.visibleRows.value.find((r) => r.target === target && r.threadId === 'same')?.thread.lastMessageAt
+  for (const row of s.refs.value) s.clockVisible(row, true)
+  await nextTick()
   assert.deepEqual(
-    calls.map((x) => x[0]),
+    calls.map((c) => c.row.target),
     ['east', 'west'],
   )
-  b.abort()
-  assert.equal(await queuedRead, null)
-  gates.shift()()
-  gates.shift()()
-  assert.equal(await firstRead, 123)
-  assert.equal(await otherRead, 123)
-  assert.equal(await lookup(first, false, new AbortController().signal), 123)
+  s.clockVisible(s.refs.value[1], false)
+  await nextTick()
+  assert.equal(calls[0].signal.aborted, false)
+  calls[0].finish(10)
+  calls[1].finish(20)
+  await settled()
   assert.equal(calls.length, 2)
-  const changed = lookup(clockRow(east, 'same', 2), false, new AbortController().signal)
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  assert.equal(calls.length, 3)
+  assert.equal(time('east'), 10)
+  assert.equal(time('west'), 20)
+  s.clockVisible(s.refs.value[0], false)
+  await nextTick()
+  s.clockVisible(s.refs.value[0], true)
+  await nextTick()
+  assert.equal(calls.length, 2)
+  s.refs.value[0].thread.updatedAt++
+  await nextTick()
+  assert.equal(time('east'), undefined)
   allowed = false
-  gates.shift()()
-  assert.equal(await changed, null)
+  calls[2].finish(30)
+  await settled()
+  assert.equal(time('east'), undefined)
   allowed = true
-  const retry = lookup(clockRow(east, 'same', 2), false, new AbortController().signal)
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  gates.shift()()
-  assert.equal(await retry, 123)
+  s.refs.value[0].thread.recencyAt = 12
+  await nextTick()
   assert.equal(calls.length, 4)
-  owner = 'second-owner'
-  const otherOwner = lookup(first, false, new AbortController().signal)
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  assert.equal(calls.length, 5)
-  gates.shift()()
-  assert.equal(await otherOwner, 123)
+  s.clockVisible(s.refs.value[0], false)
+  s.clockVisible(s.refs.value[2], false)
+  await nextTick()
+  assert.equal(calls[3].signal.aborted, true)
+  calls[3].finish(40)
+  await settled()
+  assert.equal(time('east'), undefined)
+  s.clockVisible(s.refs.value[0], true)
+  await nextTick()
+  calls[4].finish(50)
+  await settled()
+  assert.equal(time('east'), 50)
+  owner.value = 'second'
+  await nextTick()
+  assert.equal(time('east'), undefined)
+  assert.equal(time('west'), undefined)
+  s.filter.value = 'archived'
+  await nextTick()
+  assert.equal(calls[5].signal.aborted, true)
+  calls[5].finish(60)
+  await settled()
+  assert.equal(calls[6].archived, true)
+  assert.equal(time('east'), undefined)
+  s.catalog.value = [ready(page({ ...east, epoch: 'second' }, [cold('same')], { loadedIds: [] }))]
+  s.clockVisible(s.refs.value[0], true)
+  await nextTick()
+  assert.equal(calls[6].signal.aborted, true)
+  calls[6].finish(70)
+  await settled()
+  assert.equal(calls[7].row.epoch, 'second')
+  assert.equal(time('east'), undefined)
+  s.scope.stop()
+  assert.equal(calls[7].signal.aborted, true)
+  calls[7].finish(80)
+})
+
+test('time sorting retains all current rows past the cache limit and reuses them on reversal', async (t) => {
+  let calls = 0
+  const s = state(t, {
+    ...quietTimes,
+    async read(row) {
+      calls++
+      return { lastInputAt: null, lastMessageAt: Number(row.threadId) }
+    },
+  })
+  const rows = Array.from({ length: 510 }, (_, i) => cold(String(i + 1), { recencyAt: 1 }))
+  s.catalog.value = [ready(page(east, rows, { loadedIds: [] }))]
+  await settled()
+  assert.equal(calls, 0, 'the default order uses the available native index')
+  s.sort.value = 'message-recent'
+  await settled()
+  assert.equal(calls, 510)
+  assert.deepEqual(
+    s.visibleRows.value.map((r) => r.thread.lastMessageAt),
+    rows.map((r) => Number(r.id)).reverse(),
+  )
+  s.sort.value = 'message-oldest'
+  await settled()
+  assert.deepEqual(
+    s.visibleRows.value.map((r) => r.thread.lastMessageAt),
+    rows.map((r) => Number(r.id)),
+  )
+  assert.equal(calls, 510)
+})
+
+test('offscreen sort changes release pending reads and an on-screen clock does not move manual slots', async (t) => {
+  const calls = []
+  const s = state(t, {
+    ...quietTimes,
+    read(row, archived, signal) {
+      return new Promise((resolve) => calls.push({ signal, resolve }))
+    },
+  })
+  const rows = [thread('live', 20), cold('unseen'), cold('shown')]
+  s.sort.value = 'message-recent'
+  s.catalog.value = [ready(page(east, rows, { loadedIds: ['live'] }))]
+  await nextTick()
+  assert.equal(calls.length, 1)
+  s.sort.value = 'manual'
+  s.clockVisible(s.refs.value[2], true)
+  await nextTick()
+  assert.equal(calls[0].signal.aborted, true)
+  const previous = s.visibleRows.value.map((r) => r.threadId)
+  calls[0].resolve({ lastMessageAt: 99, lastInputAt: 88 })
+  await settled()
+  calls[1].resolve({ lastMessageAt: 60, lastInputAt: 50 })
+  await settled()
+  assert.deepEqual(
+    s.visibleRows.value.map((r) => r.threadId),
+    previous,
+  )
+  assert.equal(s.visibleRows.value.find((r) => r.threadId === 'shown').thread.lastMessageAt, 60)
+  assert.equal(s.visibleRows.value.find((r) => r.threadId === 'unseen').thread.lastMessageAt, undefined)
+  s.sort.value = 'recent'
+  assert.equal(s.visibleRows.value[0].threadId, 'shown')
+  await nextTick()
+  assert.equal(calls.length, 3)
+  s.refs.value[1].thread.status = 'idle'
+  s.refs.value[1].thread.lastMessageAt = 30
+  s.refs.value[1].thread.lastInputAt = 25
+  await nextTick()
+  assert.equal(calls[2].signal.aborted, true)
+  calls[2].resolve({ lastMessageAt: 300, lastInputAt: 250 })
+  await settled()
+  assert.deepEqual(
+    s.visibleRows.value.map((r) => r.threadId),
+    ['shown', 'unseen', 'live'],
+  )
+  assert.equal(s.visibleRows.value[1].thread.lastMessageAt, 30)
 })

@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import type { EnvironmentCatalogResult } from '../domain/environment'
 import { scopeKey, sessionKey, type EnvironmentScope, type SessionRef } from '../domain/scope'
 import type { ThreadSummary } from '../domain/session'
+import { isKnownTime } from '../sessionSorting'
 
 export type SessionRowRef = SessionRef & { thread: ThreadSummary; label: string; loaded: boolean | null }
 export const rowKey = (row: SessionRef) => sessionKey(row.target, row.epoch, row.threadId)
@@ -40,16 +41,20 @@ export function useSessionCatalog(label: (target: string) => string) {
     )
   }
   function inputTime(row: SessionRowRef) {
-    return (
-      row.thread.lastInputAt ??
-      inputTimes.get(sessionKey(row.target, row.epoch, row.threadId)) ??
-      row.thread.recencyAt ??
-      0
-    )
+    const { lastInputAt, recencyAt, status } = row.thread
+    if (isKnownTime(lastInputAt)) return lastInputAt
+    // A passive catalog entry may have changed since this thread was attached.
+    // Only bridge missing live snapshots, never freeze a fallback or a zero.
+    const remembered = status === 'notLoaded' ? undefined : inputTimes.get(rowKey(row))
+    return remembered ?? recencyAt ?? 0
   }
 
   function rememberInputTimes(live: ReadonlySet<string>) {
-    for (const row of refs.value) inputTimes.set(rowKey(row), inputTime(row))
+    for (const row of refs.value) {
+      const { lastInputAt, status } = row.thread
+      if (status === 'notLoaded') inputTimes.delete(rowKey(row))
+      else if (isKnownTime(lastInputAt)) inputTimes.set(rowKey(row), lastInputAt)
+    }
     for (const key of inputTimes.keys()) {
       const [target, epoch] = JSON.parse(key) as [string, string, string]
       if (!live.has(scopeKey({ target, epoch }))) inputTimes.delete(key)

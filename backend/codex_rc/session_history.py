@@ -114,9 +114,14 @@ class SessionHistory:
         """Bounded timestamp-only history lookup; never attach or resume a thread."""
         scope = await self.manager.read_scope(ident, archived=archived)
         if scope.live:
-            known = scope.state.summary()["lastMessageAt"]
-            if known is not None:
-                return {"lastMessageAt": known}
+            live = scope.state.summary()
+            if live["lastMessageAt"] is not None:
+                return {"lastMessageAt": live["lastMessageAt"], "lastInputAt": live["lastInputAt"]}
+        # Presence and timestamp are distinct. A newer untimed message must
+        # never inherit an earlier message's time. Share one bounded scan for
+        # both keys, including conversations where a reply follows the input.
+        times = {}
+        indexed = (scope.state.metadata.get("recencyAt") or 0) > 0
         cursor = None
         seen = set()
         for _ in range(3):
@@ -127,13 +132,22 @@ class SessionHistory:
             self.manager.validate_read(scope)
             for entry in result.get("data", []):
                 item = entry.get("item") or {}
-                if item.get("type") in CHAT_ITEM_TYPES and item_field(item, "text"):
-                    return {"lastMessageAt": message_time(item, entry)}
+                kind = item.get("type")
+                if "lastInputAt" not in times and kind == "userMessage":
+                    times["lastInputAt"] = message_time(item, entry)
+                if "lastMessageAt" not in times and kind in CHAT_ITEM_TYPES and item_field(item, "text"):
+                    times["lastMessageAt"] = message_time(item, entry)
+                if len(times) == 2:
+                    return times
+            # The native recency index already provides a catalog ordering
+            # key. Don't read extra pages just to refine that key.
+            if indexed and "lastMessageAt" in times:
+                break
             cursor = result.get("nextCursor")
             if not cursor or cursor in seen:
                 break
             seen.add(cursor)
-        return {"lastMessageAt": None}
+        return {"lastMessageAt": times.get("lastMessageAt"), "lastInputAt": times.get("lastInputAt")}
 
     async def read_turn_timings(self, scope: ReadScope, turn_ids: set[str]) -> dict[str, dict]:
         """Fetch only native turn metadata for visible messages, without loading activity."""

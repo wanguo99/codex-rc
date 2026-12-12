@@ -125,6 +125,7 @@ class ErrorResponse(BaseModel):
 
 class MessageTimeResponse(BaseModel):
     lastMessageAt: float | None = None
+    lastInputAt: float | None = None
 
 
 class SavedPage(BaseModel):

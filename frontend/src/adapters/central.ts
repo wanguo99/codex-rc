@@ -30,7 +30,7 @@ import {
   type SessionCommand,
   type OperationHistoryQuery,
 } from '../domain/operation'
-import type { HistoryPage, Answer } from '../domain/session'
+import type { HistoryPage, Answer, SessionTimes } from '../domain/session'
 import {
   lifecycleSubject,
   type DirectoryTreeQuery,
@@ -465,7 +465,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       }
     })
   }
-  async readMessageTime(ref: SessionRef, archived: boolean, signal: AbortSignal): Promise<number | null> {
+  async readMessageTime(ref: SessionRef, archived: boolean, signal: AbortSignal): Promise<SessionTimes> {
     const path = targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
     const result = await get<Schema<'TargetMessageTime'>>(
       path + '/message-time?' + new URLSearchParams({ archived: String(archived) }),
@@ -473,7 +473,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
     )
     if (result.targetId !== ref.target || result.epoch !== ref.epoch || result.threadId !== ref.threadId)
       throw new Error('会话连接已变化。')
-    return result.lastMessageAt ?? null
+    return { lastMessageAt: result.lastMessageAt ?? null, lastInputAt: result.lastInputAt ?? null }
   }
   async readTranscript(
     ref: SessionRef,

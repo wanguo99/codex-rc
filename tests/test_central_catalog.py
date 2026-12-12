@@ -126,9 +126,19 @@ class CatalogTests(CatalogFixture):
         response = await self.a.get(path)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
-            response.json(), {"targetId": target, "threadId": T, "epoch": manager.epoch, "lastMessageAt": 1.0}
+            response.json(),
+            {
+                "targetId": target,
+                "threadId": T,
+                "epoch": manager.epoch,
+                "lastMessageAt": 1.0,
+                "lastInputAt": None,
+            },
         )
-        self.assertEqual([method for method, _ in wire.calls], ["thread/list", "thread/items/list"])
+        self.assertEqual(
+            [method for method, _ in wire.calls], ["thread/list", "thread/items/list", "thread/items/list"]
+        )
+        self.assertEqual(wire.calls[2][1]["cursor"], "search-fixture-cursor")
         self.assertTrue(wire.calls[0][1]["currentAccountOnly"])
         self.assertEqual(wire.calls[0][1]["includedThreadIds"], [T])
         self.assertEqual(wire.calls[1][1]["limit"], 20)

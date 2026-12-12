@@ -1,86 +1,165 @@
+import { computed, onScopeDispose, shallowReactive, shallowRef, triggerRef, watch, type Ref } from 'vue'
+import { ApiError } from '../api'
 import type { SessionRef } from '../domain/scope'
-import type { ThreadSummary } from '../domain/session'
+import type { SessionTimes } from '../domain/session'
+import { isKnownTime, type SortMode } from '../sessionSorting'
+import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
 
-type ClockRow = SessionRef & { thread: ThreadSummary }
-type Request = {
-  row: ClockRow
-  archived: boolean
-  key: string
-  owner: string
-  signal: AbortSignal
-  resolve: (time: number | null) => void
-  reject: (error: unknown) => void
+export type SessionTimeSource = {
+  read: (ref: SessionRef, archived: boolean, signal: AbortSignal) => Promise<SessionTimes>
+  current: (row: Row, signal: AbortSignal) => boolean
+  // Local key from the verified workspace. No identity request per row.
+  identityKey: () => string
 }
+type Entry = { row: Row; key: string; archived: boolean }
+type Failure = { count: number; exhausted: boolean; timer?: ReturnType<typeof setTimeout> }
+const needsInputTime = ({ thread }: Row) => !isKnownTime(thread.lastInputAt) && !isKnownTime(thread.recencyAt)
 
-/** A bounded, identity-scoped visible-row lookup. Never send a history-body request. */
-export function createSessionMessageTimes(
-  read: (ref: SessionRef, archived: boolean, signal: AbortSignal) => Promise<number | null>,
-  current: (row: ClockRow, archived: boolean, signal: AbortSignal) => boolean,
-  // Pure in-memory identity key from the already verified workspace; never an auth API.
-  currentIdentityKey: () => string,
+/** Share a single time projection between the clock, row order and directory order.
+ * Only filtered, already paged rows are candidates. The queue never follows a cursor. */
+export function useSessionMessageTimes(
+  rows: Readonly<Ref<Row[]>>,
+  archived: Readonly<Ref<boolean>>,
+  sort: Readonly<Ref<SortMode>>,
+  source: SessionTimeSource,
 ) {
-  const cache = new Map<string, number | null>()
-  const pending: Request[] = []
-  const targets = new Set<string>()
-  const valid = (r: Request) =>
-    !r.signal.aborted && r.owner === currentIdentityKey() && current(r.row, r.archived, r.signal)
-  const finish = (r: Request) => r.signal.removeEventListener('abort', pump)
-  function pump() {
-    for (let i = pending.length - 1; i >= 0; i--) {
-      const r = pending[i]
-      if (valid(r)) continue
-      pending.splice(i, 1)
-      finish(r)
-      r.resolve(null)
-    }
-    while (targets.size < 2) {
-      const index = pending.findIndex((r) => !targets.has(r.row.target))
-      if (index < 0) break
-      const [r] = pending.splice(index, 1)
-      if (cache.has(r.key)) {
-        finish(r)
-        r.resolve(cache.get(r.key) ?? null)
-        continue
-      }
-      targets.add(r.row.target)
-      // At most one extra read for a target, leaving the regular catalog,
-      // pending index and conversation channels their existing read budget.
-      void Promise.resolve()
-        .then(async () => {
-          if (!valid(r)) return r.resolve(null)
-          const time = await read(r.row, r.archived, AbortSignal.any([r.signal, AbortSignal.timeout(15000)]))
-          if (!valid(r)) return r.resolve(null)
-          const value = typeof time === 'number' && Number.isFinite(time) && time >= 0 ? time : null
-          cache.set(r.key, value)
-          if (cache.size > 500) cache.delete(cache.keys().next().value!)
-          r.resolve(value)
-        })
-        .catch((error) => (valid(r) ? r.reject(error) : r.resolve(null)))
-        .finally(() => {
-          finish(r)
-          targets.delete(r.row.target)
-          pump()
-        })
-    }
+  const visible = shallowReactive(new Set<string>())
+  const byInput = computed(() => sort.value === 'recent' || sort.value === 'oldest')
+  const cache = shallowRef(new Map<string, SessionTimes>())
+  const running = new Map<string, { key: string; controller: AbortController }>()
+  const retries = new Map<string, Failure>()
+  let publishTimer: ReturnType<typeof setTimeout> | undefined
+  let disposed = false
+
+  function clockVisible(row: Row, shown: boolean) {
+    if (shown) visible.add(rowKey(row))
+    else visible.delete(rowKey(row))
   }
-  return (row: ClockRow, archived: boolean, signal: AbortSignal): Promise<number | null> => {
-    if (signal.aborted || !current(row, archived, signal)) return Promise.resolve(null)
-    const owner = currentIdentityKey()
-    const key = JSON.stringify([
-      owner,
-      row.target,
-      row.epoch,
-      row.threadId,
-      archived,
-      row.thread.updatedAt,
-      row.thread.recencyAt,
-      row.thread.status,
-    ])
-    if (cache.has(key)) return Promise.resolve(cache.get(key) ?? null)
-    return new Promise((resolve, reject) => {
-      pending.push({ row, archived, signal, key, owner, resolve, reject })
-      signal.addEventListener('abort', pump, { once: true })
-      pump()
+  const entries = computed(() => {
+    const owner = source.identityKey()
+    const archive = archived.value
+    return rows.value.map((row) => {
+      const { updatedAt, recencyAt, status } = row.thread
+      const key = JSON.stringify([owner, rowKey(row), archive, updatedAt, recencyAt, status])
+      return { row, archived: archive, key }
     })
+  })
+  // The demand depends on the unmodified catalog, never on an order produced
+  // by a lookup. Scrolling or reordering cannot re-queue a completed read.
+  const requested = computed(() => {
+    const mode = sort.value
+    const byMessage = mode === 'message-recent' || mode === 'message-oldest'
+    const first: Entry[] = []
+    const rest: Entry[] = []
+    for (const entry of entries.value) {
+      const { row } = entry
+      const { status, lastMessageAt } = row.thread
+      if (!entry.archived && status !== 'notLoaded') continue
+      const shown = visible.has(rowKey(row))
+      if (((shown || byMessage) && !isKnownTime(lastMessageAt)) || (byInput.value && needsInputTime(row))) {
+        if (shown) first.push(entry)
+        else rest.push(entry)
+      }
+    }
+    return new Map([...first, ...rest].map((entry) => [entry.key, entry]))
+  })
+  const timedRows = computed(() =>
+    entries.value.map(({ row, key }) => {
+      const times = cache.value.get(key)
+      if (!times) return row
+      const thread = row.thread
+      // Filling in a clock must not move manual slots or replace native recency.
+      const lastInputAt = byInput.value && needsInputTime(row) ? times.lastInputAt : thread.lastInputAt
+      const lastMessageAt = isKnownTime(thread.lastMessageAt) ? thread.lastMessageAt : times.lastMessageAt
+      return { ...row, thread: { ...thread, lastInputAt, lastMessageAt } }
+    }),
+  )
+  const currentKeys = computed(() => new Set(entries.value.map((entry) => entry.key)))
+  function trimCache() {
+    // Retain every currently sorted key even across more than 500 paged rows.
+    // Evict stale metadata and past filters before any current row.
+    const limit = Math.max(500, currentKeys.value.size)
+    if (cache.value.size <= limit) return
+    for (const key of cache.value.keys()) {
+      if (!currentKeys.value.has(key)) cache.value.delete(key)
+      if (cache.value.size <= limit) break
+    }
   }
+  // Deduplicate immediately, but sort and patch the DOM once per burst.
+  // A single lookup or the final response is published without a timer wait.
+  function publish() {
+    if (publishTimer === undefined) return
+    clearTimeout(publishTimer)
+    publishTimer = undefined
+    triggerRef(cache)
+  }
+  async function load({ row, key, archived }: Entry, controller: AbortController) {
+    const signal = controller.signal
+    const current = () =>
+      !disposed && !signal.aborted && requested.value.has(key) && source.current(row, signal)
+    try {
+      const times = await source.read(row, archived, AbortSignal.any([signal, AbortSignal.timeout(15000)]))
+      if (!current()) return
+      cache.value.set(key, {
+        lastInputAt: isKnownTime(times.lastInputAt) ? times.lastInputAt : null,
+        lastMessageAt: isKnownTime(times.lastMessageAt) ? times.lastMessageAt : null,
+      })
+      publishTimer ??= setTimeout(publish, 100)
+      retries.delete(key)
+      trimCache()
+    } catch (error) {
+      if (!current()) return
+      const transient =
+        (error instanceof ApiError && (error.transientRead || [429, 502, 503, 504].includes(error.status))) ||
+        error instanceof TypeError ||
+        (error instanceof DOMException && error.name === 'TimeoutError')
+      const count = (retries.get(key)?.count ?? 0) + 1
+      const retry: Failure = { count, exhausted: !transient || count > 2 }
+      if (!retry.exhausted)
+        retry.timer = setTimeout(() => {
+          retry.timer = undefined
+          pump()
+        }, 600 * count)
+      retries.set(key, retry)
+    } finally {
+      running.delete(row.target)
+      pump()
+    }
+  }
+  function pump() {
+    if (disposed) return
+    for (const [key, entry] of requested.value) {
+      if (running.size >= 2) break
+      if (running.has(entry.row.target) || cache.value.has(key)) continue
+      const failure = retries.get(key)
+      if (failure?.exhausted || failure?.timer) continue
+      const controller = new AbortController()
+      if (!source.current(entry.row, controller.signal)) continue
+      running.set(entry.row.target, { key, controller })
+      void load(entry, controller)
+    }
+    if (!running.size) publish()
+  }
+  watch(
+    requested,
+    (next, before) => {
+      for (const key of before?.keys() ?? []) {
+        if (next.has(key)) continue
+        clearTimeout(retries.get(key)?.timer)
+        retries.delete(key)
+      }
+      for (const { key, controller } of running.values()) if (!next.has(key)) controller.abort()
+      trimCache()
+      pump()
+    },
+    { immediate: true },
+  )
+  onScopeDispose(() => {
+    disposed = true
+    for (const { controller } of running.values()) controller.abort()
+    for (const retry of retries.values()) clearTimeout(retry.timer)
+    clearTimeout(publishTimer)
+    cache.value.clear()
+  })
+  return { timedRows, clockVisible }
 }

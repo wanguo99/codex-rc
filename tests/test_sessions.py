@@ -988,7 +988,8 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
             }
 
         m.rpc.call.side_effect = rpc
-        self.assertEqual(await m.history.last_message_time(T), {"lastMessageAt": 3.001})
+        expected = {"lastMessageAt": 3.001, "lastInputAt": None}
+        self.assertEqual(await m.history.last_message_time(T), expected)
         self.assertEqual(
             [method for method, _ in calls], ["thread/list", "thread/items/list", "thread/items/list"]
         )
@@ -997,8 +998,45 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
             await m.history.last_message_time(OTHER)
         self.assertEqual(len(calls), 3)
         calls.clear()
-        self.assertEqual(await m.history.last_message_time(T, archived=True), {"lastMessageAt": 3.001})
+        self.assertEqual(await m.history.last_message_time(T, archived=True), expected)
         self.assertTrue(calls[0][1]["archived"])
+
+    async def test_cold_input_and_reply_times_share_a_bounded_read(self):
+        m = self.manager()
+        user = {"type": "userMessage", "content": [{"type": "text", "text": "Fixture"}]}
+        reply = {"type": "agentMessage", "text": "Fixture response"}
+        meta = metadata(T, {"type": "notLoaded"})
+        pages = [
+            [{"item": reply, "completedAtMs": 9001}],
+            [{"item": {"type": "fileChange"}, "completedAtMs": 8000}],
+            [{"item": user, "startedAtMs": 2002, "completedAtMs": 3000}],
+        ]
+        cursors = []
+
+        async def rpc(method, params):
+            if method == "thread/list":
+                return {"data": [meta]}
+            self.assertEqual(method, "thread/items/list")
+            self.assertEqual((params["limit"], params["sortDirection"]), (20, "desc"))
+            cursor = int(params.get("cursor", 0))
+            cursors.append(cursor)
+            return {"data": pages[cursor], "nextCursor": str(cursor + 1)}
+
+        m.rpc.call.side_effect = rpc
+        self.assertEqual(await m.history.last_message_time(T), {"lastMessageAt": 9.001, "lastInputAt": 2.002})
+        self.assertEqual(cursors, [0, 1, 2])
+        pages[2] = []
+        self.assertEqual(await m.history.last_message_time(T), {"lastMessageAt": 9.001, "lastInputAt": None})
+        pages[0] = [{"item": reply}, {"item": user}, {"item": user, "startedAtMs": 500}]
+        self.assertEqual(await m.history.last_message_time(T), {"lastMessageAt": None, "lastInputAt": None})
+        pages[0] = [{"item": user, "startedAtMs": 7200}]
+        self.assertEqual(await m.history.last_message_time(T), {"lastMessageAt": 7.2, "lastInputAt": 7.2})
+        meta["recencyAt"] = 4
+        pages[0] = [{"item": reply, "completedAtMs": 9001}]
+        cursors.clear()
+        self.assertEqual(await m.history.last_message_time(T), {"lastMessageAt": 9.001, "lastInputAt": None})
+        self.assertEqual(cursors, [0])
+        self.assertNotIn(T, m.states)
 
     async def test_saved_list_only_current_account_inactive_roots_and_search(self):
         m = self.manager()

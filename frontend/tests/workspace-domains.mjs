@@ -53,6 +53,93 @@ test('catalog: visible unloaded rows show authoritative message time without res
   })
 })
 
+test('catalog: offscreen paginated history joins both input and message orders on mobile and desktop', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, row, versions, a, a2, b, lifecycleWrites, reads } = ctx
+    ctx.updateAttention(false, undefined, false)
+    const base = 1700000000
+    const times = (input, message) => ({ lastInputAt: base + input, lastMessageAt: base + message })
+    Object.assign(a, times(40, 60))
+    Object.assign(a2, times(10, 20))
+    Object.assign(b, times(30, 70))
+    await loginWorkspace(ctx)
+    await page.setViewportSize({ width: 390, height: 690 })
+    const scope = { targetId: 'west', epoch: versions.west.epoch }
+    let lastReply = 80
+    const history = (id, title, extra = {}) => ({
+      ...row(id, title),
+      attached: false,
+      status: 'notLoaded',
+      cwd: '/fixture/archive',
+      ...extra,
+    })
+    await page.route('**/targets/west/threads?*', (route) => {
+      if (new URL(route.request().url()).searchParams.get('cursor') !== 'older') return route.fallback()
+      return route.fulfill({
+        json: {
+          ...scope,
+          loadedIds: [],
+          loadedComplete: true,
+          nextCursor: null,
+          threads: [
+            ...Array.from({ length: 12 }, (_, i) => history('f' + i, '合成记录 ' + i, times(5, 15))),
+            history('indexed', '目录索引', { recencyAt: base + 1 }),
+            history('missing', '时间未知', { updatedAt: base + 1000 }),
+            history('saved', '历史项目', { updatedAt: base + lastReply }),
+          ],
+        },
+      })
+    })
+    const lookedUp = []
+    await page.route('**/targets/west/threads/*/message-time?*', (route) => {
+      const threadId = new URL(route.request().url()).pathname.split('/').at(-2)
+      lookedUp.push(threadId)
+      const stamps = {
+        saved: times(20, lastReply),
+        indexed: times(1, 90),
+        missing: { lastInputAt: null, lastMessageAt: null },
+      }
+      return route.fulfill({ json: { ...scope, threadId, ...stamps[threadId] } })
+    })
+    await page.getByRole('button', { name: /加载更多会话/ }).click()
+    const order = async (expected) => {
+      await page.waitForFunction((titles) => {
+        const names = [...document.querySelectorAll('.thread-entry .session-title-text')]
+          .map((el) => el.textContent)
+          .filter((name) => !name.startsWith('合成记录'))
+        return JSON.stringify(names) === JSON.stringify(titles)
+      }, expected)
+    }
+    const sort = page.getByLabel('会话排序', { exact: true })
+    await order(['项目 A', '项目 B', '历史项目', '辅助项目', '目录索引', '时间未知'])
+    assert.equal(lookedUp.includes('indexed'), false, 'indexed input requires no offscreen read')
+    await sort.selectOption('message-recent')
+    await order(['目录索引', '历史项目', '项目 B', '项目 A', '辅助项目', '时间未知'])
+    assert.equal(
+      await sessionRow('目录索引').locator('time').getAttribute('datetime'),
+      new Date((base + 90) * 1000).toISOString(),
+    )
+    await page.setViewportSize({ width: 1280, height: 820 })
+    await sort.selectOption('message-oldest')
+    await order(['辅助项目', '项目 A', '项目 B', '历史项目', '目录索引', '时间未知'])
+    await sort.selectOption('oldest')
+    await order(['目录索引', '辅助项目', '历史项目', '项目 B', '项目 A', '时间未知'])
+    await page.getByRole('button', { name: '目录列表', exact: true }).click()
+    await sort.selectOption('message-recent')
+    await page.locator('.folder-section').first().getByText('目录索引', { exact: true }).waitFor()
+    assert.deepEqual(lookedUp.sort(), ['indexed', 'missing', 'saved'])
+    assert.equal(await sessionRow('时间未知').locator('.time').innerText(), '—')
+    lastReply = 100
+    versions.west.revision++
+    ctx.publish()
+    await page.locator('.thread-entry').first().getByText('历史项目', { exact: true }).waitFor()
+    assert.equal(await page.locator('.thread-entry').count(), 18)
+    assert.deepEqual(lookedUp.sort(), ['indexed', 'missing', 'saved', 'saved'])
+    assert.equal(lifecycleWrites.length, 0)
+    assert.equal(reads.filter((path) => /\/(saved|indexed|missing)\/transcript/.test(path)).length, 0)
+  })
+})
+
 test('chat: streaming Markdown wraps tables and copies individual blocks', async () => {
   await loggedIn(async ({ page, sessionRow, controls, commandWrites, updateAttention }) => {
     await sessionRow('项目 A').click()

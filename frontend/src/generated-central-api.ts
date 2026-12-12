@@ -3172,6 +3172,8 @@ export interface components {
     TargetMessageTime: {
       /** Epoch */
       epoch: string
+      /** Lastinputat */
+      lastInputAt?: number | null
       /** Lastmessageat */
       lastMessageAt?: number | null
       /** Targetid */

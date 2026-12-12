@@ -51,15 +51,13 @@ export type Section<T> = {
 const dir = (r: CatalogRow) => directoryPath(r.thread.cwd)
 export const directoryKey = (r: CatalogRow) => JSON.stringify([r.target, dir(r)])
 export const sectionKey = (id: string) => collapseKey(id)
-export function filterAndSortRows<T extends CatalogRow>(
+export function filterRows<T extends CatalogRow>(
   rows: T[],
   filter: Filter,
   selectedTarget: string,
   pref: (r: T) => CatalogPreference,
-  time: (r: T) => number,
-  mode: SortMode,
 ): T[] {
-  const allowed = rows.filter((r) => {
+  return rows.filter((r) => {
     if (selectedTarget && r.target !== selectedTarget) return false
     if (filter === 'attention') return r.thread.needsAttention
     if (filter === 'archived') return true
@@ -75,11 +73,18 @@ export function filterAndSortRows<T extends CatalogRow>(
     if (filter === 'source-other') return isOtherSource(r.thread.source)
     return true
   })
+}
+export function sortRows<T extends CatalogRow>(
+  rows: T[],
+  pref: (r: T) => CatalogPreference,
+  time: (r: T) => number,
+  mode: SortMode,
+): T[] {
   const rank = (r: T) => {
     const i = pref(r).manualOrder.indexOf(r.thread.id)
     return i < 0 ? Number.MAX_SAFE_INTEGER : i
   }
-  const sorted = allowed.sort((a, b) => {
+  const sorted = [...rows].sort((a, b) => {
     const pending = Number(b.thread.needsAttention) - Number(a.thread.needsAttention)
     const pinned = Number(pref(b).pins.includes(b.thread.id)) - Number(pref(a).pins.includes(a.thread.id))
     if (pending) return pending
