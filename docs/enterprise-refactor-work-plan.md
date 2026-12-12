@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **本地发布与会话排序（2026-12-12）**。7002 已运行本地 `c1dd3251f75d`，包含 `b00595bf00e3` 的未加载会话时间排序修复。后续通过本地测试并提交到服务账号指定的 `main` 后，直接执行 `/usr/local/sbin/codex-rc-release`。日常发布不拉取或推送 GitHub。旧的远端发布说明只反映当时操作。[本地流程](shared-release.md) · [排序验收](frontend-unification-progress.md#session-time-validation) · [上线证据](usr-local-deployment-handoff.md#local-build-deployment)
+
 - **连接详情弹窗（2026-12-12）**。7002 已运行 `cf129c99c5d7`。点击连接卡片上的「详情」或在缺少保存凭据时点击「连接」会打开独立弹窗。现有标签页刷新一次即可更新。[交互回归](frontend-unification-progress.md#connection-detail-modal) · [部署记录](usr-local-deployment-handoff.md#connection-detail-deployment)。[暂停待办](commercial-optimization-plan.md#paused)不变。
 
 - **返回前台自动重连（2026-12-12）**。7002 已更新到 `b41787a2d2bf`，数据库仍为 22。已打开的旧页面刷新一次即可加载新逻辑。工作台在返回前台和网络恢复时检查 WSS，仅在失效时重建连接，核验原会话期间保留草稿。遇到目标账号更新仍由用户核对后显式重连。[回归记录](frontend-unification-progress.md#foreground-restore) · [部署记录](usr-local-deployment-handoff.md#foreground-deployment)。其余[低优先级工作](commercial-optimization-plan.md#paused)继续暂停。
