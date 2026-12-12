@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **返回前台自动重连（2026-12-12）**。7002 已更新到 `b41787a2d2bf`，数据库仍为 22。已打开的旧页面刷新一次即可加载新逻辑。工作台在返回前台和网络恢复时检查 WSS，仅在失效时重建连接，核验原会话期间保留草稿。遇到目标账号更新仍由用户核对后显式重连。[回归记录](frontend-unification-progress.md#foreground-restore) · [部署记录](usr-local-deployment-handoff.md#foreground-deployment)。其余[低优先级工作](commercial-optimization-plan.md#paused)继续暂停。
+
 - **P0 上线（2026-12-12）**　7002 已运行 `4e42a91f5ec6`，前后端来自同一提交，数据库经离线副本升级至 22。原库及前后快照保留。需重新登录并重新配置曾使用的自助找回方式。四个 HTTPS 入口均通过验收。[部署记录](usr-local-deployment-handoff.md#schema22-deployment) · [暂停待办](commercial-optimization-plan.md#paused)。
 
 - **商用优化 P0（2026-12-12，隔离验证）**　四组从 `0049715c8903` 开工，在 `85510c92f931` 集成运行代码。已处理写后核对、批次幂等、审批版本、扫描故障恢复、草稿隔离及验收工具。参见[当前验证记录](commercial-p0-verification.md)和[暂停待办](commercial-optimization-plan.md#paused)。新程序要求 schema 22，现有 21 必须[离线升级副本](central-m7-operations.md#offline-schema-22)。该阶段仅作隔离验证，后续部署单列于上方。
