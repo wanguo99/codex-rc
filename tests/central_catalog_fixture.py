@@ -329,7 +329,7 @@ class CatalogFixture(unittest.IsolatedAsyncioTestCase):
         other = repo.create_user("fixture-two", "hash")
         self.wires = {}
 
-        def transport(binding, _credential, **kwargs):
+        def transport(binding, credential, *, authorize_start=None):
             wire = self.wires[binding.username] = FakeWire(binding.username)
             return wire
 

@@ -55,6 +55,8 @@ class SyntheticWire:
     async def send(self, raw):
         msg = json.loads(raw)
         if "id" not in msg:
+            if msg.get("method") != "initialized":
+                raise AssertionError("Unexpected synthetic notification")
             return
         method = msg.get("method")
         params = msg.get("params") or {}
@@ -72,9 +74,31 @@ class SyntheticWire:
             end = start + params.get("limit", 100)
             result = {"data": rows[start:end], "nextCursor": str(end) if end < len(rows) else None}
         elif method == "thread/loaded/list":
-            result = {"data": list(self.index)}
+            start = int(params.get("cursor") or 0)
+            end = start + params["limit"]
+            result = {
+                "data": list(self.index)[start:end],
+                "nextCursor": str(end) if end < len(self.index) else None,
+            }
         elif method == "thread/read":
             result = {"thread": self.index[params["threadId"]]}
+        elif method == "thread/resume":
+            # A device-bound WSS subscribes to already-loaded threads. Never
+            # accept a history restore, a settings override, or a new turn.
+            page = params.get("initialTurnsPage", {})
+            if (
+                set(params) != {"threadId", "initialTurnsPage", "excludeTurns"}
+                or params["threadId"] not in self.index
+                or params["excludeTurns"] is not True
+                or set(page) != {"limit", "itemsView", "sortDirection"}
+                or page["itemsView"] != "full"
+                or page["sortDirection"] != "desc"
+            ):
+                raise AssertionError("Unsafe synthetic subscription")
+            result = {
+                "thread": self.index[params["threadId"]],
+                "initialTurnsPage": {"data": [], "nextCursor": None},
+            }
         elif method == "thread/turns/list":
             assert params["itemsView"] == "notLoaded"
             result = {
@@ -125,17 +149,28 @@ class SyntheticWire:
         await self.queue.put(json.dumps({"id": msg["id"], "result": result}))
 
 
+class SyntheticTransports:
+    """Mirror the SSH factory signature, with no credentials or start capability retained."""
+
+    def __init__(self, threads, slow_ms):
+        self.threads = threads
+        self.slow_ms = slow_ms
+        self.wires = {}
+
+    def __call__(self, binding, credential, *, authorize_start=None):
+        name = binding.username
+        delay = self.slow_ms / 1000 if name == "synthetic-target-0-1" else 0
+        wire = SyntheticWire(name, self.threads, delay)
+        self.wires[name] = wire
+        return wire
+
+
 async def central_targets(app, origin, users, threads, seconds, slow_ms=0, observe=None, dispatch=None):
     repo = app.state.repository
     auth = app.state.auth
     runtime = app.state.connections
-    wires = {}
-    runtime.transport_factory = lambda binding, credential: wires.setdefault(
-        binding.username,
-        SyntheticWire(
-            binding.username, threads, slow_ms / 1000 if binding.username == "synthetic-target-0-1" else 0
-        ),
-    )
+    factory = SyntheticTransports(threads, slow_ms)
+    runtime.transport_factory = factory
     clients = []
     owners = []
     target_names = {}
@@ -205,4 +240,4 @@ async def central_targets(app, origin, users, threads, seconds, slow_ms=0, obser
         while len(runtime.active) != len(target_names) or not all(e.online for e in runtime.active.values()):
             await asyncio.sleep(0.03)
 
-    return owners, clients, target_names, wires
+    return owners, clients, target_names, factory.wires

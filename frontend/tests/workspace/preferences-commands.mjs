@@ -172,18 +172,17 @@ export async function runPreferencesCommands(context) {
   assert.ok(!reads.some((path) => /\/queue(?:\/[^/]+)?$/.test(path)))
   assert.equal(controls.queueItems.length, 1, 'The existing native queue must remain untouched')
   const projectBody = Buffer.alloc(256 * 1024, 0xa5)
+  // WebKit may omit a File-backed XHR body at interception. Check the bytes
+  // that reach the loopback server, and never format a large binary diff.
+  let upload
+  context.assetServer.serveApi(async (route) => {
+    upload = route.request()
+    await route.fulfill({ status: 201, json: { name: 'fixture.zip', size: upload.postDataBuffer().length } })
+  })
   await page.route(
     (url) => url.pathname.endsWith('/project-files'),
-    async (route) => {
-      const request = route.request()
-      const url = new URL(request.url())
-      assert.ok(url.pathname.includes('/targets/' + target + '/threads/' + a.id + '/'))
-      assert.ok(url.searchParams.get('connectionEpoch'))
-      assert.ok(request.headers()['x-rc-device'])
-      assert.equal(request.headers()['x-rc-file-name'], 'fixture.zip')
-      assert.deepEqual(request.postDataBuffer(), projectBody)
-      await route.fulfill({ status: 201, json: { name: 'fixture.zip', size: projectBody.length } })
-    },
+    (route) => route.continue(),
+    { times: 1 },
   )
   await page.getByRole('button', { name: '更多附件选项', exact: true }).click()
   const projectPicker = page.waitForEvent('filechooser')
@@ -192,6 +191,18 @@ export async function runPreferencesCommands(context) {
     await projectPicker
   ).setFiles({ name: 'fixture.zip', mimeType: 'application/zip', buffer: projectBody })
   await page.getByText('已上传到工程目录 · fixture.zip', { exact: true }).waitFor()
+  context.assetServer.serveApi(undefined)
+  const uploadURL = new URL(upload.url())
+  assert.equal(upload.method(), 'POST')
+  assert.ok(uploadURL.pathname.endsWith('/targets/' + target + '/threads/' + a.id + '/project-files'))
+  assert.equal(uploadURL.searchParams.get('connectionEpoch'), context.versions[target].epoch)
+  assert.ok(upload.headers()['x-rc-device'])
+  assert.equal(upload.headers()['x-rc-file-name'], 'fixture.zip')
+  assert.equal(upload.postDataBuffer().length, projectBody.length)
+  assert.ok(
+    upload.postDataBuffer().equals(projectBody),
+    'Received project upload differs from the selected file',
+  )
   assert.equal(await page.getByLabel('会话消息输入').inputValue(), '合成拒绝恢复草稿')
   assert.equal(commandWrites.length, 4, 'Project uploads must not send a message')
   const picker = page.waitForEvent('filechooser')

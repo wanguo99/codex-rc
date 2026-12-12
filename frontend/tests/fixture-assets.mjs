@@ -5,6 +5,29 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createFixtureAssetServer } from './workspace/fixture-assets.mjs'
 
+test('upload fixture reads raw binary at the receiver without decoding it as UTF-8', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'rc-binary-fixture-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await writeFile(join(root, 'index.html'), '<html>fixture</html>')
+  const server = await createFixtureAssetServer(root)
+  t.after(() => server.close())
+  let received
+  server.serveApi(async (route) => {
+    received = route.request()
+    await route.fulfill({ status: 201, json: {} })
+  })
+  const file = Buffer.from([0, 0xa5, 0xff, 0x80, 0x0a])
+  const response = await fetch(server.origin + '/api/project-files', {
+    method: 'POST',
+    headers: { 'X-RC-File-Name': 'fixture.zip' },
+    body: file,
+  })
+  assert.equal(response.status, 201)
+  assert.equal(received.method(), 'POST')
+  assert.equal(received.headers()['x-rc-file-name'], 'fixture.zip')
+  assert.ok(received.postDataBuffer().equals(file))
+})
+
 test('workspace static fixture snapshots a single build even if files change later', async () => {
   const root = await mkdtemp(join(tmpdir(), 'rc-assets-fixture-'))
   let server

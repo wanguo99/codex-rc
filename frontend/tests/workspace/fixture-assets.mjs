@@ -44,11 +44,14 @@ export async function createFixtureAssetServer(root) {
       try {
         const chunks = []
         for await (const chunk of request) chunks.push(chunk)
+        const payload = Buffer.concat(chunks)
         await handleApi({
           request: () => ({
             url: () => url.href,
             method: () => request.method,
-            postDataJSON: () => JSON.parse(Buffer.concat(chunks).toString('utf8')),
+            headers: () => request.headers,
+            postDataBuffer: () => payload,
+            postDataJSON: () => JSON.parse(payload.toString('utf8')),
           }),
           fulfill: async ({ status = 200, json, body }) => {
             response
