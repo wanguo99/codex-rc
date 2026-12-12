@@ -13,6 +13,7 @@ from .scoped_cursor import ScopedCursor
 from .directory_tree import DirectoryTree, DirectoryTreeBody, DirectoryTreePage
 from ..domain import StaleScope, Conflict, ThreadState
 from ..rpc import RpcError
+from ..session_scan import InvalidNativeResponse, loaded_page, read_thread
 from ..workspaces import Workspaces, windows_workspace
 from ..schemas import (
     ActivityPage,
@@ -213,30 +214,30 @@ def install_catalog_routes(app, connections, require, key):
             if archived or not eligible - loaded:
                 break
             live = await entry.rpc.call("thread/loaded/list", {"cursor": anchor, "limit": 100})
-            ids = live.get("data")
-            if not isinstance(ids, list) or any(not isinstance(i, str) for i in ids):
-                raise Conflict("活动会话目录异常。")
+            ids, anchor = loaded_page(live, seen)
             loaded.update(eligible.intersection(ids))
-            anchor = live.get("nextCursor")
-            if not anchor:
+            if anchor is None:
                 break
-            if anchor in seen:
-                raise Conflict("活动会话分页异常。")
-            seen.add(anchor)
+        complete = not anchor or eligible.issubset(loaded)
         for row in data["threads"]:
             if row["id"] not in loaded:
                 continue
             try:
                 result = await entry.rpc.call("thread/read", {"threadId": row["id"], "includeTurns": False})
-            except RpcError:
+                meta = read_thread(result, row["id"])
+            except (RpcError, InvalidNativeResponse):
+                loaded.discard(row["id"])
+                complete = False
                 continue
-            meta = result.get("thread", {})
-            if meta.get("id") == row["id"] and m.eligible(meta):
+            if not m.eligible(meta) or meta.get("ephemeral"):
+                loaded.discard(row["id"])
+                continue
+            if meta["status"]["type"] != "notLoaded":
                 snapshot = ThreadState(row["id"], meta).summary()
                 for field in ("status", "flags", "needsAttention", "model", "modelProvider"):
                     row[field] = snapshot[field]
                 attached = m.states.get(row["id"])
-                if attached and attached.attached and snapshot["status"] != "notLoaded":
+                if attached and attached.attached and row["id"] in m.verified:
                     # The verified live request lifecycle overrides the
                     # passive catalog; native status flags can lag a reply.
                     live = attached.summary()
@@ -260,15 +261,15 @@ def install_catalog_routes(app, connections, require, key):
                     ):
                         row[field] = live[field]
                     row["needsAttention"] = snapshot["needsAttention"] or live["needsAttention"]
-                if snapshot["status"] == "notLoaded":
-                    loaded.discard(row["id"])
+            else:
+                loaded.discard(row["id"])
         return {
             **data,
             "targetId": target,
             "epoch": m.epoch,
             "nextCursor": scoped.pack(data["nextCursor"]),
             "loadedIds": sorted(loaded),
-            "loadedComplete": not anchor or eligible.issubset(loaded),
+            "loadedComplete": complete,
         }
 
     @app.get("/api/v2/targets/{target_id}/threads", response_model=TargetPage)
@@ -301,7 +302,7 @@ def install_catalog_routes(app, connections, require, key):
                 "threads": rows,
                 "nextCursor": None,
                 "loadedIds": sorted(row["id"] for row in rows),
-                "loadedComplete": bool(manager.connected and manager.synchronized),
+                "loadedComplete": not manager.scan_health.stale,
             }
 
     @app.get("/api/v2/targets/{target_id}/pending", response_model=PendingIndex)
@@ -311,6 +312,28 @@ def install_catalog_routes(app, connections, require, key):
             manager = entry.manager
             snapshot = manager.state()
             items = []
+            complete = (
+                snapshot["connected"]
+                and not manager.scan_health.stale
+                and all(state.attached for state in manager.states.values())
+            )
+            for state in manager.states.values():
+                if state.stale_until is None or not manager.allowed(state.id):
+                    continue
+                if state.pending or state.async_pending or state.pending_uncertain or state.facts().flags:
+                    # Short-lived hint only. No old title, request keys, body or
+                    # apparent permission to answer while membership is unknown.
+                    items.append(
+                        {
+                            "threadId": state.id,
+                            "title": "会话待核验",
+                            "pendingKeys": [],
+                            "pendingCount": len(state.pending) + len(state.async_pending),
+                            "pendingUncertain": True,
+                            "attached": False,
+                            "blockingAttention": True,
+                        }
+                    )
             for summary in snapshot["threads"]:
                 ident = summary["id"]
                 state = manager.states.get(ident)
@@ -335,11 +358,15 @@ def install_catalog_routes(app, connections, require, key):
                         "blockingAttention": summary["blockingAttention"],
                     }
                 )
+                if not state.attached or state.pending_uncertain or (summary["flags"] and not state.pending):
+                    complete = False
             return {
                 "targetId": target_id,
                 "epoch": manager.epoch,
+                # The workspace compares this with the native control sequence
+                # from targets.changed. Freshness uses catalogRevision separately.
                 "revision": manager.last_seq,
-                "complete": bool(snapshot["connected"]),
+                "complete": complete,
                 "items": items,
             }
 
@@ -496,8 +523,15 @@ def install_catalog_routes(app, connections, require, key):
 
     @app.post("/api/v2/targets/{target_id}/scan", response_model=TargetScan)
     async def scan(target_id: str, request: Request):
-        async with read(require(request), target_id) as entry:
-            return {"targetId": target_id, "epoch": entry.manager.epoch, **await entry.manager.scan()}
+        owner = require(request)
+        async with read(owner, target_id) as entry:
+            epoch = entry.manager.epoch
+
+            def verify():
+                if connections.reader(owner, target_id) is not entry or entry.manager.epoch != epoch:
+                    raise StaleScope("连接已变化，请刷新。")
+
+            return {"targetId": target_id, "epoch": epoch, **await entry.manager.scan(verify=verify)}
 
     @app.post("/api/v2/targets/{target_id}/directory-tree", response_model=DirectoryTreePage)
     async def directory_tree(target_id: str, body: DirectoryTreeBody, request: Request):

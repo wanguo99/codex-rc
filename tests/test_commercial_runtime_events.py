@@ -1,0 +1,507 @@
+"""ASGI and synthetic App Server regressions for per-device workspace discovery."""
+
+import asyncio
+import json
+from time import time
+from unittest.mock import patch
+
+import httpx
+
+import test_central_catalog_events
+from central_catalog_fixture import CatalogFixture
+from codex_rc.central.web import COOKIE
+from codex_rc.domain import Conflict
+from codex_rc.rpc import RpcError
+from test_sessions import APPROVAL, T
+
+
+async def until(predicate, timeout=3):
+    async with asyncio.timeout(timeout):
+        while not predicate():
+            await asyncio.sleep(0.01)
+
+
+def approval():
+    return {
+        "id": 7,
+        "method": APPROVAL,
+        "params": {
+            "threadId": T,
+            "turnId": "turn",
+            "itemId": "command",
+            "command": "printf fixture",
+            "cwd": "/fixture",
+            "availableDecisions": ["decline"],
+        },
+    }
+
+
+def resolved():
+    return {"method": "serverRequest/resolved", "params": {"threadId": T, "requestId": 7}}
+
+
+class Workspace:
+    def __init__(self, fixture, client, bound):
+        self.incoming = asyncio.Queue()
+        self.outgoing = asyncio.Queue()
+        token = client.cookies.get(COOKIE)
+        identity = fixture.app.state.auth.identity(token)
+        protocols = ["codex-rc-v2", "device." + identity.device_id] if bound else []
+        scope = test_central_catalog_events.CatalogEventTests.events_scope(
+            fixture, client, subprotocols=protocols
+        )
+        self.incoming.put_nowait({"type": "websocket.connect"})
+        self.task = asyncio.create_task(fixture.app(scope, self.incoming.get, self.outgoing.put))
+        fixture.addAsyncCleanup(self.close)
+
+    async def close(self):
+        self.incoming.put_nowait({"type": "websocket.disconnect", "code": 1000})
+        await asyncio.wait_for(self.task, 4)
+
+    async def event(self, event_type="targets.changed", accept=lambda _: True):
+        async with asyncio.timeout(4):
+            while True:
+                msg = await self.outgoing.get()
+                if msg["type"] == "websocket.close":
+                    raise AssertionError(msg["code"])
+                if msg["type"] == "websocket.send":
+                    frame = json.loads(msg["text"])
+                    if frame["type"] == event_type and accept(frame):
+                        return frame
+
+    def subscribe(self, entry, sequence):
+        payload = {
+            "type": "transcript.subscribe",
+            "subscription": sequence,
+            "scope": {"target": entry.target, "epoch": entry.manager.epoch, "threadId": T},
+        }
+        self.incoming.put_nowait({"type": "websocket.receive", "text": json.dumps(payload)})
+
+
+class RuntimeEvents(CatalogFixture):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.alpha, self.beta = [self.runtime.active[target] for target in self.ids]
+        self.root = f"/api/v2/targets/{self.alpha.target}"
+        self.wire = self.wires["alpha"]
+
+    def peer(self):
+        token = "second-workspace-fixture"
+        self.app.state.repository.issue(
+            self.identity.user_id, "hash", self.app.state.auth.digest(token), time() + 600
+        )
+        client = httpx.AsyncClient(
+            base_url=self.origin,
+            transport=httpx.ASGITransport(app=self.app),
+            headers={"origin": self.origin},
+            cookies={COOKIE: token},
+        )
+        self.addAsyncCleanup(client.aclose)
+        return client
+
+    async def subscribe(self, client, *, bound=True):
+        stream = Workspace(self, client, bound)
+        self.assertEqual(set((await stream.event())["targets"]), set(self.ids))
+        return stream
+
+    async def attached(self):
+        await until(
+            lambda: all(
+                T in e.manager.states and e.manager.states[T].attached for e in (self.alpha, self.beta)
+            )
+        )
+
+    async def test_two_devices_share_subscription_and_terminal_resolution(self):
+        peer = self.peer()
+        streams = [await self.subscribe(client) for client in (self.a, peer)]
+        await self.attached()
+        for stream in streams:
+            stream.subscribe(self.alpha, 1)
+            self.assertTrue((await stream.event("transcript.live"))["reset"])
+        for wire in self.wires.values():
+            self.assertEqual(sum(method == "thread/resume" for method, _ in wire.calls), 1)
+            for _ in range(2):
+                await wire.q.put(json.dumps(approval()))
+        await until(lambda: all(e.manager.states[T].pending for e in (self.alpha, self.beta)))
+        indexes = [(await client.get(self.root + "/pending")).json() for client in (self.a, peer)]
+        self.assertEqual(indexes[0], indexes[1])
+        self.assertGreaterEqual(indexes[0]["revision"], self.alpha.manager.last_control_seq)
+        self.assertTrue(indexes[0]["complete"])
+        self.assertEqual(indexes[0]["items"][0]["pendingCount"], 1)
+        for _ in range(2):
+            await self.wire.q.put(json.dumps(resolved()))
+        await until(lambda: not self.alpha.manager.states[T].pending)
+        for stream in streams:
+            await stream.event(
+                accept=lambda frame: (
+                    frame["targets"][self.alpha.target]["revision"] == self.alpha.manager.last_control_seq
+                )
+            )
+        for client in (self.a, peer):
+            self.assertEqual((await client.get(self.root + "/pending")).json()["items"], [])
+        self.assertEqual(len(self.beta.manager.states[T].pending), 1)
+        for wire in self.wires.values():
+            self.assertFalse(wire.responses)
+            self.assertFalse(any(method.startswith("turn/") for method, _ in wire.calls))
+
+    async def test_optional_private_counts_separate_replay_recovery_and_resolution(self):
+        m = self.alpha.manager
+        request = m.rpc.request
+
+        async def replay(name, params, *args, **kwargs):
+            if name == "thread/resume":
+                for _ in range(2):
+                    await self.wire.q.put(json.dumps(approval()))
+            return await request(name, params, *args, **kwargs)
+
+        with patch.object(m.rpc, "request", replay):
+            stream = await self.subscribe(self.a)
+            await self.attached()
+            stream.subscribe(self.alpha, 1)
+            await stream.event("transcript.live")
+        before = self.app.state.operational_counts()
+        self.assertEqual(before["nativeAttachments"], 2)
+        self.assertEqual(before["pendingDuringAttach"], 1)
+        self.assertEqual(before["resolvedRequests"], 0)
+        self.assertEqual(before["transcriptResets"], 1)
+        self.assertEqual(before["scanRecoveries"], 0)
+        m.scan_failed("rpc_error")
+        await m.scan()
+        for _ in range(2):
+            await self.wire.q.put(json.dumps(resolved()))
+        await until(lambda: not m.require(T).pending)
+        after = self.app.state.operational_counts()
+        self.assertEqual(after["scanRecoveries"], 1)
+        self.assertEqual(after["resolvedRequests"], 1)
+        self.assertEqual(after["nativeAttachments"], 2)
+        await stream.close()
+        await self.runtime.close()
+        closed = self.app.state.operational_counts()
+        self.assertEqual(closed["resolvedRequests"], 1)
+        self.assertEqual(closed["onlineTargets"], 0)
+        self.assertEqual(closed["eventStreams"], 0)
+        self.assertIsNone(m._scan_expiry)
+        self.assertIsNone(m._hint_expiry)
+
+    async def test_waiting_send_rechecks_current_membership_and_version(self):
+        m = self.alpha.manager
+        await m.scan()
+        await self.wire.q.put(json.dumps(approval()))
+        await until(lambda: m.require(T).pending)
+        (key,) = m.require(T).pending
+        sent = []
+        for revoked in (False, True):
+            state = m.require(T)
+            async with m.rpc.send_lock:
+                reply = asyncio.create_task(
+                    m.answer(T, key, "decline", None, before_send=lambda: sent.append(True))
+                )
+                await until(state.lock.locked)
+                if revoked:
+                    m.scan_failed("timeout")
+                else:
+                    update = approval()
+                    update["params"]["command"] = "printf changed"
+                    await self.wire.q.put(json.dumps(update))
+                    await until(lambda: state.pending[key].params["command"] == "printf changed")
+            with self.assertRaises(Conflict):
+                await reply
+        self.assertFalse(sent or self.wire.responses)
+
+    async def test_interruption_waiting_on_native_lock_cannot_use_stale_state(self):
+        m = self.alpha.manager
+        await m.scan()
+        state = m.require(T)
+        state.active_turn = "turn"
+        sent = []
+        async with m.rpc.send_lock:
+            task = asyncio.create_task(m.interrupt(T, "turn", before_send=lambda: sent.append(True)))
+            await until(state.lock.locked)
+            m.scan_failed("rpc_error")
+        with self.assertRaises(Conflict):
+            await task
+        self.assertFalse(sent)
+        self.assertFalse(any(method.startswith("turn/") for method, _ in self.wire.calls))
+
+    async def test_bad_page_is_not_a_complete_empty_index_and_valid_empty_retires(self):
+        m = self.alpha.manager
+        self.assertFalse((await self.a.get(self.root + "/pending")).json()["complete"])
+        await m.scan()
+        await self.wire.q.put(json.dumps(approval()))
+        await until(lambda: m.states[T].pending)
+        key = next(iter(m.states[T].pending))
+        self.assertIsNone(
+            self.runtime.scan_diagnostics(
+                self.app.state.auth.identity(self.b.cookies[COOKIE]), self.alpha.target
+            )
+        )
+        for method in ("thread/loaded/list", "thread/list"):
+            for malformed in ({}, {"data": None}, {"data": [False]}, {"data": [], "nextCursor": 3}):
+                with self.subTest(method=method, malformed=malformed):
+                    call = m.rpc.call
+
+                    async def faulty(name, params):
+                        return malformed if name == method else await call(name, params)
+
+                    before = self.runtime.scan_diagnostics(self.identity, self.alpha.target)
+                    revision = m.catalog_revision
+                    with patch.object(m.rpc, "call", faulty):
+                        response = await self.a.post(self.root + "/scan")
+                    self.assertEqual(response.status_code, 503)
+                    current = self.runtime.scan_diagnostics(self.identity, self.alpha.target)
+                    self.assertTrue(current["stale"])
+                    self.assertEqual(current["lastSuccessAt"], before["lastSuccessAt"])
+                    self.assertEqual(current["errorCode"], "invalid_response")
+                    self.assertGreater(m.catalog_revision, revision)
+                    active = (await self.a.get(self.root + "/active-threads")).json()
+                    self.assertFalse(active["loadedComplete"])
+                    self.assertEqual(active["loadedIds"], [])
+                    index = (await self.a.get(self.root + "/pending")).json()
+                    self.assertFalse(index["complete"])
+                    self.assertTrue(index["items"][0]["pendingUncertain"])
+                    self.assertFalse(index["items"][0]["attached"])
+                    self.assertNotIn(key, json.dumps(index))
+                    self.assertNotIn("alpha", json.dumps(index))
+                    with self.assertRaises(KeyError):
+                        m.require(T)
+                    await m.scan()
+                    self.assertIn(key, m.require(T).pending)
+        self.wire.unloaded.add(T)
+        await m.scan()
+        self.assertFalse(m.states or m.verified)
+        index = (await self.a.get(self.root + "/pending")).json()
+        self.assertTrue(index["complete"])
+        self.assertFalse(index["items"])
+        self.wire.unloaded.clear()
+        await m.scan()
+        self.assertTrue(m.require(T).attached)
+        self.assertFalse(m.require(T).pending)
+        await self.wire.q.put(json.dumps(approval()))
+        await until(lambda: m.require(T).pending)
+        await self.wire.q.put(json.dumps(resolved()))
+        await until(lambda: not m.require(T).pending)
+        self.assertEqual(sum(method == "thread/resume" for method, _ in self.wire.calls), 2)
+        self.assertFalse(self.wire.responses)
+
+    async def test_bad_read_then_healthy_recovery_keeps_other_target_live(self):
+        m = self.alpha.manager
+        request = m.rpc.request
+        attempts = 0
+
+        async def broken(name, params, *args, **kwargs):
+            nonlocal attempts
+            if name == "thread/read":
+                attempts += 1
+                if attempts == 1:
+                    return {}, 1
+            return await request(name, params, *args, **kwargs)
+
+        with patch.object(m.rpc, "request", broken):
+            await self.subscribe(self.a)
+            await until(
+                lambda: attempts and T in self.beta.manager.states and self.beta.manager.require(T).attached
+            )
+            failure = self.runtime.scan_diagnostics(self.identity, self.alpha.target)
+            self.assertTrue(failure["stale"])
+            self.assertEqual(failure["consecutiveFailures"], 1)
+            self.assertIsNotNone(failure["nextRetryAt"])
+            self.assertFalse(m.verified)
+            self.assertTrue(self.beta.manager.require(T).attached)
+            await self.wires["beta"].q.put(json.dumps(approval()))
+            await until(lambda: self.beta.manager.require(T).pending)
+            await self.attached()
+            self.assertEqual(attempts, 2)
+            healthy = self.runtime.scan_diagnostics(self.identity, self.alpha.target)
+            self.assertFalse(healthy["stale"])
+            self.assertIsNone(healthy["errorCode"])
+            self.assertIsNone(healthy["nextRetryAt"])
+            self.assertEqual(healthy["consecutiveFailures"], 0)
+            self.assertEqual(len(self.beta.manager.require(T).pending), 1)
+
+    async def test_last_device_bound_subscription_releases_scans_with_passive_feed_open(self):
+        passive = await self.subscribe(self.a, bound=False)
+        for _ in range(3):
+            first = await self.subscribe(self.a)
+            second = await self.subscribe(self.a)
+            await self.attached()
+            await until(lambda: self.alpha.scan_task is not None)
+            task = self.alpha.scan_task
+            await first.close()
+            self.assertIs(self.alpha.scan_task, task)
+            await second.close()
+            await until(lambda: self.alpha.scan_task is None and self.beta.scan_task is None)
+            self.assertTrue(task.done())
+            self.assertTrue(self.alpha.online)
+        await passive.close()
+        self.assertFalse(self.alpha.manager.watchers or self.beta.manager.watchers)
+
+    async def test_fatal_exit_is_supervised_with_bounded_backoff_then_manual_scan(self):
+        m = self.alpha.manager
+        attempts = []
+        scan = self.runtime.scan_loaded
+
+        async def abort(entry, *args, **kwargs):
+            if entry is self.beta:
+                return await scan(entry, *args, **kwargs)
+            attempts.append(time())
+            raise RuntimeError("fixture-private-contents")
+
+        with (
+            patch.object(self.runtime, "scan_loaded", abort),
+            patch("codex_rc.central.runtime.SCAN_BACKOFF", (0.05, 0.10)),
+        ):
+            await self.subscribe(self.a)
+            await until(lambda: m.scan_health.degraded and self.alpha.scan_task is None)
+            diag = self.runtime.scan_diagnostics(self.identity, self.alpha.target)
+            self.assertTrue(diag["stale"])
+            self.assertTrue(diag["degraded"])
+            self.assertIsNone(diag["nextRetryAt"])
+            self.assertIsNone(diag["lastSuccessAt"])
+            self.assertIsNotNone(diag["staleSince"])
+            self.assertEqual(diag["errorCode"], "task_exited")
+            self.assertNotIn("fixture-private", json.dumps(diag))
+            self.assertEqual(diag["consecutiveFailures"], 3)
+            counts = self.app.state.operational_counts()
+            self.assertEqual(counts["onlineTargets"], 2)
+            self.assertEqual(counts["degradedScans"], 1)
+            self.assertEqual(counts["staleScans"], 1)
+            m.scan_wakeup.set()
+            await asyncio.sleep(0.20)
+            self.assertEqual(len(attempts), 3)
+        self.assertEqual((await self.a.post(self.root + "/scan")).status_code, 200)
+        await until(lambda: self.alpha.scan_task is not None)
+        await self.attached()
+        self.assertFalse(m.scan_health.stale)
+        self.assertFalse(m.scan_health.degraded)
+        self.assertEqual(self.app.state.operational_counts()["degradedScans"], 0)
+
+    async def test_timeout_and_rpc_error_are_distinct_from_ssh_loss(self):
+        m = self.alpha.manager
+        original = m.rpc.call
+        attempts = []
+
+        async def slow(name, params):
+            if name == "thread/loaded/list":
+                attempts.append(time())
+                if len(attempts) == 1:
+                    await asyncio.Event().wait()
+                if len(attempts) == 2:
+                    raise RpcError(-1, "fixture-private")
+            return await original(name, params)
+
+        with (
+            patch.object(m.rpc, "call", slow),
+            patch("codex_rc.sessions.SCAN_TIMEOUT", 0.15),
+            patch("codex_rc.central.runtime.SCAN_BACKOFF", (0.12, 0.15)),
+        ):
+            await self.subscribe(self.a)
+            await until(lambda: m.scan_health.failures == 1)
+            first = self.runtime.scan_diagnostics(self.identity, self.alpha.target)
+            self.assertEqual(first["errorCode"], "timeout")
+            self.assertTrue(first["stale"])
+            self.assertGreater(first["nextRetryAt"], first["staleSince"])
+            m.scan_wakeup.set()
+            await until(lambda: m.scan_health.failures == 2)
+            second = self.runtime.scan_diagnostics(self.identity, self.alpha.target)
+            self.assertEqual(second["errorCode"], "rpc_error")
+            self.assertEqual(second["staleSince"], first["staleSince"])
+            self.assertEqual(second["epoch"], first["epoch"])
+            self.assertGreaterEqual(attempts[1] - attempts[0], 0.25)
+            await self.attached()
+        self.assertEqual(len(attempts), 3)
+        self.assertFalse(m.scan_health.stale)
+        self.assertFalse(self.runtime.recovering)
+
+    async def test_scan_lock_serializes_manual_refresh_and_rechecks_revocation_before_attach(self):
+        peer = self.peer()
+        peer_identity = self.app.state.auth.identity(peer.cookies[COOKIE])
+        m = self.alpha.manager
+        self.wire.pause_catalog = asyncio.Event()
+        self.wire.calls.clear()
+        stream = await self.subscribe(peer)
+        await until(
+            lambda: m.scan_lock.locked() and any(name == "thread/list" for name, _ in self.wire.calls)
+        )
+        manual = asyncio.create_task(peer.post(self.root + "/scan"))
+        await until(lambda: self.app.state.read_budget.targets.get(self.alpha.target))
+        self.assertEqual(sum(name == "thread/loaded/list" for name, _ in self.wire.calls), 1)
+        self.app.state.repository.revoke(self.identity.user_id, peer_identity.device_id)
+        self.wire.pause_catalog.set()
+        self.assertEqual((await manual).status_code, 403)
+        await stream.close()
+        self.assertFalse(m.verified or m.states)
+        self.assertTrue(self.alpha.online)
+        self.assertIsNone(self.alpha.scan_task)
+        self.assertIsNone(self.runtime.scan_diagnostics(peer_identity, self.alpha.target))
+        self.assertFalse(any(name == "thread/resume" for name, _ in self.wire.calls))
+        self.assertFalse(self.app.state.read_budget.targets)
+
+    async def test_stale_selection_is_reset_and_rechecked_before_stream_resumes(self):
+        stream = await self.subscribe(self.a)
+        await self.attached()
+        stream.subscribe(self.alpha, 1)
+        self.assertTrue((await stream.event("transcript.live"))["reset"])
+        m = self.alpha.manager
+        m.scan_failed("rpc_error")
+        lost = await stream.event("transcript.live")
+        self.assertTrue(lost["reset"])
+        self.assertEqual(lost["turns"], [])
+        await self.wire.q.put(
+            json.dumps(
+                {
+                    "method": "item/agentMessage/delta",
+                    "params": {
+                        "threadId": T,
+                        "turnId": "turn",
+                        "itemId": "reply",
+                        "delta": "fixture-resumed",
+                    },
+                }
+            )
+        )
+        await until(lambda: m.states[T].turns)
+        await m.scan()
+        resumed = await stream.event("transcript.live")
+        self.assertTrue(resumed["reset"])
+        self.assertIn("fixture-resumed", json.dumps(resumed))
+        await self.runtime.stop(self.alpha.target)
+        self.assertIsNone(self.alpha.scan_task)
+        self.assertFalse(m.states or m.verified)
+        self.assertIsNone(self.runtime.scan_diagnostics(self.identity, self.alpha.target))
+        self.assertTrue(self.beta.online)
+
+    async def test_reordered_selection_cannot_reactivate_previous_target(self):
+        stream = await self.subscribe(self.a)
+        await self.attached()
+        for number, entry in ((1, self.alpha), (3, self.beta)):
+            stream.subscribe(entry, number)
+            frame = await stream.event("transcript.live")
+            self.assertTrue(frame["reset"])
+            self.assertEqual(frame["targetId"], entry.target)
+        stream.subscribe(self.alpha, 2)
+        for name in ("alpha", "beta"):
+            await self.wires[name].q.put(
+                json.dumps(
+                    {
+                        "method": "item/agentMessage/delta",
+                        "params": {
+                            "threadId": T,
+                            "turnId": "turn",
+                            "itemId": "reply",
+                            "delta": "only-" + name,
+                        },
+                    }
+                )
+            )
+        frame = await stream.event("transcript.live")
+        self.assertEqual(frame["subscription"], 3)
+        self.assertIn("only-beta", json.dumps(frame))
+        self.assertNotIn("only-alpha", json.dumps(frame))
+        await stream.close()
+        fresh = await self.subscribe(self.a)
+        fresh.subscribe(self.beta, 1)
+        recovered = await fresh.event("transcript.live")
+        self.assertTrue(recovered["reset"])
+        self.assertIn("only-beta", json.dumps(recovered))
+        self.assertNotIn("only-alpha", json.dumps(recovered))
+        self.assertEqual(sum(method == "thread/resume" for method, _ in self.wires["beta"].calls), 1)
