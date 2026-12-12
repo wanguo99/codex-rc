@@ -68,6 +68,13 @@ def inspect_restore(directory):
 
 
 def compare_history(src, dst, conflicts):
+    from .central.repository import BASE_SCHEMA_VERSION, SCHEMA_VERSION
+
+    source_version, staged_version = (db.execute("PRAGMA user_version").fetchone()[0] for db in (src, dst))
+    if not all(BASE_SCHEMA_VERSION <= v <= SCHEMA_VERSION for v in (source_version, staged_version)):
+        raise ValueError("Unsupported Central recovery schema.")
+    if source_version >= 22 > staged_version:
+        conflicts.append("operation_schema")
     for table, sort in (
         ("socket_policy", "id"),
         ("web_auth_key", "id"),
@@ -78,14 +85,29 @@ def compare_history(src, dst, conflicts):
         if rows(src, sql) != rows(dst, sql):
             conflicts.append(table)
     operations = """SELECT target_id,operation_id,workspace_id,user_id,thread_id,action,fingerprint,
-                            created_at,reviewed_at,account_scope,actor_device,origin_epoch,{}
+                            created_at,reviewed_at,account_scope,actor_device,origin_epoch,{},{}
                      FROM central_operations ORDER BY target_id,operation_id"""
     # Staging deliberately converts unresolved delivery to unknown. Accept
     # that conversion only on the source side, preserving the operation ID
     # and full authorization scope and detecting a changed final outcome.
     source_state = "CASE WHEN state IN ('submitting','awaiting_confirmation') THEN 'unknown' ELSE state END"
-    if rows(src, operations.format(source_state)) != rows(dst, operations.format("state")):
+    executor = "executor_id" if source_version >= 22 else "NULL"
+    staged_executor = "executor_id" if staged_version >= 22 else "NULL"
+    if rows(src, operations.format(executor, source_state)) != rows(
+        dst, operations.format(staged_executor, "state")
+    ):
         conflicts.append("central_operations")
+    # A previously skipped member may have no operation row. Comparing the
+    # distinct ledgers also protects its ID and decision across recovery.
+    for table, sort in (
+        ("central_batches", "target_id,batch_id"),
+        ("central_batch_members", "target_id,batch_id,position"),
+    ):
+        sql = f"SELECT * FROM {table} ORDER BY {sort}"
+        source = rows(src, sql) if source_version >= 22 else []
+        staged = rows(dst, sql) if staged_version >= 22 else []
+        if source != staged:
+            conflicts.append(table)
     for table, order in (
         ("local_legacy_operations", "user_id,operation_id"),
         ("local_legacy_sources", "source_key"),
