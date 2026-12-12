@@ -85,6 +85,55 @@ class InteractionTests(WriteFixture):
             await self.changed(path, body)
         self.assertFalse((await self.pending())["submitted"])
 
+    async def test_account_changes_after_thread_verification_without_notification(self):
+        await self.manager.scan()
+        self.approval()
+        path, body = await self.request(choice="decline")
+        original = self.entry.rpc.call
+
+        async def switch_after_read(method, *args, **kwargs):
+            result = await original(method, *args, **kwargs)
+            if method == "thread/list":
+                self.wire.account_id = "second-synthetic"
+            return result
+
+        with patch.object(self.entry.rpc, "call", switch_after_read):
+            denied = await self.a.post(path, json=body)
+        self.assertFalse(self.wire.responses)
+        self.assertIn(denied.status_code, (404, 409))
+        self.assertNotIn(T, denied.text)
+        self.assertFalse(self.manager.connected)
+        self.assertFalse(self.manager.synchronized)
+        self.assertFalse(self.manager.states)
+        self.assertNotIn(T, self.manager.verified)
+        self.assertNotIn("fixture A", (await self.a.get(self.path)).text)
+        self.assertNotIn("alpha", (await self.a.get(self.base + "/pending")).text)
+        self.assertIn((await self.a.post(path, json=body)).status_code, (404, 409))
+        self.assertFalse(self.wire.responses)
+
+    async def test_queued_async_question_must_wait_for_same_turn_approval_resolution(self):
+        self.approval()
+        self.state.remember_async_item(
+            {"type": "agentMessage", "id": "item", "delivery": "async", "questions": [{"title": "Choose"}]}
+        )
+        blocked = (await self.a.get(self.path)).json()["pending"][-1]
+        self.assertTrue(blocked["responseDisabled"])
+        self.assertRegex(blocked["contextVersion"], r"^[0-9a-f]{64}$")
+        path = self.path + "/" + blocked["key"] + "/responses"
+        body = self.body(
+            contextVersion=blocked["contextVersion"], answers={blocked["questions"][0]["id"]: ["fixture"]}
+        )
+        result = await self.a.post(path, json=body)
+        self.assertEqual(result.json()["state"], "rejected", result.text)
+        self.assertFalse(self.calls("turn/start"))
+        self.event("serverRequest/resolved", {"requestId": 7})
+        ready = await self.pending()
+        self.assertFalse(ready["responseDisabled"])
+        self.assertEqual(ready["contextVersion"], body["contextVersion"])
+        result = await self.a.post(path, json={**body, "operationId": str(uuid4())})
+        self.assertEqual(result.json()["state"], "confirmed", result.text)
+        self.assertEqual(len(self.calls("turn/start")), 1)
+
     async def test_changed_available_decisions_invalidate_even_retained_choice(self):
         self.approval()
         path, body = await self.request(choice="decline")

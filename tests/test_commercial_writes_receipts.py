@@ -1,5 +1,7 @@
 """Only synthetic native writes and private SQLite fixtures."""
 
+import asyncio
+
 from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid4
 
@@ -43,7 +45,9 @@ class WriteFixture(CatalogFixture):
 class ReceiptTests(WriteFixture):
     async def post_then_lose_visibility(self, path, body):
         identity = await self.entry.usage.account_identity()
-        with patch.object(self.entry.usage, "account_identity", side_effect=[identity, TimeoutError()]):
+        with patch.object(
+            self.entry.usage, "account_identity", side_effect=[identity, identity, TimeoutError()]
+        ):
             response = await self.a.post(path, json=body)
         self.assertEqual(response.status_code, 404, response.text)
         self.assertNotIn(T, response.text)
@@ -105,6 +109,62 @@ class ReceiptTests(WriteFixture):
         self.before_dispatch(response, "NATIVE_IDENTITY_UNAVAILABLE", 409)
         self.assertFalse(self.calls("thread/resume"))
         self.assertEqual((await self.a.get(self.record_path(body))).status_code, 404)
+
+    async def test_last_identity_timeout_refuses_dispatch_and_releases_guard(self):
+        body = self.body()
+        identity = await self.entry.usage.account_identity()
+        with patch.object(
+            self.entry.usage, "account_identity", side_effect=[identity, TimeoutError(), identity]
+        ):
+            result = await self.a.post(self.thread + "/resume", json=body)
+        self.assertEqual(result.json()["state"], "rejected", result.text)
+        self.assertFalse(self.calls("thread/resume"))
+        self.assertEqual((await self.a.post(self.thread + "/resume", json=body)).json(), result.json())
+        self.assertFalse(self.calls("thread/resume"))
+        await self.attach()
+        self.assertEqual(len(self.calls("thread/resume")), 1)
+
+    async def test_dispatch_check_isolated_across_tasks_and_cancelled_before_claim(self):
+        rpc = self.entry.rpc
+        entered = asyncio.Event()
+        claims = []
+
+        async def check():
+            await rpc.call("account/read", {"refreshToken": False})
+            entered.set()
+            await asyncio.Event().wait()
+
+        async def guarded():
+            with rpc.check_dispatch(check):
+                await rpc.respond(19, {}, before_send=lambda: claims.append("cancelled"))
+
+        task = asyncio.create_task(guarded())
+        try:
+            await asyncio.wait_for(entered.wait(), 1)
+            await asyncio.wait_for(rpc.respond(20, {}, before_send=lambda: claims.append("peer")), 1)
+        finally:
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+        self.assertEqual(claims, ["peer"])
+        self.assertEqual(self.wire.responses, [{"id": 20, "result": {}}])
+        self.assertFalse(rpc._dispatch_checks)
+
+    async def test_create_rechecks_native_account_after_directory_validation(self):
+        original = self.entry.rpc.call
+
+        async def switch_after_metadata(method, *args, **kwargs):
+            result = await original(method, *args, **kwargs)
+            if method == "fs/getMetadata":
+                self.wire.account_id = "second-synthetic"
+            return result
+
+        with patch.object(self.entry.rpc, "call", switch_after_metadata):
+            denied = await self.a.post(self.base + "/threads", json=self.body(cwd=self.wire.cwd))
+        self.assertTrue(self.calls("fs/getMetadata"))
+        self.assertFalse(self.calls("thread/start"))
+        self.assertIn(denied.status_code, (404, 409))
+        self.assertFalse(self.entry.manager.connected)
 
     async def test_switching_native_account_never_reuses_cached_authorization(self):
         body = self.body()

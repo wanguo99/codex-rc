@@ -50,22 +50,30 @@ def context_version(key, owner, target, scope, state, public):
     """Bind both the raw executable request and its complete display projection."""
     request_key = public["key"]
     req = state.pending.get(request_key) or state.async_pending.get(request_key)
-    if (
-        req is None
-        or req.submitted
-        or state.pending_uncertain
-        or not state.attached
-        or public.get("responseDisabled")
-        or not scope.account
-    ):
+    if req is None or req.submitted or state.pending_uncertain or not state.attached or not scope.account:
         return None
     if isinstance(req, AsyncQuestion):
         if not _answerable(req.questions):
             return None
+        if public.get("responseDisabled"):
+            facts = state.facts()
+            if (
+                not any(p.method in APPROVALS | {PERMISSION} for p in state.pending.values())
+                or not facts.can_accept_direct_input
+                or facts.status not in {"idle", "active"}
+                or (facts.status == "active" and not facts.active_turn)
+                or any(flag != "waitingOnApproval" for flag in facts.flags)
+            ):
+                return None
+        # Availability may change after an approval on the same active turn.
+        # The queued answer remains bound to its full prompt and turn. Actual
+        # dispatch always requires direct input to be available again.
+        public = {k: v for k, v in public.items() if k != "responseDisabled"}
         native = ["async", req.item_id, req.questions]
     else:
         if (
-            type(req.request_id) not in (str, int)
+            public.get("responseDisabled")
+            or type(req.request_id) not in (str, int)
             or req.params.get("threadId") != state.id
             or req.method not in APPROVALS | {QUESTION, PERMISSION}
         ):
@@ -114,6 +122,8 @@ def verify_interaction(key, owner, target, scope, manager, thread, request_key, 
     public = (
         req.public(not state.facts().direct_input_ready) if isinstance(req, AsyncQuestion) else req.public()
     )
+    if public.get("responseDisabled"):
+        raise Conflict("请先处理待审批请求并核对会话状态。")
     current = context_version(key, owner, target, scope, state, public)
     if not current or not hmac.compare_digest(expected, current):
         raise InteractionChanged("请求内容或可选操作已变化，请刷新后重新选择。")

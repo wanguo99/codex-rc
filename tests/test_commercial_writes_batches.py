@@ -90,7 +90,9 @@ class BatchTests(WriteFixture):
 
     async def test_write_then_private_404_preserves_unstarted_sibling(self):
         identity = await self.entry.usage.account_identity()
-        with patch.object(self.entry.usage, "account_identity", side_effect=[identity, TimeoutError()]):
+        with patch.object(
+            self.entry.usage, "account_identity", side_effect=[identity, identity, TimeoutError()]
+        ):
             response = await self.post()
         self.assertEqual(response.status_code, 404, response.text)
         self.assertEqual(response.json()["nextAction"], "reconcile")
