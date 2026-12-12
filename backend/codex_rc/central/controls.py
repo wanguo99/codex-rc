@@ -270,6 +270,7 @@ def refusal_response(exc: OperationRefused):
 
 def install_control_routes(app, connections, require, key):
     journal = CentralOperations(connections.registry, key)
+    app.state.operation_journal = journal
     batches = BatchLedger(journal)
     connections.on_interaction_resolved = journal.confirmed_interaction
     connections.on_connection_lost = journal.connection_lost
@@ -470,13 +471,21 @@ def install_control_routes(app, connections, require, key):
             body.action == "unarchive" and not all(i.archived for i in body.items)
         ):
             raise WriteError(422, "归档状态与批量操作不一致。")
+        with journal.execution() as executor_id:
+            return await run_batch(owner, target_id, entry, body, executor_id)
+
+    async def run_batch(owner, target_id, entry, body, executor_id):
         scope = await operation_scope(owner, target_id)
         try:
-            reservation = batches.reserve(owner, target_id, body, scope)
+            reservation = await journal.writer.run(
+                batches.reserve, owner, target_id, body, scope, executor_id
+            )
         except OperationRefused as exc:
             raise refusal_response(exc) from None
         if reservation is None:
-            return batches.record(owner, target_id, str(body.batchId), scope)
+            return batches.record(
+                owner, target_id, str(body.batchId), await operation_scope(owner, target_id)
+            )
         rejected = None
         try:
             deadline = monotonic() + 45
@@ -505,7 +514,7 @@ def install_control_routes(app, connections, require, key):
                 if result["state"] not in {"confirmed", "rejected"}:
                     break
         finally:
-            batches.close(reservation, rejected)
+            await journal.writer.run(batches.close, reservation, rejected)
         if connections.reader(owner, target_id) is not entry or entry.manager.epoch != body.connectionEpoch:
             raise StaleScope("环境或账户已变化，请按原操作 ID 核对结果。")
         return batches.record(owner, target_id, reservation.batch, await operation_scope(owner, target_id))
@@ -545,7 +554,10 @@ def install_control_routes(app, connections, require, key):
     async def review(target_id: str, operation_id: UUID, request: Request):
         owner = require(request)
         try:
-            return journal.review(
+            await journal.writer.run(
+                journal.review, owner, target_id, str(operation_id), await operation_scope(owner, target_id)
+            )
+            return journal.record(
                 owner, target_id, str(operation_id), await operation_scope(owner, target_id)
             )
         except OperationRefused as exc:

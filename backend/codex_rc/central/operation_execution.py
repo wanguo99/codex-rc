@@ -62,6 +62,12 @@ class OperationExecutor:
         return OperationScope(stable, epoch)
 
     async def execute(self, owner, target, thread, action, body, request_key=None, *, batch=None, scope=None):
+        with self.journal.execution() as executor:
+            return await self._execute(
+                executor, owner, target, thread, action, body, request_key, batch, scope
+            )
+
+    async def _execute(self, executor, owner, target, thread, action, body, request_key, batch, scope):
         connections, journal = self.connections, self.journal
         entry = None
 
@@ -80,15 +86,15 @@ class OperationExecutor:
             scope = scope or await self.scope(owner, target)
             if batch and scope != batch.scope:
                 raise StaleScope("批次的连接或原生账号已变化。")
-            previous = journal.begin(
-                owner, target, thread, action, body, authorize, scope, request_key, batch=batch
+            previous = await journal.writer.run(
+                journal.begin, owner, target, thread, action, body, scope, executor, request_key, batch=batch
             )
         except StaleScope:
             raise
         except Conflict as exc:
             raise OperationRefused("conflict", str(exc)) from None
         if previous:
-            return previous
+            return journal.record(owner, target, str(body.operationId), await self.scope(owner, target))
         operation = str(body.operationId)
         sent = False
         changed = None
@@ -101,6 +107,9 @@ class OperationExecutor:
 
         def before_send():
             nonlocal sent, asynchronous
+            if sent or asyncio.current_task().cancelling():
+                raise Conflict("此操作已结束。")
+            journal.ensure_executing(target, operation, executor)
             authorize()
             if action == "interaction":
                 req = verify()
@@ -170,7 +179,9 @@ class OperationExecutor:
             # A malformed or lost response after transmission has unknown outcome.
             state = "unknown" if sent else "rejected"
         finally:
-            journal.finish(target, operation, state, created_thread, delete_block=delete_block)
+            await journal.writer.run(journal.finish, target, operation, executor, state, created_thread)
+            if state == "rejected" and delete_block:
+                journal.remember_block(target, operation, delete_block)
         receipt = journal.record(owner, target, operation, await self.scope(owner, target))
         if changed and receipt["state"] == "rejected":
             raise OperationRefused("interaction", changed)

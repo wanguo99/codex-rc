@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 import hashlib
 import hmac
@@ -9,9 +10,10 @@ import json
 from math import isfinite
 from time import time
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from ..domain import Conflict
+from ..domain import Conflict, StaleScope
+from .operation_writer import OperationWriter
 from .scoped_cursor import ScopedCursor
 
 CAPACITY = 10_000
@@ -61,6 +63,8 @@ class CentralOperations:
     def __init__(self, registry, key):
         self.registry = registry
         self.repo = registry.repo
+        self.writer = OperationWriter(self.repo)
+        self.active = set()
         self.key = key
         # A bounded-lived diagnostic snapshot, not an authoritative live
         # reference count or a durable operation state. Never used to authorize.
@@ -76,6 +80,26 @@ class CentralOperations:
                 "UPDATE central_batch_members SET decision='skipped',updated_at=? WHERE decision='pending'",
                 (time(),),
             )
+
+    @contextmanager
+    def execution(self):
+        executor = str(uuid4())
+        self.active.add(executor)
+        try:
+            yield executor
+        finally:
+            self.active.remove(executor)
+
+    def ensure_executing(self, target, operation, executor):
+        if self.writer.closing.is_set() or executor not in self.active:
+            raise Conflict("写入执行已结束。")
+        with self.repo.db() as db:
+            if not db.execute(
+                """SELECT 1 FROM central_operations WHERE target_id=? AND operation_id=?
+                   AND executor_id=? AND state='submitting'""",
+                (target, operation, executor),
+            ).fetchone():
+                raise Conflict("操作已失效。")
 
     def view(self, row, *, restricted=False):
         result = {
@@ -135,89 +159,92 @@ class CentralOperations:
         if self.used(db, target) + count > CAPACITY:
             raise OperationRefused("capacity", "操作记录容量已满，请联系维护人员核对。")
 
-    def begin(self, owner, target, thread, action, body, authorize, scope, request_key=None, *, batch=None):
+    def begin(
+        self, db, owner, target, thread, action, body, scope, executor, request_key=None, *, batch=None
+    ):
         operation = str(body.operationId)
         fingerprint = self.fingerprint(owner, target, thread, action, body, request_key)
-        with self.repo.db(write=True) as db:
-            self.registry.require_active(db, owner)
-            self.registry.owned(db, owner, target)
-            if batch is None:
-                self.check_available_id(db, target, operation)
-            row = db.execute(
-                "SELECT * FROM central_operations WHERE target_id=? AND operation_id=?", (target, operation)
-            ).fetchone()
-            if row:
-                if (
-                    batch is not None
-                    or row["workspace_id"] != owner.workspace_id
-                    or row["user_id"] != owner.user_id
-                    or not scope.allow_lookup(row)
-                ):
-                    raise OperationRefused("duplicate", "操作标识的账户或连接已变化，请按原记录核对。")
-                if not hmac.compare_digest(row["fingerprint"], fingerprint):
-                    raise OperationRefused("duplicate", "操作 ID 对应的内容已变化。")
-                return self.view(row, restricted=not scope.includes(row))
-            scope.require_identity()
-            authorize()
-            if db.execute(
-                """SELECT 1 FROM central_operations WHERE target_id=? AND thread_id=? AND
-                    (state IN ('submitting','awaiting_confirmation') OR (state='unknown' AND reviewed_at IS NULL)) LIMIT 1""",
-                (target, thread),
-            ).fetchone():
-                raise OperationRefused("conflict", "此会话有待核对的操作，请先查看操作记录。")
+        self.registry.require_active(db, owner)
+        self.registry.owned(db, owner, target)
+        if batch is None:
+            self.check_available_id(db, target, operation)
+        row = db.execute(
+            "SELECT * FROM central_operations WHERE target_id=? AND operation_id=?", (target, operation)
+        ).fetchone()
+        if row:
             if (
-                db.execute(
-                    "SELECT COUNT(*) FROM central_operations WHERE target_id=? AND state='submitting'",
-                    (target,),
-                ).fetchone()[0]
-                >= 4
+                batch is not None
+                or row["workspace_id"] != owner.workspace_id
+                or row["user_id"] != owner.user_id
+                or not scope.allow_lookup(row)
             ):
-                raise OperationRefused("busy", "此环境正在处理其他操作，请稍候。")
-            if batch is None:
-                self.ensure_capacity(db, target)
-            else:
-                batch.admit(db, owner, target, thread, operation, fingerprint, scope)
-            now = time()
+                raise OperationRefused("duplicate", "操作标识的账户或连接已变化，请按原记录核对。")
+            if not hmac.compare_digest(row["fingerprint"], fingerprint):
+                raise OperationRefused("duplicate", "操作 ID 对应的内容已变化。")
+            return self.view(row, restricted=not scope.includes(row))
+        scope.require_identity()
+        if scope.epoch != body.connectionEpoch:
+            raise StaleScope("环境连接已变化。")
+        if db.execute(
+            """SELECT 1 FROM central_operations WHERE target_id=? AND thread_id=? AND
+                (state IN ('submitting','awaiting_confirmation') OR (state='unknown' AND reviewed_at IS NULL)) LIMIT 1""",
+            (target, thread),
+        ).fetchone():
+            raise OperationRefused("conflict", "此会话有待核对的操作，请先查看操作记录。")
+        if (
             db.execute(
-                """INSERT INTO central_operations
-                    (target_id,workspace_id,user_id,operation_id,thread_id,action,fingerprint,state,
-                     created_at,updated_at,account_scope,actor_device,origin_epoch)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (
-                    target,
-                    owner.workspace_id,
-                    owner.user_id,
-                    operation,
-                    thread,
-                    action,
-                    fingerprint,
-                    "submitting",
-                    now,
-                    now,
-                    scope.account,
-                    owner.device_id,
-                    scope.epoch,
-                ),
-            )
-            return None
+                "SELECT COUNT(*) FROM central_operations WHERE target_id=? AND state='submitting'",
+                (target,),
+            ).fetchone()[0]
+            >= 4
+        ):
+            raise OperationRefused("busy", "此环境正在处理其他操作，请稍候。")
+        if batch is None:
+            self.ensure_capacity(db, target)
+        else:
+            batch.admit(db, owner, target, thread, operation, fingerprint, scope)
+        now = time()
+        db.execute(
+            """INSERT INTO central_operations
+                (target_id,workspace_id,user_id,operation_id,thread_id,action,fingerprint,state,
+                 created_at,updated_at,account_scope,actor_device,origin_epoch,executor_id)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                target,
+                owner.workspace_id,
+                owner.user_id,
+                operation,
+                thread,
+                action,
+                fingerprint,
+                "submitting",
+                now,
+                now,
+                scope.account,
+                owner.device_id,
+                scope.epoch,
+                executor,
+            ),
+        )
+        return None
 
-    def finish(self, target, operation, state, created_thread=None, *, delete_block=None):
-        with self.repo.db(write=True) as db:
-            if created_thread and state == "confirmed":
-                db.execute(
-                    """UPDATE central_operations SET state=?,updated_at=?,thread_id=?
-                    WHERE target_id=? AND operation_id=? AND action='create' AND thread_id='' AND state='submitting'""",
-                    (state, time(), created_thread, target, operation),
-                )
-            else:
-                changed = db.execute(
-                    "UPDATE central_operations SET state=?,updated_at=? WHERE target_id=? AND operation_id=? AND state='submitting'",
-                    (state, time(), target, operation),
-                ).rowcount
-                if changed and state == "rejected" and delete_block:
-                    self.delete_diagnostics[(target, operation)] = delete_block
-                    while len(self.delete_diagnostics) > 1000:
-                        self.delete_diagnostics.pop(next(iter(self.delete_diagnostics)))
+    def finish(self, db, target, operation, executor, state, created_thread=None):
+        if created_thread and state == "confirmed":
+            db.execute(
+                """UPDATE central_operations SET state=?,updated_at=?,thread_id=?
+                WHERE target_id=? AND operation_id=? AND action='create' AND thread_id='' AND state='submitting' AND executor_id=?""",
+                (state, time(), created_thread, target, operation, executor),
+            )
+        else:
+            db.execute(
+                "UPDATE central_operations SET state=?,updated_at=? WHERE target_id=? AND operation_id=? AND state='submitting' AND executor_id=?",
+                (state, time(), target, operation, executor),
+            )
+
+    def remember_block(self, target, operation, delete_block):
+        self.delete_diagnostics[(target, operation)] = delete_block
+        while len(self.delete_diagnostics) > 1000:
+            self.delete_diagnostics.pop(next(iter(self.delete_diagnostics)))
 
     def confirmed_interaction(self, target, operation):
         with self.repo.db(write=True) as db:
@@ -252,18 +279,16 @@ class CentralOperations:
             row = self.lookup(db, owner, target, operation, scope)
             return self.view(row, restricted=not scope.includes(row))
 
-    def review(self, owner, target, operation, scope):
-        with self.repo.db(write=True) as db:
-            row = self.lookup(db, owner, target, operation, scope)
-            if row["state"] != "unknown":
-                raise OperationRefused("conflict", "操作记录已变化，请刷新核对。")
-            if row["reviewed_at"] is None:
-                db.execute(
-                    "UPDATE central_operations SET reviewed_at=? WHERE target_id=? AND operation_id=?",
-                    (time(), target, operation),
-                )
-                self.repo.audit_event(db, owner, "operation.review", "success", target, operation=operation)
-        return self.record(owner, target, operation, scope)
+    def review(self, db, owner, target, operation, scope):
+        row = self.lookup(db, owner, target, operation, scope)
+        if row["state"] != "unknown":
+            raise OperationRefused("conflict", "操作记录已变化，请刷新核对。")
+        if row["reviewed_at"] is None:
+            db.execute(
+                "UPDATE central_operations SET reviewed_at=? WHERE target_id=? AND operation_id=?",
+                (time(), target, operation),
+            )
+            self.repo.audit_event(db, owner, "operation.review", "success", target, operation=operation)
 
     def recent(self, owner, target, thread, scope):
         with self.repo.db() as db:
