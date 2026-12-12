@@ -24,8 +24,7 @@ import type {
   DirectoryPage,
   DirectoryTreePage,
   DirectoryTreeQuery,
-  BatchLifecycleAction,
-  LifecycleBatchItem,
+  LifecycleBatch,
   LifecycleBatchResult,
   LifecycleCommand,
   LifecyclePermissions,
@@ -102,11 +101,8 @@ export interface LifecyclePort {
   readLifecycleOperations(subject: LifecycleSubject, signal: AbortSignal): Promise<LifecycleRecord[]>
   readLifecycleOperation(subject: LifecycleSubject, id: string, signal: AbortSignal): Promise<LifecycleRecord>
   submitLifecycle(command: LifecycleCommand, onId: (id: string) => void): Promise<LifecycleRecord>
-  submitLifecycleBatch?(
-    scope: EnvironmentScope,
-    action: BatchLifecycleAction,
-    items: LifecycleBatchItem[],
-  ): Promise<LifecycleBatchResult[]>
+  submitLifecycleBatch(batch: LifecycleBatch, archived: boolean): Promise<LifecycleBatchResult[]>
+  readLifecycleBatch(batch: LifecycleBatch, signal: AbortSignal): Promise<LifecycleBatchResult[]>
   readResumeEndpoint(scope: EnvironmentScope, signal: AbortSignal): Promise<ResumeEndpoint>
 }
 
@@ -173,7 +169,7 @@ export interface CommandPort extends Pick<WorkspaceReadPort, 'readInteractions'>
   submitInteraction(
     ref: SessionRef,
     key: string,
-    answer: Answer,
+    answer: Answer & { contextVersion: string },
     onId: (id: string) => void,
   ): Promise<CommandRecord>
   uploadProjectFile(

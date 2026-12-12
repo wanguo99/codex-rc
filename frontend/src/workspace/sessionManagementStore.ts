@@ -239,9 +239,9 @@ export function useSessionManagement(options: Options) {
     read: guardedDirectoryRead(readDirectories),
     browse: guardedDirectoryRead(browseDirectories),
     async create(scope: EnvironmentScope, choice: DirectorySelection, current: () => boolean) {
-      const result = await lifecycle.submit(
-        { kind: 'create', scope, ...choice },
-        () => current() && lifecycleCurrent(scope),
+      const valid = () => current() && lifecycleCurrent(scope)
+      const result = await lifecycle.submit({ kind: 'create', scope, ...choice }, valid, valid, (receipt) =>
+        openLifecycleResult(scope, receipt),
       )
       if (result) openLifecycleResult(scope, result)
     },

@@ -1,15 +1,20 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
-import { ApiError } from '../api'
+import { definitelyNotSent } from '../api'
 import type { Answer, Pending } from '../domain/session'
+import { interactionIssue, validContextVersion } from '../interactionWindows'
 import type { CommandPort } from '../adapters/ports'
 import {
   operationBlocked,
+  operationKey,
+  previousWins,
+  sameOperationId,
   type CommandControl,
   type CommandRecord,
   type SessionCommand,
 } from '../domain/operation'
 import { sessionKey, type IdentityContext, type SessionRef } from '../domain/scope'
 import { useOperationJournal } from './operationJournal'
+import { useReceiptChecks } from './receiptChecks'
 
 const key = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.threadId)
 type CommandSubject = Pick<SessionRef, 'target' | 'threadId'>
@@ -25,15 +30,21 @@ export function requireCurrentInteraction(
   if (
     !ready ||
     !request ||
+    !validContextVersion(displayed.contextVersion) ||
+    request.contextVersion !== displayed.contextVersion ||
+    !!interactionIssue(request) ||
     request.submitted ||
     request.responseDisabled ||
     JSON.stringify(request) !== JSON.stringify(displayed) ||
     (request.method === 'agentMessage/asyncQuestion' && !messagePermitted) ||
-    (answer.choice !== undefined &&
-      (!request.options.includes(answer.choice) ||
-        (request.contextIncomplete && ['accept', 'acceptForSession'].includes(answer.choice))))
+    (answer.choice === undefined
+      ? !answer.answers || !request.questions?.length
+      : !!answer.answers ||
+        !request.options.includes(answer.choice) ||
+        (request.contextIncomplete && ['accept', 'acceptForSession'].includes(answer.choice)))
   )
     throw new Error('请求已处理或内容已变化，请重新核对。')
+  return displayed.contextVersion
 }
 
 export function useCommands(
@@ -45,6 +56,7 @@ export function useCommands(
   identityCurrent: (signal: AbortSignal) => boolean,
   changed: () => void,
   resolved: (record: CommandRecord, subject: CommandSubject) => void,
+  authorized?: (scope: SessionRef) => boolean,
 ) {
   const control = ref<CommandControl | null>(null)
   const error = ref('')
@@ -53,14 +65,51 @@ export function useCommands(
   const sendingMessage = computed(() => submission.value?.kind === 'message' && same(submission.value.scope))
   const checking = ref(false)
   const journal = useOperationJournal(identity, 'command')
+  const mayRead = authorized ?? same
+  const checks = useReceiptChecks()
   let active = true
+  let refusal = false
   let read: AbortController | undefined
-  function remember(scope: SessionRef, id: string) {
-    journal.remember([{ ...scope, id }])
+  function remember(scope: SessionRef, id: string, action: string) {
+    journal.remember([{ ...scope, id, action }])
     journal.record(scope, { id, state: 'submitting' })
   }
   function resolve(scope: CommandSubject, result: CommandRecord) {
-    if (journal.record(scope, result)) resolved(result, scope)
+    const origin = journal.pendingFor(scope).find((item) => sameOperationId(item.id, result.id))
+    if (journal.record(scope, result)) {
+      checks.cancel(operationKey(result.id))
+      if (origin) {
+        if (selected.value?.target === scope.target && selected.value.threadId === scope.threadId) {
+          refusal = result.state === 'rejected'
+          error.value = refusal ? '操作未执行。' : ''
+        }
+        resolved({ ...result, id: origin.id }, scope)
+      }
+    }
+  }
+  function checkLater(scope: SessionRef, id: string, failure?: unknown) {
+    const eligible = () =>
+      active &&
+      writeReady() &&
+      mayRead(scope) &&
+      journal.pendingFor(scope).some((item) => sameOperationId(item.id, id))
+    if (!eligible()) return
+    checks.start(
+      operationKey(id),
+      eligible,
+      async (signal) => {
+        const result = await adapter.readCommand(scope, id, signal)
+        if (identityCurrent(signal) && eligible()) {
+          resolve(scope, result)
+          if (!journal.pendingFor(scope).length) changed()
+        }
+      },
+      failure,
+    )
+  }
+  function actual(scope: CommandSubject, record: CommandRecord) {
+    const prior = journal.recordedFor(scope).find((item) => sameOperationId(item.id, record.id))
+    return prior && previousWins(prior, record) ? prior : record
   }
   const pending = computed(() => (selected.value ? journal.pendingFor(selected.value) : []))
   const records = computed(() => {
@@ -70,19 +119,17 @@ export function useCommands(
       journal
         .recordedFor(scope)
         .reverse()
-        .map((item) => [item.id, item]),
+        .map((item) => [operationKey(item.id), item]),
     )
-    for (const item of control.value?.operations ?? []) rows.set(item.id, item)
+    for (const item of control.value?.operations ?? []) rows.set(operationKey(item.id), actual(scope, item))
     for (const item of pending.value)
-      if (!rows.has(item.id)) rows.set(item.id, { id: item.id, state: 'unknown' })
+      if (!rows.has(operationKey(item.id))) rows.set(operationKey(item.id), { id: item.id, state: 'unknown' })
     return [...rows.values()].reverse()
   })
   function reviewKnown(scope: CommandSubject, result: CommandRecord) {
     if (journal.knows(scope, result.id)) resolve(scope, result)
   }
-  const blocked = computed(
-    () => pending.value.length > 0 || operationBlocked(control.value?.operations ?? [], null),
-  )
+  const blocked = computed(() => pending.value.length > 0 || operationBlocked(records.value, null))
   const thread = computed(() => control.value?.thread)
   const available = computed(
     () => writeReady() && !!control.value?.permitted && !archived.value && !busy.value && !blocked.value,
@@ -133,7 +180,7 @@ export function useCommands(
     const ctl = (read = new AbortController())
     const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(15000)])
     checking.value = true
-    const entries = [...pending.value]
+    const entries = force ? [...pending.value] : []
     try {
       if (!identityCurrent(signal)) return
       const value = await adapter.readCommandControl(scope, signal)
@@ -148,9 +195,9 @@ export function useCommands(
         }),
       )
       if (!same(scope) || !identityCurrent(signal)) return
-      for (const record of [...value.operations, ...records]) resolve(scope, record)
+      for (const record of [...value.operations, ...records]) reviewKnown(scope, record)
       control.value = value
-      if (!blocked.value && (force || !error.value.includes('操作未执行'))) error.value = ''
+      if (!blocked.value && !refusal) error.value = ''
     } catch (e) {
       if (same(scope) && !ctl.signal.aborted) {
         control.value = null
@@ -166,21 +213,26 @@ export function useCommands(
   async function submit(
     command: SessionCommand,
     onSubmitted?: (id: string) => void,
-    onRejected?: () => void,
+    onPreflightFailure?: () => void,
   ) {
     const scope = selected.value
-    if (!scope || journal.exceedsLimit() || !allowed(command)) return
+    if (!scope || journal.exceedsLimit() || !allowed(command)) {
+      error.value = journal.exceedsLimit() ? '待核对操作过多。' : '会话状态已变化，请重新核对。'
+      onPreflightFailure?.()
+      return
+    }
     read?.abort()
     read = undefined
     checking.value = false
     submission.value = { kind: command.kind, scope }
+    refusal = false
     error.value = ''
     // Revalidate the turn against a fresh authoritative read before issuing a single mutation.
     const signal = AbortSignal.timeout(15000)
     let id: string | undefined
     let confirmed = false
     try {
-      if (!writeReady(signal)) return
+      if (!writeReady(signal)) throw new Error('连接或登录身份已变化。')
       const fresh = await adapter.readCommandControl(scope, signal)
       if (!same(scope) || !writeReady(signal)) throw new Error('连接或会话状态已变化，请重新操作。')
       const t = fresh.thread
@@ -189,7 +241,10 @@ export function useCommands(
         (settings ? fresh.settingsPermitted : fresh.permitted) &&
         t.attached &&
         !t.pendingUncertain &&
-        !operationBlocked(fresh.operations, null)
+        !operationBlocked(
+          fresh.operations.map((item) => actual(scope, item)),
+          null,
+        )
       const valid =
         common &&
         (command.kind === 'message'
@@ -203,22 +258,23 @@ export function useCommands(
       if (!valid) throw new Error('会话状态已变化，请刷新后重新操作。')
       const result = await adapter.submitCommand(scope, command, (operationId) => {
         id = operationId
-        remember(scope, operationId)
+        remember(scope, operationId, command.kind)
         onSubmitted?.(operationId)
       })
       if (!active) return
       resolve(scope, result)
+      checkLater(scope, result.id)
       confirmed = result.state === 'confirmed'
-      if (result.state === 'rejected') onRejected?.()
       if (same(scope) && result.state !== 'confirmed')
         error.value = result.state === 'rejected' ? '操作未执行。' : '操作结果待核对。'
     } catch (e) {
       if (!active) return
-      // Definite pre-operation or validation rejections may restore the original draft.
-      if (id && e instanceof ApiError && [400, 401, 403, 404, 405, 413, 422, 429].includes(e.status)) {
-        resolve(scope, { id, state: 'rejected' })
-        onRejected?.()
+      if (!id) onPreflightFailure?.()
+      else {
+        resolve(scope, { id, state: definitelyNotSent(e) ? 'rejected' : 'unknown' })
+        checkLater(scope, id, e)
       }
+      refusal = !id || definitelyNotSent(e)
       if (same(scope))
         error.value =
           id && journal.pendingFor(scope).some((item) => item.id === id)
@@ -240,28 +296,21 @@ export function useCommands(
     signal: AbortSignal,
     stillCurrent: () => boolean,
   ) {
-    const entries = journal
-      .pendingFor(scope)
-      .filter((item) => !operations.some((record) => record.id === item.id))
-    const records = await Promise.all(
-      entries.map(async (entry) => {
-        try {
-          return await adapter.readCommand(scope, entry.id, signal)
-        } catch {
-          return { id: entry.id, state: 'unknown' as const }
-        }
-      }),
-    )
     if (!active || !identityCurrent(signal) || !stillCurrent()) throw new Error('交互请求作用域已变化。')
-    for (const result of [...operations, ...records]) resolve(scope, result)
-    return operationBlocked([...operations, ...records], null) || journal.pendingFor(scope).length > 0
+    for (const result of operations) reviewKnown(scope, result)
+    return (
+      operationBlocked(
+        operations.map((item) => actual(scope, item)),
+        null,
+      ) || journal.pendingFor(scope).length > 0
+    )
   }
   async function respond(
     scope: SessionRef,
     displayed: Pending,
     answer: Answer,
     stillCurrent: () => boolean,
-    uncertain: () => void,
+    uncertain: (id: string) => void,
   ) {
     if (!active || !writeReady() || busy.value || journal.exceedsLimit() || !stillCurrent())
       throw new Error('请先核对当前操作。')
@@ -275,29 +324,38 @@ export function useCommands(
       const fresh = await adapter.readInteractions(scope, signal)
       if (await inspectInteractions(scope, fresh.operations, signal, stillCurrent))
         throw new Error('存在待核对操作。')
-      requireCurrentInteraction(
+      const contextVersion = requireCurrentInteraction(
         displayed,
         answer,
         fresh.pending,
         fresh.messagePermitted,
         writeReady(signal) && stillCurrent() && fresh.permitted && fresh.attached && !fresh.pendingUncertain,
       )
-      const result = await adapter.submitInteraction(scope, displayed.key, answer, (operationId) => {
-        id = operationId
-        remember(scope, operationId)
-      })
-      if (active) resolve(scope, result)
+      const result = await adapter.submitInteraction(
+        scope,
+        displayed.key,
+        { ...answer, contextVersion },
+        (operationId) => {
+          id = operationId
+          remember(scope, operationId, 'interaction')
+        },
+      )
+      if (active) {
+        resolve(scope, result)
+        checkLater(scope, result.id)
+      }
       if (result.state === 'rejected') throw new Error('交互请求未执行。')
       return result
     } catch (e) {
-      if (
-        active &&
-        id &&
-        e instanceof ApiError &&
-        [400, 401, 403, 404, 405, 413, 422, 429].includes(e.status)
-      )
-        resolve(scope, { id, state: 'rejected' })
-      else if (active && id && journal.pendingFor(scope).some((item) => item.id === id)) uncertain()
+      if (active && id && journal.pendingFor(scope).some((item) => item.id === id)) {
+        if (definitelyNotSent(e)) resolve(scope, { id, state: 'rejected' })
+        else {
+          resolve(scope, { id, state: 'unknown' })
+          checkLater(scope, id, e)
+          uncertain(id)
+          throw new Error('操作结果待核对，请勿重复提交。')
+        }
+      }
       throw e
     } finally {
       if (active) {
@@ -314,8 +372,17 @@ export function useCommands(
     checking.value = false
     control.value = null
     error.value = ''
+    refusal = false
     void refresh()
   })
+  for (const entry of journal.pending.value) {
+    const { target, threadId, epoch, id } = entry
+    if (!epoch || !threadId) continue
+    const scope = { target, epoch, threadId }
+    const available = () => mayRead(scope) && writeReady()
+    if (available()) checkLater(scope, id)
+    else watch(available, () => checkLater(scope, id), { once: true })
+  }
   onBeforeUnmount(() => {
     active = false
     read?.abort()

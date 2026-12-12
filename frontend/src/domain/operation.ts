@@ -1,4 +1,21 @@
 export type OperationState = 'submitting' | 'awaiting_confirmation' | 'confirmed' | 'rejected' | 'unknown'
+const uuid = /^(?:[\da-f]{32}|[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})$/i
+export const operationKey = (id: string) => (uuid.test(id) ? id.replaceAll('-', '').toLowerCase() : id)
+export const sameOperationId = (left: string, right: string) => operationKey(left) === operationKey(right)
+
+// Manual review unlocks an unknown operation but does not assert its outcome.
+// An authoritative terminal result always wins over an older snapshot.
+export function previousWins(
+  previous: Pick<CommandRecord, 'state' | 'reviewed'>,
+  next: Pick<CommandRecord, 'state' | 'reviewed'>,
+) {
+  return (
+    previous.state === 'confirmed' ||
+    previous.state === 'rejected' ||
+    (operationSettled(previous) && next.state !== 'confirmed' && next.state !== 'rejected') ||
+    (previous.state === 'awaiting_confirmation' && next.state === 'submitting')
+  )
+}
 export function operationSettled(op: { state: OperationState; reviewed?: boolean }) {
   return op.state === 'confirmed' || op.state === 'rejected' || (op.state === 'unknown' && !!op.reviewed)
 }
@@ -21,7 +38,7 @@ export type SessionCommand =
     }
   | { kind: 'interrupt'; expectedTurnId: string }
 
-export type CommandRecord = { id: string; state: OperationState; reviewed?: boolean }
+export type CommandRecord = { id: string; state: OperationState; reviewed?: boolean; action?: string }
 export type OperationHistoryQuery = {
   operationId?: string
   threadId?: string
@@ -31,7 +48,7 @@ export type OperationHistoryQuery = {
 export type OperationHistoryItem = CommandRecord & {
   target: string
   threadId: string | null
-  action?: string
+  resourceId?: string
   updatedAt?: number
 }
 export type OperationHistoryPage = { items: OperationHistoryItem[]; nextCursor: string | null }

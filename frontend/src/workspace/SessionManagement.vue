@@ -142,7 +142,7 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
     <p v-if="notice" class="menu-feedback muted small" role="status">{{ notice }}</p>
     <p v-if="error" class="menu-feedback error" role="alert">{{ error }}</p>
     <div v-if="pending.length" class="menu-feedback muted small" role="status">
-      <p>操作结果待核对</p>
+      <p>{{ busy ? '正在等待操作回执…' : '操作结果待核对' }}</p>
       <code v-for="id in pending" :key="id">{{ id }}</code>
       <button type="button" class="menu-action" :disabled="busy" @click="emit('check')">核对管理操作</button>
     </div>

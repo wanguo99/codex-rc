@@ -7,7 +7,13 @@ import type { EnvironmentSummary } from '../domain/environment'
 import type { EnvironmentScope, EnvironmentVersions, SessionRef } from '../domain/scope'
 import { interactionKey } from '../domain/scope'
 import type { Answer, Pending } from '../domain/session'
-import type { RequestScopeStatus, RequestSource, RequestWindowSnapshot } from '../interactionWindows'
+import type { CommandRecord } from '../domain/operation'
+import type {
+  PendingDraft,
+  RequestScopeStatus,
+  RequestSource,
+  RequestWindowSnapshot,
+} from '../interactionWindows'
 import type { useCommands } from './commandStore'
 import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
 import { createInteractionSnapshotReads } from './interactionSnapshotReads'
@@ -146,6 +152,39 @@ export function useSessionInteractions(options: Options) {
     if (!interactionConnected(scope) || !writeReady() || !index?.complete) return 'waiting'
     return index.items.some(({ threadId }) => threadId === scope.threadId) ? 'ready' : 'done'
   }
+  // Keep one in-memory answer per authorized request across the dock and the
+  // inline panel. A new version can only offer non-secret free text for explicit
+  // reuse when the question itself is unchanged. Never carry over a selection.
+  const drafts = new Map<string, { scope: SessionRef; request: Pending; draft: PendingDraft }>()
+  function requestDraft(scope: SessionRef, request: Pending) {
+    const key = interactionKey(scope, request.key)
+    const previous = drafts.get(key)
+    if (previous && previous.request.contextVersion === request.contextVersion) return previous.draft
+    const draft = reactive<PendingDraft>({
+      values: Object.create(null),
+      candidates: Object.create(null),
+      changed: !!previous,
+    })
+    if (previous) {
+      for (const q of request.questions ?? []) {
+        const old = previous.request.questions?.find((item) => item.id === q.id)
+        const value = previous.draft.values[q.id]
+        if (
+          value &&
+          !q.isSecret &&
+          (q.isOther || !q.options?.length) &&
+          !q.options?.some((option) => option.label === value) &&
+          JSON.stringify(old) === JSON.stringify(q)
+        ) {
+          const reusable = (draft.reusable ??= Object.create(null))
+          reusable[q.id] = value
+        }
+      }
+      if (responses.get(key)?.state !== 'submitting') responses.delete(key)
+    }
+    drafts.set(key, { scope, request, draft })
+    return draft
+  }
   async function verifyInteraction(
     scope: SessionRef,
     signal: AbortSignal,
@@ -154,8 +193,12 @@ export function useSessionInteractions(options: Options) {
     const view = await readInteractions(scope, signal)
     if (!current()) throw new Error('待处理请求已变化，请重新核对。')
     const unsettled = await commands.inspectInteractions(scope, view.operations, signal, current)
+    if (!current()) throw new Error('待处理请求已变化，请重新核对。')
     return {
       ...view,
+      drafts: view.pendingUncertain
+        ? undefined
+        : new Map(view.pending.map((item) => [item.key, requestDraft(scope, item)])),
       permitted: view.attached && view.permitted,
       complete: !view.pendingUncertain,
       blocked: unsettled || view.pendingUncertain,
@@ -172,10 +215,22 @@ export function useSessionInteractions(options: Options) {
     const state = reactive<ResponseState>({ scope, request: request.key, state: 'submitting' })
     responses.set(key, state)
     try {
-      const result = await commands.respond(scope, request, answer, current, () => {
-        if (responses.get(key) === state) state.state = 'unknown'
+      const stillCurrent = () =>
+        current() &&
+        interactionStatus(scope) === 'ready' &&
+        drafts.get(key)?.request.contextVersion === request.contextVersion
+      const draft = drafts.get(key)?.draft
+      if (draft) delete draft.receiptNotice
+      const result = await commands.respond(scope, request, answer, stillCurrent, (id) => {
+        if (responses.get(key) === state) {
+          state.operationId = id
+          state.state = 'unknown'
+        }
       })
-      if (responses.get(key) === state) state.state = result.state
+      if (responses.get(key) === state) {
+        state.operationId = result.id
+        state.state = result.state
+      }
       void refreshChangedPending(scope)
       return result
     } catch (error) {
@@ -200,9 +255,25 @@ export function useSessionInteractions(options: Options) {
   type ResponseState = {
     scope: SessionRef
     request: string
+    operationId?: string
     state: Awaited<ReturnType<typeof commands.respond>>['state']
   }
   const responses = reactive(new Map<string, ResponseState>())
+  // Only a terminal receipt for this exact submission can release its lock.
+  function resolveInteraction(result: CommandRecord) {
+    for (const [key, state] of responses) {
+      if (state.operationId !== result.id) continue
+      if (result.state === 'confirmed') state.state = 'confirmed'
+      else if (result.state === 'rejected' || (result.state === 'unknown' && result.reviewed)) {
+        responses.delete(key)
+        const draft = drafts.get(key)?.draft
+        if (draft)
+          draft.receiptNotice =
+            result.state === 'rejected' ? '交互请求未执行，请重新核对。' : '已人工核对，原操作结果仍未知。'
+      }
+      queuePendingRefresh(state.scope)
+    }
+  }
   const responseState = (scope: SessionRef, key: string) => responses.get(interactionKey(scope, key))?.state
   const snapshots = createInteractionSnapshotReads((scope) => {
     if (interactionStatus(scope) !== 'ready') return null
@@ -218,6 +289,17 @@ export function useSessionInteractions(options: Options) {
       : null
   }, verifyInteraction)
   watch(pending, (indices) => {
+    for (const [key, { scope, request }] of drafts) {
+      const index = indices.find(({ target, epoch }) => target === scope.target && epoch === scope.epoch)
+      if (
+        !index ||
+        (index.complete &&
+          !index.items.some(
+            (item) => item.threadId === scope.threadId && item.pendingKeys.includes(request.key),
+          ))
+      )
+        drafts.delete(key)
+    }
     for (const [key, { scope, request }] of responses) {
       const index = indices.find(({ target, epoch }) => target === scope.target && epoch === scope.epoch)
       if (
@@ -317,7 +399,10 @@ export function useSessionInteractions(options: Options) {
       accepted = previous && previous.revision > index.revision ? previous : index
     } else if (previous?.complete && (!version || previous.revision >= version.revision) && index?.complete) {
       accepted = previous
-    } else if (full && previous?.complete) {
+    } else if (
+      previous?.complete &&
+      (full || (index && !index.complete && index.revision >= previous.revision))
+    ) {
       accepted = { ...previous, complete: false }
     } else {
       return
@@ -332,6 +417,7 @@ export function useSessionInteractions(options: Options) {
     pendingReads.delete(target)
     queuedPending.delete(target)
     snapshots.invalidate(target)
+    for (const [key, { scope }] of drafts) if (scope.target === target) drafts.delete(key)
     for (const [key, { scope }] of responses) if (scope.target === target) responses.delete(key)
   }
   function denyPendingTarget(target: string) {
@@ -367,6 +453,7 @@ export function useSessionInteractions(options: Options) {
     pending.value = pending.value.map((index) => ({ ...index, complete: false }))
   }
   function clearInteractionPresentation() {
+    drafts.clear()
     interactionDock.value?.clear()
     inlinePresented.clear()
   }
@@ -384,6 +471,7 @@ export function useSessionInteractions(options: Options) {
     interactionStatus,
     readInteraction: snapshots.read,
     respondInteraction,
+    resolveInteraction,
     responseState,
     interactionDenied,
     refreshChangedPending,

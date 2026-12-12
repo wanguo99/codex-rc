@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   computed,
+  defineAsyncComponent,
   nextTick,
   onBeforeUnmount,
   onMounted,
@@ -52,18 +53,17 @@ import {
   MAX_DRAFT_FILES,
   MAX_FILE_BYTES,
   readTextAttachment,
-  type FileAttachment,
 } from '../domain/fileAttachments'
 import AttachmentPreview from '../AttachmentPreview.vue'
 import InteractionCenter from './InteractionCenter.vue'
 import InteractionDock from '../InteractionDock.vue'
 import CentralStatusBar from '../CentralStatusBar.vue'
-import CentralSettings from '../CentralSettings.vue'
 import type { SettingsCommand } from '../domain/usage'
 import { useUsage } from './usageStore'
 import type { PromptLibrary } from '../promptLibrary'
 import { useCommands } from './commandStore'
-import { useSessionDrafts } from './draftsStore'
+import { useSessionDrafts, type FrozenDraft } from './draftsStore'
+import { composerText } from '../domain/composer'
 import { recentInputs, extendInputs } from '../composerHistory'
 import { ApiError, confirmReadConnection, READ_CONNECTION_LOST, READ_CONNECTION_RESTORED } from '../api'
 import { SORT_OPTIONS, type SortMode } from '../sessionSorting'
@@ -82,10 +82,8 @@ import ThreadDetails from '../ThreadDetails.vue'
 import MessageSearchPanel from '../MessageSearchPanel.vue'
 import HistorySearchPanel from '../HistorySearchPanel.vue'
 import { useSessionInspector } from './sessionInspector'
-import OperationHistoryPanel from './OperationHistoryPanel.vue'
 import { operationSettled, type OperationHistoryItem, type OperationHistoryQuery } from '../domain/operation'
 import ToolRail, { type RailAction } from '../ToolRail.vue'
-import SettingsDialog from '../SettingsDialog.vue'
 import CentralNotificationPanel from '../CentralNotificationPanel.vue'
 import { useWorkspaceAppearance } from './appearanceStore'
 import { useDesktopRail } from './desktopRail'
@@ -111,6 +109,10 @@ import { useSessionBatch, lifecycleBatchLabels, batchResultLabels } from './sess
 import { useSessionManagement } from './sessionManagementStore'
 import { useSessionInteractions } from './sessionInteractionStore'
 import { useProjectFileUpload } from './projectFileUpload'
+
+const OperationHistoryPanel = defineAsyncComponent(() => import('./OperationHistoryPanel.vue'))
+const CentralSettings = defineAsyncComponent(() => import('../CentralSettings.vue'))
+const SettingsDialog = defineAsyncComponent(() => import('../SettingsDialog.vue'))
 
 const props = defineProps<{
   adapter: WorkspaceAdapter
@@ -504,6 +506,7 @@ watch([selected, archived], () => {
   shortcutsOpen.value = false
 })
 const drafts = useSessionDrafts(prefs.accountScope)
+let active = true
 const commands = useCommands(
   props.adapter,
   props.identity,
@@ -513,30 +516,26 @@ const commands = useCommands(
   identityCurrent,
   schedule,
   (record, subject) => {
+    resolveInteraction(record)
     const matches = (item: Outgoing) =>
       item.id === record.id &&
       item.scope.target === subject.target &&
       item.scope.threadId === subject.threadId
     if (record.state === 'rejected') {
       const item = outgoing.value.find(matches)
-      if (item && currentRowScope(item.scope)) {
-        if (item.originalDraft && !drafts.draft(item.scope))
-          drafts.updateDraft(item.scope.target, item.scope.epoch, item.scope.threadId, item.originalDraft)
-        if (item.originalImages?.length && !drafts.attachments(item.scope).length)
-          drafts.updateImages(item.scope.target, item.scope.epoch, item.scope.threadId, item.originalImages)
-        if (item.originalFiles?.length && !drafts.fileAttachments(item.scope).length)
-          drafts.updateFiles(item.scope.target, item.scope.epoch, item.scope.threadId, item.originalFiles)
-      }
+      if (item?.original && currentRowScope(item.scope)) drafts.reject(item.scope, item.original)
       outgoing.value = outgoing.value.filter((item) => !matches(item))
     }
     if (record.state === 'confirmed') {
       const item = outgoing.value.find(matches)
       if (item && !item.confirmed) {
         item.confirmed = true
+        item.original = undefined
         reconcileOutgoing()
       }
     }
   },
+  lifecycleScopeAvailable,
 )
 const {
   canSend,
@@ -556,9 +555,8 @@ type Outgoing = {
   scope: SessionRef
   expectedTurnId?: string | null
   confirmed?: boolean
-  originalDraft?: string
-  originalImages?: string[]
-  originalFiles?: FileAttachment[]
+  textOnly: boolean
+  original?: FrozenDraft
 }
 const outgoing = ref<Outgoing[]>([])
 const messageKeys = () =>
@@ -643,6 +641,7 @@ let draftGeneration = 0
 function clearDeviceData() {
   dismissOpenSession()
   draftGeneration++
+  invalidateAttachmentReads()
   drafts.clear()
   outgoing.value = []
   picking.value = null
@@ -680,6 +679,15 @@ const attachmentReading = computed(() => imageReading.value || fileReading.value
 const recordContext = ref<{ target: string; threadId?: string } | null>(null)
 const imageError = ref('')
 const fileError = ref('')
+let attachmentGeneration = 0
+function invalidateAttachmentReads() {
+  attachmentGeneration++
+  imageReading.value = fileReading.value = false
+  picking.value = null
+}
+watch([() => selected.value && rowKey(selected.value), archived], invalidateAttachmentReads, {
+  flush: 'sync',
+})
 function chooseAttachment(replace: number | null = null) {
   if (!selected.value || attachmentReading.value || !canSend.value) return
   picking.value = { scope: selected.value, replace }
@@ -717,12 +725,12 @@ function removeFile(index: number) {
 
 async function attachFiles(picked: File[], scope: SessionRef) {
   if (!picked.length || !sameSelection(scope) || attachmentReading.value || !canSend.value) return
-  const generation = draftGeneration
+  const generation = attachmentGeneration
   const existing = [...drafts.fileAttachments(scope)]
   const next = [...existing]
   const capacity = MAX_DRAFT_FILES - existing.length
   let remaining = MAX_FILE_BYTES - existing.reduce((total, file) => total + attachmentSize(file), 0)
-  const valid = () => generation === draftGeneration && sameSelection(scope) && canSend.value
+  const valid = () => generation === attachmentGeneration && sameSelection(scope) && canSend.value
   fileReading.value = true
   fileError.value = picked.length > capacity ? '每条消息最多附带三个文本文件。' : ''
   try {
@@ -741,11 +749,11 @@ async function attachFiles(picked: File[], scope: SessionRef) {
     }
     if (valid()) drafts.updateFiles(scope.target, scope.epoch, scope.threadId, next)
   } finally {
-    fileReading.value = false
+    if (generation === attachmentGeneration) fileReading.value = false
   }
 }
 async function attachImages(files: Blob[], choice: { scope: SessionRef; replace: number | null }) {
-  const generation = draftGeneration
+  const generation = attachmentGeneration
   if (
     !sameSelection(choice.scope) ||
     attachmentReading.value ||
@@ -757,7 +765,7 @@ async function attachImages(files: Blob[], choice: { scope: SessionRef; replace:
   const original = [...drafts.attachments(choice.scope)]
   const next = [...original]
   const valid = () =>
-    generation === draftGeneration &&
+    generation === attachmentGeneration &&
     sameSelection(choice.scope) &&
     !commandBusy.value &&
     canSend.value &&
@@ -780,7 +788,7 @@ async function attachImages(files: Blob[], choice: { scope: SessionRef; replace:
   } catch (e) {
     if (valid()) imageError.value = (e as Error).message
   } finally {
-    imageReading.value = false
+    if (generation === attachmentGeneration) imageReading.value = false
   }
 }
 async function addAttachments(event: Event) {
@@ -795,7 +803,9 @@ async function addAttachments(event: Event) {
     return
   }
   const isImage = (file: File) => file.type.startsWith('image/')
+  const generation = attachmentGeneration
   await attachImages(picked.filter(isImage), choice)
+  if (generation !== attachmentGeneration) return
   await attachFiles(
     picked.filter((file) => !isImage(file)),
     choice.scope,
@@ -845,7 +855,7 @@ function knownOperations(target: string, threadId?: string): OperationHistoryIte
   ]
   const scope = selected.value
   if (scope?.target === target && (!threadId || threadId === scope.threadId))
-    items.push(...commandRecords.value.map((record) => ({ ...record, target, threadId: scope.threadId })))
+    items.unshift(...commandRecords.value.map((record) => ({ ...record, target, threadId: scope.threadId })))
   return items
 }
 const operationTargets = computed(() => environments.value.filter((env) => env.manageable))
@@ -877,20 +887,27 @@ async function reviewHistoryOperation(item: OperationHistoryItem, signal: AbortS
   return result
 }
 const composerInput = ref<InstanceType<typeof ComposerInput> | null>(null)
+const messageInput = computed(() => composerText(draft.value))
+const inputReady = computed(
+  () => canSend.value && !attachmentReading.value && !composerInput.value?.composing,
+)
 function send(template?: string) {
   const scope = selected.value
   const thread = commands.control.value?.thread
-  const original = draft.value
-  const text = (template ?? original).trim()
-  const attachments = template === undefined ? [...images.value] : []
-  const documents = template === undefined ? [...files.value] : []
-  if (!scope || !thread || !canSend.value || attachmentReading.value || !text || text.length > 16000) return
+  const { text, valid } = template === undefined ? messageInput.value : composerText(template, 'prompt')
+  if (!scope || !thread || !inputReady.value || !valid) return
+  const expectedTurnId = thread.activeTurnId
   const generation = draftGeneration
-  let outgoingId: string | undefined
   const baseline = messageKeys().map((item) => item.key)
-  const clear = (id: string) => {
-    if (generation !== draftGeneration) return
-    outgoingId = id
+  const original = template === undefined ? drafts.freeze(scope) : undefined
+  const attachments = original?.content.images ?? []
+  const documents = original?.content.files ?? []
+  if (original) {
+    imageError.value = ''
+    fileError.value = ''
+  }
+  const submitted = (id: string) => {
+    if (generation !== draftGeneration || !currentRowScope(scope)) return
     outgoing.value = [
       ...outgoing.value,
       {
@@ -900,56 +917,35 @@ function send(template?: string) {
         startedAtMs: Date.now(),
         baseline,
         scope,
-        expectedTurnId: thread.activeTurnId,
-        ...(template === undefined
-          ? { originalDraft: original, originalImages: attachments, originalFiles: documents }
-          : {}),
+        expectedTurnId,
+        textOnly: !attachments.length && !documents.length,
+        original,
       },
     ].slice(-100)
     void nextTick(() => {
       if (selected.value && rowKey(selected.value) === rowKey(scope) && chat.value)
         chat.value.scrollTop = chat.value.scrollHeight
     })
-    if (template === undefined && drafts.draft(scope) === original)
-      drafts.updateDraft(scope.target, scope.epoch, scope.threadId, '')
-    if (template === undefined && JSON.stringify(drafts.attachments(scope)) === JSON.stringify(attachments)) {
-      if (sameSelection(scope)) imageError.value = ''
-      drafts.updateImages(scope.target, scope.epoch, scope.threadId, [])
-    }
-    if (template === undefined && documents.length) {
-      const current = drafts.fileAttachments(scope)
-      if (current.length === documents.length && current.every((file, i) => file === documents[i])) {
-        if (sameSelection(scope)) fileError.value = ''
-        drafts.updateFiles(scope.target, scope.epoch, scope.threadId, [])
-      }
-    }
   }
-  const restore = () => {
-    outgoing.value = outgoing.value.filter((item) => item.id !== outgoingId)
-    if (generation !== draftGeneration || !currentRowScope(scope)) return
-    if (template === undefined && !drafts.draft(scope))
-      drafts.updateDraft(scope.target, scope.epoch, scope.threadId, original)
-    if (template === undefined && !drafts.attachments(scope).length)
-      drafts.updateImages(scope.target, scope.epoch, scope.threadId, attachments)
-    if (template === undefined && !drafts.fileAttachments(scope).length)
-      drafts.updateFiles(scope.target, scope.epoch, scope.threadId, documents)
+  const preflightFailed = () => {
+    if (original && generation === draftGeneration && currentRowScope(scope)) drafts.reject(scope, original)
   }
   void commands.submit(
     {
       kind: 'message',
       text,
-      expectedTurnId: thread.activeTurnId,
+      expectedTurnId,
       ...(attachments.length ? { images: attachments } : {}),
       ...(documents.length ? { files: documents } : {}),
     },
-    clear,
-    restore,
+    submitted,
+    preflightFailed,
   )
   if (template === undefined && commands.sendingMessage.value) composerInput.value?.dismissKeyboard()
 }
 function composerKey(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return
-  if (event.key === 'Enter' && !event.shiftKey && canSend.value && draft.value.trim()) {
+  if (event.key === 'Enter' && !event.shiftKey && inputReady.value && draft.value) {
     event.preventDefault()
     send()
   }
@@ -1042,7 +1038,12 @@ async function restoreDraft() {
     restoringDraft.value = false
   }
 }
-const inputHistory = computed(() => recentInputs(transcript.value?.turns ?? []))
+const inputHistory = computed(() =>
+  recentInputs(
+    transcript.value?.turns ?? [],
+    visibleOutgoing.value.filter((item) => item.confirmed && item.textOnly).map((item) => item.text),
+  ),
+)
 function loadInputHistory(initial: readonly string[], signal: AbortSignal) {
   const row = selected.value
   if (!row) return Promise.resolve([...initial])
@@ -1057,7 +1058,6 @@ function loadInputHistory(initial: readonly string[], signal: AbortSignal) {
     ),
   )
 }
-let active = true
 let refreshScope: AbortController | undefined
 let refreshTimer: number | undefined
 let refreshDue = Infinity
@@ -1081,7 +1081,18 @@ const preferenceNotices = computed(() =>
   }),
 )
 const creationOpen = ref(false)
-const lifecycle = useLifecycle(props.adapter, props.identity, writeReady, identityCurrent)
+const lifecycle = useLifecycle(
+  props.adapter,
+  props.identity,
+  writeReady,
+  identityCurrent,
+  lifecycleScopeAvailable,
+  schedule,
+  (target) => {
+    const current = catalog.value.find((item) => item.kind === 'ready' && item.page.target === target)
+    return current?.kind === 'ready' ? { target, epoch: current.page.epoch } : undefined
+  },
+)
 const { busy: lifecycleBusy } = lifecycle
 const createTargets = computed(() =>
   catalog.value.flatMap((item) => {
@@ -1110,7 +1121,7 @@ const {
   batch,
   batchAction,
   batchBusy,
-  batchOutcome,
+  batchPanels,
   batchRows,
   batchTarget,
   selectableBatch,
@@ -1512,6 +1523,7 @@ const {
   interactionStatus,
   readInteraction,
   respondInteraction,
+  resolveInteraction,
   responseState,
   interactionDenied,
   queuePendingRefresh,
@@ -2290,18 +2302,39 @@ onBeforeUnmount(() => {
         <p v-if="batchBusy" class="muted small reader-batch-wide" role="status">正在处理所选会话…</p>
       </div>
       <section
-        v-if="batchOutcome && lifecycleScopeAvailable(batchOutcome.scope)"
+        v-for="receipt in batchPanels"
+        :key="receipt.batchId"
         role="region"
         aria-label="批量操作结果"
         class="reader-batch-results"
       >
         <strong>批量操作结果</strong>
+        <code>{{ receipt.batchId }}</code>
+        <p role="status">
+          已确认 {{ receipt.confirmed }} · 已拒绝 {{ receipt.rejected }} · 已跳过 {{ receipt.skipped }} ·
+          待核对 {{ receipt.waiting
+          }}<span v-if="receipt.reviewed"> · 已人工核对 {{ receipt.reviewed }}</span>
+        </p>
+        <button
+          v-if="receipt.waiting"
+          class="outline"
+          :disabled="batchBusy || receipt.checking"
+          @click="lifecycle.checkBatch(receipt.batchId)"
+        >
+          核对批次
+        </button>
+        <p v-if="receipt.error" role="alert" class="error">{{ receipt.error }}</p>
         <ul>
-          <li v-for="item in batchOutcome.items" :key="item.threadId">
+          <li v-for="item in receipt.items" :key="item.threadId">
             {{ item.title }} · {{ batchResultLabels[item.state] }}
-            <code v-if="item.id && ['unknown', 'submitting', 'awaiting_confirmation'].includes(item.state)">{{
-              item.id
-            }}</code>
+            <span v-if="item.reviewed"> · 已人工核对</span>
+            <code
+              v-if="
+                !item.reviewed &&
+                ['unknown', 'pending', 'submitting', 'awaiting_confirmation'].includes(item.state)
+              "
+              >{{ item.id }}</code
+            >
             <small v-if="item.message" class="muted">{{ connectionText(item.message) }}</small>
           </li>
         </ul>
@@ -2520,9 +2553,9 @@ onBeforeUnmount(() => {
             {{ sessionEntry.action === 'attach' ? '接入会话' : '恢复会话' }}
           </button>
           <div v-if="lifecyclePending.length" role="status" class="muted small">
-            操作结果待核对
+            {{ lifecycleBusy ? '正在等待操作回执…' : '操作结果待核对' }}
             <button class="outline" :disabled="lifecycleBusy" @click="checkLifecycle">核对恢复操作</button>
-            <p v-for="entry in lifecyclePending" :key="entry.id">{{ entry.id }}</p>
+            <code v-for="entry in lifecyclePending" :key="entry.id" class="receipt-id">{{ entry.id }}</code>
           </div>
           <p v-if="lifecycleError" class="error" role="alert">{{ lifecycleError }}</p>
         </div>
@@ -2551,6 +2584,14 @@ onBeforeUnmount(() => {
           <button v-if="canRestoreDraft" class="outline" :disabled="restoringDraft" @click="restoreDraft">
             恢复上次草稿
           </button>
+          <button
+            v-if="drafts.alternative(selected)"
+            class="outline"
+            :disabled="attachmentReading || composerInput?.composing"
+            @click="drafts.swap(selected)"
+          >
+            {{ drafts.alternative(selected) }}
+          </button>
           <ComposerInput
             :key="rowKey(selected)"
             ref="composerInput"
@@ -2563,8 +2604,8 @@ onBeforeUnmount(() => {
                 ? '等待交互后发送 · Shift+Enter 换行'
                 : 'Enter 发送 · Shift+Enter 换行'
             "
-            :can-send-template="canSend && !attachmentReading"
-            :can-paste-images="canSend && !attachmentReading"
+            :can-send-template="inputReady"
+            :can-paste-images="inputReady"
             @paste-images="pasteImages"
             :input-history="inputHistory"
             :has-older-inputs="!!transcript?.nextCursor"
@@ -2625,7 +2666,8 @@ onBeforeUnmount(() => {
               ><button
                 class="primary send"
                 :aria-busy="sendingMessage"
-                :disabled="!canSend || attachmentReading || !draft.trim()"
+                :disabled="!inputReady || !messageInput.valid"
+                :title="messageInput.error || undefined"
                 @click="send()"
               >
                 {{ sendingMessage ? '发送中' : '发送' }}
@@ -2634,7 +2676,13 @@ onBeforeUnmount(() => {
           </ComposerInput>
           <p v-if="commandError" class="error" role="alert">{{ commandError }}</p>
           <div v-if="commandBlocked" class="muted small" role="status">
-            操作结果待核对
+            {{
+              commandBusy
+                ? '正在等待操作回执…'
+                : commandRecords.some((item) => item.state === 'awaiting_confirmation')
+                  ? '已提交，等待原生确认。'
+                  : '操作结果待核对'
+            }}
             <button
               class="outline"
               :disabled="commandBusy || commands.checking.value"
@@ -2642,7 +2690,7 @@ onBeforeUnmount(() => {
             >
               核对操作
             </button>
-            <p v-for="entry in commandPending" :key="entry.id">{{ entry.id }}</p>
+            <code v-for="entry in commandPending" :key="entry.id" class="receipt-id">{{ entry.id }}</code>
           </div>
         </div>
         <div v-else-if="promptLibrary" class="composer">
@@ -2928,9 +2976,16 @@ onBeforeUnmount(() => {
 }
 .reader-batch-results {
   padding: 8px 0;
+  max-height: min(35vh, 240px);
+  overflow: auto;
   overflow-wrap: anywhere;
 }
 .reader-batch-results code,
+.receipt-id {
+  display: block;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
 .reader-batch-results small {
   display: block;
 }

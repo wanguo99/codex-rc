@@ -1,0 +1,224 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { createServer } from 'vite'
+import { createSSRApp } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+
+const vite = await createServer({
+  root: fileURLToPath(new URL('../../', import.meta.url)),
+  configFile: false,
+  server: { middlewareMode: true, watch: null, ws: false },
+  appType: 'custom',
+  logLevel: 'silent',
+})
+test.after(() => vite.close())
+const { useOperationJournal } = await vite.ssrLoadModule('/src/workspace/operationJournal.ts')
+const { useReceiptChecks } = await vite.ssrLoadModule('/src/workspace/receiptChecks.ts')
+const { useLifecycle } = await vite.ssrLoadModule('/src/workspace/lifecycleStore.ts')
+const { CentralAdapter } = await vite.ssrLoadModule('/src/adapters/central.ts')
+const { ApiError, definitelyNotSent, bindCentralDevice } = await vite.ssrLoadModule('/src/api.ts')
+const { composerText } = await vite.ssrLoadModule('/src/domain/composer.ts')
+const { sameOperationId } = await vite.ssrLoadModule('/src/domain/operation.ts')
+
+function replaceGlobal(t, name, value) {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, name)
+  Object.defineProperty(globalThis, name, { value, configurable: true })
+  t.after(() => {
+    if (descriptor) Object.defineProperty(globalThis, name, descriptor)
+    else delete globalThis[name]
+  })
+}
+
+test('only a structured refusal before dispatch can release a write', () => {
+  for (const status of [0, 400, 401, 403, 404, 409, 422, 429, 503]) {
+    const error = (code, phase, next) =>
+      new ApiError('合成消息', status, undefined, false, code, undefined, phase, next)
+    assert.equal(definitelyNotSent(error('INVALID_REQUEST')), false)
+    assert.equal(definitelyNotSent(error('INVALID_REQUEST', 'before_dispatch')), false)
+    assert.equal(definitelyNotSent(error('INVALID_REQUEST', 'unverified', 'reconcile')), false)
+    assert.equal(definitelyNotSent(error('OPERATION_ID_CONFLICT', 'before_dispatch', 'correct')), false)
+    assert.equal(definitelyNotSent(error('INVALID_REQUEST', 'before_dispatch', 'correct')), true)
+  }
+})
+
+test('a copied tab cannot reuse another identity, device or workspace journal', (t) => {
+  const values = new Map()
+  replaceGlobal(t, 'sessionStorage', {
+    getItem: (key) => values.get(key),
+    setItem: (key, value) => values.set(key, value),
+  })
+  const identity = { mode: 'central', principalId: 'u', workspaceId: 'w', deviceId: 'd', generation: 1 }
+  const entry = {
+    target: 'west',
+    threadId: 'shared',
+    epoch: 'epoch',
+    id: crypto.randomUUID(),
+    action: 'interaction',
+  }
+  const operations = useOperationJournal(identity, 'command')
+  operations.remember([{ ...entry, text: '合成正文', answer: '合成答复', directoryToken: '合成目录' }])
+  assert.deepEqual(JSON.parse([...values.values()][0]), [entry])
+  for (const field of ['principalId', 'workspaceId', 'deviceId']) {
+    const other = useOperationJournal({ ...identity, [field]: 'different' }, 'command')
+    assert.deepEqual(other.pendingFor(entry), [])
+  }
+  const restored = useOperationJournal({ ...identity, generation: 2 }, 'command')
+  const id = entry.id.replaceAll('-', '').toUpperCase()
+  assert.equal(sameOperationId(id, entry.id), true)
+  assert.equal(sameOperationId(id + '-', entry.id), false)
+  assert.equal(restored.record(entry, { id, action: 'message', state: 'confirmed' }), false)
+  assert.equal(restored.pendingFor(entry).length, 1)
+  restored.record(entry, { id, state: 'unknown', reviewed: true })
+  restored.record(entry, { id, state: 'submitting' })
+  assert.equal(restored.recordedFor(entry)[0].state, 'unknown')
+  assert.equal(restored.recordedFor(entry)[0].reviewed, true)
+  assert.equal(restored.pendingFor(entry).length, 0)
+  restored.record(entry, { id, state: 'confirmed' })
+  restored.record(entry, { id, state: 'unknown' })
+  assert.equal(restored.recordedFor(entry)[0].state, 'confirmed')
+})
+
+test('exact batch reads reject reordered members, wrong scopes and unverifiable outcomes', async (t) => {
+  const batch = {
+    target: 'west',
+    epoch: 'original',
+    action: 'archive',
+    batchId: crypto.randomUUID(),
+    items: ['first', 'second'].map((threadId) => ({ threadId, operationId: crypto.randomUUID() })),
+  }
+  const items = batch.items.map((item) => ({ ...item, state: 'pending', reviewed: false }))
+  const result = { ...batch, targetId: batch.target, items }
+  const requests = []
+  let override = {}
+  replaceGlobal(t, 'window', { setTimeout })
+  replaceGlobal(t, 'fetch', async (url, init) => {
+    requests.push({ url, method: init.method })
+    return Response.json({ ...result, ...override })
+  })
+  bindCentralDevice('fixture')
+  t.after(() => bindCentralDevice(null))
+  const adapter = new CentralAdapter()
+  const read = () => adapter.readLifecycleBatch(batch, AbortSignal.timeout(3000))
+  for (override of [
+    { targetId: 'other' },
+    { epoch: 'other' },
+    { action: 'delete' },
+    { batchId: crypto.randomUUID() },
+    { items: [...items].reverse() },
+    { items: items.slice(1) },
+    { items: [{ ...items[0], state: 'unsupported', reviewed: true }, items[1]] },
+    { items: [{ ...items[0], operationId: crypto.randomUUID() }, items[1]] },
+  ])
+    await assert.rejects(read)
+  override = {}
+  assert.equal((await read())[0].state, 'pending')
+  assert.equal(requests.length, 9)
+  assert.ok(requests.every((r) => r.method === 'GET' && r.url.endsWith('/batches/' + batch.batchId)))
+})
+
+test('receipt checks are serial, visibility-aware, bounded and honor Retry-After', async (t) => {
+  const timers = []
+  const document = Object.assign(new EventTarget(), { visibilityState: 'hidden' })
+  replaceGlobal(t, 'document', document)
+  replaceGlobal(t, 'window', { setTimeout: (run, delay) => timers.push({ run, delay }) })
+  let checks
+  await renderToString(
+    createSSRApp({
+      setup() {
+        checks = useReceiptChecks()
+        return () => null
+      },
+    }),
+  )
+  const unavailable = (status, retry) =>
+    new ApiError('合成响应', status, undefined, false, undefined, undefined, undefined, undefined, retry)
+  let count = 0
+  const read = async () => {
+    count++
+    if (count === 2) throw unavailable(429, 12000)
+  }
+  checks.start('one', () => true, read)
+  checks.start('one', () => true, read)
+  assert.equal(timers.length, 1)
+  assert.equal(timers[0].delay, 1000)
+  await timers.shift().run()
+  assert.equal(count, 0)
+  document.visibilityState = 'visible'
+  document.dispatchEvent(new Event('visibilitychange'))
+  await Promise.resolve()
+  for (const delay of [3000, 12000, 20000]) {
+    assert.equal(timers[0].delay, delay)
+    await timers.shift().run()
+  }
+  for (const status of [401, 403, 429]) checks.start('stop' + status, () => true, read, unavailable(status))
+  assert.equal(count, 4)
+  assert.equal(timers.length, 0)
+  checks.start('revoked', () => false, read)
+  await timers.shift().run()
+  assert.equal(count, 4)
+  assert.equal(timers.length, 0)
+})
+
+test('message and prompt Unicode boundaries follow the server validators', () => {
+  assert.equal(composerText('\u0085\u3000\r\n').valid, false)
+  assert.equal(composerText('\ufeff').length, 1)
+  assert.equal(composerText('\u001c').length, 1)
+  assert.equal(composerText('\u001c', 'prompt').length, 0)
+  assert.equal(composerText('😀'.repeat(16000)).valid, true)
+  assert.equal(composerText('e\u0301'.repeat(8001)).excess, 2)
+  assert.equal(composerText('  ' + '😀'.repeat(2001) + '  ', 'prompt').excess, 1)
+})
+
+test('after reconnection only a manual verified read may recover an old batch', async (t) => {
+  const scope = { target: 'west', epoch: 'new' }
+  const entry = {
+    target: 'west',
+    epoch: 'original',
+    threadId: 'same',
+    action: 'archive',
+    id: crypto.randomUUID(),
+    batchId: crypto.randomUUID(),
+  }
+  replaceGlobal(t, 'sessionStorage', { getItem: () => JSON.stringify([entry]), setItem: () => {} })
+  const calls = []
+  let allow = false
+  const adapter = {
+    async readLifecyclePermissions(current) {
+      calls.push(['verify', current.epoch])
+      return { manage: allow }
+    },
+    async readLifecycleBatch(batch) {
+      calls.push(['read', batch.batchId, batch.epoch])
+      return [{ ...entry, state: 'skipped' }]
+    },
+  }
+  let lifecycle
+  await renderToString(
+    createSSRApp({
+      setup() {
+        lifecycle = useLifecycle(
+          adapter,
+          {},
+          () => true,
+          () => true,
+          (s) => s.epoch === scope.epoch,
+          () => {},
+          () => scope,
+        )
+        return () => null
+      },
+    }),
+  )
+  assert.deepEqual(calls, [])
+  await lifecycle.checkBatch(entry.batchId)
+  assert.equal(lifecycle.pendingFor(entry).length, 1)
+  allow = true
+  await lifecycle.checkBatch(entry.batchId)
+  assert.deepEqual(calls, [
+    ['verify', 'new'],
+    ['verify', 'new'],
+    ['read', entry.batchId, 'original'],
+  ])
+  assert.equal(lifecycle.pendingFor(entry).length, 0)
+})

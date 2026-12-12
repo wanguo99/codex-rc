@@ -1,4 +1,5 @@
 import type { Turn } from './types'
+import { composerText } from './domain/composer'
 
 export const INPUT_HISTORY_LIMIT = 10
 
@@ -9,14 +10,12 @@ export function recentInputs(turns: Turn[], confirmed: string[] = []): string[] 
     const items = turns[t].items
     for (let i = items.length - 1; i >= 0 && result.length < INPUT_HISTORY_LIMIT; i--) {
       const item = items[i]
-      const text = item.text?.trim() ?? ''
+      if (item.type !== 'userMessage' || item.truncatedText) continue
+      const { text, valid } = composerText(item.text ?? '')
       if (
-        item.type !== 'userMessage' ||
-        item.truncatedText ||
         // A rendered attachment marker isn't a replayable text input.
         /(?:^|\n)\[(?:image|localImage|skill|mention|附件)\](?:\n|$)/.test(text) ||
-        !text ||
-        text.length > 16000 ||
+        !valid ||
         result.includes(text)
       )
         continue
@@ -29,8 +28,8 @@ export function recentInputs(turns: Turn[], confirmed: string[] = []): string[] 
 export function mergeInputHistory(newer: readonly string[], older: readonly string[]): string[] {
   const result: string[] = []
   for (const value of [...newer, ...older]) {
-    const text = value.trim()
-    if (!text || text.length > 16000 || result.includes(text)) continue
+    const { text, valid } = composerText(value)
+    if (!valid || result.includes(text)) continue
     result.push(text)
     if (result.length === INPUT_HISTORY_LIMIT) break
   }

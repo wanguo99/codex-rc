@@ -217,7 +217,7 @@ const backdropEvents = backdropDismiss(() => !busy.value && emit('close'))
         </div>
         <p v-if="error || readError" class="error" role="alert">{{ error || readError }}</p>
         <div v-if="unresolved.length" role="status" class="muted small">
-          <p>操作结果待核对</p>
+          <p>{{ busy ? '正在等待新建回执…' : '操作结果待核对' }}</p>
           <p v-for="id in unresolved" :key="id">{{ id }}</p>
           <button class="outline" :disabled="busy || !target" @click="checkOperation">核对新建操作</button>
         </div>

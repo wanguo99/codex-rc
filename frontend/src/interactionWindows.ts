@@ -14,6 +14,7 @@ export type RequestSource = {
 
 export type RequestWindowSnapshot = {
   pending: Pending[]
+  drafts?: ReadonlyMap<string, PendingDraft>
   needsAttention: boolean
   permitted: boolean
   messagePermitted: boolean
@@ -35,6 +36,45 @@ export type PendingDraft = {
   values: Record<string, string>
   candidates: Record<string, string>
   choice?: string
+  changed?: boolean
+  reusable?: Record<string, string>
+  receiptNotice?: string
+}
+
+export function validContextVersion(version: unknown): version is string {
+  return typeof version === 'string' && /^[0-9a-f]{64}$/.test(version)
+}
+
+export function interactionIssue(request: Pending) {
+  if (!validContextVersion(request.contextVersion)) return '缺少有效的请求版本，请刷新后核对或返回原终端。'
+  const unsupported = '无法核验此请求，请在原终端处理。'
+  if (!request.key || request.contextIssue === 'unsupported' || request.approvalKind === 'unknown')
+    return unsupported
+  switch (request.method) {
+    case 'item/commandExecution/requestApproval':
+    case 'item/fileChange/requestApproval':
+    case 'item/permissions/requestApproval':
+      return request.questions?.length ||
+        !request.options.length ||
+        request.options.some(
+          (choice) => !['accept', 'acceptForSession', 'decline', 'cancel'].includes(choice),
+        )
+        ? unsupported
+        : ''
+    case 'item/tool/requestUserInput':
+    case 'agentMessage/asyncQuestion': {
+      const questions = request.questions ?? []
+      return request.options.length ||
+        request.contextIncomplete ||
+        !questions.length ||
+        questions.some((item) => !item.id || !item.question) ||
+        new Set(questions.map((item) => item.id)).size !== questions.length
+        ? unsupported
+        : ''
+    }
+    default:
+      return unsupported
+  }
 }
 
 // Repeated read-side snapshots can carry large commands, file changes and diffs.

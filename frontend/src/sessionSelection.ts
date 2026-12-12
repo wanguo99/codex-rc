@@ -2,10 +2,10 @@ import type { Organization } from './domain/preferences'
 import type { ThreadSummary } from './types'
 export const MAX_BATCH = 100
 export type PreferenceBatchAction = 'pin' | 'unpin' | 'seen'
-export type BatchAction = PreferenceBatchAction | import('./threadLifecycle').BatchLifecycleAction
+export type BatchAction = PreferenceBatchAction | import('./domain/lifecycle').BatchLifecycleAction
 export function isLifecycleBatch(
   action: BatchAction,
-): action is import('./threadLifecycle').BatchLifecycleAction {
+): action is import('./domain/lifecycle').BatchLifecycleAction {
   return ['archive', 'unarchive', 'delete'].includes(action)
 }
 export function applyBatch(
