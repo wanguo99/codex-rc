@@ -164,12 +164,16 @@ def create_central_app(
         www_redirect=False,
     )
 
-    def error(status, detail, code=None, headers=None):
-        return JSONResponse(
-            {"detail": detail, "code": code or f"HTTP_{status}", "requestId": str(uuid4())},
-            status_code=status,
-            headers=headers,
-        )
+    def error(status, detail, code=None, headers=None, *, request=None, refused=False):
+        data = {"detail": detail, "code": code or f"HTTP_{status}", "requestId": str(uuid4())}
+        if request is not None and getattr(request.scope.get("endpoint"), "operation_write", False):
+            # Verification can also fail after a successful native write. Do
+            # not reveal which records exist to a caller without current scope.
+            data.update(
+                phase="before_dispatch" if refused else "unverified",
+                nextAction="correct" if refused else "reconcile",
+            )
+        return JSONResponse(data, status_code=status, headers=headers)
 
     @app.middleware("http")
     async def protect(request: Request, call_next):
@@ -246,27 +250,29 @@ def create_central_app(
             exc.detail if isinstance(exc.detail, str) else "请求失败。",
             code=getattr(exc, "code", None),
             headers=exc.headers,
+            request=request,
+            refused=getattr(exc, "refused", False),
         )
 
     @app.exception_handler(Conflict)
     async def state_conflict(request, exc):
-        return error(409, str(exc), getattr(exc, "code", None))
+        return error(409, str(exc), getattr(exc, "code", None), request=request)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request, exc):
-        return error(422, "请求格式不正确。", "INVALID_REQUEST")
+        return error(422, "请求格式不正确。", "INVALID_REQUEST", request=request, refused=True)
 
     @app.exception_handler(sqlite3.Error)
     async def database_error(request, exc):
-        return error(503, "中心数据服务暂不可用。")
+        return error(503, "中心数据服务暂不可用。", request=request)
 
     @app.exception_handler(KeyError)
     async def missing_object(request, exc):
-        return error(404, "运行环境或登记记录不可用。")
+        return error(404, "运行环境或登记记录不可用。", request=request)
 
     @app.exception_handler(PermissionError)
     async def changed_identity(request, exc):
-        return error(403, "授权已变化，请重新登录。")
+        return error(403, "授权已变化，请重新登录。", request=request)
 
     def require(
         request: Request, *, admin=False, recent=False, allow_password_change=False

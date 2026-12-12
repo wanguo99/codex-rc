@@ -119,6 +119,8 @@ class ErrorResponse(BaseModel):
     detail: str
     code: str
     requestId: str
+    phase: Literal["before_dispatch", "unverified"] | None = None
+    nextAction: Literal["correct", "reconcile"] | None = None
 
 
 class MessageTimeResponse(BaseModel):

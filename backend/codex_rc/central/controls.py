@@ -114,6 +114,16 @@ class SettingsBody(OperationBody):
     effort: str | None = Field(default=None, min_length=1, max_length=80)
     serviceTier: str | None = Field(default=None, max_length=80)
 
+    def intent(self):
+        # Version the old, ambiguous fingerprint. Omission and an explicit
+        # null service tier produce different native requests.
+        return {
+            "version": 2,
+            "operationId": str(self.operationId),
+            "connectionEpoch": self.connectionEpoch,
+            "settings": self.model_dump(exclude_unset=True, exclude={"operationId", "connectionEpoch"}),
+        }
+
 
 class DeleteBlockView(BaseModel):
     reason: Literal[
@@ -200,9 +210,28 @@ class InteractionView(BaseModel):
     pending: list[dict[str, Any]]
 
 
+def write_endpoint(endpoint):
+    """Identify this endpoint even when request validation prevents its invocation."""
+    endpoint.operation_write = True
+    return endpoint
+
+
+class WriteError(HTTPException):
+    def __init__(self, status, message, code="WRITE_REJECTED", *, refused=True):
+        super().__init__(status, message)
+        self.code = code
+        self.refused = refused
+
+
 def refusal_response(exc: OperationRefused):
-    status = {"conflict": 409, "busy": 429, "capacity": 503}[exc.reason]
-    return HTTPException(status, str(exc))
+    status, code = {
+        "conflict": (409, "WRITE_REJECTED"),
+        "busy": (429, "WRITE_BUSY"),
+        "capacity": (503, "WRITE_CAPACITY"),
+        "duplicate": (409, "OPERATION_ID_CONFLICT"),
+        "identity": (409, "NATIVE_IDENTITY_UNAVAILABLE"),
+    }[exc.reason]
+    return WriteError(status, str(exc), code, refused=exc.reason != "duplicate")
 
 
 def install_control_routes(app, connections, require, key):
@@ -216,7 +245,7 @@ def install_control_routes(app, connections, require, key):
 
     async def execute(owner, target, thread, action, body, request_key=None):
         if (action == "create" and thread != "") or (action != "create" and not 1 <= len(thread) <= 128):
-            raise HTTPException(422, "会话 ID 无效。")
+            raise WriteError(422, "会话 ID 无效。")
         try:
             return await executor.execute(owner, target, thread, action, body, request_key)
         except OperationRefused as exc:
@@ -248,51 +277,60 @@ def install_control_routes(app, connections, require, key):
             budget.release(owner.user_id, target_id)
 
     @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/resume", response_model=OperationView)
+    @write_endpoint
     async def resume(target_id: str, thread_id: str, body: OperationBody, request: Request):
         return await execute(require(request), target_id, thread_id, "resume", body)
 
     @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/messages", response_model=OperationView)
+    @write_endpoint
     async def message(target_id: str, thread_id: str, body: MessageBody, request: Request):
         return await execute(require(request), target_id, thread_id, "message", body)
 
     @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/interrupt", response_model=OperationView)
+    @write_endpoint
     async def interrupt(target_id: str, thread_id: str, body: InterruptBody, request: Request):
         return await execute(require(request), target_id, thread_id, "interrupt", body)
 
     @app.post("/api/v2/targets/{target_id}/threads", response_model=OperationView)
+    @write_endpoint
     async def create_thread(target_id: str, body: CreateBody, request: Request):
         return await execute(require(request), target_id, "", "create", body)
 
     @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/rename", response_model=OperationView)
+    @write_endpoint
     async def rename(target_id: str, thread_id: str, body: RenameBody, request: Request):
         return await execute(require(request), target_id, thread_id, "rename", body)
 
     @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/archive", response_model=OperationView)
+    @write_endpoint
     async def archive(target_id: str, thread_id: str, body: OperationBody, request: Request):
         return await execute(require(request), target_id, thread_id, "archive", body)
 
     @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/unarchive", response_model=OperationView)
+    @write_endpoint
     async def unarchive(target_id: str, thread_id: str, body: OperationBody, request: Request):
         return await execute(require(request), target_id, thread_id, "unarchive", body)
 
     @app.delete("/api/v2/targets/{target_id}/threads/{thread_id}", response_model=OperationView)
+    @write_endpoint
     async def delete_thread(target_id: str, thread_id: str, body: DeleteBody, request: Request):
         owner = require(request)
         if body.confirmId != thread_id:
-            raise HTTPException(422, "删除确认与会话 ID 不一致。")
+            raise WriteError(422, "删除确认与会话 ID 不一致。")
         return await execute(owner, target_id, thread_id, "delete", body)
 
     @app.patch("/api/v2/targets/{target_id}/threads/{thread_id}/settings", response_model=OperationView)
+    @write_endpoint
     async def settings(target_id: str, thread_id: str, body: SettingsBody, request: Request):
         owner = require(request)
-        fields = body.model_dump(exclude_unset=True, exclude={"operationId", "connectionEpoch"})
+        fields = body.intent()["settings"]
         if "permissions" in fields:
             if len(fields) != 1 or not body.permissions:
-                raise HTTPException(422, "请单独选择有效权限模式。")
+                raise WriteError(422, "请单独选择有效权限模式。")
             action = "permissions"
         else:
             if not fields or fields.get("model", "x") is None or fields.get("effort", "x") is None:
-                raise HTTPException(422, "请选择有效的模型设置。")
+                raise WriteError(422, "请选择有效的模型设置。")
             action = "settings"
         return await execute(owner, target_id, thread_id, action, body)
 
@@ -355,15 +393,17 @@ def install_control_routes(app, connections, require, key):
         "/api/v2/targets/{target_id}/threads/{thread_id}/interactions/{request_key}/responses",
         response_model=OperationView,
     )
+    @write_endpoint
     async def answer(
         target_id: str, thread_id: str, request_key: UUID, body: InteractionBody, request: Request
     ):
         owner = require(request)
         if (body.choice is None) == (body.answers is None):
-            raise HTTPException(422, "请选择审批操作或提供问题答案。")
+            raise WriteError(422, "请选择审批操作或提供问题答案。")
         return await execute(owner, target_id, thread_id, "interaction", body, str(request_key))
 
     @app.post("/api/v2/targets/{target_id}/batch", response_model=BatchResult)
+    @write_endpoint
     async def batch(target_id: str, body: BatchBody, request: Request):
         owner = require(request)
         entry = connections.reader(owner, target_id)
@@ -372,11 +412,11 @@ def install_control_routes(app, connections, require, key):
         if len({item.threadId for item in body.items}) != len(body.items) or len(
             {item.operationId for item in body.items}
         ) != len(body.items):
-            raise HTTPException(422, "批量项目或操作 ID 重复。")
+            raise WriteError(422, "批量项目或操作 ID 重复。")
         if (body.action == "archive" and any(i.archived for i in body.items)) or (
             body.action == "unarchive" and not all(i.archived for i in body.items)
         ):
-            raise HTTPException(422, "归档状态与批量操作不一致。")
+            raise WriteError(422, "归档状态与批量操作不一致。")
         results = []
         stop = False
         deadline = monotonic() + 45

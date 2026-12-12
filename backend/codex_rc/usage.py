@@ -221,7 +221,7 @@ class Usage:
                 raise UncertainOperation("设置结果未知。")
             m.changed()
 
-    async def account_identity(self):
+    async def account_identity(self, *, fresh=False):
         async def fetch():
             rpc = self.manager.ensure_connected()
             result = await rpc.call("account/read", {"refreshToken": False})
@@ -234,7 +234,9 @@ class Usage:
                 return user, workspace
             return await self.active_managed_identity(rpc, user, workspace)
 
-        return await self.cached("private-account-identity", fetch, ttl=30)
+        # Write admission and receipt disclosure need current evidence even if
+        # account changes have not yet reached the event stream.
+        return await self.cached("private-account-identity", fetch, ttl=0 if fresh else 30)
 
     @staticmethod
     def identity_field(value):

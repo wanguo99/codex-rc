@@ -45,8 +45,8 @@ class OperationExecutor:
         epoch = entry.manager.epoch
         try:
             async with asyncio.timeout(5):
-                account = await entry.usage.account_identity()
-        except (RpcError, ConnectionError, TimeoutError):
+                account = await entry.usage.account_identity(fresh=True)
+        except (RpcError, ConnectionError, TimeoutError, AttributeError, TypeError, ValueError):
             account = None
         if connections.reader(owner, target) is not entry or epoch != entry.manager.epoch:
             raise StaleScope("环境或账户已变化。")
@@ -190,8 +190,7 @@ class OperationExecutor:
         if action == "message":
             await self._message(entry, thread, body, operation, authorize, before_send)
         elif action == "settings":
-            fields = body.model_dump(exclude_unset=True, exclude={"operationId", "connectionEpoch"})
-            await entry.usage.change(thread, fields, before_send=before_send)
+            await entry.usage.change(thread, body.intent()["settings"], before_send=before_send)
         elif action == "permissions":
             await entry.usage.change_profile(thread, body.permissions, before_send=before_send)
         elif action == "interrupt":

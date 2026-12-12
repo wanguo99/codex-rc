@@ -16,7 +16,9 @@ from .scoped_cursor import ScopedCursor
 
 
 class OperationRefused(Exception):
-    def __init__(self, reason: Literal["conflict", "busy", "capacity"], message: str):
+    def __init__(
+        self, reason: Literal["conflict", "busy", "capacity", "duplicate", "identity"], message: str
+    ):
         super().__init__(message)
         self.reason = reason
 
@@ -27,23 +29,28 @@ class OperationScope:
     epoch: str | None
 
     def includes(self, row):
-        if row["account_scope"] is not None:
-            return row["account_scope"] == self.account
-        return self.account is None and self.epoch is not None and row["origin_epoch"] == self.epoch
+        return self.account is not None and row["account_scope"] == self.account
 
     @property
     def query(self):
-        return "(account_scope=? OR (account_scope IS NULL AND origin_epoch=?))"
+        return "account_scope=?"
 
     @property
     def parameters(self):
-        return self.account, self.epoch if self.account is None else None
+        return (self.account,)
 
     def allow_lookup(self, row):
-        # Explicit ID reconciliation can expose only status for legacy and offline unknowns.
+        # Only the original Web owner with the exact ID may see status for an
+        # unidentifiable historical row. Never show its thread or contents.
         return self.includes(row) or (
-            row["state"] == "unknown" and (row["account_scope"] is None or self.epoch is None)
+            row["state"] == "unknown"
+            and self.account is None
+            and (row["account_scope"] is None or self.epoch is None)
         )
+
+    def require_identity(self):
+        if self.epoch is None or self.account is None:
+            raise OperationRefused("identity", "暂时无法核验原生账号，请恢复连接并核对账号。")
 
 
 class CentralOperations:
@@ -84,7 +91,7 @@ class CentralOperations:
             target,
             thread,
             action,
-            body.model_dump(mode="json"),
+            body.intent() if action in {"settings", "permissions"} else body.model_dump(mode="json"),
         ]
         if request_key is not None:
             fingerprint_fields.append(request_key)
@@ -109,10 +116,11 @@ class CentralOperations:
                     or row["user_id"] != owner.user_id
                     or not scope.allow_lookup(row)
                 ):
-                    raise OperationRefused("conflict", "操作标识的账户或连接已变化，请按原记录核对。")
+                    raise OperationRefused("duplicate", "操作标识的账户或连接已变化，请按原记录核对。")
                 if not hmac.compare_digest(row["fingerprint"], fingerprint):
-                    raise OperationRefused("conflict", "操作 ID 对应的内容已变化。")
+                    raise OperationRefused("duplicate", "操作 ID 对应的内容已变化。")
                 return self.view(row, restricted=not scope.includes(row))
+            scope.require_identity()
             authorize()
             if db.execute(
                 """SELECT 1 FROM central_operations WHERE target_id=? AND thread_id=? AND
