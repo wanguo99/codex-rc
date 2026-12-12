@@ -66,7 +66,7 @@ class BatchLedger:
             "SELECT * FROM central_batches WHERE target_id=? AND batch_id=?", (target, batch)
         ).fetchone()
         if row is not None:
-            self._check_scope(row, owner, scope)
+            scope.require_owner(row, owner)
             if not hmac.compare_digest(row["fingerprint"], fingerprint):
                 raise OperationRefused("duplicate", "批次 ID 对应的内容或顺序已变化。")
             return None
@@ -74,10 +74,14 @@ class BatchLedger:
         if body.connectionEpoch != scope.epoch:
             raise StaleScope("环境连接已变化。")
         for ident in (batch, *(str(i.operationId) for i in body.items)):
-            self.journal.check_available_id(db, target, ident)
-            if db.execute(
-                "SELECT 1 FROM central_operations WHERE target_id=? AND operation_id=?", (target, ident)
-            ).fetchone():
+            self.journal.check_available_id(db, target, ident, owner, scope)
+            row = db.execute(
+                """SELECT workspace_id,user_id,account_scope FROM central_operations
+                   WHERE target_id=? AND operation_id=?""",
+                (target, ident),
+            ).fetchone()
+            if row:
+                scope.require_owner(row, owner)
                 raise OperationRefused("duplicate", "此标识已用于其他操作，请核对原记录。")
         self.journal.ensure_capacity(db, target, len(body.items))
         now = time()
@@ -139,23 +143,13 @@ class BatchLedger:
             ),
         )
 
-    @staticmethod
-    def _check_scope(row, owner, scope):
-        if (
-            not row
-            or row["workspace_id"] != owner.workspace_id
-            or row["user_id"] != owner.user_id
-            or not scope.includes(row)
-        ):
-            raise KeyError("batch")
-
     def record(self, owner, target, batch, scope):
         with self.repo.db() as db:
             self.authorize(db, owner, target)
             row = db.execute(
                 "SELECT * FROM central_batches WHERE target_id=? AND batch_id=?", (target, batch)
             ).fetchone()
-            self._check_scope(row, owner, scope)
+            scope.require_owner(row, owner)
             members = db.execute(
                 """SELECT m.position,m.thread_id,m.operation_id,m.decision,o.state,o.reviewed_at
                    FROM central_batch_members m LEFT JOIN central_operations o

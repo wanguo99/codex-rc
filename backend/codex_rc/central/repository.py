@@ -376,7 +376,7 @@ def revoke_user_devices(conn, user_id: str) -> None:
 
 
 class CentralRepository:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, *, serving=False):
         self.path = path
         self.lock = RLock()
         validate_private_dir(path.parent)
@@ -384,7 +384,7 @@ class CentralRepository:
             with host.create_private_exclusive(path):
                 pass
         private_file(path)
-        self.migrate()
+        self.migrate(serving=serving)
 
     @staticmethod
     @contextmanager
@@ -418,8 +418,10 @@ class CentralRepository:
                     conn.rollback()
                 raise
 
-    def migrate(self):
+    def migrate(self, *, serving=False):
         with self.db(write=True) as conn:
+            if serving and 0 < conn.execute("PRAGMA user_version").fetchone()[0] < BASE_SCHEMA_VERSION:
+                raise ValueError("Older Central storage requires explicit offline recovery.")
             self.upgrade(conn, min(BASE_SCHEMA_VERSION, SCHEMA_VERSION))
 
     @staticmethod

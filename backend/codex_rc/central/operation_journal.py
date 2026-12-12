@@ -37,6 +37,15 @@ class OperationScope:
     def includes(self, row):
         return self.account is not None and row["account_scope"] == self.account
 
+    def require_owner(self, row, owner):
+        if (
+            not row
+            or row["workspace_id"] != owner.workspace_id
+            or row["user_id"] != owner.user_id
+            or not self.includes(row)
+        ):
+            raise KeyError("operation")
+
     @property
     def query(self):
         return "account_scope=?"
@@ -84,7 +93,7 @@ class CentralOperations:
             self.active.remove(executor)
 
     def ensure_executing(self, target, operation, executor):
-        if self.writer.closing.is_set() or executor not in self.active:
+        if self.writer.closing.is_set() or executor not in self.active or self.recovery.failed_targets:
             raise Conflict("写入执行已结束。")
         with self.repo.db() as db:
             if not db.execute(
@@ -130,12 +139,16 @@ class CentralOperations:
         ).hexdigest()
 
     @staticmethod
-    def check_available_id(db, target, operation):
-        if db.execute(
-            """SELECT 1 FROM central_batch_members WHERE target_id=? AND operation_id=?
-               UNION ALL SELECT 1 FROM central_batches WHERE target_id=? AND batch_id=? LIMIT 1""",
+    def check_available_id(db, target, operation, owner, scope):
+        row = db.execute(
+            """SELECT b.workspace_id,b.user_id,b.account_scope FROM central_batch_members m
+               JOIN central_batches b USING(target_id,batch_id) WHERE m.target_id=? AND m.operation_id=?
+               UNION ALL SELECT workspace_id,user_id,account_scope FROM central_batches
+               WHERE target_id=? AND batch_id=? LIMIT 1""",
             (target, operation, target, operation),
-        ).fetchone():
+        ).fetchone()
+        if row:
+            scope.require_owner(row, owner)
             raise OperationRefused("duplicate", "此标识已由批次保留，请核对原批次。")
 
     @staticmethod
@@ -198,18 +211,18 @@ class CentralOperations:
         self.registry.require_active(db, owner)
         self.registry.owned(db, owner, target)
         if batch is None:
-            self.check_available_id(db, target, operation)
+            self.check_available_id(db, target, operation, owner, scope)
         row = db.execute(
             "SELECT * FROM central_operations WHERE target_id=? AND operation_id=?", (target, operation)
         ).fetchone()
         if row:
-            if not scope.allow_lookup(row):
-                raise KeyError(operation)
             if (
-                batch is not None
+                not scope.allow_lookup(row)
                 or row["workspace_id"] != owner.workspace_id
                 or row["user_id"] != owner.user_id
             ):
+                raise KeyError(operation)
+            if batch is not None:
                 raise OperationRefused("duplicate", "操作标识的账户或连接已变化，请按原记录核对。")
             if not hmac.compare_digest(row["fingerprint"], fingerprint):
                 raise OperationRefused("duplicate", "操作 ID 对应的内容已变化。")
