@@ -12,6 +12,66 @@ from test_commercial_writes_receipts import WriteFixture
 from test_sessions import OTHER, T, metadata
 
 
+class DeletePreflightTests(WriteFixture):
+    async def test_invalid_catalog_or_loaded_pages_never_prove_zero_references(self):
+        original = self.entry.rpc.call
+        self.wire.fail_delete = {"code": -32601, "message": "synthetic refusal"}
+        self.wire.relationships[OTHER] = metadata(OTHER)
+
+        async def damaged(method, params, **kwargs):
+            result = await original(method, params, **kwargs)
+            if (
+                (source == "loaded" and method == "thread/loaded/list")
+                or (source == "child" and method == "thread/read" and params["threadId"] == OTHER)
+                or (method == "thread/list" and source in params)
+            ):
+                return invalid
+            return result
+
+        for source, invalid in (
+            ("loaded", {}),
+            ("loaded", {"data": [], "nextCursor": 0}),
+            ("loaded", {"data": [""]}),
+            ("ancestorThreadId", {}),
+            ("attachedToThreadId", {"data": [], "nextCursor": False}),
+            ("attachedToThreadId", {"data": [{}]}),
+            ("child", {"thread": {"id": OTHER}}),
+            ("child", {"thread": dict(metadata(OTHER), forkedFromId=["broken"])}),
+            ("child", {"thread": dict(metadata(OTHER), status={"type": "idle", "activeFlags": {}})}),
+        ):
+            with self.subTest(source=source, invalid=invalid), patch.object(self.entry.rpc, "call", damaged):
+                result = await self.a.request("DELETE", self.thread, json=self.body(confirmId=T))
+                self.assertEqual(result.json()["state"], "rejected", result.text)
+                self.assertEqual(
+                    result.json()["deleteBlock"], {"reason": "unverifiable", "activeReferenceCount": None}
+                )
+        self.assertFalse(self.calls("thread/delete"))
+        self.assertFalse(self.calls("turn/interrupt"))
+
+    async def test_invalid_second_page_blocks_batch_delete_and_retry(self):
+        original = self.entry.rpc.call
+
+        async def incomplete(method, params, **kwargs):
+            if method == "thread/loaded/list":
+                return {} if params.get("cursor") else {"data": [], "nextCursor": "more"}
+            return await original(method, params, **kwargs)
+
+        body = {
+            "batchId": str(uuid4()),
+            "connectionEpoch": self.epoch,
+            "action": "delete",
+            "confirmed": True,
+            "items": [{"operationId": str(uuid4()), "threadId": T}],
+        }
+        with patch.object(self.entry.rpc, "call", incomplete):
+            response = await self.a.post(self.base + "/batch", json=body)
+        item = response.json()["items"][0]
+        self.assertEqual(item["state"], "rejected", response.text)
+        self.assertEqual(item["deleteBlock"], {"reason": "unverifiable", "activeReferenceCount": None})
+        self.assertEqual((await self.a.post(self.base + "/batch", json=body)).json(), response.json())
+        self.assertFalse(self.calls("thread/delete"))
+
+
 class BatchTests(WriteFixture):
     async def asyncSetUp(self):
         await super().asyncSetUp()
