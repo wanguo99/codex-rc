@@ -10,11 +10,13 @@ import logging
 from functools import partial
 
 from ..attachments import image_inputs
+from ..async_questions import AsyncQuestion
 from ..domain import Conflict, StaleScope, ThreadFacts
 from ..lifecycle import DeleteBlocked, Lifecycle
 from ..rpc import RpcError
 from ..workspaces import Workspaces
 from .directory_tree import DirectoryTree
+from .interaction_claims import InteractionChanged, verify_interaction
 from .operation_journal import OperationRefused, OperationScope
 
 log = logging.getLogger(__name__)
@@ -89,16 +91,22 @@ class OperationExecutor:
             return previous
         operation = str(body.operationId)
         sent = False
+        changed = None
+        asynchronous = False
+
+        def verify():
+            return verify_interaction(
+                self.key, owner, target, scope, entry.manager, thread, request_key, body.contextVersion
+            )
 
         def before_send():
-            nonlocal sent
+            nonlocal sent, asynchronous
             authorize()
-            if action == "interaction" and connections.interaction_claims:
-                state = entry.manager.require(thread)
-                req = state.pending.get(request_key) or state.async_pending.get(request_key)
-                if req is None:
-                    raise Conflict("交互请求已变化。")
-                connections.interaction_claims.claim(target, thread, req, operation)
+            if action == "interaction":
+                req = verify()
+                asynchronous = isinstance(req, AsyncQuestion)
+                if connections.interaction_claims:
+                    connections.interaction_claims.claim(target, thread, req, operation)
             sent = True
 
         state = "rejected"
@@ -106,12 +114,19 @@ class OperationExecutor:
         delete_block = None
         try:
             authorize()
+            if action == "interaction":
+                verify()
             async with asyncio.timeout(35):
                 created_thread = await self._dispatch(
                     owner, target, entry, thread, action, body, operation, request_key, authorize, before_send
                 )
                 authorize()
-                state = "awaiting_confirmation" if action == "interaction" else "confirmed"
+                state = (
+                    "awaiting_confirmation" if action == "interaction" and not asynchronous else "confirmed"
+                )
+        except InteractionChanged as exc:
+            state = "unknown" if sent else "rejected"
+            changed = str(exc)
         except asyncio.CancelledError:
             state = "unknown" if sent else "rejected"
             raise
@@ -156,7 +171,10 @@ class OperationExecutor:
             state = "unknown" if sent else "rejected"
         finally:
             journal.finish(target, operation, state, created_thread, delete_block=delete_block)
-        return journal.record(owner, target, operation, await self.scope(owner, target))
+        receipt = journal.record(owner, target, operation, await self.scope(owner, target))
+        if changed and receipt["state"] == "rejected":
+            raise OperationRefused("interaction", changed)
+        return receipt
 
     async def _dispatch(
         self, owner, target, entry, thread, action, body, operation, request_key, authorize, before_send

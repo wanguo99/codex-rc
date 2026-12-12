@@ -19,7 +19,9 @@ CAPACITY = 10_000
 
 class OperationRefused(Exception):
     def __init__(
-        self, reason: Literal["conflict", "busy", "capacity", "duplicate", "identity"], message: str
+        self,
+        reason: Literal["conflict", "busy", "capacity", "duplicate", "identity", "interaction"],
+        message: str,
     ):
         super().__init__(message)
         self.reason = reason

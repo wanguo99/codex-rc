@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import asyncio
 from time import monotonic
-from typing import Any, Literal
+from typing import Literal
 from uuid import UUID
 
 from fastapi import HTTPException, Query, Request
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 from typing import Annotated
 
 from ..domain import StaleScope, Conflict, ThreadState
@@ -17,6 +17,7 @@ from ..lifecycle import Lifecycle
 from ..schemas import ThreadSummary
 from .schemas import StrictBody
 from .catalog import TargetReadUnavailable
+from .interaction_claims import context_version
 from .operation_batches import BatchLedger
 from .operation_execution import OperationExecutor
 from .operation_journal import CentralOperations, OperationRefused
@@ -79,6 +80,7 @@ class InterruptBody(OperationBody):
 
 
 class InteractionBody(OperationBody):
+    contextVersion: str = Field(pattern=r"^[0-9a-f]{64}$")
     choice: Literal["accept", "acceptForSession", "decline", "cancel"] | None = None
     answers: (
         dict[
@@ -224,6 +226,13 @@ class ControlView(BaseModel):
     thread: ThreadSummary
 
 
+class InteractionItem(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    key: str
+    method: str
+    contextVersion: str | None
+
+
 class InteractionView(BaseModel):
     targetId: str
     threadId: str
@@ -231,7 +240,7 @@ class InteractionView(BaseModel):
     attached: bool
     pendingUncertain: bool
     needsAttention: bool
-    pending: list[dict[str, Any]]
+    pending: list[InteractionItem]
 
 
 def write_endpoint(endpoint):
@@ -254,6 +263,7 @@ def refusal_response(exc: OperationRefused):
         "capacity": (503, "WRITE_CAPACITY"),
         "duplicate": (409, "OPERATION_ID_CONFLICT"),
         "identity": (409, "NATIVE_IDENTITY_UNAVAILABLE"),
+        "interaction": (409, "INTERACTION_CHANGED"),
     }[exc.reason]
     return WriteError(status, str(exc), code, refused=exc.reason != "duplicate")
 
@@ -391,10 +401,27 @@ def install_control_routes(app, connections, require, key):
                     state = ThreadState(thread_id, meta)
                 if connections.reader(owner, target_id) is not entry or manager.epoch != epoch:
                     raise StaleScope("运行环境连接已变化。")
+                pending = []
+                if attached and (
+                    manager.require(thread_id) is not state or thread_id not in manager.verified
+                ):
+                    raise KeyError(thread_id)
                 if attached and state.pending:
                     await manager.recover_approval_contexts(state)
                     if connections.reader(owner, target_id) is not entry or manager.epoch != epoch:
                         raise StaleScope("运行环境连接已变化。")
+                if attached and (state.pending or state.async_pending):
+                    scope = await operation_scope(owner, target_id)
+                    if (
+                        not scope.account
+                        or scope.epoch != epoch
+                        or manager.require(thread_id) is not state
+                        or thread_id not in manager.verified
+                    ):
+                        raise KeyError(thread_id)
+                    for item in state.public_pending():
+                        version = context_version(key, owner, target_id, scope, state, item)
+                        pending.append({**item, "contextVersion": version})
                 summary = state.summary()
                 return {
                     "targetId": target_id,
@@ -403,7 +430,7 @@ def install_control_routes(app, connections, require, key):
                     "attached": attached,
                     "pendingUncertain": summary["pendingUncertain"],
                     "needsAttention": summary["needsAttention"],
-                    "pending": state.public_pending() if attached else [],
+                    "pending": pending,
                 }
         except StaleScope:
             raise

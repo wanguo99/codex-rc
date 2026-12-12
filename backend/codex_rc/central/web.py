@@ -260,6 +260,14 @@ def create_central_app(
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request, exc):
+        if any(e["loc"] == ("body", "contextVersion") for e in exc.errors()):
+            return error(
+                422,
+                "缺少有效的交互版本，请刷新后重新选择。",
+                "INTERACTION_VERSION_REQUIRED",
+                request=request,
+                refused=True,
+            )
         if any(e["loc"] == ("body", "batchId") and e["type"] == "missing" for e in exc.errors()):
             return error(
                 422, "缺少批次 ID，请刷新页面后重新核对。", "BATCH_ID_REQUIRED", request=request, refused=True

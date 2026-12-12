@@ -1,0 +1,168 @@
+"""Synthetic approval versions must survive neither changed content nor scope."""
+
+import asyncio
+from time import time
+from unittest.mock import patch
+from uuid import uuid4
+
+import httpx
+
+from codex_rc.central.web import COOKIE
+from codex_rc.domain import QUESTION
+from test_commercial_writes_receipts import WriteFixture
+from test_sessions import T
+
+
+class InteractionTests(WriteFixture):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await self.attach()
+        self.manager = self.entry.manager
+        self.state = self.manager.states[T]
+        self.path = self.thread + "/interactions"
+
+    def event(self, method, params, **extra):
+        self.manager.event(
+            {"method": method, "params": {"threadId": T, **params}, **extra}, self.manager.last_seq + 1
+        )
+
+    def file(self, change="+fixture A"):
+        item = {
+            "id": "file",
+            "type": "fileChange",
+            "changes": [{"path": "example.py", "kind": {"type": "add"}, "diff": change}],
+        }
+        self.event("item/started", {"turnId": "turn", "item": item})
+
+    def approval(self):
+        self.file()
+        self.event(
+            "item/fileChange/requestApproval",
+            {"turnId": "turn", "itemId": "file", "availableDecisions": ["decline"]},
+            id=7,
+        )
+
+    async def pending(self, client=None):
+        response = await (client or self.a).get(self.path)
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()["pending"][0]
+
+    async def request(self, **fields):
+        item = await self.pending()
+        self.assertRegex(item["contextVersion"], r"^[0-9a-f]{64}$")
+        self.assertNotIn("sourceDigest", item)
+        return self.path + "/" + item["key"] + "/responses", self.body(
+            contextVersion=item["contextVersion"], **fields
+        )
+
+    async def changed(self, path, body):
+        result = await self.a.post(path, json=body)
+        self.before_dispatch(result, "INTERACTION_CHANGED", 409)
+        self.assertFalse(self.wire.responses)
+        self.assertEqual((await self.a.get(self.record_path(body))).json()["state"], "rejected")
+        self.assertEqual((await self.a.post(path, json=body)).json()["state"], "rejected")
+        self.assertFalse(self.wire.responses)
+
+    async def test_diff_changed_before_admission_does_not_dispatch(self):
+        self.approval()
+        path, body = await self.request(choice="decline")
+        self.file("+fixture B")
+        changed = await self.pending()
+        self.assertNotEqual(changed["contextVersion"], body["contextVersion"])
+        self.assertIn("+fixture B", changed["diff"])
+        await self.changed(path, body)
+
+    async def test_same_options_and_changed_diff_at_final_send_lock(self):
+        self.approval()
+        path, body = await self.request(choice="decline")
+        original = self.entry.rpc.respond
+
+        async def change_at_boundary(*args, **kwargs):
+            self.file("+fixture B")
+            return await original(*args, **kwargs)
+
+        with patch.object(self.entry.rpc, "respond", change_at_boundary):
+            await self.changed(path, body)
+        self.assertFalse((await self.pending())["submitted"])
+
+    async def test_changed_available_decisions_invalidate_even_retained_choice(self):
+        self.approval()
+        path, body = await self.request(choice="decline")
+        next(iter(self.state.pending.values())).params["availableDecisions"].append("cancel")
+        await self.changed(path, body)
+
+    async def test_missing_context_requires_refresh_and_another_terminal_wins(self):
+        self.approval()
+        path, body = await self.request(choice="decline")
+        old = {k: v for k, v in body.items() if k != "contextVersion"}
+        self.before_dispatch(await self.a.post(path, json=old), "INTERACTION_VERSION_REQUIRED")
+        self.assertEqual((await self.a.get(self.record_path(body))).status_code, 404)
+        self.event("serverRequest/resolved", {"requestId": 7})
+        expired = await self.a.post(path, json=body)
+        self.assertEqual(expired.json()["state"], "rejected")
+        self.assertFalse(self.wire.responses)
+
+    async def test_invalidated_subscription_does_not_publish_an_old_version(self):
+        self.approval()
+        path, body = await self.request(choice="decline")
+        self.manager.verified.discard(T)
+        invalid = await self.a.get(self.path)
+        self.assertNotIn("fixture A", invalid.text)
+        self.assertNotIn(body["contextVersion"], invalid.text)
+        await self.a.post(path, json=body)
+        self.assertFalse(self.wire.responses)
+
+    async def test_two_devices_each_require_their_own_version_and_only_one_answers(self):
+        self.approval()
+        path, body = await self.request(choice="decline")
+        token = "synthetic-second-device"
+        self.repo.issue(self.identity.user_id, "hash", self.app.state.auth.digest(token), time() + 600)
+        async with httpx.AsyncClient(
+            base_url=self.origin,
+            transport=httpx.ASGITransport(app=self.app),
+            headers={"origin": self.origin},
+            cookies={COOKIE: token},
+        ) as peer:
+            version = (await self.pending(peer))["contextVersion"]
+            self.assertNotEqual(version, body["contextVersion"])
+            wrong = await peer.post(path, json={**body, "operationId": str(uuid4())})
+            self.before_dispatch(wrong, "INTERACTION_CHANGED", 409)
+            peer_body = self.body(contextVersion=version, choice="decline")
+            results = await asyncio.gather(self.a.post(path, json=body), peer.post(path, json=peer_body))
+            self.assertEqual(sum(r.json().get("state") == "awaiting_confirmation" for r in results), 1)
+        self.assertEqual(self.wire.responses, [{"id": 7, "result": {"decision": "decline"}}])
+
+    async def test_question_definition_and_unknown_requests_never_reuse_answers(self):
+        questions = [
+            {
+                "id": "q",
+                "header": "Fixture",
+                "question": "Choose",
+                "options": [{"label": "A", "description": "first"}],
+            }
+        ]
+        self.event(QUESTION, {"questions": questions}, id=19)
+        path, body = await self.request(answers={"q": ["A"]})
+        next(iter(self.state.pending.values())).params["questions"][0]["options"][0]["description"] = "second"
+        await self.changed(path, body)
+        self.event("serverRequest/resolved", {"requestId": 19})
+        self.event("future/unknown", {}, id=20)
+        unknown = await self.pending()
+        self.assertIsNone(unknown["contextVersion"])
+        self.assertEqual(unknown["options"], [])
+        await self.a.post(
+            self.path + "/" + unknown["key"] + "/responses",
+            json=self.body(choice="decline", contextVersion="a" * 64),
+        )
+        self.assertFalse(self.wire.responses)
+
+    async def test_async_question_accepted_by_turn_does_not_wait_for_resolution(self):
+        self.state.remember_async_item(
+            {"type": "agentMessage", "id": "item", "delivery": "async", "questions": [{"title": "Choose"}]}
+        )
+        item = await self.pending()
+        path, body = await self.request(answers={item["questions"][0]["id"]: ["fixture"]})
+        result = await self.a.post(path, json=body)
+        self.assertEqual(result.json()["state"], "confirmed", result.text)
+        self.assertEqual(len(self.calls("turn/start")), 1)
+        self.assertFalse(self.wire.responses)
