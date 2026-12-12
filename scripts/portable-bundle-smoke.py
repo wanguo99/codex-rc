@@ -9,6 +9,7 @@ import os
 import re
 import signal
 import socket
+import sqlite3
 import ssl
 import subprocess
 import sys
@@ -211,6 +212,54 @@ def verify_retained_assets(client, manifest):
     return manifest["currentIndexSha256"]
 
 
+def staged_upgrade(executable, replacement, root, state, env):
+    """Rehearse a forward-only schema change on a verified copy of synthetic state."""
+    control = env | {"CODEX_RC_CENTRAL_DIR": str(state)}
+
+    def invoke(program, *args):
+        return subprocess.run(
+            [program, *args], cwd=root, env=control, check=True, capture_output=True, text=True, timeout=90
+        ).stdout.strip()
+
+    def schema(directory):
+        path = (directory / "central.sqlite3").as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(path, uri=True)) as db:
+            return db.execute("PRAGMA user_version").fetchone()[0]
+
+    previous = schema(state)
+    current = json.loads(invoke(replacement, "--package-info"))["schemaVersion"]
+    if previous == current:
+        return None
+    assert previous < current
+    backup = re.fullmatch(r"Private backup verified: (central-[A-Za-z0-9_.-]+)", invoke(executable, "backup"))
+    assert backup
+    snapshot = state / "backups" / backup[1]
+    staged = root / "upgraded"
+    source = state / "central.sqlite3"
+    before = hashlib.sha256(source.read_bytes()).digest()
+    assert (
+        invoke(replacement, "verify-backup", "--backup-dir", snapshot)
+        == f"Isolated restoration verified; source schema {previous}"
+    )
+    options = ("stage-restore", "--upgrade-schema", "--backup-dir", snapshot, "--restore-dir", staged)
+    invoke(replacement, *options, "--dry-run")
+    assert not staged.exists()
+    invoke(replacement, *options)
+    assert schema(staged) == current
+    reconcile = ("reconcile-restore", "--restore-dir", staged)
+    preview = json.loads(invoke(replacement, *reconcile))
+    assert preview["authorization"] == "isolated" and not preview["conflicts"]
+    final = json.loads(invoke(replacement, *reconcile, "--apply"))
+    assert final["authorization"] == "released" and not final["conflicts"]
+    assert schema(state) == previous and hashlib.sha256(source.read_bytes()).digest() == before
+    # Keep the same fixture origin without reading or writing a user's TLS configuration.
+    for name in ("tls.crt", "tls.key"):
+        with host.create_private_exclusive(staged / name) as output:
+            output.write((state / name).read_bytes())
+    print(f"PASS isolated schema {previous} -> {current} upgrade, authorized release and unchanged original")
+    return staged
+
+
 def verify(executable, root, read, keyboard, display, replacement=None, manifest=None, config_template=None):
     with closing(socket.socket()) as port_reservation:
         port_reservation.bind(("127.0.0.1", 0))
@@ -334,14 +383,21 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
             capture_output=True,
             timeout=70,
         )
+    upgraded = staged_upgrade(executable, replacement, root, state, env) if replacement else None
     checks = [(replacement, manifest), (executable, None)] if replacement else [(executable, None)]
     for number, (program, assets) in enumerate(checks):
         diagnostic = root / f"fixture-restart-{number}.log"
+        using_copy = upgraded is not None and program == replacement
+        launch = [program, *startup_args]
+        environment = env
+        if using_copy:
+            launch = [program]
+            environment = env | {"CODEX_RC_CENTRAL_DIR": str(upgraded), "CODEX_RC_PORT": str(port)}
         with diagnostic.open("wb") as log:
             proc = subprocess.Popen(
-                [program, *startup_args],
+                launch,
                 cwd=root,
-                env=env,
+                env=environment,
                 stdin=subprocess.DEVNULL,
                 stdout=log,
                 stderr=subprocess.STDOUT,
@@ -356,7 +412,10 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
                 trust_env=False,
             ) as client:
                 await_readiness(proc, client)
-                verify_events(client, url, tls)
+                if using_copy:
+                    assert client.get("/api/v2/targets").status_code == 401
+                else:
+                    verify_events(client, url, tls)
                 index = verify_retained_assets(client, assets)
                 assert index == (assets["currentIndexSha256"] if assets else old_index)
                 if assets:
@@ -367,6 +426,8 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
                     json={"username": "admin", "password": new_password, "remember": False},
                 )
                 assert login.is_success and client.get("/api/v2/targets").is_success
+                if using_copy:
+                    verify_events(client, url, tls)
             assert "Initial password for admin" not in diagnostic.read_text(
                 encoding="utf-8", errors="replace"
             )
