@@ -13,7 +13,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from ..domain import Conflict, StaleScope
-from .operation_writer import OperationWriter
+from .operation_recovery import OperationRecovery
 from .scoped_cursor import ScopedCursor
 
 CAPACITY = 10_000
@@ -51,7 +51,7 @@ class OperationScope:
         return self.includes(row) or (
             row["state"] == "unknown"
             and self.account is None
-            and (row["account_scope"] is None or self.epoch is None)
+            and (self.epoch is None or (row["account_scope"] is None and row["origin_epoch"] is None))
         )
 
     def require_identity(self):
@@ -63,23 +63,16 @@ class CentralOperations:
     def __init__(self, registry, key):
         self.registry = registry
         self.repo = registry.repo
-        self.writer = OperationWriter(self.repo)
-        self.active = set()
+        if not hasattr(registry, "operation_recovery"):
+            registry.operation_recovery = OperationRecovery(self.repo)
+        self.recovery = registry.operation_recovery
+        self.writer = self.recovery.writer
+        self.active = self.recovery.active
         self.key = key
         # A bounded-lived diagnostic snapshot, not an authoritative live
         # reference count or a durable operation state. Never used to authorize.
         self.delete_diagnostics = {}
-        # A previous process might have exited after delivery but before recording
-        # the result. Never repeat an unfinished operation after restart.
-        with self.repo.db(write=True) as db:
-            db.execute(
-                "UPDATE central_operations SET state='unknown',updated_at=? WHERE state IN ('submitting','awaiting_confirmation')",
-                (time(),),
-            )
-            db.execute(
-                "UPDATE central_batch_members SET decision='skipped',updated_at=? WHERE decision='pending'",
-                (time(),),
-            )
+        self.recovery.restart()
 
     @contextmanager
     def execution(self):
@@ -172,11 +165,12 @@ class CentralOperations:
             "SELECT * FROM central_operations WHERE target_id=? AND operation_id=?", (target, operation)
         ).fetchone()
         if row:
+            if not scope.allow_lookup(row):
+                raise KeyError(operation)
             if (
                 batch is not None
                 or row["workspace_id"] != owner.workspace_id
                 or row["user_id"] != owner.user_id
-                or not scope.allow_lookup(row)
             ):
                 raise OperationRefused("duplicate", "操作标识的账户或连接已变化，请按原记录核对。")
             if not hmac.compare_digest(row["fingerprint"], fingerprint):
@@ -247,21 +241,10 @@ class CentralOperations:
             self.delete_diagnostics.pop(next(iter(self.delete_diagnostics)))
 
     def confirmed_interaction(self, target, operation):
-        with self.repo.db(write=True) as db:
-            db.execute(
-                """UPDATE central_operations SET state='confirmed',updated_at=?
-                WHERE target_id=? AND operation_id=? AND action='interaction'
-                AND state IN ('submitting','awaiting_confirmation','unknown')""",
-                (time(), target, operation),
-            )
+        self.recovery.resolved(target, operation)
 
     def connection_lost(self, target):
-        with self.repo.db(write=True) as db:
-            db.execute(
-                """UPDATE central_operations SET state='unknown',updated_at=?
-                WHERE target_id=? AND action='interaction' AND state IN ('submitting','awaiting_confirmation')""",
-                (time(), target),
-            )
+        self.recovery.disconnected(target)
 
     def lookup(self, db, owner, target, operation, scope):
         self.registry.require_active(db, owner)
@@ -281,6 +264,8 @@ class CentralOperations:
 
     def review(self, db, owner, target, operation, scope):
         row = self.lookup(db, owner, target, operation, scope)
+        if not scope.includes(row) and (row["account_scope"] is not None or row["origin_epoch"] is not None):
+            raise KeyError(operation)
         if row["state"] != "unknown":
             raise OperationRefused("conflict", "操作记录已变化，请刷新核对。")
         if row["reviewed_at"] is None:
