@@ -115,6 +115,38 @@ class RuntimeAuthority(CatalogFixture):
         self.manager.on_resolved.assert_not_called()
         self.assertFalse(self.state.pending)
 
+    async def test_attachment_does_not_overwrite_an_inflight_patch_with_an_older_page(self):
+        original = self.entry.rpc.request
+
+        async def during_attach(method, params, *args, **kwargs):
+            if method != "thread/resume":
+                return await original(method, params, *args, **kwargs)
+            self.state = self.manager.states[T]
+            await self.file_request(context=False)
+            for diff in ("+initial", "+updated"):
+                await self.deliver("item/fileChange/patchUpdated", {**self.scope, "changes": changes(diff)})
+            result, barrier = await original(method, params, *args, **kwargs)
+            if page_diff:
+                item = {"type": "fileChange", "id": "file", "changes": changes(page_diff)}
+                result["initialTurnsPage"]["data"] = [{"id": "turn", "items": [item]}]
+            return result, barrier
+
+        for page_diff in (None, "+updated", "+older"):
+            with self.subTest(page=page_diff):
+                self.wire.unloaded.add(T)
+                await self.manager.scan()
+                self.wire.unloaded.clear()
+                with patch.object(self.entry.rpc, "request", during_attach):
+                    await self.manager.scan()
+                req = next(iter(self.manager.require(T).pending.values()))
+                if page_diff == "+older":
+                    self.assertTrue(req.public()["contextIncomplete"])
+                    with self.assertRaises(Conflict):
+                        await self.manager.answer(T, req.key, "accept", None)
+                else:
+                    self.assertIn("+updated", req.public()["diff"])
+        self.assertFalse(self.wire.responses)
+
     async def test_detected_account_mismatch_without_notification_retires_only_old_generation(self):
         stream = Workspace(self, self.a, True)
         await stream.event()
