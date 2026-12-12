@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import sqlite3
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
@@ -15,6 +16,7 @@ from websockets.exceptions import ConnectionClosed
 
 from ..domain import Conflict
 from ..rpc import AppServer, RpcError
+from ..session_scan import InvalidNativeResponse, catalog_page
 from ..sessions import SessionManager
 from ..usage import Usage
 from ..history_search import HistorySearch
@@ -35,6 +37,8 @@ class ConnectionLimit(Exception):
 RECOVERY_OFFSETS = (3.0, 5.0, 15.0, 30.0, 60.0)
 RECOVERY_STABLE_SECONDS = 30.0
 RECOVERY_OPERATION_PREFIX = "recovery-"
+SCAN_INTERVAL = 5
+SCAN_BACKOFF = (1, 2, 5, 10, 20)
 log = logging.getLogger(__name__)
 
 
@@ -82,6 +86,7 @@ class ActiveConnection:
     candidate_id: str | None = None
     online: bool = False
     task: asyncio.Task | None = None
+    scan_task: asyncio.Task | None = None
     password_save: PreparedPassword | None = None
     password_revision: str | None = None
     windows: bool = False
@@ -98,6 +103,7 @@ class TargetConnections:
         self.registry = registry
         self.transport_factory = transport_factory
         self.active: dict[str, ActiveConnection] = {}
+        self.observations = Counter()
         # At most one delayed recovery per target, tied to its latest attempt.
         self.recovering: dict[str, RecoveryAttempt] = {}
         self.closing = False
@@ -286,7 +292,18 @@ class TargetConnections:
 
     def _publish_connection(self, entry: ActiveConnection):
         target, manager = entry.target, entry.manager
-        manager.on_resolved = lambda operation_id: self.on_interaction_resolved(target, operation_id)
+        manager.observations = self.observations
+
+        def resolved(operation_id):
+            if (
+                self.active.get(target) is entry
+                and entry.online
+                and manager.synchronized
+                and not entry.rpc.closed.is_set()
+            ):
+                self.on_interaction_resolved(target, operation_id)
+
+        manager.on_resolved = resolved
         manager.on_disconnect = lambda: self.on_connection_lost(target)
         manager.on_thread_deleted = lambda ident: self.on_thread_deleted(target, ident)
         if entry.online:
@@ -481,8 +498,10 @@ class TargetConnections:
                 raise TransportFailure(VERIFIED_TRANSPORT_LOST, retryable=True) from None
             except OSError:
                 raise TransportFailure(VERIFIED_TRANSPORT_LOST, retryable=False) from None
-            if not isinstance(page.get("data"), list):
-                raise TransportFailure("codex_catalog_rejected", retryable=False)
+            try:
+                catalog_page(page)
+            except InvalidNativeResponse:
+                raise TransportFailure("codex_catalog_rejected", retryable=False) from None
             if rpc.closed.is_set():
                 raise TransportFailure(VERIFIED_TRANSPORT_LOST, retryable=True)
             if epoch == manager.epoch:
@@ -676,6 +695,11 @@ class TargetConnections:
             cleaned = False
             try:
                 entry.online = entry.manager.connected = entry.manager.synchronized = False
+                if entry.scan_task:
+                    entry.scan_task.cancel()
+                    await asyncio.gather(entry.scan_task, return_exceptions=True)
+                    entry.scan_task = None
+                entry.manager.reset_scan()
                 try:
                     entry.manager.on_disconnect()
                 finally:
@@ -694,25 +718,76 @@ class TargetConnections:
                     if recover and cleaned and entry.task and not entry.task.cancelling():
                         self.schedule_recovery(entry, error, plan, lost_at)
 
-    async def scan_loaded(self, entry):
+    def scan_diagnostics(self, owner, target):
+        """Read-only, authorized health for a single active connection generation."""
+        try:
+            entry = self.reader(owner, target)
+        except (PermissionError, KeyError, Conflict):
+            return None
+        return entry.manager.scan_health.view(entry.manager.epoch)
+
+    async def scan_loaded(self, entry, epoch, subscribed):
+        """One scan. Check access inside the manager lock and before native attachment."""
         manager = entry.manager
-        while True:
-            manager.scan_wakeup.clear()
-            self.permitted(entry)
-            revision = manager.revision
+
+        def verify():
+            if (
+                self.closing
+                or self.active.get(entry.target) is not entry
+                or not entry.online
+                or not entry.task
+                or entry.task.done()
+                or entry.task.cancelling()
+                or entry.rpc.closed.is_set()
+                or not manager.synchronized
+                or epoch != manager.epoch
+                or not subscribed()
+            ):
+                raise PermissionError()
             try:
-                async with asyncio.timeout(20):
-                    await manager.scan()
-            except (Conflict, RpcError, TimeoutError, ConnectionError):
-                # The next scan or connection verification reconciles a transient native read.
-                pass
-            if manager.revision != revision:
-                manager.catalog_changed()
-            try:
-                async with asyncio.timeout(5):
-                    await manager.scan_wakeup.wait()
-            except TimeoutError:
-                pass
+                self.permitted(entry)
+            except KeyError:
+                raise PermissionError() from None
+
+        await manager.scan(verify=verify)
+
+    async def supervise_scans(self, entry, subscribed):
+        """Apply the same retry budget to partial reads and unexpected task exits."""
+        manager = entry.manager
+        epoch = manager.epoch
+        health = manager.scan_health
+        try:
+            while not health.degraded and manager.epoch == epoch:
+                if health.failures > len(SCAN_BACKOFF):
+                    health.degraded = True
+                    manager.catalog_changed()
+                    return
+                if health.failures:
+                    # Native notifications cannot bypass retry backoff. A manual
+                    # scan uses the same lock and can restore normal operation.
+                    delay = max(0, health.failed_at + SCAN_BACKOFF[health.failures - 1] - monotonic())
+                    health.retry_at = time() + delay
+                    await asyncio.sleep(delay)
+                    health.retry_at = None
+                manager.scan_wakeup.clear()
+                failures = health.failures
+                try:
+                    await self.scan_loaded(entry, epoch, subscribed)
+                except PermissionError:
+                    return
+                except (Conflict, RpcError, TimeoutError, ConnectionError):
+                    if not entry.online or manager.epoch != epoch:
+                        return
+                    if failures == health.failures:
+                        manager.scan_failed("internal")
+                if not health.failures:
+                    try:
+                        async with asyncio.timeout(SCAN_INTERVAL):
+                            await manager.scan_wakeup.wait()
+                    except TimeoutError:
+                        pass
+        finally:
+            health.retry_at = None
 
     async def disconnect(self, owner, target):
         repo = self.registry.repo
@@ -743,6 +818,7 @@ class TargetConnections:
         for entry in entries:
             # A just-created task may have been cancelled before its first line.
             if self.active.get(entry.target) is entry:
+                entry.manager.reset_scan()
                 await entry.rpc.close()
                 if self.active.get(entry.target) is entry:
                     self.active.pop(entry.target, None)
@@ -779,6 +855,7 @@ class TargetConnections:
             or not entry.manager.synchronized
             or entry.rpc.closed.is_set()
             or not entry.task
+            or entry.task.done()
             or entry.task.cancelling()
         ):
             raise Conflict("请先连接此运行环境。")

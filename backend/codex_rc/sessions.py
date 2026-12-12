@@ -1,15 +1,27 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from collections.abc import Callable
 import logging
 import random
 from dataclasses import dataclass
-from time import monotonic
+from time import monotonic, time
 from uuid import UUID, uuid4
 
 from .rpc import AppServer, RpcError
 from .session_history import SessionHistory
+from .session_scan import (
+    InvalidNativeResponse,
+    ScanHealth,
+    catalog_page,
+    discover,
+    page_data,
+    read_thread,
+    thread_metadata,
+    valid_id,
+    valid_status,
+)
 from .async_questions import AsyncQuestion
 from .transport import AppServerTransport, TransportFailure
 from .domain import (
@@ -44,6 +56,10 @@ __all__ = [
 ]
 
 log = logging.getLogger(__name__)
+
+SCAN_TIMEOUT = 20
+SCAN_FRESH_SECONDS = 30
+STALE_HINT_SECONDS = 30
 
 RESUME_METADATA_EVENTS = frozenset(
     {
@@ -84,6 +100,10 @@ class SessionManager:
         self.task: asyncio.Task | None = None
         self.scan_lock = asyncio.Lock()
         self.scan_wakeup = asyncio.Event()
+        self.scan_health = ScanHealth()
+        self.observations = Counter()
+        self._scan_expiry: asyncio.TimerHandle | None = None
+        self._hint_expiry: asyncio.TimerHandle | None = None
         self.epoch = str(uuid4())
         self.synchronized = False
         self.last_seq = 0
@@ -135,7 +155,8 @@ class SessionManager:
                 (
                     s.summary()
                     for s in self.states.values()
-                    if s.metadata.get("status", {}).get("type") != "notLoaded"
+                    if s.stale_until is None
+                    and s.metadata.get("status", {}).get("type") != "notLoaded"
                     and (not self.connected or self.synchronized or s.id in self.verified)
                 ),
                 key=lambda t: (not t["needsAttention"], -(t["lastInputAt"] or 0), t["id"]),
@@ -160,13 +181,9 @@ class SessionManager:
         s = self.states.get(ident)
         if (
             s is None
+            or s.stale_until is not None
             or not self.allowed(ident)
-            or (
-                self.connected
-                and not self.synchronized
-                and ident not in self.verified
-                and isinstance(self.rpc, AppServer)
-            )
+            or (self.connected and ident not in self.verified and isinstance(self.rpc, AppServer))
         ):
             raise KeyError(ident)
         return s
@@ -192,13 +209,13 @@ class SessionManager:
             raise Conflict("会话状态已变化。")
         meta = next(
             (
-                item
-                for item in result.get("data", [])
-                if item.get("id") == ident and self.eligible(item) and not item.get("ephemeral")
+                thread_metadata(item)
+                for item in page_data(result)[0]
+                if isinstance(item, dict) and item.get("id") == ident
             ),
             None,
         )
-        if meta is None:
+        if meta is None or not self.eligible(meta) or meta.get("ephemeral"):
             raise KeyError(ident)
         # Catalogue membership alone is never permission to send inputs or approve.
         readonly = dict(meta, status={"type": "notLoaded"}, canAcceptDirectInput=False)
@@ -208,7 +225,12 @@ class SessionManager:
         if (
             scope.epoch != self.epoch
             or scope.removed_at != self.removed_at.get(scope.state.id, 0)
-            or (scope.live and self.states.get(scope.state.id) is not scope.state)
+            or (
+                scope.live
+                and (
+                    self.states.get(scope.state.id) is not scope.state or scope.state.stale_until is not None
+                )
+            )
         ):
             raise Conflict("会话状态已变化。")
 
@@ -269,7 +291,11 @@ class SessionManager:
             return {"data": [], "nextCursor": None}
 
     def event(self, msg: dict, seq: int) -> None:
-        self.last_seq = max(self.last_seq, seq)
+        # The reader supplies a monotone transport sequence including RPC
+        # results. Gaps between notifications are normal, duplicates are not.
+        if seq <= self.last_seq:
+            return
+        self.last_seq = seq
         if msg["method"] not in (
             "item/agentMessage/delta",
             "item/plan/delta",
@@ -285,15 +311,17 @@ class SessionManager:
             self.scan_wakeup.set()
             self.epoch = str(uuid4())
             self.synchronized = False
-            self.verified.clear()
-            self.created_here.clear()
-            self.states.clear()
-            self.removed_at.clear()
+            self.reset_scan()
             self.on_disconnect()
             self.changed()
             return
         ident = p.get("threadId") or p.get("thread", {}).get("id")
-        if not ident or not self.allowed(ident):
+        if not valid_id(ident) or not self.allowed(ident):
+            return
+        if "id" in msg and p.get("threadId") != ident:
+            return
+        if msg["method"] == "thread/status/changed" and not valid_status(p.get("status")):
+            self.scan_wakeup.set()
             return
         if msg["method"] in (
             "thread/started",
@@ -306,13 +334,6 @@ class SessionManager:
             self.catalog_changed()
         if msg["method"] == "thread/started":
             self.scan_wakeup.set()
-        if (
-            msg["method"] == "thread/started"
-            and ident in self.verified
-            and self.eligible(p.get("thread", {}))
-            and ident not in self.states
-        ):
-            self.states[ident] = ThreadState(ident, p["thread"])
         s = self.states.get(ident)
         if msg["method"] in ("thread/closed", "thread/archived", "thread/deleted") or (
             msg["method"] == "thread/status/changed" and p.get("status", {}).get("type") == "notLoaded"
@@ -330,21 +351,35 @@ class SessionManager:
         if s is None:
             return
         s.event_seq = max(s.event_seq, seq)
-        if msg["method"] == "serverRequest/resolved":
-            for req in s.pending.values():
-                if req.request_id == p.get("requestId") and req.operation_id:
-                    self.on_resolved(req.operation_id)
-        if s.buffer is not None and "id" not in msg and msg["method"] != "serverRequest/resolved":
+        if msg["method"] == "serverRequest/resolved" and "id" not in msg:
+            if p.get("threadId") != ident:
+                return
+            request = s.resolve(p.get("requestId"))
+            if request is None:
+                return
+            self.observations["resolvedRequests"] += 1
+            if request.submitted and request.operation_id:
+                self.on_resolved(request.operation_id)
+        elif s.buffer is not None and "id" not in msg:
             s.buffer.append((msg, seq))
         else:
+            before = len(s.pending)
             s.apply(msg)
+            if s.buffer is not None and len(s.pending) > before:
+                self.observations["pendingDuringAttach"] += 1
         self.changed()
 
     async def attach(
         self, s: ThreadState, *, strict: bool = False, before_send: Callable[[], None] | None = None
     ) -> None:
         rpc, epoch = self.rpc, self.epoch
-        if not rpc or self.states.get(s.id) is not s or s.attached or monotonic() < s.attach_retry:
+        if (
+            not rpc
+            or self.states.get(s.id) is not s
+            or s.stale_until is not None
+            or s.attached
+            or monotonic() < s.attach_retry
+        ):
             return
         s.attach_retry = monotonic() + 5
         buffered = s.buffer = []
@@ -354,8 +389,15 @@ class SessionManager:
                 self.rpc is rpc
                 and self.epoch == epoch
                 and self.states.get(s.id) is s
+                and s.stale_until is None
                 and s.buffer is buffered
             )
+
+        def authorize():
+            if not current() or s.id not in self.verified or not self.allowed(s.id):
+                raise Conflict("会话状态已变化。")
+            if before_send:
+                before_send()
 
         try:
             # No model, cwd, sandbox or approval overrides.
@@ -366,13 +408,14 @@ class SessionManager:
                     "excludeTurns": True,
                     "initialTurnsPage": {"limit": MAX_TURNS, "itemsView": "full", "sortDirection": "desc"},
                 },
-                **({"before_send": before_send} if before_send else {}),
+                **({"before_send": authorize} if isinstance(rpc, AppServer) or before_send else {}),
             )
             if not current():
                 return
-            if result["thread"].get("id") != s.id:
+            meta = read_thread(result, s.id)
+            if not self.eligible(meta) or meta.get("ephemeral") or meta["status"]["type"] == "notLoaded":
                 raise Conflict("Codex 返回的会话 ID 不匹配，请刷新核对。")
-            s.update_metadata(result["thread"])
+            s.update_metadata(meta)
             s.settings.update(
                 {
                     k: result[k]
@@ -397,11 +440,20 @@ class SessionManager:
                     page = {"data": [], "nextCursor": None}
             if not current():
                 return
+            turns, _ = page_data(page)
+            if any(
+                not isinstance(turn, dict)
+                or not valid_id(turn.get("id"))
+                or not isinstance(turn.get("items", []), list)
+                or not all(isinstance(item, dict) for item in turn.get("items", []))
+                for turn in turns
+            ):
+                raise InvalidNativeResponse()
             # Turn snapshots can omit per-item timestamps. Read only the latest
             # message and latest user item (which may be a steer) for exact times.
             newest = [
                 (turn["id"], item)
-                for turn in page.get("data", [])
+                for turn in turns
                 for item in reversed(turn.get("items", []))
                 if item.get("type") in CHAT_ITEM_TYPES and item.get("id") and item_field(item, "text")
             ]
@@ -430,6 +482,7 @@ class SessionManager:
             s.hydrate(page)
             s.pending_uncertain = False
             s.attached = True
+            self.observations["nativeAttachments"] += 1
             s.attach_note = ""
             # A fallback turns page supersedes earlier turn events, but it
             # carries no thread metadata. Approvals are handled live in event().
@@ -452,103 +505,192 @@ class SessionManager:
             if changed:
                 self.changed()
 
-    async def refresh(self) -> dict:
+    def reset_scan(self):
+        for handle in (self._scan_expiry, self._hint_expiry):
+            if handle:
+                handle.cancel()
+        self._scan_expiry = self._hint_expiry = None
+        self.scan_health = ScanHealth()
+        self.verified.clear()
+        self.created_here.clear()
+        self.states.clear()
+        self.removed_at.clear()
+
+    def _expire_hints(self):
+        self._hint_expiry = None
+        now = monotonic()
+        changed = False
+        for ident, state in list(self.states.items()):
+            if state.stale_until is not None and state.stale_until <= now:
+                self.states.pop(ident)
+                self.created_here.discard(ident)
+                changed = True
+        if changed:
+            self.catalog_changed()
+        self._schedule_hint_expiry()
+
+    def _schedule_hint_expiry(self):
+        if self._hint_expiry:
+            self._hint_expiry.cancel()
+            self._hint_expiry = None
+        deadline = min(
+            (s.stale_until for s in self.states.values() if s.stale_until is not None), default=None
+        )
+        if deadline is not None:
+            self._hint_expiry = asyncio.get_running_loop().call_later(
+                max(0, deadline - monotonic()), self._expire_hints
+            )
+
+    def _quarantine(self, ids):
+        # Keep just enough continuity to recognize an in-flight native resolution
+        # while this exact transport is alive. No stale state authorizes a read,
+        # subscription or response, and retries never extend its lifetime.
+        deadline = monotonic() + STALE_HINT_SECONDS
+        for ident in ids:
+            self.verified.discard(ident)
+            state = self.states.get(ident)
+            if state and state.stale_until is None:
+                state.stale_until = deadline
+        self._schedule_hint_expiry()
+
+    def _expire_snapshot(self):
+        self._scan_expiry = None
+        if not self.scan_health.stale:
+            self.scan_health.stale_since = time()
+            self.scan_health.error = "expired"
+        self._quarantine(self.states)
+        self.catalog_changed()
+
+    def scan_failed(self, code):
+        self.scan_health.failed(code)
+        self._quarantine(self.states)
+        self.catalog_changed()
+
+    async def refresh(self, verify=None) -> dict:
         rpc = self.ensure_connected()
         previous = dict(self.states)
         epoch = self.epoch
         starting_seq = self.last_seq
-        ids: dict[str, None] = {}
-        cursor = None
-        cursors = set()
-        while True:
-            result = await rpc.call("thread/loaded/list", {"cursor": cursor, "limit": 100})
-            ids.update(dict.fromkeys(i for i in result.get("data", []) if self.allowed(i)))
-            cursor = result.get("nextCursor")
-            if not cursor:
-                break
-            if cursor in cursors:
-                raise Conflict("会话分页异常，请稍后重新扫描。")
-            cursors.add(cursor)
-        # Membership must be confirmed by the current-account catalog before exposing or attaching a loaded thread.
-        verified = set()
-        candidates = list(ids)
-        for offset in range(0, len(candidates), 100):
-            subset = candidates[offset : offset + 100]
-            params = self.saved_params()
-            params.update(includedThreadIds=subset, limit=100)
-            seen = set()
-            while True:
-                page = await rpc.call("thread/list", params)
-                verified.update(
-                    t["id"] for t in page.get("data", []) if self.eligible(t) and t["id"] in subset
-                )
-                next_cursor = page.get("nextCursor")
-                if not next_cursor:
-                    break
-                if next_cursor in seen:
-                    raise Conflict("会话分页异常。")
-                seen.add(next_cursor)
-                params["cursor"] = next_cursor
-        if self.epoch != epoch:
-            raise Conflict("账户或连接已变化。")
-        ids = {
-            ident: None
-            for ident in ids
-            if (ident in verified or ident in self.created_here)
-            and self.removed_at.get(ident, 0) <= starting_seq
-        }
-        self.verified = set(ids)
-        for ident in set(previous) - set(ids):
-            # Do not discard a new session announced while scanning the snapshot.
-            if self.states.get(ident) is previous[ident]:
-                self.states.pop(ident, None)
-                self.changed()
-        unreadable = 0
-        for ident in ids:
-            try:
-                data, barrier = await rpc.request("thread/read", {"threadId": ident, "includeTurns": False})
-            except RpcError:
-                unreadable += 1
-                continue
-            if self.epoch != epoch:
+
+        def current():
+            if self.epoch != epoch or self.rpc is not rpc or not self.connected:
                 raise Conflict("账户或连接已变化。")
-            if self.removed_at.get(ident, 0) > starting_seq:
-                continue
-            meta = data["thread"]
+
+        snapshot = await discover(self, rpc, current)
+        current()
+        if verify:
+            verify()
+
+        # Publish in one event-loop turn. A close after the initial list wins
+        # over even a late read. Preserve unrelated local creates and replacements.
+        changed = False
+        self.created_here.difference_update(snapshot.materialized)
+        for ident, state in previous.items():
             if (
-                meta.get("id") != ident
-                or not self.eligible(meta)
-                or meta.get("status", {}).get("type") == "notLoaded"
+                ident not in snapshot.threads
+                and ident not in snapshot.unreadable
+                and self.states.get(ident) is state
             ):
-                if self.states.pop(ident, None) is not None:
-                    self.changed()
+                self.states.pop(ident)
+                self.verified.discard(ident)
+                self.created_here.discard(ident)
+                changed = True
+        if snapshot.unreadable:
+            self._quarantine(snapshot.unreadable)
+        candidates = []
+        for ident, (meta, barrier) in snapshot.threads.items():
+            state = self.states.get(ident)
+            if self.removed_at.get(ident, 0) > starting_seq or state is not previous.get(ident):
                 continue
-            s = self.states.get(ident)
-            if s is None:
-                s = self.states[ident] = ThreadState(ident, meta)
-                self.changed()
-            elif s.metadata != meta and s.event_seq <= barrier:
-                s.update_metadata(meta)
-                self.changed()
-        # Discover all metadata first so a slow/unavailable history does not hide later sessions.
-        for s in list(self.states.values()):
-            await self.attach(s)
-        if self.epoch != epoch:
-            raise Conflict("账户或连接已变化。")
+            if not self.allowed(ident):
+                continue
+            if state is None:
+                state = self.states[ident] = ThreadState(ident, meta)
+                changed = True
+            elif state.metadata != meta and state.event_seq <= barrier:
+                state.update_metadata(meta)
+                changed = True
+            if state.stale_until is not None:
+                state.stale_until = None
+                changed = True
+            self.verified.add(ident)
+            if not state.attached:
+                candidates.append(state)
+        if changed:
+            self.catalog_changed()
+
+        # Only this scan's current-account, loaded and individually read roots
+        # may be attached. Recheck after waiting for the RPC send lock as well.
+        for state in candidates:
+            current()
+            if self.states.get(state.id) is not state or state.id not in self.verified:
+                continue
+
+            try:
+                await self.attach(state, before_send=verify)
+            except (InvalidNativeResponse, Conflict):
+                current()
+                if self.states.get(state.id) is state:
+                    snapshot.malformed = True
+                    self._quarantine([state.id])
+            if self.states.get(state.id) is state and not state.attached:
+                snapshot.unreadable.add(state.id)
+
+        current()
+        if verify:
+            verify()
         if not self.synchronized:
             self.synchronized = True
             self.changed()
+        if self._scan_expiry:
+            self._scan_expiry.cancel()
+        self._scan_expiry = asyncio.get_running_loop().call_later(SCAN_FRESH_SECONDS, self._expire_snapshot)
+        self._schedule_hint_expiry()
+        health = self.scan_health
+        if snapshot.unreadable:
+            health.failed("invalid_response" if snapshot.malformed else "partial")
+            self.catalog_changed()
+        else:
+            was_stale = health.stale
+            if health.failures:
+                self.observations["scanRecoveries"] += 1
+            health.succeeded()
+            if was_stale or candidates:
+                self.catalog_changed()
         return {
-            "total": len(self.states),
-            "added": len(set(self.states) - set(previous)),
+            "total": len(self.verified),
+            "added": len(self.verified - set(previous)),
             "removed": len(set(previous) - set(self.states)),
-            "unreadable": unreadable,
+            "unreadable": len(snapshot.unreadable),
         }
 
-    async def scan(self) -> dict:
-        """Serialize on-demand and automatic scans of the same shared daemon."""
+    async def scan(self, *, verify=None) -> dict:
+        """Serialize workbench and on-demand scans against the same connection."""
         async with self.scan_lock:
-            return await self.refresh()
+            epoch = self.epoch
+            if verify:
+                verify()
+            try:
+                async with asyncio.timeout(SCAN_TIMEOUT):
+                    return await self.refresh(verify)
+            except (PermissionError, KeyError, Conflict):
+                raise
+            except Exception as exc:
+                if self.epoch == epoch:
+                    code = "internal"
+                    for kind, category in (
+                        (InvalidNativeResponse, "invalid_response"),
+                        (TimeoutError, "timeout"),
+                        (RpcError, "rpc_error"),
+                        (ConnectionError, "transport"),
+                    ):
+                        if isinstance(exc, kind):
+                            code = category
+                            break
+                    self.scan_failed(code)
+                if isinstance(exc, (TimeoutError, RpcError, ConnectionError)):
+                    raise
+                raise InvalidNativeResponse() from None
 
     def saved_params(self, cursor: str | None = None, search: str = "", ident: str | None = None) -> dict:
         """Restrict persisted history at the server, not just in the browser."""
@@ -600,7 +742,8 @@ class SessionManager:
         if epoch != self.epoch:
             raise Conflict("账户或连接已变化。")
         threads = []
-        for meta in result.get("data", []):
+        rows, next_cursor = catalog_page(result, {cursor} if cursor else set())
+        for meta in rows:
             if (
                 self.eligible(meta)
                 and (exact_id is None or meta["id"] == exact_id)
@@ -615,7 +758,7 @@ class SessionManager:
                     threads.append(ThreadState(meta["id"], readonly).summary())
                 else:
                     threads.append(ThreadState(meta["id"], meta).summary())
-        return {"threads": threads, "nextCursor": result.get("nextCursor")}
+        return {"threads": threads, "nextCursor": next_cursor}
 
     async def resume_saved(self, ident: str, *, before_send: Callable[[], None] | None = None) -> dict:
         """Explicitly wake one saved thread, with no new turn or execution-policy overrides."""
@@ -624,15 +767,17 @@ class SessionManager:
         async with self.scan_lock:
             rpc = self.ensure_connected()
             existing = self.states.get(ident)
+            if existing and existing.stale_until is not None:
+                raise Conflict("会话待核验，请先重新扫描。")
             # Revalidate membership of this ID in the current account's non-archived saved threads.
             epoch = self.epoch
             result = await rpc.call("thread/list", self.saved_params(ident=ident))
-            if epoch != self.epoch:
+            if epoch != self.epoch or self.states.get(ident) is not existing:
                 raise Conflict("账户或连接已变化。")
             meta = next(
                 (
                     t
-                    for t in result.get("data", [])
+                    for t in catalog_page(result)[0]
                     if t.get("id") == ident and self.eligible(t) and not t.get("ephemeral")
                 ),
                 None,
@@ -663,6 +808,7 @@ class SessionManager:
                 # Do not leave a phantom live thread or automatically retry a user-initiated restore.
                 if not existing and self.states.get(ident) is s and not s.attached:
                     self.states.pop(ident, None)
+                    self.verified.discard(ident)
                     self.changed()
                 raise
 
@@ -682,9 +828,7 @@ class SessionManager:
             self.epoch = str(uuid4())
             self.last_seq = 0
             self.last_control_seq = 0
-            self.removed_at.clear()
-            self.verified.clear()
-            self.created_here.clear()
+            self.reset_scan()
             self.synchronized = False
             self.rpc = None
             retry = True
@@ -723,6 +867,9 @@ class SessionManager:
             finally:
                 self.connected = False
                 self.synchronized = False
+                for handle in (self._scan_expiry, self._hint_expiry):
+                    if handle:
+                        handle.cancel()
                 self.on_disconnect()
                 for s in self.states.values():
                     s.attached = False
@@ -769,7 +916,9 @@ class SessionManager:
             if facts.pending_or_uncertain or not facts.attached:
                 raise Conflict("请先处理待交互请求。")
             epoch = self.epoch
-            meta = (await rpc.call("thread/read", {"threadId": ident, "includeTurns": False}))["thread"]
+            meta = read_thread(
+                await rpc.call("thread/read", {"threadId": ident, "includeTurns": False}), ident
+            )
             facts = s.facts()
             if epoch != self.epoch or self.states.get(ident) is not s or facts.pending_or_uncertain:
                 raise Conflict("会话状态已变化。")
@@ -778,6 +927,23 @@ class SessionManager:
                 raise Conflict("当前会话不接受直接输入。")
             if native.flags:
                 raise Conflict("请先处理待交互请求。")
+
+            def claim():
+                facts = s.facts()
+                if (
+                    self.epoch != epoch
+                    or self.rpc is not rpc
+                    or self.states.get(ident) is not s
+                    or not self.allowed(ident)
+                    or not facts.attached
+                    or facts.pending_or_uncertain
+                    or facts.active_turn != expected
+                ):
+                    raise Conflict("会话状态已变化。")
+                if before_send:
+                    before_send()
+
+            guard = {"before_send": claim} if isinstance(rpc, AppServer) or before_send else {}
             inputs = [{"type": "text", "text": text}, *(files or []), *(images or [])]
             if native.status == "idle" and expected is None:
                 result = await rpc.call(
@@ -787,7 +953,7 @@ class SessionManager:
                         "input": inputs,
                         "clientUserMessageId": operation_id or str(uuid4()),
                     },
-                    **({"before_send": before_send} if before_send else {}),
+                    **guard,
                 )
                 s.absorb_turn(result["turn"])
                 s.metadata["status"] = (
@@ -804,7 +970,7 @@ class SessionManager:
                         "input": inputs,
                         "clientUserMessageId": operation_id or str(uuid4()),
                     },
-                    **({"before_send": before_send} if before_send else {}),
+                    **guard,
                 )
             else:
                 raise Conflict("会话状态已变化，请刷新后再发送。")
@@ -817,23 +983,37 @@ class SessionManager:
         s = self.require(ident)
         async with s.lock:
             rpc = self.ensure_connected()
-            facts = s.facts()
-            if (
-                self.states.get(ident) is not s
-                or not facts.attached
-                or facts.pending_uncertain
-                or facts.active_turn != expected
-            ):
-                raise Conflict("当前任务已变化。")
+            epoch = self.epoch
+
+            def check():
+                facts = s.facts()
+                if (
+                    self.epoch != epoch
+                    or self.rpc is not rpc
+                    or self.states.get(ident) is not s
+                    or not self.allowed(ident)
+                    or not facts.attached
+                    or facts.pending_uncertain
+                    or facts.active_turn != expected
+                ):
+                    raise Conflict("当前任务已变化。")
+
+            def claim():
+                check()
+                if before_send:
+                    before_send()
+
+            check()
             await rpc.call(
                 "turn/interrupt",
                 {"threadId": ident, "turnId": expected},
-                **({"before_send": before_send} if before_send else {}),
+                **({"before_send": claim} if isinstance(rpc, AppServer) or before_send else {}),
             )
 
     def approval_recovery_candidates(self, s: ThreadState) -> list[tuple[Pending, str]]:
         if (
             not s.attached
+            or s.stale_until is not None
             or s.pending_uncertain
             or not self.connected
             or not self.rpc
@@ -889,6 +1069,7 @@ class SessionManager:
                 and self.rpc is rpc
                 and self.states.get(s.id) is s
                 and s.attached
+                and s.stale_until is None
                 and not s.pending_uncertain
             )
 
@@ -1020,6 +1201,16 @@ class SessionManager:
             raise
         # Admission of ordinary input is confirmation (the agent can continue
         # independently), and the native reply is also replayed by other clients.
+        if (
+            self.epoch != epoch
+            or self.rpc is not rpc
+            or self.states.get(ident) is not s
+            or (
+                s.async_pending.get(req.key) is not req
+                and not all(qid in s.answered_questions for qid in ids)
+            )
+        ):
+            raise UncertainOperation("问题或会话已变化，请核对答案送达状态。")
         for qid in ids:
             s.answered_questions[qid] = None
         s.async_pending.pop(req.key, None)
@@ -1058,7 +1249,7 @@ class SessionManager:
                     before_send=before_send,
                 )
                 return
-            if self.states.get(ident) is not s or s.pending_uncertain or not s.attached:
+            if self.states.get(ident) is not s or s.facts().pending_uncertain or not s.attached:
                 raise Conflict("会话正在重新同步，请稍后核对。")
             public = next(x for x in s.public_pending() if x["key"] == key)
             if choice is not None and choice not in public["options"]:
@@ -1075,9 +1266,10 @@ class SessionManager:
                     self.epoch != epoch
                     or self.rpc is not rpc
                     or self.states.get(ident) is not s
+                    or not self.allowed(ident)
                     or s.pending.get(key) is not req
                     or req.submitted
-                    or s.pending_uncertain
+                    or s.facts().pending_uncertain
                     or not s.attached
                 ):
                     raise Conflict("该请求已处理或会话正在重新同步。")

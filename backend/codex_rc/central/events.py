@@ -29,9 +29,48 @@ class OwnerEvents:
         self.ready = asyncio.Event()
         self.changed = asyncio.Queue(maxsize=1)
         self.versions = {}
-        self.auto_attach = False
+        self.workbenches = {}
         self.last_tick = monotonic()
         self.task = asyncio.create_task(self.run())
+
+    def wake(self, *_):
+        if self.changed.empty():
+            self.changed.put_nowait(None)
+
+    def subscribed(self):
+        return any(valid() for valid in self.workbenches.values())
+
+    async def reconcile_scans(self, scans, entries):
+        # Passive version feeds never enable discovery, even if another tab
+        # previously opened an authenticated workbench for the same account.
+        wanted = (
+            {entry.target: entry for entry in entries if not entry.manager.scan_health.degraded}
+            if self.workbenches
+            else {}
+        )
+        for target, (entry, task) in list(scans.items()):
+            if wanted.get(target) is entry and not task.done():
+                continue
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            if entry.scan_task is task:
+                entry.scan_task = None
+            del scans[target]
+            if wanted.get(target) is entry and (task.cancelled() or task.exception() is not None):
+                entry.manager.scan_failed("task_exited")
+        for target, entry in wanted.items():
+            if target in scans or entry.scan_task is not None or not self.subscribed():
+                continue
+            try:
+                self.connections.permitted(entry)
+            except (PermissionError, KeyError):
+                continue
+            task = entry.scan_task = asyncio.create_task(
+                self.connections.supervise_scans(entry, self.subscribed)
+            )
+            scans[target] = entry, task
+            task.add_done_callback(self.wake)
 
     async def run(self):
         subscribed = set()
@@ -45,20 +84,12 @@ class OwnerEvents:
                     and entry.online
                     and entry.manager.synchronized
                     and not entry.rpc.closed.is_set()
+                    and entry.task
+                    and not entry.task.done()
+                    and not entry.task.cancelling()
                 ]
                 managers = {entry.manager for entry in entries}
-                # Only an authenticated, device-bound workbench enables automatic
-                # subscription. The existing manager scan verifies account and
-                # loaded membership before attaching; history remains read-only.
-                wanted = {entry.target: entry for entry in entries if self.auto_attach}
-                for target, (entry, task) in list(scans.items()):
-                    if wanted.get(target) is not entry:
-                        task.cancel()
-                        await asyncio.gather(task, return_exceptions=True)
-                        del scans[target]
-                for target, entry in wanted.items():
-                    if target not in scans:
-                        scans[target] = (entry, asyncio.create_task(self.connections.scan_loaded(entry)))
+                await self.reconcile_scans(scans, entries)
                 for m in subscribed - managers:
                     m.watchers.discard(self.changed)
                 for m in managers - subscribed:
@@ -86,9 +117,7 @@ class OwnerEvents:
         finally:
             for m in subscribed:
                 m.watchers.discard(self.changed)
-            for _, task in scans.values():
-                task.cancel()
-            await asyncio.gather(*(task for _, task in scans.values()), return_exceptions=True)
+            await self.reconcile_scans(scans, [])
 
 
 def install_catalog_events(app, connections, auth, origins, directory):
@@ -108,6 +137,18 @@ def install_catalog_events(app, connections, auth, origins, directory):
             "onlineTargets": online,
             "connectingTargets": connecting,
             "degradedTargets": len(entries) - online - connecting,
+            "staleScans": sum(e.online and e.manager.scan_health.stale for e in entries),
+            "degradedScans": sum(e.online and e.manager.scan_health.degraded for e in entries),
+            **{
+                key: connections.observations[key]
+                for key in (
+                    "scanRecoveries",
+                    "nativeAttachments",
+                    "pendingDuringAttach",
+                    "resolvedRequests",
+                    "transcriptResets",
+                )
+            },
             "stalledFeeds": sum(
                 f.task.done() or monotonic() - f.last_tick > EVENT_STALL_SECONDS for f in feeds.values()
             ),
@@ -152,16 +193,31 @@ def install_catalog_events(app, connections, auth, origins, directory):
             await ws.accept(subprotocol="codex-rc-v2" if protocols else None)
             if protocols:
                 connections.restore_after_login(owner, directory, saved_restore=True)
-                feed.auto_attach = True
+
+                def valid_subscription():
+                    current = auth.identity(token)
+                    return (
+                        current
+                        and current.binding == owner.binding
+                        and not auth.requires_password_change(current)
+                    )
+
+                feed.workbenches[wake] = valid_subscription
+                feed.wake()
             incoming = asyncio.create_task(ws.receive())
             previous = None
             subscription = None
             previous_live = None
+            previous_state = None
             previous_activity = None
             await feed.ready.wait()
             while True:
                 current_identity = auth.identity(token)
-                if not current_identity or auth.requires_password_change(current_identity):
+                if (
+                    not current_identity
+                    or current_identity.binding != owner.binding
+                    or auth.requires_password_change(current_identity)
+                ):
                     await ws.close(code=1008)
                     break
                 current = {}
@@ -195,7 +251,7 @@ def install_catalog_events(app, connections, auth, origins, directory):
                             }
                         )
                     previous = current
-                if subscription is not None and subscription[1] is not None:
+                if subscription is not None and subscription[1] is not None and not incoming.done():
                     number, scope, show_activity = subscription
                     # This is the only transcript scope on this device-bound
                     # stream. Recheck identity and target immediately before
@@ -217,6 +273,11 @@ def install_catalog_events(app, connections, auth, origins, directory):
                                 state = attached_thread(entry.manager, scope["threadId"])
                         except (PermissionError, KeyError, Conflict):
                             pass
+                    if state is not previous_state:
+                        # Reattachment after a gap must start with a bounded
+                        # snapshot, even when the old and new IDs coincide.
+                        previous_live = previous_activity = None
+                        previous_state = state
                     projection = live_projection(state)
                     patch = live_patch(previous_live, projection)
                     activity_patch = {}
@@ -240,6 +301,8 @@ def install_catalog_events(app, connections, auth, origins, directory):
                                 }
                             )
                         previous_live = projection
+                        if patch and patch["reset"] and state is not None:
+                            connections.observations["transcriptResets"] += 1
                 health.progress(stream)
                 waiting = asyncio.create_task(wake.wait())
                 done, _ = await asyncio.wait(
@@ -262,9 +325,9 @@ def install_catalog_events(app, connections, auth, origins, directory):
                     except (ValueError, TypeError):
                         await ws.close(code=1008)
                         break
-                    subscription = next_subscription
-                    previous_live = None
-                    previous_activity = None
+                    if subscription is None or next_subscription[0] > subscription[0]:
+                        subscription = next_subscription
+                        previous_state = previous_live = previous_activity = None
                     incoming = asyncio.create_task(ws.receive())
         except PermissionError:
             await ws.close(code=1008)
@@ -276,6 +339,8 @@ def install_catalog_events(app, connections, auth, origins, directory):
             health.closed(stream)
             tasks = [task for task in (waiting, incoming) if task is not None]
             feed.listeners.discard(wake)
+            if feed.workbenches.pop(wake, None) is not None:
+                feed.wake()
             if not feed.listeners:
                 feeds.pop(group, None)
                 tasks.append(feed.task)

@@ -222,6 +222,7 @@ def has_activity(turn: dict) -> bool:
 def approval_item(item: dict) -> dict | None:
     """Project a native item for approval, independently of the chat preview budget."""
     typ = item.get("type")
+    evidence = {}
     if typ == "commandExecution":
         context = {"command": item.get("command"), "cwd": item.get("cwd")}
         if not all(isinstance(value, str) and value for value in context.values()):
@@ -252,11 +253,17 @@ def approval_item(item: dict) -> dict | None:
             paths.append(label)
             diffs.append(f"{label}\n{diff}")
         context = {"fileChanges": "\n".join(paths), "diff": "\n\n".join(diffs)}
+        # Joining display strings loses boundaries between paths and changes.
+        # Keep a digest of the actual ordered changes for dispatch verification,
+        # including when only an oversize notice can be shown.
+        evidence["sourceDigest"] = hashlib.sha256(
+            json.dumps(changes, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
     else:
         return None
     if json_bytes(context) > APPROVAL_CONTEXT_BYTES:
-        return {"type": typ, "oversize": True}
-    return {"type": typ, **context}
+        return {"type": typ, "oversize": True, **evidence}
+    return {"type": typ, **context, **evidence}
 
 
 @dataclass
@@ -458,11 +465,11 @@ class ThreadFacts:
             status=status.get("type"),
             flags=tuple(status.get("activeFlags") or ()),
             can_accept_direct_input=metadata.get("canAcceptDirectInput") is True,
-            attached=state.attached if state is not None else False,
+            attached=bool(state and state.attached and state.stale_until is None),
             active_turn=state.active_turn if state is not None else None,
             pending=bool(state is not None and state.pending),
             async_pending=bool(state is not None and state.async_pending),
-            pending_uncertain=state.pending_uncertain if state is not None else False,
+            pending_uncertain=bool(state and (state.pending_uncertain or state.stale_until is not None)),
         )
 
     @property
@@ -499,6 +506,7 @@ class ThreadState:
     attached: bool = False
     attach_retry: float = 0
     pending_uncertain: bool = False
+    stale_until: float | None = None
     event_seq: int = 0
     settings: dict = field(default_factory=dict)
     token_usage: dict | None = None
@@ -598,7 +606,7 @@ class ThreadState:
             ),
             "blockingAttention": facts.blocking_attention,
             "needsAttention": facts.blocking_attention or facts.async_pending,
-            "pendingUncertain": facts.pending_uncertain,
+            "pendingUncertain": facts.pending_uncertain or bool(facts.flags and not facts.pending),
             "attached": facts.attached,
             "attachNote": self.attach_note,
             "activeTurnId": facts.active_turn,
@@ -618,6 +626,8 @@ class ThreadState:
                 self.approval_items.pop(next(iter(self.approval_items)))
         for request in self.pending.values():
             if (request.params.get("turnId"), request.params.get("itemId")) == key:
+                if request.item_context != context:
+                    request.operation_id = None
                 request.item_context = context
 
     def public_pending(self) -> list[dict]:
@@ -641,10 +651,14 @@ class ThreadState:
         if not discover:
             return
         request = AsyncQuestion.from_item(self.id, item)
-        if request is None or request.key in self.async_pending:
+        if request is None:
             return
         request.questions = [q for q in request.questions if q["id"] not in self.answered_questions]
         if request.questions:
+            old = self.async_pending.get(request.key)
+            if old is not None and old.questions == request.questions:
+                return
+            request.submitted = bool(old and old.submitted)
             self.async_pending[request.key] = request
             while len(self.async_pending) > 16:
                 self.async_pending.pop(next(iter(self.async_pending)))
@@ -807,24 +821,38 @@ class ThreadState:
         self.rerouted_model = self.turns.get(self.active_turn, {}).get("actualModel")
         self.cursor = page.get("nextCursor")
 
+    def resolve(self, request_id) -> Pending | None:
+        if type(request_id) in (str, int):
+            for key, request in self.pending.items():
+                if request.request_id == request_id:
+                    return self.pending.pop(key)
+        return None
+
     def apply(self, msg: dict) -> None:
         method, p = msg["method"], msg.get("params") or {}
         if "id" in msg:
             # Store only thread-scoped requests; never answer an unknown request automatically.
-            if not any(x.request_id == msg["id"] for x in self.pending.values()):
-                key = str(uuid4())
-                self.pending[key] = Pending(
-                    key,
-                    msg["id"],
-                    method,
-                    p,
-                    item_context=self.approval_items.get((p.get("turnId"), p.get("itemId"))),
-                )
+            if type(msg["id"]) not in (str, int):
+                return
+            old = next((req for req in self.pending.values() if req.request_id == msg["id"]), None)
+            if old is not None and old.method == method and old.params == p:
+                return
+            # Keep the public key for this native request but invalidate in-flight
+            # context reads and claims by replacing the object. A changed request
+            # cannot prove the outcome of an earlier, already submitted response.
+            key = old.key if old else str(uuid4())
+            turn, item = p.get("turnId"), p.get("itemId")
+            context = (
+                self.approval_items.get((turn, item))
+                if isinstance(turn, str) and isinstance(item, str)
+                else None
+            )
+            self.pending[key] = Pending(
+                key, msg["id"], method, p, submitted=bool(old and old.submitted), item_context=context
+            )
             return
         if method == "serverRequest/resolved":
-            for key, req in list(self.pending.items()):
-                if req.request_id == p.get("requestId"):
-                    self.pending.pop(key, None)
+            self.resolve(p.get("requestId"))
         elif method == "thread/status/changed":
             self.metadata["status"] = p.get("status") or {"type": "notLoaded"}
         elif method in ("turn/started", "turn/completed"):
