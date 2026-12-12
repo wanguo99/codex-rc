@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **连接详情弹窗（2026-12-12）**。7002 已运行 `cf129c99c5d7`。点击连接卡片上的「详情」或在缺少保存凭据时点击「连接」会打开独立弹窗。现有标签页刷新一次即可更新。[交互回归](frontend-unification-progress.md#connection-detail-modal) · [部署记录](usr-local-deployment-handoff.md#connection-detail-deployment)。[暂停待办](commercial-optimization-plan.md#paused)不变。
+
 - **返回前台自动重连（2026-12-12）**。7002 已更新到 `b41787a2d2bf`，数据库仍为 22。已打开的旧页面刷新一次即可加载新逻辑。工作台在返回前台和网络恢复时检查 WSS，仅在失效时重建连接，核验原会话期间保留草稿。遇到目标账号更新仍由用户核对后显式重连。[回归记录](frontend-unification-progress.md#foreground-restore) · [部署记录](usr-local-deployment-handoff.md#foreground-deployment)。其余[低优先级工作](commercial-optimization-plan.md#paused)继续暂停。
 
 - **P0 上线（2026-12-12）**　7002 已运行 `4e42a91f5ec6`，前后端来自同一提交，数据库经离线副本升级至 22。原库及前后快照保留。需重新登录并重新配置曾使用的自助找回方式。四个 HTTPS 入口均通过验收。[部署记录](usr-local-deployment-handoff.md#schema22-deployment) · [暂停待办](commercial-optimization-plan.md#paused)。

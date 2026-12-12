@@ -398,6 +398,8 @@ Central 统一预览通过独立加载的管理面板承载运行环境、可信
 
 更新于 2026-12-12。
 
+- 7002 已更新到 `cf129c99c5d7`。连接详情使用独立弹窗，保留列表位置和筛选。[连接详情验收](#connection-detail-modal) · [部署记录](usr-local-deployment-handoff.md#connection-detail-deployment)。
+
 - 7002 已切换到 `4e42a91f5ec6`，后端和静态资源版本一致。原操作 ID 只读核对、批次清单、草稿隔离和审批版本校验已上线。跨库升级使旧登录失效，请刷新登录。[四入口及旧标签页验收](usr-local-deployment-handoff.md#schema22-deployment)。
 
 - 7002 的 `172fe6c8ac69` 在新建会话内增加按需加载的「浏览目录」。切换连接、代次或目录时清除旧选择，和「常用目录」共用提交、操作去重及结果核对。Linux 桌面和 Windows 窄屏合成流程在 Chromium、WebKit、Firefox 通过，完整 Chromium、31 项分域、身份调用预算与固定场景通过。[部署交接](usr-local-deployment-handoff.md#106-新建会话浏览设备目录2026-12-12)
@@ -958,3 +960,15 @@ Chromium 工作台验证跨设备审批和问答的标题、摘要及可操作�
 - 后端 418 项中 409 项通过，9 项仅适用于 Windows。前端类型、格式、构建、身份与性能预算、32 项工作台领域回归、29 项专项测试、完整 Chromium 旅程及三引擎双页审批和回执夹具通过。五个界面的自动无障碍检查没有报告违规，部分对比度与标签检查仍需人工判断。未用真实手机或生产用户会话执行交互。
 
 7002 已运行 `b41787a2d2bf`。见[部署与授权边界核对](usr-local-deployment-handoff.md#foreground-deployment)。
+
+<a id="connection-detail-modal"></a>
+
+### 连接详情弹窗（2026-12-12）
+
+`cf129c99c5d7` 将连接卡片的「详情」改为独立弹窗，复用工作台的遮罩、键盘和焦点管理。卡片保留查看会话、断开和连接。缺少可用的保存凭据时，点「连接」打开同一个弹窗。打开详情只读取所选目标的状态和凭据概况，关闭时取消尚未返回的详情读取并清空临时输入。已在验证的连接仍按原流程跟踪状态。
+
+- 桌面居中、手机窄屏靠下，内容独立滚动。关闭弹窗保留列表筛选和位置。身份确认在详情上方单独处理，取消后可继续编辑。原按钮因连接状态或名称变更从筛选结果中消失时，焦点回到列表标题。
+- [连接管理专项](../frontend/tests/workspace-domains.mjs)在 Chromium、WebKit、Firefox 各通过 5 项，覆盖 320 像素窄屏、焦点循环、两层 Esc、遮罩关闭、读取失败和取消旧请求。[工作台旅程](../frontend/tests/workspace/account-devices.mjs)覆盖 Linux、Windows 目标。触屏模拟另核对 390 像素竖屏和 844 像素横屏、清除临时私钥、身份确认后连接以及拖选跨越遮罩。
+- 使用隔离数据。自动无障碍检查未报告违规，部分标签和对比度需人工复核。未在实体手机或真实 SSH 设备上提交更改。
+
+发布后从实际可执行文件导出公开资源，使用三种浏览器和合成 API 复核改名、忘记密码、模拟移除及返回列表。[7002 发布记录](usr-local-deployment-handoff.md#connection-detail-deployment)

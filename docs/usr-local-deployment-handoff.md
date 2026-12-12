@@ -4,7 +4,7 @@
 
 本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 108 节，返回前台自动重连](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署见[第 109 节，连接详情弹窗](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -637,3 +637,13 @@ Chromium、Firefox 和 WebKit 已模拟验证键盘弹出过程中答复框与�
 | 补充验收 | Chromium、WebKit、Firefox 各在 390 和 1,280 CSS 像素宽度核对线上回环登录页和构建标识。另用同一程序和隔离临时配置，验证首次登录、设备绑定探测应答及重启 |
 
 上线后首次稳定采样显示两个工作台事件连接，扫描无过期或降级。一个已验证的 Linux SSH 目标随后报告 `codex_account_changed`。该信号使原连接代次失效，用户需核对目标 Codex 账号并在「连接管理」显式重新连接。没有借用用户凭据、访问真实会话正文或重放操作。
+
+<a id="connection-detail-deployment"></a>
+
+## 109. 连接详情弹窗（2026-12-12）
+
+7002 于北京时间 15:04 从 `b41787a2d2bf` 更新到 `cf129c99c5d7`。已有页面刷新一次获取新版。[交互与验证范围](frontend-unification-progress.md#connection-detail-modal)
+
+- 受控入口从已推送主线独立构建。33 项工作台领域测试、完整 Chromium 工作台、API 兼容检查及隔离单文件首次启动、HTTPS/WSS、改密与重启通过。后端 418 项中 409 项通过，9 项跳过。
+- 核对在途写入、生产配置和回退点，私有备份经隔离恢复验证。回环每秒采样，15:04:41 首次不可用，15:04:48 恢复。SSH 和 FRPC 进程保持不变。数据库仍为 22。回环、局域网和 FRP 的四个 HTTPS 入口均通过就绪、匿名 HTTP/WSS 拒绝及各 31 项静态资源检查，验收后已移除旧程序。
+- 已核对运行进程、单文件及前端资源摘要。程序共 163,727,608 字节，SHA-256 为 `ab7815ba48668ee87b2a4b41b73da0c4de67543fed26a6646bd8c481b0c8fb28`，`frontendSha256` 为 `8727c38bc0aa7735200018c00de9f7cf1aa151fca2f21d8d36d8e55bde153cea`。回环返回的首页和连接管理脚本与包内资源一致。切换后稳定采样显示两个在线目标，扫描无过期或降级。
