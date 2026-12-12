@@ -7,7 +7,9 @@
 
 [文档索引](index.md) · [原共享前端重构方案](frontend-unification-plan.md) · [实施交接](enterprise-refactor-work-plan.md) · [发布验收清单](release-checklist.md)
 
-> **当前开发优先级（2026-12-07）：AUTH-P0。** 所有者要求先完成 SSH 长连接专项 SSH-L1，再重构前端重复身份核验，采用一次 Web 登录、已授权 SSH 长连接、持续会话管理的体验。完整设计、SSH-L1 与 A0–A5 任务、性能与安全验收见 [持久认证上下文与工作台请求调度重构方案](session-authentication-refactor.md)。SSH-L1 已验证发布（`09fb4ea`），A0–A5 工程重构及隔离验收已完成（[A5 报告](auth-p0-a5-final.md)）；下一接手点其余 M6 工程治理，随后 M7 正式候选专项。本文早期实施记录保持原历史含义。
+> 2026-12-12 的后续优化请从[商用交付评估](commercial-readiness-assessment.md)和[并行开发计划](commercial-optimization-plan.md)开始。下文保留各历史阶段的范围与验收记录，四组新任务尚未实施。
+
+> **2026-12-07 的优先专项为 AUTH-P0。** 所有者要求先完成 SSH 长连接专项 SSH-L1，再重构前端重复身份核验，采用一次 Web 登录、已授权 SSH 长连接、持续会话管理的体验。完整设计、SSH-L1 与 A0–A5 任务、性能与安全验收见 [持久认证上下文与工作台请求调度重构方案](session-authentication-refactor.md)。SSH-L1 已验证发布（`09fb4ea`），A0–A5 工程重构及隔离验收已完成（[A5 报告](auth-p0-a5-final.md)）；下一接手点其余 M6 工程治理，随后 M7 正式候选专项。本文早期实施记录保持原历史含义。
 
 ## 1. 目标和范围
 

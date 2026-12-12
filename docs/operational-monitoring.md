@@ -20,6 +20,8 @@ codex-rc monitor -c /etc/codex-rc/central.toml
 
 ## 隔离事件投递探针
 
+> 2026-12-12 在 `db33abcca7e3` 复核时，下方命令在模拟连接初始化阶段失败，未测到投递结果。请看[故障记录](commercial-readiness-assessment.md)和[探针修复任务](commercial-plan-d-delivery.md)。此失败不能用于判断实际 SSH 连接状态。
+
 ```bash
 PYTHONPATH=backend .venv/bin/python scripts/probe-event-delivery.py
 ```

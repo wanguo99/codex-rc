@@ -4,6 +4,8 @@
 
 本测试体系使用隔离状态库、合成用户/线程/请求及模拟 App Server；不连接维护部署的实际 Codex、SSH 或 FRP。永久删除及其他会话写入验收只作用于合成夹具。正式真机、授权只读、独立安全复核及实际长稳另按发布清单执行。
 
+> **2026-12-12 复核**　在 `db33abcca7e3` 上，事件探针与 Central 短测在模拟传输初始化时失败。完整 WebKit 回归的上传断言也未通过，曾出现测试进程内存急剧增长。重跑前限制测试进程内存和时长。详见[隔离复现和证据边界](commercial-readiness-assessment.md)及[待实施的验证修复](commercial-plan-d-delivery.md)。临时替代测量不能作为原命令通过的记录。
+
 ## 前端
 
 先安装锁定依赖及 Playwright 对应浏览器，然后构建：
@@ -20,7 +22,7 @@ npm run build
 | `npm run test:domain` | 无浏览器的领域纯函数 |
 | `npm run test:session-list` | 会话控制模块、分页、排序、批量及交互状态 |
 | `npm run test:auth-coordinator` / `test:auth-inventory` | 身份恢复与调用预算 |
-| `npm run test:workspace:domains` | 八个全新浏览器/账号/服务夹具的独立功能验证 |
+| `npm run test:workspace:domains` | 按用例隔离浏览器、合成账号与服务的独立功能验证 |
 | `npm run test:workspace` | 九阶段完整有状态工作台回归 |
 | `npm run test:browser` | 标签页、主题、工单、注销及完整工作台 |
 | `npm run test:auth-baseline` / `test:interaction-performance` / `test:interaction-latency` | 固定网络、读取、几何与交互延迟基准 |
@@ -34,7 +36,7 @@ PLAYWRIGHT_BROWSER=firefox npm run test:workspace:domains
 PLAYWRIGHT_BROWSER=webkit npm run test:workspace:domains
 ```
 
-七个领域（目录另增加一项刷新/分页竞态，共八项）分别为 `catalog`（活跃/历史分页）、`chat`（同 ID 环境隔离）、`preferences`、`lifecycle`（显式恢复）、`interactions`（关闭而非应答）、`accounts and devices`（身份及数据隔离）、`registration`。每个用例通过 `withWorkspaceFixture` 创建独立回环静态服务、浏览器上下文和合成 HTTP/WSS 状态，退出释放资源；`loginWorkspace` 明确核对强制改密前不读取私有目录。CI 默认运行全部独立项及完整工作台，独立短测试不替代完整回归。
+用例清单见 [workspace-domains.mjs](../frontend/tests/workspace-domains.mjs)。`db33abcca7e3` 上共 31 项，覆盖会话目录与分页、消息与流式显示、设备与连接、偏好、审批、会话管理、目录浏览、账号、布局及无障碍等。每个用例通过 `withWorkspaceFixture` 创建独立回环静态服务、浏览器上下文和合成 HTTP/WSS 状态，退出释放资源。`loginWorkspace` 核对强制改密前不读取私有目录。独立短测试不替代完整回归。
 
 完整工作台有状态流程拆为 `tests/workspace/` 下的九个阶段：`session-list` → `shell` → `catalog-chat` → `preferences-commands` → `interactions-settings` → `lifecycle` → `recovery-markers` → `account-devices` → `registration`。各场景接收显式公共上下文；模拟状态通过同一夹具管理。原完整流程、操作次数、安全及未知结果核对断言继续按原顺序执行；如需定位阶段，可通过以下命令运行指定阶段及必要的前序阶段：
 
@@ -102,4 +104,4 @@ PLAYWRIGHT_BROWSER=webkit npm --prefix frontend run test:accessibility
 PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 90 --fault-interval 30 --restart-every 1 --result .local/central-smoke.json
 ```
 
-axe-core 使用 WCAG 2.0/2.1 A/AA 标签扫描登录、列表、聊天及移动视口。任何明确违规导致失败；`incomplete` 单独报告，不计为通过，也不代表真机、屏幕阅读器或正式无障碍复核。合成重启重新创建同一隔离数据库的应用、HTTP 路由及 WSS 连接，不复活已关闭运行时，不修改真实服务。检查短测 `complete=true`、`errors=[]` 且 `faults`、`runtimeRestarts`、`staleWrites`、`revocations` 均非零。长稳仍按[正式发布清单](release-checklist.md)执行。此本地入口未接入 CI，按所有者要求暂缓流水线变更。
+axe-core 使用 WCAG 2.0/2.1 A/AA 标签扫描登录、桌面列表、连接管理、桌面聊天及移动视口聊天。任何明确违规导致失败。`incomplete` 单独报告，不计为通过，也不代表真机、屏幕阅读器或正式无障碍复核。合成重启重新创建同一隔离数据库的应用、HTTP 路由及 WSS 连接，不复活已关闭运行时，不修改真实服务。检查短测 `complete=true`、`errors=[]` 且 `faults`、`runtimeRestarts`、`staleWrites`、`revocations` 均非零。还需单独核对事件有效样本和构建身份。长稳仍按[正式发布清单](release-checklist.md)执行。此本地入口未接入 CI，按所有者要求暂缓流水线变更。

@@ -1,6 +1,8 @@
 # 隔离工作台性能测量
 
-**当前优先专项：** [AUTH-P0 持久认证上下文与工作台请求调度](session-authentication-refactor.md)。[A0 固定对照夹具和实测](auth-p0-a0-audit.md) 已完成：150ms 已登录刷新三轮中位数 2024ms、启动 37 个 API（14 次身份读取）；另一设备待办额外 1.5 秒时 3524ms。供 A1–A4 复验使用，不表示已实现性能改善。
+> 本文保存历史测量，部分 Local 场景和旧脚本已经退役。当前 Central 隔离命令见[测试指南](testing.md)，目录选择上线后的数据及测量限制见[商用交付评估](commercial-readiness-assessment.md)。请勿将不同计时端点或临时修订过的夹具结果直接对比。
+
+**早期优先专项**　 [AUTH-P0 持久认证上下文与工作台请求调度](session-authentication-refactor.md)。[A0 固定对照夹具和实测](auth-p0-a0-audit.md) 已完成：150ms 已登录刷新三轮中位数 2024ms、启动 37 个 API（14 次身份读取）；另一设备待办额外 1.5 秒时 3524ms。供 A1–A4 复验使用，不表示已实现性能改善。
 
 ## 观察点
 

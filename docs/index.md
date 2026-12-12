@@ -23,7 +23,7 @@
 - Linux 与 Windows 跨平台从 P0 原生单文件打包试验开始，涵盖单 Central 宿主适配、首启、在线备份、跨机接替和旧聊天页升级验收。[跨平台系统抽象方案](os-platform-abstraction-plan.md)
 - [会话工作台设计](ui-workspace-design.md)、[共享前端重构方案](frontend-unification-plan.md)、[Central 工作台](central-m6-workspace.md)。
 - [主题管理与移动浏览器配色适配方案](theme-browser-compatibility-plan.md)：深浅色、跟随系统、首次渲染、Safari 视口边缘取色、实施记录及真机验收。
-- [持久认证上下文与工作台请求调度重构](session-authentication-refactor.md)：**当前 P0 专项**，一次登录、复用 SSH 长连接、请求范围与身份失效、A0–A5 及性能/安全验收。
+- [持久认证上下文与工作台请求调度重构](session-authentication-refactor.md)记录 AUTH-P0 专项，涵盖一次登录、复用 SSH 长连接、请求范围与身份失效、A0–A5 及性能/安全验收。
 - [AUTH-P0 A0 审计与性能基线](auth-p0-a0-audit.md)：现有调用预算、HTTP/WSS 安全门槛、固定合成夹具、实测数据及 A1 迁移条件。
 - [AUTH-P0 A1 页面级身份协调器](auth-p0-a1-coordinator.md)：身份快照、设备及代次、合并读取、替换阻断和固定夹具对照。
 - [AUTH-P0 A2 读取路径与身份恢复分离](auth-p0-a2-read-path.md)：健康普通读取零额外身份查询，恢复合并、作用域及性能对照。
@@ -35,7 +35,8 @@
 
 ## 开发与验收
 
-- [商用交付评估（暂存归档）](commercial-readiness-review.md)记录 2026-12-12 基线的复现结果、风险和建议验收顺序。
+- [商用交付评估](commercial-readiness-assessment.md)汇总当前风险、故障复现、性能基线与证据限制。[目录选择上线前的评估存档](commercial-readiness-review.md)保留早期数据。
+- [商用优化并行开发计划](commercial-optimization-plan.md)列出文件归属、共同约定和验收顺序。四份任务书可独立开工，分别是 [A 后端写入与操作核对](commercial-plan-a-writes.md)、[B 原生状态与目录读取](commercial-plan-b-runtime.md)、[C 前端工作台与交互](commercial-plan-c-workspace.md)、[D 验证、运维与交付](commercial-plan-d-delivery.md)。
 - [开发约束](../AGENTS.md)、[CI 工作流](../.github/workflows/ci.yml)。
 - [开发计划](development-plan.md)、[扩展计划](extension-development-plan.md)、[中心服务化计划](centralized-server-development-plan.md)。
 - [Central-only 架构精简与重构开发计划](maintenance-refactor-plan.md)：Local/combined 和本机直连退役、SSH 统一接入、单一工作台、v2 API、测试及发布产物治理。

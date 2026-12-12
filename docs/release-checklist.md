@@ -36,6 +36,8 @@ GitHub 于北京时间 15:54 发布 Linux x86_64 归档和 `SHA256SUMS`。从公
 
 ## 复现命令
 
+> 2026-12-12 在 `db33abcca7e3` 上的[商用交付复核](commercial-readiness-assessment.md)发现 WebKit 完整回归的上传断言和 Central 长测工具仍有阻塞。重跑前先看[验证任务书](commercial-plan-d-delivery.md)，限制浏览器测试进程资源。原始探针、短测和报告校验恢复后再开始固定候选长稳。
+
 ```bash
 PYTHONPATH=backend .venv/bin/python -B -m unittest discover -s tests -v
 .venv/bin/ruff check backend tests scripts
