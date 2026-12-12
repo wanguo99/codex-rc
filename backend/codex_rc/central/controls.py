@@ -224,6 +224,9 @@ class ControlView(BaseModel):
     targetId: str
     epoch: str
     thread: ThreadSummary
+    attachmentPending: bool = Field(
+        description="For a separately verified loaded row, wait for discovery or attachment before offering manual retry. Never grants permission to write."
+    )
 
 
 class InteractionItem(BaseModel):
@@ -303,7 +306,12 @@ def install_control_routes(app, connections, require, key):
             entry.manager.validate_read(scope)
             if connections.reader(owner, target_id) is not entry or epoch != entry.manager.epoch:
                 raise StaleScope("运行环境连接已变化。")
-            return {"targetId": target_id, "epoch": epoch, "thread": scope.state.summary()}
+            return {
+                "targetId": target_id,
+                "epoch": epoch,
+                "thread": scope.state.summary(),
+                "attachmentPending": entry.manager.attachment_pending(scope),
+            }
         except StaleScope:
             raise
         except Conflict as exc:

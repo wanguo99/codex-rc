@@ -19,6 +19,7 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 ## 功能特性
 
 - **统一会话工作台**：实时发现已加载会话、浏览历史、手动恢复、新建会话及查看消息时间；独立加载授权设备、优先展示活跃会话和恢复此前打开的会话；历史默认每目标 30 条，滚动继续加载，保留原始 Thread ID。
+- **[返回前台自动重连](docs/user-guide.md#foreground-reconnect)**。切回原标签页后，工作台检查实时连接，按需重连并重新核验当前会话。页面仍在时保留输入草稿，未加载的历史会话仍由你手动恢复。
 - **新建空白会话**可选择常用目录，也可通过当前 SSH 连接的 SFTP [浏览目标设备的实际目录](docs/user-guide.md#workspace-picker)，包括从未使用过的项目目录。
 - **提交结果可核对**。发送、新建会话或批量操作遇到回包丢失时，工作台按原 ID 查询结果。审批内容变更后，旧选择失效。[查看操作与草稿说明](docs/user-guide.md#receipts)
 - **SSH 统一接入**：本机和远端的 Linux、Windows 原生设备均通过授权 SSH 接入。标准 Linux 和 Windows 默认后台缺失时支持通过已认证的 SSH 连接启动。每个在线目标复用一条持久连接，支持使用已验证的保存凭据一键连接、登录后自动重连及会话自动订阅。App Server 重启等短暂断线时，[自动恢复最多尝试五次](docs/user-guide.md#ssh-reconnect)。

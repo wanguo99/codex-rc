@@ -2,10 +2,53 @@
 
 from __future__ import annotations
 
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+
+Sequence = Annotated[int, Field(gt=0, lt=2**53)]
+ScopePart = Annotated[str, Field(min_length=1, max_length=512)]
+
+
+class ClientFrame(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class TranscriptScope(ClientFrame):
+    target: ScopePart
+    epoch: ScopePart
+    threadId: ScopePart
+
+
+class TranscriptSubscribe(ClientFrame):
+    type: Literal["transcript.subscribe"]
+    subscription: Sequence
+    scope: TranscriptScope | None
+    activity: bool = False
+
+
+class WorkbenchPing(ClientFrame):
+    type: Literal["workbench.ping"]
+    sequence: Sequence
+
+
+class WorkbenchPong(BaseModel):
+    type: Literal["workbench.pong"]
+    schemaVersion: Literal[2]
+    sequence: Sequence
+
+
+_CLIENT = TypeAdapter(Annotated[TranscriptSubscribe | WorkbenchPing, Field(discriminator="type")])
+
+
+def client_message(raw: str) -> TranscriptSubscribe | WorkbenchPing:
+    """The same bounded, read-only frames are used for validation and export."""
+    if not isinstance(raw, str) or len(raw) > 2048:
+        raise ValueError("Invalid client frame")
+    return _CLIENT.validate_json(raw)
+
 
 def event_contract(version):
-    from typing import Literal
-    from pydantic import BaseModel, Field, TypeAdapter
     from .schemas import CommandActivity
 
     class TargetVersion(BaseModel):
@@ -69,31 +112,20 @@ def event_contract(version):
         turns: list[LiveTurn] = Field(max_length=2)
         activity: LiveActivity | None = None
 
-    class TranscriptScope(BaseModel):
-        target: str
-        epoch: str
-        threadId: str
-
-    class TranscriptSubscribe(BaseModel):
-        type: Literal["transcript.subscribe"]
-        subscription: int
-        scope: TranscriptScope | None
-        activity: bool = False
-
     if version != "v2":
         raise ValueError("Only Central v2 events are supported.")
-    model = TypeAdapter(TargetChange | LiveTranscript)
+    model = TypeAdapter(TargetChange | LiveTranscript | WorkbenchPong)
     result = model.json_schema()
-    client = TypeAdapter(TranscriptSubscribe).json_schema()
+    client = _CLIENT.json_schema()
     result["$defs"].update(client.pop("$defs", {}))
-    result["$defs"]["TranscriptSubscribe"] = client
     result.update(
         {
             "title": "Codex RC " + version + " server events",
             "$schema": "https://json-schema.org/draft/2020-12/schema",
             "x-path": f"/api/{version}/events",
             "x-authentication": "HTTPS Origin and active session cookie. Rechecked before delivery. Transcript patches additionally require the authenticated device subprotocol and ownership of the selected target and thread.",
-            "x-client-message": {"$ref": "#/$defs/TranscriptSubscribe"},
+            "x-client-message": client,
+            "x-foreground": "A device-bound workbench may check a suspended socket with workbench.ping. The authenticated reply workbench.pong echoes only that sequence, without changing the transcript subscription or invoking a native operation. If no matching reply arrives, reconnect and select the current scope again.",
             "x-transcript": "One selected scope per device-bound connection; subscribe with null to clear. Reconnect resends selection and receives a reset snapshot. Later ordered patches carry only changed items; delta appends to an existing item, text replaces it. Opt in with activity:true for bounded snapshots of recent execution items in the current turn. An absent activity field leaves the projection unchanged; null clears it. No native RPC or commands are accepted. Output deltas do not invalidate the catalog.",
             "x-subprotocol": ["codex-rc-v2", "device.<authenticated-device-id>"],
             "x-reconnect": (

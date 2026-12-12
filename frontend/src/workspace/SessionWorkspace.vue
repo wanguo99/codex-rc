@@ -1179,6 +1179,7 @@ const {
   checkManagement,
   directorySource,
   sessionEntry,
+  sessionSyncing,
   lifecyclePending,
   enterSession,
   checkLifecycle,
@@ -1211,6 +1212,21 @@ const {
   refreshCommandControl: (force) => commands.refresh(force),
   schedule,
 })
+// A new authorized map or a completed scan can arrive while history (or an
+// older read-only control response) is still in flight. Recheck just this
+// selection once per version instead of waiting for the next catalogue poll.
+watch(
+  () => {
+    const row = current.value
+    if (!row || !sessionSyncing.value) return null
+    const version = versions.value?.[row.target]
+    if (version?.epoch !== row.epoch) return null
+    return JSON.stringify([rowKey(row), version.catalogRevision, row.thread.attached])
+  },
+  (key) => {
+    if (key && document.visibilityState === 'visible') void commands.refresh(true)
+  },
+)
 const workspaceModalOpen = computed(
   () =>
     creationOpen.value ||
@@ -2080,6 +2096,10 @@ const event = createWorkspaceEventHandler({
     emit('degraded')
     usage.disconnected()
   },
+  responsive() {
+    // A verified map may already have arrived while the tab was hidden.
+    if (sessionSyncing.value) void commands.refresh(true)
+  },
   schedule(connectionChanged) {
     if (connectionChanged) {
       schedule()
@@ -2543,7 +2563,13 @@ onBeforeUnmount(() => {
           :item-loader="itemLoader"
           @toggle-execution="toggleExecution"
         />
-        <div v-if="sessionEntry || lifecyclePending.length || lifecycleError" class="reader-lifecycle">
+        <div
+          v-if="sessionEntry || sessionSyncing || lifecyclePending.length || lifecycleError"
+          class="reader-lifecycle"
+        >
+          <span v-if="sessionSyncing && !lifecyclePending.length" role="status" class="muted small">
+            正在同步会话状态…
+          </span>
           <button
             v-if="sessionEntry"
             class="outline"
@@ -2877,7 +2903,7 @@ onBeforeUnmount(() => {
           railOpen,
           appearance.width,
           appearance.chatMargin,
-          !!sessionEntry,
+          !!sessionEntry || sessionSyncing,
         ].join(':')
       "
       :status="interactionStatus"

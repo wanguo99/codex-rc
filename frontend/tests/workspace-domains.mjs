@@ -64,6 +64,89 @@ test('chat: streaming Markdown wraps tables and copies individual blocks', async
   })
 })
 
+test('chat: foreground repairs a silently lost workbench without resuming a thread or losing the draft', async () => {
+  const probes = []
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { page, sessionRow, controls, publish, versions, updateAttention } = ctx
+      page.setDefaultTimeout(8500)
+      updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      await page.setViewportSize({ width: 390, height: 844 })
+      await sessionRow('项目 A').click()
+      const editor = page.getByLabel('会话消息输入')
+      await editor.fill('切回前台时保留的草稿')
+      const enabled = page.locator('button.send:enabled')
+      await enabled.waitFor()
+      const first = controls.eventSocket
+      const selection = controls.liveSelection
+      assert.equal(selection.scope.target, 'east')
+      const visible = (value) =>
+        page.evaluate((show) => {
+          Object.defineProperty(document, 'visibilityState', {
+            value: show ? 'visible' : 'hidden',
+            configurable: true,
+          })
+          document.dispatchEvent(new Event('visibilitychange'))
+          if (show) {
+            window.dispatchEvent(new Event('online'))
+            window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+          }
+        }, value)
+      await visible(false)
+      await visible(true)
+      await page.waitForTimeout(2300)
+      assert.equal(probes.length, 1)
+      assert.equal(controls.eventSocket, first)
+      assert.equal(controls.liveSelection, selection)
+
+      await visible(false)
+      ctx.a.attached = false
+      controls.controlStatusOverride = {
+        attached: false,
+        status: 'notLoaded',
+        canSend: false,
+        attachmentPending: true,
+      }
+      versions.east.catalogRevision = 2
+      publish()
+      const syncing = page.getByText('正在同步会话状态…', { exact: true })
+      await syncing.waitFor()
+      assert.equal(await enabled.count(), 0)
+      assert.equal(await page.getByRole('button', { name: '接入会话' }).count(), 0)
+      let release
+      const slowHistory = new Promise((resolve) => (release = resolve))
+      await page.route('**/targets/east/threads?*', async (route) => {
+        await slowHistory
+        await route.fallback()
+      })
+      try {
+        ctx.a.attached = true
+        controls.controlStatusOverride = null
+        controls.liveSelection = null
+        await visible(true)
+        await enabled.waitFor({ timeout: 5500 })
+        await syncing.waitFor({ state: 'detached' })
+        assert.equal(probes.length, 2)
+        assert.notEqual(controls.eventSocket, first)
+        assert.deepEqual(controls.liveSelection.scope, selection.scope)
+        assert.equal(await editor.inputValue(), '切回前台时保留的草稿')
+        for (const writes of [ctx.lifecycleWrites, ctx.commandWrites, ctx.interactionWrites, ctx.scanWrites])
+          assert.equal(writes.length, 0)
+      } finally {
+        release()
+      }
+    },
+    {
+      onProbe(socket, sequence) {
+        probes.push(sequence)
+        // The first probe succeeds. Only its stale response arrives on the next wake.
+        socket.send(JSON.stringify({ type: 'workbench.pong', schemaVersion: 2, sequence: probes[0] }))
+      },
+    },
+  )
+})
+
 test('chat: confirmed messages and late replies synchronize without reloading the catalog', async () => {
   await loggedIn(async ({ page, sessionRow, commandWrites }) => {
     const prompt = '模拟延迟保存的新消息'

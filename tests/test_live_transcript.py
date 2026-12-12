@@ -4,8 +4,8 @@ from codex_rc.central.live_transcript import (
     attached_thread,
     live_patch,
     live_projection,
-    subscription_message,
 )
+from codex_rc.events import TranscriptSubscribe, WorkbenchPing, client_message
 from codex_rc.sessions import SessionManager, ThreadState
 
 
@@ -102,14 +102,24 @@ class LiveTranscriptTests(unittest.TestCase):
 
     def test_subscription_rejects_non_read_only_or_unbounded_payload(self):
         self.assertEqual(
-            subscription_message('{"type":"transcript.subscribe","subscription":1,"scope":null}'),
-            (1, None, False),
+            client_message('{"type":"transcript.subscribe","subscription":1,"scope":null}'),
+            TranscriptSubscribe(type="transcript.subscribe", subscription=1, scope=None),
+        )
+        self.assertEqual(
+            client_message('{"type":"workbench.ping","sequence":1}'),
+            WorkbenchPing(type="workbench.ping", sequence=1),
         )
         for raw in (
+            '{"type":"workbench.ping","sequence":1,"scope":null}',
+            '{"type":"workbench.ping","sequence":true}',
+            '{"type":"workbench.ping","sequence":"1"}',
+            '{"type":"workbench.ping","sequence":0}',
+            '{"type":"workbench.ping","sequence":9007199254740992}',
+            '{"type":"workbench.pong","sequence":1}',
             '{"type":"turn/start","subscription":1,"scope":null}',
             '{"type":"transcript.subscribe","subscription":1,"scope":{}}',
             '{"type":"transcript.subscribe","subscription":1,"scope":null,"activity":"true"}',
             "x" * 2049,
         ):
             with self.assertRaises(ValueError):
-                subscription_message(raw)
+                client_message(raw)

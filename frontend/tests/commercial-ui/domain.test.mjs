@@ -17,6 +17,7 @@ const { useOperationJournal } = await vite.ssrLoadModule('/src/workspace/operati
 const { useReceiptChecks } = await vite.ssrLoadModule('/src/workspace/receiptChecks.ts')
 const { useLifecycle } = await vite.ssrLoadModule('/src/workspace/lifecycleStore.ts')
 const { CentralAdapter } = await vite.ssrLoadModule('/src/adapters/central.ts')
+const { subscribeEvents } = await vite.ssrLoadModule('/src/adapters/events.ts')
 const { ApiError, definitelyNotSent, bindCentralDevice } = await vite.ssrLoadModule('/src/api.ts')
 const { composerText } = await vite.ssrLoadModule('/src/domain/composer.ts')
 const { sameOperationId } = await vite.ssrLoadModule('/src/domain/operation.ts')
@@ -29,6 +30,73 @@ function replaceGlobal(t, name, value) {
     else delete globalThis[name]
   })
 }
+
+test('foreground bypasses a delayed reconnect once and ignores retired sockets after wake and logout', (t) => {
+  const sockets = []
+  const events = []
+  const document = Object.assign(new EventTarget(), { visibilityState: 'hidden' })
+  const window = Object.assign(new EventTarget(), { setTimeout })
+  class Socket {
+    static CONNECTING = 0
+    static OPEN = 1
+    readyState = 0
+    sent = []
+    constructor() {
+      sockets.push(this)
+    }
+    open() {
+      this.readyState = 1
+      this.onopen()
+      this.onmessage({ data: '{"revision":1}' })
+    }
+    close() {
+      this.readyState = 3
+    }
+    send(value) {
+      this.sent.push(JSON.parse(value))
+    }
+  }
+  replaceGlobal(t, 'WebSocket', Socket)
+  replaceGlobal(t, 'location', { protocol: 'https:', host: 'fixture.invalid' })
+  replaceGlobal(t, 'window', window)
+  replaceGlobal(t, 'document', document)
+  const feed = subscribeEvents(
+    '/events',
+    [],
+    (value) => value,
+    (event) => events.push(event.kind),
+  )
+  t.after(() => feed.close())
+  const selected = { target: 'east', threadId: 'same', epoch: 'original' }
+  feed.selectTranscript(selected, true)
+  const first = sockets[0]
+  first.open()
+  first.onclose({ code: 1006 })
+  window.dispatchEvent(new Event('online'))
+  assert.equal(sockets.length, 1)
+  document.visibilityState = 'visible'
+  document.dispatchEvent(new Event('visibilitychange'))
+  window.dispatchEvent(new Event('online'))
+  assert.equal(sockets.length, 2)
+  const second = sockets[1]
+  second.open()
+  assert.deepEqual(second.sent, first.sent)
+  assert.deepEqual(second.sent[0].scope, selected)
+  assert.equal(second.sent[0].activity, true)
+  first.onmessage({ data: '{"revision":2}' })
+  first.onclose({ code: 1006 })
+  assert.deepEqual(events, ['versions', 'disconnected', 'versions'])
+  window.dispatchEvent(new Event('pageshow'))
+  assert.equal(second.sent.length, 1)
+  window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+  assert.equal(second.sent.at(-1).type, 'workbench.ping')
+  feed.close()
+  second.onclose({ code: 1006 })
+  document.dispatchEvent(new Event('visibilitychange'))
+  window.dispatchEvent(new Event('online'))
+  assert.equal(sockets.length, 2)
+  assert.deepEqual(events, ['versions', 'disconnected', 'versions'])
+})
 
 test('only a structured refusal before dispatch can release a write', () => {
   for (const status of [0, 400, 401, 403, 404, 409, 422, 429, 503]) {

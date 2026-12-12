@@ -590,7 +590,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
     )
     if (value.targetId !== ref.target || value.epoch !== ref.epoch || value.thread.id !== ref.threadId)
       throw new Error('会话连接已变化。')
-    return normalizeThread(value.thread)
+    return { thread: normalizeThread(value.thread), attachmentPending: value.attachmentPending }
   }
   private async readThreadOperations(ref: SessionRef, signal: AbortSignal) {
     const records = await get<Schema<'OperationList'>>(
@@ -620,7 +620,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
     return receipt
   }
   async readCommandControl(ref: SessionRef, signal: AbortSignal): Promise<CommandControl> {
-    const [thread, operations, environments] = await Promise.all([
+    const [control, operations, environments] = await Promise.all([
       this.readThreadControl(ref, signal),
       this.readThreadOperations(ref, signal),
       this.listEnvironments(signal),
@@ -629,7 +629,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       (env) => env.target === ref.target && env.manageable && env.connection === 'online',
     )
     return {
-      thread,
+      ...control,
       settingsPermitted: permitted,
       approvalPermitted: permitted,
       permitted,

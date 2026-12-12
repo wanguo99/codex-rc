@@ -256,9 +256,21 @@ export function useSessionManagement(options: Options) {
       if (confirmed) openLifecycleResult(scope, confirmed)
     },
   }))
+  // A passive catalogue can still list a running thread while the workbench
+  // is verifying it again. That read-only result is not an invitation to resume.
+  const sessionSyncing = computed(() => {
+    const row = current.value
+    const snapshot = control.value
+    return (
+      !archived.value &&
+      row?.loaded === true &&
+      snapshot?.thread.attached === false &&
+      (snapshot.attachmentPending || row.thread.attached)
+    )
+  })
   const sessionEntry = computed(() => {
     const row = current.value
-    if (!row || archived.value || !lifecycleCurrent(row)) return null
+    if (!row || archived.value || sessionSyncing.value || !lifecycleCurrent(row)) return null
     if (row.loaded === true && control.value?.thread.attached === false)
       return { row, action: 'attach' as const }
     if (row.loaded === false && lifecycleEligible(row.thread, 'resume', false))
@@ -325,6 +337,7 @@ export function useSessionManagement(options: Options) {
     checkManagement,
     directorySource,
     sessionEntry,
+    sessionSyncing,
     lifecyclePending,
     enterSession,
     checkLifecycle,

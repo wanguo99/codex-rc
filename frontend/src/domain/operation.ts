@@ -54,6 +54,7 @@ export type OperationHistoryItem = CommandRecord & {
 export type OperationHistoryPage = { items: OperationHistoryItem[]; nextCursor: string | null }
 export type CommandControl = {
   thread: import('./session').ThreadSummary
+  attachmentPending: boolean
   permitted: boolean
   approvalPermitted: boolean
   settingsPermitted: boolean

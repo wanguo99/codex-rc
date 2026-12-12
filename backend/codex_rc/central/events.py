@@ -9,13 +9,13 @@ from anyio import move_on_after
 from fastapi import HTTPException, WebSocket, WebSocketDisconnect
 
 from ..domain import Conflict
+from ..events import WorkbenchPing, client_message
 from ..monitor import EventHealth, EVENT_STALL_SECONDS
 from .live_transcript import (
     activity_projection,
     attached_thread,
     live_patch,
     live_projection,
-    subscription_message,
 )
 
 
@@ -206,6 +206,7 @@ def install_catalog_events(app, connections, auth, origins, directory):
                 feed.wake()
             incoming = asyncio.create_task(ws.receive())
             previous = None
+            ping = None
             subscription = None
             previous_live = None
             previous_state = None
@@ -241,6 +242,14 @@ def install_catalog_events(app, connections, auth, origins, directory):
                         except (PermissionError, KeyError):
                             continue
                         current[target] = version
+                # Answer only after revalidating this device on the next loop.
+                # A probe has no target and never resets the selected transcript.
+                if ping is not None:
+                    async with asyncio.timeout(5):
+                        await ws.send_json(
+                            {"type": "workbench.pong", "schemaVersion": 2, "sequence": ping.sequence}
+                        )
+                    ping = None
                 if current != previous:
                     async with asyncio.timeout(5):
                         await ws.send_json(
@@ -251,8 +260,8 @@ def install_catalog_events(app, connections, auth, origins, directory):
                             }
                         )
                     previous = current
-                if subscription is not None and subscription[1] is not None and not incoming.done():
-                    number, scope, show_activity = subscription
+                if subscription is not None and subscription.scope is not None and not incoming.done():
+                    scope = subscription.scope
                     # This is the only transcript scope on this device-bound
                     # stream. Recheck identity and target immediately before
                     # reading cached text, independently of shared metadata.
@@ -265,12 +274,12 @@ def install_catalog_events(app, connections, auth, origins, directory):
                         await ws.close(code=1008)
                         break
                     state = None
-                    target = scope["target"]
-                    if current.get(target, {}).get("epoch") == scope["epoch"]:
+                    target = scope.target
+                    if current.get(target, {}).get("epoch") == scope.epoch:
                         try:
                             entry = connections.reader(latest_identity, target)
-                            if entry.manager.epoch == scope["epoch"]:
-                                state = attached_thread(entry.manager, scope["threadId"])
+                            if entry.manager.epoch == scope.epoch:
+                                state = attached_thread(entry.manager, scope.threadId)
                         except (PermissionError, KeyError, Conflict):
                             pass
                     if state is not previous_state:
@@ -281,7 +290,7 @@ def install_catalog_events(app, connections, auth, origins, directory):
                     projection = live_projection(state)
                     patch = live_patch(previous_live, projection)
                     activity_patch = {}
-                    if show_activity:
+                    if subscription.activity:
                         activity = activity_projection(state)
                         if previous_live is None or activity != previous_activity:
                             activity_patch["activity"] = activity
@@ -292,10 +301,10 @@ def install_catalog_events(app, connections, auth, origins, directory):
                                 {
                                     "type": "transcript.live",
                                     "schemaVersion": 2,
-                                    "subscription": number,
+                                    "subscription": subscription.subscription,
                                     "targetId": target,
-                                    "epoch": scope["epoch"],
-                                    "threadId": scope["threadId"],
+                                    "epoch": scope.epoch,
+                                    "threadId": scope.threadId,
                                     **(patch or {"reset": False, "turns": []}),
                                     **activity_patch,
                                 }
@@ -317,7 +326,7 @@ def install_catalog_events(app, connections, auth, origins, directory):
                     if message.get("type") == "websocket.disconnect" or not protocols:
                         break
                     try:
-                        next_subscription = subscription_message(message.get("text"))
+                        frame = client_message(message.get("text"))
                         auth.limit(current_identity)
                     except HTTPException:
                         await ws.close(code=1013)
@@ -325,8 +334,10 @@ def install_catalog_events(app, connections, auth, origins, directory):
                     except (ValueError, TypeError):
                         await ws.close(code=1008)
                         break
-                    if subscription is None or next_subscription[0] > subscription[0]:
-                        subscription = next_subscription
+                    if isinstance(frame, WorkbenchPing):
+                        ping = frame
+                    elif subscription is None or frame.subscription > subscription.subscription:
+                        subscription = frame
                         previous_state = previous_live = previous_activity = None
                     incoming = asyncio.create_task(ws.receive())
         except PermissionError:

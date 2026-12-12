@@ -892,6 +892,11 @@
       },
       "ControlView": {
         "properties": {
+          "attachmentPending": {
+            "description": "For a separately verified loaded row, wait for discovery or attachment before offering manual retry. Never grants permission to write.",
+            "title": "Attachmentpending",
+            "type": "boolean"
+          },
           "epoch": {
             "title": "Epoch",
             "type": "string"
@@ -907,7 +912,8 @@
         "required": [
           "targetId",
           "epoch",
-          "thread"
+          "thread",
+          "attachmentPending"
         ],
         "title": "ControlView",
         "type": "object"

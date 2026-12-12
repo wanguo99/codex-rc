@@ -94,7 +94,12 @@ async function run(scenario, sample) {
     stream.onClose(() => {
       if (socket === stream) socket = null
     })
-    stream.onMessage((raw) => assert.equal(JSON.parse(raw).type, 'transcript.subscribe'))
+    stream.onMessage((raw) => {
+      const { type, sequence } = JSON.parse(raw)
+      if (type === 'workbench.ping')
+        return stream.send(JSON.stringify({ type: 'workbench.pong', schemaVersion: 2, sequence }))
+      assert.equal(type, 'transcript.subscribe')
+    })
     publish()
   })
   await page.addInitScript(() => {

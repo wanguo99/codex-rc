@@ -4,6 +4,10 @@ import { parseLiveTranscript } from '../liveTranscript'
 import type { WorkspaceEvent } from './ports'
 import { tabApiPath } from '../tabSessions'
 
+const PROBE_TIMEOUT_MS = 2000
+const CONNECT_TIMEOUT_MS = 10000
+const RETRY_MS = 2000
+
 export function parseVersions(value: unknown): EnvironmentVersions | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const result: EnvironmentVersions = Object.create(null)
@@ -33,6 +37,8 @@ export function subscribeEvents(
   let active = true
   let socket: WebSocket | null = null
   let timer: number | undefined
+  let probeTimer: number | undefined
+  let probeSequence = 0
   let selected: SessionRef | null = null
   let activity = false
   let subscription = 0
@@ -56,13 +62,55 @@ export function subscribeEvents(
     subscription++
     sendSelection()
   }
-  function connect() {
+  function cancelProbe() {
+    clearTimeout(probeTimer)
+    probeTimer = undefined
+  }
+  function disconnect(stream: WebSocket, immediate: boolean) {
+    if (!active || socket !== stream) return
+    // Invalidate the old callbacks before close. A suspended socket can deliver
+    // queued messages and a late close after its replacement is already usable.
+    socket = null
+    clearTimeout(timer)
+    cancelProbe()
+    stream.close()
+    listener({ kind: 'disconnected' })
     if (!active) return
+    if (immediate) connect()
+    else timer = window.setTimeout(connect, RETRY_MS)
+  }
+  function foreground() {
+    if (!active || document.visibilityState !== 'visible') return
+    const stream = socket
+    if (!stream) return connect()
+    if (stream.readyState === WebSocket.CONNECTING) return
+    if (stream.readyState !== WebSocket.OPEN) return disconnect(stream, true)
+    if (probeTimer !== undefined) return
+    // OPEN may describe a connection that disappeared while the tab was frozen.
+    // Check the authenticated transport without replaying the transcript or a write.
+    probeTimer = window.setTimeout(() => disconnect(stream, true), PROBE_TIMEOUT_MS)
+    try {
+      stream.send(JSON.stringify({ type: 'workbench.ping', sequence: ++probeSequence }))
+    } catch {
+      disconnect(stream, true)
+    }
+  }
+  function visibilityChanged() {
+    if (document.visibilityState === 'visible') foreground()
+    else cancelProbe()
+  }
+  function pageShown(event: PageTransitionEvent) {
+    if (event.persisted) foreground()
+  }
+  function connect() {
+    if (!active || socket) return
+    clearTimeout(timer)
     const stream = new WebSocket(
       (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + tabApiPath(path),
       protocols,
     )
     socket = stream
+    timer = window.setTimeout(() => disconnect(stream, false), CONNECT_TIMEOUT_MS)
     stream.onopen = () => {
       if (active && socket === stream) sendSelection()
     }
@@ -70,28 +118,44 @@ export function subscribeEvents(
       if (!active || socket !== stream) return
       try {
         const value = JSON.parse(event.data)
+        if (value?.type === 'workbench.pong') {
+          if (probeTimer !== undefined && value.schemaVersion === 2 && value.sequence === probeSequence) {
+            cancelProbe()
+            listener({ kind: 'responsive' })
+          }
+          return
+        }
         const live = parseLiveTranscript(value, subscription, selected)
         if (live) listener({ kind: 'transcript', ...live })
         else {
           const versions = parse(value)
-          if (versions) listener({ kind: 'versions', versions })
+          if (versions) {
+            clearTimeout(timer)
+            listener({ kind: 'versions', versions })
+          }
         }
       } catch {
         /* malformed event is not authoritative */
       }
     }
-    stream.onclose = () => {
-      if (!active || socket !== stream) return
-      listener({ kind: 'disconnected' })
-      timer = window.setTimeout(connect, 2000)
+    stream.onclose = (event) => {
+      disconnect(stream, probeTimer !== undefined && event.code !== 1008 && event.code !== 1013)
     }
   }
   connect()
+  document.addEventListener('visibilitychange', visibilityChanged)
+  window.addEventListener('pageshow', pageShown)
+  window.addEventListener('online', foreground)
   return {
     selectTranscript,
     close() {
+      if (!active) return
       active = false
+      document.removeEventListener('visibilitychange', visibilityChanged)
+      window.removeEventListener('pageshow', pageShown)
+      window.removeEventListener('online', foreground)
       clearTimeout(timer)
+      cancelProbe()
       socket?.close()
       socket = null
     },

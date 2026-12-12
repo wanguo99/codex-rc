@@ -83,6 +83,7 @@ export type InteractionSnapshot = {
 export type WorkspaceEvent =
   | { kind: 'versions'; versions: EnvironmentVersions }
   | { kind: 'disconnected' }
+  | { kind: 'responsive' }
   | ({ kind: 'transcript' } & LiveTranscript)
 export type WorkspaceEvents = {
   close(): void

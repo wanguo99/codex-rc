@@ -234,6 +234,19 @@ class SessionManager:
         ):
             raise Conflict("会话状态已变化。")
 
+    def attachment_pending(self, scope: ReadScope) -> bool:
+        """A display hint for a separately confirmed loaded row, never write authority."""
+        if scope.state.attached:
+            return False
+        if scope.live:
+            # A scan verifies its roots first and attaches them serially.
+            return scope.state.buffer is not None or (self.scan_lock.locked() and not scope.state.attach_note)
+        # A read-only lookup can race the next scan. Once the retry budget
+        # is exhausted the user must still be able to request manual recovery.
+        return not self.scan_health.degraded and (
+            self.scan_health.stale or self.scan_lock.locked() or scope.state.id in self.verified
+        )
+
     @staticmethod
     def empty_live_thread(state: ThreadState) -> bool:
         return (

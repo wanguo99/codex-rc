@@ -205,6 +205,12 @@ export async function withWorkspaceFixture(run, options = {}) {
       socket.onClose(() => liveSockets.delete(socket))
       socket.onMessage((raw) => {
         const value = JSON.parse(raw)
+        if (value.type === 'workbench.ping') {
+          assert.deepEqual(Object.keys(value).sort(), ['sequence', 'type'])
+          const { sequence } = value
+          if (options.onProbe) return options.onProbe(socket, sequence)
+          return socket.send(JSON.stringify({ type: 'workbench.pong', schemaVersion: 2, sequence }))
+        }
         assert.equal(value.type, 'transcript.subscribe')
         liveSelection = value
       })
@@ -991,13 +997,15 @@ export async function withWorkspaceFixture(run, options = {}) {
       } else if (path.endsWith('/control')) {
         const target = path.split('/')[4]
         const id = path.split('/')[6]
+        const { attachmentPending = false, ...overrides } = controlStatusOverride ?? {}
         const thread = [older, ...(target === 'east' ? [a, a2] : [b]), ...generatedRows(target)].find(
           (thread) => thread.id === id,
         )
         json = {
           targetId: target,
           epoch: versions[target].epoch,
-          thread: thread && controlStatusOverride ? { ...thread, ...controlStatusOverride } : thread,
+          attachmentPending,
+          thread: thread && { ...thread, ...overrides },
         }
       } else if (path.endsWith('/operation-history')) {
         const target = path.split('/')[4]

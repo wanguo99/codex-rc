@@ -77,6 +77,10 @@ class Workspace:
         }
         self.incoming.put_nowait({"type": "websocket.receive", "text": json.dumps(payload)})
 
+    def ping(self, sequence):
+        payload = {"type": "workbench.ping", "sequence": sequence}
+        self.incoming.put_nowait({"type": "websocket.receive", "text": json.dumps(payload)})
+
 
 class RuntimeEvents(CatalogFixture):
     async def asyncSetUp(self):
@@ -334,6 +338,90 @@ class RuntimeEvents(CatalogFixture):
             self.assertTrue(self.alpha.online)
         await passive.close()
         self.assertFalse(self.alpha.manager.watchers or self.beta.manager.watchers)
+
+    async def test_foreground_probe_keeps_selection_and_respects_device_revocation(self):
+        peer = self.peer()
+        identity = self.app.state.auth.identity(peer.cookies[COOKIE])
+        stream = await self.subscribe(peer)
+        await self.attached()
+        stream.subscribe(self.alpha, 7)
+        self.assertTrue((await stream.event("transcript.live"))["reset"])
+        before = list(self.wire.calls)
+        for n in (10, 11):
+            stream.ping(n)
+            self.assertEqual(
+                await stream.event("workbench.pong"),
+                {"type": "workbench.pong", "sequence": n, "schemaVersion": 2},
+            )
+        self.assertEqual(self.wire.calls, before)
+        await self.wire.q.put(
+            json.dumps(
+                {
+                    "method": "item/agentMessage/delta",
+                    "params": {"threadId": T, "turnId": "t", "itemId": "i", "delta": "after-probe"},
+                }
+            )
+        )
+        patch_frame = await stream.event("transcript.live")
+        self.assertEqual(patch_frame["subscription"], 7)
+        self.assertFalse(patch_frame["reset"])
+        self.assertIn("after-probe", json.dumps(patch_frame))
+        self.app.state.repository.revoke(identity.user_id, identity.device_id)
+        stream.ping(12)
+        await asyncio.wait_for(stream.task, 3)
+        frames = []
+        while not stream.outgoing.empty():
+            frames.append(stream.outgoing.get_nowait())
+        self.assertEqual(frames[-1]["code"], 1008)
+        self.assertFalse(any("workbench.pong" in m.get("text", "") for m in frames))
+
+    async def test_returning_workbench_revalidates_only_still_loaded_threads(self):
+        first = await self.subscribe(self.a)
+        await self.attached()
+        await first.close()
+        await until(lambda: self.alpha.scan_task is None and self.beta.scan_task is None)
+        # Simulate both freshness windows elapsing without touching the SSH transport.
+        with patch("codex_rc.sessions.STALE_HINT_SECONDS", 0):
+            for entry in (self.alpha, self.beta):
+                entry.manager._scan_expiry.cancel()
+                entry.manager._expire_snapshot()
+        await until(lambda: not self.alpha.manager.states and not self.beta.manager.states)
+        self.wires["beta"].unloaded.add(T)
+        control = self.root + f"/threads/{T}/control"
+        detached = (await self.a.get(control)).json()
+        self.assertTrue(detached["attachmentPending"])
+        self.assertFalse(detached["thread"]["attached"])
+        self.assertEqual(detached["thread"]["status"], "notLoaded")
+        self.assertIsNone(self.alpha.scan_task)
+        manager = self.alpha.manager
+        manager.scan_health.degraded = True
+        self.assertFalse((await self.a.get(control)).json()["attachmentPending"])
+        manager.scan_health.degraded = False
+        release = asyncio.Event()
+        request = self.alpha.rpc.request
+
+        async def slow_attach(method, *args, **kwargs):
+            if method == "thread/resume":
+                await release.wait()
+            return await request(method, *args, **kwargs)
+
+        with patch.object(self.alpha.rpc, "request", slow_attach):
+            second = await self.subscribe(self.a)
+            await until(lambda: T in manager.verified and manager.states[T].buffer is not None)
+            joining = (await self.a.get(control)).json()
+            self.assertTrue(joining["attachmentPending"])
+            self.assertEqual(joining["thread"]["status"], "idle")
+            self.assertFalse(joining["thread"]["attached"])
+            release.set()
+            await until(lambda: manager.states[T].attached)
+        await until(lambda: not self.beta.manager.scan_health.stale)
+        self.assertFalse(self.beta.manager.states)
+        self.assertEqual(sum(name == "thread/resume" for name, _ in self.wires["beta"].calls), 1)
+        self.assertEqual(sum(name == "thread/resume" for name, _ in self.wire.calls), 2)
+        ready = (await self.a.get(control)).json()
+        self.assertTrue(ready["thread"]["attached"])
+        self.assertFalse(ready["attachmentPending"])
+        await second.close()
 
     async def test_fatal_exit_is_supervised_with_bounded_backoff_then_manual_scan(self):
         m = self.alpha.manager

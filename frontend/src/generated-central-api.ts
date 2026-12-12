@@ -1828,6 +1828,11 @@ export interface components {
     }
     /** ControlView */
     ControlView: {
+      /**
+       * Attachmentpending
+       * @description For a separately verified loaded row, wait for discovery or attachment before offering manual retry. Never grants permission to write.
+       */
+      attachmentPending: boolean
       /** Epoch */
       epoch: string
       /** Targetid */

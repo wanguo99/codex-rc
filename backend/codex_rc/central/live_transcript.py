@@ -12,32 +12,6 @@ from ..domain import (
 )
 
 
-def subscription_message(raw):
-    """Only a single, read-only, explicitly selected scope is accepted."""
-    import json
-
-    if not isinstance(raw, str) or len(raw) > 2048:
-        raise ValueError("Invalid subscription")
-    value = json.loads(raw)
-    required = {"type", "subscription", "scope"}
-    if not isinstance(value, dict) or set(value) - {"activity"} != required:
-        raise ValueError("Invalid subscription")
-    revision = value["subscription"]
-    if value["type"] != "transcript.subscribe" or type(revision) is not int or not 0 < revision < 2**53:
-        raise ValueError("Invalid subscription")
-    scope = value["scope"]
-    if scope is not None and (
-        not isinstance(scope, dict)
-        or set(scope) != {"target", "epoch", "threadId"}
-        or any(not isinstance(v, str) or not 0 < len(v) <= 512 for v in scope.values())
-    ):
-        raise ValueError("Invalid subscription")
-    activity = value.get("activity", False)
-    if type(activity) is not bool:
-        raise ValueError("Invalid subscription")
-    return revision, scope, activity
-
-
 def attached_thread(manager, thread_id):
     state = manager.require(thread_id)
     if not state.attached or not manager.eligible(state.metadata) or state.metadata.get("ephemeral"):

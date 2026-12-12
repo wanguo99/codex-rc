@@ -495,16 +495,23 @@
       "type": "object"
     },
     "TranscriptScope": {
+      "additionalProperties": false,
       "properties": {
         "epoch": {
+          "maxLength": 512,
+          "minLength": 1,
           "title": "Epoch",
           "type": "string"
         },
         "target": {
+          "maxLength": 512,
+          "minLength": 1,
           "title": "Target",
           "type": "string"
         },
         "threadId": {
+          "maxLength": 512,
+          "minLength": 1,
           "title": "Threadid",
           "type": "string"
         }
@@ -518,6 +525,7 @@
       "type": "object"
     },
     "TranscriptSubscribe": {
+      "additionalProperties": false,
       "properties": {
         "activity": {
           "default": false,
@@ -535,6 +543,8 @@
           ]
         },
         "subscription": {
+          "exclusiveMaximum": 9007199254740992,
+          "exclusiveMinimum": 0,
           "title": "Subscription",
           "type": "integer"
         },
@@ -551,6 +561,55 @@
       ],
       "title": "TranscriptSubscribe",
       "type": "object"
+    },
+    "WorkbenchPing": {
+      "additionalProperties": false,
+      "properties": {
+        "sequence": {
+          "exclusiveMaximum": 9007199254740992,
+          "exclusiveMinimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "type": {
+          "const": "workbench.ping",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "sequence"
+      ],
+      "title": "WorkbenchPing",
+      "type": "object"
+    },
+    "WorkbenchPong": {
+      "properties": {
+        "schemaVersion": {
+          "const": 2,
+          "title": "Schemaversion",
+          "type": "integer"
+        },
+        "sequence": {
+          "exclusiveMaximum": 9007199254740992,
+          "exclusiveMinimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "type": {
+          "const": "workbench.pong",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "schemaVersion",
+        "sequence"
+      ],
+      "title": "WorkbenchPong",
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -560,17 +619,35 @@
     },
     {
       "$ref": "#/$defs/LiveTranscript"
+    },
+    {
+      "$ref": "#/$defs/WorkbenchPong"
     }
   ],
   "title": "Codex RC v2 server events",
   "x-authentication": "HTTPS Origin and active session cookie. Rechecked before delivery. Transcript patches additionally require the authenticated device subprotocol and ownership of the selected target and thread.",
   "x-client-message": {
-    "$ref": "#/$defs/TranscriptSubscribe"
+    "discriminator": {
+      "mapping": {
+        "transcript.subscribe": "#/$defs/TranscriptSubscribe",
+        "workbench.ping": "#/$defs/WorkbenchPing"
+      },
+      "propertyName": "type"
+    },
+    "oneOf": [
+      {
+        "$ref": "#/$defs/TranscriptSubscribe"
+      },
+      {
+        "$ref": "#/$defs/WorkbenchPing"
+      }
+    ]
   },
   "x-close": {
     "1008": "Authentication or origin rejected",
     "1013": "Capacity or request rate limit reached"
   },
+  "x-foreground": "A device-bound workbench may check a suspended socket with workbench.ping. The authenticated reply workbench.pong echoes only that sequence, without changing the transcript subscription or invoking a native operation. If no matching reply arrives, reconnect and select the current scope again.",
   "x-path": "/api/v2/events",
   "x-reconnect": "On every connection receive the complete map of accessible online targets. Replace the previous map, drop missing targets, and reload an authorized target snapshot on epoch change. A device-bound v2 workbench also attempts bounded restoration of previously verified owner SSH targets with saved credentials and subscribes to verified loaded threads, never unloaded history. Explicit disconnect or verification failure during the current login suppresses restoration. Clients without a subprotocol receive the original unversioned envelope and do not trigger workspace restoration.",
   "x-subprotocol": [
