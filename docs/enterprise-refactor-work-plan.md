@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **审批详情布局（2026-12-12）**。7002 已更新到本地 `6f4406e9393a`。浮窗和会话内的审批详情可单独滚动，按钮留在详情下方。已有页面刷新一次获取新版。[交互与验证](frontend-unification-progress.md#approval-details-validation) · [部署记录](usr-local-deployment-handoff.md#approval-details-deployment)
+
 - **本地发布与会话排序（2026-12-12）**。7002 已运行本地 `c1dd3251f75d`，包含 `b00595bf00e3` 的未加载会话时间排序修复。后续通过本地测试并提交到服务账号指定的 `main` 后，直接执行 `/usr/local/sbin/codex-rc-release`。日常发布不拉取或推送 GitHub。旧的远端发布说明只反映当时操作。[本地流程](shared-release.md) · [排序验收](frontend-unification-progress.md#session-time-validation) · [上线证据](usr-local-deployment-handoff.md#local-build-deployment)
 
 - **连接详情弹窗（2026-12-12）**。7002 已运行 `cf129c99c5d7`。点击连接卡片上的「详情」或在缺少保存凭据时点击「连接」会打开独立弹窗。现有标签页刷新一次即可更新。[交互回归](frontend-unification-progress.md#connection-detail-modal) · [部署记录](usr-local-deployment-handoff.md#connection-detail-deployment)。[暂停待办](commercial-optimization-plan.md#paused)不变。
