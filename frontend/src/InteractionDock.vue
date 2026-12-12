@@ -19,6 +19,7 @@ import type { CommandRecord, OperationState } from './domain/operation'
 import { createFrameScheduler, observeViewport, viewportBounds } from './viewport'
 import {
   INTERACTION_REFRESH_MS,
+  interactionIssue,
   questionSummary,
   reuseInteractionSnapshot,
   sameRequestKeys,
@@ -251,8 +252,26 @@ watch(
     }
   },
 )
+watch(
+  () =>
+    [...groups.values()].flatMap((group) =>
+      [...group.drafts].flatMap(([key, draft]) =>
+        draft.receiptNotice ? [{ group, key, notice: draft.receiptNotice }] : [],
+      ),
+    ),
+  (updates) => {
+    for (const { group, key, notice } of updates) {
+      group.windowErrors.set(key, notice)
+      hidden.delete(interactionKey(group.source.scope, key))
+      group.refresh = group.urgent = group.mustVerify = true
+      delete group.drafts.get(key)?.receiptNotice
+    }
+    if (updates.length) pump()
+  },
+)
 function canUseRequest(group: Group, request: Pending, status = group.lastStatus) {
   return (
+    !interactionIssue(request) &&
     !submitting.value &&
     !props.busy &&
     !group.mustVerify &&
@@ -317,7 +336,14 @@ async function submitAnswer(group: Group, request: Pending, value: Answer) {
   const groupKey = keyOf(scope)
   const { key } = request
   const id = interactionKey(scope, key)
-  const current = () => !stopped && groups.get(groupKey) === group && props.status(scope) === 'ready'
+  const current = () =>
+    !stopped &&
+    groups.get(groupKey) === group &&
+    props.status(scope) === 'ready' &&
+    group.source.keys.includes(key) &&
+    group.snapshot?.pending.some(
+      (item) => item.key === key && item.contextVersion === request.contextVersion,
+    ) === true
   // Hide the card immediately while keeping the verified scope and draft alive.
   // Only a successful receipt or upstream resolution keeps it dismissed.
   restoreFocus(id)
@@ -441,8 +467,20 @@ async function load(key: string, group: Group) {
       remove(group, true)
     } else {
       for (const item of snapshot.pending) {
-        if (!group.drafts.has(item.key))
-          group.drafts.set(item.key, { values: Object.create(null), candidates: Object.create(null) })
+        const previous = group.snapshot?.pending.find((request) => request.key === item.key)
+        const changed = !!previous && previous.contextVersion !== item.contextVersion
+        if (changed) {
+          deferredAnswers.delete(interactionKey(scope, item.key))
+          group.windowErrors.set(item.key, '请求内容已更新，请重新核对并选择。')
+        }
+        const draft = snapshot.drafts?.get(item.key)
+        if (draft) group.drafts.set(item.key, draft)
+        else if (changed || !group.drafts.has(item.key))
+          group.drafts.set(item.key, {
+            values: Object.create(null),
+            candidates: Object.create(null),
+            changed,
+          })
       }
       updateSnapshot(group, snapshot)
       group.mustVerify = false
@@ -797,6 +835,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
       :quick-request="entry.request"
       :quick-answer-disabled="!entry.request || !canUseRequest(entry.group, entry.request)"
       :status-text="
+        (entry.request && interactionIssue(entry.request)) ||
         (entry.request && entry.group.windowErrors.get(entry.request.key)) ||
         entry.group.error ||
         (entry.request?.submitted || entry.response
@@ -826,6 +865,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
             {{ entry.group.windowErrors.get(entry.request.key) }}
           </p>
           <PendingCard
+            :key="entry.request.contextVersion ?? ''"
             :request="entry.response ? { ...entry.request, submitted: true } : entry.request"
             :draft="entry.group.drafts.get(entry.request.key)"
             :open-details="openDetails"

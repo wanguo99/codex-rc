@@ -1,4 +1,5 @@
 import { request, opaqueId, uploadFile } from '../api'
+import { validContextVersion } from '../interactionWindows'
 import type { ResumeEndpoint } from '../terminalResume'
 import {
   normalizeThread,
@@ -22,6 +23,7 @@ import type { EnvironmentScope, SessionRef, IdentityContext } from '../domain/sc
 import type { Organization, PreferenceSnapshot } from '../domain/preferences'
 import {
   operationSettled,
+  sameOperationId,
   parseOperationState,
   type CommandControl,
   type CommandRecord,
@@ -32,8 +34,7 @@ import type { HistoryPage, Answer } from '../domain/session'
 import {
   lifecycleSubject,
   type DirectoryTreeQuery,
-  type BatchLifecycleAction,
-  type LifecycleBatchItem,
+  type LifecycleBatch,
   type LifecycleBatchResult,
   type LifecycleCommand,
   type LifecycleRecord,
@@ -47,7 +48,8 @@ const targetPath = (target: string) => '/targets/' + encodeURIComponent(target)
 type OperationView = Schema<'OperationView'>
 const operationPath = (target: string, id: string) =>
   targetPath(target) + '/operations/' + encodeURIComponent(id)
-const sameOperationId = (a: string, b: string) => a.replaceAll('-', '') === b.replaceAll('-', '')
+const readOperation = (target: string, id: string, signal: AbortSignal) =>
+  request<OperationView>('/api/v2' + operationPath(target, id), undefined, 'GET', signal, false)
 
 function operationRecord(
   value: OperationView,
@@ -57,16 +59,23 @@ function operationRecord(
 ): CommandRecord {
   if (
     value.targetId !== subject.target ||
+    typeof value.operationId !== 'string' ||
+    !value.operationId ||
+    parseOperationState(value.state) !== value.state ||
+    typeof value.action !== 'string' ||
+    typeof value.reviewed !== 'boolean' ||
     !sameOperationId(value.operationId, id) ||
     (action !== undefined && value.action !== action) ||
     (subject.threadId === null
       ? !(value.state === 'unknown' && value.threadId === null) &&
         (value.action !== 'create' ||
-          (value.state === 'confirmed' ? !value.threadId : value.threadId !== null))
+          (value.state === 'confirmed'
+            ? typeof value.threadId !== 'string' || !value.threadId.trim()
+            : value.threadId !== null))
       : value.threadId !== subject.threadId)
   )
     throw new Error('操作记录范围不匹配。')
-  return { id, state: parseOperationState(value.state), reviewed: value.reviewed }
+  return { id, action: value.action, state: parseOperationState(value.state), reviewed: value.reviewed }
 }
 
 function lifecycleRecord(value: OperationView, id: string, subject: LifecycleSubject): LifecycleRecord {
@@ -90,6 +99,7 @@ async function submitOperation(
     path,
     { ...fields, operationId: id, connectionEpoch: scope.epoch },
     method,
+    AbortSignal.timeout(60_000),
   )
   return { id, value }
 }
@@ -338,11 +348,13 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       signal,
     )
     return result.items
-      .filter((item) => item.threadId === subject.threadId)
+      .filter((item) =>
+        subject.threadId === null ? item.action === 'create' : item.threadId === subject.threadId,
+      )
       .map((item) => lifecycleRecord(item, item.operationId, subject))
   }
   async readLifecycleOperation(subject: LifecycleSubject, id: string, signal: AbortSignal) {
-    const value = await get<OperationView>(operationPath(subject.target, id), signal)
+    const value = await readOperation(subject.target, id, signal)
     return lifecycleRecord(value, id, subject)
   }
   async readOperationHistory(target: string, query: OperationHistoryQuery, signal: AbortSignal) {
@@ -350,7 +362,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
     const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => !!value))
     const page = operationId
       ? {
-          items: [await get<OperationView>(operationPath(target, operationId), signal)],
+          items: [await readOperation(target, operationId, signal)],
           nextCursor: null,
         }
       : await get<Schema<'OperationHistory'>>(targetPath(target) + '/operation-history?' + params, signal)
@@ -398,16 +410,38 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
     if (value.action !== kind) throw new Error('操作类型不匹配。')
     return lifecycleRecord(value, id, subject)
   }
-  async submitLifecycleBatch(
-    scope: EnvironmentScope,
-    action: BatchLifecycleAction,
-    items: LifecycleBatchItem[],
-  ): Promise<LifecycleBatchResult[]> {
-    const body: Schema<'BatchBody'> = { connectionEpoch: scope.epoch, action, items, confirmed: true }
-    const result = await request<Schema<'BatchResult'>>('/api/v2' + targetPath(scope.target) + '/batch', body)
+  async submitLifecycleBatch(batch: LifecycleBatch, archived: boolean) {
+    const { target, epoch, batchId, action, items } = batch
+    const body = {
+      connectionEpoch: epoch,
+      batchId,
+      action,
+      items: items.map((item) => ({ ...item, archived })),
+      confirmed: true as const,
+    }
+    const result = await request<Schema<'BatchResult'>>(
+      '/api/v2' + targetPath(target) + '/batch',
+      body satisfies Schema<'BatchBody'>,
+      'POST',
+      AbortSignal.timeout(100_000),
+    )
+    return this.batchResults(batch, result)
+  }
+  async readLifecycleBatch(batch: LifecycleBatch, signal: AbortSignal) {
+    const path = '/api/v2' + targetPath(batch.target) + '/batches/' + encodeURIComponent(batch.batchId)
+    const result = await request<Schema<'BatchResult'>>(path, undefined, 'GET', signal, false)
+    return this.batchResults(batch, result)
+  }
+  private batchResults(batch: LifecycleBatch, result: Schema<'BatchResult'>): LifecycleBatchResult[] {
+    const { items, batchId } = batch
     if (
-      result.targetId !== scope.target ||
-      result.epoch !== scope.epoch ||
+      result.targetId !== batch.target ||
+      result.epoch !== batch.epoch ||
+      !('batchId' in result) ||
+      typeof result.batchId !== 'string' ||
+      !sameOperationId(result.batchId, batchId) ||
+      !('action' in result) ||
+      result.action !== batch.action ||
       result.items.length !== items.length ||
       result.items.some(
         (item, index) =>
@@ -416,12 +450,20 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       )
     )
       throw new Error('批量操作结果范围不匹配，请核对原操作。')
-    return result.items.map((item, index) => ({
-      threadId: item.threadId,
-      id: items[index].operationId,
-      state: item.state === 'skipped' ? item.state : parseOperationState(item.state),
-      message: item.state === 'rejected' ? deleteBlockMessage(item.deleteBlock) : undefined,
-    }))
+    return result.items.map((item, index) => {
+      if (!('reviewed' in item) || typeof item.reviewed !== 'boolean') throw new Error('批量回执不完整。')
+      const state: string = item.state
+      if (state !== 'pending' && state !== 'skipped' && parseOperationState(state) !== state)
+        throw new Error('批量回执状态无法核验。')
+      return {
+        threadId: item.threadId,
+        batchId,
+        id: items[index].operationId,
+        reviewed: item.reviewed,
+        state: state === 'skipped' || state === 'pending' ? state : parseOperationState(state),
+        message: item.state === 'rejected' ? deleteBlockMessage(item.deleteBlock) : undefined,
+      }
+    })
   }
   async readMessageTime(ref: SessionRef, archived: boolean, signal: AbortSignal): Promise<number | null> {
     const path = targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
@@ -522,9 +564,10 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
   async submitInteraction(
     ref: SessionRef,
     key: string,
-    answer: Answer,
+    answer: Answer & { contextVersion: string },
     onId: (id: string) => void,
   ): Promise<CommandRecord> {
+    if (!validContextVersion(answer.contextVersion)) throw new Error('请求版本无效，请刷新后核对。')
     const { id, value } = await submitOperation(
       '/api/v2' +
         targetPath(ref.target) +
@@ -556,11 +599,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
     )
     return records.items
       .filter((item) => item.targetId === ref.target && item.threadId === ref.threadId)
-      .map((item) => ({
-        id: item.operationId,
-        state: parseOperationState(item.state),
-        reviewed: item.reviewed,
-      }))
+      .map((item) => operationRecord(item, item.operationId, ref))
   }
   async uploadProjectFile(
     ref: SessionRef,
@@ -608,7 +647,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
     return reviewed
   }
   async readCommand(ref: SessionRef, id: string, signal: AbortSignal): Promise<CommandRecord> {
-    const result = await get<OperationView>(operationPath(ref.target, id), signal)
+    const result = await readOperation(ref.target, id, signal)
     return operationRecord(result, id, ref)
   }
   async submitCommand(

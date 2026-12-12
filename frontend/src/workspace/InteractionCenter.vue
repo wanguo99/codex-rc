@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import {
   INTERACTION_REFRESH_MS,
+  interactionIssue,
   reuseInteractionSnapshot,
   sameRequestKeys,
   type RequestWindowSnapshot,
@@ -62,6 +63,7 @@ const canAnswer = computed(
 function allowed(item: Pending) {
   return (
     canAnswer.value &&
+    !interactionIssue(item) &&
     !props.responseState(props.scope, item.key) &&
     (item.method !== 'agentMessage/asyncQuestion' || !!view.value?.messagePermitted)
   )
@@ -88,13 +90,21 @@ async function load(urgent = false) {
   try {
     const next = await props.read(props.scope, signal, valid)
     if (!valid()) return
+    const changed =
+      next.complete &&
+      next.pending.some((item) =>
+        view.value?.pending.some(
+          (previous) => previous.key === item.key && previous.contextVersion !== item.contextVersion,
+        ),
+      )
     view.value = reuseInteractionSnapshot(
       view.value,
       next.complete ? next : { ...next, pending: view.value?.pending ?? next.pending },
     )
     verifiedKeys.value = startedKeys
     blocked.value = next.blocked
-    error.value = ''
+    if (changed) error.value = '请求内容已更新，请重新核对并选择。'
+    else if (!urgent) error.value = ''
     if (props.complete && next.complete && !next.needsAttention && !next.pending.length) emit('close')
   } catch (e) {
     if (active && request === ctl && !ctl.signal.aborted) {
@@ -161,6 +171,16 @@ watch(
   () => props.revision,
   () => void load(),
 )
+watch(
+  () => [...(view.value?.drafts?.values() ?? [])].find((draft) => draft.receiptNotice),
+  (draft) => {
+    if (!draft?.receiptNotice) return
+    error.value = draft.receiptNotice
+    delete draft.receiptNotice
+    verifiedKeys.value = null
+    void load(true)
+  },
+)
 onMounted(() => void load(true))
 onBeforeUnmount(() => {
   active = false
@@ -185,7 +205,8 @@ onBeforeUnmount(() => {
     <template v-if="view">
       <PendingCard
         v-for="(item, index) in pending"
-        :key="item.key"
+        :key="JSON.stringify([item.key, item.contextVersion])"
+        :draft="view.drafts?.get(item.key)"
         :request="item"
         :index="index"
         :total="pending.length"

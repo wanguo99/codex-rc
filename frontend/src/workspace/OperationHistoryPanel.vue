@@ -2,6 +2,7 @@
 import { backdropDismiss } from '../backdropDismiss'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useDialogFocus } from '../dialogFocus'
+import { operationKey, previousWins } from '../domain/operation'
 import type {
   CommandRecord,
   OperationHistoryItem,
@@ -67,14 +68,20 @@ const actions: Record<string, string> = {
 }
 const allowed = computed(() => props.targets.some((item) => item.target === target.value))
 const key = (item: OperationHistoryItem) =>
-  JSON.stringify([item.target, item.threadId, props.showTarget ? item.id.replaceAll('-', '') : item.id])
+  JSON.stringify([item.target, item.action === 'create' ? null : item.threadId, operationKey(item.id)])
 const history = computed(() => {
   if (!allowed.value) return []
   const knownItems = new Map(props.known(target.value, threadId.value).map((item) => [key(item), item]))
   const items = props.showTarget ? new Map<string, OperationHistoryItem>() : new Map(knownItems)
   for (const item of rows.value) {
     const known = knownItems.get(key(item))
-    items.set(key(item), { ...known, ...item, id: known?.id ?? item.id })
+    const preserve = known && item.action === known.action && previousWins(known, item)
+    items.set(
+      key(item),
+      preserve
+        ? { ...item, ...known, threadId: known.resourceId ?? item.threadId }
+        : { ...known, ...item, id: known?.id ?? item.id },
+    )
   }
   return [...items.values()].filter((item) => lookupId.value || !state.value || state.value === item.state)
 })

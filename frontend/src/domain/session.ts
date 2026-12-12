@@ -73,6 +73,7 @@ export interface Question {
 }
 export interface Pending {
   key: string
+  contextVersion?: string | null
   method: string
   title: string
   reason: string

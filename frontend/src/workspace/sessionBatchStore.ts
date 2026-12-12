@@ -1,6 +1,11 @@
 import { computed, ref, watch, type Ref, type WatchSource } from 'vue'
 import type { Section, ViewMode } from '../domain/catalog'
-import { lifecycleEligible, type LifecycleAction, type LifecycleBatchResult } from '../domain/lifecycle'
+import {
+  batchItemSettled,
+  lifecycleEligible,
+  type LifecycleAction,
+  type LifecycleBatchResult,
+} from '../domain/lifecycle'
 import type { Organization } from '../domain/preferences'
 import { scopeKey, type EnvironmentScope, type SessionRef } from '../domain/scope'
 import type { SessionFilterSelection } from '../sessionFilters'
@@ -15,6 +20,7 @@ export const batchResultLabels = {
   rejected: '已拒绝',
   unknown: '结果未知',
   skipped: '已跳过',
+  pending: '尚未开始',
   submitting: '提交中',
   awaiting_confirmation: '等待确认',
 } as const
@@ -28,7 +34,10 @@ type Options = {
   query: Readonly<Ref<string>>
   filterSelection: Readonly<Ref<SessionFilterSelection>>
   isCollapsed: (group: Section<Row>) => boolean
-  lifecycle: Pick<ReturnType<typeof useLifecycle>, 'busy' | 'pendingFor' | 'submitBatch'>
+  lifecycle: Pick<
+    ReturnType<typeof useLifecycle>,
+    'busy' | 'pendingFor' | 'submitBatch' | 'checkBatch' | 'batches'
+  >
   prefs: Pick<ReturnType<typeof useScopedPreferences>, 'editable' | 'busy'>
   canDelete: () => boolean
   canManage: () => boolean
@@ -70,6 +79,36 @@ export function useSessionBatch(options: Options) {
     scope: EnvironmentScope
     items: (LifecycleBatchResult & { title: string })[]
   } | null>(null)
+  const batchPanels = computed(() => {
+    if (!batchMode.value || !isLifecycleBatch(batchAction.value)) return []
+    return [...lifecycle.batches.value.values()].reverse().flatMap(({ batch, results, checking, error }) => {
+      if (batch.action !== batchAction.value || !lifecycleScopeAvailable(batch)) return []
+      const titles = new Map(
+        refs.value
+          .filter((row) => scopeKey(row) === scopeKey(batch))
+          .map((row) => [row.threadId, row.thread.title]),
+      )
+      for (const item of batchOutcome.value?.items ?? [])
+        if (item.batchId === batch.batchId) titles.set(item.threadId, item.title)
+      const count = (state: LifecycleBatchResult['state']) =>
+        results.filter((item) => item.state === state).length
+      const waiting = results.filter((item) => !batchItemSettled(item)).length
+      const reviewed = results.filter((item) => item.state === 'unknown' && item.reviewed).length
+      return [
+        {
+          batchId: batch.batchId,
+          checking,
+          error,
+          waiting,
+          reviewed,
+          confirmed: count('confirmed'),
+          rejected: count('rejected'),
+          skipped: count('skipped'),
+          items: results.map((item) => ({ ...item, title: titles.get(item.threadId) ?? item.threadId })),
+        },
+      ]
+    })
+  })
   function toggleBatch(row: Row) {
     if (batchDisabled(row)) return
     if (batch.value.has(rowKey(row))) batch.value.delete(rowKey(row))
@@ -213,6 +252,7 @@ export function useSessionBatch(options: Options) {
     batchAction,
     batchBusy,
     batchOutcome,
+    batchPanels,
     batchRows,
     batchTarget,
     selectableBatch,

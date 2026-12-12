@@ -4,7 +4,7 @@ import InteractionOptions from './InteractionOptions.vue'
 import ApprovalBody from './ApprovalBody.vue'
 import { approvalSummary, isApprovalRequest } from './approvalPresentation'
 import type { Answer, Pending, Question } from './types'
-import { type PendingDraft } from './interactionWindows'
+import { interactionIssue, type PendingDraft } from './interactionWindows'
 const props = defineProps<{
   request: Pending
   disabled: boolean
@@ -20,7 +20,9 @@ const props = defineProps<{
 const emit = defineEmits<{ answer: [Answer] }>()
 const collapsed = ref(false)
 function defaultChoice() {
-  return !props.request.contextIncomplete && props.request.options.includes('accept') ? 'accept' : ''
+  return !props.draft?.changed && !props.request.contextIncomplete && props.request.options.includes('accept')
+    ? 'accept'
+    : ''
 }
 const savedChoice = props.draft?.choice
 const selectedOption = ref(
@@ -60,7 +62,11 @@ const labels: Record<string, string> = {
   cancel: '拒绝并中断',
 }
 const ready = computed(
-  () => !props.disabled && !props.request.submitted && (!props.request.responseDisabled || props.deferAnswer),
+  () =>
+    !interactionIssue(props.request) &&
+    !props.disabled &&
+    !props.request.submitted &&
+    (!props.request.responseDisabled || props.deferAnswer),
 )
 const questions = computed(() => props.request.questions ?? [])
 const approval = computed(() => isApprovalRequest(props.request))
@@ -73,7 +79,9 @@ watch(
   },
 )
 const approvalOptions = computed(() =>
-  props.request.options.map((value) => ({ value, label: labels[value] ?? value })),
+  props.request.options
+    .filter((value) => !props.request.contextIncomplete || ['decline', 'cancel'].includes(value))
+    .map((value) => ({ value, label: labels[value] ?? value })),
 )
 function questionOptions(q: Question) {
   return (q.options ?? []).map((o) => ({ value: o.label, label: o.label, description: o.description }))
@@ -180,6 +188,7 @@ function submitQuestions() {
       <span v-if="sourceEnvironment" class="request-origin-environment"> · {{ sourceEnvironment }}</span>
     </div>
     <div v-show="!collapsed">
+      <p v-if="interactionIssue(request)" class="error" role="status">{{ interactionIssue(request) }}</p>
       <p
         v-if="request.blocking === false && request.method === 'agentMessage/asyncQuestion'"
         class="muted small"
@@ -250,6 +259,15 @@ function submitQuestions() {
             autocomplete="off"
           />
           <small v-else class="muted">此问题仅支持所列选项。</small>
+          <button
+            v-if="draft?.reusable?.[q.id] && !values[q.id]"
+            class="outline"
+            type="button"
+            :disabled="!ready"
+            @click="values[q.id] = draft.reusable[q.id]"
+          >
+            找回之前的答案
+          </button>
         </div>
         <button
           v-if="deferAnswer || questions.length > 1 || questions.some(allowsCustom)"

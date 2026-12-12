@@ -49,12 +49,26 @@ export function deleteBlockMessage(
     ? message + '已核验活跃引用：' + count + ' 个。'
     : message
 }
-export type LifecycleBatchItem = { threadId: string; operationId: string; archived: boolean }
+export type LifecycleBatch = EnvironmentScope & {
+  action: BatchLifecycleAction
+  batchId: string
+  items: { threadId: string; operationId: string }[]
+}
 export type LifecycleBatchResult = {
   threadId: string
-  id?: string
-  state: CommandRecord['state'] | 'skipped'
+  id: string
+  batchId: string
+  state: CommandRecord['state'] | 'skipped' | 'pending'
+  reviewed?: boolean
   message?: string
+}
+export function batchItemSettled(item: LifecycleBatchResult) {
+  return (
+    item.state === 'skipped' ||
+    item.state === 'confirmed' ||
+    item.state === 'rejected' ||
+    (item.state === 'unknown' && !!item.reviewed)
+  )
 }
 
 export function lifecycleEligible(

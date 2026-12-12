@@ -1,0 +1,215 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { withWorkspaceFixture } from '../workspace/fixture.mjs'
+import { loginWorkspace } from '../workspace/login.mjs'
+
+async function chat(run) {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, updateAttention } = ctx
+    page.setDefaultTimeout(6000)
+    updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').click()
+    await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    const editor = page.getByLabel('会话消息输入')
+    const send = page.locator('button.send')
+    await page.locator('.attach-button:enabled').waitFor()
+    await run({ ...ctx, editor, send })
+  })
+}
+
+async function attachFile(page) {
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button', { name: '添加附件', exact: true }).click(),
+  ])
+  await chooser.setFiles({ name: 'fixture.txt', mimeType: 'text/plain', buffer: Buffer.from('模拟文本') })
+}
+
+async function attachImage(editor) {
+  await editor.evaluate((el) => {
+    const canvas = document.createElement('canvas')
+    const bytes = Uint8Array.from(atob(canvas.toDataURL().split(',')[1]), (c) => c.charCodeAt(0))
+    const data = new DataTransfer()
+    data.items.add(new File([bytes], 'fixture.png', { type: 'image/png' }))
+    el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
+  })
+}
+
+for (const outcome of ['confirmed', 'preflight', 'rejected', 'unknown']) {
+  test('composer freezes text and attachments before delayed preflight · ' + outcome, async () => {
+    await chat(async ({ page, editor, send, commandWrites, a }) => {
+      await attachFile(page)
+      await page.locator('.attached-file').waitFor()
+      await attachImage(editor)
+      await page.locator('.attachment-thumb').waitFor()
+      await editor.fill('第一条')
+      const control = '**/targets/east/threads/shared/control'
+      await page.route(
+        control,
+        async (route) => {
+          await new Promise((resolve) => setTimeout(resolve, 650))
+          if (outcome === 'preflight') {
+            return route.fulfill({
+              json: {
+                targetId: 'east',
+                threadId: 'shared',
+                epoch: 'east-epoch',
+                thread: { ...a, canSend: false },
+              },
+            })
+          }
+          return route.fallback()
+        },
+        { times: 1 },
+      )
+      if (outcome === 'rejected' || outcome === 'unknown') {
+        await page.route('**/targets/east/threads/shared/messages', (route) => {
+          commandWrites.push({ body: route.request().postDataJSON() })
+          return route.fulfill(
+            outcome === 'unknown'
+              ? { status: 404, json: { detail: '无法披露' } }
+              : {
+                  status: 422,
+                  json: {
+                    detail: '写前拒绝',
+                    code: 'INVALID_REQUEST',
+                    phase: 'before_dispatch',
+                    nextAction: 'correct',
+                  },
+                },
+          )
+        })
+      }
+      await send.click()
+      assert.equal(await editor.inputValue(), '')
+      assert.equal(await page.locator('.attached-file,.attachment-thumb').count(), 0)
+      await editor.focus()
+      await page.keyboard.insertText('第二条')
+      await page.locator('button.send[aria-busy=false]').waitFor()
+      assert.equal(await editor.inputValue(), '第二条')
+      assert.equal(commandWrites.length, outcome === 'preflight' ? 0 : 1)
+      if (commandWrites.length) {
+        const { body } = commandWrites[0]
+        assert.equal(body.text, '第一条')
+        assert.equal(body.connectionEpoch, 'east-epoch')
+        assert.equal(body.expectedTurnId, null)
+        assert.deepEqual(body.files, [{ name: 'fixture.txt', content: '模拟文本' }])
+        assert.equal(body.images.length, 1)
+        assert.match(body.images[0], /^data:image\/png;base64,/)
+      }
+      const recover = page.getByRole('button', { name: '找回未发送草稿' })
+      if (outcome === 'rejected' || outcome === 'preflight') {
+        await recover.waitFor()
+        assert.equal(await page.locator('.attached-file,.attachment-thumb').count(), 0)
+        await recover.click()
+        assert.equal(await editor.inputValue(), '第一条')
+        assert.equal(await page.locator('.attached-file,.attachment-thumb').count(), 2)
+        await page.getByRole('button', { name: '切回原草稿' }).click()
+        assert.equal(await editor.inputValue(), '第二条')
+        assert.equal(await page.locator('.attached-file,.attachment-thumb').count(), 0)
+      } else {
+        assert.equal(await recover.count(), 0)
+        if (outcome === 'unknown') {
+          await page
+            .locator('.composer')
+            .getByText(commandWrites[0].body.operationId, { exact: true })
+            .waitFor()
+          assert.equal(await send.isEnabled(), false)
+          const storage = await page.evaluate(() => JSON.stringify({ ...sessionStorage }))
+          for (const content of ['第一条', '第二条', '模拟文本', 'fixture.txt', 'data:image/'])
+            assert.ok(!storage.includes(content))
+        }
+      }
+    })
+  })
+}
+
+test('composer and prompt library use trimmed Unicode code points, IME, paste and mobile recall', async () => {
+  await chat(async ({ page, editor, send, commandWrites, promptLibraries }) => {
+    const count = page.locator('.composer .draft-count')
+    await editor.fill('\u0085 \t\n　')
+    assert.equal(await send.isEnabled(), false)
+    await editor.fill('  ' + '汉'.repeat(16000) + '\u0085')
+    await count.getByText(/16000/).waitFor()
+    assert.equal(await send.isEnabled(), true)
+    await editor.fill('汉'.repeat(16001))
+    assert.equal(await send.isEnabled(), false)
+    await page
+      .locator('.composer')
+      .getByText(/超出 1 字/)
+      .waitFor()
+    await editor.press('Enter')
+    assert.equal(commandWrites.length, 0)
+    await editor.fill('e\u0301')
+    assert.match(await count.innerText(), /^2\s/)
+    await editor.dispatchEvent('compositionstart')
+    await editor.press('Enter')
+    assert.equal(await send.isEnabled(), false)
+    await editor.dispatchEvent('compositionend')
+    assert.equal(commandWrites.length, 0)
+    const emoji = '😀'.repeat(8001)
+    await editor.fill('')
+    await page.evaluate((text) => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { readText: async () => text },
+      })
+    }, emoji)
+    await page.getByRole('button', { name: '粘贴文字或图片' }).click()
+    await count.getByText(/8001/).waitFor()
+    assert.equal((await editor.inputValue()).length, 16002)
+    await Promise.all([page.waitForRequest('**/targets/east/threads/shared/messages'), editor.press('Enter')])
+    await page.locator('button.send[aria-busy=false]').waitFor()
+    assert.equal(commandWrites.length, 1)
+    assert.equal(commandWrites[0].body.text === emoji, true)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await editor.fill('未发送的内容')
+    await page.getByRole('button', { name: '上一条历史输入' }).click()
+    assert.equal((await editor.inputValue()) === emoji, true)
+    await page.getByRole('button', { name: '下一条历史输入' }).click()
+    assert.equal(await editor.inputValue(), '未发送的内容')
+    await page.getByRole('button', { name: '常用提示词', exact: true }).click()
+    await page.locator('.template-add').click()
+    const prompt = page.getByLabel('新的常用提示词')
+    await prompt.fill('🥳'.repeat(2001))
+    const add = page.getByRole('button', { name: '添加', exact: true })
+    assert.equal(await add.isEnabled(), false)
+    await prompt.fill('  ' + '🥳'.repeat(2000) + '  ')
+    assert.equal(await add.isEnabled(), true)
+    await add.click()
+    await prompt.waitFor({ state: 'detached' })
+    assert.equal(promptLibraries[0].items.at(-1) === '🥳'.repeat(2000), true)
+    await page.locator('.template-choice').last().click()
+    await page.locator('button.send[aria-busy=false]').waitFor()
+    assert.equal(commandWrites.at(-1).body.text === '🥳'.repeat(2000), true)
+    assert.equal(await editor.inputValue(), '未发送的内容')
+  })
+})
+
+test('a file read cannot reach another selected thread or send a message', async () => {
+  await chat(async ({ page, editor, sessionRow, commandWrites }) => {
+    await page.evaluate(() => {
+      const read = File.prototype.arrayBuffer
+      File.prototype.arrayBuffer = async function () {
+        await new Promise((resolve) => {
+          window.finishRead = resolve
+        })
+        return read.call(this)
+      }
+    })
+    await editor.fill('原稿')
+    await attachFile(page)
+    await page.waitForFunction(() => !!window.finishRead)
+    await sessionRow('项目 B').click()
+    await page.getByRole('heading', { name: '项目 B', exact: true }).waitFor()
+    await page.evaluate(() => window.finishRead())
+    await editor.fill('新稿')
+    assert.equal(await page.locator('.attached-file').count(), 0)
+    await sessionRow('项目 A').click()
+    await page.getByRole('heading', { name: '项目 A', exact: true }).waitFor()
+    assert.equal(await editor.inputValue(), '原稿')
+    assert.equal(await page.locator('.attached-file').count(), 0)
+    assert.equal(commandWrites.length, 0)
+  })
+})

@@ -3,6 +3,7 @@ import { backdropDismiss } from './backdropDismiss'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { copyText } from './clipboard'
 import { INPUT_HISTORY_LIMIT, mergeInputHistory } from './composerHistory'
+import { composerText } from './domain/composer'
 import type { PromptLibrary } from './promptLibrary'
 import { pastedImages, readComposerClipboard } from './composerImages'
 const draft = defineModel<string>({ required: true })
@@ -24,10 +25,13 @@ const templateUnavailable = computed(
 const emit = defineEmits<{ keydown: [KeyboardEvent]; sendTemplate: [text: string]; pasteImages: [Blob[]] }>()
 const area = ref<HTMLTextAreaElement | null>(null)
 const composing = ref(false)
+const message = computed(() => composerText(draft.value))
 const showTemplates = ref(false)
 const addingTemplate = ref(false),
   templateDraft = ref(''),
   note = ref('')
+const prompt = computed(() => composerText(templateDraft.value, 'prompt'))
+const promptComposing = ref(false)
 const templateTrigger = ref<HTMLButtonElement | null>(null)
 const templateDialog = ref<HTMLElement | null>(null)
 const templateEditor = ref<HTMLTextAreaElement | null>(null)
@@ -188,7 +192,7 @@ function dismissKeyboard() {
   )
     input.blur()
 }
-defineExpose({ dismissKeyboard })
+defineExpose({ dismissKeyboard, composing })
 watch(draft, (value) => {
   if (originalDraft && value !== (historyPosition.value >= 0 ? recalledText : originalDraft.text))
     resetRecall()
@@ -372,8 +376,10 @@ async function pasteText() {
       return
     }
     const next = before.slice(0, start) + content + before.slice(end)
-    if (next.length > 16000) {
-      pasteNote.value = '粘贴后超过单条消息 16000 字限制，请分段粘贴。'
+    const pasted = composerText(next)
+    if (pasted.excess) {
+      pasteNote.value =
+        '粘贴后超过单条消息 ' + pasted.limit + ' 字限制，超出 ' + pasted.excess + ' 字，请分段粘贴。'
       return
     }
     draft.value = next
@@ -444,9 +450,10 @@ function closeTemplates(restoreFocus = true) {
 }
 function beginAdd() {
   if (props.disabled || templateUnavailable.value || templates.value.length >= 20) return
-  const text = draft.value.trim()
-  templateDraft.value = text.length <= 2000 ? text : ''
-  note.value = text.length > 2000 ? '当前草稿超过 2000 字，请编辑常用提示词。' : ''
+  const input = composerText(draft.value, 'prompt')
+  templateDraft.value = input.valid ? input.text : ''
+  note.value = input.excess ? '当前草稿超过 ' + input.limit + ' 字，请编辑常用提示词。' : ''
+  promptComposing.value = false
   addingTemplate.value = true
   void nextTick(() => templateEditor.value?.focus({ preventScroll: true }))
 }
@@ -470,15 +477,15 @@ async function commitTemplates(next: string[]) {
   return true
 }
 async function save() {
-  const text = templateDraft.value.trim()
+  const { text, valid, limit } = prompt.value
   if (
     templateUnavailable.value ||
     props.disabled ||
-    !text ||
-    text.length > 2000 ||
+    !valid ||
+    promptComposing.value ||
     templates.value.length >= 20
   ) {
-    note.value = '常用提示词最多 20 条，每条 1–2000 字。'
+    note.value = '常用提示词最多 20 条，每条 1–' + limit + ' 字。'
     return
   }
   if (templates.value.includes(text)) note.value = '该提示词已存在。'
@@ -500,9 +507,14 @@ async function clearTemplates() {
   void nextTick(focusAdd)
 }
 function apply(text: string) {
-  if (props.disabled || !props.canSendTemplate) return
+  if (props.disabled || !props.canSendTemplate || composing.value) return
+  const input = composerText(text, 'prompt')
+  if (!input.valid) {
+    note.value = input.error
+    return
+  }
   closeTemplates()
-  emit('sendTemplate', text)
+  emit('sendTemplate', input.text)
 }
 
 const backdropEvents = backdropDismiss(() => closeTemplates())
@@ -514,6 +526,7 @@ const backdropEvents = backdropDismiss(() => closeTemplates())
         ref="area"
         v-model="draft"
         aria-label="会话消息输入"
+        :aria-invalid="!!draft && !message.valid && !composing"
         rows="1"
         :disabled="disabled"
         :placeholder="placeholder"
@@ -553,6 +566,9 @@ const backdropEvents = backdropDismiss(() => closeTemplates())
         </button>
       </div>
     </div>
+    <p v-if="!libraryOnly && !composing && draft && !message.valid" class="error small" role="status">
+      {{ message.error }}
+    </p>
     <p v-if="!libraryOnly && pasteNote" class="muted small paste-note" role="status">{{ pasteNote }}</p>
     <p v-if="!libraryOnly && (historyLoading || historyNote)" class="muted small paste-note" role="status">
       {{ historyLoading ? '正在读取历史输入…' : historyNote }}
@@ -600,7 +616,7 @@ const backdropEvents = backdropDismiss(() => closeTemplates())
         <span v-if="historyPosition >= 0" class="muted small draft-count" aria-live="polite"
           >历史 {{ historyPosition + 1 }}/{{ historySnapshot.length }}</span
         >
-        <span v-else-if="draft.length" class="muted small draft-count">{{ draft.length }} 字</span>
+        <span v-else-if="draft.length" class="muted small draft-count">{{ message.length }} 字</span>
         <div class="composer-send-group">
           <slot name="stop" />
           <slot name="send" />
@@ -695,12 +711,15 @@ const backdropEvents = backdropDismiss(() => closeTemplates())
               ref="templateEditor"
               v-model="templateDraft"
               rows="3"
-              maxlength="2000"
+              @compositionstart="promptComposing = true"
+              @compositionend="promptComposing = false"
               placeholder="输入常用提示词"
               required
             />
             <div class="template-add-actions">
-              <small class="muted">{{ templateDraft.length }} / 2000</small>
+              <small class="muted" role="status"
+                >{{ prompt.length }} / {{ prompt.limit }} {{ prompt.excess ? prompt.error : '' }}</small
+              >
               <button type="button" class="outline" @click="cancelAdd">取消</button>
               <button
                 type="submit"
@@ -708,8 +727,8 @@ const backdropEvents = backdropDismiss(() => closeTemplates())
                 :disabled="
                   disabled ||
                   templateUnavailable ||
-                  !templateDraft.trim() ||
-                  templateDraft.length > 2000 ||
+                  !prompt.valid ||
+                  promptComposing ||
                   templates.length >= 20
                 "
               >

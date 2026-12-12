@@ -11,6 +11,9 @@ export class ApiError extends Error {
     public readonly transientRead = false,
     public readonly code?: string,
     public readonly requestId?: string,
+    public readonly phase?: string,
+    public readonly nextAction?: string,
+    public readonly retryAfterMs?: number,
   ) {
     super(
       [
@@ -36,6 +39,25 @@ export class IdentityConfirmationCancelled extends Error {
   constructor() {
     super('已取消身份确认，本次操作未执行。')
   }
+}
+
+// A status alone cannot distinguish validation from an unavailable post-write receipt.
+export function definitelyNotSent(error: unknown) {
+  return (
+    error instanceof IdentityConfirmationCancelled ||
+    (error instanceof ApiError &&
+      error.phase === 'before_dispatch' &&
+      error.nextAction === 'correct' &&
+      !!error.code &&
+      error.code !== 'OPERATION_ID_CONFLICT')
+  )
+}
+
+function retryAfter(response: Response) {
+  const value = response.headers.get('Retry-After')
+  if (!value) return undefined
+  const ms = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now()
+  return Number.isFinite(ms) && ms > 0 ? ms : undefined
 }
 export function bindCentralDevice(id: string | null, invalidate = false) {
   if (invalidate || centralDevice !== id) scopeGeneration++
@@ -90,6 +112,7 @@ export async function request<T>(
   body?: unknown,
   method = body === undefined ? 'GET' : 'POST',
   signal?: AbortSignal,
+  retryReads = true,
 ): Promise<T> {
   if (!path.startsWith('/api/v2/')) throw new ApiError('不支持的 API 路径。', 400)
   const started = scopeGeneration
@@ -121,10 +144,28 @@ export async function request<T>(
   async function attempt(): Promise<{ response: Response; result: Record<string, unknown> }> {
     if (started !== scopeGeneration) throw new ApiError('登录会话已变化。', 409)
     if (!readOnly && !publicRequest && path !== '/api/v2/auth/password' && !mutationReady?.())
-      throw new ApiError('连接状态待核对，请恢复后重新操作。', 403, undefined, false, 'WEB_SCOPE_NOT_READY')
+      throw new ApiError(
+        '连接状态待核对，请恢复后重新操作。',
+        403,
+        undefined,
+        false,
+        'WEB_SCOPE_NOT_READY',
+        undefined,
+        'before_dispatch',
+        'correct',
+      )
     if (signal?.aborted) {
       if (readOnly) throw signal.reason ?? new DOMException('Read cancelled', 'AbortError')
-      throw new ApiError('操作已取消，未发送。', 403, undefined, false, 'WEB_SCOPE_NOT_READY')
+      throw new ApiError(
+        '操作已取消，未发送。',
+        403,
+        undefined,
+        false,
+        'WEB_SCOPE_NOT_READY',
+        undefined,
+        'before_dispatch',
+        'correct',
+      )
     }
     const controller = readOnly ? new AbortController() : undefined
     const abort = () => controller?.abort(signal?.reason)
@@ -139,7 +180,7 @@ export async function request<T>(
         response = await fetch(tabApiPath(path), {
           credentials: 'same-origin',
           method,
-          ...(controller ? { signal: controller.signal } : {}),
+          signal: controller?.signal ?? signal,
           headers: {
             ...(expectedDevice ? { 'X-RC-Device': expectedDevice } : {}),
             ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
@@ -169,7 +210,7 @@ export async function request<T>(
         result?.code === 'TARGET_READ_UNAVAILABLE'
       if (
         readOnly &&
-        ((response.status >= 500 && !targetReadUnavailable) ||
+        ((retryReads && response.status >= 500 && !targetReadUnavailable) ||
           (response.ok && (!result || typeof result !== 'object')))
       )
         throw connectionError(response.status)
@@ -184,7 +225,14 @@ export async function request<T>(
       ;({ response, result } = await attempt())
       break
     } catch (e) {
-      if (!readOnly || !isTransientReadError(e) || started !== scopeGeneration || signal?.aborted) throw e
+      if (
+        !retryReads ||
+        !readOnly ||
+        !isTransientReadError(e) ||
+        started !== scopeGeneration ||
+        signal?.aborted
+      )
+        throw e
       if (!reported) {
         reportReadConnectionLoss()
         reported = true
@@ -229,6 +277,9 @@ export async function request<T>(
       typeof result.requestId === 'string' && /^[a-f0-9-]{36}$/i.test(result.requestId)
         ? result.requestId
         : undefined,
+      typeof result.phase === 'string' ? result.phase : undefined,
+      typeof result.nextAction === 'string' ? result.nextAction : undefined,
+      retryAfter(response),
     )
   }
   return result as T
