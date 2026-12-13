@@ -61,7 +61,8 @@ import type { SettingsCommand } from '../domain/usage'
 import { useUsage } from './usageStore'
 import type { PromptLibrary } from '../promptLibrary'
 import { useCommands } from './commandStore'
-import { useSessionDrafts, type FrozenDraft } from './draftsStore'
+import { useSessionDrafts } from './draftsStore'
+import { useOutgoingMessages } from './outgoingMessages'
 import { composerText } from '../domain/composer'
 import { recentInputs, extendInputs } from '../composerHistory'
 import { ApiError, confirmReadConnection, READ_CONNECTION_LOST, READ_CONNECTION_RESTORED } from '../api'
@@ -510,6 +511,10 @@ watch([selected, archived], () => {
   shortcutsOpen.value = false
 })
 const drafts = useSessionDrafts(prefs.accountScope)
+const { outgoing, visibleOutgoing, previewMessage, previewAnswer, previewQueued, updateMessage } =
+  useOutgoingMessages(reader, archived, (scope, original) => {
+    if (currentRowScope(scope)) drafts.reject(scope, original)
+  })
 let active = true
 const commands = useCommands(
   props.adapter,
@@ -520,26 +525,11 @@ const commands = useCommands(
   identityCurrent,
   schedule,
   (record, subject) => {
-    resolveInteraction(record)
-    const matches = (item: Outgoing) =>
-      item.id === record.id &&
-      item.scope.target === subject.target &&
-      item.scope.threadId === subject.threadId
-    if (record.state === 'rejected') {
-      const item = outgoing.value.find(matches)
-      if (item?.original && currentRowScope(item.scope)) drafts.reject(item.scope, item.original)
-      outgoing.value = outgoing.value.filter((item) => !matches(item))
-    }
-    if (record.state === 'confirmed') {
-      const item = outgoing.value.find(matches)
-      if (item && !item.confirmed) {
-        item.confirmed = true
-        item.original = undefined
-        reconcileOutgoing()
-      }
-    }
+    if (operationSettled(record)) resolveInteraction(record)
+    updateMessage(record, subject)
   },
   lifecycleScopeAvailable,
+  previewAnswer,
 )
 const {
   canSend,
@@ -551,64 +541,11 @@ const {
   busy: commandBusy,
   sendingMessage,
 } = commands
-type Outgoing = {
-  id: string
-  text: string
-  startedAtMs: number
-  baseline: string[]
-  scope: SessionRef
-  expectedTurnId?: string | null
-  confirmed?: boolean
-  textOnly: boolean
-  original?: FrozenDraft
-}
-const outgoing = ref<Outgoing[]>([])
-const messageKeys = () =>
-  (transcript.value?.turns ?? []).flatMap((turn) =>
-    turn.items
-      .filter((item) => item.type === 'userMessage')
-      .map((item) => ({ key: JSON.stringify([turn.id, item.id]), turnId: turn.id, item })),
-  )
-const visibleOutgoing = computed(() =>
-  selected.value && !archived.value
-    ? outgoing.value.filter((item) => rowKey(item.scope) === rowKey(selected.value!))
-    : [],
+const sendingBubble = computed(
+  () =>
+    sendingMessage.value ||
+    (commandBusy.value && visibleOutgoing.value.some((item) => item.state === 'submitting')),
 )
-function reconcileOutgoing() {
-  const scope = selected.value
-  const previews = visibleOutgoing.value
-  if (!scope || !previews.length) return
-  const items = messageKeys()
-  const claimed = new Set<string>()
-  const reflected = new Set<string>()
-  for (const preview of previews) {
-    const match = items.find(
-      ({ key, turnId, item }) =>
-        !claimed.has(key) &&
-        (item.clientId?.replaceAll('-', '') === preview.id.replaceAll('-', '') ||
-          (!item.clientId &&
-            preview.confirmed &&
-            (!preview.expectedTurnId || preview.expectedTurnId === turnId) &&
-            item.text === preview.text &&
-            !preview.baseline.includes(key))),
-    )
-    if (match) {
-      claimed.add(match.key)
-      reflected.add(preview.id)
-    }
-  }
-  if (reflected.size) {
-    outgoing.value = outgoing.value
-      .filter((item) => !reflected.has(item.id))
-      .map((item) =>
-        rowKey(item.scope) === rowKey(scope)
-          ? { ...item, baseline: [...new Set([...item.baseline, ...claimed])] }
-          : item,
-      )
-  }
-}
-watch(transcript, reconcileOutgoing)
-
 const liveHistoryScope = computed(() => {
   const scope = selected.value
   return scope && !archived.value && (!mobile.value || mobileChat.value) && currentRowScope(scope)
@@ -616,7 +553,9 @@ const liveHistoryScope = computed(() => {
     : null
 })
 const awaitingMessageId = computed(() =>
-  liveHistoryScope.value ? visibleOutgoing.value.filter((item) => item.confirmed).at(-1)?.id : undefined,
+  liveHistoryScope.value
+    ? visibleOutgoing.value.filter((item) => item.state === 'confirmed').at(-1)?.id
+    : undefined,
 )
 // The live stream usually reconciles the bubble before the first read. When
 // storage lags, retry only the selected history, then use the regular refresh.
@@ -641,10 +580,8 @@ watch(awaitingMessageId, (id, _previous, cleanup) => {
   })
   queue()
 })
-let draftGeneration = 0
 function clearDeviceData() {
   dismissOpenSession()
-  draftGeneration++
   invalidateAttachmentReads()
   drafts.clear()
   outgoing.value = []
@@ -901,8 +838,6 @@ function send(template?: string) {
   const { text, valid } = template === undefined ? messageInput.value : composerText(template, 'prompt')
   if (!scope || !thread || !inputReady.value || !valid) return
   const expectedTurnId = thread.activeTurnId
-  const generation = draftGeneration
-  const baseline = messageKeys().map((item) => item.key)
   const original = template === undefined ? drafts.freeze(scope) : undefined
   const attachments = original?.content.images ?? []
   const documents = original?.content.files ?? []
@@ -910,30 +845,11 @@ function send(template?: string) {
     imageError.value = ''
     fileError.value = ''
   }
-  const submitted = (id: string) => {
-    if (generation !== draftGeneration || !currentRowScope(scope)) return
-    outgoing.value = [
-      ...outgoing.value,
-      {
-        id,
-        text:
-          [text, ...documents.map(formatFileAttachment)].join('\n') + '\n[image]'.repeat(attachments.length),
-        startedAtMs: Date.now(),
-        baseline,
-        scope,
-        expectedTurnId,
-        textOnly: !attachments.length && !documents.length,
-        original,
-      },
-    ].slice(-100)
-    void nextTick(() => {
-      if (selected.value && rowKey(selected.value) === rowKey(scope) && chat.value)
-        chat.value.scrollTop = chat.value.scrollHeight
-    })
-  }
-  const preflightFailed = () => {
-    if (original && generation === draftGeneration && currentRowScope(scope)) drafts.reject(scope, original)
-  }
+  const preview = previewMessage(
+    scope,
+    [text, ...documents.map(formatFileAttachment)].join('\n') + '\n[image]'.repeat(attachments.length),
+    { expectedTurnId, textOnly: !attachments.length && !documents.length, original },
+  )
   void commands.submit(
     {
       kind: 'message',
@@ -942,8 +858,7 @@ function send(template?: string) {
       ...(attachments.length ? { images: attachments } : {}),
       ...(documents.length ? { files: documents } : {}),
     },
-    submitted,
-    preflightFailed,
+    preview,
   )
   if (template === undefined && commands.sendingMessage.value) composerInput.value?.dismissKeyboard()
 }
@@ -1045,7 +960,9 @@ async function restoreDraft() {
 const inputHistory = computed(() =>
   recentInputs(
     transcript.value?.turns ?? [],
-    visibleOutgoing.value.filter((item) => item.confirmed && item.textOnly).map((item) => item.text),
+    visibleOutgoing.value
+      .filter((item) => item.state === 'confirmed' && item.textOnly)
+      .map((item) => item.text),
   ),
 )
 function loadInputHistory(initial: readonly string[], signal: AbortSignal) {
@@ -1760,6 +1677,7 @@ async function refresh() {
     function denyTarget(target: string) {
       deniedTargets.add(target)
       manageable.delete(target)
+      outgoing.value = outgoing.value.filter((item) => item.scope.target !== target)
       drafts.prune({}, manageable)
       denyPendingTarget(target)
       replaceCatalog(target, { kind: 'unavailable', target })
@@ -2683,7 +2601,7 @@ onBeforeUnmount(() => {
             >
           </ComposerInput>
           <p v-if="commandError" class="error" role="alert">{{ commandError }}</p>
-          <div v-if="commandBlocked" class="muted small" role="status">
+          <div v-if="commandBlocked && !sendingBubble" class="muted small" role="status">
             {{
               commandBusy
                 ? '正在等待操作回执…'
@@ -2892,6 +2810,7 @@ onBeforeUnmount(() => {
       :read="readInteraction"
       :respond="respondInteraction"
       :response-state="responseState"
+      :preview-queued="previewQueued"
       :automatic="dockInteractions"
       :busy="commandBusy"
       host-class="central-interaction-dock"

@@ -9,6 +9,7 @@ import { messageKey, type MessageMatch } from '../messageSearch'
 import { transcriptBlocks, recordCount, VIRTUALIZE_AFTER } from '../transcript'
 import { sessionKey, type SessionRef } from '../domain/scope'
 import type { ActivityPage, ItemContentPage } from '../domain/session'
+import type { OutgoingMessage } from './outgoingMessages'
 import type { LiveActivity } from '../liveTranscript'
 import type { useTranscriptReader } from './transcriptStore'
 
@@ -36,7 +37,7 @@ const props = defineProps<{
   liveActivity: LiveActivity | null
   renderAllMessages: boolean
   messageMatch: MessageMatch | null
-  outgoing: { id: string; text: string; startedAtMs: number }[]
+  outgoing: OutgoingMessage[]
   activeTurnId?: string | null
   activeTurnStartedAt?: number | null
   activityLoader: ActivityLoader
@@ -62,6 +63,19 @@ const blocks = computed(() => {
   )
 })
 const latestBlock = computed(() => blocks.value.at(-1)?.key)
+// Placement is view-only. Failed or uncertain sends must not enter the
+// authoritative history used by export, search, recall or live patch merging.
+const placement = computed(() => {
+  const before = new Map<string, OutgoingMessage[]>()
+  const echoes = new Map<string, OutgoingMessage>()
+  const tail: OutgoingMessage[] = []
+  for (const item of props.outgoing) {
+    if (item.provisionalEcho) echoes.set(item.provisionalEcho, item)
+    else if (item.before) before.set(item.before, [...(before.get(item.before) ?? []), item])
+    else tail.push(item)
+  }
+  return { before, echoes, tail }
+})
 const virtualize = computed(
   () => !props.renderAllMessages && recordCount(transcript.value?.turns ?? []) > VIRTUALIZE_AFTER,
 )
@@ -106,15 +120,22 @@ const matchedBlock = computed(() => {
             :pinned="block.key === matchedBlock || (showExecution && block.key === latestBlock)"
             :signature="block.signature"
           >
-            <ChatItem
-              v-for="item in block.items"
-              :key="item.id"
-              :item="item"
-              :message-anchor="messageKey(block.turn.id, item.id)"
-              :match="block.key === matchedBlock && item.id === messageMatch?.itemId"
-              :actual-model="block.turn.actualModel"
-              :load-content="itemLoader(scope, block.turn.id, item.id)"
-            />
+            <template v-for="item in block.items" :key="item.id">
+              <ChatItem
+                v-for="prior in placement.before.get(messageKey(block.turn.id, item.id))"
+                :key="prior.id"
+                :item="prior"
+                :delivery="prior"
+              />
+              <ChatItem
+                :item="item"
+                :delivery="placement.echoes.get(messageKey(block.turn.id, item.id))"
+                :message-anchor="messageKey(block.turn.id, item.id)"
+                :match="block.key === matchedBlock && item.id === messageMatch?.itemId"
+                :actual-model="block.turn.actualModel"
+                :load-content="itemLoader(scope, block.turn.id, item.id)"
+              />
+            </template>
             <template v-if="block.key === latestBlock && !archived">
               <TurnActivity
                 v-if="showExecution"
@@ -137,11 +158,7 @@ const matchedBlock = computed(() => {
             <TurnCompletion v-if="block.last" :turn="block.turn" />
           </TranscriptBlock>
         </template>
-        <ChatItem
-          v-for="item in outgoing"
-          :key="item.id"
-          :item="{ id: item.id, type: 'userMessage', text: item.text, startedAtMs: item.startedAtMs }"
-        />
+        <ChatItem v-for="item in placement.tail" :key="item.id" :item="item" :delivery="item" />
       </div>
     </div>
   </div>

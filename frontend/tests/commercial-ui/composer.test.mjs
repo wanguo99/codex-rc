@@ -90,6 +90,10 @@ for (const outcome of ['confirmed', 'preflight', 'rejected', 'unknown']) {
         })
       }
       await send.click()
+      const bubble = page.locator('.message.user').filter({ hasText: '第一条' })
+      await bubble.getByRole('status', { name: '发送中' }).waitFor()
+      assert.match(await bubble.locator('.bubble').textContent(), /文件附件 fixture.txt\n模拟文本\n\[image\]/)
+      assert.equal(commandWrites.length, 0)
       assert.equal(await editor.inputValue(), '')
       assert.equal(await page.locator('.attached-file,.attachment-thumb').count(), 0)
       await editor.focus()
@@ -109,6 +113,8 @@ for (const outcome of ['confirmed', 'preflight', 'rejected', 'unknown']) {
       }
       const recover = page.getByRole('button', { name: '找回未发送草稿' })
       if (outcome === 'rejected' || outcome === 'preflight') {
+        await bubble.getByRole('status', { name: '发送失败' }).waitFor()
+        assert.equal(await bubble.count(), 1)
         await recover.waitFor()
         assert.equal(await page.locator('.attached-file,.attachment-thumb').count(), 0)
         await recover.click()
@@ -120,6 +126,7 @@ for (const outcome of ['confirmed', 'preflight', 'rejected', 'unknown']) {
       } else {
         assert.equal(await recover.count(), 0)
         if (outcome === 'unknown') {
+          await bubble.getByRole('status', { name: '发送结果待核对' }).waitFor()
           await page
             .locator('.composer')
             .getByText(commandWrites[0].body.operationId, { exact: true })
@@ -128,6 +135,9 @@ for (const outcome of ['confirmed', 'preflight', 'rejected', 'unknown']) {
           const storage = await page.evaluate(() => JSON.stringify({ ...sessionStorage }))
           for (const content of ['第一条', '第二条', '模拟文本', 'fixture.txt', 'data:image/'])
             assert.ok(!storage.includes(content))
+        } else {
+          await bubble.locator('.message-delivery').waitFor({ state: 'detached' })
+          assert.equal(await bubble.count(), 1)
         }
       }
     })

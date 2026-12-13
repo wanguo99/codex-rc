@@ -18,6 +18,10 @@ import { useReceiptChecks } from './receiptChecks'
 
 const key = (scope: SessionRef) => sessionKey(scope.target, scope.epoch, scope.threadId)
 type CommandSubject = Pick<SessionRef, 'target' | 'threadId'>
+export type SubmissionPreview = {
+  submitted: (id: string) => void
+  refused: () => void
+}
 
 export function requireCurrentInteraction(
   displayed: Pending,
@@ -55,8 +59,9 @@ export function useCommands(
   writeReady: (signal?: AbortSignal) => boolean,
   identityCurrent: (signal: AbortSignal) => boolean,
   changed: () => void,
-  resolved: (record: CommandRecord, subject: CommandSubject) => void,
+  updated: (record: CommandRecord, subject: CommandSubject & { epoch?: string }) => void,
   authorized?: (scope: SessionRef) => boolean,
+  previewAnswer?: (scope: SessionRef, request: Pending, answer: Answer) => SubmissionPreview | undefined,
 ) {
   const control = ref<CommandControl | null>(null)
   const error = ref('')
@@ -78,13 +83,21 @@ export function useCommands(
     const origin = journal.pendingFor(scope).find((item) => sameOperationId(item.id, result.id))
     if (journal.record(scope, result)) {
       checks.cancel(operationKey(result.id))
-      if (origin) {
-        if (selected.value?.target === scope.target && selected.value.threadId === scope.threadId) {
-          refusal = result.state === 'rejected'
-          error.value = refusal ? '操作未执行。' : ''
-        }
-        resolved({ ...result, id: origin.id }, scope)
+      if (
+        origin &&
+        selected.value?.target === scope.target &&
+        selected.value.threadId === scope.threadId &&
+        (!origin.epoch || origin.epoch === selected.value.epoch)
+      ) {
+        refusal = result.state === 'rejected'
+        error.value = refusal ? '操作未执行。' : ''
       }
+    }
+    // Publish the journal's accepted state, including a lost receipt. A stale
+    // read or an operation for a different action cannot settle a preview.
+    if (origin) {
+      const current = journal.recordedFor(scope).find((item) => sameOperationId(item.id, origin.id))
+      if (current) updated(current, { ...scope, epoch: origin.epoch })
     }
   }
   function checkLater(scope: SessionRef, id: string, failure?: unknown) {
@@ -210,15 +223,11 @@ export function useCommands(
       }
     }
   }
-  async function submit(
-    command: SessionCommand,
-    onSubmitted?: (id: string) => void,
-    onPreflightFailure?: () => void,
-  ) {
+  async function submit(command: SessionCommand, preview?: SubmissionPreview) {
     const scope = selected.value
     if (!scope || journal.exceedsLimit() || !allowed(command)) {
       error.value = journal.exceedsLimit() ? '待核对操作过多。' : '会话状态已变化，请重新核对。'
-      onPreflightFailure?.()
+      preview?.refused()
       return
     }
     read?.abort()
@@ -259,7 +268,7 @@ export function useCommands(
       const result = await adapter.submitCommand(scope, command, (operationId) => {
         id = operationId
         remember(scope, operationId, command.kind)
-        onSubmitted?.(operationId)
+        preview?.submitted(operationId)
       })
       if (!active) return
       resolve(scope, result)
@@ -269,7 +278,7 @@ export function useCommands(
         error.value = result.state === 'rejected' ? '操作未执行。' : '操作结果待核对。'
     } catch (e) {
       if (!active) return
-      if (!id) onPreflightFailure?.()
+      if (!id) preview?.refused()
       else {
         resolve(scope, { id, state: definitelyNotSent(e) ? 'rejected' : 'unknown' })
         checkLater(scope, id, e)
@@ -319,7 +328,9 @@ export function useCommands(
     checking.value = false
     submission.value = { kind: 'interaction', scope }
     let id: string | undefined
+    let preview: SubmissionPreview | undefined
     try {
+      preview = previewAnswer?.(scope, displayed, answer)
       const signal = AbortSignal.timeout(15000)
       const fresh = await adapter.readInteractions(scope, signal)
       if (await inspectInteractions(scope, fresh.operations, signal, stillCurrent))
@@ -338,6 +349,7 @@ export function useCommands(
         (operationId) => {
           id = operationId
           remember(scope, operationId, 'interaction')
+          preview?.submitted(operationId)
         },
       )
       if (active) {
@@ -347,6 +359,7 @@ export function useCommands(
       if (result.state === 'rejected') throw new Error('交互请求未执行。')
       return result
     } catch (e) {
+      if (active && !id) preview?.refused()
       if (active && id && journal.pendingFor(scope).some((item) => item.id === id)) {
         if (definitelyNotSent(e)) resolve(scope, { id, state: 'rejected' })
         else {

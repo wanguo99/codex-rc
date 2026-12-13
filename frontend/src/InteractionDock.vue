@@ -42,6 +42,7 @@ const props = defineProps<{
     answer: Answer,
     current: () => boolean,
   ) => Promise<CommandRecord>
+  previewQueued?: (scope: SessionRef, request: Pending, answer: Answer) => (() => void) | undefined
   automatic: boolean
   busy: boolean
   hostClass: string
@@ -71,7 +72,9 @@ const groups = reactive(new Map<string, Group>())
 const hidden = reactive(new Set<string>())
 const reads = new Map<string, AbortController>()
 const submitting = ref<string | null>(null)
-const deferredAnswers = shallowReactive(new Map<string, { group: Group; request: Pending; value: Answer }>())
+const deferredAnswers = shallowReactive(
+  new Map<string, { group: Group; request: Pending; value: Answer; clearPreview?: () => void }>(),
+)
 let stopped = false
 // Environment revisions also advance for unrelated transcript and quota
 // events. Coalesce unchanged-request refreshes; key changes and reconnects
@@ -289,10 +292,14 @@ function canDeferAnswer(group: Group, request: Pending) {
     !!group.snapshot?.pending.some((item) => item.blocking !== false)
   )
 }
+function removeDeferred(id: string) {
+  deferredAnswers.get(id)?.clearPreview?.()
+  return deferredAnswers.delete(id)
+}
 function cancelGroupAnswers(group: Group, reason?: string) {
   for (const [id, answer] of deferredAnswers) {
     if (answer.group !== group) continue
-    deferredAnswers.delete(id)
+    removeDeferred(id)
     if (reason) group.windowErrors.set(answer.request.key, reason)
   }
 }
@@ -305,7 +312,12 @@ function answer(group: Group, key: string, value: Answer) {
     if (canDeferAnswer(group, request)) {
       restoreFocus(id)
       group.windowErrors.delete(key)
-      deferredAnswers.set(id, { group, request, value })
+      deferredAnswers.set(id, {
+        group,
+        request,
+        value,
+        clearPreview: props.previewQueued?.(scope, request, value),
+      })
     }
   } else void submitAnswer(group, request, value)
 }
@@ -318,7 +330,7 @@ function sendDeferredAnswer() {
       current.responseDisabled
     )
       continue
-    deferredAnswers.delete(id)
+    removeDeferred(id)
     // The temporary block can clear while this exact signed question remains
     // unchanged. Everything else, including the signature, must still match.
     if (
@@ -458,7 +470,7 @@ async function load(key: string, group: Group) {
       if (!actual.has(item.key)) {
         const id = interactionKey(scope, item.key)
         restoreFocus(id)
-        deferredAnswers.delete(id)
+        removeDeferred(id)
         hide(id)
         group.windowErrors.delete(item.key)
         group.drafts.delete(item.key)
@@ -472,7 +484,7 @@ async function load(key: string, group: Group) {
         const previous = group.snapshot?.pending.find((request) => request.key === item.key)
         const changed = !!previous && previous.contextVersion !== item.contextVersion
         if (changed) {
-          const queued = deferredAnswers.delete(interactionKey(scope, item.key))
+          const queued = removeDeferred(interactionKey(scope, item.key))
           group.windowErrors.set(
             item.key,
             queued ? '问题内容已变化，请重新核对并提交答案。' : '请求内容已更新，请重新核对并选择。',
@@ -552,7 +564,7 @@ function sync() {
           if (source.keys.includes(requestKey)) continue
           const id = interactionKey(source.scope, requestKey)
           restoreFocus(id)
-          deferredAnswers.delete(id)
+          removeDeferred(id)
           hide(id)
         }
       }
@@ -622,7 +634,7 @@ function clear() {
   frontKey.value = ''
   groups.clear()
   hidden.clear()
-  deferredAnswers.clear()
+  for (const id of deferredAnswers.keys()) removeDeferred(id)
 }
 
 const overlayStyle = ref<Record<string, string>>()
@@ -921,7 +933,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
     </button>
     <div v-for="[id, { group }] in deferredAnswers" :key="id" class="interaction-deferred-answer">
       <span class="small" role="status" :title="group.source.title">答案将在会话可接收时发送</span>
-      <button type="button" class="outline" @click="deferredAnswers.delete(id)">取消排队</button>
+      <button type="button" class="outline" @click="removeDeferred(id)">取消排队</button>
     </div>
   </div>
 </template>

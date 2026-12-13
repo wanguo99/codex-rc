@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, onBeforeUnmount } from 'vue'
 import type { Item, ItemContentPage } from './types'
+import type { OutgoingMessage } from './workspace/outgoingMessages'
 import MessageContent from './MessageContent.vue'
 import MessageTimestamp from './MessageTimestamp.vue'
 import { copyText } from './clipboard'
 const props = defineProps<{
   item: Item
+  delivery?: Pick<OutgoingMessage, 'state' | 'reviewed'>
   time?: string
   archived?: boolean
   threadId?: string
@@ -36,6 +38,14 @@ const statuses: Record<string, string> = {
   pending: '等待中',
 }
 const status = computed(() => statuses[props.item.status ?? ''] ?? props.item.status ?? '')
+const deliveryLabel = computed(() => {
+  const delivery = props.delivery
+  if (!delivery || delivery.state === 'confirmed') return ''
+  if (delivery.state === 'queued') return '已排队，等待发送'
+  if (delivery.state === 'rejected') return '发送失败'
+  if (delivery.state === 'unknown') return delivery.reviewed ? '已核对，发送结果仍未知' : '发送结果待核对'
+  return delivery.state === 'awaiting_confirmation' ? '已提交，等待确认' : '发送中'
+})
 const extra = ref<{ text: string; nextOffset: number | null }>(),
   contentError = ref(''),
   loading = ref(false)
@@ -114,7 +124,34 @@ function copyLabel(field: CopyField, label: string) {
         {{ copyLabel('text', '复制') }}
       </button>
     </div>
-    <div class="bubble">{{ shownText }}</div>
+    <div class="user-line">
+      <span
+        v-if="deliveryLabel"
+        class="message-delivery"
+        :data-state="delivery?.state"
+        role="status"
+        :title="deliveryLabel"
+        :aria-label="deliveryLabel"
+      >
+        <svg
+          v-if="delivery?.state === 'queued'"
+          aria-hidden="true"
+          width="17"
+          height="17"
+          viewBox="0 0 20 20"
+          stroke="var(--chat-muted)"
+          stroke-width="1.8"
+          fill="none"
+        >
+          <circle cx="10" cy="10" r="8" />
+          <path d="M10 5v5l3 2" stroke-linecap="round" />
+        </svg>
+        <span v-else aria-hidden="true">{{
+          delivery?.state === 'rejected' ? '!' : delivery?.state === 'unknown' ? '?' : ''
+        }}</span>
+      </span>
+      <div class="bubble">{{ shownText }}</div>
+    </div>
   </div>
   <div
     v-else-if="item.type === 'agentMessage' && item.text"

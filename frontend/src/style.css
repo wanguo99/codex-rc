@@ -623,6 +623,46 @@ pre {
 .message.user {
   align-items: flex-end;
 }
+.user-line {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  gap: 7px;
+}
+.message-delivery {
+  position: sticky;
+  top: 10px;
+  bottom: 10px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  color: var(--panel);
+  font:
+    750 13px/1 system-ui,
+    sans-serif;
+}
+.message-delivery[data-state='rejected'] {
+  background: var(--status-error);
+}
+.message-delivery[data-state='unknown'] {
+  background: var(--warning);
+}
+.message-delivery:is([data-state='submitting'], [data-state='awaiting_confirmation']) {
+  border: 2px solid color-mix(in srgb, var(--chat-muted) 26%, transparent);
+  border-top-color: var(--chat-muted);
+  border-right-color: var(--chat-muted);
+  animation: scan-spin 0.85s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .message-delivery:is([data-state='submitting'], [data-state='awaiting_confirmation']) {
+    animation: none;
+    border-style: dotted;
+  }
+}
 .message-meta {
   display: flex;
   align-items: center;
@@ -2082,22 +2122,6 @@ pre {
 }
 .saved-actions {
   flex-wrap: wrap;
-}
-
-.outgoing-error {
-  color: var(--muted);
-  border-inline-end: 2px solid var(--danger);
-  padding-inline-end: 8px;
-  margin: 4px 0 12px;
-  font-size: 12px;
-  text-align: right;
-  overflow-wrap: anywhere;
-}
-
-.outgoing-error button {
-  display: inline-block;
-  margin-inline-start: 8px;
-  margin-top: 4px;
 }
 
 .thread-row.row-reorderable {

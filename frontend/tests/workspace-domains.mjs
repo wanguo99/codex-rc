@@ -8,6 +8,7 @@ import { loginWorkspace } from './workspace/login.mjs'
 import { assertAccountConnection } from './workspace/connection-status.mjs'
 import { assertDirectoryCreation } from './workspace/directory-browser.mjs'
 import { openSessionMenu } from './session-inspection.mjs'
+import { assertImmediateSend, assertFailedSend, assertAnswerDelivery } from './workspace/outgoing.mjs'
 import { assertLiveMarkdown } from './live-transcript.mjs'
 import {
   assertStreamingChart,
@@ -246,6 +247,15 @@ test('chat: foreground repairs a silently lost workbench without resuming a thre
     },
   )
 })
+
+test('delivery: instant mobile preview and early native echo', () =>
+  withWorkspaceFixture(assertImmediateSend, { hasTouch: true }))
+test('delivery: long messages, refusal, recovery and a lost receipt', () =>
+  withWorkspaceFixture(assertFailedSend))
+for (const mode of ['dock', 'inline', 'rejected', 'secret'])
+  test('delivery: async answer · ' + mode, () =>
+    withWorkspaceFixture((ctx) => assertAnswerDelivery(ctx, mode)),
+  )
 
 test('chat: confirmed messages and late replies synchronize without reloading the catalog', async () => {
   await loggedIn(async ({ page, sessionRow, commandWrites }) => {
@@ -1565,7 +1575,11 @@ test('chat: text files stay in their session draft and return after a rejected s
       preflight.resolve()
     }
     await listed.waitFor({ state: 'detached' })
-    await page.getByText(/文件附件 fixture\.csv/).waitFor()
+    await page
+      .locator('.message.user[data-message-key]')
+      .getByText(/文件附件 fixture\.csv/)
+      .waitFor()
+    assert.equal(await page.getByText(/文件附件 fixture\.csv/).count(), 1)
     assert.equal(commandWrites.length, 2)
     assert.deepEqual(commandWrites[1].body.files, [file])
   })
@@ -1573,10 +1587,15 @@ test('chat: text files stay in their session draft and return after a rejected s
 
 for (const outcome of ['ready', 'edited', 'disconnected']) {
   test(`interactions: front async answer with a same-thread approval (${outcome})`, async () => {
-    await loggedIn(async ({ page, a, controls, publish, updateAttention, versions, windowWrites }) => {
+    await loggedIn(async (ctx) => {
+      const { page, a, controls, publish, updateAttention, versions, windowWrites, sessionRow } = ctx
       const stack = page.locator('.interaction-window-stack')
       updateAttention(false)
       await stack.waitFor({ state: 'detached' })
+      await sessionRow('项目 A').locator('.thread-row').click()
+      await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+      const bubble = page.locator('.message.user').filter({ hasText: '排队的明确答案' })
+      const queued = bubble.getByRole('status', { name: '已排队，等待发送' })
       const approval = {
         key: 'ordered-approval',
         title: '同一会话的独立审批',
@@ -1618,13 +1637,16 @@ for (const outcome of ['ready', 'edited', 'disconnected']) {
       await answerBox.fill('排队的明确答案')
       await queue.click()
       await answerBox.waitFor({ state: 'detached' })
+      await queued.waitFor()
       await stack.getByRole('button', { name: '同意本次', exact: true }).waitFor()
       await cancel.click()
+      await bubble.waitFor({ state: 'detached' })
       await questionPreview.click()
       await openInput.click()
       assert.equal(await answerBox.inputValue(), '排队的明确答案')
       await queue.click()
       await cancel.waitFor()
+      await queued.waitFor()
       assert.equal(
         windowWrites.length,
         0,
@@ -1634,6 +1656,7 @@ for (const outcome of ['ready', 'edited', 'disconnected']) {
       if (outcome === 'disconnected') {
         controls.setTargetConnection('east', 'offline')
         await cancel.waitFor({ state: 'detached' })
+        await bubble.waitFor({ state: 'detached' })
         assert.equal(windowWrites.length, 0)
         return
       }
@@ -1644,6 +1667,8 @@ for (const outcome of ['ready', 'edited', 'disconnected']) {
       await stack.getByRole('button', { name: '同意本次', exact: true }).click()
       await approved
       await cancel.waitFor()
+      await queued.waitFor()
+      assert.equal(await page.locator('.message.user:not([data-message-key])').count(), 1)
       assert.deepEqual(
         windowWrites.map((write) => write.key),
         [approval.key],
@@ -1658,6 +1683,8 @@ for (const outcome of ['ready', 'edited', 'disconnected']) {
       if (answered) {
         await answered
         await stack.waitFor({ state: 'detached' })
+        await bubble.locator('.message-delivery').waitFor({ state: 'detached' })
+        assert.equal(await bubble.count(), 1)
         assert.deepEqual(
           windowWrites.map(({ key }) => key),
           [approval.key, question.key],
@@ -1665,6 +1692,7 @@ for (const outcome of ['ready', 'edited', 'disconnected']) {
         assert.deepEqual(windowWrites[1].body.answers, { answer: ['排队的明确答案'] })
       } else {
         await stack.getByText('问题内容已变化，请重新核对并提交答案。', { exact: true }).waitFor()
+        await bubble.waitFor({ state: 'detached' })
         await openInput.click()
         assert.equal(await answerBox.inputValue(), '', 'Changed questions need a fresh explicit answer')
         assert.equal(windowWrites.length, 1)
