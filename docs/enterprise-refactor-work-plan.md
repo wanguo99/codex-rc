@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **即时消息与发送状态（2026-12-13）**。7002 已运行本地 `be6aa138c37e`。发送消息和提交异步答复后，气泡立即显示在所属会话，分别标识排队、发送中、失败和待核对。已有页面刷新一次获取新版。[使用说明](user-guide.md#message-delivery) · [验证](frontend-unification-progress.md#delivery-validation) · [部署记录](usr-local-deployment-handoff.md#delivery-deployment)
+
 - **Mermaid 流程图（2026-12-13）**。7002 已运行本地 `d4adc137be58`。历史和流式回复中的流程图可在浏览器内预览、缩放和复制源码。刷新已有标签页即可使用。[使用说明](user-guide.md#flowcharts) · [验证](frontend-unification-progress.md#flowchart-validation) · [发布记录](usr-local-deployment-handoff.md#flowchart-deployment)
 
 - **审批详情布局（2026-12-12）**。7002 已更新到本地 `6f4406e9393a`。浮窗和会话内的审批详情可单独滚动，按钮留在详情下方。已有页面刷新一次获取新版。[交互与验证](frontend-unification-progress.md#approval-details-validation) · [部署记录](usr-local-deployment-handoff.md#approval-details-deployment)
