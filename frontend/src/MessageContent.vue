@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from 'vue'
 import TableReader from './TableReader.vue'
 import { copyText } from './clipboard'
 import { renderMarkdownBlocks } from './markdown'
 import { tableTsv } from './tableClipboard'
+const FlowchartPreview = defineAsyncComponent(() => import('./FlowchartPreview.vue'))
 const props = defineProps<{ text: string; streaming?: boolean }>()
 const blocks = shallowRef<ReturnType<typeof renderMarkdownBlocks>>([])
+const charts = shallowRef<{ key: symbol; target: HTMLElement }[]>([])
 watch(
   () => [props.text, props.streaming] as const,
   ([text, streaming]) => (blocks.value = renderMarkdownBlocks(text, !!streaming, blocks.value)),
@@ -40,6 +42,18 @@ watch(
   ([element]) => {
     if (!element) return
     markOverflow()
+    // Keep the existing code block as the fallback and clipboard source.
+    // A stable slot also preserves the reader's view while later text streams.
+    if (charts.value.length || /mermaid|flowchart/i.test(props.text)) {
+      const slots = Array.from(element.querySelectorAll<HTMLElement>('.flowchart-slot')).slice(0, 20)
+      if (
+        charts.value.length !== slots.length ||
+        slots.some((target, i) => charts.value[i]?.target !== target)
+      )
+        charts.value = slots.map((target, i) =>
+          charts.value[i]?.target === target ? charts.value[i] : { key: Symbol(), target },
+        )
+    }
     if (element.querySelector('[data-math-formula]:not([data-rendered])')) {
       // Only formula-containing messages request the math runtime and fonts.
       void import('./mathRenderer')
@@ -106,5 +120,6 @@ async function handleClick(event: MouseEvent) {
   <div ref="root" class="markdown-body" @click="handleClick">
     <div v-for="(block, index) in blocks" :key="index" class="markdown-block" v-html="block.html"></div>
   </div>
+  <FlowchartPreview v-for="chart in charts" :key="chart.key" :target="chart.target" />
   <TableReader v-if="reader" v-bind="reader" @close="closeTable" />
 </template>

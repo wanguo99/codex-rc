@@ -9,6 +9,11 @@ import { assertAccountConnection } from './workspace/connection-status.mjs'
 import { assertDirectoryCreation } from './workspace/directory-browser.mjs'
 import { openSessionMenu } from './session-inspection.mjs'
 import { assertLiveMarkdown } from './live-transcript.mjs'
+import {
+  assertStreamingChart,
+  assertHistoryCharts,
+  assertChartCancellation,
+} from './workspace/flowcharts.mjs'
 
 async function loggedIn(run) {
   await withWorkspaceFixture(async (context) => {
@@ -150,6 +155,14 @@ test('chat: streaming Markdown wraps tables and copies individual blocks', async
     assert.equal(commandWrites.length, 0)
   })
 })
+
+test('chat: flowcharts render once per completed fence, keep source and fit the reader', () =>
+  loggedIn(assertStreamingChart))
+test('chat: historical flowcharts are inert and invalid charts keep their source', () =>
+  loggedIn(assertHistoryCharts))
+
+test('chat: switching targets cancels flowcharts and missing workers leave readable source', () =>
+  loggedIn(assertChartCancellation))
 
 test('chat: foreground repairs a silently lost workbench without resuming a thread or losing the draft', async () => {
   const probes = []

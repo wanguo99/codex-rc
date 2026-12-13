@@ -8,13 +8,22 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
 const assetDir = join(root, 'assets')
 const names = await readdir(assetDir)
+const known = [
+  'index',
+  'theme-bootstrap',
+  'startApp',
+  'RcApp',
+  'SessionWorkspace',
+  'mathRenderer',
+  'FlowchartPreview',
+  'flowchartWorker',
+]
 const groups = new Map()
 let jsCssRaw = 0
 for (const name of names.filter((name) => /\.(?:js|css)$/.test(name))) {
   const raw = (await stat(join(assetDir, name))).size
   const encoded = name + '.gz'
   const wire = names.includes(encoded) ? (await stat(join(assetDir, encoded))).size : raw
-  const known = ['index', 'theme-bootstrap', 'startApp', 'RcApp', 'SessionWorkspace', 'mathRenderer']
   const group = name === 'boot.js' ? 'boot' : (known.find((key) => name.startsWith(key + '-')) ?? name)
   const entry = groups.get(group) ?? { raw: 0, gzip: 0, js: 0 }
   entry.raw += raw
@@ -26,17 +35,8 @@ for (const name of names.filter((name) => /\.(?:js|css)$/.test(name))) {
   groups.set(group, entry)
   jsCssRaw += raw
 }
-// Ensure the login shell, main workspace and math renderer remain separately
-// budgeted chunks. Any additional chunk still counts in the total budget.
-for (const key of [
-  'boot',
-  'index',
-  'theme-bootstrap',
-  'startApp',
-  'RcApp',
-  'SessionWorkspace',
-  'mathRenderer',
-]) {
+// Keep the shell, workspace, and on-demand renderers independently budgeted.
+for (const key of ['boot', ...known]) {
   assert.equal(groups.get(key)?.js, 1, 'Expected one script for ' + key)
 }
 const sum = (keys) => keys.reduce((total, key) => total + groups.get(key).gzip, 0)
@@ -46,7 +46,12 @@ const checks = {
   loginShell: { actual: html + sum(['boot', 'index', 'theme-bootstrap', 'startApp', 'RcApp']), max: 90_000 },
   workspace: { actual: sum(['SessionWorkspace']), max: 190_000 },
   mathRenderer: { actual: sum(['mathRenderer']), max: 100_000 },
-  jsCssRaw: { actual: jsCssRaw, max: 1_300_000 },
+  // The browser thread retains its existing cap (including preview controls).
+  // Only the dedicated on-demand layout worker has its own raw allowance.
+  pageJsCssRaw: { actual: jsCssRaw - groups.get('flowchartWorker').raw, max: 1_300_000 },
+  flowchartWorkerRaw: { actual: groups.get('flowchartWorker').raw, max: 155_000 },
+  flowchart: { actual: sum(['FlowchartPreview', 'flowchartWorker']), max: 68_000 },
+  jsCssRaw: { actual: jsCssRaw, max: 1_370_000 },
 }
 async function countBytes(dir) {
   let total = 0

@@ -1,4 +1,4 @@
-import MarkdownIt from 'markdown-it'
+import MarkdownIt, { type Token } from 'markdown-it'
 import DOMPurify from 'dompurify'
 import hljs from 'highlight.js/lib/core'
 import python from 'highlight.js/lib/languages/python'
@@ -93,14 +93,33 @@ const shellLanguages = new Set([
   'cmd',
   'bat',
 ])
-function codeFrame(content: string, language: string, label: string) {
-  return `<div class="code-block"><div class="code-header"><span>${markdown.utils.escapeHtml(language)}</span><button type="button" aria-label="${label}" data-copy-code="${label}">复制</button></div>${content}</div>`
+function codeFrame(content: string, language: string, label: string, preview = '') {
+  return `<div class="code-block">${preview}<div class="code-header"><span>${markdown.utils.escapeHtml(language)}</span><button type="button" aria-label="${label}" data-copy-code="${label}">复制</button></div>${content}</div>`
+}
+function flowchartSlot({ content, map, info }: Token, language: string) {
+  if (!/^(mermaid|flowchart)$/i.test(language) || !map || !content.endsWith('\n')) return ''
+  // markdown-it accepts an open fence through EOF. A closed fence has two
+  // delimiter lines in its map, even inside a list or blockquote.
+  if (map[1] - map[0] !== (content.match(/\n/g)?.length ?? 0) + 2) return ''
+  const body = content.trimStart().replace(/^---[ \t]*\n[\s\S]*?\n---[ \t]*\n/, '')
+  const header = body.split('\n').find((line) => line.trim() && !line.trimStart().startsWith('%%'))
+  if (!header) return ''
+  if (/^\s*(?:flowchart|graph)\b/i.test(header)) return '<div class="flowchart-slot"></div>'
+  if (language.toLowerCase() !== 'flowchart') return ''
+  // A shorthand flowchart fence may put the direction in the opening line.
+  const direction =
+    info
+      .trim()
+      .match(/^flowchart\s+(LR|RL|TB|BT|TD)$/i)?.[1]
+      .toUpperCase() ?? 'TD'
+  return `<div class="flowchart-slot" data-flowchart="flowchart ${direction}"></div>`
 }
 const fence = markdown.renderer.rules.fence!
 markdown.renderer.rules.fence = (tokens, idx, options, env, self) => {
-  const language = tokens[idx].info.trim().split(/\s+/)[0] || '代码'
+  const token = tokens[idx]
+  const language = token.info.trim().split(/\s+/)[0] || '代码'
   const label = shellLanguages.has(language.toLowerCase()) ? '复制命令' : '复制代码'
-  return codeFrame(fence(tokens, idx, options, env, self), language, label)
+  return codeFrame(fence(tokens, idx, options, env, self), language, label, flowchartSlot(token, language))
 }
 const indentedCode = markdown.renderer.rules.code_block!
 markdown.renderer.rules.code_block = (tokens, idx, options, env, self) =>
@@ -146,6 +165,7 @@ function sanitizeMarkdown(html: string): string {
       'rel',
       'type',
       'data-copy-code',
+      'data-flowchart',
       'data-copy-table',
       'data-open-table',
       'data-math-formula',

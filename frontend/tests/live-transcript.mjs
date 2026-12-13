@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 
-function sendLiveFrame(controls, reset, turns, activity, subscription = controls.liveSelection.subscription) {
+export function sendLiveFrame(
+  controls,
+  reset,
+  turns,
+  activity,
+  subscription = controls.liveSelection.subscription,
+) {
   const { scope } = controls.liveSelection
   controls.eventSocket.send(
     JSON.stringify({
