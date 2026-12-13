@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **Mermaid 流程图（2026-12-13）**。7002 已运行本地 `d4adc137be58`。历史和流式回复中的流程图可在浏览器内预览、缩放和复制源码。刷新已有标签页即可使用。[使用说明](user-guide.md#flowcharts) · [验证](frontend-unification-progress.md#flowchart-validation) · [发布记录](usr-local-deployment-handoff.md#flowchart-deployment)
+
 - **审批详情布局（2026-12-12）**。7002 已更新到本地 `6f4406e9393a`。浮窗和会话内的审批详情可单独滚动，按钮留在详情下方。已有页面刷新一次获取新版。[交互与验证](frontend-unification-progress.md#approval-details-validation) · [部署记录](usr-local-deployment-handoff.md#approval-details-deployment)
 
 - **本地发布与会话排序（2026-12-12）**。7002 已运行本地 `c1dd3251f75d`，包含 `b00595bf00e3` 的未加载会话时间排序修复。后续通过本地测试并提交到服务账号指定的 `main` 后，直接执行 `/usr/local/sbin/codex-rc-release`。日常发布不拉取或推送 GitHub。旧的远端发布说明只反映当时操作。[本地流程](shared-release.md) · [排序验收](frontend-unification-progress.md#session-time-validation) · [上线证据](usr-local-deployment-handoff.md#local-build-deployment)
