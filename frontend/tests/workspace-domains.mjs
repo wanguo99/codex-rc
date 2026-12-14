@@ -1279,8 +1279,13 @@ test('accessibility: session inspection dialogs contain focus and return it to t
       anchored.y >= desktop.y + desktop.height &&
         Math.abs(anchored.x + anchored.width - desktop.x - desktop.width) < 2,
     )
-    const firstAction = menu.getByRole('button', { name: '复制会话 ID', exact: true })
-    await firstAction.waitFor()
+    async function checkCopyActions() {
+      const primary = menu.getByRole('group', { name: '查看与复制', exact: true })
+      const tools = menu.getByRole('group', { name: '会话工具', exact: true })
+      assert.equal(await primary.getByRole('button').first().innerText(), '复制终端恢复命令')
+      assert.equal(await tools.getByRole('button').first().innerText(), '复制会话 ID')
+    }
+    await checkCopyActions()
     await menu.getByRole('button', { name: '关闭会话管理', exact: true }).press('Escape')
     await menu.waitFor({ state: 'detached' })
     assert.ok(await more.evaluate((node) => node === document.activeElement))
@@ -1319,6 +1324,7 @@ test('accessibility: session inspection dialogs contain focus and return it to t
     await openSessionMenu(page)
     const sheet = await menu.boundingBox()
     assert.ok(sheet.x >= 0 && sheet.x + sheet.width <= 320 && sheet.y + sheet.height === 620)
+    await checkCopyActions()
     await menu.getByRole('button', { name: '关闭会话管理', exact: true }).click()
     assert.equal(interactionWrites.length, 0)
   })

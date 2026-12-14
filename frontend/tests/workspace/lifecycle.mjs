@@ -107,7 +107,8 @@ export async function runLifecycle(context) {
   await openFullManagement('空白会话 1')
   const bounds = await menu.boundingBox()
   assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390)
-  if (engine !== 'chromium') {
+  async function prepareClipboard() {
+    if (engine === 'chromium') return
     await page.evaluate(() => {
       let text = ''
       Object.defineProperty(navigator, 'clipboard', {
@@ -119,6 +120,7 @@ export async function runLifecycle(context) {
       })
     })
   }
+  await prepareClipboard()
   await menu.getByRole('button', { name: '复制会话 ID', exact: true }).click()
   await menu.getByText('已复制会话 ID', { exact: true }).waitFor()
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'created-1')
@@ -161,6 +163,12 @@ export async function runLifecycle(context) {
   assert.equal(await statusFilter.inputValue(), 'archived')
   await openFullManagement('合成重命名')
   assert.equal(await menu.getByRole('button', { name: '复制终端恢复命令', exact: true }).count(), 0)
+  const archivedPrimary = menu.getByRole('group', { name: '查看与复制', exact: true })
+  await prepareClipboard()
+  await archivedPrimary.getByRole('button', { name: '复制会话 ID', exact: true }).click()
+  await menu.getByText('已复制会话 ID', { exact: true }).waitFor()
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'created-1')
+  if (engine !== 'chromium') await page.evaluate(() => delete navigator.clipboard)
   await menu.getByRole('button', { name: '恢复归档', exact: true }).click()
   const unarchive = page.getByRole('dialog', { name: '恢复归档', exact: true })
   await unarchive.getByRole('button', { name: '恢复归档', exact: true }).click()

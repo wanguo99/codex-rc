@@ -49,13 +49,18 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
     :busy="busy"
     @close="emit('close')"
   >
-    <div class="menu-primary" role="group" aria-label="查看与复制">
-      <button type="button" class="menu-action" :disabled="busy || !canCopy" @click="emit('copyId')">
+    <div class="menu-primary" :class="{ 'with-resume': !archived }" role="group" aria-label="查看与复制">
+      <button
+        type="button"
+        class="menu-action"
+        :disabled="busy || !canCopy"
+        @click="archived ? emit('copyId') : emit('copyResume')"
+      >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <rect x="8" y="8" width="12" height="12" rx="2" />
           <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
         </svg>
-        复制会话 ID
+        {{ archived ? '复制会话 ID' : '复制终端恢复命令' }}
       </button>
       <button
         v-if="canInspect"
@@ -95,9 +100,9 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
         type="button"
         class="menu-action"
         :disabled="busy || !canCopy"
-        @click="emit('copyResume')"
+        @click="emit('copyId')"
       >
-        复制终端恢复命令
+        复制会话 ID
       </button>
       <button
         v-if="canViewRecords"
@@ -168,6 +173,9 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
 .menu-primary {
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
+}
+.menu-primary.with-resume {
+  grid-template-columns: minmax(0, 1.4fr);
 }
 .menu-action-list {
   grid-template-columns: repeat(2, minmax(0, 1fr));
