@@ -19,13 +19,18 @@ function measure() {
   const style = getComputedStyle(el)
   const available = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
   const gap = parseFloat(style.columnGap) || 0
-  el.setAttribute('data-measuring', '')
+  // Measuring takes both rows out of flow. Keep their space during the layout
+  // read or the browser enlarges the transcript and clamps its scrollTop.
+  const previousHeight = el.style.height
+  el.style.height = style.height
   let first: number, second: number
   try {
+    el.setAttribute('data-measuring', '')
     first = primary.value.getBoundingClientRect().width
     second = secondary.value.getBoundingClientRect().width
   } finally {
     el.removeAttribute('data-measuring')
+    el.style.height = previousHeight
   }
   const next = first > 0 && second > 0 && first + second + gap > available
   if (next !== wrapped.value) {

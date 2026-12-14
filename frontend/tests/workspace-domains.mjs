@@ -1324,6 +1324,56 @@ test('accessibility: session inspection dialogs contain focus and return it to t
   })
 })
 
+test('chat: measuring the status bar preserves the execution switch and transcript scroll position', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, a, sessionRow, versions, publish } = ctx
+    ctx.updateAttention(false, undefined, false)
+    Object.assign(a, { status: 'active', activeTurnId: 'turn', activeTurnStartedAt: Date.now() / 1000 - 90 })
+    await page.setViewportSize({ width: 1680, height: 800 })
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').locator('.thread-row').click()
+    await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    await page.locator('.quota-control').filter({ hasText: '75%' }).waitFor()
+    const transcript = page.locator('.transcript')
+    const fold = page.locator('.status-fold')
+    const position = () =>
+      transcript.evaluate(async (view) => {
+        // Let both the scheduled width measurement and any resulting scroll event run.
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        const button = view.querySelector('.execution-switch').getBoundingClientRect()
+        const dot = document.querySelector('.working .processing-dot').getBoundingClientRect()
+        return {
+          remaining: view.scrollHeight - view.clientHeight - view.scrollTop,
+          following: view.classList.contains('follow-latest'),
+          gap: dot.top - button.bottom,
+        }
+      })
+    const desktop = await position()
+    assert.equal(await fold.count(), 0)
+    assert.ok(Math.abs(desktop.remaining) <= 1 && desktop.following, JSON.stringify(desktop))
+    a.contextRemainingPercent = 63
+    versions.east.revision++
+    publish()
+    await page.locator('.context-control').filter({ hasText: '63%' }).waitFor()
+    assert.deepEqual(await position(), desktop)
+
+    await page.setViewportSize({ width: 390, height: 800 })
+    await fold.click()
+    await page.locator('.context-control').waitFor()
+    const mobile = await position()
+    assert.ok(Math.abs(mobile.remaining) <= 1 && mobile.following, JSON.stringify(mobile))
+    // Request another measurement without actually changing the available space.
+    const measure = () => page.evaluate(() => window.dispatchEvent(new Event('resize')))
+    await measure()
+    assert.deepEqual(await position(), mobile)
+    await transcript.evaluate((view) => (view.scrollTop -= 150))
+    const history = await position()
+    assert.equal(history.following, false)
+    await measure()
+    assert.deepEqual(await position(), history)
+  })
+})
+
 test('chat: searching loaded messages reveals offscreen blocks and keeps the selected scope', async () => {
   await loggedIn(async ({ page, sessionRow, commandWrites }) => {
     const turnId = 'long-loaded-turn'
