@@ -4,7 +4,7 @@
 
 本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 114 节，状态栏测量与聊天滚动位置](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署见[第 115 节，会话更多菜单](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -706,3 +706,14 @@ Chromium、Firefox 和 WebKit 已模拟验证键盘弹出过程中答复框与�
 - 运行进程与固定文件一致。程序 173,264,016 B，SHA-256 为 `099f6a7fabb63599fc161b93091d0aa8563abf350c0ff0621f6aa4f156a0b3c6`。前端摘要 `frontendSha256` 为 `76cbd03a5dfa27df9731ecbb5e67af80845b9c3064cc771c3cda210a69df7094`。首页及本版 32 个 JS/CSS 文件逐字节一致。数据库版本仍为 22。
 - 从实装程序导出前端，在隔离模拟工作台复测。三种浏览器引擎各通过 10 组布局、上下文变更和流式同步。Chromium 连续 125 行增量测试始终跟随最新内容。未向真实会话发送指令。
 - 发布前后只读监控分别记录 3 和 2 个在线目标，失败目标、降级目标、过期扫描、降级扫描及停滞事件流均为 0。两次均仅报告一项待核对操作，未手动重连目标或重放操作。
+
+<a id="resume-menu-deployment"></a>
+
+## 115. 会话更多菜单（2026-12-14）
+
+北京时间 22:53，7002 从 `84d96cdccb11` 更新至本地 `fb06d698d9d9`。刷新后，未归档会话的「复制终端恢复命令」位于右上角菜单的首行左侧。[使用说明](user-guide.md) · [前端验证](frontend-unification-progress.md#resume-menu-verification)
+
+- 统一入口本地构建，检查配置、在途操作、可恢复备份及回退点。回环就绪探测从 22:53:22 到 22:53:30 短暂不可用。切换前后，回环、局域网及 FRP 共四个 HTTPS 入口均通过就绪、匿名 HTTP/WSS 拒绝及各 34 个资源检查。FRPC 和 SSH 的进程号未变。
+- 运行程序与固定单文件一致，大小 174,308,552 B，SHA-256 为 `3ba6a011c4b3bea66a281831948a00abe75b32e1be0da270fe88210c8e0f0621`。前端摘要为 `4d2f6368a7fad4e4db88606f8f7a8312521586558f6440e7ae2f7f33ad7b48fb`，首页及本版 32 个 JS/CSS 文件与实装程序逐字节一致。
+- 导出实装前端后，在隔离工作台用 Chromium、WebKit 和 Firefox 复测。1366、390、360、320 像素宽的菜单都能单行显示恢复命令。Linux 与 Windows 命令、会话 ID、归档会话的 ID 均复制正确，未操作真实会话。
+- 切换前后分别观察到 3 和 2 个在线目标，过期扫描从 1 项降至 0 项，两次均无失败目标。原有 1 项待核对操作未手动处理或重放。

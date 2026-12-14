@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **会话更多菜单（2026-12-14）**。7002 已更新至本地 `fb06d698d9d9`。未归档会话的首项改为复制终端恢复命令，复制 ID 移至下方工具区。[前端验证](frontend-unification-progress.md#resume-menu-verification) · [部署记录](usr-local-deployment-handoff.md#resume-menu-deployment)
+
 - **实时执行记录位置稳定性（2026-12-14）**。7002 已更新至本地 `84d96cdccb11`。状态栏重新测量时保留原高度，避免上下文、额度等字段更新带动聊天区跳动。已有页面刷新一次获取新版。[前端验证](frontend-unification-progress.md#status-measurement-validation) · [发布记录](usr-local-deployment-handoff.md#status-measurement-deployment)
 
 - **即时消息与发送状态（2026-12-13）**。7002 已运行本地 `be6aa138c37e`。发送消息和提交异步答复后，气泡立即显示在所属会话，分别标识排队、发送中、失败和待核对。已有页面刷新一次获取新版。[使用说明](user-guide.md#message-delivery) · [验证](frontend-unification-progress.md#delivery-validation) · [部署记录](usr-local-deployment-handoff.md#delivery-deployment)

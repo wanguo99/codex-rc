@@ -398,6 +398,8 @@ Central 统一预览通过独立加载的管理面板承载运行环境、可信
 
 更新于 2026-12-14。
 
+- 7002 已运行本地 `fb06d698d9d9`。桌面和手机的会话更多菜单优先提供复制终端恢复命令。[菜单回归](#resume-menu-verification) · [部署记录](usr-local-deployment-handoff.md#resume-menu-deployment)
+
 - 7002 已运行本地 `84d96cdccb11`。修复底部状态栏测量引起的「实时执行记录」上下跳动，手动上滑仍可停留在历史消息。[复现与回归](#status-measurement-validation) · [部署记录](usr-local-deployment-handoff.md#status-measurement-deployment)
 
 - 7002 已运行本地 `be6aa138c37e`。普通消息与非保密异步答复在点击提交时立即显示。气泡左侧显示状态，明确失败保留原稿，结果未知只核对原操作。[发送状态验证](#delivery-validation) · [发布记录](usr-local-deployment-handoff.md#delivery-deployment)
@@ -1040,3 +1042,13 @@ Chromium 工作台验证跨设备审批和问答的标题、摘要及可操作�
 - [工作台回归](../frontend/tests/workspace-domains.mjs)覆盖桌面上下文更新、手机展开状态栏后重复测量及手动上滑。旧版 Chromium 测得底部偏移 26 CSS 像素，模拟 125% 缩放时按钮位移 32 像素。手机宽度 390 像素且状态栏展开时偏移 52 像素，足以退出自动跟随。
 - Chromium、WebKit、Firefox 分别测试 10 组视口、缩放与折叠组合，每组重复测量 6 次，按钮与计时的间距均保持不变。另在 Chromium 中交错发送 125 行合成增量和 5 次上下文更新，逐帧测得间距极差从 26.5 降至 0.5 CSS 像素，底部偏移从最大 26 降至 0。
 - Chromium 工作台 45 项、交付界面 29 项、完整浏览器流程、严格类型、格式、领域、会话、身份预算、静态资源、交互性能与延迟及 15 轮固定请求预算通过。无障碍扫描未报告明确违规，部分对比度和控件名称仍需人工判断。发布构建工作台 gzip 为 181,924 B，低于 190,000 B 上限。
+
+<a id="resume-menu-verification"></a>
+
+### 会话更多菜单的复制操作（2026-12-14）
+
+未归档会话的[管理菜单](../frontend/src/workspace/SessionManagement.vue)把「复制终端恢复命令」放在首行左侧，「复制会话 ID」移至下方工具区首位。首列为较长的命令名称留出空间。已归档会话仍在首位提供 ID，隐藏恢复命令。两项操作沿用原有的授权和剪贴板逻辑。
+
+- [菜单顺序回归](../frontend/tests/workspace-domains.mjs)覆盖桌面和 320 像素宽的手机布局。旧版首项为复制 ID，新增断言在旧版失败，在修复版 Chromium、WebKit 和 Firefox 均通过。
+- [会话管理流程](../frontend/tests/workspace/lifecycle.mjs)核对带空格的 Linux Socket 路径、原始 ID、归档后复制 ID 及隐藏命令。[Windows 目标测试](../frontend/tests/workspace-platform.mjs)核对默认连接的恢复命令。测试仅使用合成数据。
+- Chromium 完整浏览器流程、WebKit 和 Firefox 至会话管理阶段的流程、7 项工作台专项、前端构建、严格类型、格式、领域、资源、体积、身份调用预算和 15 轮固定性能场景通过。无障碍基线未报告明确违规，部分对比度和名称需人工判断。
