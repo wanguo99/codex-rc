@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **实时执行记录位置稳定性（2026-12-14）**。7002 已更新至本地 `84d96cdccb11`。状态栏重新测量时保留原高度，避免上下文、额度等字段更新带动聊天区跳动。已有页面刷新一次获取新版。[前端验证](frontend-unification-progress.md#status-measurement-validation) · [发布记录](usr-local-deployment-handoff.md#status-measurement-deployment)
+
 - **即时消息与发送状态（2026-12-13）**。7002 已运行本地 `be6aa138c37e`。发送消息和提交异步答复后，气泡立即显示在所属会话，分别标识排队、发送中、失败和待核对。已有页面刷新一次获取新版。[使用说明](user-guide.md#message-delivery) · [验证](frontend-unification-progress.md#delivery-validation) · [部署记录](usr-local-deployment-handoff.md#delivery-deployment)
 
 - **Mermaid 流程图（2026-12-13）**。7002 已运行本地 `d4adc137be58`。历史和流式回复中的流程图可在浏览器内预览、缩放和复制源码。刷新已有标签页即可使用。[使用说明](user-guide.md#flowcharts) · [验证](frontend-unification-progress.md#flowchart-validation) · [发布记录](usr-local-deployment-handoff.md#flowchart-deployment)

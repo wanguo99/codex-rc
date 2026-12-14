@@ -4,7 +4,7 @@
 
 本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 113 节，即时消息与发送状态](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署见[第 114 节，状态栏测量与聊天滚动位置](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -694,3 +694,15 @@ Chromium、Firefox 和 WebKit 已模拟验证键盘弹出过程中答复框与�
 - 已核对运行进程、固定单文件及内置提交。文件大小 172,216,920 B，SHA-256 为 `5019c03504713ed24b55492cfa68b3a05842c132fe2790247d56d05141698a4b`。`frontendSha256` 为 `433b8bdbb49082032abb842dd593a583b75951d0125dc05019b32daf5440e3b1`，保留 1,386 个公共指纹资源。SQLite 为 3.54.1，数据库版本仍为 22。重新计算导出目录摘要，逐字节核对回环返回的首页、32 项当前 JS/CSS，以及工作台和公共样式的压缩响应。发送标记样式位于 `startApp` 公共样式表。
 - 更新前后均有两个在线目标，未出现失败目标、扫描过期、扫描降级或事件流停滞。两次只读监控均提示一项待核对操作，未手动处理或重放任何真实操作。
 - 以实装程序导出的前端连接隔离夹具，Chromium、WebKit 和 Firefox 各通过 7 项复测，覆盖即时显示、失败和核对、浮窗、会话内答复、答复重试、保密字段及跨设备切换。未操作真实 Codex 会话。
+
+<a id="status-measurement-deployment"></a>
+
+## 114. 状态栏测量与聊天滚动位置（2026-12-14）
+
+北京时间 12:44，7002 从 `be6aa138c37e` 更新至本地 `84d96cdccb11`。刷新已有页面即可加载修复。[跳动原因和验证方法](frontend-unification-progress.md#status-measurement-validation)
+
+- 统一入口从本地已提交源码构建 Linux 单文件，未拉取、推送或新建发行版本。后端 422 项中 413 项通过，9 项 Windows 专用测试跳过。发布器检查构建体积、接口契约、单文件首次启动、HTTPS/WSS、改密和重启，核对配置、在途操作和回退点并验证私有备份。
+- 回环就绪探测在 12:43:56 首次不可用，12:44:08 恢复。回环、局域网及 FRP 共四个 HTTPS 入口在切换前后均通过就绪检查、匿名 HTTP/WSS 拒绝检查及每入口 34 个资源检查。切换成功后移除旧程序，FRPC 和 SSH 的进程号未变。
+- 运行进程与固定文件一致。程序 173,264,016 B，SHA-256 为 `099f6a7fabb63599fc161b93091d0aa8563abf350c0ff0621f6aa4f156a0b3c6`。前端摘要 `frontendSha256` 为 `76cbd03a5dfa27df9731ecbb5e67af80845b9c3064cc771c3cda210a69df7094`。首页及本版 32 个 JS/CSS 文件逐字节一致。数据库版本仍为 22。
+- 从实装程序导出前端，在隔离模拟工作台复测。三种浏览器引擎各通过 10 组布局、上下文变更和流式同步。Chromium 连续 125 行增量测试始终跟随最新内容。未向真实会话发送指令。
+- 发布前后只读监控分别记录 3 和 2 个在线目标，失败目标、降级目标、过期扫描、降级扫描及停滞事件流均为 0。两次均仅报告一项待核对操作，未手动重连目标或重放操作。
