@@ -23,7 +23,7 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 - **新建空白会话**可选择常用目录，也可通过当前 SSH 连接的 SFTP [浏览目标设备的实际目录](docs/user-guide.md#workspace-picker)，包括从未使用过的项目目录。
 - **提交结果可核对**。发送、新建会话或批量操作遇到回包丢失时，工作台按原 ID 查询结果。审批内容变更后，旧选择失效。[查看操作与草稿说明](docs/user-guide.md#receipts)
 - **SSH 统一接入**：本机和远端的 Linux、Windows 原生设备均通过授权 SSH 接入。标准 Linux 和 Windows 默认后台缺失时支持通过已认证的 SSH 连接启动。每个在线目标复用一条持久连接，支持使用已验证的保存凭据一键连接、登录后自动重连及会话自动订阅。App Server 重启等短暂断线时，[自动恢复最多尝试五次](docs/user-guide.md#ssh-reconnect)。
-- **人工交互**支持审批摘要、按需查看详情、原生权限选项和键盘确认。Codex 一次提出多个问题时，[每题都有独立卡片](docs/user-guide.md#question-cards)，异步问题可按任意顺序答复。在终端直接发文字后，网页会收起该会话最近一组异步提问。也可以[手动关闭提示并保留待办](docs/user-guide.md#interaction-close)。审批始终由人确认。
+- **人工交互**支持审批摘要、按需查看详情、原生权限选项和键盘确认。Codex 一次提出多个问题时，[每题都有独立卡片](docs/user-guide.md#question-cards)，异步问题可按任意顺序答复。普通聊天消息和补充指令不会关闭问题。可[手动关闭提示并保留待办](docs/user-guide.md#interaction-close)。审批始终由人确认。
 - **聊天体验**支持[消息即时显示与发送状态](docs/user-guide.md#message-delivery)、流式 Markdown、[Mermaid 流程图预览和缩放](docs/user-guide.md#flowcharts)、表格自动折行与分块复制、消息分页、已加载消息查找定位、轮末开关实时查看命令、输出和 Diff、图片粘贴、UTF-8 文本文件附件、经 SFTP 上传文件到会话工程目录、历史输入、常用提示词、任务计时、完成耗时记录及显式停止。
 - **会话整理**支持搜索、筛选、目录视图、活跃视图、置顶、重命名和受保护的批量管理。已列出的活跃与历史会话可一起按[最后输入或最后消息时间排序](docs/user-guide.md#session-time-order)。
 - **运行信息**：模型、推理强度、Fast、命名权限模式及上下文、账号额度和重置时间；可用能力取决于目标 Codex 版本。

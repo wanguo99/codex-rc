@@ -100,7 +100,6 @@ class BrowserProbe(CatalogFixture):
                 self.assertTrue(manager.states[T].attached)
                 self.assertFalse(wire.responses)
 
-                # The terminal types a regular reply without using the question picker.
                 async def item_event(item):
                     await wire.q.put(
                         json.dumps(
@@ -124,17 +123,19 @@ class BrowserProbe(CatalogFixture):
                 await item_event(batch)
                 self.assertEqual((await child.stdout.readline()).strip(), b"batch-visible")
                 self.assertEqual(len(manager.states[T].public_pending()), 2)
-                # A native picker answer for the second question must not close the first.
-                second = AsyncQuestion.cards_from_item(T, batch)[1]
-                await item_event(
-                    {
-                        "type": "userMessage",
-                        "id": "picked-shape",
-                        "content": [
-                            {"type": "text", "text": second.reply_text({second.question["id"]: ["circle"]})}
-                        ],
-                    }
-                )
+
+                async def pick(card, answer):
+                    text = card.reply_text({card.question["id"]: [answer]})
+                    await item_event(
+                        {
+                            "type": "userMessage",
+                            "id": "picked-" + card.key,
+                            "content": [{"type": "text", "text": text}],
+                        }
+                    )
+
+                first, second = AsyncQuestion.cards_from_item(T, batch)
+                await pick(second, "circle")
                 self.assertEqual((await child.stdout.readline()).strip(), b"question-visible")
                 self.assertEqual(len(manager.states[T].public_pending()), 1)
                 await item_event(
@@ -144,6 +145,11 @@ class BrowserProbe(CatalogFixture):
                         "content": [{"type": "text", "text": "Use green instead"}],
                     }
                 )
+                self.assertEqual((await child.stdout.readline()).strip(), b"manually-reopened")
+                (remaining,) = manager.states[T].public_pending()
+                self.assertEqual(remaining["key"], first.key)
+                self.assertFalse(wire.responses)
+                await pick(first, "blue")
                 self.assertEqual((await child.stdout.readline()).strip(), b"question-closed")
                 self.assertFalse(manager.states[T].public_pending())
                 self.assertFalse(wire.responses)

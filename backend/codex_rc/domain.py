@@ -11,7 +11,7 @@ from typing import Any
 from time import time
 from uuid import uuid4
 
-from .async_questions import AsyncQuestion, parse_replies, plain_followup
+from .async_questions import AsyncQuestion, parse_replies
 
 MAX_TURNS = 24
 HISTORY_PAGE_SIZE = 20
@@ -49,11 +49,6 @@ class UncertainOperation(ConnectionError):
 
 def trim(value: Any, maximum: int = MAX_TEXT) -> str:
     return str(value or "")[:maximum]
-
-
-def _trim_reply_history(history: dict) -> None:
-    while len(history) > 2048:
-        history.pop(next(iter(history)))
 
 
 def context_remaining(usage: dict | None) -> int | None:
@@ -525,9 +520,6 @@ class ThreadState:
     pending: dict[str, Pending] = field(default_factory=dict)
     async_pending: dict[str, AsyncQuestion] = field(default_factory=dict)
     answered_questions: dict[str, None] = field(default_factory=dict)
-    latest_async_item: str = ""
-    # Native input ID -> optional prompt item it superseded. No message text.
-    seen_user_items: dict[str, str | None] = field(default_factory=dict)
 
     approval_items: dict[tuple[str, str], dict] = field(default_factory=dict)
     buffer: list[tuple[dict, int]] | None = None
@@ -695,56 +687,22 @@ class ThreadState:
         for (turn_id, _), item in latest.items():
             self.remember_approval_item(turn_id, item)
 
-    def _observe_async_reply(
-        self, item: dict, turn_id: str | None, envelope: dict | None, allow_followup: bool
-    ) -> None:
-        text = item_field(item, "text") or ""
-        replies = parse_replies(text)
-        ident = item.get("id")
-        fresh = isinstance(ident, str) and 0 < len(ident) <= 512 and ident not in self.seen_user_items
-        if fresh and text.strip():
-            self.seen_user_items[ident] = None
-            _trim_reply_history(self.seen_user_items)
-        if replies:
-            for reply in replies:
-                self.answered_questions[reply["questionItemId"]] = None
-            _trim_reply_history(self.answered_questions)
-            for key, request in list(self.async_pending.items()):
-                if request.question["id"] in self.answered_questions:
-                    self.async_pending.pop(key, None)
-            return
-        # Never treat ordinary text as a native decision or proof of delivery.
-        # Keep the last item ID even after dismissal so follow-ups don't walk back
-        # through older prompts. Started/completed and snapshots may share IDs.
-        if not (self.async_pending and fresh and allow_followup and plain_followup(item, text)):
-            return
-        latest = self._async_group(self.latest_async_item)
-        if not latest or any(card.submitted for card in latest):
-            return
-        if turn_id in self.turns and turn_id != next(reversed(self.turns)):
-            return
-        at = message_time(item, envelope)
-        if at is not None and latest[0].asked_at is not None and at < latest[0].asked_at:
-            return
-        self.seen_user_items[ident] = self.latest_async_item
-        for card in latest:
-            self.async_pending.pop(card.key)
-
     def _async_group(self, item_id: str) -> list[AsyncQuestion]:
         return [card for card in self.async_pending.values() if card.item_id == item_id]
 
-    def remember_async_item(
-        self,
-        item: dict,
-        *,
-        turn_id: str | None = None,
-        envelope: dict | None = None,
-        discover: bool = True,
-        after_prompt: bool = True,
-    ) -> str | None:
-        """Return the native item ID even when its individual cards are already resolved."""
+    def remember_async_item(self, item: dict, *, discover: bool = True) -> str | None:
+        """Only a native question reply can resolve an async card during event or history replay."""
         if item.get("type") == "userMessage":
-            self._observe_async_reply(item, turn_id, envelope, discover and after_prompt)
+            replies = parse_replies(item_field(item, "text") or "")
+            if not replies:
+                return None
+            for reply in replies:
+                self.answered_questions[reply["questionItemId"]] = None
+            while len(self.answered_questions) > 2048:
+                self.answered_questions.pop(next(iter(self.answered_questions)))
+            for key, request in list(self.async_pending.items()):
+                if request.question["id"] in self.answered_questions:
+                    self.async_pending.pop(key)
             return None
         if not discover:
             return None
@@ -752,23 +710,17 @@ class ThreadState:
         if not cards:
             return None
         item_id = cards[0].item_id
-        if item_id in self.seen_user_items.values():
-            return item_id
         previous = self._async_group(item_id)
         active = {card.key for card in cards if card.question["id"] not in self.answered_questions}
         for card in previous:
             if card.key not in active:
                 self.async_pending.pop(card.key)
-        if active and not previous and (turn_id not in self.turns or turn_id == next(reversed(self.turns))):
-            self.latest_async_item = item_id
         for card in cards:
             if card.key not in active:
                 continue
             old = self.async_pending.get(card.key)
             if old is not None and old.question == card.question:
                 continue
-            card.turn_id = turn_id
-            card.asked_at = message_time(item, envelope)
             card.submitted = bool(old and old.submitted)
             self.async_pending[card.key] = card
         # Preserve the existing 16-item history limit without splitting a batch.
@@ -833,21 +785,13 @@ class ThreadState:
             self.active_turn = ident
         for item in existing["items"]:
             self.observe_input(existing, item)
-        # A snapshot may replay the user's opening message *before* an
-        # already visible prompt. Only subsequent text is a follow-up.
-        latest = self._async_group(self.latest_async_item)
-        after_prompt = bool(latest) and latest[0].turn_id in self.turns and latest[0].turn_id != ident
         for item in turn.get("items", []):
             self.remember_approval_item(ident, item)
-            item_id = self.remember_async_item(
-                item, turn_id=ident, discover=discover_async, after_prompt=after_prompt
-            )
+            item_id = self.remember_async_item(item, discover=discover_async)
             if item_id is not None and ident == next(reversed(self.turns)):
                 # The snapshot orders previously known and newly discovered prompts together.
-                self.latest_async_item = item_id
                 for card in self._async_group(item_id):
                     self.async_pending[card.key] = self.async_pending.pop(card.key)
-                after_prompt = True
             shown = display_item(item)
             if shown:
                 self.put_item(ident, shown, prune=False)
@@ -925,29 +869,6 @@ class ThreadState:
                 # A pathological number of protected requests must not silently discard decisions.
                 break
 
-    def _prepare_async_replay(self, turns: list[dict]) -> None:
-        # The live stream may have missed a question before receiving its
-        # reply. Re-evaluate only pairs covered by this ordered snapshot. An
-        # incomplete page cannot undo a previous dismissal or a native receipt.
-        if not self.seen_user_items:
-            return
-        prompts = set()
-        inputs = set()
-        for turn in turns:
-            for item in turn.get("items", []):
-                if not isinstance(ident := item.get("id"), str):
-                    continue
-                if item.get("type") == "userMessage":
-                    inputs.add(ident)
-                elif item.get("type") == "agentMessage" and item.get("delivery") == "async":
-                    prompts.add(ident)
-        if not prompts:
-            return
-        for ident in inputs:
-            previous = self.seen_user_items.get(ident)
-            if previous is None or previous in prompts:
-                self.seen_user_items.pop(ident, None)
-
     def hydrate(self, page: dict) -> None:
         previous = self.turns.copy()
         self.turns.clear()
@@ -957,7 +878,6 @@ class ThreadState:
         # Older history still supplies native answer receipts; live unanswered
         # prompts remain available across turns without reviving stale surveys.
         data = page.get("data", [])
-        self._prepare_async_replay(data[:2])
         for index, turn in enumerate(reversed(data)):
             self.absorb_turn(turn, discover_async=index >= len(data) - 2)
             current = self.turns.get(turn.get("id"))
@@ -1021,9 +941,7 @@ class ThreadState:
             if p.get("turnId"):
                 self.remember_approval_item(p["turnId"], p.get("item", {}))
             if method == "item/completed" or p.get("item", {}).get("type") == "userMessage":
-                self.remember_async_item(
-                    p.get("item", {}), turn_id=p.get("turnId"), envelope=p, after_prompt=bool(p.get("turnId"))
-                )
+                self.remember_async_item(p.get("item", {}))
             item = display_item(p.get("item", {}), p)
             if item and p.get("turnId"):
                 old = next(

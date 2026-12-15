@@ -218,7 +218,7 @@ class InteractionTests(WriteFixture):
         )
         self.assertFalse(self.wire.responses)
 
-    async def test_terminal_text_retires_async_prompt_and_rejects_stale_browser_response(self):
+    async def test_only_structured_terminal_answer_retires_prompt_and_rejects_stale_response(self):
         await self.manager.scan()
         question = {
             "type": "agentMessage",
@@ -232,11 +232,39 @@ class InteractionTests(WriteFixture):
         self.assertTrue((await self.a.get(self.base + "/pending")).json()["items"])
         answer = {"type": "userMessage", "id": "answer", "content": [{"type": "text", "text": "terminal"}]}
         self.event("item/completed", {"turnId": "turn", "item": answer})
+        self.assertEqual(await self.pending(), item)
+        self.assertTrue((await self.a.get(self.base + "/pending")).json()["items"])
+        card = self.state.async_pending[item["key"]]
+        text = card.reply_text({card.question["id"]: ["terminal"]})
+        reply = {"type": "userMessage", "id": "picked", "content": [{"type": "text", "text": text}]}
+        self.event("item/completed", {"turnId": "turn", "item": reply})
         self.assertEqual((await self.a.get(self.base + "/pending")).json()["items"], [])
         self.assertEqual((await self.a.get(self.path)).json()["pending"], [])
         self.assertEqual((await self.a.post(path, json=body)).json()["state"], "rejected")
         self.assertFalse(self.calls("turn/start"))
         self.assertFalse(self.calls("turn/steer"))
+        self.assertFalse(self.wire.responses)
+
+    async def test_composer_message_and_steer_are_not_async_answers(self):
+        item = {
+            "type": "agentMessage",
+            "id": "ask",
+            "delivery": "async",
+            "questions": [{"title": "Choose", "options": ["A", "B"]}],
+        }
+        self.event("item/completed", {"turnId": "initial", "item": item})
+        key = (await self.pending())["key"]
+        for method, text in (("turn/start", "A"), ("turn/steer", "More instructions")):
+            posted = await self.a.post(
+                self.thread + "/messages", json=self.body(text=text, expectedTurnId=self.state.active_turn)
+            )
+            self.assertEqual(posted.json()["state"], "confirmed", posted.text)
+            (call,) = self.calls(method)
+            self.assertEqual(call["input"][0]["text"], text)
+            message = {"type": "userMessage", "id": method, "content": call["input"]}
+            self.event("item/completed", {"turnId": self.state.active_turn, "item": message})
+            self.assertEqual((await self.pending())["key"], key)
+            self.assertFalse(self.state.answered_questions)
         self.assertFalse(self.wire.responses)
 
     async def test_async_batch_accepts_one_answer_at_a_time_in_either_order(self):

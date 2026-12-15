@@ -67,9 +67,25 @@ try {
   console.log('question-visible')
   await Promise.all(
     sessions.map(async (page) => {
+      await page.locator('.message.user .bubble').filter({ hasText: 'Use green instead' }).waitFor()
+      await attention(page).waitFor()
+      await banner(page).waitFor()
+    }),
+  )
+  assert.equal(await input.inputValue(), 'colour draft')
+  await button(banner(first), '关闭待处理交互').click()
+  await banner(first).waitFor({ state: 'detached' })
+  await attention(first).waitFor()
+  await button(banner(second), '输入').waitFor()
+  await button(first, '快捷处理 alpha').click()
+  await button(banner(first), '输入').click()
+  assert.equal(await input.inputValue(), 'colour draft')
+  assert.equal(answered, 0)
+  console.log('manually-reopened')
+  await Promise.all(
+    sessions.map(async (page) => {
       await banner(page).waitFor({ state: 'detached' })
       await attention(page).waitFor({ state: 'detached' })
-      await page.locator('.message.user .bubble').filter({ hasText: 'Use green instead' }).waitFor()
     }),
   )
   assert.equal(answered, 0)

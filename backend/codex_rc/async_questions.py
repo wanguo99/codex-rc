@@ -60,15 +60,6 @@ def parse_replies(text: str) -> list[dict]:
     return result
 
 
-def plain_followup(item: dict, text: str) -> bool:
-    """An ordinary text message can supersede a prompt, never prove an answer."""
-    return (
-        bool(text.strip())
-        and "send_user_message_question_reply" not in text
-        and all(part.get("type") == "text" and isinstance(part.get("text"), str) for part in item["content"])
-    )
-
-
 @dataclass
 class AsyncQuestion:
     key: str
@@ -76,8 +67,6 @@ class AsyncQuestion:
     question: dict
     submitted: bool = False
     operation_id: str | None = None
-    turn_id: str | None = None
-    asked_at: float | None = None
 
     @classmethod
     def cards_from_item(cls, thread_id: str, item: dict) -> list[AsyncQuestion]:
