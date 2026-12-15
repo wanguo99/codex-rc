@@ -398,6 +398,8 @@ Central 统一预览通过独立加载的管理面板承载运行环境、可信
 
 更新于 2026-12-15。
 
+- 7002 已运行本地 `be8609780131`。多道题像审批一样在输入框上方叠放，切换题目保留草稿。会话内模式也按题分卡。[交互验证](#question-card-verification) · [部署记录](usr-local-deployment-handoff.md#question-card-deployment)
+
 - 7002 已运行本地 `800407c4f8cc`。终端直接发送文字后，打开的页面同步收起最近一组异步提问。横幅、展开面板及会话内卡片都可以手动关闭。[交互验证](#terminal-reply-verification) · [部署记录](usr-local-deployment-handoff.md#terminal-reply-deployment)
 
 - 7002 已运行本地 `fb06d698d9d9`。桌面和手机的会话更多菜单优先提供复制终端恢复命令。[菜单回归](#resume-menu-verification) · [部署记录](usr-local-deployment-handoff.md#resume-menu-deployment)
@@ -1064,3 +1066,13 @@ Chromium 工作台验证跨设备审批和问答的标题、摘要及可操作�
 - [状态回归](../tests/test_async_questions.py)覆盖同轮、跨轮、重复事件、部分历史和重连时漏收的不同组合。[接口回归](../tests/test_commercial_writes_interactions.py)验证终端先答后，旧网页请求被拒，未调用原生发送或答复接口。
 - Chromium、WebKit 和 Firefox 在临时 HTTPS 服务中接收模拟终端消息。两个页面各显示一个用户气泡，提问与红点消失，另一页面的聊天草稿和焦点保留。三种浏览器也通过了多卡片逐条关闭、重新打开及长审批详情的布局测试。
 - Chromium 完整浏览器流程及 45 项工作台测试通过，WebKit 和 Firefox 工作台通过交互设置阶段。前端构建、类型、格式、身份预算、交互性能及 15 轮固定场景通过。后端 420 项通过，9 项 Windows 专用测试跳过。Ruff、HTTP 与事件契约、目标 CLI 协议核对通过。测试使用合成会话，未向实际终端发送消息或审批。
+
+<a id="question-card-verification"></a>
+
+### 多题独立卡片（2026-12-15）
+
+一条提问消息可以包含多道题。旧版用整个请求标识一张卡片，所有题共用提交按钮。新版在[两种显示模式](user-guide.md#question-cards)中都允许逐题切换、填写和手动关闭。异步答复保留原始题号。原生 `item/tool/requestUserInput` 仍只有一次响应机会，逐题确认只保存于当前页面。
+
+- [状态测试](../tests/test_async_questions.py)覆盖同组题序、按题回放、增减题目、整组容量和普通文字回复。[接口测试](../tests/test_commercial_writes_interactions.py)覆盖同文案不同题号、逆序作答、错误题号、重复提交和拒绝不完整的整组答复。后端 432 项中 423 项通过，9 项需 Windows 环境。Ruff、OpenAPI 和 CLI 0.177.4 生成的协议结构检查通过。
+- [浏览器测试](../frontend/tests/workspace/question-cards.mjs)覆盖 320 和 390 像素宽触屏、四题轮换、手动关闭后重开、修改已确认答案和版本变更。Chromium 完整浏览器流程和 50 项工作台测试通过。三种浏览器各通过 29 项商用交互与回执测试。WebKit、Firefox 各通过 10 项交互及布局测试，工作台回归通过交互设置阶段。类型、格式、构建、资源预算、身份预算和 15 轮性能场景通过。
+- [双页探针](../scripts/probe-browser-receipts.py)在隔离 HTTPS 服务中验证模拟终端按题号回答第二题，两页只收起第二题，保留第一题及其草稿。另用临时双页夹具交叉作答。后端按第二题、第一题的顺序分别收到一次 `turn/start` 和一次 `turn/steer`。轮次变化后需重新核对，可手动找回未变题目的非保密文字。三种浏览器均通过。以上为模拟目标与浏览器验证。

@@ -4,7 +4,7 @@
 
 本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 116 节，终端回复同步与手动关闭交互](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署见[第 117 节，多题独立卡片](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -728,3 +728,14 @@ Chromium、Firefox 和 WebKit 已模拟验证键盘弹出过程中答复框与�
 - 正在运行的单文件为 175,398,768 B，SHA-256 为 `3538e8450bdf69177bfae98711e8a484d1d0ad4165011c02bbcb1c1d2d71dcee`。导出资源摘要与程序声明的 `faad1733575f92b24b076ccfbfc187070ba5474d385ad99e0f07ff31b399e019` 一致，回环首页及本版 32 个 JS/CSS 文件逐字节一致。
 - 使用实装程序导出的前端和隔离后端，三种浏览器均通过双页面终端普通回复模拟，以及浮窗和会话内逐条关闭、恢复草稿和零代发验证。未操作真实 Codex 会话。
 - 发布前后分别观察到 3 和 2 个在线目标，过期扫描由 1 降至 0，均无失败目标。复查仍有原先的 1 项未知操作，未手动处理或重放。
+
+<a id="question-card-deployment"></a>
+
+## 117. 多题独立卡片（2026-12-15）
+
+北京时间 18:22，7002 从本地 `800407c4f8cc` 切换至 `be8609780131`。已有页面刷新一次即可使用[分题卡片](user-guide.md#question-cards)。[交互验证](frontend-unification-progress.md#question-card-verification)
+
+- 统一入口完成本地构建、来源校验、单文件隔离启动、生产配置核对、在途操作检查、回退准备及私有备份恢复验证。数据库版本保持 22。回环就绪探测于 18:21:47 暂时不可用，18:21:59 恢复。切换前后，回环、局域网和 FRP 共四个 HTTPS 入口均通过就绪、匿名 HTTP/WSS 拒绝和各 34 项资源检查。
+- 运行中的 Linux 单文件为 176,448,200 B，SHA-256 为 `d30e67a0af5278d2498633ceb2a86bccb944d173c078ff0537f877cc19880e08`。导出前端摘要为 `3e2ef73bb35f83927a9650db70f81ee6ba2b232b585b546e2903944fbfaa9364`，与程序声明相同。线上回环首页及本版 32 个 JS/CSS 文件逐字节一致。
+- 将实装前端接入隔离工作台，在 Chromium、WebKit 和 Firefox 各复测四题轮换、两种布局下的异步和整组答复，以及双页面同步模拟终端答题。未向真实 Codex 会话发送指令或答案。
+- 切换前后均有 2 个在线目标，无失败目标、降级或过期扫描。仍有 1 项原有的结果待核对操作，未处理或重放。SSH 和 FRPC 进程保持不变，切换临时文件已清理。
