@@ -6,9 +6,11 @@
 
 ## 当前接手点
 
+- **普通消息保留待答问题（2026-12-15）**。7002 已更新至本地 `03d73c798666`。撤回 `800407c4f8cc` 对普通文本的自动收起行为，保留「关闭」、多题独立卡片和按题号答复。[交互验证](frontend-unification-progress.md#manual-question-verification) · [部署记录](usr-local-deployment-handoff.md#manual-question-deployment)
+
 - **多题独立卡片（2026-12-15）**。7002 已更新至本地 `be8609780131`。异步问题可逐题答复。原生要求合并回复的问题逐题确认，最后一次提交。[交互验证](frontend-unification-progress.md#question-card-verification) · [部署记录](usr-local-deployment-handoff.md#question-card-deployment)
 
-- **终端文字回复与手动关闭交互（2026-12-15）**。7002 已更新至本地 `800407c4f8cc`。同一会话收到后续纯文字时只收起最近一组异步提问。手动「关闭」保留待办，可从列表重新打开。[交互验证](frontend-unification-progress.md#terminal-reply-verification) · [部署记录](usr-local-deployment-handoff.md#terminal-reply-deployment)
+- **终端文字回复与手动关闭交互（2026-12-15）**。7002 已更新至本地 `800407c4f8cc`。当时会用后续纯文字收起最近一组异步提问，此行为已撤回。手动「关闭」保留待办，可从列表重新打开。[交互验证](frontend-unification-progress.md#terminal-reply-verification) · [部署记录](usr-local-deployment-handoff.md#terminal-reply-deployment)
 
 - **会话更多菜单（2026-12-14）**。7002 已更新至本地 `fb06d698d9d9`。未归档会话的首项改为复制终端恢复命令，复制 ID 移至下方工具区。[前端验证](frontend-unification-progress.md#resume-menu-verification) · [部署记录](usr-local-deployment-handoff.md#resume-menu-deployment)
 

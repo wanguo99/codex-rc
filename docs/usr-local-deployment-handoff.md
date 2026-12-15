@@ -4,7 +4,7 @@
 
 本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 117 节，多题独立卡片](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署见[第 118 节，普通消息保留待答问题](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -739,3 +739,14 @@ Chromium、Firefox 和 WebKit 已模拟验证键盘弹出过程中答复框与�
 - 运行中的 Linux 单文件为 176,448,200 B，SHA-256 为 `d30e67a0af5278d2498633ceb2a86bccb944d173c078ff0537f877cc19880e08`。导出前端摘要为 `3e2ef73bb35f83927a9650db70f81ee6ba2b232b585b546e2903944fbfaa9364`，与程序声明相同。线上回环首页及本版 32 个 JS/CSS 文件逐字节一致。
 - 将实装前端接入隔离工作台，在 Chromium、WebKit 和 Firefox 各复测四题轮换、两种布局下的异步和整组答复，以及双页面同步模拟终端答题。未向真实 Codex 会话发送指令或答案。
 - 切换前后均有 2 个在线目标，无失败目标、降级或过期扫描。仍有 1 项原有的结果待核对操作，未处理或重放。SSH 和 FRPC 进程保持不变，切换临时文件已清理。
+
+<a id="manual-question-deployment"></a>
+
+## 118. 普通消息保留待答问题（2026-12-15）
+
+北京时间 21:59，7002 已从本地 `be8609780131` 切换至 `03d73c798666`。撤回[第 116 节](#terminal-reply-deployment)的普通文字自动收起规则，保留[手动关闭](user-guide.md#interaction-close)和[逐题处理](user-guide.md#question-cards)。[回归记录](frontend-unification-progress.md#manual-question-verification)
+
+- 统一入口完成本地构建、单文件隔离启动、生产配置、在途操作和回退点检查，私有备份通过隔离恢复验证。数据库版本保持 22。回环就绪探测于 21:58:43 暂时不可用，21:58:52 恢复。切换前后，回环、局域网和 FRP 共四个 HTTPS 入口均通过就绪、匿名 HTTP/WSS 拒绝和各 34 项资源检查。
+- 运行中的 Linux 单文件为 177,479,304 B，SHA-256 为 `bb483a6cbe291c94d958d17512ac852f007e03f2e68205a498c443e7d3bd0698`。导出前端摘要与程序声明的 `70f89cc96f39c6eff084ceadda827b91c479bb7dfce5b5e17122a97e9297e151` 相同，线上回环首页及本版 32 个 JS/CSS 文件与实装资源逐字节一致。
+- 在隔离后端使用实装前端，Chromium、WebKit、Firefox 分别复测模拟终端普通消息、网页发送和补充指令、关闭后继续聊天、按题号答复及双页同步。未在实际 Codex 会话中发送消息或处理交互。
+- 发布前后均有 2 个在线目标，无失败目标、降级或过期扫描。原有 1 项操作结果仍待核对，未手动处理或重放。SSH 和 FRPC 进程不变，切换临时文件已清理。

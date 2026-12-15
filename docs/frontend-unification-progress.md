@@ -398,9 +398,11 @@ Central 统一预览通过独立加载的管理面板承载运行环境、可信
 
 更新于 2026-12-15。
 
+- 7002 已运行本地 `03d73c798666`。普通消息和补充指令保留待答问题。手动「关闭」仅隐藏当前页面的卡片。[交互验证](#manual-question-verification) · [部署记录](usr-local-deployment-handoff.md#manual-question-deployment)
+
 - 7002 已运行本地 `be8609780131`。多道题像审批一样在输入框上方叠放，切换题目保留草稿。会话内模式也按题分卡。[交互验证](#question-card-verification) · [部署记录](usr-local-deployment-handoff.md#question-card-deployment)
 
-- 7002 已运行本地 `800407c4f8cc`。终端直接发送文字后，打开的页面同步收起最近一组异步提问。横幅、展开面板及会话内卡片都可以手动关闭。[交互验证](#terminal-reply-verification) · [部署记录](usr-local-deployment-handoff.md#terminal-reply-deployment)
+- 7002 已运行本地 `800407c4f8cc`。该版曾用普通文字自动收起最近一组异步提问，此行为已撤回。横幅、展开面板及会话内卡片都可以手动关闭。[交互验证](#terminal-reply-verification) · [部署记录](usr-local-deployment-handoff.md#terminal-reply-deployment)
 
 - 7002 已运行本地 `fb06d698d9d9`。桌面和手机的会话更多菜单优先提供复制终端恢复命令。[菜单回归](#resume-menu-verification) · [部署记录](usr-local-deployment-handoff.md#resume-menu-deployment)
 
@@ -1061,7 +1063,9 @@ Chromium 工作台验证跨设备审批和问答的标题、摘要及可操作�
 
 ### 终端回复与逐条关闭交互（2026-12-15）
 
-旧版在收到普通文字后仍保留异步问题。[双页面探针](../scripts/probe-browser-receipts.py)复现了展开面板和横幅都未关闭的问题。现在同一会话的纯文字会收起最近一组尚未提交的异步提问。原生普通消息没有题号，补充指令也适用。结构化答复继续按题号处理。审批和阻塞式问题保留各自的确认流程。
+以下为历史记录。普通消息自动收起提问的行为[已撤回](#manual-question-verification)。
+
+旧版在收到普通文字后仍保留异步问题。[双页面探针](../scripts/probe-browser-receipts.py)复现了展开面板和横幅都未关闭的问题。该版本中，同一会话的纯文字会收起最近一组尚未提交的异步提问。原生普通消息没有题号，补充指令也适用。结构化答复继续按题号处理。审批和阻塞式问题保留各自的确认流程。
 
 - [状态回归](../tests/test_async_questions.py)覆盖同轮、跨轮、重复事件、部分历史和重连时漏收的不同组合。[接口回归](../tests/test_commercial_writes_interactions.py)验证终端先答后，旧网页请求被拒，未调用原生发送或答复接口。
 - Chromium、WebKit 和 Firefox 在临时 HTTPS 服务中接收模拟终端消息。两个页面各显示一个用户气泡，提问与红点消失，另一页面的聊天草稿和焦点保留。三种浏览器也通过了多卡片逐条关闭、重新打开及长审批详情的布局测试。
@@ -1076,3 +1080,14 @@ Chromium 工作台验证跨设备审批和问答的标题、摘要及可操作�
 - [状态测试](../tests/test_async_questions.py)覆盖同组题序、按题回放、增减题目、整组容量和普通文字回复。[接口测试](../tests/test_commercial_writes_interactions.py)覆盖同文案不同题号、逆序作答、错误题号、重复提交和拒绝不完整的整组答复。后端 432 项中 423 项通过，9 项需 Windows 环境。Ruff、OpenAPI 和 CLI 0.177.4 生成的协议结构检查通过。
 - [浏览器测试](../frontend/tests/workspace/question-cards.mjs)覆盖 320 和 390 像素宽触屏、四题轮换、手动关闭后重开、修改已确认答案和版本变更。Chromium 完整浏览器流程和 50 项工作台测试通过。三种浏览器各通过 29 项商用交互与回执测试。WebKit、Firefox 各通过 10 项交互及布局测试，工作台回归通过交互设置阶段。类型、格式、构建、资源预算、身份预算和 15 轮性能场景通过。
 - [双页探针](../scripts/probe-browser-receipts.py)在隔离 HTTPS 服务中验证模拟终端按题号回答第二题，两页只收起第二题，保留第一题及其草稿。另用临时双页夹具交叉作答。后端按第二题、第一题的顺序分别收到一次 `turn/start` 和一次 `turn/steer`。轮次变化后需重新核对，可手动找回未变题目的非保密文字。三种浏览器均通过。以上为模拟目标与浏览器验证。
+
+<a id="manual-question-verification"></a>
+
+### 普通消息保留待答问题（2026-12-15）
+
+`800407c4f8cc` 会用后续普通文字收起最近一组异步提问。在同一会话继续聊天或追加指令时，这条规则会误清待办。`03d73c798666` 删除实时事件与历史回放中的推断逻辑，保留[手动关闭与按题答复](user-guide.md#interaction-close)。前端组件和布局没有变化。
+
+- [双页回归](../scripts/probe-browser-receipts.py)在旧后端 `be8609780131` 复现普通消息后找不到待处理弹窗。修复后，Chromium、WebKit 和 Firefox 在隔离 HTTPS 服务中均保留问题和红点。一个页面关闭后，另一页仍可答题，原页面从列表重新打开可取回草稿。模拟终端按题号答复后，两页才同步清除对应待办。
+- [后端状态](../tests/test_async_questions.py)覆盖同轮和跨轮消息、重复事件、部分历史、重连和漏收事件。[接口测试](../tests/test_commercial_writes_interactions.py)核对普通发言、补充指令、正式答复和旧请求拒绝。后端共 433 项，424 项通过，9 项需 Windows 环境。Ruff、OpenAPI、CLI 0.177.4 协议结构和事件传递检查通过。
+- Chromium 完整工作台流程及 50 项分域测试通过。WebKit 和 Firefox 各通过 10 项交互布局及 9 项请求版本测试。前端构建、类型、格式、资源、身份预算、交互延迟和 15 轮固定性能场景通过。
+- 在隔离双页场景先后发送与选项相同的普通文字和新的补充指令。模拟 Codex 只收到预期的 `turn/start` 和 `turn/steer`，没有答题请求。在第二组场景先手动关闭提示再发消息，已关闭的页面没有重复弹出，另一页仍显示该题。
