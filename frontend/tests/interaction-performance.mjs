@@ -183,7 +183,7 @@ try {
       if (await page.locator('.interaction-stack-preview').count()) {
         for (const title of ['fixture command', 'fixture files']) {
           await promote(title)
-          await page.getByRole('button', { name: 'close fixture', exact: true }).click()
+          await page.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
         }
         await page.locator('.interaction-stack-preview').first().waitFor({ state: 'detached' })
         if (await openInput.isVisible()) assert.equal(await draft.count(), 0)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from itertools import compress, product
 from unittest.mock import AsyncMock, Mock
 
 from codex_rc.async_questions import ASYNC_QUESTION, parse_replies, question_identity
@@ -37,6 +38,112 @@ def response(text, ident="fixture-user"):
 
 
 class AsyncQuestionStateTests(unittest.TestCase):
+    def test_plain_input_retires_only_latest_group_and_never_answers_a_native_request(self):
+        state = ThreadState(THREAD, meta(), attached=True, active_turn="turn")
+        other = ThreadState("other", meta() | {"id": "other"}, attached=True)
+        first, latest = question("first"), question("latest", ("One", "Two"))
+        state.remember_async_item(first)
+        state.remember_async_item(latest)
+        other.remember_async_item(latest)
+        for index, method in enumerate(
+            [
+                "item/tool/requestUserInput",
+                "item/commandExecution/requestApproval",
+                "item/permissions/requestApproval",
+            ]
+        ):
+            state.apply({"method": method, "id": index, "params": {"turnId": "turn"}})
+        answer = response("I'll use a different option")
+        for method in ("item/started", "item/completed"):
+            state.apply({"method": method, "params": {"turnId": "turn", "item": answer}})
+        state.remember_async_item(latest)
+        state.remember_async_item(response("More context", "follow-up"))
+        self.assertEqual([req.item_id for req in state.async_pending.values()], ["first"])
+        self.assertEqual([req.item_id for req in other.async_pending.values()], ["latest"])
+        self.assertEqual([req.request_id for req in state.pending.values()], [0, 1, 2])
+        self.assertEqual(state.answered_questions, {})
+        self.assertTrue(state.summary()["needsAttention"])
+
+    def test_plain_terminal_answer_replays_in_order_in_same_or_following_turn(self):
+        prompt, answer = question(), response("Here is my answer")
+        for separate in (False, True):
+            with self.subTest(separate=separate):
+                page = {"data": [{"id": "one", "items": [response("Start", "initial"), prompt]}]}
+                state = ThreadState(THREAD, meta(), attached=True)
+                state.apply({"method": "item/completed", "params": {"turnId": "one", "item": prompt}})
+                state.hydrate(page)
+                self.assertTrue(state.summary()["needsAttention"])
+                if separate:
+                    page["data"].insert(0, {"id": "two", "items": [answer]})
+                else:
+                    page["data"][0]["items"].append(answer)
+                for client in (state, ThreadState(THREAD, meta(), attached=True)):
+                    client.hydrate(page)
+                    client.hydrate(page)
+                    self.assertFalse(client.summary()["needsAttention"])
+                    self.assertEqual(client.public_pending(), [])
+                    self.assertEqual(client.answered_questions, {})
+
+    def test_reconnect_recovers_order_and_terminal_reply_after_missed_events(self):
+        items = [question("first"), question("latest"), response("Terminal reply"), question("new")]
+        for mask in product((False, True), repeat=len(items)):
+            with self.subTest(events=mask):
+                state = ThreadState(THREAD, meta(), attached=True)
+                for item in compress(items, mask):
+                    state.apply({"method": "item/completed", "params": {"turnId": "one", "item": item}})
+                page = {"data": [{"id": "one", "items": items}]}
+                state.hydrate(page)
+                state.hydrate(page)
+                self.assertEqual([req.item_id for req in state.async_pending.values()], ["first", "new"])
+                state.remember_async_item(items[2])
+                self.assertEqual(len(state.async_pending), 2)
+                state.remember_async_item(response("Follow-up", "extra"))
+                self.assertEqual([req.item_id for req in state.async_pending.values()], ["first"])
+
+    def test_partial_snapshot_does_not_revive_superseded_question(self):
+        prompt, answer = question(), response("Terminal reply")
+        state = ThreadState(THREAD, meta(), attached=True)
+        state.hydrate({"data": [{"id": "one", "items": [prompt, answer]}]})
+        for partial in ([answer], [prompt], []):
+            state.hydrate({"data": [{"id": "one", "items": partial}]})
+            self.assertFalse(state.public_pending())
+
+    def test_earlier_input_replay_and_non_answers_cannot_hide_new_questions(self):
+        state = ThreadState(THREAD, meta(), attached=True)
+
+        def event(item, method="item/completed", turn="two", **timing):
+            state.apply({"method": method, "params": {"turnId": turn, "item": item, **timing}})
+
+        state.absorb_turn({"id": "one", "items": []})
+        initial = response("Initial message")
+        event(initial, "item/started")
+        prompt = question()
+        event(prompt, completedAtMs=2000)
+        event(initial)
+        event(response("Late from earlier turn", "old"), turn="one")
+        event(response("Delayed", "earlier"), startedAtMs=1000)
+        event(response("  ", "empty"))
+        event({"type": "userMessage", "id": "photo", "content": [{"type": "image"}]})
+        event(response("<send_user_message_question_reply>invalid", "invalid"))
+        event(response("Unidentified", ""))
+        event(response("Missing turn", "no-turn"), turn=None)
+        self.assertTrue(state.summary()["needsAttention"])
+        event(response("Any other text", "answer"), startedAtMs=3000)
+        self.assertFalse(state.summary()["needsAttention"])
+        event(question("next"))
+        event(response("Any other text", "answer"))
+        self.assertTrue(state.summary()["needsAttention"])
+
+    def test_plain_message_never_confirms_an_inflight_web_answer(self):
+        state = ThreadState(THREAD, meta(), attached=True)
+        state.remember_async_item(question())
+        request = next(iter(state.async_pending.values()))
+        request.submitted = True
+        request.operation_id = "synthetic"
+        state.remember_async_item(response("Some text"))
+        self.assertIs(state.async_pending.get(request.key), request)
+        self.assertFalse(state.answered_questions)
+
     def test_live_and_replayed_async_question_separate_from_blocking_requests(self):
         state = ThreadState(THREAD, meta(), attached=True, active_turn="turn")
         q = question(titles=("First", "Second"))

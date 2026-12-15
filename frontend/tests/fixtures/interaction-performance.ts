@@ -130,6 +130,7 @@ createApp({
                 environment: 'fixture',
                 revision: revision.value,
                 pendingKeys: inlineKeys,
+                hiddenKeys: [],
                 complete: statusValue.value === 'ready',
                 connected: statusValue.value === 'ready',
                 busy: false,
@@ -147,7 +148,6 @@ createApp({
                 busy: false,
                 hostClass: 'fixture-host',
                 manualTitle: 'fixture',
-                closeLabel: 'close fixture',
               }),
         ],
       )

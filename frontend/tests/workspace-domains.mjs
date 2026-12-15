@@ -1259,6 +1259,25 @@ test('layout: long approval details scroll independently of every decision butto
       await page.setViewportSize({ width: 844, height: 390 })
       await second.getByRole('button', { name: '展开请求' }).click()
       await second.getByText('查看详情', { exact: true }).waitFor()
+      await page.setViewportSize({ width: 320, height: 720 })
+      const close = (panel) => panel.getByRole('button', { name: '关闭待处理交互', exact: true })
+      assert.equal(await close(second).innerText(), '关闭')
+      assert.ok(
+        await close(second).evaluate((button) => {
+          const heading = button.closest('.request-heading')
+          const rect = button.getBoundingClientRect()
+          return Math.abs(heading.getBoundingClientRect().right - rect.right) < 1 && rect.right <= innerWidth
+        }),
+      )
+      await close(second).click()
+      assert.equal(await inline.locator('.request-card').count(), 2)
+      await close(inline).first().click()
+      await close(inline).click()
+      await inline.waitFor({ state: 'detached' })
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await sessionRow('项目 B').locator('.red-dot.big').waitFor()
+      await page.getByRole('button', { name: '快捷处理 项目 B', exact: true }).click()
+      await inline.locator('.request-card').nth(2).waitFor()
       assert.equal(windowWrites.length, 0)
     },
     { hasTouch: true },

@@ -13,5 +13,5 @@ export function focusPendingAction(root: HTMLElement | null, fallback = true) {
     card?.querySelector<HTMLElement>('.option-list:not([tabindex="-1"]), .question input:not(:disabled)') ??
     null
   if (visible(group)) group.focus({ preventScroll: true })
-  else if (fallback) root.querySelector<HTMLElement>('.dialog-close')?.focus({ preventScroll: true })
+  else if (fallback) root.querySelector<HTMLElement>('.interaction-close')?.focus({ preventScroll: true })
 }

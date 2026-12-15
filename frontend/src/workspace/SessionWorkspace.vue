@@ -2815,7 +2815,6 @@ onBeforeUnmount(() => {
       :busy="commandBusy"
       host-class="central-interaction-dock"
       manual-title="待处理交互"
-      close-label="关闭待处理交互"
       @denied="interactionDenied"
     />
     <Teleport v-if="activeInteraction && inlineTarget" :to="inlineTarget">
@@ -2826,6 +2825,7 @@ onBeforeUnmount(() => {
         :environment="adapter.environmentLabels ? label(activeInteraction.target) : ''"
         :revision="versions?.[activeInteraction.target]?.revision ?? 0"
         :pending-keys="activeInteraction.pendingKeys"
+        :hidden-keys="activeInteraction.hiddenKeys"
         :complete="activeInteraction.complete"
         :connected="interactionStatus(activeInteraction) === 'ready'"
         :busy="commandBusy"

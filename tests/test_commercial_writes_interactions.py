@@ -205,6 +205,27 @@ class InteractionTests(WriteFixture):
         )
         self.assertFalse(self.wire.responses)
 
+    async def test_terminal_text_retires_async_prompt_and_rejects_stale_browser_response(self):
+        await self.manager.scan()
+        question = {
+            "type": "agentMessage",
+            "id": "ask",
+            "delivery": "async",
+            "questions": [{"title": "Choose"}],
+        }
+        self.event("item/completed", {"turnId": "turn", "item": question})
+        item = await self.pending()
+        path, body = await self.request(answers={item["questions"][0]["id"]: ["web"]})
+        self.assertTrue((await self.a.get(self.base + "/pending")).json()["items"])
+        answer = {"type": "userMessage", "id": "answer", "content": [{"type": "text", "text": "terminal"}]}
+        self.event("item/completed", {"turnId": "turn", "item": answer})
+        self.assertEqual((await self.a.get(self.base + "/pending")).json()["items"], [])
+        self.assertEqual((await self.a.get(self.path)).json()["pending"], [])
+        self.assertEqual((await self.a.post(path, json=body)).json()["state"], "rejected")
+        self.assertFalse(self.calls("turn/start"))
+        self.assertFalse(self.calls("turn/steer"))
+        self.assertFalse(self.wire.responses)
+
     async def test_async_question_accepted_by_turn_does_not_wait_for_resolution(self):
         self.state.remember_async_item(
             {"type": "agentMessage", "id": "item", "delivery": "async", "questions": [{"title": "Choose"}]}

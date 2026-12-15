@@ -47,7 +47,6 @@ const props = defineProps<{
   busy: boolean
   hostClass: string
   manualTitle: string
-  closeLabel: string
   layoutKey?: string
   aboveListNavigation?: boolean
 }>()
@@ -873,7 +872,6 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
                 ? '正在核对请求…'
                 : '')
       "
-      :close-label="closeLabel"
       @close="close(entry)"
       @focusin="rememberFocus(entry.key, $event)"
       @keydown.esc.stop.prevent="close(entry)"

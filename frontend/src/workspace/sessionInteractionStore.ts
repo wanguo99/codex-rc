@@ -101,11 +101,10 @@ export function useSessionInteractions(options: Options) {
   watch(dockInteractions, () => inlinePresented.clear())
   const activeInteraction = computed(() => {
     if (dockInteractions.value || archived.value || !selected.value) return undefined
-    return visiblePending.value.find(
-      (row) =>
-        rowKey(row) === rowKey(selected.value!) &&
-        row.pendingKeys.some((key) => !inlinePresented.has(pendingIdentity(row, key))),
-    )
+    const row = visiblePending.value.find((row) => rowKey(row) === rowKey(selected.value!))
+    if (!row) return undefined
+    const hiddenKeys = row.pendingKeys.filter((key) => inlinePresented.has(pendingIdentity(row, key)))
+    if (hiddenKeys.length < row.pendingKeys.length) return { ...row, hiddenKeys }
   })
   function pendingSource(row: PendingRow): RequestSource {
     return {
@@ -126,9 +125,14 @@ export function useSessionInteractions(options: Options) {
       void openSession(row)
     }
   }
-  function closeInlineInteraction() {
+  function closeInlineInteraction(key?: string) {
     const row = activeInteraction.value
-    if (row) for (const key of row.pendingKeys) inlinePresented.add(pendingIdentity(row, key))
+    if (!row) return
+    if (key) {
+      inlinePresented.add(pendingIdentity(row, key))
+      return
+    }
+    for (const id of row.pendingKeys) inlinePresented.add(pendingIdentity(row, id))
     schedule()
   }
   function interactionConnected(row: EnvironmentScope) {

@@ -98,6 +98,38 @@ class BrowserProbe(CatalogFixture):
                 manager = self.runtime.active[self.ids[0]].manager
                 self.assertTrue(manager.states[T].attached)
                 self.assertFalse(wire.responses)
+
+                # The terminal types a regular reply without using the question picker.
+                async def item_event(item):
+                    await wire.q.put(
+                        json.dumps(
+                            {
+                                "method": "item/completed",
+                                "params": {"threadId": T, "turnId": "fixture-turn", "item": item},
+                            }
+                        )
+                    )
+
+                await item_event(
+                    {
+                        "type": "agentMessage",
+                        "id": "fixture-question",
+                        "delivery": "async",
+                        "text": "Fixture question",
+                        "questions": [{"title": "Choose a colour", "options": ["red", "blue"]}],
+                    }
+                )
+                self.assertEqual((await child.stdout.readline()).strip(), b"question-visible")
+                await item_event(
+                    {
+                        "type": "userMessage",
+                        "id": "terminal-reply",
+                        "content": [{"type": "text", "text": "Use green instead"}],
+                    }
+                )
+                self.assertEqual((await child.stdout.readline()).strip(), b"question-closed")
+                self.assertFalse(manager.states[T].public_pending())
+                self.assertFalse(wire.responses)
                 await wire.q.put(
                     json.dumps(
                         {

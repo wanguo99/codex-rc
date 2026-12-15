@@ -177,6 +177,7 @@ function submitQuestions() {
       >
         {{ collapsed ? '展开请求' : '折叠请求' }}
       </button>
+      <slot name="heading-action" />
     </div>
     <div
       v-if="sourceSession"

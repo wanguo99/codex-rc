@@ -4,13 +4,13 @@ import { focusPendingAction } from './interactionFocus'
 import { interactionTone } from './interactionTone'
 import { approvalSummary, isApprovalRequest } from './approvalPresentation'
 import { questionSummary } from './interactionWindows'
+import InteractionCloseButton from './InteractionCloseButton.vue'
 import type { Pending, Answer } from './types'
 
 const props = withDefaults(
   defineProps<{
     title: string
     subtitle: string
-    closeLabel: string
     hostClass?: string
     panelClass?: string
     disabled?: boolean
@@ -216,16 +216,7 @@ defineExpose({ element, focusPreview })
             <path d="m5 8 5 5 5-5" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
         </button>
-        <button
-          type="button"
-          class="dialog-close icon-btn"
-          :aria-label="closeLabel"
-          :title="closeLabel"
-          :disabled="disabled"
-          @click="emit('close')"
-        >
-          ×
-        </button>
+        <InteractionCloseButton :disabled="disabled" @click="emit('close')" />
       </div>
       <p v-if="dock && !expanded && statusText" class="interaction-submit-status muted small" role="status">
         {{ statusText }}
@@ -276,16 +267,7 @@ defineExpose({ element, focusPreview })
               <path d="m5 12 5-5 5 5" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </button>
-          <button
-            type="button"
-            class="dialog-close icon-btn"
-            :aria-label="closeLabel"
-            :title="closeLabel"
-            :disabled="disabled"
-            @click="emit('close')"
-          >
-            ×
-          </button>
+          <InteractionCloseButton :disabled="disabled" @click="emit('close')" />
         </div>
       </header>
       <div
@@ -342,6 +324,21 @@ defineExpose({ element, focusPreview })
 }
 .central-interaction-content :deep(.request-approval) {
   padding: 4px 8px;
+}
+.central-interaction-content :deep(.request-heading) {
+  flex-wrap: nowrap;
+}
+.central-interaction-content :deep(.request-heading strong) {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.central-interaction-content :deep(.request-heading button) {
+  flex: none;
+}
+@media (max-width: 389px) {
+  .central-interaction-content :deep(.request-card:not(.submitted) .request-caption) {
+    display: none;
+  }
 }
 .central-interaction-content :deep(.request-approval:not(:only-of-type):has(details[open])) {
   max-height: 100cqh;

@@ -8,6 +8,7 @@ import {
   type RequestWindowSnapshot,
 } from '../interactionWindows'
 import InteractionPanel from '../InteractionPanel.vue'
+import InteractionCloseButton from '../InteractionCloseButton.vue'
 import PendingCard from '../PendingCard.vue'
 import { ApiError } from '../api'
 import type { Answer, Pending } from '../domain/session'
@@ -20,6 +21,7 @@ const props = defineProps<{
   environment: string
   revision: number
   pendingKeys: readonly string[]
+  hiddenKeys: readonly string[]
   complete: boolean
   connected: boolean
   busy: boolean
@@ -32,7 +34,7 @@ const props = defineProps<{
     current: () => boolean,
   ) => Promise<CommandRecord>
 }>()
-const emit = defineEmits<{ close: []; denied: [scope: SessionRef, error: ApiError] }>()
+const emit = defineEmits<{ close: [key?: string]; denied: [scope: SessionRef, error: ApiError] }>()
 const view = shallowRef<RequestWindowSnapshot | null>(null)
 const verifiedKeys = shallowRef<readonly string[] | null>(null)
 const error = ref('')
@@ -44,7 +46,10 @@ let request: AbortController | undefined
 let timer: number | undefined
 let lastReadAt = 0
 const pending = computed(() =>
-  (view.value?.pending ?? []).filter((item) => props.responseState(props.scope, item.key) !== 'confirmed'),
+  (view.value?.pending ?? []).filter(
+    (item) =>
+      !props.hiddenKeys.includes(item.key) && props.responseState(props.scope, item.key) !== 'confirmed',
+  ),
 )
 function current() {
   return active && props.connected && props.complete
@@ -193,7 +198,6 @@ onBeforeUnmount(() => {
     :dock="false"
     title="待处理交互"
     :subtitle="[environment, title].filter(Boolean).join(' · ')"
-    close-label="关闭待处理交互"
     @close="emit('close')"
     @keydown.esc.stop.prevent="emit('close')"
   >
@@ -215,7 +219,11 @@ onBeforeUnmount(() => {
         :source-thread-id="scope.threadId"
         :disabled="!allowed(item)"
         @answer="answer(item.key, $event)"
-      />
+      >
+        <template #heading-action>
+          <InteractionCloseButton :disabled="answering" @click="emit('close', item.key)" />
+        </template>
+      </PendingCard>
     </template>
   </InteractionPanel>
 </template>

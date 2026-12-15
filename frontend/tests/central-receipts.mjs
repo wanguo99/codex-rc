@@ -43,6 +43,22 @@ try {
   const draft = second.getByLabel('会话消息输入')
   await draft.fill('isolated synthetic draft')
   console.log('subscribed')
+  const attention = (page) => page.locator('.session-header-status.waiting')
+  await Promise.all(sessions.map((page) => button(banner(page), '输入').waitFor()))
+  await Promise.all(sessions.map((page) => attention(page).waitFor()))
+  await button(banner(first), '输入').click()
+  await first.locator('.interaction-window-stack .request-card').waitFor()
+  console.log('question-visible')
+  await Promise.all(
+    sessions.map(async (page) => {
+      await banner(page).waitFor({ state: 'detached' })
+      await attention(page).waitFor({ state: 'detached' })
+      await page.locator('.message.user .bubble').filter({ hasText: 'Use green instead' }).waitFor()
+    }),
+  )
+  assert.equal(answered, 0)
+  assert.equal(await draft.inputValue(), 'isolated synthetic draft')
+  console.log('question-closed')
   await Promise.all(sessions.map((page) => button(banner(page), '拒绝').waitFor()))
   assert.equal(answered, 0)
   assert.equal(await draft.inputValue(), 'isolated synthetic draft')

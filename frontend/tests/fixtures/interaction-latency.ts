@@ -59,7 +59,6 @@ createApp({
         busy: commands.busy.value,
         hostClass: 'fixture-host',
         manualTitle: 'fixture',
-        closeLabel: 'close fixture',
       })
   },
 }).mount('#app')

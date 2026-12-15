@@ -1533,8 +1533,7 @@ html.rc-mobile-viewport body {
   color: var(--text);
   font-size: 12px;
 }
-.interaction-banner .dialog-close {
-  flex: none;
+.interaction-banner .interaction-close {
   margin-right: 6px;
 }
 .interaction-banner-actions {
@@ -1630,10 +1629,6 @@ html.rc-mobile-viewport body {
 }
 :where(.workspace.mobile-layout) .interaction-dock .dialog-footer {
   display: none;
-}
-:where(.workspace.mobile-layout) .interaction-dock .dialog-header .dialog-close {
-  min-width: 30px;
-  min-height: 30px;
 }
 .interaction-approval .dialog-body {
   display: flex;
