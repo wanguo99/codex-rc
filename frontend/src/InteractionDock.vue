@@ -19,12 +19,15 @@ import type { CommandRecord, OperationState } from './domain/operation'
 import { createFrameScheduler, observeViewport, viewportBounds } from './viewport'
 import {
   INTERACTION_REFRESH_MS,
+  dismissQuestion,
+  interactionCards,
   interactionIssue,
   questionSummary,
   reuseInteractionSnapshot,
   sameRequestKeys,
 } from './interactionWindows'
 import type {
+  InteractionCard,
   PendingDraft,
   RequestScopeStatus,
   RequestSource,
@@ -81,7 +84,9 @@ let stopped = false
 let refreshTimer = 0
 
 const stack = ref<HTMLElement | null>(null)
-type Entry = { group: Group; key: string; request?: Pending; response?: OperationState }
+type Entry = { group: Group; response?: OperationState } & (
+  InteractionCard | { key: string; request?: undefined; batch?: undefined }
+)
 const windows = computed(() =>
   [...groups.values()].flatMap<Entry>((group) => {
     const requests = group.snapshot?.pending
@@ -100,7 +105,12 @@ const windows = computed(() =>
         submitting.value === key ||
         response === 'confirmed'
         ? []
-        : [{ group, key, request, response }]
+        : interactionCards(request, group.drafts.get(request.key)).map((card) => ({
+            ...card,
+            group,
+            key: interactionKey(group.source.scope, card.key),
+            response,
+          }))
     })
   }),
 )
@@ -154,6 +164,8 @@ function rememberFocus(key: string, event: FocusEvent) {
   }
 }
 function restoreFocus(key: string) {
+  const active = front.value
+  if (active?.batch && interactionKey(active.group.source.scope, active.request.key) === key) key = active.key
   const origin = origins.get(key)
   origins.delete(key)
   if (!panels.get(key)?.element?.contains(document.activeElement)) return
@@ -218,10 +230,12 @@ function hide(key: string) {
   }
 }
 function close(entry: Entry) {
-  if (submitting.value === entry.key) return
+  const id = entry.request ? interactionKey(entry.group.source.scope, entry.request.key) : entry.key
+  if (submitting.value === id) return
   if (manualFocus?.scope === keyOf(entry.group.source.scope)) manualFocus = null
   restoreFocus(entry.key)
-  hide(entry.key)
+  if (entry.request && dismissQuestion(entry, entry.group.drafts.get(entry.request.key))) return
+  hide(id)
   if (!entry.request) {
     for (const key of entry.group.source.keys) hide(interactionKey(entry.group.source.scope, key))
   }
@@ -306,7 +320,13 @@ function answer(group: Group, key: string, value: Answer) {
   const scope = group.source.scope
   const request = group.snapshot?.pending.find((item) => item.key === key)
   const id = interactionKey(scope, key)
-  if (!request || front.value?.key !== id || !canUseRequest(group, request, props.status(scope))) return
+  if (
+    !request ||
+    front.value?.group !== group ||
+    front.value.request?.key !== key ||
+    !canUseRequest(group, request, props.status(scope))
+  )
+    return
   if (request.responseDisabled) {
     if (canDeferAnswer(group, request)) {
       restoreFocus(id)
@@ -890,6 +910,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
           <PendingCard
             :key="entry.request.contextVersion ?? ''"
             :request="entry.response ? { ...entry.request, submitted: true } : entry.request"
+            :batch="entry.batch"
             :draft="entry.group.drafts.get(entry.request.key)"
             :open-details="openDetails"
             :disabled="!canUseRequest(entry.group, entry.request)"

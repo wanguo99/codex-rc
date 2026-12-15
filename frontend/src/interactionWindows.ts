@@ -1,5 +1,5 @@
 import type { SessionRef } from './domain/scope'
-import type { Pending } from './domain/session'
+import type { Pending, Question } from './domain/session'
 
 export type RequestScopeStatus = 'ready' | 'waiting' | 'done' | 'gone'
 
@@ -39,6 +39,50 @@ export type PendingDraft = {
   changed?: boolean
   reusable?: Record<string, string>
   receiptNotice?: string
+  confirmed?: Set<string>
+  dismissed?: Set<string>
+}
+
+export type InteractionCard = { key: string; request: Pending; batch?: Question[] }
+
+// A blocking JSON-RPC request has one response. Its per-question keys are
+// confined to the view. Preflight and submission always use the full request.
+export function interactionCards(request: Pending, draft?: PendingDraft): InteractionCard[] {
+  const batch = request.questions
+  if (
+    request.method !== 'item/tool/requestUserInput' ||
+    !batch ||
+    batch.length < 2 ||
+    !draft ||
+    interactionIssue(request)
+  )
+    return [{ key: request.key, request }]
+  return batch.flatMap((q, index) =>
+    draft.confirmed?.has(q.id) || draft.dismissed?.has(q.id)
+      ? []
+      : [
+          {
+            key: JSON.stringify([request.key, q.id]),
+            request: {
+              ...request,
+              questions: [q],
+              title: request.title + ' · ' + (index + 1) + '/' + batch.length,
+            },
+            batch,
+          },
+        ],
+  )
+}
+
+// The last visible question uses the existing request-level close/reopen path.
+export function dismissQuestion(card: InteractionCard, draft?: PendingDraft) {
+  const id = card.request.questions?.[0]?.id
+  if (!card.batch || !draft || !id) return false
+  if (!card.batch.some((q) => q.id !== id && !draft.confirmed?.has(q.id) && !draft.dismissed?.has(q.id)))
+    return false
+  draft.dismissed ??= new Set()
+  draft.dismissed.add(id)
+  return true
 }
 
 export function validContextVersion(version: unknown): version is string {

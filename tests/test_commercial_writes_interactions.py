@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import httpx
 
+from codex_rc.async_questions import parse_replies, question_identity
 from codex_rc.central.web import COOKIE
 from codex_rc.domain import QUESTION
 from test_commercial_writes_receipts import WriteFixture
@@ -181,6 +182,18 @@ class InteractionTests(WriteFixture):
             self.assertEqual(sum(r.json().get("state") == "awaiting_confirmation" for r in results), 1)
         self.assertEqual(self.wire.responses, [{"id": 7, "result": {"decision": "decline"}}])
 
+    async def test_rpc_question_batch_requires_one_complete_response(self):
+        questions = [{"id": qid, "header": "Fixture", "question": "Choose"} for qid in ("first", "second")]
+        self.event(QUESTION, {"questions": questions}, id=18)
+        path, partial = await self.request(answers={"second": ["B"]})
+        self.assertEqual((await self.a.post(path, json=partial)).json()["state"], "rejected")
+        self.assertFalse(self.wire.responses)
+        path, complete = await self.request(answers={"second": ["B"], "first": ["A"]})
+        result = await self.a.post(path, json=complete)
+        self.assertEqual(result.json()["state"], "awaiting_confirmation", result.text)
+        answers = {"first": {"answers": ["A"]}, "second": {"answers": ["B"]}}
+        self.assertEqual(self.wire.responses, [{"id": 18, "result": {"answers": answers}}])
+
     async def test_question_definition_and_unknown_requests_never_reuse_answers(self):
         questions = [
             {
@@ -224,6 +237,43 @@ class InteractionTests(WriteFixture):
         self.assertEqual((await self.a.post(path, json=body)).json()["state"], "rejected")
         self.assertFalse(self.calls("turn/start"))
         self.assertFalse(self.calls("turn/steer"))
+        self.assertFalse(self.wire.responses)
+
+    async def test_async_batch_accepts_one_answer_at_a_time_in_either_order(self):
+        item = {
+            "type": "agentMessage",
+            "id": "batch",
+            "delivery": "async",
+            "questions": [{"title": "Choose"}, {"title": "Choose"}],
+        }
+        self.event("item/completed", {"turnId": "initial", "item": item})
+        first, second = (await self.a.get(self.path)).json()["pending"]
+        q1, q2 = (question_identity("batch", i) for i in range(2))
+        self.assertNotEqual(first["contextVersion"], second["contextVersion"])
+        self.assertEqual(len((await self.a.get(self.base + "/pending")).json()["items"][0]["pendingKeys"]), 2)
+
+        async def send(card, question_id, text):
+            return await self.a.post(
+                self.path + "/" + card["key"] + "/responses",
+                json=self.body(contextVersion=card["contextVersion"], answers={question_id: [text]}),
+            )
+
+        wrong = await send(second, q1, "wrong")
+        self.assertEqual(wrong.json()["state"], "rejected", wrong.text)
+        self.assertFalse(self.calls("turn/start"))
+        result = await send(second, q2, "two")
+        self.assertEqual(result.json()["state"], "confirmed", result.text)
+        self.assertEqual((await send(second, q2, "again")).json()["state"], "rejected")
+        self.event("item/completed", {"turnId": "initial", "item": item})
+        (remaining,) = (await self.a.get(self.path)).json()["pending"]
+        self.assertEqual(remaining["key"], first["key"])
+        result = await send(remaining, q1, "one")
+        self.assertEqual(result.json()["state"], "confirmed", result.text)
+        self.assertEqual((await self.a.get(self.path)).json()["pending"], [])
+        for method, qid, text in (("turn/start", q2, "two"), ("turn/steer", q1, "one")):
+            (sent,) = self.calls(method)
+            (reply,) = parse_replies(sent["input"][0]["text"])
+            self.assertEqual((reply["questionItemId"], reply["answer"]), (qid, text))
         self.assertFalse(self.wire.responses)
 
     async def test_async_question_accepted_by_turn_does_not_wait_for_resolution(self):

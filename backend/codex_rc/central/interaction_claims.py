@@ -53,7 +53,7 @@ def context_version(key, owner, target, scope, state, public):
     if req is None or req.submitted or state.pending_uncertain or not state.attached or not scope.account:
         return None
     if isinstance(req, AsyncQuestion):
-        if not _answerable(req.questions):
+        if not _answerable([req.question]):
             return None
         if public.get("responseDisabled"):
             facts = state.facts()
@@ -69,7 +69,7 @@ def context_version(key, owner, target, scope, state, public):
         # The queued answer remains bound to its full prompt and turn. Actual
         # dispatch always requires direct input to be available again.
         public = {k: v for k, v in public.items() if k != "responseDisabled"}
-        native = ["async", req.item_id, req.questions]
+        native = ["async", req.item_id, req.question]
     else:
         if (
             public.get("responseDisabled")
@@ -147,7 +147,7 @@ class SharedInteractionClaims:
                 if binding is None or binding["socket_id"] != self.owner.socket_id:
                     return
             if isinstance(request, AsyncQuestion):
-                native = ["async-question", request.item_id]
+                native = ["async-question", request.item_id, request.question["id"]]
             else:
                 p = request.params
                 item = p.get("itemId")

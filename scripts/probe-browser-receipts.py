@@ -18,6 +18,7 @@ from unittest.mock import AsyncMock
 import uvicorn
 
 from central_catalog_fixture import CatalogFixture
+from codex_rc.async_questions import AsyncQuestion
 from codex_rc.central.config import CentralConfig
 from codex_rc.passwords import hash_password
 from fixture_tls import certificate
@@ -110,16 +111,32 @@ class BrowserProbe(CatalogFixture):
                         )
                     )
 
+                batch = {
+                    "type": "agentMessage",
+                    "id": "fixture-question",
+                    "delivery": "async",
+                    "text": "Fixture question",
+                    "questions": [
+                        {"title": "Choose a colour", "options": ["red", "blue"]},
+                        {"title": "Choose a shape", "options": ["square", "circle"]},
+                    ],
+                }
+                await item_event(batch)
+                self.assertEqual((await child.stdout.readline()).strip(), b"batch-visible")
+                self.assertEqual(len(manager.states[T].public_pending()), 2)
+                # A native picker answer for the second question must not close the first.
+                second = AsyncQuestion.cards_from_item(T, batch)[1]
                 await item_event(
                     {
-                        "type": "agentMessage",
-                        "id": "fixture-question",
-                        "delivery": "async",
-                        "text": "Fixture question",
-                        "questions": [{"title": "Choose a colour", "options": ["red", "blue"]}],
+                        "type": "userMessage",
+                        "id": "picked-shape",
+                        "content": [
+                            {"type": "text", "text": second.reply_text({second.question["id"]: ["circle"]})}
+                        ],
                     }
                 )
                 self.assertEqual((await child.stdout.readline()).strip(), b"question-visible")
+                self.assertEqual(len(manager.states[T].public_pending()), 1)
                 await item_event(
                     {
                         "type": "userMessage",

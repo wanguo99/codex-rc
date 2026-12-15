@@ -73,16 +73,17 @@ def plain_followup(item: dict, text: str) -> bool:
 class AsyncQuestion:
     key: str
     item_id: str
-    questions: list[dict]
+    question: dict
     submitted: bool = False
     operation_id: str | None = None
     turn_id: str | None = None
     asked_at: float | None = None
 
     @classmethod
-    def from_item(cls, thread_id: str, item: dict) -> AsyncQuestion | None:
+    def cards_from_item(cls, thread_id: str, item: dict) -> list[AsyncQuestion]:
+        """Validate the entire item before exposing one stable card per native question ID."""
         if item.get("type") != "agentMessage" or item.get("delivery") != "async":
-            return None
+            return []
         item_id, raw = item.get("id"), item.get("questions")
         if (
             not isinstance(item_id, str)
@@ -90,32 +91,34 @@ class AsyncQuestion:
             or not isinstance(raw, list)
             or not 0 < len(raw) <= MAX_QUESTIONS
         ):
-            return None
+            return []
         questions = []
         for index, q in enumerate(raw):
             if not isinstance(q, dict) or not isinstance(q.get("title"), str) or not q["title"].strip():
-                return None
+                return []
             options = q.get("options")
             if options is None:
                 options = []
             if not isinstance(options, list) or not all(isinstance(o, str) and o.strip() for o in options):
-                return None
+                return []
             identity = question_identity(item_id, index)
             if len(identity.encode("utf-8")) > 512:
-                return None
+                return []
             questions.append(
                 {
                     "id": identity,
-                    "header": f"问题 {index + 1}",
+                    "header": f"问题 {index + 1}/{len(raw)}" if len(raw) > 1 else "问题 1",
                     "question": q["title"],
                     "isOther": True,
                     "options": [{"label": o, "description": ""} for o in options],
                 }
             )
         if len(json.dumps(questions, ensure_ascii=False).encode("utf-8")) > MAX_QUESTION_BYTES:
-            return None
-        key = str(uuid5(NAMESPACE_URL, json.dumps([thread_id, item_id], ensure_ascii=False)))
-        return cls(key, item_id, questions)
+            return []
+        return [
+            cls(str(uuid5(NAMESPACE_URL, json.dumps([thread_id, q["id"]], ensure_ascii=False))), item_id, q)
+            for q in questions
+        ]
 
     def public(self, unavailable: bool) -> dict:
         return {
@@ -124,34 +127,33 @@ class AsyncQuestion:
             "title": "Codex 提问（异步）",
             "reason": "",
             "options": [],
-            "questions": self.questions,
+            "questions": [self.question],
             "blocking": False,
             "submitted": self.submitted,
             "responseDisabled": unavailable,
         }
 
     def reply_text(self, answers: dict[str, list[str]] | None) -> str:
-        if not isinstance(answers, dict) or set(answers) != {q["id"] for q in self.questions}:
-            raise ValueError("请回答当前所有待回答问题。")
-        replies = []
-        for q in self.questions:
-            values = answers[q["id"]]
-            if (
-                not isinstance(values, list)
-                or len(values) != 1
-                or not isinstance(values[0], str)
-                or not values[0].strip()
-                or len(values[0]) > 8000
-            ):
-                raise ValueError("请输入有效答案。")
-            title = (
-                q["question"]
-                .encode("utf-8")[:512]
-                .decode("utf-8", errors="ignore")
-                .replace("\r", " ")
-                .replace("\n", " ")
-            )
-            replies.append({"answer": values[0], "question": title, "questionItemId": q["id"]})
+        q = self.question
+        if not isinstance(answers, dict) or set(answers) != {q["id"]}:
+            raise ValueError("请只提交当前问题的答案。")
+        values = answers[q["id"]]
+        if (
+            not isinstance(values, list)
+            or len(values) != 1
+            or not isinstance(values[0], str)
+            or not values[0].strip()
+            or len(values[0]) > 8000
+        ):
+            raise ValueError("请输入有效答案。")
+        title = (
+            q["question"]
+            .encode("utf-8")[:512]
+            .decode("utf-8", errors="ignore")
+            .replace("\r", " ")
+            .replace("\n", " ")
+        )
+        replies = [{"answer": values[0], "question": title, "questionItemId": q["id"]}]
         text = START + "\n" + json.dumps(replies, ensure_ascii=False, separators=(",", ":")) + "\n" + END
         if len(text) > MAX_ANSWER_TEXT:
             raise ValueError("答案内容过长。")

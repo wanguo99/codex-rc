@@ -9,6 +9,7 @@ import { assertAccountConnection } from './workspace/connection-status.mjs'
 import { assertDirectoryCreation } from './workspace/directory-browser.mjs'
 import { openSessionMenu } from './session-inspection.mjs'
 import { assertImmediateSend, assertFailedSend, assertAnswerDelivery } from './workspace/outgoing.mjs'
+import { assertChoiceCards, assertQuestionCards } from './workspace/question-cards.mjs'
 import { assertLiveMarkdown } from './live-transcript.mjs'
 import {
   assertStreamingChart,
@@ -1659,6 +1660,16 @@ test('chat: text files stay in their session draft and return after a rejected s
     assert.deepEqual(commandWrites[1].body.files, [file])
   })
 })
+
+test('interactions: separate question cards can rotate through four choices', () =>
+  withWorkspaceFixture(assertChoiceCards))
+
+for (const mode of ['dock', 'inline']) {
+  for (const blocking of [false, true]) {
+    test(`interactions: separate question cards (${mode}, ${blocking ? 'blocking' : 'async'})`, async () =>
+      withWorkspaceFixture((ctx) => assertQuestionCards(ctx, mode, blocking), { hasTouch: true }))
+  }
+}
 
 for (const outcome of ['ready', 'edited', 'disconnected']) {
   test(`interactions: front async answer with a same-thread approval (${outcome})`, async () => {

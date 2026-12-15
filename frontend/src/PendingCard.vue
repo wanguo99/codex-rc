@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import InteractionOptions from './InteractionOptions.vue'
 import ApprovalBody from './ApprovalBody.vue'
 import { approvalSummary, isApprovalRequest } from './approvalPresentation'
@@ -7,6 +7,7 @@ import type { Answer, Pending, Question } from './types'
 import { interactionIssue, type PendingDraft } from './interactionWindows'
 const props = defineProps<{
   request: Pending
+  batch?: Question[]
   disabled: boolean
   deferAnswer?: boolean
   draft?: PendingDraft
@@ -53,8 +54,6 @@ watch(
 const values = ref<Record<string, string>>(props.draft?.values ?? Object.create(null))
 const customComposing = ref<Record<string, boolean>>({})
 const candidates = ref<Record<string, string>>(props.draft?.candidates ?? Object.create(null))
-const questionList = ref<HTMLElement | null>(null)
-const submitButton = ref<HTMLButtonElement | null>(null)
 const labels: Record<string, string> = {
   accept: '允许本次',
   acceptForSession: '本会话内允许',
@@ -69,6 +68,11 @@ const ready = computed(
     (!props.request.responseDisabled || props.deferAnswer),
 )
 const questions = computed(() => props.request.questions ?? [])
+const confirmedCount = computed(() => props.draft?.confirmed?.size ?? 0)
+const submitLabel = computed(() => {
+  if (props.batch) return confirmedCount.value === props.batch.length - 1 ? '提交全部答案' : '确认本题'
+  return props.deferAnswer ? '排队提交' : '提交答案'
+})
 const approval = computed(() => isApprovalRequest(props.request))
 const preview = computed(() => approvalSummary(props.request))
 const detailsOpen = ref(!!props.openDetails)
@@ -119,23 +123,7 @@ function select(q: Question, value: string) {
   if (!ready.value || !q.options?.some((o) => o.label === value)) return
   values.value[q.id] = value
   candidates.value[q.id] = value
-  if (questions.value.length === 1 && !props.deferAnswer) {
-    submitQuestions()
-    return
-  }
-  advance(q)
-}
-function advance(q: Question) {
-  void nextTick(() => {
-    if (!ready.value) return
-    const index = questions.value.findIndex(
-      (other) => other.id !== q.id && !valid(other, values.value[other.id]),
-    )
-    const group = index < 0 ? null : questionList.value?.querySelectorAll<HTMLElement>('.question')[index]
-    const target =
-      group?.querySelector<HTMLElement>('.option-list, input:not(:disabled)') ?? submitButton.value
-    target?.focus({ preventScroll: true })
-  })
+  if (!props.batch && !props.deferAnswer) submitQuestions()
 }
 function customInput(q: Question, event: Event) {
   const value = (event.target as HTMLInputElement).value
@@ -154,13 +142,25 @@ function customKey(q: Question, event: KeyboardEvent) {
   event.preventDefault()
   event.stopPropagation()
   if (!valid(q, values.value[q.id])) return
-  if (allAnswered.value) submitQuestions()
-  else advance(q)
+  submitQuestions()
 }
 function submitQuestions() {
   if (!ready.value || !allAnswered.value) return
+  if (props.batch) {
+    const { draft, batch } = props
+    const current = questions.value[0]
+    if (!draft || !current || draft.confirmed?.has(current.id)) return
+    const remaining = batch.filter((q) => q.id !== current.id && !draft.confirmed?.has(q.id))
+    if (remaining.length) {
+      draft.confirmed ??= new Set()
+      draft.confirmed.add(current.id)
+      if (remaining.every((q) => draft.dismissed?.has(q.id))) draft.dismissed?.clear()
+      return
+    }
+    if (!batch.every((q) => valid(q, values.value[q.id]))) return
+  }
   emit('answer', {
-    answers: Object.fromEntries(questions.value.map((q) => [q.id, [values.value[q.id]]])),
+    answers: Object.fromEntries((props.batch ?? questions.value).map((q) => [q.id, [values.value[q.id]]])),
   })
 }
 </script>
@@ -237,7 +237,21 @@ function submitQuestions() {
         label="审批选项"
         @confirm="choose"
       />
-      <div v-if="questions.length" ref="questionList" class="question-list">
+      <div v-if="questions.length" class="question-list">
+        <div v-if="batch" class="question-progress muted small">
+          <span>已确认 {{ confirmedCount }}/{{ batch.length }} · 答完一起提交</span>
+          <button
+            v-if="confirmedCount"
+            type="button"
+            class="outline"
+            aria-label="修改已确认答案"
+            title="修改已确认答案"
+            :disabled="!ready"
+            @click="draft?.confirmed?.clear()"
+          >
+            修改
+          </button>
+        </div>
         <div v-for="q in questions" :key="q.id" class="question">
           <div class="muted small">{{ q.header }}</div>
           <p>{{ q.question }}</p>
@@ -247,7 +261,7 @@ function submitQuestions() {
             class="question-choice-group"
             :options="questionOptions(q)"
             :disabled="!ready"
-            :answered="questions.length > 1 ? values[q.id] : undefined"
+            :answered="batch || deferAnswer ? values[q.id] : undefined"
             :label="q.question"
             @confirm="select(q, $event)"
           />
@@ -277,13 +291,13 @@ function submitQuestions() {
           </button>
         </div>
         <button
-          v-if="deferAnswer || questions.length > 1 || questions.some(allowsCustom)"
-          ref="submitButton"
+          v-if="batch || deferAnswer || questions.some(allowsCustom)"
+          type="button"
           class="primary"
           :disabled="!ready || !allAnswered"
           @click="submitQuestions"
         >
-          {{ deferAnswer ? '排队提交' : '提交答案' }}
+          {{ submitLabel }}
         </button>
       </div>
     </div>
@@ -291,6 +305,13 @@ function submitQuestions() {
 </template>
 
 <style scoped>
+.question-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .request-origin {
   margin-top: 5px;
   padding-left: 17px;

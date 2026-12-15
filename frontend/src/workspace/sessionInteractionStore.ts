@@ -118,6 +118,7 @@ export function useSessionInteractions(options: Options) {
   }
   const pendingSources = computed(() => visiblePending.value.map(pendingSource))
   function chooseInteraction(row: PendingRow, event?: MouseEvent) {
+    for (const key of row.pendingKeys) drafts.get(interactionKey(row, key))?.draft.dismissed?.clear()
     if (dockInteractions.value)
       interactionDock.value?.open(pendingSource(row), event?.currentTarget as HTMLElement | null)
     else {

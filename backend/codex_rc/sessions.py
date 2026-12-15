@@ -1162,7 +1162,7 @@ class SessionManager:
             text = req.reply_text(answers)
         except ValueError as exc:
             raise Conflict(str(exc)) from None
-        ids = tuple(q["id"] for q in req.questions)
+        question_id = req.question["id"]
         expected = s.active_turn
 
         def check():
@@ -1173,7 +1173,7 @@ class SessionManager:
                 or self.states.get(ident) is not s
                 or s.async_pending.get(req.key) is not req
                 or req.submitted
-                or tuple(q["id"] for q in req.questions) != ids
+                or req.question["id"] != question_id
                 or facts.blocking_attention
                 or not facts.attached
                 or facts.active_turn != expected
@@ -1236,14 +1236,10 @@ class SessionManager:
             self.epoch != epoch
             or self.rpc is not rpc
             or self.states.get(ident) is not s
-            or (
-                s.async_pending.get(req.key) is not req
-                and not all(qid in s.answered_questions for qid in ids)
-            )
+            or (s.async_pending.get(req.key) is not req and question_id not in s.answered_questions)
         ):
             raise UncertainOperation("问题或会话已变化，请核对答案送达状态。")
-        for qid in ids:
-            s.answered_questions[qid] = None
+        s.answered_questions[question_id] = None
         s.async_pending.pop(req.key, None)
         if method == "turn/start" and self.states.get(ident) is s and self.epoch == epoch:
             s.absorb_turn(result["turn"])

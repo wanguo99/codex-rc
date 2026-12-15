@@ -38,6 +38,25 @@ def response(text, ident="fixture-user"):
 
 
 class AsyncQuestionStateTests(unittest.TestCase):
+    def test_group_updates_keep_question_order_and_bound_whole_prompts(self):
+        state = ThreadState(THREAD, meta(), attached=True)
+        state.remember_async_item(question("first", ("One",)))
+        state.remember_async_item(question("second", ("New",)))
+        state.remember_async_item(question("first", ("One", "Two", "Three")))
+
+        def titles():
+            return [card["questions"][0]["question"] for card in state.public_pending()]
+
+        self.assertEqual(titles(), ["New", "One", "Two", "Three"])
+        state.remember_async_item(question("first", ("One", "Two")))
+        self.assertEqual(titles(), ["New", "One", "Two"])
+        for index in range(15):
+            state.remember_async_item(question(str(index), ("X", "Y")))
+        self.assertEqual(titles(), ["X", "Y"] * 15 + ["New"])
+        state.remember_async_item(question("bad", ("OK", "")))
+        state.remember_async_item(question("too-many", ("OK",) * 17))
+        self.assertEqual(titles(), ["X", "Y"] * 15 + ["New"])
+
     def test_plain_input_retires_only_latest_group_and_never_answers_a_native_request(self):
         state = ThreadState(THREAD, meta(), attached=True, active_turn="turn")
         other = ThreadState("other", meta() | {"id": "other"}, attached=True)
@@ -59,7 +78,7 @@ class AsyncQuestionStateTests(unittest.TestCase):
         state.remember_async_item(latest)
         state.remember_async_item(response("More context", "follow-up"))
         self.assertEqual([req.item_id for req in state.async_pending.values()], ["first"])
-        self.assertEqual([req.item_id for req in other.async_pending.values()], ["latest"])
+        self.assertEqual([req.item_id for req in other.async_pending.values()], ["latest", "latest"])
         self.assertEqual([req.request_id for req in state.pending.values()], [0, 1, 2])
         self.assertEqual(state.answered_questions, {})
         self.assertTrue(state.summary()["needsAttention"])
@@ -152,13 +171,20 @@ class AsyncQuestionStateTests(unittest.TestCase):
         self.assertFalse(state.summary()["blockingAttention"])
         self.assertTrue(state.summary()["canSend"])
         self.assertEqual(state.pending, {})
-        item = state.public_pending()[0]
+        first, item = state.public_pending()
+        self.assertNotEqual(first["key"], item["key"])
+        self.assertEqual(state.summary()["pendingCount"], 2)
         self.assertEqual(item["method"], ASYNC_QUESTION)
         self.assertFalse(item["blocking"])
         self.assertFalse(item["responseDisabled"])
         req = state.async_pending[item["key"]]
         qids = [question_identity(q["id"], n) for n in range(2)]
-        self.assertEqual([q["id"] for q in req.questions], qids)
+        self.assertEqual([entry["questions"][0]["id"] for entry in (first, item)], qids)
+        self.assertTrue(all(len(entry["questions"]) == 1 for entry in (first, item)))
+        with self.assertRaises(ValueError):
+            req.reply_text({qids[0]: ["A"]})
+        with self.assertRaises(ValueError):
+            req.reply_text({qids[0]: ["A"], qids[1]: ["B"]})
         # Native clients can answer individual questions; the remaining IDs
         # must remain stable and never be restored by a repeated snapshot.
         from codex_rc.async_questions import START, END
@@ -166,9 +192,10 @@ class AsyncQuestionStateTests(unittest.TestCase):
 
         single = START + json.dumps([{"questionItemId": qids[0], "question": "First", "answer": "A"}]) + END
         state.remember_async_item(response(single))
-        self.assertEqual([q["id"] for q in req.questions], [qids[1]])
+        self.assertEqual(state.public_pending(), [item])
         state.remember_async_item(q)
-        self.assertEqual([q["id"] for q in req.questions], [qids[1]])
+        self.assertEqual(state.public_pending(), [item])
+        self.assertIs(state.async_pending[item["key"]], req)
         text = req.reply_text({qids[1]: ["Custom answer"]})
         self.assertEqual(parse_replies(text)[0]["questionItemId"], qids[1])
         self.assertEqual(display_item(response(text))["text"], "> Second\n\nCustom answer")
@@ -233,7 +260,7 @@ class AsyncQuestionSendTests(unittest.IsolatedAsyncioTestCase):
                 )
 
             manager.rpc.call.side_effect = call
-            answers = {req.questions[0]["id"]: ["User selected"]}
+            answers = {req.question["id"]: ["User selected"]}
             await manager.answer(THREAD, req.key, None, answers, "fixture-op")
             self.assertEqual(calls[0][0], "turn/steer" if status == "active" else "turn/start")
             self.assertEqual(calls[0][1]["threadId"], THREAD)
@@ -247,7 +274,7 @@ class AsyncQuestionSendTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_expired_question_never_sends_and_rejection_remains_answerable(self):
         manager, state, req = await self.make_state("active")
-        answers = {req.questions[0]["id"]: ["A"]}
+        answers = {req.question["id"]: ["A"]}
 
         async def call(method, params, **kwargs):
             if method == "thread/read":

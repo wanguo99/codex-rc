@@ -55,7 +55,7 @@ class StateTests(unittest.TestCase):
 
     def test_thread_facts_preserve_projection_and_distinguish_local_and_native_activity(self):
         state = ThreadState(T, metadata(), attached=True)
-        state.async_pending["question"] = AsyncQuestion("question", "fixture-item", [])
+        state.async_pending["question"] = AsyncQuestion("question", "fixture-item", {"id": "q"})
         facts = state.facts()
         view = state.summary()
         self.assertTrue(view["needsAttention"])

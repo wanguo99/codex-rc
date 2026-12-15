@@ -2,10 +2,13 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import {
   INTERACTION_REFRESH_MS,
+  dismissQuestion,
+  interactionCards,
   interactionIssue,
   reuseInteractionSnapshot,
   sameRequestKeys,
   type RequestWindowSnapshot,
+  type InteractionCard,
 } from '../interactionWindows'
 import InteractionPanel from '../InteractionPanel.vue'
 import InteractionCloseButton from '../InteractionCloseButton.vue'
@@ -51,6 +54,13 @@ const pending = computed(() =>
       !props.hiddenKeys.includes(item.key) && props.responseState(props.scope, item.key) !== 'confirmed',
   ),
 )
+const cards = computed(() =>
+  pending.value.flatMap((item) => interactionCards(item, view.value?.drafts?.get(item.key))),
+)
+function closeCard(card: InteractionCard) {
+  const key = card.request.key
+  if (!dismissQuestion(card, view.value?.drafts?.get(key))) emit('close', key)
+}
 function current() {
   return active && props.connected && props.complete
 }
@@ -208,20 +218,21 @@ onBeforeUnmount(() => {
     <p v-if="blocked" class="muted">存在待核对操作，请先核对原操作结果。</p>
     <template v-if="view">
       <PendingCard
-        v-for="(item, index) in pending"
-        :key="JSON.stringify([item.key, item.contextVersion])"
-        :draft="view.drafts?.get(item.key)"
-        :request="item"
+        v-for="(card, index) in cards"
+        :key="JSON.stringify([card.key, card.request.contextVersion])"
+        :draft="view.drafts?.get(card.request.key)"
+        :request="card.request"
+        :batch="card.batch"
         :index="index"
-        :total="pending.length"
+        :total="cards.length"
         :source-session="title"
         :source-environment="environment"
         :source-thread-id="scope.threadId"
-        :disabled="!allowed(item)"
-        @answer="answer(item.key, $event)"
+        :disabled="!allowed(card.request)"
+        @answer="answer(card.request.key, $event)"
       >
         <template #heading-action>
-          <InteractionCloseButton :disabled="answering" @click="emit('close', item.key)" />
+          <InteractionCloseButton :disabled="answering" @click="closeCard(card)" />
         </template>
       </PendingCard>
     </template>
