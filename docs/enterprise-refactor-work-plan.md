@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **终端文字回复与手动关闭交互（2026-12-15）**。7002 已更新至本地 `800407c4f8cc`。同一会话收到后续纯文字时只收起最近一组异步提问。手动「关闭」保留待办，可从列表重新打开。[交互验证](frontend-unification-progress.md#terminal-reply-verification) · [部署记录](usr-local-deployment-handoff.md#terminal-reply-deployment)
+
 - **会话更多菜单（2026-12-14）**。7002 已更新至本地 `fb06d698d9d9`。未归档会话的首项改为复制终端恢复命令，复制 ID 移至下方工具区。[前端验证](frontend-unification-progress.md#resume-menu-verification) · [部署记录](usr-local-deployment-handoff.md#resume-menu-deployment)
 
 - **实时执行记录位置稳定性（2026-12-14）**。7002 已更新至本地 `84d96cdccb11`。状态栏重新测量时保留原高度，避免上下文、额度等字段更新带动聊天区跳动。已有页面刷新一次获取新版。[前端验证](frontend-unification-progress.md#status-measurement-validation) · [发布记录](usr-local-deployment-handoff.md#status-measurement-deployment)

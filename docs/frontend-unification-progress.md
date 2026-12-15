@@ -396,7 +396,9 @@ Central 统一预览通过独立加载的管理面板承载运行环境、可信
 
 ## 当前交接
 
-更新于 2026-12-14。
+更新于 2026-12-15。
+
+- 7002 已运行本地 `800407c4f8cc`。终端直接发送文字后，打开的页面同步收起最近一组异步提问。横幅、展开面板及会话内卡片都可以手动关闭。[交互验证](#terminal-reply-verification) · [部署记录](usr-local-deployment-handoff.md#terminal-reply-deployment)
 
 - 7002 已运行本地 `fb06d698d9d9`。桌面和手机的会话更多菜单优先提供复制终端恢复命令。[菜单回归](#resume-menu-verification) · [部署记录](usr-local-deployment-handoff.md#resume-menu-deployment)
 
@@ -1052,3 +1054,13 @@ Chromium 工作台验证跨设备审批和问答的标题、摘要及可操作�
 - [菜单顺序回归](../frontend/tests/workspace-domains.mjs)覆盖桌面和 320 像素宽的手机布局。旧版首项为复制 ID，新增断言在旧版失败，在修复版 Chromium、WebKit 和 Firefox 均通过。
 - [会话管理流程](../frontend/tests/workspace/lifecycle.mjs)核对带空格的 Linux Socket 路径、原始 ID、归档后复制 ID 及隐藏命令。[Windows 目标测试](../frontend/tests/workspace-platform.mjs)核对默认连接的恢复命令。测试仅使用合成数据。
 - Chromium 完整浏览器流程、WebKit 和 Firefox 至会话管理阶段的流程、7 项工作台专项、前端构建、严格类型、格式、领域、资源、体积、身份调用预算和 15 轮固定性能场景通过。无障碍基线未报告明确违规，部分对比度和名称需人工判断。
+
+<a id="terminal-reply-verification"></a>
+
+### 终端回复与逐条关闭交互（2026-12-15）
+
+旧版在收到普通文字后仍保留异步问题。[双页面探针](../scripts/probe-browser-receipts.py)复现了展开面板和横幅都未关闭的问题。现在同一会话的纯文字会收起最近一组尚未提交的异步提问。原生普通消息没有题号，补充指令也适用。结构化答复继续按题号处理。审批和阻塞式问题保留各自的确认流程。
+
+- [状态回归](../tests/test_async_questions.py)覆盖同轮、跨轮、重复事件、部分历史和重连时漏收的不同组合。[接口回归](../tests/test_commercial_writes_interactions.py)验证终端先答后，旧网页请求被拒，未调用原生发送或答复接口。
+- Chromium、WebKit 和 Firefox 在临时 HTTPS 服务中接收模拟终端消息。两个页面各显示一个用户气泡，提问与红点消失，另一页面的聊天草稿和焦点保留。三种浏览器也通过了多卡片逐条关闭、重新打开及长审批详情的布局测试。
+- Chromium 完整浏览器流程及 45 项工作台测试通过，WebKit 和 Firefox 工作台通过交互设置阶段。前端构建、类型、格式、身份预算、交互性能及 15 轮固定场景通过。后端 420 项通过，9 项 Windows 专用测试跳过。Ruff、HTTP 与事件契约、目标 CLI 协议核对通过。测试使用合成会话，未向实际终端发送消息或审批。
