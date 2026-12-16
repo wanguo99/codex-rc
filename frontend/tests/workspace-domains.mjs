@@ -10,6 +10,14 @@ import { assertDirectoryCreation } from './workspace/directory-browser.mjs'
 import { openSessionMenu } from './session-inspection.mjs'
 import { assertImmediateSend, assertFailedSend, assertAnswerDelivery } from './workspace/outgoing.mjs'
 import { assertChoiceCards, assertQuestionCards } from './workspace/question-cards.mjs'
+import {
+  assertAccessLost,
+  assertAnswerDraft,
+  assertHistoryPressure,
+  assertLateIndexFailure,
+  assertPersistentPressure,
+  assertTransientPressure,
+} from './workspace/read-pressure.mjs'
 import { assertLiveMarkdown } from './live-transcript.mjs'
 import {
   assertStreamingChart,
@@ -24,6 +32,19 @@ async function loggedIn(run) {
     assert.equal(context.controls.mostSockets, 1)
   })
 }
+
+test('catalog pressure: pending retry respects the delay and disables approval until verified', () =>
+  loggedIn(assertTransientPressure))
+test('catalog pressure: repeated failures name the device and live recovery clears the warning', () =>
+  loggedIn(assertPersistentPressure))
+test('catalog pressure: a late catalog error cannot undo a newer verified index', () =>
+  loggedIn(assertLateIndexFailure))
+test('catalog pressure: throttled history retains active rows and already loaded pages', () =>
+  loggedIn(assertHistoryPressure))
+test('catalog pressure: question details retry and unsent text survives an index outage', () =>
+  loggedIn(assertAnswerDraft))
+test('catalog pressure: access denial removes the affected target and its pending actions', () =>
+  loggedIn(assertAccessLost))
 
 test('catalog: active rows and paginated saved rows remain distinct', async () => {
   await loggedIn(async ({ page, sessionRow, lifecycleWrites, deviceFilter }) => {

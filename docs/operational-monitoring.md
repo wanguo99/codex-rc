@@ -20,6 +20,22 @@ codex-rc monitor -c /etc/codex-rc/central.toml
 
 私有运行报告增加 `staleScans`、`degradedScans`、`scanRecoveries`、`nativeAttachments`、`pendingDuringAttach`、`resolvedRequests`、`transcriptResets`。它们是扫描、附加、解决及正文重置统计，不包含会话文本。
 
+<a id="workspace-read-pressure"></a>
+
+## 工作台读取异常
+
+待处理列表和活跃会话读取已同步的状态，不与慢历史查询争用读取名额。若网页持续显示「待处理列表未更新」，先看设备名和原因，再按时间查 RC 服务日志中的 `Workspace read failed`。不用开启访问日志或记录会话正文。
+
+| 记录 | 含义和处理 |
+| --- | --- |
+| `view=pending_index` 或 `view=active_threads` | 分别对应待处理列表和活跃会话。对照 `threads`、`transcript` 可以区分目录与消息读取。 |
+| `status=429`，`limit=target`、`owner` 或 `process` | 这组读取的目标、用户或进程并发已满。指定 GET 按服务器的短等待时间重试，最多追加两次。有多个页面时可先关闭闲置页面。 |
+| `status=429 limit=request_rate` | Web 设备或账号达到请求频率上限。等待常规刷新，避免反复手动扫描。 |
+| `status=409` 或 `status=503` | 核对连接代次、设备在线状态及扫描健康度。成功返回但标为 `complete=false` 的待处理列表表示核验尚不完整，应另查扫描和订阅状态。 |
+| `view=interactions status=503` | 交互详情读取或当前原生账号核验暂时失败。卡片等待重新核验，原生请求仍由 Codex 管理。不要根据这条日志重复提交答案。 |
+
+日志只涵盖指定的 GET 读取。相同接口、状态码和限制原因每 30 秒最多记录一次，`suppressed` 是本条之前合并的同类次数，`request_id` 仅对应当前采样请求。日志不含账号、设备地址、会话标识、路径或正文。设备名由当前工作台在本地显示。
+
 ## 隔离事件投递探针
 
 `db33abcca7e3` 的模拟连接初始化失败已修复。[P0 隔离复测](commercial-p0-verification.md#measurement)验证 HTTP 正常但 WSS 丢失、单目标故障隔离及流注册释放。

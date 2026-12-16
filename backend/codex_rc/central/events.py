@@ -152,7 +152,8 @@ def install_catalog_events(app, connections, auth, origins, directory):
             "stalledFeeds": sum(
                 f.task.done() or monotonic() - f.last_tick > EVENT_STALL_SECONDS for f in feeds.values()
             ),
-            "inFlightReads": sum(app.state.read_budget.owners.values()),
+            "inFlightReads": sum(app.state.read_budget.owners.values())
+            + sum(app.state.snapshot_budget.owners.values()),
         }
 
     app.state.operational_counts = observe

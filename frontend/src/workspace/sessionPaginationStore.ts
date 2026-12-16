@@ -181,13 +181,13 @@ export function useSessionPagination(options: Options) {
   }
 
   onScopeDispose(cancelPagination)
+  const completedDepth = (scope: EnvironmentScope) => pageCounts.get(scopeKey(scope)) ?? 1
   function requestedDepth(scope: EnvironmentScope) {
-    const key = scopeKey(scope)
-    const completed = pageCounts.get(key) ?? 1
+    const completed = completedDepth(scope)
     // A new click during the refresh is not part of its snapshot. Let that
     // refresh finish first; otherwise a slow continuation holds refreshScope
     // open and a newer revision cannot interrupt the explicit read.
-    const intent = interruptedDepths.get(key)
+    const intent = interruptedDepths.get(scopeKey(scope))
     return intent && visibleRequest(intent) ? Math.max(completed, intent.depth) : completed
   }
   function clearDepths() {
@@ -207,6 +207,7 @@ export function useSessionPagination(options: Options) {
     cancelPagination,
     pausePaginationForRefresh,
     finishPaginationRefresh,
+    completedDepth,
     requestedDepth,
     clearDepths,
     commitDepths,

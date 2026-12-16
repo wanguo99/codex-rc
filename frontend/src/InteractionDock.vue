@@ -885,7 +885,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
         (entry.request?.submitted || entry.response
           ? '已提交，等待确认'
           : entry.group.lastStatus === 'waiting'
-            ? '连接恢复后将重新核对请求。'
+            ? '请求状态待核对，暂时无法提交。'
             : entry.group.snapshot?.blocked
               ? '请求或操作结果待核对。'
               : !entry.group.snapshot && entry.group.loading
@@ -901,7 +901,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
       <template #default="{ openDetails }">
         <p v-if="entry.group.error" class="error" role="alert">{{ entry.group.error }}</p>
         <p v-if="!entry.group.snapshot && entry.group.loading" class="muted">正在核对请求…</p>
-        <p v-if="entry.group.lastStatus === 'waiting'" class="muted">连接恢复后将重新核对请求。</p>
+        <p v-if="entry.group.lastStatus === 'waiting'" class="muted">请求状态待核对，暂时无法提交。</p>
         <p v-if="entry.group.snapshot?.blocked" class="muted">请求或操作结果待核对。</p>
         <template v-if="entry.request">
           <p v-if="entry.group.windowErrors.get(entry.request.key)" class="error" role="alert">

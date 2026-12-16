@@ -1,4 +1,4 @@
-import { request, opaqueId, uploadFile } from '../api'
+import { ApiError, getWhenAvailable, request, opaqueId, uploadFile } from '../api'
 import { validContextVersion } from '../interactionWindows'
 import type { ResumeEndpoint } from '../terminalResume'
 import {
@@ -43,6 +43,8 @@ import {
 } from '../domain/lifecycle'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const get = <T>(path: string, signal: AbortSignal) => request<T>('/api/v2' + path, undefined, 'GET', signal)
+const getWorkspace = <T>(path: string, signal: AbortSignal, onBusy?: () => void) =>
+  getWhenAvailable<T>('/api/v2' + path, signal, onBusy)
 const CATALOG_PAGE_SIZE = 30
 const targetPath = (target: string) => '/targets/' + encodeURIComponent(target)
 type OperationView = Schema<'OperationView'>
@@ -213,7 +215,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       limit: String(CATALOG_PAGE_SIZE),
     })
     if (cursor !== null) params.set('cursor', cursor)
-    const page = await get<Schema<'TargetPage'>>(targetPath(target) + '/threads?' + params, signal)
+    const page = await getWorkspace<Schema<'TargetPage'>>(targetPath(target) + '/threads?' + params, signal)
     if (page.targetId !== target || !page.epoch) throw new Error('会话连接已变化。')
     return {
       target,
@@ -225,7 +227,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
     }
   }
   async readActiveCatalog(target: string, signal: AbortSignal): Promise<CatalogPage> {
-    const page = await get<Schema<'TargetPage'>>(targetPath(target) + '/active-threads', signal)
+    const page = await getWorkspace<Schema<'TargetPage'>>(targetPath(target) + '/active-threads', signal)
     if (page.targetId !== target || !page.epoch || page.nextCursor !== null)
       throw new Error('活跃会话范围已变化。')
     const loaded = new Set(page.loadedIds)
@@ -485,7 +487,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       archived: String(query.archived),
       ...(query.cursor ? { cursor: query.cursor } : {}),
     })
-    const page = await get<Schema<'TargetTranscript'>>(path + '/transcript?' + params, signal)
+    const page = await getWorkspace<Schema<'TargetTranscript'>>(path + '/transcript?' + params, signal)
     if (page.targetId !== ref.target || page.epoch !== ref.epoch || page.threadId !== ref.threadId)
       throw new Error('会话连接已变化。')
     return normalizeHistoryPage(page)
@@ -534,7 +536,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
     // Keep the two target-budgeted reads sequential, but fetch the independent
     // operation journal and environment authorization concurrently.
     const read = async () => {
-      const result = await get<Schema<'InteractionView'>>(
+      const result = await getWorkspace<Schema<'InteractionView'>>(
         targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId) + '/interactions',
         signal,
       )
@@ -584,7 +586,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
   }
   private async readThreadControl(ref: SessionRef, signal: AbortSignal) {
     const base = targetPath(ref.target)
-    const value = await get<Schema<'ControlView'>>(
+    const value = await getWorkspace<Schema<'ControlView'>>(
       base + '/threads/' + encodeURIComponent(ref.threadId) + '/control',
       signal,
     )
@@ -679,14 +681,18 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
     return result
   }
   async readLimits(scope: EnvironmentScope, signal: AbortSignal) {
-    const result = await get<Schema<'LimitsResponse'>>(targetPath(scope.target) + '/limits', signal)
+    const result = await getWorkspace<Schema<'LimitsResponse'>>(targetPath(scope.target) + '/limits', signal)
     await this.readPendingIndex(scope, signal)
     return result
   }
-  async readPendingIndex(scope: EnvironmentScope, signal: AbortSignal) {
-    const response = await get<Schema<'PendingIndex'>>(targetPath(scope.target) + '/pending', signal)
+  async readPendingIndex(scope: EnvironmentScope, signal: AbortSignal, onBusy?: () => void) {
+    const response = await getWorkspace<Schema<'PendingIndex'>>(
+      targetPath(scope.target) + '/pending',
+      signal,
+      onBusy,
+    )
     if (response.targetId !== scope.target || response.epoch !== scope.epoch)
-      throw new Error('会话连接已变化。')
+      throw new ApiError('会话连接已变化。', 409)
     return { ...scope, revision: response.revision, complete: response.complete, items: response.items }
   }
   subscribe(identity: IdentityContext, listener: (event: WorkspaceEvent) => void) {

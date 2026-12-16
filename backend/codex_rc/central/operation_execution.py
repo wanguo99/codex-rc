@@ -40,7 +40,7 @@ class OperationExecutor:
         self.key = key
         self.principals = WeakKeyDictionary()
 
-    async def scope(self, owner, target, *, reconcile=True):
+    async def scope(self, owner, target, *, reconcile=True, report_unavailable=False):
         connections = self.connections
         try:
             entry = connections.reader(owner, target)
@@ -51,13 +51,19 @@ class OperationExecutor:
         if reconcile:
             await self.journal.recovery.reconcile(target)
         epoch = entry.manager.epoch
+        unavailable = False
         try:
             async with asyncio.timeout(5):
                 account = await entry.usage.account_identity(fresh=True)
-        except (RpcError, ConnectionError, TimeoutError, AttributeError, TypeError, ValueError):
+        except (RpcError, ConnectionError, TimeoutError):
+            unavailable = True
+            account = None
+        except (AttributeError, TypeError, ValueError):
             account = None
         if connections.reader(owner, target) is not entry or epoch != entry.manager.epoch:
             raise StaleScope("环境或账户已变化。")
+        if report_unavailable and unavailable:
+            raise ConnectionError("暂时无法核对原生账号。")
         stable = None
         if account:
             data = json.dumps(

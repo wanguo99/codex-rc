@@ -23,6 +23,19 @@ done
 
 双页探针创建临时 HTTPS 服务，接入合成 SSH 和 App Server。两个浏览器上下文订阅同一线程，验证同一条异步消息的两道题能分别切换。模拟终端按题号回答第二题，核对两页都只收起第二题，第一题和聊天草稿仍保留。模拟终端发送普通文字，核对两页都显示消息并保留第一题和待处理标记。在一页手动关闭卡片，另一页仍显示该题。验证重新打开可以继续编辑原草稿，且没有代发响应。终端按题号回答第一题后，两页同步清除待处理标记。另验证一次人工拒绝在两端完成。随后模拟创建成功但浏览器收到 404，核实按原 ID 找回线程且没有启动任务。测试不需要维护服务或真实凭据。负载报告反例由 [test_soak_central.py](../tests/test_soak_central.py) 覆盖，[短测](central-m7-operations.md)另行运行。
 
+## 待处理列表与慢读取
+
+在仓库根目录构建前端后，可单独复测[待处理列表的限流与恢复](../frontend/tests/workspace/read-pressure.mjs)和[读取并发、断开与账号核验](../tests/test_central_read_pressure.py)。
+
+```sh
+PYTHONPATH=backend:tests .venv/bin/python -B -m unittest -v test_central_read_pressure test_management
+for engine in chromium firefox webkit; do
+  PLAYWRIGHT_BROWSER="$engine" node --test --test-name-pattern='catalog pressure:' frontend/tests/workspace-domains.mjs
+done
+```
+
+重点检查旧消息读取取消后能释放名额，共享目录页的其他读者不受影响。短时繁忙时红点和草稿应保留，提交按钮应禁用。持续失败应指出设备和原因，读取恢复后清除提示。撤权时应立即移除受影响的交互，不能复用旧的核验结果。
+
 ## 前端
 
 [分题卡片测试](../frontend/tests/workspace/question-cards.mjs)覆盖浮窗、会话内卡片、逐题答复、修改与重新打开、题目更新及四题轮换。构建后在 `frontend` 目录运行 `node --test --test-name-pattern='separate question cards' tests/workspace-domains.mjs` 可单独复测。

@@ -1,6 +1,17 @@
-"""Process-local, owner/target scoped upstream read admission."""
+"""Process-local, owner/target scoped read admission and failure diagnostics."""
+
+import logging
+from time import monotonic
 
 from fastapi import HTTPException
+
+log = logging.getLogger(__name__)
+
+
+class ReadLimitExceeded(HTTPException):
+    def __init__(self, limit: str):
+        super().__init__(429, "环境读取请求过多，请稍候。", headers={"Retry-After": "1"})
+        self.limit = limit
 
 
 class ReadBudget:
@@ -13,12 +24,12 @@ class ReadBudget:
         self.owners: dict[str, int] = {}
 
     def acquire(self, owner: str, target: str):
-        if (
-            self.targets.get(target, 0) >= self.target_limit
-            or self.owners.get(owner, 0) >= self.owner_limit
-            or sum(self.targets.values()) >= self.total_limit
-        ):
-            raise HTTPException(429, "环境读取请求过多，请稍候。")
+        if self.targets.get(target, 0) >= self.target_limit:
+            raise ReadLimitExceeded("target")
+        if self.owners.get(owner, 0) >= self.owner_limit:
+            raise ReadLimitExceeded("owner")
+        if sum(self.targets.values()) >= self.total_limit:
+            raise ReadLimitExceeded("process")
         self.targets[target] = self.targets.get(target, 0) + 1
         self.owners[owner] = self.owners.get(owner, 0) + 1
 
@@ -27,3 +38,43 @@ class ReadBudget:
             counts[key] -= 1
             if not counts[key]:
                 del counts[key]
+
+
+class ReadFailureLog:
+    """Bound log volume and cardinality without retaining any request data."""
+
+    def __init__(self):
+        self.samples = {}
+
+    def record(self, request, status, request_id, limit=None):
+        if request.method != "GET" or status not in (409, 429, 503):
+            return
+        view = getattr(request.scope.get("endpoint"), "__name__", "")
+        if view not in (
+            "pending_index",
+            "active_threads",
+            "threads",
+            "transcript",
+            "message_time",
+            "control",
+            "limits",
+            "interactions",
+        ):
+            return
+        if status == 429 and limit is None:
+            limit = "request_rate"
+        key = view, status, limit
+        now = monotonic()
+        previous, skipped = self.samples.get(key, (None, 0))
+        if previous is not None and now - previous < 30:
+            self.samples[key] = previous, skipped + 1
+            return
+        self.samples[key] = now, 0
+        log.warning(
+            "Workspace read failed view=%s status=%d limit=%s request_id=%s suppressed=%d",
+            view,
+            status,
+            limit or "-",
+            request_id,
+            skipped,
+        )

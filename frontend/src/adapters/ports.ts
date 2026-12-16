@@ -163,7 +163,11 @@ export interface WorkspaceReadPort {
   readModels(ref: SessionRef, signal: AbortSignal): Promise<ModelCatalog>
   readProfiles(ref: SessionRef, signal: AbortSignal): Promise<PermissionCatalog>
   readLimits(scope: EnvironmentScope, signal: AbortSignal): Promise<Limits>
-  readPendingIndex(scope: EnvironmentScope, signal: AbortSignal): Promise<PendingIndexSnapshot>
+  readPendingIndex(
+    scope: EnvironmentScope,
+    signal: AbortSignal,
+    onBusy?: () => void,
+  ): Promise<PendingIndexSnapshot>
   subscribe(identity: IdentityContext, listener: (event: WorkspaceEvent) => void): WorkspaceEvents
 }
 

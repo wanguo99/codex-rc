@@ -3,6 +3,7 @@ import type InteractionDock from '../InteractionDock.vue'
 import type { Appearance } from '../appearance'
 import type { PendingIndexSnapshot, PendingSummary, WorkspaceReadPort } from '../adapters/ports'
 import { ApiError } from '../api'
+import { workspaceReadReason } from './readFailure'
 import type { EnvironmentSummary } from '../domain/environment'
 import type { EnvironmentScope, EnvironmentVersions, SessionRef } from '../domain/scope'
 import { interactionKey } from '../domain/scope'
@@ -17,12 +18,13 @@ import type {
 } from '../interactionWindows'
 import type { useCommands } from './commandStore'
 import { rowKey, type SessionRowRef as Row } from './sessionCatalogStore'
-import { createInteractionSnapshotReads } from './interactionSnapshotReads'
+import { createInteractionSnapshotReads, createSharedSnapshotReads } from './interactionSnapshotReads'
 
 export type PendingRow = PendingSummary & EnvironmentScope & { revision: number; complete: boolean }
 const LIVE_PENDING_REFRESH_MS = 450
 type PendingRead = {
   scope: EnvironmentScope
+  sequence: number
   generation: number
   authorization: number
   signal: AbortSignal
@@ -257,6 +259,22 @@ export function useSessionInteractions(options: Options) {
     for (const key of inlinePresented) if (!live.has(key)) inlinePresented.delete(key)
   })
   const pendingReads = new Map<string, { scope: EnvironmentScope; controller: AbortController }>()
+  // A catalog refresh and a live invalidation can overlap. Never let a late
+  // failure disable a newer verified snapshot, or a late success undo a hold.
+  let readSequence = 0
+  const checks = reactive(
+    new Map<string, { epoch: string; sequence: number; failures: number; notice: string }>(),
+  )
+  const pendingNotice = computed(() =>
+    environments.value
+      .flatMap(({ target, label }) => {
+        const check = checks.get(target)
+        return check?.notice && interactionConnected({ target, epoch: check.epoch })
+          ? [label + ' · 待处理列表未更新（' + check.notice + '）']
+          : []
+      })
+      .join(' · '),
+  )
   const queuedPending = new Map<string, EnvironmentScope>()
   let pendingTimer: number | undefined
   let nextPendingRead = 0
@@ -320,22 +338,69 @@ export function useSessionInteractions(options: Options) {
     }
   })
 
-  async function readIndex(scope: EnvironmentScope, signal: AbortSignal): Promise<PendingRead> {
-    const context = {
+  function recordCheck(read: PendingRead, retrying = false) {
+    const { scope, sequence, signal, error } = read
+    if (!currentRead(read, true) || (signal.aborted && signal.reason?.name !== 'TimeoutError')) return
+    const previous = checks.get(scope.target)
+    if (previous && previous.sequence > sequence) return
+    const prior = previous?.epoch === scope.epoch ? previous : null
+    const failures = retrying || error ? (prior?.failures ?? 0) + 1 : 0
+    let notice = ''
+    if (failures) {
+      // A failed read does not resolve any request. Preserve its red dot and
+      // draft but close the submission gate until a complete index arrives.
+      const last = pending.value.find((item) => item.target === scope.target && item.epoch === scope.epoch)
+      if (last) last.complete = false
+      if (retrying) notice = prior?.notice ?? ''
+      else if (failures >= 2) notice = workspaceReadReason(error)
+    }
+    checks.set(scope.target, { epoch: scope.epoch, sequence, failures, notice })
+  }
+  function newRead(scope: EnvironmentScope, signal: AbortSignal, sequence = 0): PendingRead {
+    return {
       scope,
       signal,
+      sequence,
       generation: pendingGeneration,
       authorization: pendingAuthorization.get(scope.target) ?? 0,
+      index: null,
+      error: null,
     }
+  }
+  // The periodic catalog refresh and the live invalidation can request the
+  // same index. Share its retries, but let a new control revision read now.
+  const indices = createSharedSnapshotReads<EnvironmentScope, PendingRead>(
+    ({ target, epoch }) => JSON.stringify([target, epoch, versions.value?.[target]?.revision]),
+    (scope) =>
+      interactionConnected(scope)
+        ? JSON.stringify([pendingGeneration, pendingAuthorization.get(scope.target)])
+        : null,
+    fetchIndex,
+    6000,
+  )
+  async function readIndex(scope: EnvironmentScope, signal: AbortSignal): Promise<PendingRead> {
+    const context = newRead(scope, signal)
     try {
-      return { ...context, index: await readPendingIndex(scope, signal), error: null }
+      const result = await indices.read(scope, signal, () => identityCurrent(signal))
+      return { ...result, signal }
     } catch (error) {
-      return { ...context, index: null, error }
+      return { ...context, error }
     }
+  }
+  async function fetchIndex(scope: EnvironmentScope, signal: AbortSignal): Promise<PendingRead> {
+    const read = newRead(scope, signal, ++readSequence)
+    try {
+      read.index = await readPendingIndex(scope, signal, () => recordCheck(read, true))
+    } catch (error) {
+      read.error = error
+    }
+    recordCheck(read)
+    return read
   }
   function currentRead(read: PendingRead, allowExpired = false) {
     const { scope } = read
     return (
+      read.sequence > 0 &&
       read.generation === pendingGeneration &&
       read.authorization === (pendingAuthorization.get(scope.target) ?? 0) &&
       identityCurrent(allowExpired ? undefined : read.signal) &&
@@ -394,6 +459,7 @@ export function useSessionInteractions(options: Options) {
   function publishIndex(read: PendingRead | null, full = true) {
     if (!read || !currentRead(read, full && !read.index)) return
     const { target, epoch } = read.scope
+    if ((checks.get(target)?.sequence ?? 0) > read.sequence) return
     const { index } = read
     const version = versions.value?.[target]
     if (
@@ -422,6 +488,8 @@ export function useSessionInteractions(options: Options) {
   }
 
   function invalidatePendingTarget(target: string) {
+    indices.invalidate(target)
+    checks.delete(target)
     pendingAuthorization.set(target, (pendingAuthorization.get(target) ?? 0) + 1)
     pendingReads.get(target)?.controller.abort()
     pendingReads.delete(target)
@@ -437,6 +505,8 @@ export function useSessionInteractions(options: Options) {
   }
   function cancelPendingReads() {
     pendingGeneration++
+    indices.invalidate()
+    checks.clear()
     pendingAuthorization.clear()
     for (const { controller } of pendingReads.values()) controller.abort()
     pendingReads.clear()
@@ -452,6 +522,7 @@ export function useSessionInteractions(options: Options) {
       if (next[target]?.epoch !== version.epoch) invalidatePendingTarget(target)
     for (const [target, { scope, controller }] of pendingReads) {
       if (next[target]?.epoch !== scope.epoch) {
+        indices.invalidate(target)
         controller.abort()
         pendingReads.delete(target)
       }
@@ -469,6 +540,7 @@ export function useSessionInteractions(options: Options) {
   }
   return {
     visiblePending,
+    pendingNotice,
     pendingOutsideList,
     interactionDock,
     inlineTarget,

@@ -107,6 +107,7 @@ import { useSessionReorder } from './sessionReorderStore'
 import { useSessionBatch, lifecycleBatchLabels, batchResultLabels } from './sessionBatchStore'
 import { useSessionManagement } from './sessionManagementStore'
 import { useSessionInteractions } from './sessionInteractionStore'
+import { workspaceReadReason } from './readFailure'
 import { useProjectFileUpload } from './projectFileUpload'
 
 const OperationHistoryPanel = defineAsyncComponent(() => import('./OperationHistoryPanel.vue'))
@@ -1318,6 +1319,7 @@ const {
   cancelPagination,
   pausePaginationForRefresh,
   finishPaginationRefresh,
+  completedDepth,
   requestedDepth,
   clearDepths,
   commitDepths,
@@ -1429,6 +1431,7 @@ function pullUsage() {
 watch([selected, archived], pullUsage)
 const {
   visiblePending,
+  pendingNotice,
   pendingOutsideList,
   interactionDock,
   inlineTarget,
@@ -1466,7 +1469,7 @@ const {
   label,
   commands,
   readInteractions: (scope, signal) => props.adapter.readInteractions(scope, signal),
-  readPendingIndex: (scope, signal) => props.adapter.readPendingIndex(scope, signal),
+  readPendingIndex: (scope, signal, onBusy) => props.adapter.readPendingIndex(scope, signal, onBusy),
   isActive: () => active,
   identityCurrent,
   writeReady,
@@ -1632,7 +1635,6 @@ async function refresh() {
   const completedDepths = new Map<string, number>()
   let catalogRefreshSucceeded = false
   const pageFailures: string[] = []
-  const indexFailures = new Set<string>()
   const deniedTargets = new Set<string>()
   const resultTarget = (result: EnvironmentCatalogResult) =>
     result.kind === 'ready' ? result.page.target : result.target
@@ -1695,8 +1697,23 @@ async function refresh() {
       let indexRead = indexScope ? readIndex(indexScope, signal) : null
       let page: CatalogPage | null = null
       let activePage: CatalogPage | null = null
+      let lastProjection: CatalogPage | null = null
       let earlySelection: string | null = null
       let depth = 1
+      function failedHistory(cause: unknown) {
+        pageFailures.push(label(target) + ' · 历史目录暂不可用（' + workspaceReadReason(cause) + '）')
+        // Keep only a same-epoch, authorized projection. The next refresh
+        // rebuilds previously completed pages from a fresh first cursor.
+        if (
+          cause instanceof ApiError &&
+          cause.status === 429 &&
+          lastProjection &&
+          (!page || completedDepth(lastProjection) > depth)
+        ) {
+          page = lastProjection
+          depth = completedDepth(lastProjection)
+        }
+      }
       // The loaded projection is independent of the native historical catalog.
       // Empty/search/archive views retain the authoritative native pagination.
       if (!requested.archived && !requested.search) {
@@ -1732,10 +1749,8 @@ async function refresh() {
                     (row) => !old.page.loadedIds.includes(row.id) && !activePage!.loadedIds.includes(row.id),
                   )
                 : []
-            replaceCatalog(target, {
-              kind: 'ready',
-              page: { ...activePage, rows: [...activePage.rows, ...passive] },
-            })
+            lastProjection = { ...activePage, rows: [...activePage.rows, ...passive] }
+            replaceCatalog(target, { kind: 'ready', page: lastProjection })
             loading.value = false
             void prefs.pull(activePage, versions.value?.[target]?.preferencesRevision ?? 0)
             if (
@@ -1783,7 +1798,7 @@ async function refresh() {
           }
         } catch (error) {
           if (error instanceof ApiError && [401, 403, 404].includes(error.status)) throw error
-          pageFailures.push(label(target) + '：历史目录暂不可用')
+          failedHistory(error)
         }
       } catch (error) {
         if (ctl.signal.aborted || !currentRefresh()) return
@@ -1793,8 +1808,8 @@ async function refresh() {
           targetCtl.abort()
           return
         }
-        if (activePage) pageFailures.push(label(target) + '：历史目录暂不可用')
-        page = activePage
+        if (activePage) failedHistory(error)
+        page ??= activePage
       }
       if (activePage && page && activePage !== page && activePage.epoch === page.epoch)
         page = mergeActiveCatalog(activePage, page)
@@ -1805,14 +1820,8 @@ async function refresh() {
         return
       }
       if (result?.error instanceof ApiError && result.error.status === 401) throw result.error
-      if (result?.error || !result) {
-        indexFailures.add(target)
-        if (
-          (result?.error instanceof ApiError && [403, 404].includes(result.error.status)) ||
-          (initial && allowed.size > 1)
-        )
-          deniedTargets.add(target)
-      }
+      if (result?.error instanceof ApiError && [403, 404].includes(result.error.status))
+        deniedTargets.add(target)
       if (!(await props.revalidateRecovery(props.identity, ctl.signal)) || !currentRefresh()) return
       if (deniedTargets.has(target)) {
         denyTarget(target)
@@ -1900,9 +1909,7 @@ async function refresh() {
     commitDepths(completedDepths, live)
     catalogRefreshSucceeded = pageFailures.length === 0
     rememberInputTimes(live)
-    error.value = [...pageFailures, indexFailures.size ? '部分待处理会话暂不可用' : '']
-      .filter(Boolean)
-      .join(' · ')
+    error.value = pageFailures.join(' · ')
     if (
       requestedNotification &&
       !env.some((item) => item.target === requestedNotification?.target && item.manageable)
@@ -2265,6 +2272,7 @@ onBeforeUnmount(() => {
       <div ref="list" class="thread-list" @scroll.passive="scrollSessionList">
         <p v-if="loading" role="status">正在加载会话…</p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-if="pendingNotice" class="error" role="alert">{{ pendingNotice }}</p>
         <p v-if="preferenceError" class="error" role="alert">{{ preferenceError }}</p>
         <p v-for="item in preferenceNotices" :key="item.key" class="muted" role="status">
           {{ adapter.environmentLabels ? item.label + ' · ' : '' }}{{ item.notice }}

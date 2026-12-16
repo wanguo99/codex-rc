@@ -100,6 +100,36 @@ function delay(ms: number, signal?: AbortSignal) {
     signal?.addEventListener('abort', abort, { once: true })
   })
 }
+
+// A full Web rate window also returns 429. Only read-slot contention
+// carries a short, explicit retry interval.
+export function readRetryDelay(error: unknown) {
+  if (!(error instanceof ApiError) || error.status !== 429) return
+  const wait = error.retryAfterMs
+  return wait && wait <= 3000 ? wait : undefined
+}
+
+// Only the explicitly selected workspace GETs may wait for a read slot.
+// Keep the original browser identity and the caller's deadline across retries.
+export async function getWhenAvailable<T>(
+  path: string,
+  signal: AbortSignal,
+  onBusy?: () => void,
+): Promise<T> {
+  const generation = scopeGeneration
+  for (let attempt = 0; ; attempt++) {
+    if (generation !== scopeGeneration) throw new ApiError('登录会话已变化。', 409)
+    try {
+      return await request<T>(path, undefined, 'GET', signal)
+    } catch (error) {
+      const wait = readRetryDelay(error)
+      if (signal.aborted || !wait || attempt >= 2) throw error
+      onBusy?.()
+      await delay(wait + Math.floor(Math.random() * 150), signal)
+    }
+  }
+}
+
 export function opaqueId() {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) => v.toString(16).padStart(2, '0')).join(

@@ -14,8 +14,11 @@ from .sessions import SessionManager, Conflict, UncertainOperation
 class Usage:
     def __init__(self, manager: SessionManager):
         self.manager = manager
-        self.cache: dict[str, tuple[str, float, dict]] = {}
+        self.cache: dict[str, tuple[str, float, dict | tuple[str, str] | None]] = {}
         self.lock = asyncio.Lock()
+        # The interaction card and its operation receipts each need a new
+        # native probe. Neither should queue behind unrelated model/quota I/O.
+        self._identity_slots = asyncio.Semaphore(4)
 
     async def cached(self, key: str, fetch, ttl: int = 30):
         async with self.lock:
@@ -232,11 +235,39 @@ class Usage:
             workspace = self.identity_field((result.get("workspaceRouting") or {}).get("chatgptAccountId"))
             if user and workspace:
                 return user, workspace
-            return await self.active_managed_identity(rpc, user, workspace)
+            try:
+                return await self.active_managed_identity(rpc, user, workspace)
+            except (RpcError, TimeoutError):
+                if fresh:
+                    raise
+                return None
 
-        # Write admission and receipt disclosure need current evidence even if
-        # account changes have not yet reached the event stream.
-        return await self.cached("private-account-identity", fetch, ttl=0 if fresh else 30)
+        # Never reuse a prior probe for write admission or receipt disclosure.
+        # Regular readers may use the per-connection cache as before.
+        key = "private-account-identity"
+        epoch = self.manager.epoch
+        async with self._identity_slots if fresh else self.lock:
+            if epoch != self.manager.epoch:
+                raise Conflict("账户或连接已变化。")
+            started = monotonic()
+            hit = self.cache.get(key)
+            if not fresh and hit and hit[0] == epoch and started - hit[1] < 30:
+                return hit[2]
+            identity = await fetch()
+            if epoch != self.manager.epoch:
+                raise Conflict("账户或连接已变化。")
+            # Concurrent probes can finish in reverse order. Never roll the
+            # cache back to evidence from an earlier request.
+            latest = self.cache.get(key)
+            if not latest or latest[0] != epoch or latest[1] <= started:
+                self.cache[key] = (epoch, started, identity)
+            elif latest[2] != identity:
+                # Fresh checks cannot substitute evidence from another
+                # request or authorize against a superseded principal.
+                if fresh:
+                    raise Conflict("账户或连接已变化。")
+                return latest[2]
+            return identity
 
     @staticmethod
     def identity_field(value):
@@ -245,10 +276,7 @@ class Usage:
     async def active_managed_identity(self, rpc, user, workspace):
         # The managed-session API can identify the selected workspace without
         # refreshing workspace memberships or selecting a different account.
-        try:
-            result = await rpc.call("accountSession/list", {"refreshWorkspaceMetadata": False}, timeout=3)
-        except (RpcError, TimeoutError):
-            return None
+        result = await rpc.call("accountSession/list", {"refreshWorkspaceMetadata": False}, timeout=3)
         active_id = self.identity_field(result.get("activeSessionId"))
         sessions = result.get("sessions")
         if not active_id or not isinstance(sessions, list):

@@ -421,7 +421,9 @@ def install_control_routes(app, connections, require, key):
                     if connections.reader(owner, target_id) is not entry or manager.epoch != epoch:
                         raise StaleScope("运行环境连接已变化。")
                 if attached and (state.pending or state.async_pending):
-                    scope = await operation_scope(owner, target_id)
+                    # A transient native identity failure is not proof of a
+                    # missing request. Keep the card blocked and retryable.
+                    scope = await operation_scope(owner, target_id, report_unavailable=True)
                     if (
                         not scope.account
                         or scope.epoch != epoch

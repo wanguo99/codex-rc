@@ -28,7 +28,7 @@ from ..prompt_library import PromptLibraryView, read_prompts, write_prompts
 from ..passwords import trusted_bootstrap_listener
 from ..platform import host
 from ..static_assets import PublicAssets
-from .budget import ReadBudget
+from .budget import ReadBudget, ReadFailureLog, ReadLimitExceeded
 from .auth import CentralAuth, RecentAuthRequired
 from .web_identity import recently_confirmed
 from .accounts import install_account_routes
@@ -166,14 +166,18 @@ def create_central_app(
     app.state.connections = connections
     app.state.push = push
     app.state.read_budget = ReadBudget()
+    app.state.snapshot_budget = ReadBudget()
+    read_failures = ReadFailureLog()
     app.add_middleware(
         TrustedHostMiddleware,
         allowed_hosts=sorted({urlsplit(x).hostname for x in config.origins}),
         www_redirect=False,
     )
 
-    def error(status, detail, code=None, headers=None, *, request=None, refused=False):
+    def error(status, detail, code=None, headers=None, *, request=None, refused=False, limit=None):
         data = {"detail": detail, "code": code or f"HTTP_{status}", "requestId": str(uuid4())}
+        if request is not None:
+            read_failures.record(request, status, data["requestId"], limit)
         if request is not None and getattr(request.scope.get("endpoint"), "operation_write", False):
             # Verification can also fail after a successful native write. Do
             # not reveal which records exist to a caller without current scope.
@@ -245,7 +249,7 @@ def create_central_app(
 
     @app.exception_handler(TargetReadUnavailable)
     async def target_read_error(request, exc):
-        return error(503, exc.detail, "TARGET_READ_UNAVAILABLE")
+        return error(503, exc.detail, "TARGET_READ_UNAVAILABLE", request=request)
 
     @app.exception_handler(RecentAuthRequired)
     async def recent_identity(request, exc):
@@ -260,6 +264,7 @@ def create_central_app(
             headers=exc.headers,
             request=request,
             refused=getattr(exc, "refused", False),
+            limit=exc.limit if isinstance(exc, ReadLimitExceeded) else None,
         )
 
     @app.exception_handler(Conflict)
@@ -378,7 +383,8 @@ def create_central_app(
                     {
                         "targetId": ident,
                         "state": target["connectionState"],
-                        "inFlightReads": budget.targets.get(ident, 0),
+                        "inFlightReads": budget.targets.get(ident, 0)
+                        + app.state.snapshot_budget.targets.get(ident, 0),
                         "scan": scan,
                         "operations": operations,
                     }
@@ -387,7 +393,8 @@ def create_central_app(
             "mode": "central",
             "targets": targets,
             "activeConnections": sum(t["state"] in {"online", "connecting"} for t in targets),
-            "inFlightReads": app.state.read_budget.owners.get(owner.user_id, 0),
+            "inFlightReads": budget.owners.get(owner.user_id, 0)
+            + app.state.snapshot_budget.owners.get(owner.user_id, 0),
             "eventStreams": app.state.central_user_watchers.get(owner.user_id, 0),
         }
 

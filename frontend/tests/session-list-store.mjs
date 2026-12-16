@@ -642,6 +642,53 @@ test('operation journals read and write legacy records and keep the target and c
   assert.deepEqual(JSON.parse(data.get(lifecycleKey)), [create])
 })
 
+test('Central retries only short slot waits, within the current login and GET lifetime', async (t) => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { setTimeout } })
+  bindCentralDevice('browser')
+  bindMutationReadiness(() => true)
+  t.after(() => {
+    bindCentralDevice(null)
+    bindMutationReadiness(null)
+    if (previous) Object.defineProperty(globalThis, 'window', previous)
+    else delete globalThis.window
+  })
+  const adapter = new CentralAdapter()
+  const calls = []
+  let seconds = null
+  t.mock.method(globalThis, 'fetch', async (_path, options) => {
+    calls.push(options.method)
+    return Response.json(
+      { code: 'HTTP_429', detail: 'busy' },
+      { status: 429, headers: seconds ? { 'Retry-After': seconds } : {} },
+    )
+  })
+  const ctl = new AbortController()
+  const busy = (e) => e instanceof ApiError && e.status === 429
+  await assert.rejects(adapter.readPendingIndex(east, ctl.signal, assert.fail), busy)
+  seconds = '60'
+  await assert.rejects(adapter.readPendingIndex(east, ctl.signal, assert.fail), busy)
+  seconds = '1'
+  await assert.rejects(
+    adapter.readPendingIndex(east, ctl.signal, () => ctl.abort()),
+    { name: 'AbortError' },
+  )
+  await assert.rejects(
+    adapter.readPendingIndex(east, new AbortController().signal, () => bindCentralDevice('other-browser')),
+    (e) => e instanceof ApiError && e.status === 409,
+  )
+  await assert.rejects(
+    adapter.submitInteraction(
+      { ...east, threadId: 'same' },
+      'request',
+      { choice: 'accept', contextVersion: 'a'.repeat(64) },
+      () => {},
+    ),
+    busy,
+  )
+  assert.deepEqual(calls, ['GET', 'GET', 'GET', 'GET', 'POST'])
+})
+
 test('Central operation adapters reject a mismatched receipt and do not retry the write', async (t) => {
   bindCentralDevice('browser')
   bindMutationReadiness(() => true)

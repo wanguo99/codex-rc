@@ -40,6 +40,32 @@ class TargetReadUnavailable(HTTPException):
         super().__init__(503, "暂时无法读取此环境的 Codex 数据。")
 
 
+async def read_while_connected(request: Request, operation):
+    """For bodyless GETs only. Release this reader when its browser moves on.
+
+    Cancelling the waiter neither interrupts a Codex turn nor closes the shared
+    transport. A coalesced page keeps its upstream task until its last reader leaves.
+    """
+
+    async def disconnected():
+        while (await request.receive())["type"] != "http.disconnect":
+            pass
+
+    reader = asyncio.create_task(operation)
+    watcher = asyncio.create_task(disconnected())
+    try:
+        await asyncio.wait((reader, watcher), return_when=asyncio.FIRST_COMPLETED)
+        if reader.done():
+            return reader.result()
+        watcher.result()
+        raise HTTPException(400, "读取连接已关闭。")
+    finally:
+        for task in (reader, watcher):
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(reader, watcher, return_exceptions=True)
+
+
 class TargetPage(SavedPage):
     targetId: str
     epoch: str
@@ -123,13 +149,14 @@ class TargetScan(ScanResponse):
 
 
 def install_catalog_routes(app, connections, require, key):
-    budget = app.state.read_budget
-
     @asynccontextmanager
-    async def read(owner, target):
+    async def read(owner, target, *, snapshot=False):
         with connections.registry.repo.db() as db:
             connections.registry.require_active(db, owner)
             connections.registry.owned(db, owner, target)
+        # Only projections of already synchronized data may use this budget.
+        # They do not dispatch RPCs, and retain all the same authority checks.
+        budget = app.state.snapshot_budget if snapshot else app.state.read_budget
         budget.acquire(owner.user_id, target)
         try:
             entry = connections.reader(owner, target)
@@ -281,12 +308,14 @@ def install_catalog_routes(app, connections, require, key):
         archived: bool = False,
         limit: int = Query(30, ge=1, le=100),
     ):
-        return await page(require(request), target_id, cursor, search.strip(), archived, limit)
+        return await read_while_connected(
+            request, page(require(request), target_id, cursor, search.strip(), archived, limit)
+        )
 
     @app.get("/api/v2/targets/{target_id}/active-threads", response_model=TargetPage)
     async def active_threads(target_id: str, request: Request):
         """The already-verified loaded projection; no historical scan or resume."""
-        async with read(require(request), target_id) as entry:
+        async with read(require(request), target_id, snapshot=True) as entry:
             manager = entry.manager
             rows = [
                 summary
@@ -308,7 +337,7 @@ def install_catalog_routes(app, connections, require, key):
     @app.get("/api/v2/targets/{target_id}/pending", response_model=PendingIndex)
     async def pending_index(target_id: str, request: Request):
         """Read the synchronized activity index independently of catalog queries."""
-        async with read(require(request), target_id) as entry:
+        async with read(require(request), target_id, snapshot=True) as entry:
             manager = entry.manager
             snapshot = manager.state()
             items = []
@@ -410,7 +439,9 @@ def install_catalog_routes(app, connections, require, key):
         # native account/allowlist, read budget and connection epoch gates apply
         # as for transcript reads; no resume or history bodies leave this route.
         async with read(require(request), target_id) as entry:
-            result = await entry.manager.history.last_message_time(thread_id, archived=archived)
+            result = await read_while_connected(
+                request, entry.manager.history.last_message_time(thread_id, archived=archived)
+            )
             return {**result, "epoch": entry.manager.epoch, "targetId": target_id, "threadId": thread_id}
 
     @app.get("/api/v2/targets/{target_id}/threads/{thread_id}/transcript", response_model=TargetTranscript)
@@ -428,8 +459,9 @@ def install_catalog_routes(app, connections, require, key):
                 key,
                 (owner.workspace_id, owner.user_id, target_id, m.epoch, "transcript", thread_id, archived),
             )
-            result = await m.history.transcript(
-                thread_id, scoped.unpack(cursor), view="messages", archived=archived
+            result = await read_while_connected(
+                request,
+                m.history.transcript(thread_id, scoped.unpack(cursor), view="messages", archived=archived),
             )
             return {
                 **result,
@@ -468,8 +500,9 @@ def install_catalog_routes(app, connections, require, key):
                     archived,
                 ),
             )
-            result = await m.history.turn_activity(
-                thread_id, turn_id, scoped.unpack(cursor), limit, archived=archived
+            result = await read_while_connected(
+                request,
+                m.history.turn_activity(thread_id, turn_id, scoped.unpack(cursor), limit, archived=archived),
             )
             return {**result, "nextCursor": scoped.pack(result["nextCursor"])}
 
@@ -487,8 +520,11 @@ def install_catalog_routes(app, connections, require, key):
         offset: int = Query(0, ge=0, le=10000000),
     ):
         async with read(require(request), target_id) as entry:
-            return await entry.manager.history.item_content(
-                thread_id, turnId, item_id, field, offset, archived=archived
+            return await read_while_connected(
+                request,
+                entry.manager.history.item_content(
+                    thread_id, turnId, item_id, field, offset, archived=archived
+                ),
             )
 
     @app.post(

@@ -1,5 +1,5 @@
 import { computed, onScopeDispose, shallowReactive, shallowRef, triggerRef, watch, type Ref } from 'vue'
-import { ApiError } from '../api'
+import { ApiError, readRetryDelay } from '../api'
 import type { SessionRef } from '../domain/scope'
 import type { SessionTimes } from '../domain/session'
 import { isKnownTime, type SortMode } from '../sessionSorting'
@@ -109,17 +109,22 @@ export function useSessionMessageTimes(
       trimCache()
     } catch (error) {
       if (!current()) return
+      const wait = readRetryDelay(error)
       const transient =
-        (error instanceof ApiError && (error.transientRead || [429, 502, 503, 504].includes(error.status))) ||
+        !!wait ||
+        (error instanceof ApiError && (error.transientRead || [502, 503, 504].includes(error.status))) ||
         error instanceof TypeError ||
         (error instanceof DOMException && error.name === 'TimeoutError')
       const count = (retries.get(key)?.count ?? 0) + 1
       const retry: Failure = { count, exhausted: !transient || count > 2 }
       if (!retry.exhausted)
-        retry.timer = setTimeout(() => {
-          retry.timer = undefined
-          pump()
-        }, 600 * count)
+        retry.timer = setTimeout(
+          () => {
+            retry.timer = undefined
+            pump()
+          },
+          Math.max(600 * count, wait ?? 0),
+        )
       retries.set(key, retry)
     } finally {
       running.delete(row.target)

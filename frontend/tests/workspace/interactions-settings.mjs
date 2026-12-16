@@ -160,7 +160,7 @@ export async function runInteractionsSettings(context) {
   versions.east.revision++
   versions.west.revision++
   publish()
-  await eastWindow.getByText('连接恢复后将重新核对请求。').waitFor()
+  await eastWindow.getByText('请求状态待核对，暂时无法提交。').waitFor()
   assert.ok(await draft.isDisabled())
   assert.equal(await draft.inputValue(), '东区待处理草稿')
   controls.incompletePending = false

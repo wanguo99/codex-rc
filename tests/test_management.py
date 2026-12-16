@@ -1,3 +1,4 @@
+import asyncio
 import unittest
 from unittest.mock import AsyncMock, patch
 from codex_rc.rpc import RpcError
@@ -140,6 +141,53 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
         self.m.rpc.call.side_effect = [{"account": {"type": "apiKey"}}]
         self.assertIsNone(await self.service.account_identity())
         self.m.rpc.call.assert_awaited_with("account/read", {"refreshToken": False})
+
+    async def test_fresh_identity_is_bounded_independent_and_old_probes_do_not_overwrite_new(self):
+        started = asyncio.Queue()
+        replies = [asyncio.Event() for _ in range(5)]
+        count = 0
+
+        async def account_read(method, params):
+            nonlocal count
+            self.assertEqual((method, params), ("account/read", {"refreshToken": False}))
+            index = count
+            count += 1
+            started.put_nowait(index)
+            await replies[index].wait()
+            return {
+                "account": {"type": "chatgpt"},
+                "userId": "fixture-user",
+                "workspaceRouting": {"chatgptAccountId": f"workspace-{index}"},
+            }
+
+        self.m.rpc.call.side_effect = account_read
+        async with self.service.lock:  # Simulate an unrelated, slow quota lookup.
+            probes = [asyncio.create_task(self.service.account_identity(fresh=True)) for _ in replies]
+            try:
+                async with asyncio.timeout(2):
+                    for index in range(4):
+                        self.assertEqual(await started.get(), index)
+                    await asyncio.sleep(0)
+                    self.assertEqual(count, 4)
+                    replies[3].set()
+                    self.assertEqual(await started.get(), 4)
+                    replies[4].set()
+                    self.assertEqual(await probes[4], ("fixture-user", "workspace-4"))
+            finally:
+                for reply in replies:
+                    reply.set()
+                results = await asyncio.gather(*probes, return_exceptions=True)
+        self.assertEqual(count, 5)
+        for late in results[:3]:
+            self.assertIsInstance(late, Conflict)
+        self.assertEqual(await self.service.account_identity(), ("fixture-user", "workspace-4"))
+        self.assertEqual(count, 5)
+        self.m.rpc.call.side_effect = [
+            {"account": {"type": "chatgpt"}, "userId": "fixture-user"},
+            TimeoutError(),
+        ]
+        with self.assertRaises(TimeoutError):
+            await self.service.account_identity(fresh=True)
 
     async def test_model_validation_and_whitelist(self):
         await self.service.change("fixture", {"model": "model-a", "effort": "medium"})
