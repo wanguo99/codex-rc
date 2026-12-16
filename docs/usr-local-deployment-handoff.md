@@ -4,7 +4,7 @@
 
 本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 123 节，全屏阅读](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -800,3 +800,11 @@ Chromium、Firefox 和 WebKit 已模拟验证键盘弹出过程中答复框与�
 
 - 运行单文件 182,780,496 B，SHA-256 为 `33936fde5cbf3591be2772ce8213fa796e80d21c3edccba2fbaf6b559357e450`。前端摘要为 `ebaf4f2aad3a808dcf159d5103ab1c1c0c0b4cb87b37336ff6822e1ec774cd47`。回环首页和 34 个当前 JS/CSS 文件与导出内容一致。
 - 切换前 3 个目标在线，1 份扫描快照过期。切换后复查有 2 个目标在线，无连接失败、降级或扫描过期。未代用户建立连接或重放原有的 1 项结果待核对操作。
+
+<a id="update-banner-deployment"></a>
+
+## 124. 高对比度更新横幅（2026-12-16）
+
+北京时间 23:08，7002 由 `27b1c8d8191c` 切换到本地 `d1209d14430e`。发布器验证备份后移除旧程序，4 个 HTTPS 入口分别通过就绪、匿名 HTTP/WSS 拒绝和 36 项静态资源检查。切换前后 2 个目标在线，未发现失败、降级或过期扫描，原有 1 条待核对操作未重放。SSH 和 FRPC 进程号保持不变。
+
+运行单文件大小为 183,830,120 B，SHA-256 为 `9eb494948f869ba880c41b216e5e4217c0c9c79745129e7684899afbaaa888a7`。前端摘要为 `ade41e3c6d33f856e3d0d00d016a9fc1954be96ed54039c265d7702a3eefdb31`，回环首页及 34 个当前 JS/CSS 文件与导出内容一致。

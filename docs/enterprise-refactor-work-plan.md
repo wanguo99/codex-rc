@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **更新横幅（2026-12-16）**。本地 `d1209d14430e` 已部署至 7002。更新使用浅橙色横幅，恢复后自动收起。[部署记录](usr-local-deployment-handoff.md#update-banner-deployment)
+
 - **全屏阅读（2026-12-16）**。本地 `27b1c8d8191c` 已部署。会话管理单独展示完整工作目录，聊天标题下保留状态和设备。[验证记录](usr-local-deployment-handoff.md#fullscreen-deployment)
 
 - **工作台更新通知（2026-12-16）**。7002 已运行本地 `41bd04e99ec0`。发布切换前发送服务更新通知。工作台保留输入，确认实时连接与网页读取恢复后自动收起提示。旧页面需先加载新版。[专项验证](frontend-unification-progress.md#service-notice-verification) · [部署记录](usr-local-deployment-handoff.md#service-notice-deployment)
