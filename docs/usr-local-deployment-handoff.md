@@ -4,7 +4,7 @@
 
 本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 121 节，子代理审批](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署见[第 122 节，工作台更新通知](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -781,3 +781,13 @@ Chromium、Firefox 和 WebKit 已模拟验证键盘弹出过程中答复框与�
 - 使用本地已提交源码构建 Linux 单文件。发布器核对构建来源、接口契约、配置、独立启动、在途操作、回退点、数据库版本 22 和私有备份。切换前后 4 个 HTTPS 入口均通过就绪、匿名 HTTP/WSS 拒绝和各 34 项静态资源检查。验收后旧程序已移除。
 - 运行进程使用的单文件大小为 180,625,656 B，SHA-256 为 `7ad8b33bb50b1bfbcebd1fd489e1e5cf7f11df6899208e6f08724b08bd633f44`。导出前端摘要为 `caa360754967b1ef287b6d6c244e60fb2a46c3ba6c8e67c2df88c386ffe51bdb`，与程序声明一致。回环 HTTPS 的首页及当前版本 32 个 JS/CSS 文件都与导出内容逐字节一致。
 - 更新前后各有 3 个目标在线，未发现失败、扫描过期、降级或事件停滞。原有 1 项操作结果仍待核对，未重放。仅重启 RC，SSH 和 FRPC 进程号未变。子代理审批的[隔离验证](frontend-unification-progress.md#child-approval-verification)使用模拟的主会话和子代理关系，线上仅做只读核对。
+
+<a id="service-notice-deployment"></a>
+
+## 122. 工作台更新通知（2026-12-16）
+
+北京时间 18:34，7002 从 `94b43f9496de` 更新至本地 `41bd04e99ec0`。回环就绪探测于 18:34:26 首次失败，18:34:39 恢复，18:34:57 发布器验收通过。原进程尚无通知功能，本次不作为线上通知送达证据。打开新版工作台后，下一次通过[统一入口](shared-release.md)切换程序时生效。
+
+- 发布器核对本地构建来源、生产配置、在途操作、回退点及私有备份。隔离验收在单文件副本上测试 SIGTERM 退出通知。切换前后 4 个 HTTPS 入口分别通过就绪、匿名 HTTP/WSS 拒绝和各 34 项静态资源检查。数据库版本保持 22，验收成功后移除旧程序及临时发布文件。
+- 运行进程所用单文件大小为 181,683,888 B，SHA-256 为 `49446df9742abc4b980b1c54b61906439f9778edbb6bc5a4617126118cf693f3`。导出前端摘要为 `f6bde394c82fedd09256fff2a0cb302d1821bb34412c641fb4639bd9437641c2`，与程序声明一致。回环 HTTPS 首页和 32 个当前 JS/CSS 文件与导出内容逐字节一致。
+- 上线前后均有 3 个目标在线，未见失败、降级、扫描过期或事件停滞。原有 1 项操作结果仍待核对，未重放。仅重启 RC，SSH 和 FRPC 进程号未变。浏览器更新通知的[专项验证](frontend-unification-progress.md#service-notice-verification)只使用隔离服务和合成账号。

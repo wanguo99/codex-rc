@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **工作台更新通知（2026-12-16）**。7002 已运行本地 `41bd04e99ec0`。发布切换前发送服务更新通知。工作台保留输入，确认实时连接与网页读取恢复后自动收起提示。旧页面需先加载新版。[专项验证](frontend-unification-progress.md#service-notice-verification) · [部署记录](usr-local-deployment-handoff.md#service-notice-deployment)
+
 - **子代理审批（2026-12-16）**。7002 已运行本地 `94b43f9496de`。已核验的子代理审批在所属主会话显示，保留原生请求归属和终端处理同步。[专项验证](frontend-unification-progress.md#child-approval-verification) · [部署记录](usr-local-deployment-handoff.md#child-approval-deployment)
 
 - **待处理列表与慢读取（2026-12-16）**。7002 已更新至本地 `35734d52149e`。历史查询不再占用活跃和待处理快照的并发名额，账号核验超时可恢复。暂时读取失败时保留草稿、暂停提交，连续失败显示具体设备和原因。[专项验证](frontend-unification-progress.md#pending-read-pressure) · [部署记录](usr-local-deployment-handoff.md#pending-read-deployment)
