@@ -874,7 +874,13 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
       "
       :subtitle="[entry.group.source.environment, entry.group.source.title].filter(Boolean).join(' · ')"
       :notification-title="
-        [entry.group.source.title, entry.group.source.environment].filter(Boolean).join(' · ')
+        [
+          entry.request?.approvalSource === 'subAgent' ? '子代理' : '',
+          entry.group.source.title,
+          entry.group.source.environment,
+        ]
+          .filter(Boolean)
+          .join(' · ')
       "
       :quick-request="entry.request"
       :quick-answer-disabled="!entry.request || !canUseRequest(entry.group, entry.request)"

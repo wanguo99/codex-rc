@@ -279,6 +279,18 @@ class Pending:
     operation_id: str | None = None
     item_context: dict | None = None
     context_retry_at: float = 0
+    # Child → verified ancestors → displayed root. Never supplied by a Web client.
+    approval_path: tuple[str, ...] = ()
+
+    def belongs_to(self, root: str) -> bool:
+        source = self.params.get("threadId")
+        if not self.approval_path:
+            return source == root
+        return (
+            self.method in APPROVALS | {PERMISSION}
+            and self.approval_path[0] == source
+            and self.approval_path[-1] == root
+        )
 
     def public(self) -> dict:
         p = self.params
@@ -411,6 +423,9 @@ class Pending:
             )
         else:
             data.update(title="请在原终端处理此请求", reason="当前版本不支持此类交互。不会自动批准或拒绝。")
+        if self.approval_path:
+            data["approvalSource"] = "subAgent"
+            data["title"] = "子代理 · " + data["title"]
         return data
 
     def response(self, choice: str | None, answers: dict[str, list[str]] | None) -> dict:
@@ -470,7 +485,7 @@ class ThreadFacts:
             can_accept_direct_input=metadata.get("canAcceptDirectInput") is True,
             attached=bool(state and state.attached and state.stale_until is None),
             active_turn=state.active_turn if state is not None else None,
-            pending=bool(state is not None and state.pending),
+            pending=bool(state is not None and (state.pending or state.waiting_children)),
             async_pending=bool(state is not None and state.async_pending),
             pending_uncertain=bool(state and (state.pending_uncertain or state.stale_until is not None)),
         )
@@ -518,10 +533,11 @@ class ThreadState:
     active_turn: str | None = None
     turns: dict[str, dict] = field(default_factory=dict)
     pending: dict[str, Pending] = field(default_factory=dict)
+    waiting_children: set[str] = field(default_factory=set)
     async_pending: dict[str, AsyncQuestion] = field(default_factory=dict)
     answered_questions: dict[str, None] = field(default_factory=dict)
 
-    approval_items: dict[tuple[str, str], dict] = field(default_factory=dict)
+    approval_items: dict[tuple[str, str, str], dict] = field(default_factory=dict)
     buffer: list[tuple[dict, int]] | None = None
     cursor: str | None = None
     history_truncated: bool = False
@@ -609,7 +625,8 @@ class ThreadState:
             ),
             "blockingAttention": facts.blocking_attention,
             "needsAttention": facts.blocking_attention or facts.async_pending,
-            "pendingUncertain": facts.pending_uncertain or bool(facts.flags and not facts.pending),
+            "pendingUncertain": facts.pending_uncertain
+            or bool((facts.flags or self.waiting_children) and not self.pending),
             "attached": facts.attached,
             "attachNote": self.attach_note,
             "activeTurnId": facts.active_turn,
@@ -617,7 +634,7 @@ class ThreadState:
             "canSend": facts.can_accept_direct_input,
         }
 
-    def remember_approval_item(self, turn_id: str, item: dict) -> None:
+    def remember_approval_item(self, turn_id: str, item: dict, *, source: str | None = None) -> None:
         if (
             not isinstance(turn_id, str)
             or not turn_id
@@ -630,14 +647,15 @@ class ThreadState:
             # A broken revision supersedes the previous diff. A historical
             # read cannot establish whether it includes this revision.
             context = {"invalid": True}
-        key = (turn_id, item["id"])
+        key = (source or self.id, turn_id, item["id"])
         self.approval_items.pop(key, None)
         if context is not None:
             self.approval_items[key] = context
             while len(self.approval_items) > APPROVAL_RECENT_ITEMS:
                 self.approval_items.pop(next(iter(self.approval_items)))
         for request in self.pending.values():
-            if (request.params.get("turnId"), request.params.get("itemId")) == key:
+            p = request.params
+            if (p.get("threadId", self.id), p.get("turnId"), p.get("itemId")) == key:
                 if request.item_context != context:
                     request.operation_id = None
                 request.item_context = context
@@ -842,7 +860,9 @@ class ThreadState:
 
         count = sum(len(t["items"]) for t in self.turns.values())
         text = sum(weight(t) for t in self.turns.values())
-        protected = {p.params.get("turnId") for p in self.pending.values()} | {self.active_turn}
+        protected = {p.params.get("turnId") for p in self.pending.values() if not p.approval_path} | {
+            self.active_turn
+        }
         while len(self.turns) > MAX_TURNS or count > MAX_THREAD_ITEMS or text > MAX_THREAD_TEXT:
             removable = next((key for key in self.turns if key not in protected), None)
             # Keep at least the newest turn; if it is huge, trim its oldest displayed items.
@@ -852,7 +872,7 @@ class ThreadState:
                 text -= weight(old)
                 self.history_truncated = True
                 continue
-            pending_items = {p.params.get("itemId") for p in self.pending.values()}
+            pending_items = {p.params.get("itemId") for p in self.pending.values() if not p.approval_path}
             dropped = False
             for turn in self.turns.values():
                 index = next(
@@ -892,35 +912,43 @@ class ThreadState:
         self.rerouted_model = self.turns.get(self.active_turn, {}).get("actualModel")
         self.cursor = page.get("nextCursor")
 
-    def resolve(self, request_id) -> Pending | None:
+    def resolve(self, request_id, *, path: tuple[str, ...] = ()) -> Pending | None:
         if type(request_id) in (str, int):
             for key, request in self.pending.items():
-                if request.request_id == request_id:
+                if request.request_id == request_id and request.approval_path == path:
                     return self.pending.pop(key)
         return None
+
+    def record_request(self, msg: dict, *, path: tuple[str, ...] = ()) -> None:
+        method, p = msg["method"], msg.get("params") or {}
+        if type(msg.get("id")) not in (str, int):
+            return
+        old = next(
+            (r for r in self.pending.values() if r.request_id == msg["id"] and r.approval_path == path),
+            None,
+        )
+        if old is not None and old.method == method and old.params == p:
+            return
+        # Keep the public key but invalidate context reads and claims for a changed request.
+        turn, item = p.get("turnId"), p.get("itemId")
+        request = Pending(
+            old.key if old else str(uuid4()),
+            msg["id"],
+            method,
+            p,
+            submitted=bool(old and old.submitted),
+            approval_path=path,
+        )
+        if path and not request.belongs_to(self.id):
+            return
+        if isinstance(turn, str) and isinstance(item, str):
+            request.item_context = self.approval_items.get((path[0] if path else self.id, turn, item))
+        self.pending[request.key] = request
 
     def apply(self, msg: dict) -> None:
         method, p = msg["method"], msg.get("params") or {}
         if "id" in msg:
-            # Store only thread-scoped requests; never answer an unknown request automatically.
-            if type(msg["id"]) not in (str, int):
-                return
-            old = next((req for req in self.pending.values() if req.request_id == msg["id"]), None)
-            if old is not None and old.method == method and old.params == p:
-                return
-            # Keep the public key for this native request but invalidate in-flight
-            # context reads and claims by replacing the object. A changed request
-            # cannot prove the outcome of an earlier, already submitted response.
-            key = old.key if old else str(uuid4())
-            turn, item = p.get("turnId"), p.get("itemId")
-            context = (
-                self.approval_items.get((turn, item))
-                if isinstance(turn, str) and isinstance(item, str)
-                else None
-            )
-            self.pending[key] = Pending(
-                key, msg["id"], method, p, submitted=bool(old and old.submitted), item_context=context
-            )
+            self.record_request(msg)
             return
         if method == "serverRequest/resolved":
             self.resolve(p.get("requestId"))

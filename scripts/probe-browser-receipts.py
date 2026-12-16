@@ -22,8 +22,9 @@ from codex_rc.async_questions import AsyncQuestion
 from codex_rc.central.config import CentralConfig
 from codex_rc.passwords import hash_password
 from fixture_tls import certificate
+from test_child_approvals import child_request, child_resolved, spawned
 from test_directory_tree import DirectoryListing
-from test_sessions import T
+from test_sessions import OTHER, T
 
 FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
 
@@ -174,13 +175,35 @@ class BrowserProbe(CatalogFixture):
                         {"method": "serverRequest/resolved", "params": {"threadId": T, "requestId": 42}}
                     )
                 )
+                self.assertEqual((await child.stdout.readline()).strip(), b"root-closed")
+                # A newly discovered child was waiting before this client joined.
+                wire.relationships[OTHER] = spawned(waiting=True)
+                wire.replays[OTHER] = [child_request(number=43, availableDecisions=["accept", "decline"])]
+                await wire.q.put(
+                    json.dumps({"method": "thread/started", "params": {"thread": wire.relationships[OTHER]}})
+                )
+                self.assertEqual((await child.stdout.readline()).strip(), b"child-visible")
+                self.assertEqual(set(manager.states), {T})
+                wire.replays.clear()
+                wire.relationships[OTHER] = spawned()
+                await wire.q.put(json.dumps(child_resolved(number=43)))
+                self.assertEqual((await child.stdout.readline()).strip(), b"child-closed")
+                self.assertEqual(len(wire.responses), 1)
+                wire.relationships[OTHER] = spawned(waiting=True)
+                await wire.q.put(
+                    json.dumps(child_request(number=44, availableDecisions=["accept", "decline"]))
+                )
+                self.assertEqual((await child.stdout.readline()).strip(), b"child-answered")
+                self.assertEqual(wire.responses[-1], {"id": 44, "result": {"decision": "decline"}})
+                wire.relationships[OTHER] = spawned()
+                await wire.q.put(json.dumps(child_resolved(number=44)))
                 self.assertEqual(await child.wait(), 0)
                 self.assertEqual((await child.stdout.read()).strip(), b"reconciled")
         finally:
             if child.returncode is None:
                 child.terminate()
                 await child.wait()
-        self.assertEqual(len(wire.responses), 1)
+        self.assertEqual(len(wire.responses), 2)
         self.assertFalse(self.wires["beta"].responses)
         self.assertEqual([p for name, p in wire.calls if name == "thread/start"], [{"cwd": wire.cwd}])
         self.assertEqual(len(wire.created), 1)
@@ -198,7 +221,11 @@ class BrowserProbe(CatalogFixture):
             ).fetchall()
         self.assertEqual(
             [tuple(row) for row in rows],
-            [("interaction", "confirmed", T), ("create", "confirmed", next(iter(wire.created)))],
+            [
+                ("interaction", "confirmed", T),
+                ("interaction", "confirmed", T),
+                ("create", "confirmed", next(iter(wire.created))),
+            ],
         )
         async with asyncio.timeout(5):
             while self.app.state.central_user_watchers:

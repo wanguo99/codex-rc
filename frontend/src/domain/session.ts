@@ -92,6 +92,7 @@ export interface Pending {
   diff?: string
   contextIncomplete?: boolean
   approvalKind?: string
+  approvalSource?: 'subAgent' | null
   contextIssue?: 'missing' | 'oversize' | 'unsupported'
   environmentId?: string | null
   grantRoot?: string

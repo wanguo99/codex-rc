@@ -74,7 +74,7 @@ def context_version(key, owner, target, scope, state, public):
         if (
             public.get("responseDisabled")
             or type(req.request_id) not in (str, int)
-            or req.params.get("threadId") != state.id
+            or not req.belongs_to(state.id)
             or req.method not in APPROVALS | {QUESTION, PERMISSION}
         ):
             return None
@@ -93,6 +93,8 @@ def context_version(key, owner, target, scope, state, public):
         ):
             return None
         native = [req.request_id, req.method, req.params, req.item_context]
+        if req.approval_path:
+            native.append(req.approval_path)
     payload = [
         "central-interaction-v1",
         *owner.binding,
@@ -119,6 +121,12 @@ def verify_interaction(key, owner, target, scope, manager, thread, request_key, 
     req = state.pending.get(request_key) or state.async_pending.get(request_key)
     if req is None or req.submitted:
         raise Conflict("此请求已提交或已撤回。")
+    if (
+        not isinstance(req, AsyncQuestion)
+        and req.approval_path
+        and not manager.child_approvals.current(manager, req.approval_path)
+    ):
+        raise Conflict("子代理会话归属已变化。")
     public = (
         req.public(not state.facts().direct_input_ready) if isinstance(req, AsyncQuestion) else req.public()
     )
@@ -150,6 +158,8 @@ class SharedInteractionClaims:
                 native = ["async-question", request.item_id, request.question["id"]]
             else:
                 p = request.params
+                if request.approval_path:
+                    thread = request.approval_path[0]
                 item = p.get("itemId")
                 if not isinstance(item, str) or not item:
                     raise Conflict("共享环境无法识别此请求的原生项目，请在原终端核对。")

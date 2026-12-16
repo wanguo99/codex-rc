@@ -233,6 +233,7 @@ class InteractionItem(BaseModel):
     model_config = ConfigDict(extra="allow")
     key: str
     method: str
+    approvalSource: Literal["subAgent"] | None = None
     contextVersion: str | None
 
 

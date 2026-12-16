@@ -9,6 +9,8 @@ from time import monotonic, time
 from .domain import SAVED_SOURCES
 from .rpc import RpcError
 
+SPAWN_SOURCE = "subAgentThreadSpawn"
+
 
 class InvalidNativeResponse(ConnectionError):
     """A malformed success is never evidence of a thread disappearing."""
@@ -144,9 +146,37 @@ def catalog_page(response, seen=None):
     return rows, cursor
 
 
+def spawn_parent(row):
+    """Accept only native thread-spawn lineage, never a fork or an attached thread."""
+    source = row.get("source")
+    agent = source.get("subAgent") if isinstance(source, dict) else None
+    spawn = agent.get("thread_spawn") if isinstance(agent, dict) else None
+    if not isinstance(spawn, dict) or row.get("ephemeral") or row.get("attachedToThreadId"):
+        return None
+    parent = spawn.get("parent_thread_id")
+    depth = spawn.get("depth")
+    if (
+        valid_id(parent)
+        and parent != row["id"]
+        and row.get("parentThreadId") in (None, parent)
+        and type(depth) is int
+        and depth > 0
+        and row["status"]["type"] in ("active", "idle")
+    ):
+        return parent
+    return None
+
+
+def waiting_for_approval(row):
+    status = row["status"]
+    return status["type"] == "active" and "waitingOnApproval" in status.get("activeFlags", ())
+
+
 @dataclass
 class LoadedSnapshot:
     threads: dict[str, tuple[dict, int]] = field(default_factory=dict)
+    spawn_parents: dict[str, str] = field(default_factory=dict)
+    waiting_children: set[str] = field(default_factory=set)
     unreadable: set[str] = field(default_factory=set)
     materialized: set[str] = field(default_factory=set)
     malformed: bool = False
@@ -171,7 +201,9 @@ async def discover(manager, rpc, check):
     for offset in range(0, len(candidates), 100):
         subset = candidates[offset : offset + 100]
         params = manager.saved_params()
-        params.update(includedThreadIds=subset, limit=100)
+        # Extend only the loaded-account scan. Children never enter history or
+        # the set of independently accessible and automatically attached roots.
+        params.update(includedThreadIds=subset, limit=100, sourceKinds=[*SAVED_SOURCES, SPAWN_SOURCE])
         seen = set()
         while True:
             response = await rpc.call("thread/list", params)
@@ -183,6 +215,10 @@ async def discover(manager, rpc, check):
                 result.materialized.add(row["id"])
                 if manager.eligible(row) and not row.get("ephemeral"):
                     verified.add(row["id"])
+                elif parent := spawn_parent(row):
+                    result.spawn_parents[row["id"]] = parent
+                    if waiting_for_approval(row):
+                        result.waiting_children.add(row["id"])
             if cursor is None:
                 break
             params["cursor"] = cursor

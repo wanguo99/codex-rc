@@ -35,6 +35,7 @@ class FakeWire:
         self.pause_catalog = None
         self.created = {}
         self.relationships = {}
+        self.replays = {}
         self.archived = set()
         self.unloaded = set()
         self.deleted = set()
@@ -85,6 +86,7 @@ class FakeWire:
                     r
                     for r in self.relationships.values()
                     if r.get("parentThreadId") == params["ancestorThreadId"]
+                    and ("includedThreadIds" not in params or r["id"] in ids)
                 ]
             elif params.get("attachedToThreadId"):
                 rows = [
@@ -154,11 +156,15 @@ class FakeWire:
                 return
             self.deleted.add(params["threadId"])
         elif method == "thread/resume":
-            data = {
-                "thread": dict(metadata(T), name=self.name, model=self.model, cwd=self.cwd),
-                "model": self.model,
-                "initialTurnsPage": {"data": []},
-            }
+            if params["threadId"] in self.relationships:
+                assert params == {"threadId": params["threadId"], "excludeTurns": True}
+                data = {"thread": self.relationships[params["threadId"]]}
+            else:
+                data = {
+                    "thread": dict(metadata(T), name=self.name, model=self.model, cwd=self.cwd),
+                    "model": self.model,
+                    "initialTurnsPage": {"data": []},
+                }
         elif method in ("turn/start", "turn/steer", "turn/interrupt"):
             if self.fail_write:
                 await self.q.put(json.dumps({"id": msg["id"], "error": {"code": -1, "message": "fixture"}}))
@@ -301,6 +307,9 @@ class FakeWire:
         elif method != "initialize":
             raise AssertionError(method)
         await self.q.put(json.dumps({"id": msg["id"], "result": data}))
+        if method == "thread/resume":
+            for request in self.replays.get(params["threadId"], ()):
+                await self.q.put(json.dumps(request))
 
     async def close(self):
         await self.q.put(None)

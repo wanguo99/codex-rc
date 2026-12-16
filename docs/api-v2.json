@@ -2073,6 +2073,18 @@
       "InteractionItem": {
         "additionalProperties": true,
         "properties": {
+          "approvalSource": {
+            "anyOf": [
+              {
+                "const": "subAgent",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approvalsource"
+          },
           "contextVersion": {
             "anyOf": [
               {

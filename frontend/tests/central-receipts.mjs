@@ -105,6 +105,39 @@ try {
   await Promise.all(sessions.map((page) => banner(page).waitFor({ state: 'detached' })))
   assert.equal(answered, 1)
   assert.equal(await draft.inputValue(), 'isolated synthetic draft')
+  await second.setViewportSize({ width: 390, height: 844 })
+  console.log('root-closed')
+  async function childVisible(page) {
+    await attention(page).waitFor()
+    await banner(page).locator('.interaction-banner-title').filter({ hasText: '子代理 · alpha' }).waitFor()
+    await button(banner(page), '拒绝').waitFor()
+    await button(banner(page), '同意本次').waitFor()
+    const box = await button(banner(page), '同意本次').boundingBox()
+    const viewport = page.viewportSize()
+    assert.ok(
+      box && box.y >= 0 && box.y + box.height <= viewport.height && box.x + box.width <= viewport.width,
+    )
+  }
+  async function childClosed(page) {
+    await banner(page).waitFor({ state: 'detached' })
+    await attention(page).waitFor({ state: 'detached' })
+  }
+  await Promise.all(sessions.map(childVisible))
+  assert.equal(answered, 1)
+  console.log('child-visible')
+  await Promise.all(sessions.map(childClosed))
+  assert.equal(answered, 1)
+  console.log('child-closed')
+  await Promise.all(sessions.map(childVisible))
+  const decision = first.waitForResponse((r) => r.url().endsWith('/responses'))
+  await button(banner(first), '拒绝').click()
+  const response = await decision
+  assert.equal(response.status(), 200)
+  assert.equal((await response.json()).state, 'awaiting_confirmation')
+  console.log('child-answered')
+  await Promise.all(sessions.map(childClosed))
+  assert.equal(answered, 2)
+  assert.equal(await draft.inputValue(), 'isolated synthetic draft')
 
   // Lose only the response at the browser boundary. The real server and DB complete the operation.
   const base = '/targets/' + target

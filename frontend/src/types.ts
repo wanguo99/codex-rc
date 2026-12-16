@@ -63,6 +63,7 @@ export function normalizePendingRequests(value: unknown): import('./domain/sessi
         typeof item.key === 'string' &&
         typeof item.method === 'string' &&
         typeof item.title === 'string' &&
+        (item.approvalSource == null || item.approvalSource === 'subAgent') &&
         typeof item.submitted === 'boolean' &&
         Array.isArray(item.options) &&
         item.options.every((option: unknown) => typeof option === 'string') &&

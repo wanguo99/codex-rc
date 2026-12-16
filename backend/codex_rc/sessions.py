@@ -10,6 +10,7 @@ from time import monotonic, time
 from uuid import UUID, uuid4
 
 from .rpc import AppServer, RpcError
+from .child_approvals import ChildApprovals
 from .session_history import SessionHistory
 from .session_scan import (
     InvalidNativeResponse,
@@ -93,6 +94,7 @@ class SessionManager:
         self.reconnect = reconnect
         self.allowlist = allowlist
         self.states: dict[str, ThreadState] = {}
+        self.child_approvals = ChildApprovals()
         self.rpc: AppServer | None = None
         self.connected = False
         self.revision = 0
@@ -367,6 +369,7 @@ class SessionManager:
         if msg["method"] in ("thread/closed", "thread/archived", "thread/deleted") or (
             msg["method"] == "thread/status/changed" and p.get("status", {}).get("type") == "notLoaded"
         ):
+            self.child_approvals.closed(self, ident)
             self.states.pop(ident, None)
             if msg["method"] == "thread/deleted":
                 self.on_thread_deleted(ident)
@@ -377,18 +380,27 @@ class SessionManager:
                 self.removed_at.pop(next(iter(self.removed_at)))
             self.changed()
             return
-        if s is None:
-            return
-        s.event_seq = max(s.event_seq, seq)
+        if s is not None:
+            s.event_seq = max(s.event_seq, seq)
         if msg["method"] == "serverRequest/resolved" and "id" not in msg:
             if p.get("threadId") != ident:
                 return
-            request = s.resolve(p.get("requestId"))
+            path = self.child_approvals.paths.get(ident, ())
+            if path:
+                s = self.states.get(path[-1])
+            if s is None:
+                return
+            if path and type(p.get("requestId")) in (str, int):
+                self.child_approvals.clear_hint(self, s, ident)
+            request = s.resolve(p.get("requestId"), path=path)
             if request is None:
                 return
             self.observations["resolvedRequests"] += 1
             if request.submitted and request.operation_id:
                 self.on_resolved(request.operation_id)
+        elif s is None:
+            self.child_approvals.event(self, ident, msg)
+            return
         elif s.buffer is not None and "id" not in msg:
             s.buffer.append((msg, seq))
         else:
@@ -543,6 +555,7 @@ class SessionManager:
         self.scan_health = ScanHealth()
         self.verified.clear()
         self.created_here.clear()
+        self.child_approvals = ChildApprovals()
         self.states.clear()
         self.removed_at.clear()
 
@@ -552,6 +565,7 @@ class SessionManager:
         changed = False
         for ident, state in list(self.states.items()):
             if state.stale_until is not None and state.stale_until <= now:
+                self.child_approvals.closed(self, ident)
                 self.states.pop(ident)
                 self.created_here.discard(ident)
                 changed = True
@@ -598,6 +612,7 @@ class SessionManager:
 
     async def refresh(self, verify=None) -> dict:
         rpc = self.ensure_connected()
+        replay_deadline = monotonic() + SCAN_TIMEOUT - 1
         previous = dict(self.states)
         epoch = self.epoch
         starting_seq = self.last_seq
@@ -646,6 +661,8 @@ class SessionManager:
             self.verified.add(ident)
             if not state.attached:
                 candidates.append(state)
+        if self.child_approvals.reconcile(self, snapshot, starting_seq):
+            changed = True
         if changed:
             self.catalog_changed()
 
@@ -666,6 +683,13 @@ class SessionManager:
             if self.states.get(state.id) is state and not state.attached:
                 snapshot.unreadable.add(state.id)
 
+        def check_replay():
+            current()
+            if verify:
+                verify()
+
+        if snapshot.waiting_children:
+            await self.child_approvals.replay(self, snapshot.waiting_children, check_replay, replay_deadline)
         current()
         if verify:
             verify()
@@ -901,6 +925,7 @@ class SessionManager:
                     if handle:
                         handle.cancel()
                 self.on_disconnect()
+                self.child_approvals = ChildApprovals()
                 for s in self.states.values():
                     s.attached = False
                     s.attach_retry = 0
@@ -908,6 +933,7 @@ class SessionManager:
                         s.pending_uncertain or s.pending or s.metadata.get("status", {}).get("activeFlags")
                     )
                     s.pending.clear()
+                    s.waiting_children.clear()
                     s.approval_items.clear()
                     s.event_seq = 0
                 self.changed()
@@ -1059,7 +1085,8 @@ class SessionManager:
                 or req.context_retry_at > monotonic()
                 or (req.item_context or {}).get("invalid")
                 or req.public().get("contextIssue") != "missing"
-                or p.get("threadId") != s.id
+                or not req.belongs_to(s.id)
+                or (req.approval_path and not self.child_approvals.current(self, req.approval_path))
                 or not isinstance(p.get("turnId"), str)
                 or not p["turnId"]
                 or not isinstance(p.get("itemId"), str)
@@ -1115,7 +1142,7 @@ class SessionManager:
             try:
                 result = await rpc.call(
                     "thread/items/read",
-                    {"threadId": s.id, "turnId": p["turnId"], "itemIds": [p["itemId"]]},
+                    {"threadId": p["threadId"], "turnId": p["turnId"], "itemIds": [p["itemId"]]},
                     timeout=2,
                 )
             except (RpcError, TimeoutError, ConnectionError):
@@ -1284,6 +1311,8 @@ class SessionManager:
             payload = req.response(choice, answers)
             epoch = self.epoch
             committed = False
+            if req.approval_path:
+                await self.child_approvals.verify_dispatch(self, req.approval_path)
 
             def claim():
                 nonlocal committed
@@ -1295,6 +1324,7 @@ class SessionManager:
                     or self.states.get(ident) is not s
                     or not self.allowed(ident)
                     or s.pending.get(key) is not req
+                    or (req.approval_path and not self.child_approvals.current(self, req.approval_path))
                     or req.submitted
                     or s.facts().pending_uncertain
                     or not s.attached

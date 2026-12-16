@@ -2235,6 +2235,8 @@ export interface components {
     }
     /** InteractionItem */
     InteractionItem: {
+      /** Approvalsource */
+      approvalSource?: 'subAgent' | null
       /** Contextversion */
       contextVersion: string | null
       /** Key */
