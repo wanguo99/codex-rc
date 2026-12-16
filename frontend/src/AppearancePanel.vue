@@ -27,8 +27,8 @@ function move(key: StatusField, delta: number) {
 </script>
 <template>
   <div class="appearance-form">
-    <section class="appearance-group" aria-labelledby="appearance-layout">
-      <h3 id="appearance-layout">主题与布局</h3>
+    <details class="appearance-group" open>
+      <summary>主题与布局</summary>
       <label class="appearance-control">
         主题
         <select v-model="value.theme" aria-label="主题">
@@ -48,9 +48,9 @@ function move(key: StatusField, delta: number) {
           aria-label="桌面聊天区左右页边距"
         />
       </label>
-    </section>
-    <section class="appearance-group" aria-labelledby="appearance-reading">
-      <h3 id="appearance-reading">阅读与交互</h3>
+    </details>
+    <details class="appearance-group">
+      <summary>阅读与交互</summary>
       <label class="appearance-control">
         待处理交互
         <select v-model="value.autoInteractionPopup" aria-label="待处理交互">
@@ -63,9 +63,9 @@ function move(key: StatusField, delta: number) {
         <input v-model="value.renderAllMessages" type="checkbox" />
         完整渲染已加载消息（辅助阅读）
       </label>
-    </section>
-    <section class="appearance-group" aria-labelledby="appearance-status">
-      <h3 id="appearance-status">状态栏 · 显示与排序</h3>
+    </details>
+    <details class="appearance-group">
+      <summary>状态栏 · 显示与排序</summary>
       <div
         v-for="key in [
           ...value.statusFields,
@@ -83,7 +83,7 @@ function move(key: StatusField, delta: number) {
           <button class="outline" :aria-label="'下移' + labels[key]" @click="move(key, 1)">↓</button>
         </div>
       </div>
-    </section>
+    </details>
     <div class="appearance-actions">
       <button class="outline" @click="value = defaults()">恢复默认</button>
       <button class="primary" @click="emit('save', value)">保存设置</button>
@@ -92,23 +92,25 @@ function move(key: StatusField, delta: number) {
 </template>
 
 <style scoped>
-.appearance-form,
-.appearance-group {
+.appearance-form {
   display: grid;
   gap: 12px;
 }
 .appearance-group {
-  padding: 14px 16px;
+  padding: 0 16px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
 }
-.appearance-group h3 {
-  margin: 0;
+summary {
+  cursor: pointer;
+  padding: 14px 16px;
+  margin: 0 -16px;
   font-size: 15px;
+  font-weight: 650;
 }
-.appearance-group p {
-  margin: 0;
+.appearance-group > :not(summary) {
+  margin: 0 0 12px;
 }
 .appearance-control {
   display: grid;

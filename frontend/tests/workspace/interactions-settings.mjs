@@ -315,6 +315,7 @@ export async function runInteractionsSettings(context) {
       .getByRole('button', { name: '系统设置', exact: true })
       .click()
     const settings = page.getByRole('dialog', { name: '系统设置', exact: true })
+    await settings.getByText('阅读与交互', { exact: true }).click()
     await settings.getByLabel('待处理交互', { exact: true }).selectOption(String(automatic))
     await settings.getByRole('button', { name: '保存设置', exact: true }).click()
     await settings.waitFor({ state: 'detached' })

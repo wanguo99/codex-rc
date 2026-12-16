@@ -288,6 +288,7 @@ test('an inline answer uses the observed version and a before-dispatch rejection
     await sessionRow('项目 B').click()
     await button(page.getByLabel('工作台工具', { exact: true }), '系统设置').click()
     const settings = page.getByRole('dialog', { name: '系统设置', exact: true })
+    await settings.getByText('阅读与交互', { exact: true }).click()
     await settings.getByLabel('待处理交互', { exact: true }).selectOption('false')
     await button(settings, '保存设置').click()
     const inline = page.getByRole('group', { name: '待处理交互', exact: true })
