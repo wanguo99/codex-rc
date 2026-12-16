@@ -4,7 +4,13 @@ import { onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
 import { useDialogFocus } from '../dialogFocus'
 import { createFrameScheduler, observeViewport, viewportBounds } from '../viewport'
 
-const props = defineProps<{ title: string; context?: string; anchor?: HTMLElement | null; busy?: boolean }>()
+const props = defineProps<{
+  title: string
+  environment?: string
+  cwd?: string
+  anchor?: HTMLElement | null
+  busy?: boolean
+}>()
 const emit = defineEmits<{ close: [] }>()
 const { trap } = useDialogFocus()
 const placement = ref<CSSProperties>()
@@ -62,7 +68,8 @@ const backdropEvents = backdropDismiss(() => !props.busy && emit('close'))
         <div class="menu-heading">
           <h2>会话管理</h2>
           <p class="menu-session-title" :title="title">{{ title }}</p>
-          <p v-if="context" class="menu-session-context" :title="context">{{ context }}</p>
+          <p v-if="environment" class="menu-session-context" :title="environment">{{ environment }}</p>
+          <p v-if="cwd" class="menu-session-directory" dir="auto">{{ cwd }}</p>
         </div>
         <button
           type="button"
@@ -99,7 +106,19 @@ const backdropEvents = backdropDismiss(() => !props.busy && emit('close'))
   align-items: flex-start;
   padding: 12px 14px;
 }
+.menu-session-directory {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 .menu-heading {
+  grid-template-columns: minmax(0, 1fr);
+  max-height: min(34dvh, 142px);
+  overflow-y: auto;
+  grid-auto-rows: max-content;
   display: grid;
   gap: 3px;
   min-width: 0;

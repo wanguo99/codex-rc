@@ -675,3 +675,36 @@ select:focus-visible,
 .workspace.mobile-layout .chat .status-strip {
   padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right));
 }
+
+/* Keep both panes mounted so exiting restores list position and editor state. */
+.workspace.chat-fullscreen:not(.mobile-layout) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.workspace.chat-fullscreen > :is(.rail, .sessions) {
+  display: none;
+}
+.workspace.chat-fullscreen:not(.mobile-layout) > .chat {
+  grid-column: 1;
+}
+.workspace.chat-fullscreen .chat-header {
+  min-height: 44px;
+  padding-block: max(3px, env(safe-area-inset-top)) 3px;
+}
+.workspace.chat-fullscreen .chat-header :is(.chat-avatar, .chat-sub, .live-label) {
+  display: none;
+}
+.workspace.mobile-layout .header-actions {
+  gap: 4px;
+}
+@media (max-width: 340px) {
+  .workspace.mobile-layout .chat-header .chat-avatar {
+    display: none;
+  }
+}
+
+.workspace.chat-reading > .chat > :is(.composer, .status-strip) {
+  display: none;
+}
+.workspace.chat-reading .transcript {
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}

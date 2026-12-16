@@ -78,7 +78,7 @@ import { useLifecycle } from './lifecycleStore'
 import WorkspaceDialog from '../WorkspaceDialog.vue'
 import LifecycleDialog from '../LifecycleDialog.vue'
 import SessionManagement from './SessionManagement.vue'
-import ThreadDetails from '../ThreadDetails.vue'
+import { useChatFullscreen } from './chatFullscreen'
 import MessageSearchPanel from '../MessageSearchPanel.vue'
 import HistorySearchPanel from '../HistorySearchPanel.vue'
 import { useSessionInspector } from './sessionInspector'
@@ -110,6 +110,7 @@ import { useSessionInteractions } from './sessionInteractionStore'
 import { workspaceReadReason } from './readFailure'
 import { useProjectFileUpload } from './projectFileUpload'
 
+const ThreadDetails = defineAsyncComponent(() => import('../ThreadDetails.vue'))
 const OperationHistoryPanel = defineAsyncComponent(() => import('./OperationHistoryPanel.vue'))
 const CentralSettings = defineAsyncComponent(() => import('../CentralSettings.vue'))
 const SettingsDialog = defineAsyncComponent(() => import('../SettingsDialog.vue'))
@@ -488,6 +489,13 @@ const reader = useTranscriptReader(
   markSeen,
 )
 const { selected, transcript, chat } = reader
+const { fullscreen, toggleFullscreen, exitFullscreen } = useChatFullscreen(chat, reader.following)
+const fullscreenInput = ref(false)
+watch(fullscreen, () => (fullscreenInput.value = false))
+const reading = computed(() => fullscreen.value && !fullscreenInput.value)
+watch(mobileChat, (visible) => {
+  if (!visible) exitFullscreen()
+})
 const {
   detailRef,
   historySearchRef,
@@ -889,8 +897,14 @@ const interruptCurrent = computed(() => {
   )
 })
 function stopShortcut(event: KeyboardEvent) {
-  if (messageSearchOpen.value || !canInterrupt.value || !interruptShortcut(event, '.chat')) return
+  if (
+    messageSearchOpen.value ||
+    (!fullscreen.value && !canInterrupt.value) ||
+    !interruptShortcut(event, '.chat')
+  )
+    return
   event.preventDefault()
+  if (fullscreen.value) return exitFullscreen()
   openInterrupt()
 }
 function openInterrupt(event?: MouseEvent) {
@@ -2077,6 +2091,7 @@ onBeforeUnmount(() => {
   <WorkspaceFrame
     @pointerdown.capture="closeQuickActionsOutside"
     class="unified-reader"
+    :class="{ 'chat-fullscreen': fullscreen, 'chat-reading': reading }"
     :inert="shellModal"
     :list-width="appearance.width"
     :chat-margin="appearance.chatMargin"
@@ -2425,6 +2440,8 @@ onBeforeUnmount(() => {
       <WorkspaceChatHeader
         ref="chatHeader"
         :thread="headerThread"
+        :fullscreen="fullscreen"
+        @fullscreen="toggleFullscreen"
         :initials="headerThread ? initials(headerThread) : ''"
         :status="current ? statusText(current.thread) : '状态未知'"
         :status-tone="headerStatusTone"
@@ -2436,8 +2453,33 @@ onBeforeUnmount(() => {
         @quick="selectedPending && chooseInteraction(selectedPending, $event)"
         @menu="current && openManagement(current, $event)"
       >
+        <template v-if="fullscreen && !archived && current?.loaded !== false" #mode>
+          <button
+            type="button"
+            class="header-more"
+            :aria-expanded="fullscreenInput"
+            :aria-label="reading ? '展开输入区' : '收起输入区'"
+            :title="reading ? '展开输入区' : '收起输入区'"
+            @click="fullscreenInput = !fullscreenInput"
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <rect x="2" y="5" width="20" height="14" rx="2" />
+              <path d="M6 9h.2M10 9h.2M14 9h.2M18 9h.2M6 12h.2M10 12h.2M14 12h.2M18 12h.2M8 15h8" />
+            </svg>
+          </button>
+        </template>
         <template v-if="current && adapter.environmentLabels" #source>
-          <span class="divider">·</span><span class="path">{{ current.label }}</span>
+          <span class="divider">·</span
+          ><span class="chat-device" :title="current.label">{{ current.label }}</span>
         </template>
       </WorkspaceChatHeader>
       <div v-if="!selected" class="chat-empty">
@@ -2815,6 +2857,8 @@ onBeforeUnmount(() => {
           archived,
           mobile,
           mobileChat,
+          fullscreen,
+          reading,
           railOpen,
           appearance.width,
           appearance.chatMargin,

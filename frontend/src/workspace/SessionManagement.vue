@@ -44,7 +44,8 @@ const deletion = computed(() => props.actions.find((action) => action.kind === '
 <template>
   <SessionMenuFrame
     :title="thread.title"
-    :context="[environment, thread.cwd].filter(Boolean).join(' · ')"
+    :environment="environment"
+    :cwd="thread.cwd"
     :anchor="anchor"
     :busy="busy"
     @close="emit('close')"

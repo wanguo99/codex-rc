@@ -2096,3 +2096,65 @@ test('catalog: sustained updates coalesce full refreshes while a new approval st
     },
   )
 })
+
+test('chat: fullscreen preserves drafts and shows the complete working directory on narrow screens', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, a } = ctx
+    page.setDefaultTimeout(6000)
+    ctx.updateAttention(false, undefined, false)
+    a.cwd = '/fixture/workspace/' + 'deep-directory-'.repeat(6) + 'project'
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').click()
+    const input = page.getByLabel('会话消息输入')
+    await input.fill('未发送的阅读草稿')
+    assert.equal(await page.locator('.chat-device').textContent(), 'east')
+    assert.equal((await page.locator('.chat-header').textContent()).includes(a.cwd), false)
+    const enter = page.getByRole('button', { name: '全屏阅读' })
+    const exit = page.getByRole('button', { name: '退出全屏' })
+    const list = page.locator('aside.sessions')
+    const chat = page.locator('main.chat')
+    const width = (await chat.boundingBox()).width
+    await enter.click()
+    await exit.waitFor()
+    await list.waitFor({ state: 'hidden' })
+    assert.equal(await page.locator('.rail').isVisible(), false)
+    assert.ok((await chat.boundingBox()).width > width)
+    await input.waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: '展开输入区' }).click()
+    await input.waitFor()
+    assert.equal(await input.inputValue(), '未发送的阅读草稿')
+    await page.getByRole('button', { name: '收起输入区' }).click()
+    await input.waitFor({ state: 'hidden' })
+    await exit.click()
+    await list.waitFor()
+    assert.equal(await input.inputValue(), '未发送的阅读草稿')
+    await page.evaluate(() =>
+      Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true }),
+    )
+    await enter.click()
+    await page.keyboard.press('Escape')
+    await list.waitFor()
+    assert.equal(await page.getByRole('dialog').count(), 0)
+    await page.setViewportSize({ width: 320, height: 568 })
+    await enter.click()
+    const menu = await openSessionMenu(page)
+    const path = menu.locator('.menu-session-directory')
+    assert.equal(await path.textContent(), a.cwd)
+    assert.ok(
+      await path.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth &&
+          el.getBoundingClientRect().top >= el.previousElementSibling.getBoundingClientRect().bottom,
+      ),
+    )
+    await page.keyboard.press('Escape')
+    await menu.waitFor({ state: 'hidden' })
+    await exit.waitFor()
+    await page.getByRole('button', { name: '返回会话列表' }).click()
+    await list.waitFor()
+    await sessionRow('项目 A').click()
+    await enter.waitFor()
+    assert.equal(await input.inputValue(), '未发送的阅读草稿')
+    assert.equal(ctx.commandWrites.length, 0)
+  })
+})

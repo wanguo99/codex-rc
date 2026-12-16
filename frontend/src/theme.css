@@ -446,7 +446,7 @@
 .row-end .time,
 .badge,
 .chat-sub,
-.chat-sub .path,
+.chat-sub .chat-device,
 .live-label {
   color: var(--muted);
 }

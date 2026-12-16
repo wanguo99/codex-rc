@@ -508,7 +508,7 @@ pre {
   min-width: 0;
   white-space: nowrap;
 }
-.chat-sub .path {
+.chat-sub .chat-device {
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1123,9 +1123,6 @@ pre {
   .bubble {
     font-size: 14px;
     line-height: 1.7;
-  }
-  .chat-sub .path {
-    max-width: 35vw;
   }
   .login-card {
     padding: 27px;
