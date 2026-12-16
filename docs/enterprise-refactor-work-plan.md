@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **全屏阅读（2026-12-16）**。本地 `27b1c8d8191c` 已部署。会话管理单独展示完整工作目录，聊天标题下保留状态和设备。[验证记录](usr-local-deployment-handoff.md#fullscreen-deployment)
+
 - **工作台更新通知（2026-12-16）**。7002 已运行本地 `41bd04e99ec0`。发布切换前发送服务更新通知。工作台保留输入，确认实时连接与网页读取恢复后自动收起提示。旧页面需先加载新版。[专项验证](frontend-unification-progress.md#service-notice-verification) · [部署记录](usr-local-deployment-handoff.md#service-notice-deployment)
 
 - **子代理审批（2026-12-16）**。7002 已运行本地 `94b43f9496de`。已核验的子代理审批在所属主会话显示，保留原生请求归属和终端处理同步。[专项验证](frontend-unification-progress.md#child-approval-verification) · [部署记录](usr-local-deployment-handoff.md#child-approval-deployment)
