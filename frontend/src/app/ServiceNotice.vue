@@ -59,32 +59,40 @@ watch(
   left: 50%;
   transform: translateX(-50%);
   pointer-events: none;
-  width: max-content;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 420px;
   max-width: calc(100% - 24px);
-  padding: 7px 14px;
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  color: var(--text);
-  background: var(--panel);
-  box-shadow: 0 2px 12px rgb(0 0 0 / 16%);
-  font-size: 13px;
-  line-height: 1.4;
-  text-align: center;
+  min-height: 56px;
+  padding: 10px;
+  border: 1px solid #d48018;
+  border-radius: 12px;
+  color: #532900;
+  background: #ffebc2;
+  box-shadow: 0 5px 18px rgb(0 0 0 / 22%);
+  font-size: 16px;
+  font-weight: 650;
 }
 .service-notice::before {
-  content: '';
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-  vertical-align: 0.1em;
+  content: '↻';
+  font: 24px/1 sans-serif;
 }
-.service-notice[data-state='network']::before {
-  background: var(--warning);
+.service-notice[data-state='restored'] {
+  color: #0e482f;
+  background: #d9f7e8;
+  border-color: #4d9975;
 }
 .service-notice[data-state='restored']::before {
-  background: var(--success);
+  content: '✓';
+}
+.service-notice[data-state='network'] {
+  width: max-content;
+  min-height: 0;
+  color: var(--text);
+  background: var(--panel);
+  border-color: var(--border);
+  font-size: 13px;
 }
 </style>
