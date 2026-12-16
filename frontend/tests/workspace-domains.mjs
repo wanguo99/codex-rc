@@ -3,6 +3,7 @@
 // deliberately stateful coverage (including all operation reconciliation).
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import pkg from '../package.json' with { type: 'json' }
 import { withWorkspaceFixture } from './workspace/fixture.mjs'
 import { loginWorkspace } from './workspace/login.mjs'
 import { assertAccountConnection } from './workspace/connection-status.mjs'
@@ -1047,9 +1048,15 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
           : null,
       })
     }
+    async function checkAbout(settings) {
+      await settings.getByRole('tab', { name: '关于' }).click()
+      await settings.getByText('当前版本 v' + pkg.version, { exact: true }).waitFor()
+      await settings.getByRole('tab', { name: '界面设置' }).click()
+    }
     async function selectTheme(value) {
       await page.getByRole('button', { name: '系统设置', exact: true }).click()
       const settings = page.getByRole('dialog', { name: '系统设置', exact: true })
+      await checkAbout(settings)
       await settings.getByLabel('主题', { exact: true }).selectOption(value)
       await settings.getByRole('button', { name: '保存设置', exact: true }).click()
       await settings.waitFor({ state: 'detached' })
@@ -1111,6 +1118,7 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
     await assertTheme('dark')
     await drawer.getByRole('button', { name: '系统设置', exact: true }).click()
     const settings = page.getByRole('dialog', { name: '系统设置', exact: true })
+    await checkAbout(settings)
     assert.equal(await settings.getByLabel('主题', { exact: true }).inputValue(), 'dark')
     await settings.getByLabel('主题', { exact: true }).selectOption('system')
     await settings.getByRole('button', { name: '保存设置', exact: true }).click()

@@ -1417,46 +1417,6 @@ pre {
   padding: 14px 24px;
   min-height: 73px;
 }
-.session-info {
-  background: var(--panel);
-  border-bottom: 1px solid var(--border);
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px 20px;
-  padding: 14px 24px;
-  font-size: 12px;
-  min-width: 0;
-}
-.session-info > div {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-.session-info > div > span {
-  color: var(--muted);
-  flex: none;
-}
-.session-info strong,
-.session-info code {
-  overflow-wrap: anywhere;
-  min-width: 0;
-  font-size: 12px;
-  font-weight: 550;
-}
-.session-info button {
-  color: var(--chat-link);
-  padding: 3px 7px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  font-size: 11px;
-  white-space: nowrap;
-}
-.session-info .info-actions {
-  grid-column: 1/-1;
-  justify-content: flex-end;
-}
 .transcript-wrap {
   flex: 1;
   min-height: 0;
@@ -1918,14 +1878,6 @@ pre {
   .stop {
     font-size: 10px;
     padding: 6px 8px;
-  }
-  .session-info {
-    grid-template-columns: 1fr;
-    padding: 10px 14px;
-    gap: 7px;
-  }
-  .session-info .info-actions {
-    justify-content: flex-start;
   }
   .transcript {
     padding-block: 14px;
