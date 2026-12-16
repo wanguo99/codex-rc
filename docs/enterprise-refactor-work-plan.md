@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **子代理审批（2026-12-16）**。7002 已运行本地 `94b43f9496de`。已核验的子代理审批在所属主会话显示，保留原生请求归属和终端处理同步。[专项验证](frontend-unification-progress.md#child-approval-verification) · [部署记录](usr-local-deployment-handoff.md#child-approval-deployment)
+
 - **待处理列表与慢读取（2026-12-16）**。7002 已更新至本地 `35734d52149e`。历史查询不再占用活跃和待处理快照的并发名额，账号核验超时可恢复。暂时读取失败时保留草稿、暂停提交，连续失败显示具体设备和原因。[专项验证](frontend-unification-progress.md#pending-read-pressure) · [部署记录](usr-local-deployment-handoff.md#pending-read-deployment)
 
 - **轮末完成时间（2026-12-16）**。7002 已更新至本地 `43e9ddbed403`。实时消息和历史记录统一以浏览器本地 24 小时制显示完成时间，保留原始耗时。[显示验证](frontend-unification-progress.md#turn-clock-verification) · [部署记录](usr-local-deployment-handoff.md#turn-clock-deployment)
