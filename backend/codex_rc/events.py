@@ -38,6 +38,11 @@ class WorkbenchPong(BaseModel):
     sequence: Sequence
 
 
+class ServiceUpdating(BaseModel):
+    type: Literal["service.updating"]
+    schemaVersion: Literal[2]
+
+
 _CLIENT = TypeAdapter(Annotated[TranscriptSubscribe | WorkbenchPing, Field(discriminator="type")])
 
 
@@ -114,7 +119,7 @@ def event_contract(version):
 
     if version != "v2":
         raise ValueError("Only Central v2 events are supported.")
-    model = TypeAdapter(TargetChange | LiveTranscript | WorkbenchPong)
+    model = TypeAdapter(TargetChange | LiveTranscript | WorkbenchPong | ServiceUpdating)
     result = model.json_schema()
     client = _CLIENT.json_schema()
     result["$defs"].update(client.pop("$defs", {}))
@@ -128,11 +133,13 @@ def event_contract(version):
             "x-foreground": "A device-bound workbench may check a suspended socket with workbench.ping. The authenticated reply workbench.pong echoes only that sequence, without changing the transcript subscription or invoking a native operation. If no matching reply arrives, reconnect and select the current scope again.",
             "x-transcript": "One selected scope per device-bound connection; subscribe with null to clear. Reconnect resends selection and receives a reset snapshot. Later ordered patches carry only changed items; delta appends to an existing item, text replaces it. Opt in with activity:true for bounded snapshots of recent execution items in the current turn. An absent activity field leaves the projection unchanged; null clears it. No native RPC or commands are accepted. Output deltas do not invalidate the catalog.",
             "x-subprotocol": ["codex-rc-v2", "device.<authenticated-device-id>"],
+            "x-update": "Before a staged binary switch a device-bound workbench may receive service.updating, followed by shutdown. The event contains no user or version data. Reconnect normally, wait for targets.changed and never replay writes.",
             "x-reconnect": (
                 "On every connection receive the complete map of accessible online targets. Replace the previous map, drop missing targets, and reload an authorized target snapshot on epoch change. A device-bound v2 workbench also attempts bounded restoration of previously verified owner SSH targets with saved credentials and subscribes to verified loaded threads, never unloaded history. Explicit disconnect or verification failure during the current login suppresses restoration. Clients without a subprotocol receive the original unversioned envelope and do not trigger workspace restoration."
             ),
             "x-close": {
                 "1008": "Authentication or origin rejected",
+                "1012": "Service restart. A close code alone does not confirm an update.",
                 "1013": "Capacity or request rate limit reached",
             },
         }

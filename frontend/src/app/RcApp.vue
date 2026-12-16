@@ -6,6 +6,7 @@ import { identityKey } from '../domain/scope'
 import { CentralAdapter } from '../adapters/central'
 import AccountTicketForm from './AccountTicketForm.vue'
 import StartupShell from './StartupShell.vue'
+import ServiceNotice from './ServiceNotice.vue'
 import RecoverySettings from './RecoverySettings.vue'
 import type { AccountSeed } from './accountRecovery'
 import RememberLogin from '../RememberLogin.vue'
@@ -352,6 +353,9 @@ const backdropEvents = backdropDismiss(closeAccount)
     @tutorial="toggleTutorial"
     @close-connections="closeCentralTools"
   >
+    <template #connectionNotice="{ issue }">
+      <ServiceNotice :issue="issue" />
+    </template>
     <template #account="{ connectionState, navigation, footer, openNavigation, onMenuChange }">
       <AccountMenu
         v-if="account"

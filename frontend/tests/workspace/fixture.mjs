@@ -214,7 +214,7 @@ export async function withWorkspaceFixture(run, options = {}) {
         assert.equal(value.type, 'transcript.subscribe')
         liveSelection = value
       })
-      publish()
+      if (!options.holdVersions?.()) publish()
     })
     async function handleApi(route) {
       const req = route.request(),

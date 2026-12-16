@@ -438,6 +438,26 @@
       "title": "LiveTurn",
       "type": "object"
     },
+    "ServiceUpdating": {
+      "properties": {
+        "schemaVersion": {
+          "const": 2,
+          "title": "Schemaversion",
+          "type": "integer"
+        },
+        "type": {
+          "const": "service.updating",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "schemaVersion"
+      ],
+      "title": "ServiceUpdating",
+      "type": "object"
+    },
     "TargetChange": {
       "properties": {
         "schemaVersion": {
@@ -622,6 +642,9 @@
     },
     {
       "$ref": "#/$defs/WorkbenchPong"
+    },
+    {
+      "$ref": "#/$defs/ServiceUpdating"
     }
   ],
   "title": "Codex RC v2 server events",
@@ -645,6 +668,7 @@
   },
   "x-close": {
     "1008": "Authentication or origin rejected",
+    "1012": "Service restart. A close code alone does not confirm an update.",
     "1013": "Capacity or request rate limit reached"
   },
   "x-foreground": "A device-bound workbench may check a suspended socket with workbench.ping. The authenticated reply workbench.pong echoes only that sequence, without changing the transcript subscription or invoking a native operation. If no matching reply arrives, reconnect and select the current scope again.",
@@ -654,5 +678,6 @@
     "codex-rc-v2",
     "device.<authenticated-device-id>"
   ],
-  "x-transcript": "One selected scope per device-bound connection; subscribe with null to clear. Reconnect resends selection and receives a reset snapshot. Later ordered patches carry only changed items; delta appends to an existing item, text replaces it. Opt in with activity:true for bounded snapshots of recent execution items in the current turn. An absent activity field leaves the projection unchanged; null clears it. No native RPC or commands are accepted. Output deltas do not invalidate the catalog."
+  "x-transcript": "One selected scope per device-bound connection; subscribe with null to clear. Reconnect resends selection and receives a reset snapshot. Later ordered patches carry only changed items; delta appends to an existing item, text replaces it. Opt in with activity:true for bounded snapshots of recent execution items in the current turn. An absent activity field leaves the projection unchanged; null clears it. No native RPC or commands are accepted. Output deltas do not invalidate the catalog.",
+  "x-update": "Before a staged binary switch a device-bound workbench may receive service.updating, followed by shutdown. The event contains no user or version data. Reconnect normally, wait for targets.changed and never replay writes."
 }

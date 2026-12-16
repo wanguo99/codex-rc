@@ -1,6 +1,9 @@
 import argparse
+import asyncio
+import json
 import logging
 import ssl
+import sys
 from pathlib import Path
 
 import uvicorn
@@ -10,6 +13,34 @@ from .config_file import configuration_environment
 from .platform import host
 
 tcp_listeners = host.bind_listeners
+
+
+def _staged_update(executable: Path) -> bool:
+    """Match the publisher's prepared transaction for the running binary only."""
+    journal = executable.with_name("publish-transaction.json")
+    old = executable.with_name(executable.name + ".old")
+    try:
+        if old.is_symlink() or not old.samefile(executable):
+            return False
+        if journal.is_symlink() or not journal.is_file() or journal.stat().st_size > 4096:
+            return False
+        transaction = json.loads(journal.read_bytes())
+        return isinstance(transaction, dict) and transaction.get("phase") == "prepared"
+    except (OSError, ValueError):
+        return False
+
+
+class ServiceServer(uvicorn.Server):
+    async def shutdown(self, sockets=None):
+        # Uvicorn closes WebSockets before lifespan shutdown. Let the authenticated
+        # streams send their own close frames first, without holding up a switch.
+        try:
+            if getattr(sys, "frozen", False) and _staged_update(Path(sys.executable)):
+                async with asyncio.timeout(0.35):
+                    await self.config.app.state.announce_update()
+        except Exception:
+            logging.warning("Update notification incomplete, proceeding with shutdown")
+        await super().shutdown(sockets=sockets)
 
 
 def main(argv=None):
@@ -72,7 +103,7 @@ def serve_bound(config, app_factory, listeners):
     app = app_factory()
     for listener in listeners:
         logging.info("Codex RC HTTPS listening on %s:%d", *listener.getsockname())
-    uvicorn.Server(uvicorn.Config(app, **server_options(config))).run(sockets=listeners)
+    ServiceServer(uvicorn.Config(app, **server_options(config))).run(sockets=listeners)
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ from anyio import move_on_after
 from fastapi import HTTPException, WebSocket, WebSocketDisconnect
 
 from ..domain import Conflict
-from ..events import WorkbenchPing, client_message
+from ..events import ServiceUpdating, WorkbenchPing, client_message
 from ..monitor import EventHealth, EVENT_STALL_SECONDS
 from .live_transcript import (
     activity_projection,
@@ -17,6 +17,13 @@ from .live_transcript import (
     live_patch,
     live_projection,
 )
+
+
+async def _notify_update(ws: WebSocket):
+    # Some WebKit clients report a 1012 close as an abnormal network loss.
+    # Deliver the explicit signal in order before closing the transport.
+    await ws.send_json(ServiceUpdating(type="service.updating", schemaVersion=2).model_dump())
+    await ws.close(code=1012)
 
 
 class OwnerEvents:
@@ -127,6 +134,21 @@ def install_catalog_events(app, connections, auth, origins, directory):
     user_watchers = {}
     app.state.central_user_watchers = user_watchers
     health = EventHealth()
+    updating = False
+    flushed = asyncio.Event()
+
+    async def announce_update():
+        nonlocal updating
+        updating = True
+        # Keep one writer per socket. Wake the existing authenticated send loops
+        # and wait only for device-bound workbenches, never passive observers.
+        for feed in feeds.values():
+            for wake in feed.workbenches:
+                wake.set()
+        if any(feed.workbenches for feed in feeds.values()):
+            await flushed.wait()
+
+    app.state.announce_update = announce_update
 
     def observe():
         entries = list(connections.active.values())
@@ -193,6 +215,9 @@ def install_catalog_events(app, connections, auth, origins, directory):
         try:
             await ws.accept(subprotocol="codex-rc-v2" if protocols else None)
             if protocols:
+                if updating:
+                    await _notify_update(ws)
+                    return
                 connections.restore_after_login(owner, directory, saved_restore=True)
 
                 def valid_subscription():
@@ -221,6 +246,9 @@ def install_catalog_events(app, connections, auth, origins, directory):
                     or auth.requires_password_change(current_identity)
                 ):
                     await ws.close(code=1008)
+                    break
+                if updating and protocols:
+                    await _notify_update(ws)
                     break
                 current = {}
                 # Shared versions contain no private transcript. Recheck object and device
@@ -353,6 +381,8 @@ def install_catalog_events(app, connections, auth, origins, directory):
             feed.listeners.discard(wake)
             if feed.workbenches.pop(wake, None) is not None:
                 feed.wake()
+                if updating and not any(f.workbenches for f in feeds.values()):
+                    flushed.set()
             if not feed.listeners:
                 feeds.pop(group, None)
                 tasks.append(feed.task)

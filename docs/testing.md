@@ -29,6 +29,20 @@ done
 
 上方的双页探针还会将第二页切换到 390 × 844 的手机视口。两页在同一主会话中看到补发的子代理审批，核对来源标识、操作按钮可见性和终端处理后的同步关闭。之后模拟新审批，从一页拒绝，核对两页同步、合成目标只收到一条对应答复、另一目标没有收到答复且输入草稿保留。探针不需要真实子代理。
 
+## 服务更新通知
+
+在仓库根目录执行 `PYTHONPATH=backend:tests .venv/bin/python -B -m unittest -v test_service_notice`，核对发布事务、普通关停、通知超时和多个已认证工作台。无设备子协议的只读观察者不接收更新通知。上方双页 HTTPS 探针还会通过真实 WSS 发送更新通知，核对两页显示、输入焦点及无额外操作。
+
+构建前端后可在三种浏览器分别复测手机宽度下的更新、重试和恢复。测试模拟错误的设备列表、重复断线和 HTTP 502，核对提示不提前消失，恢复时无需手动刷新。
+
+```sh
+for engine in chromium firefox webkit; do
+  PLAYWRIGHT_BROWSER="$engine" node --test --test-name-pattern='a service update' frontend/tests/workspace-domains.mjs
+done
+```
+
+Linux 单文件的 [`--config-template` 隔离验收](../scripts/portable-bundle-smoke.py)使用临时程序副本、临时账号和临时目录模拟准备切换，向测试进程组发送 SIGTERM 并核对关停前的通知。测试不会在输入程序旁边创建发布文件，也不操作实际服务。
+
 ## 待处理列表与慢读取
 
 在仓库根目录构建前端后，可单独复测[待处理列表的限流与恢复](../frontend/tests/workspace/read-pressure.mjs)和[读取并发、断开与账号核验](../tests/test_central_read_pressure.py)。

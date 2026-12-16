@@ -179,7 +179,17 @@ try {
   await first.getByRole('heading', { name: 'New fixture', exact: true }).waitFor()
   assert.equal(creates, 1)
   assert.equal(await draft.inputValue(), 'isolated synthetic draft')
+  await second.bringToFront()
+  await draft.focus()
   console.log('reconciled')
+  await Promise.all(
+    sessions.map((page) => page.getByText('服务更新中，正在自动重连…', { exact: true }).waitFor()),
+  )
+  assert.equal(await draft.evaluate((el) => el === document.activeElement), true)
+  assert.equal(await draft.inputValue(), 'isolated synthetic draft')
+  assert.equal(creates, 1)
+  assert.equal(answered, 2)
+  console.log('update-notified')
 } finally {
   await browser.close()
 }

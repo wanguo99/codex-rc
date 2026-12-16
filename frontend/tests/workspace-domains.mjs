@@ -187,6 +187,71 @@ test('chat: historical flowcharts are inert and invalid charts keep their source
 test('chat: switching targets cancels flowcharts and missing workers leave readable source', () =>
   loggedIn(assertChartCancellation))
 
+test('chat: a service update keeps the mobile draft and waits for a valid replacement stream', async () => {
+  let held = false
+  await withWorkspaceFixture(
+    async (ctx) => {
+      const { page, sessionRow, controls, publish } = ctx
+      page.setDefaultTimeout(8500)
+      ctx.updateAttention(false, undefined, false)
+      await loginWorkspace(ctx)
+      await page.setViewportSize({ width: 375, height: 812 })
+      await sessionRow('项目 A').click()
+      const editor = page.getByLabel('会话消息输入')
+      await editor.fill('未发送的草稿')
+      await page.locator('button.send:enabled').waitFor()
+      const before = await editor.boundingBox()
+      const focus = () => editor.evaluate((el) => el === document.activeElement)
+      const notice = page.locator('.service-notice')
+      const updating = page.getByText('服务更新中，正在自动重连…', { exact: true })
+      held = true
+      controls.interruptRead = true
+      const gatewayError = page.waitForResponse((r) => r.url().endsWith('/targets') && r.status() === 502)
+      async function nextSocket(previous) {
+        const deadline = Date.now() + 6000
+        while (controls.eventSocket === previous && Date.now() < deadline) await page.waitForTimeout(50)
+        assert.notEqual(controls.eventSocket, previous)
+        return controls.eventSocket
+      }
+      const first = controls.eventSocket
+      first.send(JSON.stringify({ type: 'service.updating', schemaVersion: 2 }))
+      await updating.waitFor()
+      assert.equal(await notice.evaluate((el) => getComputedStyle(el).pointerEvents), 'none')
+      const box = await notice.boundingBox()
+      const header = await page.locator('.chat-header').boundingBox()
+      assert.ok(box.y >= header.y + header.height && box.y + box.height <= before.y)
+      assert.ok(box.x >= 0 && box.x + box.width <= page.viewportSize().width)
+      assert.deepEqual(await editor.boundingBox(), before)
+      assert.equal(await focus(), true)
+      await editor.press('End')
+      await editor.pressSequentially('123')
+      // A replacement socket opening, a malformed message or another failed
+      // handshake must not prematurely dismiss an update announcement.
+      const second = await nextSocket(first)
+      await gatewayError
+      second.send(JSON.stringify({ type: 'targets.changed', targets: { broken: {} } }))
+      await second.close({ code: 1001 })
+      await nextSocket(second)
+      assert.equal(await updating.isVisible(), true)
+      assert.equal(await focus(), true)
+      held = false
+      publish()
+      // A valid event map alone cannot clear an ongoing HTTP outage.
+      await page.waitForTimeout(300)
+      assert.equal(await updating.isVisible(), true)
+      controls.interruptRead = false
+      await page.getByText('服务已恢复，已自动重连', { exact: true }).waitFor()
+      await notice.waitFor({ state: 'detached' })
+      assert.equal(await focus(), true)
+      assert.equal(await editor.inputValue(), '未发送的草稿123')
+      assert.deepEqual(await editor.boundingBox(), before)
+      for (const writes of [ctx.lifecycleWrites, ctx.commandWrites, ctx.interactionWrites, ctx.scanWrites])
+        assert.equal(writes.length, 0)
+    },
+    { holdVersions: () => held },
+  )
+})
+
 test('chat: foreground repairs a silently lost workbench without resuming a thread or losing the draft', async () => {
   const probes = []
   await withWorkspaceFixture(

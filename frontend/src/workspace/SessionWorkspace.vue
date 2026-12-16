@@ -11,7 +11,7 @@ import {
   watch,
   type CSSProperties,
 } from 'vue'
-import type { WorkspaceAdapter, PendingIndexSnapshot } from '../adapters/ports'
+import type { ConnectionIssue, WorkspaceAdapter, PendingIndexSnapshot } from '../adapters/ports'
 import {
   mergeActiveCatalog,
   mergeCatalogPage,
@@ -146,6 +146,7 @@ const emit = defineEmits<{
   closeConnections: []
 }>()
 defineSlots<{
+  connectionNotice(props: { issue: ConnectionIssue | null }): unknown
   account(props: {
     connectionState: DeviceConnectionState
     navigation?: { id: string; expanded: boolean; drawer: boolean }
@@ -468,6 +469,7 @@ const preferenceError = ref('')
 const loading = ref(true)
 const refreshing = ref(false)
 const recovering = ref(false)
+const streamIssue = ref<ConnectionIssue | null>(null)
 function connectionLost() {
   emit('degraded')
   recovering.value = true
@@ -2000,7 +2002,12 @@ const event = createWorkspaceEventHandler({
     prefs.prune(scopes)
     usage.prune(scopes)
   },
-  disconnected() {
+  connected() {
+    streamIssue.value = null
+  },
+  disconnected(issue) {
+    // A retry may fail before the replacement server has opened its listener.
+    if (!streamIssue.value || issue === 'update') streamIssue.value = issue
     disconnectPending()
     liveActivity.value = null
     emit('degraded')
@@ -2161,7 +2168,6 @@ onBeforeUnmount(() => {
         />
         <button v-if="search" type="button" title="清空搜索" @click="clearSearch">×</button>
       </form>
-      <p v-if="recovering" class="scan-notice failed" role="status">连接异常，正在自动重连…</p>
       <p v-if="scanNotice && !archived" class="scan-notice" role="status">{{ scanNotice }}</p>
       <WorkspaceSessionFilters
         :groups="filterGroups"
@@ -2671,6 +2677,7 @@ onBeforeUnmount(() => {
         />
       </div>
     </template>
+    <slot name="connectionNotice" :issue="streamIssue ?? (recovering ? 'network' : null)" />
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>
     <QuickActions
       v-if="shortcutsOpen && current"

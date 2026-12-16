@@ -1,5 +1,5 @@
 import type { Ref } from 'vue'
-import type { WorkspaceEvent } from '../adapters/ports'
+import type { ConnectionIssue, WorkspaceEvent } from '../adapters/ports'
 import type { EnvironmentCatalogResult } from '../domain/environment'
 import {
   currentScope,
@@ -19,7 +19,8 @@ type SyncOptions = {
   applyPendingVersions: (versions: EnvironmentVersions, previous: EnvironmentVersions | null) => void
   refreshPending: (scope: EnvironmentScope) => void
   pruneEnvironmentData: (versions: EnvironmentVersions, scopes: EnvironmentScope[]) => void
-  disconnected: () => void
+  disconnected: (issue: ConnectionIssue) => void
+  connected: () => void
   responsive: () => void
   schedule: (connectionChanged: boolean) => void
 }
@@ -35,7 +36,7 @@ export function createWorkspaceEventHandler(options: SyncOptions) {
     }
     if (event.kind === 'disconnected') {
       versions.value = null
-      options.disconnected()
+      options.disconnected(event.issue)
       options.schedule(true)
       return
     }
@@ -44,6 +45,7 @@ export function createWorkspaceEventHandler(options: SyncOptions) {
     const next = event.versions
     const coveredByInitialRead = !previous && options.initialReadInFlight()
     versions.value = next
+    if (!previous) options.connected()
     const selected = options.selected.value
     if (selected && !currentScope(selected, next)) options.resetSelection()
     options.applyPendingVersions(next, previous)

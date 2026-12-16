@@ -1,7 +1,7 @@
 import type { EnvironmentVersions, SessionRef } from '../domain/scope'
 import { sessionKey } from '../domain/scope'
 import { parseLiveTranscript } from '../liveTranscript'
-import type { WorkspaceEvent } from './ports'
+import type { ConnectionIssue, WorkspaceEvent } from './ports'
 import { tabApiPath } from '../tabSessions'
 
 const PROBE_TIMEOUT_MS = 2000
@@ -66,7 +66,7 @@ export function subscribeEvents(
     clearTimeout(probeTimer)
     probeTimer = undefined
   }
-  function disconnect(stream: WebSocket, immediate: boolean) {
+  function disconnect(stream: WebSocket, immediate: boolean, issue: ConnectionIssue = 'network') {
     if (!active || socket !== stream) return
     // Invalidate the old callbacks before close. A suspended socket can deliver
     // queued messages and a late close after its replacement is already usable.
@@ -74,7 +74,7 @@ export function subscribeEvents(
     clearTimeout(timer)
     cancelProbe()
     stream.close()
-    listener({ kind: 'disconnected' })
+    listener({ kind: 'disconnected', issue })
     if (!active) return
     if (immediate) connect()
     else timer = window.setTimeout(connect, RETRY_MS)
@@ -118,6 +118,8 @@ export function subscribeEvents(
       if (!active || socket !== stream) return
       try {
         const value = JSON.parse(event.data)
+        if (value?.type === 'service.updating' && value.schemaVersion === 2)
+          return disconnect(stream, false, 'update')
         if (value?.type === 'workbench.pong') {
           if (probeTimer !== undefined && value.schemaVersion === 2 && value.sequence === probeSequence) {
             cancelProbe()
@@ -139,7 +141,11 @@ export function subscribeEvents(
       }
     }
     stream.onclose = (event) => {
-      disconnect(stream, probeTimer !== undefined && event.code !== 1008 && event.code !== 1013)
+      disconnect(
+        stream,
+        probeTimer !== undefined && event.code !== 1008 && event.code !== 1013,
+        event.code === 1012 ? 'restart' : 'network',
+      )
     }
   }
   connect()

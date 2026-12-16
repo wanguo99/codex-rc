@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import sqlite3
@@ -155,7 +156,7 @@ def clean_fixture(directory):
             sleep(0.2)
 
 
-def verify_events(client, url, tls):
+def verify_events(client, url, tls, *, stage_update=None):
     identity = client.get("/api/v2/auth/session").json()
     assert identity["authenticated"] and not identity["mustChangePassword"]
     cookie = client.cookies[COOKIE]
@@ -182,6 +183,12 @@ def verify_events(client, url, tls):
         ) as ws:
             event = await asyncio.wait_for(ws.recv(), 5)
             assert ws.subprotocol == "codex-rc-v2" and json.loads(event)["targets"] == {}
+            if stage_update:
+                stage_update()
+                notice = await asyncio.wait_for(ws.recv(), 5)
+                assert json.loads(notice) == {"type": "service.updating", "schemaVersion": 2}
+                await asyncio.wait_for(ws.wait_closed(), 5)
+                print("PASS packaged service update notification before shutdown")
 
     asyncio.run(verify_handshakes())
 
@@ -388,6 +395,11 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
     for number, (program, assets) in enumerate(checks):
         diagnostic = root / f"fixture-restart-{number}.log"
         using_copy = upgraded is not None and program == replacement
+        check_update = sys.platform == "linux" and config_template is not None and not replacement
+        if check_update:
+            # Only the private fixture gets a transaction and a process-group
+            # signal. Never put publisher state alongside the supplied binary.
+            program = shutil.copy2(program, root / "codex-rc")
         launch = [program, *startup_args]
         environment = env
         if using_copy:
@@ -428,6 +440,15 @@ def verify(executable, root, read, keyboard, display, replacement=None, manifest
                 assert login.is_success and client.get("/api/v2/targets").is_success
                 if using_copy:
                     verify_events(client, url, tls)
+                if check_update:
+
+                    def stage_update():
+                        (root / "codex-rc.old").hardlink_to(program)
+                        (root / "publish-transaction.json").write_text('{"phase":"prepared"}')
+                        os.killpg(proc.pid, signal.SIGTERM)
+
+                    verify_events(client, url, tls, stage_update=stage_update)
+                    proc.wait(timeout=12)
             assert "Initial password for admin" not in diagnostic.read_text(
                 encoding="utf-8", errors="replace"
             )

@@ -197,8 +197,10 @@ class BrowserProbe(CatalogFixture):
                 self.assertEqual(wire.responses[-1], {"id": 44, "result": {"decision": "decline"}})
                 wire.relationships[OTHER] = spawned()
                 await wire.q.put(json.dumps(child_resolved(number=44)))
+                self.assertEqual((await child.stdout.readline()).strip(), b"reconciled")
+                await asyncio.wait_for(self.app.state.announce_update(), 2)
                 self.assertEqual(await child.wait(), 0)
-                self.assertEqual((await child.stdout.read()).strip(), b"reconciled")
+                self.assertEqual((await child.stdout.read()).strip(), b"update-notified")
         finally:
             if child.returncode is None:
                 child.terminate()

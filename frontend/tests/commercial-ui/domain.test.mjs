@@ -34,6 +34,7 @@ function replaceGlobal(t, name, value) {
 test('foreground bypasses a delayed reconnect once and ignores retired sockets after wake and logout', (t) => {
   const sockets = []
   const events = []
+  const issues = []
   const document = Object.assign(new EventTarget(), { visibilityState: 'hidden' })
   const window = Object.assign(new EventTarget(), { setTimeout })
   class Socket {
@@ -64,14 +65,17 @@ test('foreground bypasses a delayed reconnect once and ignores retired sockets a
     '/events',
     [],
     (value) => value,
-    (event) => events.push(event.kind),
+    (event) => {
+      events.push(event.kind)
+      if (event.kind === 'disconnected') issues.push(event.issue)
+    },
   )
   t.after(() => feed.close())
   const selected = { target: 'east', threadId: 'same', epoch: 'original' }
   feed.selectTranscript(selected, true)
   const first = sockets[0]
   first.open()
-  first.onclose({ code: 1006 })
+  first.onclose({ code: 1006, reason: 'service.updating' })
   window.dispatchEvent(new Event('online'))
   assert.equal(sockets.length, 1)
   document.visibilityState = 'visible'
@@ -84,18 +88,34 @@ test('foreground bypasses a delayed reconnect once and ignores retired sockets a
   assert.deepEqual(second.sent[0].scope, selected)
   assert.equal(second.sent[0].activity, true)
   first.onmessage({ data: '{"revision":2}' })
+  first.onmessage({ data: '{"type":"service.updating","schemaVersion":2}' })
   first.onclose({ code: 1006 })
   assert.deepEqual(events, ['versions', 'disconnected', 'versions'])
   window.dispatchEvent(new Event('pageshow'))
   assert.equal(second.sent.length, 1)
   window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
   assert.equal(second.sent.at(-1).type, 'workbench.ping')
+  second.onclose({ code: 1012, reason: 'untrusted description' })
+  assert.deepEqual(issues, ['network', 'restart'])
+  assert.equal(sockets.length, 3)
+  const third = sockets[2]
+  third.open()
+  third.onmessage({ data: '{"type":"service.updating","schemaVersion":2}' })
+  third.onclose({ code: 1006 })
+  assert.deepEqual(issues, ['network', 'restart', 'update'])
   feed.close()
   second.onclose({ code: 1006 })
   document.dispatchEvent(new Event('visibilitychange'))
   window.dispatchEvent(new Event('online'))
-  assert.equal(sockets.length, 2)
-  assert.deepEqual(events, ['versions', 'disconnected', 'versions'])
+  assert.equal(sockets.length, 3)
+  assert.deepEqual(events, [
+    'versions',
+    'disconnected',
+    'versions',
+    'disconnected',
+    'versions',
+    'disconnected',
+  ])
 })
 
 test('only a structured refusal before dispatch can release a write', () => {

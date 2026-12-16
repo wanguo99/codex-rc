@@ -81,9 +81,10 @@ export type InteractionSnapshot = {
   pending: Pending[]
   operations: CommandRecord[]
 }
+export type ConnectionIssue = 'update' | 'restart' | 'network'
 export type WorkspaceEvent =
   | { kind: 'versions'; versions: EnvironmentVersions }
-  | { kind: 'disconnected' }
+  | { kind: 'disconnected'; issue: ConnectionIssue }
   | { kind: 'responsive' }
   | ({ kind: 'transcript' } & LiveTranscript)
 export type WorkspaceEvents = {
