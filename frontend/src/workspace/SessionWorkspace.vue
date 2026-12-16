@@ -61,6 +61,7 @@ import type { SettingsCommand } from '../domain/usage'
 import { useUsage } from './usageStore'
 import type { PromptLibrary } from '../promptLibrary'
 import { useCommands } from './commandStore'
+import { useAssetRefresh } from './assetRefresh'
 import { useSessionDrafts } from './draftsStore'
 import { useOutgoingMessages } from './outgoingMessages'
 import { composerText } from '../domain/composer'
@@ -1446,6 +1447,7 @@ function pullUsage() {
 }
 watch([selected, archived], pullUsage)
 const {
+  hasAnswerDraft,
   visiblePending,
   pendingNotice,
   pendingOutsideList,
@@ -2017,6 +2019,7 @@ const event = createWorkspaceEventHandler({
     usage.prune(scopes)
   },
   connected() {
+    if (streamIssue.value) void checkAssets()
     streamIssue.value = null
   },
   disconnected(issue) {
@@ -2041,6 +2044,27 @@ const event = createWorkspaceEventHandler({
     scheduleRefresh(Math.max(250, lastRefreshStarted + interval - performance.now()))
   },
 })
+const checkAssets = useAssetRefresh(() =>
+  Boolean(
+    streamIssue.value ||
+    recovering.value ||
+    props.shellModal ||
+    props.connectionsLocked ||
+    activePanel.value ||
+    workspaceModalOpen.value ||
+    shortcutsOpen.value ||
+    batchMode.value ||
+    messageSearchOpen.value ||
+    commandBusy.value ||
+    lifecycleBusy.value ||
+    batchBusy.value ||
+    attachmentReading.value ||
+    composerInput.value?.composing ||
+    drafts.hasDraft() ||
+    hasAnswerDraft() ||
+    outgoing.value.some((item) => item.state !== 'confirmed'),
+  ),
+)
 function syncLiveSelection(force = false) {
   const scope = !archived.value && (!mobile.value || mobileChat.value) ? selected.value : null
   liveActivity.value = null

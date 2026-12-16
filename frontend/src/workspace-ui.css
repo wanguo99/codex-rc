@@ -293,62 +293,6 @@
   color: var(--muted);
 }
 
-/* Central's catalog and settings use the same hierarchy and surface rhythm. */
-.central-content {
-  background: var(--panel);
-  border-color: var(--border);
-}
-
-.central-nav .outline {
-  background: transparent;
-  border-color: transparent;
-  border-radius: 8px;
-}
-
-.central-nav .outline[aria-pressed='true'],
-.central-nav .central-create-action {
-  background: var(--accent-bg);
-  color: var(--chat-link);
-}
-
-.central-theme-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-}
-
-.central-theme-toggle svg {
-  width: 17px;
-  height: 17px;
-}
-
-.central-session-workspace .catalog-tools select {
-  height: 34px;
-  border-color: var(--border);
-  border-radius: 7px;
-  color: var(--text);
-  background: var(--panel);
-}
-
-.central-catalog-entry {
-  border-bottom-color: var(--border);
-  border-radius: 8px;
-}
-
-.central-catalog-entry:has(.catalog-row[aria-current='true']) {
-  background: var(--accent-bg);
-}
-
-.central-catalog-entry .catalog-row[aria-current='true'] {
-  background: transparent;
-  color: var(--text);
-}
-
-.catalog-messages {
-  padding-inline: max(4px, calc((100% - 820px) / 2));
-}
-
 .central-status-footer {
   color: var(--muted);
 }
@@ -390,20 +334,6 @@ select:focus-visible,
   border-radius: 11px;
   padding: 4px;
 }
-:where(.workspace.mobile-layout) .central-theme-toggle span {
-  display: none;
-}
-:where(.workspace.mobile-layout) .central-theme-toggle {
-  justify-content: center;
-  min-width: 30px;
-}
-:where(.workspace.mobile-layout) .catalog-messages {
-  padding-inline: 2px;
-}
-:where(.workspace.mobile-layout) .central-session-workspace .catalog-tools select {
-  font-size: 16px;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .workspace * {
     transition-duration: 0s !important;

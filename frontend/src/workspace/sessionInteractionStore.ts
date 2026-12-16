@@ -539,6 +539,8 @@ export function useSessionInteractions(options: Options) {
     inlinePresented.clear()
   }
   return {
+    hasAnswerDraft: () =>
+      [...drafts.values()].some(({ draft }) => Object.keys(draft.values).length || draft.reusable),
     visiblePending,
     pendingNotice,
     pendingOutsideList,

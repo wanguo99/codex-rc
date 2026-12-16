@@ -92,9 +92,6 @@
     min-width: 36px;
     min-height: 36px;
   }
-  .saved-actions button {
-    min-height: 36px;
-  }
   .dialog-close {
     min-height: 36px;
     min-width: 36px;
@@ -189,7 +186,6 @@
 [data-theme='dark'] .request-card,
 [data-theme='dark'] .composer,
 [data-theme='dark'] .message-body,
-[data-theme='dark'] .saved-entry,
 [data-theme='dark'] .session-statusbar,
 [data-theme='dark'] .search,
 [data-theme='dark'] .interaction-panel {
@@ -1159,9 +1155,6 @@
   .session-filters {
     padding-bottom: 5px;
   }
-}
-.saved-group-notice {
-  padding: 0 9px;
 }
 
 .cold-composer {

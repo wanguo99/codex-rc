@@ -1922,101 +1922,6 @@ pre {
     min-width: 45px;
   }
 }
-.saved-list {
-  padding: 0 13px 14px;
-}
-.saved-intro {
-  font-size: 11px;
-  line-height: 1.65;
-  padding: 10px 11px;
-  border: 1px solid var(--border);
-  background: var(--accent-bg);
-  border-radius: 9px;
-  color: var(--muted);
-  margin-bottom: 9px;
-}
-.saved-entry {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  padding: 11px;
-  margin: 8px 0;
-  box-shadow: 0 1px 3px #253b5b07;
-}
-.saved-entry:hover {
-  border-color: var(--border);
-}
-.saved-heading {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-}
-.saved-avatar {
-  background: var(--surface-soft);
-  color: var(--muted);
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-}
-.saved-text {
-  display: grid;
-  gap: 2px;
-  flex: 1;
-  min-width: 0;
-}
-.saved-text strong {
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.saved-text small {
-  font-size: 10px;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.saved-state {
-  font-size: 10px;
-  color: var(--muted);
-}
-.saved-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 7px;
-  margin-top: 9px;
-}
-.saved-copy,
-.restore-button {
-  font-size: 11px;
-  padding: 7px 9px;
-  white-space: nowrap;
-}
-.saved-copy {
-  color: var(--chat-link);
-}
-.saved-more {
-  display: block;
-  width: 100%;
-  margin-top: 9px;
-  color: var(--chat-link);
-  background: var(--accent-bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  line-height: 1.4;
-  font-size: 12px;
-  padding: 9px;
-}
-.saved-error {
-  padding: 9px;
-  color: var(--danger);
-  background: var(--danger-bg);
-  border-radius: 7px;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
 /* Compact list quick-action toggle and the full chat-header menu. */
 .row-more {
   flex: none;
@@ -2068,9 +1973,6 @@ pre {
 
 .danger-text {
   color: var(--danger) !important;
-}
-.saved-actions {
-  flex-wrap: wrap;
 }
 
 .thread-row.row-reorderable {

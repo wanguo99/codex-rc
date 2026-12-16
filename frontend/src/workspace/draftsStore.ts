@@ -133,6 +133,9 @@ export function useSessionDrafts(accountScope: (scope: EnvironmentScope) => stri
   }
   onBeforeUnmount(clear)
   return {
+    hasDraft: () =>
+      Object.keys(saved.value).length > 0 ||
+      [...drafts.value.values()].some((entry) => hasInput(entry) || entry.alternatives.length),
     draft,
     attachments,
     fileAttachments,

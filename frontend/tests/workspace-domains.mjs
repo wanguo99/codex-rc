@@ -188,6 +188,59 @@ test('chat: historical flowcharts are inert and invalid charts keep their source
 test('chat: switching targets cancels flowcharts and missing workers leave readable source', () =>
   loggedIn(assertChartCancellation))
 
+test('chat: asset refresh waits for draft clearance and skips unchanged builds', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, controls, sessionRow } = ctx
+    ctx.updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    await page.setViewportSize({ width: 375, height: 812 })
+    await sessionRow('项目 A').click()
+    const editor = page.getByLabel('会话消息输入')
+    await editor.waitFor()
+    const url = page.url()
+    let checks = 0
+    let reloads = 0
+    await page.route(new URL(url).origin + '/', async (route) => {
+      if (route.request().resourceType() !== 'fetch') return route.continue()
+      const response = await route.fetch()
+      const html = await response.text()
+      checks++
+      await route.fulfill({
+        response,
+        body: checks === 1 ? html : html.replace('/assets/index-', '/assets/index-next-'),
+      })
+    })
+    page.on('request', (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) reloads++
+    })
+    async function reconnect() {
+      controls.eventSocket.send(JSON.stringify({ type: 'service.updating', schemaVersion: 2 }))
+      const notice = page.locator('.service-notice')
+      await notice.waitFor()
+      await notice.waitFor({ state: 'detached', timeout: 12000 })
+      await page.waitForTimeout(650)
+    }
+    await reconnect()
+    assert.equal(checks, 1)
+    assert.equal(reloads, 0)
+    await editor.fill('保留草稿')
+    await editor.blur()
+    await reconnect()
+    assert.equal(checks, 2)
+    assert.equal(reloads, 0)
+    assert.equal(await editor.inputValue(), '保留草稿')
+    const loaded = page.waitForEvent('load', { timeout: 10000 })
+    await editor.fill('')
+    await editor.blur()
+    await loaded
+    await sessionRow('项目 A').waitFor({ state: 'attached' })
+    assert.equal(page.url(), url)
+    assert.equal(reloads, 1)
+    assert.equal(checks, 2)
+    assert.equal(ctx.commandWrites.length, 0)
+  })
+})
+
 test('chat: a service update keeps the mobile draft and waits for a valid replacement stream', async () => {
   let held = false
   await withWorkspaceFixture(
