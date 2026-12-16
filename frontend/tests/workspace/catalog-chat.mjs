@@ -151,7 +151,7 @@ export async function runCatalogChat(context) {
   await shortcuts.waitFor({ state: 'detached' })
   const worked = page.locator('.turn-completion').filter({ hasText: 'Worked for 5m 30s' })
   await worked.waitFor()
-  assert.match(await worked.innerText(), /Worked for 5m 30s[\s\S]*•[\s\S]*\d{1,2}:\d{2} [AP]M/)
+  assert.match(await worked.innerText(), /^Worked for 5m 30s\s*•\s*(?:[01]\d|2[0-3]):[0-5]\d$/)
   assert.equal(await worked.count(), 1)
   if (process.env.CODEX_RC_SCREENSHOT_DIR)
     await page.screenshot({ path: resolve(process.env.CODEX_RC_SCREENSHOT_DIR, 'central-desktop.png') })

@@ -148,18 +148,25 @@ export async function assertLiveTranscript(page, controls, reads) {
   streamReply(false, [], activity(longOutput + '\n查看旧输出时的新行'))
   await panel.getByText(/查看旧输出时的新行/).waitFor({ state: 'attached' })
   assert.equal(await panel.evaluate((view) => view.scrollTop), 0)
+  const completedAt = await page.evaluate(() => new Date(2025, 11, 7, 22, 1).getTime() / 1000)
   streamReply(false, [
     {
       ...liveTurn,
       status: 'completed',
-      startedAt: 1765100000,
-      completedAt: 1765100330,
-      durationMs: 330000,
+      startedAt: completedAt - 53,
+      completedAt,
+      durationMs: 53000,
       items: [{ id: 'streamed-reply', type: 'agentMessage', status: 'completed', delta: '\n实时输出完成' }],
     },
   ])
   await streamed.getByText('实时输出完成', { exact: false }).waitFor()
-  await page.locator('.turn-completion').filter({ hasText: 'Worked for 5m 30s' }).waitFor()
+  const worked = page.locator('.turn-completion').filter({ hasText: 'Worked for 53s' })
+  await worked.waitFor()
+  assert.equal(await worked.locator('time').innerText(), '22:01')
+  assert.equal(
+    await worked.locator('time').getAttribute('datetime'),
+    new Date(completedAt * 1000).toISOString(),
+  )
   assert.equal(await page.locator('.execution-switch + .turn-completion').count(), 1)
   assert.equal(await execution.getAttribute('aria-checked'), 'true')
   await execution.click()

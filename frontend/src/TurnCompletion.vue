@@ -6,12 +6,16 @@ import { completedTiming } from './turnTiming'
 const props = defineProps<{ turn: Turn }>()
 const timing = computed(() => completedTiming(props.turn))
 const clock = computed(() =>
-  timing.value?.date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }),
+  timing.value?.date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
 )
 </script>
 
 <template>
-  <div v-if="timing" class="turn-completion" :title="timing.date.toLocaleString()">
+  <div
+    v-if="timing"
+    class="turn-completion"
+    :title="timing.date.toLocaleString(undefined, { hourCycle: 'h23' })"
+  >
     <span>Worked for {{ timing.duration }}</span>
     <span aria-hidden="true">•</span>
     <time :datetime="timing.date.toISOString()">{{ clock }}</time>
