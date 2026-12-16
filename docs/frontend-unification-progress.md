@@ -396,7 +396,9 @@ Central 统一预览通过独立加载的管理面板承载运行环境、可信
 
 ## 当前交接
 
-更新于 2026-12-15。
+更新于 2026-12-16。
+
+- 7002 已运行本地 `43e9ddbed403`。轮末时间显示为 `Worked for 53s • 22:01`，悬停查看的完整时间也采用 24 小时制。[显示验证](#turn-clock-verification) · [部署记录](usr-local-deployment-handoff.md#turn-clock-deployment)
 
 - 7002 已运行本地 `03d73c798666`。普通消息和补充指令保留待答问题。手动「关闭」仅隐藏当前页面的卡片。[交互验证](#manual-question-verification) · [部署记录](usr-local-deployment-handoff.md#manual-question-deployment)
 
@@ -1091,3 +1093,13 @@ Chromium 工作台验证跨设备审批和问答的标题、摘要及可操作�
 - [后端状态](../tests/test_async_questions.py)覆盖同轮和跨轮消息、重复事件、部分历史、重连和漏收事件。[接口测试](../tests/test_commercial_writes_interactions.py)核对普通发言、补充指令、正式答复和旧请求拒绝。后端共 433 项，424 项通过，9 项需 Windows 环境。Ruff、OpenAPI、CLI 0.177.4 协议结构和事件传递检查通过。
 - Chromium 完整工作台流程及 50 项分域测试通过。WebKit 和 Firefox 各通过 10 项交互布局及 9 项请求版本测试。前端构建、类型、格式、资源、身份预算、交互延迟和 15 轮固定性能场景通过。
 - 在隔离双页场景先后发送与选项相同的普通文字和新的补充指令。模拟 Codex 只收到预期的 `turn/start` 和 `turn/steer`，没有答题请求。在第二组场景先手动关闭提示再发消息，已关闭的页面没有重复弹出，另一页仍显示该题。
+
+<a id="turn-clock-verification"></a>
+
+### 轮末完成时间使用 24 小时制（2026-12-16）
+
+[轮末组件](../frontend/src/TurnCompletion.vue)使用浏览器本地时区和 `h23` 小时周期。只调整可见时间和悬停提示，原生耗时、时间戳及 `datetime` 的 ISO 字符串保持不变。
+
+- [实时消息测试](../frontend/tests/live-transcript.mjs)在旧版复现 `10:01 PM`，新版显示 `Worked for 53s • 22:01`。[历史记录测试](../frontend/tests/workspace/catalog-chat.mjs)核对重新加载后的时间格式和记录条数。
+- 类型、格式、构建、体积预算、身份调用预算、启动基线及交互性能检查通过。领域和列表测试各 19 项、静态资源测试 5 项及 Chromium 完整浏览器流程通过。WebKit 和 Firefox 验证至会话聊天阶段。
+- 从运行中的单文件导出前端，搭配隔离的模拟服务复测 Chromium、WebKit 和 Firefox。洛杉矶时区覆盖桌面实时消息和历史读取。上海时区在 375 × 812 视口检查 `00:00`、`00:07`、`09:05`、`12:30`、`22:01`、`23:59` 及完整时间提示。未操作真实 Codex 会话。

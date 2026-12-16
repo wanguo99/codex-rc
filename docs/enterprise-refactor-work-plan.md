@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **轮末完成时间（2026-12-16）**。7002 已更新至本地 `43e9ddbed403`。实时消息和历史记录统一以浏览器本地 24 小时制显示完成时间，保留原始耗时。[显示验证](frontend-unification-progress.md#turn-clock-verification) · [部署记录](usr-local-deployment-handoff.md#turn-clock-deployment)
+
 - **普通消息保留待答问题（2026-12-15）**。7002 已更新至本地 `03d73c798666`。撤回 `800407c4f8cc` 对普通文本的自动收起行为，保留「关闭」、多题独立卡片和按题号答复。[交互验证](frontend-unification-progress.md#manual-question-verification) · [部署记录](usr-local-deployment-handoff.md#manual-question-deployment)
 
 - **多题独立卡片（2026-12-15）**。7002 已更新至本地 `be8609780131`。异步问题可逐题答复。原生要求合并回复的问题逐题确认，最后一次提交。[交互验证](frontend-unification-progress.md#question-card-verification) · [部署记录](usr-local-deployment-handoff.md#question-card-deployment)
