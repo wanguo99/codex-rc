@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **版本信息（2026-12-16）**。7002 已更新到本地 `04b145ee6f68`（0.0.2），「系统设置 → 关于」显示当前网页版本。[部署记录](usr-local-deployment-handoff.md#about-002)。
+
 - **更新横幅（2026-12-16）**。本地 `d1209d14430e` 已部署至 7002。更新使用浅橙色横幅，恢复后自动收起。[部署记录](usr-local-deployment-handoff.md#update-banner-deployment)
 
 - **全屏阅读（2026-12-16）**。本地 `27b1c8d8191c` 已部署。会话管理单独展示完整工作目录，聊天标题下保留状态和设备。[验证记录](usr-local-deployment-handoff.md#fullscreen-deployment)
