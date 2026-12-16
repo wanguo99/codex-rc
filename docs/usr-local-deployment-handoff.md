@@ -4,7 +4,7 @@
 
 本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 119 节，轮末完成时间](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署见[第 120 节，待处理列表与慢读取](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -760,3 +760,14 @@ Chromium、Firefox 和 WebKit 已模拟验证键盘弹出过程中答复框与�
 - 统一入口验证生产配置、单文件隔离启动、在途操作、回退点与私有备份。数据库保持版本 22。切换前后 4 个 HTTPS 入口的就绪检查、匿名 HTTP/WSS 拒绝及各 34 项资源检查均通过。
 - 核对进程使用的 Linux 单文件为 178,526,496 B，SHA-256 为 `9aa644cc33271940bd46a5c3ecb0ea3a429c52f8c333465b77ed6cc61414c187`。导出前端摘要为 `3c618152f781d7d886d62eafdfb380c940f52018efb5b667a10c5e4b756c1183`，与程序声明一致。回环 HTTPS 返回的首页及本版 32 项 JS/CSS 与导出文件逐字节一致。[三种浏览器的显示验证](frontend-unification-progress.md#turn-clock-verification)使用隔离数据。
 - 更新前后均有 2 个在线目标，未见失败目标、降级或过期扫描。原有 1 项操作结果仍待核对，未重放。仅重启 RC，SSH 和 FRPC 的进程号未变。
+
+<a id="pending-read-deployment"></a>
+
+## 120. 待处理列表与慢读取（2026-12-16）
+
+北京时间 16:28，7002 从 `43e9ddbed403` 更新至本地 `35734d52149e`。按秒探测回环就绪接口，16:27:35 首次请求失败，16:27:43 恢复，16:28:03 统一发布入口验收通过。
+
+- 发布器使用本地已提交源码构建 Linux 单文件，验证生产配置、隔离启动、API 契约、数据库版本 22、在途操作、回退点及私有备份。切换前后 4 个 HTTPS 入口均通过就绪探测、匿名 HTTP/WSS 拒绝及各 34 项资源检查。验收通过后发布器移除旧程序。SSH 和 FRPC 进程号未变。
+- 核对运行进程使用的程序为 179,579,664 B，SHA-256 为 `c08a8a54f04cdd21033e84dda10f09768e0d5f5321729d66db5a189777ffaf90`。前端导出目录摘要为 `65863d4e78a7ad90a95ec0b841399c797d30be9baf37b4632b0cf46ceb34ec50`，与程序声明一致。通过回环 HTTPS 逐字节核对首页及 32 项当前 JS/CSS。发布器为工单模块注入构建提交号，归一化该值和资源指纹后，32 项内容与本地测试构建一致。
+- 更新前 3 个目标在线，1 个扫描过期。16:29 复核时有 1 条工作台事件连接，2 个目标在线，无失败、降级、扫描过期或事件停滞。切换后按账号汇总连接尝试，一个账号的两次尝试均验证成功，另一个账号的目标尚未发起重连。未代用户登录或手动接入。原有 1 项操作结果待核对，未重放。
+- [隔离浏览器复测](frontend-unification-progress.md#pending-read-pressure)使用单文件导出的网页资源和模拟设备。线上仅做只读核对，未操作实际会话。

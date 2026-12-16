@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **待处理列表与慢读取（2026-12-16）**。7002 已更新至本地 `35734d52149e`。历史查询不再占用活跃和待处理快照的并发名额，账号核验超时可恢复。暂时读取失败时保留草稿、暂停提交，连续失败显示具体设备和原因。[专项验证](frontend-unification-progress.md#pending-read-pressure) · [部署记录](usr-local-deployment-handoff.md#pending-read-deployment)
+
 - **轮末完成时间（2026-12-16）**。7002 已更新至本地 `43e9ddbed403`。实时消息和历史记录统一以浏览器本地 24 小时制显示完成时间，保留原始耗时。[显示验证](frontend-unification-progress.md#turn-clock-verification) · [部署记录](usr-local-deployment-handoff.md#turn-clock-deployment)
 
 - **普通消息保留待答问题（2026-12-15）**。7002 已更新至本地 `03d73c798666`。撤回 `800407c4f8cc` 对普通文本的自动收起行为，保留「关闭」、多题独立卡片和按题号答复。[交互验证](frontend-unification-progress.md#manual-question-verification) · [部署记录](usr-local-deployment-handoff.md#manual-question-deployment)
