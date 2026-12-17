@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **附件与工程上传（2026-12-17）**。7002 使用 `68afbd3a888f`，版本保持 0.0.2。[使用说明](user-guide.md#message-attachments)和[部署记录](usr-local-deployment-handoff.md#attachment-upload-offer)。
+
 - **重连后自动刷新（2026-12-16）**。7002 使用 `ca688918d02a`，版本保持 0.0.2。[部署记录](usr-local-deployment-handoff.md#asset-refresh)。
 
 - **折叠设置（2026-12-16）**。7002 使用 `6af53a5657c7`，版本仍为 0.0.2。[部署记录](usr-local-deployment-handoff.md#appearance-fold)。
