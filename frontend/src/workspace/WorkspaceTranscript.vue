@@ -161,6 +161,19 @@ const matchedBlock = computed(() => {
         <ChatItem v-for="item in placement.tail" :key="item.id" :item="item" :delivery="item" />
       </div>
     </div>
+    <div v-if="reader.showStart.value || reader.showLatest.value" class="transcript-jumps">
+      <button v-if="reader.showStart.value" type="button" aria-label="跳到回复开头" @click="reader.jumpStart">
+        <span aria-hidden="true">↑</span> 回复开头
+      </button>
+      <button
+        v-if="reader.showLatest.value"
+        type="button"
+        aria-label="跳到最新消息"
+        @click="reader.jumpLatest"
+      >
+        <span aria-hidden="true">↓</span> 最新
+      </button>
+    </div>
   </div>
   <WorkingIndicator
     v-if="!archived && activeTurnId"
@@ -168,3 +181,37 @@ const matchedBlock = computed(() => {
     :started-at="activeTurnStartedAt"
   />
 </template>
+
+<style>
+.transcript-jumps {
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  display: flex;
+  gap: 8px;
+  z-index: 3;
+  pointer-events: none;
+}
+.transcript-jumps button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: auto;
+  border: 1px solid var(--dialog-border);
+  background: var(--floating-bg);
+  color: var(--text);
+  border-radius: 22px;
+  padding: 0 13px;
+  min-height: 40px;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--shadow-popup);
+}
+.transcript-jumps button:hover {
+  border-color: var(--chat-link);
+}
+.transcript-jumps span {
+  font-size: 18px;
+  color: var(--chat-link);
+}
+</style>

@@ -1354,9 +1354,7 @@ function executeShortcut(id: QuickActionId) {
       if (selectedPending.value) chooseInteraction(selectedPending.value)
       break
     case 'latest':
-      reader.following.value = true
-      if (chat.value) chat.value.scrollTop = chat.value.scrollHeight
-      void open(row, true)
+      reader.jumpLatest()
       break
     case 'manageSession':
     case 'copyId':

@@ -19,7 +19,7 @@ import {
   assertPersistentPressure,
   assertTransientPressure,
 } from './workspace/read-pressure.mjs'
-import { assertLiveMarkdown } from './live-transcript.mjs'
+import { assertLiveMarkdown, sendLiveFrame } from './live-transcript.mjs'
 import {
   assertStreamingChart,
   assertHistoryCharts,
@@ -2240,5 +2240,63 @@ test('chat: fullscreen preserves drafts and shows the complete working directory
     await enter.waitFor()
     assert.equal(await input.inputValue(), '未发送的阅读草稿')
     assert.equal(ctx.commandWrites.length, 0)
+  })
+})
+
+test('chat: jump to a long reply, hold the reading position, and restore tail following', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, controls, updateAttention } = ctx
+    updateAttention(false, undefined, false)
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').click()
+    await page.getByText('项目 A 最近消息', { exact: true }).waitFor()
+    const start = page.getByRole('button', { name: '跳到回复开头' })
+    const latest = page.getByRole('button', { name: '跳到最新消息' })
+    const pane = page.locator('.transcript')
+    const reply = pane.locator('.message.agent').filter({ hasText: '长回复首句' })
+    const stream = (patch, reset = false) =>
+      sendLiveFrame(controls, reset, [
+        {
+          id: 'turn',
+          status: 'inProgress',
+          items: [{ id: 'long-reply', type: 'agentMessage', status: 'inProgress', ...patch }],
+        },
+      ])
+    stream({ text: '长回复首句' }, true)
+    await reply.waitFor()
+    assert.equal(await start.count(), 0)
+    await pane.evaluate((el) => (el.scrollTop -= 150))
+    await latest.waitFor()
+    await latest.click()
+    await latest.waitFor({ state: 'detached' })
+    stream({ delta: '\n\n继续阅读'.repeat(65) })
+    await start.waitFor()
+    await start.click()
+    await start.waitFor({ state: 'detached' })
+    await latest.waitFor()
+    const top = async () => (await reply.boundingBox()).y - (await pane.boundingBox()).y
+    assert.ok(Math.abs((await top()) - 8) < 2)
+    stream({ delta: '\n\n末尾新增' })
+    await reply.getByText('末尾新增', { exact: true }).waitFor()
+    assert.ok(Math.abs((await top()) - 8) < 2)
+    await page.setViewportSize({ width: 375, height: 750 })
+    await latest.click()
+    await latest.waitFor({ state: 'detached' })
+    await start.waitFor()
+    await page.waitForFunction(() => {
+      const el = document.querySelector('.transcript')
+      return el.scrollHeight - el.scrollTop - el.clientHeight < 2
+    })
+    await start.click()
+    await latest.waitFor()
+    assert.ok(Math.abs((await top()) - 8) < 2)
+    await latest.click()
+    await latest.waitFor({ state: 'detached' })
+    stream({ delta: '\n\n跟随输出' })
+    await reply.getByText('跟随输出', { exact: true }).waitFor()
+    await page.waitForFunction(() => {
+      const el = document.querySelector('.transcript')
+      return el.scrollHeight - el.scrollTop - el.clientHeight < 2
+    })
   })
 })

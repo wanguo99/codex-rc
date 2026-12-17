@@ -55,4 +55,7 @@ function themeBootstrap(): Plugin {
   }
 }
 
-export default defineConfig({ plugins: [vue(), themeBootstrap()], build: { sourcemap: false } })
+export default defineConfig({
+  plugins: [vue({ features: { optionsAPI: false } }), themeBootstrap()],
+  build: { sourcemap: false },
+})

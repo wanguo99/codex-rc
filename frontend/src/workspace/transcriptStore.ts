@@ -67,6 +67,48 @@ export function useTranscriptReader(
   const error = ref('')
   const busy = ref(false)
   const following = ref(true)
+  const showStart = ref(false)
+  const showLatest = ref(false)
+  let frame = 0
+
+  // Only the message crossing the upper edge can have a visible body and
+  // a hidden start. Hit-test there instead of measuring the entire history.
+  function replyStart(view: HTMLElement) {
+    const bounds = view.getBoundingClientRect()
+    if (!bounds.height || !bounds.width) return
+    const reply = document
+      .elementsFromPoint(bounds.left + bounds.width / 2, bounds.top + 1)
+      .find((el) => el.matches('.message.agent') && view.contains(el))
+    const rect = reply?.getBoundingClientRect()
+    if (rect && rect.height > view.clientHeight && rect.top < bounds.top - 1)
+      return view.scrollTop + rect.top - bounds.top - 8
+  }
+  function updateJumps() {
+    if (frame) return
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      const view = chat.value
+      showStart.value = !!view && replyStart(view) !== undefined
+      showLatest.value =
+        !!view && !following.value && view.scrollHeight - view.clientHeight - view.scrollTop > 1
+    })
+  }
+  function jumpStart() {
+    const view = chat.value
+    if (!view) return
+    const top = replyStart(view)
+    if (top === undefined) return
+    following.value = false
+    view.scrollTop = top
+    // Record before the browser's scroll event so this jump cannot trigger pagination.
+    rememberGeometry(view)
+    updateJumps()
+  }
+  function jumpLatest() {
+    following.value = true
+    if (chat.value) pinTail(chat.value)
+    if (selected.value) void load(selected.value, 'latest')
+  }
   let request: AbortController | undefined
   let lifetime = new AbortController()
   let previousTop = 0
@@ -77,6 +119,9 @@ export function useTranscriptReader(
   let liveGeneration = 0
 
   function reset() {
+    cancelAnimationFrame(frame)
+    frame = 0
+    showStart.value = showLatest.value = false
     request?.abort()
     request = undefined
     lifetime.abort()
@@ -92,6 +137,7 @@ export function useTranscriptReader(
     previousTop = 0
   }
   function rememberGeometry(viewport: HTMLElement) {
+    updateJumps()
     previousTop = viewport.scrollTop
     previousWidth = viewport.clientWidth
     previousHeight = viewport.clientHeight
@@ -217,7 +263,7 @@ export function useTranscriptReader(
       return
     }
     const up = viewport.scrollTop < previousTop
-    following.value = atLatest()
+    if (viewport.scrollTop !== previousTop) following.value = atLatest()
     if (!following.value && up && viewport.scrollTop < 40) older()
     rememberGeometry(viewport)
   }
@@ -247,6 +293,10 @@ export function useTranscriptReader(
     error,
     busy,
     following,
+    showStart,
+    showLatest,
+    jumpStart,
+    jumpLatest,
     load,
     reset,
     older,
