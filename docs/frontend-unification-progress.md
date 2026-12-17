@@ -1174,3 +1174,7 @@ Chromium 工作台验证跨设备审批和问答的标题、摘要及可操作�
 ### 附件超限确认与工程上传队列（2026-12-17）
 
 [部署记录](usr-local-deployment-handoff.md#attachment-upload-offer)。从部署信息读取六项限制，按需加载图片缩放与附件处理模块，清理无引用的旧样式以保持构建预算。Chromium、WebKit 和 Firefox 在隔离环境验证大图缩放、超限取消、只上传超限原件、保持草稿及失败停止队列。Chromium 工作台全流程、剪贴板、损坏图片、配置下发、正文边界与附件回执测试通过。启用 Service Worker 用前后两版单文件导出资源复测自动刷新、超限弹窗和取消操作。未验证真实手机原图与真实 1 GiB 文件上传。
+
+### 纯图片发送（2026-12-17）
+
+[部署记录](usr-local-deployment-handoff.md#image-only)。有图片时允许正文为空，原生输入省略空文本项。后端 47 项专项测试通过，模拟验证 turn/start 和 turn/steer。Chromium、WebKit 和 Firefox 验证点击和回车发送、移除最后一张图片后禁止空发。工作台全流程、构建、类型、资源预算及 API 兼容检查通过。使用前后两版导出资源模拟 Service Worker 自动刷新后通过文件选择器发送纯图，模拟端收到空正文及单张图片。
