@@ -2253,6 +2253,31 @@ test('chat: jump to a long reply, hold the reading position, and restore tail fo
     const start = page.getByRole('button', { name: '跳到回复开头' })
     const latest = page.getByRole('button', { name: '跳到最新消息' })
     const pane = page.locator('.transcript')
+    async function scrollUp() {
+      // Settle the live patch and its ResizeObserver before simulating user scrolling.
+      await pane.evaluate(async (el) => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        el.scrollTop -= 160
+      })
+    }
+    async function checkJumpPositions() {
+      await scrollUp()
+      await latest.waitFor()
+      const [area, up, down] = await Promise.all([
+        pane.boundingBox(),
+        start.boundingBox(),
+        latest.boundingBox(),
+      ])
+      assert.ok(up.y > area.y && up.y - area.y <= 50)
+      assert.ok(up.y + up.height < down.y)
+      assert.ok(Math.abs(up.x + up.width - down.x - down.width) < 1)
+      assert.ok(Math.abs(area.x + area.width - up.x - up.width - 14) < 1)
+      assert.ok(Math.abs(area.y + area.height - down.y - down.height - 10) < 1)
+      await page.mouse.move(0, 0)
+      for (const button of [start, latest]) {
+        assert.ok(await button.evaluate((el) => Number(getComputedStyle(el).opacity) < 1))
+      }
+    }
     const reply = pane.locator('.message.agent').filter({ hasText: '长回复首句' })
     const stream = (patch, reset = false) =>
       sendLiveFrame(controls, reset, [
@@ -2265,12 +2290,13 @@ test('chat: jump to a long reply, hold the reading position, and restore tail fo
     stream({ text: '长回复首句' }, true)
     await reply.waitFor()
     assert.equal(await start.count(), 0)
-    await pane.evaluate((el) => (el.scrollTop -= 150))
+    await scrollUp()
     await latest.waitFor()
     await latest.click()
     await latest.waitFor({ state: 'detached' })
     stream({ delta: '\n\n继续阅读'.repeat(65) })
     await start.waitFor()
+    await checkJumpPositions()
     await start.click()
     await start.waitFor({ state: 'detached' })
     await latest.waitFor()
@@ -2287,6 +2313,7 @@ test('chat: jump to a long reply, hold the reading position, and restore tail fo
       const el = document.querySelector('.transcript')
       return el.scrollHeight - el.scrollTop - el.clientHeight < 2
     })
+    await checkJumpPositions()
     await start.click()
     await latest.waitFor()
     assert.ok(Math.abs((await top()) - 8) < 2)

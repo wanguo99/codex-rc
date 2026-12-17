@@ -167,6 +167,7 @@ const matchedBlock = computed(() => {
       </button>
       <button
         v-if="reader.showLatest.value"
+        class="jump-latest"
         type="button"
         aria-label="跳到最新消息"
         @click="reader.jumpLatest"
@@ -185,10 +186,12 @@ const matchedBlock = computed(() => {
 <style>
 .transcript-jumps {
   position: absolute;
+  top: clamp(0px, 100% - 96px, 48px);
   right: 14px;
   bottom: 10px;
   display: flex;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-end;
   z-index: 3;
   pointer-events: none;
 }
@@ -198,17 +201,27 @@ const matchedBlock = computed(() => {
   gap: 5px;
   pointer-events: auto;
   border: 1px solid var(--dialog-border);
-  background: var(--floating-bg);
+  background: color-mix(in srgb, var(--floating-bg) 65%, transparent);
+  opacity: 0.68;
   color: var(--text);
   border-radius: 22px;
-  padding: 0 13px;
+  padding: 0 11px;
   min-height: 40px;
   font-size: 13px;
-  font-weight: 600;
-  box-shadow: var(--shadow-popup);
+  font-weight: 500;
 }
-.transcript-jumps button:hover {
-  border-color: var(--chat-link);
+.transcript-jumps .jump-latest {
+  margin-top: auto;
+}
+.transcript-jumps button:is(:active, :focus-visible) {
+  opacity: 1;
+  background: var(--floating-bg);
+}
+@media (hover: hover) {
+  .transcript-jumps button:hover {
+    opacity: 1;
+    background: var(--floating-bg);
+  }
 }
 .transcript-jumps span {
   font-size: 18px;
