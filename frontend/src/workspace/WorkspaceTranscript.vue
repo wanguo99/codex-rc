@@ -161,7 +161,11 @@ const matchedBlock = computed(() => {
         <ChatItem v-for="item in placement.tail" :key="item.id" :item="item" :delivery="item" />
       </div>
     </div>
-    <div v-if="reader.showStart.value || reader.showLatest.value" class="transcript-jumps">
+    <div
+      v-if="reader.showStart.value || reader.showLatest.value"
+      class="transcript-jumps"
+      :class="{ idle: reader.jumpsIdle.value }"
+    >
       <button v-if="reader.showStart.value" type="button" aria-label="跳到回复开头" @click="reader.jumpStart">
         <span aria-hidden="true">↑</span> 回复开头
       </button>
@@ -194,6 +198,17 @@ const matchedBlock = computed(() => {
   align-items: flex-end;
   z-index: 3;
   pointer-events: none;
+}
+.transcript-jumps.idle:not(:focus-within) {
+  opacity: 0;
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .transcript-jumps.idle:not(:focus-within) {
+    transition:
+      opacity 160ms ease-out,
+      visibility 0s 160ms;
+  }
 }
 .transcript-jumps button {
   display: flex;

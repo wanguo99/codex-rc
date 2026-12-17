@@ -69,6 +69,13 @@ export function useTranscriptReader(
   const following = ref(true)
   const showStart = ref(false)
   const showLatest = ref(false)
+  const jumpsIdle = ref(false)
+  let hideTimer: number | undefined
+  function revealJumps() {
+    jumpsIdle.value = false
+    window.clearTimeout(hideTimer)
+    hideTimer = window.setTimeout(() => (jumpsIdle.value = true), 3000)
+  }
   let frame = 0
 
   // Only the message crossing the upper edge can have a visible body and
@@ -88,9 +95,13 @@ export function useTranscriptReader(
     frame = requestAnimationFrame(() => {
       frame = 0
       const view = chat.value
-      showStart.value = !!view && replyStart(view) !== undefined
-      showLatest.value =
-        !!view && !following.value && view.scrollHeight - view.clientHeight - view.scrollTop > 1
+      // Live output also updates geometry. Only a newly available action
+      // or an actual reader scroll should restart the idle delay.
+      const start = !!view && replyStart(view) !== undefined
+      const latest = !!view && !following.value && view.scrollHeight - view.clientHeight - view.scrollTop > 1
+      if ((start && !showStart.value) || (latest && !showLatest.value)) revealJumps()
+      showStart.value = start
+      showLatest.value = latest
     })
   }
   function jumpStart() {
@@ -119,6 +130,7 @@ export function useTranscriptReader(
   let liveGeneration = 0
 
   function reset() {
+    window.clearTimeout(hideTimer)
     cancelAnimationFrame(frame)
     frame = 0
     showStart.value = showLatest.value = false
@@ -263,7 +275,10 @@ export function useTranscriptReader(
       return
     }
     const up = viewport.scrollTop < previousTop
-    if (viewport.scrollTop !== previousTop) following.value = atLatest()
+    if (viewport.scrollTop !== previousTop) {
+      following.value = atLatest()
+      if (showStart.value || showLatest.value) revealJumps()
+    }
     if (!following.value && up && viewport.scrollTop < 40) older()
     rememberGeometry(viewport)
   }
@@ -295,6 +310,7 @@ export function useTranscriptReader(
     following,
     showStart,
     showLatest,
+    jumpsIdle,
     jumpStart,
     jumpLatest,
     load,
