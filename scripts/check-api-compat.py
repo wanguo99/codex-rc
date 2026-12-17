@@ -35,20 +35,21 @@ def require_receipts(before, after):
     and enum members. The new request fields must remain mandatory.
     """
     problems = []
-    # Explicitly allow these two input expansions only on the message endpoint.
+    # Explicitly allow these input expansions only on the message endpoint.
     path = TARGET + "/threads/{thread_id}/messages"
 
     def message_fields(doc):
         body = doc["paths"][path]["post"]["requestBody"]["content"]["application/json"]["schema"]
         return resolve(doc, body)["properties"]
 
-    for name, constraint, old_max, new_max in (
+    for name, constraint, old_limit, new_limit in (
+        ("text", "minLength", 1, 0),
         ("text", "maxLength", 16000, 64000),
         ("images", "maxItems", 2, 10),
     ):
         previous = message_fields(before)[name]
-        if previous.get(constraint) == old_max and message_fields(after)[name].get(constraint) == new_max:
-            previous[constraint] = new_max
+        if previous.get(constraint) == old_limit and message_fields(after)[name].get(constraint) == new_limit:
+            previous[constraint] = new_limit
     for path, (field, expected) in WRITE_REQUIREMENTS.items():
 
         def request(doc):

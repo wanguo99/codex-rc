@@ -2530,8 +2530,9 @@
             "type": "string"
           },
           "text": {
+            "description": "May be empty after trimming only when at least one image is attached.",
             "maxLength": 64000,
-            "minLength": 1,
+            "minLength": 0,
             "title": "Text",
             "type": "string"
           }

@@ -18,6 +18,7 @@ const props = defineProps<{
   templateLibrary?: PromptLibrary
   libraryOnly?: boolean
   canPasteImages?: boolean
+  messageState?: ReturnType<typeof composerText>
 }>()
 const templateUnavailable = computed(
   () => !!props.templateLibrary && (!props.templateLibrary.ready.value || props.templateLibrary.busy.value),
@@ -25,7 +26,7 @@ const templateUnavailable = computed(
 const emit = defineEmits<{ keydown: [KeyboardEvent]; sendTemplate: [text: string]; pasteImages: [Blob[]] }>()
 const area = ref<HTMLTextAreaElement | null>(null)
 const composing = ref(false)
-const message = computed(() => composerText(draft.value))
+const message = computed(() => props.messageState ?? composerText(draft.value))
 const showTemplates = ref(false)
 const addingTemplate = ref(false),
   templateDraft = ref(''),

@@ -2395,7 +2395,10 @@ export interface components {
        * Format: uuid
        */
       operationId: string
-      /** Text */
+      /**
+       * Text
+       * @description May be empty after trimming only when at least one image is attached.
+       */
       text: string
     }
     /** MessageLimits */

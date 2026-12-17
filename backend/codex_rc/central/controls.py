@@ -8,7 +8,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import HTTPException, Query, Request
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 from typing import Annotated
 
 from ..message_limits import MAXIMUM
@@ -55,7 +55,9 @@ class TextAttachmentBody(StrictBody):
 
 class MessageBody(OperationBody):
     text: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAXIMUM.message_chars)
+        str,
+        StringConstraints(strip_whitespace=True, min_length=0, max_length=MAXIMUM.message_chars),
+        Field(description="May be empty after trimming only when at least one image is attached."),
     ]
     expectedTurnId: str | None = Field(max_length=128)
     images: list[Annotated[str, StringConstraints(max_length=1_350_000)]] = Field(
@@ -65,6 +67,12 @@ class MessageBody(OperationBody):
     files: list[TextAttachmentBody] = Field(
         default_factory=list, max_length=MAXIMUM.file_count, exclude_if=lambda files: not files
     )
+
+    @model_validator(mode="after")
+    def require_message(self):
+        if not self.text and not self.images:
+            raise ValueError("请输入文字或添加图片。")
+        return self
 
     @field_validator("files")
     @classmethod

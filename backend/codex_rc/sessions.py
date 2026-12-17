@@ -1000,7 +1000,9 @@ class SessionManager:
                     before_send()
 
             guard = {"before_send": claim} if isinstance(rpc, AppServer) or before_send else {}
-            inputs = [{"type": "text", "text": text}, *(files or []), *(images or [])]
+            inputs = [{"type": "text", "text": text}] if text else []
+            inputs.extend(files or [])
+            inputs.extend(images or [])
             if native.status == "idle" and expected is None:
                 result = await rpc.call(
                     "turn/start",

@@ -12,6 +12,40 @@ from central_catalog_fixture import CatalogFixture
 
 
 class CatalogControlTests(CatalogFixture):
+    async def test_image_only_start_and_steer_omit_empty_text(self):
+        from base64 import b64encode
+        from io import BytesIO
+        from PIL import Image
+
+        target = self.ids[0]
+        base = f"/api/v2/targets/{target}/threads/{T}"
+        epoch = self.runtime.active[target].manager.epoch
+
+        def operation():
+            return dict(connectionEpoch=epoch, operationId=str(uuid4()))
+
+        await self.a.post(base + "/resume", json=operation())
+        for extra in ({}, {"files": [{"name": "x", "content": "a"}]}):
+            response = await self.a.post(
+                base + "/messages", json=dict(**operation(), text="  ", expectedTurnId=None, **extra)
+            )
+            self.assertEqual(response.status_code, 422)
+        stream = BytesIO()
+        Image.new("RGB", (2, 2), "white").save(stream, format="PNG")
+        image = "data:image/png;base64," + b64encode(stream.getvalue()).decode()
+        for expected, text in ((None, ""), ("fixture-turn", "  ")):
+            response = await self.a.post(
+                base + "/messages",
+                json=dict(**operation(), text=text, expectedTurnId=expected, images=[image]),
+            )
+            self.assertEqual(response.json()["state"], "confirmed", response.text)
+        calls = [
+            (method, [part["type"] for part in params["input"]])
+            for method, params in self.wires["alpha"].calls
+            if method in ("turn/start", "turn/steer")
+        ]
+        self.assertEqual(calls, [("turn/start", ["image"]), ("turn/steer", ["image"])])
+
     async def test_message_limits_match_deployment_and_accept_larger_payloads(self):
         limits = (await self.a.get("/api/v2/deployment")).json()["messageLimits"]
         self.assertEqual(

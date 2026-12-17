@@ -780,7 +780,7 @@ async function reviewHistoryOperation(item: OperationHistoryItem, signal: AbortS
   return result
 }
 const composerInput = ref<InstanceType<typeof ComposerInput> | null>(null)
-const messageInput = computed(() => composerText(draft.value))
+const messageInput = computed(() => composerText(draft.value, images.value.length ? 'image' : 'message'))
 const inputReady = computed(
   () => canSend.value && !attachmentReading.value && !composerInput.value?.composing,
 )
@@ -796,7 +796,9 @@ function send(template?: string) {
   if (original) fileError.value = ''
   const preview = previewMessage(
     scope,
-    [text, ...documents.map(formatFileAttachment)].join('\n') + '\n[image]'.repeat(attachments.length),
+    [text, ...documents.map(formatFileAttachment), ...attachments.map(() => '[image]')]
+      .filter(Boolean)
+      .join('\n'),
     { expectedTurnId, textOnly: !attachments.length && !documents.length, original },
   )
   void commands.submit(
@@ -813,7 +815,7 @@ function send(template?: string) {
 }
 function composerKey(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return
-  if (event.key === 'Enter' && !event.shiftKey && inputReady.value && draft.value) {
+  if (event.key === 'Enter' && !event.shiftKey && inputReady.value && (draft.value || images.value.length)) {
     event.preventDefault()
     send()
   }
@@ -2550,6 +2552,7 @@ onBeforeUnmount(() => {
                 : 'Enter 发送 · Shift+Enter 换行'
             "
             :can-send-template="inputReady"
+            :message-state="messageInput"
             :can-paste-images="inputReady"
             @paste-images="pasteImages"
             :input-history="inputHistory"

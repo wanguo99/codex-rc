@@ -358,3 +358,30 @@ test('configured limits reach the composer and Escape dismisses the overflow pro
     assert.equal(commandWrites.length, 0)
   })
 })
+
+for (const mode of ['button', 'Enter']) {
+  test('image-only message via ' + mode + ' requires an image and sends no placeholder', async () => {
+    await chat(async ({ page, editor, send, commandWrites }) => {
+      assert.equal(await send.isDisabled(), true)
+      await attachImage(editor)
+      await page.locator('.attachment-thumb').waitFor()
+      await page.locator('button.send:enabled').waitFor()
+      await page.locator('.attachment-preview').getByRole('button', { name: '移除', exact: true }).click()
+      assert.equal(await send.isDisabled(), true)
+      if (mode === 'button') await editor.fill('  ')
+      const image = await attachImage(editor)
+      await page.locator('button.send:enabled').waitFor()
+      assert.equal(await editor.getAttribute('aria-invalid'), 'false')
+      const sent = page.waitForRequest('**/targets/east/threads/shared/messages')
+      if (mode === 'Enter') await editor.press('Enter')
+      else await send.click()
+      const body = (await sent).postDataJSON()
+      assert.equal(body.text, '')
+      assert.deepEqual(body.images, [image])
+      await page.locator('button.send[aria-busy=false]').waitFor()
+      assert.equal(commandWrites.length, 1)
+      assert.equal(await page.locator('.attachment-thumb').count(), 0)
+      assert.equal(await send.isDisabled(), true)
+    })
+  })
+}
