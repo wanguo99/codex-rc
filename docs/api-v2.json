@@ -2295,6 +2295,28 @@
       },
       "ItemContentResponse": {
         "properties": {
+          "images": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Images"
+          },
           "nextOffset": {
             "anyOf": [
               {
@@ -2366,6 +2388,21 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "imageLines": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imagelines"
           },
           "startedAtMs": {
             "anyOf": [
@@ -19297,6 +19334,18 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Read bounded image previews instead of text at offset zero.",
+            "in": "query",
+            "name": "images",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Read bounded image previews instead of text at offset zero.",
+              "title": "Images",
+              "type": "boolean"
             }
           },
           {

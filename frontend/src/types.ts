@@ -43,7 +43,7 @@ export function normalizeItemContent(
     (wire.nextOffset != null && (!Number.isInteger(wire.nextOffset) || wire.nextOffset < 0))
   )
     throw new Error('执行记录内容格式不兼容。')
-  return { text: wire.text, nextOffset: wire.nextOffset ?? null }
+  return { images: wire.images, text: wire.text, nextOffset: wire.nextOffset ?? null }
 }
 export function normalizePendingRequests(value: unknown): import('./domain/session').Pending[] {
   const object = (item: unknown): item is Record<string, unknown> =>

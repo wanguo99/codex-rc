@@ -64,6 +64,7 @@ class ItemView(BaseModel):
     id: str
     type: str
     clientId: str | None = None
+    imageLines: list[int] | None = Field(default=None, max_length=10)
     startedAtMs: int | None = None
     completedAtMs: int | None = None
     activityActions: list[CommandActivity] | None = Field(default=None, max_length=6)
@@ -272,6 +273,7 @@ class GoalResponse(BaseModel):
 
 
 class ItemContentResponse(BaseModel):
+    images: list[str | None] | None = Field(default=None, max_length=10)
     text: str
     nextOffset: int | None
     totalLength: int

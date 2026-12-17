@@ -1,3 +1,4 @@
+import type { ContentField } from '../domain/session'
 import type { EnvironmentSummary, CatalogQuery, CatalogPage } from '../domain/environment'
 import type { IdentityContext, SessionRef, EnvironmentScope, EnvironmentVersions } from '../domain/scope'
 import type { LiveTranscript } from '../liveTranscript'
@@ -151,7 +152,7 @@ export interface WorkspaceReadPort {
     ref: SessionRef,
     turnId: string,
     itemId: string,
-    query: { archived: boolean; field: 'text' | 'output'; offset: number },
+    query: { archived: boolean; field: ContentField; offset: number },
     signal: AbortSignal,
   ): Promise<ItemContentPage>
   readInteractions(ref: SessionRef, signal: AbortSignal): Promise<InteractionSnapshot>

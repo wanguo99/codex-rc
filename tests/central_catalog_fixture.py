@@ -26,6 +26,7 @@ class FakeWire:
         self.calls = []
         self.responses = []
         self.pause = None
+        self.history_item = {"id": "text", "type": "agentMessage", "text": name}
         self.fail_catalog = False
         self.active_turn = None
         self.fail_write = False
@@ -208,18 +209,14 @@ class FakeWire:
                     {
                         "turnId": "turn",
                         "startedAtMs": 1000,
-                        "item": {"id": "text", "type": "agentMessage", "text": self.name},
+                        "item": self.history_item,
                     }
                 ]
             }
             if params.get("limit") == 20 and not params.get("cursor"):
                 data["nextCursor"] = "search-fixture-cursor"
         elif method == "thread/items/read":
-            data = {
-                "data": [
-                    {"turnId": "turn", "item": {"id": "text", "type": "agentMessage", "text": self.name}}
-                ]
-            }
+            data = {"data": [{"turnId": "turn", "item": self.history_item}]}
         elif method == "model/list":
             data = {
                 "data": [

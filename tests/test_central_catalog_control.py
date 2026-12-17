@@ -12,6 +12,40 @@ from central_catalog_fixture import CatalogFixture
 
 
 class CatalogControlTests(CatalogFixture):
+    async def test_history_image_is_lazy_authorized_and_bounded(self):
+        from base64 import b64encode, b64decode
+        from io import BytesIO
+        from PIL import Image
+
+        base = f"/api/v2/targets/{self.ids[0]}/threads/{T}"
+        wire = self.wires["alpha"]
+        stream = BytesIO()
+        Image.new("RGB", (1600, 800), "white").save(stream, format="PNG")
+        wire.history_item = {
+            "id": "photo",
+            "type": "userMessage",
+            "content": [
+                {"type": "text", "text": "literal\n[image]"},
+                {"type": "image", "url": "data:image/png;base64," + b64encode(stream.getvalue()).decode()},
+                {"type": "image", "url": "https://invalid.example/private"},
+                {"type": "image", "url": "data:image/png;base64,AAAA"},
+                {"type": "localImage", "path": "private"},
+            ],
+        }
+        page = await self.a.get(base + "/transcript")
+        self.assertEqual(page.json()["turns"][0]["items"][0]["imageLines"], [2, 3, 4])
+        self.assertNotIn("base64", page.text)
+        self.assertNotIn("private", page.text)
+        url = base + "/items/photo?turnId=turn&images=true"
+        self.assertEqual((await self.b.get(url)).status_code, 404)
+        self.assertEqual((await self.a.get(url.replace("turnId=turn", "turnId=incorrect"))).status_code, 404)
+        images = (await self.a.get(url)).json()["images"]
+        self.assertEqual(images[1:], [None, None])
+        self.assertTrue(images[0].startswith("data:image/jpeg;base64,"))
+        with Image.open(BytesIO(b64decode(images[0].split(",")[1]))) as preview:
+            self.assertEqual(preview.size, (1024, 512))
+        self.assertFalse(any(m == "thread/resume" for m, _ in wire.calls))
+
     async def test_image_only_start_and_steer_omit_empty_text(self):
         from base64 import b64encode
         from io import BytesIO

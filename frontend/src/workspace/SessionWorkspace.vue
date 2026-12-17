@@ -40,7 +40,7 @@ import { createFrameScheduler, observeViewport, viewportBounds } from '../viewpo
 import { clearOpenSession, readOpenSession, saveOpenSession } from './openSessionHistory'
 import ComposerInput from '../ComposerInput.vue'
 import { formatFileAttachment } from '../domain/fileAttachments'
-import AttachmentPreview from '../AttachmentPreview.vue'
+import AttachmentPreview from '../attachmentViewer'
 import InteractionCenter from './InteractionCenter.vue'
 import InteractionDock from '../InteractionDock.vue'
 import CentralStatusBar from '../CentralStatusBar.vue'
@@ -2508,6 +2508,7 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="selected && !archived && current?.loaded !== false" class="composer">
           <AttachmentPreview
+            v-if="images.length || files.length"
             :images="images"
             :files="files"
             :disabled="attachmentReading || commandBusy || commandBlocked"

@@ -11,6 +11,7 @@ from typing import Any
 from time import time
 from uuid import uuid4
 
+from .message_limits import MAXIMUM
 from .async_questions import AsyncQuestion, parse_replies
 
 MAX_TURNS = 24
@@ -176,6 +177,21 @@ def display_item(item: dict, envelope: dict | None = None) -> dict | None:
     base = {"id": ident, "type": typ, "status": item.get("status"), "text": text[:text_limit]} | item_timing(
         item, envelope or {}
     )
+    if typ == "userMessage":
+        # Preserve literal "[image]" text and stable echo matching. Only native
+        # image parts get a zero-based line marker, never their URL or bytes.
+        lines = []
+        line = 0
+        for part in item.get("content", []):
+            if part.get("type") == "image":
+                lines.append(line)
+                if len(lines) == MAXIMUM.image_count:
+                    break
+            if part.get("type") == "text":
+                line += str(part.get("text") or "").count("\n")
+            line += 1
+        if lines:
+            base["imageLines"] = lines
     if typ == "userMessage" and isinstance(item.get("clientId"), str):
         base["clientId"] = item["clientId"]
     if typ == "agentMessage":

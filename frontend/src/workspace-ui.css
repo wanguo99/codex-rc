@@ -89,8 +89,7 @@
   background: var(--surface);
 }
 
-.chat-header,
-.central-header {
+.chat-header {
   background: var(--chrome);
   border-color: var(--border);
 }
@@ -124,7 +123,7 @@
 }
 .workspace:not(.mobile-layout)
   .chat
-  :is(.chat-header, .message-search, .composer, .cold-composer, .status-strip, .reader-lifecycle) {
+  :is(.chat-header, .message-search, .composer, .status-strip, .reader-lifecycle) {
   padding-inline: var(--chat-inline-gutter);
 }
 .transcript {
@@ -160,9 +159,7 @@
   border-radius: 6px;
 }
 
-.turn-activity .outline,
-.history-more,
-.jump-bottom {
+.turn-activity .outline {
   background: var(--panel);
   color: var(--chat-link);
   border-color: var(--border);
@@ -188,8 +185,7 @@
   border-color: var(--focus);
 }
 
-.composer .composer-input textarea,
-.central-control .composer-input textarea {
+.composer .composer-input textarea {
   color: var(--text);
   background: transparent;
 }
@@ -342,9 +338,7 @@ select:focus-visible,
   overflow-wrap: anywhere;
   font-size: 12px;
 }
-.group-toolbar .batch-mode-active,
-.central-aux-tools .batch-mode-active,
-[data-theme='dark'] .central-aux-tools .batch-mode-active {
+.group-toolbar .batch-mode-active {
   background: var(--accent-bg);
   color: var(--chat-link);
   font-weight: 650;
@@ -370,14 +364,11 @@ select:focus-visible,
 .batch-row-check input:disabled {
   cursor: not-allowed;
 }
-.thread-entry.batch-selecting .thread-row,
-.central-catalog-entry.batch-selecting .catalog-row {
+.thread-entry.batch-selecting .thread-row {
   padding-inline-start: 3px;
 }
 .thread-entry.batch-selected,
-[data-theme='dark'] .thread-entry.batch-selected,
-.central-catalog-entry.batch-selected,
-.saved-heading.batch-selected {
+[data-theme='dark'] .thread-entry.batch-selected {
   background: var(--accent-bg);
   border-color: var(--chat-user-border);
 }
@@ -469,7 +460,6 @@ select:focus-visible,
 .login-card {
   box-shadow: var(--shadow-dialog);
 }
-.row-menu,
 .account-popup {
   background: var(--floating-bg);
   border-color: var(--dialog-border);
@@ -482,8 +472,7 @@ select:focus-visible,
 }
 
 /* The reference distinguishes page, menu, field and modal surfaces. */
-[data-theme='dark'] .chat-header,
-[data-theme='dark'] .central-header {
+[data-theme='dark'] .chat-header {
   background: var(--chrome);
   border-color: var(--dialog-border);
 }
@@ -517,7 +506,7 @@ select:focus-visible,
   padding-inline: max(var(--session-control-gutter), env(safe-area-inset-left))
     max(var(--session-control-gutter), env(safe-area-inset-right));
 }
-.workspace.mobile-layout .chat :is(.status-strip, .composer:last-child, .cold-composer:last-child) {
+.workspace.mobile-layout .chat :is(.status-strip, .composer:last-child) {
   position: sticky;
   bottom: 0;
   background-color: var(--browser-chrome);

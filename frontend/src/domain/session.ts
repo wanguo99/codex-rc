@@ -41,6 +41,7 @@ export interface ThreadSummary {
 export interface Item {
   id: string
   type: string
+  imageLines?: number[] | null
   clientId?: string | null
   status?: string
   text?: string
@@ -126,7 +127,9 @@ export interface ActivityPage {
   items: Item[]
   nextCursor: string | null
 }
+export type ContentField = 'text' | 'output' | 'images'
 export interface ItemContentPage {
+  images?: (string | null)[] | null
   text: string
   nextOffset: number | null
 }

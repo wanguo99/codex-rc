@@ -6,7 +6,10 @@ module owns pagination, timing projection and bounded item content reads.
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
+
+from .attachments import history_images
 
 from .rpc import RpcError
 from .domain import (
@@ -326,6 +329,12 @@ class SessionHistory:
         for entry in result.get("data", []):
             item = entry.get("item") or {}
             if entry.get("turnId") == turn_id and item.get("id") == item_id:
+                if field == "images":
+                    if offset or item.get("type") != "userMessage":
+                        raise KeyError(item_id)
+                    images = await asyncio.to_thread(history_images, item)
+                    self.manager.validate_read(scope)
+                    return {"images": images, "text": "", "nextOffset": None, "totalLength": 0}
                 text = item_field(item, field)
                 if text is None:
                     raise KeyError(item_id)

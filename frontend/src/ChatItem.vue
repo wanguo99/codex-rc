@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, onBeforeUnmount } from 'vue'
+import type { ContentField } from './domain/session'
+import { computed, ref, onBeforeUnmount, watch } from 'vue'
 import type { Item, ItemContentPage } from './types'
 import type { OutgoingMessage } from './workspace/outgoingMessages'
+import AttachmentPreview from './attachmentViewer'
 import MessageContent from './MessageContent.vue'
 import MessageTimestamp from './MessageTimestamp.vue'
 import { copyText } from './clipboard'
 const props = defineProps<{
   item: Item
-  delivery?: Pick<OutgoingMessage, 'state' | 'reviewed'>
+  delivery?: Pick<OutgoingMessage, 'state' | 'reviewed' | 'images'>
   time?: string
   archived?: boolean
   threadId?: string
@@ -17,7 +19,7 @@ const props = defineProps<{
   messageAnchor?: string
   inlineActivity?: boolean
   outputError?: string
-  loadContent?: (field: 'text' | 'output', offset: number, signal: AbortSignal) => Promise<ItemContentPage>
+  loadContent?: (field: ContentField, offset: number, signal: AbortSignal) => Promise<ItemContentPage>
 }>()
 type CopyField = 'text' | 'output'
 const copyFeedback = ref<{ field: CopyField; copied: boolean } | null>(null)
@@ -50,6 +52,48 @@ const extra = ref<{ text: string; nextOffset: number | null }>(),
   contentError = ref(''),
   loading = ref(false)
 const shownText = computed(() => extra.value?.text ?? props.item.text ?? '')
+const imageBox = ref<HTMLElement>()
+const previews = ref<string[]>([])
+const failed = ref(false)
+const local = computed(() => props.delivery?.images)
+const userText = computed(() => {
+  const text = shownText.value
+  const lines = props.item.imageLines
+  if (lines?.length)
+    return text
+      .split('\n')
+      .filter((s, i) => s !== '[image]' || !lines.includes(i))
+      .join('\n')
+  return local.value?.length ? text.split('\n').slice(0, -local.value.length).join('\n') : text
+})
+let imageRead: AbortController | undefined
+async function readImages() {
+  if (!props.loadContent) return
+  failed.value = false
+  imageRead = new AbortController()
+  try {
+    const result = await props.loadContent('images', 0, imageRead.signal)
+    if (imageRead.signal.aborted) return
+    previews.value = (result.images ?? []).filter(
+      (img): img is string => !!img?.startsWith('data:image/jpeg;base64,'),
+    )
+    failed.value = previews.value.length !== props.item.imageLines?.length
+  } catch {
+    failed.value = true
+  }
+}
+if (props.item.type === 'userMessage')
+  watch(imageBox, (box, _, cleanup) => {
+    if (!box) return
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        observer.disconnect()
+        void readImages()
+      }
+    })
+    observer.observe(box)
+    cleanup(() => observer.disconnect())
+  })
 const shownOutput = computed(() => props.item.output ?? '')
 const diffLines = computed(() => shownOutput.value.split('\n'))
 const diffStats = computed(() => {
@@ -70,6 +114,7 @@ const diffStats = computed(() => {
 })
 let contentRequest: AbortController | undefined
 onBeforeUnmount(() => {
+  imageRead?.abort()
   contentRequest?.abort()
   clearTimeout(copyTimer)
 })
@@ -150,7 +195,22 @@ function copyLabel(field: CopyField, label: string) {
           delivery?.state === 'rejected' ? '!' : delivery?.state === 'unknown' ? '?' : ''
         }}</span>
       </span>
-      <div class="bubble">{{ shownText }}</div>
+      <div class="bubble">
+        {{ userText }}<AttachmentPreview v-if="local?.length" :images="local" :files="[]" disabled history />
+        <div v-else-if="item.imageLines?.length" ref="imageBox">
+          <AttachmentPreview v-if="previews.length" :images="previews" :files="[]" disabled history /><button
+            v-if="failed"
+            class="outline"
+            @click="readImages"
+          >
+            图片暂不可用 · 重试</button
+          ><span
+            v-else-if="!previews.length"
+            style="display: grid; place-items: center; width: 140px; height: 110px"
+            >加载图片…</span
+          >
+        </div>
+      </div>
     </div>
   </div>
   <div

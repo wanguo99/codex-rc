@@ -2,7 +2,12 @@
 import { backdropDismiss } from './backdropDismiss'
 import { nextTick, ref, watch } from 'vue'
 import type { FileAttachment } from './domain/fileAttachments'
-const props = defineProps<{ images: string[]; files: FileAttachment[]; disabled: boolean }>()
+const props = defineProps<{
+  images: string[]
+  files: FileAttachment[]
+  disabled: boolean
+  history?: boolean
+}>()
 const emit = defineEmits<{ remove: [number]; replace: [number]; removeFile: [number] }>()
 const opened = ref<number | null>(null),
   scale = ref(1),
@@ -40,13 +45,13 @@ const backdropEvents = backdropDismiss(close)
       <button
         type="button"
         class="attachment-thumb"
-        :aria-label="'预览图片 ' + (i + 1)"
+        :aria-label="(history ? '查看会话图片 ' : '预览图片 ') + (i + 1)"
         @click="open(i, $event)"
       >
-        <img :src="img" alt="待发送图片" />
+        <img :src="img" :alt="history ? '会话图片' : '待发送图片'" />
       </button>
-      <small class="muted">{{ imageType(img) }} · {{ size(img) }} KB</small>
-      <div class="attachment-controls">
+      <small v-if="!history" class="muted">{{ imageType(img) }} · {{ size(img) }} KB</small>
+      <div v-if="!history" class="attachment-controls">
         <button class="outline" :disabled="disabled" @click="emit('replace', i)">替换</button
         ><button class="outline" :disabled="disabled" @click="emit('remove', i)">移除</button>
       </div>
@@ -72,13 +77,13 @@ const backdropEvents = backdropDismiss(close)
         class="dialog attachment-reader"
         role="dialog"
         aria-modal="true"
-        aria-label="待发送图片预览"
+        :aria-label="history ? '会话图片预览' : '待发送图片预览'"
         @keydown.esc.stop.prevent="close"
       >
         <header class="dialog-header">
           <div>
             <h2>图片预览</h2>
-            <p class="muted small">仅当前草稿 · 未上传</p>
+            <p v-if="!history" class="muted small">仅当前草稿 · 未上传</p>
           </div>
           <button ref="closer" class="dialog-close icon-btn" aria-label="关闭图片预览" @click="close">
             ×
@@ -93,7 +98,11 @@ const backdropEvents = backdropDismiss(close)
             ><span>{{ Math.round(scale * 100) }}%</span>
           </div>
           <div class="attachment-reader-scroll" tabindex="0" role="region" aria-label="图片查看区">
-            <img :src="images[opened]" alt="待发送图片大图" :style="{ width: scale * 100 + '%' }" />
+            <img
+              :src="images[opened]"
+              :alt="history ? '会话图片大图' : '待发送图片大图'"
+              :style="{ width: scale * 100 + '%' }"
+            />
           </div>
         </div>
       </section>
@@ -101,6 +110,16 @@ const backdropEvents = backdropDismiss(close)
   </Teleport>
 </template>
 <style scoped>
+.bubble .attachment-preview {
+  flex-wrap: wrap;
+  max-height: none;
+  padding: 0;
+  white-space: normal;
+}
+.bubble .attachment-preview img {
+  width: 140px;
+  height: 110px;
+}
 .attachment-thumb {
   padding: 0;
   border: 0;

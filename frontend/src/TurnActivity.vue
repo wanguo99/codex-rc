@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ContentField } from './domain/session'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import ChatItem from './ChatItem.vue'
 import type { Item, ActivityPage, ItemContentPage } from './types'
@@ -10,7 +11,7 @@ const props = defineProps<{
   loadPage: (cursor: string | null, signal: AbortSignal) => Promise<ActivityPage>
   loadContent?: (
     itemId: string,
-    field: 'text' | 'output',
+    field: ContentField,
     offset: number,
     signal: AbortSignal,
   ) => Promise<ItemContentPage>

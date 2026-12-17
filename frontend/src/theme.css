@@ -185,10 +185,7 @@
 [data-theme='dark'] .dialog,
 [data-theme='dark'] .request-card,
 [data-theme='dark'] .composer,
-[data-theme='dark'] .message-body,
-[data-theme='dark'] .session-statusbar,
-[data-theme='dark'] .search,
-[data-theme='dark'] .interaction-panel {
+[data-theme='dark'] .search {
   background: var(--panel);
   color: var(--text);
   border-color: var(--border);
@@ -300,18 +297,6 @@
   border-radius: 6px;
 }
 
-.usage-day {
-  display: grid;
-  grid-template-columns: 90px minmax(50px, 1fr) 78px;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-}
-.usage-day progress {
-  width: 100%;
-  accent-color: var(--action-bg);
-}
-
 /* Keep every transcript child on the same theme palette; never leave light text on a white bubble. */
 .message.agent .bubble {
   background: var(--chat-agent-bg);
@@ -327,7 +312,6 @@
 .message-meta,
 .message-meta span:not(.mini-mark),
 .copy-message,
-.turn-time,
 .working {
   color: var(--chat-muted);
 }
@@ -420,14 +404,11 @@
   border-color: var(--border);
 }
 [data-theme='dark'] .request-caption,
-[data-theme='dark'] .interaction-label,
-[data-theme='dark'] .interaction-label span:last-child,
 [data-theme='dark'] .tool-item .tool-state.tool-failed {
   color: var(--danger);
 }
 
 /* Small navigation/status labels need the same contrast discipline as messages. */
-.eyebrow,
 .list-meta > span,
 .group-toggle,
 .thread-meta,
@@ -641,16 +622,6 @@
 }
 .table-wrap:not(.wide-table) .table-open {
   display: none;
-}
-.menu-reading {
-  display: grid;
-  gap: 5px;
-  margin: 8px 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-.menu-reading select {
-  min-width: 0;
 }
 
 .rc-math-source {
@@ -976,13 +947,6 @@
 .group-toolbar .scan-button span {
   font-size: 23px;
 }
-.list-scope-notice {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0 var(--session-control-gutter) 6px;
-  overflow-wrap: anywhere;
-}
 @media (max-width: 760px) {
   .list-header {
     padding-bottom: 8px;
@@ -1174,8 +1138,7 @@
 :where(.workspace.mobile-layout) .chat .composer {
   padding: 5px max(6px, env(safe-area-inset-right)) 4px max(6px, env(safe-area-inset-left));
 }
-:where(.workspace.mobile-layout) .chat .composer:last-child,
-:where(.workspace.mobile-layout) .chat .cold-composer:last-child {
+:where(.workspace.mobile-layout) .chat .composer:last-child {
   padding-bottom: max(4px, env(safe-area-inset-bottom));
 }
 :where(.workspace.mobile-layout) .interaction-content .request-card,
@@ -1205,54 +1168,6 @@ html.rc-mobile-viewport body {
 }
 .rc-mobile-viewport .composer .composer-input textarea {
   max-height: min(160px, max(34px, calc(var(--app-height, 100dvh) * 0.3)));
-}
-
-/* Shared inline selection operation bar, independent of the chat editor. */
-.batch-action-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.batch-action-row select {
-  flex: 1;
-  min-width: 0;
-  width: auto;
-  height: 32px;
-  min-height: 32px;
-  margin: 0;
-  padding: 4px 9px;
-  line-height: 1.2;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--surface-soft);
-  color: var(--text);
-  font-size: 14px;
-}
-.batch-action-row button {
-  flex: none;
-  min-width: 64px;
-  height: 32px;
-  min-height: 32px;
-  margin: 0;
-  padding: 5px 13px;
-  border-radius: 7px;
-  font-size: 13px;
-}
-.batch-action-row .batch-delete-button {
-  background: var(--danger-solid);
-  color: var(--on-danger);
-  font-weight: 600;
-}
-@media (max-width: 760px) {
-  .batch-action-row select {
-    font-size: 16px;
-  }
-  .batch-action-row select,
-  .batch-action-row button {
-    height: 34px;
-    min-height: 34px;
-  }
 }
 
 /* Non-modal notification banner / expanded overlay: never participates in

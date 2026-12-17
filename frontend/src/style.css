@@ -65,12 +65,6 @@ svg {
 pre {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
-.eyebrow {
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.18em;
-  color: var(--muted);
-}
 .primary {
   background: var(--action-bg);
   color: var(--on-action);
@@ -84,8 +78,7 @@ pre {
   background: var(--action-hover);
 }
 .status-light,
-.red-dot,
-.rail-dot {
+.red-dot {
   display: inline-block;
   width: 8px;
   height: 8px;
@@ -93,8 +86,7 @@ pre {
   background: var(--status-idle);
   flex: none;
 }
-.status-light.online,
-.rail-dot.connected {
+.status-light.online {
   background: var(--status-online);
 }
 .red-dot {
@@ -245,10 +237,6 @@ pre {
 .rail-spacer {
   flex: 1;
 }
-.rail-dot {
-  box-shadow: 0 0 0 4px #ffffff10;
-  margin-bottom: 4px;
-}
 .sessions {
   display: flex;
   flex-direction: column;
@@ -329,9 +317,6 @@ pre {
   font-size: 11px;
   color: var(--muted);
   font-weight: 650;
-}
-.attention-text {
-  color: var(--danger);
 }
 .thread-list {
   overflow: auto;
@@ -444,12 +429,6 @@ pre {
   color: var(--muted);
   white-space: nowrap;
 }
-.list-empty {
-  font-size: 13px;
-  color: var(--muted);
-  text-align: center;
-  margin: 35px 10px;
-}
 
 .chat {
   min-width: 0;
@@ -527,8 +506,7 @@ pre {
 .back {
   display: none;
 }
-.notice,
-.error-strip {
+.notice {
   padding: 11px 24px;
   font-size: 12px;
   background: var(--warning-bg);
@@ -1056,8 +1034,7 @@ pre {
   .login-card {
     padding: 27px;
   }
-  .notice,
-  .error-strip {
+  .notice {
     padding: 9px 15px;
   }
   .thread-row {
@@ -1378,12 +1355,6 @@ pre {
   gap: 6px;
   margin-bottom: 8px;
 }
-.turn-time {
-  text-align: center;
-  color: var(--muted);
-  font-size: 10px;
-  margin: 9px 0 18px;
-}
 .message.agent .bubble {
   width: fit-content;
   max-width: min(100%, 820px);
@@ -1588,8 +1559,7 @@ pre {
 .composer {
   box-shadow: 0 -3px 10px #243a5905;
 }
-.request-files b,
-.request-diff summary {
+.request-files b {
   font-size: 12px;
   color: var(--muted);
 }
@@ -1672,9 +1642,6 @@ pre {
   border-top: 1px solid var(--border);
   background: var(--panel);
 }
-.group-dialog {
-  max-width: 430px;
-}
 
 .toast {
   position: fixed;
@@ -1699,9 +1666,6 @@ pre {
   }
   .list-header h2 {
     font-size: 24px;
-  }
-  .eyebrow {
-    font-size: 9px;
   }
   .search {
     margin-left: 12px;

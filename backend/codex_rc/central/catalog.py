@@ -507,7 +507,9 @@ def install_catalog_routes(app, connections, require, key):
             return {**result, "nextCursor": scoped.pack(result["nextCursor"])}
 
     @app.get(
-        "/api/v2/targets/{target_id}/threads/{thread_id}/items/{item_id}", response_model=ItemContentResponse
+        "/api/v2/targets/{target_id}/threads/{thread_id}/items/{item_id}",
+        response_model=ItemContentResponse,
+        response_model_exclude_unset=True,
     )
     async def item(
         target_id: str,
@@ -518,12 +520,15 @@ def install_catalog_routes(app, connections, require, key):
         archived: bool = False,
         field: str = Query(default="text", pattern="^(text|output)$"),
         offset: int = Query(0, ge=0, le=10000000),
+        images: bool = Query(
+            False, description="Read bounded image previews instead of text at offset zero."
+        ),
     ):
         async with read(require(request), target_id) as entry:
             return await read_while_connected(
                 request,
                 entry.manager.history.item_content(
-                    thread_id, turnId, item_id, field, offset, archived=archived
+                    thread_id, turnId, item_id, "images" if images else field, offset, archived=archived
                 ),
             )
 

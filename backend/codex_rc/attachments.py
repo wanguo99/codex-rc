@@ -8,12 +8,14 @@ import re
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from .message_limits import MAXIMUM
+
 MAX_IMAGE = 1_000_000
 MAX_PIXELS = 4_000_000
 DATA_URL = re.compile(r"^data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$")
 
 
-def image_inputs(values: list[str]) -> list[dict]:
+def image_inputs(values: list[str], *, preview: bool = False) -> list[dict]:
     images = []
     for value in values:
         match = DATA_URL.fullmatch(value)
@@ -31,11 +33,13 @@ def image_inputs(values: list[str]) -> list[dict]:
                 ):
                     raise ValueError("图片尺寸、类型或帧数不支持。")
                 image = ImageOps.exif_transpose(image).convert("RGB")
+                if preview:
+                    image.thumbnail((1024, 1024))
                 out = io.BytesIO()
-                image.save(out, format="JPEG", quality=90, optimize=True)
+                image.save(out, format="JPEG", quality=82 if preview else 90, optimize=True)
                 encoded = out.getvalue()
                 for quality in (78, 65, 50):
-                    if len(encoded) <= MAX_IMAGE:
+                    if len(encoded) <= (200_000 if preview else MAX_IMAGE):
                         break
                     out.seek(0)
                     out.truncate()
@@ -49,3 +53,22 @@ def image_inputs(values: list[str]) -> list[dict]:
             {"type": "image", "url": "data:image/jpeg;base64," + base64.b64encode(encoded).decode()}
         )
     return images
+
+
+def history_images(item: dict) -> list[str | None]:
+    """Never resolve URLs or localImage paths. Keep missing slots in native order."""
+    result = []
+    for part in item.get("content", []):
+        if part.get("type") != "image":
+            continue
+        url = part.get("url")
+        preview = None
+        if isinstance(url, str) and len(url) <= 1_350_000:
+            try:
+                preview = image_inputs([url], preview=True)[0]["url"]
+            except ValueError:
+                pass
+        result.append(preview)
+        if len(result) == MAXIMUM.image_count:
+            break
+    return result

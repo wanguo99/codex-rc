@@ -76,6 +76,7 @@ def event_contract(version):
         startedAtMs: int | None = None
         completedAtMs: int | None = None
         clientId: str | None = None
+        imageLines: list[int] | None = Field(default=None, max_length=10)
         truncatedText: bool | None = None
 
     class LiveTurn(BaseModel):

@@ -1138,10 +1138,19 @@ export async function withWorkspaceFixture(run, options = {}) {
           echoed.push({
             id: 'sent-' + body.operationId,
             type: 'userMessage',
-            text:
-              [body.text, ...(body.files ?? []).map((file) => `文件附件 ${file.name}\n${file.content}`)].join(
-                '\n',
-              ) + '\n[image]'.repeat(body.images?.length ?? 0),
+            text: [
+              body.text,
+              ...(body.files ?? []).map((file) => '文件附件 ' + file.name + '\n' + file.content),
+              ...(body.images ?? []).map(() => '[image]'),
+            ]
+              .filter(Boolean)
+              .join('\n'),
+            imageLines: body.images?.map(
+              (_, i) =>
+                [body.text, ...(body.files ?? []).map((file) => file.name + '\n' + file.content)]
+                  .filter(Boolean)
+                  .flatMap((t) => t.split('\n')).length + i,
+            ),
             clientId: body.operationId,
             startedAtMs: Date.now(),
           })
@@ -1358,6 +1367,18 @@ export async function withWorkspaceFixture(run, options = {}) {
             },
           ],
           nextCursor: null,
+        }
+      } else if (path.includes('/items/sent-')) {
+        assert.equal(url.searchParams.get('images'), 'true')
+        const item = echoed.find((row) => path.endsWith('/' + row.id))
+        json = {
+          text: '',
+          nextOffset: null,
+          totalLength: 0,
+          images: item.imageLines.map(
+            () =>
+              'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAEAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AL+AD//Z',
+          ),
         }
       } else if (path.endsWith('/items/command')) {
         assert.equal(url.searchParams.get('turnId'), 'turn')

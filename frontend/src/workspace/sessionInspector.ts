@@ -1,3 +1,4 @@
+import type { ContentField } from '../domain/session'
 import { computed, nextTick, ref, shallowRef, watch, type Ref } from 'vue'
 import type { WorkspaceReadPort } from '../adapters/ports'
 import type { SessionRef } from '../domain/scope'
@@ -98,15 +99,14 @@ export function useSessionInspector(
   }
   function contentLoader(ref: SessionRef, turn: string) {
     const archivedView = archived.value
-    return (item: string, field: 'text' | 'output', offset: number, signal: AbortSignal) =>
+    return (item: string, field: ContentField, offset: number, signal: AbortSignal) =>
       reader.scopedRead(ref, signal, (scoped) =>
         adapter.readItemContent(ref, turn, item, { archived: archivedView, field, offset }, scoped),
       )
   }
   function itemLoader(ref: SessionRef, turn: string, item: string) {
     const load = contentLoader(ref, turn)
-    return (field: 'text' | 'output', offset: number, signal: AbortSignal) =>
-      load(item, field, offset, signal)
+    return (field: ContentField, offset: number, signal: AbortSignal) => load(item, field, offset, signal)
   }
   return {
     detailRef,

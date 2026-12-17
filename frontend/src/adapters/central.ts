@@ -1,3 +1,4 @@
+import type { ContentField } from '../domain/session'
 import { ApiError, getWhenAvailable, request, opaqueId, uploadFile } from '../api'
 import { validContextVersion } from '../interactionWindows'
 import type { ResumeEndpoint } from '../terminalResume'
@@ -515,14 +516,14 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
     ref: SessionRef,
     turnId: string,
     itemId: string,
-    query: { archived: boolean; field: 'text' | 'output'; offset: number },
+    query: { archived: boolean; field: ContentField; offset: number },
     signal: AbortSignal,
   ) {
     const path = targetPath(ref.target) + '/threads/' + encodeURIComponent(ref.threadId)
     const params = new URLSearchParams({
       turnId,
       archived: String(query.archived),
-      field: query.field,
+      ...(query.field === 'images' ? { images: 'true' } : { field: query.field }),
       offset: String(query.offset),
     })
     const page = await get<Schema<'ItemContentResponse'>>(

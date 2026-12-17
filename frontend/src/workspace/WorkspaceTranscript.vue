@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ContentField } from '../domain/session'
 import { computed } from 'vue'
 import ChatItem from '../ChatItem.vue'
 import TurnActivity from '../TurnActivity.vue'
@@ -13,7 +14,6 @@ import type { OutgoingMessage } from './outgoingMessages'
 import type { LiveActivity } from '../liveTranscript'
 import type { useTranscriptReader } from './transcriptStore'
 
-type ContentField = 'text' | 'output'
 type ActivityLoader = (
   scope: SessionRef,
   turn: string,

@@ -2315,6 +2315,8 @@ export interface components {
     }
     /** ItemContentResponse */
     ItemContentResponse: {
+      /** Images */
+      images?: (string | null)[] | null
       /** Nextoffset */
       nextOffset: number | null
       /** Text */
@@ -2332,6 +2334,8 @@ export interface components {
       completedAtMs?: number | null
       /** Id */
       id: string
+      /** Imagelines */
+      imageLines?: number[] | null
       /** Startedatms */
       startedAtMs?: number | null
       /** Type */
@@ -13749,6 +13753,8 @@ export interface operations {
         archived?: boolean
         field?: string
         offset?: number
+        /** @description Read bounded image previews instead of text at offset zero. */
+        images?: boolean
       }
       header?: {
         /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */

@@ -14,6 +14,7 @@ export type OutgoingMessage = {
   text: string
   startedAtMs: number
   state: OperationState | 'queued'
+  images?: string[]
   reviewed?: boolean
   before?: string
   provisionalEcho?: string
@@ -145,6 +146,7 @@ export function useOutgoingMessages(
   ) {
     const item = reactive<Preview>({
       ...options,
+      images: options.original?.content.images,
       id: 'preview-' + ++sequence,
       type: 'userMessage',
       startedAtMs: Date.now(),

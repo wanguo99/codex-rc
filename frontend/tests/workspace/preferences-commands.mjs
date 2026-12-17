@@ -231,6 +231,7 @@ export async function runPreferencesCommands(context) {
   await sendButton.click()
   await sentImage
   await page.getByRole('button', { name: '预览图片 1', exact: true }).waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: '查看会话图片 1', exact: true }).waitFor()
   assert.equal(commandWrites.at(-1).body.text, '合成图片发送')
   assert.equal(commandWrites.at(-1).body.images.length, 1)
   assert.ok(commandWrites.at(-1).body.images[0].startsWith('data:image/png;base64,'))

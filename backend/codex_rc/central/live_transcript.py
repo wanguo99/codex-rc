@@ -56,6 +56,7 @@ def live_projection(state):
                     "status",
                     "text",
                     "clientId",
+                    "imageLines",
                     "startedAtMs",
                     "completedAtMs",
                     "truncatedText",
