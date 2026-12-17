@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **登录账号选择（2026-12-17）**。7002 使用 `9a03fe29fc4b`，版本保持 0.0.2。[部署记录](usr-local-deployment-handoff.md#saved-logins)。
+
 - **纯图片发送（2026-12-17）**。7002 使用 `0f2dd0d8bbe9`，版本保持 0.0.2。[部署记录](usr-local-deployment-handoff.md#image-only)。
 
 - **附件与工程上传（2026-12-17）**。7002 使用 `68afbd3a888f`，版本保持 0.0.2。[使用说明](user-guide.md#message-attachments)和[部署记录](usr-local-deployment-handoff.md#attachment-upload-offer)。

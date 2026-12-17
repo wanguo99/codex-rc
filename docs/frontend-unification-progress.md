@@ -1178,3 +1178,7 @@ Chromium 工作台验证跨设备审批和问答的标题、摘要及可操作�
 ### 纯图片发送（2026-12-17）
 
 [部署记录](usr-local-deployment-handoff.md#image-only)。有图片时允许正文为空，原生输入省略空文本项。后端 47 项专项测试通过，模拟验证 turn/start 和 turn/steer。Chromium、WebKit 和 Firefox 验证点击和回车发送、移除最后一张图片后禁止空发。工作台全流程、构建、类型、资源预算及 API 兼容检查通过。使用前后两版导出资源模拟 Service Worker 自动刷新后通过文件选择器发送纯图，模拟端收到空正文及单张图片。
+
+### 登录账号选择与密码填充（2026-12-17）
+
+[部署记录](usr-local-deployment-handoff.md#saved-logins)。独立勾选后仅在正常登录成功时记录用户名。Chromium、WebKit、Firefox 的隔离标签页测试通过，使用合成凭据模拟密码管理器存取、账号不匹配和缺少接口的场景。Chromium 完整浏览器回归、类型与格式、身份调用预算、19 项领域测试、5 项资源测试及构建预算通过。真实设备钥匙串和浏览器保存提示未实测。
