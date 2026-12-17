@@ -184,16 +184,6 @@ pre {
 .login-card .primary {
   margin-top: 3px;
 }
-.login-footer {
-  border-top: 1px solid var(--border);
-  margin-top: 26px;
-  padding-top: 18px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 11px;
-  color: var(--muted);
-}
 .error {
   color: var(--danger);
   background: var(--danger-bg);

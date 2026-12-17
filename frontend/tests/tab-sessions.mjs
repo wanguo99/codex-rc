@@ -196,19 +196,79 @@ try {
   assert.equal(new URL(legacy.url()).searchParams.has('account-slot'), false)
 
   // Directly typing the plain address in a new tab must never load the default login.
+  function passwordManager() {
+    class Entry {
+      constructor(data) {
+        Object.assign(this, data)
+      }
+    }
+    Object.defineProperty(window, 'PasswordCredential', { value: Entry })
+    Object.defineProperty(navigator, 'credentials', {
+      value: {
+        store(entry) {
+          window.savedName = entry.password === 'fixture-password' ? entry.id : 'invalid'
+        },
+        get(options) {
+          if (options.mediation === 'required' && options.password)
+            return new Entry({ id: 'fixture-alice', password: 'fixture-password' })
+        },
+      },
+    })
+  }
   const first = await context.newPage()
+  await first.addInitScript(passwordManager)
   await first.goto(origin)
+  await first.getByLabel(/记住账号/).check()
   await first.getByLabel('用户名').fill('fixture-alice')
   await first.getByLabel('密码', { exact: true }).fill('wrong-fixture-password')
   await first.getByRole('button', { name: '登录', exact: true }).click()
   await first.getByText('用户名或密码不正确。', { exact: true }).waitFor()
   assert.equal(await first.getByRole('button', { name: '登录', exact: true }).isEnabled(), true)
+  assert.equal(await first.evaluate(() => window.savedName), undefined)
+  await first.getByLabel(/记住账号/).check()
   await login(first, 'fixture-alice')
+  assert.equal(await first.evaluate(() => window.savedName), 'fixture-alice')
   const firstSlot = new URL(first.url()).searchParams.get('account-slot')
   assert.match(firstSlot, /^[0-9a-f]{32}$/)
   const second = await context.newPage()
+  await second.addInitScript(passwordManager)
   await second.goto(origin)
+  await second.getByLabel(/记住账号/).check()
   await login(second, 'fixture-bob', true)
+  assert.equal(await second.evaluate(() => window.savedName), 'fixture-bob')
+  const chooser = await context.newPage()
+  await chooser.setViewportSize({ width: 375, height: 720 })
+  await chooser.addInitScript(passwordManager)
+  await chooser.goto(origin)
+  const toggle = chooser.getByRole('button', { name: '已记住的账号' })
+  await toggle.click()
+  const secret = chooser.getByLabel('密码', { exact: true })
+  await chooser.getByRole('button', { name: 'fixture-alice', exact: true }).click()
+  assert.equal(await secret.inputValue(), 'fixture-password')
+  await toggle.click()
+  await chooser.getByRole('button', { name: 'fixture-bob', exact: true }).click()
+  assert.equal(await chooser.getByLabel('用户名').inputValue(), 'fixture-bob')
+  assert.equal(await secret.inputValue(), '')
+  await toggle.click()
+  await chooser.getByRole('button', { name: '移除账号 fixture-bob' }).click()
+  assert.equal(
+    await chooser.evaluate(() => localStorage.getItem('codex-rc.login-names')),
+    JSON.stringify(['fixture-alice']),
+  )
+  await chooser.close()
+  const fallback = await context.newPage()
+  await fallback.addInitScript(() =>
+    Object.defineProperty(window, 'PasswordCredential', { value: undefined }),
+  )
+  await fallback.goto(origin)
+  await fallback.getByRole('button', { name: '已记住的账号' }).click()
+  await fallback.getByRole('button', { name: 'fixture-alice', exact: true }).click()
+  assert.equal(
+    await fallback.evaluate(() => document.activeElement.getAttribute('autocomplete')),
+    'current-password',
+  )
+  assert.equal(await fallback.getByLabel('用户名').inputValue(), 'fixture-alice')
+  await fallback.close()
   const secondSlot = new URL(second.url()).searchParams.get('account-slot')
   assert.match(secondSlot, /^[0-9a-f]{32}$/)
   assert.notEqual(firstSlot, secondSlot)

@@ -9,6 +9,7 @@ import StartupShell from './StartupShell.vue'
 import ServiceNotice from './ServiceNotice.vue'
 import RecoverySettings from './RecoverySettings.vue'
 import type { AccountSeed } from './accountRecovery'
+import { loginNames, updateNames, saveLogin, fillLogin } from './savedLogins'
 import RememberLogin from '../RememberLogin.vue'
 import LogoutPending from '../LogoutPending.vue'
 import { useLogout } from '../useLogout'
@@ -33,7 +34,24 @@ bindMutationReadiness(() => !!auth.value?.identity && authSession.canWrite(auth.
 const busy = ref(false)
 const error = ref('')
 const username = ref('')
-const password = ref('')
+const saveName = ref(false)
+const names = ref(loginNames())
+const openNames = ref(false)
+function dismissNames(event: Event) {
+  if (!(event.target instanceof Element && event.target.closest('.login-names'))) openNames.value = false
+}
+function toggleNames() {
+  names.value = loginNames()
+  openNames.value = !openNames.value
+}
+function chooseName(name: string) {
+  username.value = name
+  openNames.value = false
+  const field = document.querySelector<HTMLInputElement>('#login-password')
+  if (field) {
+    void fillLogin(name, field)
+  }
+}
 const remember = ref(true)
 const ticketForm = ref<AccountSeed | null>(null)
 const ticketFormVersion = ref(0)
@@ -97,12 +115,14 @@ async function login(event?: SubmitEvent) {
   // Password managers and browser form restoration can change live DOM fields
   // without dispatching input events. Submit the displayed values, never stale refs.
   if (!(form instanceof HTMLFormElement)) return
-  const fields = form instanceof HTMLFormElement ? new FormData(form) : null
-  const name = String(fields?.get('username') ?? '').trim()
-  const value = String(fields?.get('password') ?? '')
+  const fields = new FormData(form)
+  const name = String(fields.get('username') ?? '').trim()
+  const value = String(fields.get('password') ?? '')
   username.value = name
-  password.value = ''
-  const secretField = form instanceof HTMLFormElement ? form.elements.namedItem('password') : null
+  const save = saveName.value
+  saveName.value = false
+  openNames.value = false
+  const secretField = form.elements.namedItem('password')
   if (secretField instanceof HTMLInputElement) secretField.value = ''
   resetDocumentTheme()
   await runAuth(async () => {
@@ -111,13 +131,18 @@ async function login(event?: SubmitEvent) {
       password: value,
       remember: auth.value?.rememberDays !== 0 && remember.value,
     })
+    if (save && auth.value?.authenticated && !auth.value.mustChangePassword && account.value?.name === name) {
+      void saveLogin(name, value)
+      names.value = loginNames()
+    }
   })
 }
 function openTicket(seed: AccountSeed) {
   ticketFormVersion.value++
   ticketForm.value = seed
   ticketAccepted.value = false
-  error.value = password.value = ''
+  error.value = ''
+  openNames.value = false
 }
 function acceptedTicket(name: string) {
   username.value = name
@@ -407,7 +432,7 @@ const backdropEvents = backdropDismiss(closeAccount)
     </template>
   </SessionWorkspace>
   <StartupShell v-else-if="!auth && !error" />
-  <div v-else class="login-shell">
+  <div v-else class="login-shell" @pointerdown="dismissNames" @focusin="dismissNames">
     <section class="login-card">
       <div class="login-brand">
         <div class="brandmark">&gt;_</div>
@@ -447,8 +472,12 @@ const backdropEvents = backdropDismiss(closeAccount)
         @accepted="acceptedTicket"
       />
       <form v-else-if="auth && !auth.authenticated" method="post" @submit.prevent="login">
-        <label
-          >用户名<input
+        <div class="login-names" @keydown.esc="openNames = false">
+          <label for="login-name">用户名</label>
+          <input
+            id="login-name"
+            @focus="names = loginNames()"
+            @input="openNames = false"
             v-model="username"
             name="username"
             autocomplete="username"
@@ -456,12 +485,36 @@ const backdropEvents = backdropDismiss(closeAccount)
             :spellcheck="false"
             maxlength="40"
             required
-        /></label>
+          />
+          <button
+            v-if="names.length"
+            type="button"
+            aria-label="已记住的账号"
+            :aria-expanded="openNames"
+            @click="toggleNames"
+          >
+            ⌄
+          </button>
+          <div v-if="openNames && names.length" class="login-options">
+            <div v-for="name in names" :key="name">
+              <button type="button" @click="chooseName(name)">
+                <span class="avatar" aria-hidden="true">{{ name[0].toUpperCase() }}</span>{{ name }}
+              </button>
+              <button
+                type="button"
+                :aria-label="'移除账号 ' + name"
+                title="仅从列表移除"
+                @click="names = updateNames(name)"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        </div>
         <div class="login-password-field">
           <label for="login-password">密码</label>
           <input
             id="login-password"
-            v-model="password"
             name="password"
             type="password"
             autocomplete="current-password"
@@ -475,6 +528,9 @@ const backdropEvents = backdropDismiss(closeAccount)
           >
             忘记密码
           </button>
+        </div>
+        <div class="login-duration">
+          <label><input type="checkbox" v-model="saveName" />记住账号，密码由浏览器保存和填充</label>
         </div>
         <RememberLogin v-model="remember" :days="auth.rememberDays" />
         <button class="primary" :disabled="busy">登录</button>
@@ -554,6 +610,55 @@ const backdropEvents = backdropDismiss(closeAccount)
   </div>
 </template>
 
+<style>
+.login-names {
+  position: relative;
+}
+.login-card .login-names input {
+  padding-right: 46px;
+}
+.login-names > button {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+}
+.login-names button {
+  min-width: 42px;
+  min-height: 42px;
+  font-size: 20px;
+}
+.login-options {
+  position: absolute;
+  top: 100%;
+  width: 100%;
+  z-index: 2;
+  max-height: min(260px, 40dvh);
+  overflow: auto;
+  background: var(--dialog-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-card);
+}
+.login-options div,
+.login-options button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.login-options div:hover {
+  background: var(--accent-bg);
+}
+.login-options button:first-child {
+  flex: 1;
+  padding: 6px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.login-options button + button {
+  color: var(--danger);
+}
+</style>
 <style scoped>
 .login-password-field {
   display: grid;
