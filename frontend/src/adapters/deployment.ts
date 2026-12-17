@@ -4,7 +4,7 @@ export class DeploymentIncompatible extends Error {
   }
 }
 
-type Deployment = { mode: 'central' }
+type Deployment = { mode: 'central'; messageLimits: unknown }
 
 async function readMarker(path: string, signal: AbortSignal, credentials: RequestCredentials = 'omit') {
   const response = await fetch(path, { credentials, cache: 'no-store', signal })
@@ -22,7 +22,9 @@ async function readMarker(path: string, signal: AbortSignal, credentials: Reques
 }
 export async function discoverDeployment(signal: AbortSignal): Promise<Deployment> {
   const marker = await readMarker('/api/v2/deployment', signal, 'same-origin')
-  if (marker?.mode === 'central' && marker.apiVersion === 2) return { mode: 'central' }
+  if (marker?.mode === 'central' && marker.apiVersion === 2) {
+    return { mode: 'central', messageLimits: marker.messageLimits }
+  }
   throw new DeploymentIncompatible()
 }
 

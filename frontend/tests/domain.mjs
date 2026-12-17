@@ -138,8 +138,8 @@ test('deployment discovery accepts Central v2 and refuses retired modes', async 
         : Response.json(value)
   })
   const signal = new AbortController().signal
-  replies = { '/api/v2/deployment': { mode: 'central', apiVersion: 2 } }
-  assert.deepEqual(await discoverDeployment(signal), { mode: 'central' })
+  replies = { '/api/v2/deployment': { mode: 'central', apiVersion: 2, messageLimits: { imageCount: 5 } } }
+  assert.deepEqual(await discoverDeployment(signal), { mode: 'central', messageLimits: { imageCount: 5 } })
   replies = { '/api/v2/deployment': { mode: 'local', apiVersion: 1 } }
   await assert.rejects(discoverDeployment(signal), DeploymentIncompatible)
   replies = { '/api/v2/deployment': { mode: 'local', apiVersion: 1, modes: ['local', 'central'] } }

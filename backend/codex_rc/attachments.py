@@ -33,7 +33,14 @@ def image_inputs(values: list[str]) -> list[dict]:
                 image = ImageOps.exif_transpose(image).convert("RGB")
                 out = io.BytesIO()
                 image.save(out, format="JPEG", quality=90, optimize=True)
-            encoded = out.getvalue()
+                encoded = out.getvalue()
+                for quality in (78, 65, 50):
+                    if len(encoded) <= MAX_IMAGE:
+                        break
+                    out.seek(0)
+                    out.truncate()
+                    image.save(out, format="JPEG", quality=quality, optimize=True)
+                    encoded = out.getvalue()
             if len(encoded) > MAX_IMAGE:
                 raise ValueError("转换后的图片过大。")
         except (ValueError, UnidentifiedImageError, OSError, Image.DecompressionBombError):

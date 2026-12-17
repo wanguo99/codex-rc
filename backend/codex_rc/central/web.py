@@ -44,7 +44,7 @@ from .events import install_catalog_events
 from .controls import install_control_routes
 from .preferences import install_preference_routes
 from .notifications import CentralPush, install_push_routes
-from .project_files import MAX_PROJECT_FILE_BYTES, PROJECT_FILE_PATTERN, install_project_file_routes
+from .project_files import PROJECT_FILE_PATTERN, install_project_file_routes
 from .repository import SCHEMA_VERSION, CentralRepository, CentralIdentity
 from .trusted_hosts import DirectSSHHosts, RemoteOnlySSHHosts, load_user_known_hosts, load_system_loopback_key
 from .schemas import (
@@ -207,9 +207,9 @@ def create_central_app(
             )
             project_upload = request.method == "POST" and PROJECT_FILE_PATTERN.fullmatch(request.url.path)
             max_body = (
-                MAX_PROJECT_FILE_BYTES
+                config.message_limits.project_file_bytes
                 if project_upload
-                else (3 * 1024 * 1024 if message_upload else 128 * 1024)
+                else (18 * 1024 * 1024 if message_upload else 128 * 1024)
             )
             if length < 0 or length > max_body or request.headers.get("transfer-encoding"):
                 response = error(413, "Request body is too large")
@@ -319,7 +319,12 @@ def create_central_app(
 
     @app.get("/api/v2/deployment", response_model=DeploymentView)
     async def deployment():
-        return {"mode": "central", "apiVersion": 2, "stage": "M8-candidate"}
+        return {
+            "mode": "central",
+            "apiVersion": 2,
+            "stage": "M8-candidate",
+            "messageLimits": config.message_limits,
+        }
 
     @app.get("/api/v2/health/live", response_model=HealthView)
     async def live():
@@ -656,7 +661,7 @@ def create_central_app(
     install_connection_routes(app, connections, require, config.database.parent)
     install_catalog_routes(app, connections, require, config.session_key)
     install_catalog_events(app, connections, auth, config.origins, config.database.parent)
-    install_control_routes(app, connections, require, config.session_key)
+    install_control_routes(app, connections, require, config.session_key, config.message_limits)
     install_project_file_routes(app, connections, require)
     install_preference_routes(app, connections, require, config.session_key)
     install_push_routes(app, push, require)

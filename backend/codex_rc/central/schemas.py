@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+from ..message_limits import MessageLimits
+
 
 class StrictBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -123,6 +125,7 @@ class DeploymentView(BaseModel):
     mode: Literal["local", "central"]
     apiVersion: Literal[1, 2]
     stage: str
+    messageLimits: MessageLimits
 
 
 class HealthView(BaseModel):

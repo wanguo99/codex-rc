@@ -253,8 +253,8 @@ test('message and prompt Unicode boundaries follow the server validators', () =>
   assert.equal(composerText('\ufeff').length, 1)
   assert.equal(composerText('\u001c').length, 1)
   assert.equal(composerText('\u001c', 'prompt').length, 0)
-  assert.equal(composerText('😀'.repeat(16000)).valid, true)
-  assert.equal(composerText('e\u0301'.repeat(8001)).excess, 2)
+  assert.equal(composerText('😀'.repeat(64000)).valid, true)
+  assert.equal(composerText('e\u0301'.repeat(32001)).excess, 2)
   assert.equal(composerText('  ' + '😀'.repeat(2001) + '  ', 'prompt').excess, 1)
 })
 

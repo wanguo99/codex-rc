@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import UUID
 
+from ..message_limits import MessageLimits
 from ..audit import AuditPolicy
 from ..config import parse_lan_host, require_lan_certificate
 from ..platform import host
@@ -130,6 +131,7 @@ class CentralConfig:
     public_registration: bool = False
     windows_ssh_hosts: dict[tuple[str, int], str] = field(default_factory=dict, repr=False)
     self_ssh: SelfSSHConfig | None = None
+    message_limits: MessageLimits = MessageLimits()
 
     def __post_init__(self):
         if not 0 <= self.remember_days <= 30 or self.initial_password_policy not in {"manual", "random"}:
@@ -214,6 +216,7 @@ class CentralConfig:
             lan_host=lan_host,
             remember_days=int(os.environ.get("CODEX_RC_REMEMBER_DAYS", "30")),
             initial_password_policy=os.environ.get("CODEX_RC_INITIAL_PASSWORD_POLICY", "manual"),
+            message_limits=MessageLimits.from_env(),
             audit_policy=AuditPolicy.from_env(),
             self_ssh=SelfSSHConfig.from_env(),
             ssh_direct_only=direct,

@@ -11,6 +11,7 @@ from fastapi import HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 from typing import Annotated
 
+from ..message_limits import MAXIMUM
 from ..domain import StaleScope, Conflict, ThreadState
 from ..rpc import RpcError
 from ..lifecycle import Lifecycle
@@ -28,7 +29,7 @@ class OperationBody(StrictBody):
     connectionEpoch: str = Field(min_length=1, max_length=128)
 
 
-MAX_FILE_BYTES = 64 * 1024
+MAX_FILE_BYTES = MAXIMUM.text_file_bytes
 
 
 class TextAttachmentBody(StrictBody):
@@ -53,26 +54,31 @@ class TextAttachmentBody(StrictBody):
 
 
 class MessageBody(OperationBody):
-    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=16000)]
+    text: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAXIMUM.message_chars)
+    ]
     expectedTurnId: str | None = Field(max_length=128)
     images: list[Annotated[str, StringConstraints(max_length=1_350_000)]] = Field(
-        default_factory=list, max_length=2
+        default_factory=list, max_length=MAXIMUM.image_count
     )
     # Omit an empty list from the operation fingerprint so previously accepted IDs still match.
     files: list[TextAttachmentBody] = Field(
-        default_factory=list, max_length=3, exclude_if=lambda files: not files
+        default_factory=list, max_length=MAXIMUM.file_count, exclude_if=lambda files: not files
     )
 
     @field_validator("files")
     @classmethod
     def validate_file_size(cls, files: list[TextAttachmentBody]) -> list[TextAttachmentBody]:
+        if cls.file_size(files) > MAX_FILE_BYTES:
+            raise ValueError("文件附件合计超过 1 MiB。")
+        return files
+
+    @staticmethod
+    def file_size(files: list[TextAttachmentBody]) -> int:
         try:
-            size = sum(len(file.content.encode("utf-8")) + len(file.name.encode("utf-8")) for file in files)
+            return sum(len(file.content.encode("utf-8")) + len(file.name.encode("utf-8")) for file in files)
         except UnicodeEncodeError:
             raise ValueError("附件必须使用 UTF-8 编码。") from None
-        if size > MAX_FILE_BYTES:
-            raise ValueError("文件附件合计超过 64 KiB。")
-        return files
 
 
 class InterruptBody(OperationBody):
@@ -272,7 +278,7 @@ def refusal_response(exc: OperationRefused):
     return WriteError(status, str(exc), code, refused=exc.reason != "duplicate")
 
 
-def install_control_routes(app, connections, require, key):
+def install_control_routes(app, connections, require, key, limits):
     journal = CentralOperations(connections.registry, key)
     app.state.operation_journal = journal
     batches = BatchLedger(journal)
@@ -330,7 +336,19 @@ def install_control_routes(app, connections, require, key):
     @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/messages", response_model=OperationView)
     @write_endpoint
     async def message(target_id: str, thread_id: str, body: MessageBody, request: Request):
-        return await execute(require(request), target_id, thread_id, "message", body)
+        owner = require(request)
+        if (
+            len(body.text) > limits.message_chars
+            or len(body.images) > limits.image_count
+            or len(body.files) > limits.file_count
+            or body.file_size(body.files) > limits.text_file_bytes
+            or any(
+                len(image.partition(",")[2].rstrip("=")) * 3 // 4 > limits.image_source_bytes
+                for image in body.images
+            )
+        ):
+            raise HTTPException(422, "消息或附件超过当前服务限制。")
+        return await execute(owner, target_id, thread_id, "message", body)
 
     @app.post("/api/v2/targets/{target_id}/threads/{thread_id}/interrupt", response_model=OperationView)
     @write_endpoint

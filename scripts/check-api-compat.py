@@ -29,12 +29,26 @@ def resolve(doc, item):
 
 
 def require_receipts(before, after):
-    """Model the three deliberate write-contract changes on their exact endpoints.
+    """Model the deliberate write-contract changes on their exact endpoints.
 
     Keep the old API document as the baseline for all other routes, fields,
     and enum members. The new request fields must remain mandatory.
     """
     problems = []
+    # Explicitly allow these two input expansions only on the message endpoint.
+    path = TARGET + "/threads/{thread_id}/messages"
+
+    def message_fields(doc):
+        body = doc["paths"][path]["post"]["requestBody"]["content"]["application/json"]["schema"]
+        return resolve(doc, body)["properties"]
+
+    for name, constraint, old_max, new_max in (
+        ("text", "maxLength", 16000, 64000),
+        ("images", "maxItems", 2, 10),
+    ):
+        previous = message_fields(before)[name]
+        if previous.get(constraint) == old_max and message_fields(after)[name].get(constraint) == new_max:
+            previous[constraint] = new_max
     for path, (field, expected) in WRITE_REQUIREMENTS.items():
 
         def request(doc):

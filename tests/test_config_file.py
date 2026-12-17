@@ -202,6 +202,22 @@ class ConfigFileTests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             cli_main(["-c", str(path), "--check"])
 
+    def test_custom_attachment_limits(self):
+        from codex_rc.message_limits import MessageLimits
+
+        path = self.profile('mode = "central"\nmax_image_count = 4\nmax_text_file_bytes = 2000')
+        with configuration_environment(path, None):
+            self.assertEqual(MessageLimits.from_env().image_count, 4)
+            self.assertEqual(MessageLimits.from_env().text_file_bytes, 2000)
+        for invalid in (
+            "max_message_chars = 64001",
+            "max_image_source_bytes = 0",
+            "max_file_count = true",
+            "max_project_file_bytes = 1073741825",
+        ):
+            with self.assertRaises(ValueError):
+                read_config_file(self.profile(invalid))
+
     def test_templates_document_every_supported_field_and_default_to_comments(self):
         examples = Path(__file__).resolve().parents[1] / "examples"
         for mode, specific in (("central", CENTRAL),):

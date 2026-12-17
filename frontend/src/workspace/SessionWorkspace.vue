@@ -39,20 +39,7 @@ import { createWorkspaceEventHandler } from './workspaceSync'
 import { createFrameScheduler, observeViewport, viewportBounds } from '../viewport'
 import { clearOpenSession, readOpenSession, saveOpenSession } from './openSessionHistory'
 import ComposerInput from '../ComposerInput.vue'
-import {
-  MAX_DRAFT_IMAGES,
-  imageLimitMessage,
-  imageTypeMessage,
-  validDraftImage,
-  readDraftImage,
-} from '../composerImages'
-import {
-  attachmentSize,
-  formatFileAttachment,
-  MAX_DRAFT_FILES,
-  MAX_FILE_BYTES,
-  readTextAttachment,
-} from '../domain/fileAttachments'
+import { formatFileAttachment } from '../domain/fileAttachments'
 import AttachmentPreview from '../AttachmentPreview.vue'
 import InteractionCenter from './InteractionCenter.vue'
 import InteractionDock from '../InteractionDock.vue'
@@ -617,6 +604,8 @@ const {
   choose: chooseProjectFile,
   selected: uploadProjectFile,
   stop: cancelProjectUpload,
+  confirm: confirmUpload,
+  offer: uploadOffer,
 } = useProjectFileUpload(
   projectFilePicker,
   () => selected.value,
@@ -626,16 +615,13 @@ const {
 
 const picker = ref<HTMLInputElement | null>(null)
 const picking = ref<{ scope: SessionRef; replace: number | null } | null>(null)
-const imageReading = ref(false)
-const fileReading = ref(false)
-const attachmentReading = computed(() => imageReading.value || fileReading.value)
+const attachmentReading = ref(false)
 const recordContext = ref<{ target: string; threadId?: string } | null>(null)
-const imageError = ref('')
 const fileError = ref('')
 let attachmentGeneration = 0
 function invalidateAttachmentReads() {
   attachmentGeneration++
-  imageReading.value = fileReading.value = false
+  attachmentReading.value = false
   picking.value = null
 }
 watch([() => selected.value && rowKey(selected.value), archived], invalidateAttachmentReads, {
@@ -654,9 +640,9 @@ function sameSelection(scope: SessionRef) {
   return active && !!selected.value && rowKey(selected.value) === rowKey(scope) && !archived.value
 }
 function removeImage(index: number) {
+  fileError.value = ''
   const scope = selected.value
   if (!scope || commandBusy.value || attachmentReading.value) return
-  imageError.value = ''
   drafts.updateImages(
     scope.target,
     scope.epoch,
@@ -676,96 +662,51 @@ function removeFile(index: number) {
   )
 }
 
-async function attachFiles(picked: File[], scope: SessionRef) {
-  if (!picked.length || !sameSelection(scope) || attachmentReading.value || !canSend.value) return
-  const generation = attachmentGeneration
-  const existing = [...drafts.fileAttachments(scope)]
-  const next = [...existing]
-  const capacity = MAX_DRAFT_FILES - existing.length
-  let remaining = MAX_FILE_BYTES - existing.reduce((total, file) => total + attachmentSize(file), 0)
-  const valid = () => generation === attachmentGeneration && sameSelection(scope) && canSend.value
-  fileReading.value = true
-  fileError.value = picked.length > capacity ? '每条消息最多附带三个文本文件。' : ''
-  try {
-    for (const file of picked.slice(0, capacity)) {
-      try {
-        const attachment = await readTextAttachment(file)
-        if (!valid()) return
-        const bytes = attachmentSize(attachment)
-        if (bytes > remaining) throw new Error('文件附件合计超过 64 KiB。')
-        remaining -= bytes
-        next.push(attachment)
-      } catch (e) {
-        if (!valid()) return
-        fileError.value = (e as Error).message
-      }
-    }
-    if (valid()) drafts.updateFiles(scope.target, scope.epoch, scope.threadId, next)
-  } finally {
-    if (generation === attachmentGeneration) fileReading.value = false
-  }
-}
-async function attachImages(files: Blob[], choice: { scope: SessionRef; replace: number | null }) {
-  const generation = attachmentGeneration
+async function attach(picked: Blob[], { scope, replace }: { scope: SessionRef; replace: number | null }) {
   if (
-    !sameSelection(choice.scope) ||
+    !picked.length ||
+    !sameSelection(scope) ||
     attachmentReading.value ||
     commandBusy.value ||
     !canSend.value ||
-    !files.length
+    uploadOffer.value
   )
     return
-  const original = [...drafts.attachments(choice.scope)]
-  const next = [...original]
-  const valid = () =>
-    generation === attachmentGeneration &&
-    sameSelection(choice.scope) &&
-    !commandBusy.value &&
-    canSend.value &&
-    JSON.stringify(original) === JSON.stringify(drafts.attachments(choice.scope))
-  const capacity = choice.replace === null ? Math.max(0, MAX_DRAFT_IMAGES - original.length) : 1
-  imageReading.value = true
-  imageError.value = files.length > capacity ? imageLimitMessage : ''
+  const generation = attachmentGeneration
+  const valid = () => generation === attachmentGeneration && sameSelection(scope) && canSend.value
+  attachmentReading.value = true
+  fileError.value = ''
   try {
-    for (const file of files.slice(0, capacity)) {
-      if (!validDraftImage(file)) {
-        imageError.value = imageTypeMessage
-        continue
-      }
-      const data = await readDraftImage(file)
-      if (!valid()) return
-      if (choice.replace === null) next.push(data)
-      else if (original[choice.replace]) next[choice.replace] = data
+    const { prepareAttachments } = await import('./prepareAttachments')
+    const nextImages = [...drafts.attachments(scope)]
+    const nextFiles = [...drafts.fileAttachments(scope)]
+    const { overflow, error } = await prepareAttachments(picked, nextImages, nextFiles, replace, valid)
+    if (!valid()) return
+    drafts.updateImages(scope.target, scope.epoch, scope.threadId, nextImages)
+    drafts.updateFiles(scope.target, scope.epoch, scope.threadId, nextFiles)
+    fileError.value = error
+    if (overflow.length) {
+      const cwd = statusThread.value?.cwd
+      if (cwd && projectUploadReady.value && projectFileProgress.value === null)
+        uploadOffer.value = { scope, items: overflow, cwd }
+      else fileError.value = overflow[0].reason + '，暂时无法上传到工程目录。'
     }
-    if (valid()) drafts.updateImages(choice.scope.target, choice.scope.epoch, choice.scope.threadId, next)
-  } catch (e) {
-    if (valid()) imageError.value = (e as Error).message
+  } catch {
+    if (valid()) fileError.value = '附件读取失败，请重新选择。'
   } finally {
-    if (generation === attachmentGeneration) imageReading.value = false
+    if (generation === attachmentGeneration) attachmentReading.value = false
   }
 }
-async function addAttachments(event: Event) {
+function addAttachments(event: Event) {
   const input = event.target as HTMLInputElement
   const picked = [...(input.files ?? [])]
   input.value = ''
   const choice = picking.value
   picking.value = null
-  if (!choice) return
-  if (choice.replace !== null) {
-    await attachImages(picked, choice)
-    return
-  }
-  const isImage = (file: File) => file.type.startsWith('image/')
-  const generation = attachmentGeneration
-  await attachImages(picked.filter(isImage), choice)
-  if (generation !== attachmentGeneration) return
-  await attachFiles(
-    picked.filter((file) => !isImage(file)),
-    choice.scope,
-  )
+  if (choice) void attach(picked, choice)
 }
 function pasteImages(files: Blob[]) {
-  if (selected.value) void attachImages(files, { scope: selected.value, replace: null })
+  if (selected.value) void attach(files, { scope: selected.value, replace: null })
 }
 const settingsRef = ref<SessionRef | null>(null)
 function readModels(signal: AbortSignal) {
@@ -787,7 +728,6 @@ watch([selected, archived], () => {
   settingsRef.value = null
   recordContext.value = null
   picking.value = null
-  imageError.value = ''
   fileError.value = ''
 })
 function openCommandRecords() {
@@ -853,10 +793,7 @@ function send(template?: string) {
   const original = template === undefined ? drafts.freeze(scope) : undefined
   const attachments = original?.content.images ?? []
   const documents = original?.content.files ?? []
-  if (original) {
-    imageError.value = ''
-    fileError.value = ''
-  }
+  if (original) fileError.value = ''
   const preview = previewMessage(
     scope,
     [text, ...documents.map(formatFileAttachment)].join('\n') + '\n[image]'.repeat(attachments.length),
@@ -1168,6 +1105,7 @@ watch(
 )
 const workspaceModalOpen = computed(
   () =>
+    !!uploadOffer.value ||
     creationOpen.value ||
     !!management.value ||
     !!detailRef.value ||
@@ -2058,6 +1996,7 @@ const checkAssets = useAssetRefresh(() =>
     commandBusy.value ||
     lifecycleBusy.value ||
     batchBusy.value ||
+    projectFileProgress.value !== null ||
     attachmentReading.value ||
     composerInput.value?.composing ||
     drafts.hasDraft() ||
@@ -2575,7 +2514,7 @@ onBeforeUnmount(() => {
             @remove-file="removeFile"
           />
           <input ref="picker" type="file" hidden @change="addAttachments" />
-          <input ref="projectFilePicker" type="file" hidden @change="uploadProjectFile" />
+          <input ref="projectFilePicker" type="file" multiple hidden @change="uploadProjectFile" />
           <div v-if="projectFileProgress !== null" class="project-upload-progress">
             <span :title="projectFileName">{{ projectFileName }}</span>
             <progress :value="projectFileProgress" max="100" aria-label="工程文件上传进度" />
@@ -2585,7 +2524,7 @@ onBeforeUnmount(() => {
           <p v-if="projectFileNote" :class="{ error: projectFileError }" class="small" role="status">
             {{ projectFileNote }}
           </p>
-          <p v-if="imageError" class="attachment-error error" role="alert">{{ imageError }}</p>
+          <p v-if="attachmentReading" class="small" role="status">正在处理附件…</p>
           <p v-if="fileError" class="attachment-error error" role="alert">{{ fileError }}</p>
           <button v-if="canRestoreDraft" class="outline" :disabled="restoringDraft" @click="restoreDraft">
             恢复上次草稿
@@ -2625,11 +2564,7 @@ onBeforeUnmount(() => {
                   class="outline attach-button"
                   aria-label="添加附件"
                   title="添加图片或 UTF-8 文本文件"
-                  :disabled="
-                    !canSend ||
-                    attachmentReading ||
-                    (images.length >= MAX_DRAFT_IMAGES && files.length >= MAX_DRAFT_FILES)
-                  "
+                  :disabled="!canSend || attachmentReading || projectFileProgress !== null"
                   @click="chooseAttachment()"
                 >
                   <span class="composer-mark" aria-hidden="true">+</span> 附件
@@ -2639,7 +2574,7 @@ onBeforeUnmount(() => {
                   aria-label="更多附件选项"
                   title="更多附件选项"
                   :aria-expanded="projectFileOptions"
-                  :disabled="!projectUploadReady || projectFileProgress !== null"
+                  :disabled="!projectUploadReady || attachmentReading || projectFileProgress !== null"
                   @click="projectFileOptions = !projectFileOptions"
                 >
                   <svg
@@ -2764,6 +2699,27 @@ onBeforeUnmount(() => {
       @close="historySearchRef = null"
       @locate="locateHistoryMessage"
     />
+    <WorkspaceModal v-if="uploadOffer" label="附件超限" @close="uploadOffer = null">
+      <header class="dialog-header"><h2>改为上传到工程目录？</h2></header>
+      <div class="dialog-body" style="overflow-wrap: anywhere">
+        <p>以下原文件将写入 {{ label(uploadOffer.scope.target) }} 的工作目录，同名文件不会覆盖。</p>
+        <code>{{ uploadOffer.cwd }}</code>
+        <ul>
+          <li v-for="({ file, reason }, i) in uploadOffer.items" :key="i">{{ file.name }} · {{ reason }}</li>
+        </ul>
+        <p>上传后可在消息中让 Codex 按文件名读取。不会自动发送消息。</p>
+      </div>
+      <footer class="dialog-footer">
+        <button class="outline" @click="uploadOffer = null">取消</button>
+        <button
+          class="primary"
+          :disabled="!projectUploadReady || uploadOffer.cwd !== statusThread?.cwd"
+          @click="confirmUpload(statusThread?.cwd)"
+        >
+          上传原文件
+        </button>
+      </footer>
+    </WorkspaceModal>
     <WorkspaceModal
       v-if="detailRef && statusThread"
       label="会话详情"

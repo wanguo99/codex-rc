@@ -12,6 +12,42 @@ from central_catalog_fixture import CatalogFixture
 
 
 class CatalogControlTests(CatalogFixture):
+    async def test_message_limits_match_deployment_and_accept_larger_payloads(self):
+        limits = (await self.a.get("/api/v2/deployment")).json()["messageLimits"]
+        self.assertEqual(
+            limits,
+            dict(
+                messageChars=64000,
+                imageCount=10,
+                imageSourceBytes=20_000_000,
+                fileCount=10,
+                textFileBytes=1048576,
+                projectFileBytes=1073741824,
+            ),
+        )
+        target = self.ids[0]
+        base = f"/api/v2/targets/{target}/threads/{T}"
+        body = dict(connectionEpoch=self.runtime.active[target].manager.epoch, operationId=str(uuid4()))
+        self.assertEqual((await self.a.post(base + "/resume", json=body)).json()["state"], "confirmed")
+        text = "文" * 64000
+        small = dict(name="f", content="a")
+        files = [small] * 9 + [dict(name="g", content="a" * (1048576 - 19))]
+        payload = dict(**body, text=text, expectedTurnId=None, files=files)
+        payload["operationId"] = str(uuid4())
+        for invalid in [
+            dict(files=[small] * 11),
+            dict(images=["bad"] * 11),
+            dict(text=text + "a"),
+            dict(files=files[:-1] + [dict(name="gg", content=files[-1]["content"])]),
+        ]:
+            response = await self.a.post(base + "/messages", json=payload | invalid)
+            self.assertEqual(response.status_code, 422)
+        response = await self.a.post(base + "/messages", json=payload)
+        self.assertEqual(response.json()["state"], "confirmed")
+        inputs = next(p["input"] for m, p in self.wires["alpha"].calls if m == "turn/start")
+        self.assertEqual(len(inputs), 11)
+        self.assertEqual(inputs[0]["text"], text)
+
     async def test_text_file_attachments_preserve_scope_and_operation_replay(self):
         target = self.ids[0]
         epoch = self.runtime.active[target].manager.epoch
@@ -31,7 +67,7 @@ class CatalogControlTests(CatalogFixture):
         for invalid in (
             {**file, "name": "../escape.txt"},
             {**file, "content": "binary\x00text"},
-            {**file, "content": "测" * 22_000},
+            {**file, "content": "测" * 350_000},
         ):
             response = await self.a.post(base + "/messages", json={**message, "files": [invalid]})
             self.assertEqual(response.status_code, 422, response.text)
@@ -177,12 +213,13 @@ class CatalogControlTests(CatalogFixture):
         image = "data:image/png;base64," + b64encode(stream.getvalue()).decode()
         sent = (
             await self.a.post(
-                base + "/messages", json=op(text="fixture image", expectedTurnId=None, images=[image])
+                base + "/messages", json=op(text="fixture image", expectedTurnId=None, images=[image] * 10)
             )
         ).json()
         self.assertEqual(sent["state"], "confirmed")
         inputs = next(p["input"] for m, p in wire.calls if m == "turn/start")
         self.assertEqual(inputs[0], {"type": "text", "text": "fixture image"})
+        self.assertEqual(len(inputs), 11)
         self.assertTrue(inputs[1]["url"].startswith("data:image/jpeg;base64,"))
         self.assertFalse(
             any(

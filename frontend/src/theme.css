@@ -425,12 +425,6 @@
 [data-theme='dark'] .tool-item .tool-state.tool-failed {
   color: var(--danger);
 }
-[data-theme='dark'] .jump-bottom,
-[data-theme='dark'] .history-more {
-  background: var(--chat-inset-bg);
-  color: var(--chat-link);
-  border-color: var(--chat-agent-border);
-}
 
 /* Small navigation/status labels need the same contrast discipline as messages. */
 .eyebrow,
@@ -453,9 +447,6 @@
 }
 :root:not([data-theme='dark']) .row-more,
 :root:not([data-theme='dark']) .header-more {
-  color: var(--chat-link);
-}
-:root:not([data-theme='dark']) .history-more {
   color: var(--chat-link);
 }
 :root:not([data-theme='dark']) .request-caption {
@@ -483,16 +474,6 @@
 }
 [data-theme='dark'] .group-add {
   color: var(--accent);
-}
-[data-theme='dark'] .session-statusbar .status-control:hover {
-  background: var(--accent-bg);
-  color: var(--text);
-}
-[data-theme='dark'] .session-statusbar .status-link {
-  color: var(--success);
-}
-[data-theme='dark'] .session-statusbar .status-link.offline {
-  color: var(--danger);
 }
 
 /* Message-local timing and search, independent of turn separators. */
@@ -670,10 +651,6 @@
 }
 .menu-reading select {
   min-width: 0;
-}
-
-.history-label {
-  color: var(--muted);
 }
 
 .rc-math-source {
@@ -1157,32 +1134,6 @@
   }
 }
 
-.cold-composer {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px;
-  border-top: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-}
-.cold-composer strong {
-  font-size: 13px;
-}
-.cold-composer .primary {
-  flex: none;
-}
-@media (max-width: 760px) {
-  .cold-composer {
-    padding: 10px 12px;
-  }
-  .cold-composer .primary {
-    padding: 8px 12px;
-  }
-}
-
 /* iOS/WebKit automatically zooms a focused editable control below 16px.
  * Apply the threshold on phones (including touch landscape), not a viewport
  * maximum-scale/user-scalable restriction, so deliberate pinch zoom still works.
@@ -1227,13 +1178,6 @@
 :where(.workspace.mobile-layout) .chat .cold-composer:last-child {
   padding-bottom: max(4px, env(safe-area-inset-bottom));
 }
-:where(.workspace.mobile-layout) .chat .interaction-panel {
-  padding: 6px max(6px, env(safe-area-inset-right)) 4px max(6px, env(safe-area-inset-left));
-}
-
-:where(.workspace.mobile-layout) .chat .interaction-label {
-  margin-bottom: 5px;
-}
 :where(.workspace.mobile-layout) .interaction-content .request-card,
 :where(.workspace.mobile-layout) .quick-dialog .request-card {
   padding: 9px;
@@ -1261,11 +1205,6 @@ html.rc-mobile-viewport body {
 }
 .rc-mobile-viewport .composer .composer-input textarea {
   max-height: min(160px, max(34px, calc(var(--app-height, 100dvh) * 0.3)));
-}
-.rc-mobile-viewport .interaction-panel {
-  flex: 0 1 auto;
-  min-height: 0;
-  max-height: min(45vh, calc(var(--app-height, 100dvh) * 0.45));
 }
 
 /* Shared inline selection operation bar, independent of the chat editor. */

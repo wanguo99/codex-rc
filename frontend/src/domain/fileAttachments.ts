@@ -1,5 +1,4 @@
-export const MAX_DRAFT_FILES = 3
-export const MAX_FILE_BYTES = 64 * 1024
+import { limits } from './composer'
 
 export type FileAttachment = { name: string; content: string }
 
@@ -13,7 +12,7 @@ export function attachmentSize(file: FileAttachment) {
 }
 
 export async function readTextAttachment(file: File): Promise<FileAttachment> {
-  if (file.size > MAX_FILE_BYTES) throw new Error('文件超过 64 KiB。')
+  if (file.size > limits.textFileBytes) throw new RangeError('文件超过附件大小限制。')
   const name = file.name.trim()
   if (!name || Array.from(name).length > 120 || invalidName.test(name)) throw new Error('文件名无效。')
   if (binaryFormat.test(name)) throw new Error('请选择 UTF-8 文本文件。')

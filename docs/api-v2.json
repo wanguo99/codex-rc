@@ -1205,6 +1205,9 @@
             "title": "Apiversion",
             "type": "integer"
           },
+          "messageLimits": {
+            "$ref": "#/components/schemas/MessageLimits"
+          },
           "mode": {
             "enum": [
               "local",
@@ -1221,7 +1224,8 @@
         "required": [
           "mode",
           "apiVersion",
-          "stage"
+          "stage",
+          "messageLimits"
         ],
         "title": "DeploymentView",
         "type": "object"
@@ -2507,7 +2511,7 @@
             "items": {
               "$ref": "#/components/schemas/TextAttachmentBody"
             },
-            "maxItems": 3,
+            "maxItems": 10,
             "title": "Files",
             "type": "array"
           },
@@ -2516,7 +2520,7 @@
               "maxLength": 1350000,
               "type": "string"
             },
-            "maxItems": 2,
+            "maxItems": 10,
             "title": "Images",
             "type": "array"
           },
@@ -2526,7 +2530,7 @@
             "type": "string"
           },
           "text": {
-            "maxLength": 16000,
+            "maxLength": 64000,
             "minLength": 1,
             "title": "Text",
             "type": "string"
@@ -2539,6 +2543,54 @@
           "expectedTurnId"
         ],
         "title": "MessageBody",
+        "type": "object"
+      },
+      "MessageLimits": {
+        "properties": {
+          "fileCount": {
+            "default": 10,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Filecount",
+            "type": "integer"
+          },
+          "imageCount": {
+            "default": 10,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Imagecount",
+            "type": "integer"
+          },
+          "imageSourceBytes": {
+            "default": 20000000,
+            "maximum": 20000000.0,
+            "minimum": 1.0,
+            "title": "Imagesourcebytes",
+            "type": "integer"
+          },
+          "messageChars": {
+            "default": 64000,
+            "maximum": 64000.0,
+            "minimum": 1.0,
+            "title": "Messagechars",
+            "type": "integer"
+          },
+          "projectFileBytes": {
+            "default": 1073741824,
+            "maximum": 1073741824.0,
+            "minimum": 1.0,
+            "title": "Projectfilebytes",
+            "type": "integer"
+          },
+          "textFileBytes": {
+            "default": 1048576,
+            "maximum": 1048576.0,
+            "minimum": 1.0,
+            "title": "Textfilebytes",
+            "type": "integer"
+          }
+        },
+        "title": "MessageLimits",
         "type": "object"
       },
       "ModelView": {
@@ -5173,7 +5225,7 @@
         "additionalProperties": false,
         "properties": {
           "content": {
-            "maxLength": 65536,
+            "maxLength": 1048576,
             "minLength": 1,
             "title": "Content",
             "type": "string"

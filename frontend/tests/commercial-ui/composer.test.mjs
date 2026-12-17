@@ -149,10 +149,10 @@ test('composer and prompt library use trimmed Unicode code points, IME, paste an
     const count = page.locator('.composer .draft-count')
     await editor.fill('\u0085 \t\n　')
     assert.equal(await send.isEnabled(), false)
-    await editor.fill('  ' + '汉'.repeat(16000) + '\u0085')
-    await count.getByText(/16000/).waitFor()
+    await editor.fill('  ' + '汉'.repeat(64000) + '\u0085')
+    await count.getByText(/64000/).waitFor()
     assert.equal(await send.isEnabled(), true)
-    await editor.fill('汉'.repeat(16001))
+    await editor.fill('汉'.repeat(64001))
     assert.equal(await send.isEnabled(), false)
     await page
       .locator('.composer')
@@ -229,6 +229,132 @@ test('a file read cannot reach another selected thread or send a message', async
     await page.getByRole('heading', { name: '项目 A', exact: true }).waitFor()
     assert.equal(await editor.inputValue(), '原稿')
     assert.equal(await page.locator('.attached-file').count(), 0)
+    assert.equal(commandWrites.length, 0)
+  })
+})
+
+test('overflow offers only excess originals, respects cancel and uploads in order without sending', async () => {
+  await chat(async ({ page, editor, assetServer, commandWrites }) => {
+    await editor.fill('保留的指令')
+    const uploads = []
+    assetServer.serveApi(async (route) => {
+      const req = route.request()
+      const name = decodeURIComponent(req.headers()['x-rc-file-name'])
+      uploads.push([name, req.postDataBuffer().length])
+      await route.fulfill({ status: 201, json: { name, size: req.postDataBuffer().length } })
+    })
+    await page.route('**/project-files?*', (route) => route.continue())
+    const pick = async (files) => {
+      const picker = page.waitForEvent('filechooser')
+      await page.getByRole('button', { name: '添加附件', exact: true }).click()
+      await (await picker).setFiles(files)
+    }
+    const large = { name: 'fixture.log', mimeType: 'text/plain', buffer: Buffer.alloc(1024 * 1024, 97) }
+    await pick([large])
+    const offer = page.getByRole('dialog', { name: '附件超限' })
+    await offer.getByRole('button', { name: '取消' }).click()
+    assert.equal(uploads.length, 0)
+    await pick([
+      { ...large, name: 'small.txt', buffer: Buffer.from('ok') },
+      large,
+      { ...large, name: 'second.txt' },
+    ])
+    await offer.getByText(/second.txt/).waitFor()
+    assert.equal(await offer.getByText(/small.txt/).count(), 0)
+    await offer.getByRole('button', { name: '上传原文件' }).click()
+    await page.getByText(/已上传到工程目录 2\/2/).waitFor()
+    assert.deepEqual(uploads, [
+      ['fixture.log', 1048576],
+      ['second.txt', 1048576],
+    ])
+    await page.locator('.attached-file').getByText('small.txt').waitFor()
+    assert.equal(await editor.inputValue(), '保留的指令')
+    assert.equal(commandWrites.length, 0)
+  })
+})
+
+test('large raster is resized locally before preview', async () => {
+  await chat(async ({ page, editor, commandWrites }) => {
+    await editor.evaluate(async (el) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 2600
+      canvas.height = 2000
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve))
+      const files = new DataTransfer()
+      files.items.add(new File([blob], 'photo.png', { type: 'image/png' }))
+      const ev = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(ev, 'clipboardData', { value: files })
+      el.dispatchEvent(ev)
+    })
+    const img = page.locator('.attachment-thumb img')
+    await img.waitFor()
+    assert.ok(
+      await img.evaluate(async (node) => {
+        await node.decode()
+        return (
+          node.src.startsWith('data:image/jpeg') &&
+          node.naturalWidth * node.naturalHeight <= 4000000 &&
+          node.src.length < 1350000
+        )
+      }),
+    )
+    assert.equal(commandWrites.length, 0)
+  })
+})
+
+test('project multi-select stops at the first failed upload', async () => {
+  await chat(async ({ page, commandWrites }) => {
+    const names = []
+    await page.route(
+      (url) => url.pathname.endsWith('/project-files'),
+      async (route) => {
+        const name = route.request().headers()['x-rc-file-name']
+        names.push(name)
+        if (names.length === 2) return route.fulfill({ status: 409, json: { detail: 'fixture conflict' } })
+        await route.fulfill({ status: 201, json: { name, size: 3 } })
+      },
+    )
+    await page.getByRole('button', { name: '更多附件选项' }).click()
+    const picker = page.waitForEvent('filechooser')
+    await page.getByRole('button', { name: '上传到工程目录', exact: true }).click()
+    await (
+      await picker
+    ).setFiles(
+      ['one.bin', 'two.bin', 'three.bin'].map((name) => ({
+        name,
+        mimeType: 'application/octet-stream',
+        buffer: Buffer.from('abc'),
+      })),
+    )
+    await page.getByText(/已完成 1\/3，已停止/).waitFor()
+    assert.deepEqual(names, ['one.bin', 'two.bin'])
+    assert.equal(commandWrites.length, 0)
+  })
+})
+
+test('configured limits reach the composer and Escape dismisses the overflow prompt', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, commandWrites, sessionRow } = ctx
+    ctx.updateAttention(false, undefined, false)
+    await page.route('**/api/v2/deployment', (route) =>
+      route.fulfill({
+        json: { mode: 'central', apiVersion: 2, messageLimits: { messageChars: 12, textFileBytes: 5 } },
+      }),
+    )
+    await loginWorkspace(ctx)
+    await sessionRow('项目 A').click()
+    const editor = page.getByLabel('会话消息输入')
+    await editor.fill('1234567890123')
+    assert.equal(await page.locator('button.send').isEnabled(), false)
+    await editor.fill('short')
+    await page.locator('button.send:enabled').waitFor()
+    await attachFile(page)
+    const offer = page.getByRole('dialog', { name: '附件超限' })
+    await offer.getByText(/最多 5 字节/).waitFor()
+    await page.keyboard.press('Escape')
+    await offer.waitFor({ state: 'detached' })
+    await sessionRow('项目 B').click()
+    assert.equal(await offer.count(), 0)
     assert.equal(commandWrites.length, 0)
   })
 })

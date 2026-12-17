@@ -74,3 +74,16 @@
 # self_ssh_owner_user_id = "00000000-0000-4000-8000-000000000001"
 # self_ssh_endpoint = "127.0.0.1"
 # self_ssh_socket = "<已核验的绝对 Socket 路径或其固定别名>"
+
+# ==================== 消息与附件 ====================
+# 下列数值为默认值，也是允许配置的上限。按需调低为正整数，修改后重启服务。
+# 每条消息正文的 Unicode 字符数。
+# max_message_chars = 64000
+# 每条消息的图片数量与每张原图的字节数。网页按需压缩后再发送。
+# max_image_count = 10
+# max_image_source_bytes = 20000000
+# 每条消息的 UTF-8 文本附件数量与合计字节数（含文件名）。
+# max_file_count = 10
+# max_text_file_bytes = 1048576
+# 通过 SFTP 上传至会话工程目录的单文件字节数。
+# max_project_file_bytes = 1073741824

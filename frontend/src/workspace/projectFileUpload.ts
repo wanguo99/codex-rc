@@ -1,9 +1,9 @@
-import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
+import { onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
 import type { CommandPort } from '../adapters/ports'
 import { sessionKey, type SessionRef } from '../domain/scope'
+import { limits } from '../domain/composer'
 
-const maxBytes = 1024 * 1024 * 1024
-
+type Overflow = { file: File; reason: string }[]
 export function useProjectFileUpload(
   picker: Readonly<Ref<HTMLInputElement | null>>,
   selection: () => SessionRef | null,
@@ -15,33 +15,38 @@ export function useProjectFileUpload(
   const progress = ref<number | null>(null)
   const note = ref('')
   const error = ref(false)
+  const offer = shallowRef<{ scope: SessionRef; items: Overflow; cwd: string } | null>(null)
   let chosenFor: SessionRef | null = null
   let active: AbortController | null = null
   const key = (scope: SessionRef | null) =>
     scope ? sessionKey(scope.target, scope.epoch, scope.threadId) : null
 
   function stop() {
+    offer.value = null
+    chosenFor = null
     active?.abort()
   }
-
   watch(
     () => key(selection()),
     () => {
       stop()
       active = null
-      chosenFor = null
       options.value = false
       progress.value = null
       note.value = ''
     },
     { flush: 'sync' },
   )
-  watch(allowed, (ready) => {
-    if (!ready) {
-      options.value = false
-      stop()
-    }
-  })
+  watch(
+    allowed,
+    (ready) => {
+      if (!ready) {
+        options.value = false
+        stop()
+      }
+    },
+    { flush: 'sync' },
+  )
   onBeforeUnmount(stop)
 
   function choose() {
@@ -50,37 +55,72 @@ export function useProjectFileUpload(
     options.value = false
     picker.value?.click()
   }
-
-  async function selected(event: Event) {
+  function selected(event: Event) {
     const input = event.currentTarget as HTMLInputElement
-    const file = input.files?.[0]
+    const files = Array.from(input.files ?? [])
     input.value = ''
     const scope = chosenFor
     chosenFor = null
-    if (!file || !scope || !allowed() || active || key(scope) !== key(selection())) return
-    if (file.size < 1 || file.size > maxBytes) {
+    if (scope) void send(scope, files)
+  }
+  function confirm(cwd: string | undefined) {
+    const pending = offer.value
+    offer.value = null
+    if (pending && pending.cwd === cwd)
+      void send(
+        pending.scope,
+        pending.items.map((item) => item.file),
+      )
+  }
+  async function send(scope: SessionRef, files: File[]) {
+    if (!files.length || !allowed() || active || key(scope) !== key(selection())) return
+    const invalid = files.find((file) => !file.size || file.size > limits.projectFileBytes)
+    if (invalid) {
       error.value = true
-      note.value = '请选择非空且不超过 1 GiB 的文件。'
+      note.value = '文件为空或超过工程上传限制，未上传 · ' + invalid.name
       return
     }
     const controller = (active = new AbortController())
-    fileName.value = file.name
-    progress.value = 0
     error.value = false
     note.value = ''
+    let done = 0
     try {
-      const receipt = await upload(scope, file, controller.signal, (sent) => {
-        if (active === controller) progress.value = Math.min(100, Math.round((sent / file.size) * 100))
-      })
-      if (active === controller) note.value = `已上传到工程目录 · ${receipt.name}`
+      for (const file of files) {
+        if (
+          controller.signal.aborted ||
+          active !== controller ||
+          !allowed() ||
+          key(scope) !== key(selection())
+        )
+          return
+        fileName.value = (files.length > 1 ? done + 1 + '/' + files.length + ' · ' : '') + file.name
+        progress.value = 0
+        const receipt = await upload(scope, file, controller.signal, (sent) => {
+          if (active === controller) progress.value = Math.min(100, Math.round((sent / file.size) * 100))
+        })
+        if (active !== controller) return
+        done++
+        note.value =
+          files.length === 1
+            ? '已上传到工程目录 · ' + receipt.name
+            : '已上传到工程目录 ' + done + '/' + files.length + ' · ' + receipt.name
+      }
     } catch (e) {
       if (active === controller) {
         error.value = !controller.signal.aborted
-        note.value = controller.signal.aborted
-          ? '已取消上传，如有需要请核对目标目录。'
-          : e instanceof Error
-            ? e.message
-            : '上传未确认，请核对目标目录。'
+        note.value =
+          '已完成 ' +
+          done +
+          '/' +
+          files.length +
+          '，已停止 · ' +
+          files[done].name +
+          ' · ' +
+          (controller.signal.aborted
+            ? '已取消上传，如有需要请核对目标目录。'
+            : e instanceof Error
+              ? e.message
+              : '上传未确认，请核对目标目录。')
       }
     } finally {
       if (active === controller) {
@@ -90,5 +130,5 @@ export function useProjectFileUpload(
     }
   }
 
-  return { options, fileName, progress, note, error, choose, selected, stop }
+  return { options, fileName, progress, note, error, choose, selected, stop, offer, confirm }
 }

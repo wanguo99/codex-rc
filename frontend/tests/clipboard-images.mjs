@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict'
 
 // Synthetic clipboard only: realistic PNG raster, no live clipboard contents.
-const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/6X5xMsAAAAASUVORK5CYII='
+const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC'
 
 async function pasteImage(input, type = 'image/png', tooLarge = false) {
   assert.equal(
     await input.evaluate(
       (element, { png, type, tooLarge }) => {
         const files = new DataTransfer()
-        const data = tooLarge ? new Uint8Array(1_000_001) : Uint8Array.from(atob(png), (c) => c.charCodeAt(0))
+        const data = tooLarge
+          ? new Uint8Array(tooLarge === 'corrupt' ? 12 : 20_000_001)
+          : Uint8Array.from(atob(png), (c) => c.charCodeAt(0))
         files.items.add(new File([data], 'fixture-image', { type }))
         files.items.add('clipboard image metadata', 'text/plain')
         const event = new ClipboardEvent('paste', { clipboardData: files, bubbles: true, cancelable: true })
@@ -32,10 +34,14 @@ export async function assertClipboardImageDraft(page) {
   const thumbnails = attachment.locator('.attachment-thumb')
   const before = await input.inputValue()
   await pasteImage(input, 'image/svg+xml')
-  await page.getByText('仅支持不超过 1 MB 的 PNG/JPEG/WebP 图片。', { exact: true }).waitFor()
+  await page.getByText('图片仅支持 PNG、JPEG、WebP。', { exact: true }).waitFor()
   assert.equal(await thumbnails.count(), 0)
+  await pasteImage(input, 'image/png', 'corrupt')
+  await page.getByText('无法解码图片，请检查文件。').waitFor()
   await pasteImage(input, 'image/png', true)
-  await page.getByText('仅支持不超过 1 MB 的 PNG/JPEG/WebP 图片。', { exact: true }).waitFor()
+  const offer = page.getByRole('dialog', { name: '附件超限' })
+  await offer.getByText(/原图超过大小限制/).waitFor()
+  await offer.getByRole('button', { name: '取消' }).click()
   assert.equal(await thumbnails.count(), 0)
   await pasteImage(input)
   await page.getByRole('button', { name: '预览图片 1', exact: true }).waitFor()
@@ -62,9 +68,16 @@ export async function assertClipboardImageDraft(page) {
   } finally {
     await page.evaluate(() => delete navigator.clipboard)
   }
+  for (let i = 3; i <= 10; i++) {
+    await pasteImage(input)
+    await thumbnails.nth(i - 1).waitFor()
+  }
   await pasteImage(input)
-  await page.getByText('每条消息最多附带两张图片。', { exact: true }).waitFor()
-  assert.equal(await thumbnails.count(), 2)
+  await offer.getByText(/图片最多 10 张/).waitFor()
+  await offer.getByRole('button', { name: '取消' }).click()
+  assert.equal(await thumbnails.count(), 10)
+  for (let i = 10; i > 2; i--)
+    await attachment.getByRole('button', { name: '移除', exact: true }).last().click()
   await attachment.getByRole('button', { name: '移除', exact: true }).last().click()
   await page.getByRole('button', { name: '预览图片 2', exact: true }).waitFor({ state: 'detached' })
   assert.equal(await thumbnails.count(), 1)

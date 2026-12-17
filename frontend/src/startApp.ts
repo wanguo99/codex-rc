@@ -1,3 +1,4 @@
+import { configureLimits } from './domain/composer'
 import { createApp } from 'vue'
 import { updateStartupMessage } from './startupShell'
 import { DeploymentIncompatible, discoverDeployment, supportsAccountTabs } from './adapters/deployment'
@@ -30,10 +31,11 @@ export async function start() {
     const controller = new AbortController()
     const timeout = window.setTimeout(() => controller.abort(), 12000)
     try {
-      const [, tabs] = await Promise.all([
+      const [deployment, tabs] = await Promise.all([
         discoverDeployment(controller.signal),
         freshAccountVisit ? supportsAccountTabs(controller.signal) : Promise.resolve(false),
       ])
+      configureLimits(deployment.messageLimits)
       if (freshAccountVisit) {
         if (tabs) initializeFreshAccountSlot()
         else if (isolatedAccountTab) throw new DeploymentIncompatible()

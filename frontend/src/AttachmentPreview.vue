@@ -116,6 +116,11 @@ const backdropEvents = backdropDismiss(close)
 .attachment-controls button {
   font-size: 12px;
 }
+.attachment-preview,
+.attached-files {
+  max-height: 18dvh;
+  overflow: auto;
+}
 .attached-files {
   display: flex;
   flex-wrap: wrap;

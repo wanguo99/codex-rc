@@ -163,11 +163,6 @@ pre {
   letter-spacing: -0.04em;
   margin: 7px 0 9px;
 }
-.ssh-reconnect {
-  display: grid;
-  gap: 12px;
-  margin-top: 20px;
-}
 .login-card form {
   display: grid;
   gap: 11px;
@@ -551,18 +546,6 @@ pre {
   border-bottom: 1px solid var(--warning-border);
   overflow-wrap: anywhere;
 }
-.error-strip {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: var(--danger-bg);
-  color: var(--danger);
-  border-color: var(--danger-border);
-  gap: 12px;
-}
-.error-strip button {
-  font-size: 20px;
-}
 .chat-empty {
   flex: 1;
   display: flex;
@@ -598,20 +581,6 @@ pre {
   overflow-y: auto;
   padding-block: 20px 18px;
   scrollbar-gutter: stable;
-}
-.history-label {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  margin: 0 auto 28px;
-  color: var(--muted);
-  font-size: 11px;
-  white-space: nowrap;
-}
-.history-label span {
-  height: 1px;
-  background: var(--border);
-  flex: 1;
 }
 .message {
   display: flex;
@@ -820,17 +789,6 @@ pre {
   border-radius: 50%;
   background: var(--status-running);
 }
-.interaction-panel {
-  display: flex;
-  flex-direction: column;
-  flex: 0 1 auto;
-  min-height: 0;
-  background: var(--danger-bg);
-  border-top: 1px solid var(--danger-border);
-  padding: 12px max(24px, calc((100% - 880px) / 2));
-  max-height: 48vh;
-  overflow: hidden;
-}
 .interaction-content {
   flex: 1 1 auto;
   min-height: 0;
@@ -838,21 +796,6 @@ pre {
   overscroll-behavior: contain;
   padding-bottom: 6px;
   scroll-padding: 8px;
-}
-.interaction-label {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--danger);
-  margin: 0 0 10px;
-}
-.interaction-label span:last-child {
-  margin-left: auto;
-  color: var(--danger);
-  font-weight: 500;
 }
 .request-card {
   background: var(--panel);
@@ -1116,10 +1059,6 @@ pre {
   .composer {
     padding: 11px 15px max(12px, env(safe-area-inset-bottom));
   }
-  .interaction-panel {
-    padding: 12px 15px;
-    max-height: 45vh;
-  }
   .bubble {
     font-size: 14px;
     line-height: 1.7;
@@ -1360,42 +1299,6 @@ pre {
   background: var(--danger-bg);
   border-color: var(--danger-border);
 }
-.row-menu {
-  grid-column: 1/-1;
-  display: grid;
-  gap: 5px;
-  padding: 10px;
-  margin: 0 6px 7px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: var(--shadow-popup);
-}
-.row-menu button {
-  padding: 6px 8px;
-  text-align: left;
-  font-size: 12px;
-  border-radius: 5px;
-  color: var(--text);
-}
-.row-menu button:hover {
-  background: var(--accent-bg);
-}
-.row-menu label {
-  font-size: 10px;
-  color: var(--muted);
-  padding: 1px 8px;
-}
-.row-menu select {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--field-bg);
-  color: var(--text);
-  padding: 7px;
-  font: inherit;
-  font-size: 12px;
-  max-width: 100%;
-}
 .scan-notice {
   display: flex;
   align-items: center;
@@ -1485,29 +1388,11 @@ pre {
   gap: 6px;
   margin-bottom: 8px;
 }
-.history-more {
-  font-size: 11px;
-  color: var(--chat-link);
-  padding: 5px 12px;
-  border-radius: 100px;
-  background: var(--accent-bg);
-  border: 1px solid var(--border);
-  white-space: nowrap;
-}
-.history-more:hover {
-  background: var(--accent-bg);
-}
 .turn-time {
   text-align: center;
   color: var(--muted);
   font-size: 10px;
   margin: 9px 0 18px;
-}
-.turn-ended {
-  font-size: 11px;
-  color: var(--danger);
-  text-align: center;
-  margin: 6px 0 20px;
 }
 .message.agent .bubble {
   width: fit-content;
@@ -1707,19 +1592,6 @@ pre {
   border-top: 1px solid var(--border);
   margin: 14px 0;
 }
-.jump-bottom {
-  position: absolute;
-  right: 22px;
-  bottom: 14px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  padding: 8px 13px;
-  box-shadow: 0 3px 10px #243a5919;
-  color: var(--chat-link);
-  font-size: 12px;
-  font-weight: 650;
-}
 .draft-count {
   white-space: nowrap;
 }
@@ -1730,10 +1602,6 @@ pre {
 .request-diff summary {
   font-size: 12px;
   color: var(--muted);
-}
-.request-diff summary {
-  cursor: pointer;
-  padding: 6px 0;
 }
 .request-card.submitted {
   border-color: var(--border);
@@ -1891,10 +1759,6 @@ pre {
   }
   .markdown-body .code-block {
     max-width: 100%;
-  }
-  .jump-bottom {
-    right: 10px;
-    bottom: 10px;
   }
   .modal-scrim {
     padding: 12px;

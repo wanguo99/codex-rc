@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
+from .message_limits import ENV_KEYS, MAXIMUM
 from .mode import resolve_mode
 
 # Only the supported settings are mapped into the existing configuration
@@ -23,6 +24,7 @@ COMMON = {
     "hsts_seconds": ("CODEX_RC_HSTS_SECONDS", "hsts"),
 }
 CENTRAL = {
+    **{"max_" + key: (var, key) for key, var in ENV_KEYS.items()},
     "remember_days": ("CODEX_RC_REMEMBER_DAYS", "remember_days"),
     "initial_password_policy": ("CODEX_RC_INITIAL_PASSWORD_POLICY", "string"),
     "config_dir": ("CODEX_RC_CENTRAL_DIR", "path"),
@@ -56,6 +58,7 @@ def _encode(key: str, value, kind: str, directory: Path) -> str:
             raise ValueError(f"Configuration field {key} must be a boolean.")
         return "1" if value else "0"
     bounds = {
+        **{name: (1, getattr(MAXIMUM, name)) for name in ENV_KEYS},
         "remember_days": (0, 30),
         "port": (1024, 65535),
         "hsts": (0, 63072000),

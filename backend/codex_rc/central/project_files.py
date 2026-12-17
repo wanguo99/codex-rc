@@ -19,11 +19,12 @@ from starlette.requests import ClientDisconnect
 from ..domain import Conflict, StaleScope
 from ..http_contract import SessionRequired
 from ..lifecycle import Lifecycle
+from ..message_limits import MAXIMUM
 from ..rpc import RpcError
 from ..workspaces import windows_workspace
 from .sftp_paths import BLOCKED_DIRECTORIES, RESERVED_NAME, same_directory
 
-MAX_PROJECT_FILE_BYTES = 1024 * 1024 * 1024
+MAX_PROJECT_FILE_BYTES = MAXIMUM.project_file_bytes
 PROJECT_FILE_PATTERN = re.compile(r"/api/v2/targets/[^/]+/threads/[^/]+/project-files")
 MISSING_FILE = (asyncssh.SFTPNoSuchFile, asyncssh.SFTPNoSuchPath)
 

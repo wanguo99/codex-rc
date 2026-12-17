@@ -1957,6 +1957,7 @@ export interface components {
        * @enum {integer}
        */
       apiVersion: 1 | 2
+      messageLimits: components['schemas']['MessageLimits']
       /**
        * Mode
        * @enum {string}
@@ -2396,6 +2397,39 @@ export interface components {
       operationId: string
       /** Text */
       text: string
+    }
+    /** MessageLimits */
+    MessageLimits: {
+      /**
+       * Filecount
+       * @default 10
+       */
+      fileCount: number
+      /**
+       * Imagecount
+       * @default 10
+       */
+      imageCount: number
+      /**
+       * Imagesourcebytes
+       * @default 20000000
+       */
+      imageSourceBytes: number
+      /**
+       * Messagechars
+       * @default 64000
+       */
+      messageChars: number
+      /**
+       * Projectfilebytes
+       * @default 1073741824
+       */
+      projectFileBytes: number
+      /**
+       * Textfilebytes
+       * @default 1048576
+       */
+      textFileBytes: number
     }
     /** ModelView */
     ModelView: {
