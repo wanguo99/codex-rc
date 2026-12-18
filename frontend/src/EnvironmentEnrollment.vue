@@ -258,13 +258,6 @@ onMounted(refresh)
       /></label>
       <template v-if="directForm">
         <h4>2. SSH 身份验证</h4>
-        <p class="muted small enrollment-wide">
-          {{
-            platform === 'windows'
-              ? '使用运行 Codex 的 Windows 本地账户密码或 SSH 私钥。'
-              : '使用目标 Linux 账号的密码或 SSH 私钥。'
-          }}
-        </p>
         <label
           >SSH 认证方式<select v-model="method" @change="clearSecrets()">
             <option value="password">密码</option>
@@ -352,9 +345,7 @@ onMounted(refresh)
     </fieldset>
     <p v-if="formError" class="error enrollment-error" role="alert">{{ formError }}</p>
     <div class="enrollment-footer">
-      <p v-if="busy" class="muted small" role="status">
-        正在验证账号、SSH 及 Codex 连接，请稍候。若需要 Web 身份确认，将弹出专门的窗口。
-      </p>
+      <p v-if="busy" class="muted small" role="status">正在验证 SSH 和 Codex 连接…</p>
       <p v-else class="muted small">
         {{ directForm ? '验证成功后自动登记并连接，可立即查看会话。' : '提交申请不会直接连接目标服务器。' }}
       </p>
@@ -368,7 +359,7 @@ onMounted(refresh)
     <header class="dialog-header"><h2>确认 SSH 主机</h2></header>
     <div class="dialog-body">
       <p>首次连接 {{ hostConfirmation.address }}，请核对服务器指纹。</p>
-      <p class="fingerprint host-fingerprint">{{ hostConfirmation.fingerprint }}</p>
+      <p class="fingerprint">{{ hostConfirmation.fingerprint }}</p>
     </div>
     <div class="dialog-footer">
       <button type="button" class="outline" @click="confirmHost(false)">取消</button>
@@ -408,9 +399,6 @@ onMounted(refresh)
   </div>
 </template>
 <style scoped>
-.host-fingerprint {
-  overflow-wrap: anywhere;
-}
 .enrollment-header {
   display: flex;
   align-items: center;
