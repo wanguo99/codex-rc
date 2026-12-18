@@ -1200,3 +1200,7 @@ Chromium 工作台验证跨设备审批和问答的标题、摘要及可操作�
 ### 阅读按钮自动隐藏（2026-12-17）
 
 [部署记录](usr-local-deployment-handoff.md#reply-jump-idle)。停止滚动 3 秒后隐藏，键盘焦点在按钮内时保持显示。Chromium、WebKit、Firefox 均通过滚动续时、静止隐藏、重新唤起、焦点保持和流式更新专项检查。类型、构建、体积、格式、领域、身份调用预算和静态资源检查通过。
+
+### 额度重置倒计时（2026-12-18）
+
+[部署记录](usr-local-deployment-handoff.md#quota-countdown)。按各周期的 resetsAt 每 30 秒在页面本地重算，恢复前台时校准，到期显示待更新。额度详情弹窗按需加载。Chromium、WebKit、Firefox 通过模拟额度倒计时及状态栏布局测试，完整 Chromium 回归、类型、构建、体积、格式、领域、身份调用预算及静态资源检查通过。
