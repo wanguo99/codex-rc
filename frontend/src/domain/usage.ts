@@ -74,11 +74,13 @@ export function quotaResetSummary(limits: Limits | null, now = new Date()) {
       return { compact: label + ' —', detail: label + ' 未知' }
     }
     const year = date.getFullYear()
-    const monthDay = pad(date.getMonth() + 1) + '/' + pad(date.getDate())
+    const monthDay =
+      pad(date.getMonth() + 1) + '/' + pad(date.getDate()) + ' (周' + '日一二三四五六'[date.getDay()] + ')'
     const time = pad(date.getHours()) + ':' + pad(date.getMinutes())
     const today =
       year === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()
-    const prefix = today ? '' : (year !== now.getFullYear() ? year + '/' : '') + monthDay + ' '
+    const prefix =
+      today && (minutes ?? 0) < 1440 ? '' : (year !== now.getFullYear() ? year + '/' : '') + monthDay + ' '
     return {
       compact: label + ' ' + prefix + time + '（' + countdown(date.getTime() - now.getTime()) + '）',
       detail: label + ' ' + year + '/' + monthDay + ' ' + time,

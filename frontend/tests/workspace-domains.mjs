@@ -2361,7 +2361,7 @@ test('chat: quota countdown fits a phone and recalculates on foreground', async 
     await page.locator('.status-fold').click()
     const reset = page.locator('.quota-reset-control')
     await reset.filter({ hasText: '（剩余1h 20m）' }).waitFor()
-    assert.match(await reset.innerText(), /7d .*（剩余7d 00h）/)
+    assert.match(await reset.innerText(), /7d .* \(周[日一二三四五六]\) \d{2}:\d{2}（剩余7d 00h）/)
     assert.ok(
       await reset.evaluate(
         (el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth,

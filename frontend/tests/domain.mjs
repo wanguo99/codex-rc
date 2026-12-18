@@ -205,12 +205,14 @@ test('quota reset display preserves separate windows, local dates and unavailabl
     items: [{ id: 'fixture', label: 'fixture', windows }],
   }
   assert.deepEqual(quotaResetSummary(limits, now), {
-    compact: '5h 15:05（剩余4h 35m） · 7d 12/09 08:09（剩余2d 21h）',
-    detail: '5h 2026/12/06 15:05 · 7d 2026/12/09 08:09',
+    compact: '5h 15:05（剩余4h 35m） · 7d 12/09 (周三) 08:09（剩余2d 21h）',
+    detail: '5h 2026/12/06 (周日) 15:05 · 7d 2026/12/09 (周三) 08:09',
   })
   windows[0].resetsAt = seconds(new Date(2027, 0, 2, 1, 2))
+  windows[1].resetsAt = seconds(new Date(2026, 11, 6, 11, 30))
+  assert.ok(quotaResetSummary(limits, now).compact.endsWith('7d 12/06 (周日) 11:30（剩余1h 00m）'))
   windows[1].resetsAt = null
-  assert.equal(quotaResetSummary(limits, now).compact, '5h 2027/01/02 01:02（剩余26d 14h） · 7d —')
+  assert.equal(quotaResetSummary(limits, now).compact, '5h 2027/01/02 (周六) 01:02（剩余26d 14h） · 7d —')
   for (const [delta, label] of [
     [86400, '剩余1d 00h'],
     [86399, '剩余23h 59m'],

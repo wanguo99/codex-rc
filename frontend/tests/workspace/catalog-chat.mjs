@@ -162,7 +162,7 @@ export async function runCatalogChat(context) {
   await reset.filter({ hasText: /重置 5h .* · 7d / }).waitFor({ state: 'attached' })
   await assertStatusTextAlignment(status)
   const eastReset = await reset.getAttribute('title')
-  assert.match(eastReset, /5h \d{4}\/\d{2}\/\d{2} \d{2}:\d{2} · 7d /)
+  assert.match(eastReset, /5h \d{4}\/\d{2}\/\d{2} \(周[日一二三四五六]\) \d{2}:\d{2} · 7d /)
   await status.getByRole('button', { name: /额度 75% · 60%/ }).click()
   const quotaDetails = page.getByRole('dialog', { name: '账户额度', exact: true })
   await quotaDetails.getByText('合成额度', { exact: true }).waitFor()
