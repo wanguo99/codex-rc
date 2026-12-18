@@ -1,6 +1,6 @@
 {
   "name": "codex-rc-web",
-  "version": "0.0.2",
+  "version": "0.0.3-rc",
   "private": true,
   "type": "module",
   "scripts": {

@@ -1,6 +1,6 @@
 # Central-only 候选发布验收清单
 
-0.0.1 属于开发发行。公开下载以 [GitHub Releases](https://github.com/wanguo99/codex-rc/releases) 中通过工作流的对应提交为准。初次发行及撤下记录保留在下文，旧双模式候选的证据见 [Git 历史](https://github.com/wanguo99/codex-rc/blob/3de0629/docs/release-checklist.md)。
+公开下载以 [GitHub Releases](https://github.com/wanguo99/codex-rc/releases) 中通过工作流的对应提交为准。初次发行及撤下记录保留在下文，旧双模式候选的证据见 [Git 历史](https://github.com/wanguo99/codex-rc/blob/3de0629/docs/release-checklist.md)。
 
 ## 代码及功能验收
 
@@ -17,6 +17,8 @@
 独立的 [Linux release candidate](../.github/workflows/linux-release.yml) 手动出包流程以 Ubuntu 22.04 x64 构建并在 Ubuntu 24.04 复验，使用声明的前序构建做升级和回退。归档必须通过内外校验、从 tar.gz 解包后执行、`-c` 启动、`--check`、HTTPS/WSS、首次改密与重启。只有成功运行的候选才可供用户下载；不把历史跨平台成功当成当前提交的验收，不自动创建稳定发布或切换现有源码部署。安装见[指南](getting-started.md#单文件候选)。
 
 2026-12-10 本地候选 `df54081d9015` 在 Debian 13 x86_64（glibc 2.41）生成 41,463,510 字节归档，包内 SQLite 3.54.1；内外 SHA-256、成员权限、真实 ELF、交互首启及重启、配置指定与校验、HTTPS/WSS、声明前序升级回退及 Chromium 旧标签页通过。归档 SHA-256 为 `e69adf386cee570ccb77dedaaaa94467abdacce96788a7dc480e6fb929443c20`。本地包不宣称 Ubuntu 22.04 兼容；新 Linux 工作流的两平台实际验收以成功运行记录为准。
+
+带 `-rc` 或 `-rc.N` 的版本标签沿用同一构建、归档和验证过程。GitHub 将它们标记为预发布，并保留现有 Latest。两端版本号和对应的 `docs/releases/<标签>.md` 必须与标签一致。`v0.0.3-rc` 的升级和回退基线是 `v0.0.2` 的提交 `ac1f9f0c3aa3`。
 
 ## 0.0.1 Linux 发行（2026-12-10，历史记录，已撤下）
 
