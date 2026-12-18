@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import StatusStrip from './StatusStrip.vue'
 import QuotaResetStatus from './QuotaResetStatus.vue'
-import CentralQuotaDetails from './CentralQuotaDetails.vue'
 import { quotaPercentSummary, type Limits } from './domain/usage'
 import type { ThreadSummary } from './domain/session'
 import type { StatusField } from './appearance'
+const CentralQuotaDetails = defineAsyncComponent(() => import('./CentralQuotaDetails.vue'))
 const props = defineProps<{
   thread: Pick<ThreadSummary, 'id'> &
     Partial<

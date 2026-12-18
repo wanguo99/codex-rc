@@ -2348,3 +2348,28 @@ test('chat: jump to a long reply, hold the reading position, and restore tail fo
     })
   })
 })
+
+test('chat: quota countdown fits a phone and recalculates on foreground', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, sessionRow, updateAttention } = ctx
+    updateAttention(false, undefined, false)
+    await page.setViewportSize({ width: 375, height: 750 })
+    await loginWorkspace(ctx)
+    const deadline = 2000000000 * 1000
+    await page.clock.setFixedTime(new Date(deadline - 4800000))
+    await sessionRow('项目 A').click()
+    await page.locator('.status-fold').click()
+    const reset = page.locator('.quota-reset-control')
+    await reset.filter({ hasText: '（剩余1h 20m）' }).waitFor()
+    assert.match(await reset.innerText(), /7d .*（剩余7d 00h）/)
+    assert.ok(
+      await reset.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth,
+      ),
+    )
+    await page.clock.setFixedTime(new Date(deadline))
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await reset.filter({ hasText: '（待更新）' }).waitFor()
+    assert.match(await reset.innerText(), /7d .*（剩余6d 22h）/)
+  })
+})

@@ -41,11 +41,21 @@ export function quotaPercentSummary(limits: Limits | null) {
   return windows.map((w) => Math.max(0, Math.min(100, 100 - w.usedPercent)) + '%').join(' · ') || '—'
 }
 
+const pad = (n: number) => String(n).padStart(2, '0')
+
+function countdown(ms: number) {
+  if (ms <= 0) return '待更新'
+  const minutes = Math.floor(ms / 60000)
+  const hours = Math.floor(minutes / 60)
+  if (hours >= 24) return '剩余' + Math.floor(hours / 24) + 'd ' + pad(hours % 24) + 'h'
+  if (hours) return '剩余' + hours + 'h ' + pad(minutes % 60) + 'm'
+  return minutes ? '剩余' + minutes + 'm' : '剩余<1m'
+}
+
 // The status bar summarizes the same first quota group as the percentage.
 // Provider timestamps are Unix seconds; display in the browser's timezone.
 export function quotaResetSummary(limits: Limits | null, now = new Date()) {
   const windows = limits?.available ? (limits.items[0]?.windows ?? []) : []
-  const pad = (n: number) => String(n).padStart(2, '0')
   const result = windows.map((window) => {
     const minutes = window.durationMinutes
     const label =
@@ -69,7 +79,10 @@ export function quotaResetSummary(limits: Limits | null, now = new Date()) {
     const today =
       year === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()
     const prefix = today ? '' : (year !== now.getFullYear() ? year + '/' : '') + monthDay + ' '
-    return { compact: label + ' ' + prefix + time, detail: label + ' ' + year + '/' + monthDay + ' ' + time }
+    return {
+      compact: label + ' ' + prefix + time + '（' + countdown(date.getTime() - now.getTime()) + '）',
+      detail: label + ' ' + year + '/' + monthDay + ' ' + time,
+    }
   })
   return {
     compact: result.map((entry) => entry.compact).join(' · ') || '—',
