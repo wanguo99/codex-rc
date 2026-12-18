@@ -5,6 +5,7 @@
 编制日期为 2026-12-05，原始基线为 `main@d24e834`。设计决策和数据归属见[架构方案](enterprise-refactor-design.md)。U5b–U7 和旧共享登录的完成证据见[前端实施记录](frontend-unification-progress.md)。各子任务的实际验收、上线和回退证据见本文[交接记录](#交接记录)。
 
 ## 当前接手点
+- **文件粘贴与额度星期（2026-12-18）**。7002 使用 `e918b68b8b52`，版本保持 0.0.2。[部署记录](usr-local-deployment-handoff.md#weekday-file-paste)。
 - **额度重置倒计时（2026-12-18）**。7002 使用 `840449e43951`，版本保持 0.0.2。[部署记录](usr-local-deployment-handoff.md#quota-countdown)。
 
 - **阅读按钮自动隐藏（2026-12-17）**。7002 使用 `33730962a13a`，版本保持 0.0.2。[部署记录](usr-local-deployment-handoff.md#reply-jump-idle)。
