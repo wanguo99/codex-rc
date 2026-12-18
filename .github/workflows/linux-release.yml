@@ -30,6 +30,7 @@ jobs:
           tag = os.environ["GITHUB_REF_NAME"]
           version = re.search(r'__version__ = "([^"]+)"', Path("backend/codex_rc/__init__.py").read_text())[1]
           assert tag == "v" + version == "v" + json.loads(Path("frontend/package.json").read_text())["version"]
+          assert json.loads(Path("docs/api-v2.json").read_text())["info"]["version"] == version
           assert (Path("docs/releases") / (tag + ".md")).is_file()
           PY
       - uses: actions/checkout@v4
