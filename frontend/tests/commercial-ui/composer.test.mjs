@@ -26,20 +26,25 @@ async function attachFile(page) {
   await chooser.setFiles({ name: 'fixture.txt', mimeType: 'text/plain', buffer: Buffer.from('模拟文本') })
 }
 
-async function attachImage(editor) {
-  const { url, handled } = await editor.evaluate((el) => {
+async function attachImage(editor, mixed = false) {
+  const { url, handled } = await editor.evaluate((el, includeFiles) => {
     const canvas = document.createElement('canvas')
     const url = canvas.toDataURL('image/png')
     const bytes = Uint8Array.from(atob(url.split(',')[1]), (c) => c.charCodeAt(0))
     const data = new DataTransfer()
     data.items.add(new File([bytes], 'fixture.png', { type: 'image/png' }))
+    if (includeFiles) {
+      data.items.add(new File(['日志'], '测试.log'))
+      data.items.add(new File(['abc'], 'fixture.txt', { type: 'text/plain' }))
+      data.items.add('file:///fixture.txt', 'text/plain')
+    }
     // Firefox drops files passed to the synthetic ClipboardEvent constructor.
     // Supply a real DataTransfer on this event only, leaving the editor's paste handler intact.
     const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
     Object.defineProperty(event, 'clipboardData', { value: data })
     el.dispatchEvent(event)
     return { url, handled: event.defaultPrevented }
-  })
+  }, mixed)
   assert.equal(handled, true, 'The composer must handle the image paste')
   return url
 }
@@ -177,7 +182,7 @@ test('composer and prompt library use trimmed Unicode code points, IME, paste an
         value: { readText: async () => text },
       })
     }, emoji)
-    await page.getByRole('button', { name: '粘贴文字或图片' }).click()
+    await page.getByRole('button', { name: '粘贴文字、图片或文件' }).click()
     await count.getByText(/8001/).waitFor()
     assert.equal((await editor.inputValue()).length, 16002)
     await Promise.all([page.waitForRequest('**/targets/east/threads/shared/messages'), editor.press('Enter')])
@@ -412,5 +417,63 @@ test('history shows multiple images and preserves literal [image] text', async (
     assert.equal(await bubble.getByRole('button', { name: '移除' }).count(), 0)
     await page.setViewportSize({ width: 375, height: 740 })
     assert.ok(await bubble.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+  })
+})
+
+test('file paste adds mixed attachments once and keeps path metadata out of the draft', async () => {
+  await chat(async ({ page, editor, send, commandWrites }) => {
+    await editor.fill('分析')
+    const image = await attachImage(editor, true)
+    await page.locator('.composer .attached-file').nth(1).waitFor()
+    assert.equal(await editor.inputValue(), '分析')
+    assert.equal(commandWrites.length, 0)
+    const sent = page.waitForRequest('**/targets/east/threads/shared/messages')
+    await send.click()
+    const body = (await sent).postDataJSON()
+    assert.equal(body.text, '分析')
+    assert.deepEqual(body.images, [image])
+    assert.deepEqual(body.files, [
+      { name: '测试.log', content: '日志' },
+      { name: 'fixture.txt', content: 'abc' },
+    ])
+  })
+})
+
+test('file paste via button keeps named text files and native items-only overflow needs confirmation', async () => {
+  await chat(async ({ page, editor, commandWrites }) => {
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          read: async () => [
+            {
+              types: ['text/plain'],
+              getType: async () => new File(['text'], 'sample.txt', { type: 'text/plain' }),
+            },
+          ],
+        },
+      })
+    })
+    await page.getByRole('button', { name: '粘贴文字、图片或文件' }).click()
+    await page.locator('.attached-file').filter({ hasText: 'sample.txt' }).waitFor()
+    await editor.evaluate((el) => {
+      const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'clipboardData', {
+        value: {
+          items: [{ kind: 'file', getAsFile: () => new File([new Uint8Array(1048577)], 'large.log') }],
+        },
+      })
+      el.dispatchEvent(event)
+    })
+    const offer = page.getByRole('dialog', { name: '附件超限' })
+    await offer
+      .getByText(/large.log/)
+      .first()
+      .waitFor()
+    await page.keyboard.press('Escape')
+    await offer.waitFor({ state: 'detached' })
+    assert.equal(await editor.inputValue(), '')
+    assert.equal(await page.locator('.attached-file').count(), 1)
+    assert.equal(commandWrites.length, 0)
   })
 })

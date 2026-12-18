@@ -5,7 +5,7 @@ import { copyText } from './clipboard'
 import { INPUT_HISTORY_LIMIT, mergeInputHistory } from './composerHistory'
 import { composerText } from './domain/composer'
 import type { PromptLibrary } from './promptLibrary'
-import { pastedImages, readComposerClipboard } from './composerImages'
+import { pastedFiles, readComposerClipboard } from './composerClipboard'
 const draft = defineModel<string>({ required: true })
 const templates = defineModel<string[]>('templates', { required: true })
 const props = defineProps<{
@@ -17,13 +17,13 @@ const props = defineProps<{
   hasOlderInputs?: boolean
   templateLibrary?: PromptLibrary
   libraryOnly?: boolean
-  canPasteImages?: boolean
+  canPasteFiles?: boolean
   messageState?: ReturnType<typeof composerText>
 }>()
 const templateUnavailable = computed(
   () => !!props.templateLibrary && (!props.templateLibrary.ready.value || props.templateLibrary.busy.value),
 )
-const emit = defineEmits<{ keydown: [KeyboardEvent]; sendTemplate: [text: string]; pasteImages: [Blob[]] }>()
+const emit = defineEmits<{ keydown: [KeyboardEvent]; sendTemplate: [text: string]; pasteFiles: [Blob[]] }>()
 const area = ref<HTMLTextAreaElement | null>(null)
 const composing = ref(false)
 const message = computed(() => props.messageState ?? composerText(draft.value))
@@ -336,15 +336,15 @@ onBeforeUnmount(() => {
   ruler?.remove()
 })
 function pasteInEditor(event: ClipboardEvent) {
-  const images = pastedImages(event.clipboardData)
-  if (!images.length) return // preserve the browser's ordinary text paste
+  const files = pastedFiles(event.clipboardData)
+  if (!files.length) return // preserve the browser's ordinary text paste
   event.preventDefault()
-  if (props.disabled || !props.canPasteImages || pasteBusy.value || cutBusy.value) {
-    pasteNote.value = '当前暂不能添加图片，请稍后重试。'
+  if (props.disabled || !props.canPasteFiles || pasteBusy.value || cutBusy.value) {
+    pasteNote.value = '当前暂不能添加附件，请稍后重试。'
     return
   }
   pasteNote.value = ''
-  emit('pasteImages', images)
+  emit('pasteFiles', files)
 }
 async function pasteText() {
   // The clipboard is read only in direct response to this button. It is never sent automatically.
@@ -356,19 +356,19 @@ async function pasteText() {
   pasteNote.value = ''
   pasteBusy.value = true
   try {
-    const result = await readComposerClipboard(!!props.canPasteImages)
+    const result = await readComposerClipboard(!!props.canPasteFiles)
     const content = result.text.replace(/\r\n?/g, '\n')
     if (!mounted || props.disabled || area.value !== input) return
     if (draft.value !== before) {
       pasteNote.value = '草稿已变化，请再次点击粘贴。'
       return
     }
-    if (result.images.length) {
-      if (!props.canPasteImages) {
-        pasteNote.value = '当前暂不能添加图片，请稍后重试。'
+    if (result.files.length) {
+      if (!props.canPasteFiles) {
+        pasteNote.value = '当前暂不能添加附件，请稍后重试。'
         return
       }
-      emit('pasteImages', result.images)
+      emit('pasteFiles', result.files)
       input.focus({ preventScroll: true })
       return
     }
@@ -580,8 +580,8 @@ const backdropEvents = backdropDismiss(() => closeTemplates())
         v-if="!libraryOnly"
         class="outline paste-button"
         :disabled="disabled || pasteBusy || cutBusy"
-        title="将剪贴板文字或图片插入草稿，不会发送"
-        aria-label="粘贴文字或图片"
+        title="将剪贴板文字、图片或文件插入草稿，不会发送"
+        aria-label="粘贴文字、图片或文件"
         :aria-busy="pasteBusy"
         @click="pasteText"
       >

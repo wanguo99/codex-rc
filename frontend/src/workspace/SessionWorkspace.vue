@@ -705,7 +705,7 @@ function addAttachments(event: Event) {
   picking.value = null
   if (choice) void attach(picked, choice)
 }
-function pasteImages(files: Blob[]) {
+function pasteFiles(files: Blob[]) {
   if (selected.value) void attach(files, { scope: selected.value, replace: null })
 }
 const settingsRef = ref<SessionRef | null>(null)
@@ -2552,8 +2552,8 @@ onBeforeUnmount(() => {
             "
             :can-send-template="inputReady"
             :message-state="messageInput"
-            :can-paste-images="inputReady"
-            @paste-images="pasteImages"
+            :can-paste-files="inputReady"
+            @paste-files="pasteFiles"
             :input-history="inputHistory"
             :has-older-inputs="!!transcript?.nextCursor"
             :load-input-history="loadInputHistory"

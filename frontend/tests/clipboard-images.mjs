@@ -62,7 +62,7 @@ export async function assertClipboardImageDraft(page) {
     })
   }, png)
   try {
-    await page.getByRole('button', { name: '粘贴文字或图片', exact: true }).click()
+    await page.getByRole('button', { name: '粘贴文字、图片或文件', exact: true }).click()
     await page.getByRole('button', { name: '预览图片 2', exact: true }).waitFor()
     assert.equal(await input.inputValue(), before)
   } finally {
