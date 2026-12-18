@@ -200,10 +200,14 @@ def verify_retained_assets(client, manifest):
     assert hashlib.sha256(index.content).hexdigest() == manifest["currentIndexSha256"]
     for suffix, mime in ((".js", "javascript"), (".css", "text/css")):
         chunk = next(
-            item
-            for item in manifest["retained"]
-            if item["name"].startswith("SupportTickets-") and item["name"].endswith(suffix)
+            (
+                item
+                for item in manifest["retained"]
+                if item["name"].endswith(suffix) and item["bytes"] >= 1024
+            ),
+            None,
         )
+        assert chunk is not None, f"Expected a retained {suffix} asset with compressed variants"
         path = "/assets/" + chunk["name"]
         response = client.get(path, headers={"Accept-Encoding": "identity"}).raise_for_status()
         assert mime in response.headers["Content-Type"]
