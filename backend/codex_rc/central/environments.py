@@ -19,34 +19,72 @@ from .schemas import (
     EnvironmentRequestList,
     TargetView,
     EnrollmentPolicy,
+    SSHHostCheck,
+    SSHHostConfirmation,
     SelfEnrollment,
     WindowsEnrollment,
     ConnectionStatus,
     PasswordConnect,
 )
-from .ssh_connector import ApprovedSSHBinding, SSHEndpoint
+from .ssh_connector import ApprovedSSHBinding, LINUX_DEFAULT_SOCKET_SUFFIX, SSHEndpoint
 from .vault import CredentialVault, VaultUnavailable, read_vault_key, vault_available
 
 log = logging.getLogger(__name__)
 
 
 def install_environment_routes(app, registry: TargetRegistry, require, connections, trusted_hosts, directory):
+    direct_hosts = registry.direct_hosts
+    first_use = direct_hosts.first_use if direct_hosts is not None else None
+
     @app.get("/api/v2/enrollment-policy", response_model=EnrollmentPolicy)
     async def policy(request: Request):
         require(request)
         with registry.repo.db() as db:
-            windows_available = bool(registry.windows_hosts) and not has_policy(db)
+            inventory = has_policy(db)
         return {
             "selfService": bool(trusted_hosts),
             "canRememberPassword": vault_available(directory, registry.repo),
             "directOnly": registry.direct_hosts is not None or registry.remote_guard is not None,
-            "windowsAvailable": windows_available,
+            "windowsAvailable": bool(registry.windows_hosts) and not inventory,
+            "firstUseAvailable": first_use is not None and not inventory,
         }
+
+    def require_first_use(identity):
+        with registry.repo.db() as db:
+            registry.require_active(db, identity, recent=True)
+            if first_use is None or has_policy(db):
+                raise HTTPException(403, "当前部署使用预先核验的 SSH 主机。")
+
+    @app.post("/api/v2/ssh-host-check", response_model=SSHHostConfirmation)
+    async def check_host(body: SSHHostCheck, request: Request):
+        identity = require(request, recent=True)
+        require_first_use(identity)
+        endpoint = body.address, body.port
+        try:
+            SSHEndpoint(*endpoint, body.linuxUser, default_socket(body.linuxUser))
+        except ValueError:
+            raise HTTPException(422, "请检查 SSH 用户和目标地址。") from None
+        if direct_hosts.get(endpoint):
+            return {}
+        if endpoint in registry.windows_hosts or direct_hosts.configured_pin(endpoint)[0]:
+            raise HTTPException(403, "该地址已有独立的 SSH 主机信任配置，请核对配置。")
+        result = await first_use.discover(identity, endpoint, body.linuxUser, direct_hosts.loopback_keys)
+        require_first_use(identity)
+        return result
+
+    def default_socket(user):
+        return f"/home/{user}{LINUX_DEFAULT_SOCKET_SUFFIX}"
 
     @app.post("/api/v2/enroll-ssh", response_model=ConnectionStatus, status_code=201)
     async def enroll(body: SelfEnrollment, request: Request):
         identity = require(request, recent=True)
-        key = trusted_hosts.get((body.address, body.port))
+        endpoint = body.address, body.port
+        key = trusted_hosts.get(endpoint)
+        if body.confirmationId is not None:
+            require_first_use(identity)
+            if endpoint in registry.windows_hosts or (not key and direct_hosts.configured_pin(endpoint)[0]):
+                raise HTTPException(403, "该地址已有独立的 SSH 主机信任配置，请核对配置。")
+            key = first_use.confirm(identity, endpoint, body.linuxUser, body.confirmationId, key)
         if not key:
             raise HTTPException(403, "此 SSH 主机不在部署的可信主机范围内。") from None
         try:
@@ -54,7 +92,7 @@ def install_environment_routes(app, registry: TargetRegistry, require, connectio
                 body.address,
                 body.port,
                 body.linuxUser,
-                f"/home/{body.linuxUser}/.codex/app-server-control/app-server-control.sock",
+                default_socket(body.linuxUser),
                 key,
             )
         except ValueError:

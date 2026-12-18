@@ -1504,6 +1504,11 @@
             "title": "Directonly",
             "type": "boolean"
           },
+          "firstUseAvailable": {
+            "default": false,
+            "title": "Firstuseavailable",
+            "type": "boolean"
+          },
           "selfService": {
             "title": "Selfservice",
             "type": "boolean"
@@ -3816,6 +3821,65 @@
         "title": "RotateBody",
         "type": "object"
       },
+      "SSHHostCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "maxLength": 45,
+            "minLength": 1,
+            "title": "Address",
+            "type": "string"
+          },
+          "linuxUser": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Linuxuser",
+            "type": "string"
+          },
+          "port": {
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Port",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "address",
+          "port",
+          "linuxUser"
+        ],
+        "title": "SSHHostCheck",
+        "type": "object"
+      },
+      "SSHHostConfirmation": {
+        "properties": {
+          "confirmationId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmationid"
+          },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fingerprint"
+          }
+        },
+        "title": "SSHHostConfirmation",
+        "type": "object"
+      },
       "SavedPasswordConnect": {
         "additionalProperties": false,
         "properties": {
@@ -3947,6 +4011,18 @@
             "minLength": 1,
             "title": "Address",
             "type": "string"
+          },
+          "confirmationId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmationid"
           },
           "credential": {
             "discriminator": {
@@ -11821,6 +11897,160 @@
           }
         ],
         "summary": "Subscribe",
+        "x-authorization-scope": "user/workspace/device"
+      }
+    },
+    "/api/v2/ssh-host-check": {
+      "post": {
+        "operationId": "check_host_api_v2_ssh_host_check_post",
+        "parameters": [
+          {
+            "description": "Configured HTTPS origin. Required for every mutation and login.",
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Expected authenticated device. Checked against the session before accessing the protected resource.",
+            "in": "header",
+            "name": "X-RC-Device",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SSHHostCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SSHHostConfirmation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Method Not Allowed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "WebSession": []
+          }
+        ],
+        "summary": "Check Host",
         "x-authorization-scope": "user/workspace/device"
       }
     },

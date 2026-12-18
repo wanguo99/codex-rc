@@ -5,16 +5,20 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from time import monotonic, time
+from typing import Literal
 
 from .domain import ThreadFacts
 from .rpc import RpcError
 from .sessions import SessionManager, Conflict, UncertainOperation
 
 
+NativeIdentity = tuple[str, str] | Literal["none", "apiKey"]
+
+
 class Usage:
     def __init__(self, manager: SessionManager):
         self.manager = manager
-        self.cache: dict[str, tuple[str, float, dict | tuple[str, str] | None]] = {}
+        self.cache: dict[str, tuple[str, float, dict | NativeIdentity | None]] = {}
         self.lock = asyncio.Lock()
         # The interaction card and its operation receipts each need a new
         # native probe. Neither should queue behind unrelated model/quota I/O.
@@ -224,12 +228,17 @@ class Usage:
                 raise UncertainOperation("设置结果未知。")
             m.changed()
 
-    async def account_identity(self, *, fresh=False):
+    async def account_identity(self, *, fresh=False, allow_accountless=False):
         async def fetch():
             rpc = self.manager.ensure_connected()
             result = await rpc.call("account/read", {"refreshToken": False})
-            account = result.get("account") or {}
-            if account.get("type") != "chatgpt":
+            account = result.get("account")
+            if allow_accountless and isinstance(result.get("requiresOpenaiAuth"), bool):
+                if "account" in result and account is None:
+                    return "none"
+                if isinstance(account, dict) and account.get("type") == "apiKey":
+                    return "apiKey"
+            if not isinstance(account, dict) or account.get("type") != "chatgpt":
                 return None
             user = self.identity_field(result.get("userId"))
             workspace = self.identity_field((result.get("workspaceRouting") or {}).get("chatgptAccountId"))
@@ -244,7 +253,7 @@ class Usage:
 
         # Never reuse a prior probe for write admission or receipt disclosure.
         # Regular readers may use the per-connection cache as before.
-        key = "private-account-identity"
+        key = "operation-account-identity" if allow_accountless else "private-account-identity"
         epoch = self.manager.epoch
         async with self._identity_slots if fresh else self.lock:
             if epoch != self.manager.epoch:

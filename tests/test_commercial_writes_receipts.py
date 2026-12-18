@@ -110,6 +110,49 @@ class ReceiptTests(WriteFixture):
         self.assertFalse(self.calls("thread/resume"))
         self.assertEqual((await self.a.get(self.record_path(body))).status_code, 404)
 
+    async def test_accountless_creation_and_message_keep_existing_authorization(self):
+        self.wire.account_type = None
+        cwd = self.wire.cwd
+        self.wire.open_project_sftp = AsyncMock(return_value=DirectoryListing(cwd, {cwd: []}))
+        page = await self.a.post(self.base + "/directory-tree", json={"connectionEpoch": self.epoch})
+        body = self.body(cwd=cwd, directoryToken=page.json()["selectionToken"])
+        result = await self.a.post(self.base + "/threads", json=body)
+        self.assertEqual(result.json()["state"], "confirmed", result.text)
+        self.assertEqual(self.calls("thread/start"), [{"cwd": cwd}])
+        self.assertEqual((await self.a.post(self.base + "/threads", json=body)).json(), result.json())
+        self.assertEqual(len(self.calls("thread/start")), 1)
+        self.assertEqual((await self.b.get(self.record_path(body))).status_code, 404)
+        self.assertIsNone(await self.entry.usage.account_scope())
+        await self.attach()
+        message = await self.a.post(
+            self.thread + "/messages", json=self.body(text="accountless input", expectedTurnId=None)
+        )
+        self.assertEqual(message.json()["state"], "confirmed", message.text)
+        self.wire.account_type = "chatgpt"
+        self.assertEqual((await self.a.get(self.record_path(body))).status_code, 404)
+        self.assertEqual(len(self.calls("turn/start")), 1)
+
+    async def test_api_key_connection_can_resume_a_session(self):
+        self.wire.account_type = "apiKey"
+        await self.attach()
+        self.assertIsNone(await self.entry.usage.account_scope())
+
+    async def test_accountless_unknown_receipt_remains_reviewable_after_disconnect(self):
+        self.wire.account_type = None
+        await self.attach()
+        self.wire.fail_write = True
+        body = self.body(text="fixture uncertain write", expectedTurnId=None)
+        result = await self.a.post(self.thread + "/messages", json=body)
+        self.assertEqual(result.json()["state"], "unknown", result.text)
+        await self.a.post(self.base + "/disconnect")
+        record = self.record_path(body)
+        self.assertEqual((await self.b.get(record)).status_code, 404)
+        self.assertIsNone((await self.a.get(record)).json()["threadId"])
+        outcome = (await self.a.post(record + "/review")).json()
+        self.assertEqual(
+            (outcome["state"], outcome["reviewed"], outcome["threadId"]), ("unknown", True, None)
+        )
+
     async def test_last_identity_timeout_refuses_dispatch_and_releases_guard(self):
         body = self.body()
         identity = await self.entry.usage.account_identity()

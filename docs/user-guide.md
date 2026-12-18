@@ -165,6 +165,8 @@ Central 采用统一侧栏布局。「系统设置」和「连接管理」在工
 
 Central 按连接、Codex 账户和工作区保存置顶、已读和排序。若 `account/read` 未提供完整的 ChatGPT 身份信息，Central 会只读核对 Codex 当前活动托管登录及所选工作区。仍无法核验时，会话整理操作提示偏好仅在本次连接期间保留。
 
+共享 App Server 明确返回未登录或 API Key 模式时，可继续浏览、新建和恢复会话、发送消息及人工处理交互。可用模型和消息执行取决于目标机上的 Codex 提供方配置，账号套餐、额度等资料按原生接口实际返回显示。操作记录按当前 SSH 连接代次隔离，断线前结果不明的操作可通过原操作 ID 核对。
+
 成功登录 Central（包括完成首次强制改密），或在 Web 登录仍有效时刷新页面、建立带当前设备身份的工作台 WSS，服务自动尝试连接当前所有者此前验证过的离线 SSH 环境。只使用已加密保存的 SSH 密码或专用私钥，继续核验当前 Web 设备、工作区、目标归属、主机指纹、固定 Socket、凭据版本及连接限流；在线连接不重复建立。本机 SSH 使用相同的自动恢复规则。刷新恢复不要求重新输入 Web 或 SSH 密码，但不改变手动登记、修改凭据及显式连接的近期身份验证要求。未保存、失效或验证失败的凭据在「连接管理」处理；当前登录中主动断开或新验证失败后，刷新不会反复尝试，下次成功密码登录可再试。普通 HTTP GET/轮询无连接副作用。不自动恢复历史会话、发起任务或审批。
 
 「连接管理 → 连接」按状态排序，依次为已连接、连接中、未连接、连接失败和已停用。部分连接失败时，会话列表继续展示可用会话，具体连接状态可在连接管理查看。所有连接都不可用时，会话列表只显示一条统一提示，点击「前往连接管理」即可配置或重连。
@@ -222,7 +224,7 @@ ssh -T windows-user@windows-host 'cmd.exe /d /c codex app-server daemon version'
 
 脚本返回 `OPENAI_LOGIN_NOT_REQUIRED` 时，表示当前共享后台的模型提供方无须 OpenAI 登录。该环境可以继续通过已授权的 SSH 连接使用。若后台未报告可核验的 Codex 账号与工作区，会话置顶、已读和手动排序只在本次连接中保留。模型提供方由原生 Codex 配置决定。[Codex 模型提供方认证](https://learn.chatgpt.com/docs/auth#alternative-model-providers)
 
-若网页显示「额度 —」，可在 Windows 本机用后台所属账号和 Node.js 22 或更新版本运行 `node scripts/codex-daemon-limits-check.cjs`。脚本只输出共享后台的认证状态、错误分类和可读取的额度窗口数量。当结果为 `account-auth-required` 且 `requiresOpenaiAuth` 为 `true` 时，可用上述登录脚本给共享后台完成授权。后台账户变更后，Central 作废旧连接代次。到「连接管理」重新连接该 SSH 环境，选择「查看会话」，再打开会话查看目录和额度。登录和重连期间可保持共享 Codex Daemon 运行。
+若网页未显示额度，可在 Windows 本机用后台所属账号和 Node.js 22 或更新版本运行 `node scripts/codex-daemon-limits-check.cjs`。脚本只输出共享后台的认证状态、错误分类和可读取的额度窗口数量。当结果为 `account-auth-required` 且 `requiresOpenaiAuth` 为 `true` 时，可用上述登录脚本给共享后台完成授权。后台账户变更后，Central 作废旧连接代次。到「连接管理」重新连接该 SSH 环境，选择「查看会话」，再打开会话查看目录和额度。登录和重连期间可保持共享 Codex Daemon 运行。
 
 当前版本仅提供 Central 工作台，本机 SSH 与远程 SSH 共用会话列表、聊天、管理菜单及人工交互组件；连接管理不再显示本机直连标签页。
 

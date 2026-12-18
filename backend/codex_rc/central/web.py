@@ -92,10 +92,19 @@ def create_central_app(
     direct_hosts = None
     local_addresses = (config.host, config.lan_host) if config.lan_host else (config.host,)
     if config.ssh_direct_only:
+        from .first_use_ssh import FirstUseSSH
+
         user_hosts = (
             load_user_known_hosts(config.ssh_user_known_hosts) if config.ssh_user_known_hosts else None
         )
-        direct_hosts = DirectSSHHosts(config.ssh_hosts, user_hosts, local_addresses=local_addresses)
+        first_use = (
+            FirstUseSSH(config.database.parent / "ssh-first-use-known-hosts", config.ssh_first_use_networks)
+            if config.ssh_first_use_networks
+            else None
+        )
+        direct_hosts = DirectSSHHosts(
+            config.ssh_hosts, user_hosts, local_addresses=local_addresses, first_use=first_use
+        )
     local_guard = direct_hosts
     if config.windows_ssh_hosts and local_guard is None:
         loopback = load_system_loopback_key()

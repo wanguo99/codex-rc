@@ -18,7 +18,7 @@ from ..rpc import RpcError
 from ..workspaces import Workspaces
 from .directory_tree import DirectoryTree
 from .interaction_claims import InteractionChanged, verify_interaction
-from .operation_journal import OperationRefused, OperationScope
+from .operation_journal import CONNECTION_ACCOUNT_PREFIX, OperationRefused, OperationScope
 
 log = logging.getLogger(__name__)
 
@@ -54,7 +54,7 @@ class OperationExecutor:
         unavailable = False
         try:
             async with asyncio.timeout(5):
-                account = await entry.usage.account_identity(fresh=True)
+                account = await entry.usage.account_identity(fresh=True, allow_accountless=True)
         except (RpcError, ConnectionError, TimeoutError):
             unavailable = True
             account = None
@@ -66,11 +66,15 @@ class OperationExecutor:
             raise ConnectionError("暂时无法核对原生账号。")
         stable = None
         if account:
+            accountless = isinstance(account, str)
+            principal = (epoch, account) if accountless else account
             data = json.dumps(
-                ["central-operations-v1", owner.workspace_id, owner.user_id, target, *account],
+                ["central-operations-v1", owner.workspace_id, owner.user_id, target, *principal],
                 separators=(",", ":"),
             ).encode()
             stable = hmac.new(self.key, data, hashlib.sha256).hexdigest()
+            if accountless:
+                stable = CONNECTION_ACCOUNT_PREFIX + stable
         current = OperationScope(stable, epoch)
         if stable:
             pinned = self.principals.get(entry.manager)

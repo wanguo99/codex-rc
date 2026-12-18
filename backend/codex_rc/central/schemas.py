@@ -191,6 +191,18 @@ class SSHEnrollment(StrictBody):
 
 class SelfEnrollment(SSHEnrollment):
     linuxUser: str = Field(min_length=1, max_length=64)
+    confirmationId: UUID | None = None
+
+
+class SSHHostCheck(StrictBody):
+    address: str = Field(min_length=1, max_length=45)
+    port: int = Field(ge=1, le=65535)
+    linuxUser: str = Field(min_length=1, max_length=64)
+
+
+class SSHHostConfirmation(BaseModel):
+    confirmationId: UUID | None = None
+    fingerprint: str | None = None
 
 
 class WindowsEnrollment(SSHEnrollment):
@@ -202,6 +214,7 @@ class EnrollmentPolicy(BaseModel):
     canRememberPassword: bool = False
     directOnly: bool = False
     windowsAvailable: bool = False
+    firstUseAvailable: bool = False
 
 
 class SavedPasswordConnect(StrictBody):

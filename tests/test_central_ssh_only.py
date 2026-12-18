@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import httpx
@@ -57,6 +57,7 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
                 ssh_hosts={("127.0.0.1", 22): host_key},
                 ssh_direct_only=True,
                 ssh_user_known_hosts=known_hosts,
+                ssh_first_use_networks=("10.253.0.0/24",),
             )
         )
         self.runtime = self.app.state.connections
@@ -135,6 +136,51 @@ class SSHOnlyTests(unittest.IsolatedAsyncioTestCase):
         with patch.dict(os.environ, {"CODEX_RC_LOCAL_ENABLED": "0"}, clear=True):
             with self.assertRaisesRegex(ValueError, "Direct Local targets are retired"):
                 CentralConfig.from_env()
+
+    async def test_first_use_confirmation_binds_the_device_and_persists_the_exact_key(self):
+        key = asyncssh.generate_private_key("ssh-ed25519")
+        endpoint = {"address": "10.253.0.20", "port": 22, "linuxUser": "fixture-remote"}
+        check = "/api/v2/ssh-host-check"
+        enroll = "/api/v2/enroll-ssh"
+        body = dict(
+            endpoint,
+            label="Fixture first use",
+            credential={"method": "password", "password": "fixture", "operationId": str(uuid4())},
+        )
+        self.assertTrue((await self.b.get("/api/v2/enrollment-policy")).json()["firstUseAvailable"])
+        self.assertEqual((await self.b.post(enroll, json=body)).status_code, 403)
+        with patch(
+            "codex_rc.central.first_use_ssh.asyncssh.get_server_host_key",
+            new=AsyncMock(return_value=key),
+        ) as discover:
+            for address in ("192.0.2.254", "127.0.0.2"):
+                self.assertEqual(
+                    (await self.b.post(check, json={**endpoint, "address": address})).status_code, 403
+                )
+            discover.assert_not_awaited()
+            probe = await self.b.post(check, json=endpoint)
+            self.assertEqual(probe.status_code, 200, probe.text)
+            self.assertEqual(probe.json()["fingerprint"], key.get_fingerprint())
+            body["confirmationId"] = probe.json()["confirmationId"]
+            self.assertEqual((await self.a.post(enroll, json=body)).status_code, 409)
+            self.assertEqual(
+                (await self.b.post(enroll, json={**body, "linuxUser": "fixture-another"})).status_code, 409
+            )
+
+            def transport(binding, credential, *, authorize_start):
+                authorize_start()
+                self.assertEqual(binding.host_public_key, key.export_public_key().decode().strip())
+                return FakeWire("first-use")
+
+            self.runtime.transport_factory = transport
+            response = await self.b.post(enroll, json=body)
+            self.assertEqual(response.status_code, 201, response.text)
+            self.assertEqual(response.json()["binding"]["hostFingerprint"], key.get_fingerprint())
+            self.assertEqual((await self.b.post(check, json=endpoint)).json()["confirmationId"], None)
+            discover.assert_awaited_once()
+        self.assertEqual((await self.b.post(enroll, json=body)).status_code, 409)
+        first_use = self.runtime.registry.direct_hosts.first_use
+        self.assertIn(key.export_public_key().decode().strip(), first_use.path.read_text())
 
     async def test_ssh_does_not_implicitly_grant_service_account(self):
         direct_hosts = self.runtime.registry.direct_hosts

@@ -3,12 +3,21 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError, IdentityConfirmationCancelled, opaqueId, request } from './api'
 import type { components } from './generated-central-api'
 import { readSshKeyFile } from './sshKeyFile'
+import WorkspaceModal from './workspace/WorkspaceModal.vue'
 type Schema<T extends keyof components['schemas']> = components['schemas'][T]
 const emit = defineEmits<{ changed: []; fail: [error: unknown] }>()
 const open = ref(false),
   busy = ref(false)
 const selfService = ref(false)
 const windowsAvailable = ref(false)
+const firstUseAvailable = ref(false)
+const hostConfirmation = ref<{ address: string; fingerprint: string } | null>(null)
+let resolveHostConfirmation: ((accepted: boolean) => void) | undefined
+function confirmHost(accepted: boolean) {
+  hostConfirmation.value = null
+  resolveHostConfirmation?.(accepted)
+  resolveHostConfirmation = undefined
+}
 const platform = ref<'linux' | 'windows'>('linux')
 const directForm = computed(() => selfService.value || platform.value === 'windows')
 const policyReady = ref(false)
@@ -83,6 +92,7 @@ let active = true
 let revision = 0
 onBeforeUnmount(() => {
   active = false
+  confirmHost(false)
   clearSecrets()
 })
 async function refresh() {
@@ -98,6 +108,7 @@ async function refresh() {
     pending.value = requests.items
     selfService.value = policy.selfService
     windowsAvailable.value = policy.windowsAvailable === true
+    firstUseAvailable.value = policy.firstUseAvailable === true
     if (!windowsAvailable.value) platform.value = 'linux'
     canRememberPassword.value = policy.canRememberPassword ?? false
     policyReady.value = true
@@ -131,6 +142,23 @@ function submit() {
   void action(async () => {
     notice.value = ''
     if (directForm.value) {
+      const { label, address, port, linuxUser } = form.value
+      const windows = platform.value === 'windows'
+      let confirmationId: string | undefined
+      if (firstUseAvailable.value && !windows) {
+        const host = await request<Schema<'SSHHostConfirmation'>>('/api/v2/ssh-host-check', {
+          address,
+          port,
+          linuxUser,
+        })
+        if (!active) return
+        if (host.confirmationId && host.fingerprint) {
+          hostConfirmation.value = { address: `${address}:${port}`, fingerprint: host.fingerprint }
+          if (!(await new Promise<boolean>((resolve) => (resolveHostConfirmation = resolve))) || !active)
+            return
+          confirmationId = host.confirmationId
+        }
+      }
       const credential =
         method.value === 'password'
           ? {
@@ -146,11 +174,15 @@ function submit() {
               operationId: opaqueId(),
             }
       clearSecrets()
-      const { label, address, port, linuxUser } = form.value
-      const windows = platform.value === 'windows'
       const result = await request<Schema<'ConnectionStatus'>>(
         windows ? '/api/v2/enroll-windows-ssh' : '/api/v2/enroll-ssh',
-        { label, address, port, ...(windows ? { windowsUser: linuxUser } : { linuxUser }), credential },
+        {
+          label,
+          address,
+          port,
+          ...(windows ? { windowsUser: linuxUser } : { linuxUser, confirmationId }),
+          credential,
+        },
       )
       if (active)
         notice.value =
@@ -266,7 +298,12 @@ onMounted(refresh)
           ><input v-model="rememberPassword" type="checkbox" />记住 SSH 密码（加密保存）</label
         >
         <p class="muted small enrollment-wide">
-          仅连接可信 SSH 主机。未勾选时不保存密码，私钥上传仅用于本次验证。{{
+          {{
+            firstUseAvailable && platform === 'linux'
+              ? '首次连接新主机会显示 SSH 指纹。'
+              : '仅连接可信 SSH 主机。'
+          }}
+          未勾选时不保存密码，私钥上传仅用于本次验证。{{
             method === 'password' && !canRememberPassword ? ' 当前服务未初始化加密凭据库。' : ''
           }}
         </p>
@@ -327,6 +364,17 @@ onMounted(refresh)
       </button>
     </div>
   </form>
+  <WorkspaceModal v-if="hostConfirmation" label="确认 SSH 主机" @close="confirmHost(false)">
+    <header class="dialog-header"><h2>确认 SSH 主机</h2></header>
+    <div class="dialog-body">
+      <p>首次连接 {{ hostConfirmation.address }}，请核对服务器指纹。</p>
+      <p class="fingerprint host-fingerprint">{{ hostConfirmation.fingerprint }}</p>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="outline" @click="confirmHost(false)">取消</button>
+      <button type="button" class="primary" @click="confirmHost(true)">信任并连接</button>
+    </div>
+  </WorkspaceModal>
   <h3 v-if="pending.length || approvals.length" class="pending-heading">尚未完成的登记</h3>
   <div v-for="item in pending" :key="item.id" class="central-row">
     <div>
@@ -360,6 +408,9 @@ onMounted(refresh)
   </div>
 </template>
 <style scoped>
+.host-fingerprint {
+  overflow-wrap: anywhere;
+}
 .enrollment-header {
   display: flex;
   align-items: center;

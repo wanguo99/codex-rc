@@ -557,6 +557,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v2/ssh-host-check': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Check Host */
+    post: operations['check_host_api_v2_ssh_host_check_post']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v2/support/tickets': {
     parameters: {
       query?: never
@@ -2057,6 +2074,11 @@ export interface components {
        * @default false
        */
       directOnly: boolean
+      /**
+       * Firstuseavailable
+       * @default false
+       */
+      firstUseAvailable: boolean
       /** Selfservice */
       selfService: boolean
       /**
@@ -2829,6 +2851,22 @@ export interface components {
       /** Expectedrevision */
       expectedRevision: number
     }
+    /** SSHHostCheck */
+    SSHHostCheck: {
+      /** Address */
+      address: string
+      /** Linuxuser */
+      linuxUser: string
+      /** Port */
+      port: number
+    }
+    /** SSHHostConfirmation */
+    SSHHostConfirmation: {
+      /** Confirmationid */
+      confirmationId?: string | null
+      /** Fingerprint */
+      fingerprint?: string | null
+    }
     /** SavedPasswordConnect */
     SavedPasswordConnect: {
       /**
@@ -2880,6 +2918,8 @@ export interface components {
     SelfEnrollment: {
       /** Address */
       address: string
+      /** Confirmationid */
+      confirmationId?: string | null
       /** Credential */
       credential: components['schemas']['PasswordConnect'] | components['schemas']['PrivateKeyConnect']
       /** Label */
@@ -8204,6 +8244,125 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['AcceptedResponse']
+        }
+      }
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Method Not Allowed */
+      405: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Content Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorResponse']
+        }
+      }
+    }
+  }
+  check_host_api_v2_ssh_host_check_post: {
+    parameters: {
+      query?: never
+      header: {
+        /** @description Configured HTTPS origin. Required for every mutation and login. */
+        Origin: string
+        /** @description Expected authenticated device. Checked against the session before accessing the protected resource. */
+        'X-RC-Device'?: string
+      }
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SSHHostCheck']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SSHHostConfirmation']
         }
       }
       /** @description Bad Request */

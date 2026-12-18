@@ -52,7 +52,7 @@ const quotaText = computed(() => quotaPercentSummary(props.limits))
           {{ modelText }} ▾
         </button>
         <button
-          v-else
+          v-else-if="quotaText !== '—'"
           class="status-control quota-control"
           :title="'额度 ' + quotaText + (quotaStale ? ' · 上次读取' : '')"
           @click="quotaOpen = true"
@@ -89,5 +89,10 @@ const quotaText = computed(() => quotaPercentSummary(props.limits))
       <QuotaResetStatus v-if="fields.includes('quota')" :limits="limits" :stale="quotaStale" />
     </template>
   </StatusStrip>
-  <CentralQuotaDetails v-if="quotaOpen" :limits="limits" :stale="quotaStale" @close="quotaOpen = false" />
+  <CentralQuotaDetails
+    v-if="quotaOpen && quotaText !== '—'"
+    :limits="limits"
+    :stale="quotaStale"
+    @close="quotaOpen = false"
+  />
 </template>

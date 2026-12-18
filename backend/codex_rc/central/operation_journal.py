@@ -17,6 +17,7 @@ from .operation_recovery import OperationRecovery
 from .scoped_cursor import ScopedCursor
 
 CAPACITY = 10_000
+CONNECTION_ACCOUNT_PREFIX = "connection:"
 
 
 class OperationRefused(Exception):
@@ -59,9 +60,18 @@ class OperationScope:
         # unidentifiable historical row. Never show its thread or contents.
         return self.includes(row) or (
             row["state"] == "unknown"
-            and self.account is None
-            and (self.epoch is None or (row["account_scope"] is None and row["origin_epoch"] is None))
+            and (
+                self.connection_receipt(row)
+                or (
+                    self.account is None
+                    and (self.epoch is None or (row["account_scope"] is None and row["origin_epoch"] is None))
+                )
+            )
         )
+
+    @staticmethod
+    def connection_receipt(row):
+        return (row["account_scope"] or "").startswith(CONNECTION_ACCOUNT_PREFIX)
 
     def require_identity(self):
         if self.epoch is None or self.account is None:
@@ -315,7 +325,11 @@ class CentralOperations:
 
     def review(self, db, owner, target, operation, scope):
         row = self.lookup(db, owner, target, operation, scope)
-        if not scope.includes(row) and (row["account_scope"] is not None or row["origin_epoch"] is not None):
+        if (
+            not scope.includes(row)
+            and not scope.connection_receipt(row)
+            and (row["account_scope"] is not None or row["origin_epoch"] is not None)
+        ):
             raise KeyError(operation)
         if row["state"] != "unknown":
             raise OperationRefused("conflict", "操作记录已变化，请刷新核对。")

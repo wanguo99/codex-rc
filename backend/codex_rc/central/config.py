@@ -128,6 +128,7 @@ class CentralConfig:
     initial_password_policy: str = "manual"
     ssh_direct_only: bool = False
     ssh_user_known_hosts: Path | None = None
+    ssh_first_use_networks: tuple[str, ...] = ()
     public_registration: bool = False
     windows_ssh_hosts: dict[tuple[str, int], str] = field(default_factory=dict, repr=False)
     self_ssh: SelfSSHConfig | None = None
@@ -138,8 +139,16 @@ class CentralConfig:
             raise ValueError("Invalid Central login policy.")
         if self.self_ssh and not self.ssh_direct_only:
             raise ValueError("Self SSH requires direct pinned SSH.")
-        if self.ssh_direct_only and not self.ssh_hosts:
-            raise ValueError("Direct SSH enrollment requires a trusted host list.")
+        if self.ssh_first_use_networks:
+            from .first_use_ssh import parse_first_use_networks
+
+            if sys.platform == "win32" or not self.ssh_direct_only:
+                raise ValueError("SSH first-use networks require direct SSH enrollment on Linux.")
+            parse_first_use_networks(self.ssh_first_use_networks)
+        if self.ssh_direct_only and not (
+            self.ssh_hosts or self.ssh_user_known_hosts or self.ssh_first_use_networks
+        ):
+            raise ValueError("Direct SSH enrollment requires a source of trusted hosts.")
 
     @classmethod
     def from_env(cls) -> CentralConfig:
@@ -223,6 +232,9 @@ class CentralConfig:
             ssh_user_known_hosts=Path.home() / ".ssh/known_hosts"
             if direct and sys.platform != "win32"
             else None,
+            ssh_first_use_networks=tuple(
+                filter(None, os.environ.get("CODEX_RC_SSH_FIRST_USE_NETWORKS", "").split(","))
+            ),
             public_registration=os.environ.get("CODEX_RC_PUBLIC_REGISTRATION") == "1",
             push_contact=os.environ.get("CODEX_RC_CENTRAL_PUSH_CONTACT") or None,
             ssh_hosts=pins,

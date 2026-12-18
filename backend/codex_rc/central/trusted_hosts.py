@@ -110,10 +110,11 @@ def load_user_known_hosts(path: Path):
 
 
 class DirectSSHHosts:
-    def __init__(self, pins, user_hosts=None, *, local_addresses=()):
+    def __init__(self, pins, user_hosts=None, *, local_addresses=(), first_use=None):
         self.pins = {endpoint: canonical_host_key(key) for endpoint, key in pins.items()}
         self.user_hosts = user_hosts
         self.local_addresses = frozenset(local_addresses)
+        self.first_use = first_use
         self.loopback_keys = {
             key for (address, _), key in self.pins.items() if ipaddress.ip_address(address).is_loopback
         }
@@ -139,23 +140,29 @@ class DirectSSHHosts:
             return False
 
     def get(self, endpoint):
-        if key := self.pins.get(endpoint):
+        has_pin, key = self.configured_pin(endpoint)
+        if has_pin or self.first_use is None:
             return key
+        return self.first_use.get(endpoint)
+
+    def configured_pin(self, endpoint):
+        if key := self.pins.get(endpoint):
+            return True, key
         if self.user_hosts is None:
-            return None
+            return False, None
         address, port = endpoint
         try:
             if ipaddress.ip_address(address).is_loopback:
-                return None
+                return True, None
             name = address if port == 22 else f"[{address}]:{port}"
             if parse_endpoint(name) != endpoint:
-                return None
+                return True, None
         except ValueError:
-            return None
+            return True, None
         # Matching the exact OpenSSH token avoids falling back from a custom port to 22.
         keys, _, revoked, *_ = self.user_hosts.match(name, "", None)
         candidates = {canonical_host_key(key.export_public_key()) for key in keys if key not in revoked}
-        return next(iter(candidates)) if len(candidates) == 1 else None
+        return bool(keys or revoked), next(iter(candidates)) if len(candidates) == 1 else None
 
 
 class RemoteOnlySSHHosts:

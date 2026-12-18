@@ -37,6 +37,8 @@
 # 经独立可信渠道核验的 Ed25519 主机公钥；不接受通配符或未核验的主机。
 # ssh_known_hosts = "~/.config/codex-rc/central/ssh-known-hosts"
 # ssh_direct_only = false
+# 可选。启用 ssh_direct_only 后，允许普通用户在网页首次确认指定私有网段的 Linux SSH 主机。
+# ssh_first_use_networks = ["192.168.1.0/24"]
 
 # Exact Ed25519 host pins for native Windows Codex over SSH.
 # windows_ssh_known_hosts = "./windows-ssh-known-hosts"

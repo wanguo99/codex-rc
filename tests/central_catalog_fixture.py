@@ -32,6 +32,7 @@ class FakeWire:
         self.fail_write = False
         self.fail_delete = False
         self.account_id = "fixture-account"
+        self.account_type = "chatgpt"
         self.has_workspace_routing = True
         self.pause_catalog = None
         self.created = {}
@@ -274,13 +275,16 @@ class FakeWire:
         elif method == "thread/goal/get":
             data = {"goal": {"threadId": T, "objective": "fixture goal", "status": "active"}}
         elif method == "account/read":
-            data = {
-                "account": {"type": "chatgpt"},
-                "userId": "synthetic-native-user",
-                "workspaceRouting": {"chatgptAccountId": self.account_id}
-                if self.has_workspace_routing
-                else None,
-            }
+            data = {"account": {"type": self.account_type} if self.account_type else None}
+            if self.account_type == "chatgpt":
+                data.update(
+                    userId="synthetic-native-user",
+                    workspaceRouting={"chatgptAccountId": self.account_id}
+                    if self.has_workspace_routing
+                    else None,
+                )
+            else:
+                data["requiresOpenaiAuth"] = self.account_type == "apiKey"
         elif method == "accountSession/list":
             assert params == {"refreshWorkspaceMetadata": False}
             data = {
