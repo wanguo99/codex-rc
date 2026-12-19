@@ -126,3 +126,13 @@ AQ4 单文件隔离启动、HTTPS/WSS、改密及重启通过。数据库不改 
 [上传测试](../tests/test_project_upload_failures.py)复现两项问题，SFTP 返回不明确的独占创建失败时仍尝试删除临时路径，以及 HTTP 断流检查期间撤权后仍可改名。现在取得独占句柄后才清理，并在改名前重新授权。同名冲突不覆盖，空间不足只删除本次临时文件。若远端已创建但 OPEN 回执丢失，可能遗留随机命名的 .part，需目标所有者核对，禁止猜测归属批量清除。SFTP 路径检查无法消除外部进程同时换目录的全部风险。
 
 后端全量 480 项收录、471 通过、9 项 Windows 专项跳过，Ruff 和 API 兼容检查通过。
+
+## AQ6 会话核心
+
+AQ5 单文件隔离首启、HTTPS/WSS、改密及重启通过。保留 SessionManager 对外方法及锁，历史分页复用 [SessionHistory](../backend/codex_rc/session_history.py)，扫描、订阅和显式恢复由 [session_scan](../backend/codex_rc/session_scan.py) 编排，写入由 [session_commands](../backend/codex_rc/session_commands.py) 执行。事件仍进入 manager.event，完整扫描只在 merge_snapshot 同步归并，保留事件序号屏障、实例比较和移除标记，不新建状态副本。生命周期直接引用领域常量，消除了首轮测试发现的间接导入依赖。
+
+故障注入在替换 RPC 但 epoch 尚未变化时复现旧页被接收。修复后等待读取返回时同时核对代次、连接和 RPC 实例；请求一次 thread/list，不重发，不写入 states。会话及扫描专项 49 项通过。
+
+在 70deb2a 与重构后分别运行合成接入与回答、双客户端待交互重放及终端完成、冷会话显式恢复三例。两轮状态断言全部通过。对 AppServer.send 只计方法，均为 initialize/initialized 各 3、thread/list 2、thread/loaded/list 5、thread/read 3、thread/resume 2、回答 1、turn/start 1。最后一次启动来自夹具显式发送，冷恢复使用独立模拟 RPC 并检查无新 Turn。
+
+后端全量 481 项收录、472 通过、9 项 Windows 专项跳过，Ruff 和 API 兼容检查通过。

@@ -5,7 +5,7 @@
 编制日期为 2026-12-05，原始基线为 `main@d24e834`。设计决策和数据归属见[架构方案](enterprise-refactor-design.md)。U5b–U7 和旧共享登录的完成证据见[前端实施记录](frontend-unification-progress.md)。各子任务的实际验收、上线和回退证据见本文[交接记录](#交接记录)。
 
 ## 当前接手点
-- **架构质量 AQ5 本地通过，待维护发布**。[执行计划](architecture-quality-roadmap.md) · [基线与缺口](architecture-quality-baseline.md)。本轮编号独立于既有专项，按模块补证后再转移状态所有权。
+- **架构质量 AQ6 本地通过，待维护发布**。[执行计划](architecture-quality-roadmap.md) · [基线与缺口](architecture-quality-baseline.md)。本轮编号独立于既有专项，按模块补证后再转移状态所有权。
 
 - **Linux 首次连接与无 ChatGPT 登录的会话操作（2026-12-19）**。个人部署按已配置私有网段启用网页首次 SSH 指纹确认，普通账号可确认后连接。App Server 明确返回未登录或 API Key 时，可使用会话操作，写记录限定于当前连接代次。后端 463 项收录，454 通过、9 跳过。隔离 SSH 握手、三引擎首次接入、7 项 Chromium 连接与额度专项、Chromium 全套工作台、类型、体积预算和 API 契约检查通过。 [部署配置](deployment-reference.md#私有网段内首次连接-linux) · [候选验收与发布状态](usr-local-deployment-handoff.md#first-use-ssh-candidate)
 

@@ -2,12 +2,23 @@
 
 from __future__ import annotations
 
+import asyncio
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from time import monotonic, time
+from typing import TYPE_CHECKING
 
-from .domain import SAVED_SOURCES
+from .domain import (
+    SAVED_SOURCES,
+    Conflict,
+    ThreadState,
+)
 from .rpc import RpcError
+
+if TYPE_CHECKING:
+    from .sessions import SessionManager
+
 
 SPAWN_SOURCE = "subAgentThreadSpawn"
 
@@ -238,3 +249,200 @@ async def discover(manager, rpc, check):
         if manager.eligible(meta) and not meta.get("ephemeral") and meta["status"]["type"] != "notLoaded":
             result.threads[ident] = (meta, barrier)
     return result
+
+
+def merge_snapshot(manager: SessionManager, snapshot: LoadedSnapshot, previous, starting_seq: int):
+    # Publish in one event-loop turn. A close after the initial list wins
+    # over even a late read. Preserve unrelated local creates and replacements.
+    changed = False
+    manager.created_here.difference_update(snapshot.materialized)
+    for ident, state in previous.items():
+        if (
+            ident not in snapshot.threads
+            and ident not in snapshot.unreadable
+            and manager.states.get(ident) is state
+        ):
+            manager.states.pop(ident)
+            manager.verified.discard(ident)
+            manager.created_here.discard(ident)
+            changed = True
+    if snapshot.unreadable:
+        manager._quarantine(snapshot.unreadable)
+    candidates = []
+    for ident, (meta, barrier) in snapshot.threads.items():
+        state = manager.states.get(ident)
+        if manager.removed_at.get(ident, 0) > starting_seq or state is not previous.get(ident):
+            continue
+        if not manager.allowed(ident):
+            continue
+        if state is None:
+            state = manager.states[ident] = ThreadState(ident, meta)
+            changed = True
+        elif state.metadata != meta and state.event_seq <= barrier:
+            state.update_metadata(meta)
+            changed = True
+        if state.stale_until is not None:
+            state.stale_until = None
+            changed = True
+        manager.verified.add(ident)
+        if not state.attached:
+            candidates.append(state)
+    if manager.child_approvals.reconcile(manager, snapshot, starting_seq):
+        changed = True
+    if changed:
+        manager.catalog_changed()
+
+    return candidates
+
+
+async def refresh(manager: SessionManager, verify, timeout, fresh_seconds) -> dict:
+    rpc = manager.ensure_connected()
+    replay_deadline = monotonic() + timeout - 1
+    previous = dict(manager.states)
+    epoch = manager.epoch
+    starting_seq = manager.last_seq
+
+    def current():
+        if manager.epoch != epoch or manager.rpc is not rpc or not manager.connected:
+            raise Conflict("账户或连接已变化。")
+
+    snapshot = await discover(manager, rpc, current)
+    current()
+    if verify:
+        verify()
+
+    candidates = merge_snapshot(manager, snapshot, previous, starting_seq)
+
+    # Only this scan's current-account, loaded and individually read roots
+    # may be attached. Recheck after waiting for the RPC send lock as well.
+    for state in candidates:
+        current()
+        if manager.states.get(state.id) is not state or state.id not in manager.verified:
+            continue
+
+        try:
+            await manager.attach(state, before_send=verify)
+        except (InvalidNativeResponse, Conflict):
+            current()
+            if manager.states.get(state.id) is state:
+                snapshot.malformed = True
+                manager._quarantine([state.id])
+        if manager.states.get(state.id) is state and not state.attached:
+            snapshot.unreadable.add(state.id)
+
+    def check_replay():
+        current()
+        if verify:
+            verify()
+
+    if snapshot.waiting_children:
+        await manager.child_approvals.replay(
+            manager, snapshot.waiting_children, check_replay, replay_deadline
+        )
+    current()
+    if verify:
+        verify()
+    if not manager.synchronized:
+        manager.synchronized = True
+        manager.changed()
+    if manager._scan_expiry:
+        manager._scan_expiry.cancel()
+    manager._scan_expiry = asyncio.get_running_loop().call_later(fresh_seconds, manager._expire_snapshot)
+    manager._schedule_hint_expiry()
+    health = manager.scan_health
+    if snapshot.unreadable:
+        health.failed("invalid_response" if snapshot.malformed else "partial")
+        manager.catalog_changed()
+    else:
+        was_stale = health.stale
+        if health.failures:
+            manager.observations["scanRecoveries"] += 1
+        health.succeeded()
+        if was_stale or candidates:
+            manager.catalog_changed()
+    return {
+        "total": len(manager.verified),
+        "added": len(manager.verified - set(previous)),
+        "removed": len(set(previous) - set(manager.states)),
+        "unreadable": len(snapshot.unreadable),
+    }
+
+
+async def scan(manager: SessionManager, *, verify=None, timeout) -> dict:
+    """Serialize workbench and on-demand scans against the same connection."""
+    async with manager.scan_lock:
+        epoch = manager.epoch
+        if verify:
+            verify()
+        try:
+            async with asyncio.timeout(timeout):
+                return await manager.refresh(verify)
+        except (PermissionError, KeyError, Conflict):
+            raise
+        except Exception as exc:
+            if manager.epoch == epoch:
+                code = "internal"
+                for kind, category in (
+                    (InvalidNativeResponse, "invalid_response"),
+                    (TimeoutError, "timeout"),
+                    (RpcError, "rpc_error"),
+                    (ConnectionError, "transport"),
+                ):
+                    if isinstance(exc, kind):
+                        code = category
+                        break
+                manager.scan_failed(code)
+            if isinstance(exc, (TimeoutError, RpcError, ConnectionError)):
+                raise
+            raise InvalidNativeResponse() from None
+
+
+async def resume_saved(
+    manager: SessionManager, ident: str, *, before_send: Callable[[], None] | None = None
+) -> dict:
+    """Explicitly wake one saved thread, with no new turn or execution-policy overrides."""
+    if not manager.allowed(ident):
+        raise KeyError(ident)
+    async with manager.scan_lock:
+        rpc = manager.ensure_connected()
+        existing = manager.states.get(ident)
+        if existing and existing.stale_until is not None:
+            raise Conflict("会话待核验，请先重新扫描。")
+        # Revalidate membership of this ID in the current account's non-archived saved threads.
+        epoch = manager.epoch
+        result = await rpc.call("thread/list", manager.saved_params(ident=ident))
+        if epoch != manager.epoch or manager.states.get(ident) is not existing:
+            raise Conflict("账户或连接已变化。")
+        meta = next(
+            (
+                t
+                for t in catalog_page(result)[0]
+                if t.get("id") == ident and manager.eligible(t) and not t.get("ephemeral")
+            ),
+            None,
+        )
+        if meta is None:
+            raise KeyError(ident)
+        if existing and existing.attached and existing.metadata.get("status", {}).get("type") != "notLoaded":
+            return {"thread": existing.summary()}
+        manager.verified.add(ident)
+        s = existing or ThreadState(ident, meta)
+        manager.states[ident] = s
+        s.attach_retry = 0
+        try:
+            await manager.attach(s, strict=True, before_send=before_send)
+            if (
+                not s.attached
+                or manager.states.get(ident) is not s
+                or s.metadata.get("status", {}).get("type") == "notLoaded"
+            ):
+                raise Conflict("会话尚未成功加载，请刷新状态后重试。")
+            manager.changed()
+            return {"thread": s.summary()}
+        except BaseException:
+            # Do not leave a phantom live thread or automatically retry a user-initiated restore.
+            if not existing and manager.states.get(ident) is s and not s.attached:
+                manager.states.pop(ident, None)
+                manager.verified.discard(ident)
+                manager.changed()
+            raise

@@ -1038,6 +1038,24 @@ class SavedThreadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cursors, [0])
         self.assertNotIn(T, m.states)
 
+    async def test_catalog_drops_page_when_rpc_is_replaced_before_epoch_publication(self):
+        from unittest.mock import AsyncMock
+
+        manager = self.manager()
+        original = manager.rpc
+
+        async def replace(*args):
+            manager.rpc = AsyncMock()
+            return {"data": [metadata(T)], "nextCursor": None}
+
+        original.call.side_effect = replace
+        with self.assertRaises(Conflict):
+            await manager.saved_threads(None, "", catalog=True)
+        original.call.assert_awaited_once()
+        self.assertEqual(original.call.call_args.args[0], "thread/list")
+        manager.rpc.call.assert_not_called()
+        self.assertFalse(manager.states)
+
     async def test_saved_list_only_current_account_inactive_roots_and_search(self):
         m = self.manager()
         saved = metadata("saved", {"type": "notLoaded"})

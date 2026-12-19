@@ -203,3 +203,4 @@ npm --prefix frontend run test:browser
 | AQ3 | 准入、恢复计划与旧回调隔离 | [全量后端、工作台与关闭测试通过](architecture-quality-baseline.md) | 7002 待同步 | AQ4.1 |
 | AQ4 | 分离操作授权和失败分类，验证取消及进程退出后不重放 | [本地验证记录](architecture-quality-baseline.md) | 7002 待同步 | AQ5.1 |
 | AQ5 | 限定工程上传清理归属并在发布文件前复核授权 | [本地验证记录](architecture-quality-baseline.md) | 7002 待同步 | AQ6.1 |
+| AQ6 | 分离历史、扫描和会话命令，拒绝旧 RPC 迟到页 | [本地验证记录](architecture-quality-baseline.md) | 7002 待同步 | AQ7.1 |

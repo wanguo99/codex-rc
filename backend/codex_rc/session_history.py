@@ -8,31 +8,35 @@ from __future__ import annotations
 
 import asyncio
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from .attachments import history_images
-
-from .rpc import RpcError
 from .domain import (
-    MAX_TURNS,
-    HISTORY_PAGE_SIZE,
-    TRANSCRIPT_PAGE_SIZE,
-    TRANSCRIPT_PAGE_BYTES,
-    CHAT_ITEM_TYPES,
     ACTIVITY_ITEM_TYPES,
+    CHAT_ITEM_TYPES,
+    HISTORY_PAGE_SIZE,
     MAX_TEXT,
+    MAX_TURNS,
+    SAVED_PAGE_SIZE,
+    SAVED_SOURCES,
+    TRANSCRIPT_PAGE_BYTES,
+    TRANSCRIPT_PAGE_SIZE,
     Conflict,
+    ThreadState,
     budget_item,
-    display_turn,
     display_item,
-    item_field,
-    message_time,
-    merge_item_timing,
+    display_turn,
     has_activity,
+    item_field,
     json_bytes,
+    merge_item_timing,
+    message_time,
 )
+from .rpc import RpcError
+from .session_scan import catalog_page
 
 if TYPE_CHECKING:
-    from .sessions import SessionManager, ReadScope
+    from .sessions import ReadScope, SessionManager
 
 
 def completed_duration(turn: dict) -> int | None:
@@ -345,3 +349,71 @@ class SessionHistory:
                     "totalLength": len(text),
                 }
         raise KeyError(item_id)
+
+    def saved_params(self, cursor: str | None = None, search: str = "", ident: str | None = None) -> dict:
+        """Restrict persisted history at the server, not just in the browser."""
+        params = {
+            "cursor": cursor,
+            "limit": SAVED_PAGE_SIZE,
+            "archived": False,
+            "currentAccountOnly": True,
+            "sortKey": "updated_at",
+            "sortDirection": "desc",
+            "sourceKinds": SAVED_SOURCES,
+            "modelProviders": [],
+        }
+        if ident is not None:
+            params["includedThreadIds"] = [ident]
+        elif self.manager.allowlist and len(self.manager.allowlist) <= 100:
+            params["includedThreadIds"] = sorted(self.manager.allowlist)
+        if search:
+            params["searchTerm"] = search
+        return params
+
+    async def saved_threads(
+        self,
+        cursor: str | None,
+        search: str,
+        archived: bool = False,
+        *,
+        catalog: bool = False,
+        catalog_limit: int = 100,
+    ) -> dict:
+        rpc = self.manager.ensure_connected()
+        search = search.strip()
+        exact_id = None
+        try:
+            if search and str(UUID(search)) == search.lower():
+                exact_id = search.lower()
+        except ValueError:
+            pass
+        if exact_id and not self.manager.allowed(exact_id):
+            return {"threads": [], "nextCursor": None}
+        params = self.manager.saved_params(cursor, "" if exact_id else search, exact_id)
+        params["archived"] = archived
+        if catalog:
+            # Match the native Agents overview's indexed metadata, without
+            # replaying rollouts or attaching every persisted thread.
+            params.update(sortKey="recency_at", useStateDbOnly=True, limit=catalog_limit)
+        epoch = self.manager.epoch
+        result = await rpc.call("thread/list", params)
+        if epoch != self.manager.epoch or self.manager.ensure_connected() is not rpc:
+            raise Conflict("账户或连接已变化。")
+        threads = []
+        rows, next_cursor = catalog_page(result, {cursor} if cursor else set())
+        for meta in rows:
+            if (
+                self.manager.eligible(meta)
+                and (exact_id is None or meta["id"] == exact_id)
+                and not meta.get("ephemeral")
+                and (catalog or archived or meta.get("status", {}).get("type") == "notLoaded")
+                and (catalog or meta["id"] not in self.manager.states)
+            ):
+                if catalog:
+                    # The live stream, not the catalog, authorizes live actions.
+                    # Cold metadata is deliberately passive even during scan races.
+                    readonly = dict(meta, status={"type": "notLoaded"}, canAcceptDirectInput=False)
+                    threads.append(ThreadState(meta["id"], readonly).summary())
+                else:
+                    threads.append(ThreadState(meta["id"], meta).summary())
+        return {"threads": threads, "nextCursor": next_cursor}

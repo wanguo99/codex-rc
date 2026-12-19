@@ -5,9 +5,9 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from collections.abc import Callable
 
-from .domain import ThreadFacts
+from .domain import ThreadFacts, Conflict, UncertainOperation, SAVED_SOURCES
 from .session_scan import catalog_page, loaded_page, read_thread
-from .sessions import SessionManager, Conflict, UncertainOperation, SAVED_SOURCES
+from .sessions import SessionManager
 
 DESCENDANT_SOURCES = SAVED_SOURCES + [
     "subAgent",
