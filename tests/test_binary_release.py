@@ -4,6 +4,7 @@ import io
 import json
 import hashlib
 import runpy
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -59,6 +60,35 @@ class ArtifactTests(unittest.TestCase):
         self.assertEqual(commit, "b" * 40)
         self.inspect.assert_called_once_with(binary)
 
+    def test_valid_signature_cannot_be_reused_in_another_publishers_inbox(self):
+        publisher = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/publish-central.py"))
+        bindings = self.root / "config/binary-publishers"
+        bindings.mkdir(mode=0o700, parents=True)
+        for name in ("alice", "bob"):
+            inbox = self.root / name
+            inbox.mkdir()
+            source = bindings / (name + ".source")
+            source.write_text(str(inbox))
+            source.chmod(0o600)
+            for item in ("ARCHIVE", "MANIFEST", "SIGNATURE"):
+                shutil.copyfile(self.root / release[item], inbox / release[item])
+        shutil.copy(self.public, bindings / "alice.pem")
+        key = self.root / "other-key"
+        subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", key], check=True)
+        subprocess.run(["openssl", "pkey", "-in", key, "-pubout", "-out", bindings / "bob.pem"], check=True)
+        (bindings / "bob.pem").chmod(0o600)
+
+        def verify(name):
+            directory, public = publisher["artifact_binding"](self.root, name)
+            with tempfile.TemporaryDirectory(dir=self.root) as work:
+                return release["prepare"](directory, Path(work), public, self.old, self.inspect)[1]
+
+        with self.assertRaises(subprocess.CalledProcessError):
+            verify("bob")
+        self.inspect.assert_not_called()
+        self.assertEqual(verify("alice"), self.info["commit"])
+        self.inspect.assert_called_once()
+
     def test_modified_signature_never_executes(self):
         (self.root / release["SIGNATURE"]).write_bytes(b"x" * 64)
         with self.assertRaises(subprocess.CalledProcessError):
@@ -105,7 +135,6 @@ class ArtifactTests(unittest.TestCase):
     def test_worker_download_and_revocation_before_switch(self):
         from dataclasses import asdict
         from time import time
-        import shutil
         import sqlite3
         from contextlib import closing
         from unittest.mock import patch
