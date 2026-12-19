@@ -523,13 +523,17 @@ class ThreadFacts:
         return self.status in {"idle", "active"} and not self.flags
 
     @property
+    def input_turn_known(self) -> bool:
+        return self.status == "idle" or (self.status == "active" and bool(self.active_turn))
+
+    @property
     def direct_input_ready(self) -> bool:
         return (
             self.attached
             and self.can_accept_direct_input
             and not self.pending_or_uncertain
-            and self.native_ready
-            and (self.status != "active" or bool(self.active_turn))
+            and not self.flags
+            and self.input_turn_known
         )
 
 

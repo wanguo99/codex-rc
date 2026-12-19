@@ -103,6 +103,29 @@ class RuntimeAuthority(CatalogFixture):
         old_read.assert_not_called()
         self.assertFalse(self.wire.responses)
 
+    async def test_approval_scope_requires_fresh_attachment(self):
+        from dataclasses import replace
+
+        from codex_rc.central.interaction_claims import context_version
+        from codex_rc.central.operation_journal import OperationScope
+
+        req = await self.file_request()
+        scope = OperationScope("fixture", self.manager.epoch)
+
+        def version(target=self.target, owner=self.entry.owner, current=scope):
+            return context_version(b"f" * 32, owner, target, current, self.state, req.public())
+
+        original = version()
+        self.assertIsNotNone(original)
+        self.assertNotEqual(original, version(target=self.ids[1]))
+        self.assertNotEqual(original, version(owner=replace(self.entry.owner, user_id="other")))
+        self.assertNotEqual(original, version(current=OperationScope("fixture", "next")))
+        self.assertNotEqual(original, version(current=OperationScope("other", scope.epoch)))
+        self.state.stale_until = 123
+        self.assertFalse(self.state.summary()["attached"])
+        self.assertIsNone(version())
+        self.assertFalse(self.wire.responses)
+
     async def test_changed_patch_disallows_confirming_a_previous_response(self):
         req = await self.file_request()
         req.submitted = True

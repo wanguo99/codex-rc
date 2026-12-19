@@ -50,18 +50,17 @@ def context_version(key, owner, target, scope, state, public):
     """Bind both the raw executable request and its complete display projection."""
     request_key = public["key"]
     req = state.pending.get(request_key) or state.async_pending.get(request_key)
-    if req is None or req.submitted or state.pending_uncertain or not state.attached or not scope.account:
+    facts = state.facts()
+    if req is None or req.submitted or facts.pending_uncertain or not facts.attached or not scope.account:
         return None
     if isinstance(req, AsyncQuestion):
         if not _answerable([req.question]):
             return None
         if public.get("responseDisabled"):
-            facts = state.facts()
             if (
                 not any(p.method in APPROVALS | {PERMISSION} for p in state.pending.values())
                 or not facts.can_accept_direct_input
-                or facts.status not in {"idle", "active"}
-                or (facts.status == "active" and not facts.active_turn)
+                or not facts.input_turn_known
                 or any(flag != "waitingOnApproval" for flag in facts.flags)
             ):
                 return None
