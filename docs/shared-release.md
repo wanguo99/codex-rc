@@ -101,3 +101,9 @@ scripts/build-update.sh /path/to/previous/codex-rc /path/to/libsqlite3.so.0 /pri
 构建脚本保留上一版公开资源，运行单文件首启和替换演练，输出归档、校验和与签名清单。将 codex-rc-linux-amd64.tar.gz、codex-rc-linux-amd64.json 和同名 .json.sig 投递至固定目录。不要在可写投递目录中存放信任密钥或发布脚本。
 
 服务所有者在现有托管部署中将 scripts/publish-central.py、scripts/binary-release.py 安装到私有 bin/，权限 0700。独立核对公钥后安装到 config/release-public.pem，权限 0600。最后将投递目录绝对路径写入 config/binary-source，权限 0600。沿用原固定发布命令，--check 只核对在线服务。存在 binary-source 时普通发布不再读取 release-source，也不会在验签失败后回落源码构建。首次迁移仍须按旧流程。发布机需系统 Python 3.11+、OpenSSL 3 及原有用户级服务，不需要源码、Node、Git 或构建虚拟环境。
+
+### 多发布者
+
+在私有 config 下创建 0700 的 binary-publishers 目录即启用逐账号策略。按实际 Linux 用户名分别安装 `alice.source`（固定投递目录绝对路径，0600）与 `alice.pem`（核验过的独立公钥，0600），服务所有者若要发布也需配置。目录存在时缺少绑定直接拒绝，不回退共享密钥或源码。撤销时移除该账号绑定并同步收回 sudo 权限。只有可信程序维护者才能持有签名权，签名等同于授权其代码在服务账号下执行。各投递目录按账号隔离，给予服务账号读取和遍历权限。升级使用同一个互斥锁并记录调用者。
+
+首次安装时脚本第二个参数可写为 `alice,bob`，仅为名单账号提供固定命令和 --check。已有入口不会被自动覆盖，扩容时需系统管理员备份并替换已核验的旧入口及 sudoers 文件。仅有一个委托账号时可保持现有入口。2026-12-19 在隔离工作树对 3c88705 验证单文件首启、升级、旧资产和回退，验签后再次核对独立副本。未替换生产发布器。

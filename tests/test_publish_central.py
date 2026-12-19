@@ -50,6 +50,22 @@ class PublishingTests(unittest.TestCase):
     def publish(self):
         PUBLISH.publish_binary(self.root, self.candidate, "b" * 40, "2", self.digest, "1")
 
+    def test_independent_publisher_bindings_fail_closed_after_revocation(self):
+        directory = self.config.parent / "binary-publishers"
+        directory.mkdir(mode=0o700)
+        for user in ("first", "second"):
+            binding = directory / (user + ".source")
+            binding.write_text(str(self.root / user))
+            binding.chmod(0o600)
+            self.assertEqual(
+                PUBLISH.artifact_binding(self.root, user), (self.root / user, directory / (user + ".pem"))
+            )
+        (directory / "first.source").unlink()
+        for user in ("first", "../second", "unknown"):
+            with self.assertRaises(RuntimeError):
+                PUBLISH.artifact_binding(self.root, user)
+        self.assertEqual(PUBLISH.artifact_binding(self.root, "second")[0], self.root / "second")
+
     def test_release_lock_blocks_concurrent_publisher(self):
         with PUBLISH.release_lock(self.root):
             with self.assertRaises(BlockingIOError):

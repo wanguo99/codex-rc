@@ -630,6 +630,34 @@ def migrate(root, repository, commit, frpc, config_hash, caller):
         record_publish(root, caller, commit, "migration", result)
 
 
+def artifact_binding(root, caller):
+    directory = root / "config/binary-publishers"
+    if directory.exists() or directory.is_symlink():
+        require(
+            directory.is_dir()
+            and not directory.is_symlink()
+            and directory.stat().st_uid == os.geteuid()
+            and not directory.stat().st_mode & 0o077,
+            "Unsafe publisher directory",
+        )
+        require(re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_-]{0,63}", caller), "Invalid publisher")
+        binding, key = directory / (caller + ".source"), directory / (caller + ".pem")
+    else:
+        binding, key = root / "config/binary-source", root / "config/release-public.pem"
+        if not binding.exists() and not binding.is_symlink():
+            return None
+    require(
+        binding.is_file()
+        and not binding.is_symlink()
+        and binding.stat().st_uid == os.geteuid()
+        and not binding.stat().st_mode & 0o077,
+        "Missing or unsafe publisher binding",
+    )
+    source = Path(binding.read_text().strip())
+    require(source.is_absolute(), "Expected absolute artifact directory")
+    return source, key
+
+
 def publish_artifact(root, source, key, caller, frpc, config_hash, *, check_only=False, expected=None):
     binary = root / "codex-rc"
     pid = runtime_pid(root, binary)
@@ -708,21 +736,13 @@ def main():
             "Unexpected state directory in managed deployment",
         )
         config_hash = file_hash(config_path)
-        binding = root / "config/binary-source"
-        if not args.migrate and (binding.exists() or binding.is_symlink()):
-            require(
-                binding.is_file()
-                and not binding.is_symlink()
-                and binding.stat().st_uid == os.geteuid()
-                and not binding.stat().st_mode & 0o077,
-                "Unsafe binary-source",
-            )
-            source = Path(binding.read_text().strip())
-            require(source.is_absolute(), "Expected absolute artifact directory")
+        artifact = None if args.migrate else artifact_binding(root, caller)
+        if artifact:
+            source, key = artifact
             publish_artifact(
                 root,
                 source,
-                root / "config/release-public.pem",
+                key,
                 caller,
                 frpc,
                 config_hash,

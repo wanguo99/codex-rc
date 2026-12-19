@@ -4,15 +4,23 @@ set -eu
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 umask 077
 [ "$(id -u)" = 0 ] || { echo 'Run this installer as administrator via sudo.' >&2; exit 1; }
-[ "$#" = 3 ] || { echo 'Usage: install-shared-release.sh SERVICE_ACCOUNT DELEGATE_ACCOUNT DEPLOYMENT_ROOT' >&2; exit 2; }
+[ "$#" = 3 ] || { echo 'Usage: install-shared-release.sh SERVICE_ACCOUNT DELEGATE_ACCOUNT[,ACCOUNT...] DEPLOYMENT_ROOT' >&2; exit 2; }
 owner=$1
 delegate=$2
 root=$(realpath -e -- "$3")
-for account in "$owner" "$delegate"; do
+case "$delegate" in ''|,*|*,|*,,*|*[!a-z0-9_,-]*) exit 2;; esac
+case "$owner" in ''|*[!a-z0-9_-]*) exit 2;; esac
+IFS=,
+set -- $delegate
+unset IFS
+for account in "$owner" "$@"; do
   printf '%s\n' "$account" | grep -Eq '^[a-z_][a-z0-9_-]*$' || exit 2
   [ "$(id -u "$account")" != 0 ] || exit 2
 done
-[ "$owner" != "$delegate" ] || exit 2
+for account do
+  [ "$owner" != "$account" ] || exit 2
+done
+cases=$(printf '%s' "$delegate" | tr ',' '|')
 case "$root" in /) exit 2;; *[!a-zA-Z0-9_./-]*) exit 2;; esac
 [ "$(stat -c '%u:%a' "$root")" = "$(id -u "$owner"):700" ] || { echo 'Deployment root must remain private and owned by the service account.' >&2; exit 1; }
 [ -d "$root/bin" ] && [ ! -L "$root/bin" ] && [ "$(stat -c '%u:%a' "$root/bin")" = "$(id -u "$owner"):700" ] || exit 1
@@ -33,7 +41,7 @@ case \$# in
 esac
 case \$(/usr/bin/id -un) in
   $owner) exec /usr/bin/python3 -I '$publisher' --root '$root' "\$@" ;;
-  $delegate) exec /usr/bin/sudo -n -H -u '$owner' -- '$command' "\$@" ;;
+  $cases) exec /usr/bin/sudo -n -H -u '$owner' -- '$command' "\$@" ;;
   *) echo 'Not an authorized release account.' >&2; exit 1 ;;
 esac
 EOF
