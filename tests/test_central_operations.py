@@ -40,6 +40,15 @@ class PrivateBackupTests(unittest.TestCase):
         CredentialVault(TargetRegistry(self.repo), self.vault_key)
         self.repo.add_placeholder(self.user["id"], "Synthetic environment", "ssh")
 
+    def test_pending_rotation_never_publishes_a_partial_snapshot(self):
+        with self.repo.db(write=True) as db:
+            db.execute("UPDATE vault_manifest SET pending=active+1 WHERE id=1")
+        with self.assertRaisesRegex(ValueError, "pending vault key rotation"):
+            backup_central(self.root)
+        self.assertFalse(list((self.root / "backups").iterdir()))
+        with self.repo.db() as db:
+            self.assertIsNotNone(db.execute("SELECT pending FROM vault_manifest WHERE id=1").fetchone()[0])
+
     def test_snapshot_and_restore_rehearsal_preserve_live_data(self):
         with self.repo.db() as before:
             count = before.execute("SELECT COUNT(*) FROM targets").fetchone()[0]

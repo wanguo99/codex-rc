@@ -91,17 +91,18 @@ async def transfer(client, request, path, name, size, windows, authorize, verify
     await ensure_new_file(client, dest)
     authorize()
     await ensure_new_file(client, temporary)
-    cleanup_temporary = True
+    cleanup_temporary = False
     received = 0
     next_check = monotonic() + 2
     try:
-        # A canceled response to OPEN can leave the exclusive temporary file on
-        # the server. Keep the cleanup guard active before dispatching OPEN.
+        # An ambiguous OPEN failure can be a collision on SFTP v3. Only a
+        # successful exclusive OPEN gives us authority to unlink this name.
+        authorize()
         try:
             with anyio.fail_after(10, shield=True):
                 remote = await client.open(temporary, "xb", attrs=asyncssh.SFTPAttrs(permissions=0o600))
+                cleanup_temporary = True
         except asyncssh.SFTPFileAlreadyExists:
-            cleanup_temporary = False
             raise Conflict("工程目录中的临时文件冲突，请重试。") from None
         async with remote:
             await check_directory(client, path, windows)
@@ -124,6 +125,7 @@ async def transfer(client, request, path, name, size, windows, authorize, verify
         authorize()
         if await request.is_disconnected():
             raise ClientDisconnect()
+        authorize()
         try:
             # Standard SFTP rename must refuse an existing destination.
             await client.rename(temporary, dest)
