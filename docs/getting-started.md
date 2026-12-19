@@ -24,6 +24,7 @@ sha256sum -c SHA256SUMS
 | 归档文件 | 用途 |
 | --- | --- |
 | `codex-rc` | 单个 ELF 可执行文件，包含 Python、后端、前端和固定 SQLite 运行库；无需另装 Python 或 Node.js |
+| `README.md` | [离线安装、配置、使用与升级说明](../examples/linux/README.md)，早期版本未附带 |
 | `codex-rc.toml.example` | 注释完整的配置模板 |
 | `codex-rc.service` | systemd 用户服务模板 |
 | `SHA256SUMS` | 内部所有交付文件的校验值 |

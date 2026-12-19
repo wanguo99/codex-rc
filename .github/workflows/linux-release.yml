@@ -111,6 +111,7 @@ jobs:
           tar -xzf dist/codex-rc-linux-amd64.tar.gz -C unpacked
           (cd unpacked && sha256sum -c SHA256SUMS)
           test -x unpacked/codex-rc
+          cmp examples/linux/README.md unpacked/README.md
       - env:
           PYTHONPATH: backend
         run: python -B scripts/portable-bundle-smoke.py unpacked/codex-rc --config-template unpacked/codex-rc.toml.example

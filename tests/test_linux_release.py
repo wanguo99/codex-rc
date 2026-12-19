@@ -29,6 +29,8 @@ class LinuxReleaseTests(unittest.TestCase):
         service = self.root / "examples/linux/codex-rc.service"
         service.parent.mkdir()
         service.write_text("# public service\n")
+        self.guide = service.with_name("README.md")
+        self.guide.write_text("# Codex RC 安装指南\n", encoding="utf-8")
         self.commit = "a" * 40
         self.report = {
             "commit": self.commit,
@@ -52,7 +54,19 @@ class LinuxReleaseTests(unittest.TestCase):
         with tarfile.open(archive) as tar:
             self.assertEqual(
                 set(tar.getnames()),
-                {"codex-rc", "codex-rc.toml.example", "codex-rc.service", "evidence.json", "SHA256SUMS"},
+                {
+                    "README.md",
+                    "codex-rc",
+                    "codex-rc.toml.example",
+                    "codex-rc.service",
+                    "evidence.json",
+                    "SHA256SUMS",
+                },
+            )
+            self.assertEqual(tar.extractfile("README.md").read(), self.guide.read_bytes())
+            self.assertIn(
+                f"{release.digest(self.guide)}  README.md",
+                tar.extractfile("SHA256SUMS").read().decode().splitlines(),
             )
             for member in tar.getmembers():
                 self.assertTrue(member.isfile())

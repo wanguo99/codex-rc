@@ -43,6 +43,7 @@ def assemble(candidate: Path, output: Path, root: Path, commit: str):
         staging = Path(temp)
         files = {
             "codex-rc": executable,
+            "README.md": root / "examples/linux/README.md",
             "codex-rc.toml.example": template,
             "codex-rc.service": service,
             "evidence.json": evidence,

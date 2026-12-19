@@ -43,7 +43,7 @@ Codex RC 采用唯一 Central 架构。在 Linux 运行 RC 服务，通过 Web �
 
 默认 HTTPS 地址为 https://127.0.0.1:6202。独立 Local、combined 以及 Central 本机 Unix Socket 直连均已退役；旧版本可从 Git 历史追溯，不提供旧模式运行入口。
 
-Linux x64 发行候选将前端、Python 运行时和依赖打入单一可执行文件 `codex-rc`，随公开配置模板、systemd 用户服务模板和校验清单提供 `codex-rc-linux-amd64.tar.gz`。通过独立 Linux 候选构建交付，不依赖 Windows 打包成功。详见[单文件候选说明](docs/getting-started.md#单文件候选)。
+Linux x64 发行候选将前端、Python 运行时和依赖打入单一可执行文件 `codex-rc`，随[离线使用说明](examples/linux/README.md)、公开配置模板、systemd 用户服务模板和校验清单提供 `codex-rc-linux-amd64.tar.gz`。通过独立 Linux 候选构建交付，不依赖 Windows 打包成功。详见[单文件候选说明](docs/getting-started.md#单文件候选)。
 
 ## 工作原理
 
