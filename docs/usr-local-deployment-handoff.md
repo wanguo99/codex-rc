@@ -972,3 +972,9 @@ Chromium、Firefox、WebKit 在合成会话中验证 860×890 视口完全覆盖
 7002 从 18d8b6622c31 更新至 `ff69719d44ab12cef4a496a3ef31fcc2416b0197`，单文件 SHA-256 为 `2487dab2d5f85922f4f520e47ea18a5feeef16e7023bc3b6dae2f285e0059dca`，内嵌前端摘要为 `287ac40b36b9b28bfb6e2ede7465b7c65bb597588e8400c848815c140ee999f3`。隔离首启、升级回退、签名核验和生产私有备份通过。四个 HTTPS 入口均通过就绪、匿名 HTTP/WSS 边界和各 40 项资源核验。
 
 Chromium、Firefox、WebKit 在模拟 Linux 桌面及 Windows 窄屏场景验证默认隐藏点目录、手动切换、分页、重新进入恢复默认及目录选择。仅筛选目录名，不读取 Windows 隐藏属性。未操作真实 Codex 会话。
+
+## 145. 常用提示词自适应列数（2026-12-19）
+
+7002 从 ff69719d44ab 更新至 `02b5fc4deb7dc7ceada088d16b5e87f31145d8c7`。单文件 SHA-256 为 `fbc7e7ab1b4c9cb2cfa8e476bf9dcfb05a38a3a5d64e4fe75f930abbe1e95de1`，内嵌前端摘要为 `ea1609e145407d40eeac9fe6916552664d3b52da9dfac8b5c12ad7da268e6b50`。首次构建因前次资源清单残留而停止。核对清单后改用干净的独立工作树，保留 21 个上一版资源，隔离首启、升级回退、签名与生产备份验证通过。四入口就绪、匿名 HTTP/WSS 和各 41 项资源通过。
+
+Chromium、Firefox、WebKit 模拟验证一至三列切换、长文本、列表滚动、窄屏回退、增删和账号隔离。未读取真实提示词或发送消息。
