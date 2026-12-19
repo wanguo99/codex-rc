@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
-import { definitelyNotSent } from '../api'
+import { ApiError, definitelyNotSent } from '../api'
 import type { Answer, Pending } from '../domain/session'
-import { interactionIssue, validContextVersion } from '../interactionWindows'
+import { InteractionChanged, interactionIssue, validContextVersion } from '../interactionWindows'
 import type { CommandPort } from '../adapters/ports'
 import {
   operationBlocked,
@@ -31,6 +31,7 @@ export function requireCurrentInteraction(
   ready: boolean,
 ) {
   const request = pending.find((item) => item.key === displayed.key)
+  if (ready && request && request.contextVersion !== displayed.contextVersion) throw new InteractionChanged()
   if (
     !ready ||
     !request ||
@@ -369,6 +370,13 @@ export function useCommands(
           throw new Error('操作结果待核对，请勿重复提交。')
         }
       }
+      if (
+        e instanceof ApiError &&
+        e.code === 'INTERACTION_CHANGED' &&
+        e.phase === 'before_dispatch' &&
+        e.status === 409
+      )
+        throw new InteractionChanged()
       throw e
     } finally {
       if (active) {

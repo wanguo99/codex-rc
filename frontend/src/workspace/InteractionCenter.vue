@@ -4,7 +4,7 @@ import {
   INTERACTION_REFRESH_MS,
   dismissQuestion,
   interactionCards,
-  interactionContentChanged,
+  InteractionChanged,
   interactionIssue,
   reuseInteractionSnapshot,
   sameRequestKeys,
@@ -42,6 +42,7 @@ const emit = defineEmits<{ close: [key?: string]; denied: [scope: SessionRef, er
 const view = shallowRef<RequestWindowSnapshot | null>(null)
 const verifiedKeys = shallowRef<readonly string[] | null>(null)
 const error = ref('')
+const notice = ref('')
 const loading = ref(false)
 const blocked = ref(false)
 const answering = ref(false)
@@ -106,19 +107,13 @@ async function load(urgent = false) {
   try {
     const next = await props.read(props.scope, signal, valid)
     if (!valid()) return
-    const changed =
-      next.complete &&
-      next.pending.some((item) =>
-        view.value?.pending.some((previous) => interactionContentChanged(previous, item)),
-      )
     view.value = reuseInteractionSnapshot(
       view.value,
       next.complete ? next : { ...next, pending: view.value?.pending ?? next.pending },
     )
     verifiedKeys.value = startedKeys
     blocked.value = next.blocked
-    if (changed) error.value = '请求内容已更新，请重新核对并选择。'
-    else if (!urgent) error.value = ''
+    if (!urgent) error.value = ''
     if (props.complete && next.complete && !next.needsAttention && !next.pending.length) emit('close')
   } catch (e) {
     if (active && request === ctl && !ctl.signal.aborted) {
@@ -141,6 +136,7 @@ async function answer(key: string, value: Answer) {
   if (!item || !allowed(item) || item.submitted || item.responseDisabled) return
   answering.value = true
   error.value = ''
+  notice.value = ''
   request?.abort()
   request = undefined
   loading.value = false
@@ -162,7 +158,8 @@ async function answer(key: string, value: Answer) {
       error.value = '操作结果待核对，请勿重复提交。'
     }
   } catch (e) {
-    if (active) error.value = (e as Error).message
+    if (active && e instanceof InteractionChanged) notice.value = e.message
+    else if (active) error.value = (e as Error).message
   } finally {
     if (active) {
       answering.value = false
@@ -211,6 +208,7 @@ onBeforeUnmount(() => {
     @keydown.esc.stop.prevent="emit('close')"
   >
     <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-else-if="notice" class="muted" role="status">{{ notice }}</p>
     <p v-if="loading && !view" class="muted">正在核对请求…</p>
     <p v-if="answering" class="muted small" role="status">正在提交…</p>
     <p v-if="!connected || !complete" class="muted">请求状态待核对。</p>

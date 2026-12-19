@@ -2050,7 +2050,7 @@ for (const outcome of ['ready', 'edited', 'disconnected']) {
         )
         assert.deepEqual(windowWrites[1].body.answers, { answer: ['排队的明确答案'] })
       } else {
-        await stack.getByText('问题内容已变化，请重新核对并提交答案。', { exact: true }).waitFor()
+        await stack.getByText('排队答案未发送，请按最新内容作答。', { exact: true }).waitFor()
         await bubble.waitFor({ state: 'detached' })
         await openInput.click()
         assert.equal(await answerBox.inputValue(), '', 'Changed questions need a fresh explicit answer')

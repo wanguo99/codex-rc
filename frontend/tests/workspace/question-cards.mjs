@@ -136,7 +136,11 @@ export async function assertQuestionCards(ctx, mode, blocking) {
     questions[1] = { ...questions[1], question: '另选形状' }
     versions.east.revision++
     publish()
-    await panel.getByText('请求内容已更新，请重新核对并选择。').first().waitFor()
+    await panel
+      .getByText(/另选形状/)
+      .first()
+      .waitFor()
+    assert.equal(await panel.getByText(/请求内容已更新/).count(), 0)
     await show(0)
     await button(card(0), '找回之前的答案').click()
     assert.equal(await field(await show(1)).inputValue(), '')

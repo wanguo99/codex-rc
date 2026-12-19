@@ -21,7 +21,7 @@ import {
   INTERACTION_REFRESH_MS,
   dismissQuestion,
   interactionCards,
-  interactionContentChanged,
+  InteractionChanged,
   interactionIssue,
   questionSummary,
   reuseInteractionSnapshot,
@@ -61,6 +61,7 @@ type Group = {
   automatic: boolean
   snapshot: RequestWindowSnapshot | null
   error: string
+  notices: Map<string, string>
   windowErrors: Map<string, string>
   drafts: Map<string, PendingDraft>
   loading: boolean
@@ -331,6 +332,7 @@ function answer(group: Group, key: string, value: Answer) {
   if (request.responseDisabled) {
     if (canDeferAnswer(group, request)) {
       restoreFocus(id)
+      group.notices.delete(key)
       group.windowErrors.delete(key)
       deferredAnswers.set(id, {
         group,
@@ -357,7 +359,7 @@ function sendDeferredAnswer() {
       request.contextVersion !== current.contextVersion ||
       JSON.stringify({ ...request, responseDisabled: current.responseDisabled }) !== JSON.stringify(current)
     ) {
-      group.windowErrors.set(request.key, '问题内容已变化，请重新核对并提交答案。')
+      group.notices.set(request.key, '排队答案未发送，请按最新内容作答。')
       continue
     }
     // Submit once through the same fresh read and operation journal as a direct answer.
@@ -384,6 +386,7 @@ async function submitAnswer(group: Group, request: Pending, value: Answer) {
   submitting.value = id
   reads.get(groupKey)?.abort()
   group.mustVerify = true
+  group.notices.delete(key)
   group.windowErrors.delete(key)
   let confirmed = false
   try {
@@ -402,12 +405,15 @@ async function submitAnswer(group: Group, request: Pending, value: Answer) {
     }
   } catch (error) {
     if (groups.get(groupKey) === group) {
-      group.windowErrors.set(
-        key,
-        props.responseState(scope, key) === 'unknown'
-          ? '操作结果待核对，请勿重复提交。'
-          : (error as Error).message,
-      )
+      if (error instanceof InteractionChanged && props.responseState(scope, key) !== 'unknown')
+        group.notices.set(key, error.message)
+      else
+        group.windowErrors.set(
+          key,
+          props.responseState(scope, key) === 'unknown'
+            ? '操作结果待核对，请勿重复提交。'
+            : (error as Error).message,
+        )
     }
   } finally {
     submitting.value = null
@@ -492,6 +498,7 @@ async function load(key: string, group: Group) {
         restoreFocus(id)
         removeDeferred(id)
         hide(id)
+        group.notices.delete(item.key)
         group.windowErrors.delete(item.key)
         group.drafts.delete(item.key)
       }
@@ -505,14 +512,7 @@ async function load(key: string, group: Group) {
         const changed = !!previous && previous.contextVersion !== item.contextVersion
         if (changed) {
           const queued = removeDeferred(interactionKey(scope, item.key))
-          if (interactionContentChanged(previous, item)) {
-            group.windowErrors.set(
-              item.key,
-              queued ? '问题内容已变化，请重新核对并提交答案。' : '请求内容已更新，请重新核对并选择。',
-            )
-          } else if (queued && !item.submitted) {
-            group.windowErrors.set(item.key, '会话状态已变化，排队答案未发送，请重新核对并提交。')
-          }
+          if (queued && !item.submitted) group.notices.set(item.key, '排队答案未发送，请按最新内容作答。')
         }
         const draft = snapshot.drafts?.get(item.key)
         if (draft) group.drafts.set(item.key, draft)
@@ -550,6 +550,7 @@ function add(source: RequestSource, automatic: boolean) {
     automatic,
     snapshot: null,
     error: '',
+    notices: new Map(),
     windowErrors: new Map(),
     drafts: new Map(),
     loading: false,
@@ -893,6 +894,7 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
         (entry.request?.submitted && '已提交，等待确认') ||
         (entry.request && interactionIssue(entry.request)) ||
         (entry.request && entry.group.windowErrors.get(entry.request.key)) ||
+        (entry.request && entry.group.notices.get(entry.request.key)) ||
         entry.group.error ||
         (entry.response
           ? '已提交，等待确认'
@@ -918,6 +920,9 @@ defineExpose({ open, clear, visible: computed(() => windows.value.length > 0) })
         <template v-if="entry.request">
           <p v-if="entry.group.windowErrors.get(entry.request.key)" class="error" role="alert">
             {{ entry.group.windowErrors.get(entry.request.key) }}
+          </p>
+          <p v-else-if="entry.group.notices.get(entry.request.key)" class="muted" role="status">
+            {{ entry.group.notices.get(entry.request.key) }}
           </p>
           <PendingCard
             :key="entry.request.contextVersion ?? ''"

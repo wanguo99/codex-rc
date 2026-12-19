@@ -86,7 +86,7 @@ test('same key and visible content with a new version stops the first click, the
     await accept.click()
     await page
       .locator('.interaction-submit-status')
-      .getByText(/变化|更新/)
+      .getByText(/本次操作未发送/)
       .waitFor()
     assert.equal(data.writes.length, 0)
     await Promise.all([
@@ -221,7 +221,7 @@ for (const version of ['same', 'changed', 'missing']) {
       versions.west.revision++
       publish()
       if (version === 'changed') {
-        await stack.getByText('会话状态已变化，排队答案未发送，请重新核对并提交。', { exact: true }).waitFor()
+        await stack.getByText('排队答案未发送，请按最新内容作答。', { exact: true }).waitFor()
         await open.click()
         assert.equal(await field.inputValue(), '')
         assert.equal(await button(stack, '提交答案').isEnabled(), false)
@@ -268,7 +268,7 @@ test('a new signed question clears the old selection and only sends the reviewed
     await button(page, '提交答案').click()
     await page
       .locator('.interaction-submit-status')
-      .getByText(/变化|更新/)
+      .getByText(/本次操作未发送/)
       .waitFor()
     assert.equal(data.writes.length, 0)
     await page.locator('.interaction-banner-main').click()
@@ -312,6 +312,7 @@ test('an inline answer uses the observed version and a before-dispatch rejection
     )
     await inline.locator('.option').filter({ hasText: '拒绝' }).click()
     await inline.getByText(/更新后的文件/).waitFor()
+    assert.equal(await inline.getByRole('alert').count(), 0)
     assert.equal(data.writes.length, 1)
     assert.equal(data.writes[0].contextVersion, first)
     assert.equal(await inline.locator('.option.chosen').count(), 0)
@@ -348,11 +349,11 @@ test('approval: restoring a verified context does not report a content edit', as
       ),
     )
     assert.equal(await page.getByText(/请求内容已更新/).count(), 0)
+    await button(page, '查看详情').click()
+    await page.getByText('+新增内容', { exact: true }).waitFor()
     await refresh({ ...approval, diff: '+修改后的内容', contextVersion: 'c'.repeat(64) })
-    await page
-      .getByText(/请求内容已更新/)
-      .first()
-      .waitFor()
+    await page.getByText('+修改后的内容', { exact: true }).waitFor()
+    assert.equal(await page.getByText(/请求内容已更新/).count(), 0)
     assert.equal(data.writes.length, 0)
   })
 })

@@ -204,7 +204,14 @@ try {
       assert.ok(await accept.isDisabled(), 'A later stale detail response cannot re-enable unknown operation')
       assert.equal(requests.filter((item) => item.path.endsWith('/responses')).length, 1)
     } else {
-      await page.getByText('请求已处理或内容已变化，请重新核对。', { exact: true }).waitFor()
+      await page
+        .getByText(
+          outcome === 'changed'
+            ? '本次操作未发送，请按最新内容操作。'
+            : '请求已处理或内容已变化，请重新核对。',
+          { exact: true },
+        )
+        .waitFor()
       assert.equal(operation, null)
       if (outcome === 'degraded') {
         assert.equal(degraded, true)
