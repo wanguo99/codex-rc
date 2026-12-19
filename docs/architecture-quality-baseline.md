@@ -188,3 +188,7 @@ AQ6 单文件隔离首启、HTTPS/WSS、改密及重启通过。视口计算移�
 | 审批卡片关闭 | 57 / 63 / 71 | 56 / 63 / 70 | 57 / 66 / 71 |
 
 GitHub CI 已通过 [AQ7 产品提交](https://github.com/wanguo99/codex-rc/actions/runs/50464137117) 和 [AQ8 回归提交](https://github.com/wanguo99/codex-rc/actions/runs/50464669146)。原始 AQ0、AQ1 红灯保留在历史记录，未取得两次的具体断言，后续绿色运行不构成根因证明。
+
+### 工作台滚动回归补证（2026-12-19）
+
+[运行 50479100990](https://github.com/wanguo99/codex-rc/actions/runs/50479100990) 的第 61 项在 workspace-domains.mjs 原第 2339 行等待「跳到最新消息」失败。注解未提供失败瞬间的布局，无法确定具体触发因素。改为等待字体就绪及滚动区域稳定、核对可滚动距离后使用浏览器滚轮，保留按钮坐标、自动隐藏、阅读位置和尾部跟随断言。Chromium 定向连续三次通过。此前已上线的 [e1f0398](https://github.com/wanguo99/codex-rc/actions/runs/50481338502) 也已通过 CI。

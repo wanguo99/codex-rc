@@ -2299,10 +2299,24 @@ test('chat: jump to a long reply, hold the reading position, and restore tail fo
     const latest = page.getByRole('button', { name: '跳到最新消息' })
     const pane = page.locator('.transcript')
     async function scrollUp() {
-      // Settle the live patch and its ResizeObserver before simulating user scrolling.
+      // Font loading and live layout can still resize the pane after the
+      // reply becomes visible. Verify that a real upward scroll is possible.
       await pane.evaluate(async (el) => {
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-        el.scrollTop -= 160
+        await document.fonts.ready
+        let last = ''
+        for (let frame = 0; frame < 60; frame++) {
+          await new Promise((resolve) => requestAnimationFrame(resolve))
+          const geometry = [el.scrollTop, el.scrollHeight, el.clientHeight].join('/')
+          if (el.scrollTop >= 160 && geometry === last) return
+          last = geometry
+        }
+        throw new Error('Transcript not ready to scroll (top/height/viewport): ' + last)
+      })
+      await pane.hover()
+      await page.mouse.wheel(0, -160)
+      await page.waitForFunction(() => {
+        const el = document.querySelector('.transcript')
+        return el.scrollHeight - el.clientHeight - el.scrollTop >= 100
       })
     }
     async function checkJumpPositions() {
