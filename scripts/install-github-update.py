@@ -45,7 +45,11 @@ def main():
             or path.stat().st_mode & 0o077
         ):
             cli.error("Unsafe managed deployment")
-    key = args.public_key.read_bytes()
+    release = runpy.run_path(str(HERE / "binary-release.py"))
+    try:
+        key = release["read_public_key"](args.public_key)
+    except ValueError as exc:
+        cli.error(str(exc))
     der = subprocess.run(
         ["/usr/bin/openssl", "pkey", "-pubin", "-outform", "DER"], input=key, check=True, capture_output=True
     ).stdout
@@ -55,7 +59,7 @@ def main():
     info = publisher["package_info"](root / "codex-rc")
     if not info.get("version"):
         cli.error("Install a version-aware managed binary before enabling GitHub updates")
-    runpy.run_path(str(HERE / "binary-release.py"))["version"](info["version"])
+    release["version"](info["version"])
     with closing(sqlite3.connect((state / "central.sqlite3").as_uri() + "?mode=ro", uri=True)) as db:
         admins = []
         for name in args.admin:

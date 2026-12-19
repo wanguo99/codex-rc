@@ -54,6 +54,21 @@ class ArtifactTests(unittest.TestCase):
         work.mkdir()
         return release["prepare"](self.root, work, self.public, self.old, self.inspect)
 
+    def test_untrusted_public_key_never_executes(self):
+        self.public.chmod(0o660)
+        with self.assertRaisesRegex(ValueError, "Unsafe release public key"):
+            self.prepare()
+        self.inspect.assert_not_called()
+
+    def test_public_key_reader_rejects_links_and_oversized_files(self):
+        link = self.root / "link"
+        link.symlink_to(self.public)
+        with self.assertRaises(ValueError):
+            release["read_public_key"](link)
+        self.public.write_bytes(b"x" * 16385)
+        with self.assertRaises(ValueError):
+            release["read_public_key"](self.public)
+
     def test_verified_private_copy(self):
         binary, commit = self.prepare()
         self.assertEqual(binary.read_bytes(), b"synthetic")
@@ -260,6 +275,13 @@ class ArtifactTests(unittest.TestCase):
         ):
             if not os.geteuid():
                 self.skipTest("owner-only installer refuses root")
+            self.public.chmod(0o662)
+            with patch("sys.stderr"), self.assertRaises(SystemExit):
+                installer["main"]()
+            self.assertFalse(units)
+            self.assertFalse((self.root / "config/github-public.pem").exists())
+            self.assertFalse((self.root / "state/central/updates").exists())
+            self.public.chmod(0o600)
             installer["main"]()
         self.assertEqual(len(units), 2)
         installed = runpy.run_path(str(self.root / "bin/github-update.py"))

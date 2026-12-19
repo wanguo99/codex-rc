@@ -103,7 +103,7 @@ Ubuntu 和 Node 基础镜像按摘要固定，Python 3.13.5、Node 22.23.5、SQL
 
 ### 独立二进制发布（可选，需服务所有者启用）
 
-构建机使用已测试的干净提交、已安装锁定依赖的虚拟环境、前端 node_modules、受信上一版可执行文件及已核验的 SQLite 库。使用专用 Ed25519 签名密钥，私钥保存在构建机仓库之外。首次可在私有目录用 `openssl genpkey -algorithm ED25519 -out signing.pem` 创建密钥，`openssl pkey -in signing.pem -pubout -out release-public.pem` 导出公钥。
+构建机使用已测试的干净提交、已安装锁定依赖的虚拟环境、前端 node_modules、受信上一版可执行文件及已核验的 SQLite 库。使用专用 Ed25519 签名密钥，私钥保存在构建机仓库之外。首次在仓库之外的新建私有目录执行 `umask 077`，再用 `openssl genpkey -algorithm ED25519 -out signing.pem` 创建密钥，`openssl pkey -in signing.pem -pubout -out release-public.pem` 导出公钥。
 
 ```bash
 scripts/build-update.sh /path/to/previous/codex-rc /path/to/libsqlite3.so.0 /private/signing.pem /path/to/new-output
@@ -121,6 +121,10 @@ scripts/build-update.sh /path/to/previous/codex-rc /path/to/libsqlite3.so.0 /pri
 
 
 ### 通过 GitHub 更新托管服务
+
+发行方在受保护的环境签名，部署方只保存经独立渠道核对的发行公钥。定时器负责发现候选，管理员确认后才切换。已有的本地签名发布无需启用这个功能。
+
+安装器和验签器要求公钥是当前执行账号拥有的普通文件，不能是符号链接，不能允许组或其他用户写入，大小不超过 16 KiB。建议从已核验来源用 `install -m 600` 复制到部署者私有目录，并再次核对公钥指纹。不要给来源不明的公钥修改权限后直接启用。安装器在写配置前拒绝不合要求的输入。
 
 适用于本文的 Linux x86_64 用户服务布局，要求 RC 和 FRPC 在同一服务账号下运行。先用上述流程安装包含更新 API 且 `--package-info` 有 version 字段的新程序。首次启用或变更名单前，确认无发布任务在途，备份私有 bin、配置和同名用户单元。从核验过的仓库根目录，以部署所有者运行下列命令。替换示例路径及现有 Web 管理员名。
 

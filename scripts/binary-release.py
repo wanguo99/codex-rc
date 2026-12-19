@@ -129,14 +129,28 @@ def copy_input(directory_fd, name, dst, limit):
         check(not src.read(1), "Release changed during copy")
 
 
+def read_public_key(public_key):
+    """Check and read the same regular file, including at initial installation."""
+    try:
+        fd = os.open(public_key, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError as exc:
+        raise ValueError("Unsafe or inaccessible release public key") from exc
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(fd)
+        check(
+            stat.S_ISREG(info.st_mode)
+            and info.st_uid == os.geteuid()
+            and not info.st_mode & 0o022
+            and 0 < info.st_size <= 16384,
+            "Unsafe release public key",
+        )
+        data = stream.read(16385)
+        check(len(data) == info.st_size, "Release public key changed during read")
+        return data
+
+
 def verify_manifest(work, public_key):
-    check(
-        public_key.is_file()
-        and not public_key.is_symlink()
-        and public_key.stat().st_uid == os.geteuid()
-        and not public_key.stat().st_mode & 0o022,
-        "Unsafe release public key",
-    )
+    key = read_public_key(public_key)
     subprocess.run(
         [
             "/usr/bin/openssl",
@@ -145,13 +159,14 @@ def verify_manifest(work, public_key):
             "-rawin",
             "-pubin",
             "-inkey",
-            public_key,
+            "/dev/stdin",
             "-in",
             work / MANIFEST,
             "-sigfile",
             work / SIGNATURE,
         ],
         check=True,
+        input=key,
         capture_output=True,
         timeout=15,
     )
