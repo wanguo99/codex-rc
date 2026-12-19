@@ -439,11 +439,6 @@ export async function withWorkspaceFixture(run, options = {}) {
             complete: true,
           }
         }
-      } else if (secondAccount && path === api + '/devices') {
-        json = {
-          currentDeviceId: 'other-device',
-          items: [{ id: 'other-device', active: true, createdAt: 1 }],
-        }
       } else if (secondAccount && path === api + '/admin/open-invitations') {
         if (req.method() === 'POST') {
           assert.deepEqual(req.postDataJSON(), { expiresInSeconds: 3600 })

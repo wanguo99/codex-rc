@@ -244,7 +244,7 @@ class AccountTicketTests(CentralFixture):
             db.execute("UPDATE account_tickets SET expires=? WHERE id=?", (time() - 1, expired["id"]))
         self.assertEqual(self.browser.post(USE, headers=HEADERS, json=self.body(expired)).status_code, 403)
 
-    def test_login_policy_old_hash_and_device_metadata(self):
+    def test_login_policy_old_hash_and_activity(self):
         name = "fixture-legacy"
         encoded = Argon2id(
             salt=os.urandom(16), length=32, iterations=1, lanes=1, memory_cost=8192
@@ -256,28 +256,17 @@ class AccountTicketTests(CentralFixture):
             cookie = self.login(client, name, NEW).headers["set-cookie"]
             self.assertNotIn("Max-Age", cookie)
             self.assertFalse(needs_upgrade(self.repository.login_record(name)["password_hash"]))
-            device = client.get("/api/v2/devices").json()["currentDeviceId"]
+            device = client.get("/api/v2/auth/session").json()["deviceId"]
             with self.repository.db(write=True) as db:
                 db.execute("UPDATE devices SET last_seen=1 WHERE id=?", (device,))
                 expiry = db.execute(
                     "SELECT expires_at FROM web_sessions WHERE device_id=?", (device,)
                 ).fetchone()[0]
                 self.assertLessEqual(expiry - time(), 8 * 3600)
-            self.assertEqual(
-                client.patch(
-                    "/api/v2/devices/" + device, json={"name": "Work browser"}, headers=HEADERS
-                ).status_code,
-                200,
-            )
-            item = client.get("/api/v2/devices").json()["items"][0]
-            self.assertEqual(item["name"], "Work browser")
-            self.assertGreater(item["lastActiveAt"], time() - 20)
-            self.assertEqual(
-                self.admin.patch(
-                    "/api/v2/devices/" + device, json={"name": "other"}, headers=HEADERS
-                ).status_code,
-                404,
-            )
+            self.assertEqual(client.get("/api/v2/auth/session").json()["deviceId"], device)
+            with self.repository.db() as db:
+                last_seen = db.execute("SELECT last_seen FROM devices WHERE id=?", (device,)).fetchone()[0]
+                self.assertGreater(last_seen, time() - 20)
             self.login(client, USERNAME, CENTRAL)
             self.assertEqual(
                 client.post(

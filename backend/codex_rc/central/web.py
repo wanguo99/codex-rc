@@ -52,7 +52,6 @@ from .schemas import (
     UserList,
     WorkspaceList,
     MemberList,
-    DevicesView,
     TargetList,
     TargetView,
     DeploymentView,
@@ -485,21 +484,6 @@ def create_central_app(
             cookie_name(request), secure=True, httponly=True, samesite="strict", path=cookie_path(request)
         )
         return res
-
-    @app.get("/api/v2/devices", response_model=DevicesView)
-    async def devices(request: Request):
-        identity = require(request)
-        return {"currentDeviceId": identity.device_id, "items": repo.devices(identity.user_id)}
-
-    @app.delete("/api/v2/devices/{device_id}", response_model=AcceptedResponse)
-    async def revoke_device(device_id: str, request: Request):
-        identity = require(request, recent=True)
-        try:
-            repo.revoke(identity.user_id, device_id)
-        except KeyError:
-            raise HTTPException(404, "设备不可用。") from None
-        repo.audit(identity, "device.revoke", "success", device_id)
-        return {"accepted": True}
 
     install_account_routes(app, repo, auth, config, require, connections.stop_user)
     install_support_routes(app, repo, require)

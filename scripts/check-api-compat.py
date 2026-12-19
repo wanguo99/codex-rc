@@ -194,6 +194,8 @@ def main():
     queue = "/api/v2/targets/{target_id}/threads/{thread_id}/queue"
     retired = {queue, queue + "/reorder", queue + "/start", queue + "/{item_id}"}
     retired |= {
+        "/api/v2/devices",
+        "/api/v2/devices/{device_id}",
         "/api/v2/local-target/connect",
         "/api/v2/local-target/disconnect",
         "/api/v2/local-target/legacy-operations",

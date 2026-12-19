@@ -184,21 +184,6 @@ class SessionResponse(AuthResponse):
     permissions: list[str] | None = None
 
 
-class DeviceView(BaseModel):
-    authMethod: str = "legacy"
-    linuxUid: int | None = None
-    linuxUser: str | None = None
-    id: str
-    label: str
-    role: str
-    createdAt: float
-
-
-class DevicesResponse(BaseModel):
-    currentDeviceId: str
-    items: list[DeviceView]
-
-
 class PairingResponse(BaseModel):
     code: str
     expiresIn: int

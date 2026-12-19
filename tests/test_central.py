@@ -486,6 +486,12 @@ class CentralWebTests(unittest.TestCase):
         )
         self.assertEqual(a.get("/api/v2/targets").headers["cache-control"], "no-store")
 
+    def active_login_count(self, uid):
+        with self.repo.db() as db:
+            return db.execute(
+                "SELECT COUNT(*) FROM web_sessions WHERE user_id=? AND expires_at>?", (uid, time())
+            ).fetchone()[0]
+
     def test_login_beyond_32_only_replaces_the_current_valid_session(self):
         client, other = self.client(), self.client()
         name = "fixture-alice"
@@ -508,12 +514,12 @@ class CentralWebTests(unittest.TestCase):
         self.assertIsNotNone(self.app.state.auth.identity(previous))
         self.login(client, name)
         self.assertIsNone(self.app.state.auth.identity(previous))
-        self.assertEqual(sum(d["active"] for d in self.repo.devices(uid)), 33)
+        self.assertEqual(self.active_login_count(uid), 33)
         self.assertTrue(all(self.repo.identity(f"fixture-{i}") for i in range(31)))
         with self.repo.db(write=True) as db:
             db.execute("UPDATE web_sessions SET expires_at=0 WHERE digest='fixture-0'")
         self.login(self.client(), name)
-        self.assertEqual(sum(d["active"] for d in self.repo.devices(uid)), 33)
+        self.assertEqual(self.active_login_count(uid), 33)
 
     def test_failed_login_rotation_keeps_previous_session(self):
         client = self.client()
@@ -539,7 +545,7 @@ class CentralWebTests(unittest.TestCase):
             )
         self.assertEqual(result.status_code, 409)
         self.assertNotIn("设备", result.json()["detail"])
-        self.assertFalse(self.repo.devices(self.alice["id"]))
+        self.assertFalse(self.active_login_count(self.alice["id"]))
 
     def test_login_cookie_devices_and_restart(self):
         a, b = self.client(), self.client()
@@ -550,14 +556,22 @@ class CentralWebTests(unittest.TestCase):
         self.assertIn("Max-Age=2592000", cookie)
         self.login(b, "fixture-bob")
         other = b.get("/api/v2/auth/session").json()["deviceId"]
-        self.assertEqual(a.delete("/api/v2/devices/" + other, headers=HEADERS).status_code, 404)
+        self.assertEqual(a.get("/api/v2/devices").status_code, 404)
+        for method in ("PATCH", "DELETE"):
+            self.assertEqual(a.request(method, "/api/v2/devices/" + other, headers=HEADERS).status_code, 404)
+        with self.assertRaises(KeyError):
+            self.repo.revoke(self.alice["id"], other)
+        self.assertTrue(b.get("/api/v2/auth/session").json()["authenticated"])
         token = a.cookies.get(COOKIE)
         restarted = TestClient(create_central_app(self.config), base_url=ORIGIN)
         self.addCleanup(restarted.close)
         restarted.cookies.set(COOKIE, token)
         self.assertEqual(restarted.get("/api/v2/targets").json()["items"][0]["id"], self.target_a)
         device = a.get("/api/v2/auth/session").json()["deviceId"]
-        self.assertEqual(a.delete("/api/v2/devices/" + device, headers=HEADERS).status_code, 200)
+        self.assertEqual(a.delete("/api/v2/devices/" + device, headers=HEADERS).status_code, 404)
+        self.assertEqual(
+            a.post("/api/v2/auth/logout", headers={**HEADERS, "X-RC-Device": device}).status_code, 200
+        )
         self.assertFalse(restarted.get("/api/v2/auth/session").json()["authenticated"])
         with self.repo.db(write=True) as db:
             db.execute("UPDATE web_sessions SET expires_at=?", (time() - 1,))

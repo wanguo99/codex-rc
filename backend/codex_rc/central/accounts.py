@@ -79,10 +79,6 @@ class GeneratedUser(BaseModel):
     initialPassword: str
 
 
-class DeviceName(StrictBody):
-    name: str = Field(min_length=1, max_length=64, pattern=r"^[^\x00-\x1f\x7f]+$")
-
-
 class TemporaryPassword(StrictBody):
     password: SecretStr = Field(min_length=12, max_length=256)
 
@@ -451,18 +447,3 @@ def install_account_routes(app, repo, auth, config, require, stop_user):
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
         return {"user": user, "initialPassword": password}
-
-    @app.patch("/api/v2/devices/{device_id}", response_model=AcceptedResponse)
-    async def rename_device(device_id: str, body: DeviceName, request: Request):
-        actor = require(request)
-        name = body.name.strip()
-        if not name:
-            raise HTTPException(422, "设备名称不能为空。")
-        with repo.db(write=True) as db:
-            TargetRegistry.require_active(db, actor)
-            if not db.execute(
-                "UPDATE devices SET label=? WHERE id=? AND user_id=? AND revoked_at IS NULL",
-                (name, device_id, actor.user_id),
-            ).rowcount:
-                raise HTTPException(404, "设备不可用。")
-        return {"accepted": True}

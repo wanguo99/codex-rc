@@ -662,24 +662,6 @@ class CentralRepository:
                 )
         return CentralIdentity(*tuple(row)[:6], must_change_password=bool(row["must_change_password"]))
 
-    def devices(self, user_id: str):
-        with self.db() as conn:
-            return [
-                dict(
-                    id=row["id"],
-                    createdAt=row["created_at"],
-                    departed="departed_at" in row.keys() and row["departed_at"] is not None,
-                    active=bool(row["active"]),
-                    name=row["label"],
-                    lastActiveAt=row["last_seen"] or row["created_at"],
-                )
-                for row in conn.execute(
-                    """SELECT d.*, EXISTS(SELECT 1 FROM web_sessions s WHERE s.device_id=d.id AND s.expires_at>?) AS active
-                    FROM devices d WHERE d.user_id=? AND d.revoked_at IS NULL ORDER BY d.created_at DESC LIMIT 100""",
-                    (time(), user_id),
-                )
-            ]
-
     def active_device(self, user_id: str, device_id: str) -> bool:
         with self.db() as conn:
             return (

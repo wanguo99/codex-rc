@@ -92,19 +92,6 @@ class SessionView(BaseModel):
     deviceId: str | None = None
 
 
-class DeviceView(BaseModel):
-    name: str = ""
-    lastActiveAt: float | None = None
-    id: str
-    createdAt: float
-    active: bool
-
-
-class DevicesView(BaseModel):
-    currentDeviceId: str
-    items: list[DeviceView]
-
-
 class TargetView(BaseModel):
     connectionState: Literal["offline", "connecting", "online", "failed"] = "offline"
     lastVerifiedAt: float | None = None
