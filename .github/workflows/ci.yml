@@ -55,9 +55,14 @@ jobs:
         if: failure() && steps.workspace.outcome == 'failure'
         shell: bash
         run: |
+          failed=""
           while IFS= read -r line; do
             if [[ "$line" == "not ok "* ]]; then
-              echo "::error file=frontend/tests/workspace-domains.mjs::${line//%/%25}"
+              failed="${line//%/%25}"
+              echo "::error file=frontend/tests/workspace-domains.mjs::$failed"
+            elif [[ -n "$failed" && "$line" != *"location:"* && "$line" =~ /frontend/tests/([a-zA-Z0-9_./-]+\.mjs):([0-9]+):([0-9]+) ]]; then
+              echo "::error file=frontend/tests/${BASH_REMATCH[1]},line=${BASH_REMATCH[2]},col=${BASH_REMATCH[3]}::$failed"
+              failed=""
             fi
           done < "$RUNNER_TEMP/workspace-domains.tap"
       - uses: actions/upload-artifact@v4

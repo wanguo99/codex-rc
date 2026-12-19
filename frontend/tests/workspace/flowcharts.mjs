@@ -209,6 +209,7 @@ export async function assertHistoryCharts({ page, sessionRow, updateAttention, c
   await graph.waitFor()
   assert.match(await graph.textContent(), /通过吗/)
   assert.ok(await graph.evaluate((el) => el.viewBox.baseVal.width > el.viewBox.baseVal.height))
+  await blocks.nth(1).scrollIntoViewIfNeeded()
   const quoted = graphic(message.locator('blockquote'))
   await quoted.waitFor()
   assert.match(await quoted.textContent(), /中文节点/)
@@ -217,8 +218,9 @@ export async function assertHistoryCharts({ page, sessionRow, updateAttention, c
     0,
   )
   assert.doesNotMatch(await quoted.evaluate((node) => node.outerHTML), /example\.invalid|url\(/i)
-  await blocks.nth(3).scrollIntoViewIfNeeded()
+  await blocks.nth(2).scrollIntoViewIfNeeded()
   await blocks.nth(2).getByText('无法解析流程图，已保留源码').waitFor()
+  await blocks.nth(3).scrollIntoViewIfNeeded()
   await blocks.nth(3).getByText('流程图过大，已保留源码').waitFor()
   for (const index of [2, 3, 4, 5]) {
     assert.ok(await blocks.nth(index).locator('pre code').isVisible())

@@ -699,6 +699,8 @@ test('connections: manager summary, search, state filters and narrow layout stay
     ])
     for (const width of [1280, 390, 320]) {
       await page.setViewportSize({ width, height: 800 })
+      // matchMedia updates the Vue layout after the browser changes CSS breakpoints.
+      await panel.and(page.locator(width <= 760 ? '[aria-modal="true"]' : ':not([aria-modal])')).waitFor()
       const header = panel.locator('.enrollment-header')
       const titleRect = await header.getByRole('heading', { name: 'SSH 连接', exact: true }).boundingBox()
       const refreshRect = await header.getByRole('button', { name: '刷新连接列表' }).boundingBox()
