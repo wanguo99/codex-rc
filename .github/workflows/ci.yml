@@ -72,4 +72,27 @@ jobs:
           path: ${{ runner.temp }}/workspace-domains.tap
           retention-days: 7
           if-no-files-found: error
-      - run: npm --prefix frontend run test:browser
+      - name: Browser regressions
+        id: browser
+        shell: bash
+        run: |
+          set -o pipefail
+          npm --prefix frontend run test:browser 2>&1 | tee "$RUNNER_TEMP/browser.log"
+      - name: Locate browser failure
+        if: failure() && steps.browser.outcome == 'failure'
+        shell: bash
+        run: |
+          # Publish only the fixture location, never arbitrary browser output.
+          while IFS= read -r line; do
+            if [[ "$line" =~ /frontend/tests/([a-zA-Z0-9_/-]+[.]mjs):([0-9]+)(:([0-9]+))? ]]; then
+              echo "::error file=frontend/tests/${BASH_REMATCH[1]},line=${BASH_REMATCH[2]},col=${BASH_REMATCH[4]:-1}::Browser regression"
+              break
+            fi
+          done < "$RUNNER_TEMP/browser.log"
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.browser.outcome == 'failure'
+        with:
+          name: browser-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/browser.log
+          retention-days: 7
+          if-no-files-found: error
