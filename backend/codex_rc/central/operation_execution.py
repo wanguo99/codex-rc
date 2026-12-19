@@ -33,6 +33,34 @@ DELETE_REFUSALS = frozenset(
 )
 
 
+def rpc_failure(action: str, sent: bool, exc: RpcError):
+    delete_block = None
+    # Only known native pre-delete refusals prove no history was
+    # deleted. Generic server errors, including unrecognized -32600,
+    # may represent partially completed deletion and remain unknown.
+    if sent and action == "delete" and (exc.reason in DELETE_REFUSALS or exc.code in {-32601, -32602}):
+        state = "rejected"
+        reason = {
+            "thread_writer_active": "occupied_elsewhere",
+            "thread_worker_owned": "occupied_elsewhere",
+            "thread_attached_dependency": "attached_dependency",
+            "thread_fork_dependency": "fork_dependency",
+        }.get(exc.reason)
+        if reason:
+            # Native writer lock / dependency checks prove refusal but
+            # cannot supply a complete count across other processes.
+            delete_block = DeleteBlocked(reason).view()
+        log.info(
+            "Native delete refused (%s)",
+            exc.reason if exc.reason in DELETE_REFUSALS else "unsupported_or_invalid_method",
+        )
+    else:
+        state = "unknown" if sent else "rejected"
+        if action == "delete" and not sent:
+            delete_block = DeleteBlocked("unverifiable").view()
+    return state, delete_block
+
+
 class OperationExecutor:
     def __init__(self, connections, journal, key):
         self.connections = connections
@@ -86,6 +114,17 @@ class OperationExecutor:
             self.principals[entry.manager] = current
         return current
 
+    def _authorized_entry(self, owner, target, scope, expected_epoch, entry):
+        current = self.connections.reader(owner, target)
+        if (
+            current.manager.epoch != scope.epoch
+            or scope.epoch != expected_epoch
+            or self.principals.get(current.manager) != scope
+            or (entry is not None and current is not entry)
+        ):
+            raise StaleScope("运行环境连接已变化。")
+        return current
+
     async def execute(self, owner, target, thread, action, body, request_key=None, *, batch=None, scope=None):
         with self.journal.execution() as executor:
             return await self._execute(
@@ -98,15 +137,7 @@ class OperationExecutor:
 
         def authorize():
             nonlocal entry
-            current = connections.reader(owner, target)
-            if (
-                current.manager.epoch != scope.epoch
-                or scope.epoch != body.connectionEpoch
-                or self.principals.get(current.manager) != scope
-                or (entry is not None and current is not entry)
-            ):
-                raise StaleScope("运行环境连接已变化。")
-            entry = current
+            entry = self._authorized_entry(owner, target, scope, body.connectionEpoch, entry)
 
         try:
             await journal.recovery.verify_storage()
@@ -191,33 +222,7 @@ class OperationExecutor:
             if action == "delete" and not sent:
                 delete_block = exc.view()
         except RpcError as exc:
-            # Only known native pre-delete refusals prove no history was
-            # deleted. Generic server errors, including unrecognized -32600,
-            # may represent partially completed deletion and remain unknown.
-            if (
-                sent
-                and action == "delete"
-                and (exc.reason in DELETE_REFUSALS or exc.code in {-32601, -32602})
-            ):
-                state = "rejected"
-                reason = {
-                    "thread_writer_active": "occupied_elsewhere",
-                    "thread_worker_owned": "occupied_elsewhere",
-                    "thread_attached_dependency": "attached_dependency",
-                    "thread_fork_dependency": "fork_dependency",
-                }.get(exc.reason)
-                if reason:
-                    # Native writer lock / dependency checks prove refusal but
-                    # cannot supply a complete count across other processes.
-                    delete_block = DeleteBlocked(reason).view()
-                log.info(
-                    "Native delete refused (%s)",
-                    exc.reason if exc.reason in DELETE_REFUSALS else "unsupported_or_invalid_method",
-                )
-            else:
-                state = "unknown" if sent else "rejected"
-                if action == "delete" and not sent:
-                    delete_block = DeleteBlocked("unverifiable").view()
+            state, delete_block = rpc_failure(action, sent, exc)
         except (Conflict, KeyError, PermissionError, ConnectionError, TimeoutError):
             state = "unknown" if sent else "rejected"
             if action == "delete" and not sent:
