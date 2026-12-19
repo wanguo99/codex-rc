@@ -46,6 +46,7 @@ jobs:
             candidate/release-bin/codex-rc-linux-amd64
             candidate/release-bin/evidence.json
             candidate/component-inventory.json
+            candidate/notice-review.json
             candidate/frontend/dist/portable-release.json
             candidate/dist/
           if-no-files-found: error
