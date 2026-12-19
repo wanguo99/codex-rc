@@ -486,6 +486,62 @@ class CentralWebTests(unittest.TestCase):
         )
         self.assertEqual(a.get("/api/v2/targets").headers["cache-control"], "no-store")
 
+    def test_full_login_capacity_only_replaces_the_current_valid_session(self):
+        client, other = self.client(), self.client()
+        name = "fixture-alice"
+        payload = dict(username=name, password=PASSWORD)
+        path = "/api/v2/auth/login"
+        self.login(client, name)
+        previous = client.cookies.get(COOKIE)
+        self.login(other, "fixture-bob")
+        uid = self.alice["id"]
+        password_hash = self.repo.login_record(name)["password_hash"]
+        for i in range(31):
+            self.repo.issue(uid, password_hash, f"fixture-{i}", time() + 3600)
+        denied = other.post(path, json=payload, headers=HEADERS)
+        self.assertEqual(denied.status_code, 409)
+        self.assertIn("32", denied.json()["detail"])
+        self.assertIn("可信设备", denied.json()["detail"])
+        self.assertTrue(other.get("/api/v2/auth/session").json()["authenticated"])
+        self.assertEqual(
+            client.post(path, json=dict(payload, password=OTHER), headers=HEADERS).status_code, 401
+        )
+        self.assertIsNotNone(self.app.state.auth.identity(previous))
+        self.login(client, name)
+        self.assertIsNone(self.app.state.auth.identity(previous))
+        self.assertEqual(sum(d["active"] for d in self.repo.devices(uid)), 32)
+        self.assertTrue(all(self.repo.identity(f"fixture-{i}") for i in range(31)))
+        with self.repo.db(write=True) as db:
+            db.execute("UPDATE web_sessions SET expires_at=0 WHERE digest='fixture-0'")
+        self.login(self.client(), name)
+        self.assertEqual(sum(d["active"] for d in self.repo.devices(uid)), 32)
+
+    def test_failed_login_rotation_keeps_previous_session(self):
+        client = self.client()
+        self.login(client, "fixture-alice")
+        previous = client.cookies.get(COOKIE)
+        with self.repo.db(write=True) as db:
+            db.execute("""CREATE TRIGGER fail_rotation BEFORE INSERT ON web_sessions
+                          BEGIN SELECT RAISE(ABORT, 'fixture failure'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.repo.issue(
+                self.alice["id"],
+                self.repo.login_record("fixture-alice")["password_hash"],
+                "fixture-next",
+                time() + 3600,
+                previous_digest=self.app.state.auth.digest(previous),
+            )
+        self.assertIsNotNone(self.app.state.auth.identity(previous))
+
+    def test_login_identity_change_has_distinct_conflict(self):
+        with patch.object(self.repo, "issue", side_effect=ValueError("User identity changed.")):
+            result = self.client().post(
+                "/api/v2/auth/login", json=dict(username="fixture-alice", password=PASSWORD), headers=HEADERS
+            )
+        self.assertEqual(result.status_code, 409)
+        self.assertNotIn("设备", result.json()["detail"])
+        self.assertFalse(self.repo.devices(self.alice["id"]))
+
     def test_login_cookie_devices_and_restart(self):
         a, b = self.client(), self.client()
         result = self.login(a, "fixture-alice", remember=True)

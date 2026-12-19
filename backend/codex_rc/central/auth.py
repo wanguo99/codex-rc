@@ -11,7 +11,7 @@ from time import monotonic, time
 
 from fastapi import HTTPException
 
-from .repository import CentralIdentity, CentralRepository
+from .repository import MAX_WEB_SESSIONS, CentralIdentity, CentralRepository, DeviceCapacityReached
 from .session_keys import active as active_session_key
 from .web_identity import recently_confirmed
 from ..passwords import (
@@ -119,7 +119,14 @@ class CentralAuth:
             self.user_requests = {k: v for k, v in self.user_requests.items() if v and v[-1] >= now - 60}
 
     async def login(
-        self, username: str, password: str, remember: bool, source: str, *, bootstrap_allowed=True
+        self,
+        username: str,
+        password: str,
+        remember: bool,
+        source: str,
+        *,
+        bootstrap_allowed=True,
+        previous_token: str | None = None,
     ):
         try:
             username = normalize_username(username)
@@ -147,9 +154,17 @@ class CentralAuth:
                     time()
                     + (self.remember_seconds if remember and self.remember_seconds else SESSION_SECONDS),
                     upgraded_hash=upgraded_hash,
+                    previous_digest=self.digest(previous_token)
+                    if previous_token and len(previous_token) <= 128
+                    else None,
                 )
+            except DeviceCapacityReached:
+                raise HTTPException(
+                    409,
+                    f"此账号已有 {MAX_WEB_SESSIONS} 个有效网页登录。请在已登录页面的「连接管理 → 可信设备」中撤销不用的登录，或等待登录过期后重试。",
+                ) from None
             except ValueError:
-                raise HTTPException(409, "账户状态或设备容量已变化。") from None
+                raise HTTPException(409, "登录期间账户状态已变化，请使用当前密码重新登录。") from None
         identity = self.identity(token)
         if identity is None:
             raise HTTPException(401, "账户状态已变化。")

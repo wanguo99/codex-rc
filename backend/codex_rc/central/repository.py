@@ -17,6 +17,13 @@ from .web_identity import CentralIdentity, authorized_session
 from .. import audit as audit_log
 from ..platform import host
 
+MAX_WEB_SESSIONS = 32
+
+
+class DeviceCapacityReached(ValueError):
+    pass
+
+
 APPLICATION_ID = 0x43524332
 
 BASE_SCHEMA_VERSION = 18
@@ -587,18 +594,38 @@ class CentralRepository:
                 revoke_user_devices(conn, ident)
             return self.user_view(conn.execute("SELECT * FROM users WHERE id=?", (ident,)).fetchone())
 
-    def issue(self, user_id: str, expected_hash: str, digest: str, expires_at: float, *, upgraded_hash=None):
+    def issue(
+        self,
+        user_id: str,
+        expected_hash: str,
+        digest: str,
+        expires_at: float,
+        *,
+        upgraded_hash=None,
+        previous_digest: str | None = None,
+    ):
         now, device = time(), str(uuid4())
         with self.db(write=True) as conn:
             user = conn.execute("SELECT password_hash,enabled FROM users WHERE id=?", (user_id,)).fetchone()
             if not user or not user["enabled"] or user["password_hash"] != expected_hash:
                 raise ValueError("User identity changed.")
             conn.execute("DELETE FROM web_sessions WHERE expires_at<=?", (now,))
+            # Rotate only a session proven by this request's scoped cookie.
+            # A failed insert rolls back the revocation as well.
+            if previous_digest:
+                previous = conn.execute(
+                    """SELECT s.device_id FROM web_sessions s
+                    JOIN devices d ON d.id=s.device_id AND d.user_id=s.user_id
+                    WHERE s.digest=? AND s.user_id=? AND d.revoked_at IS NULL""",
+                    (previous_digest, user_id),
+                ).fetchone()
+                if previous:
+                    self._revoke_device(conn, user_id, previous[0])
             if (
                 conn.execute("SELECT COUNT(*) FROM web_sessions WHERE user_id=?", (user_id,)).fetchone()[0]
-                >= 32
+                >= MAX_WEB_SESSIONS
             ):
-                raise ValueError("Device capacity reached.")
+                raise DeviceCapacityReached("Device capacity reached.")
             if upgraded_hash:
                 conn.execute("UPDATE users SET password_hash=? WHERE id=?", (upgraded_hash, user_id))
             conn.execute("INSERT INTO devices(id,user_id,created_at) VALUES (?,?,?)", (device, user_id, now))
@@ -681,13 +708,17 @@ class CentralRepository:
 
     def revoke(self, user_id: str, device_id: str):
         with self.db(write=True) as conn:
-            result = conn.execute(
-                "UPDATE devices SET revoked_at=? WHERE id=? AND user_id=? AND revoked_at IS NULL",
-                (time(), device_id, user_id),
-            )
-            if not result.rowcount:
-                raise KeyError(device_id)
-            conn.execute("DELETE FROM web_sessions WHERE device_id=? AND user_id=?", (device_id, user_id))
+            self._revoke_device(conn, user_id, device_id)
+
+    @staticmethod
+    def _revoke_device(conn, user_id: str, device_id: str):
+        result = conn.execute(
+            "UPDATE devices SET revoked_at=? WHERE id=? AND user_id=? AND revoked_at IS NULL",
+            (time(), device_id, user_id),
+        )
+        if not result.rowcount:
+            raise KeyError(device_id)
+        conn.execute("DELETE FROM web_sessions WHERE device_id=? AND user_id=?", (device_id, user_id))
 
     def workspace(self, identity: CentralIdentity):
         with self.db() as conn:

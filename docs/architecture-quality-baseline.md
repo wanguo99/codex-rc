@@ -165,7 +165,7 @@ AQ6 单文件隔离首启、HTTPS/WSS、改密及重启通过。视口计算移�
 
 2026-12-19 16:20（UTC+8）启动用户级临时服务 `codex-rc-aq8-bbfe3eb.service`，与维护部署无关。固定独立工作树 `.local/aq8/candidate` 和同一 SQLite 库，按[发布清单](release-checklist.md)运行 5 用户、10 目标、10 个模拟客户端、1000 条元数据。保留工作树和 dist，禁止在其中重新构建。服务由 `.local/aq8/run-soak.sh` 串行执行 86400 秒、259200 秒两轮，第二轮通过 --after-baseline 校验第一轮的提交、构建摘要、样本、故障覆盖与时间。未设置失败自动重试。
 
-检查 `systemctl --user status codex-rc-aq8-bbfe3eb.service` 和本机 `.local/aq8/` 内的 formal.log、24h.json、72h.json。第一轮已生成进度报告，第二轮尚未开始。最终核对两份报告的 complete、errors、实际耗时、runId 和 baselineRunId、资源与延迟分位数。被中断的记录不能拼接或作为完成证据。真机移动浏览器、真实双端专项、独立安全复核仍无完整证据，暂不宣称正式验收。按要求不部署。
+2026-12-19 18:58（UTC+8）按用户要求停止该服务，状态 inactive/dead。24h.json 最后记录 9471.662 秒，48 次模拟故障、4 次运行时重建，错误列表为空，complete=false。72 小时未启动。两轮均未验收，不能拼接中断记录。真机移动浏览器、真实双端专项、独立安全复核仍无完整证据，暂不宣称正式验收。按要求不部署。
 
 ### AQ8 浏览器重复采样
 

@@ -408,9 +408,10 @@ def create_central_app(
             body.password.get_secret_value(),
             body.remember,
             request.client.host if request.client else "local",
+            previous_token=session_token(request),
             bootstrap_allowed=trusted_bootstrap_listener(request, config),
         )
-        # A successful replacement login invalidates the previous browser device.
+        # Same-owner rotation is atomic in issue(). Also retire a replaced cross-account login.
         old = auth.identity(session_token(request))
         if old:
             try:
