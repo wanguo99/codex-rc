@@ -6,6 +6,7 @@ export async function assertDirectoryCreation({ windows }) {
   const root = { name: windows ? 'D:\\' : '/', token: 'node-root' }
   const roots = windows ? [{ name: '此电脑', token: 'node-drives' }, root] : [root]
   const home = { name: 'fixture', token: 'node-home' }
+  const hidden = { name: '.config', token: 'node-hidden' }
   const first = { name: '前页目录', token: 'node-other' }
   const project = { name: '未使用的 Project ' + 'x'.repeat(48), token: 'node-project' }
   const homePath = root.name + home.name
@@ -13,7 +14,7 @@ export async function assertDirectoryCreation({ windows }) {
   const creationDirectory = { cwd, directoryToken: 'selection-project' }
   function treePage(directory, cursor) {
     if (directory === root.token)
-      return { cwd: root.name, breadcrumbs: roots, items: [home], selectionToken: null, nextCursor: null }
+      return { cwd: root.name, breadcrumbs: roots, items: [hidden], selectionToken: null, nextCursor: null }
     if (directory === project.token)
       return {
         cwd,
@@ -26,7 +27,7 @@ export async function assertDirectoryCreation({ windows }) {
     return {
       cwd: homePath,
       breadcrumbs: [...roots, home],
-      items: [cursor ? project : first],
+      items: cursor ? [project, { name: '.cache', token: 'node-cache' }] : [first, hidden],
       selectionToken: 'selection-home',
       nextCursor: cursor ? null : 'next-page',
     }
@@ -66,6 +67,7 @@ export async function assertDirectoryCreation({ windows }) {
       const dialog = page.getByRole('dialog', { name: '新建会话', exact: true })
       const target = dialog.getByLabel('新建会话连接')
       const button = (name) => dialog.getByRole('button', { name, exact: true })
+      const toggle = dialog.getByRole('checkbox', { name: '显示隐藏目录' })
       const choose = button('选择当前目录')
       const create = button('创建空白会话')
       const selected = dialog.getByLabel('已选工作目录')
@@ -80,6 +82,11 @@ export async function assertDirectoryCreation({ windows }) {
         await button('加载更多目录').click()
         await button(project.name).waitFor()
         assert.equal(await button(first.name).isVisible(), true)
+        assert.equal(await button('.cache').count(), 0)
+        await toggle.check()
+        await button('.cache').waitFor()
+        await button(hidden.name).waitFor()
+        await toggle.uncheck()
         await button(project.name).click()
         await dialog.getByLabel('当前目录').filter({ hasText: project.name }).waitFor()
       }
@@ -92,6 +99,13 @@ export async function assertDirectoryCreation({ windows }) {
       assert.equal(reads.length, 0)
       await button('浏览目录').click()
       await button(first.name).waitFor()
+      assert.equal(await toggle.isChecked(), false)
+      assert.equal(await button(hidden.name).count(), 0)
+      await toggle.check()
+      await button(hidden.name).waitFor()
+      await toggle.uncheck()
+      assert.equal(await button(hidden.name).count(), 0)
+      assert.equal(reads.length, 1)
       assert.equal(await dialog.getByLabel('当前目录').innerText(), homePath)
       assert.equal(await create.isEnabled(), false)
       if (!windows) {
@@ -99,12 +113,16 @@ export async function assertDirectoryCreation({ windows }) {
         await selected.waitFor()
         await button('返回上级目录').click()
         await dialog.getByLabel('当前目录').filter({ hasText: /^\/$/ }).waitFor()
+        await dialog.getByText('当前仅有隐藏目录。').waitFor()
+        await toggle.check()
+        await button(hidden.name).waitFor()
         assert.equal(await choose.isEnabled(), false)
         assert.equal(await create.isEnabled(), false)
         await button('返回常用目录').click()
         await recent.waitFor()
         assert.equal(await create.isEnabled(), false)
         await selectHome()
+        assert.equal(await toggle.isChecked(), false)
         await target.selectOption('east')
         await dialog.getByRole('radio', { name: /east-project/ }).waitFor()
         assert.equal(await selected.count(), 0)

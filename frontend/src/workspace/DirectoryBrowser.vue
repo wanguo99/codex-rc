@@ -12,6 +12,11 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ select: [choice: DirectorySelection | null] }>()
 const page = shallowRef<DirectoryTreePage>()
+const showHidden = ref(false)
+const visible = computed(() => {
+  const items = page.value?.items ?? []
+  return showHidden.value ? items : items.filter((item) => !item.name.startsWith('.'))
+})
 const parent = computed(() => page.value?.breadcrumbs.at(-2))
 const entries = useTemplateRef<HTMLElement>('entries')
 const breadcrumbs = useTemplateRef<HTMLElement>('breadcrumbs')
@@ -81,6 +86,10 @@ onBeforeUnmount(() => controller.abort())
         {{ selected ? '已选择当前目录' : '选择当前目录' }}
       </button>
     </div>
+    <label class="hidden-toggle">
+      <input v-model="showHidden" type="checkbox" :disabled="busy" />
+      显示隐藏目录
+    </label>
     <nav v-if="page" ref="breadcrumbs" class="breadcrumbs" aria-label="目录路径">
       <template v-for="(item, index) in page.breadcrumbs" :key="item.token">
         <span v-if="index" aria-hidden="true">›</span>
@@ -103,9 +112,11 @@ onBeforeUnmount(() => controller.abort())
     <p v-else-if="page && !page.selectionToken" class="muted small">请选择下一级目录。</p>
     <div ref="entries" class="directory-list" :aria-busy="loading" tabindex="-1">
       <template v-if="page">
-        <p v-if="!page.items.length && !page.nextCursor" class="muted small">没有子目录。</p>
+        <p v-if="!visible.length && !loading && !error" class="muted small">
+          {{ page.items.length ? '当前仅有隐藏目录。' : '没有子目录。' }}
+        </p>
         <button
-          v-for="item in page.items"
+          v-for="item in visible"
           :key="item.name"
           class="directory-entry"
           :disabled="disabled"
@@ -137,6 +148,7 @@ onBeforeUnmount(() => controller.abort())
   gap: 7px;
   font-size: 14px;
 }
+.hidden-toggle,
 .directory-navigation,
 .directory-error,
 .breadcrumbs,
@@ -144,6 +156,11 @@ onBeforeUnmount(() => controller.abort())
   display: flex;
   align-items: center;
   gap: 7px;
+}
+.hidden-toggle {
+  width: fit-content;
+  min-height: 32px;
+  cursor: pointer;
 }
 .directory-navigation {
   flex-wrap: wrap;
