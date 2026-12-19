@@ -260,7 +260,18 @@ test('chat: a service update keeps the mobile draft and waits for a valid replac
       const updating = page.getByText('服务更新中，正在自动重连…', { exact: true })
       held = true
       controls.interruptRead = true
-      const gatewayError = page.waitForResponse((r) => r.url().endsWith('/targets') && r.status() === 502)
+      // Observe each outage while its trigger runs. A detached waiter used to
+      // reject on fixture teardown and hide the failing UI assertion.
+      const duringOutage = (trigger) =>
+        Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.request().method() === 'GET' &&
+              new URL(response.url()).pathname.endsWith('/targets') &&
+              response.status() === 502,
+          ),
+          trigger(),
+        ])
       async function nextSocket(previous) {
         const deadline = Date.now() + 6000
         while (controls.eventSocket === previous && Date.now() < deadline) await page.waitForTimeout(50)
@@ -268,8 +279,10 @@ test('chat: a service update keeps the mobile draft and waits for a valid replac
         return controls.eventSocket
       }
       const first = controls.eventSocket
-      first.send(JSON.stringify({ type: 'service.updating', schemaVersion: 2 }))
-      await updating.waitFor()
+      await duringOutage(async () => {
+        first.send(JSON.stringify({ type: 'service.updating', schemaVersion: 2 }))
+        await updating.waitFor()
+      })
       assert.equal(await notice.evaluate((el) => getComputedStyle(el).pointerEvents), 'none')
       const box = await notice.boundingBox()
       assert.ok(box.width >= 300 && box.height >= 54)
@@ -285,19 +298,19 @@ test('chat: a service update keeps the mobile draft and waits for a valid replac
       // A replacement socket opening, a malformed message or another failed
       // handshake must not prematurely dismiss an update announcement.
       const second = await nextSocket(first)
-      await gatewayError
       second.send(JSON.stringify({ type: 'targets.changed', targets: { broken: {} } }))
       await second.close({ code: 1001 })
       await nextSocket(second)
       assert.equal(await updating.isVisible(), true)
       assert.equal(await focus(), true)
       held = false
-      publish()
-      // A valid event map alone cannot clear an ongoing HTTP outage.
-      await page.waitForTimeout(300)
+      // Observe a fresh failed read after the valid event map, independently
+      // of how long the browser takes to schedule the catalogue refresh.
+      await duringOutage(publish)
       assert.equal(await updating.isVisible(), true)
       controls.interruptRead = false
-      await page.getByText('服务已恢复，已自动重连', { exact: true }).waitFor()
+      // The failed post-reconnect read may need the next 10s catalogue poll.
+      await page.getByText('服务已恢复，已自动重连', { exact: true }).waitFor({ timeout: 12000 })
       await notice.waitFor({ state: 'detached' })
       assert.equal(await focus(), true)
       assert.equal(await editor.inputValue(), '未发送的草稿123')
