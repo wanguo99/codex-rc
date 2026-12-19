@@ -79,6 +79,14 @@ PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 259200 
 
 模块解耦 R7b 固定运行源码 `d462356343f4`，7002 后端构建 `2e44f31c5d1f`、静态前端构建 `d462356343f4`。258 项后端、三引擎工作台、57 项分域、15 个自动无障碍视图、v2 契约、性能预算及 91.56 秒合成断线和重启通过。生产健康与回退点已核对。当前构建上的 iPhone Safari 横屏键盘、真实 Linux/Windows 目标专项、人工无障碍和独立安全复核，以及同候选的 24/72 小时测试仍需分别验收。 [模块解耦验收记录](module-decoupling-development-plan.md#r7b-全链路候选验收与交接-1) · [线上部署交接](usr-local-deployment-handoff.md#57-r7b-全链路候选验收2026-12-08)
 
+<a id="linux-dual-history"></a>
+
+## Linux 双端历史复核（2026-12-19）
+
+在 `78c941c` 的 RC 传输层上，经固定回环 SSH 主机公钥建立连接，并通过另一个 CLI 代理连接同一个共享后台。仅对先前专用测试会话执行 `thread/read`，先核对会话和隔离目录，再读取完整历史。两端均有两轮、不同轮次 ID、相同顺序，状态均为 completed，两个合成标记与回答对应，双方 items 完全相同。没有重新发送消息、触发审批或操作业务会话。
+
+`tests/test_transport.py` 的 25 项测试通过，含模拟待审批重放、解决和断开。`scripts/verify-isolated-ssh.py` 在一次性后台通过双连接与单端断开检查。以上不覆盖真实终端 UI 和浏览器同时显示增量、真实审批或 Windows 实机。
+
 ## 正式发布门槛（单独验收）
 
 - [ ] 真实授权 Linux / Windows 目标只读与已明确授权测试会话专项；真实写入另行授权。
