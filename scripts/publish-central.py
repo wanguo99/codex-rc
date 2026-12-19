@@ -10,6 +10,7 @@ import json
 import os
 import pwd
 import re
+import runpy
 import shutil
 import signal
 import sqlite3
@@ -629,6 +630,27 @@ def migrate(root, repository, commit, frpc, config_hash, caller):
         record_publish(root, caller, commit, "migration", result)
 
 
+def publish_artifact(root, source, key, caller, frpc, config_hash, *, check_only=False, expected=None):
+    binary = root / "codex-rc"
+    pid = runtime_pid(root, binary)
+    current = package_info(binary)
+    if check_only:
+        verify(root, binary, frpc, config_hash, pid)
+        print(f"PASS managed binary {current['commit'][:12]} (artifact mode)", flush=True)
+        return
+    release = runpy.run_path(str(Path(__file__).with_name("binary-release.py")))
+    with tempfile.TemporaryDirectory(prefix=".verified-", dir=root) as tmp:
+        candidate, commit = release["prepare"](source, Path(tmp), key, current, package_info, expected)
+        record_publish(root, caller, commit, "artifact", "started")
+        try:
+            publish_binary(root, candidate, commit, frpc, config_hash, pid)
+        except BaseException:
+            record_publish(root, caller, commit, "artifact", "failed")
+            raise
+        record_publish(root, caller, commit, "artifact", "published")
+        print(f"PASS published {commit[:12]} (artifact)", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
@@ -686,6 +708,27 @@ def main():
             "Unexpected state directory in managed deployment",
         )
         config_hash = file_hash(config_path)
+        binding = root / "config/binary-source"
+        if not args.migrate and (binding.exists() or binding.is_symlink()):
+            require(
+                binding.is_file()
+                and not binding.is_symlink()
+                and binding.stat().st_uid == os.geteuid()
+                and not binding.stat().st_mode & 0o077,
+                "Unsafe binary-source",
+            )
+            source = Path(binding.read_text().strip())
+            require(source.is_absolute(), "Expected absolute artifact directory")
+            publish_artifact(
+                root,
+                source,
+                root / "config/release-public.pem",
+                caller,
+                frpc,
+                config_hash,
+                check_only=args.check,
+            )
+            return
         repository, commit = local_source(root)
         if args.migrate:
             migrate(root, repository, commit, frpc, config_hash, caller)
@@ -724,6 +767,14 @@ if __name__ == "__main__":
     signal.signal(signal.SIGTERM, interrupted)
     try:
         main()
-    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError, sqlite3.Error) as error:
+    except (
+        OSError,
+        RuntimeError,
+        ValueError,
+        subprocess.SubprocessError,
+        sqlite3.Error,
+        KeyError,
+        TypeError,
+    ) as error:
         print(f"Release failed: {type(error).__name__}: {error}", file=sys.stderr)
         sys.exit(1)

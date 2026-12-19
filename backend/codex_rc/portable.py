@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
+from . import __version__
 from .__main__ import check_tls, serve_bound
 from .central.backup import verify_vault_key
 from .central.config import CentralConfig, central_directory, listen_from_env, read_key
@@ -239,6 +240,7 @@ def main(argv=None):
                     "exampleSha256": hashlib.sha256(example.read_bytes()).hexdigest(),
                     "sqliteVersion": sqlite3.sqlite_version,
                     "schemaVersion": SCHEMA_VERSION,
+                    "version": __version__,
                 },
                 sort_keys=True,
             )

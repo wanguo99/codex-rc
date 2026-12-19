@@ -89,3 +89,15 @@
 3. **可信下载**。发布流水线增加签名清单，绑定版本、提交、架构、归档及二进制摘要、大小、数据库版本和允许的前序版本。校验公钥随安装分发，私钥仅由受保护的发布流程持有。旧版仅附校验和时不开放一键执行。限制 HTTPS 下载及重定向目标，禁止自定义 URL，限制下载和解压大小，只接收预期普通文件，拒绝路径穿越、重复条目及链接。任何验证失败都保持旧服务运行。
 4. **授权与切换**。Web 管理员还须得到部署者显式授权，提交时再验证近期身份、请求来源和目标版本。升级进程只接受候选标识及幂等操作 ID，独立复核签名、运行版本及授权。禁止由 Web 提交路径、命令或服务名。持久化进度，互斥处理并发请求。拒绝在途写入和未经批准的数据库迁移。备份验证成功后原子切换，仅重启 RC。失败回退并复核入口。重连后按操作 ID 查询状态，禁止重新触发。
 5. **上线门槛**。用模拟 GitHub 服务、签名测试包及独立临时服务验证上述路径，补齐 v2 契约、旧客户端和权限测试。验证非管理员、过期身份、重复点击、断电恢复、磁盘不足与健康检查失败。实际启用前由服务所有者安装受信升级器并配置签名信任，另行确认正式发行与生产切换。不得在测试中替换真实程序或操作真实 Codex 会话。
+
+### 独立二进制发布（可选，需服务所有者启用）
+
+构建机使用已测试的干净提交、已安装锁定依赖的虚拟环境、前端 node_modules、受信上一版可执行文件及已核验的 SQLite 库。使用专用 Ed25519 签名密钥，私钥保存在构建机仓库之外。首次可在私有目录用 `openssl genpkey -algorithm ED25519 -out signing.pem` 创建密钥，`openssl pkey -in signing.pem -pubout -out release-public.pem` 导出公钥。
+
+```bash
+scripts/build-update.sh /path/to/previous/codex-rc /path/to/libsqlite3.so.0 /private/signing.pem /path/to/new-output
+```
+
+构建脚本保留上一版公开资源，运行单文件首启和替换演练，输出归档、校验和与签名清单。将 codex-rc-linux-amd64.tar.gz、codex-rc-linux-amd64.json 和同名 .json.sig 投递至固定目录。不要在可写投递目录中存放信任密钥或发布脚本。
+
+服务所有者在现有托管部署中将 scripts/publish-central.py、scripts/binary-release.py 安装到私有 bin/，权限 0700。独立核对公钥后安装到 config/release-public.pem，权限 0600。最后将投递目录绝对路径写入 config/binary-source，权限 0600。沿用原固定发布命令，--check 只核对在线服务。存在 binary-source 时普通发布不再读取 release-source，也不会在验签失败后回落源码构建。首次迁移仍须按旧流程。发布机需系统 Python 3.11+、OpenSSL 3 及原有用户级服务，不需要源码、Node、Git 或构建虚拟环境。
