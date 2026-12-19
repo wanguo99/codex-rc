@@ -77,6 +77,7 @@ mkdir -p "$out/release-bin" "$out/frontend/dist"
 cp /work/native/{codex-rc-linux-amd64,evidence.json} "$out/release-bin/"
 cp frontend/dist/portable-release.json "$out/frontend/dist/"
 binary=$out/release-bin/codex-rc-linux-amd64
+python scripts/inventory-linux-candidate.py "$out/release-bin" "$out/component-inventory.json"
 if [[ $1 == package ]]; then
   python -B scripts/portable-bundle-smoke.py "$out/baseline-bin/codex-rc" --replacement "$binary" --manifest frontend/dist/portable-release.json
 fi

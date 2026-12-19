@@ -14,6 +14,10 @@
 
 ## Linux 单文件发行候选
 
+本地 `make package` 和 `make update` 生成的 `component-inventory.json` 位于 `dist/` 同级，在 CI 中随内部制品 `linux-native-build` 留存。用 [清单脚本](../scripts/inventory-linux-candidate.py) 读取可信构建的单文件前先核对 evidence 中的大小和 SHA-256。清单列出 PYZ 模块、PyInstaller 二进制条目、字体、声明及前端脚本样式，对后四组记录解包字节摘要，并核对 Pele/Lucide 声明与仓库原件相同。公开升级包仍保留六个成员。
+
+在本地 `78c941c` 样本上识别到 1,257 个 PYZ 模块、103 个二进制条目、59 个字体文件、9 个声明文件和 65 个 JS/CSS 文件。条目数不是独立依赖数。复核时需对照本版和前序保留资源，核对 Python 运行时、SQLite、OpenSSL、Pillow 随包库、KaTeX 字体及打包进脚本的第三方代码。内联、静态链接和改名组件可能不在声明分组，清单不替代 NOTICE 或独立许可审查。
+
 归档作业从包内说明对应的公开 GitHub 地址匿名下载源码，使用 [源码核对脚本](../scripts/check-release-source.py) 对比候选 Git 树，拒绝内容或可执行标记不同、缺失或重复的文件。正式发布说明附上对应提交的下载链接。2026-12-19 在本机核对 `78c941c` 公开源码共 530 个文件通过，含构建和安装脚本。该检查不覆盖第三方依赖对应源码，正式发布仍须核对冻结候选。
 
 签名更新上线前，在受保护的发行流程配置专用 Ed25519 私钥 Secret `CODEX_RC_UPDATE_KEY`（完整 PEM），通过独立渠道向部署者核对公钥。限制标签和工作流修改权限。每次打标签前将仓库变量 `CODEX_RC_PREVIOUS_COMMIT` 设为实际前序版本的完整提交 SHA，默认值对应 v0.0.3-rc。核对上一版资源及目标 schema。标签发布缺密钥会失败，手动候选不读取密钥。发布后独立核对归档、SHA256SUMS、同名前缀的 .json 和 .json.sig，验证签名、内嵌版本及切换回退。详见[托管更新](shared-release.md#通过-github-更新托管服务)。
