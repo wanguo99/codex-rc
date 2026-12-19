@@ -41,9 +41,9 @@ def resolved():
 
 
 class Workspace:
-    def __init__(self, fixture, client, bound):
+    def __init__(self, fixture, client, bound, *, outgoing=None):
         self.incoming = asyncio.Queue()
-        self.outgoing = asyncio.Queue()
+        self.outgoing = outgoing if outgoing is not None else asyncio.Queue()
         token = client.cookies.get(COOKIE)
         identity = fixture.app.state.auth.identity(token)
         protocols = ["codex-rc-v2", "device." + identity.device_id] if bound else []
@@ -114,6 +114,57 @@ class RuntimeEvents(CatalogFixture):
                 T in e.manager.states and e.manager.states[T].attached for e in (self.alpha, self.beta)
             )
         )
+
+    async def test_slow_device_burst_preserves_approval_and_reconnect_snapshot(self):
+        blocked = asyncio.Event()
+        release = asyncio.Event()
+
+        class SlowSink(asyncio.Queue):
+            async def put(self, message):
+                if message["type"] == "websocket.send" and "transcript.live" in message["text"]:
+                    blocked.set()
+                    await release.wait()
+                await super().put(message)
+
+        slow = Workspace(self, self.a, True, outgoing=SlowSink())
+        self.addCleanup(release.set)
+        await slow.event()
+        peer = await self.subscribe(self.peer())
+        await self.attached()
+        slow.subscribe(self.alpha, 1)
+        await asyncio.wait_for(blocked.wait(), 2)
+        peer.subscribe(self.alpha, 1)
+        await peer.event("transcript.live")
+        manager = self.alpha.manager
+        state = manager.states[T]
+        state.absorb_turn({"id": "turn", "status": "inProgress", "items": []})
+        for _ in range(256):
+            manager.event(
+                {
+                    "method": "item/agentMessage/delta",
+                    "params": {"threadId": T, "turnId": "turn", "itemId": "reply", "delta": "x"},
+                },
+                manager.last_seq + 1,
+            )
+        manager.event(approval(), manager.last_seq + 1)
+        self.assertTrue(manager.watchers)
+        self.assertTrue(all(q.maxsize == 1 and q.qsize() <= 1 for q in manager.watchers))
+        await peer.event(
+            accept=lambda f: f["targets"][self.alpha.target]["revision"] == manager.last_control_seq
+        )
+        self.assertFalse(self.beta.manager.states[T].pending)
+        self.assertEqual(len(state.pending), 1)
+        self.assertFalse(release.is_set())
+        release.set()
+        await slow.close()
+        replacement = await self.subscribe(self.a)
+        replacement.subscribe(self.alpha, 1)
+        snapshot = await replacement.event("transcript.live")
+        self.assertTrue(snapshot["reset"])
+        self.assertIn("x" * 256, json.dumps(snapshot))
+        pending = (await self.a.get(self.root + "/pending")).json()
+        self.assertEqual(pending["items"][0]["pendingCount"], 1)
+        self.assertFalse(self.wire.responses)
 
     async def test_two_devices_share_subscription_and_terminal_resolution(self):
         peer = self.peer()
