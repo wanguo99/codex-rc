@@ -2109,6 +2109,49 @@ test('interactions: dismissing a banner is not approval or resolution', async ()
   })
 })
 
+test('prompt library: use the fewest columns that fit and scroll only within the list', async () => {
+  await withWorkspaceFixture(async (context) => {
+    const { page, promptLibraries, commandWrites } = context
+    const items = Array.from({ length: 12 }, (_, i) => '提示词 ' + (i + 1))
+    items[0] += ' 长文本'.repeat(8)
+    promptLibraries[0].items = items
+    await loginWorkspace(context)
+    await page.getByRole('button', { name: '常用提示词', exact: true }).click()
+    const list = page.locator('.template-list')
+    await list.getByText(items[0], { exact: true }).waitFor()
+    async function check(width, height, columns, scroll) {
+      await page.setViewportSize({ width, height })
+      await page.waitForFunction(
+        ([n, overflow]) => {
+          const el = document.querySelector('.template-list')
+          const left = [...el.querySelectorAll('.template-choice')].map((b) => b.getBoundingClientRect().left)
+          return new Set(left).size === n && el.scrollHeight > el.clientHeight === overflow
+        },
+        [columns, scroll],
+      )
+      assert.equal(await list.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
+    }
+    await check(1440, 1100, 1, false)
+    await check(1440, 630, 2, false)
+    await check(1440, 475, 3, false)
+    await check(1440, 350, 3, true)
+    await check(390, 640, 1, true)
+    await check(1440, 1100, 1, false)
+    assert.deepEqual(await list.locator('.template-choice').allTextContents(), items)
+    const dialog = page.getByRole('dialog', { name: '常用提示词' })
+    const height = await dialog.evaluate((el) => el.offsetHeight)
+    await check(1440, height, 2, false)
+    await list.getByRole('button', { name: '移除常用提示词' }).first().click()
+    await check(1440, height, 1, false)
+    await dialog.getByRole('button', { name: /添加常用提示词/ }).click()
+    await dialog.getByLabel('新的常用提示词').fill(items[0])
+    await dialog.getByRole('button', { name: '添加', exact: true }).click()
+    await list.getByText(items[0], { exact: true }).waitFor()
+    await check(1440, height, 2, false)
+    assert.equal(commandWrites.length, 0)
+  })
+})
+
 test('accounts and devices: a fresh identity receives no previous session or prompt data', async () => {
   await loggedIn(async ({ page, controls, enrollmentAttempts, environmentWrites }) => {
     await page.getByRole('button', { name: /用户账户菜单$/ }).click()

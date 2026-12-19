@@ -429,6 +429,39 @@ async function cutAll() {
     if (mounted) cutBusy.value = false
   }
 }
+// Measure actual wrapping and the space left by the header and editor.
+watch(
+  [templateDialog, templates],
+  ([dialog], _, cleanup) => {
+    if (!dialog) return
+    const list = dialog.querySelector<HTMLElement>('.template-list')!
+    function fit() {
+      if (!dialog?.isConnected) return
+      const top = list.scrollTop
+      const limit = Math.min(3, templates.value.length, Math.floor(dialog.parentElement!.clientWidth / 260))
+      let best = 1
+      let overflow = Infinity
+      for (let n = 1; n <= limit; n++) {
+        dialog.style.setProperty('--cols', String(n))
+        const extra = list.scrollHeight - list.clientHeight
+        if (extra < overflow) {
+          overflow = extra
+          best = n
+        }
+        if (!extra) break
+      }
+      dialog.style.setProperty('--cols', String(best))
+      list.scrollTop = top
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(dialog.parentElement!)
+    observer.observe(list)
+    observer.observe(dialog.querySelector('footer')!)
+    cleanup(() => observer.disconnect())
+  },
+  { flush: 'post' },
+)
 function openTemplates() {
   void props.templateLibrary?.refresh()
   if (props.disabled) return

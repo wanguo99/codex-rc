@@ -518,7 +518,8 @@
   container-type: inline-size;
 }
 .template-dialog {
-  width: min(440px, 100%);
+  --cols: 1;
+  width: min(calc(440px * var(--cols)), 100%);
 }
 .template-dialog .dialog-header {
   gap: 10px;
@@ -531,8 +532,13 @@
 }
 .template-list {
   display: grid;
-  gap: 6px;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  gap: 6px 18px;
   align-content: start;
+}
+.template-list > p {
+  grid-column: 1 / -1;
 }
 .template-empty {
   padding: 16px 0;
@@ -540,7 +546,7 @@
 }
 .template-option {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 6px;
   padding: 3px 0;
 }
@@ -560,6 +566,7 @@
   background: var(--accent-bg);
 }
 .template-remove {
+  align-self: center;
   flex: none;
   padding: 5px 9px;
   font-size: 16px;
