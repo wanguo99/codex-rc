@@ -109,3 +109,29 @@ class RecoveryTests(CatalogFixture):
             self.assertEqual(
                 (await self.a.get(self.root + "/status")).json()["errorCode"], "ssh_host_identity"
             )
+
+    async def test_retired_manager_cannot_invalidate_replacement(self):
+        from unittest.mock import Mock
+
+        self.runtime.on_connection_lost = Mock()
+        self.runtime.on_thread_deleted = Mock()
+        with patch("codex_rc.central.runtime.RECOVERY_OFFSETS", (0.02,)):
+            current = await self.drop_and_wait()
+        self.runtime.on_connection_lost.reset_mock()
+        self.original.manager.on_disconnect()
+        self.original.manager.on_thread_deleted("fixture")
+        self.runtime.on_connection_lost.assert_not_called()
+        self.runtime.on_thread_deleted.assert_not_called()
+        current.manager.on_thread_deleted("fixture")
+        self.runtime.on_thread_deleted.assert_called_once_with(self.target, "fixture")
+
+    async def test_close_during_delay_drains_recovery_and_scan(self):
+        await self.wires["alpha"].q.put(None)
+        await until(lambda: self.target in self.runtime.recovering)
+        pending = self.runtime.recovering[self.target].task
+        other = self.runtime.active[self.ids[1]]
+        await self.runtime.close()
+        self.assertTrue(pending.done())
+        self.assertTrue(other.task.done())
+        self.assertIsNone(other.scan_task)
+        self.assertFalse(self.runtime.recovering or self.runtime.active or self.attempts)

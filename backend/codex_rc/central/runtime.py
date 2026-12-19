@@ -7,7 +7,6 @@ import logging
 import sqlite3
 from collections import Counter
 from dataclasses import dataclass, field, replace
-from enum import Enum
 from pathlib import Path
 from time import monotonic, time
 from uuid import uuid4
@@ -22,6 +21,7 @@ from ..usage import Usage
 from ..history_search import HistorySearch
 from ..transport import TransportFailure
 from .connection_attempts import MANUAL_DISCONNECT, VERIFIED_TRANSPORT_LOST, latest_attempt
+from . import connection_policy
 from .registry import SavedCredentialsUnavailable, SavedRestore, TargetRegistry
 from .vault import CredentialVault, PreparedPassword, VaultUnavailable, read_vault_key
 from .repository import CentralIdentity
@@ -42,23 +42,6 @@ SCAN_BACKOFF = (1, 2, 5, 10, 20)
 log = logging.getLogger(__name__)
 
 
-class ConnectionPhase(Enum):
-    OFFLINE = "offline"
-    MANUALLY_DISCONNECTED = "manually_disconnected"
-    VERIFYING = "verifying"
-    WAITING_TO_RECOVER = "waiting_to_recover"
-    ONLINE = "online"
-    FAILED = "failed"
-
-    @property
-    def public_state(self):
-        if self in (ConnectionPhase.VERIFYING, ConnectionPhase.WAITING_TO_RECOVER):
-            return "connecting"
-        if self is ConnectionPhase.MANUALLY_DISCONNECTED:
-            return "offline"
-        return self.value
-
-
 @dataclass(frozen=True)
 class RecoveryAttempt:
     owner: CentralIdentity
@@ -71,6 +54,13 @@ class RecoveryPlan:
     password_revision: str | None
     key_revision: int | None
     deadlines: tuple[float, ...]
+
+    def next_attempt(self, now: float):
+        deadline, *remaining = self.deadlines
+        return max(0, deadline - now), replace(self, deadlines=tuple(remaining))
+
+    def after_loss(self, stable_seconds: float):
+        return None if stable_seconds >= RECOVERY_STABLE_SECONDS else self
 
 
 @dataclass
@@ -149,30 +139,9 @@ class TargetConnections:
         )
 
     def connection_phase(self, owner, target, error):
-        if error == MANUAL_DISCONNECT:
-            return ConnectionPhase.MANUALLY_DISCONNECTED
-        scope = (owner.user_id, owner.workspace_id)
-        entry = self.active.get(target)
-        if (
-            entry
-            and (entry.owner.user_id, entry.owner.workspace_id) == scope
-            and entry.task
-            and not entry.task.done()
-            and not entry.task.cancelling()
-        ):
-            if entry.online and not entry.rpc.closed.is_set() and entry.manager.synchronized:
-                return ConnectionPhase.ONLINE
-            if not entry.online and not error:
-                return ConnectionPhase.VERIFYING
-        recovery = self.recovering.get(target)
-        if (
-            recovery
-            and (recovery.owner.user_id, recovery.owner.workspace_id) == scope
-            and not recovery.task.done()
-            and not recovery.task.cancelling()
-        ):
-            return ConnectionPhase.WAITING_TO_RECOVER
-        return ConnectionPhase.FAILED if error else ConnectionPhase.OFFLINE
+        return connection_policy.connection_phase(
+            owner, error, self.active.get(target), self.recovering.get(target)
+        )
 
     def target_views(self, owner, target=None):
         rows = self.registry.repo.targets(owner, target)
@@ -190,12 +159,7 @@ class TargetConnections:
         return rows
 
     def _at_capacity(self, owner):
-        return (
-            len(self.active) + len(self.enrolling) >= 32
-            or sum(entry.owner.user_id == owner.user_id for entry in self.active.values())
-            + sum(user == owner.user_id for user, _ in self.enrolling.values())
-            >= 4
-        )
+        return connection_policy.at_capacity(owner, self.active, self.enrolling)
 
     def restore_after_login(self, owner, directory: Path, *, saved_restore=False):
         """One bounded pass after authentication or an owner-bound workspace subscription.
@@ -304,8 +268,17 @@ class TargetConnections:
                 self.on_interaction_resolved(target, operation_id)
 
         manager.on_resolved = resolved
-        manager.on_disconnect = lambda: self.on_connection_lost(target)
-        manager.on_thread_deleted = lambda ident: self.on_thread_deleted(target, ident)
+
+        def disconnected():
+            if self.active.get(target) is entry:
+                self.on_connection_lost(target)
+
+        def deleted(ident):
+            if self.active.get(target) is entry:
+                self.on_thread_deleted(target, ident)
+
+        manager.on_disconnect = disconnected
+        manager.on_thread_deleted = deleted
         if entry.online:
             manager.connected = manager.synchronized = True
         self.active[target] = entry
@@ -509,54 +482,7 @@ class TargetConnections:
         raise TransportFailure("codex_account_changed", retryable=False)
 
     def permitted(self, entry):
-        with self.registry.repo.db() as db:
-            self.registry.owned(db, entry.owner, entry.target)
-            if not entry.online:
-                self.registry.require_active(db, entry.owner)
-                if entry.password_revision:
-                    saved = CredentialVault.password_info(db, entry.target)
-                    if not saved or saved["revision"] != entry.password_revision:
-                        raise PermissionError("Saved SSH password changed")
-            else:
-                # Another device belonging to this owner can keep using the environment.
-                if self.active_owner(db, entry.owner) is None:
-                    raise PermissionError()
-            if entry.candidate_id:
-                valid = db.execute(
-                    """SELECT 1 FROM candidate_credentials c JOIN target_credentials a
-                    ON c.target_id=a.target_id AND a.revision=c.revision-1
-                    WHERE c.target_id=? AND c.id=? AND c.revision=?""",
-                    (entry.target, entry.candidate_id, entry.key_revision),
-                ).fetchone()
-                if not valid:
-                    raise PermissionError()
-            elif (
-                entry.key_revision is not None
-                and not db.execute(
-                    "SELECT 1 FROM target_credentials WHERE target_id=? AND revision=? AND kind='dedicated'",
-                    (entry.target, entry.key_revision),
-                ).fetchone()
-            ):
-                raise PermissionError()
-
-    @staticmethod
-    def active_owner(db, previous):
-        """Select a currently valid device of the SAME owner/workspace.
-
-        Only used internally to maintain an already authorized target. No
-        session token or credential is synthesized or exposed.
-        """
-        row = db.execute(
-            """SELECT u.id,u.username,u.platform_role,m.workspace_id,d.id,s.issued_at
-            FROM users u JOIN memberships m ON m.user_id=u.id
-            JOIN web_sessions s ON s.user_id=u.id
-            JOIN devices d ON d.id=s.device_id AND d.user_id=u.id
-            WHERE u.id=? AND m.workspace_id=? AND u.enabled=1 AND u.must_change_password=0
-            AND d.revoked_at IS NULL AND s.expires_at>?
-            ORDER BY (d.id=?) DESC,s.issued_at DESC LIMIT 1""",
-            (previous.user_id, previous.workspace_id, time(), previous.device_id),
-        ).fetchone()
-        return CentralIdentity(*row) if row else None
+        connection_policy.require_permitted(self.registry, entry)
 
     def schedule_recovery(self, entry, error, plan, lost_at):
         if self.closing or entry.target in self.recovering:
@@ -565,7 +491,7 @@ class TargetConnections:
             with self.registry.repo.db() as db:
                 if not self.is_latest_failure(db, entry.target, entry.operation, error):
                     return
-                owner = self.active_owner(db, entry.owner)
+                owner = connection_policy.active_owner(db, entry.owner)
                 if owner is None:
                     return
                 if plan is None:
@@ -592,15 +518,15 @@ class TargetConnections:
 
     async def recover_verified_loss(self, entry, error, plan):
         target = entry.target
-        deadline, *remaining = plan.deadlines
+        delay, remaining = plan.next_attempt(monotonic())
         try:
-            await asyncio.sleep(max(0, deadline - monotonic()))
+            await asyncio.sleep(delay)
             if self.closing or target in self.active:
                 return
             with self.registry.repo.db() as db:
                 if not self.is_latest_failure(db, target, entry.operation, error):
                     return
-                owner = self.active_owner(db, entry.owner)
+                owner = connection_policy.active_owner(db, entry.owner)
             if owner:
                 self.start_saved(
                     owner,
@@ -608,7 +534,7 @@ class TargetConnections:
                     self.registry.repo.path.parent,
                     f"{RECOVERY_OPERATION_PREFIX}{uuid4()}",
                     "recovery",
-                    recovery=replace(plan, deadlines=tuple(remaining)),
+                    recovery=remaining,
                     recovery_after=(entry.operation, error),
                 )
         except (Conflict, ConnectionLimit, PermissionError, KeyError, sqlite3.Error):
@@ -669,8 +595,8 @@ class TargetConnections:
             elif entry.rpc.closed.is_set():
                 error = VERIFIED_TRANSPORT_LOST
                 retryable = True
-                if plan and monotonic() - entry.verified_since >= RECOVERY_STABLE_SECONDS:
-                    plan = None
+                if plan:
+                    plan = plan.after_loss(monotonic() - entry.verified_since)
                 if plan and not plan.deadlines:
                     error = "codex_recovery_exhausted"
                     retryable = False
@@ -692,31 +618,34 @@ class TargetConnections:
             if verification:
                 verification.cancel()
                 await asyncio.gather(verification, return_exceptions=True)
-            cleaned = False
+            await self._retire(entry, error, recover, plan, lost_at)
+
+    async def _retire(self, entry, error, recover, plan, lost_at):
+        cleaned = False
+        try:
+            entry.online = entry.manager.connected = entry.manager.synchronized = False
+            if entry.scan_task:
+                entry.scan_task.cancel()
+                await asyncio.gather(entry.scan_task, return_exceptions=True)
+                entry.scan_task = None
+            entry.manager.reset_scan()
             try:
-                entry.online = entry.manager.connected = entry.manager.synchronized = False
-                if entry.scan_task:
-                    entry.scan_task.cancel()
-                    await asyncio.gather(entry.scan_task, return_exceptions=True)
-                    entry.scan_task = None
-                entry.manager.reset_scan()
-                try:
-                    entry.manager.on_disconnect()
-                finally:
-                    await entry.rpc.close()
-                if error:
-                    with self.registry.repo.db(write=True) as db:
-                        db.execute(
-                            "UPDATE connection_attempts SET error_code=? WHERE target_id=? AND operation_id=?",
-                            (error, entry.target, entry.operation),
-                        )
-                    self.registry.repo.audit(entry.owner, "target.connect", error, entry.target)
-                cleaned = True
+                entry.manager.on_disconnect()
             finally:
-                if self.active.get(entry.target) is entry:
-                    self.active.pop(entry.target, None)
-                    if recover and cleaned and entry.task and not entry.task.cancelling():
-                        self.schedule_recovery(entry, error, plan, lost_at)
+                await entry.rpc.close()
+            if error:
+                with self.registry.repo.db(write=True) as db:
+                    db.execute(
+                        "UPDATE connection_attempts SET error_code=? WHERE target_id=? AND operation_id=?",
+                        (error, entry.target, entry.operation),
+                    )
+                self.registry.repo.audit(entry.owner, "target.connect", error, entry.target)
+            cleaned = True
+        finally:
+            if self.active.get(entry.target) is entry:
+                self.active.pop(entry.target, None)
+                if recover and cleaned and entry.task and not entry.task.cancelling():
+                    self.schedule_recovery(entry, error, plan, lost_at)
 
     def scan_diagnostics(self, owner, target):
         """Read-only, authorized health for a single active connection generation."""

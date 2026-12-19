@@ -200,3 +200,4 @@ npm --prefix frontend run test:browser
 | AQ0 | 6f69036 规则与测试映射 | [本地通过，历史 CI 失败待定位](architecture-quality-baseline.md) | 仅文档和 CI | AQ1.1 组装契约 |
 | AQ1 | 服务组装、路由依赖和异常清理 | [后端全量和隔离重建通过](architecture-quality-baseline.md) | 7002 待同步验收 | AQ2.1 |
 | AQ2 | 交互上下文统一读取有效会话事实 | [状态表与全量本地通过](architecture-quality-baseline.md) | 7002 待同步 | AQ3.1 |
+| AQ3 | 准入、恢复计划与旧回调隔离 | [全量后端、工作台与关闭测试通过](architecture-quality-baseline.md) | 7002 待同步 | AQ4.1 |
