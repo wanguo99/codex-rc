@@ -4,7 +4,7 @@
 
 本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署见[第 150 节，会话列表空状态](#catalog-empty)。此前见[第 149 节，手机会话快捷按钮](#mobile-quick-actions)。此前见[第 148 节，侧栏版本与手机导航](#brand-version)。此前见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -1010,3 +1010,11 @@ Chromium、WebKit 和 Firefox 使用模拟数据验证列表与侧栏，覆盖�
 7002 从 `c07e9ce99008` 更新至 `89abf936cd4d6bdd2da10595fc74fd07386f80a2`，单文件 SHA-256 为 `afd56e57c3927cc6f7dd640c231b8a551be5e1fed67a327be9c88e1f8b4c1f8c`，内嵌前端摘要为 `e8e255742e5168b61464b1396d5c07538b75af97ecf1f4f690c1a7cc27943523`。离线构建、签名、隔离升级回退与生产备份已验证。四个 HTTPS 入口通过就绪、匿名 HTTP/WSS 拒绝、静态资源和首页摘要检查。保留当前发布版本与备份。
 
 Chromium、Firefox、WebKit 模拟工作台均验证手机快捷按钮位于会话标题行、桌面按钮仍在批量管理行。另用 Chromium 检查 320、375、390 像素宽布局，切换桌面宽度、搜索焦点、横竖屏和新建弹窗关闭后的焦点恢复。未操作真实会话。
+
+<a id="catalog-empty"></a>
+
+## 150. 会话列表空状态（2026-12-20）
+
+7002 从 `89abf936cd4d` 更新至 `bc5b77d53dbac65e350af6f6b43c34c24d3640cb`，单文件 SHA-256 为 `e01c06bf7e29784d64d064dd6fef3cf824a8526a5b0f72da10eb1d2eb5bc33d7`，内嵌前端摘要为 `642bf270bb1e4e77f6b9de2332b5024a6121a909e1e8c9e571859453d9728a67`。离线构建、签名、隔离首启与升级回退、生产备份已验证。四个入口通过 HTTPS 就绪、匿名 HTTP/WSS 拒绝、资源和首页摘要检查。
+
+模拟两台在线设备，其中一台返回空目录。旧构建在已有会话时误报空列表，新构建在 Chromium、WebKit 和 Firefox 验证多设备合并、切换筛选、待处理交互和搜索结果。另验无连接引导、分页刷新和账号切换。未操作真实会话。
