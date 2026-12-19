@@ -4,7 +4,7 @@
 
 本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -978,3 +978,11 @@ Chromium、Firefox、WebKit 在模拟 Linux 桌面及 Windows 窄屏场景验证
 7002 从 ff69719d44ab 更新至 `02b5fc4deb7dc7ceada088d16b5e87f31145d8c7`。单文件 SHA-256 为 `fbc7e7ab1b4c9cb2cfa8e476bf9dcfb05a38a3a5d64e4fe75f930abbe1e95de1`，内嵌前端摘要为 `ea1609e145407d40eeac9fe6916552664d3b52da9dfac8b5c12ad7da268e6b50`。首次构建因前次资源清单残留而停止。核对清单后改用干净的独立工作树，保留 21 个上一版资源，隔离首启、升级回退、签名与生产备份验证通过。四入口就绪、匿名 HTTP/WSS 和各 41 项资源通过。
 
 Chromium、Firefox、WebKit 模拟验证一至三列切换、长文本、列表滚动、窄屏回退、增删和账号隔离。未读取真实提示词或发送消息。
+
+<a id="mkdir-enrollment"></a>
+
+## 146. 目录创建与 SSH 自助添加（2026-12-20）
+
+7002 从 `02b5fc4deb7d` 更新到 `1e58e391dcda11079c88ec4a634493643bf905f1`。单文件 SHA-256 为 `0000b3d4e2e25c8497cd04b86432a1c043ff390c92ac34deef5f3584bfd8e193`，内嵌前端摘要为 `831e6db9c91d6ad16b3d96bafebad39621175f80f989d130ab40f74d300a5932`。离线容器构建、隔离首启与升级回退、签名和生产备份通过。回环、局域网及 FRP 四个入口就绪、匿名 HTTP/WSS、各 41 项资源、首页提交及摘要核对通过。未更改数据库结构或操作真实会话。
+
+72 项后端专项覆盖隔离 SFTP 建目录、路径限制、新连接与已有凭据权限。首次主机指纹确认补充超过 15 分钟的有效登录场景后，SSH 专项 9 项复验通过。Chromium、Firefox、WebKit 各 6 项创建与导航复验、双浏览器回执探针、7 项回执场景和 Windows 模拟工作台通过。未在真实 Windows 主机上新建目录。

@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **2026-12-20 工作目录和自助 SSH**。`1e58e39` 已上线。浏览即选中，可创建并进入一级子目录，点击「创建会话」直接使用当前路径。自助添加新 SSH 连接不再重复确认 Web 密码，保留目标认证、首次指纹核对及已有凭据修改保护。见[部署与验收记录](usr-local-deployment-handoff.md#mkdir-enrollment)。
+
 - **2026-12-20 Linux 候选与双端收尾**。`40b7ec6` 的 [CI](https://github.com/wanguo99/codex-rc/actions/runs/50507828269) 和[手动候选](https://github.com/wanguo99/codex-rc/actions/runs/50510236969) 均通过，未正式发行。隔离会话实测两条消息，网页读取历史、网页发送后已打开的 CLI 实时同步及只读复核通过。三引擎共 114 项、后端专项 29 项和双浏览器回执探针通过。见[发布清单](release-checklist.md#linux-live-sync)。7002 仍为 `02b5fc4`，与候选的 backend 和 frontend/src 无差异，四入口就绪、匿名 HTTP/WSS 边界及每入口 41 项静态资源核验通过，未重启。真机全流程、人工无障碍、独立安全及正式发行许可复核仍待安排。长稳、Windows 专项、生产发行签名与定时更新继续暂缓。
 - **2026-12-19 发行准备**。[手动云端候选](https://github.com/wanguo99/codex-rc/actions/runs/50505136699) 在 `78c941c` 成功。后续增加公开源码校验、组件与声明复核材料、发行公钥校验。见[发布清单](release-checklist.md#linux-单文件发行候选)。现有业务程序、生产密钥和定时任务均未变动。后续候选构建结果见上，第三方声明与对应源码仍需在实际发行时复核。真机完整流程和独立安全复核仍待安排。
 - **2026-12-19 Linux 双端历史复核**。通过原生 CLI 代理和 RC 的 SSH StreamLocal 通道分别只读核对先前获准创建的隔离会话。双方返回相同的两轮已完成记录，逐项核对轮次 ID、顺序、问题标记及回答，未再发送消息。CLI 0.179.0，共享后台 0.175.0。独立隔离 SSH 脚本和 25 项传输测试通过，见[验收范围](release-checklist.md#linux-dual-history)。7002 的前序程序以[第 145 节](usr-local-deployment-handoff.md#145-常用提示词自适应列数2026-12-19) 的 `02b5fc4` 为准。下列旧构建只作历史记录。
