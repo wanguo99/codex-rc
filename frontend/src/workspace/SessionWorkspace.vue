@@ -1406,6 +1406,14 @@ const {
   openSession: open,
   schedule,
 })
+const sessionListEmpty = computed(() => {
+  if (loading.value || error.value || visibleRows.value.length || pendingOutsideList.value.length)
+    return false
+  const scoped = catalog.value.filter(
+    (item) => !selectedEnvironment.value || resultTarget(item) === selectedEnvironment.value,
+  )
+  return scoped.length > 0 && scoped.every((item) => item.kind === 'ready')
+})
 function bindInteractionDock(node: unknown) {
   interactionDock.value = node as typeof interactionDock.value
 }
@@ -2241,14 +2249,8 @@ onBeforeUnmount(() => {
           <p v-else-if="catalog.some((r) => r.kind === 'unavailable' && r.target === env.target)">
             会话暂不可用
           </p>
-          <p
-            v-else-if="
-              catalog.some((r) => r.kind === 'ready' && r.page.target === env.target && !r.page.rows.length)
-            "
-          >
-            没有匹配的会话
-          </p>
         </div>
+        <p v-if="sessionListEmpty" role="status">没有匹配的会话</p>
         <section v-if="pendingOutsideList.length" aria-label="待处理交互列表" class="reader-attention">
           <strong>待处理交互</strong>
           <button

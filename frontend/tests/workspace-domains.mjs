@@ -34,6 +34,45 @@ async function loggedIn(run) {
   })
 }
 
+test('catalog: show one empty state only when the combined filtered list is empty', async () => {
+  await withWorkspaceFixture(async (ctx) => {
+    const { page, controls, sessionRow, deviceFilter } = ctx
+    await loginWorkspace(ctx)
+    controls.omitWestPage = true
+    ctx.updateAttention(false)
+    await sessionRow('项目 B').waitFor({ state: 'detached', timeout: 5000 })
+    const empty = page.getByText('没有匹配的会话', { exact: true })
+    await page
+      .getByRole('button', { name: /^加载更多会话/ })
+      .first()
+      .waitFor({ timeout: 5000 })
+    await sessionRow('项目 A').waitFor()
+    assert.equal(await empty.count(), 0)
+    await deviceFilter.selectOption('west')
+    await empty.waitFor({ timeout: 5000 })
+    assert.equal(await page.locator('.thread-row').count(), 0)
+    ctx.updateAttention(true)
+    const pending = page.getByRole('region', { name: '待处理交互列表' })
+    await pending.waitFor({ timeout: 5000 })
+    assert.equal(await empty.count(), 0)
+    ctx.updateAttention(false)
+    await pending.waitFor({ state: 'detached', timeout: 5000 })
+    await deviceFilter.selectOption('')
+    await sessionRow('项目 A').waitFor()
+    assert.equal(await empty.count(), 0)
+    await page.getByRole('button', { name: '搜索会话', exact: true }).click()
+    const search = page.getByRole('textbox', { name: '搜索会话', exact: true })
+    await search.fill('不存在的会话名称')
+    await search.press('Enter')
+    await empty.waitFor({ timeout: 5000 })
+    assert.equal(await empty.count(), 1)
+    await search.fill('项目 A')
+    await search.press('Enter')
+    await sessionRow('项目 A').waitFor()
+    assert.equal(await empty.count(), 0)
+  })
+})
+
 test('catalog pressure: pending retry respects the delay and disables approval until verified', () =>
   loggedIn(assertTransientPressure))
 test('catalog pressure: repeated failures name the device and live recovery clears the warning', () =>
