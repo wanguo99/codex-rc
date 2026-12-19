@@ -6,6 +6,8 @@
 
 ## 当前接手点
 
+- **2026-12-20 登录与通知清理**。7002 已上线 `273c4cd`，后续以该单文件为更新前序。浏览器仅保留独立账号标签页，系统设置仅保留界面设置和关于。实时审批与问答继续通过设备绑定 WSS 提供。验证与历史数据边界见[部署交接第 147 节](usr-local-deployment-handoff.md#tab-only)。
+
 - **2026-12-20 工作目录和自助 SSH**。`1e58e39` 已上线。浏览即选中，可创建并进入一级子目录，点击「创建会话」直接使用当前路径。自助添加新 SSH 连接不再重复确认 Web 密码，保留目标认证、首次指纹核对及已有凭据修改保护。见[部署与验收记录](usr-local-deployment-handoff.md#mkdir-enrollment)。
 
 - **2026-12-20 Linux 候选与双端收尾**。`40b7ec6` 的 [CI](https://github.com/wanguo99/codex-rc/actions/runs/50507828269) 和[手动候选](https://github.com/wanguo99/codex-rc/actions/runs/50510236969) 均通过，未正式发行。隔离会话实测两条消息，网页读取历史、网页发送后已打开的 CLI 实时同步及只读复核通过。三引擎共 114 项、后端专项 29 项和双浏览器回执探针通过。见[发布清单](release-checklist.md#linux-live-sync)。7002 仍为 `02b5fc4`，与候选的 backend 和 frontend/src 无差异，四入口就绪、匿名 HTTP/WSS 边界及每入口 41 项静态资源核验通过，未重启。真机全流程、人工无障碍、独立安全及正式发行许可复核仍待安排。长稳、Windows 专项、生产发行签名与定时更新继续暂缓。

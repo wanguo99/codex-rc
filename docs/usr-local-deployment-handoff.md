@@ -4,7 +4,7 @@
 
 本记录用于将独立 Central 7002 部署交接给另一获授权的 Linux 服务账号。记录包含最初的只读核验及后来经所有者授权的实际迁移结果。不将不同账号的 Codex Socket、Web 身份、数据库或 SSH 凭据混用。
 
-最新部署见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
+最新部署见[第 147 节，独立标签页登录](#tab-only)。此前见[第 146 节，目录创建与 SSH 自助添加](#mkdir-enrollment)。此前见[第 145 节，常用提示词自适应列数](#145-常用提示词自适应列数2026-12-19)。此前部署见[第 124 节，更新横幅](#update-banner-deployment)。全屏阅读见[第 123 节](#fullscreen-deployment)。工作台更新通知见[第 122 节](#service-notice-deployment)。子代理审批见[第 121 节](#child-approval-deployment)。待处理列表与慢读取见[第 120 节](#pending-read-deployment)。轮末完成时间见[第 119 节](#turn-clock-deployment)。普通消息保留待答问题见[第 118 节](#manual-question-deployment)。多题独立卡片见[第 117 节](#question-card-deployment)。终端回复同步与手动关闭交互见[第 116 节](#terminal-reply-deployment)。会话更多菜单见[第 115 节](#resume-menu-deployment)。状态栏测量与聊天滚动位置见[第 114 节](#status-measurement-deployment)。即时消息与发送状态见[第 113 节](#delivery-deployment)。此前的[流程图](#flowchart-deployment)和[审批详情布局](#approval-details-deployment)分别见第 112 和第 111 节。本地发布流程见[第 110 节](#local-build-deployment)。连接详情弹窗见[第 109 节](#connection-detail-deployment)。返回前台自动重连见[第 108 节](#foreground-deployment)。数据库版本 22 的升级和备份见[第 107 节](#schema22-deployment)。
 
 ## 1. 现有部署核验
 
@@ -986,3 +986,11 @@ Chromium、Firefox、WebKit 模拟验证一至三列切换、长文本、列表�
 7002 从 `02b5fc4deb7d` 更新到 `1e58e391dcda11079c88ec4a634493643bf905f1`。单文件 SHA-256 为 `0000b3d4e2e25c8497cd04b86432a1c043ff390c92ac34deef5f3584bfd8e193`，内嵌前端摘要为 `831e6db9c91d6ad16b3d96bafebad39621175f80f989d130ab40f74d300a5932`。离线容器构建、隔离首启与升级回退、签名和生产备份通过。回环、局域网及 FRP 四个入口就绪、匿名 HTTP/WSS、各 41 项资源、首页提交及摘要核对通过。未更改数据库结构或操作真实会话。
 
 72 项后端专项覆盖隔离 SFTP 建目录、路径限制、新连接与已有凭据权限。首次主机指纹确认补充超过 15 分钟的有效登录场景后，SSH 专项 9 项复验通过。Chromium、Firefox、WebKit 各 6 项创建与导航复验、双浏览器回执探针、7 项回执场景和 Windows 模拟工作台通过。未在真实 Windows 主机上新建目录。
+
+<a id="tab-only"></a>
+
+## 147. 独立标签页登录与页内提醒（2026-12-20）
+
+7002 从 `1e58e391dcda` 切换到 `273c4cdc6d0ff1048cb1d9228ecdb73d748352a6`。单文件 SHA-256 为 `b094392f32efe8bd1ebc18664fe33d8e5119f45b46ba8a63c08cfa3208d365d8`，内嵌前端摘要为 `e495b1507e78b41653855f46be8756ffc6b26dd7fe9eb89ceffac117dad83973`。离线构建、隔离首启及升级回退、签名和生产备份已验证。四个 HTTPS 入口均通过就绪、匿名 HTTP/WSS 拒绝、41 项资源与首页摘要检查。回环和 FRP 另验匿名标签页、目标 401 和新旧路径的推送接口 404。清理已核验的前版程序和临时投递副本，保留当前签名版本与数据库备份。
+
+登录只接受独立标签页路径，事件连接须绑定当前设备。移除后台推送及设置页，保留页内提醒。数据库仍为 v22，保留历史表和撤销清理，不再投递。旧共享登录须重新登录。后端共 513 项，504 通过、9 跳过。工作台 67 项中 65 项首轮通过，另外两项因并行构建期间缺少静态文件失败，构建后复跑均通过。Chromium 浏览器套件、Firefox/WebKit 标签页隔离、双设备回执、事件投递、升级资源、前端类型构建与契约检查均通过。未执行长稳压测或操作真实 Codex 会话。
