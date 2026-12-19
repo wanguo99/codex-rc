@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+export PATH=/work/venv/bin:$PATH PYTHONPATH=/work/src/backend
+export PLAYWRIGHT_BROWSERS_PATH=/work/browsers
+out=/work/result
+sha=$(git rev-parse HEAD)
+base=$PORTABLE_BASELINE
+sqlite=/opt/sqlite/libsqlite3.so.0
+if [[ $1 == install ]]; then
+  unset PYTHONPATH
+  python -m venv /work/venv
+  export PIP_CACHE_DIR=/cache/pip npm_config_cache=/cache/npm npm_config_prefer_offline=true
+  deps=(-r requirements.lock -r requirements-package-probe.txt)
+  if [[ $MODE == test ]]; then deps+=(-r requirements-dev.txt); fi
+  if [[ ${OFFLINE:-0} == 1 ]]; then
+    sed '/^--find-links /d' requirements.lock > /work/offline.lock
+    deps[1]=/work/offline.lock
+    export PIP_NO_INDEX=1 PIP_FIND_LINKS=/cache/wheels npm_config_offline=true
+  fi
+  python -m pip install --disable-pip-version-check "${deps[@]}"
+  python -m pip check
+  npm --prefix frontend ci --no-audit --no-fund
+  if [[ $MODE == package ]]; then
+    git worktree add --detach /work/previous "$base"
+    npm --prefix /work/previous/frontend ci --no-audit --no-fund
+  fi
+  if [[ $MODE == package || $MODE == test ]]; then
+    PLAYWRIGHT_BROWSERS_PATH=/cache/browsers frontend/node_modules/.bin/playwright install --only-shell chromium
+    cp -a /cache/browsers /work/browsers
+  fi
+  exit 0
+fi
+python -c 'import sqlite3; assert sqlite3.sqlite_version == "3.54.1"'
+if [[ $1 == test ]]; then
+  pip-audit -r requirements.lock --no-deps --disable-pip --progress-spinner off
+  ruff check backend tests scripts
+  ruff format --check backend tests scripts
+  python -B -m unittest discover -s tests -v
+  python -B scripts/export-openapi.py
+  python scripts/check-api-compat.py
+  git diff --exit-code docs/api-v2.json docs/events-v2.json
+  npm --prefix frontend run api:generate
+  git diff --exit-code frontend/src/generated-central-api.ts
+  npm --prefix frontend audit --omit=dev
+  for task in format:check test:domain test:session-list test:auth-coordinator test:auth-inventory test:assets build quality:budget test:auth-baseline test:interaction-performance test:interaction-latency; do
+    npm --prefix frontend run "$task"
+  done
+  npm --prefix frontend run test:workspace:domains 2>&1 | tee "$out/workspace-domains.tap" || { touch "$out/workspace.failed"; exit 1; }
+  npm --prefix frontend run test:browser 2>&1 | tee "$out/browser.log" || { touch "$out/browser.failed"; exit 1; }
+  exit 0
+fi
+VITE_CODEX_RC_BUILD="$sha" npm --prefix frontend run build
+npm --prefix frontend run quality:budget
+python scripts/check-api-compat.py
+if [[ $1 == build ]]; then
+  python scripts/build-platform-probe.py /work/native --central --sqlite-library "$sqlite"
+  cp /work/native/{codex-rc,evidence.json} "$out/"
+  exit 0
+fi
+prior=/work/previous
+if [[ $1 == package ]]; then
+  VITE_CODEX_RC_BUILD="$base" npm --prefix "$prior/frontend" run build
+  prior=/work/previous/frontend/dist
+fi
+node frontend/scripts/prepare-portable-release.mjs "$prior" frontend/dist "$base" "$sha"
+if [[ $1 == package ]]; then
+  node frontend/tests/portable-upgrade.mjs "$prior" frontend/dist
+  python -B -m unittest discover -s tests -q
+  PYTHONPATH=/work/previous/backend python scripts/build-platform-probe.py /work/baseline --source /work/previous --central --sqlite-library "$sqlite"
+  mkdir "$out/baseline-bin"
+  cp /work/baseline/codex-rc "$out/baseline-bin/"
+fi
+python scripts/build-platform-probe.py /work/native --candidate --sqlite-library "$sqlite"
+mkdir -p "$out/release-bin" "$out/frontend/dist"
+cp /work/native/{codex-rc-linux-amd64,evidence.json} "$out/release-bin/"
+cp frontend/dist/portable-release.json "$out/frontend/dist/"
+binary=$out/release-bin/codex-rc-linux-amd64
+if [[ $1 == package ]]; then
+  python -B scripts/portable-bundle-smoke.py "$out/baseline-bin/codex-rc" --replacement "$binary" --manifest frontend/dist/portable-release.json
+fi
+python -B scripts/portable-bundle-smoke.py "$binary" --config-template examples/central.toml
+python scripts/assemble-linux-release.py "$out/release-bin" "$out/dist"
+(cd "$out/dist" && sha256sum -c SHA256SUMS)

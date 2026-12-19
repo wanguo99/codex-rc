@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Stage only committed objects. The container never sees the publisher's home or Git credentials.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+mode=${1:?expected test, build, package or update}
+case "$mode" in test|build|package|update) ;; *) exit 2 ;; esac
+[[ $(id -u) != 0 ]] || { echo 'Run as an ordinary user.' >&2; exit 1; }
+sha=$(git rev-parse HEAD)
+git diff --quiet HEAD -- || { echo 'Commit tracked changes before building.' >&2; exit 1; }
+base=${PORTABLE_BASELINE:-5e51d8f64febbc722d61fa7ffccfeadee33b1061}
+out=${OUT:-$PWD/.local/artifacts/$sha/$mode}
+if [[ $mode != test && -e $out ]]; then echo "Output already exists: $out" >&2; exit 1; fi
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+mkdir "$tmp/home" "$tmp/result"
+git init -q "$tmp/src"
+git -C "$tmp/src" fetch -q --no-tags "$PWD" "$sha"
+git -C "$tmp/src" checkout -q --detach "$sha"
+if [[ $mode == update ]]; then
+  previous=$(realpath -e "${PREVIOUS_EXE:?provide the verified previous executable}")
+  base=$("$previous" --package-info | python3 -c 'import json,sys; print(json.load(sys.stdin)["commit"])')
+  "$previous" --export-public-assets "$tmp/previous"
+fi
+if [[ $mode == package || $mode == update ]]; then
+  [[ $base =~ ^[0-9a-f]{40}$ && $base != "$sha" ]] && git merge-base --is-ancestor "$base" "$sha" || exit 1
+fi
+printf 'root:x:0:0:root:/root:/bin/bash\nbuilder:x:%s:%s:builder:/work/home:/bin/bash\n' "$(id -u)" "$(id -g)" > "$tmp/passwd"
+args=(--rm --platform linux/amd64 --user "$(id -u):$(id -g)" --cap-drop=ALL --security-opt=no-new-privileges
+  --mount "type=bind,src=$tmp,dst=/work" --mount "type=bind,src=$tmp/passwd,dst=/etc/passwd,readonly"
+  --shm-size=1g -w /work/src -e HOME=/work/home -e PORTABLE_BASELINE="$base" -e MODE="$mode")
+image=$(docker image inspect --format '{{.Id}}' codex-rc-builder:local)
+echo "Building $sha with $image"
+cache="$PWD/.local/builder/downloads"
+mkdir -p "$cache"
+install_args=(-e OFFLINE)
+if [[ ${OFFLINE:-0} == 1 ]]; then install_args+=(--network none); fi
+docker run "${args[@]}" "${install_args[@]}" --mount "type=bind,src=$cache,dst=/cache" "$image" bash scripts/container-job.sh install
+if [[ $mode == test ]]; then
+  logs=${RUNNER_TEMP:-$PWD/.local/test-reports}
+  mkdir -p "$logs"
+  status=0
+  docker run "${args[@]}" "$image" bash scripts/container-job.sh test || status=$?
+  for log in workspace-domains.tap browser.log; do
+    if [[ -f $tmp/result/$log ]]; then cp "$tmp/result/$log" "$logs/"; fi
+  done
+  if [[ -n ${GITHUB_OUTPUT:-} ]]; then
+    for step in workspace browser; do
+      if [[ -f $tmp/result/$step.failed ]]; then echo "failed=$step" >> "$GITHUB_OUTPUT"; fi
+    done
+  fi
+  exit "$status"
+fi
+docker run "${args[@]}" --network none "$image" bash scripts/container-job.sh "$mode"
+if [[ $mode == update ]]; then
+  # The preceding executable may require a newer glibc than the build image.
+  PYTHONPATH=backend "${PYTHON:-.venv/bin/python}" -B scripts/portable-bundle-smoke.py "$previous" \
+    --replacement "$tmp/result/release-bin/codex-rc-linux-amd64" --manifest "$tmp/result/frontend/dist/portable-release.json"
+fi
+mkdir -p "$(dirname "$out")"
+mv -T "$tmp/result" "$out"
+echo "Output: $out"

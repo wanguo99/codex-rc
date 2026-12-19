@@ -64,7 +64,7 @@ flowchart LR
 
 ### 环境要求
 
-- RC 服务端：Linux x86_64。单文件候选无需另装 Python、Node.js 或 npm；源码开发需要 Python 3.11+、Node.js 20.19+ / 22.12+、Git、OpenSSL。Linux 独立候选工作流使用 Ubuntu 22.04 构建并在 Ubuntu 24.04 复验。
+- RC 服务端：Linux x86_64。单文件候选无需另装 Python、Node.js 或 npm；源码开发需要 Python 3.11+、Node.js 20.19+ / 22.12+、Git、OpenSSL。Linux 本地与 CI 共用 [Ubuntu 22.04 构建容器](docs/shared-release.md#container-builder)，发行候选在 Ubuntu 24.04 复验。运行单文件无需 Docker。
 - 目标设备：兼容的 Codex CLI 和已运行的共享 App Server；Central 远程设备还需可达的 SSH 服务。
 - 基础联调以已有 0.173.0 协议验证为基线；不保证所有 Codex 版本和实验性接口兼容。
 

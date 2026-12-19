@@ -20,6 +20,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - if: github.ref_type == 'tag'
         name: Validate the release version
         run: |
@@ -33,59 +36,17 @@ jobs:
           assert json.loads(Path("docs/api-v2.json").read_text())["info"]["version"] == version
           assert (Path("docs/releases") / (tag + ".md")).is_file()
           PY
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.PORTABLE_BASELINE }}
-          path: previous
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-          architecture: x64
-      - run: npm --prefix previous/frontend ci
-      - run: npm --prefix previous/frontend run build
-        env:
-          VITE_CODEX_RC_BUILD: ${{ env.PORTABLE_BASELINE }}
-      - run: npm --prefix frontend ci
-      - run: npm --prefix frontend run build
-        env:
-          VITE_CODEX_RC_BUILD: ${{ github.sha }}
-      - run: npm --prefix frontend run quality:budget
-      - run: node frontend/scripts/prepare-portable-release.mjs previous/frontend/dist frontend/dist "$PORTABLE_BASELINE" "$GITHUB_SHA"
-      - run: npx playwright install --with-deps chromium
-        working-directory: frontend
-      - run: node frontend/tests/portable-upgrade.mjs previous/frontend/dist frontend/dist
-      - run: python -m pip install -r requirements.lock -r requirements-package-probe.txt
-      - run: python scripts/build-portable-sqlite.py "$RUNNER_TEMP/portable-sqlite"
-      - env:
-          PYTHONPATH: backend
-        run: |
-          # The Ubuntu 22.04 system SQLite predates unixepoch(). Test with
-          # exactly the same pinned runtime which is embedded in the package.
-          export LD_LIBRARY_PATH="$RUNNER_TEMP/portable-sqlite${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-          python -c 'import sqlite3; print(sqlite3.sqlite_version); assert sqlite3.sqlite_version == "3.54.1"'
-          python -B -m unittest discover -s tests -q
-      - run: |
-          sqlite="$RUNNER_TEMP/portable-sqlite/libsqlite3.so.0"
-          python scripts/build-platform-probe.py baseline-bin --source previous --central --sqlite-library "$sqlite"
-          python scripts/build-platform-probe.py release-bin --candidate --sqlite-library "$sqlite"
-      - env:
-          PYTHONPATH: backend
-        run: |
-          python -B scripts/portable-bundle-smoke.py baseline-bin/codex-rc --replacement release-bin/codex-rc-linux-amd64 --manifest frontend/dist/portable-release.json
-          python -B scripts/portable-bundle-smoke.py release-bin/codex-rc-linux-amd64 --config-template examples/central.toml
+      - name: Build and verify the Linux candidate in the shared builder
+        run: make package OUT="$GITHUB_WORKSPACE/candidate"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-native-build
           path: |
-            baseline-bin/codex-rc
-            release-bin/codex-rc-linux-amd64
-            release-bin/evidence.json
-            frontend/dist/portable-release.json
+            candidate/baseline-bin/codex-rc
+            candidate/release-bin/codex-rc-linux-amd64
+            candidate/release-bin/evidence.json
+            candidate/frontend/dist/portable-release.json
+            candidate/dist/
           if-no-files-found: error
 
   archive:
@@ -96,7 +57,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.13'
+          python-version: '3.13.5'
       - uses: actions/download-artifact@v4
         with:
           name: linux-native-build
@@ -107,13 +68,20 @@ jobs:
           PYTHONPATH: backend
         run: python -B scripts/portable-bundle-smoke.py candidate/baseline-bin/codex-rc --replacement candidate/release-bin/codex-rc-linux-amd64 --manifest candidate/frontend/dist/portable-release.json
       - run: |
-          python -B scripts/assemble-linux-release.py candidate/release-bin dist
+          mv candidate/dist dist
           (cd dist && sha256sum -c SHA256SUMS)
           mkdir unpacked
           tar -xzf dist/codex-rc-linux-amd64.tar.gz -C unpacked
           (cd unpacked && sha256sum -c SHA256SUMS)
           test -x unpacked/codex-rc
-          cmp examples/linux/README.md unpacked/README.md
+          cmp candidate/release-bin/codex-rc-linux-amd64 unpacked/codex-rc
+          cmp candidate/release-bin/evidence.json unpacked/evidence.json
+          python - <<'PY'
+          import os, runpy
+          from pathlib import Path
+          expected = runpy.run_path("scripts/assemble-linux-release.py")["release_guide"]
+          assert Path("unpacked/README.md").read_bytes() == expected(Path.cwd(), os.environ["GITHUB_SHA"])
+          PY
       - env:
           PYTHONPATH: backend
         run: python -B scripts/portable-bundle-smoke.py unpacked/codex-rc --config-template unpacked/codex-rc.toml.example

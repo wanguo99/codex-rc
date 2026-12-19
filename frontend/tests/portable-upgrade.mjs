@@ -27,7 +27,7 @@ await withWorkspaceFixture(
       commandWrites,
       interactionWrites,
     } = context
-    await loginWorkspace(context)
+    await loginWorkspace(context, { previousBuild: true })
     await page.waitForFunction(() => !!navigator.serviceWorker.controller)
     await sessionRow('项目 A').locator('.thread-row').click()
     const composer = page.getByRole('textbox', { name: '会话消息输入', exact: true })

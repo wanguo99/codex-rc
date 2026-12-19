@@ -76,6 +76,31 @@
 
 两种方式共用托管 Linux 服务的切换锁、在途写入检查、私有备份、健康检查和回退。Linux 发布者持有独立签名权。Web 更新管理员只可选择从固定仓库下载已签名版本。两份名单分开管理，均不授予额外 SSH 或会话权限。普通单文件直接启动默认不联网检查，也不安装后台任务。
 
+<a id="container-builder"></a>
+### 容器构建
+
+在 Linux x86_64 上使用能访问 Docker 的普通账号。宿主机需要 Bash、Make、Git、curl 和 Python 3.11+。首次构建需要访问镜像仓库、GitHub、SQLite、Ubuntu 软件源、PyPI、npm 和 Playwright。仅在受信的完整 Git 仓库中执行。Docker 组有很高的主机权限，不为构建自动修改用户组。刚加组的终端可重新登录，或在仓库根目录执行 `sg docker -c 'make builder'`。
+
+```bash
+make builder
+make test
+make build
+make package
+```
+
+各命令可独立执行，Make 会先检查构建镜像。测试包含联网依赖审计、后端、契约、前端和 Chromium 回归。构建使用已提交的 HEAD 和独立检出，拒绝已跟踪文件的未提交修改。不要把开发目录或旧 dist 挂进容器。依赖准备完成后，打包容器关闭外网；浏览器夹具只用回环地址。输出默认位于 `.local/artifacts/<完整提交号>/<目标>/`，不会覆盖旧目录。用 `OUT=/path/to/new-directory` 指定新目录。
+
+- `make build` 输出开发用的单文件和构建证据，不含更新清单。
+- `make package` 从与发行工作流相同的默认基准构建前序程序，执行跨版本浏览器、后端、单文件及回退测试，生成未签名的 `dist/`。可用 `PORTABLE_BASELINE` 指定完整的前序提交号。云端另在 Ubuntu 24.04 复验同一压缩包。
+- `make update` 使用部署端已核验的旧程序。宿主机的项目虚拟环境需装好运行依赖。旧程序可能依赖更高版本的 glibc，所以由宿主机导出旧版公开资源并完成替换回退演练。构建容器只接收导出的公开资源。更新不自动签名、投递、重启或创建 GitHub Release。
+
+```bash
+make update PREVIOUS_EXE=/path/to/verified/codex-rc OUT=/path/to/new-output
+python3 scripts/binary-release.py /path/to/new-output/dist --key /private/signing.pem --version "$(python3 -c 'import json;print(json.load(open("frontend/package.json"))["version"])')"
+```
+
+Ubuntu 和 Node 基础镜像按摘要固定，Python 3.13.5、Node 22.23.5、SQLite 3.54.1 和 PyInstaller 6.22.3 与项目依赖清单一起控制版本。Ubuntu 的系统包仍会随软件源更新，不能据此承诺每次产物逐字节相同。需要本地 Ubuntu 镜像站时设置 `UBUNTU_MIRROR`，保留 APT 签名检查。下载缓存位于 `.local/builder`，仅用于本项目。预先备齐可信 wheels、npm 缓存和相应浏览器时可给打包命令传入 `OFFLINE=1`，此选项仅禁用依赖安装容器的网络，不覆盖镜像构建或测试所需的联网审计。
+
 ### 独立二进制发布（可选，需服务所有者启用）
 
 构建机使用已测试的干净提交、已安装锁定依赖的虚拟环境、前端 node_modules、受信上一版可执行文件及已核验的 SQLite 库。使用专用 Ed25519 签名密钥，私钥保存在构建机仓库之外。首次可在私有目录用 `openssl genpkey -algorithm ED25519 -out signing.pem` 创建密钥，`openssl pkey -in signing.pem -pubout -out release-public.pem` 导出公钥。
