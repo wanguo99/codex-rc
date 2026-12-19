@@ -62,6 +62,11 @@ jobs:
         with:
           name: linux-native-build
           path: candidate
+      - name: Verify publicly downloadable source against the candidate
+        run: |
+          curl -q --fail --location --proto '=https' --retry 3 --max-time 120 \
+            "https://github.com/wanguo99/codex-rc/archive/$GITHUB_SHA.tar.gz" -o "$RUNNER_TEMP/source.tar.gz"
+          python scripts/check-release-source.py "$RUNNER_TEMP/source.tar.gz" "$GITHUB_SHA"
       - run: python -m pip install -r requirements.lock
       - run: chmod +x candidate/baseline-bin/codex-rc candidate/release-bin/codex-rc-linux-amd64
       - env:
@@ -135,5 +140,8 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == *-rc* ]]; then
             channel=(--prerelease --latest=false)
           fi
+          notes="$RUNNER_TEMP/release-notes.md"
+          cp "docs/releases/$GITHUB_REF_NAME.md" "$notes"
+          printf '\n\n[下载此版本对应源码及构建脚本](https://github.com/wanguo99/codex-rc/archive/%s.tar.gz)\n' "$GITHUB_SHA" >> "$notes"
           gh release create "$GITHUB_REF_NAME" dist/codex-rc-linux-amd64.tar.gz dist/SHA256SUMS dist/codex-rc-linux-amd64.json dist/codex-rc-linux-amd64.json.sig \
-            --verify-tag --title "Codex RC ${GITHUB_REF_NAME}" --notes-file "docs/releases/${GITHUB_REF_NAME}.md" "${channel[@]}"
+            --verify-tag --title "Codex RC ${GITHUB_REF_NAME}" --notes-file "$notes" "${channel[@]}"
