@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+trap 'echo "::error file=scripts/container-job.sh,line=$LINENO::Failed at line $LINENO (exit $?)" >&2' ERR
 umask 077
 export PATH=/work/venv/bin:$PATH PYTHONPATH=/work/src/backend
 export PLAYWRIGHT_BROWSERS_PATH=/work/browsers

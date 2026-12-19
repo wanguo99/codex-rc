@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Stage only committed objects. The container never sees the publisher's home or Git credentials.
 set -euo pipefail
+trap 'echo "::error file=scripts/container-build.sh,line=$LINENO::Failed at line $LINENO (exit $?)" >&2' ERR
 umask 077
 cd "$(dirname "$0")/.."
 mode=${1:?expected test, build, package or update}

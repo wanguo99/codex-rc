@@ -13,9 +13,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Prepare the pinned build image
+        run: make builder
       - name: Run checks in the Linux builder
         id: checks
-        run: make test
+        run: bash scripts/container-build.sh test
       - name: Record failed workspace tests
         if: failure() && steps.checks.outputs.failed == 'workspace'
         shell: bash

@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
+trap 'echo "::error file=scripts/build-image.sh,line=$LINENO::Failed at line $LINENO (exit $?)" >&2' ERR
 cd "$(dirname "$0")/.."
 cache=.local/builder
 mkdir -p "$cache"
 ctx=$(mktemp -d)
-trap 'rm -rf -- "$ctx"' EXIT
+log=$(mktemp)
+trap 'rm -rf -- "$ctx" "$log"' EXIT
 python=python-3.13.5.tar.gz
 if [[ ! -f "$cache/$python" ]]; then
   curl --fail --location --retry 3 --proto '=https' \
@@ -17,4 +19,10 @@ else
 fi
 python3 -c 'import pathlib,runpy; runpy.run_path("scripts/build-portable-sqlite.py")["verified_source"](pathlib.Path(".local/sqlite-cache"))'
 cp .local/sqlite-cache/sqlite-amalgamation-3540100.zip scripts/build-portable-sqlite.py packaging/builder/Dockerfile "$ctx/"
-docker build --platform linux/amd64 --build-arg UBUNTU_MIRROR -t codex-rc-builder:local "$ctx"
+# Keep CI annotations useful without copying arbitrary build logs into them.
+if ! docker build --progress=plain --platform linux/amd64 --build-arg UBUNTU_MIRROR -t codex-rc-builder:local "$ctx" 2>&1 | tee "$log"; then
+  line=$(sed -nE 's/^Dockerfile:([0-9]+).*/\1/p' "$log" | tail -1)
+  reason=$(grep -Eo '429 Too Many Requests|401 Unauthorized|403 Forbidden|404 Not Found|no space left on device|Hash Sum mismatch|Unable to locate package [a-z0-9.+-]+|Temporary failure resolving|failed to resolve source metadata|failed to fetch anonymous token|failed to authorize|i/o timeout|does not have a Release file|NO_PUBKEY [A-F0-9]+' "$log" | tail -1 || true)
+  echo "::error file=packaging/builder/Dockerfile,line=${line:-1}::Docker build failed: ${reason:-see build log}" >&2
+  exit 1
+fi
