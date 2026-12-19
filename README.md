@@ -158,6 +158,8 @@ npm --prefix frontend run test:browser
 
 ## 许可证与声明
 
-仓库尚未确定正式项目许可证。在维护者明确许可前，公开源码不等同于授予开源许可证。依赖项目各自适用其许可证。
+Copyright (C) 2026 guohao
+
+codex-rc 自有代码和文档采用 [GNU 通用公共许可证第 3 版](LICENSE)（`GPL-3.0-only`，仅第 3 版）。允许商用、修改和再分发，不提供担保。分发受该许可约束的修改版时须沿用相同许可，分发二进制时须按第 6 条向接收者提供对应源码。第三方依赖和资源仍适用各自的许可证。
 
 Codex RC 是独立项目，并非 OpenAI 官方产品；Codex 的账户、模型及服务使用遵循其原有条款。[Codex 官方项目](https://github.com/openai/codex) · [App Server 文档](https://developers.openai.com/codex/app-server)

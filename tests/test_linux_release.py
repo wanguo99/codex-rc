@@ -31,6 +31,8 @@ class LinuxReleaseTests(unittest.TestCase):
         service.write_text("# public service\n")
         self.guide = service.with_name("README.md")
         self.guide.write_text("# Codex RC 安装指南\n", encoding="utf-8")
+        self.license = self.root / "LICENSE"
+        self.license.write_bytes((Path(__file__).resolve().parents[1] / "LICENSE").read_bytes())
         self.commit = "a" * 40
         self.report = {
             "commit": self.commit,
@@ -63,9 +65,16 @@ class LinuxReleaseTests(unittest.TestCase):
                     "SHA256SUMS",
                 },
             )
-            self.assertEqual(tar.extractfile("README.md").read(), self.guide.read_bytes())
+            guide = tar.extractfile("README.md").read()
+            self.assertTrue(guide.startswith(self.guide.read_bytes()))
+            self.assertIn(b"Copyright (C) 2026 guohao", guide)
+            self.assertIn(b"GPL-3.0-only", guide)
+            self.assertIn(self.license.read_bytes(), guide)
             self.assertIn(
-                f"{release.digest(self.guide)}  README.md",
+                f"https://github.com/wanguo99/codex-rc/archive/{self.commit}.tar.gz".encode(), guide
+            )
+            self.assertIn(
+                f"{hashlib.sha256(guide).hexdigest()}  README.md",
                 tar.extractfile("SHA256SUMS").read().decode().splitlines(),
             )
             for member in tar.getmembers():
@@ -76,6 +85,12 @@ class LinuxReleaseTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(tar.extractfile(filename).read()).hexdigest(), digest)
         with self.assertRaises(FileExistsError):
             self.assemble()
+
+    def test_rejects_empty_license(self):
+        self.license.write_text("")
+        with self.assertRaisesRegex(ValueError, "GPLv3"):
+            self.assemble()
+        self.assertFalse(list(self.output.iterdir()))
 
     def test_rejects_wrong_source_architecture_and_tampered_binary(self):
         for field, invalid in (

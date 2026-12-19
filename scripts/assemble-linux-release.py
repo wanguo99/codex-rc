@@ -52,6 +52,18 @@ def assemble(candidate: Path, output: Path, root: Path, commit: str):
             target = staging / name
             shutil.copyfile(source, target)
             target.chmod(0o755 if name == "codex-rc" else 0o644)
+        # Keep the six-member archive compatible with installed update verifiers.
+        license_text = (root / "LICENSE").read_text(encoding="utf-8")
+        if "GNU GENERAL PUBLIC LICENSE" not in license_text or "Version 3, 29 June 2007" not in license_text:
+            raise ValueError("Expected the project's GPLv3 license.")
+        with (staging / "README.md").open("a", encoding="utf-8") as guide:
+            guide.write(
+                "\n\n## 项目许可和源码\n\nCopyright (C) 2026 guohao\n\n"
+                "codex-rc 自有代码和文档采用 GPL-3.0-only（仅第 3 版），不提供担保。"
+                "第三方依赖和资源仍适用各自的许可证。\n\n"
+                f"[下载此构建的项目源码](https://github.com/wanguo99/codex-rc/archive/{commit}.tar.gz)\n\n"
+                f"```text\n{license_text}\n```\n"
+            )
         if digest(staging / "codex-rc") != report["packageSha256"]:
             raise ValueError("Candidate changed during staging.")
         (staging / "SHA256SUMS").write_text(

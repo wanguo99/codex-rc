@@ -88,6 +88,10 @@ PYTHONPATH=backend .venv/bin/python -B scripts/soak-central.py --seconds 259200 
 - [ ] 24 小时基准及 72 小时长稳实际完整运行，不以短测代替。
 - [x] [7002 维护部署 272c4a6](usr-local-deployment-handoff.md#142-7002-首次独立签名制品上线2026-12-19) 完成签名包切换、私有备份恢复核验和证书校验。安装及升级失败回退仅在隔离环境演练。
 - [ ] 正式发行时在冻结候选上复核上述交付证据及终端设备的证书信任，不在生产主动制造故障。
-- [ ] 项目许可证由所有者明确选择。
+- [x] 2026-12-19 所有者确认自有代码和文档采用 [GPL-3.0-only](../LICENSE)，署名 Copyright (C) 2026 guohao。
+- [ ] 在实际候选包中核对 README 的许可全文、源码链接和 evidence.json 的提交号。验证接收者能下载完整对应源码（含构建和安装脚本），在二进制下载处同时提供明确的源码获取说明。私有提交或依赖源码缺失时须另行提供完整源码，不能仅依赖仓库链接。
+- [ ] 按实际发行包复核第三方组件、字体、图标、Python 运行时和原生库。保留适用的版权、许可证与 NOTICE，并核对对应源码的提供方式。锁文件清单不能代替对构建产物的核验。
+
+首次排查时，`requirements.lock` 中的 AsyncSSH 提供 [EPL-2.0](https://www.eclipse.org/legal/epl-2.0/) 或 GPL-2.0-or-later 选项，certifi、py-vapid、pywebpush 标注 [MPL-2.0](https://www.mozilla.org/en-US/MPL/2.0/FAQ/)。前端 `frontend/package-lock.json` 中 DOMPurify 提供 MPL-2.0 或 Apache-2.0 选项。[Pele 和 Lucide 声明](../frontend/public/assets/pele-license.txt) 应原样保留。发行前按冻结版本逐项核对，项目许可证不替代这些条款。
 
 未经授权不删除真实数据、不迁移线上环境，也不创建稳定发行标签。
