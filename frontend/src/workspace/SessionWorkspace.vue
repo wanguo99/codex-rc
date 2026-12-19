@@ -1187,7 +1187,7 @@ function openLifecycleResult(scope: EnvironmentScope, result: LifecycleRecord, t
   if (!threadId || !lifecycleCurrent(scope)) return
   creationOpen.value = false
   const wasDevice = !!targetFilter.value
-  filter.value = 'all'
+  if (filter.value !== 'loaded') filter.value = 'all'
   search.value = ''
   query.value = ''
   if (wasDevice) targetFilter.value = scope.target

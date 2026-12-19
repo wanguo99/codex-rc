@@ -60,6 +60,8 @@ export async function assertDirectoryCreation({ windows }) {
           },
         })
       })
+      const activeTab = page.getByRole('button', { name: '活跃会话', exact: true })
+      await activeTab.click()
       await page.getByRole('button', { name: '新建会话', exact: true }).click()
       const dialog = page.getByRole('dialog', { name: '新建会话', exact: true })
       const target = dialog.getByLabel('新建会话连接')
@@ -154,6 +156,9 @@ export async function assertDirectoryCreation({ windows }) {
       assert.equal(lifecycleWrites.length, 0)
       await create.click()
       await page.getByRole('heading', { name: '空白会话 1', exact: true }).waitFor()
+      if (windows) await page.getByRole('button', { name: '返回会话列表', exact: true }).click()
+      assert.equal(await activeTab.getAttribute('aria-pressed'), 'true')
+      await context.sessionRow('空白会话 1').waitFor()
       assert.equal(lifecycleWrites.length, 1)
       assert.equal(commandWrites.length, 0)
     },
