@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  PORTABLE_BASELINE: ac1f9f0c3aa3f56bad982548efd0c5340d5388fc
+  PORTABLE_BASELINE: ${{ vars.CODEX_RC_PREVIOUS_COMMIT || '5e51d8f64febbc722d61fa7ffccfeadee33b1061' }}
 
 jobs:
   build:
@@ -48,6 +48,8 @@ jobs:
           architecture: x64
       - run: npm --prefix previous/frontend ci
       - run: npm --prefix previous/frontend run build
+        env:
+          VITE_CODEX_RC_BUILD: ${{ env.PORTABLE_BASELINE }}
       - run: npm --prefix frontend ci
       - run: npm --prefix frontend run build
         env:
@@ -133,6 +135,18 @@ jobs:
         with:
           name: codex-rc-linux-amd64
           path: dist
+      - name: Sign the tested archive for managed updates
+        env:
+          SIGNING_KEY: ${{ secrets.CODEX_RC_UPDATE_KEY }}
+        run: |
+          set -eu
+          umask 077
+          test -n "$SIGNING_KEY" || { echo "Missing CODEX_RC_UPDATE_KEY"; exit 1; }
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          unset SIGNING_KEY
+          python3 scripts/binary-release.py dist --key "$key" --version "${GITHUB_REF_NAME#v}"
       - name: Verify tagged archive and publish Linux release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -147,11 +161,11 @@ jobs:
           assert not evidence["trackedSourceModified"]
           assert evidence["buildPlatform"]["system"] == "Linux"
           assert evidence["buildPlatform"]["machine"] == "x86_64"
-          assert set(p.name for p in Path("dist").iterdir()) == {"codex-rc-linux-amd64.tar.gz", "SHA256SUMS"}
+          assert set(p.name for p in Path("dist").iterdir()) == {"codex-rc-linux-amd64.tar.gz", "SHA256SUMS", "codex-rc-linux-amd64.json", "codex-rc-linux-amd64.json.sig"}
           PY
           channel=(--latest)
           if [[ "$GITHUB_REF_NAME" == *-rc* ]]; then
             channel=(--prerelease --latest=false)
           fi
-          gh release create "$GITHUB_REF_NAME" dist/codex-rc-linux-amd64.tar.gz dist/SHA256SUMS \
+          gh release create "$GITHUB_REF_NAME" dist/codex-rc-linux-amd64.tar.gz dist/SHA256SUMS dist/codex-rc-linux-amd64.json dist/codex-rc-linux-amd64.json.sig \
             --verify-tag --title "Codex RC ${GITHUB_REF_NAME}" --notes-file "docs/releases/${GITHUB_REF_NAME}.md" "${channel[@]}"

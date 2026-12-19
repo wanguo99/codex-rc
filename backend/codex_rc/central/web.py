@@ -27,6 +27,7 @@ from ..static_assets import PublicAssets
 from .budget import ReadFailureLog, ReadLimitExceeded
 from .auth import RecentAuthRequired
 from .web_identity import recently_confirmed
+from . import updates
 from .accounts import install_account_routes
 from .support_tickets import install_support_routes
 from .offboarding import depart, set_platform_role
@@ -379,6 +380,11 @@ def create_central_app(
                 if identity.platform_role == "admin"
                 else {}
             ),
+            **(
+                {"manageUpdates": True}
+                if updates.enabled(config.database.parent / "updates", identity)
+                else {}
+            ),
             "needsConfirmation": not recently_confirmed(identity.issued_at, time()),
             "user": {
                 "id": identity.user_id,
@@ -487,6 +493,7 @@ def create_central_app(
 
     install_account_routes(app, repo, auth, config, require, connections.stop_user)
     install_support_routes(app, repo, require)
+    updates.install_update_routes(app, repo, require, config.database.parent / "updates")
 
     @app.get("/api/v2/admin/users", response_model=UserList)
     async def users(request: Request):

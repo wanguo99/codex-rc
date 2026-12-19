@@ -547,6 +547,40 @@ class CentralWebTests(unittest.TestCase):
         self.assertNotIn("设备", result.json()["detail"])
         self.assertFalse(self.active_login_count(self.alice["id"]))
 
+    def test_update_access_is_opt_in_admin_scoped_and_idempotent(self):
+        from codex_rc.central import update_state
+        from uuid import uuid4
+
+        path = "/api/v2/admin/updates"
+        admin, other = self.client(), self.client()
+        self.assertEqual(admin.get(path).status_code, 401)
+        self.login(admin)
+        self.login(other, "fixture-alice")
+        self.assertEqual(admin.get(path).status_code, 403)
+        directory = self.config.database.parent / "updates"
+        directory.mkdir(mode=0o700)
+        update_state.write(
+            directory, "policy.json", dict(channel="stable", admins=[self.admin["id"], self.alice["id"]])
+        )
+        self.assertTrue(admin.get("/api/v2/auth/session").json()["manageUpdates"])
+        self.assertEqual(other.get(path).status_code, 403)
+        self.assertEqual(admin.get(path).json()["state"], "idle")
+        payload = dict(operationId=str(uuid4()), action="install", target="0.1.0")
+
+        def send(client, body):
+            return client.post(path, json=body, headers=HEADERS)
+
+        self.assertEqual(send(other, payload).status_code, 403)
+        self.assertEqual(send(admin, payload).status_code, 409)
+        update_state.write(directory, "cache.json", dict(latest="0.1.0", installable=True))
+        self.assertEqual(send(admin, dict(payload, url="http://example.invalid")).status_code, 422)
+        self.assertEqual(send(admin, payload).status_code, 202)
+        self.assertEqual(send(admin, payload).json()["operationId"], payload["operationId"])
+        self.assertEqual(send(admin, dict(payload, operationId=str(uuid4()))).status_code, 409)
+        self.assertNotIn("identity", admin.get(path).json())
+        (directory / "policy.json").unlink()
+        self.assertEqual(admin.get(path).status_code, 403)
+
     def test_login_cookie_devices_and_restart(self):
         a, b = self.client(), self.client()
         result = self.login(a, "fixture-alice", remember=True)

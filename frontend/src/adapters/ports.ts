@@ -45,6 +45,7 @@ export type AuthState = {
   accountTickets?: boolean
   accountRecovery?: boolean
   publicRegistration?: boolean
+  manageUpdates?: boolean
   canOffboard?: boolean
   rememberDays?: number
   randomInitialPassword?: boolean

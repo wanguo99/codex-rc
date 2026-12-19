@@ -11,6 +11,7 @@ const props = defineProps<{
   mobile: boolean
   attentionCount: number
   canManageConnections?: boolean
+  updateAvailable?: boolean
   canManageUsers?: boolean
   canSupport?: boolean
   restricted: boolean
@@ -167,6 +168,7 @@ function selected(id: (typeof primary)[number]['id']) {
             transform="translate(2 2) scale(.83)"
           />
         </svg>
+        <i v-if="item.id === 'settings' && updateAvailable" class="rail-badge" title="有版本更新">↑</i>
         <span v-if="expanded" class="rail-label">{{ item.label }}</span>
         <i
           v-if="item.id === 'sessions' && attentionCount"

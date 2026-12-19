@@ -11,6 +11,7 @@ import {
   watch,
   type CSSProperties,
 } from 'vue'
+import { useServiceUpdates } from './serviceUpdates'
 import type { ConnectionIssue, WorkspaceAdapter, PendingIndexSnapshot } from '../adapters/ports'
 import {
   mergeActiveCatalog,
@@ -125,6 +126,7 @@ const props = defineProps<{
   deleteThreads: boolean
   promptLibrary?: PromptLibrary
   canManageConnections?: boolean
+  manageUpdates?: boolean
   canManageUsers?: boolean
   canSupport?: boolean
   supportOpen?: boolean
@@ -134,6 +136,7 @@ const props = defineProps<{
   connectionsLocked?: boolean
   shellModal?: boolean
 }>()
+const serviceUpdates = useServiceUpdates(() => props.manageUpdates === true)
 const emit = defineEmits<{
   expired: []
   degraded: []
@@ -2037,6 +2040,7 @@ onBeforeUnmount(() => {
         :attention-count="visiblePending.length"
         :can-manage-connections="canManageConnections"
         :can-manage-users="canManageUsers"
+        :update-available="!!serviceUpdates.status.value?.latest"
         :can-support="canSupport"
         :restricted="false"
         :preference-notice="''"
@@ -2834,6 +2838,7 @@ onBeforeUnmount(() => {
       />
     </Teleport>
     <SettingsDialog
+      :updates="manageUpdates ? serviceUpdates : undefined"
       v-if="settingsOpen"
       :appearance="appearance"
       :mobile="mobile"

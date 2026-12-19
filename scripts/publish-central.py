@@ -332,7 +332,7 @@ def assert_no_transaction(root):
         )
 
 
-def publish_binary(root, candidate, commit, frpc, config_hash, pid):
+def publish_binary(root, candidate, commit, frpc, config_hash, pid, *, gate=None, notify=None):
     binary, new, old = (root / name for name in ("codex-rc", "codex-rc.new", "codex-rc.old"))
     journal = root / "publish-transaction.json"
     state = root / "state/central"
@@ -361,6 +361,8 @@ def publish_binary(root, candidate, commit, frpc, config_hash, pid):
             state_check(state) == version and runtime_pid(root, binary) == pid,
             "RC changed during preparation",
         )
+        if gate:
+            gate()
         stopped = True
         service("stop")
         require(state_check(state) == version, "RC state changed before switch")
@@ -397,6 +399,8 @@ def publish_binary(root, candidate, commit, frpc, config_hash, pid):
         new.unlink(missing_ok=True)
         journal.unlink(missing_ok=True)
         sync_dir(root)
+        if stopped and notify:
+            notify("rolledBack")
         print("Verified previous binary rollback" if stopped else "Original binary retained", flush=True)
         raise
     # Do not delete the last usable program until every production check succeeded.

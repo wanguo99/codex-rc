@@ -15,7 +15,7 @@ MANIFEST = "codex-rc-linux-amd64.json"
 SIGNATURE = MANIFEST + ".sig"
 LIMIT = 160 * 1024 * 1024
 FILES = {"codex-rc", "README.md", "codex-rc.toml.example", "codex-rc.service", "evidence.json", "SHA256SUMS"}
-VERSION = re.compile(r"(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})(?:-rc([0-9]{0,6}))?", re.ASCII)
+VERSION = re.compile(r"(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})(?:-rc(\.[0-9]{1,6})?)?", re.ASCII)
 
 
 def check(ok, message):
@@ -27,7 +27,7 @@ def version(value):
     match = VERSION.fullmatch(value)
     check(match, "Invalid release version")
     major, minor, patch, rc = match.groups()
-    return (int(major), int(minor), int(patch), rc is None, int(rc or 0))
+    return (int(major), int(minor), int(patch), "-rc" not in value, int(rc[1:] if rc else 0))
 
 
 def digest(path):

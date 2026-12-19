@@ -81,6 +81,7 @@ class SessionView(BaseModel):
     accountTickets: bool = False
     accountRecovery: bool = False
     publicRegistration: bool = False
+    manageUpdates: bool = False
     canOffboard: bool = False
     rememberDays: int = 30
     initialPasswordPolicy: Literal["manual", "random"] = "manual"

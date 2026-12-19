@@ -355,6 +355,7 @@ const backdropEvents = backdropDismiss(closeAccount)
     @expired="expired"
     :can-manage-connections="true"
     :can-manage-users="!!account?.platformAdmin"
+    :manage-updates="auth.manageUpdates"
     :users-open="centralPanel === 'users'"
     :support-open="centralPanel === 'support'"
     :tutorial-open="centralPanel === 'tutorial'"

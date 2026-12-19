@@ -11,7 +11,7 @@
 - [Windows 桌面控制台](windows-desktop.md)说明安装、配置及启停。
 - [用户功能手册](user-guide.md)：工作台、交互、会话与账号完整操作行为。
 - [部署与运维参考](deployment-reference.md)：配置字段、可信主机、备份和恢复。
-- [统一 Central 发布入口](shared-release.md)：现行受控构建、完整更新与回退，以及二进制发布和 GitHub 更新计划。
+- [统一 Central 发布入口](shared-release.md)：多账号签名发布、GitHub 更新配置、完整更新与回退。
 - [Central 用户与环境设计](central-account-environments.md)、[本机 SSH 接入与直连退役](central-local-target.md)。
 - [运维手册](central-m7-operations.md)、[运行诊断](operational-monitoring.md)。
 - [工单系统](support-tickets.md)。

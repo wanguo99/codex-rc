@@ -1,0 +1,303 @@
+#!/usr/bin/env python3
+"""One timer tick. Runs outside RC as its unprivileged owner, never as root."""
+
+import argparse
+import json
+import os
+import random
+import runpy
+import signal
+import sqlite3
+import tempfile
+import time
+import tomllib
+from contextlib import closing
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+
+HERE = Path(__file__).resolve().parent
+P = runpy.run_path(str(HERE / "publish-central.py"))
+B = runpy.run_path(str(HERE / "binary-release.py"))
+SUPPORT = HERE if (HERE / "update_state.py").is_file() else HERE.parent / "backend/codex_rc/central"
+S = runpy.run_path(str(SUPPORT / "update_state.py"))
+W = runpy.run_path(str(SUPPORT / "web_identity.py"))
+REPO = "wanguo99/codex-rc"
+API = f"https://api.github.com/repos/{REPO}/releases"
+ASSETS = {B["ARCHIVE"], B["SIGNATURE"], B["MANIFEST"]}
+require = P["require"]
+
+
+class Redirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        u = urlsplit(newurl)
+        require(
+            u.scheme == "https"
+            and u.netloc in ("release-assets.githubusercontent.com", "objects.githubusercontent.com"),
+            "Unexpected download redirect",
+        )
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def fetch(url, limit, destination=None, etag=None):
+    headers = {"User-Agent": "codex-rc-update"}
+    if etag:
+        headers["If-None-Match"] = etag
+    opener = build_opener(ProxyHandler({}), Redirect())
+    try:
+        response = opener.open(Request(url, headers=headers), timeout=15)
+    except HTTPError as exc:
+        if exc.code == 304 and etag:
+            exc.close()
+            return None, etag
+        raise
+    with response:
+        require(response.status == 200, "Unexpected response")
+        if destination is None:
+            raw = response.read(limit + 1)
+            require(len(raw) <= limit, "Oversized release response")
+            return json.loads(raw), response.headers.get("ETag")
+        with destination.open("xb") as f:
+            while chunk := response.read(256 * 1024):
+                limit -= len(chunk)
+                require(limit >= 0, "Oversized download")
+                f.write(chunk)
+
+
+def releases(cache):
+    items = []
+    pages = []
+    for i in range(1, 6):
+        previous = cache.get("pages", [])
+        old = previous[i - 1] if len(previous) >= i else {}
+        data, etag = fetch(f"{API}?per_page=30&page={i}", 4 * 1024 * 1024, etag=old.get("etag"))
+        if data is None:
+            page = old
+        else:
+            require(isinstance(data, list), "Invalid GitHub response")
+            rows = []
+            for r in data:
+                tag = r["tag_name"]
+                if r["draft"] or not tag.startswith("v") or not B["VERSION"].fullmatch(tag[1:]):
+                    continue
+                rows.append(
+                    [
+                        tag[1:],
+                        r["prerelease"] or "-rc" in tag,
+                        ASSETS.issubset({a["name"] for a in r["assets"]}),
+                    ]
+                )
+            page = dict(etag=etag, items=rows, more=len(data) == 30)
+        pages.append(page)
+        items.extend(page["items"])
+        if not page["more"]:
+            break
+    return items, pages
+
+
+def download(tag, name, directory):
+    require(name in ASSETS and B["VERSION"].fullmatch(tag), "Invalid asset")
+    fetch(
+        f"https://github.com/{REPO}/releases/download/v{tag}/{name}",
+        B["LIMIT"] if name == B["ARCHIVE"] else 16384,
+        directory / name,
+    )
+
+
+def discover(cache, channel, current, key, work):
+    items, pages = releases(cache)
+    candidates = sorted(
+        (
+            row
+            for row in items
+            if (channel == "preview" or not row[1])
+            and B["version"](row[0]) > B["version"](current["version"])
+        ),
+        key=lambda row: B["version"](row[0]),
+        reverse=True,
+    )
+    result = dict(
+        pages=pages,
+        checkedAt=time.time(),
+        latest=None,
+        installable=False,
+        currentCommit=current["commit"],
+        channel=channel,
+        nextCheck=time.time() + 43200 + random.randint(0, 600),
+    )
+    for tag, _, signed in candidates[:10]:
+        if not result["latest"]:
+            result["latest"] = tag
+        if not signed or not key.exists():
+            continue
+        folder = work / tag
+        folder.mkdir()
+        for name in (B["MANIFEST"], B["SIGNATURE"]):
+            download(tag, name, folder)
+        data = B["verify_manifest"](folder, key)
+        if (
+            data["version"] == tag
+            and data["previous"] == current["commit"]
+            and data["schema"] == current["schemaVersion"]
+        ):
+            result.update(latest=tag, installable=True, manifestHash=B["digest"](folder / B["MANIFEST"]))
+            break
+    return result
+
+
+def authorize(directory, job, channel):
+    actor = W["CentralIdentity"](**job["identity"])
+    policy = S["policy"](directory)
+    require(
+        actor.user_id in policy.get("admins", [])
+        and policy.get("channel") == channel
+        and actor.platform_role == "admin",
+        "Update permission changed",
+    )
+    with closing(
+        sqlite3.connect((directory.parent / "central.sqlite3").as_uri() + "?mode=ro", uri=True)
+    ) as db:
+        require(
+            W["authorized_session"](db, actor, admin=True, recent=True),
+            "Session changed",
+        )
+    return actor
+
+
+def tick(root):
+    directory = root / "state/central/updates"
+    policy = S["policy"](directory)
+    if not policy or not policy["admins"]:
+        return
+    job = S["read"](directory, "job.json")
+    cache = S["read"](directory, "cache.json")
+    channel = policy["channel"]
+    key = root / "config/github-public.pem"
+
+    def mark(phase, error=None):
+        job.update(state=phase, error=error)
+        S["write"](directory, "job.json", job)
+
+    queued = job.get("state") == "queued"
+    if not queued and job.get("state") in S["ACTIVE"]:
+        mark("interrupted", "升级进程中断，请核对服务版本和发布记录。")
+        return
+    if not queued and cache.get("nextCheck", 0) > time.time() and cache.get("channel") == channel:
+        return
+    installing = queued and job["action"] == "install"
+    try:
+        if queued:
+            actor = authorize(directory, job, channel)
+        current = P["package_info"](root / "codex-rc")
+        with tempfile.TemporaryDirectory(dir=root) as tmp:
+            work = Path(tmp)
+            if not installing:
+                if queued:
+                    mark("checking")
+                require(time.time() >= cache.get("retryAt", 0), "Waiting for retry")
+                fresh = discover(cache, channel, current, key, work)
+                S["write"](directory, "cache.json", fresh)
+                if queued:
+                    mark("completed")
+                elif job.get("action") == "check" and job.get("state") == "failed":
+                    mark("completed")
+                return
+            tag = job["target"]
+            require(
+                cache.get("installable")
+                and tag == cache["latest"]
+                and channel == cache["channel"]
+                and cache["currentCommit"] == current["commit"]
+                and time.time() - cache["checkedAt"] < 86400
+                and B["version"](tag) > B["version"](current["version"]),
+                "Stale release",
+            )
+            mark("downloading")
+            for name in (B["MANIFEST"], B["SIGNATURE"]):
+                download(tag, name, work)
+            require(B["digest"](work / B["MANIFEST"]) == cache["manifestHash"], "Release changed")
+            B["verify_manifest"](work, key)
+            download(tag, B["ARCHIVE"], work)
+            mark("verifying")
+            private = work / "private"
+            private.mkdir()
+            binary, commit = B["prepare"](work, private, key, current, P["package_info"], tag)
+            with P["release_lock"](root):
+                P["assert_no_transaction"](root)
+                config = root / "config/central.toml"
+                profile = tomllib.loads(config.read_text())
+                require(
+                    Path(profile["config_dir"]).expanduser().resolve() == directory.parent, "Unmanaged state"
+                )
+                frpc = P["prop"](P["FRPC"], "MainPID")
+                require(
+                    frpc.isdecimal() and int(frpc) > 0 and P["prop"](P["FRPC"], "ActiveState") == "active",
+                    "FRPC unavailable",
+                )
+                pid = P["runtime_pid"](root, root / "codex-rc")
+                require(current == P["package_info"](root / "codex-rc"), "Service changed")
+                mark("switching")
+                caller = "web-" + actor.user_id
+                P["record_publish"](root, caller, commit, "github", "started")
+                try:
+                    P["publish_binary"](
+                        root,
+                        binary,
+                        commit,
+                        frpc,
+                        P["file_hash"](config),
+                        pid,
+                        gate=lambda: authorize(directory, job, channel),
+                        notify=mark,
+                    )
+                except Exception:
+                    P["record_publish"](root, caller, commit, "github", "failed")
+                    raise
+                P["record_publish"](root, caller, commit, "github", "published")
+            S["write"](
+                directory,
+                "cache.json",
+                dict(currentCommit=commit, channel=channel, nextCheck=time.time() + 60),
+            )
+            mark("completed")
+    except Exception as exc:
+        if not installing:
+            retry = 3600 if isinstance(exc, HTTPError) and exc.code in (403, 429) else 300
+            cache.update(
+                nextCheck=time.time() + retry,
+                channel=channel,
+                installable=False,
+                retryAt=max(cache.get("retryAt", 0), time.time() + retry if retry == 3600 else 0),
+                error="检查失败，已保留上次结果。",
+            )
+            S["write"](directory, "cache.json", cache)
+        if queued and job.get("state") != "rolledBack":
+            mark(
+                "failed",
+                "升级失败，请检查授权、签名、在途操作及发布记录。"
+                if installing
+                else "检查失败，请稍后重试。",
+            )
+        print("Update failed:", type(exc).__name__, flush=True)
+        raise SystemExit(1) from None
+
+
+if __name__ == "__main__":
+
+    def interrupted(_signum, _frame):
+        raise InterruptedError("Update interrupted")
+
+    signal.signal(signal.SIGTERM, interrupted)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", type=Path, required=True)
+    root = parser.parse_args().root.resolve(strict=True)
+    require(
+        os.geteuid() != 0 and root.stat().st_uid == os.geteuid() and not root.stat().st_mode & 0o077,
+        "Unsafe owner",
+    )
+    os.umask(0o077)
+    directory = root / "state/central/updates"
+    if S["policy"](directory):
+        with S["locked"](directory):
+            tick(root)

@@ -252,6 +252,7 @@ export async function withWorkspaceFixture(run, options = {}) {
           accountTickets: true,
           accountRecovery: true,
           publicRegistration: true,
+          manageUpdates: !!options.updates,
           canOffboard: secondAccount,
           ...(authenticated
             ? {
@@ -260,7 +261,7 @@ export async function withWorkspaceFixture(run, options = {}) {
                 user: {
                   id: secondAccount ? 'other-user' : 'fixture-user',
                   username: 'fixture',
-                  platformRole: secondAccount ? 'admin' : 'user',
+                  platformRole: secondAccount || options.updates ? 'admin' : 'user',
                 },
                 workspace: {
                   id: secondAccount ? 'other-workspace' : 'fixture-workspace',
@@ -438,6 +439,18 @@ export async function withWorkspaceFixture(run, options = {}) {
             items: [],
             complete: true,
           }
+        }
+      } else if (options.updates && path === api + '/admin/updates') {
+        if (req.method() === 'POST') options.updates.push(req.postDataJSON())
+        json = {
+          channel: 'stable',
+          currentCommit: 'a'.repeat(40),
+          latest: '0.1.0',
+          checkedAt: 1700000000,
+          installable: true,
+          state: options.updates.length ? 'queued' : 'idle',
+          operationId: null,
+          error: null,
         }
       } else if (secondAccount && path === api + '/admin/open-invitations') {
         if (req.method() === 'POST') {

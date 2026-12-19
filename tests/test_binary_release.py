@@ -101,3 +101,139 @@ class ArtifactTests(unittest.TestCase):
             tar.addfile(tarfile.TarInfo("../escape"))
         with self.assertRaises(ValueError):
             release["unpack"](self.archive, self.root / "out")
+
+    def test_worker_download_and_revocation_before_switch(self):
+        from dataclasses import asdict
+        from time import time
+        import shutil
+        import sqlite3
+        from contextlib import closing
+        from unittest.mock import patch
+
+        worker = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/github-update.py"))
+        state = worker["S"]
+        publisher = worker["P"]
+        directory = self.root / "state/central/updates"
+        directory.mkdir(mode=0o700, parents=True)
+        config = self.root / "config"
+        config.mkdir()
+        (config / "central.toml").write_text(f'config_dir = "{directory.parent}"')
+        shutil.copy(self.public, config / "github-public.pem")
+        actor = worker["W"]["CentralIdentity"]("alice", "alice", "admin", "workspace", "device", time())
+        policy = dict(admins=["alice", "bob"], channel="stable")
+        state["write"](directory, "policy.json", policy)
+        with closing(sqlite3.connect(directory.parent / "central.sqlite3")) as db, db:
+            db.executescript("""
+            CREATE TABLE users(id,enabled,must_change_password,platform_role);
+            INSERT INTO users VALUES('alice',1,0,'admin');
+            CREATE TABLE memberships(user_id,workspace_id);
+            INSERT INTO memberships VALUES('alice','workspace');
+            CREATE TABLE devices(id,user_id,revoked_at);
+            INSERT INTO devices VALUES('device','alice',NULL);
+            CREATE TABLE web_sessions(device_id,user_id,expires_at,issued_at);
+            """)
+            db.execute(
+                "INSERT INTO web_sessions VALUES('device','alice',?,?)", (time() + 3600, actor.issued_at)
+            )
+
+        def retrieve(tag, name, work):
+            self.assertEqual(tag, "0.0.3")
+            shutil.copyfile(self.root / name, work / name)
+
+        switched = []
+
+        def publish(root, binary, commit, *args, gate, notify):
+            self.assertEqual(binary.read_bytes(), b"synthetic")
+            if revoke:
+                state["write"](directory, "policy.json", dict(policy, admins=["bob"]))
+            gate()
+            switched.append(commit)
+
+        def inspect(binary):
+            return self.old if binary.name == "codex-rc" else self.inspect.return_value
+
+        with (
+            patch.dict(
+                worker["tick"].__globals__,
+                download=retrieve,
+                releases=lambda c: ([("0.0.3", False, True)], []),
+            ),
+            patch.dict(
+                publisher,
+                package_info=inspect,
+                runtime_pid=lambda *a: "123",
+                prop=lambda u, k: "123" if k == "MainPID" else "active",
+                publish_binary=publish,
+            ),
+        ):
+            worker["tick"](self.root)
+            self.assertTrue(state["view"](directory)["installable"])
+            for revoke in (True, False):
+                state["write"](
+                    directory,
+                    "job.json",
+                    dict(action="install", identity=asdict(actor), state="queued", target="0.0.3"),
+                )
+                if revoke:
+                    with self.assertRaises(SystemExit):
+                        worker["tick"](self.root)
+                    self.assertFalse(switched)
+                    state["write"](directory, "policy.json", policy)
+                else:
+                    worker["tick"](self.root)
+                    self.assertEqual(switched, [self.info["commit"]])
+                    self.assertEqual(state["view"](directory)["state"], "completed")
+
+    def test_owner_installs_two_web_admins_in_isolation(self):
+        import os
+        import sqlite3
+        from contextlib import closing
+        from unittest.mock import patch
+
+        installer = runpy.run_path(
+            str(Path(__file__).resolve().parents[1] / "scripts/install-github-update.py")
+        )
+        for path in ("bin", "config", "state", "state/central"):
+            (self.root / path).mkdir(mode=0o700)
+        program = self.root / "codex-rc"
+        program.write_text("#!/bin/sh\necho '" + json.dumps(self.info) + "'\n")
+        program.chmod(0o700)
+        with closing(sqlite3.connect(self.root / "state/central/central.sqlite3")) as db, db:
+            db.executescript("""
+                CREATE TABLE users(id, username, enabled, platform_role);
+                INSERT INTO users VALUES('id-1','alice',1,'admin'),('id-2','bob',1,'admin');
+            """)
+        args = [
+            "install",
+            "--root",
+            str(self.root),
+            "--public-key",
+            str(self.public),
+            "--admin",
+            "alice",
+            "--admin",
+            "bob",
+        ]
+        real_run = subprocess.run
+        units = []
+
+        def isolated_run(cmd, **kwargs):
+            if cmd[0] == "systemctl":
+                units.append(cmd)
+                return
+            return real_run(cmd, **kwargs)
+
+        with (
+            patch("sys.argv", args),
+            patch.object(Path, "home", return_value=self.root),
+            patch("subprocess.run", isolated_run),
+            patch("os.umask"),
+        ):
+            if not os.geteuid():
+                self.skipTest("owner-only installer refuses root")
+            installer["main"]()
+        self.assertEqual(len(units), 2)
+        installed = runpy.run_path(str(self.root / "bin/github-update.py"))
+        policy = installed["S"]["policy"](self.root / "state/central/updates")
+        self.assertEqual(policy, {"admins": ["id-1", "id-2"], "channel": "stable"})
+        self.assertEqual((self.root / "config/github-public.pem").read_bytes(), self.public.read_bytes())

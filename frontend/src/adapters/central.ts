@@ -176,6 +176,7 @@ export class CentralAdapter implements WorkspaceAdapter, IdentityPort {
       accountTickets: value.accountTickets === true,
       accountRecovery: value.accountRecovery === true,
       publicRegistration: value.publicRegistration === true,
+      manageUpdates: value.manageUpdates === true,
       canOffboard: value.canOffboard === true,
       rememberDays: value.rememberDays ?? 30,
       randomInitialPassword: value.initialPasswordPolicy === 'random',
