@@ -33,7 +33,7 @@ export async function runShell(context) {
     assert.equal(await page.locator('.list-header .account-trigger').count(), mobile ? 1 : 0)
     assert.equal(await rail.locator('.rail-account-footer .account-trigger').count(), mobile ? 0 : 1)
     if (!mobile) {
-      const brand = rail.getByRole('img', { name: 'Codex RC', exact: true })
+      const brand = rail.getByRole('group', { name: 'Codex RC', exact: true })
       assert.ok(
         await brand.evaluate((node) => {
           const { top, bottom } = node.getBoundingClientRect()
@@ -55,7 +55,9 @@ export async function runShell(context) {
         const parent = button.closest(mobile ? '.list-header' : '.rail-account-footer')
         const bounds = button.getBoundingClientRect()
         const header = parent.getBoundingClientRect()
-        const avatar = button.querySelector('.account-avatar').getBoundingClientRect()
+        const avatar = button
+          .querySelector(mobile ? '.navigation-icon' : '.account-avatar')
+          .getBoundingClientRect()
         const status = button.querySelector('.account-connection-dot').getBoundingClientRect()
         return (
           bounds.top >= header.top &&
@@ -245,16 +247,8 @@ export async function runShell(context) {
   await initialBanner.getByRole('button', { name: '关闭待处理交互', exact: true }).click()
   await editAppearance()
   await appearance.getByLabel('主题', { exact: true }).selectOption('light')
-  await appearance.getByRole('tab', { name: '界面设置', exact: true }).press('ArrowRight')
-  assert.equal(
-    await appearance.getByRole('tab', { name: '关于', exact: true }).getAttribute('aria-selected'),
-    'true',
-  )
-  await appearance.getByRole('heading', { name: 'Codex RC', exact: true }).waitFor()
-  assert.equal(await appearance.getByRole('tab', { name: '通知设置' }).count(), 0)
+  assert.equal(await appearance.getByRole('tab').count(), 0)
   assert.equal(await appearance.getByRole('button', { name: '启用后台通知' }).count(), 0)
-  assert.equal(await appearance.getByLabel('主题', { exact: true }).isVisible(), false)
-  await appearance.getByRole('tab', { name: '界面设置', exact: true }).click()
   const theme = appearance.getByLabel('主题', { exact: true })
   assert.equal(await theme.inputValue(), 'light')
   // Read native select options in one DOM operation. Firefox can crash in
@@ -397,9 +391,11 @@ export async function runShell(context) {
   assert.equal(await page.locator('.account-trigger').count(), 1)
   assert.equal(await accountMenu.count(), 1)
   await assertAccountPlacement(true)
+  assert.equal(await accountMenu.locator('.account-avatar').count(), 0)
+  await accountMenu.locator('.navigation-icon svg').waitFor()
   await accountMenu.click()
   await mobileRail.waitFor()
-  const mobileBrand = mobileRail.getByRole('img', { name: 'Codex RC', exact: true })
+  const mobileBrand = mobileRail.getByRole('group', { name: 'Codex RC', exact: true })
   const brandBox = await mobileBrand.boundingBox()
   const drawerAccount = await mobileRail.locator('.rail-account').boundingBox()
   assert.ok(brandBox && drawerAccount && brandBox.y + brandBox.height <= drawerAccount.y)
@@ -407,8 +403,11 @@ export async function runShell(context) {
   await mobileRail.waitFor({ state: 'detached' })
   assert.ok(await accountMenu.evaluate((node) => node === document.activeElement))
   await accountMenu.click()
+  assert.ok(await mobileRail.locator('.rail-version').evaluate((node) => node === document.activeElement))
+  assert.equal(await mobileRail.locator('.rail-account .account-avatar').count(), 1)
+  await page.keyboard.press('Tab')
   assert.ok(await railAccount.evaluate((node) => node === document.activeElement))
-  assert.equal(await mobileRail.locator('.rail-account .account-trigger').count(), 1)
+  await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Shift+Tab')
   const closeDrawer = mobileRail.getByRole('button', { name: '收起侧栏', exact: true })
   assert.ok(await closeDrawer.evaluate((node) => node === document.activeElement))
@@ -442,10 +441,14 @@ export async function runShell(context) {
   await page.setViewportSize({ width: 390, height: 800 })
   await mobileTutorial.getByRole('button', { name: '关闭使用教程' }).click()
   await page.getByRole('button', { name: '展开导航侧栏' }).click()
+  await mobileRail.getByRole('button', { name: /^版本信息 v/ }).click()
+  const versionPanel = page.getByRole('dialog', { name: '版本信息' })
+  await versionPanel.getByText(/^当前版本 v/).waitFor()
+  await versionPanel.getByRole('button', { name: '关闭版本信息' }).click()
+  await accountMenu.click()
   await mobileRail.getByRole('button', { name: '系统设置', exact: true }).click()
-  await appearance.getByRole('tab', { name: '关于', exact: true }).click()
-  await appearance.getByRole('heading', { name: 'Codex RC', exact: true }).waitFor()
-  assert.equal(await appearance.getByRole('tab', { name: '通知设置' }).count(), 0)
+  await appearance.getByLabel('主题', { exact: true }).waitFor()
+  assert.equal(await appearance.getByRole('tab').count(), 0)
   assert.equal(await appearance.getAttribute('aria-modal'), 'true')
   assert.equal(await listViews.evaluate((el) => !!el.closest('[inert]')), true)
   if (process.env.CODEX_RC_SCREENSHOT_DIR)

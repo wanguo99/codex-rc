@@ -6,7 +6,7 @@
 
 Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex，同时通过电脑、平板或手机浏览器查看和管理自己的会话。它接入 Codex 原生共享 App Server，不替代 Codex，不需要在每台目标设备安装额外的 RC 客户端。
 
-> **项目状态：0.0.3-rc 候选版本。** 可在「系统设置 → 关于」查看当前页面版本。基础共享后台接入及部分真实设备场景已验证。下载和详细验收范围见 [GitHub Releases](https://github.com/wanguo99/codex-rc/releases) 与[发布验收清单](docs/release-checklist.md)。
+> **项目状态：0.0.3-rc 候选版本。** 展开侧栏可在左上角 Codex RC 名称下查看版本号。基础共享后台接入及部分真实设备场景已验证。下载和详细验收范围见 [GitHub Releases](https://github.com/wanguo99/codex-rc/releases) 与[发布验收清单](docs/release-checklist.md)。
 
 当前开发和维护部署优先支持 Linux。Linux x64 单文件为主要发行候选，源码仅用于开发和构建，服务部署统一使用可执行文件；Windows 服务端构建已停用，保留 Windows SSH 目标接入。[当前交接](docs/enterprise-refactor-work-plan.md#当前接手点) · [桌面控制台指南](docs/windows-desktop.md)
 
@@ -29,7 +29,7 @@ Codex RC（Remote Control）让你继续在 Linux 或 Windows 终端使用 Codex
 - **会话整理**支持搜索、筛选、目录视图、活跃视图、置顶、重命名和受保护的批量管理。已列出的活跃与历史会话可一起按[最后输入或最后消息时间排序](docs/user-guide.md#session-time-order)。
 - **运行信息**：模型、推理强度、Fast、命名权限模式及上下文、账号额度、重置时间和倒计时；可用能力取决于目标 Codex 版本。
 - **账号与工单**：Central 独立 Web 账号、[多账号选择与密码自动填充](docs/getting-started.md#记住账号与填充密码)、角色管理、个人连接隔离、工单提交和管理员处理。
-- **响应式界面**：深色、浅色和跟随系统主题，刷新已登录的工作台时从首屏沿用该标签页的主题。桌面侧栏与会话列表并排，鼠标移入时展开，可用底部按钮固定并在刷新后恢复。侧栏底部的头像打开账户菜单，手机从会话列表左上角点击头像打开导航抽屉，横竖屏进入会话均使用单独聊天窗口，返回列表即可切换会话。桌面可拖动列表与聊天区之间的分隔线调整列表宽度，并在界面设置调整聊天区左右页边距。保留独立标签页账号登录，通过统一身份协调器核验设备绑定和恢复。正常读写复用同一页面身份上下文，每个 API 仍由服务端授权，未核验状态禁止普通写入。
+- **响应式界面**：深色、浅色和跟随系统主题，刷新已登录的工作台时从首屏沿用该标签页的主题。桌面侧栏与会话列表并排，鼠标移入时展开，可用底部按钮固定并在刷新后恢复。侧栏底部的头像打开账户菜单，手机点击会话列表左上角的三横线按钮打开导航抽屉，横竖屏进入会话均使用单独聊天窗口，返回列表即可切换会话。桌面可拖动列表与聊天区之间的分隔线调整列表宽度，并在界面设置调整聊天区左右页边距。保留独立标签页账号登录，通过统一身份协调器核验设备绑定和恢复。正常读写复用同一页面身份上下文，每个 API 仍由服务端授权，未核验状态禁止普通写入。
 
 ## 部署方式
 
@@ -120,7 +120,7 @@ codex resume --remote 'unix://' SESSION_ID
 | [快速开始与部署指南](docs/getting-started.md) | 安装、模式选择、Linux/Windows 接入、HTTPS 和用户服务 |
 | [用户功能手册](docs/user-guide.md) | 会话、交互、账号、布局及功能限制 |
 | [配置与运维参考](docs/deployment-reference.md) | 完整配置、凭据、迁移、备份及回退 |
-| [统一发布入口](docs/shared-release.md) | 多个维护账号可独立签名发布。托管 Linux 服务可选启用 GitHub 检查，由获授权管理员在「系统设置 → 关于」确认升级 |
+| [统一发布入口](docs/shared-release.md) | 多个维护账号可独立签名发布。托管 Linux 服务可选启用 GitHub 检查，由获授权管理员点击侧栏左上角的版本号确认升级 |
 | [架构与协议参考](docs/architecture-overview.md) | App Server、API 及事件契约 |
 | [工单中心](docs/support-tickets.md) | 工单工作流及 API |
 | [完整文档索引](docs/index.md) | 开发计划、架构设计、验证及维护记录 |

@@ -1162,7 +1162,7 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
           : null,
       })
     }
-    async function checkAbout(settings) {
+    async function checkAppearance(settings) {
       const groups = settings.locator('.appearance-group')
       await groups.first().waitFor()
       const opened = () => groups.evaluateAll((items) => items.map((item) => item.open))
@@ -1182,15 +1182,12 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
       await full.setChecked(initial)
       await layout.click()
       assert.deepEqual(await opened(), [true, true, true])
-      await settings.getByRole('tab', { name: '关于' }).click()
-      await settings.getByText('当前版本 v' + pkg.version, { exact: true }).waitFor()
-      assert.equal(await settings.getByText('检查更新').count(), 0)
-      await settings.getByRole('tab', { name: '界面设置' }).click()
+      assert.equal(await settings.getByRole('tab').count(), 0)
     }
     async function selectTheme(value) {
       await page.getByRole('button', { name: '系统设置', exact: true }).click()
       const settings = page.getByRole('dialog', { name: '系统设置', exact: true })
-      await checkAbout(settings)
+      await checkAppearance(settings)
       await settings.getByLabel('主题', { exact: true }).selectOption(value)
       await settings.getByRole('button', { name: '保存设置', exact: true }).click()
       await settings.waitFor({ state: 'detached' })
@@ -1209,6 +1206,11 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
     await rail.getByRole('button', { name: '固定侧栏', exact: true }).click()
     const desktopLabel = picker.locator('.rail-label')
     await desktopLabel.filter({ hasText: /^深色模式$/ }).waitFor()
+    await rail.getByRole('button', { name: '版本信息 v' + pkg.version, exact: true }).click()
+    const versionPanel = page.getByRole('dialog', { name: '版本信息' })
+    await versionPanel.getByText('当前版本 v' + pkg.version, { exact: true }).waitFor()
+    assert.equal(await versionPanel.getByText('检查更新').count(), 0)
+    await versionPanel.getByRole('button', { name: '关闭版本信息' }).click()
     await select.selectOption('light')
     await desktopLabel.filter({ hasText: /^浅色模式$/ }).waitFor()
     await assertTheme('light')
@@ -1252,7 +1254,7 @@ test('appearance: browser chrome follows actual light, dark and system theme cha
     await assertTheme('dark')
     await drawer.getByRole('button', { name: '系统设置', exact: true }).click()
     const settings = page.getByRole('dialog', { name: '系统设置', exact: true })
-    await checkAbout(settings)
+    await checkAppearance(settings)
     assert.equal(await settings.getByLabel('主题', { exact: true }).inputValue(), 'dark')
     await settings.getByLabel('主题', { exact: true }).selectOption('system')
     await settings.getByRole('button', { name: '保存设置', exact: true }).click()
@@ -2541,10 +2543,11 @@ test('updates: only an explicit confirmation queues the displayed release', asyn
     async (ctx) => {
       await loginWorkspace(ctx)
       const { page } = ctx
-      await page.getByTitle('有版本更新', { exact: true }).waitFor({ timeout: 5000 })
-      await page.getByRole('button', { name: '系统设置', exact: true }).click()
-      const dialog = page.getByRole('dialog', { name: '系统设置' })
-      await dialog.getByRole('tab', { name: '关于' }).click()
+      await page.getByRole('button', { name: '固定侧栏', exact: true }).click()
+      const version = page.getByRole('button', { name: /^版本信息 v/ })
+      await version.getByTitle('有版本更新', { exact: true }).waitFor({ timeout: 5000 })
+      await version.click()
+      const dialog = page.getByRole('dialog', { name: '版本信息' })
       const update = dialog.getByRole('button', { name: '立即更新' })
       await update.click()
       await dialog.getByRole('button', { name: '取消', exact: true }).click()

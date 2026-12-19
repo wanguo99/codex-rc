@@ -163,12 +163,12 @@ const {
   setTheme,
   clearDevice: clearAppearance,
 } = useWorkspaceAppearance(props.identity)
-const settingsOpen = ref(false)
+const settingsPanel = ref<'settings' | 'version'>()
 let connectionEntry: HTMLButtonElement | null = null
-const activePanel = computed(() =>
-  settingsOpen.value
-    ? 'settings'
-    : props.usersOpen
+const activePanel = computed(
+  () =>
+    settingsPanel.value ??
+    (props.usersOpen
       ? 'users'
       : props.supportOpen
         ? 'support'
@@ -176,7 +176,7 @@ const activePanel = computed(() =>
           ? 'tutorial'
           : props.connectionsOpen
             ? 'connections'
-            : undefined,
+            : undefined),
 )
 function restoreRailFocus() {
   const trigger = connectionEntry
@@ -194,7 +194,7 @@ function restoreAccountFocus() {
   })
 }
 function closeSettings(restoreFocus = true) {
-  settingsOpen.value = false
+  settingsPanel.value = undefined
   if (restoreFocus) restoreRailFocus()
   return true
 }
@@ -310,15 +310,15 @@ function closeCreate() {
 }
 function navigate(action: RailAction) {
   if (props.connectionsLocked) return
-  if (action === 'settings' && settingsOpen.value) {
+  if (action === settingsPanel.value) {
     closeSettings()
     return
   }
-  if (settingsOpen.value) closeSettings(false)
+  if (settingsPanel.value) closeSettings(false)
   const centralTool =
     action === 'connections' || action === 'users' || action === 'support' || action === 'tutorial'
   if (props.connectionsOpen && !centralTool) emit('closeConnections')
-  closeDrawer(action !== 'settings' && !centralTool)
+  closeDrawer(action === 'sessions')
   switch (action) {
     case 'sessions':
       if (mobile.value || rememberedSession) dismissOpenSession()
@@ -338,7 +338,8 @@ function navigate(action: RailAction) {
       emit('tutorial')
       break
     case 'settings':
-      settingsOpen.value = true
+    case 'version':
+      settingsPanel.value = action
       break
   }
 }
@@ -2840,7 +2841,9 @@ onBeforeUnmount(() => {
     </Teleport>
     <SettingsDialog
       :updates="manageUpdates ? serviceUpdates : undefined"
-      v-if="settingsOpen"
+      v-if="settingsPanel"
+      :key="settingsPanel"
+      :panel="settingsPanel"
       :appearance="appearance"
       :mobile="mobile"
       @save="saveWorkspaceAppearance"

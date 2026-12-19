@@ -135,7 +135,7 @@ onBeforeUnmount(() => {
     class="account-trigger"
     :class="{ 'account-in-rail': !navigation, 'account-compact': footer === 'compact' }"
     :aria-label="label"
-    :title="name + ' · 用户账户' + (statusLabel ? ' · ' + statusLabel : '')"
+    :title="(navigation ? label : name + ' · 用户账户') + (statusLabel ? ' · ' + statusLabel : '')"
     :aria-describedby="description"
     :aria-haspopup="navigation ? (navigation.drawer ? 'dialog' : undefined) : 'menu'"
     :aria-expanded="navigation?.expanded ?? open"
@@ -143,7 +143,23 @@ onBeforeUnmount(() => {
     :disabled="disabled"
     @click="toggle"
   >
-    <span class="account-avatar" :data-initial="avatar" aria-hidden="true">
+    <span
+      :class="navigation ? 'navigation-icon' : 'account-avatar'"
+      :data-initial="navigation ? undefined : avatar"
+      aria-hidden="true"
+    >
+      <svg
+        v-if="navigation"
+        viewBox="0 0 24 24"
+        width="24"
+        height="24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+      >
+        <path d="M3 5h18M3 12h18M3 19h18" />
+      </svg>
       <span
         v-if="connectionState"
         class="avatar-status account-connection-dot"
@@ -203,18 +219,24 @@ onBeforeUnmount(() => {
 .account-trigger[aria-expanded='true'] {
   background: var(--surface-soft);
 }
+.navigation-icon,
 .account-avatar {
   display: grid;
   place-items: center;
   flex: none;
   width: 30px;
   height: 30px;
+  position: relative;
+}
+.navigation-icon svg {
+  transform: translate(-2px, -2px);
+}
+.account-avatar {
   border-radius: 50%;
   background: var(--chat-inset-bg);
   color: var(--chat-link);
   font-weight: 700;
   font-size: 15px;
-  position: relative;
 }
 .account-avatar::before {
   content: attr(data-initial);

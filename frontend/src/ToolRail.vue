@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { version } from '../package.json'
 import GitHubIcon from './GitHubIcon.vue'
 import { useDialogFocus } from './dialogFocus'
 import { isThemePreference, type ResolvedTheme, type ThemePreference } from './documentTheme'
-export type RailAction = 'sessions' | 'connections' | 'users' | 'support' | 'tutorial' | 'settings'
+export type RailAction =
+  'sessions' | 'connections' | 'users' | 'support' | 'tutorial' | 'settings' | 'version'
 const props = defineProps<{
   drawer: boolean
   expanded: boolean
@@ -16,7 +18,7 @@ const props = defineProps<{
   canSupport?: boolean
   restricted: boolean
   preferenceNotice: string
-  activePanel?: 'settings' | 'connections' | 'users' | 'support' | 'tutorial'
+  activePanel?: Exclude<RailAction, 'sessions'>
   theme: ResolvedTheme
   themePreference: ThemePreference
 }>()
@@ -61,9 +63,22 @@ function selected(id: (typeof primary)[number]['id']) {
     @keydown.tab="drawer && trap($event)"
     @keydown.esc.stop="emit('dismiss')"
   >
-    <div class="rail-brand" role="img" aria-label="Codex RC">
+    <div class="rail-brand" role="group" aria-label="Codex RC">
       <span class="brandmark" aria-hidden="true">&gt;_</span>
-      <span v-if="expanded" class="rail-wordmark" aria-hidden="true">Codex RC</span>
+      <button
+        v-if="expanded"
+        class="rail-version"
+        type="button"
+        aria-haspopup="dialog"
+        :aria-expanded="activePanel === 'version'"
+        :aria-label="'版本信息 v' + version + (updateAvailable ? '，有版本更新' : '')"
+        @click="emit('action', 'version')"
+      >
+        <span class="rail-wordmark">Codex RC</span>
+        <span class="rail-version-number"
+          >v{{ version }}<i v-if="updateAvailable" title="有版本更新"></i
+        ></span>
+      </button>
     </div>
     <div v-if="drawer" ref="accountArea" class="rail-account">
       <slot name="account" />
@@ -168,7 +183,6 @@ function selected(id: (typeof primary)[number]['id']) {
             transform="translate(2 2) scale(.83)"
           />
         </svg>
-        <i v-if="item.id === 'settings' && updateAvailable" class="rail-badge" title="有版本更新">↑</i>
         <span v-if="expanded" class="rail-label">{{ item.label }}</span>
         <i
           v-if="item.id === 'sessions' && attentionCount"
@@ -314,6 +328,36 @@ function selected(id: (typeof primary)[number]['id']) {
 .rail-brand .brandmark {
   width: var(--workspace-heading-height);
   height: var(--workspace-heading-height);
+}
+.rail-version {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 2px;
+  min-height: var(--workspace-heading-height);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--rail-text);
+  line-height: 1.15;
+}
+.rail-version-number {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 400;
+}
+.rail-version:is(:hover, :focus-visible, [aria-expanded='true']) .rail-version-number {
+  color: var(--rail-indicator);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.rail-version-number i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--danger-solid);
 }
 .rail-wordmark {
   color: var(--rail-active-text);
