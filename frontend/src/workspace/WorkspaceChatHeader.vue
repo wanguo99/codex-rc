@@ -71,8 +71,8 @@ defineExpose({
         v-if="thread"
         type="button"
         class="header-more fullscreen-toggle"
-        :title="fullscreen ? '退出全屏' : '全屏阅读'"
-        :aria-label="fullscreen ? '退出全屏' : '全屏阅读'"
+        :title="fullscreen ? '退出全屏' : '窗口内全屏'"
+        :aria-label="fullscreen ? '退出全屏' : '窗口内全屏'"
         @click="emit('fullscreen')"
       >
         <svg

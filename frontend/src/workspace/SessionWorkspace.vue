@@ -466,8 +466,11 @@ const reader = useTranscriptReader(
 )
 const { selected, transcript, chat } = reader
 const { fullscreen, toggleFullscreen, exitFullscreen } = useChatFullscreen(chat, reader.following)
-const fullscreenInput = ref(false)
-watch(fullscreen, () => (fullscreenInput.value = false))
+const fullscreenInput = ref(true)
+watch(fullscreen, () => (fullscreenInput.value = true))
+watch(selected, (scope) => {
+  if (!scope) exitFullscreen()
+})
 const reading = computed(() => fullscreen.value && !fullscreenInput.value)
 watch(mobileChat, (visible) => {
   if (!visible) exitFullscreen()

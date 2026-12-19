@@ -2239,24 +2239,35 @@ test('chat: fullscreen preserves drafts and shows the complete working directory
     await input.fill('未发送的阅读草稿')
     assert.equal(await page.locator('.chat-device').textContent(), 'east')
     assert.equal((await page.locator('.chat-header').textContent()).includes(a.cwd), false)
-    const enter = page.getByRole('button', { name: '全屏阅读' })
+    const enter = page.getByRole('button', { name: '窗口内全屏' })
     const exit = page.getByRole('button', { name: '退出全屏' })
     const list = page.locator('aside.sessions')
     const chat = page.locator('main.chat')
+    await page.setViewportSize({ width: 860, height: 890 })
+    await page.evaluate(() => {
+      window.fullscreenCalls = 0
+      Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true })
+      document.documentElement.requestFullscreen = async () => {
+        window.fullscreenCalls++
+      }
+    })
     const width = (await chat.boundingBox()).width
     await enter.click()
     await exit.waitFor()
     await list.waitFor({ state: 'hidden' })
     assert.equal(await page.locator('.rail').isVisible(), false)
     assert.ok((await chat.boundingBox()).width > width)
-    await input.waitFor({ state: 'hidden' })
-    await page.getByRole('button', { name: '展开输入区' }).click()
+    assert.deepEqual(await chat.boundingBox(), { x: 0, y: 0, width: 860, height: 890 })
+    assert.equal(await page.evaluate(() => window.fullscreenCalls), 0)
     await input.waitFor()
     assert.equal(await input.inputValue(), '未发送的阅读草稿')
     await page.getByRole('button', { name: '收起输入区' }).click()
     await input.waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: '展开输入区' }).click()
+    assert.equal(await input.inputValue(), '未发送的阅读草稿')
     await exit.click()
     await list.waitFor()
+    assert.equal((await chat.boundingBox()).width, width)
     assert.equal(await input.inputValue(), '未发送的阅读草稿')
     await page.evaluate(() =>
       Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true }),

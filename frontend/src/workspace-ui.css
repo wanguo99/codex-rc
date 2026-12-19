@@ -517,6 +517,7 @@ select:focus-visible,
 
 /* Keep both panes mounted so exiting restores list position and editor state. */
 .workspace.chat-fullscreen:not(.mobile-layout) {
+  --rail-width: 0px;
   grid-template-columns: minmax(0, 1fr);
 }
 .workspace.chat-fullscreen > :is(.rail, .sessions) {
